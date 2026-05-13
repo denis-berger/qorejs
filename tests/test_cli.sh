@@ -70,6 +70,14 @@ grep -qE ":3([^0-9]|$)" /tmp/dosjs-shebang.err || {
 rc=$?
 [[ "$rc" -ne 0 ]] || { echo "FAIL: bare -e should error"; fails=$((fails+1)); }
 
+# --- exit() sticky: first call wins, subsequent calls are no-ops ---
+"$BIN" -e 'exit(1); exit(0)' ; rc=$?
+check "$rc" "1" "exit sticky: first call wins"
+
+# --- Qt.* namespace live in -e mode (AC #5) ---
+out=$("$BIN" -e 'console.log(Qt.formatDateTime(new Date(2024,0,15), "yyyy-MM-dd"))')
+check "$out" "2024-01-15" "Qt.formatDateTime"
+
 if (( fails > 0 )); then
     echo "$fails CLI check(s) failed."
     exit 1
