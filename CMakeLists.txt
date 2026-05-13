@@ -25,6 +25,7 @@ add_executable(dosjs
     src/qt_bindings/js_process.cpp
     src/qt_bindings/js_dir.cpp
     src/qt_bindings/js_file_system_watcher.cpp
+    src/qt_bindings/js_sys_info.cpp
 )
 
 target_include_directories(dosjs PRIVATE src)
