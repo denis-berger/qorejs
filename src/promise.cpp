@@ -15,21 +15,29 @@ void installPromise(QQmlEngine& engine, EventTracker& tracker) {
     QJSValue factory = engine.evaluate(QStringLiteral(R"JS(
         (function(__tracker){
             return function signalToPromise(obj, name) {
-                return new Promise(function(resolve, reject){
-                    if (!obj || typeof obj[name] !== 'object'
-                              || typeof obj[name].connect !== 'function') {
+                var inner = new Promise(function(resolve, reject){
+                    var sig = obj && obj[name];
+                    if (!sig || typeof sig.connect !== 'function') {
                         reject(new TypeError(
                             "signalToPromise: no signal '" + name + "'"));
                         return;
                     }
                     __tracker.retain();
                     var handler = function() {
-                        try { obj[name].disconnect(handler); } catch (_) {}
-                        __tracker.release();
+                        try { sig.disconnect(handler); } catch (_) {}
                         resolve(Array.prototype.slice.call(arguments));
                     };
-                    obj[name].connect(handler);
+                    sig.connect(handler);
                 });
+                // Release in a .then on `inner` (not the caller's promise) so
+                // the tracker drops to 0 in the SAME microtask drain as any
+                // .then the caller attaches. Qt processes its next event
+                // (incl. our deferred auto-quit) only after that drain — so
+                // a chained signalToPromise gets to retain again before the
+                // quit lambda re-checks the count.
+                inner.then(function(){ __tracker.release(); },
+                           function(){ __tracker.release(); });
+                return inner;
             };
         })
     )JS"));

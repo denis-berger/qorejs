@@ -8,6 +8,13 @@
 #include <QTimer>
 
 void ExitHelper::exit(int code) {
+    // First call wins. Otherwise a later exit(0) from a stray async chain
+    // could downgrade an earlier exit(1) — Qt's QCoreApplication::exit()
+    // honors the most recent call within an iteration.
+    static bool exitRequested = false;
+    if (exitRequested) return;
+    exitRequested = true;
+
     // Inhibit auto-quit so a racing maybeQuit() can't clobber our exit code
     // with QCoreApplication::quit() (which is exit(0)).
     if (m_tracker) m_tracker->disableAutoQuit();

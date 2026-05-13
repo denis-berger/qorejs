@@ -28,8 +28,10 @@ public:
 
 private:
     void maybeQuit();
+    void checkQuit();
 
     int  m_count            = 0;
     bool m_topLevelFinished = false;
     bool m_disabled         = false;
+    bool m_checkPending     = false;
 };

@@ -19,6 +19,9 @@ add_executable(dosjs
     src/timers.cpp
     src/exit.cpp
     src/qt_bindings/register_all.cpp
+    src/qt_bindings/js_file.cpp
+    src/qt_bindings/js_io_device.cpp
+    src/qt_bindings/js_process.cpp
 )
 
 target_include_directories(dosjs PRIVATE src)
