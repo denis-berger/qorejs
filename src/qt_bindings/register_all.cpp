@@ -1,6 +1,9 @@
 #include "register_all.h"
 
+#include "js_dir.h"
 #include "js_file.h"
+#include "js_file_info.h"
+#include "js_file_system_watcher.h"
 #include "js_io_device.h"
 #include "js_process.h"
 
@@ -12,7 +15,10 @@
 // values into a fresh Q_ENUM on the wrapper.
 void registerQtBindings(QQmlEngine& engine) {
     auto g = engine.globalObject();
-    g.setProperty("QIODevice", engine.newQMetaObject(&JsIoDevice::staticMetaObject));
-    g.setProperty("QFile",     engine.newQMetaObject(&JsFile::staticMetaObject));
-    g.setProperty("QProcess",  engine.newQMetaObject(&JsProcess::staticMetaObject));
+    g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
+    g.setProperty("QFile",               engine.newQMetaObject(&JsFile::staticMetaObject));
+    g.setProperty("QProcess",            engine.newQMetaObject(&JsProcess::staticMetaObject));
+    g.setProperty("QDir",                engine.newQMetaObject(&JsDir::staticMetaObject));
+    g.setProperty("QFileInfo",           engine.newQMetaObject(&JsFileInfo::staticMetaObject));
+    g.setProperty("QFileSystemWatcher",  engine.newQMetaObject(&JsFileSystemWatcher::staticMetaObject));
 }
