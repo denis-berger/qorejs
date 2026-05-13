@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.21)
+project(dosjs LANGUAGES CXX VERSION 0.1.0)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml)
+
+add_executable(dosjs
+    src/main.cpp
+    src/runner.cpp
+    src/qml_runner.cpp
+    src/engine_setup.cpp
+    src/event_tracker.cpp
+    src/promise.cpp
+    src/require.cpp
+    src/timers.cpp
+    src/exit.cpp
+    src/qt_bindings/register_all.cpp
+)
+
+target_include_directories(dosjs PRIVATE src)
+target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml)
+
+target_compile_options(dosjs PRIVATE -Wall -Wextra -Wpedantic)
+
+install(TARGETS dosjs RUNTIME DESTINATION bin)

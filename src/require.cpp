@@ -1,0 +1,132 @@
+#include "require.h"
+
+#include <QByteArray>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJSValue>
+#include <QQmlEngine>
+#include <QStringList>
+
+RequireHost::RequireHost(QQmlEngine& engine, QObject* parent)
+    : QObject(parent), m_engine(engine) {}
+
+void RequireHost::setRootDir(const QString& dir) {
+    m_rootDir = dir;
+}
+
+static bool tryWithExtensions(QString& path) {
+    if (QFile::exists(path)) return true;
+    for (const auto& ext : { ".js", ".json" }) {
+        QString withExt = path + ext;
+        if (QFile::exists(withExt)) { path = withExt; return true; }
+    }
+    return false;
+}
+
+QString RequireHost::resolve(const QString& request, const QString& fromDir) const {
+    QString base = fromDir.isEmpty() ? m_rootDir : fromDir;
+
+    auto tryDir = [&](const QString& dir) -> QString {
+        QString candidate = QDir(dir).filePath(request);
+        if (tryWithExtensions(candidate)) {
+            return QFileInfo(candidate).canonicalFilePath();
+        }
+        return {};
+    };
+
+    if (request.startsWith("./") || request.startsWith("../") ||
+        request.startsWith('/')) {
+        QString r = tryDir(base);
+        if (!r.isEmpty()) return r;
+        return {};
+    }
+
+    const QByteArray env = qgetenv("DOSJS_PATH");
+    for (const auto& dir : QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts)) {
+        QString r = tryDir(dir);
+        if (!r.isEmpty()) return r;
+    }
+    QString r = tryDir(QStringLiteral("/usr/lib/dosjs/js"));
+    return r;
+}
+
+QJSValue RequireHost::loadFile(const QString& absPath) {
+    auto cached = m_cache.constFind(absPath);
+    if (cached != m_cache.constEnd()) return cached.value();
+
+    QFile f(absPath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        m_engine.throwError(QJSValue::URIError,
+            QStringLiteral("require: cannot open %1").arg(absPath));
+        return QJSValue::UndefinedValue;
+    }
+    QByteArray src = f.readAll();
+    f.close();
+
+    QFileInfo fi(absPath);
+    if (fi.suffix().compare("json", Qt::CaseInsensitive) == 0) {
+        QJSValue parser = m_engine.globalObject()
+                              .property("JSON").property("parse");
+        QJSValue exports = parser.call({ QString::fromUtf8(src) });
+        m_cache.insert(absPath, exports);
+        return exports;
+    }
+
+    // CommonJS wrapper. We pass our require as a closure that knows the
+    // caller's directory.
+    QString dirName = fi.absolutePath();
+    QString wrapped = QStringLiteral(
+        "(function(exports, module, __filename, __dirname, require){\n"
+    ) + QString::fromUtf8(src) + QStringLiteral("\n});");
+
+    QJSValue factory = m_engine.evaluate(wrapped, absPath);
+    if (factory.isError()) return factory;
+
+    QJSValue module  = m_engine.newObject();
+    QJSValue exports = m_engine.newObject();
+    module.setProperty("exports", exports);
+
+    QJSValue requireFn = m_engine.evaluate(QStringLiteral(R"JS(
+        (function(host, dir){ return function(req){ return host.require(req, dir); }; })
+    )JS")).call({ m_engine.newQObject(this), dirName });
+
+    m_cache.insert(absPath, exports); // tentative, for cycles
+
+    QJSValue result = factory.call({ exports, module, absPath, dirName, requireFn });
+    if (result.isError()) {
+        m_cache.remove(absPath);
+        return result;
+    }
+
+    QJSValue finalExports = module.property("exports");
+    m_cache.insert(absPath, finalExports);
+    return finalExports;
+}
+
+QJSValue RequireHost::require(const QString& request, const QString& fromDir) {
+    QString abs = resolve(request, fromDir);
+    if (abs.isEmpty()) {
+        m_engine.throwError(QJSValue::URIError,
+            QStringLiteral("require: cannot resolve '%1' from '%2'")
+                .arg(request, fromDir));
+        return QJSValue::UndefinedValue;
+    }
+    return loadFile(abs);
+}
+
+void installRequire(QQmlEngine& engine, RequireHost& host, const QString& rootDir) {
+    host.setRootDir(rootDir);
+    QJSValue hostJs = engine.newQObject(&host);
+    // Top-level require uses the rootDir as the base.
+    QJSValue factory = engine.evaluate(QStringLiteral(R"JS(
+        (function(h, dir){
+            return function require(req){ return h.require(req, dir); };
+        })
+    )JS"));
+    QJSValue fn = factory.call({ hostJs, rootDir });
+    engine.globalObject().setProperty(QStringLiteral("require"), fn);
+    // host is owned by caller; mark it as cpp-owned so QJSEngine doesn't
+    // try to GC it.
+    QQmlEngine::setObjectOwnership(&host, QQmlEngine::CppOwnership);
+}

@@ -1,0 +1,30 @@
+#include "exit.h"
+
+#include "event_tracker.h"
+
+#include <QCoreApplication>
+#include <QJSValue>
+#include <QQmlEngine>
+#include <QTimer>
+
+void ExitHelper::exit(int code) {
+    // Inhibit auto-quit so a racing maybeQuit() can't clobber our exit code
+    // with QCoreApplication::quit() (which is exit(0)).
+    if (m_tracker) m_tracker->disableAutoQuit();
+    // Queue the actual exit so it runs once the event loop is active.
+    // Calling QCoreApplication::exit() before app.exec() (e.g. from a QML
+    // Component.onCompleted handler during component.create()) is a no-op.
+    QTimer::singleShot(0, qApp, [code]{ QCoreApplication::exit(code); });
+}
+
+void installExit(QQmlEngine& engine, EventTracker& tracker) {
+    auto* helper = new ExitHelper(&tracker, &engine);
+    QJSValue helperJs = engine.newQObject(helper);
+    auto global = engine.globalObject();
+
+    // exit(code) — bound to the helper so `this` is correct.
+    QJSValue bound = engine.evaluate(QStringLiteral(
+        "(function(h){ return function exit(c){ h.exit(c|0); }; })"
+    )).call({ helperJs });
+    global.setProperty(QStringLiteral("exit"), bound);
+}

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# CLI surface tests. Driven from bash because the harness's per-file
+# convention is "exit 0 on success" — these need to assert exact exit
+# codes / stdout / stderr.
+set -u
+BIN="${DOSJS_BIN:-../build/dosjs}"
+fails=0
+check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
+
+# --- --version ---
+out=$("$BIN" --version)
+check "$out" "dosjs 0.1.0" "--version stdout"
+
+# --- --help exits 0 and mentions Usage ---
+"$BIN" --help >/tmp/dosjs-help.out 2>&1
+rc=$?
+check "$rc" "0" "--help exit code"
+grep -q "^Usage:" /tmp/dosjs-help.out || { echo "FAIL: --help missing Usage line"; fails=$((fails+1)); }
+
+# --- no args prints help and exits 1 ---
+"$BIN" >/dev/null 2>&1; rc=$?
+check "$rc" "1" "no-arg exit code"
+
+# --- -e mode ---
+out=$("$BIN" -e 'console.log(1+2)')
+check "$out" "3" "-e arithmetic"
+
+# --- exit(N) propagates N ---
+"$BIN" -e 'exit(7)' ; rc=$?
+check "$rc" "7" "exit(7) propagates"
+
+# --- exit() defaults to 0 ---
+"$BIN" -e 'exit()' ; rc=$?
+check "$rc" "0" "exit() default"
+
+# --- uncaught throw → non-zero exit, stack on stderr ---
+"$BIN" -e 'throw new Error("boom")' 1>/dev/null 2>/tmp/dosjs-err.out
+rc=$?
+[[ "$rc" -ne 0 ]] || { echo "FAIL: uncaught throw exited 0"; fails=$((fails+1)); }
+grep -q "boom" /tmp/dosjs-err.out || { echo "FAIL: stderr missing 'boom'"; fails=$((fails+1)); }
+
+# --- syntax error → non-zero exit ---
+"$BIN" -e 'this is not valid js {{{' >/dev/null 2>/dev/null
+rc=$?
+[[ "$rc" -ne 0 ]] || { echo "FAIL: syntax error exited 0"; fails=$((fails+1)); }
+
+# --- shebang strip: a file starting with `#!` evaluates without
+#     a syntax error (and reports correct line numbers — checked
+#     by triggering an error on line 3 and looking for ':3' in the stack).
+tmpf=$(mktemp --suffix=.js)
+trap 'rm -f "$tmpf"' EXIT
+cat >"$tmpf" <<'JS'
+#!/usr/bin/env dosjs
+// line 2
+throw new Error("from-line-3");
+JS
+"$BIN" "$tmpf" 1>/dev/null 2>/tmp/dosjs-shebang.err
+rc=$?
+[[ "$rc" -ne 0 ]] || { echo "FAIL: shebang test should exit non-zero"; fails=$((fails+1)); }
+grep -q "from-line-3" /tmp/dosjs-shebang.err || {
+    echo "FAIL: shebang test missing error message"; fails=$((fails+1)); }
+grep -qE ":3([^0-9]|$)" /tmp/dosjs-shebang.err || {
+    echo "FAIL: shebang test should report line 3 in stack:"
+    cat /tmp/dosjs-shebang.err
+    fails=$((fails+1));
+}
+
+# --- missing -e argument errors out ---
+"$BIN" -e >/dev/null 2>/dev/null
+rc=$?
+[[ "$rc" -ne 0 ]] || { echo "FAIL: bare -e should error"; fails=$((fails+1)); }
+
+if (( fails > 0 )); then
+    echo "$fails CLI check(s) failed."
+    exit 1
+fi
+echo "OK: cli"

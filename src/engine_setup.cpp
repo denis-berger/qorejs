@@ -1,0 +1,45 @@
+#include "engine_setup.h"
+
+#include "event_tracker.h"
+#include "exit.h"
+#include "promise.h"
+#include "require.h"
+#include "timers.h"
+#include "qt_bindings/register_all.h"
+
+#include <QFileInfo>
+#include <QJSValue>
+#include <QQmlEngine>
+
+Runtime makeRuntime(const QString& scriptPath,
+                    const QStringList& scriptArgs) {
+    auto* engine  = new QQmlEngine();
+    auto* tracker = new EventTracker(engine);
+
+    // argv: argv[0] is the script path (Node convention; differs from C).
+    QJSValue argv = engine->newArray(scriptArgs.size() + 1);
+    argv.setProperty(0, scriptPath);
+    for (int i = 0; i < scriptArgs.size(); ++i) {
+        argv.setProperty(quint32(i + 1), scriptArgs.at(i));
+    }
+    auto global = engine->globalObject();
+    global.setProperty(QStringLiteral("argv"), argv);
+
+    // __filename / __dirname for the top-level script.
+    QFileInfo fi(scriptPath);
+    QString absFile = fi.absoluteFilePath();
+    QString absDir  = fi.absolutePath();
+    global.setProperty(QStringLiteral("__filename"), absFile);
+    global.setProperty(QStringLiteral("__dirname"),  absDir);
+
+    installExit(*engine, *tracker);
+    installTimers(*engine, *tracker);
+    installPromise(*engine, *tracker);
+
+    auto* requireHost = new RequireHost(*engine, engine);
+    installRequire(*engine, *requireHost, absDir);
+
+    registerQtBindings(*engine);
+
+    return Runtime{ engine, tracker, requireHost };
+}

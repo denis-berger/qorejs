@@ -1,0 +1,96 @@
+#include "engine_setup.h"
+#include "event_tracker.h"
+#include "qml_runner.h"
+#include "runner.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QString>
+#include <QStringList>
+#include <QTextStream>
+#include <cstdio>
+
+namespace {
+
+constexpr const char* kVersion = "dosjs 0.1.0";
+
+// Route console.log / console.info / console.debug to stdout, console.warn
+// / console.error and Qt's internal warnings to stderr. Without this, all
+// of Qt's qDebug() output (including console.log) goes to stderr — wrong
+// for a scripting interpreter where stdout is the script's primary output.
+void scriptMessageHandler(QtMsgType type, const QMessageLogContext&,
+                          const QString& msg) {
+    FILE* out = (type == QtDebugMsg || type == QtInfoMsg) ? stdout : stderr;
+    fputs(qPrintable(msg), out);
+    fputc('\n', out);
+    fflush(out);
+}
+
+void printHelp() {
+    QTextStream out(stdout);
+    out << "Usage:\n"
+        << "  dosjs <script.js> [args...]   Run a JavaScript file\n"
+        << "  dosjs <script.qml> [args...]  Run a QML file\n"
+        << "  dosjs -e '<code>'             Evaluate one-liner (JS)\n"
+        << "  dosjs --version\n"
+        << "  dosjs --help\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    // Plain console output — strip QtQml's default "qml: " / category prefix
+    // and route info/debug to stdout, warn/error to stderr.
+    qSetMessagePattern(QStringLiteral("%{message}"));
+    qInstallMessageHandler(scriptMessageHandler);
+
+    QCoreApplication app(argc, argv);
+    QCoreApplication::setApplicationName("dosjs");
+    QCoreApplication::setApplicationVersion("0.1.0");
+
+    QStringList args = app.arguments();
+    args.removeFirst(); // argv[0] = dosjs binary
+
+    if (args.isEmpty()) {
+        printHelp();
+        return 1;
+    }
+
+    const QString& first = args.first();
+
+    if (first == "--help" || first == "-h") {
+        printHelp();
+        return 0;
+    }
+    if (first == "--version" || first == "-v") {
+        QTextStream(stdout) << kVersion << "\n";
+        return 0;
+    }
+
+    if (first == "-e") {
+        if (args.size() < 2) {
+            QTextStream(stderr) << "dosjs: -e requires an argument\n";
+            return 1;
+        }
+        QString source = args.at(1);
+        QStringList scriptArgs = args.mid(2);
+
+        Runtime rt = makeRuntime(QStringLiteral("<eval>"), scriptArgs);
+        int immediate = runJsEval(*rt.engine, *rt.tracker, source);
+        if (immediate >= 0) return immediate;
+        return app.exec();
+    }
+
+    QString path = first;
+    QStringList scriptArgs = args.mid(1);
+
+    Runtime rt = makeRuntime(path, scriptArgs);
+
+    QString suffix = QFileInfo(path).suffix().toLower();
+    int immediate = (suffix == "qml")
+        ? runQmlFile(*rt.engine, *rt.tracker, path)
+        : runJsFile(*rt.engine, *rt.tracker, path);
+
+    if (immediate >= 0) return immediate;
+    return app.exec();
+}
