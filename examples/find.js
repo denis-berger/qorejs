@@ -1,0 +1,36 @@
+#!/usr/bin/env dosjs
+// Recursive file finder — a mini `find <dir> -name <pattern>`.
+// Showcases: QDir entryList with name filters and filter/sort flags,
+//            QFileInfo isDir/isFile/absoluteFilePath, recursion.
+//
+//   dosjs examples/find.js                    # list all files under .
+//   dosjs examples/find.js /etc "*.conf"      # find .conf files under /etc
+//   dosjs examples/find.js /var/log "*.log"   # find .log files under /var/log
+const root = argv[1] || ".";
+const pattern = argv[2] || "*";
+
+function find(path, pat, results) {
+    var d = new QDir(path);
+    if (!d.exists()) return;
+
+    // Files matching the name filter
+    var nameFilters = pat === "*" ? [] : [pat];
+    var files = nameFilters.length
+        ? d.entryList(nameFilters, QDir.Files | QDir.NoDotAndDotDot, QDir.Name)
+        : d.entryList(QDir.Files | QDir.NoDotAndDotDot, QDir.Name);
+    for (var i = 0; i < files.length; i++) {
+        results.push(d.absoluteFilePath(files[i]));
+    }
+
+    // Recurse into subdirectories (no name filter — always walk all dirs)
+    var dirs = d.entryList(QDir.Dirs | QDir.NoDotAndDotDot, QDir.Name);
+    for (var j = 0; j < dirs.length; j++) {
+        find(d.absoluteFilePath(dirs[j]), pat, results);
+    }
+}
+
+var results = [];
+find(root, pattern, results);
+results.forEach(function (p) { console.log(p); });
+console.log(results.length + " files");
+exit(0);
