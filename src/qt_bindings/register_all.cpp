@@ -8,6 +8,9 @@
 #include "js_process.h"
 #include "js_sys_info.h"
 #include "js_timer.h"
+#include "js_url.h"
+#include "js_date_time.h"
+#include "js_regular_expression.h"
 
 #include <QQmlEngine>
 
@@ -25,4 +28,7 @@ void registerQtBindings(QQmlEngine& engine) {
     g.setProperty("QFileSystemWatcher",  engine.newQMetaObject(&JsFileSystemWatcher::staticMetaObject));
     g.setProperty("QSysInfo",            engine.newQObject(new JsSysInfo()));
     g.setProperty("QTimer",              engine.newQMetaObject(&JsTimer::staticMetaObject));
+    g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
+    g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));
+    g.setProperty("QRegularExpression", engine.newQMetaObject(&JsRegularExpression::staticMetaObject));
 }

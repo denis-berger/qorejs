@@ -27,6 +27,9 @@ add_executable(dosjs
     src/qt_bindings/js_file_system_watcher.cpp
     src/qt_bindings/js_sys_info.cpp
     src/qt_bindings/js_timer.cpp
+    src/qt_bindings/js_url.cpp
+    src/qt_bindings/js_date_time.cpp
+    src/qt_bindings/js_regular_expression.cpp
 )
 
 target_include_directories(dosjs PRIVATE src)
