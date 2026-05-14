@@ -74,10 +74,22 @@ void installTimers(QQmlEngine& engine, EventTracker& tracker) {
     QJSValue timersJs = engine.newQObject(timers);
     auto global = engine.globalObject();
 
+    // Wrap user callbacks so extra args after (fn, ms, ...) are forwarded
+    // on each fire — matches Node/browser setTimeout(fn, ms, a, b, ...).
     QJSValue factory = engine.evaluate(QStringLiteral(
-        "(function(t){ return {"
-        "  setTimeout:    function(fn, ms){ return t.setTimeout(fn, ms|0); },"
-        "  setInterval:   function(fn, ms){ return t.setInterval(fn, ms|0); },"
+        "(function(t){"
+        "  function bind(fn, args) {"
+        "    return args.length ? function(){ fn.apply(undefined, args); } : fn;"
+        "  }"
+        "  return {"
+        "  setTimeout: function(fn, ms){"
+        "    var args = Array.prototype.slice.call(arguments, 2);"
+        "    return t.setTimeout(bind(fn, args), ms|0);"
+        "  },"
+        "  setInterval: function(fn, ms){"
+        "    var args = Array.prototype.slice.call(arguments, 2);"
+        "    return t.setInterval(bind(fn, args), ms|0);"
+        "  },"
         "  clearTimeout:  function(h){ t.clearTimeout(h|0); },"
         "  clearInterval: function(h){ t.clearInterval(h|0); }"
         "}; })"

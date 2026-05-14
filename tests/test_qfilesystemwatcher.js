@@ -40,3 +40,9 @@ p1.then(function(args) {
     console.log("OK: qfilesystemwatcher");
     exit(0);
 });
+
+// Safety: if either change is missed, don't hang the test suite.
+setTimeout(function () {
+    console.error("FAIL: qfilesystemwatcher timed out");
+    exit(1);
+}, 5000);

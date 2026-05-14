@@ -1,7 +1,9 @@
 #pragma once
 
 class QQmlEngine;
+class EventTracker;
 
 // Single source of truth for which Qt classes are exposed as JS globals.
-// v0.1 stub: no bindings yet. Wrappers will be added per CLAUDE.md step 6+.
-void registerQtBindings(QQmlEngine& engine);
+// The tracker is plumbed in so wrappers that own long-lived async work
+// (QTimer, QFileSystemWatcher) can retain/release auto-quit refcounts.
+void registerQtBindings(QQmlEngine& engine, EventTracker& tracker);

@@ -7,6 +7,7 @@
 #include "timers.h"
 #include "qt_bindings/register_all.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QJSValue>
 #include <QQmlEngine>
@@ -25,10 +26,18 @@ Runtime makeRuntime(const QString& scriptPath,
     auto global = engine->globalObject();
     global.setProperty(QStringLiteral("argv"), argv);
 
-    // __filename / __dirname for the top-level script.
-    QFileInfo fi(scriptPath);
-    QString absFile = fi.absoluteFilePath();
-    QString absDir  = fi.absolutePath();
+    // __filename / __dirname for the top-level script. `-e` mode uses
+    // "<eval>" as the script path; don't join it with cwd — keep the
+    // bracketed sentinel intact and report cwd as __dirname directly.
+    QString absFile, absDir;
+    if (scriptPath == QStringLiteral("<eval>")) {
+        absFile = scriptPath;
+        absDir  = QDir::currentPath();
+    } else {
+        QFileInfo fi(scriptPath);
+        absFile = fi.absoluteFilePath();
+        absDir  = fi.absolutePath();
+    }
     global.setProperty(QStringLiteral("__filename"), absFile);
     global.setProperty(QStringLiteral("__dirname"),  absDir);
 
@@ -39,7 +48,7 @@ Runtime makeRuntime(const QString& scriptPath,
     auto* requireHost = new RequireHost(*engine, engine);
     installRequire(*engine, *requireHost, absDir);
 
-    registerQtBindings(*engine);
+    registerQtBindings(*engine, *tracker);
 
     return Runtime{ engine, tracker, requireHost };
 }

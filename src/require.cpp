@@ -69,6 +69,13 @@ QJSValue RequireHost::loadFile(const QString& absPath) {
         QJSValue parser = m_engine.globalObject()
                               .property("JSON").property("parse");
         QJSValue exports = parser.call({ QString::fromUtf8(src) });
+        if (exports.isError()) {
+            // Don't cache; surface the SyntaxError to the caller.
+            // (Returning an error QJSValue from a Q_INVOKABLE does NOT
+            // re-throw in V4 — it just lands as a plain Error object.)
+            m_engine.throwError(exports);
+            return QJSValue::UndefinedValue;
+        }
         m_cache.insert(absPath, exports);
         return exports;
     }
@@ -81,7 +88,10 @@ QJSValue RequireHost::loadFile(const QString& absPath) {
     ) + QString::fromUtf8(src) + QStringLiteral("\n});");
 
     QJSValue factory = m_engine.evaluate(wrapped, absPath);
-    if (factory.isError()) return factory;
+    if (factory.isError()) {
+        m_engine.throwError(factory);
+        return QJSValue::UndefinedValue;
+    }
 
     QJSValue module  = m_engine.newObject();
     QJSValue exports = m_engine.newObject();
@@ -96,7 +106,8 @@ QJSValue RequireHost::loadFile(const QString& absPath) {
     QJSValue result = factory.call({ exports, module, absPath, dirName, requireFn });
     if (result.isError()) {
         m_cache.remove(absPath);
-        return result;
+        m_engine.throwError(result);
+        return QJSValue::UndefinedValue;
     }
 
     QJSValue finalExports = module.property("exports");

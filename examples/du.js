@@ -14,6 +14,7 @@ function du(path) {
     for (let i = 0; i < entries.length; i++) {
         const name = entries[i];
         const fi = new QFileInfo(d.absoluteFilePath(name));
+        if (fi.isSymLink()) continue;          // don't follow — avoid loops
         if (fi.isDir()) {
             total += du(fi.absoluteFilePath());
         } else if (fi.isFile()) {

@@ -38,7 +38,8 @@ QtQuick).
 
 - **Language**: C++20.
 - **Build**: CMake ≥ 3.21.
-- **Qt**: 6.8 (`Core` + `Qml`; later `Network`, `DBus`). NOT `QtQuick`.
+- **Qt**: 6.5+ (`Core` + `Qml`; later `Network`, `DBus`). NOT `QtQuick`.
+  Developed against 6.8 — V4 quirks below were observed on that build.
 - **License**: MIT.
 - **Engine**: `QQmlEngine` (NOT `QJSEngine` — for free `Qt` namespace,
   `qmlRegisterType` for future declarative types, property bindings; NOT
@@ -165,7 +166,7 @@ dosjs/
 ├── examples/
 │   ├── hello.js
 │   ├── hello.qml
-│   └── ... (14 JS + 3 QML examples)
+│   └── ... (19 JS + 3 QML examples)
 ├── lib/
 │   └── test.js                 # CommonJS test framework module
 ├── tests/
@@ -173,7 +174,7 @@ dosjs/
 │   ├── test_examples.js         # subprocess tests for all examples
 │   ├── test_qfile.js
 │   ├── test_qprocess.js
-│   └── ... (20 JS + 3 QML + 2 SH tests)
+│   └── ... (16 JS + 4 QML + 2 SH tests)
 └── buildroot/
     └── package/dosjs/
         ├── Config.in
@@ -268,16 +269,20 @@ signalToPromise(obj, signalName) → Promise<args>
 ### `tests/test_qprocess.js`
 ```js
 #!/usr/bin/env dosjs
+// V4 quirks (see "V4 quirks worth knowing"):
+//   - no top-level `await`; use .then() chains.
+//   - signal handlers see only args[0]; read other fields off the QObject.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 let p = new QProcess();
 p.start("/bin/sh", ["-c", "echo hi; echo err 1>&2; exit 3"]);
-let [code, status] = await signalToPromise(p, "finished");
-
-assert(code === 3,                                       "exit code");
-assert(p.readAllStandardOutput().toString() === "hi\n",  "stdout");
-assert(p.readAllStandardError().toString()  === "err\n", "stderr");
-exit(0);
+signalToPromise(p, "finished").then(function () {
+    assert(p.exitCode()   === 3,                              "exit code");
+    assert(p.exitStatus() === QProcess.NormalExit,            "normal exit");
+    assert(p.readAllStandardOutput().toString() === "hi\n",   "stdout");
+    assert(p.readAllStandardError().toString()  === "err\n",  "stderr");
+    exit(0);
+});
 ```
 
 ### `examples/hello.qml`
@@ -362,9 +367,10 @@ is synchronous-only.
 
 ### Example tests
 
-`tests/test_examples.js` runs every example as a subprocess via `QProcess`
+`tests/test_examples.js` runs each example as a subprocess via `QProcess`
 + `signalToPromise`, verifies exit codes and stdout content. This is
-dog-fooding: dosjs testing dosjs using its own bindings. 22/22 tests pass.
+dog-fooding: dosjs testing dosjs using its own bindings. The long-running
+`watch-dir.js` example is excluded (it runs 30 s by design).
 
 ## v0.1 acceptance criteria
 
@@ -478,13 +484,18 @@ Steps 1–11 are complete:
   - `QFileSystemWatcher` (`JsFileSystemWatcher`) — addPath/addPaths,
     removePath/removePaths, files/directories; inherits `fileChanged`
     and `directoryChanged` signals which work via `.connect()` and
-    `signalToPromise`.
+    `signalToPromise`. Retains the EventTracker while at least one path
+    is being watched so a watcher used with raw `.connect(fn)` (no
+    promise) keeps the loop alive.
   - `QSysInfo` (`JsSysInfo`) — singleton via `engine.newQObject()`;
     machineHostName, kernelVersion, kernelType, productType,
     productVersion, prettyProductName, currentCpuArchitecture, buildAbi,
     machineUniqueId, bootUniqueId. Callable as `QSysInfo.foo()` (no `new`).
-  - `QTimer` (`JsTimer`) — start/stop, interval and singleShot as
-    Q_PROPERTY, isActive, timerId, `timeout` signal.
+  - `QTimer` (`JsTimer`) — start/stop, `interval` and `singleShot` as
+    Q_PROPERTY (NOT methods — see V4 quirk #13), isActive, timerId,
+    `timeout` signal. Retains the EventTracker while running so a bare
+    `new QTimer(); t.timeout.connect(fn); t.start(N)` doesn't auto-quit
+    before the callback fires.
   - `QUrl` (`JsUrl`) — parse/decompose/mutate URLs, isValid/isLocalFile,
     scheme/host/port/path/query/fragment/fileName, toLocalFile,
     ParsingMode/UrlFormattingOption enums.
@@ -494,7 +505,10 @@ Steps 1–11 are complete:
     addDays/addMonths/addYears/addSecs/addMSecs (in-place mutation).
   - `QRegularExpression` (`JsRegularExpression`) — match, capture (returns
     QStringList of captured groups), allCaptures (global match), replace,
-    split, isValid/errorString, PatternOption enums.
+    split (Array.prototype.split semantics — emits empty leading/trailing
+    segments, including `[""]` for an empty subject), isValid/errorString,
+    PatternOption enums plus `(pattern, opts)` ctor and
+    `setPatternOptions(opts)` / `patternOptions()`.
 - Test harness: `tests/run_tests.sh` picks up `test_*.{js,qml,sh}`,
   supports a `// args: ...` directive at the top of script tests. 22/22
   tests pass.

@@ -18,7 +18,13 @@
 // metaobject. For wrappers whose useful enums live on a Qt base class
 // (QIODevice::OpenModeFlag, QProcess::ExitStatus, ...), mirror the enum
 // values into a fresh Q_ENUM on the wrapper.
-void registerQtBindings(QQmlEngine& engine) {
+void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
+    // Wire wrappers that hold async lifecycle to the tracker so a script
+    // using `new QTimer()` or `new QFileSystemWatcher()` doesn't auto-quit
+    // before the work completes.
+    JsTimer::setTracker(&tracker);
+    JsFileSystemWatcher::setTracker(&tracker);
+
     auto g = engine.globalObject();
     g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
     g.setProperty("QFile",               engine.newQMetaObject(&JsFile::staticMetaObject));
@@ -26,7 +32,9 @@ void registerQtBindings(QQmlEngine& engine) {
     g.setProperty("QDir",                engine.newQMetaObject(&JsDir::staticMetaObject));
     g.setProperty("QFileInfo",           engine.newQMetaObject(&JsFileInfo::staticMetaObject));
     g.setProperty("QFileSystemWatcher",  engine.newQMetaObject(&JsFileSystemWatcher::staticMetaObject));
-    g.setProperty("QSysInfo",            engine.newQObject(new JsSysInfo()));
+    auto* sysInfo = new JsSysInfo(&engine);
+    QQmlEngine::setObjectOwnership(sysInfo, QQmlEngine::CppOwnership);
+    g.setProperty("QSysInfo",            engine.newQObject(sysInfo));
     g.setProperty("QTimer",              engine.newQMetaObject(&JsTimer::staticMetaObject));
     g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
     g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));

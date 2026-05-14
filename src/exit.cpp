@@ -29,9 +29,15 @@ void installExit(QQmlEngine& engine, EventTracker& tracker) {
     QJSValue helperJs = engine.newQObject(helper);
     auto global = engine.globalObject();
 
-    // exit(code) — bound to the helper so `this` is correct.
+    // exit(code) — bound to the helper so `this` is correct. Reject
+    // non-number codes loudly so `exit("done")` doesn't silently exit 0.
     QJSValue bound = engine.evaluate(QStringLiteral(
-        "(function(h){ return function exit(c){ h.exit(c|0); }; })"
+        "(function(h){ return function exit(c){"
+        "  if (c === undefined) c = 0;"
+        "  if (typeof c !== 'number' || !isFinite(c))"
+        "    throw new TypeError('exit: code must be a finite number, got ' + typeof c);"
+        "  h.exit(c|0);"
+        "}; })"
     )).call({ helperJs });
     global.setProperty(QStringLiteral("exit"), bound);
 }

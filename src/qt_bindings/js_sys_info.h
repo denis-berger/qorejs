@@ -6,7 +6,7 @@
 class JsSysInfo : public QObject {
     Q_OBJECT
 public:
-    Q_INVOKABLE JsSysInfo() : QObject(nullptr) {}
+    Q_INVOKABLE JsSysInfo(QObject* parent = nullptr) : QObject(parent) {}
 
     Q_INVOKABLE QString machineHostName()            { return QSysInfo::machineHostName(); }
     Q_INVOKABLE QString kernelVersion()              { return QSysInfo::kernelVersion(); }

@@ -4,6 +4,8 @@
 # codes / stdout / stderr.
 set -u
 BIN="${DOSJS_BIN:-../build/dosjs}"
+# Resolve to absolute so tests that `cd` elsewhere can still find the binary.
+case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")";; esac
 fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
@@ -77,6 +79,46 @@ check "$rc" "1" "exit sticky: first call wins"
 # --- Qt.* namespace live in -e mode (AC #5) ---
 out=$("$BIN" -e 'console.log(Qt.formatDateTime(new Date(2024,0,15), "yyyy-MM-dd"))')
 check "$out" "2024-01-15" "Qt.formatDateTime"
+
+# --- exit() rejects non-finite / non-number codes loudly (no silent 0) ---
+"$BIN" -e 'exit("done")' >/dev/null 2>/tmp/dosjs-exit-bad.err
+rc=$?
+[[ "$rc" -ne 0 ]] || { echo "FAIL: exit(string) should be non-zero"; fails=$((fails+1)); }
+grep -qi "TypeError" /tmp/dosjs-exit-bad.err || {
+    echo "FAIL: exit(string) should throw TypeError"; fails=$((fails+1)); }
+
+"$BIN" -e 'exit(NaN)' >/dev/null 2>/dev/null ; rc=$?
+[[ "$rc" -ne 0 ]] || { echo "FAIL: exit(NaN) should be non-zero"; fails=$((fails+1)); }
+
+# --- -e mode globals: __filename is the literal '<eval>' (not joined with cwd). ---
+out=$("$BIN" -e 'console.log(__filename)')
+check "$out" "<eval>" "-e __filename"
+
+# --- -e mode __dirname is cwd (so require('./foo') works in -e). ---
+out=$(cd /tmp && "$BIN" -e 'console.log(__dirname)')
+check "$out" "/tmp" "-e __dirname"
+
+# --- setTimeout forwards extra args to the callback (Node/browser semantics). ---
+out=$("$BIN" -e 'setTimeout(function(a,b,c){ console.log(a,b,c); exit(0); }, 5, "x", "y", "z")')
+check "$out" "x y z" "setTimeout extra args forwarded"
+
+# --- JSON parse errors propagate (not cached as broken module). ---
+badjson=$(mktemp --suffix=.json)
+echo "{ not valid" > "$badjson"
+script=$(mktemp --suffix=.js)
+cat >"$script" <<JS
+var threw = 0;
+try { require("$badjson"); } catch (e) { threw++; }
+try { require("$badjson"); } catch (e) { threw++; }
+if (threw !== 2) { console.error("FAIL: threw =", threw); exit(1); }
+console.log("OK: json parse error not cached");
+exit(0);
+JS
+"$BIN" "$script" >/tmp/dosjs-json.out 2>&1 ; rc=$?
+check "$rc" "0" "JSON parse error rethrows each time"
+grep -q "OK: json parse error not cached" /tmp/dosjs-json.out || {
+    echo "FAIL: JSON cache test output missing"; cat /tmp/dosjs-json.out; fails=$((fails+1)); }
+rm -f "$badjson" "$script"
 
 if (( fails > 0 )); then
     echo "$fails CLI check(s) failed."

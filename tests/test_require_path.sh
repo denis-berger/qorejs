@@ -7,15 +7,18 @@ fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
 tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
+tmpdir2=$(mktemp -d)
+tmpscript=$(mktemp --suffix=.js)
+tmpscript2=$(mktemp --suffix=.js)
+# Single trap — bash only keeps the most-recent `trap … EXIT`, so each
+# previous one was clobbered. Accumulate all cleanups into one.
+trap 'rm -rf "$tmpdir" "$tmpdir2"; rm -f "$tmpscript" "$tmpscript2"' EXIT
 
 # A simple module installed into the search-path directory.
 cat >"$tmpdir/pathmod.js" <<'JS'
 module.exports = "from-dosjs-path";
 JS
 
-tmpscript=$(mktemp --suffix=.js)
-trap 'rm -f "$tmpscript"' EXIT
 cat >"$tmpscript" <<'JS'
 const m = require("pathmod");
 if (m !== "from-dosjs-path") { console.error("FAIL: got", m); exit(1); }
@@ -29,14 +32,10 @@ check "$rc" "0" "DOSJS_PATH exit code"
 check "$out" "OK: require_path" "DOSJS_PATH output"
 
 # Multiple colon-separated dirs: module found in second dir.
-tmpdir2=$(mktemp -d)
-trap 'rm -rf "$tmpdir2"' EXIT
 cat >"$tmpdir2/secondmod.js" <<'JS'
 module.exports = "second-dir";
 JS
 
-tmpscript2=$(mktemp --suffix=.js)
-trap 'rm -f "$tmpscript2"' EXIT
 cat >"$tmpscript2" <<'JS'
 const m = require("secondmod");
 if (m !== "second-dir") { console.error("FAIL: got", m); exit(1); }

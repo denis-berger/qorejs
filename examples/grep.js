@@ -30,7 +30,6 @@ function grepFile(filePath) {
         if (line.length === 0) break;
         lineNum++;
         if (re.match(line)) {
-            var cap = re.capture(line);
             console.log(filePath + ":" + lineNum + ": " + line.trim());
             matches++;
         }

@@ -8,10 +8,16 @@ var BIN = __dirname + "/../build/dosjs";
 var examples = [
     { file: "examples/hello.js",
       stdoutHas: ["hello, dosjs"] },
+    { file: "examples/hello.qml",
+      stdoutHas: ["hello, dosjs (QML mode)"] },
     { file: "examples/sysinfo.js",
       stdoutHas: ["host:", "kernel:", "arch:"] },
+    { file: "examples/sysinfo.qml",
+      stdoutHas: ["host:", "kernel:", "tmp exists:"] },
     { file: "examples/cpuinfo.js",
       stdoutHas: ["CPUs:"] },
+    { file: "examples/argv.js", args: ["one", "two"],
+      stdoutHas: ["script:", "__filename:", "args:"] },
     { file: "examples/ls.js", args: ["/tmp"],
       stdoutHas: ["/tmp/"] },
     { file: "examples/du.js", args: ["/tmp"],
@@ -34,6 +40,14 @@ var examples = [
       stdoutHas: ["run_test_ok", "exit=0"] },
     { file: "examples/tee.js", args: ["--", "echo", "tee_test_ok"],
       stdoutHas: ["tee_test_ok", "exit=0"] },
+    { file: "examples/qt-helpers.js",
+      stdoutHas: ["now:", "md5(hi):", "(callLater fired)"] },
+    { file: "examples/require-demo.js",
+      stdoutHas: ["hello, dosjs!", "demo-pkg", "cached same instance: true"] },
+    { file: "examples/countdown.js", args: ["2"],
+      stdoutHas: ["2", "1", "0", "liftoff"] },
+    { file: "examples/clock.qml",
+      stdoutHas: ["[1]", "[5]"] },
 ];
 
 function runExample(spec) {

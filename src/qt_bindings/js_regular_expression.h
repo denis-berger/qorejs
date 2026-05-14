@@ -11,9 +11,16 @@ public:
     Q_INVOKABLE JsRegularExpression() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsRegularExpression(const QString& pattern)
         : QObject(nullptr), m_re(pattern) {}
+    Q_INVOKABLE JsRegularExpression(const QString& pattern, int opts)
+        : QObject(nullptr),
+          m_re(pattern, QRegularExpression::PatternOptions(opts)) {}
 
     Q_INVOKABLE QString pattern() const          { return m_re.pattern(); }
     Q_INVOKABLE void setPattern(const QString& p) { m_re.setPattern(p); }
+    Q_INVOKABLE int patternOptions() const       { return int(m_re.patternOptions()); }
+    Q_INVOKABLE void setPatternOptions(int opts) {
+        m_re.setPatternOptions(QRegularExpression::PatternOptions(opts));
+    }
     Q_INVOKABLE bool isValid() const             { return m_re.isValid(); }
     Q_INVOKABLE QString errorString() const      { return m_re.errorString(); }
     Q_INVOKABLE int patternErrorOffset() const   { return m_re.patternErrorOffset(); }
@@ -56,17 +63,18 @@ public:
     }
 
     Q_INVOKABLE QStringList split(const QString& subject) const {
+        // Mirror String.prototype.split semantics: emit the segment before
+        // every match (even if empty) and always emit a trailing segment.
         QStringList result;
+        if (subject.isEmpty()) { result.append(QString()); return result; }
         auto it = m_re.globalMatch(subject);
         int pos = 0;
         while (it.hasNext()) {
             auto m = it.next();
-            if (m.capturedStart() > pos)
-                result.append(subject.mid(pos, m.capturedStart() - pos));
+            result.append(subject.mid(pos, m.capturedStart() - pos));
             pos = m.capturedEnd();
         }
-        if (pos < subject.length())
-            result.append(subject.mid(pos));
+        result.append(subject.mid(pos));
         return result;
     }
 
