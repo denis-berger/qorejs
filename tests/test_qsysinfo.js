@@ -8,10 +8,14 @@ t.run("singleton type", function () {
 t.run("machine identity", function () {
     t.ok(typeof QSysInfo.machineHostName() === "string"
         && QSysInfo.machineHostName().length > 0, "machineHostName");
-    t.ok(typeof QSysInfo.machineUniqueId() === "string"
-        && QSysInfo.machineUniqueId().length > 0, "machineUniqueId");
-    t.ok(typeof QSysInfo.bootUniqueId() === "string"
-        && QSysInfo.bootUniqueId().length > 0, "bootUniqueId");
+    // machineUniqueId/bootUniqueId return QByteArray → JS ArrayBuffer
+    // (same contract as QFile::readAll). Use .toString() for the text view.
+    var mid = QSysInfo.machineUniqueId();
+    t.ok(mid.constructor.name === "ArrayBuffer", "machineUniqueId is ArrayBuffer");
+    t.ok(mid.toString().length > 0, "machineUniqueId non-empty");
+    var bid = QSysInfo.bootUniqueId();
+    t.ok(bid.constructor.name === "ArrayBuffer", "bootUniqueId is ArrayBuffer");
+    t.ok(bid.toString().length > 0, "bootUniqueId non-empty");
 });
 
 t.run("kernel info", function () {

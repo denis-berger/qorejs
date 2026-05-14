@@ -166,7 +166,7 @@ dosjs/
 ├── examples/
 │   ├── hello.js
 │   ├── hello.qml
-│   └── ... (19 JS + 3 QML examples)
+│   └── ... (21 JS + 3 QML examples)
 ├── lib/
 │   └── test.js                 # CommonJS test framework module
 ├── tests/
@@ -474,13 +474,18 @@ Steps 1–11 are complete:
   - `QFile` (`JsFile`) — read/write/seek/exists/remove + flags.
   - `QProcess` (`JsProcess`) — start, signals, exitCode/exitStatus,
     state, stdout/stderr capture, stdin write, terminate/kill,
-    ProcessState/ExitStatus/ProcessError enums.
+    setWorkingDirectory, setEnvironment (`{KEY:"val"}` map),
+    setStandardInputFile/OutputFile/ErrorFile,
+    setProcessChannelMode (MergedChannels/Forwarded*), `startDetached`
+    (returns PID or -1), ProcessState/ExitStatus/ProcessError/
+    ProcessChannelMode enums.
   - `QDir` (`JsDir`) — path queries, mkdir/mkpath/rmdir/rmpath,
     cd/cdUp, entryList (with name-filter overload), rename/remove,
     Filter/SortFlag enums.
   - `QFileInfo` (`JsFileInfo`) — path decomposition, type checks
     (isFile/isDir/isSymLink/isHidden/isReadable/isWritable/isExecutable),
-    size, setFile.
+    size, setFile, timestamps (lastModified/lastRead/birthTime as JS Date),
+    symLinkTarget, owner/group/ownerId/groupId, permissions (QFlag int).
   - `QFileSystemWatcher` (`JsFileSystemWatcher`) — addPath/addPaths,
     removePath/removePaths, files/directories; inherits `fileChanged`
     and `directoryChanged` signals which work via `.connect()` and
@@ -489,8 +494,10 @@ Steps 1–11 are complete:
     promise) keeps the loop alive.
   - `QSysInfo` (`JsSysInfo`) — singleton via `engine.newQObject()`;
     machineHostName, kernelVersion, kernelType, productType,
-    productVersion, prettyProductName, currentCpuArchitecture, buildAbi,
-    machineUniqueId, bootUniqueId. Callable as `QSysInfo.foo()` (no `new`).
+    productVersion, prettyProductName, currentCpuArchitecture, buildAbi
+    (all `QString`); machineUniqueId, bootUniqueId (`QByteArray` →
+    `ArrayBuffer`; call `.toString()` for the text view). Callable as
+    `QSysInfo.foo()` (no `new`).
   - `QTimer` (`JsTimer`) — start/stop, `interval` and `singleShot` as
     Q_PROPERTY (NOT methods — see V4 quirk #13), isActive, timerId,
     `timeout` signal. Retains the EventTracker while running so a bare
@@ -679,7 +686,11 @@ per quirk.
   `tests/test_qsysinfo.js`, `tests/test_qtimer.js`, `tests/test_qurl.js`,
   `tests/test_qdatetime.js`, `tests/test_qregularexpression.js`,
   `tests/test_examples.js`.
-- `lib/test.js` — CommonJS test framework (ok/equal/notEqual/throws/match/run/summary).
+- `lib/test.js` — CommonJS test framework
+  (ok/equal/notEqual/deepEqual/throws/match/run/summary).
+- `tests/test_qtimer_autoquit.js` — regression for bare `new QTimer()`
+  staying alive without a setTimeout safety (verifies `JsTimer` retains
+  the EventTracker).
 - `examples/argv.js`, `examples/countdown.js`,
   `examples/qt-helpers.js`, `examples/require-demo.js` (+ `lib/`),
   `examples/clock.qml`, `examples/cpuinfo.js`, `examples/run.js`,
@@ -687,4 +698,8 @@ per quirk.
   `examples/watch-dir.js`, `examples/sysinfo.js`, `examples/find.js`,
   `examples/tee.js`, `examples/mkdir.js`, `examples/sysinfo.qml`,
   `examples/timer-objects.js`, `examples/url-parse.js`,
-  `examples/timestamp.js`, `examples/grep.js`.
+  `examples/timestamp.js`, `examples/grep.js`,
+  `examples/stat.js` (mini `stat` — exercises QFileInfo timestamps,
+  owner/group, permissions, symLinkTarget),
+  `examples/logrun.js` (redirect a child's streams to log files via
+  QProcess.setStandardOutputFile/ErrorFile + MergedChannels).

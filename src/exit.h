@@ -15,6 +15,7 @@ public:
     Q_INVOKABLE void exit(int code = 0);
 private:
     EventTracker* m_tracker;
+    bool m_exitRequested = false;
 };
 
 void installExit(QQmlEngine& engine, EventTracker& tracker);

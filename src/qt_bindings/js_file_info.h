@@ -1,11 +1,16 @@
 #pragma once
 
+#include <QDateTime>
+#include <QFile>
 #include <QFileInfo>
 #include <QObject>
 #include <QString>
 
 // JS-facing wrapper for QFileInfo. QFileInfo is a value type, so this
 // wrapper holds a QFileInfo member and forwards all calls.
+//
+// Timestamp getters return QDateTime; V4 marshals that to a JS `Date`
+// automatically (a value-type registered with the meta system).
 class JsFileInfo : public QObject {
     Q_OBJECT
     QFileInfo m_fi;
@@ -36,4 +41,21 @@ public:
     Q_INVOKABLE bool isRelative() const   { return m_fi.isRelative(); }
 
     Q_INVOKABLE qint64 size() const { return m_fi.size(); }
+
+    // Timestamps — V4 returns each as a JS Date.
+    Q_INVOKABLE QDateTime lastModified() const { return m_fi.lastModified(); }
+    Q_INVOKABLE QDateTime lastRead() const     { return m_fi.lastRead(); }
+    Q_INVOKABLE QDateTime birthTime() const    { return m_fi.birthTime(); }
+
+    // Symlink target. Empty string if !isSymLink().
+    Q_INVOKABLE QString symLinkTarget() const  { return m_fi.symLinkTarget(); }
+
+    // Ownership.
+    Q_INVOKABLE QString owner() const { return m_fi.owner(); }
+    Q_INVOKABLE QString group() const { return m_fi.group(); }
+    Q_INVOKABLE uint    ownerId() const { return m_fi.ownerId(); }
+    Q_INVOKABLE uint    groupId() const { return m_fi.groupId(); }
+
+    // Permission bits — int matches QFile::Permissions QFlag layout.
+    Q_INVOKABLE int permissions() const { return int(m_fi.permissions()); }
 };

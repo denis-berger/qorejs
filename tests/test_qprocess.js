@@ -19,7 +19,9 @@ signalToPromise(p, "finished").then(function(){
     assert(p.readAllStandardOutput().toString() === "hi\n",     "stdout 'hi\\n'");
     assert(p.readAllStandardError().toString()  === "err\n",    "stderr 'err\\n'");
     return step2();
-}).then(step3).then(step4).then(step5).then(step6).then(step7).then(function(){
+}).then(step3).then(step4).then(step5).then(step6).then(step7)
+  .then(step8).then(step9).then(step10).then(step11)
+  .then(function(){
     console.log("OK: qprocess");
     exit(0);
 });
@@ -96,5 +98,54 @@ function step7() {
     return signalToPromise(p7, "finished").then(function(){
         const dir = p7.readAllStandardOutput().toString().trim();
         assert(dir === "/tmp", "pwd output: " + dir);
+    });
+}
+
+// 8. setEnvironment — child sees the variables we set.
+//    Chained after step7 in the main promise chain below.
+function step8() {
+    const p8 = new QProcess();
+    p8.setEnvironment({ DOSJS_TEST: "value-here", OTHER: "x" });
+    p8.start("/bin/sh", ["-c", "echo $DOSJS_TEST:$OTHER"]);
+    return signalToPromise(p8, "finished").then(function(){
+        assert(p8.readAllStandardOutput().toString().trim() === "value-here:x",
+               "env vars passed");
+    });
+}
+
+// 9. ProcessChannelMode.MergedChannels — stderr is folded into stdout.
+function step9() {
+    const p9 = new QProcess();
+    p9.setProcessChannelMode(QProcess.MergedChannels);
+    assert(p9.processChannelMode() === QProcess.MergedChannels, "channel mode round-trip");
+    p9.start("/bin/sh", ["-c", "echo out; echo err 1>&2"]);
+    return signalToPromise(p9, "finished").then(function(){
+        const merged = p9.readAllStandardOutput().toString();
+        assert(merged.indexOf("out") !== -1, "merged: has stdout");
+        assert(merged.indexOf("err") !== -1, "merged: has stderr");
+    });
+}
+
+// 10. startDetached — returns a PID and the child runs independently.
+function step10() {
+    const p10 = new QProcess();
+    const pid = p10.startDetached("/bin/sleep", ["0.1"]);
+    assert(pid > 0, "startDetached returned pid > 0: " + pid);
+    // Wait for the detached child to exit so the test cleans up nicely.
+    return new Promise(function(resolve){ setTimeout(resolve, 200); });
+}
+
+// 11. setStandardOutputFile — redirect stdout to a file we can read back.
+function step11() {
+    const tmp = "/tmp/dosjs-test-stdout-" + Date.now() + ".txt";
+    const p11 = new QProcess();
+    p11.setStandardOutputFile(tmp);
+    p11.start("/bin/sh", ["-c", "echo redirected"]);
+    return signalToPromise(p11, "finished").then(function(){
+        const f = new QFile(tmp);
+        assert(f.open(QIODevice.ReadOnly | QIODevice.Text), "open redirected");
+        assert(f.readAll().toString() === "redirected\n", "file content");
+        f.close();
+        f.remove();
     });
 }

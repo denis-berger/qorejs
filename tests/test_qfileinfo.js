@@ -51,5 +51,31 @@ assert(!fi4.isReadable(),"nonexistent: isReadable false");
 const canon = new QFileInfo("/tmp");
 assert(canon.canonicalFilePath().length > 0, "canonicalFilePath non-empty for /tmp");
 
+// 7. Timestamps cross the V4 boundary as JS Date objects.
+const ts = new QFileInfo("/etc/hostname");
+const m = ts.lastModified();
+assert(m instanceof Date,                 "lastModified is Date");
+assert(!isNaN(m.getTime()),               "lastModified valid epoch");
+assert(ts.lastRead()  instanceof Date,    "lastRead is Date");
+assert(ts.birthTime() instanceof Date,    "birthTime is Date");
+
+// 8. Ownership and permissions exposed.
+const own = new QFileInfo("/etc/hostname");
+assert(typeof own.owner() === "string" && own.owner().length > 0, "owner string");
+assert(typeof own.group() === "string" && own.group().length > 0, "group string");
+assert(typeof own.ownerId() === "number" && own.ownerId() >= 0,   "ownerId number");
+assert(typeof own.groupId() === "number" && own.groupId() >= 0,   "groupId number");
+assert(typeof own.permissions() === "number" && own.permissions() > 0, "permissions int");
+
+// 9. symLinkTarget round-trips through /tmp.
+const linkPath = "/tmp/dosjs-fi-symtest-" + Date.now();
+const lp = new QProcess();
+lp.start("/bin/ln", ["-s", "/etc/hostname", linkPath]);
+lp.waitForFinished(2000);
+const link = new QFileInfo(linkPath);
+assert(link.isSymLink(),                                    "isSymLink");
+assert(link.symLinkTarget() === "/etc/hostname",            "symLinkTarget: " + link.symLinkTarget());
+new QFile(linkPath).remove();
+
 console.log("OK: qfileinfo");
 exit(0);

@@ -48,6 +48,12 @@ var examples = [
       stdoutHas: ["2", "1", "0", "liftoff"] },
     { file: "examples/clock.qml",
       stdoutHas: ["[1]", "[5]"] },
+    { file: "examples/stat.js", args: ["/etc/hostname"],
+      stdoutHas: ["path:", "type:", "mtime:", "owner:"] },
+    { file: "examples/logrun.js",
+      args: ["/tmp/dosjs-logrun-out.log", "-", "--",
+             "sh", "-c", "echo hi; echo err 1>&2"],
+      stdoutHas: ["exit code:", "stderr merged"] },
 ];
 
 function runExample(spec) {
