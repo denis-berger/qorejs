@@ -7,6 +7,7 @@
 #include "js_io_device.h"
 #include "js_process.h"
 #include "js_sys_info.h"
+#include "js_timer.h"
 
 #include <QQmlEngine>
 
@@ -23,4 +24,5 @@ void registerQtBindings(QQmlEngine& engine) {
     g.setProperty("QFileInfo",           engine.newQMetaObject(&JsFileInfo::staticMetaObject));
     g.setProperty("QFileSystemWatcher",  engine.newQMetaObject(&JsFileSystemWatcher::staticMetaObject));
     g.setProperty("QSysInfo",            engine.newQObject(new JsSysInfo()));
+    g.setProperty("QTimer",              engine.newQMetaObject(&JsTimer::staticMetaObject));
 }
