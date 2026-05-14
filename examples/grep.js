@@ -25,8 +25,9 @@ function grepFile(filePath) {
     if (!f.open(QIODevice.ReadOnly | QIODevice.Text)) return;
 
     var lineNum = 0;
-    while (!f.atEnd()) {
+    while (true) {
         var line = f.readLine().toString();
+        if (line.length === 0) break;
         lineNum++;
         if (re.match(line)) {
             var cap = re.capture(line);

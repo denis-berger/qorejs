@@ -1,49 +1,54 @@
 #!/usr/bin/env dosjs
-function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
+var t = require("../lib/test");
 
-var u = new QUrl("https://user:pass@example.com:8080/path?q=1#frag");
+t.run("parse full URL", function () {
+    var u = new QUrl("https://user:pass@example.com:8080/path?q=1#frag");
+    t.ok(u.isValid(), "valid");
+    t.equal(u.scheme(), "https", "scheme");
+    t.equal(u.host(), "example.com", "host");
+    t.equal(u.port(), 8080, "port");
+    t.equal(u.path(), "/path", "path");
+    t.equal(u.query(), "q=1", "query");
+    t.equal(u.fragment(), "frag", "fragment");
+    t.equal(u.userName(), "user", "userName");
+    t.equal(u.password(), "pass", "password");
+    t.equal(u.fileName(), "path", "fileName");
+    t.equal(u.authority(), "user:pass@example.com:8080", "authority");
+    t.ok(!u.isRelative(), "not relative");
+    t.ok(!u.isLocalFile(), "not local file");
+    t.ok(!u.isEmpty(), "not empty");
+});
 
-assert(u.isValid(), "valid");
-assert(u.scheme() === "https", "scheme");
-assert(u.host() === "example.com", "host");
-assert(u.port() === 8080, "port");
-assert(u.path() === "/path", "path");
-assert(u.query() === "q=1", "query");
-assert(u.fragment() === "frag", "fragment");
-assert(u.userName() === "user", "userName");
-assert(u.password() === "pass", "password");
-assert(u.fileName() === "path", "fileName");
-assert(u.authority() === "user:pass@example.com:8080", "authority");
-assert(!u.isRelative(), "not relative");
-assert(!u.isLocalFile(), "not local file");
-assert(!u.isEmpty(), "not empty");
+t.run("mutations", function () {
+    var u = new QUrl("https://example.com");
+    u.setScheme("http");
+    t.equal(u.scheme(), "http", "setScheme");
+    u.setHost("other.com");
+    t.equal(u.host(), "other.com", "setHost");
+    u.setPort(9090);
+    t.equal(u.port(), 9090, "setPort");
+});
 
-// Mutations
-u.setScheme("http");
-assert(u.scheme() === "http", "setScheme");
-u.setHost("other.com");
-assert(u.host() === "other.com", "setHost");
-u.setPort(9090);
-assert(u.port() === 9090, "setPort");
+t.run("empty and invalid", function () {
+    var e = new QUrl();
+    t.ok(e.isEmpty(), "empty");
+    t.ok(!e.isValid(), "empty not valid");
 
-// Empty / invalid
-var e = new QUrl();
-assert(e.isEmpty(), "empty");
-assert(!e.isValid(), "empty not valid");
+    var bad = new QUrl("::not-valid");
+    t.ok(!bad.isValid(), "invalid url");
+    t.ok(bad.errorString().length > 0, "has error string");
+});
 
-var bad = new QUrl("::not-valid");
-assert(!bad.isValid(), "invalid url");
-assert(bad.errorString().length > 0, "has error string");
+t.run("local file URL", function () {
+    var f = new QUrl("file:///tmp/test.txt");
+    t.ok(f.isLocalFile(), "isLocalFile");
+    t.equal(f.toLocalFile(), "/tmp/test.txt", "toLocalFile");
+    t.equal(f.scheme(), "file", "file scheme");
+});
 
-// Local file
-var f = new QUrl("file:///tmp/test.txt");
-assert(f.isLocalFile(), "isLocalFile");
-assert(f.toLocalFile() === "/tmp/test.txt", "toLocalFile");
-assert(f.scheme() === "file", "file scheme");
+t.run("enums", function () {
+    t.ok(typeof QUrl.TolerantMode === "number", "TolerantMode");
+    t.ok(typeof QUrl.RemoveScheme === "number", "RemoveScheme");
+});
 
-// Enum access
-assert(typeof QUrl.TolerantMode === "number", "TolerantMode enum");
-assert(typeof QUrl.RemoveScheme === "number", "RemoveScheme enum");
-
-console.log("PASS: qurl");
-exit(0);
+t.summary();

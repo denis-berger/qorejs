@@ -1,0 +1,90 @@
+#!/usr/bin/env dosjs
+// Run each example as a subprocess and verify exit code + output.
+// Dog-fooding: uses dosjs's own QProcess + signalToPromise to test dosjs.
+var t = require("../lib/test");
+
+var BIN = __dirname + "/../build/dosjs";
+
+var examples = [
+    { file: "examples/hello.js",
+      stdoutHas: ["hello, dosjs"] },
+    { file: "examples/sysinfo.js",
+      stdoutHas: ["host:", "kernel:", "arch:"] },
+    { file: "examples/cpuinfo.js",
+      stdoutHas: ["CPUs:"] },
+    { file: "examples/ls.js", args: ["/tmp"],
+      stdoutHas: ["/tmp/"] },
+    { file: "examples/du.js", args: ["/tmp"],
+      stdoutHas: ["/tmp"] },
+    { file: "examples/find.js", args: ["/tmp", "*.txt"],
+      stdoutHas: ["files"] },
+    { file: "examples/pipe.js",
+      stdoutHas: ["HELLO FROM DOSJS"] },
+    { file: "examples/url-parse.js", args: ["https://example.com/path?q=1"],
+      stdoutHas: ["scheme:", "host:", "path:"] },
+    { file: "examples/timestamp.js",
+      stdoutHas: ["ISO:", "epoch:", "+7d:"] },
+    { file: "examples/grep.js", args: ["model", "/proc/cpuinfo"],
+      stdoutHas: ["match"] },
+    { file: "examples/mkdir.js",
+      stdoutHas: ["OK: mkdir demo passed"] },
+    { file: "examples/timer-objects.js",
+      stdoutHas: ["tick 1", "ticker done", "promise timer resolved"] },
+    { file: "examples/run.js", args: ["--", "echo", "run_test_ok"],
+      stdoutHas: ["run_test_ok", "exit=0"] },
+    { file: "examples/tee.js", args: ["--", "echo", "tee_test_ok"],
+      stdoutHas: ["tee_test_ok", "exit=0"] },
+];
+
+function runExample(spec) {
+    var p = new QProcess();
+    var script = __dirname + "/../" + spec.file;
+    var allArgs = [script].concat(spec.args || []);
+
+    // Safety timeout
+    var timer = setTimeout(function () {
+        p.kill();
+        console.error("  TIMEOUT:", spec.file);
+    }, 5000);
+
+    p.start(BIN, allArgs);
+    return signalToPromise(p, "finished").then(function () {
+        clearTimeout(timer);
+        var out = p.readAllStandardOutput().toString();
+        var err = p.readAllStandardError().toString();
+        var code = p.exitCode();
+        var expected = spec.exitCode || 0;
+
+        t.ok(code === expected, spec.file + " exit=" + code + " want=" + expected);
+
+        var checks = spec.stdoutHas || [];
+        for (var i = 0; i < checks.length; i++) {
+            t.ok(out.indexOf(checks[i]) !== -1,
+                spec.file + " stdout missing '" + checks[i] + "'");
+        }
+        var errChecks = spec.stderrHas || [];
+        for (var j = 0; j < errChecks.length; j++) {
+            t.ok(err.indexOf(errChecks[j]) !== -1,
+                spec.file + " stderr missing '" + errChecks[j] + "'");
+        }
+        console.log("  ok:", spec.file);
+    });
+}
+
+// Run sequentially via promise chain
+var chain = Promise.resolve();
+for (var i = 0; i < examples.length; i++) {
+    (function (spec) {
+        chain = chain.then(function () {
+            return runExample(spec);
+        });
+    })(examples[i]);
+}
+
+chain.then(function () {
+    console.log("OK: examples (" + examples.length + " tested)");
+    exit(0);
+}).then(undefined, function (e) {
+    console.error("FAIL:", e.message || e);
+    exit(1);
+});
