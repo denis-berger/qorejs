@@ -1,16 +1,21 @@
 #include "register_all.h"
 
+#include "js_date_time.h"
 #include "js_dir.h"
 #include "js_file.h"
 #include "js_file_info.h"
 #include "js_file_system_watcher.h"
 #include "js_io_device.h"
+#include "js_network_access_manager.h"
+#include "js_network_reply.h"
+#include "js_network_request.h"
 #include "js_process.h"
-#include "js_sys_info.h"
-#include "js_timer.h"
-#include "js_url.h"
-#include "js_date_time.h"
 #include "js_regular_expression.h"
+#include "js_sys_info.h"
+#include "js_tcp_socket.h"
+#include "js_timer.h"
+#include "js_udp_socket.h"
+#include "js_url.h"
 
 #include <QQmlEngine>
 
@@ -24,6 +29,10 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     // before the work completes.
     JsTimer::setTracker(&tracker);
     JsFileSystemWatcher::setTracker(&tracker);
+    JsTcpSocket::setTracker(&tracker);
+    JsUdpSocket::setTracker(&tracker);
+    JsNetworkAccessManager::setTracker(&tracker);
+    JsNetworkAccessManager::setEngine(&engine);
 
     auto g = engine.globalObject();
     g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
@@ -39,4 +48,10 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
     g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));
     g.setProperty("QRegularExpression", engine.newQMetaObject(&JsRegularExpression::staticMetaObject));
+    g.setProperty("QTcpSocket",          engine.newQMetaObject(&JsTcpSocket::staticMetaObject));
+    g.setProperty("QUdpSocket",          engine.newQMetaObject(&JsUdpSocket::staticMetaObject));
+    g.setProperty("QNetworkRequest",     engine.newQMetaObject(&JsNetworkRequest::staticMetaObject));
+    g.setProperty("QNetworkReply",       engine.newQMetaObject(&JsNetworkReply::staticMetaObject));
+    g.setProperty("QNetworkAccessManager",
+                  engine.newQMetaObject(&JsNetworkAccessManager::staticMetaObject));
 }

@@ -251,6 +251,11 @@ check before duplicating.
 - `QUrl`
 - `QDateTime`
 - `QRegularExpression`
+- `QTcpSocket`
+- `QUdpSocket`
+- `QNetworkRequest`
+- `QNetworkReply` (enum-only — error constants)
+- `QNetworkAccessManager`
 
 ### Runtime globals (added by dosjs on top of QQmlEngine's built-ins)
 ```js
@@ -262,6 +267,7 @@ setTimeout(fn, ms, ...args)  → handle
 setInterval(fn, ms, ...args) → handle
 clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) → Promise<args>
+onSignal(sigName, callback)             // POSIX signal handler (SIGTERM/SIGINT/SIGHUP/SIGUSR1/SIGUSR2)
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).
@@ -402,7 +408,7 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
 
 - **v0.2**: `QTcpSocket`, `QUdpSocket`, `QNetworkAccessManager`,
   `QNetworkRequest`, `QNetworkReply`; SIGTERM/SIGINT via `QSocketNotifier`
-  on a self-pipe exposed as `onSignal("SIGTERM", fn)`.
+  on a self-pipe exposed as `onSignal("SIGTERM", fn)`. **Complete.**
 - **v0.3**: `QDBusInterface`, `QDBusConnection`; libgpiod wrapper class
   `Gpio` (chip + line objects, edge events as signals).
 - **v0.4**: `QSettings`, `QStandardPaths`, `QTextStream`, more `QtCore`.
@@ -463,17 +469,17 @@ copies.
 
 ## Current status
 
-Steps 1–12 are complete. v0.1 is done.
+Steps 1–12 are complete. v0.1 is done. v0.2 is complete.
 
-- Repo scaffolded; CMake build links only `Qt6::Core` + `Qt6::Qml`. `ldd`
-  shows `libQt6Qml`, `libQt6Core`, `libQt6Network` (Network is a transitive
-  dep of Qml, not linked by us). No `QtQuick`, no `QtGui`.
+- Repo scaffolded; CMake build links `Qt6::Core` + `Qt6::Qml` + `Qt6::Network`.
+  `ldd` shows `libQt6Qml`, `libQt6Core`, `libQt6Network`. No `QtQuick`,
+  no `QtGui`.
 - `main.cpp` dispatches `--help`, `--version`, `-e`, `.js`, `.qml`.
 - JS mode (`runner.cpp`) and QML mode (`qml_runner.cpp`) — both strip
   shebang while preserving line numbers (`#!...` → `//...`).
 - Runtime globals: `argv`, `__filename`, `__dirname`, `exit(code)`,
   `require()`, `setTimeout`/`setInterval`/`clearTimeout`/`clearInterval`,
-  `signalToPromise(obj, signalName)`.
+  `signalToPromise(obj, signalName)`, `onSignal(sigName, callback)`.
 - `EventTracker` auto-quit for JS mode (sync-only scripts exit cleanly
   without an explicit `exit()`). QML mode does NOT call
   `topLevelFinished()` — declarative async (Timer, bindings) is invisible
@@ -529,13 +535,46 @@ Steps 1–12 are complete. v0.1 is done.
     segments, including `[""]` for an empty subject), isValid/errorString,
     PatternOption enums plus `(pattern, opts)` ctor and
     `setPatternOptions(opts)` / `patternOptions()`.
+  - `QTcpSocket` (`JsTcpSocket`) — connectToHost/disconnectFromHost,
+    waitForConnected/ReadyRead/Disconnected/BytesWritten, readAll/readLine/
+    write/close (re-exposed QIODevice methods as Q_INVOKABLE), state/error/
+    errorString, bytesAvailable/bytesToWrite, localAddress/port,
+    peerAddress/peerName/peerPort, isValid/socketDescriptor,
+    setSocketOption/socketOption, abort. Signals: connected, disconnected,
+    readyRead, bytesWritten, stateChanged, errorOccurred. Retains the
+    EventTracker while connected. SocketState/SocketError/
+    NetworkLayerProtocol/BindMode enums mirrored from QAbstractSocket.
+  - `QUdpSocket` (`JsUdpSocket`) — bind/bindAddress, writeDatagram,
+    readDatagram (returns data only, no sender info), hasPendingDatagrams,
+    pendingDatagramSize, state/error/errorString, localAddress/port,
+    close/abort (both release the EventTracker retain). Retains the
+    EventTracker while bound. Same enum mirror as QTcpSocket.
+  - `QNetworkRequest` (`JsNetworkRequest`) — value-type wrapper
+    (QObject-with-member, like JsUrl). setUrl/url, setHeader/header,
+    setRawHeader/rawHeader/hasRawHeader. KnownHeaders enum.
+  - `QNetworkReply` (`JsNetworkReply`) — enum-only wrapper (like JsIoDevice).
+    NetworkError enum for error constants.
+  - `JsNetworkReplyWrapper` — internal wrapper returned by QNAM methods.
+    V4 only exposes slots and Q_PROPERTY on raw `QObject*` pointers from
+    `Q_INVOKABLE` — regular public methods like `readAll()`, `error()`,
+    `errorString()`, `attribute()` are invisible. `JsNetworkReplyWrapper`
+    re-exposes them as Q_INVOKABLE and forwards signals with clean types.
+    Exposes: readAll/read, error/errorString, attribute(int)/statusCode(),
+    bytesAvailable, abort/close. Signals: finished, errorOccurred(int),
+    readyRead, downloadProgress. Not registered as a JS global — only
+    obtained as return value of QNAM methods.
+  - `QNetworkAccessManager` (`JsNetworkAccessManager`) — get/post/put/
+    deleteResource/head. Accepts JsNetworkRequest instances. Returns
+    JsNetworkReplyWrapper* (not raw QNetworkReply*). Retains the
+    EventTracker per pending reply. Throws TypeError for non-QNetworkRequest
+    arguments and returns null. Operation enum.
 - Test harness: `tests/run_tests.sh` picks up `test_*.{js,qml,sh}`,
-  supports a `// args: ...` directive at the top of script tests. 22/22
+  supports a `// args: ...` directive at the top of script tests. 31/31
   tests pass.
 - Test framework: `lib/test.js` provides `ok`, `equal`, `notEqual`, `throws`,
   `match`, `run`, `summary` as a CommonJS module. Used by `test_qsysinfo.js`,
   `test_qurl.js`, and `test_examples.js`.
-- Example coverage: `tests/test_examples.js` runs all 14 examples as
+- Example coverage: `tests/test_examples.js` runs all 23 examples as
   subprocesses via QProcess + signalToPromise, verifying exit codes and
   stdout content.
 
@@ -648,6 +687,31 @@ per quirk.
     `Q_INVOKABLE void start()` — omitting the no-arg overload causes
     "Insufficient arguments" when JS calls `t.start()` without a value.
 
+16. **V4 only exposes slots and Q_PROPERTY on raw `QObject*` returned from
+    `Q_INVOKABLE` — regular public methods are invisible.** If a
+    `Q_INVOKABLE` returns a `QNetworkReply*`, `QFile*`, or any raw
+    `QObject*`, JS can call its slots (e.g. `abort()`, `close()`) and
+    read its Q_PROPERTYs, but `readAll()`, `error()`, `errorString()`,
+    `bytesAvailable()` — which are plain public methods on `QIODevice`/
+    `QNetworkReply` — will be `undefined`. This is NOT what the Qt docs
+    suggest ("all public methods are accessible"). In practice only
+    `Q_INVOKABLE`, slots, and Q_PROPERTYs on the exact dynamic type are
+    reachable. Workaround: create a thin QObject wrapper (e.g.
+    `JsNetworkReplyWrapper`) that re-exposes the needed methods as
+    `Q_INVOKABLE`. This also applies to uncaught TypeErrors inside `.then()`
+    callbacks — they silently reject the promise (see quirk #17).
+
+17. **Uncaught exceptions inside `.then()` callbacks are silently
+    swallowed by V4.** An exception thrown inside a `.then()` handler
+    rejects the returned promise, but if that rejection is unhandled,
+    V4 does not report it and execution continues. The practical risk:
+    if a body-reading call fails with TypeError inside a `signalToPromise`
+    `.then()`, the `assert` and `exit()` after it never run, but if the
+    EventTracker has no other retains the process auto-quits with exit 0
+    — silently passing a test that never actually ran. Always verify
+    that `.then()` callbacks complete via an explicit `exit(0)` that
+    you can confirm fires.
+
 ## QByteArray ↔ JS interop (relevant for future bindings)
 
 - `QFile::readAll()` and `QProcess::readAllStandardOutput()` return
@@ -661,28 +725,12 @@ per quirk.
 
 ## Next steps
 
-- **Step 9**: `QSysInfo` — requires a thin `JsSysInfo` wrapper (QSysInfo is
-  not a QObject, has no `staticMetaObject`). Registered as a singleton via
-  `engine.newQObject(new JsSysInfo())` so scripts call `QSysInfo.foo()`
-  directly. Exposes `machineHostName()`, `kernelVersion()`, `kernelType()`,
-  `productType()`, `productVersion()`, `prettyProductName()`,
-  `currentCpuArchitecture()`, `buildAbi()`, `machineUniqueId()`,
-  `bootUniqueId()`. Satisfies AC #4. **Complete.**
-- **Step 10**: `JsTimer` — standalone `QTimer` binding (distinct from the
-  `setTimeout`/`setInterval` globals). Exposes `start(msec)`, `start()`,
-  `stop()`, `interval` (Q_PROPERTY), `singleShot` (Q_PROPERTY), `isActive()`,
-  `timerId()`, and the `timeout` signal. **Complete.**
-- **Step 11**: `JsUrl`, `JsDateTime`, `JsRegularExpression` — value-type
-  wrappers using the QObject-with-member pattern (see `js_dir.h`).
-  `QUrl`: parse/decompose/mutate URLs, `isValid`, `isLocalFile`, enums.
-  `QDateTime`: ISO parse, `format(fmt)`, epoch round-trip, date components,
-  `addDays`/`addMonths`/`addYears`/`addSecs` (in-place mutation).
-  `QRegularExpression`: `match`, `capture`, `allCaptures`, `replace`,
-  `split`, `isValid`/`errorString`, PatternOption enums. **Complete.**
-- **Step 12**: Buildroot package (`buildroot/package/dosjs/`) — `Config.in`,
-  `dosjs.mk` (cmake-package, `SITE_METHOD = local`), `dosjs.hash` (LICENSE
-  sha256). Uses `$(BR2_EXTERNAL_DOSJS_PATH)` for development; switch to
-  HTTP/git site method for releases. **Complete.**
+- **v0.2 is complete**: QtNetwork bindings (QTcpSocket, QUdpSocket,
+  QNetworkAccessManager, QNetworkRequest, QNetworkReply,
+  JsNetworkReplyWrapper) and POSIX signal handling (`onSignal()`). 31/31
+  tests pass.
+- **v0.3** (next): `QDBusInterface`, `QDBusConnection`; libgpiod wrapper
+  class `Gpio` (chip + line objects, edge events as signals).
 
 ## Files added beyond the original layout
 
@@ -719,3 +767,30 @@ per quirk.
   owner/group, permissions, symLinkTarget),
   `examples/logrun.js` (redirect a child's streams to log files via
   QProcess.setStandardOutputFile/ErrorFile + MergedChannels).
+- `src/qt_bindings/js_tcp_socket.{h,cpp}` — QTcpSocket wrapper.
+- `src/qt_bindings/js_udp_socket.{h,cpp}` — QUdpSocket wrapper.
+- `src/qt_bindings/js_network_request.{h,cpp}` — QNetworkRequest value-type wrapper.
+- `src/qt_bindings/js_network_reply.{h,cpp}` — QNetworkReply enum-only wrapper.
+- `src/qt_bindings/js_network_reply_wrapper.{h,cpp}` — reply wrapper returned
+  by QNAM methods; re-exposes readAll/error/errorString/statusCode/attribute
+  as Q_INVOKABLE and forwards signals (see V4 quirk #16).
+- `src/qt_bindings/js_network_access_manager.{h,cpp}` — QNetworkAccessManager wrapper.
+- `src/signal_handler.{h,cpp}` — self-pipe + QSocketNotifier POSIX signal handler.
+  Each OS signal handler is installed only when a callback is registered for
+  that specific signal; unregistered signals retain their default action.
+  Destructor restores only intercepted signals, not all five.
+- `tests/test_tcp_socket.js` — TCP echo client test (socat echo server).
+- `tests/test_tcp_error.js` — TCP connection-refused error path.
+- `tests/test_udp_socket.js` — UDP sendto/recvfrom test.
+- `tests/test_udp_close.js` — UDP close() releases EventTracker; auto-quit fires.
+- `tests/test_http.js` — HTTP GET test (socat raw server).
+- `tests/test_nam_post.js` — HTTP POST, connection-refused error, bad-arg TypeError.
+- `tests/test_signal_handler.js` — SIGUSR1 self-signal test.
+- `tests/test_signal_regression.sh` — regression: onSignal("SIGUSR1") must not
+  intercept SIGUSR2 (verifies per-signal OS handler installation).
+- `examples/tcp-echo-client.js` — connect to TCP echo server.
+- `examples/http-get.js` — fetch URL, print status and body.
+- `examples/http-post.js` — POST JSON body, print status and response.
+- `examples/signal-handler.js` — daemon-style graceful shutdown on SIGTERM/SIGINT.
+- `examples/udp-logger.js` — bind UDP port, print timestamped datagrams in loop.
+- `examples/reload-on-sighup.js` — SIGHUP reload + SIGTERM/SIGINT shutdown.

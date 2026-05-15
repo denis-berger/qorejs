@@ -1,0 +1,42 @@
+#pragma once
+
+#include <QNetworkReply>
+#include <QObject>
+
+// Wrapper around a raw QNetworkReply* that re-exposes the useful interface
+// as Q_INVOKABLE methods and forwards signals with clean types.
+//
+// V4 exposes only slots and Q_PROPERTY on raw QObject pointers returned
+// from Q_INVOKABLE — regular public methods like readAll(), error(),
+// errorString() and attribute() are invisible. This wrapper makes them
+// accessible from JavaScript.
+//
+// Parented to the reply so it is destroyed automatically when QNAM
+// cleans up the reply.
+class JsNetworkReplyWrapper : public QObject {
+    Q_OBJECT
+    QNetworkReply* m_reply;
+public:
+    explicit JsNetworkReplyWrapper(QNetworkReply* reply, QObject* parent = nullptr);
+
+    Q_INVOKABLE QByteArray readAll()            { return m_reply->readAll(); }
+    Q_INVOKABLE QByteArray read(qint64 n)       { return m_reply->read(n); }
+    Q_INVOKABLE qint64 bytesAvailable() const   { return m_reply->bytesAvailable(); }
+    Q_INVOKABLE int    error() const            { return int(m_reply->error()); }
+    Q_INVOKABLE QString errorString() const     { return m_reply->errorString(); }
+    Q_INVOKABLE QVariant attribute(int code) const {
+        return m_reply->attribute(QNetworkRequest::Attribute(code));
+    }
+    // Convenience: HTTP status code (QNetworkRequest::HttpStatusCodeAttribute = 0).
+    Q_INVOKABLE int statusCode() const {
+        return m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    }
+    Q_INVOKABLE void abort() { m_reply->abort(); }
+    Q_INVOKABLE void close() { m_reply->close(); }
+
+signals:
+    void finished();
+    void errorOccurred(int error);
+    void readyRead();
+    void downloadProgress(qint64 received, qint64 total);
+};

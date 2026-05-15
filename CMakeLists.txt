@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network)
 
 add_executable(dosjs
     src/main.cpp
@@ -30,10 +30,17 @@ add_executable(dosjs
     src/qt_bindings/js_url.cpp
     src/qt_bindings/js_date_time.cpp
     src/qt_bindings/js_regular_expression.cpp
+    src/qt_bindings/js_tcp_socket.cpp
+    src/qt_bindings/js_udp_socket.cpp
+    src/qt_bindings/js_network_access_manager.cpp
+    src/qt_bindings/js_network_request.cpp
+    src/qt_bindings/js_network_reply.cpp
+    src/qt_bindings/js_network_reply_wrapper.cpp
+    src/signal_handler.cpp
 )
 
 target_include_directories(dosjs PRIVATE src)
-target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml)
+target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network)
 
 target_compile_options(dosjs PRIVATE -Wall -Wextra -Wpedantic)
 

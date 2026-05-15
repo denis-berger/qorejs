@@ -4,6 +4,7 @@
 #include "exit.h"
 #include "promise.h"
 #include "require.h"
+#include "signal_handler.h"
 #include "timers.h"
 #include "qt_bindings/register_all.h"
 
@@ -44,6 +45,7 @@ Runtime makeRuntime(const QString& scriptPath,
     installExit(*engine, *tracker);
     installTimers(*engine, *tracker);
     installPromise(*engine, *tracker);
+    installSignalHandler(*engine, *tracker);
 
     auto* requireHost = new RequireHost(*engine, engine);
     installRequire(*engine, *requireHost, absDir);
