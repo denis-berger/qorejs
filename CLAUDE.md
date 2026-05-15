@@ -169,6 +169,8 @@ dosjs/
 │   └── ... (21 JS + 3 QML examples)
 ├── lib/
 │   └── test.js                 # CommonJS test framework module
+├── plans/
+│   └── tui.md                  # v0.6 TUI module — design study & plan
 ├── tests/
 │   ├── run_tests.sh
 │   ├── test_examples.js         # subprocess tests for all examples
@@ -407,20 +409,31 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
 - **v0.5**: ES modules (`import` via `QJSEngine::importModule`),
   `Worker` class wrapping a QThread + own `QQmlEngine`.
 - **v0.6 — TUI module**: declarative terminal UI via QML, no QtQuick.
+  Detailed plan in `plans/tui.md` (framework comparison, catalog
+  rationale, architectural recommendation, open questions).
   - C++ types registered via `qmlRegisterType<T>("Tui", 1, 0, "Foo")`:
     `Screen` (root, owns the terminal in raw mode), layout types
-    (`Hbox`, `Vbox`, `Stack`, `Grid`), widgets (`Label`, `Button`,
-    `Input`, `List`, `Table`, `Progress`, `Spinner`), focus/key handling.
+    (`Hbox`, `Vbox`, `Stack`, `SimpleGrid`, `ScrollView`), widgets
+    (`Label` with wrap, `Button`, `Checkbox`, `Input`, `List`,
+    `Progress`, `Spinner`). `Table`, `Tree`, multi-select list, and
+    real CSS-Grid layout are deferred past v0.6 — see plan §3.5 for
+    why this catalog and not the original one.
+  - Layout via vendored Yoga (Facebook's flexbox engine) — don't
+    invent. Borders/titles are properties on containers, not a
+    separate widget (QML idiom).
   - Backend writes to stdout via ANSI escape sequences (hand-rolled —
-    avoid ncurses dependency); frame diffing for minimal updates;
-    SIGWINCH for resize.
+    avoid ncurses dependency); cell-buffer front/back diff for minimal
+    updates; SIGWINCH for resize. Render coalesced via 0-ms
+    `QTimer::singleShot` on first invalidation per event-loop tick.
   - Input: stdin in raw mode via `QSocketNotifier`, key parser, dispatch
-    to focused element through signals.
+    to focused element through signals. Mouse deferred to v0.6.1.
   - Property bindings work end-to-end: `Label { text: "n=" + counter }`
     re-renders the label when `counter` changes.
   - Invoked as `dosjs ui.qml` where `ui.qml` has `import Tui 1.0` and a
-    `Screen` root; or `dosjs --tui ui.qml` if explicit mode dispatch is
-    cleaner.
+    `Screen` root — no `--tui` flag (the document is self-describing).
+  - Crash-safe terminal restore is the single most important property:
+    raw-mode + alt-screen restored on destructor, atexit, AND fatal
+    message handler.
 - **v0.7**: Optional integration with dOs HMI process — shared Q_GADGET
   headers consumed by both binaries so types flow across the IPC boundary
   unchanged.
