@@ -463,7 +463,7 @@ copies.
 
 ## Current status
 
-Steps 1–11 are complete:
+Steps 1–12 are complete. v0.1 is done.
 
 - Repo scaffolded; CMake build links only `Qt6::Core` + `Qt6::Qml`. `ldd`
   shows `libQt6Qml`, `libQt6Core`, `libQt6Network` (Network is a transitive
@@ -679,7 +679,10 @@ per quirk.
   `addDays`/`addMonths`/`addYears`/`addSecs` (in-place mutation).
   `QRegularExpression`: `match`, `capture`, `allCaptures`, `replace`,
   `split`, `isValid`/`errorString`, PatternOption enums. **Complete.**
-- **Step 12** (next): Buildroot package (`buildroot/package/dosjs/`).
+- **Step 12**: Buildroot package (`buildroot/package/dosjs/`) — `Config.in`,
+  `dosjs.mk` (cmake-package, `SITE_METHOD = local`), `dosjs.hash` (LICENSE
+  sha256). Uses `$(BR2_EXTERNAL_DOSJS_PATH)` for development; switch to
+  HTTP/git site method for releases. **Complete.**
 
 ## Files added beyond the original layout
 
