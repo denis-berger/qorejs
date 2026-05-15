@@ -1,12 +1,14 @@
 cmake_minimum_required(VERSION 3.21)
-project(dosjs LANGUAGES CXX VERSION 0.1.0)
+project(dosjs LANGUAGES CXX VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBGPIOD REQUIRED libgpiod)
 
 add_executable(dosjs
     src/main.cpp
@@ -36,11 +38,15 @@ add_executable(dosjs
     src/qt_bindings/js_network_request.cpp
     src/qt_bindings/js_network_reply.cpp
     src/qt_bindings/js_network_reply_wrapper.cpp
+    src/qt_bindings/js_dbus_interface.cpp
+    src/qt_bindings/js_gpio_chip.cpp
+    src/qt_bindings/js_gpio_line.cpp
     src/signal_handler.cpp
 )
 
-target_include_directories(dosjs PRIVATE src)
-target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network)
+target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
+target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus
+                                    ${LIBGPIOD_LIBRARIES} gpiodcxx)
 
 target_compile_options(dosjs PRIVATE -Wall -Wextra -Wpedantic)
 

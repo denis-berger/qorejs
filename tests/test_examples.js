@@ -54,6 +54,9 @@ var examples = [
       args: ["/tmp/dosjs-logrun-out.log", "-", "--",
              "sh", "-c", "echo hi; echo err 1>&2"],
       stdoutHas: ["exit code:", "stderr merged"] },
+    { file: "examples/dbus-query.js",
+      stdoutHas: ["Session bus ID:", "org.freedesktop.DBus"] },
+    // gpio-blink.js and gpio-watch.js require /dev/gpiochip0; skipped here.
 ];
 
 function runExample(spec) {

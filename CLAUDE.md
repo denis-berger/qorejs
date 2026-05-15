@@ -256,6 +256,9 @@ check before duplicating.
 - `QNetworkRequest`
 - `QNetworkReply` (enum-only — error constants)
 - `QNetworkAccessManager`
+- `QDBusInterface` (`JsDBusInterface`, composition-based — see quirk #18)
+- `GpioChip` (`JsGpioChip`) — libgpiod 2.x chip wrapper
+- `GpioLine` (`JsGpioLine`, not directly constructible — returned by GpioChip methods)
 
 ### Runtime globals (added by dosjs on top of QQmlEngine's built-ins)
 ```js
@@ -469,11 +472,11 @@ copies.
 
 ## Current status
 
-Steps 1–12 are complete. v0.1 is done. v0.2 is complete.
+Steps 1–12 are complete. v0.1 is done. v0.2 is complete. v0.3 is complete.
 
-- Repo scaffolded; CMake build links `Qt6::Core` + `Qt6::Qml` + `Qt6::Network`.
-  `ldd` shows `libQt6Qml`, `libQt6Core`, `libQt6Network`. No `QtQuick`,
-  no `QtGui`.
+- Repo scaffolded; CMake build links `Qt6::Core` + `Qt6::Qml` + `Qt6::Network`
+  + `Qt6::DBus` + `libgpiod`/`libgpiodcxx`. `ldd` shows those libs plus
+  `libdbus-1`. No `QtQuick`, no `QtGui`.
 - `main.cpp` dispatches `--help`, `--version`, `-e`, `.js`, `.qml`.
 - JS mode (`runner.cpp`) and QML mode (`qml_runner.cpp`) — both strip
   shebang while preserving line numbers (`#!...` → `//...`).
@@ -568,8 +571,34 @@ Steps 1–12 are complete. v0.1 is done. v0.2 is complete.
     JsNetworkReplyWrapper* (not raw QNetworkReply*). Retains the
     EventTracker per pending reply. Throws TypeError for non-QNetworkRequest
     arguments and returns null. Operation enum.
+  - `QDBusInterface` (`JsDBusInterface`) — **composition-based** (contains
+    a `QDBusInterface*` rather than subclassing it — subclassing causes V4
+    to route through QDBusInterface's dynamic D-Bus metaobject and crash;
+    see V4 quirk #18). Constructor: `new QDBusInterface(service, path,
+    interface, bus)` where bus is `"session"` (default) or `"system"`.
+    `call(method, args)` — synchronous, returns JS array or undefined on
+    error; `callAsync(method, args, callback)` — callback receives
+    `(argsArray, errorString)`; `subscribe(signal, callback)` — D-Bus
+    signal subscription via QDBusConnection::connect; `isValid()`,
+    `lastError()`, `serviceName()`, `objectPath()`, `ifaceName()`.
+    D-Bus return values converted: primitives → JS primitives, QDBusObjectPath/
+    QDBusSignature → strings, QDBusVariant → unwrapped, QVariantList →
+    JS arrays, QVariantMap → JS objects. `callAsync` retains EventTracker.
+  - `GpioChip` (`JsGpioChip`) — libgpiod 2.x chip wrapper. Open by path
+    (`new GpioChip("/dev/gpiochip0")`) or index (`new GpioChip(0)`).
+    `isOpen()`, `name()`, `label()`, `numLines()`, `close()`.
+    `requestInput(offset)` → JsGpioLine* with both-edge detection enabled,
+    retains EventTracker while active. `requestOutput(offset, value)` →
+    JsGpioLine* (output, does not retain — release explicitly).
+  - `GpioLine` (`JsGpioLine`, not directly constructible) — active GPIO
+    line request. `getValue()` (0/1), `setValue(value)` (output only),
+    `offset()`, `isValid()`, `release()`. Signal: `edgeEvent(type, offset)`
+    where type is `GpioLine.RisingEdge` (1) or `GpioLine.FallingEdge` (2).
+    Uses QSocketNotifier on the libgpiod request fd for event-loop
+    integration. Constructor: gpiod exceptions caught; isValid() returns
+    false on failure.
 - Test harness: `tests/run_tests.sh` picks up `test_*.{js,qml,sh}`,
-  supports a `// args: ...` directive at the top of script tests. 31/31
+  supports a `// args: ...` directive at the top of script tests. 34/34
   tests pass.
 - Test framework: `lib/test.js` provides `ok`, `equal`, `notEqual`, `throws`,
   `match`, `run`, `summary` as a CommonJS module. Used by `test_qsysinfo.js`,
@@ -702,7 +731,30 @@ per quirk.
     callbacks — they silently reject the promise (see quirk #17).
 
 17. **Uncaught exceptions inside `.then()` callbacks are silently
-    swallowed by V4.** An exception thrown inside a `.then()` handler
+    swallowed by V4.**
+
+18. **`QDBusArgument::operator>>(QVariant&)` only works for the D-Bus variant
+    type ('v') — calling it on plain elements (e.g. int32 inside 'ai') aborts.**
+    When extracting elements from a D-Bus array, dict, or struct, you must use
+    the typed operator>> matching the element's D-Bus signature: `int v; arg >> v`
+    for 'i', `QString v; arg >> v` for 's', etc. Use `currentSignature()` to
+    dispatch to the right overload at runtime. See `convertDbusArgument()` /
+    `readElement()` in `js_dbus_interface.cpp` for the full dispatch table
+    covering all basic D-Bus types plus nested complex types.
+
+19. **Don't subclass `QDBusInterface` — its dynamic meta-object crashes V4.**
+    `QDBusInterface` populates a *dynamic* meta-object at runtime from D-Bus
+    introspection data. When V4 tries to dispatch a call through the combined
+    static+dynamic meta-object (e.g. `iface.isValid()`), it hits a slot
+    slot from the dynamic table, tries to copy a null `QVariant` return
+    value, and segfaults. Workaround: use **composition** — keep a private
+    `QDBusInterface* m_iface` and re-expose the needed operations as
+    `Q_INVOKABLE` on the outer `JsDBusInterface` class. This gives V4 a
+    static-only meta-object to dispatch through. See `js_dbus_interface.h`.
+    Also: `QDBusInterface::isValid()` requires a successful introspection
+    round-trip, which may not have completed before the event loop starts;
+    checking `connection().isConnected() && !service().isEmpty()` is more
+    reliable for scripts. An exception thrown inside a `.then()` handler
     rejects the returned promise, but if that rejection is unhandled,
     V4 does not report it and execution continues. The practical risk:
     if a body-reading call fails with TypeError inside a `signalToPromise`
@@ -729,8 +781,12 @@ per quirk.
   QNetworkAccessManager, QNetworkRequest, QNetworkReply,
   JsNetworkReplyWrapper) and POSIX signal handling (`onSignal()`). 31/31
   tests pass.
-- **v0.3** (next): `QDBusInterface`, `QDBusConnection`; libgpiod wrapper
-  class `Gpio` (chip + line objects, edge events as signals).
+- **v0.3 is complete**: `QDBusInterface` (composition-based, see V4 quirk
+  #18); `GpioChip` + `GpioLine` libgpiod 2.x wrappers with QSocketNotifier
+  edge-event integration. 34/34 tests pass (includes roundtrip test with
+  Python D-Bus server; GPIO chip tests skipped on machines without
+  `/dev/gpiochip0`).
+- **v0.4** (next): `QSettings`, `QStandardPaths`, `QTextStream`, more QtCore.
 
 ## Files added beyond the original layout
 
@@ -794,3 +850,20 @@ per quirk.
 - `examples/signal-handler.js` — daemon-style graceful shutdown on SIGTERM/SIGINT.
 - `examples/udp-logger.js` — bind UDP port, print timestamped datagrams in loop.
 - `examples/reload-on-sighup.js` — SIGHUP reload + SIGTERM/SIGINT shutdown.
+- `src/qt_bindings/js_dbus_interface.{h,cpp}` — QDBusInterface composition
+  wrapper (V4 quirk #18); call/callAsync/subscribe; D-Bus type conversion.
+- `src/qt_bindings/js_gpio_chip.{h,cpp}` — libgpiod 2.x GpioChip wrapper.
+- `src/qt_bindings/js_gpio_line.{h,cpp}` — GpioLine wrapper with
+  QSocketNotifier edge-event integration.
+- `tests/test_dbus.js` — D-Bus test against `org.freedesktop.DBus`
+  (isValid, sync call, async call, error path).
+- `tests/test_dbus_roundtrip.js` — full roundtrip via Python server:
+  all `QDBusInterface` methods (call/callAsync/subscribe), all basic
+  D-Bus types (string/int/bool/array/dict/variant), error path.
+- `tests/helpers/dbus_server.py` — Python `dbus-python` server used by
+  `test_dbus_roundtrip.js`; exports `Hello`, `Add`, `Echo`, `Negate`,
+  `Range`, `Info`, `EmitGreeting` + `Greeting` signal, `RaiseFault`.
+- `tests/test_gpio.js` — GPIO test; skips gracefully without hardware.
+- `examples/dbus-query.js` — list session bus names via `QDBusInterface`.
+- `examples/gpio-blink.js` — blink LED on GPIO output line (skips without hardware).
+- `examples/gpio-watch.js` — watch GPIO input line for edge events (skips without hardware).

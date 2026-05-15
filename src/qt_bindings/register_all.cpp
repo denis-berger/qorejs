@@ -1,10 +1,13 @@
 #include "register_all.h"
 
 #include "js_date_time.h"
+#include "js_dbus_interface.h"
 #include "js_dir.h"
 #include "js_file.h"
 #include "js_file_info.h"
 #include "js_file_system_watcher.h"
+#include "js_gpio_chip.h"
+#include "js_gpio_line.h"
 #include "js_io_device.h"
 #include "js_network_access_manager.h"
 #include "js_network_reply.h"
@@ -33,6 +36,9 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     JsUdpSocket::setTracker(&tracker);
     JsNetworkAccessManager::setTracker(&tracker);
     JsNetworkAccessManager::setEngine(&engine);
+    JsDBusInterface::setTracker(&tracker);
+    JsDBusInterface::setEngine(&engine);
+    JsGpioChip::setTracker(&tracker);
 
     auto g = engine.globalObject();
     g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
@@ -54,4 +60,10 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QNetworkReply",       engine.newQMetaObject(&JsNetworkReply::staticMetaObject));
     g.setProperty("QNetworkAccessManager",
                   engine.newQMetaObject(&JsNetworkAccessManager::staticMetaObject));
+    g.setProperty("QDBusInterface",
+                  engine.newQMetaObject(&JsDBusInterface::staticMetaObject));
+    g.setProperty("GpioChip",
+                  engine.newQMetaObject(&JsGpioChip::staticMetaObject));
+    g.setProperty("GpioLine",
+                  engine.newQMetaObject(&JsGpioLine::staticMetaObject));
 }

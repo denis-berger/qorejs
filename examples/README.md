@@ -68,7 +68,7 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `require-demo.js` | `dosjs require-demo.js` | CommonJS `require()` — `.js` and `.json`, relative resolution, module cache. |
-| `qt-helpers.js` | `dosjs qt-helpers.js` | Built-in `Qt.*` namespace utilities — `Qt.formatDateTime`, `Qt.md5`, `Qt.btoa`, `Qt.platform`, `Qt.locale`. |
+| `qt-helpers.js` | `dosjs qt-helpers.js` | Built-in `Qt.*` namespace — `Qt.formatDateTime`, `Qt.md5`, `Qt.btoa`, `Qt.platform`, `Qt.locale`. |
 
 ---
 
@@ -79,7 +79,7 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 | `http-get.js` | `dosjs http-get.js <url>` | HTTP GET via `QNetworkAccessManager` — headers, status code, response body. |
 | `http-post.js` | `dosjs http-post.js <url> [json]` | HTTP POST with a JSON body and `Content-Type` raw header. |
 | `tcp-echo-client.js` | `dosjs tcp-echo-client.js [host] [port]` | `QTcpSocket` — connect, write, read echo, disconnect. Default port: 7000. |
-| `udp-logger.js` | `dosjs udp-logger.js [port]` | `QUdpSocket` — bind a port, loop on `readyRead`, print timestamped datagrams. Default port: 9000. Send with `echo "msg" \| nc -u 127.0.0.1 9000`. |
+| `udp-logger.js` | `dosjs udp-logger.js [port]` | `QUdpSocket` — bind, loop on `readyRead`, print timestamped datagrams. Default: port 9000. Send with `echo "msg" \| nc -u 127.0.0.1 9000`. |
 
 ---
 
@@ -87,8 +87,66 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `signal-handler.js` | `dosjs signal-handler.js` | `onSignal()` — wait for SIGTERM or SIGINT, then exit cleanly. |
-| `reload-on-sighup.js` | `dosjs reload-on-sighup.js` | Multiple `onSignal()` calls — SIGHUP reloads config, SIGTERM/SIGINT shuts down. Demonstrates that unregistered signals keep their default action. |
+| `signal-handler.js` | `dosjs signal-handler.js` | `onSignal()` — wait for SIGTERM or SIGINT, exit cleanly. |
+| `reload-on-sighup.js` | `dosjs reload-on-sighup.js` | Multiple `onSignal()` — SIGHUP reloads config, SIGTERM/SIGINT shuts down. |
+
+---
+
+## D-Bus
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `dbus-query.js` | `dosjs dbus-query.js` | `QDBusInterface` sync call — list all names registered on the session bus. |
+
+```js
+// Synchronous call
+var bus = new QDBusInterface("org.freedesktop.DBus",
+                             "/org/freedesktop/DBus",
+                             "org.freedesktop.DBus", "session");
+var names = bus.call("ListNames", []);   // returns JS array of reply args
+console.log(names[0]);                  // names[0] is the array of name strings
+
+// Async call
+bus.callAsync("GetId", [], function (args, err) {
+    if (err) { console.error(err); exit(1); }
+    console.log("Bus ID:", args[0]);
+    exit(0);
+});
+
+// Subscribe to a signal
+bus.subscribe("NameOwnerChanged", function (sigArgs) {
+    console.log("owner changed:", sigArgs[0]);
+});
+```
+
+---
+
+## GPIO *(requires `/dev/gpiochip0`)*
+
+These examples skip gracefully when no GPIO chip is present (dev machines).
+On embedded targets (RPi CM3+/CM4S) they run against real hardware.
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `gpio-blink.js` | `dosjs gpio-blink.js` | `GpioChip` + `GpioLine` output — blink an LED on line 17 five times. |
+| `gpio-watch.js` | `dosjs gpio-watch.js [chip] [offset]` | `GpioLine` input — print rising/falling edge events; `onSignal` for clean exit. |
+
+```js
+// Output — blink
+var chip = new GpioChip("/dev/gpiochip0");
+var led  = chip.requestOutput(17, 0);   // line 17, initial LOW
+led.setValue(1);
+led.release();
+chip.close();
+
+// Input — edge events
+var btn = chip.requestInput(4);         // line 4, both-edge detection
+btn.edgeEvent.connect(function (type, offset) {
+    var edge = type === GpioLine.RisingEdge ? "RISING" : "FALLING";
+    console.log("line", offset, edge);
+});
+onSignal("SIGINT", function () { btn.release(); chip.close(); exit(0); });
+```
 
 ---
 
@@ -97,7 +155,7 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `hello.qml` | `dosjs hello.qml` | Minimal QML — `QtObject`, `Component.onCompleted`, property access. |
-| `clock.qml` | `dosjs clock.qml` | Property bindings + `QtQml.Timer` element — `display` recomputes whenever `ticks` changes. |
+| `clock.qml` | `dosjs clock.qml` | Property bindings + `QtQml.Timer` element — `display` recomputes on every tick. |
 | `sysinfo.qml` | `dosjs sysinfo.qml` | Qt bindings (`QSysInfo`, `QFile`, `QDir`, `QFileInfo`) called from QML. |
 
 ---
@@ -122,6 +180,17 @@ sock.readyRead.connect(function () {
 });
 sock.disconnected.connect(function () { exit(0); });
 sock.connectToHost("127.0.0.1", 7000);
+
+// D-Bus call
+var iface = new QDBusInterface("org.example.Service",
+                               "/org/example/Object",
+                               "org.example.Interface", "session");
+var result = iface.call("SomeMethod", ["arg1", 42]);
+
+// GPIO edge events
+var chip = new GpioChip("/dev/gpiochip0");
+var line = chip.requestInput(4);
+line.edgeEvent.connect(function (type, offset) { /* ... */ });
 
 // POSIX signals
 onSignal("SIGTERM", function () { exit(0); });
