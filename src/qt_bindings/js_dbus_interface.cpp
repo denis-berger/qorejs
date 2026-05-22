@@ -15,8 +15,8 @@
 #include <QJSEngine>
 #include <QQmlEngine>
 
-EventTracker* JsDBusInterface::s_tracker = nullptr;
-QQmlEngine*   JsDBusInterface::s_engine  = nullptr;
+thread_local EventTracker* JsDBusInterface::s_tracker = nullptr;
+thread_local QQmlEngine*   JsDBusInterface::s_engine  = nullptr;
 
 // ── Variant conversion ────────────────────────────────────────────────────────
 

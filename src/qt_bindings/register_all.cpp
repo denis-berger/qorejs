@@ -27,6 +27,7 @@
 #include "js_timer.h"
 #include "js_udp_socket.h"
 #include "js_url.h"
+#include "worker.h"
 
 #include <QMetaEnum>
 #include <QQmlEngine>
@@ -96,6 +97,11 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QTemporaryDir",      engine.newQMetaObject(&JsTemporaryDir::staticMetaObject));
     g.setProperty("QStorageInfo",       engine.newQMetaObject(&JsStorageInfo::staticMetaObject));
     g.setProperty("QSaveFile",          engine.newQMetaObject(&JsSaveFile::staticMetaObject));
+
+    // v0.5: Worker — needs the engine's tracker so it can keep the host
+    // event loop alive while running.
+    JsWorker::s_tracker = &tracker;
+    g.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
 
     // QStandardPaths: singleton (for method calls) + manual enum copy (because
     // newQObject() doesn't surface Q_ENUMs automatically like newQMetaObject()).

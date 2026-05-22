@@ -2,7 +2,7 @@
 
 #include "../event_tracker.h"
 
-EventTracker* JsTimer::s_tracker = nullptr;
+thread_local EventTracker* JsTimer::s_tracker = nullptr;
 
 JsTimer::JsTimer() {
     // Listen to our own timeout so single-shot timers release on fire.

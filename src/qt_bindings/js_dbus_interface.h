@@ -58,6 +58,6 @@ private:
 
     QDBusInterface* m_iface = nullptr;
 
-    static EventTracker* s_tracker;
-    static QQmlEngine*   s_engine;
+    static thread_local EventTracker* s_tracker;
+    static thread_local QQmlEngine*   s_engine;
 };

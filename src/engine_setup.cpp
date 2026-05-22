@@ -1,5 +1,6 @@
 #include "engine_setup.h"
 
+#include "esm_loader.h"
 #include "event_tracker.h"
 #include "exit.h"
 #include "promise.h"
@@ -50,7 +51,10 @@ Runtime makeRuntime(const QString& scriptPath,
     auto* requireHost = new RequireHost(*engine, engine);
     installRequire(*engine, *requireHost, absDir);
 
+    auto* esmLoader = new ModuleLoader(*engine, engine);
+    installEsmLoader(*engine, *esmLoader, absDir);
+
     registerQtBindings(*engine, *tracker);
 
-    return Runtime{ engine, tracker, requireHost };
+    return Runtime{ engine, tracker, requireHost, esmLoader };
 }

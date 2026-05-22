@@ -51,5 +51,5 @@ private:
                              gpiod::line::value initValue);
 
     std::unique_ptr<gpiod::chip> m_chip;
-    static EventTracker* s_tracker;
+    static thread_local EventTracker* s_tracker;
 };

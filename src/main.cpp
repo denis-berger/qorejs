@@ -1,4 +1,5 @@
 #include "engine_setup.h"
+#include "esm_loader.h"
 #include "event_tracker.h"
 #include "qml_runner.h"
 #include "runner.h"
@@ -12,7 +13,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "dosjs 0.3.0";
+constexpr const char* kVersion = "dosjs 0.5.0";
 
 // Route console.log / console.info / console.debug to stdout, console.warn
 // / console.error and Qt's internal warnings to stderr. Without this, all
@@ -31,6 +32,7 @@ void printHelp() {
     out << "Usage:\n"
         << "  dosjs <script.js> [args...]   Run a JavaScript file\n"
         << "  dosjs <script.qml> [args...]  Run a QML file\n"
+        << "  dosjs <script.mjs> [args...]  Run an ES module file\n"
         << "  dosjs -e '<code>'             Evaluate one-liner (JS)\n"
         << "  dosjs --version\n"
         << "  dosjs --help\n";
@@ -46,7 +48,7 @@ int main(int argc, char** argv) {
 
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("dosjs");
-    QCoreApplication::setApplicationVersion("0.3.0");
+    QCoreApplication::setApplicationVersion("0.5.0");
 
     QStringList args = app.arguments();
     args.removeFirst(); // argv[0] = dosjs binary
@@ -87,9 +89,13 @@ int main(int argc, char** argv) {
     Runtime rt = makeRuntime(path, scriptArgs);
 
     QString suffix = QFileInfo(path).suffix().toLower();
-    int immediate = (suffix == "qml")
-        ? runQmlFile(*rt.engine, *rt.tracker, path)
-        : runJsFile(*rt.engine, *rt.tracker, path);
+    int immediate;
+    if (suffix == "qml")
+        immediate = runQmlFile(*rt.engine, *rt.tracker, path);
+    else if (suffix == "mjs")
+        immediate = runEsmFile(*rt.engine, *rt.tracker, path);
+    else
+        immediate = runJsFile(*rt.engine, *rt.tracker, path);
 
     if (immediate >= 0) return immediate;
     return app.exec();

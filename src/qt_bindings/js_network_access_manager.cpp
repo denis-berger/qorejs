@@ -6,8 +6,8 @@
 
 #include <QQmlEngine>
 
-EventTracker* JsNetworkAccessManager::s_tracker = nullptr;
-QQmlEngine*   JsNetworkAccessManager::s_engine  = nullptr;
+thread_local EventTracker* JsNetworkAccessManager::s_tracker = nullptr;
+thread_local QQmlEngine*   JsNetworkAccessManager::s_engine  = nullptr;
 
 JsNetworkAccessManager::JsNetworkAccessManager()
     : QNetworkAccessManager() {}

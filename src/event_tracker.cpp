@@ -42,7 +42,8 @@ void EventTracker::checkQuit() {
     m_checkPending = false;
     if (m_disabled) return;
     if (m_topLevelFinished && m_count == 0) {
-        QCoreApplication::quit();
+        if (m_quitFn) m_quitFn();
+        else QCoreApplication::quit();
     }
     // If count went back up, a future release() that drops it to 0 will
     // re-arm via maybeQuit().

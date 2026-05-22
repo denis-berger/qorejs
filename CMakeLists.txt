@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(dosjs LANGUAGES CXX VERSION 0.4.0)
+project(dosjs LANGUAGES CXX VERSION 0.5.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,8 @@ add_executable(dosjs
     src/event_tracker.cpp
     src/promise.cpp
     src/require.cpp
+    src/esm_loader.cpp
+    src/worker.cpp
     src/timers.cpp
     src/exit.cpp
     src/qt_bindings/register_all.cpp

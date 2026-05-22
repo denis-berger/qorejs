@@ -2,7 +2,7 @@
 
 #include "../event_tracker.h"
 
-EventTracker* JsFileSystemWatcher::s_tracker = nullptr;
+thread_local EventTracker* JsFileSystemWatcher::s_tracker = nullptr;
 
 JsFileSystemWatcher::JsFileSystemWatcher() = default;
 

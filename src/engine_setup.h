@@ -6,11 +6,13 @@
 class QQmlEngine;
 class EventTracker;
 class RequireHost;
+class ModuleLoader;
 
 struct Runtime {
     QQmlEngine*   engine   = nullptr;
     EventTracker* tracker  = nullptr;
     RequireHost*  require  = nullptr;
+    ModuleLoader* esm      = nullptr;
 };
 
 // Builds the QQmlEngine, installs exit/argv/timers/promise/require globals,

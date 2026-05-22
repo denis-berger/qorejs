@@ -2,7 +2,7 @@
 
 #include "event_tracker.h"
 
-EventTracker* JsTcpSocket::s_tracker = nullptr;
+thread_local EventTracker* JsTcpSocket::s_tracker = nullptr;
 
 JsTcpSocket::JsTcpSocket() : QTcpSocket() {
     connect(this, &QAbstractSocket::disconnected,

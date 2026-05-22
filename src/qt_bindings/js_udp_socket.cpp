@@ -3,7 +3,7 @@
 #include "event_tracker.h"
 #include <QHostAddress>
 
-EventTracker* JsUdpSocket::s_tracker = nullptr;
+thread_local EventTracker* JsUdpSocket::s_tracker = nullptr;
 
 JsUdpSocket::JsUdpSocket() : QUdpSocket() {}
 

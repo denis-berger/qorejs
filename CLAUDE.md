@@ -92,15 +92,23 @@ console.log/info/warn/error/debug       // installed by default
 Also free: property bindings on QObject properties propagate correctly
 (unlike raw `QJSEngine` where this is half-working).
 
-## Two script modes
+## Three script modes
 
 ```
 dosjs <script.js> [script-args...]   # JS mode: evaluate script in engine
 dosjs <script.qml> [script-args...]  # QML mode: QQmlComponent load + run
+dosjs <script.mjs> [script-args...]  # ESM mode: engine.importModule()
 dosjs -e '<code>'                    # eval one-liner (JS)
 dosjs --version
 dosjs --help
 ```
+
+**ESM mode**: `.mjs` extension. Loaded via `QJSEngine::importModule()`. Native
+`import`/`export` syntax. From any mode (JS, QML, .mjs), the
+`importModule(path)` global dynamically loads a `.mjs` or `.js` module and
+returns the namespace object. Resolution mirrors `require()` (relative to
+caller, `DOSJS_PATH`, `/usr/lib/dosjs/js`), tries `.mjs` then `.js`,
+canonical-path cached.
 
 **JS mode**: read file, strip `#!` line, `engine.evaluate()`. Same as a
 classic interpreter.
@@ -267,6 +275,7 @@ check before duplicating.
 - `QTemporaryDir` (`JsTemporaryDir`) — auto-deleted temp directory.
 - `QStorageInfo` (`JsStorageInfo`) — disk / volume info. `new QStorageInfo("/")`. List all mounts: `var n = si.mountedVolumesCount(); si.mountedVolume(i)`.
 - `QSaveFile` (`JsSaveFile`) — atomic file write: `open(WriteOnly)` + `write()` + `commit()` or `cancelWriting()`.
+- `Worker` (`JsWorker`) — runs a script (`.js` or `.mjs`) on a separate thread with its own `QQmlEngine`. `new Worker(path)`. API: `w.postMessage(data)`, `w.onmessage = function(args){ var d = args[0]; ... }`, `w.terminate()`. Cross-thread messages are JSON-serialized via the engine's `JSON.stringify` / `JSON.parse`. Non-serializable payloads (functions, cycles, `undefined`) on the main side raise a TypeError from `postMessage`. Worker scripts get a `postMessage(data)` global and assign `onmessage` the same way. Each worker has the full binding surface (QFile, QProcess, etc.) — bindings store `EventTracker*` as `thread_local` so worker auto-quit works independently. The worker runs a real `QEventLoop` (not a poll loop); auto-quit on the worker's tracker exits the loop via a `setQuitFn` callback. The `JsWorker` object itself retains the host engine's tracker while running so the main script doesn't auto-quit out from under pending workers.
 
 ### Runtime globals (added by dosjs on top of QQmlEngine's built-ins)
 ```js
@@ -279,6 +288,7 @@ setInterval(fn, ms, ...args) → handle
 clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) → Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler (SIGTERM/SIGINT/SIGHUP/SIGUSR1/SIGUSR2)
+importModule(path) → namespace          // dynamic ES module load (any mode)
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).
@@ -424,8 +434,9 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
   `Gpio` (chip + line objects, edge events as signals). **Complete.**
 - **v0.4**: `QSettings`, `QStandardPaths`, `QTextStream`, `QCryptographicHash`,
   `QTemporaryFile`, `QTemporaryDir`, `QStorageInfo`, `QSaveFile`. **Complete.**
-- **v0.5**: ES modules (`import` via `QJSEngine::importModule`),
-  `Worker` class wrapping a QThread + own `QQmlEngine`.
+- **v0.5**: ES modules (`.mjs` main scripts via `QJSEngine::importModule`,
+  plus `importModule()` dynamic-load global); `Worker` class wrapping a
+  QThread + own `QQmlEngine`. **Complete.**
 - **v0.6 — TUI module**: declarative terminal UI via QML, no QtQuick.
   Detailed plan in `plans/tui.md` (framework comparison, catalog
   rationale, architectural recommendation, open questions).
@@ -481,7 +492,7 @@ copies.
 
 ## Current status
 
-Steps 1–12 are complete. v0.1 is done. v0.2 is complete. v0.3 is complete. v0.4 is complete.
+Steps 1–12 are complete. v0.1–v0.5 are complete.
 
 - Repo scaffolded; CMake build links `Qt6::Core` + `Qt6::Qml` + `Qt6::Network`
   + `Qt6::DBus` + `libgpiod`/`libgpiodcxx`. `ldd` shows those libs plus
@@ -740,7 +751,15 @@ per quirk.
     callbacks — they silently reject the promise (see quirk #17).
 
 17. **Uncaught exceptions inside `.then()` callbacks are silently
-    swallowed by V4.**
+    swallowed by V4.** An exception thrown inside a `.then()` handler
+    rejects the returned promise, but if that rejection is unhandled,
+    V4 does not report it and execution continues. The practical risk:
+    if a body-reading call fails with TypeError inside a `signalToPromise`
+    `.then()`, the `assert` and `exit()` after it never run, but if the
+    EventTracker has no other retains the process auto-quits with exit 0
+    — silently passing a test that never actually ran. Always verify
+    that `.then()` callbacks complete via an explicit `exit(0)` that
+    you can confirm fires.
 
 18. **`QDBusArgument::operator>>(QVariant&)` only works for the D-Bus variant
     type ('v') — calling it on plain elements (e.g. int32 inside 'ai') aborts.**
@@ -755,7 +774,7 @@ per quirk.
     `QDBusInterface` populates a *dynamic* meta-object at runtime from D-Bus
     introspection data. When V4 tries to dispatch a call through the combined
     static+dynamic meta-object (e.g. `iface.isValid()`), it hits a slot
-    slot from the dynamic table, tries to copy a null `QVariant` return
+    from the dynamic table, tries to copy a null `QVariant` return
     value, and segfaults. Workaround: use **composition** — keep a private
     `QDBusInterface* m_iface` and re-expose the needed operations as
     `Q_INVOKABLE` on the outer `JsDBusInterface` class. This gives V4 a
@@ -763,15 +782,7 @@ per quirk.
     Also: `QDBusInterface::isValid()` requires a successful introspection
     round-trip, which may not have completed before the event loop starts;
     checking `connection().isConnected() && !service().isEmpty()` is more
-    reliable for scripts. An exception thrown inside a `.then()` handler
-    rejects the returned promise, but if that rejection is unhandled,
-    V4 does not report it and execution continues. The practical risk:
-    if a body-reading call fails with TypeError inside a `signalToPromise`
-    `.then()`, the `assert` and `exit()` after it never run, but if the
-    EventTracker has no other retains the process auto-quits with exit 0
-    — silently passing a test that never actually ran. Always verify
-    that `.then()` callbacks complete via an explicit `exit(0)` that
-    you can confirm fires.
+    reliable for scripts.
 
 20. **Inherited slots from QObject base classes are not always surfaced through
     `newQMetaObject()`.** `QSettings::setValue`, `remove`, `clear`, `sync` are
@@ -792,6 +803,65 @@ per quirk.
     in `register_all.cpp` iterates the metaobject's enumerators and calls
     `setProperty(key, value)` for each. Use it whenever a singleton (registered
     via `newQObject()`) needs enum access alongside method calls.
+
+22. **Bindings that retain `EventTracker` must store the pointer as
+    `thread_local`** once `Worker` is in play. Each worker thread runs its
+    own `QQmlEngine` + `EventTracker`, and bindings created inside the
+    worker need to retain *their* tracker, not the main thread's. A plain
+    `static EventTracker* s_tracker` is shared across threads and would
+    cause the main loop to be retained by worker objects. Pattern:
+    declare `static thread_local EventTracker* s_tracker` in the wrapper
+    header. Applies to `JsTimer`, `JsTcpSocket`, `JsUdpSocket`,
+    `JsNetworkAccessManager`, `JsFileSystemWatcher`, `JsDBusInterface`,
+    `JsGpioChip`, `JsWorker` — anything with a
+    `retainTracker()/releaseTracker()` pair (or, for `JsWorker`, the
+    equivalent `m_retainedTracker` flag).
+
+23. **`QJSEngine::importModule()` is the only way to run ES module code in
+    V4.** `engine.evaluate(src)` parses `import`/`export` as syntax errors.
+    The module must live in a file — there is no `evaluateModule(src)`
+    overload. Relative imports inside `.mjs` are resolved by V4 itself
+    against the importing file; the dosjs `importModule(path)` global
+    resolves the entry path against the caller's `__dirname` before
+    handing the absolute path to V4. Errors come back as a value
+    (`ns.isError()`), not thrown — check explicitly. `async`/`await`
+    inside `.mjs` is still rejected by V4 (quirk #2).
+
+24. **A worker thread's `QQmlEngine` must be constructed inside the
+    thread's started-lambda, not moved in via `moveToThread()`.** V4 ties
+    handles to the constructing thread; moving the engine later crashes
+    on the first `evaluate()`. The `Worker` pattern (`src/worker.cpp`)
+    declares `QQmlEngine engine;` and a local `QEventLoop loop;` on the
+    worker stack inside
+    `connect(thread, &QThread::started, ..., [self, scriptPath](){ ... })`,
+    installs globals + bindings there, runs the script, then calls
+    `loop.exec()` to wait for messages. `EventTracker::setQuitFn` is
+    pointed at `loop.quit()` so the worker's own auto-quit cleanly exits
+    the local loop instead of trying (vainly) to quit the main
+    `QCoreApplication`. Main→worker messages go via a `WorkerInbox`
+    `QObject` living on the worker thread: `QMetaObject::invokeMethod(inbox,
+    "deliver", Qt::QueuedConnection, ...)` wakes the worker's event
+    dispatcher automatically — no polling.
+
+25. **`Worker::terminate()` must NOT chain `finished → deleteLater` on the
+    thread.** When terminate is called from inside a JS message callback,
+    the destruction races with the dispatch path and segfaults. Pattern:
+    `terminate()` only requests interruption + `quit()`s the loop;
+    ownership stays with `JsWorker`, and the destructor does a bounded
+    `wait()` (then hard `terminate()` if still running) before
+    `delete m_thread`. See `JsWorker::terminate()` / `~JsWorker()`.
+
+26. **Cross-thread `Worker` messages are JSON-serialized via the engine's
+    own `JSON.stringify` / `JSON.parse`.** Both sides ship a `QString`
+    across the thread boundary via
+    `QMetaObject::invokeMethod(Qt::QueuedConnection)`. Using the engine's
+    JSON globals (instead of `QJsonDocument::fromVariant` or
+    `engine.evaluate("(" + json + ")")`) gives standard JSON semantics
+    for free and is faster than re-parsing as JS. Anything not
+    representable as JSON (functions, `QObject*` wrappers, `ArrayBuffer`s,
+    cyclic graphs) won't survive the trip; the main side raises a
+    `TypeError` from `postMessage` when stringify yields `undefined`.
+    Pre-serialize binary payloads (e.g. base64) if needed.
 
 ## QByteArray ↔ JS interop (relevant for future bindings)
 
@@ -820,8 +890,16 @@ per quirk.
   `QSaveFile`. 42/42 tests pass. Also added `QDir::removeRecursively()`.
   New pattern: `copyEnumsToJsValue()` helper in `register_all.cpp` for
   singletons registered via `newQObject()` that need enum constants.
-- **v0.5** (next): ES modules (`import` via `QJSEngine::importModule`),
-  `Worker` class wrapping a QThread + own `QQmlEngine`.
+- **v0.5 is complete**: ESM main scripts (`.mjs` via
+  `QJSEngine::importModule`); `importModule(path)` dynamic-load global
+  usable from any script mode (JS, QML, .mjs); `Worker` class wrapping a
+  `QThread` with its own `QQmlEngine` and full binding surface, message
+  passing via JSON. Per-thread `EventTracker` retention required making
+  `s_tracker` `thread_local` in every binding that retains the loop
+  (`JsTimer`, `JsTcpSocket`, `JsUdpSocket`, `JsNetworkAccessManager`,
+  `JsDBusInterface`, `JsFileSystemWatcher`, `JsGpioChip`). 47/47 tests
+  pass.
+- **v0.6** (next): TUI module — see `plans/tui.md`.
 
 ## Files added beyond the original layout
 
@@ -915,3 +993,33 @@ per quirk.
 - `examples/hash-file.js` — stream a file through QCryptographicHash, print hex digest.
 - `examples/with-tempdir.js` — create temp dir, populate, list, auto-clean.
 - `examples/atomic-write.js` — QSaveFile commit vs. cancelWriting demo.
+
+### v0.5 (ES modules + Worker)
+- `src/esm_loader.{h,cpp}` — `ModuleLoader` (exposed as `importModule()`
+  JS global) + `runEsmFile()` for `.mjs` main scripts. Resolution mirrors
+  `require()`; tries `.mjs` then `.js`; canonical-path cache.
+- `src/worker.{h,cpp}` — `JsWorker` + private `WorkerThread` + `WorkerBridge`.
+  Each worker spins up its own `QQmlEngine` + `EventTracker` on the
+  worker thread, installs the full binding surface, supports both `.js`
+  and `.mjs` worker scripts. Messages are JSON across the thread
+  boundary; main↔worker dispatch via `QMetaObject::invokeMethod`
+  (queued) and a mutex-guarded inbox respectively.
+- Thread-affinity fix: `s_tracker` made `thread_local` in
+  `js_timer.{h,cpp}`, `js_tcp_socket.{h,cpp}`, `js_udp_socket.{h,cpp}`,
+  `js_network_access_manager.{h,cpp}`, `js_file_system_watcher.{h,cpp}`,
+  `js_dbus_interface.{h,cpp}`, `js_gpio_chip.{h,cpp}` (see V4 quirk #22).
+- `tests/test_esm.mjs`, `tests/test_esm_chain.mjs`,
+  `tests/test_esm_from_js.js`, `tests/test_esm_globals.mjs` — ESM tests.
+- `tests/fixtures/esm_mod.mjs`, `esm_mod_b.mjs`, `esm_mod_chain.mjs` —
+  ESM fixtures.
+- `tests/test_worker.js`, `tests/test_worker_terminate.js` — Worker
+  tests.
+- `tests/fixtures/worker_echo.js`, `worker_counter.js` — Worker fixtures.
+- `examples/esm-demo.mjs` — `.mjs` main script using `import`.
+- `examples/worker-demo.js`, `examples/worker_task.js` — Worker
+  request/response demo.
+- `main.cpp` / `engine_setup.{h,cpp}` updated to dispatch `.mjs` files
+  and install `importModule()` on every engine (main + workers).
+- `register_all.cpp` exposes `Worker` global; CMake adds the two new
+  TUs; version bumped to `0.5.0` in `CMakeLists.txt`, `main.cpp`, and
+  `tests/test_cli.sh`.

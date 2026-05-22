@@ -114,6 +114,6 @@ private:
     void retainTracker();
     void releaseTracker();
 
-    static EventTracker* s_tracker;
+    static thread_local EventTracker* s_tracker;
     bool m_retained = false;
 };

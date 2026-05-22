@@ -2,6 +2,8 @@
 
 #include <QObject>
 
+#include <functional>
+
 // Tracks outstanding async operations so the interpreter can auto-quit when
 // top-level evaluation has finished and there is nothing left to wait on.
 //
@@ -24,6 +26,11 @@ public:
     // exit code can't be clobbered by a racing auto-quit-with-0.
     void disableAutoQuit() { m_disabled = true; }
 
+    // Override what "quit" means for this tracker. Default is
+    // QCoreApplication::quit(), which only works on the main thread. Workers
+    // install a callback that exits their local QEventLoop instead.
+    void setQuitFn(std::function<void()> fn) { m_quitFn = std::move(fn); }
+
     int count() const { return m_count; }
 
 private:
@@ -34,4 +41,5 @@ private:
     bool m_topLevelFinished = false;
     bool m_disabled         = false;
     bool m_checkPending     = false;
+    std::function<void()> m_quitFn;
 };

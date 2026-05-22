@@ -24,7 +24,7 @@ run_script() {
     fi
 }
 
-for t in test_*.js test_*.qml; do
+for t in test_*.js test_*.mjs test_*.qml; do
     [[ -e "$t" ]] || continue
     run_script "$t"
 done

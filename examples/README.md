@@ -74,10 +74,60 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 
 ## Modules
 
+### CommonJS (`require`)
+
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `require-demo.js` | `dosjs require-demo.js` | CommonJS `require()` — `.js` and `.json`, relative resolution, module cache. |
 | `qt-helpers.js` | `dosjs qt-helpers.js` | Built-in `Qt.*` namespace — `Qt.formatDateTime`, `Qt.md5`, `Qt.btoa`, `Qt.platform`, `Qt.locale`. |
+
+### ES modules (`.mjs`)
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `esm-demo.mjs` | `dosjs esm-demo.mjs` | Run an `.mjs` main script with native `import`/`export`; use Qt bindings (`QFile`) under module scope. |
+| `esm-app.mjs` + `esm-lib.mjs` | `dosjs esm-app.mjs` | Paired library/app modules. `esm-app.mjs` imports `formatNow` and `readLine` from `esm-lib.mjs`. |
+
+`importModule(path)` is also available as a global from any script mode
+(JS, QML, `.mjs`) for dynamic ES module loading; resolution mirrors
+`require()` (relative to caller, then `DOSJS_PATH`, then
+`/usr/lib/dosjs/js`).
+
+---
+
+## Workers
+
+`Worker` runs a `.js` or `.mjs` script on a dedicated thread with its own
+`QQmlEngine` and the full binding surface. Messages cross the thread
+boundary as JSON via `postMessage` / `onmessage`.
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `worker-demo.js` + `worker_task.js` | `dosjs worker-demo.js` | Single worker, request/response round-trip. |
+| `worker-pool.js` + `worker_pool_task.js` | `dosjs worker-pool.js` | Pool of three workers; round-robin a batch of tasks and collect results. |
+
+```js
+// Main thread
+var w = new Worker(__dirname + "/worker_task.js");
+w.onmessage = function (args) {
+    console.log("got:", args[0]);
+    w.terminate();
+    exit(0);
+};
+w.postMessage({ value: 21 });
+
+// Worker script
+onmessage = function (args) {
+    postMessage({ answer: args[0].value * 2 });
+};
+```
+
+Notes:
+- Payloads must be JSON-serializable. Functions, cycles, `QObject*`
+  wrappers, and `ArrayBuffer`s won't round-trip — `postMessage` raises a
+  `TypeError` from the main side when serialization fails.
+- The main script's auto-quit is held off while any `Worker` is still
+  running. Call `terminate()` (or let `JsWorker` be GC'd) to release it.
 
 ---
 
@@ -252,4 +302,16 @@ tf.close();   // auto-removed on GC (or call tf.remove() explicitly)
 var td = new QTemporaryDir();
 var path = td.filePath("output.txt");   // /tmp/dosjs-XXXXXX/output.txt
 td.remove();  // recursive delete
+
+// ES modules — dynamic import from any script mode (JS/QML/.mjs)
+var mod = importModule("./util.mjs");
+console.log(mod.greet("dosjs"));
+
+// Static import inside an .mjs main script
+//   import { greet } from "./util.mjs";
+
+// Worker — dedicated thread + engine, JSON messaging
+var w = new Worker(__dirname + "/task.js");
+w.onmessage = function (args) { console.log(args[0]); w.terminate(); exit(0); };
+w.postMessage({ input: 42 });
 ```

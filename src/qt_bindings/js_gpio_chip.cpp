@@ -6,7 +6,7 @@
 #include <QQmlEngine>
 #include <gpiod.hpp>
 
-EventTracker* JsGpioChip::s_tracker = nullptr;
+thread_local EventTracker* JsGpioChip::s_tracker = nullptr;
 
 JsGpioChip::JsGpioChip(const QString& path)
 {

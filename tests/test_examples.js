@@ -66,6 +66,14 @@ var examples = [
       stdoutHas: ["Temp dir:", "Files (3)", "Cleaned up."] },
     { file: "examples/atomic-write.js",
       stdoutHas: ["After commit:", "host=new-host", "After cancel", "host=new-host"] },
+    { file: "examples/esm-demo.mjs",
+      stdoutHas: ["ES module loaded:", "hello dosjs", "Running on:"] },
+    { file: "examples/esm-app.mjs",
+      stdoutHas: ["dosjs-esm-demo starting at", "hostname:"] },
+    { file: "examples/worker-demo.js",
+      stdoutHas: ["Worker replied:", "42"] },
+    { file: "examples/worker-pool.js",
+      stdoutHas: ["worker ", "done; results:"] },
 ];
 
 function runExample(spec) {
