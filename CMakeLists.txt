@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(dosjs LANGUAGES CXX VERSION 0.3.0)
+project(dosjs LANGUAGES CXX VERSION 0.4.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,14 @@ add_executable(dosjs
     src/qt_bindings/js_dbus_interface.cpp
     src/qt_bindings/js_gpio_chip.cpp
     src/qt_bindings/js_gpio_line.cpp
+    src/qt_bindings/js_settings.cpp
+    src/qt_bindings/js_standard_paths.cpp
+    src/qt_bindings/js_text_stream.cpp
+    src/qt_bindings/js_cryptographic_hash.cpp
+    src/qt_bindings/js_temporary_file.cpp
+    src/qt_bindings/js_temporary_dir.cpp
+    src/qt_bindings/js_storage_info.cpp
+    src/qt_bindings/js_save_file.cpp
     src/signal_handler.cpp
 )
 

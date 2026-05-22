@@ -1,5 +1,6 @@
 #include "register_all.h"
 
+#include "js_cryptographic_hash.h"
 #include "js_date_time.h"
 #include "js_dbus_interface.h"
 #include "js_dir.h"
@@ -14,18 +15,38 @@
 #include "js_network_request.h"
 #include "js_process.h"
 #include "js_regular_expression.h"
+#include "js_save_file.h"
+#include "js_settings.h"
+#include "js_standard_paths.h"
+#include "js_storage_info.h"
 #include "js_sys_info.h"
 #include "js_tcp_socket.h"
+#include "js_temporary_dir.h"
+#include "js_temporary_file.h"
+#include "js_text_stream.h"
 #include "js_timer.h"
 #include "js_udp_socket.h"
 #include "js_url.h"
 
+#include <QMetaEnum>
 #include <QQmlEngine>
 
 // NOTE: newQMetaObject only surfaces enums declared on that class's own
 // metaobject. For wrappers whose useful enums live on a Qt base class
 // (QIODevice::OpenModeFlag, QProcess::ExitStatus, ...), mirror the enum
 // values into a fresh Q_ENUM on the wrapper.
+
+// Copy all Q_ENUM values from a class metaobject onto an existing JS object.
+// Used for singletons registered via newQObject(), which don't surface enums
+// automatically the way newQMetaObject() does.
+static void copyEnumsToJsValue(QJSValue& obj, const QMetaObject* mo) {
+    for (int i = 0; i < mo->enumeratorCount(); ++i) {
+        QMetaEnum e = mo->enumerator(i);
+        for (int k = 0; k < e.keyCount(); ++k)
+            obj.setProperty(e.key(k), e.value(k));
+    }
+}
+
 void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     // Wire wrappers that hold async lifecycle to the tracker so a script
     // using `new QTimer()` or `new QFileSystemWatcher()` doesn't auto-quit
@@ -66,4 +87,36 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
                   engine.newQMetaObject(&JsGpioChip::staticMetaObject));
     g.setProperty("GpioLine",
                   engine.newQMetaObject(&JsGpioLine::staticMetaObject));
+
+    // v0.4 bindings
+    g.setProperty("QSettings",          engine.newQMetaObject(&JsSettings::staticMetaObject));
+    g.setProperty("QTextStream",        engine.newQMetaObject(&JsTextStream::staticMetaObject));
+    g.setProperty("QCryptographicHash", engine.newQMetaObject(&JsCryptographicHash::staticMetaObject));
+    g.setProperty("QTemporaryFile",     engine.newQMetaObject(&JsTemporaryFile::staticMetaObject));
+    g.setProperty("QTemporaryDir",      engine.newQMetaObject(&JsTemporaryDir::staticMetaObject));
+    g.setProperty("QStorageInfo",       engine.newQMetaObject(&JsStorageInfo::staticMetaObject));
+    g.setProperty("QSaveFile",          engine.newQMetaObject(&JsSaveFile::staticMetaObject));
+
+    // QStandardPaths: singleton (for method calls) + manual enum copy (because
+    // newQObject() doesn't surface Q_ENUMs automatically like newQMetaObject()).
+    auto* sp = new JsStandardPaths(&engine);
+    QQmlEngine::setObjectOwnership(sp, QQmlEngine::CppOwnership);
+    QJSValue spVal = engine.newQObject(sp);
+    copyEnumsToJsValue(spVal, &JsStandardPaths::staticMetaObject);
+    g.setProperty("QStandardPaths", spVal);
+
+    // Install one-shot hash helpers on the QCryptographicHash constructor
+    // value; V4 does not dispatch Q_INVOKABLE static methods via newQMetaObject.
+    engine.evaluate(
+        "QCryptographicHash.hash = function(data, algo) {"
+        "  var h = new QCryptographicHash(algo);"
+        "  h.addData(data);"
+        "  return h.result();"
+        "};"
+        "QCryptographicHash.hashHex = function(data, algo) {"
+        "  var h = new QCryptographicHash(algo);"
+        "  h.addData(data);"
+        "  return h.resultHex();"
+        "};"
+    );
 }

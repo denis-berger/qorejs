@@ -241,10 +241,10 @@ For enums in non-QObject namespaces (`Qt::CaseSensitivity` etc.) — use
 Note that `Qt.*` enums are already partly exposed by QML's runtime, so
 check before duplicating.
 
-## v0.1 exposed surface
+## Exposed surface (through v0.4)
 
 ### Qt classes (via wrappers, registered as JS globals)
-- `QFile`, `QDir`, `QFileInfo`, `QIODevice`, `QFileSystemWatcher`
+- `QFile`, `QDir` (+ `removeRecursively()`), `QFileInfo`, `QIODevice`, `QFileSystemWatcher`
 - `QProcess`
 - `QTimer`
 - `QSysInfo` (singleton via `JsSysInfo` wrapper — `QSysInfo.foo()` without `new`)
@@ -259,6 +259,14 @@ check before duplicating.
 - `QDBusInterface` (`JsDBusInterface`, composition-based — see quirk #18)
 - `GpioChip` (`JsGpioChip`) — libgpiod 2.x chip wrapper
 - `GpioLine` (`JsGpioLine`, not directly constructible — returned by GpioChip methods)
+- `QSettings` (`JsSettings`) — persistent INI/native settings; `new QSettings()` or `new QSettings(path, QSettings.IniFormat)`
+- `QStandardPaths` (singleton) — `QStandardPaths.writableLocation(QStandardPaths.HomeLocation)` etc. Enums are copied directly onto the singleton object (see `register_all.cpp::copyEnumsToJsValue`).
+- `QTextStream` (`JsTextStream`) — text I/O over a QIODevice; takes `QObject*` in ctor (V4 quirk #12). `ts.write(str)`, `ts.readLine()`, `ts.readAll()`.
+- `QCryptographicHash` (`JsCryptographicHash`) — incremental `addData` + `result()`/`resultHex()`; one-shot `QCryptographicHash.hash(data, algo)` and `QCryptographicHash.hashHex(data, algo)` are installed as JS properties by `register_all.cpp` (V4 static Q_INVOKABLE through `newQMetaObject()` is unreliable).
+- `QTemporaryFile` (`JsTemporaryFile`) — auto-deleted temp file; subclasses QFile shape.
+- `QTemporaryDir` (`JsTemporaryDir`) — auto-deleted temp directory.
+- `QStorageInfo` (`JsStorageInfo`) — disk / volume info. `new QStorageInfo("/")`. List all mounts: `var n = si.mountedVolumesCount(); si.mountedVolume(i)`.
+- `QSaveFile` (`JsSaveFile`) — atomic file write: `open(WriteOnly)` + `write()` + `commit()` or `cancelWriting()`.
 
 ### Runtime globals (added by dosjs on top of QQmlEngine's built-ins)
 ```js
@@ -413,8 +421,9 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
   `QNetworkRequest`, `QNetworkReply`; SIGTERM/SIGINT via `QSocketNotifier`
   on a self-pipe exposed as `onSignal("SIGTERM", fn)`. **Complete.**
 - **v0.3**: `QDBusInterface`, `QDBusConnection`; libgpiod wrapper class
-  `Gpio` (chip + line objects, edge events as signals).
-- **v0.4**: `QSettings`, `QStandardPaths`, `QTextStream`, more `QtCore`.
+  `Gpio` (chip + line objects, edge events as signals). **Complete.**
+- **v0.4**: `QSettings`, `QStandardPaths`, `QTextStream`, `QCryptographicHash`,
+  `QTemporaryFile`, `QTemporaryDir`, `QStorageInfo`, `QSaveFile`. **Complete.**
 - **v0.5**: ES modules (`import` via `QJSEngine::importModule`),
   `Worker` class wrapping a QThread + own `QQmlEngine`.
 - **v0.6 — TUI module**: declarative terminal UI via QML, no QtQuick.
@@ -472,7 +481,7 @@ copies.
 
 ## Current status
 
-Steps 1–12 are complete. v0.1 is done. v0.2 is complete. v0.3 is complete.
+Steps 1–12 are complete. v0.1 is done. v0.2 is complete. v0.3 is complete. v0.4 is complete.
 
 - Repo scaffolded; CMake build links `Qt6::Core` + `Qt6::Qml` + `Qt6::Network`
   + `Qt6::DBus` + `libgpiod`/`libgpiodcxx`. `ldd` shows those libs plus
@@ -603,7 +612,7 @@ Steps 1–12 are complete. v0.1 is done. v0.2 is complete. v0.3 is complete.
 - Test framework: `lib/test.js` provides `ok`, `equal`, `notEqual`, `throws`,
   `match`, `run`, `summary` as a CommonJS module. Used by `test_qsysinfo.js`,
   `test_qurl.js`, and `test_examples.js`.
-- Example coverage: `tests/test_examples.js` runs all 23 examples as
+- Example coverage: `tests/test_examples.js` runs all 28 examples as
   subprocesses via QProcess + signalToPromise, verifying exit codes and
   stdout content.
 
@@ -764,6 +773,26 @@ per quirk.
     that `.then()` callbacks complete via an explicit `exit(0)` that
     you can confirm fires.
 
+20. **Inherited slots from QObject base classes are not always surfaced through
+    `newQMetaObject()`.** `QSettings::setValue`, `remove`, `clear`, `sync` are
+    `public slots` in `QSettings` itself, but when `JsSettings` subclasses it
+    with `Q_OBJECT`, V4 only dispatches slots/Q_INVOKABLEs declared on the
+    registered class's own metaobject — not on superclass metaobjects even
+    though Qt's `QMetaObject::superClass()` chains back. Workaround: re-expose
+    the desired inherited slots as `Q_INVOKABLE` forwarders in the wrapper
+    class, exactly like plain public methods (V4 quirk #16). This applies to
+    any class that usefully inherits `public slots` from a parent — check
+    before assuming inherited slots are reachable.
+
+21. **`Q_ENUM`s declared on a singleton registered via `newQObject()` are not
+    automatically surfaced as JS properties.** Unlike `newQMetaObject()` (which
+    exposes enums on the constructor object), `newQObject()` wraps an instance
+    and only surfaces slots/Q_INVOKABLEs/Q_PROPERTYs. Enum constants must be
+    copied explicitly. The helper `copyEnumsToJsValue(spVal, &Foo::staticMetaObject)`
+    in `register_all.cpp` iterates the metaobject's enumerators and calls
+    `setProperty(key, value)` for each. Use it whenever a singleton (registered
+    via `newQObject()`) needs enum access alongside method calls.
+
 ## QByteArray ↔ JS interop (relevant for future bindings)
 
 - `QFile::readAll()` and `QProcess::readAllStandardOutput()` return
@@ -786,7 +815,13 @@ per quirk.
   edge-event integration. 34/34 tests pass (includes roundtrip test with
   Python D-Bus server; GPIO chip tests skipped on machines without
   `/dev/gpiochip0`).
-- **v0.4** (next): `QSettings`, `QStandardPaths`, `QTextStream`, more QtCore.
+- **v0.4 is complete**: `QSettings`, `QStandardPaths`, `QTextStream`,
+  `QCryptographicHash`, `QTemporaryFile`, `QTemporaryDir`, `QStorageInfo`,
+  `QSaveFile`. 42/42 tests pass. Also added `QDir::removeRecursively()`.
+  New pattern: `copyEnumsToJsValue()` helper in `register_all.cpp` for
+  singletons registered via `newQObject()` that need enum constants.
+- **v0.5** (next): ES modules (`import` via `QJSEngine::importModule`),
+  `Worker` class wrapping a QThread + own `QQmlEngine`.
 
 ## Files added beyond the original layout
 
@@ -867,3 +902,16 @@ per quirk.
 - `examples/dbus-query.js` — list session bus names via `QDBusInterface`.
 - `examples/gpio-blink.js` — blink LED on GPIO output line (skips without hardware).
 - `examples/gpio-watch.js` — watch GPIO input line for edge events (skips without hardware).
+- `src/qt_bindings/js_settings.{h,cpp}` — QSettings wrapper; 0-arg and (path, format) ctors; setValue/value/contains/remove/clear/sync/groups/arrays; Format/Scope/Status enums.
+- `src/qt_bindings/js_standard_paths.{h,cpp}` — QStandardPaths singleton; enums copied onto the JS object via `copyEnumsToJsValue()` in `register_all.cpp`.
+- `src/qt_bindings/js_text_stream.{h,cpp}` — QTextStream wrapper; takes `QObject*` in ctor (V4 quirk #12); Status/Encoding enums.
+- `src/qt_bindings/js_cryptographic_hash.{h,cpp}` — QCryptographicHash wrapper; incremental `addData`/`result`/`resultHex`/`reset`; `hash`/`hashHex` JS shims installed by `register_all.cpp`.
+- `src/qt_bindings/js_temporary_file.{h,cpp}` — QTemporaryFile subclass; re-exposes QFile methods.
+- `src/qt_bindings/js_temporary_dir.{h,cpp}` — QTemporaryDir value-type wrapper.
+- `src/qt_bindings/js_storage_info.{h,cpp}` — QStorageInfo value-type wrapper; index API (`mountedVolumesCount` + `mountedVolume(i)` + `root()`).
+- `src/qt_bindings/js_save_file.{h,cpp}` — QSaveFile subclass; `commit()`/`cancelWriting()`.
+- `tests/test_qsettings.js`, `tests/test_qstandardpaths.js`, `tests/test_qtextstream.js`, `tests/test_qcryptographichash.js`, `tests/test_qtemporaryfile.js`, `tests/test_qtemporarydir.js`, `tests/test_qstorageinfo.js`, `tests/test_qsavefile.js` — v0.4 test suite (42 total).
+- `examples/settings.js` — read/write INI config via QSettings.
+- `examples/hash-file.js` — stream a file through QCryptographicHash, print hex digest.
+- `examples/with-tempdir.js` — create temp dir, populate, list, auto-clean.
+- `examples/atomic-write.js` — QSaveFile commit vs. cancelWriting demo.

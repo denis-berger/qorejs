@@ -57,6 +57,15 @@ var examples = [
     { file: "examples/dbus-query.js",
       stdoutHas: ["Session bus ID:", "org.freedesktop.DBus"] },
     // gpio-blink.js and gpio-watch.js require /dev/gpiochip0; skipped here.
+    { file: "examples/settings.js",
+      stdoutHas: ["Settings file:", "Visit:", "Server:", "Keys:"] },
+    { file: "examples/hash-file.js",
+      args: ["/etc/hostname"],
+      stdoutHas: ["/etc/hostname"] },
+    { file: "examples/with-tempdir.js",
+      stdoutHas: ["Temp dir:", "Files (3)", "Cleaned up."] },
+    { file: "examples/atomic-write.js",
+      stdoutHas: ["After commit:", "host=new-host", "After cancel", "host=new-host"] },
 ];
 
 function runExample(spec) {

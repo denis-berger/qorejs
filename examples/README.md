@@ -28,6 +28,8 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 | `cpuinfo.js` | `dosjs cpuinfo.js` | `QFile` + `QIODevice` flags + `ArrayBuffer.toString()` on `/proc/cpuinfo`. |
 | `tee.js` | `dosjs tee.js <cmd> [args…]` | `QProcess` error APIs — `error()`, `errorString()`, `stateChanged`. |
 | `watch-dir.js` | `dosjs watch-dir.js [dir]` | `QFileSystemWatcher`, `signalToPromise`, async lifecycle (runs 30 s). |
+| `with-tempdir.js` | `dosjs with-tempdir.js` | `QTemporaryDir` + `QTextStream` — create, populate, list, auto-clean a temp directory. |
+| `atomic-write.js` | `dosjs atomic-write.js` | `QSaveFile` — `commit()` replaces target atomically; `cancelWriting()` leaves original untouched. |
 
 ### Processes
 
@@ -44,6 +46,13 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 | `grep.js` | `dosjs grep.js <pattern> <file…>` | `QRegularExpression` match/capture, line-by-line `QFile` reading. |
 | `url-parse.js` | `dosjs url-parse.js <url>` | `QUrl` decomposition, mutation, local-file detection. |
 | `timestamp.js` | `dosjs timestamp.js` | `QDateTime` construction, format strings, epoch conversion, date arithmetic. |
+| `hash-file.js` | `dosjs hash-file.js <path>` | `QCryptographicHash` — stream a file in chunks, print SHA-256 hex digest. |
+
+### Settings & config
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `settings.js` | `dosjs settings.js` | `QSettings` + `QStandardPaths` — read/write an INI config, increment visit counter, group access. |
 
 ### System info
 
@@ -195,4 +204,52 @@ line.edgeEvent.connect(function (type, offset) { /* ... */ });
 // POSIX signals
 onSignal("SIGTERM", function () { exit(0); });
 onSignal("SIGHUP",  function () { reload(); });
+
+// QSettings — persistent INI config
+var s = new QSettings("/etc/myapp/config.ini", QSettings.IniFormat);
+s.setValue("server/host", "localhost");
+var host = s.value("server/host", "127.0.0.1");
+s.sync();
+
+// QStandardPaths — well-known directories
+var home   = QStandardPaths.writableLocation(QStandardPaths.HomeLocation);
+var cache  = QStandardPaths.writableLocation(QStandardPaths.CacheLocation);
+var sh     = QStandardPaths.findExecutable("sh");
+
+// QCryptographicHash — SHA-256 of a file in chunks
+var h = new QCryptographicHash(QCryptographicHash.Sha256);
+var f = new QFile("/path/to/file");
+f.open(QIODevice.ReadOnly);
+while (!f.atEnd()) h.addData(f.read(65536));
+console.log(h.resultHex());   // one-shot: QCryptographicHash.hashHex(bytes, QCryptographicHash.Md5)
+
+// QTextStream — line-by-line text I/O over a QFile
+var f2 = new QFile("/etc/os-release");
+f2.open(QIODevice.ReadOnly);
+var ts = new QTextStream(f2);
+while (!ts.atEnd()) console.log(ts.readLine());
+
+// QSaveFile — atomic config write
+var sf = new QSaveFile("/etc/myapp/config.ini");
+sf.open(QIODevice.WriteOnly);
+var ts2 = new QTextStream(sf);
+ts2.write("[server]\nhost=newhost\n");
+ts2.flush();
+sf.commit();                  // or sf.cancelWriting() to abort without touching the original
+
+// QStorageInfo — disk space
+var si = new QStorageInfo("/");
+console.log("free:", si.bytesAvailable(), "total:", si.bytesTotal());
+var n = si.mountedVolumesCount();
+for (var i = 0; i < n; i++) console.log(si.mountedVolume(i).rootPath());
+
+// QTemporaryFile / QTemporaryDir
+var tf = new QTemporaryFile();
+tf.open();
+tf.write(new Uint8Array([1,2,3]).buffer);
+tf.close();   // auto-removed on GC (or call tf.remove() explicitly)
+
+var td = new QTemporaryDir();
+var path = td.filePath("output.txt");   // /tmp/dosjs-XXXXXX/output.txt
+td.remove();  // recursive delete
 ```

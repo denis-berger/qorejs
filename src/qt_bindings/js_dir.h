@@ -65,7 +65,8 @@ public:
     Q_INVOKABLE bool exists() const                           { return m_dir.exists(); }
     Q_INVOKABLE bool hasEntry(const QString& name) const      { return m_dir.exists(name); }
 
-    Q_INVOKABLE bool mkdir(const QString& name) const         { return m_dir.mkdir(name); }
+    Q_INVOKABLE bool mkdir(const QString& name) const             { return m_dir.mkdir(name); }
+    Q_INVOKABLE bool removeRecursively()                          { return m_dir.removeRecursively(); }
     Q_INVOKABLE bool mkpath(const QString& p) const           { return m_dir.mkpath(p); }
     Q_INVOKABLE bool rmdir(const QString& name) const         { return m_dir.rmdir(name); }
     Q_INVOKABLE bool rmpath(const QString& p) const           { return m_dir.rmpath(p); }
