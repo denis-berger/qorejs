@@ -178,7 +178,8 @@ dosjs/
 ├── lib/
 │   └── test.js                 # CommonJS test framework module
 ├── plans/
-│   └── tui.md                  # v0.6 TUI module — design study & plan
+│   ├── tui.md                  # v0.7 TUI module — design study & plan
+│   └── database.md             # v0.6 QtSql / SQLite module — design & plan
 ├── tests/
 │   ├── run_tests.sh
 │   ├── test_examples.js         # subprocess tests for all examples
@@ -249,7 +250,7 @@ For enums in non-QObject namespaces (`Qt::CaseSensitivity` etc.) — use
 Note that `Qt.*` enums are already partly exposed by QML's runtime, so
 check before duplicating.
 
-## Exposed surface (through v0.4)
+## Exposed surface (through v0.6)
 
 ### Qt classes (via wrappers, registered as JS globals)
 - `QFile`, `QDir` (+ `removeRecursively()`), `QFileInfo`, `QIODevice`, `QFileSystemWatcher`
@@ -275,6 +276,8 @@ check before duplicating.
 - `QTemporaryDir` (`JsTemporaryDir`) — auto-deleted temp directory.
 - `QStorageInfo` (`JsStorageInfo`) — disk / volume info. `new QStorageInfo("/")`. List all mounts: `var n = si.mountedVolumesCount(); si.mountedVolume(i)`.
 - `QSaveFile` (`JsSaveFile`) — atomic file write: `open(WriteOnly)` + `write()` + `commit()` or `cancelWriting()`.
+- `QSqlDatabase` (`JsSqlDatabase`) — SQL connection. `new QSqlDatabase("QSQLITE")` (auto-named) or `new QSqlDatabase("QSQLITE", "name")`; `QSqlDatabase.addDatabase(driver, name?)` shim equivalent. `setDatabaseName(path)`, `open()`, `close()` (closes AND `removeDatabase()` — irreversible), `isOpen()`, `transaction()/commit()/rollback()`, `lastError()` → plain JS object. Statics: `QSqlDatabase.drivers()`, `QSqlDatabase.isDriverAvailable(name)`.
+- `QSqlQuery` (`JsSqlQuery`) — SQL query, parented to its `QSqlDatabase`. `exec(sql?)`, `prepare(sql)`, `bindValue(":name" or i, value)`, `addBindValue([...])` + `execBatch()`, iteration via `next()/first()/last()/previous()/seek(i)`, `value(i|name)`, `record()` (plain JS object), `size()`/`numRowsAffected()`/`lastInsertId()`, `lastError()`. BLOB ↔ ArrayBuffer round-trip via V4 auto-conversion. NULL ↔ `null`. SQLite returns DATETIME columns as strings (scripts re-hydrate with `new Date(str)`).
 - `Worker` (`JsWorker`) — runs a script (`.js` or `.mjs`) on a separate thread with its own `QQmlEngine`. `new Worker(path)`. API: `w.postMessage(data)`, `w.onmessage = function(args){ var d = args[0]; ... }`, `w.terminate()`. Cross-thread messages are JSON-serialized via the engine's `JSON.stringify` / `JSON.parse`. Non-serializable payloads (functions, cycles, `undefined`) on the main side raise a TypeError from `postMessage`. Worker scripts get a `postMessage(data)` global and assign `onmessage` the same way. Each worker has the full binding surface (QFile, QProcess, etc.) — bindings store `EventTracker*` as `thread_local` so worker auto-quit works independently. The worker runs a real `QEventLoop` (not a poll loop); auto-quit on the worker's tracker exits the loop via a `setQuitFn` callback. The `JsWorker` object itself retains the host engine's tracker while running so the main script doesn't auto-quit out from under pending workers.
 
 ### Runtime globals (added by dosjs on top of QQmlEngine's built-ins)
@@ -437,7 +440,22 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
 - **v0.5**: ES modules (`.mjs` main scripts via `QJSEngine::importModule`,
   plus `importModule()` dynamic-load global); `Worker` class wrapping a
   QThread + own `QQmlEngine`. **Complete.**
-- **v0.6 — TUI module**: declarative terminal UI via QML, no QtQuick.
+- **v0.6 — Database module** (**Complete**): `QtSql` integration exposing
+  `QSqlDatabase` and `QSqlQuery` to scripts. Primary target: SQLite (bundled
+  driver). Plan in `plans/database.md`.
+  - `QSqlDatabase` — open/close, driver selection, auto-named connections,
+    transactions (`transaction()`/`commit()`/`rollback()`).
+  - `QSqlQuery` — prepare/bindValue (named `:x` and positional `?`),
+    exec/execBatch, iteration (`next()`/`seek()`), `value(i|name)`,
+    `record()` (plain JS object), `lastInsertId()`, `numRowsAffected()`.
+  - `QSqlError` and `QSqlRecord` exposed as plain JS objects (value types,
+    no wrapper class needed).
+  - Static helpers `QSqlDatabase.drivers()` and `QSqlDatabase.isDriverAvailable()`
+    installed as JS shims on the constructor object.
+  - ArrayBuffer ↔ QByteArray BLOB round-trip confirmed working via the
+    existing V4 marshalling — no custom conversion code required (see
+    `tests/test_arraybuffer_variant.js`).
+- **v0.7 — TUI module**: declarative terminal UI via QML, no QtQuick.
   Detailed plan in `plans/tui.md` (framework comparison, catalog
   rationale, architectural recommendation, open questions).
   - C++ types registered via `qmlRegisterType<T>("Tui", 1, 0, "Foo")`:
@@ -445,7 +463,7 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
     (`Hbox`, `Vbox`, `Stack`, `SimpleGrid`, `ScrollView`), widgets
     (`Label` with wrap, `Button`, `Checkbox`, `Input`, `List`,
     `Progress`, `Spinner`). `Table`, `Tree`, multi-select list, and
-    real CSS-Grid layout are deferred past v0.6 — see plan §3.5 for
+    real CSS-Grid layout are deferred past v0.7 — see plan §3.5 for
     why this catalog and not the original one.
   - Layout via vendored Yoga (Facebook's flexbox engine) — don't
     invent. Borders/titles are properties on containers, not a
@@ -455,7 +473,7 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
     updates; SIGWINCH for resize. Render coalesced via 0-ms
     `QTimer::singleShot` on first invalidation per event-loop tick.
   - Input: stdin in raw mode via `QSocketNotifier`, key parser, dispatch
-    to focused element through signals. Mouse deferred to v0.6.1.
+    to focused element through signals. Mouse deferred to v0.7.1.
   - Property bindings work end-to-end: `Label { text: "n=" + counter }`
     re-renders the label when `counter` changes.
   - Invoked as `dosjs ui.qml` where `ui.qml` has `import Tui 1.0` and a
@@ -463,7 +481,7 @@ dog-fooding: dosjs testing dosjs using its own bindings. The long-running
   - Crash-safe terminal restore is the single most important property:
     raw-mode + alt-screen restored on destructor, atexit, AND fatal
     message handler.
-- **v0.7**: Optional integration with dOs HMI process — shared Q_GADGET
+- **v0.8**: Optional integration with dOs HMI process — shared Q_GADGET
   headers consumed by both binaries so types flow across the IPC boundary
   unchanged.
 
@@ -899,7 +917,24 @@ per quirk.
   (`JsTimer`, `JsTcpSocket`, `JsUdpSocket`, `JsNetworkAccessManager`,
   `JsDBusInterface`, `JsFileSystemWatcher`, `JsGpioChip`). 47/47 tests
   pass.
-- **v0.6** (next): TUI module — see `plans/tui.md`.
+- **v0.6 pre-work**: ArrayBuffer ↔ QVariant round-trip confirmed via spike
+  (`tests/test_arraybuffer_variant.js`). V4 auto-converts ArrayBuffer →
+  `QVariant(QByteArray)` on input and `QVariant(QByteArray)` → ArrayBuffer
+  on output — no custom conversion needed in the SQL wrapper.
+- **v0.6 is complete**: `QtSql` integration via `QSqlDatabase` and
+  `QSqlQuery` wrappers (`js_sql_database.{cpp,h}`, `js_sql_query.{cpp,h}`).
+  SQLite primary target; whatever drivers the host Qt build ships are
+  available via `QSqlDatabase.drivers()`. `QSqlError` / `QSqlRecord`
+  exposed as plain JS objects (no wrapper class). BLOB columns round-trip
+  through `ArrayBuffer ↔ QByteArray` via V4's built-in marshalling.
+  `close()` is more aggressive than Qt's: calls `removeDatabase()` to
+  free the registry slot. `QSqlDatabase.addDatabase` / `.drivers` /
+  `.isDriverAvailable` installed as JS shims on the constructor object
+  (same pattern as `QCryptographicHash.hash`). Buildroot config selects
+  `BR2_PACKAGE_QT6BASE_SQLITE`. Version bumped to 0.6.0. All tests pass
+  (test_qsqldatabase, test_qsqlquery, test_qsqlquery_extra,
+  test_sql_roundtrip, test_sql_worker).
+- **v0.7** (next, deferred): TUI module — see `plans/tui.md`.
 
 ## Files added beyond the original layout
 
@@ -1023,3 +1058,84 @@ per quirk.
 - `register_all.cpp` exposes `Worker` global; CMake adds the two new
   TUs; version bumped to `0.5.0` in `CMakeLists.txt`, `main.cpp`, and
   `tests/test_cli.sh`.
+
+### v0.6 pre-work (ArrayBuffer ↔ QVariant spike)
+- `tests/test_arraybuffer_variant.js` — confirms that V4 auto-converts
+  `ArrayBuffer → QVariant(QByteArray)` on input and `QVariant(QByteArray) →
+  ArrayBuffer` on output through `const QVariant&` parameters and `QVariant`
+  return values. Also verifies `Uint8Array.buffer` binary round-trip (including
+  `0x00`/`0xFF` bytes) and null/scalar handling. This means `JsSqlQuery`
+  `bindValue`/`value()` need no custom conversion code for BLOB columns.
+- `plans/database.md` — full design plan for the v0.6 QtSql module.
+
+### v0.6 (QtSql / SQLite)
+- `src/qt_bindings/js_sql_database.{h,cpp}` — `QSqlDatabase` wrapper.
+  Auto-named connections (`dosjs_conn_N`), or explicit name via second
+  ctor arg. `close()` calls both `QSqlDatabase::close()` AND
+  `removeDatabase()` to free the registry slot (irreversible — construct
+  a new `QSqlDatabase` to reopen). Destructor also removes as a backstop.
+  `lastError()` returns a plain JS object
+  `{ type, text, driverText, databaseText, nativeCode, isValid }`.
+- `src/qt_bindings/js_sql_query.{h,cpp}` — `QSqlQuery` wrapper. Parented
+  to its `JsSqlDatabase` (`setParent(db)`) so Qt destroys queries before
+  the parent database. `bindValue(placeholderOrIndex, value)` handles
+  both `:name` and `?` styles (numeric placeholder → positional).
+  `addBindValue([...])` accepts an array for `execBatch()`. `value()`,
+  `record()` use `variantToJs()` which special-cases `QDate`/`QTime`/
+  `QDateTime` → JS `Date`. NULL ↔ `null`/`undefined`. BLOB ↔ ArrayBuffer
+  works via V4's auto-conversion (no custom code).
+- `register_all.cpp` — registers both wrappers; installs a private
+  `SqlStaticHelper` QObject as `__dosjs_sql` and JS shims
+  `QSqlDatabase.addDatabase` / `.drivers` / `.isDriverAvailable` on the
+  constructor object. `drivers()` shim copies the `QStringList` into a
+  real JS Array (sidestepping V4 quirk #10). `register_all.cpp` ends
+  with `#include "register_all.moc"` because the helper is a Q_OBJECT
+  defined in the .cpp file.
+- `tests/test_qsqldatabase.js` (8 tests), `tests/test_qsqlquery.js`
+  (12 tests, including BLOB round-trip with `0x00`/`0xFF` bytes), and
+  `tests/test_sql_roundtrip.js` (end-to-end CREATE/INSERT/SELECT/
+  rollback).
+- `tests/test_qsqlquery_extra.js` (9 tests) — UNIQUE / NOT NULL
+  constraint violations, two simultaneous file connections, `PRAGMA
+  journal_mode = WAL` round-trip, `ALTER TABLE ADD COLUMN`,
+  `executedQuery()`, `q.size() === -1` regression, positional
+  `bindValue(int, val)`, post-`close()` graceful failure.
+- `tests/test_sql_worker.js` + `tests/fixtures/sql_worker.js` — Worker
+  thread owns its own `QSqlDatabase` connection (Qt requires per-thread
+  connections); verifies SQL bindings don't grab the wrong thread's
+  `EventTracker`.
+- `examples/sqlite-demo.js` — in-memory CRUD demo.
+- `examples/sqlite-persist.js` — persistent SQLite file demo (appends
+  one row per invocation; rerun to see persistence).
+- `examples/csv-to-sqlite.js` — stream a CSV into a SQLite table
+  (`QFile` + `QTextStream` + transaction-wrapped prepared INSERT).
+- `examples/http-cache.js` — SQLite-backed HTTP cache (QNAM GET +
+  BLOB column); cached body served on 304.
+- `examples/sqlite-worker.js` + `examples/sqlite-worker_task.js` —
+  main thread enqueues work in SQLite; a `Worker` processes rows
+  using its own connection.
+- `examples/journal.js` — `add`/`list`/`since 1h`/`clear` journal;
+  date arithmetic against ISO strings stored in TEXT column.
+- `examples/proc-snapshot.js` — walk `/proc/*/status`, insert one row
+  per PID, then query top-RSS and state counts.
+- `examples/sqlite-repl.js` — minimal `sqlite3`-style REPL; reads SQL
+  from stdin via `QFile("/dev/stdin")`, prints rows as TSV.
+- `CMakeLists.txt` — adds `Qt6::Sql`; version bumped to `0.6.0`.
+  `src/main.cpp`, `tests/test_cli.sh` updated to `0.6.0`.
+- `buildroot/package/dosjs/Config.in` — selects
+  `BR2_PACKAGE_QT6BASE_SQLITE` so the SQLite plugin builds on target.
+
+#### SQLite-specific behavior to remember
+- SQLite stores DATETIME as TEXT with type affinity. The QSQLITE driver
+  returns DATETIME columns **as strings**, not `QDateTime` — `variantToJs`
+  only converts when the underlying driver returns a real `QDateTime`
+  (e.g. PostgreSQL/MySQL drivers). Scripts using SQLite should call
+  `new Date(str)` themselves, or store epoch ints. The `test_qsqlquery.js`
+  "DATETIME column round-trip" case documents this.
+- Duplicate column names in `q.record()` collapse to the last value (JS
+  object keys can't repeat). Use `q.value(i)` by index for those queries
+  or alias the columns.
+- `q.size()` is `-1` for SQLite SELECTs (the driver can't report row
+  counts before iteration); use `numRowsAffected()` for write statements.
+- `lastInsertId()` returns a plain JS number (SQLite rowids are 64-bit
+  but values above 2^53 truncate silently — accepted limitation).

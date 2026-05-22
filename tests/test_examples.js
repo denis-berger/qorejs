@@ -74,6 +74,15 @@ var examples = [
       stdoutHas: ["Worker replied:", "42"] },
     { file: "examples/worker-pool.js",
       stdoutHas: ["worker ", "done; results:"] },
+    { file: "examples/sqlite-demo.js",
+      stdoutHas: ["after insert:", "bob's birthday", "final state:", "carol = 41"] },
+    { file: "examples/sqlite-worker.js",
+      stdoutHas: ["enqueued 4 items", "hello -> HELLO", "dosjs -> DOSJS"] },
+    { file: "examples/journal.js",
+      args: ["add", "example run"],
+      stdoutHas: ["added entry"] },
+    { file: "examples/proc-snapshot.js",
+      stdoutHas: ["snapshot:", "top 5 by RSS:", "state counts:"] },
 ];
 
 function runExample(spec) {

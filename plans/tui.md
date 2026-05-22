@@ -1,4 +1,4 @@
-# v0.6 — TUI module (planning)
+# v0.7 — TUI module (planning)
 
 A working document for future-us. Goal: bring up a declarative terminal
 UI module callable as `import Tui 1.0` from `.qml` scripts, with no
@@ -153,7 +153,7 @@ What doesn't translate:
 
 ### 3.4 Widget catalogs compared
 
-CLAUDE.md proposes a v0.6 catalog of `Screen`, `Hbox`, `Vbox`, `Stack`,
+CLAUDE.md proposes a v0.7 catalog of `Screen`, `Hbox`, `Vbox`, `Stack`,
 `Grid`, `Label`, `Button`, `Input`, `List`, `Table`, `Progress`,
 `Spinner`. Before committing, here's what the established frameworks
 actually ship — that tells us what users expect from a TUI toolkit
@@ -199,18 +199,18 @@ expects users to roll equivalents trivially.
   tracks, grid-area) is a separate layout algorithm. We can offer a
   *simple* grid (N columns × M rows of equal cells) cheaply on top of
   Yoga; CSS-Grid-equivalent is a project on its own. Recommend: ship
-  simple-grid in v0.6, document the limitation, defer real grid.
+  simple-grid in v0.7, document the limitation, defer real grid.
 - **`List`** — Textual ships *four* list-shaped widgets (`ListView`,
   `OptionList`, `SelectionList`, `Select`) precisely because "list" is
   ambiguous: scrolling vs. paginated, single vs. multi-select, items
-  as widgets vs. items as strings. Pick one for v0.6 — recommend
+  as widgets vs. items as strings. Pick one for v0.7 — recommend
   single-select string list with keyboard navigation; defer
   multi-select and arbitrary-widget items.
 - **`Table`** — by far the heaviest interactive widget here. DataTable
   in Textual is ~2k lines; Bubbles' table is meaningfully complex.
   Cell rendering, column widths, scrolling in two dimensions, header
-  rows, selection model. *Recommend pulling Table out of v0.6 and
-  giving it its own milestone (v0.6.1 or v0.7).* The starter set
+  rows, selection model. *Recommend pulling Table out of v0.7 and
+  giving it its own milestone (v0.7.1 or v0.7).* The starter set
   doesn't need it to be useful.
 
 **Notable absences from the proposed list** that frameworks treat as
@@ -237,7 +237,7 @@ core:
   hints) is what users expect a TUI to look like. Could be left to
   application code, but documenting the pattern in an example matters.
 
-**Recommended revised v0.6 catalog** (12 types, swap-out shown vs.
+**Recommended revised v0.7 catalog** (12 types, swap-out shown vs.
 original):
 
 ```
@@ -249,14 +249,14 @@ Stack                           (kept, but pick a meaning — see §7.8)
 Label                           (kept; gains a `wrap` property)
 Button                          (kept)
 Checkbox                        (added — cheap, expected)
-Input                           (kept; single-line text only in v0.6)
+Input                           (kept; single-line text only in v0.7)
 List                            (kept; scope = single-select strings)
 Progress                        (kept)
 Spinner                         (kept — note: §8 milestone order
                                  leaves this for last, which is fine)
 ```
 
-Removed from v0.6: **`Table`** → its own milestone. Borders/titles
+Removed from v0.7: **`Table`** → its own milestone. Borders/titles
 absorbed as properties on `TuiItem`/containers rather than a separate
 widget (TBD — see §7.9).
 
@@ -336,10 +336,10 @@ and explicit about where it isn't (see §7).
 - Layout containers: `Tui.Hbox`, `Tui.Vbox`, `Tui.Stack`,
   `Tui.SimpleGrid`, `Tui.ScrollView`. Compute child geometry from a
   layout pass.
-- Widgets (v0.6 starter set): `Label` (with `wrap`), `Button`,
+- Widgets (v0.7 starter set): `Label` (with `wrap`), `Button`,
   `Checkbox`, `Input`, `List` (single-select strings), `Progress`,
   `Spinner`.
-- Deferred to a later milestone (v0.6.1+): `Table` (heaviest
+- Deferred to a later milestone (v0.7.1+): `Table` (heaviest
   interactive widget — its own scope), `Tree`, multi-select list,
   rich-text/markdown.
 
@@ -384,7 +384,7 @@ flex prop". Reject.)
   can perceive 16ms latency.
 
 I am explicitly *not* recommending Textual's segment-list compositor
-for v0.6. Cell buffers are simpler, fast enough at terminal sizes,
+for v0.7. Cell buffers are simpler, fast enough at terminal sizes,
 and easier to reason about. If wide-character handling gets painful
 we revisit (see §7.4).
 
@@ -480,8 +480,8 @@ Things I do not want to commit to without first contact.
 
 Worth it (modal pickers, click-to-focus, scroll wheel) but the input
 parser gets noticeably hairier (X10 vs SGR vs URXVT modes, 1006 vs
-1015 vs 1005 encoding). Suggest: ship v0.6 keyboard-only, add a
-`Screen.mouseEnabled: true` switch in v0.6.1 once the rest is stable.
+1015 vs 1005 encoding). Suggest: ship v0.7 keyboard-only, add a
+`Screen.mouseEnabled: true` switch in v0.7.1 once the rest is stable.
 
 ### 7.2 Image protocols (Sixel, Kitty graphics, iTerm2 inline)
 
@@ -582,7 +582,7 @@ props — small cost, paid everywhere.
 6. **`Button` and `Input`** — first interactive widgets. Tab-to-focus.
 7. **Diff-based render**. Front/back buffer comparison; only emit
    changed runs.
-8. **`List` and `Progress`** — round out the v0.6 widget set.
+8. **`List` and `Progress`** — round out the v0.7 widget set.
 9. **Resize**. SIGWINCH self-pipe, layout invalidates, re-render.
 10. **Stop for a real example.** Build a `top`-style process viewer
     in `examples/tui_top.qml`. Whatever hurts most in writing it is

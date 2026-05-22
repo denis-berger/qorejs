@@ -17,6 +17,8 @@
 #include "js_regular_expression.h"
 #include "js_save_file.h"
 #include "js_settings.h"
+#include "js_sql_database.h"
+#include "js_sql_query.h"
 #include "js_standard_paths.h"
 #include "js_storage_info.h"
 #include "js_sys_info.h"
@@ -31,6 +33,8 @@
 
 #include <QMetaEnum>
 #include <QQmlEngine>
+#include <QSqlDatabase>
+#include <QStringList>
 
 // NOTE: newQMetaObject only surfaces enums declared on that class's own
 // metaobject. For wrappers whose useful enums live on a Qt base class
@@ -40,6 +44,22 @@
 // Copy all Q_ENUM values from a class metaobject onto an existing JS object.
 // Used for singletons registered via newQObject(), which don't surface enums
 // automatically the way newQMetaObject() does.
+// Tiny helper exposed as a JS singleton so the QSqlDatabase static shims
+// (drivers, isDriverAvailable) can call into Qt. V4's static-Q_INVOKABLE
+// dispatch through newQMetaObject() is unreliable, so we install JS-side
+// shims that go through this helper instead (same pattern as
+// QCryptographicHash.hash). QStringList is copied into a real JS Array
+// to sidestep V4 quirk #10 (Array.isArray returns false on QStringList).
+class SqlStaticHelper : public QObject {
+    Q_OBJECT
+public:
+    explicit SqlStaticHelper(QObject* parent = nullptr) : QObject(parent) {}
+    Q_INVOKABLE QStringList driverList() const { return QSqlDatabase::drivers(); }
+    Q_INVOKABLE bool isDriverAvailable(const QString& name) const {
+        return QSqlDatabase::isDriverAvailable(name);
+    }
+};
+
 static void copyEnumsToJsValue(QJSValue& obj, const QMetaObject* mo) {
     for (int i = 0; i < mo->enumeratorCount(); ++i) {
         QMetaEnum e = mo->enumerator(i);
@@ -125,4 +145,33 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
         "  return h.resultHex();"
         "};"
     );
+
+    // QtSql bindings (v0.6).
+    g.setProperty("QSqlDatabase", engine.newQMetaObject(&JsSqlDatabase::staticMetaObject));
+    g.setProperty("QSqlQuery",    engine.newQMetaObject(&JsSqlQuery::staticMetaObject));
+
+    auto* sqlHelper = new SqlStaticHelper(&engine);
+    QQmlEngine::setObjectOwnership(sqlHelper, QQmlEngine::CppOwnership);
+    g.setProperty("__dosjs_sql", engine.newQObject(sqlHelper));
+
+    // Static-like helpers on the QSqlDatabase constructor object. V4's
+    // static-Q_INVOKABLE dispatch via newQMetaObject() is unreliable; install
+    // JS shims (same pattern as QCryptographicHash.hash).
+    engine.evaluate(
+        "QSqlDatabase.addDatabase = function(driver, name) {"
+        "  return name === undefined ? new QSqlDatabase(driver)"
+        "                            : new QSqlDatabase(driver, name);"
+        "};"
+        "QSqlDatabase.drivers = function() {"
+        "  var qs = __dosjs_sql.driverList();"
+        "  var out = [];"
+        "  for (var i = 0; i < qs.length; i++) out.push(qs[i]);"
+        "  return out;"
+        "};"
+        "QSqlDatabase.isDriverAvailable = function(name) {"
+        "  return __dosjs_sql.isDriverAvailable(name);"
+        "};"
+    );
 }
+
+#include "register_all.moc"

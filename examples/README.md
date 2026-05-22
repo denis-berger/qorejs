@@ -131,6 +131,68 @@ Notes:
 
 ---
 
+## Databases (SQLite)
+
+`QSqlDatabase` + `QSqlQuery` give scripts a thin wrapper over Qt's SQL
+module. The SQLite driver (`QSQLITE`) is bundled. BLOB columns
+round-trip through `ArrayBuffer ↔ QByteArray`; NULL maps to JS `null`;
+DATETIME columns from SQLite come back as ISO strings (re-hydrate with
+`new Date(str)`). Each thread must own its own connection.
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `sqlite-demo.js` | `dosjs sqlite-demo.js` | In-memory CRUD — CREATE/INSERT/UPDATE/DELETE inside a transaction with a single prepared statement. |
+| `sqlite-persist.js` | `dosjs sqlite-persist.js [msg]` | Persistent SQLite file — append one row per invocation, rerun to see persistence. |
+| `csv-to-sqlite.js` | `dosjs csv-to-sqlite.js <input.csv> <output.db> [table]` | Stream a CSV into SQLite via `QFile` + `QTextStream` + a prepared INSERT inside a transaction. |
+| `http-cache.js` | `dosjs http-cache.js <url> [cache.db]` | SQLite-backed HTTP cache — BLOB column stores the body; second run serves on 304. |
+| `journal.js` | `dosjs journal.js {add MSG\|list\|since 1h\|clear}` | Timestamped journal — date arithmetic against ISO strings. |
+| `proc-snapshot.js` | `dosjs proc-snapshot.js [output.db]` | Walk `/proc/*/status`, insert one row per PID, query top-RSS and state counts. |
+| `sqlite-worker.js` + `sqlite-worker_task.js` | `dosjs sqlite-worker.js` | Main thread enqueues work in SQLite; a `Worker` processes rows with its own connection. |
+| `sqlite-repl.js` | `dosjs sqlite-repl.js [db] < script.sql` | 50-line `sqlite3`-style REPL — read SQL from stdin, print rows as TSV. |
+
+```js
+// CRUD with a prepared statement, in a transaction
+var db = new QSqlDatabase("QSQLITE");
+db.setDatabaseName(":memory:");
+db.open();
+
+var q = new QSqlQuery(db);
+q.exec("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, age INTEGER)");
+
+db.transaction();
+q.prepare("INSERT INTO people (name, age) VALUES (:n, :a)");
+[["alice", 30], ["bob", 24]].forEach(function (row) {
+    q.bindValue(":n", row[0]);
+    q.bindValue(":a", row[1]);
+    q.exec();
+});
+db.commit();
+
+q.exec("SELECT id, name, age FROM people");
+while (q.next()) console.log(q.record());
+
+// Error reporting
+if (!q.exec("BAD SQL")) console.error(q.lastError().text);
+
+// BLOB column — ArrayBuffer round-trips automatically
+q.exec("CREATE TABLE b (data BLOB)");
+q.prepare("INSERT INTO b (data) VALUES (?)");
+q.bindValue(0, new Uint8Array([0,1,2,255]).buffer);
+q.exec();
+q.exec("SELECT data FROM b"); q.next();
+console.log(new Uint8Array(q.value(0)));   // Uint8Array(4) [0,1,2,255]
+```
+
+Notes:
+- `db.close()` is irreversible: it also calls `QSqlDatabase::removeDatabase()`
+  to free the registry slot. Construct a new `QSqlDatabase` to reopen.
+- `q.size()` is `-1` on SQLite SELECTs (the driver doesn't report row
+  counts before iteration). Use `numRowsAffected()` for writes.
+- Duplicate column names in `record()` collapse to the last value — use
+  `value(i)` by index or alias the columns.
+
+---
+
 ## Networking
 
 | File | Usage | What it shows |
