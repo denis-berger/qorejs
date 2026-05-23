@@ -23,6 +23,16 @@ the decisions that genuinely should wait for first contact.
   re-renders when `counter` changes.
 - Invocation: `dosjs ui.qml` with `import Tui 1.0` and a `Screen` root,
   or possibly `dosjs --tui ui.qml`.
+- **Two root modes, both first-class** (added after design review):
+  - **Fullscreen** (`Tui.Screen`) — alt-screen, owns the whole terminal,
+    classic TUI (htop, vim shape).
+  - **Inline interactive** (`Tui.InlineRegion`) — Claude-Code / `cargo`
+    shape: stays on the primary screen, owns the bottom N rows, log
+    lines scroll into the terminal's native scrollback above the live
+    region, raw stdin still captures keys for the interactive band.
+    Required, not optional — many of the scripts dosjs is meant for
+    (long-running tasks with progress, REPLs, agents) are inline-shaped,
+    not fullscreen.
 
 That gives the *what*. This document is the *how*.
 
@@ -329,10 +339,17 @@ and explicit about where it isn't (see §7).
   `visible`, `enabled`, `parent` (TuiItem*), default property for
   children. Mirrors QQuickItem deliberately so the mental model is
   familiar.
-- `Tui.Screen` — root. Owns the terminal lifecycle (raw mode, alt
-  screen, cursor visibility, restore on destruction). Has a `focus`
-  property and a `keyPressed(key, modifiers)` signal. There is exactly
-  one Screen per process.
+- **Two alternative root types** (exactly one per process):
+  - `Tui.Screen` — fullscreen root. Owns the terminal lifecycle (raw
+    mode, **alt screen**, cursor visibility, restore on destruction).
+    Has a `focus` property and a `keyPressed(key, modifiers)` signal.
+  - `Tui.InlineRegion` — inline root. Owns only the bottom `height`
+    rows of the primary screen — **no alt-screen toggle**. Same item
+    tree, same Yoga layout, same key handling (raw stdin), same
+    `focus`/`keyPressed`. Adds a `log(str)` slot that erases the live
+    region, prints the line (so it scrolls into native terminal
+    scrollback as history), and redraws below. See §6.9 for the
+    rendering mechanics that differ between the two.
 - Layout containers: `Tui.Hbox`, `Tui.Vbox`, `Tui.Stack`,
   `Tui.SimpleGrid`, `Tui.ScrollView`. Compute child geometry from a
   layout pass.
@@ -363,6 +380,50 @@ extra build dep; on Buildroot we add it as a sub-package or vendor it.
 Vbox only, no flex. Cheaper to start, expensive forever after — every
 "can it do X" question becomes a yes/no rather than a "yes, set this
 flex prop". Reject.)
+
+**On reusing `QtQuick.Layouts`**: not viable. `QQuickLayout` and every
+type in the module inherit from `QQuickItem`, and the module ships in
+`libQt6QuickLayouts.so` which links `libQt6Quick.so` + `libQt6Gui.so` +
+QPA. Importing it violates the no-QtQuick design principle (acceptance
+criterion #14 would fail). Extracting the underlying `QGridLayoutEngine`
+from `Qt6::Gui` is technically possible but it's a private `_p.h` API,
+part of `Qt6::Gui`, and models Qt Widgets sizing (`QSizePolicy`) rather
+than flexbox — strictly worse than Yoga on every axis.
+
+What *is* worth reusing is the **`Layout.*` attached-property pattern**.
+QtQuick.Layouts lets a child opt into layout-relevant properties without
+the child class knowing it's in a layout (`Layout.fillWidth: true`,
+`Layout.preferredWidth: 8`, etc.). We mirror the same idiom on top of
+Yoga via a `TuiAttached` QObject registered with `QML_ATTACHED` +
+`qmlRegisterUncreatableType`:
+
+```qml
+Hbox {
+    Label  { text: "Name:"; Tui.preferredWidth: 8 }
+    Input  { Tui.fillWidth: true }            // → Yoga flex: 1
+    Button { text: "OK"; Tui.preferredWidth: 6 }
+}
+```
+
+Mapping (cheap to implement, instantly familiar to QML users):
+
+| `Tui.*` attached property        | Yoga node config                    |
+| -------------------------------- | ----------------------------------- |
+| `Tui.fillWidth`, `fillHeight`    | `flex: 1` along the relevant axis   |
+| `Tui.preferredWidth/Height`      | width/height hint when not flexing  |
+| `Tui.minimumWidth/Height`        | `YGNodeStyleSetMinWidth/Height`     |
+| `Tui.maximumWidth/Height`        | `YGNodeStyleSetMaxWidth/Height`     |
+| `Tui.alignment`                  | `alignSelf`                         |
+| `Tui.margins`                    | `margin`                            |
+
+Users who think natively in flexbox can still set `flex:` /
+`flexDirection:` / `justifyContent:` directly on containers. Document
+both surfaces; let users pick. Grid-specific properties (`Layout.row`,
+`columnSpan`) don't map (flexbox ≠ grid) and are out of scope for v0.7.
+
+To enforce the no-QtQuick rule beyond `ldd`, add a CMake/CI check that
+fails the build if any `.qml` under `tests/` or `examples/` contains
+`import QtQuick` — cheap regression guard.
 
 ### 6.3 Render pipeline
 
@@ -429,7 +490,62 @@ The one wart: stdout is normally a pipe-friendly text stream, and a
 screen makes this obvious to the user. Scripts that want both can
 still write to stderr.
 
-### 6.7 Repository layout
+### 6.7 Inline mode (`Tui.InlineRegion`) — specifics
+
+Shared with `Tui.Screen`: raw stdin, key parser, Yoga layout, cell
+buffer, ANSI emitter, SIGWINCH handling.
+
+Different from `Tui.Screen`:
+
+- **No alt screen, no clear-on-start.** The region is allocated by
+  emitting `height` newlines on startup so the shell prompt scrolls up
+  by that amount; the region then lives at the cursor's new position.
+- **Cell buffer is `cols × height`, not full screen.** Render pass
+  clips to the region. Layout sees `height` as the available height.
+- **Repaint anchor is the saved cursor row at region start.** Each
+  frame: cursor up to region top, emit changed cells, cursor restore.
+  We do *not* use `ESC[s`/`ESC[u` — they don't survive scroll. Track
+  the row delta ourselves and re-anchor on SIGWINCH and on every
+  `log()`.
+- **`log(str)` API**:
+  1. Cursor to region top, clear from cursor to end of screen
+     (`ESC[J`).
+  2. Print `str + "\n"` — this writes at the now-empty region row;
+     because the bottom of the screen, the terminal scrolls it into
+     scrollback naturally.
+  3. Redraw the region's back buffer at the (now shifted) row.
+  Any binding-driven output that the script wants in history goes
+  through `log()`; anything inside `Tui.Item` widgets renders normally
+  in the live region.
+- **Stdout discipline becomes an API contract.** `console.log` from a
+  script callback would tear the frame *and* permanently corrupt the
+  scrollback. While an `InlineRegion` is active, Qt's message handler
+  is redirected to route `console.log`/`info` through `log()`
+  automatically (warn/error through `log()` with a styled prefix).
+  Bindings that write to stdout directly (rare — only `QTextStream`
+  on stdout, which scripts shouldn't do here) are documented as
+  user-error. Same redirect applies to `Tui.Screen`, but there the
+  consequence is a torn frame rather than corrupted history.
+- **Resize**: SIGWINCH may change `cols` but normally not the
+  region's `height` (which we own). We re-flow horizontally and
+  redraw. If `rows` drops below `height`, we shrink to `rows - 1`
+  and warn once.
+- **Exit**: leave the region painted with its final state (the
+  `cargo build` / `npm install` pattern), or clear it (`log()`-style
+  with no replacement) depending on a `clearOnExit` property,
+  default false.
+- **Interactive widgets work the same.** `Input`, `Button`, `List`,
+  `Checkbox` all receive `keyPressed` events; focus traversal is
+  scoped to the region. Modals/overlays (`Tui.Stack` as z-stack)
+  are *not* available in inline mode — there's no room above the
+  region to draw into.
+
+What inline mode rules out: full-screen layouts, popups outside the
+band, the §7.8 z-stack `Stack`. What it adds: scriptable history,
+copy-paste of past output works, Ctrl+C leaves a useful trace, and
+the script composes cleanly with shell pipelines.
+
+### 6.8 Repository layout
 
 ```
 src/tui/
@@ -458,7 +574,7 @@ src/tui/
 Mirrors `src/qt_bindings/` discipline: one class per pair of files,
 one registration source of truth.
 
-### 6.8 Testing
+### 6.9 Testing
 
 - **Renderer tests**: instantiate items into an in-memory cell buffer
   (no PTY, no terminal), assert on cell contents. Fast, deterministic,
@@ -525,6 +641,10 @@ to stderr on exit, (c) document and ignore. Suggest (a) — make
 destruction. The same scripts can still use a real logging API for
 intentional output.
 
+For `Tui.InlineRegion` this is *not* an open question — the redirect
+target is the region's `log()` slot, which routes intentional output
+into the terminal's native scrollback above the live region. See §6.7.
+
 ### 7.7 Resize storm
 
 Holding a terminal corner and dragging fires many `SIGWINCH`s per
@@ -533,23 +653,21 @@ invalidation already handles this if SIGWINCH triggers an
 invalidation rather than a synchronous re-layout. Worth verifying
 with `mosh`-style stress testing.
 
-### 7.8 What does `Tui.Stack` mean?
+### 7.8 What does `Tui.Stack` mean? — **resolved**
 
-The name maps to at least three legitimate widgets:
+Decision: `Tui.Stack` = **content switcher** (shows exactly one child
+at a time, picked by `currentIndex`). This matches Qt's existing
+convention — `StackLayout` in `QtQuick.Layouts` has the same
+semantics — and is consistent with the `Tui.*`-mirrors-`Layout.*`
+decision in §6.2.
 
-- **Z-stack / overlay**: children share a rect, painted back-to-front.
-  Use case: modal dialogs, tooltips, popups over the main view.
-- **Content switcher**: shows exactly one child at a time, picked by
-  index or name. Pairs with a `Tabs` widget (Textual splits these
-  cleanly: `ContentSwitcher` + `Tabs`).
-- **Screen stack**: push/pop full-screen views (Textual's screen
-  stack, `App.push_screen`). A different abstraction from layout —
-  it's about navigation, not rendering.
+The other two meanings get separate types when needed:
 
-All three are useful. Pick one for `Stack` (recommend **z-stack /
-overlay** since it's the layout-shaped one and modals are needed
-early), and rename the others if/when added (`ContentSwitcher`,
-`ScreenStack`).
+- **Z-overlay / modal** → `Tui.Popup` (matching QtQuick.Controls'
+  `Popup` name). Not in v0.7 — comes with the first modal use case.
+- **Navigation / screen stack** → `Tui.ScreenStack` if/when push-pop
+  full-screen navigation is needed. Probably never in v0.7; scripts
+  can swap a `Tui.Stack`'s `currentIndex` for the same effect.
 
 ### 7.9 Borders: widget vs. property
 
@@ -562,6 +680,116 @@ approach, but it implies every container's render path checks border
 props — small cost, paid everywhere.
 
 ---
+
+### 7.10 Key event API shape
+
+`Screen.keyPressed(key, modifiers)` signal — but what types?
+
+- `key`: integer enum (`Tui.Key.Up = 0x1001`, mirrors `Qt.Key_*`
+  idiom) or string (`"Up"`)?
+- `modifiers`: bitflag enum (`Tui.Mod.Ctrl | Tui.Mod.Shift`) or
+  object (`{ ctrl: true, shift: true }`)?
+
+Recommend enum + bitflag for both — cheaper at the binding layer and
+matches Qt convention. Decide when wiring the parser in milestone 5.
+
+### 7.11 Focus model
+
+QtQuick has `activeFocusOnTab` + `KeyNavigation` attached properties.
+Worth mimicking, but: tab order by declaration vs. explicit
+`Tui.tabIndex`? Containers walk their own children for `nextFocus()`,
+or `Screen` walks the whole tree? Decide in milestone 5–6.
+
+### 7.12 Ctrl+C in raw mode
+
+Raw mode swallows SIGINT. Options: (a) re-raise so the script's
+`onSignal("SIGINT")` handler fires normally; (b) translate to a
+`Screen.interrupted` / `InlineRegion.interrupted` signal; (c) both.
+Recommend (c). Decide in milestone 1 (terminal lifecycle).
+
+### 7.13 Single root enforcement
+
+Only one `Tui.Screen` *or* `Tui.InlineRegion` per process — they
+both claim the terminal. Enforce by assertion in the constructor
+(throw JS error if a second is created), or just document?
+Recommend assertion. Decide in milestone 1.
+
+### 7.14 Worker + TUI
+
+A `Worker` thread cannot own a `Screen`/`InlineRegion` — the terminal
+is process-wide and `termios` is global. Hard-error (a) or silent
+no-op (b)? Recommend (a) so the failure surfaces. Decide in milestone 1.
+
+### 7.15 `.mjs` + TUI
+
+`import Tui 1.0` is QML syntax. `.mjs` scripts can `importModule()`
+the binding namespace but can't instantiate `Tui.*` items declaratively
+(no component tree). Probably "not supported, document it" — though
+imperative tree construction from JS *could* be made to work if a use
+case appears. Decide if/when asked.
+
+## 7a. Decisions locked in before coding
+
+Resolved during planning. Captured here so step 1 doesn't re-litigate.
+
+- **Yoga sourcing: CMake `FetchContent`.** Pinned to a specific Yoga
+  release tag in the top-level `CMakeLists.txt`. Dev builds resolve at
+  configure time; offline/Buildroot builds populate the same source via
+  a tarball cached in `dl/` (Buildroot's standard pattern). License
+  files (Yoga is MIT) copied to `third_party/yoga/LICENSE` for
+  redistribution.
+- **Cell codepoint type: `uint32_t` (UCS-4).** A `QChar` (UTF-16)
+  cell can't represent BMP-outside codepoints — emoji and many CJK
+  extensions would break. Cost is 4 bytes/cell instead of 2 — negligible
+  at terminal sizes (200×60 = 48 KB per buffer × 2 buffers = 96 KB).
+  A small `ucs4FromQString(const QString&)` / `qstringFromUcs4(uint32_t)`
+  helper lives in `src/tui/render/unicode_width.{cpp,h}`.
+- **Color model: 16 / 256 / truecolor, with auto-degradation.**
+  At startup, `Tui.Screen`/`InlineRegion` reads `$COLORTERM`
+  (`truecolor`/`24bit` → truecolor), `$TERM` (`*-256color` → 256, else
+  16), with `$NO_COLOR` forcing monochrome. ANSI emitter formats per
+  cell using the negotiated palette. Truecolor inputs (`color: "#ff8800"`)
+  are quantised down on 256/16 terminals via a lookup table. Single
+  one-line warning to stderr (before `Screen` takes the terminal) if
+  capability had to be guessed.
+- **`Tui.Stack` semantics: content switcher.** See §7.8.
+
+## 7b. Summary: decisions left for future-you
+
+Quick index so you don't have to re-skim all of §7. Grouped by when
+the answer is needed.
+
+### Decide while coding (won't block step 1, will block later steps)
+
+| # | Open question | Blocks step | Recommendation |
+| - | ------------- | ----------- | -------------- |
+| §7.6 | Stdout discipline (fullscreen Screen) — redirect, buffer, or document? | 1 | (a) redirect to log file while Screen active |
+| §7.10 | Key event API: enum vs string, bitflag vs object | 5 | enum + bitflag |
+| §7.11 | Focus model: declaration order vs `Tui.tabIndex`; tree walk vs container-local | 5–6 | mimic QtQuick's `activeFocusOnTab` + `KeyNavigation` |
+| §7.12 | Ctrl+C: re-raise SIGINT / `interrupted` signal / both | 1 | both |
+| §7.13 | Single-Screen enforcement: assert vs document | 1 | assert |
+| §7.14 | Worker + TUI: hard-error vs no-op | 1 | hard-error |
+| §7.15 | `.mjs` + TUI: support or document-out | when asked | document as unsupported |
+| §7.9 | Borders: widget vs property on container | 4 | property (revisit after first real app) |
+| §7.7 | Resize storm: coalesce via 0-ms timer, or different scheme | 9 | reuse the render-invalidation timer |
+
+### Wait for first real use (decide on first contact)
+
+| # | Open question |
+| - | ------------- |
+| §7.1 | Mouse support — defer to v0.7.1 |
+| §7.2 | Image protocols (Sixel, Kitty graphics, iTerm2 inline) — defer entirely |
+| §7.3 | Theming / styling DSL — prototype in real `.qml`, see what feels least bad |
+| §7.4 | Wide chars / grapheme clusters beyond `wcwidth(3)` — fix on bug reports |
+| §7.5 | Coexistence with QtQuick (accidental `import QtQuick`) — CMake guard added in §6.2, but a runtime check might still be wanted |
+
+### Pointers to design decisions made elsewhere
+
+- TUI + GUI hybrid (X11/Wayland) — out of scope; would be a separate
+  `dosjs-gui` build flag, not auto-detected. See chat history; not
+  in this doc yet (add if revisited).
+- v0.7 widget catalog scope — see §3.5. `Table`/`Tree`/multi-select
+  list deferred past v0.7.
 
 ## 8. First milestones (suggested order)
 
@@ -584,9 +812,17 @@ props — small cost, paid everywhere.
    changed runs.
 8. **`List` and `Progress`** — round out the v0.7 widget set.
 9. **Resize**. SIGWINCH self-pipe, layout invalidates, re-render.
-10. **Stop for a real example.** Build a `top`-style process viewer
-    in `examples/tui_top.qml`. Whatever hurts most in writing it is
-    the next priority — *not* the next item on this list.
+10. **`Tui.InlineRegion`**. Same item tree, no alt-screen, owns
+    bottom N rows. `log()` slot + message-handler redirect. See §6.7.
+    Build *two* example scripts here: a `cargo`-style progress
+    reporter and a Claude-Code-style interactive prompt (raw stdin
+    + bottom band + scrollback history). This is a hard requirement,
+    not an extension.
+11. **Stop for a real example.** Build a `top`-style process viewer
+    in `examples/tui_top.qml` (fullscreen) *and* a long-running
+    inline task in `examples/tui_install.qml`. Whatever hurts most
+    in writing either is the next priority — *not* the next item on
+    this list.
 
 The discipline of step 10 is the most important thing in this
 document. The list above is plausible but it's a list of features,
