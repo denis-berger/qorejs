@@ -1,6 +1,6 @@
 #!/usr/bin/env dosjs
-// Live clock — updates every second using a QTimer.
-// Demonstrates: property bindings, QTimer, Vbox centering.
+// Live clock — updates every second using QtQml's Timer element.
+// Demonstrates: property bindings, Timer, Vbox centering.
 import QtQml 2.15
 import Tui 1.0
 
@@ -29,14 +29,14 @@ Screen {
         }
     }
 
-    Component.onCompleted: {
-        var t = new QTimer();
-        t.interval = 1000;
-        t.timeout.connect(function() {
+    Timer {
+        interval: 1000
+        repeat: true
+        running: true
+        onTriggered: {
             var now = new Date();
             root.currentDate = Qt.formatDateTime(now, "yyyy-MM-dd");
             root.currentTime = Qt.formatDateTime(now, "hh:mm:ss");
-        });
-        t.start();
+        }
     }
 }

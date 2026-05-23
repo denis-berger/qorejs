@@ -23,8 +23,10 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(int width READ width WRITE setWidth NOTIFY widthChanged)
     Q_PROPERTY(int height READ height WRITE setHeight NOTIFY heightChanged)
     Q_PROPERTY(bool visible READ isVisible WRITE setVisible NOTIFY visibleChanged)
+    Q_PROPERTY(QQmlListProperty<QObject> data READ data CONSTANT)
     Q_PROPERTY(QQmlListProperty<TuiItem> children READ children CONSTANT)
-    Q_CLASSINFO("DefaultProperty", "children")
+    Q_PROPERTY(QQmlListProperty<QObject> resources READ resources CONSTANT)
+    Q_CLASSINFO("DefaultProperty", "data")
 
 public:
     explicit TuiItem(QObject* parent = nullptr);
@@ -41,7 +43,9 @@ public:
     bool isVisible() const;
     void setVisible(bool v);
 
+    QQmlListProperty<QObject> data();
     QQmlListProperty<TuiItem> children();
+    QQmlListProperty<QObject> resources();
     int     childCount() const;
     TuiItem* childAt(int i) const;
 
@@ -74,9 +78,12 @@ protected:
     QVector<TuiItem*> m_children;
 
 private:
+    static void    appendData(QQmlListProperty<QObject>* list, QObject* obj);
     static void    appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item);
     static qsizetype childCountCb(QQmlListProperty<TuiItem>* list);
     static TuiItem* childAtCb(QQmlListProperty<TuiItem>* list, qsizetype index);
+    static qsizetype resourceCountCb(QQmlListProperty<QObject>* list);
+    static QObject* resourceAtCb(QQmlListProperty<QObject>* list, qsizetype index);
 
     void syncYogaChildren();
 
@@ -92,4 +99,5 @@ private:
     bool m_explicitHeight = false;
     bool m_explicitX = false;
     bool m_explicitY = false;
+    QVector<QObject*> m_resources;
 };

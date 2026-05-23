@@ -85,6 +85,14 @@ void TuiItem::setVisible(bool v) {
     }
 }
 
+QQmlListProperty<QObject> TuiItem::data() {
+    return {this, this, &appendData, nullptr, nullptr, nullptr};
+}
+
+QQmlListProperty<QObject> TuiItem::resources() {
+    return {this, this, nullptr, &resourceCountCb, &resourceAtCb, nullptr};
+}
+
 QQmlListProperty<TuiItem> TuiItem::children() {
     return {this, this, &appendChild, &childCountCb, &childAtCb, nullptr};
 }
@@ -110,6 +118,20 @@ void TuiItem::componentComplete() {
 
 void TuiItem::paint(tui::CellBuffer&, tui::ColorTier) {}
 
+void TuiItem::appendData(QQmlListProperty<QObject>* list, QObject* obj) {
+    auto* self = static_cast<TuiItem*>(list->data);
+    if (auto* item = qobject_cast<TuiItem*>(obj)) {
+        self->m_children.append(item);
+        if (self->m_complete && item->m_ygNode) {
+            YGNodeInsertChild(self->m_ygNode, item->m_ygNode,
+                              self->m_children.size() - 1);
+            self->scheduleLayout();
+        }
+    } else {
+        self->m_resources.append(obj);
+    }
+}
+
 void TuiItem::appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item) {
     auto* self = static_cast<TuiItem*>(list->data);
     self->m_children.append(item);
@@ -126,6 +148,14 @@ qsizetype TuiItem::childCountCb(QQmlListProperty<TuiItem>* list) {
 
 TuiItem* TuiItem::childAtCb(QQmlListProperty<TuiItem>* list, qsizetype index) {
     return static_cast<TuiItem*>(list->data)->m_children.at(index);
+}
+
+qsizetype TuiItem::resourceCountCb(QQmlListProperty<QObject>* list) {
+    return static_cast<TuiItem*>(list->data)->m_resources.size();
+}
+
+QObject* TuiItem::resourceAtCb(QQmlListProperty<QObject>* list, qsizetype index) {
+    return static_cast<TuiItem*>(list->data)->m_resources.at(index);
 }
 
 TuiScreen* TuiItem::findScreen() const {

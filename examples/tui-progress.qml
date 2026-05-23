@@ -1,6 +1,6 @@
 #!/usr/bin/env dosjs
 // Animated progress bar — simulates a task progressing 0 → 100%.
-// Demonstrates: QTimer, property bindings, colored Labels, Hbox/Vbox layout.
+// Demonstrates: Timer, property bindings, colored Labels, Hbox/Vbox layout.
 import QtQml 2.15
 import Tui 1.0
 
@@ -46,10 +46,12 @@ Screen {
         }
     }
 
-    Component.onCompleted: {
-        var t = new QTimer();
-        t.interval = 80;
-        t.timeout.connect(function() {
+    Timer {
+        id: progressTimer
+        interval: 80
+        repeat: true
+        running: true
+        onTriggered: {
             root.step++;
             var filled = "";
             var empty  = "";
@@ -62,11 +64,10 @@ Screen {
             pctLabel.text  = "  " + (root.step * 5) + "%";
 
             if (root.step >= 20) {
-                t.stop();
+                progressTimer.stop();
                 pctLabel.text = "  done!";
                 setTimeout(function() { exit(0); }, 800);
             }
-        });
-        t.start();
+        }
     }
 }
