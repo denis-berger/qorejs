@@ -934,8 +934,10 @@ per quirk.
   `BR2_PACKAGE_QT6BASE_SQLITE`. Version bumped to 0.6.0. All tests pass
   (test_qsqldatabase, test_qsqlquery, test_qsqlquery_extra,
   test_sql_roundtrip, test_sql_worker).
-- **v0.7 (in progress)**: TUI module — see `plans/tui.md`. **Milestone 1
-  complete**: `Tui.Screen` registered via
+- **v0.7 (in progress)**: TUI module — see `plans/tui.md`. **Milestones 1–2
+  complete**.
+
+  Milestone 1: `Tui.Screen` registered via
   `qmlRegisterType<TuiScreen>("Tui", 1, 0, "Screen")`. On
   `componentComplete()` it acquires raw mode + alt screen + cursor hide
   (`src/tui/terminal/raw_mode.{cpp,h}`), with crash-safe restore via
@@ -952,6 +954,28 @@ per quirk.
   with QML fixtures under `tests/fixtures/tui_*.qml`; they use
   `script(1)` to attach a PTY so the harness doesn't need a controlling
   terminal.
+
+  Milestone 2: cell buffer + ANSI emitter (`src/tui/render/`). `Cell`
+  packs `{ uint32_t ch, fg, bg; uint8_t attrs }` (UCS-4 codepoints per
+  decision §7a; emoji / non-BMP safe). `tui::CellBuffer` is a flat
+  `QVector<Cell>` grid with `putString()` that honors wide chars
+  (`wcwidth(3)`) — the right half of a 2-wide char is stored as
+  `ch == 0` (`kWideContinuation`) and skipped by the emitter.
+  `tui::emitFull(buf, tier, out)` does a full-screen redraw: cursor
+  home per row, coalesces same-style runs into a single SGR, emits a
+  trailing `ESC[0m`. Style coalescing normalizes fg/bg to "default" at
+  Mono tier so coalescing isn't tripped by colors-no-one-will-see.
+  No diffing yet — that's milestone 7. Color tier
+  (`tui::ColorTier::Mono/Ansi16/Ansi256/Truecolor`) is detected from
+  `$NO_COLOR` (forces Mono) / `$COLORTERM` (`truecolor`/`24bit`
+  case-insensitive → Truecolor) / `$TERM` (`*-256color` → 256, else 16).
+  Truecolor inputs quantize down on 256/16 via xterm's standard
+  6×6×6 + grayscale palette. Exposed to scripts as a QML singleton
+  `Render` (use `import Tui 1.0 as Tui` → `Tui.Render.render({cols,
+  rows, tier?, puts:[{col,row,text,fg?,bg?,attrs?},...]})` returns the
+  ANSI bytes as a string; `Tui.Render.detectPalette()` returns the
+  detected tier name). Tests: `tests/test_tui_render.qml` (no PTY
+  needed) + `tests/test_tui_palette.sh` (env-var matrix).
 
 ## Files added beyond the original layout
 

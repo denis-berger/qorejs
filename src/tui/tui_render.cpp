@@ -1,0 +1,73 @@
+#include "tui_render.h"
+
+#include "render/ansi_emitter.h"
+#include "render/cell_buffer.h"
+
+#include <QByteArray>
+
+namespace {
+
+tui::ColorTier parseTier(const QString& s) {
+    if (s == QLatin1String("mono"))      return tui::ColorTier::Mono;
+    if (s == QLatin1String("16"))        return tui::ColorTier::Ansi16;
+    if (s == QLatin1String("256"))       return tui::ColorTier::Ansi256;
+    if (s == QLatin1String("truecolor")) return tui::ColorTier::Truecolor;
+    return tui::detectColorTier();
+}
+
+QString tierName(tui::ColorTier t) {
+    switch (t) {
+    case tui::ColorTier::Mono:      return QStringLiteral("mono");
+    case tui::ColorTier::Ansi16:    return QStringLiteral("16");
+    case tui::ColorTier::Ansi256:   return QStringLiteral("256");
+    case tui::ColorTier::Truecolor: return QStringLiteral("truecolor");
+    }
+    return QStringLiteral("truecolor");
+}
+
+uint32_t colorFromJs(const QJSValue& v) {
+    if (!v.isNumber()) return tui::ColorDefault;
+    return uint32_t(v.toUInt()) & 0xFFFFFFu;
+}
+
+uint8_t attrsFromJs(const QJSValue& v) {
+    if (!v.isNumber()) return 0;
+    return uint8_t(v.toInt() & 0xff);
+}
+
+} // namespace
+
+QString TuiRender::render(const QJSValue& spec) {
+    const int cols = spec.property(QStringLiteral("cols")).toInt();
+    const int rows = spec.property(QStringLiteral("rows")).toInt();
+    if (cols <= 0 || rows <= 0) return QString();
+
+    tui::ColorTier tier = tui::detectColorTier();
+    const QJSValue tierVal = spec.property(QStringLiteral("tier"));
+    if (tierVal.isString()) tier = parseTier(tierVal.toString());
+
+    tui::CellBuffer buf(cols, rows);
+
+    const QJSValue puts = spec.property(QStringLiteral("puts"));
+    if (puts.isArray()) {
+        const int n = puts.property(QStringLiteral("length")).toInt();
+        for (int i = 0; i < n; ++i) {
+            const QJSValue p = puts.property(i);
+            const int     col   = p.property(QStringLiteral("col")).toInt();
+            const int     row   = p.property(QStringLiteral("row")).toInt();
+            const QString text  = p.property(QStringLiteral("text")).toString();
+            const uint32_t fg   = colorFromJs(p.property(QStringLiteral("fg")));
+            const uint32_t bg   = colorFromJs(p.property(QStringLiteral("bg")));
+            const uint8_t  attrs = attrsFromJs(p.property(QStringLiteral("attrs")));
+            buf.putString(col, row, text, fg, bg, attrs);
+        }
+    }
+
+    QByteArray out;
+    tui::emitFull(buf, tier, out);
+    return QString::fromUtf8(out);
+}
+
+QString TuiRender::detectPalette() const {
+    return tierName(tui::detectColorTier());
+}

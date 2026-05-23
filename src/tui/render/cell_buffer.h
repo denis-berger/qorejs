@@ -1,0 +1,65 @@
+#pragma once
+
+#include <QString>
+#include <QVector>
+#include <cstdint>
+
+namespace tui {
+
+enum CellAttr : uint8_t {
+    AttrBold      = 1u << 0,
+    AttrDim       = 1u << 1,
+    AttrItalic    = 1u << 2,
+    AttrUnderline = 1u << 3,
+    AttrReverse   = 1u << 4,
+};
+
+// 0xRRGGBB color. The high byte being non-zero marks "no color set" so the
+// emitter falls back to SGR 39/49 (terminal default fg/bg). Picked instead
+// of a separate has_fg/has_bg bool to keep Cell pack-friendly.
+constexpr uint32_t ColorDefault = 0xFF000000u;
+
+struct Cell {
+    uint32_t ch    = ' ';
+    uint32_t fg    = ColorDefault;
+    uint32_t bg    = ColorDefault;
+    uint8_t  attrs = 0;
+
+    bool operator==(const Cell&) const = default;
+};
+
+// ch == 0 marks the right half of a wide-char (continuation). The emitter
+// skips these cells; their fg/bg/attrs mirror the leading cell so style
+// runs coalesce correctly across wide chars.
+constexpr uint32_t kWideContinuation = 0;
+
+class CellBuffer {
+public:
+    CellBuffer() = default;
+    CellBuffer(int cols, int rows) { resize(cols, rows); }
+
+    void resize(int cols, int rows);
+    int  cols() const { return m_cols; }
+    int  rows() const { return m_rows; }
+
+    void fill(const Cell& c);
+    void clear() { fill(Cell{}); }
+
+    const Cell& cellAt(int col, int row) const;
+    void        setCell(int col, int row, const Cell& c);
+
+    // Write `text` starting at (col, row). Honors wide chars (sets the
+    // continuation cell to ch=0). Stops at the row's right edge. Returns
+    // the next free column.
+    int putString(int col, int row, const QString& text,
+                  uint32_t fg = ColorDefault,
+                  uint32_t bg = ColorDefault,
+                  uint8_t  attrs = 0);
+
+private:
+    int           m_cols = 0;
+    int           m_rows = 0;
+    QVector<Cell> m_cells;
+};
+
+} // namespace tui

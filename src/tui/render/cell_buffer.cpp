@@ -1,0 +1,61 @@
+#include "cell_buffer.h"
+
+#include "unicode_width.h"
+
+namespace tui {
+
+void CellBuffer::resize(int cols, int rows) {
+    m_cols = cols < 0 ? 0 : cols;
+    m_rows = rows < 0 ? 0 : rows;
+    m_cells.fill(Cell{}, m_cols * m_rows);
+}
+
+void CellBuffer::fill(const Cell& c) {
+    for (Cell& cell : m_cells) cell = c;
+}
+
+const Cell& CellBuffer::cellAt(int col, int row) const {
+    static const Cell kEmpty{};
+    if (col < 0 || col >= m_cols || row < 0 || row >= m_rows) return kEmpty;
+    return m_cells[row * m_cols + col];
+}
+
+void CellBuffer::setCell(int col, int row, const Cell& c) {
+    if (col < 0 || col >= m_cols || row < 0 || row >= m_rows) return;
+    m_cells[row * m_cols + col] = c;
+}
+
+int CellBuffer::putString(int col, int row, const QString& text,
+                          uint32_t fg, uint32_t bg, uint8_t attrs) {
+    if (row < 0 || row >= m_rows) return col;
+    QVector<uint32_t> cps = ucs4FromQString(text);
+    for (uint32_t cp : cps) {
+        if (col >= m_cols) break;
+        int w = charWidth(cp);
+        if (w < 0) {            // control codepoint
+            w  = 1;
+            cp = uint32_t('?');
+        }
+        if (w == 0) continue;   // combining: simplification, skip (m2)
+
+        if (col < 0) { col += w; continue; }
+
+        Cell& cell = m_cells[row * m_cols + col];
+        cell.ch    = cp;
+        cell.fg    = fg;
+        cell.bg    = bg;
+        cell.attrs = attrs;
+
+        if (w == 2 && col + 1 < m_cols) {
+            Cell& next = m_cells[row * m_cols + col + 1];
+            next.ch    = kWideContinuation;
+            next.fg    = fg;
+            next.bg    = bg;
+            next.attrs = attrs;
+        }
+        col += w;
+    }
+    return col;
+}
+
+} // namespace tui

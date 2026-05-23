@@ -1,0 +1,147 @@
+#include "ansi_emitter.h"
+
+#include "unicode_width.h"
+
+#include <QByteArray>
+#include <cstdlib>
+
+namespace tui {
+
+namespace {
+
+QByteArray envOr(const char* name, QByteArray fallback = {}) {
+    const char* v = std::getenv(name);
+    return v ? QByteArray(v) : fallback;
+}
+
+// xterm-style 6×6×6 cube + 24-step grayscale, total 240 of the 256-color
+// palette (the first 16 are the regular ANSI colors and we don't touch
+// them here). Matches the quantization xterm itself uses.
+int quantize256(uint8_t r, uint8_t g, uint8_t b) {
+    if (r == g && g == b) {
+        if (r < 8)   return 16;
+        if (r > 248) return 231;
+        return 232 + (r - 8) / 10;
+    }
+    auto step = [](uint8_t v) {
+        if (v < 48)  return 0;
+        if (v < 115) return 1;
+        return (v - 35) / 40;
+    };
+    return 16 + 36 * step(r) + 6 * step(g) + step(b);
+}
+
+// Trivial 4-bit pick: bit 0=R, 1=G, 2=B, 3=bright (any channel > 192).
+int quantize16(uint8_t r, uint8_t g, uint8_t b) {
+    int idx = 0;
+    if (r > 127) idx |= 1;
+    if (g > 127) idx |= 2;
+    if (b > 127) idx |= 4;
+    if (r > 192 || g > 192 || b > 192) idx |= 8;
+    return idx;
+}
+
+void appendDecimal(QByteArray& out, int n) {
+    out += QByteArray::number(n);
+}
+
+void appendColorParams(QByteArray& out, uint32_t color, bool isBg, ColorTier tier) {
+    const uint8_t r = (color >> 16) & 0xFF;
+    const uint8_t g = (color >>  8) & 0xFF;
+    const uint8_t b =  color        & 0xFF;
+    const int base = isBg ? 48 : 38;
+    switch (tier) {
+    case ColorTier::Truecolor:
+        out += ';';
+        appendDecimal(out, base);
+        out += ";2;";
+        appendDecimal(out, r); out += ';';
+        appendDecimal(out, g); out += ';';
+        appendDecimal(out, b);
+        break;
+    case ColorTier::Ansi256:
+        out += ';';
+        appendDecimal(out, base);
+        out += ";5;";
+        appendDecimal(out, quantize256(r, g, b));
+        break;
+    case ColorTier::Ansi16: {
+        int idx = quantize16(r, g, b);
+        int code = (idx < 8)
+                   ? (isBg ? 40  : 30) + idx
+                   : (isBg ? 100 : 90) + (idx - 8);
+        out += ';';
+        appendDecimal(out, code);
+        break;
+    }
+    case ColorTier::Mono:
+        break;
+    }
+}
+
+QByteArray sgrFor(uint32_t fg, uint32_t bg, uint8_t attrs, ColorTier tier) {
+    QByteArray out = "\x1b[0";
+    if (attrs & AttrBold)      out += ";1";
+    if (attrs & AttrDim)       out += ";2";
+    if (attrs & AttrItalic)    out += ";3";
+    if (attrs & AttrUnderline) out += ";4";
+    if (attrs & AttrReverse)   out += ";7";
+    if (tier != ColorTier::Mono) {
+        if (fg != ColorDefault) appendColorParams(out, fg, /*isBg*/false, tier);
+        if (bg != ColorDefault) appendColorParams(out, bg, /*isBg*/true,  tier);
+    }
+    out += 'm';
+    return out;
+}
+
+// Normalize style fields not relevant at the active tier so coalescing
+// doesn't emit redundant SGRs.
+struct Style {
+    uint32_t fg;
+    uint32_t bg;
+    uint8_t  attrs;
+    bool operator==(const Style&) const = default;
+};
+Style styleOf(const Cell& c, ColorTier tier) {
+    if (tier == ColorTier::Mono) return {ColorDefault, ColorDefault, c.attrs};
+    return {c.fg, c.bg, c.attrs};
+}
+
+} // namespace
+
+ColorTier detectColorTier() {
+    if (!envOr("NO_COLOR").isEmpty()) return ColorTier::Mono;
+    const QByteArray ct = envOr("COLORTERM").toLower();
+    if (ct == "truecolor" || ct == "24bit") return ColorTier::Truecolor;
+    const QByteArray term = envOr("TERM");
+    if (term.contains("256color"))          return ColorTier::Ansi256;
+    return ColorTier::Ansi16;
+}
+
+void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out) {
+    const int rows = buf.rows();
+    const int cols = buf.cols();
+
+    bool  havePrev = false;
+    Style prev{};
+
+    for (int r = 0; r < rows; ++r) {
+        out += "\x1b[";
+        appendDecimal(out, r + 1);
+        out += ";1H";
+        for (int c = 0; c < cols; ++c) {
+            const Cell& cell = buf.cellAt(c, r);
+            if (cell.ch == kWideContinuation) continue;
+            Style s = styleOf(cell, tier);
+            if (!havePrev || !(s == prev)) {
+                out += sgrFor(s.fg, s.bg, s.attrs, tier);
+                prev     = s;
+                havePrev = true;
+            }
+            appendUtf8(out, cell.ch);
+        }
+    }
+    out += "\x1b[0m";
+}
+
+} // namespace tui
