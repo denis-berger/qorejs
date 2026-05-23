@@ -10,6 +10,8 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include <cstdlib>
+
 TuiScreen* TuiScreen::s_active = nullptr;
 
 TuiScreen::TuiScreen(QObject* parent) : TuiItem(parent) {}
@@ -43,6 +45,11 @@ void TuiScreen::componentComplete() {
     s_active   = this;
     m_rawMode  = std::make_unique<RawMode>();
     m_tier     = tui::detectColorTier();
+
+    // Watch stdin for Ctrl-C (0x03) in raw mode — the terminal no longer
+    // generates SIGINT, so without this there's no way to exit.
+    m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
+    connect(m_stdinNotifier, &QSocketNotifier::activated, this, &TuiScreen::onStdinReady);
 
     doRender();
 }
@@ -125,4 +132,16 @@ QString TuiScreen::inspect() const {
         result += line;
     }
     return result;
+}
+
+void TuiScreen::onStdinReady() {
+    char buf[64];
+    ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
+    if (n <= 0) return;
+    for (ssize_t i = 0; i < n; ++i) {
+        if (static_cast<unsigned char>(buf[i]) == 0x03) {  // Ctrl-C
+            QCoreApplication::exit(0);
+            return;
+        }
+    }
 }

@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include <QSocketNotifier>
 #include <QTimer>
 
 class RawMode;
@@ -29,10 +30,12 @@ private:
     void doRender();
     void paintTree(TuiItem* item);
     void applyAttachedPropsTree(TuiItem* item);
+    void onStdinReady();
 
-    std::unique_ptr<RawMode> m_rawMode;
-    tui::CellBuffer          m_buffer;
-    tui::ColorTier           m_tier = tui::ColorTier::Ansi16;
-    bool                     m_renderPending = false;
-    static TuiScreen*        s_active;
+    std::unique_ptr<RawMode>     m_rawMode;
+    tui::CellBuffer              m_buffer;
+    tui::ColorTier               m_tier = tui::ColorTier::Ansi16;
+    bool                         m_renderPending = false;
+    QSocketNotifier*             m_stdinNotifier = nullptr;
+    static TuiScreen*            s_active;
 };
