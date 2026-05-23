@@ -10,6 +10,10 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus Sql)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBGPIOD REQUIRED libgpiod)
 
+# Yoga (flexbox layout engine) — static lib from libyoga-dev
+find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h)
+find_library(YOGA_LIBRARY NAMES yogacore)
+
 add_executable(dosjs
     src/main.cpp
     src/runner.cpp
@@ -63,11 +67,13 @@ add_executable(dosjs
     src/tui/render/cell_buffer.cpp
     src/tui/render/ansi_emitter.cpp
     src/tui/widgets/label.cpp
+    src/tui/tui_layout.cpp
+    src/tui/tui_attached.cpp
 )
 
-target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
+target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS} ${YOGA_INCLUDE_DIR})
 target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql
-                                    ${LIBGPIOD_LIBRARIES} gpiodcxx)
+                                    ${LIBGPIOD_LIBRARIES} gpiodcxx ${YOGA_LIBRARY})
 
 target_compile_options(dosjs PRIVATE -Wall -Wextra -Wpedantic)
 

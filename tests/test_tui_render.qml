@@ -82,6 +82,31 @@ QtObject {
         ok(s.indexOf("abc") !== -1 && s.indexOf("d") === -1,
            "truncation at right edge");
 
+        // --- 256-color: near-white grey r=248 must not produce index 256 ---
+        // quantize256(248,248,248) computed 232+(248-8)/10=256 before the fix.
+        s = Tui.Render.render({ cols: 1, rows: 1, tier: "256",
+            puts: [{ col: 0, row: 0, text: "X", fg: 0xF8F8F8 }] });
+        ok(s.indexOf("38;5;256") === -1,
+           "quantize256 r=248 must not emit out-of-range index 256: " + JSON.stringify(s));
+        ok(s.indexOf("38;5;") !== -1, "256-color SGR present for 0xF8F8F8");
+
+        // --- wide char that fits: both cells written ---
+        // 日 (U+65E5) is 2 cells wide. In a 5-col buffer at col=3 it
+        // occupies cols 3-4 — both fit.
+        s = Tui.Render.render({ cols: 5, rows: 1, tier: "mono",
+            puts: [{ col: 3, row: 0, text: "日" }] });
+        ok(s.indexOf("日") !== -1,
+           "wide char at col 3 of 5 is emitted: " + JSON.stringify(s));
+
+        // --- wide char at last column: skipped entirely ---
+        // 日 at col=4 in a 5-col buffer needs cols 4-5; col 5 is OOB.
+        // Before the fix the leader was written but the continuation
+        // sentinel was missing, corrupting the emitter's view.
+        s = Tui.Render.render({ cols: 5, rows: 1, tier: "mono",
+            puts: [{ col: 4, row: 0, text: "日" }] });
+        ok(s.indexOf("日") === -1,
+           "wide char at last col is skipped: " + JSON.stringify(s));
+
         // --- detectPalette returns a known value ---
         var p = Tui.Render.detectPalette();
         ok(p === "mono" || p === "16" || p === "256" || p === "truecolor",

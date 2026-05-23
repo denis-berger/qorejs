@@ -49,12 +49,15 @@ public:
     void        setCell(int col, int row, const Cell& c);
 
     // Write `text` starting at (col, row). Honors wide chars (sets the
-    // continuation cell to ch=0). Stops at the row's right edge. Returns
-    // the next free column.
+    // continuation cell to ch=0). Stops at min(m_cols, maxCol). A wide
+    // char that would straddle the clip boundary is skipped entirely so
+    // the continuation sentinel is never missing. maxCol < 0 means no
+    // extra clip (stop at m_cols only). Returns the next free column.
     int putString(int col, int row, const QString& text,
                   uint32_t fg = ColorDefault,
                   uint32_t bg = ColorDefault,
-                  uint8_t  attrs = 0);
+                  uint8_t  attrs = 0,
+                  int      maxCol = -1);
 
 private:
     int           m_cols = 0;

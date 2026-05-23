@@ -20,7 +20,7 @@ QByteArray envOr(const char* name, QByteArray fallback = {}) {
 int quantize256(uint8_t r, uint8_t g, uint8_t b) {
     if (r == g && g == b) {
         if (r < 8)   return 16;
-        if (r > 248) return 231;
+        if (r > 247) return 231;   // 232+(248-8)/10=256 is out-of-range; cap at 247
         return 232 + (r - 8) / 10;
     }
     auto step = [](uint8_t v) {

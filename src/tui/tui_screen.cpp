@@ -67,6 +67,18 @@ void TuiScreen::doRender() {
     if (m_buffer.cols() != cols || m_buffer.rows() != rows)
         m_buffer.resize(cols, rows);
 
+    // --- Yoga layout pass ---
+    YGNodeStyleSetWidth(yogaNode(), float(cols));
+    YGNodeStyleSetHeight(yogaNode(), float(rows));
+
+    // Apply attached properties to all items in the tree.
+    for (int i = 0; i < childCount(); ++i)
+        applyAttachedPropsTree(childAt(i));
+
+    YGNodeCalculateLayout(yogaNode(), float(cols), float(rows), YGDirectionLTR);
+    applyLayoutResults();
+    // --- end layout ---
+
     m_buffer.clear();
 
     for (int i = 0; i < childCount(); ++i)
@@ -82,6 +94,12 @@ void TuiScreen::paintTree(TuiItem* item) {
     item->paint(m_buffer, m_tier);
     for (int i = 0; i < item->childCount(); ++i)
         paintTree(item->childAt(i));
+}
+
+void TuiScreen::applyAttachedPropsTree(TuiItem* item) {
+    item->applyAttachedProps();
+    for (int i = 0; i < item->childCount(); ++i)
+        applyAttachedPropsTree(item->childAt(i));
 }
 
 QString TuiScreen::inspect() const {

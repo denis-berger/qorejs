@@ -26,11 +26,13 @@ void CellBuffer::setCell(int col, int row, const Cell& c) {
 }
 
 int CellBuffer::putString(int col, int row, const QString& text,
-                          uint32_t fg, uint32_t bg, uint8_t attrs) {
+                          uint32_t fg, uint32_t bg, uint8_t attrs, int maxCol) {
     if (row < 0 || row >= m_rows) return col;
+    // Effective right clip: honour both the buffer edge and the optional cap.
+    const int clipCol = (maxCol >= 0 && maxCol < m_cols) ? maxCol : m_cols;
     QVector<uint32_t> cps = ucs4FromQString(text);
     for (uint32_t cp : cps) {
-        if (col >= m_cols) break;
+        if (col >= clipCol) break;
         int w = charWidth(cp);
         if (w < 0) {            // control codepoint
             w  = 1;
@@ -40,13 +42,18 @@ int CellBuffer::putString(int col, int row, const QString& text,
 
         if (col < 0) { col += w; continue; }
 
+        // Skip a wide char that would straddle the clip boundary — writing
+        // the leader without the continuation leaves the buffer in an
+        // inconsistent state that the emitter cannot recover from.
+        if (w == 2 && col + 1 >= clipCol) { col += w; continue; }
+
         Cell& cell = m_cells[row * m_cols + col];
         cell.ch    = cp;
         cell.fg    = fg;
         cell.bg    = bg;
         cell.attrs = attrs;
 
-        if (w == 2 && col + 1 < m_cols) {
+        if (w == 2) {
             Cell& next = m_cells[row * m_cols + col + 1];
             next.ch    = kWideContinuation;
             next.fg    = fg;

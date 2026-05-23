@@ -5,11 +5,14 @@
 #include <QQmlParserStatus>
 #include <QVector>
 
+#include <yoga/Yoga.h>
+
 namespace tui {
 class CellBuffer;
 enum class ColorTier;
 }
 
+class TuiAttached;
 class TuiScreen;
 
 class TuiItem : public QObject, public QQmlParserStatus {
@@ -42,10 +45,20 @@ public:
     int     childCount() const;
     TuiItem* childAt(int i) const;
 
+    YGNodeRef yogaNode() const { return m_ygNode; }
+
     void classBegin() override;
     void componentComplete() override;
 
+    void scheduleLayout();
+
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
+
+    // Propagate computed Yoga layout into m_x/m_y/m_width/m_height.
+    void applyLayoutResults();
+
+    // Read TuiAttached properties and push them to the Yoga node.
+    void applyAttachedProps();
 
 signals:
     void xChanged();
@@ -65,10 +78,18 @@ private:
     static qsizetype childCountCb(QQmlListProperty<TuiItem>* list);
     static TuiItem* childAtCb(QQmlListProperty<TuiItem>* list, qsizetype index);
 
+    void syncYogaChildren();
+
+    YGNodeRef m_ygNode = nullptr;
+
     int  m_x = 0;
     int  m_y = 0;
     int  m_width = 0;
     int  m_height = 0;
     bool m_visible = true;
     bool m_complete = false;
+    bool m_explicitWidth = false;
+    bool m_explicitHeight = false;
+    bool m_explicitX = false;
+    bool m_explicitY = false;
 };

@@ -1,22 +1,89 @@
 #include "tui_item.h"
 
+#include "tui_attached.h"
 #include "tui_screen.h"
 #include "tui/render/ansi_emitter.h"
 #include "tui/render/cell_buffer.h"
 
-TuiItem::TuiItem(QObject* parent) : QObject(parent) {}
-TuiItem::~TuiItem() = default;
+#include <QQmlEngine>
+
+TuiItem::TuiItem(QObject* parent) : QObject(parent) {
+    m_ygNode = YGNodeNew();
+    YGNodeSetContext(m_ygNode, this);
+}
+
+TuiItem::~TuiItem() {
+    // Remove from the parent TuiItem's m_children before freeing the Yoga
+    // node.  Without this, the parent's paintTree() / applyLayoutResults()
+    // would dereference a dangling pointer after a dynamic item deletion.
+    // Qt destroys children before parents so this cast is safe — the parent
+    // QObject is still alive when any child destructor runs.
+    if (auto* pi = qobject_cast<TuiItem*>(parent()))
+        pi->m_children.removeOne(this);
+
+    if (m_ygNode) {
+        YGNodeRef owner = YGNodeGetOwner(m_ygNode);
+        if (owner) YGNodeRemoveChild(owner, m_ygNode);
+        YGNodeFree(m_ygNode);
+    }
+}
 
 int  TuiItem::x() const { return m_x; }
-void TuiItem::setX(int v) { if (m_x != v) { m_x = v; emit xChanged(); scheduleRender(); } }
+void TuiItem::setX(int v) {
+    m_explicitX = true;
+    if (m_x == v) return;
+    m_x = v;
+    if (m_complete && m_ygNode) {
+        YGNodeStyleSetPositionType(m_ygNode, YGPositionTypeAbsolute);
+        YGNodeStyleSetPosition(m_ygNode, YGEdgeLeft, float(v));
+        scheduleLayout();
+    }
+    emit xChanged();
+}
 int  TuiItem::y() const { return m_y; }
-void TuiItem::setY(int v) { if (m_y != v) { m_y = v; emit yChanged(); scheduleRender(); } }
+void TuiItem::setY(int v) {
+    m_explicitY = true;
+    if (m_y == v) return;
+    m_y = v;
+    if (m_complete && m_ygNode) {
+        YGNodeStyleSetPositionType(m_ygNode, YGPositionTypeAbsolute);
+        YGNodeStyleSetPosition(m_ygNode, YGEdgeTop, float(v));
+        scheduleLayout();
+    }
+    emit yChanged();
+}
 int  TuiItem::width() const { return m_width; }
-void TuiItem::setWidth(int v) { if (m_width != v) { m_width = v; emit widthChanged(); scheduleRender(); } }
+void TuiItem::setWidth(int v) {
+    m_explicitWidth = true;
+    if (m_width == v) return;
+    m_width = v;
+    if (m_complete && m_ygNode) {
+        YGNodeStyleSetWidth(m_ygNode, float(v));
+        scheduleLayout();
+    }
+    emit widthChanged();
+}
 int  TuiItem::height() const { return m_height; }
-void TuiItem::setHeight(int v) { if (m_height != v) { m_height = v; emit heightChanged(); scheduleRender(); } }
+void TuiItem::setHeight(int v) {
+    m_explicitHeight = true;
+    if (m_height == v) return;
+    m_height = v;
+    if (m_complete && m_ygNode) {
+        YGNodeStyleSetHeight(m_ygNode, float(v));
+        scheduleLayout();
+    }
+    emit heightChanged();
+}
 bool TuiItem::isVisible() const { return m_visible; }
-void TuiItem::setVisible(bool v) { if (m_visible != v) { m_visible = v; emit visibleChanged(); scheduleRender(); } }
+void TuiItem::setVisible(bool v) {
+    if (m_visible != v) {
+        m_visible = v;
+        if (m_ygNode)
+            YGNodeStyleSetDisplay(m_ygNode, v ? YGDisplayFlex : YGDisplayNone);
+        emit visibleChanged();
+        scheduleLayout();
+    }
+}
 
 QQmlListProperty<TuiItem> TuiItem::children() {
     return {this, this, &appendChild, &childCountCb, &childAtCb, nullptr};
@@ -26,12 +93,31 @@ int      TuiItem::childCount() const { return m_children.size(); }
 TuiItem* TuiItem::childAt(int i) const { return m_children.at(i); }
 
 void TuiItem::classBegin() {}
-void TuiItem::componentComplete() { m_complete = true; }
+
+void TuiItem::componentComplete() {
+    m_complete = true;
+    syncYogaChildren();
+    // Apply explicit geometry to Yoga node.
+    if (m_explicitX || m_explicitY) {
+        YGNodeStyleSetPositionType(m_ygNode, YGPositionTypeAbsolute);
+        if (m_explicitX) YGNodeStyleSetPosition(m_ygNode, YGEdgeLeft, float(m_x));
+        if (m_explicitY) YGNodeStyleSetPosition(m_ygNode, YGEdgeTop, float(m_y));
+    }
+    if (m_explicitWidth)  YGNodeStyleSetWidth(m_ygNode, float(m_width));
+    if (m_explicitHeight) YGNodeStyleSetHeight(m_ygNode, float(m_height));
+    applyAttachedProps();
+}
 
 void TuiItem::paint(tui::CellBuffer&, tui::ColorTier) {}
 
 void TuiItem::appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item) {
-    static_cast<TuiItem*>(list->data)->m_children.append(item);
+    auto* self = static_cast<TuiItem*>(list->data);
+    self->m_children.append(item);
+    if (self->m_complete && item->m_ygNode) {
+        YGNodeInsertChild(self->m_ygNode, item->m_ygNode,
+                          self->m_children.size() - 1);
+        self->scheduleLayout();
+    }
 }
 
 qsizetype TuiItem::childCountCb(QQmlListProperty<TuiItem>* list) {
@@ -54,4 +140,112 @@ TuiScreen* TuiItem::findScreen() const {
 
 void TuiItem::scheduleRender() {
     if (TuiScreen* s = findScreen()) s->scheduleRender();
+}
+
+void TuiItem::scheduleLayout() {
+    scheduleRender();
+}
+
+void TuiItem::syncYogaChildren() {
+    if (!m_ygNode) return;
+    YGNodeRemoveAllChildren(m_ygNode);
+    for (int i = 0; i < m_children.size(); ++i) {
+        if (m_children[i]->m_ygNode)
+            YGNodeInsertChild(m_ygNode, m_children[i]->m_ygNode, i);
+    }
+}
+
+void TuiItem::applyLayoutResults() {
+    // Yoga gives positions relative to the parent node. Convert to absolute
+    // by adding the parent's already-computed absolute position.
+    int parentAbsX = 0, parentAbsY = 0;
+    if (auto* pi = qobject_cast<TuiItem*>(parent())) {
+        parentAbsX = pi->m_x;
+        parentAbsY = pi->m_y;
+    }
+    m_x = parentAbsX + int(YGNodeLayoutGetLeft(m_ygNode));
+    m_y = parentAbsY + int(YGNodeLayoutGetTop(m_ygNode));
+    m_width = int(YGNodeLayoutGetWidth(m_ygNode));
+    m_height = int(YGNodeLayoutGetHeight(m_ygNode));
+    for (auto* child : m_children)
+        child->applyLayoutResults();
+}
+
+void TuiItem::applyAttachedProps() {
+    if (!m_ygNode) return;
+
+    // Read attached properties (if any were set on this item).
+    TuiAttached* att = qobject_cast<TuiAttached*>(
+        qmlAttachedPropertiesObject<TuiAttached>(this, false));
+    if (!att) {
+        // No attached props — apply explicit geometry if set.
+        if (m_explicitWidth)
+            YGNodeStyleSetWidth(m_ygNode, float(m_width));
+        if (m_explicitHeight)
+            YGNodeStyleSetHeight(m_ygNode, float(m_height));
+        return;
+    }
+
+    // Determine parent's flex direction for axis-aware fill mapping.
+    bool isRowParent = false;
+    if (auto* pi = qobject_cast<TuiItem*>(parent())) {
+        if (pi->yogaNode())
+            isRowParent = (YGNodeStyleGetFlexDirection(pi->yogaNode()) == YGFlexDirectionRow);
+    }
+
+    // fillWidth / fillHeight — axis-aware.
+    if (att->fillWidth()) {
+        if (isRowParent) {
+            YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
+            YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
+        } else {
+            YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
+        }
+    }
+    if (att->fillHeight()) {
+        if (!isRowParent) {
+            YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
+            YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
+        } else {
+            YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
+        }
+    }
+
+    // preferredWidth/Height — set as fixed dimensions when not filling.
+    if (!att->fillWidth() && att->preferredWidth() > 0)
+        YGNodeStyleSetWidth(m_ygNode, att->preferredWidth());
+    else if (!att->fillWidth() && m_explicitWidth)
+        YGNodeStyleSetWidth(m_ygNode, float(m_width));
+
+    if (!att->fillHeight() && att->preferredHeight() > 0)
+        YGNodeStyleSetHeight(m_ygNode, att->preferredHeight());
+    else if (!att->fillHeight() && m_explicitHeight)
+        YGNodeStyleSetHeight(m_ygNode, float(m_height));
+
+    // min/max constraints.
+    // Always apply so that a binding can clear a previously-set value.
+    // minimumWidth/Height 0 = no lower bound (Yoga already defaults to this).
+    // maximumWidth/Height 0 = remove the upper-bound constraint (use YGUndefined).
+    YGNodeStyleSetMinWidth(m_ygNode, att->minimumWidth());
+    YGNodeStyleSetMinHeight(m_ygNode, att->minimumHeight());
+    YGNodeStyleSetMaxWidth(m_ygNode,
+        att->maximumWidth()  > 0 ? att->maximumWidth()  : YGUndefined);
+    YGNodeStyleSetMaxHeight(m_ygNode,
+        att->maximumHeight() > 0 ? att->maximumHeight() : YGUndefined);
+
+    // alignment override.
+    if (att->alignment() != 0)
+        YGNodeStyleSetAlignSelf(m_ygNode, static_cast<YGAlign>(att->alignment()));
+
+    // Margins — 'margins' is the all-edges shorthand; per-edge values
+    // override individual sides (same priority as QtQuick.Layouts).
+    // Apply the shorthand unconditionally so a binding that resets it to 0
+    // actually clears the Yoga margin.  Per-edge overrides are only applied
+    // when > 0 to avoid zeroing an edge that should inherit from 'margins';
+    // a future explicit-set tracking flag can lift that limitation.
+    YGNodeStyleSetMargin(m_ygNode, YGEdgeAll, att->margins());
+    if (att->leftMargin()   > 0) YGNodeStyleSetMargin(m_ygNode, YGEdgeLeft,   att->leftMargin());
+    if (att->topMargin()    > 0) YGNodeStyleSetMargin(m_ygNode, YGEdgeTop,    att->topMargin());
+    if (att->rightMargin()  > 0) YGNodeStyleSetMargin(m_ygNode, YGEdgeRight,  att->rightMargin());
+    if (att->bottomMargin() > 0) YGNodeStyleSetMargin(m_ygNode, YGEdgeBottom, att->bottomMargin());
 }

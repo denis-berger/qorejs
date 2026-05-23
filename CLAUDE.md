@@ -985,18 +985,57 @@ per quirk.
   `TuiScreen` and arms a coalescing 0-ms `QTimer::singleShot`. `TuiLabel`
   (`src/tui/widgets/label.{cpp,h}`) adds `text`, `fg` (0xRRGGBB or -1 for
   default), `bg` properties; `paint()` calls `putString()` into the cell
-  buffer. `TuiScreen` now inherits `TuiItem` and drives the render
-  pipeline: `componentComplete()` acquires `RawMode`, detects color tier,
-  gets terminal size (falls back to 80×24 if `TIOCGWINSZ` returns 0), and
+  buffer clipped to the label's allocated width so overflow cannot
+  corrupt adjacent siblings. `TuiLabel` has a Yoga measure function that
+  reports the natural text width (cell-accurate for wide chars). `TuiScreen`
+  now inherits `TuiItem` and drives the render pipeline:
+  `componentComplete()` acquires `RawMode`, detects color tier, gets
+  terminal size (falls back to 80×24 if `TIOCGWINSZ` returns 0), and
   performs the initial render. `doRender()` clears the cell buffer,
   iterates children calling `paint()`, and emits the full-screen ANSI via
   `emitFull()`. `scheduleRender()` coalesces multiple property changes
   within one event-loop tick into a single re-render. Property bindings
   work end-to-end: `Label { text: root.greeting }` re-renders when
   `greeting` changes. No layout engine yet — widgets render at explicit
-  `x`/`y`/`width`/`height`. Test: `tests/test_tui_label.sh` +
-  `tests/fixtures/tui_label.qml` verifies static label rendering and
-  property-binding re-render under PTY.
+  `x`/`y`/`width`/`height`. Tests: `tests/test_tui_label.sh` +
+  `tests/fixtures/tui_label.qml` (static + property-binding re-render),
+  `tests/test_tui_inspect.sh` + `tests/fixtures/tui_inspect.qml`
+  (multi-label inspect), `tests/test_tui_label_edge.sh` +
+  `tests/fixtures/tui_label_edge.qml` (visibility, overlap, OOB, unicode,
+  nesting). `tests/test_tui_label_clip.sh` + `tests/fixtures/tui_label_clip.qml`
+  (text overflow clipped to label width).
+
+  Milestone 4: Yoga flexbox layout engine (`src/tui/tui_layout.{cpp,h}`).
+  `TuiItem` now owns a `YGNodeRef` Yoga node; `TuiScreen` is the Yoga root.
+  Every `doRender()` runs a full Yoga layout pass before painting:
+  `YGNodeCalculateLayout(root, cols, rows, LTR)` → `applyLayoutResults()`
+  converts Yoga's parent-relative positions to absolute screen coordinates.
+  Layout types registered in `Tui 1.0`: `Hbox` (row flex) and `Vbox`
+  (column flex), each with `spacing`, `justifyContent`, `alignItems`,
+  `padding` properties. Attached property type `Tui` (registered as
+  `qmlRegisterUncreatableType`) provides `fillWidth`, `fillHeight`,
+  `preferredWidth/Height`, `minimumWidth/Height`, `maximumWidth/Height`,
+  `alignment`, `margins`, `leftMargin/topMargin/rightMargin/bottomMargin`
+  per-item constraints (`src/tui/tui_attached.{cpp,h}`). Attached-prop
+  changes call `scheduleLayout()` → `scheduleRender()`. `TuiItem::~TuiItem`
+  removes the item from both the Yoga tree and the parent's `m_children`
+  vector so dynamic deletion doesn't leave dangling pointers. The `margins`
+  shorthand is applied unconditionally so a binding that resets it to 0
+  clears the Yoga margin; per-edge margins keep a `> 0` guard to avoid
+  inadvertently zeroing edges that should inherit from the shorthand.
+  `maximumWidth/Height` zero maps to `YGUndefined` (unconstrained) rather
+  than a literal zero-width cap. `quantize256` grayscale boundary fixed:
+  threshold is `r > 247` (not `> 248`; r=248 previously computed index 256,
+  which is out-of-range for the 256-color palette). `putString()` now takes
+  an optional `maxCol` parameter; a wide char that would straddle the clip
+  boundary is skipped entirely rather than writing an orphaned leader cell.
+  Tests: `tests/test_tui_layout.sh` (Hbox, Vbox, fillWidth, nested layout),
+  `tests/test_tui_margin_zero.sh` + `tests/fixtures/tui_margin_zero.qml`
+  (margin cleared to 0 via binding). `test_tui_render.qml` extended with
+  quantize256 boundary and wide-char-at-last-column regression cases.
+  Examples: `examples/tui-center.qml`, `examples/tui-columns.qml`,
+  `examples/tui-dashboard.qml`, `examples/tui-clock.qml` (live clock via
+  QTimer), `examples/tui-progress.qml` (animated progress bar).
 
 ## Files added beyond the original layout
 
@@ -1186,6 +1225,63 @@ per quirk.
   `src/main.cpp`, `tests/test_cli.sh` updated to `0.6.0`.
 - `buildroot/package/dosjs/Config.in` — selects
   `BR2_PACKAGE_QT6BASE_SQLITE` so the SQLite plugin builds on target.
+
+### v0.7 TUI milestones (in progress)
+- `src/tui/terminal/raw_mode.{cpp,h}` — POSIX raw-mode + alt-screen + cursor-hide;
+  crash-safe restore via destructor, atexit, and fatal signal handlers.
+- `src/tui/render/cell_buffer.{cpp,h}` — `tui::CellBuffer` (flat `QVector<Cell>`),
+  `putString()` with wide-char (`wcwidth`) and optional `maxCol` clip, OOB guards.
+  Wide chars that would straddle the clip boundary are skipped so no orphaned
+  leader cell can be left without a continuation sentinel.
+- `src/tui/render/ansi_emitter.{cpp,h}` — `emitFull()`, `detectColorTier()`,
+  `quantize256/16`; `quantize256` grayscale threshold is `r > 247` (not `> 248`
+  — the off-by-one produced index 256, an out-of-range value for the
+  256-color palette).
+- `src/tui/render/unicode_width.{cpp,h}` — `charWidth()` (wcwidth-backed),
+  `ucs4FromQString()`, `appendUtf8()`.
+- `src/tui/tui_item.{cpp,h}` — `TuiItem` base; Yoga node lifecycle; `children`
+  default property; `scheduleRender()`/`scheduleLayout()`; `applyLayoutResults()`
+  (converts Yoga parent-relative → absolute); `applyAttachedProps()` reads
+  `TuiAttached` and pushes constraints to the Yoga node; destructor removes item
+  from both the Yoga tree and the parent's `m_children` vector (dangling-pointer
+  fix for dynamic deletion).
+- `src/tui/tui_screen.{cpp,h}` — `TuiScreen` (inherits `TuiItem`); runs the
+  Yoga layout pass in `doRender()`; `applyAttachedPropsTree()`; `inspect()`
+  debug method; `scheduleRender()` with `m_renderPending` coalescing.
+- `src/tui/tui_layout.{cpp,h}` — `TuiHbox` / `TuiVbox` (Yoga row/column flex);
+  `spacing`, `justifyContent`, `alignItems`, `padding` properties.
+- `src/tui/tui_attached.{cpp,h}` — `TuiAttached` attached-property provider
+  (registered as `qmlRegisterUncreatableType<TuiAttached>("Tui",1,0,"Tui",...)`);
+  `fillWidth/Height`, preferred/minimum/maximum width/height, alignment, margins.
+  `margins` shorthand applied unconditionally (bindings can reset to 0);
+  `maximumWidth/Height` 0 maps to `YGUndefined`; per-edge margins keep a
+  `> 0` guard to avoid clobbering the shorthand.
+- `src/tui/tui_render.{cpp,h}` — `TuiRender` QML singleton (`Tui.Render`);
+  `render(spec)` builds a `CellBuffer` from a JS spec and returns ANSI bytes
+  as a string; `detectPalette()` returns the color tier name.
+- `src/tui/widgets/label.{cpp,h}` — `TuiLabel`; Yoga measure function for
+  natural text width; `paint()` clips at `x() + width()` via `putString`
+  `maxCol` to prevent overflow into adjacent siblings.
+- `src/tui/register_tui.cpp` — registers `Item`, `Screen`, `Label`, `Hbox`,
+  `Vbox`, `Render` (singleton), and `Tui` (attached provider).
+- `tests/test_tui_screen.sh`, `tests/test_tui_render.qml`,
+  `tests/test_tui_palette.sh`, `tests/test_tui_label.sh`,
+  `tests/test_tui_label_edge.sh`, `tests/test_tui_inspect.sh`,
+  `tests/test_tui_layout.sh`, `tests/test_tui_label_clip.sh`,
+  `tests/test_tui_margin_zero.sh` — TUI test suite; most PTY-based tests
+  use `script(1)` and verify via `Screen.inspect()`.
+- `tests/fixtures/tui_smoke.qml`, `tui_label.qml`, `tui_label_edge.qml`,
+  `tui_inspect.qml`, `tui_palette.qml`, `tui_double.qml`, `tui_layout.qml`,
+  `tui_vbox_layout.qml`, `tui_fill_width.qml`, `tui_nested_layout.qml`,
+  `tui_label_clip.qml`, `tui_margin_zero.qml` — QML test fixtures.
+- `examples/tui-center.qml` — centered label (Vbox `justifyContent`/`alignItems`).
+- `examples/tui-columns.qml` — column-aligned rows (Hbox + `preferredWidth`).
+- `examples/tui-dashboard.qml` — system info dashboard (deep Hbox/Vbox nesting).
+- `examples/tui-clock.qml` — live clock; QTimer updates two Label bindings
+  every second (demonstrates QTimer + property bindings + Vbox centering).
+- `examples/tui-progress.qml` — animated progress bar; QTimer drives a
+  step counter; two Labels (filled / empty) update each tick
+  (demonstrates colored backgrounds, Hbox + `preferredWidth`, timer teardown).
 
 #### SQLite-specific behavior to remember
 - SQLite stores DATETIME as TEXT with type affinity. The QSQLITE driver

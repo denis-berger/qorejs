@@ -28,6 +28,7 @@ public:
 private:
     void doRender();
     void paintTree(TuiItem* item);
+    void applyAttachedPropsTree(TuiItem* item);
 
     std::unique_ptr<RawMode> m_rawMode;
     tui::CellBuffer          m_buffer;
