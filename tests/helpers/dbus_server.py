@@ -22,6 +22,7 @@ Signals:
 Prints "ready" to stdout once registered, then runs the GLib main loop.
 """
 
+import os
 import sys
 import signal
 import dbus
@@ -79,6 +80,19 @@ class TestService(dbus.service.Object):
 
 
 def main():
+    # Die if parent process (the dosjs test) exits unexpectedly.
+    try:
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        PR_SET_PDEATHSIG = 1
+        SIGTERM = 15
+        libc.prctl(PR_SET_PDEATHSIG, SIGTERM)
+        # Race: parent may have died between fork and prctl — check now.
+        if os.getppid() == 1:
+            sys.exit(0)
+    except Exception:
+        pass  # non-Linux or prctl unavailable — best-effort
+
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
 
     session_bus = dbus.SessionBus()
