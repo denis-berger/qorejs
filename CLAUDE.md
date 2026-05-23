@@ -934,7 +934,24 @@ per quirk.
   `BR2_PACKAGE_QT6BASE_SQLITE`. Version bumped to 0.6.0. All tests pass
   (test_qsqldatabase, test_qsqlquery, test_qsqlquery_extra,
   test_sql_roundtrip, test_sql_worker).
-- **v0.7** (next, deferred): TUI module — see `plans/tui.md`.
+- **v0.7 (in progress)**: TUI module — see `plans/tui.md`. **Milestone 1
+  complete**: `Tui.Screen` registered via
+  `qmlRegisterType<TuiScreen>("Tui", 1, 0, "Screen")`. On
+  `componentComplete()` it acquires raw mode + alt screen + cursor hide
+  (`src/tui/terminal/raw_mode.{cpp,h}`), with crash-safe restore via
+  destructor, `std::atexit`, and async-signal-safe handlers for
+  `SIGSEGV`/`SIGABRT`/`SIGBUS`/`SIGFPE`/`SIGILL` (re-raise with default
+  handler after `tcsetattr` + `::write` of the precomputed restore byte
+  sequence). Construction is single-instance per process (§7.13),
+  main-thread only (§7.14), and requires `isatty(STDOUT_FILENO)`; failed
+  checks raise via `qmlEngine(this)->throwError`. No rendering, items,
+  layout, or input parsing yet — those land in milestones 2+. While a
+  `Screen` is active, `console.log` still goes straight to the alt
+  screen (frame-tearing documented; the message-handler redirect from
+  §7.6 lands with rendering). Tests live under `tests/test_tui_*.sh`
+  with QML fixtures under `tests/fixtures/tui_*.qml`; they use
+  `script(1)` to attach a PTY so the harness doesn't need a controlling
+  terminal.
 
 ## Files added beyond the original layout
 

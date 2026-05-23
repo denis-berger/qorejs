@@ -54,6 +54,9 @@ add_executable(dosjs
     src/qt_bindings/js_sql_database.cpp
     src/qt_bindings/js_sql_query.cpp
     src/signal_handler.cpp
+    src/tui/tui_screen.cpp
+    src/tui/register_tui.cpp
+    src/tui/terminal/raw_mode.cpp
 )
 
 target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})

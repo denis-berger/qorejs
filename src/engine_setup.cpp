@@ -8,6 +8,7 @@
 #include "signal_handler.h"
 #include "timers.h"
 #include "qt_bindings/register_all.h"
+#include "tui/register_tui.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -55,6 +56,7 @@ Runtime makeRuntime(const QString& scriptPath,
     installEsmLoader(*engine, *esmLoader, absDir);
 
     registerQtBindings(*engine, *tracker);
+    registerTuiModule();
 
     return Runtime{ engine, tracker, requireHost, esmLoader };
 }
