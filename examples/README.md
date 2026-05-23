@@ -281,6 +281,25 @@ onSignal("SIGINT", function () { btn.release(); chip.close(); exit(0); });
 
 ---
 
+## TUI examples
+
+All TUI examples use `import Tui 1.0` and run as `dosjs <file>.qml`.
+Non-visual QtQml elements (`Timer`, `Binding`, `Connections`) can be placed
+directly inside `Screen` — TUI items go to the visual tree, other objects
+go to a resources list (same as QtQuick's `data` property).
+
+| File | What it shows |
+|------|--------------|
+| `tui-center.qml` | Minimal — centered Label, auto-exit after 3 s. |
+| `tui-clock.qml` | Declarative `Timer {}` + property bindings — live clock. |
+| `tui-progress.qml` | `Timer {}`-driven animation — progress bar with colored labels. |
+| `tui-dashboard.qml` | Deep Hbox/Vbox nesting, two-column system info. |
+| `tui-columns.qml` | Multi-column layout with attached properties. |
+| `tui-binding.qml` | `Binding {}` — conditional property override (alert toggle). |
+| `tui-connections.qml` | `Connections {}` — declarative signal handler, no `.connect()`. |
+
+---
+
 ## Quick reference
 
 ```js
