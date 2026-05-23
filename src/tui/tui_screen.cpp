@@ -1,24 +1,27 @@
 #include "tui_screen.h"
 
-#include "terminal/raw_mode.h"
+#include "tui/terminal/raw_mode.h"
+#include "tui/render/unicode_width.h"
 
-#include <QCoreApplication>
 #include <QQmlEngine>
+#include <QCoreApplication>
 #include <QThread>
 
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 TuiScreen* TuiScreen::s_active = nullptr;
 
-TuiScreen::TuiScreen(QObject* parent) : QObject(parent) {}
+TuiScreen::TuiScreen(QObject* parent) : TuiItem(parent) {}
 
 TuiScreen::~TuiScreen() {
     if (s_active == this) s_active = nullptr;
 }
 
 void TuiScreen::componentComplete() {
-    QQmlEngine* eng = qmlEngine(this);
+    TuiItem::componentComplete();
 
+    QQmlEngine* eng = qmlEngine(this);
     auto fail = [&](const char* msg) {
         if (eng) eng->throwError(QString::fromLatin1(msg));
     };
@@ -39,4 +42,69 @@ void TuiScreen::componentComplete() {
 
     s_active   = this;
     m_rawMode  = std::make_unique<RawMode>();
+    m_tier     = tui::detectColorTier();
+
+    doRender();
+}
+
+void TuiScreen::scheduleRender() {
+    if (m_renderPending) return;
+    m_renderPending = true;
+    QTimer::singleShot(0, this, [this]() { doRender(); });
+}
+
+void TuiScreen::doRender() {
+    m_renderPending = false;
+
+    struct winsize ws;
+    int cols = 80;
+    int rows = 24;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+        if (ws.ws_col > 0) cols = ws.ws_col;
+        if (ws.ws_row > 0) rows = ws.ws_row;
+    }
+
+    if (m_buffer.cols() != cols || m_buffer.rows() != rows)
+        m_buffer.resize(cols, rows);
+
+    m_buffer.clear();
+
+    for (int i = 0; i < childCount(); ++i)
+        paintTree(childAt(i));
+
+    QByteArray out;
+    tui::emitFull(m_buffer, m_tier, out);
+    ::write(STDOUT_FILENO, out.constData(), out.size());
+}
+
+void TuiScreen::paintTree(TuiItem* item) {
+    if (!item->isVisible()) return;
+    item->paint(m_buffer, m_tier);
+    for (int i = 0; i < item->childCount(); ++i)
+        paintTree(item->childAt(i));
+}
+
+QString TuiScreen::inspect() const {
+    QString result;
+    for (int r = 0; r < m_buffer.rows(); ++r) {
+        QString line;
+        for (int c = 0; c < m_buffer.cols(); ++c) {
+            const tui::Cell& cell = m_buffer.cellAt(c, r);
+            if (cell.ch == tui::kWideContinuation) continue;
+            if (cell.ch < 0x20) {
+                line += QLatin1Char(' ');
+            } else {
+                QByteArray utf8;
+                tui::appendUtf8(utf8, cell.ch);
+                line += QString::fromUtf8(utf8);
+            }
+        }
+        // Trim trailing spaces.
+        int end = line.size();
+        while (end > 0 && line.at(end - 1) == QLatin1Char(' ')) --end;
+        line.truncate(end);
+        if (r > 0) result += QLatin1Char('\n');
+        result += line;
+    }
+    return result;
 }

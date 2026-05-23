@@ -934,7 +934,7 @@ per quirk.
   `BR2_PACKAGE_QT6BASE_SQLITE`. Version bumped to 0.6.0. All tests pass
   (test_qsqldatabase, test_qsqlquery, test_qsqlquery_extra,
   test_sql_roundtrip, test_sql_worker).
-- **v0.7 (in progress)**: TUI module — see `plans/tui.md`. **Milestones 1–2
+- **v0.7 (in progress)**: TUI module — see `plans/tui.md`. **Milestones 1–3
   complete**.
 
   Milestone 1: `Tui.Screen` registered via
@@ -976,6 +976,27 @@ per quirk.
   ANSI bytes as a string; `Tui.Render.detectPalette()` returns the
   detected tier name). Tests: `tests/test_tui_render.qml` (no PTY
   needed) + `tests/test_tui_palette.sh` (env-var matrix).
+
+  Milestone 3: `Tui.Item` base + `Tui.Label` widget. `TuiItem`
+  (`src/tui/tui_item.{cpp,h}`) provides `x`, `y`, `width`, `height`,
+  `visible` Q_PROPERTYs, a `children` default property (QQmlListProperty),
+  and a virtual `paint(CellBuffer&, ColorTier)` method. Geometry changes
+  call `scheduleRender()` which walks the parent chain to find the
+  `TuiScreen` and arms a coalescing 0-ms `QTimer::singleShot`. `TuiLabel`
+  (`src/tui/widgets/label.{cpp,h}`) adds `text`, `fg` (0xRRGGBB or -1 for
+  default), `bg` properties; `paint()` calls `putString()` into the cell
+  buffer. `TuiScreen` now inherits `TuiItem` and drives the render
+  pipeline: `componentComplete()` acquires `RawMode`, detects color tier,
+  gets terminal size (falls back to 80×24 if `TIOCGWINSZ` returns 0), and
+  performs the initial render. `doRender()` clears the cell buffer,
+  iterates children calling `paint()`, and emits the full-screen ANSI via
+  `emitFull()`. `scheduleRender()` coalesces multiple property changes
+  within one event-loop tick into a single re-render. Property bindings
+  work end-to-end: `Label { text: root.greeting }` re-renders when
+  `greeting` changes. No layout engine yet — widgets render at explicit
+  `x`/`y`/`width`/`height`. Test: `tests/test_tui_label.sh` +
+  `tests/fixtures/tui_label.qml` verifies static label rendering and
+  property-binding re-render under PTY.
 
 ## Files added beyond the original layout
 

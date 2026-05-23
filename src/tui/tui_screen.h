@@ -1,28 +1,37 @@
 #pragma once
 
-#include <QObject>
-#include <QtQml/QQmlParserStatus>
+#include "tui_item.h"
+#include "tui/render/ansi_emitter.h"
+#include "tui/render/cell_buffer.h"
 
 #include <memory>
 
+#include <QTimer>
+
 class RawMode;
 
-// v0.7 milestone-1 stub: claims the terminal (raw mode + alt screen +
-// cursor hide) on `Component.onCompleted`, releases it on destruction.
-// No rendering, no items, no input parsing yet. Single-instance
-// (process-wide) and main-thread only — enforced via componentComplete().
-class TuiScreen : public QObject, public QQmlParserStatus {
+class TuiScreen : public TuiItem {
     Q_OBJECT
-    Q_INTERFACES(QQmlParserStatus)
 
 public:
     explicit TuiScreen(QObject* parent = nullptr);
     ~TuiScreen() override;
 
-    void classBegin() override {}
     void componentComplete() override;
 
+    void scheduleRender();
+
+    // Debug: return the current cell buffer as plain-text rows (no ANSI).
+    // Wide continuations are skipped; trailing spaces trimmed per row.
+    Q_INVOKABLE QString inspect() const;
+
 private:
+    void doRender();
+    void paintTree(TuiItem* item);
+
     std::unique_ptr<RawMode> m_rawMode;
+    tui::CellBuffer          m_buffer;
+    tui::ColorTier           m_tier = tui::ColorTier::Ansi16;
+    bool                     m_renderPending = false;
     static TuiScreen*        s_active;
 };
