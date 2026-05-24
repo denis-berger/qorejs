@@ -22,6 +22,7 @@
 #include "js_standard_paths.h"
 #include "js_storage_info.h"
 #include "js_sys_info.h"
+#include "js_tcp_server.h"
 #include "js_tcp_socket.h"
 #include "js_temporary_dir.h"
 #include "js_temporary_file.h"
@@ -74,6 +75,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     // before the work completes.
     JsTimer::setTracker(&tracker);
     JsFileSystemWatcher::setTracker(&tracker);
+    JsTcpServer::setTracker(&tracker);
     JsTcpSocket::setTracker(&tracker);
     JsUdpSocket::setTracker(&tracker);
     JsNetworkAccessManager::setTracker(&tracker);
@@ -96,6 +98,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
     g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));
     g.setProperty("QRegularExpression", engine.newQMetaObject(&JsRegularExpression::staticMetaObject));
+    g.setProperty("QTcpServer",          engine.newQMetaObject(&JsTcpServer::staticMetaObject));
     g.setProperty("QTcpSocket",          engine.newQMetaObject(&JsTcpSocket::staticMetaObject));
     g.setProperty("QUdpSocket",          engine.newQMetaObject(&JsUdpSocket::staticMetaObject));
     g.setProperty("QNetworkRequest",     engine.newQMetaObject(&JsNetworkRequest::staticMetaObject));

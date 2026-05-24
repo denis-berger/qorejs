@@ -38,7 +38,7 @@ void TuiScreen::componentComplete() {
         return;
     }
     if (!isatty(STDOUT_FILENO)) {
-        fail("Tui.Screen: stdout is not a terminal");
+        qWarning("Tui.Screen: stdout is not a terminal");
         return;
     }
 

@@ -7,10 +7,20 @@
 #include "tui_screen.h"
 #include "widgets/label.h"
 
+#include "qt_bindings/js_dbus_interface.h"
+#include "qt_bindings/js_file_system_watcher.h"
+#include "qt_bindings/js_gpio_chip.h"
+#include "qt_bindings/js_network_access_manager.h"
+#include "qt_bindings/js_process.h"
+#include "qt_bindings/js_tcp_server.h"
+#include "qt_bindings/js_tcp_socket.h"
+#include "qt_bindings/js_udp_socket.h"
+
 #include <QQmlEngine>
 #include <QtQml>
 
 void registerTuiModule() {
+    // TUI visual types
     qmlRegisterType<TuiItem>("Tui", 1, 0, "Item");
     qmlRegisterType<TuiScreen>("Tui", 1, 0, "Screen");
     qmlRegisterType<TuiLabel>("Tui", 1, 0, "Label");
@@ -22,4 +32,15 @@ void registerTuiModule() {
         [](QQmlEngine* engine, QJSEngine*) -> QObject* {
             return new TuiRender(engine);
         });
+
+    // Qt async bindings — usable declaratively inside TUI components.
+    // QML naming drops the Q prefix (TcpSocket, not QTcpSocket).
+    qmlRegisterType<JsProcess>("Tui", 1, 0, "Process");
+    qmlRegisterType<JsTcpServer>("Tui", 1, 0, "TcpServer");
+    qmlRegisterType<JsTcpSocket>("Tui", 1, 0, "TcpSocket");
+    qmlRegisterType<JsUdpSocket>("Tui", 1, 0, "UdpSocket");
+    qmlRegisterType<JsFileSystemWatcher>("Tui", 1, 0, "FileSystemWatcher");
+    qmlRegisterType<JsNetworkAccessManager>("Tui", 1, 0, "NetworkAccessManager");
+    qmlRegisterType<JsDBusInterface>("Tui", 1, 0, "DBusInterface");
+    qmlRegisterType<JsGpioChip>("Tui", 1, 0, "GpioChip");
 }

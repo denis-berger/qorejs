@@ -297,6 +297,8 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-columns.qml` | Multi-column layout with attached properties. |
 | `tui-binding.qml` | `Binding {}` — conditional property override (alert toggle). |
 | `tui-connections.qml` | `Connections {}` — declarative signal handler, no `.connect()`. |
+| `tui-process.qml` | `Process {}` — declarative subprocess with signal handlers. |
+| `tui-tcp.qml` | `TcpServer {}` + `TcpSocket {}` — self-contained echo server/client round-trip. |
 
 ---
 

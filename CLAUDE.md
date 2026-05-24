@@ -35,7 +35,10 @@ QtQuick).
   lack. One wrapper per pair of files under `src/qt_bindings/`.
 - **Declarative types** (TUI etc.): registered via
   `qmlRegisterType<T>("Tui", 1, 0, "Foo")` so they're usable as
-  `Foo { ... }` in QML.
+  `Foo { ... }` in QML. Qt bindings with async lifecycle (Process,
+  TcpSocket, TcpServer, etc.) are dual-registered: `new QTcpSocket()`
+  in JS, `TcpSocket {}` in QML (Q-dropped names, like QtQuick's
+  `Rectangle` not `QRectangle`).
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
   `EventTracker`'s async refcount is zero. Each binding wrapper increments
@@ -232,6 +235,23 @@ per quirk.
     `JSON.stringify`/`JSON.parse`.** Non-serializable payloads raise
     TypeError from `postMessage`.
 
+27. **TuiItem's default property is `data`, not `children`.** It routes
+    `TuiItem*` to `children` (visual tree) and other `QObject*` to
+    `resources`. This allows non-visual QtQml elements (`Timer`,
+    `Binding`, `Connections`) and registered Qt bindings (`Process`,
+    `TcpSocket`, etc.) to be placed directly inside `Screen { ... }`.
+
+28. **`eng->throwError()` during `componentComplete()` leaves a pending
+    JS exception that blocks V4 timer/signal dispatch.** Use `qWarning()`
+    for non-fatal Screen init failures (non-TTY stdout, etc.) instead of
+    `throwError()`. Only `throwError()` for genuine programmer errors
+    (double Screen, wrong thread).
+
+29. **Multiple `Binding {}` elements on the same property is unsupported
+    by the QML engine** (not V4-specific — `qmllint` flags it as
+    "duplicate bindings"). Use property expressions for multi-state.
+    Single-condition `Binding` works correctly.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
@@ -247,4 +267,8 @@ per quirk.
 - **v0.7 (in progress)**: TUI module — see `plans/tui.md`.
   Milestones 1-4 complete (Screen, cell buffer + ANSI emitter, Item + Label,
   Yoga flexbox layout with Hbox/Vbox/attached properties).
+  `data` default property accepts non-visual QObjects. Qt async bindings
+  (Process, TcpSocket, TcpServer, UdpSocket, FileSystemWatcher,
+  NetworkAccessManager, DBusInterface, GpioChip) registered for
+  declarative QML use.
 - **v0.8**: dOs HMI integration.

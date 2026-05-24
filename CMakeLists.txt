@@ -38,6 +38,7 @@ add_executable(dosjs
     src/qt_bindings/js_url.cpp
     src/qt_bindings/js_date_time.cpp
     src/qt_bindings/js_regular_expression.cpp
+    src/qt_bindings/js_tcp_server.cpp
     src/qt_bindings/js_tcp_socket.cpp
     src/qt_bindings/js_udp_socket.cpp
     src/qt_bindings/js_network_access_manager.cpp
