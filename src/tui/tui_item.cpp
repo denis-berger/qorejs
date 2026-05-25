@@ -80,9 +80,36 @@ void TuiItem::setVisible(bool v) {
         m_visible = v;
         if (m_ygNode)
             YGNodeStyleSetDisplay(m_ygNode, v ? YGDisplayFlex : YGDisplayNone);
+        if (!v && m_activeFocus) {
+            if (TuiScreen* s = findScreen())
+                s->focusNext();
+        }
         emit visibleChanged();
         scheduleLayout();
     }
+}
+
+bool TuiItem::focus() const { return m_focus; }
+void TuiItem::setFocus(bool v) {
+    if (m_focus == v) return;
+    m_focus = v;
+    emit focusChanged();
+    if (m_complete && v) {
+        if (TuiScreen* s = findScreen())
+            s->requestFocus(this);
+    }
+}
+bool TuiItem::hasActiveFocus() const { return m_activeFocus; }
+
+void TuiItem::keyEvent(int key) {
+    emit keyPressed(key);
+}
+
+void TuiItem::setActiveFocusInternal(bool v) {
+    if (m_activeFocus == v) return;
+    m_activeFocus = v;
+    emit activeFocusChanged();
+    scheduleRender();
 }
 
 QQmlListProperty<QObject> TuiItem::data() {
@@ -99,6 +126,15 @@ QQmlListProperty<TuiItem> TuiItem::children() {
 
 int      TuiItem::childCount() const { return m_children.size(); }
 TuiItem* TuiItem::childAt(int i) const { return m_children.at(i); }
+
+void TuiItem::insertChild(int index, TuiItem* child) {
+    index = qBound(0, index, m_children.size());
+    m_children.insert(index, child);
+    if (m_complete && child->m_ygNode) {
+        YGNodeInsertChild(m_ygNode, child->m_ygNode, index);
+        scheduleLayout();
+    }
+}
 
 void TuiItem::classBegin() {}
 

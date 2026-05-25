@@ -299,6 +299,12 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-connections.qml` | `Connections {}` — declarative signal handler, no `.connect()`. |
 | `tui-process.qml` | `Process {}` — declarative subprocess with signal handlers. |
 | `tui-tcp.qml` | `TcpServer {}` + `TcpSocket {}` — self-contained echo server/client round-trip. |
+| `tui-keyecho.qml` | Key echo — displays pressed key name + modifiers (`Key.*`/`Mod.*`), `q` to quit. |
+| `tui-focus.qml` | Focus navigation — 3 focusable Items, Tab/Shift-Tab cycling, `activeFocus` binding. |
+| `tui-menu.qml` | Menu selector — `Repeater {}` with Up/Down highlight, Enter to select. |
+| `tui-input-field.qml` | Text input — printable keys append, Backspace deletes, Enter submits. |
+| `tui-modifier-display.qml` | Modifier display — Ctrl/Shift/Alt badges highlight on each keypress (TTY has no standalone modifier events). |
+| `tui-scrollable-list.qml` | Scrollable list — 20-item list with Up/Down/PageUp/PageDown windowing. |
 
 ---
 

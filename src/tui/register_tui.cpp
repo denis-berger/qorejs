@@ -1,8 +1,10 @@
 #include "register_tui.h"
 
+#include "input/tui_keys.h"
 #include "tui_attached.h"
 #include "tui_item.h"
 #include "tui_layout.h"
+#include "tui_repeater.h"
 #include "tui_render.h"
 #include "tui_screen.h"
 #include "widgets/label.h"
@@ -26,6 +28,15 @@ void registerTuiModule() {
     qmlRegisterType<TuiLabel>("Tui", 1, 0, "Label");
     qmlRegisterType<TuiHbox>("Tui", 1, 0, "Hbox");
     qmlRegisterType<TuiVbox>("Tui", 1, 0, "Vbox");
+    qmlRegisterType<TuiRepeater>("Tui", 1, 0, "Repeater");
+    qmlRegisterSingletonType<TuiKeys>("Tui", 1, 0, "Key",
+        [](QQmlEngine*, QJSEngine*) -> QObject* {
+            return new TuiKeys;
+        });
+    qmlRegisterSingletonType<TuiKeys>("Tui", 1, 0, "Mod",
+        [](QQmlEngine*, QJSEngine*) -> QObject* {
+            return new TuiKeys;
+        });
     qmlRegisterUncreatableType<TuiAttached>("Tui", 1, 0, "Tui",
         "Tui is an attached property provider");
     qmlRegisterSingletonType<TuiRender>("Tui", 1, 0, "Render",

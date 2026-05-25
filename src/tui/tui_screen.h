@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tui_item.h"
+#include "tui/input/key_parser.h"
 #include "tui/render/ansi_emitter.h"
 #include "tui/render/cell_buffer.h"
 
@@ -13,6 +14,9 @@ class RawMode;
 
 class TuiScreen : public TuiItem {
     Q_OBJECT
+    Q_PROPERTY(int lastKey READ lastKey NOTIFY lastKeyChanged)
+    Q_PROPERTY(int lastModifiers READ lastModifiers NOTIFY lastModifiersChanged)
+    Q_PROPERTY(QString lastText READ lastText NOTIFY lastTextChanged)
 
 public:
     explicit TuiScreen(QObject* parent = nullptr);
@@ -22,15 +26,35 @@ public:
 
     void scheduleRender();
 
-    // Debug: return the current cell buffer as plain-text rows (no ANSI).
-    // Wide continuations are skipped; trailing spaces trimmed per row.
     Q_INVOKABLE QString inspect() const;
+
+    int  lastKey() const { return m_lastKey; }
+    int  lastModifiers() const { return m_lastModifiers; }
+    QString lastText() const { return m_lastText; }
+
+    // Focus management — called by TuiItem.
+    void requestFocus(TuiItem* item);
+    void focusNext();
+    void focusPrevious();
+
+signals:
+    void keyPressed(int key);
+    void interrupted();
+    void lastKeyChanged();
+    void lastModifiersChanged();
+    void lastTextChanged();
 
 private:
     void doRender();
     void paintTree(TuiItem* item);
     void applyAttachedPropsTree(TuiItem* item);
     void onStdinReady();
+    void onEscapeTimeout();
+
+    void dispatchKeyEvent(const tui::KeyEvent& ev);
+    void collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out);
+    void setFocusedItem(TuiItem* item);
+    void grantInitialFocus();
 
     std::unique_ptr<RawMode>     m_rawMode;
     tui::CellBuffer              m_buffer;
@@ -38,4 +62,12 @@ private:
     bool                         m_renderPending = false;
     QSocketNotifier*             m_stdinNotifier = nullptr;
     static TuiScreen*            s_active;
+
+    tui::KeyParser               m_keyParser;
+    QTimer*                      m_escapeTimer = nullptr;
+    TuiItem*                     m_focusedItem = nullptr;
+    int                          m_lastKey = 0;
+    int                          m_lastModifiers = 0;
+    QString                      m_lastText;
+    bool                         m_dispatching = false;
 };

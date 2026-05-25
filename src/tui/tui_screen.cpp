@@ -46,12 +46,20 @@ void TuiScreen::componentComplete() {
     m_rawMode  = std::make_unique<RawMode>();
     m_tier     = tui::detectColorTier();
 
-    // Watch stdin for Ctrl-C (0x03) in raw mode — the terminal no longer
-    // generates SIGINT, so without this there's no way to exit.
+    // Watch stdin for key events in raw mode.
     m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
     connect(m_stdinNotifier, &QSocketNotifier::activated, this, &TuiScreen::onStdinReady);
 
+    // Escape-sequence timeout: when the parser sits in the Escape state
+    // for 50 ms without more data, treat it as a standalone Escape press.
+    m_escapeTimer = new QTimer(this);
+    m_escapeTimer->setSingleShot(true);
+    connect(m_escapeTimer, &QTimer::timeout, this, &TuiScreen::onEscapeTimeout);
+
     doRender();
+
+    // Grant initial focus to the first focusable item (DFS order).
+    grantInitialFocus();
 }
 
 void TuiScreen::scheduleRender() {
@@ -78,7 +86,6 @@ void TuiScreen::doRender() {
     YGNodeStyleSetWidth(yogaNode(), float(cols));
     YGNodeStyleSetHeight(yogaNode(), float(rows));
 
-    // Apply attached properties to all items in the tree.
     for (int i = 0; i < childCount(); ++i)
         applyAttachedPropsTree(childAt(i));
 
@@ -124,7 +131,6 @@ QString TuiScreen::inspect() const {
                 line += QString::fromUtf8(utf8);
             }
         }
-        // Trim trailing spaces.
         int end = line.size();
         while (end > 0 && line.at(end - 1) == QLatin1Char(' ')) --end;
         line.truncate(end);
@@ -138,10 +144,134 @@ void TuiScreen::onStdinReady() {
     char buf[64];
     ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
     if (n <= 0) return;
-    for (ssize_t i = 0; i < n; ++i) {
-        if (static_cast<unsigned char>(buf[i]) == 0x03) {  // Ctrl-C
+
+    m_keyParser.feed(buf, static_cast<size_t>(n));
+
+    // Arm the escape timer if the parser is waiting for more bytes.
+    if (m_keyParser.state() == tui::KeyParser::StEscape &&
+        !m_escapeTimer->isActive())
+        m_escapeTimer->start(50);
+
+    while (m_keyParser.hasEvent()) {
+        tui::KeyEvent ev = m_keyParser.nextEvent();
+
+        // Ctrl-C (byte 0x03, arrives as key=0x03 with Ctrl)
+        if (ev.key == tui::Key(0x03)) {
+            emit interrupted();
             QCoreApplication::exit(0);
             return;
         }
+
+        dispatchKeyEvent(ev);
     }
+}
+
+void TuiScreen::onEscapeTimeout() {
+    m_keyParser.flushEscape();
+    while (m_keyParser.hasEvent()) {
+        tui::KeyEvent ev = m_keyParser.nextEvent();
+        if (ev.key == tui::Key(0x03)) {
+            emit interrupted();
+            QCoreApplication::exit(0);
+            return;
+        }
+        dispatchKeyEvent(ev);
+    }
+}
+
+void TuiScreen::dispatchKeyEvent(const tui::KeyEvent& ev) {
+    if (m_dispatching) return;
+    m_dispatching = true;
+
+    // Store in last* properties so QML handlers can read modifiers/text.
+    if (m_lastKey != int(ev.key)) {
+        m_lastKey = int(ev.key);
+        emit lastKeyChanged();
+    }
+    if (m_lastModifiers != ev.modifiers) {
+        m_lastModifiers = ev.modifiers;
+        emit lastModifiersChanged();
+    }
+    if (m_lastText != ev.text) {
+        m_lastText = ev.text;
+        emit lastTextChanged();
+    }
+
+    // Tab / Shift-Tab → focus navigation (unless Ctrl is held).
+    if (ev.key == tui::Tab && !(ev.modifiers & tui::Ctrl)) {
+        if (ev.modifiers & tui::Shift)
+            focusPrevious();
+        else
+            focusNext();
+        m_dispatching = false;
+        return;
+    }
+
+    // Deliver to focused item, bubble up through parent chain.
+    if (m_focusedItem) {
+        TuiItem* target = m_focusedItem;
+        while (target && target != this) {
+            target->keyEvent(int(ev.key));
+            // If the handler changed focus, stop bubbling.
+            if (m_focusedItem != target) break;
+            target = qobject_cast<TuiItem*>(target->parent());
+        }
+    }
+
+    // Screen always gets the event.
+    emit keyPressed(int(ev.key));
+
+    m_dispatching = false;
+}
+
+// --- Focus management ---
+
+void TuiScreen::requestFocus(TuiItem* item) {
+    setFocusedItem(item);
+}
+
+void TuiScreen::focusNext() {
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (items.isEmpty()) return;
+
+    int idx = items.indexOf(m_focusedItem);
+    int next = (idx + 1) % items.size();
+    setFocusedItem(items[next]);
+}
+
+void TuiScreen::focusPrevious() {
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (items.isEmpty()) return;
+
+    int idx = items.indexOf(m_focusedItem);
+    int prev = (idx <= 0) ? items.size() - 1 : idx - 1;
+    setFocusedItem(items[prev]);
+}
+
+void TuiScreen::collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out) {
+    for (int i = 0; i < root->childCount(); ++i) {
+        TuiItem* child = root->childAt(i);
+        if (!child->isVisible()) continue;
+        if (child->focus())
+            out.append(child);
+        collectFocusableItems(child, out);
+    }
+}
+
+void TuiScreen::setFocusedItem(TuiItem* item) {
+    if (m_focusedItem == item) return;
+    if (m_focusedItem)
+        m_focusedItem->setActiveFocusInternal(false);
+    m_focusedItem = item;
+    if (m_focusedItem)
+        m_focusedItem->setActiveFocusInternal(true);
+}
+
+void TuiScreen::grantInitialFocus() {
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (!items.isEmpty())
+        setFocusedItem(items.first());
 }

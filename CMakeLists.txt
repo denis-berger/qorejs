@@ -61,6 +61,8 @@ add_executable(dosjs
     src/signal_handler.cpp
     src/tui/tui_item.cpp
     src/tui/tui_screen.cpp
+    src/tui/input/key_parser.cpp
+    src/tui/input/tui_keys.cpp
     src/tui/tui_render.cpp
     src/tui/register_tui.cpp
     src/tui/terminal/raw_mode.cpp
@@ -70,6 +72,7 @@ add_executable(dosjs
     src/tui/widgets/label.cpp
     src/tui/tui_layout.cpp
     src/tui/tui_attached.cpp
+    src/tui/tui_repeater.cpp
 )
 
 target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS} ${YOGA_INCLUDE_DIR})

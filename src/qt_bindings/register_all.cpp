@@ -29,6 +29,7 @@
 #include "js_text_stream.h"
 #include "js_timer.h"
 #include "js_udp_socket.h"
+#include "tui/input/tui_keys.h"
 #include "js_url.h"
 #include "worker.h"
 
@@ -125,6 +126,12 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     // event loop alive while running.
     JsWorker::s_tracker = &tracker;
     g.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
+
+    // TUI key/modifier enums — exposed as global Key.* and Mod.* so they're
+    // available in both JS and QML modes (V4 doesn't surface Q_ENUMs through
+    // QML type registration).
+    g.setProperty("Key", engine.newQMetaObject(&TuiKeys::staticMetaObject));
+    g.setProperty("Mod", engine.newQMetaObject(&TuiKeys::staticMetaObject));
 
     // QStandardPaths: singleton (for method calls) + manual enum copy (because
     // newQObject() doesn't surface Q_ENUMs automatically like newQMetaObject()).

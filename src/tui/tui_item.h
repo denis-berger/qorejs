@@ -23,6 +23,8 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(int width READ width WRITE setWidth NOTIFY widthChanged)
     Q_PROPERTY(int height READ height WRITE setHeight NOTIFY heightChanged)
     Q_PROPERTY(bool visible READ isVisible WRITE setVisible NOTIFY visibleChanged)
+    Q_PROPERTY(bool focus READ focus WRITE setFocus NOTIFY focusChanged)
+    Q_PROPERTY(bool activeFocus READ hasActiveFocus NOTIFY activeFocusChanged)
     Q_PROPERTY(QQmlListProperty<QObject> data READ data CONSTANT)
     Q_PROPERTY(QQmlListProperty<TuiItem> children READ children CONSTANT)
     Q_PROPERTY(QQmlListProperty<QObject> resources READ resources CONSTANT)
@@ -42,12 +44,16 @@ public:
     void setHeight(int v);
     bool isVisible() const;
     void setVisible(bool v);
+    bool focus() const;
+    void setFocus(bool v);
+    bool hasActiveFocus() const;
 
     QQmlListProperty<QObject> data();
     QQmlListProperty<TuiItem> children();
     QQmlListProperty<QObject> resources();
     int     childCount() const;
     TuiItem* childAt(int i) const;
+    void    insertChild(int index, TuiItem* child);
 
     YGNodeRef yogaNode() const { return m_ygNode; }
 
@@ -70,12 +76,22 @@ signals:
     void widthChanged();
     void heightChanged();
     void visibleChanged();
+    void focusChanged();
+    void activeFocusChanged();
+    void keyPressed(int key);
 
 protected:
     void        scheduleRender();
     TuiScreen*  findScreen() const;
 
+    // Called by the focus dispatch chain.  Base implementation emits
+    // keyPressed(key).  Subclasses override to handle keys internally.
+    virtual void keyEvent(int key);
+
     QVector<TuiItem*> m_children;
+
+    friend class TuiScreen;
+    friend class TuiRepeater;
 
 private:
     static void    appendData(QQmlListProperty<QObject>* list, QObject* obj);
@@ -86,6 +102,7 @@ private:
     static QObject* resourceAtCb(QQmlListProperty<QObject>* list, qsizetype index);
 
     void syncYogaChildren();
+    void setActiveFocusInternal(bool v);
 
     YGNodeRef m_ygNode = nullptr;
 
@@ -94,6 +111,8 @@ private:
     int  m_width = 0;
     int  m_height = 0;
     bool m_visible = true;
+    bool m_focus = false;
+    bool m_activeFocus = false;
     bool m_complete = false;
     bool m_explicitWidth = false;
     bool m_explicitHeight = false;

@@ -793,20 +793,16 @@ the answer is needed.
 
 ## 8. First milestones (suggested order)
 
-1. **Skeleton + termios**. `Tui.Screen` registered, takes raw mode on
-   construction, restores on destruction. No rendering yet. A script
-   that does `Screen { Component.onCompleted: exit(0) }` should leave
-   the terminal usable. Get the *crash safety* right here — break the
-   script with a thrown error, verify terminal restores.
-2. **Cell buffer + ANSI emitter**. Single full-screen redraw on
-   demand. Unit-test by rendering a hand-built buffer.
-3. **`Tui.Item` + one widget (`Label`)**. No layout engine yet —
-   widgets render at explicit `x`/`y`/`width`/`height`. Verify
-   property bindings invalidate and re-render.
-4. **Yoga integration**. `Hbox`/`Vbox` containers that configure Yoga
-   nodes. `Label` reports intrinsic size via measure callback.
-5. **Input + focus**. `QSocketNotifier` on stdin, key parser, focus
-   property on `Screen`, `keyPressed` signal bubbling.
+1. **Skeleton + termios** ✓.
+2. **Cell buffer + ANSI emitter** ✓.
+3. **`Tui.Item` + one widget (`Label`)** ✓.
+4. **Yoga integration** ✓.
+5. **Input + focus** ✓. `QSocketNotifier` on stdin, key parser
+   (`key_parser.cpp`), `focus`/`activeFocus` on TuiItem, `keyPressed`
+   signal with bubbling from focused item → parent chain → Screen.
+   `Key.*` and `Mod.*` enum singletons exposed as globals. `Tab`/`Shift-Tab`
+   focus cycling. `Ctrl-C` → `interrupted()` signal + `exit(0)`.
+   Escape-timeout (50 ms) to distinguish `Esc` from CSI sequences.
 6. **`Button` and `Input`** — first interactive widgets. Tab-to-focus.
 7. **Diff-based render**. Front/back buffer comparison; only emit
    changed runs.
@@ -823,6 +819,16 @@ the answer is needed.
     inline task in `examples/tui_install.qml`. Whatever hurts most
     in writing either is the next priority — *not* the next item on
     this list.
+
+### Beyond the milestone plan
+
+- **`Repeater`** — Custom `TuiRepeater` (extends `TuiItem`, invisible
+  `display:none`) that creates `model`-count delegate instances and
+  inserts them into the parent container's visual tree right after the
+  Repeater's own position. Each delegate gets `index` as a context
+  property. Supports `model: <int>` count, `delegate: <QQmlComponent>`
+  (default property), `count` (readonly). Registered as `Repeater`
+  in the `Tui` module. See `src/tui/tui_repeater.{h,cpp}`.
 
 The discipline of step 10 is the most important thing in this
 document. The list above is plausible but it's a list of features,
