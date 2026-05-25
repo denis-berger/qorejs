@@ -405,21 +405,26 @@ Hbox {
 }
 ```
 
-Mapping (cheap to implement, instantly familiar to QML users):
+Mapping (all implemented):
 
-| `Tui.*` attached property        | Yoga node config                    |
-| -------------------------------- | ----------------------------------- |
-| `Tui.fillWidth`, `fillHeight`    | `flex: 1` along the relevant axis   |
-| `Tui.preferredWidth/Height`      | width/height hint when not flexing  |
-| `Tui.minimumWidth/Height`        | `YGNodeStyleSetMinWidth/Height`     |
-| `Tui.maximumWidth/Height`        | `YGNodeStyleSetMaxWidth/Height`     |
-| `Tui.alignment`                  | `alignSelf`                         |
-| `Tui.margins`                    | `margin`                            |
+| `Tui.*` attached property                | Yoga node config                                |
+| ---------------------------------------- | ----------------------------------------------- |
+| `Tui.fillWidth`, `fillHeight`            | `flexGrow: 1` along the relevant axis           |
+| `Tui.preferredWidth/Height`              | width/height hint when not flexing              |
+| `Tui.minimumWidth/Height`                | `YGNodeStyleSetMinWidth/Height`                 |
+| `Tui.maximumWidth/Height`                | `YGNodeStyleSetMaxWidth/Height`                 |
+| `Tui.alignSelf`                          | `YGNodeStyleSetAlignSelf` — string: `"auto"`, `"center"`, `"flex-start"`, `"flex-end"`, `"stretch"`, `"baseline"` |
+| `Tui.flexGrow`                           | `YGNodeStyleSetFlexGrow` — explicit grow factor (overrides `fillWidth/Height` default of 1) |
+| `Tui.flexShrink`                         | `YGNodeStyleSetFlexShrink` — explicit shrink factor (default -1 = unset) |
+| `Tui.margins`                            | `YGNodeStyleSetMargin(YGEdgeAll)` — all-edges shorthand |
+| `Tui.leftMargin/topMargin/rightMargin/bottomMargin` | per-edge margin overrides |
 
-Users who think natively in flexbox can still set `flex:` /
-`flexDirection:` / `justifyContent:` directly on containers. Document
-both surfaces; let users pick. Grid-specific properties (`Layout.row`,
-`columnSpan`) don't map (flexbox ≠ grid) and are out of scope for v0.7.
+`fillWidth`/`fillHeight` set grow=1, shrink=0 by default; explicit
+`flexGrow`/`flexShrink` takes priority when both are set, allowing
+proportional sizing (e.g. `Tui.flexGrow: 2` for a 2:1 split).
+
+Grid-specific properties (`Layout.row`, `columnSpan`) don't map
+(flexbox ≠ grid) and are out of scope for v0.7.
 
 To enforce the no-QtQuick rule beyond `ldd`, add a CMake/CI check that
 fails the build if any `.qml` under `tests/` or `examples/` contains
@@ -803,7 +808,12 @@ the answer is needed.
    `Key.*` and `Mod.*` enum singletons exposed as globals. `Tab`/`Shift-Tab`
    focus cycling. `Ctrl-C` → `interrupted()` signal + `exit(0)`.
    Escape-timeout (50 ms) to distinguish `Esc` from CSI sequences.
-6. **`Button` and `Input`** — first interactive widgets. Tab-to-focus.
+6. **`Button` and `Input`** ✓. First interactive widgets. `Button`
+   renders `[ text ]` with reverse-on-focus, Enter/Space triggers
+   `clicked`. `Input` has cursor movement (Left/Right/Home/End),
+   Backspace/Delete, `maximumLength`, `placeholderText`, `accepted`
+   signal on Enter. `Tui.alignSelf` (string), `Tui.flexGrow`,
+   `Tui.flexShrink` attached properties added.
 7. **Diff-based render**. Front/back buffer comparison; only emit
    changed runs.
 8. **`List` and `Progress`** — round out the v0.7 widget set.

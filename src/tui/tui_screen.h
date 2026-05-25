@@ -38,7 +38,7 @@ public:
     void focusPrevious();
 
 signals:
-    void keyPressed(int key);
+    void keyPressed(int key, const QString& text);
     void interrupted();
     void lastKeyChanged();
     void lastModifiersChanged();

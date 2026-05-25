@@ -6,7 +6,7 @@ Screen {
     Component.onCompleted: console.log("READY")
     property int step: 0
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (root.step === 0) {
             // Expect Ctrl+A: key=0x01, modifiers has Ctrl
             if (lastModifiers & Mod.Ctrl) {

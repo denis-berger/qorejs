@@ -77,12 +77,28 @@ void TuiAttached::setMaximumHeight(float v) {
     emit maximumHeightChanged();
 }
 
-int TuiAttached::alignment() const { return m_alignment; }
-void TuiAttached::setAlignment(int v) {
-    if (m_alignment == v) return;
-    m_alignment = v;
+QString TuiAttached::alignSelf() const { return m_alignSelf; }
+void TuiAttached::setAlignSelf(const QString& v) {
+    if (m_alignSelf == v) return;
+    m_alignSelf = v;
     triggerLayout();
-    emit alignmentChanged();
+    emit alignSelfChanged();
+}
+
+float TuiAttached::flexGrow() const { return m_flexGrow; }
+void TuiAttached::setFlexGrow(float v) {
+    if (qFuzzyCompare(1.0f + m_flexGrow, 1.0f + v)) return;
+    m_flexGrow = v;
+    triggerLayout();
+    emit flexGrowChanged();
+}
+
+float TuiAttached::flexShrink() const { return m_flexShrink; }
+void TuiAttached::setFlexShrink(float v) {
+    if (qFuzzyCompare(1.0f + m_flexShrink, 1.0f + v)) return;
+    m_flexShrink = v;
+    triggerLayout();
+    emit flexShrinkChanged();
 }
 
 float TuiAttached::margins() const { return m_margins; }

@@ -6,7 +6,7 @@ Screen {
     Component.onCompleted: console.log("READY")
 
     Vbox {
-        onKeyPressed: function(key) {
+        onKeyPressed: function(key, text) {
             if (key === Key.Enter)
                 exit(0)
         }

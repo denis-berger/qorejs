@@ -265,10 +265,16 @@ per quirk.
 
 - **v0.1-v0.6**: Complete. See git history.
 - **v0.7 (in progress)**: TUI module — see `plans/tui.md`.
-  Milestones 1-5 complete (Screen, cell buffer + ANSI emitter, Item + Label,
-  Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus).
-  `Repeater` type for dynamic delegates. `data` default property accepts
-  non-visual QObjects. Qt async bindings (Process, TcpSocket, TcpServer,
-  UdpSocket, FileSystemWatcher, NetworkAccessManager, DBusInterface,
-  GpioChip) registered for declarative QML use.
+  Milestones 1-6 complete (Screen, cell buffer + ANSI emitter, Item + Label,
+  Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus,
+  Button + Input widgets). `Repeater` type for dynamic delegates. `data`
+  default property accepts non-visual QObjects. Attached properties:
+  `Tui.fillWidth/Height`, `Tui.preferredWidth/Height`,
+  `Tui.minimumWidth/Height`, `Tui.maximumWidth/Height`,
+  `Tui.alignSelf` (string: `"center"`, `"flex-start"`, `"flex-end"`,
+  `"stretch"`, `"baseline"`, `"auto"`), `Tui.flexGrow`, `Tui.flexShrink`,
+  `Tui.margins`, `Tui.leftMargin/topMargin/rightMargin/bottomMargin`.
+  Qt async bindings (Process, TcpSocket, TcpServer, UdpSocket,
+  FileSystemWatcher, NetworkAccessManager, DBusInterface, GpioChip)
+  registered for declarative QML use.
 - **v0.8**: dOs HMI integration.

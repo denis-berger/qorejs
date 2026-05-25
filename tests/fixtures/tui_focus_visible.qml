@@ -20,7 +20,7 @@ Screen {
         }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === 104) {  // 'h' = hide first item
             first.visible = false
         } else if (key === Key.Enter) {

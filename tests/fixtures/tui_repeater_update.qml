@@ -16,7 +16,7 @@ Screen {
         Label { text: "Footer" }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === 103) {  // 'g' = grow
             root.n = 4
         } else if (key === Key.Enter) {

@@ -101,8 +101,8 @@ void TuiItem::setFocus(bool v) {
 }
 bool TuiItem::hasActiveFocus() const { return m_activeFocus; }
 
-void TuiItem::keyEvent(int key) {
-    emit keyPressed(key);
+void TuiItem::keyEvent(int key, const QString& text) {
+    emit keyPressed(key, text);
 }
 
 void TuiItem::setActiveFocusInternal(bool v) {
@@ -262,20 +262,26 @@ void TuiItem::applyAttachedProps() {
     // fillWidth / fillHeight — axis-aware.
     if (att->fillWidth()) {
         if (isRowParent) {
-            YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
-            YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
+            if (att->flexGrow() < 0) YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
+            if (att->flexShrink() < 0) YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
         } else {
             YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
         }
     }
     if (att->fillHeight()) {
         if (!isRowParent) {
-            YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
-            YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
+            if (att->flexGrow() < 0) YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
+            if (att->flexShrink() < 0) YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
         } else {
             YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
         }
     }
+
+    // Explicit flexGrow / flexShrink override fill defaults.
+    if (att->flexGrow() >= 0)
+        YGNodeStyleSetFlexGrow(m_ygNode, att->flexGrow());
+    if (att->flexShrink() >= 0)
+        YGNodeStyleSetFlexShrink(m_ygNode, att->flexShrink());
 
     // preferredWidth/Height — set as fixed dimensions when not filling.
     if (!att->fillWidth() && att->preferredWidth() > 0)
@@ -299,9 +305,20 @@ void TuiItem::applyAttachedProps() {
     YGNodeStyleSetMaxHeight(m_ygNode,
         att->maximumHeight() > 0 ? att->maximumHeight() : YGUndefined);
 
-    // alignment override.
-    if (att->alignment() != 0)
-        YGNodeStyleSetAlignSelf(m_ygNode, static_cast<YGAlign>(att->alignment()));
+    // alignSelf override.
+    if (!att->alignSelf().isEmpty()) {
+        static const QHash<QString, YGAlign> alignMap = {
+            {QStringLiteral("auto"),       YGAlignAuto},
+            {QStringLiteral("flex-start"), YGAlignFlexStart},
+            {QStringLiteral("center"),     YGAlignCenter},
+            {QStringLiteral("flex-end"),   YGAlignFlexEnd},
+            {QStringLiteral("stretch"),    YGAlignStretch},
+            {QStringLiteral("baseline"),   YGAlignBaseline},
+        };
+        auto it = alignMap.find(att->alignSelf());
+        if (it != alignMap.end())
+            YGNodeStyleSetAlignSelf(m_ygNode, it.value());
+    }
 
     // Margins — 'margins' is the all-edges shorthand; per-edge values
     // override individual sides (same priority as QtQuick.Layouts).

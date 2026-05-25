@@ -1,0 +1,158 @@
+#include "input.h"
+
+#include "tui/render/cell_buffer.h"
+#include "tui/render/unicode_width.h"
+#include "tui/input/key.h"
+
+
+TuiInput::TuiInput(QObject* parent) : TuiItem(parent) {
+    YGNodeStyleSetMinWidth(yogaNode(), 3.0f);
+    YGNodeStyleSetHeight(yogaNode(), 1.0f);
+}
+
+QString TuiInput::text() const { return m_text; }
+void TuiInput::setText(const QString& v) {
+    if (m_text == v) return;
+    m_text = v;
+    if (m_cursorPos > m_text.length())
+        setCursorPosition(m_text.length());
+    emit textChanged();
+    scheduleRender();
+}
+
+QString TuiInput::placeholderText() const { return m_placeholderText; }
+void TuiInput::setPlaceholderText(const QString& v) {
+    if (m_placeholderText == v) return;
+    m_placeholderText = v;
+    emit placeholderTextChanged();
+    scheduleRender();
+}
+
+int TuiInput::fg() const { return m_fg; }
+void TuiInput::setFg(int v) {
+    if (m_fg == v) return;
+    m_fg = v;
+    emit fgChanged();
+    scheduleRender();
+}
+
+int TuiInput::bg() const { return m_bg; }
+void TuiInput::setBg(int v) {
+    if (m_bg == v) return;
+    m_bg = v;
+    emit bgChanged();
+    scheduleRender();
+}
+
+int TuiInput::maximumLength() const { return m_maximumLength; }
+void TuiInput::setMaximumLength(int v) {
+    if (m_maximumLength == v) return;
+    m_maximumLength = v;
+    emit maximumLengthChanged();
+}
+
+int TuiInput::cursorPosition() const { return m_cursorPos; }
+void TuiInput::setCursorPosition(int v) {
+    v = qBound(0, v, m_text.length());
+    if (m_cursorPos == v) return;
+    m_cursorPos = v;
+    ensureCursorVisible();
+    emit cursorPositionChanged();
+    scheduleRender();
+}
+
+void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (!isVisible() || width() <= 0) return;
+
+    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
+    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
+    int maxCol = x() + width();
+
+    // Fill background.
+    for (int c = x(); c < maxCol; ++c)
+        buf.setCell(c, y(), {U' ', fg, bg, 0});
+
+    if (m_text.isEmpty() && !m_placeholderText.isEmpty()) {
+        buf.putString(x(), y(), m_placeholderText, fg, bg, tui::AttrDim, maxCol);
+    } else {
+        // Draw visible portion of text.
+        QString visible = m_text.mid(m_scrollOffset);
+        buf.putString(x(), y(), visible, fg, bg, 0, maxCol);
+    }
+
+    // Draw cursor.
+    if (hasActiveFocus()) {
+        int cursorCol = x() + (m_cursorPos - m_scrollOffset);
+        if (cursorCol >= x() && cursorCol < maxCol) {
+            tui::Cell cursorCell = buf.cellAt(cursorCol, y());
+            cursorCell.attrs = tui::AttrReverse;
+            buf.setCell(cursorCol, y(), cursorCell);
+        }
+    }
+}
+
+void TuiInput::keyEvent(int key, const QString& text) {
+    // Printable character input.
+    if (key < tui::Escape && !text.isEmpty()) {
+        if (m_maximumLength > 0 && m_text.length() >= m_maximumLength)
+            return;
+        m_text.insert(m_cursorPos, text);
+        m_cursorPos += text.length();
+        emit textChanged();
+        ensureCursorVisible();
+        emit cursorPositionChanged();
+        scheduleRender();
+        return;
+    }
+
+    switch (key) {
+    case tui::Backspace:
+        if (m_cursorPos > 0) {
+            m_text.remove(m_cursorPos - 1, 1);
+            m_cursorPos--;
+            emit textChanged();
+            ensureCursorVisible();
+            emit cursorPositionChanged();
+            scheduleRender();
+        }
+        return;
+    case tui::Delete:
+        if (m_cursorPos < m_text.length()) {
+            m_text.remove(m_cursorPos, 1);
+            emit textChanged();
+            scheduleRender();
+        }
+        return;
+    case tui::Left:
+        setCursorPosition(m_cursorPos - 1);
+        return;
+    case tui::Right:
+        setCursorPosition(m_cursorPos + 1);
+        return;
+    case tui::Home:
+        setCursorPosition(0);
+        return;
+    case tui::End:
+        setCursorPosition(m_text.length());
+        return;
+    case tui::Enter:
+        emit accepted();
+        return;
+    default:
+        break;
+    }
+
+    TuiItem::keyEvent(key, text);
+}
+
+void TuiInput::ensureCursorVisible() {
+    if (width() <= 0) return;
+
+    int visibleCols = width();
+
+    if (m_cursorPos < m_scrollOffset) {
+        m_scrollOffset = m_cursorPos;
+    } else if (m_cursorPos - m_scrollOffset >= visibleCols) {
+        m_scrollOffset = m_cursorPos - visibleCols + 1;
+    }
+}

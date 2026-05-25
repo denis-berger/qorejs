@@ -78,15 +78,15 @@ signals:
     void visibleChanged();
     void focusChanged();
     void activeFocusChanged();
-    void keyPressed(int key);
+    void keyPressed(int key, const QString& text);
 
 protected:
     void        scheduleRender();
     TuiScreen*  findScreen() const;
 
     // Called by the focus dispatch chain.  Base implementation emits
-    // keyPressed(key).  Subclasses override to handle keys internally.
-    virtual void keyEvent(int key);
+    // keyPressed(key, text).  Subclasses override to handle keys internally.
+    virtual void keyEvent(int key, const QString& text);
 
     QVector<TuiItem*> m_children;
 

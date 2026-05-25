@@ -4,7 +4,7 @@ import Tui 1.0
 Screen {
     Component.onCompleted: console.log("READY")
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === Key.Enter)
             exit(0)
     }

@@ -22,7 +22,7 @@ Screen {
         Label { text: "Footer"; fg: 0xFFFF00 }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === Key.Down)
             root.selected = (root.selected + 1) % 3
         else if (key === Key.Enter)

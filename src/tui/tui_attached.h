@@ -15,7 +15,9 @@ class TuiAttached : public QObject {
     Q_PROPERTY(float minimumHeight READ minimumHeight WRITE setMinimumHeight NOTIFY minimumHeightChanged)
     Q_PROPERTY(float maximumWidth READ maximumWidth WRITE setMaximumWidth NOTIFY maximumWidthChanged)
     Q_PROPERTY(float maximumHeight READ maximumHeight WRITE setMaximumHeight NOTIFY maximumHeightChanged)
-    Q_PROPERTY(int alignment READ alignment WRITE setAlignment NOTIFY alignmentChanged)
+    Q_PROPERTY(QString alignSelf READ alignSelf WRITE setAlignSelf NOTIFY alignSelfChanged)
+    Q_PROPERTY(float flexGrow READ flexGrow WRITE setFlexGrow NOTIFY flexGrowChanged)
+    Q_PROPERTY(float flexShrink READ flexShrink WRITE setFlexShrink NOTIFY flexShrinkChanged)
     Q_PROPERTY(float margins READ margins WRITE setMargins NOTIFY marginsChanged)
     Q_PROPERTY(float leftMargin READ leftMargin WRITE setLeftMargin NOTIFY leftMarginChanged)
     Q_PROPERTY(float topMargin READ topMargin WRITE setTopMargin NOTIFY topMarginChanged)
@@ -43,8 +45,12 @@ public:
     void setMaximumWidth(float v);
     float maximumHeight() const;
     void setMaximumHeight(float v);
-    int alignment() const;
-    void setAlignment(int v);
+    QString alignSelf() const;
+    void setAlignSelf(const QString& v);
+    float flexGrow() const;
+    void setFlexGrow(float v);
+    float flexShrink() const;
+    void setFlexShrink(float v);
     float margins() const;
     void setMargins(float v);
     float leftMargin() const;
@@ -65,7 +71,9 @@ signals:
     void minimumHeightChanged();
     void maximumWidthChanged();
     void maximumHeightChanged();
-    void alignmentChanged();
+    void alignSelfChanged();
+    void flexGrowChanged();
+    void flexShrinkChanged();
     void marginsChanged();
     void leftMarginChanged();
     void topMarginChanged();
@@ -83,7 +91,9 @@ private:
     float m_minimumHeight = 0;
     float m_maximumWidth = 0;
     float m_maximumHeight = 0;
-    int   m_alignment = 0; // YGAlignAuto
+    QString m_alignSelf;
+    float m_flexGrow = -1;
+    float m_flexShrink = -1;
     float m_margins = 0;
     float m_leftMargin = 0;
     float m_topMargin = 0;

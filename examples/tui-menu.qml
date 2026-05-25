@@ -28,7 +28,7 @@ Screen {
         Label { text: root.items[root.selected] + " selected"; fg: 0xFFFF00 }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === Key.Up) {
             root.selected = (root.selected > 0)
                 ? root.selected - 1

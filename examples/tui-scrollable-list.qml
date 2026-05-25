@@ -45,7 +45,7 @@ Screen {
         }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === Key.Up && root.cursor > 0) {
             root.cursor--
             if (root.cursor < root.offset)

@@ -24,7 +24,7 @@ Screen {
         }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === Key.Enter) {
             console.log("LOG:" + root.log)
             exit(0)

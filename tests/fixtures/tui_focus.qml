@@ -9,15 +9,15 @@ Screen {
     Vbox {
         Item {
             focus: true
-            onKeyPressed: function(key) { root.log += "A:" + key + ";" }
+            onKeyPressed: function(key, text) { root.log += "A:" + key + ";" }
         }
         Item {
             focus: true
-            onKeyPressed: function(key) { root.log += "B:" + key + ";" }
+            onKeyPressed: function(key, text) { root.log += "B:" + key + ";" }
         }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === Key.Enter)
             exit(0)
     }

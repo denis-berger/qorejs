@@ -8,7 +8,7 @@ Screen {
     id: root
     property string lastInfo: "press any key..."
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         var name = ""
         if (key >= 0x20 && key <= 0x7E) {
             name = "'" + lastText + "'"

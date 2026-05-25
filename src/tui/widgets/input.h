@@ -1,0 +1,52 @@
+#pragma once
+
+#include "../tui_item.h"
+
+class TuiInput : public TuiItem {
+    Q_OBJECT
+    Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
+    Q_PROPERTY(QString placeholderText READ placeholderText WRITE setPlaceholderText NOTIFY placeholderTextChanged)
+    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
+    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
+    Q_PROPERTY(int maximumLength READ maximumLength WRITE setMaximumLength NOTIFY maximumLengthChanged)
+    Q_PROPERTY(int cursorPosition READ cursorPosition WRITE setCursorPosition NOTIFY cursorPositionChanged)
+
+public:
+    explicit TuiInput(QObject* parent = nullptr);
+
+    QString text() const;
+    void    setText(const QString& v);
+    QString placeholderText() const;
+    void    setPlaceholderText(const QString& v);
+    int     fg() const;
+    void    setFg(int v);
+    int     bg() const;
+    void    setBg(int v);
+    int     maximumLength() const;
+    void    setMaximumLength(int v);
+    int     cursorPosition() const;
+    void    setCursorPosition(int v);
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
+    void keyEvent(int key, const QString& text) override;
+
+signals:
+    void textChanged();
+    void placeholderTextChanged();
+    void fgChanged();
+    void bgChanged();
+    void maximumLengthChanged();
+    void cursorPositionChanged();
+    void accepted();
+
+private:
+    void ensureCursorVisible();
+
+    QString m_text;
+    QString m_placeholderText;
+    int     m_fg = -1;
+    int     m_bg = -1;
+    int     m_maximumLength = 0;
+    int     m_cursorPos = 0;
+    int     m_scrollOffset = 0;
+};

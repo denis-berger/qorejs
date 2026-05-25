@@ -211,7 +211,7 @@ void TuiScreen::dispatchKeyEvent(const tui::KeyEvent& ev) {
     if (m_focusedItem) {
         TuiItem* target = m_focusedItem;
         while (target && target != this) {
-            target->keyEvent(int(ev.key));
+            target->keyEvent(int(ev.key), ev.text);
             // If the handler changed focus, stop bubbling.
             if (m_focusedItem != target) break;
             target = qobject_cast<TuiItem*>(target->parent());
@@ -219,7 +219,7 @@ void TuiScreen::dispatchKeyEvent(const tui::KeyEvent& ev) {
     }
 
     // Screen always gets the event.
-    emit keyPressed(int(ev.key));
+    emit keyPressed(int(ev.key), ev.text);
 
     m_dispatching = false;
 }

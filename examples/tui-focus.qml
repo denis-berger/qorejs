@@ -45,7 +45,7 @@ Screen {
         Label { text: "press 'q' to quit"; fg: 0x888888 }
     }
 
-    onKeyPressed: function(key) {
+    onKeyPressed: function(key, text) {
         if (key === 113) exit(0)
     }
 

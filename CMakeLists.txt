@@ -70,6 +70,8 @@ add_executable(dosjs
     src/tui/render/cell_buffer.cpp
     src/tui/render/ansi_emitter.cpp
     src/tui/widgets/label.cpp
+    src/tui/widgets/button.cpp
+    src/tui/widgets/input.cpp
     src/tui/tui_layout.cpp
     src/tui/tui_attached.cpp
     src/tui/tui_repeater.cpp
