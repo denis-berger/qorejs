@@ -72,6 +72,8 @@ add_executable(dosjs
     src/tui/widgets/label.cpp
     src/tui/widgets/button.cpp
     src/tui/widgets/input.cpp
+    src/tui/widgets/progress.cpp
+    src/tui/widgets/list.cpp
     src/tui/tui_layout.cpp
     src/tui/tui_attached.cpp
     src/tui/tui_repeater.cpp

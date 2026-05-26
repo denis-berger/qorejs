@@ -814,9 +814,14 @@ the answer is needed.
    Backspace/Delete, `maximumLength`, `placeholderText`, `accepted`
    signal on Enter. `Tui.alignSelf` (string), `Tui.flexGrow`,
    `Tui.flexShrink` attached properties added.
-7. **Diff-based render**. Front/back buffer comparison; only emit
+7. **Diff-based render** ✓. Front/back buffer comparison; only emit
    changed runs.
-8. **`List` and `Progress`** — round out the v0.7 widget set.
+8. **`List` and `Progress`** ✓. `List`: single-select string list with
+   `model`/`currentIndex`/`currentItem`/`prefix`, keyboard navigation
+   (Up/Down/Home/End/PageUp/PageDown), scrolling, `accepted` signal.
+   `Progress`: horizontal bar with `value` (0–1), `filledChar`/`emptyChar`,
+   `showPercent`. Both follow existing widget patterns (TuiItem subclass,
+   Yoga measure function, paint into CellBuffer).
 9. **Resize**. SIGWINCH self-pipe, layout invalidates, re-render.
 10. **`Tui.InlineRegion`**. Same item tree, no alt-screen, owns
     bottom N rows. `log()` slot + message-handler redirect. See §6.7.

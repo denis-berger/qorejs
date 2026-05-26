@@ -10,6 +10,8 @@
 #include "widgets/label.h"
 #include "widgets/button.h"
 #include "widgets/input.h"
+#include "widgets/progress.h"
+#include "widgets/list.h"
 
 #include "qt_bindings/js_dbus_interface.h"
 #include "qt_bindings/js_file_system_watcher.h"
@@ -30,6 +32,8 @@ void registerTuiModule() {
     qmlRegisterType<TuiLabel>("Tui", 1, 0, "Label");
     qmlRegisterType<TuiButton>("Tui", 1, 0, "Button");
     qmlRegisterType<TuiInput>("Tui", 1, 0, "Input");
+    qmlRegisterType<TuiProgress>("Tui", 1, 0, "Progress");
+    qmlRegisterType<TuiList>("Tui", 1, 0, "List");
     qmlRegisterType<TuiHbox>("Tui", 1, 0, "Hbox");
     qmlRegisterType<TuiVbox>("Tui", 1, 0, "Vbox");
     qmlRegisterType<TuiRepeater>("Tui", 1, 0, "Repeater");

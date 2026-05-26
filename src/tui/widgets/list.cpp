@@ -1,0 +1,195 @@
+#include "list.h"
+
+#include "tui/render/cell_buffer.h"
+#include "tui/render/unicode_width.h"
+#include "tui/input/key.h"
+
+namespace {
+
+int cellWidth(const QString& s) {
+    int w = 0;
+    for (uint32_t cp : tui::ucs4FromQString(s)) {
+        int cw = tui::charWidth(cp);
+        if (cw > 0) w += cw;
+    }
+    return w;
+}
+
+YGSize listMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                       float, YGMeasureMode) {
+    auto* list = static_cast<TuiList*>(YGNodeGetContext(node));
+    if (!list) return {0, 0};
+
+    int prefixW = list->prefixCellWidth();
+    float maxW = 0;
+    for (const QString& item : list->model()) {
+        float w = prefixW + cellWidth(item);
+        if (w > maxW) maxW = w;
+    }
+    return {maxW, static_cast<float>(list->model().size())};
+}
+
+} // namespace
+
+TuiList::TuiList(QObject* parent) : TuiItem(parent) {
+    YGNodeSetMeasureFunc(yogaNode(), listMeasureFunc);
+}
+
+QStringList TuiList::model() const { return m_model; }
+void TuiList::setModel(const QStringList& v) {
+    if (m_model == v) return;
+    int oldCount = m_model.size();
+    m_model = v;
+
+    if (m_currentIndex >= m_model.size()) {
+        m_currentIndex = m_model.isEmpty() ? 0 : m_model.size() - 1;
+        emit currentIndexChanged();
+    }
+    m_scrollOffset = qBound(0, m_scrollOffset, qMax(0, m_model.size() - 1));
+    ensureVisible();
+
+    emit modelChanged();
+    if (m_model.size() != oldCount) emit countChanged();
+    emit currentItemChanged();
+
+    YGNodeMarkDirty(yogaNode());
+    scheduleLayout();
+}
+
+int TuiList::currentIndex() const { return m_currentIndex; }
+void TuiList::setCurrentIndex(int v) {
+    v = m_model.isEmpty() ? 0 : qBound(0, v, m_model.size() - 1);
+    if (m_currentIndex == v) return;
+    m_currentIndex = v;
+    ensureVisible();
+    emit currentIndexChanged();
+    emit currentItemChanged();
+    scheduleRender();
+}
+
+QString TuiList::currentItem() const {
+    if (m_currentIndex >= 0 && m_currentIndex < m_model.size())
+        return m_model[m_currentIndex];
+    return {};
+}
+
+int TuiList::count() const { return m_model.size(); }
+
+int TuiList::fg() const { return m_fg; }
+void TuiList::setFg(int v) {
+    if (m_fg == v) return;
+    m_fg = v;
+    emit fgChanged();
+    scheduleRender();
+}
+
+int TuiList::bg() const { return m_bg; }
+void TuiList::setBg(int v) {
+    if (m_bg == v) return;
+    m_bg = v;
+    emit bgChanged();
+    scheduleRender();
+}
+
+int TuiList::selectedFg() const { return m_selectedFg; }
+void TuiList::setSelectedFg(int v) {
+    if (m_selectedFg == v) return;
+    m_selectedFg = v;
+    emit selectedFgChanged();
+    scheduleRender();
+}
+
+int TuiList::selectedBg() const { return m_selectedBg; }
+void TuiList::setSelectedBg(int v) {
+    if (m_selectedBg == v) return;
+    m_selectedBg = v;
+    emit selectedBgChanged();
+    scheduleRender();
+}
+
+QString TuiList::prefix() const { return m_prefix; }
+void TuiList::setPrefix(const QString& v) {
+    if (m_prefix == v) return;
+    m_prefix = v;
+    YGNodeMarkDirty(yogaNode());
+    emit prefixChanged();
+    scheduleLayout();
+}
+
+void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (!isVisible() || m_model.isEmpty()) return;
+
+    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
+    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
+    int maxCol = (width() > 0) ? x() + width() : -1;
+    int h = height();
+    int prefW = prefixCellWidth();
+    QString spaces = QString(prefW, QChar(' '));
+
+    for (int r = 0; r < h; ++r) {
+        int idx = m_scrollOffset + r;
+        if (idx >= m_model.size()) break;
+
+        bool selected = (idx == m_currentIndex);
+        uint32_t rowFg = fg;
+        uint32_t rowBg = bg;
+        uint8_t attrs = 0;
+
+        if (selected) {
+            if (m_selectedFg >= 0) rowFg = uint32_t(m_selectedFg) & 0xFFFFFFu;
+            if (m_selectedBg >= 0) rowBg = uint32_t(m_selectedBg) & 0xFFFFFFu;
+            if (hasActiveFocus()) attrs = tui::AttrReverse;
+        }
+
+        int col = x();
+        int row = y() + r;
+
+        if (selected)
+            col = buf.putString(col, row, m_prefix, rowFg, rowBg, attrs, maxCol);
+        else
+            col = buf.putString(col, row, spaces, rowFg, rowBg, attrs, maxCol);
+
+        buf.putString(col, row, m_model[idx], rowFg, rowBg, attrs, maxCol);
+    }
+}
+
+void TuiList::keyEvent(int key, const QString& text) {
+    switch (key) {
+    case tui::Up:
+        setCurrentIndex(m_currentIndex - 1);
+        return;
+    case tui::Down:
+        setCurrentIndex(m_currentIndex + 1);
+        return;
+    case tui::Home:
+        setCurrentIndex(0);
+        return;
+    case tui::End:
+        setCurrentIndex(m_model.size() - 1);
+        return;
+    case tui::PageUp:
+        setCurrentIndex(m_currentIndex - qMax(1, height()));
+        return;
+    case tui::PageDown:
+        setCurrentIndex(m_currentIndex + qMax(1, height()));
+        return;
+    case tui::Enter:
+        emit accepted();
+        return;
+    default:
+        break;
+    }
+    TuiItem::keyEvent(key, text);
+}
+
+void TuiList::ensureVisible() {
+    if (height() <= 0) return;
+    if (m_currentIndex < m_scrollOffset)
+        m_scrollOffset = m_currentIndex;
+    else if (m_currentIndex >= m_scrollOffset + height())
+        m_scrollOffset = m_currentIndex - height() + 1;
+}
+
+int TuiList::prefixCellWidth() const {
+    return cellWidth(m_prefix);
+}

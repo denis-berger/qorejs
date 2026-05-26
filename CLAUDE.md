@@ -272,13 +272,17 @@ per quirk.
 
 - **v0.1-v0.6**: Complete. See git history.
 - **v0.7 (in progress)**: TUI module — see `plans/tui.md`.
-  Milestones 1-6 complete (Screen, cell buffer + ANSI emitter, Item + Label,
+  Milestones 1-7 complete (Screen, cell buffer + ANSI emitter, Item + Label,
   Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus,
-  Button + Input widgets). Milestone 7 in progress: diff-based rendering
-  (`emitDiff` compares old/new cell buffers, emits only changed cells;
-  `Screen.diffEnabled` property, on by default; falls back to full
-  redraw on dimension mismatch). `Tui.Render.cellAt()` for cell
-  introspection, `Tui.Render.renderDiff()` for JS-level diff output.
+  Button + Input widgets, diff-based rendering). Milestone 8 complete:
+  `List` (single-select string list with keyboard navigation, scrolling,
+  `model`/`currentIndex`/`currentItem`/`prefix`/`accepted` signal) and
+  `Progress` (horizontal bar, `value` 0–1, `filledChar`/`emptyChar`,
+  `showPercent`). Diff-based rendering: `emitDiff` compares old/new cell
+  buffers, emits only changed cells; `Screen.diffEnabled` property, on
+  by default; falls back to full redraw on dimension mismatch.
+  `Tui.Render.cellAt()` for cell introspection,
+  `Tui.Render.renderDiff()` for JS-level diff output.
   `Screen.lastOutputString()` exposes the last emitted ANSI frame.
   `Repeater` type for dynamic delegates. `data`
   default property accepts non-visual QObjects. Attached properties:

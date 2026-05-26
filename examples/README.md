@@ -309,6 +309,9 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-dialog.qml` | Confirmation dialog — centered `[ Yes ]` / `[ No ]` buttons with Tab/Enter. |
 | `tui-modifier-display.qml` | Modifier display — Ctrl/Shift/Alt badges highlight on each keypress (TTY has no standalone modifier events). |
 | `tui-scrollable-list.qml` | Scrollable list — 20-item list with Up/Down/PageUp/PageDown windowing. |
+| `tui-list.qml` | `List {}` widget — string list with keyboard navigation, prefix selection indicator, `accepted` signal. |
+| `tui-progress-2.qml` | `Progress {}` widget — timer-driven bar with `showPercent`, auto-exits at 100%. |
+| `tui-dashboard-2.qml` | Combined `List {}` + `Progress {}` — task picker drives progress bar via property binding. |
 
 ---
 
