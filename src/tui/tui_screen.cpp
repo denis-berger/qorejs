@@ -10,14 +10,26 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include <csignal>
 #include <cstdlib>
 
 TuiScreen* TuiScreen::s_active = nullptr;
+int TuiScreen::s_sigwinchPipe[2] = { -1, -1 };
+
+void TuiScreen::sigwinchHandler(int) {
+    char c = 1;
+    ::write(s_sigwinchPipe[1], &c, 1);
+}
 
 TuiScreen::TuiScreen(QObject* parent) : TuiItem(parent) {}
 
 TuiScreen::~TuiScreen() {
-    if (s_active == this) s_active = nullptr;
+    if (s_active == this) {
+        std::signal(SIGWINCH, SIG_DFL);
+        if (s_sigwinchPipe[0] >= 0) { ::close(s_sigwinchPipe[0]); s_sigwinchPipe[0] = -1; }
+        if (s_sigwinchPipe[1] >= 0) { ::close(s_sigwinchPipe[1]); s_sigwinchPipe[1] = -1; }
+        s_active = nullptr;
+    }
 }
 
 void TuiScreen::componentComplete() {
@@ -46,6 +58,13 @@ void TuiScreen::componentComplete() {
     m_rawMode  = std::make_unique<RawMode>();
     m_tier     = tui::detectColorTier();
 
+    // Snapshot initial dimensions so QML bindings see them immediately.
+    struct winsize ws;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+        if (ws.ws_col > 0) m_columns = ws.ws_col;
+        if (ws.ws_row > 0) m_rows = ws.ws_row;
+    }
+
     // Watch stdin for key events in raw mode.
     m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
     connect(m_stdinNotifier, &QSocketNotifier::activated, this, &TuiScreen::onStdinReady);
@@ -55,6 +74,15 @@ void TuiScreen::componentComplete() {
     m_escapeTimer = new QTimer(this);
     m_escapeTimer->setSingleShot(true);
     connect(m_escapeTimer, &QTimer::timeout, this, &TuiScreen::onEscapeTimeout);
+
+    // SIGWINCH self-pipe for terminal resize.
+    if (::pipe(s_sigwinchPipe) == 0) {
+        m_sigwinchNotifier = new QSocketNotifier(s_sigwinchPipe[0],
+                                                  QSocketNotifier::Read, this);
+        connect(m_sigwinchNotifier, &QSocketNotifier::activated,
+                this, &TuiScreen::onSigwinch);
+        std::signal(SIGWINCH, sigwinchHandler);
+    }
 
     doRender();
 
@@ -70,6 +98,12 @@ void TuiScreen::scheduleRender() {
     });
 }
 
+void TuiScreen::onSigwinch() {
+    char buf[16];
+    ::read(s_sigwinchPipe[0], buf, sizeof(buf));
+    scheduleRender();
+}
+
 void TuiScreen::doRender() {
     m_renderPending = false;
 
@@ -80,6 +114,11 @@ void TuiScreen::doRender() {
         if (ws.ws_col > 0) cols = ws.ws_col;
         if (ws.ws_row > 0) rows = ws.ws_row;
     }
+
+    bool firstRender = (m_columns == 0 && m_rows == 0);
+    bool sizeChanged = !firstRender && (cols != m_columns || rows != m_rows);
+    m_columns = cols;
+    m_rows = rows;
 
     if (m_buffer.cols() != cols || m_buffer.rows() != rows)
         m_buffer.resize(cols, rows);
@@ -101,13 +140,16 @@ void TuiScreen::doRender() {
         paintTree(childAt(i));
 
     QByteArray out;
-    if (m_diffEnabled)
+    if (m_diffEnabled && !sizeChanged)
         tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out);
     else
         tui::emitFull(m_buffer, m_tier, out);
     m_lastOutput = out;
     ::write(STDOUT_FILENO, out.constData(), out.size());
     m_frontBuffer = m_buffer;
+
+    if (sizeChanged)
+        emit resized();
 }
 
 void TuiScreen::paintTree(TuiItem* item) {

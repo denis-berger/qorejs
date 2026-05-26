@@ -18,6 +18,8 @@ class TuiScreen : public TuiItem {
     Q_PROPERTY(int lastModifiers READ lastModifiers NOTIFY lastModifiersChanged)
     Q_PROPERTY(QString lastText READ lastText NOTIFY lastTextChanged)
     Q_PROPERTY(bool diffEnabled READ diffEnabled WRITE setDiffEnabled NOTIFY diffEnabledChanged)
+    Q_PROPERTY(int columns READ columns NOTIFY resized)
+    Q_PROPERTY(int rows READ rows NOTIFY resized)
 
 public:
     explicit TuiScreen(QObject* parent = nullptr);
@@ -37,6 +39,9 @@ public:
     bool diffEnabled() const { return m_diffEnabled; }
     void setDiffEnabled(bool v);
 
+    int columns() const { return m_columns; }
+    int rows() const { return m_rows; }
+
     // Focus management — called by TuiItem.
     void requestFocus(TuiItem* item);
     void focusNext();
@@ -45,6 +50,7 @@ public:
 signals:
     void keyPressed(int key, const QString& text);
     void interrupted();
+    void resized();
     void lastKeyChanged();
     void lastModifiersChanged();
     void lastTextChanged();
@@ -56,6 +62,7 @@ private:
     void applyAttachedPropsTree(TuiItem* item);
     void onStdinReady();
     void onEscapeTimeout();
+    void onSigwinch();
 
     void dispatchKeyEvent(const tui::KeyEvent& ev);
     void collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out);
@@ -70,6 +77,12 @@ private:
     bool                         m_renderPending = false;
     QSocketNotifier*             m_stdinNotifier = nullptr;
     static TuiScreen*            s_active;
+    static int                   s_sigwinchPipe[2];
+    static void                  sigwinchHandler(int);
+
+    int                          m_columns = 0;
+    int                          m_rows = 0;
+    QSocketNotifier*             m_sigwinchNotifier = nullptr;
 
     tui::KeyParser               m_keyParser;
     QByteArray                   m_lastOutput;

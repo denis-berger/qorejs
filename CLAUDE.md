@@ -272,7 +272,7 @@ per quirk.
 
 - **v0.1-v0.6**: Complete. See git history.
 - **v0.7 (in progress)**: TUI module — see `plans/tui.md`.
-  Milestones 1-7 complete (Screen, cell buffer + ANSI emitter, Item + Label,
+  Milestones 1-9 complete (Screen, cell buffer + ANSI emitter, Item + Label,
   Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus,
   Button + Input widgets, diff-based rendering). Milestone 8 complete:
   `List` (single-select string list with keyboard navigation, scrolling,
@@ -284,6 +284,9 @@ per quirk.
   `Tui.Render.cellAt()` for cell introspection,
   `Tui.Render.renderDiff()` for JS-level diff output.
   `Screen.lastOutputString()` exposes the last emitted ANSI frame.
+  Milestone 9: SIGWINCH resize via self-pipe → `scheduleRender()`;
+  `Screen.columns`/`Screen.rows` read-only properties, `resized` signal;
+  full redraw forced on dimension change.
   `Repeater` type for dynamic delegates. `data`
   default property accepts non-visual QObjects. Attached properties:
   `Tui.fillWidth/Height`, `Tui.preferredWidth/Height`,

@@ -822,7 +822,10 @@ the answer is needed.
    `Progress`: horizontal bar with `value` (0–1), `filledChar`/`emptyChar`,
    `showPercent`. Both follow existing widget patterns (TuiItem subclass,
    Yoga measure function, paint into CellBuffer).
-9. **Resize**. SIGWINCH self-pipe, layout invalidates, re-render.
+9. **Resize** ✓. SIGWINCH self-pipe (`TuiScreen::sigwinchHandler` →
+   pipe → `QSocketNotifier` → `scheduleRender()`). `columns`/`rows`
+   read-only properties, `resized` signal. Full redraw forced on
+   dimension change (diff against mismatched buffers is wasteful).
 10. **`Tui.InlineRegion`**. Same item tree, no alt-screen, owns
     bottom N rows. `log()` slot + message-handler redirect. See §6.7.
     Build *two* example scripts here: a `cargo`-style progress
