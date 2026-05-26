@@ -4,6 +4,7 @@
 #include "render/cell_buffer.h"
 
 #include <QByteArray>
+#include <QJSEngine>
 
 namespace {
 
@@ -35,6 +36,27 @@ uint8_t attrsFromJs(const QJSValue& v) {
     return uint8_t(v.toInt() & 0xff);
 }
 
+tui::ColorTier tierFromSpec(const QJSValue& spec) {
+    const QJSValue tierVal = spec.property(QStringLiteral("tier"));
+    if (tierVal.isString()) return parseTier(tierVal.toString());
+    return tui::detectColorTier();
+}
+
+void applyPuts(const QJSValue& puts, tui::CellBuffer& buf) {
+    if (!puts.isArray()) return;
+    const int n = puts.property(QStringLiteral("length")).toInt();
+    for (int i = 0; i < n; ++i) {
+        const QJSValue p = puts.property(i);
+        const int     col   = p.property(QStringLiteral("col")).toInt();
+        const int     row   = p.property(QStringLiteral("row")).toInt();
+        const QString text  = p.property(QStringLiteral("text")).toString();
+        const uint32_t fg   = colorFromJs(p.property(QStringLiteral("fg")));
+        const uint32_t bg   = colorFromJs(p.property(QStringLiteral("bg")));
+        const uint8_t  attrs = attrsFromJs(p.property(QStringLiteral("attrs")));
+        buf.putString(col, row, text, fg, bg, attrs);
+    }
+}
+
 } // namespace
 
 QString TuiRender::render(const QJSValue& spec) {
@@ -42,29 +64,69 @@ QString TuiRender::render(const QJSValue& spec) {
     const int rows = spec.property(QStringLiteral("rows")).toInt();
     if (cols <= 0 || rows <= 0) return QString();
 
-    tui::ColorTier tier = tui::detectColorTier();
-    const QJSValue tierVal = spec.property(QStringLiteral("tier"));
-    if (tierVal.isString()) tier = parseTier(tierVal.toString());
-
+    tui::ColorTier tier = tierFromSpec(spec);
     tui::CellBuffer buf(cols, rows);
-
-    const QJSValue puts = spec.property(QStringLiteral("puts"));
-    if (puts.isArray()) {
-        const int n = puts.property(QStringLiteral("length")).toInt();
-        for (int i = 0; i < n; ++i) {
-            const QJSValue p = puts.property(i);
-            const int     col   = p.property(QStringLiteral("col")).toInt();
-            const int     row   = p.property(QStringLiteral("row")).toInt();
-            const QString text  = p.property(QStringLiteral("text")).toString();
-            const uint32_t fg   = colorFromJs(p.property(QStringLiteral("fg")));
-            const uint32_t bg   = colorFromJs(p.property(QStringLiteral("bg")));
-            const uint8_t  attrs = attrsFromJs(p.property(QStringLiteral("attrs")));
-            buf.putString(col, row, text, fg, bg, attrs);
-        }
-    }
+    applyPuts(spec.property(QStringLiteral("puts")), buf);
 
     QByteArray out;
     tui::emitFull(buf, tier, out);
+    return QString::fromUtf8(out);
+}
+
+QJSValue TuiRender::cellAt(const QJSValue& spec) {
+    const int cols = spec.property(QStringLiteral("cols")).toInt();
+    const int rows = spec.property(QStringLiteral("rows")).toInt();
+    if (cols <= 0 || rows <= 0) return QJSValue();
+
+    tui::CellBuffer buf(cols, rows);
+    applyPuts(spec.property(QStringLiteral("puts")), buf);
+
+    const int col = spec.property(QStringLiteral("col")).toInt();
+    const int row = spec.property(QStringLiteral("row")).toInt();
+
+    const tui::Cell& cell = buf.cellAt(col, row);
+
+    QJSEngine* eng = qjsEngine(this);
+    if (!eng) return QJSValue();
+
+    QJSValue obj = eng->newObject();
+    obj.setProperty(QStringLiteral("ch"), int(cell.ch));
+    obj.setProperty(QStringLiteral("attrs"), int(cell.attrs));
+
+    if (cell.fg == tui::ColorDefault)
+        obj.setProperty(QStringLiteral("fg"), QJSValue(QJSValue::NullValue));
+    else
+        obj.setProperty(QStringLiteral("fg"), int(cell.fg & 0xFFFFFFu));
+
+    if (cell.bg == tui::ColorDefault)
+        obj.setProperty(QStringLiteral("bg"), QJSValue(QJSValue::NullValue));
+    else
+        obj.setProperty(QStringLiteral("bg"), int(cell.bg & 0xFFFFFFu));
+
+    return obj;
+}
+
+QString TuiRender::renderDiff(const QJSValue& spec) {
+    const QJSValue oldSpec = spec.property(QStringLiteral("old"));
+    const QJSValue newSpec = spec.property(QStringLiteral("new"));
+
+    const int oldCols = oldSpec.property(QStringLiteral("cols")).toInt();
+    const int oldRows = oldSpec.property(QStringLiteral("rows")).toInt();
+    const int newCols = newSpec.property(QStringLiteral("cols")).toInt();
+    const int newRows = newSpec.property(QStringLiteral("rows")).toInt();
+    if (oldCols <= 0 || oldRows <= 0 || newCols <= 0 || newRows <= 0)
+        return QString();
+
+    tui::ColorTier tier = tierFromSpec(spec);
+
+    tui::CellBuffer oldBuf(oldCols, oldRows);
+    applyPuts(oldSpec.property(QStringLiteral("puts")), oldBuf);
+
+    tui::CellBuffer newBuf(newCols, newRows);
+    applyPuts(newSpec.property(QStringLiteral("puts")), newBuf);
+
+    QByteArray out;
+    tui::emitDiff(oldBuf, newBuf, tier, out);
     return QString::fromUtf8(out);
 }
 

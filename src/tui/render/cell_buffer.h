@@ -44,6 +44,7 @@ public:
 
     void fill(const Cell& c);
     void clear() { fill(Cell{}); }
+    void swap(CellBuffer& other) noexcept;
 
     const Cell& cellAt(int col, int row) const;
     void        setCell(int col, int row, const Cell& c);

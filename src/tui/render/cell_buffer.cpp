@@ -2,6 +2,8 @@
 
 #include "unicode_width.h"
 
+#include <utility>
+
 namespace tui {
 
 void CellBuffer::resize(int cols, int rows) {
@@ -12,6 +14,12 @@ void CellBuffer::resize(int cols, int rows) {
 
 void CellBuffer::fill(const Cell& c) {
     for (Cell& cell : m_cells) cell = c;
+}
+
+void CellBuffer::swap(CellBuffer& other) noexcept {
+    std::swap(m_cols, other.m_cols);
+    std::swap(m_rows, other.m_rows);
+    m_cells.swap(other.m_cells);
 }
 
 const Cell& CellBuffer::cellAt(int col, int row) const {

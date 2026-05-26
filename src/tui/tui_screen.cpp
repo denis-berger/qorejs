@@ -65,7 +65,9 @@ void TuiScreen::componentComplete() {
 void TuiScreen::scheduleRender() {
     if (m_renderPending) return;
     m_renderPending = true;
-    QTimer::singleShot(0, this, [this]() { doRender(); });
+    QTimer::singleShot(0, this, [this]() {
+        if (m_renderPending) doRender();
+    });
 }
 
 void TuiScreen::doRender() {
@@ -99,8 +101,13 @@ void TuiScreen::doRender() {
         paintTree(childAt(i));
 
     QByteArray out;
-    tui::emitFull(m_buffer, m_tier, out);
+    if (m_diffEnabled)
+        tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out);
+    else
+        tui::emitFull(m_buffer, m_tier, out);
+    m_lastOutput = out;
     ::write(STDOUT_FILENO, out.constData(), out.size());
+    m_frontBuffer = m_buffer;
 }
 
 void TuiScreen::paintTree(TuiItem* item) {
@@ -138,6 +145,16 @@ QString TuiScreen::inspect() const {
         result += line;
     }
     return result;
+}
+
+QString TuiScreen::lastOutputString() const {
+    return QString::fromUtf8(m_lastOutput);
+}
+
+void TuiScreen::setDiffEnabled(bool v) {
+    if (m_diffEnabled == v) return;
+    m_diffEnabled = v;
+    emit diffEnabledChanged();
 }
 
 void TuiScreen::onStdinReady() {

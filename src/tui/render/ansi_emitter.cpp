@@ -144,4 +144,55 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out) {
     out += "\x1b[0m";
 }
 
+void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
+              ColorTier tier, QByteArray& out) {
+    const int rows = newBuf.rows();
+    const int cols = newBuf.cols();
+
+    // Dimension mismatch → full redraw.
+    if (oldBuf.cols() != cols || oldBuf.rows() != rows) {
+        emitFull(newBuf, tier, out);
+        return;
+    }
+
+    bool  havePrev = false;
+    Style prev{};
+
+    for (int r = 0; r < rows; ++r) {
+        int c = 0;
+        while (c < cols) {
+            // Skip identical cells.
+            while (c < cols && oldBuf.cellAt(c, r) == newBuf.cellAt(c, r))
+                ++c;
+            if (c >= cols) break;
+
+            // Found a dirty cell. Find the end of the dirty run.
+            const int startCol = c;
+            while (c < cols && !(oldBuf.cellAt(c, r) == newBuf.cellAt(c, r)))
+                ++c;
+
+            // Emit cursor move to the start of the dirty run.
+            out += "\x1b[";
+            appendDecimal(out, r + 1);
+            out += ';';
+            appendDecimal(out, startCol + 1);
+            out += 'H';
+
+            // Emit styled chars for the dirty run.
+            for (int dc = startCol; dc < c; ++dc) {
+                const Cell& cell = newBuf.cellAt(dc, r);
+                if (cell.ch == kWideContinuation) continue;
+                Style s = styleOf(cell, tier);
+                if (!havePrev || !(s == prev)) {
+                    out += sgrFor(s.fg, s.bg, s.attrs, tier);
+                    prev     = s;
+                    havePrev = true;
+                }
+                appendUtf8(out, cell.ch);
+            }
+        }
+    }
+    out += "\x1b[0m";
+}
+
 } // namespace tui

@@ -17,6 +17,7 @@ class TuiScreen : public TuiItem {
     Q_PROPERTY(int lastKey READ lastKey NOTIFY lastKeyChanged)
     Q_PROPERTY(int lastModifiers READ lastModifiers NOTIFY lastModifiersChanged)
     Q_PROPERTY(QString lastText READ lastText NOTIFY lastTextChanged)
+    Q_PROPERTY(bool diffEnabled READ diffEnabled WRITE setDiffEnabled NOTIFY diffEnabledChanged)
 
 public:
     explicit TuiScreen(QObject* parent = nullptr);
@@ -27,10 +28,14 @@ public:
     void scheduleRender();
 
     Q_INVOKABLE QString inspect() const;
+    Q_INVOKABLE QString lastOutputString() const;
 
     int  lastKey() const { return m_lastKey; }
     int  lastModifiers() const { return m_lastModifiers; }
     QString lastText() const { return m_lastText; }
+
+    bool diffEnabled() const { return m_diffEnabled; }
+    void setDiffEnabled(bool v);
 
     // Focus management — called by TuiItem.
     void requestFocus(TuiItem* item);
@@ -43,6 +48,7 @@ signals:
     void lastKeyChanged();
     void lastModifiersChanged();
     void lastTextChanged();
+    void diffEnabledChanged();
 
 private:
     void doRender();
@@ -58,12 +64,15 @@ private:
 
     std::unique_ptr<RawMode>     m_rawMode;
     tui::CellBuffer              m_buffer;
+    tui::CellBuffer              m_frontBuffer;
     tui::ColorTier               m_tier = tui::ColorTier::Ansi16;
+    bool                         m_diffEnabled = true;
     bool                         m_renderPending = false;
     QSocketNotifier*             m_stdinNotifier = nullptr;
     static TuiScreen*            s_active;
 
     tui::KeyParser               m_keyParser;
+    QByteArray                   m_lastOutput;
     QTimer*                      m_escapeTimer = nullptr;
     TuiItem*                     m_focusedItem = nullptr;
     int                          m_lastKey = 0;

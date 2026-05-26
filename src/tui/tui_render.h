@@ -21,7 +21,19 @@ public:
     // attrs is a bitfield: 1=bold, 2=dim, 4=italic, 8=underline, 16=reverse.
     Q_INVOKABLE QString render(const QJSValue& spec);
 
+    // Return a single cell's state as { ch, fg, bg, attrs }.
+    // spec: same as render() + extra fields `col` and `row`.
+    // fg/bg are null when unset (terminal default).
+    Q_INVOKABLE QJSValue cellAt(const QJSValue& spec);
+
+    // Build two buffers from JS specs and return the diff ANSI bytes.
+    // spec: { old: { cols, rows, puts? }, new: { cols, rows, puts? }, tier? }
+    Q_INVOKABLE QString renderDiff(const QJSValue& spec);
+
     // "mono" / "16" / "256" / "truecolor" based on $NO_COLOR / $COLORTERM /
     // $TERM. Re-reads env on each call so tests can vary it per-process.
     Q_INVOKABLE QString detectPalette() const;
+
+    // Returns true once emitDiff() has a real diff algorithm (milestone 7).
+    Q_INVOKABLE bool hasDiffSupport() const { return true; }
 };

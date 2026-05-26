@@ -252,6 +252,13 @@ per quirk.
     "duplicate bindings"). Use property expressions for multi-state.
     Single-condition `Binding` works correctly.
 
+30. **Property bindings fire during QML component creation, before
+    `componentComplete()`.** `TuiScreen::scheduleRender()` guards with
+    `m_renderPending` in the `singleShot` callback so a direct
+    `doRender()` in `componentComplete()` cancels the spurious
+    scheduled render. Without the guard, the scheduled render overwrites
+    `m_lastOutput` with a no-op diff frame.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
@@ -267,7 +274,13 @@ per quirk.
 - **v0.7 (in progress)**: TUI module — see `plans/tui.md`.
   Milestones 1-6 complete (Screen, cell buffer + ANSI emitter, Item + Label,
   Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus,
-  Button + Input widgets). `Repeater` type for dynamic delegates. `data`
+  Button + Input widgets). Milestone 7 in progress: diff-based rendering
+  (`emitDiff` compares old/new cell buffers, emits only changed cells;
+  `Screen.diffEnabled` property, on by default; falls back to full
+  redraw on dimension mismatch). `Tui.Render.cellAt()` for cell
+  introspection, `Tui.Render.renderDiff()` for JS-level diff output.
+  `Screen.lastOutputString()` exposes the last emitted ANSI frame.
+  `Repeater` type for dynamic delegates. `data`
   default property accepts non-visual QObjects. Attached properties:
   `Tui.fillWidth/Height`, `Tui.preferredWidth/Height`,
   `Tui.minimumWidth/Height`, `Tui.maximumWidth/Height`,
