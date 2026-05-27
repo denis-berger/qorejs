@@ -9,11 +9,19 @@
 
 namespace {
 
-// Enter alt screen, hide cursor. Restore: show cursor, leave alt screen.
-constexpr char     kEnterSeq[]   = "\x1b[?1049h\x1b[?25l";
-constexpr unsigned kEnterLen     = sizeof(kEnterSeq) - 1;
-constexpr char     kRestoreSeq[] = "\x1b[?25h\x1b[?1049l";
-constexpr unsigned kRestoreLen   = sizeof(kRestoreSeq) - 1;
+// Alt-screen mode: enter alt screen + hide cursor.
+constexpr char     kEnterAlt[]      = "\x1b[?1049h\x1b[?25l";
+constexpr unsigned kEnterAltLen     = sizeof(kEnterAlt) - 1;
+constexpr char     kRestoreAlt[]    = "\x1b[?25h\x1b[?1049l";
+constexpr unsigned kRestoreAltLen   = sizeof(kRestoreAlt) - 1;
+
+// Inline mode: hide/show cursor only (no alt-screen switch).
+constexpr char     kEnterInline[]      = "\x1b[?25l";
+constexpr unsigned kEnterInlineLen     = sizeof(kEnterInline) - 1;
+constexpr char     kRestoreInline[]    = "\x1b[?25h";
+constexpr unsigned kRestoreInlineLen   = sizeof(kRestoreInline) - 1;
+
+bool g_altScreen = true;
 
 // TU-private state for the restore path. Stashed here (not on the RawMode
 // instance) so the atexit / signal handlers can reach it without chasing
@@ -30,9 +38,9 @@ void doRestore() noexcept {
     if (g_termiosSaved) {
         tcsetattr(STDIN_FILENO, TCSANOW, &g_origTermios);
     }
-    // ::write of a constant byte sequence is async-signal-safe; intentionally
-    // avoid Qt streams / iostreams during shutdown.
-    ssize_t r = ::write(STDOUT_FILENO, kRestoreSeq, kRestoreLen);
+    const char*    seq = g_altScreen ? kRestoreAlt    : kRestoreInline;
+    const unsigned len = g_altScreen ? kRestoreAltLen : kRestoreInlineLen;
+    ssize_t r = ::write(STDOUT_FILENO, seq, len);
     (void)r;
 }
 
@@ -57,8 +65,9 @@ void installHooksOnce() {
 
 } // namespace
 
-RawMode::RawMode() {
+RawMode::RawMode(bool altScreen) {
     installHooksOnce();
+    g_altScreen = altScreen;
     if (tcgetattr(STDIN_FILENO, &m_orig) == 0) {
         m_termiosSaved = true;
         g_origTermios  = m_orig;
@@ -67,7 +76,9 @@ RawMode::RawMode() {
         cfmakeraw(&raw);
         tcsetattr(STDIN_FILENO, TCSANOW, &raw);
     }
-    ssize_t r = ::write(STDOUT_FILENO, kEnterSeq, kEnterLen);
+    const char*    seq = altScreen ? kEnterAlt    : kEnterInline;
+    const unsigned len = altScreen ? kEnterAltLen : kEnterInlineLen;
+    ssize_t r = ::write(STDOUT_FILENO, seq, len);
     (void)r;
     g_restored.store(false);
     m_active = true;

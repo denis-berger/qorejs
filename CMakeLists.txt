@@ -60,7 +60,9 @@ add_executable(dosjs
     src/qt_bindings/js_sql_query.cpp
     src/signal_handler.cpp
     src/tui/tui_item.cpp
+    src/tui/tui_screen_base.cpp
     src/tui/tui_screen.cpp
+    src/tui/tui_inline_region.cpp
     src/tui/input/key_parser.cpp
     src/tui/input/tui_keys.cpp
     src/tui/tui_render.cpp

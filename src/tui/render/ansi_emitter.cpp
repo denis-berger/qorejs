@@ -118,7 +118,8 @@ ColorTier detectColorTier() {
     return ColorTier::Ansi16;
 }
 
-void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out) {
+void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
+              int startRow) {
     const int rows = buf.rows();
     const int cols = buf.cols();
 
@@ -127,7 +128,7 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out) {
 
     for (int r = 0; r < rows; ++r) {
         out += "\x1b[";
-        appendDecimal(out, r + 1);
+        appendDecimal(out, startRow + r);
         out += ";1H";
         for (int c = 0; c < cols; ++c) {
             const Cell& cell = buf.cellAt(c, r);
@@ -145,13 +146,13 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out) {
 }
 
 void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
-              ColorTier tier, QByteArray& out) {
+              ColorTier tier, QByteArray& out, int startRow) {
     const int rows = newBuf.rows();
     const int cols = newBuf.cols();
 
     // Dimension mismatch → full redraw.
     if (oldBuf.cols() != cols || oldBuf.rows() != rows) {
-        emitFull(newBuf, tier, out);
+        emitFull(newBuf, tier, out, startRow);
         return;
     }
 
@@ -173,7 +174,7 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
 
             // Emit cursor move to the start of the dirty run.
             out += "\x1b[";
-            appendDecimal(out, r + 1);
+            appendDecimal(out, startRow + r);
             out += ';';
             appendDecimal(out, startCol + 1);
             out += 'H';

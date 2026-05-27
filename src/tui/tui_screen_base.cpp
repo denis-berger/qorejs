@@ -1,0 +1,309 @@
+#include "tui_screen_base.h"
+
+#include "tui/terminal/raw_mode.h"
+#include "tui/render/unicode_width.h"
+
+#include <QQmlEngine>
+#include <QCoreApplication>
+#include <QThread>
+
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include <csignal>
+#include <cstdlib>
+
+TuiScreenBase* TuiScreenBase::s_active = nullptr;
+int TuiScreenBase::s_sigwinchPipe[2] = { -1, -1 };
+QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
+
+void TuiScreenBase::sigwinchHandler(int) {
+    char c = 1;
+    ::write(s_sigwinchPipe[1], &c, 1);
+}
+
+TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {}
+
+TuiScreenBase::~TuiScreenBase() {
+    if (s_active == this) {
+        std::signal(SIGWINCH, SIG_DFL);
+        if (s_sigwinchPipe[0] >= 0) { ::close(s_sigwinchPipe[0]); s_sigwinchPipe[0] = -1; }
+        if (s_sigwinchPipe[1] >= 0) { ::close(s_sigwinchPipe[1]); s_sigwinchPipe[1] = -1; }
+        if (s_previousHandler) {
+            qInstallMessageHandler(s_previousHandler);
+            s_previousHandler = nullptr;
+        }
+        s_active = nullptr;
+    }
+}
+
+void TuiScreenBase::initTerminal(bool altScreen) {
+    TuiItem::componentComplete();
+
+    QQmlEngine* eng = qmlEngine(this);
+    auto fail = [&](const char* msg) {
+        if (eng) eng->throwError(QString::fromLatin1(msg));
+    };
+
+    if (s_active) {
+        fail("Tui: only one Screen or InlineRegion allowed per process");
+        return;
+    }
+    if (QCoreApplication::instance() &&
+        QThread::currentThread() != QCoreApplication::instance()->thread()) {
+        fail("Tui: cannot be constructed on a worker thread");
+        return;
+    }
+    if (!isatty(STDOUT_FILENO)) {
+        qWarning("Tui: stdout is not a terminal");
+        return;
+    }
+
+    s_active   = this;
+    m_rawMode  = std::make_unique<RawMode>(altScreen);
+    m_tier     = tui::detectColorTier();
+
+    struct winsize ws;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+        if (ws.ws_col > 0) m_columns = ws.ws_col;
+        if (ws.ws_row > 0) m_rows = ws.ws_row;
+    }
+
+    m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
+    connect(m_stdinNotifier, &QSocketNotifier::activated, this, &TuiScreenBase::onStdinReady);
+
+    m_escapeTimer = new QTimer(this);
+    m_escapeTimer->setSingleShot(true);
+    connect(m_escapeTimer, &QTimer::timeout, this, &TuiScreenBase::onEscapeTimeout);
+
+    if (::pipe(s_sigwinchPipe) == 0) {
+        m_sigwinchNotifier = new QSocketNotifier(s_sigwinchPipe[0],
+                                                  QSocketNotifier::Read, this);
+        connect(m_sigwinchNotifier, &QSocketNotifier::activated,
+                this, &TuiScreenBase::onSigwinch);
+        std::signal(SIGWINCH, sigwinchHandler);
+    }
+}
+
+void TuiScreenBase::scheduleRender() {
+    if (m_renderPending) return;
+    m_renderPending = true;
+    QTimer::singleShot(0, this, [this]() {
+        if (m_renderPending) doRender();
+    });
+}
+
+void TuiScreenBase::onSigwinch() {
+    char buf[16];
+    ::read(s_sigwinchPipe[0], buf, sizeof(buf));
+    scheduleRender();
+}
+
+void TuiScreenBase::paintTree(TuiItem* item) {
+    if (!item->isVisible()) return;
+    item->paint(m_buffer, m_tier);
+    for (int i = 0; i < item->childCount(); ++i)
+        paintTree(item->childAt(i));
+}
+
+void TuiScreenBase::applyAttachedPropsTree(TuiItem* item) {
+    item->applyAttachedProps();
+    for (int i = 0; i < item->childCount(); ++i)
+        applyAttachedPropsTree(item->childAt(i));
+}
+
+QString TuiScreenBase::inspect() const {
+    QString result;
+    for (int r = 0; r < m_buffer.rows(); ++r) {
+        QString line;
+        for (int c = 0; c < m_buffer.cols(); ++c) {
+            const tui::Cell& cell = m_buffer.cellAt(c, r);
+            if (cell.ch == tui::kWideContinuation) continue;
+            if (cell.ch < 0x20) {
+                line += QLatin1Char(' ');
+            } else {
+                QByteArray utf8;
+                tui::appendUtf8(utf8, cell.ch);
+                line += QString::fromUtf8(utf8);
+            }
+        }
+        int end = line.size();
+        while (end > 0 && line.at(end - 1) == QLatin1Char(' ')) --end;
+        line.truncate(end);
+        if (r > 0) result += QLatin1Char('\n');
+        result += line;
+    }
+    return result;
+}
+
+QString TuiScreenBase::lastOutputString() const {
+    return QString::fromUtf8(m_lastOutput);
+}
+
+void TuiScreenBase::setDiffEnabled(bool v) {
+    if (m_diffEnabled == v) return;
+    m_diffEnabled = v;
+    emit diffEnabledChanged();
+}
+
+void TuiScreenBase::onStdinReady() {
+    char buf[64];
+    ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
+    if (n <= 0) return;
+
+    m_keyParser.feed(buf, static_cast<size_t>(n));
+
+    if (m_keyParser.state() == tui::KeyParser::StEscape &&
+        !m_escapeTimer->isActive())
+        m_escapeTimer->start(50);
+
+    while (m_keyParser.hasEvent()) {
+        tui::KeyEvent ev = m_keyParser.nextEvent();
+
+        if (ev.key == tui::Key(0x03)) {
+            emit interrupted();
+            QCoreApplication::exit(0);
+            return;
+        }
+
+        dispatchKeyEvent(ev);
+    }
+}
+
+void TuiScreenBase::onEscapeTimeout() {
+    m_keyParser.flushEscape();
+    while (m_keyParser.hasEvent()) {
+        tui::KeyEvent ev = m_keyParser.nextEvent();
+        if (ev.key == tui::Key(0x03)) {
+            emit interrupted();
+            QCoreApplication::exit(0);
+            return;
+        }
+        dispatchKeyEvent(ev);
+    }
+}
+
+void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
+    if (m_dispatching) return;
+    m_dispatching = true;
+
+    if (m_lastKey != int(ev.key)) {
+        m_lastKey = int(ev.key);
+        emit lastKeyChanged();
+    }
+    if (m_lastModifiers != ev.modifiers) {
+        m_lastModifiers = ev.modifiers;
+        emit lastModifiersChanged();
+    }
+    if (m_lastText != ev.text) {
+        m_lastText = ev.text;
+        emit lastTextChanged();
+    }
+
+    if (ev.key == tui::Tab && !(ev.modifiers & tui::Ctrl)) {
+        if (ev.modifiers & tui::Shift)
+            focusPrevious();
+        else
+            focusNext();
+        m_dispatching = false;
+        return;
+    }
+
+    if (m_focusedItem) {
+        TuiItem* target = m_focusedItem;
+        while (target && target != this) {
+            target->keyEvent(int(ev.key), ev.text);
+            if (m_focusedItem != target) break;
+            target = qobject_cast<TuiItem*>(target->parent());
+        }
+    }
+
+    emit keyPressed(int(ev.key), ev.text);
+
+    m_dispatching = false;
+}
+
+// --- Focus management ---
+
+void TuiScreenBase::requestFocus(TuiItem* item) {
+    setFocusedItem(item);
+}
+
+void TuiScreenBase::focusNext() {
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (items.isEmpty()) return;
+
+    int idx = items.indexOf(m_focusedItem);
+    int next = (idx + 1) % items.size();
+    setFocusedItem(items[next]);
+}
+
+void TuiScreenBase::focusPrevious() {
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (items.isEmpty()) return;
+
+    int idx = items.indexOf(m_focusedItem);
+    int prev = (idx <= 0) ? items.size() - 1 : idx - 1;
+    setFocusedItem(items[prev]);
+}
+
+void TuiScreenBase::collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out) {
+    for (int i = 0; i < root->childCount(); ++i) {
+        TuiItem* child = root->childAt(i);
+        if (!child->isVisible()) continue;
+        if (child->focus())
+            out.append(child);
+        collectFocusableItems(child, out);
+    }
+}
+
+void TuiScreenBase::setFocusedItem(TuiItem* item) {
+    if (m_focusedItem == item) return;
+    if (m_focusedItem)
+        m_focusedItem->setActiveFocusInternal(false);
+    m_focusedItem = item;
+    if (m_focusedItem)
+        m_focusedItem->setActiveFocusInternal(true);
+}
+
+void TuiScreenBase::grantInitialFocus() {
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (!items.isEmpty())
+        setFocusedItem(items.first());
+}
+
+// --- Console redirect ---
+
+void TuiScreenBase::tuiMessageHandler(QtMsgType type,
+                                       const QMessageLogContext& ctx,
+                                       const QString& msg) {
+    static bool s_inHandler = false;
+    if (s_inHandler || !s_active) {
+        if (s_previousHandler)
+            s_previousHandler(type, ctx, msg);
+        return;
+    }
+    s_inHandler = true;
+
+    // Forward-declared in tui_inline_region.h; checked at runtime via
+    // QMetaObject::invokeMethod to avoid a hard dependency from the base.
+    bool handled = false;
+    if (s_active->metaObject()->indexOfMethod("log(QString)") >= 0) {
+        QString routed = msg;
+        if (type == QtWarningMsg)
+            routed = QStringLiteral("warn: ") + msg;
+        else if (type == QtCriticalMsg || type == QtFatalMsg)
+            routed = QStringLiteral("error: ") + msg;
+        handled = QMetaObject::invokeMethod(s_active, "log",
+                                            Q_ARG(QString, routed));
+    }
+
+    if (!handled) {
+        // TuiScreen (fullscreen) — suppress to avoid frame corruption.
+    }
+
+    s_inHandler = false;
+}

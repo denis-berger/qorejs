@@ -297,4 +297,13 @@ per quirk.
   Qt async bindings (Process, TcpSocket, TcpServer, UdpSocket,
   FileSystemWatcher, NetworkAccessManager, DBusInterface, GpioChip)
   registered for declarative QML use.
+  Milestone 10: `InlineRegion` — non-fullscreen inline TUI root.
+  `TuiScreenBase` base class shared with `Screen` (focus, key dispatch,
+  Yoga layout, paint, stdin, SIGWINCH). `InlineRegion` owns bottom N
+  rows of the primary screen (`regionHeight` property), no alt-screen.
+  `log(text)` slot scrolls lines into native scrollback above the live
+  region. `console.log`/`warn`/`error` auto-redirected through `log()`
+  (with styled prefix for warn/error). `clearOnExit` property (default
+  false). `RawMode` parameterized for alt-screen vs inline. ANSI emitter
+  `startRow` parameter for region-relative addressing. `logged` signal.
 - **v0.8**: dOs HMI integration.

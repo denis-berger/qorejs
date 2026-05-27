@@ -1,7 +1,7 @@
 #include "tui_item.h"
 
 #include "tui_attached.h"
-#include "tui_screen.h"
+#include "tui_screen_base.h"
 #include "tui/render/ansi_emitter.h"
 #include "tui/render/cell_buffer.h"
 
@@ -81,7 +81,7 @@ void TuiItem::setVisible(bool v) {
         if (m_ygNode)
             YGNodeStyleSetDisplay(m_ygNode, v ? YGDisplayFlex : YGDisplayNone);
         if (!v && m_activeFocus) {
-            if (TuiScreen* s = findScreen())
+            if (TuiScreenBase* s = findScreen())
                 s->focusNext();
         }
         emit visibleChanged();
@@ -95,7 +95,7 @@ void TuiItem::setFocus(bool v) {
     m_focus = v;
     emit focusChanged();
     if (m_complete && v) {
-        if (TuiScreen* s = findScreen())
+        if (TuiScreenBase* s = findScreen())
             s->requestFocus(this);
     }
 }
@@ -194,18 +194,18 @@ QObject* TuiItem::resourceAtCb(QQmlListProperty<QObject>* list, qsizetype index)
     return static_cast<TuiItem*>(list->data)->m_resources.at(index);
 }
 
-TuiScreen* TuiItem::findScreen() const {
+TuiScreenBase* TuiItem::findScreen() const {
     const QObject* p = parent();
     while (p) {
-        if (auto* s = qobject_cast<const TuiScreen*>(p))
-            return const_cast<TuiScreen*>(s);
+        if (auto* s = qobject_cast<const TuiScreenBase*>(p))
+            return const_cast<TuiScreenBase*>(s);
         p = p->parent();
     }
     return nullptr;
 }
 
 void TuiItem::scheduleRender() {
-    if (TuiScreen* s = findScreen()) s->scheduleRender();
+    if (TuiScreenBase* s = findScreen()) s->scheduleRender();
 }
 
 void TuiItem::scheduleLayout() {

@@ -9,7 +9,7 @@
 // still leave the user's terminal usable.
 class RawMode {
 public:
-    RawMode();
+    explicit RawMode(bool altScreen = true);
     ~RawMode();
     RawMode(const RawMode&) = delete;
     RawMode& operator=(const RawMode&) = delete;

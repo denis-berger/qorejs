@@ -7,6 +7,7 @@
 #include "tui_repeater.h"
 #include "tui_render.h"
 #include "tui_screen.h"
+#include "tui_inline_region.h"
 #include "widgets/label.h"
 #include "widgets/button.h"
 #include "widgets/input.h"
@@ -29,6 +30,7 @@ void registerTuiModule() {
     // TUI visual types
     qmlRegisterType<TuiItem>("Tui", 1, 0, "Item");
     qmlRegisterType<TuiScreen>("Tui", 1, 0, "Screen");
+    qmlRegisterType<TuiInlineRegion>("Tui", 1, 0, "InlineRegion");
     qmlRegisterType<TuiLabel>("Tui", 1, 0, "Label");
     qmlRegisterType<TuiButton>("Tui", 1, 0, "Button");
     qmlRegisterType<TuiInput>("Tui", 1, 0, "Input");

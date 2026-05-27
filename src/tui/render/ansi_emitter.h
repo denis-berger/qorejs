@@ -21,12 +21,13 @@ ColorTier detectColorTier();
 // coalesce same-style runs, emit a trailing SGR-reset. Cell::ch == 0
 // (wide continuation) is skipped — its half was emitted as part of the
 // wide leader.
-void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out);
+void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
+              int startRow = 1);
 
 // Diff redraw: compare oldBuf and newBuf cell-by-cell, emit only the
 // changed cells with cursor moves and SGR transitions. Falls back to a
 // full redraw when the two buffers have different dimensions.
 void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
-              ColorTier tier, QByteArray& out);
+              ColorTier tier, QByteArray& out, int startRow = 1);
 
 } // namespace tui

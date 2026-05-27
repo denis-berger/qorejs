@@ -13,7 +13,7 @@ enum class ColorTier;
 }
 
 class TuiAttached;
-class TuiScreen;
+class TuiScreenBase;
 
 class TuiItem : public QObject, public QQmlParserStatus {
     Q_OBJECT
@@ -82,7 +82,7 @@ signals:
 
 protected:
     void        scheduleRender();
-    TuiScreen*  findScreen() const;
+    TuiScreenBase*  findScreen() const;
 
     // Called by the focus dispatch chain.  Base implementation emits
     // keyPressed(key, text).  Subclasses override to handle keys internally.
@@ -90,7 +90,7 @@ protected:
 
     QVector<TuiItem*> m_children;
 
-    friend class TuiScreen;
+    friend class TuiScreenBase;
     friend class TuiRepeater;
 
 private:

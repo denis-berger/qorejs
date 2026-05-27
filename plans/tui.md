@@ -826,12 +826,14 @@ the answer is needed.
    pipe → `QSocketNotifier` → `scheduleRender()`). `columns`/`rows`
    read-only properties, `resized` signal. Full redraw forced on
    dimension change (diff against mismatched buffers is wasteful).
-10. **`Tui.InlineRegion`**. Same item tree, no alt-screen, owns
-    bottom N rows. `log()` slot + message-handler redirect. See §6.7.
-    Build *two* example scripts here: a `cargo`-style progress
-    reporter and a Claude-Code-style interactive prompt (raw stdin
-    + bottom band + scrollback history). This is a hard requirement,
-    not an extension.
+10. **`Tui.InlineRegion`** ✓. Same item tree, no alt-screen, owns
+    bottom N rows. `TuiScreenBase` extracted from `TuiScreen` (shared
+    focus, key dispatch, Yoga, paint, stdin, SIGWINCH). `RawMode`
+    parameterized for alt-screen vs inline. ANSI emitter `startRow`
+    for region-relative addressing. `log()` slot + console redirect.
+    `regionHeight`, `clearOnExit`, `logged` signal.
+    Examples: `tui-progress-3.qml` (cargo-style) and `tui-prompt.qml`
+    (interactive prompt).
 11. **Stop for a real example.** Build a `top`-style process viewer
     in `examples/tui_top.qml` (fullscreen) *and* a long-running
     inline task in `examples/tui_install.qml`. Whatever hurts most
