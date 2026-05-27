@@ -323,4 +323,12 @@ per quirk.
   wide-char edge handling; `TuiItem::clipsChildren()` virtual
   checked by `paintTree()`; `applyLayoutResults()` and
   `insertChild()` made virtual; layout members moved to protected.
+  `TuiItem::acceptsTab()` virtual (default false); when true, Tab
+  is delivered to the focused widget instead of triggering focus
+  navigation. `TextEdit` (multi-line editor, `text`/`lineCount`/
+  `cursorRow`/`cursorCol`/`readOnly`/`fg`/`bg`, Yoga measure func,
+  vertical scroll, Tab inserts 4 spaces, acceptsTab returns true).
+  Live editor example (`examples/tui/live-editor/`): split-screen
+  QML editor + Canvas preview via `Qt.createQmlObject`, 400ms
+  debounce, Ctrl+S save, file load via `argv[1]`.
 - **v0.8**: dOs HMI integration.

@@ -852,6 +852,14 @@ the answer is needed.
     `insertChild()` made virtual; layout members moved to protected.
     Examples: `tui-spinner.qml`, `tui-table.qml`, `tui-grid.qml`,
     `tui-scrollview.qml`, `tui-canvas.qml`.
+    `TuiItem::acceptsTab()` virtual (default false); when true,
+    Tab is delivered to the focused widget instead of focus navigation.
+    `TextEdit` — multi-line editor widget: `text`/`lineCount`/
+    `cursorRow`/`cursorCol`/`readOnly`/`fg`/`bg`, Yoga measure func,
+    vertical scroll, Tab inserts 4 spaces (acceptsTab=true).
+    Live editor example (`examples/tui/live-editor/`): split-screen
+    QML editor (TextEdit) + Canvas preview via `Qt.createQmlObject`,
+    400ms debounce timer, Ctrl+S save, file load via `argv[1]`.
 
 ---
 

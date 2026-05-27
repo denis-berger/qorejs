@@ -17,6 +17,7 @@
 #include "widgets/table.h"
 #include "widgets/scrollview.h"
 #include "widgets/canvas.h"
+#include "widgets/textedit.h"
 
 #include "qt_bindings/js_dbus_interface.h"
 #include "qt_bindings/js_file_system_watcher.h"
@@ -44,6 +45,7 @@ void registerTuiModule() {
     qmlRegisterType<TuiTable>("Tui", 1, 0, "Table");
     qmlRegisterType<TuiScrollView>("Tui", 1, 0, "ScrollView");
     qmlRegisterType<TuiCanvas>("Tui", 1, 0, "Canvas");
+    qmlRegisterType<TuiTextEdit>("Tui", 1, 0, "TextEdit");
     qmlRegisterType<TuiHbox>("Tui", 1, 0, "Hbox");
     qmlRegisterType<TuiGrid>("Tui", 1, 0, "Grid");
     qmlRegisterType<TuiVbox>("Tui", 1, 0, "Vbox");

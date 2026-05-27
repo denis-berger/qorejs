@@ -7,6 +7,8 @@
 
 #include <yoga/Yoga.h>
 
+#include <QChildEvent>
+
 namespace tui {
 class CellBuffer;
 enum class ColorTier;
@@ -64,6 +66,7 @@ public:
 
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
     virtual bool clipsChildren() const;
+    virtual bool acceptsTab() const;
 
     // Propagate computed Yoga layout into m_x/m_y/m_width/m_height.
     virtual void applyLayoutResults();
@@ -88,6 +91,7 @@ protected:
     // Called by the focus dispatch chain.  Base implementation emits
     // keyPressed(key, text).  Subclasses override to handle keys internally.
     virtual void keyEvent(int key, const QString& text);
+    void childEvent(QChildEvent* event) override;
 
     QVector<TuiItem*> m_children;
     YGNodeRef m_ygNode = nullptr;

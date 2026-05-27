@@ -319,6 +319,12 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-scrollview.qml` | `ScrollView {}` — 40-line log viewer, Up/Down/PgUp/PgDn scrolling with scroll indicator. |
 | `tui-canvas.qml` | `Canvas {}` — isolated render region with programmatic drawing (`drawText`) + declarative children. |
 
+### Multi-file TUI applications
+
+| Directory | Usage | What it shows |
+|-----------|-------|--------------|
+| `tui/live-editor/` | `dosjs examples/tui/live-editor/main.qml [file.qml]` | Split-screen QML editor + live preview. `TextEdit` on the left, `Canvas` preview on the right via `Qt.createQmlObject`. 400ms debounce, Ctrl+S save, Ctrl+C exit. |
+
 ### Inline TUI (non-fullscreen)
 
 These examples use `InlineRegion` instead of `Screen` — they own the bottom

@@ -202,12 +202,17 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
     }
 
     if (ev.key == tui::Tab && !(ev.modifiers & tui::Ctrl)) {
-        if (ev.modifiers & tui::Shift)
+        if (ev.modifiers & tui::Shift) {
             focusPrevious();
-        else
+            m_dispatching = false;
+            return;
+        }
+        bool itemAcceptsTab = m_focusedItem && m_focusedItem->acceptsTab();
+        if (!itemAcceptsTab) {
             focusNext();
-        m_dispatching = false;
-        return;
+            m_dispatching = false;
+            return;
+        }
     }
 
     if (m_focusedItem) {

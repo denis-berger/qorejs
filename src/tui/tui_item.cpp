@@ -105,7 +105,17 @@ void TuiItem::keyEvent(int key, const QString& text) {
     emit keyPressed(key, text);
 }
 
+void TuiItem::childEvent(QChildEvent* event) {
+    if (event->type() == QEvent::ChildAdded) {
+        if (auto* item = qobject_cast<TuiItem*>(event->child())) {
+            if (!m_children.contains(item))
+                insertChild(m_children.size(), item);
+        }
+    }
+}
+
 bool TuiItem::clipsChildren() const { return false; }
+bool TuiItem::acceptsTab() const { return false; }
 
 void TuiItem::setActiveFocusInternal(bool v) {
     if (m_activeFocus == v) return;
@@ -130,9 +140,16 @@ int      TuiItem::childCount() const { return m_children.size(); }
 TuiItem* TuiItem::childAt(int i) const { return m_children.at(i); }
 
 void TuiItem::insertChild(int index, TuiItem* child) {
+    int cur = m_children.indexOf(child);
+    if (cur >= 0) {
+        m_children.removeAt(cur);
+        if (cur < index) --index;
+    }
     index = qBound(0, index, m_children.size());
     m_children.insert(index, child);
     if (m_complete && child->m_ygNode) {
+        YGNodeRef owner = YGNodeGetOwner(child->m_ygNode);
+        if (owner) YGNodeRemoveChild(owner, child->m_ygNode);
         YGNodeInsertChild(m_ygNode, child->m_ygNode, index);
         scheduleLayout();
     }
@@ -159,11 +176,15 @@ void TuiItem::paint(tui::CellBuffer&, tui::ColorTier) {}
 void TuiItem::appendData(QQmlListProperty<QObject>* list, QObject* obj) {
     auto* self = static_cast<TuiItem*>(list->data);
     if (auto* item = qobject_cast<TuiItem*>(obj)) {
-        self->m_children.append(item);
-        if (self->m_complete && item->m_ygNode) {
-            YGNodeInsertChild(self->m_ygNode, item->m_ygNode,
-                              self->m_children.size() - 1);
-            self->scheduleLayout();
+        if (!self->m_children.contains(item)) {
+            self->m_children.append(item);
+            if (self->m_complete && item->m_ygNode) {
+                YGNodeRef owner = YGNodeGetOwner(item->m_ygNode);
+                if (owner) YGNodeRemoveChild(owner, item->m_ygNode);
+                YGNodeInsertChild(self->m_ygNode, item->m_ygNode,
+                                  self->m_children.size() - 1);
+                self->scheduleLayout();
+            }
         }
     } else {
         self->m_resources.append(obj);
@@ -172,11 +193,15 @@ void TuiItem::appendData(QQmlListProperty<QObject>* list, QObject* obj) {
 
 void TuiItem::appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item) {
     auto* self = static_cast<TuiItem*>(list->data);
-    self->m_children.append(item);
-    if (self->m_complete && item->m_ygNode) {
-        YGNodeInsertChild(self->m_ygNode, item->m_ygNode,
-                          self->m_children.size() - 1);
-        self->scheduleLayout();
+    if (!self->m_children.contains(item)) {
+        self->m_children.append(item);
+        if (self->m_complete && item->m_ygNode) {
+            YGNodeRef owner = YGNodeGetOwner(item->m_ygNode);
+            if (owner) YGNodeRemoveChild(owner, item->m_ygNode);
+            YGNodeInsertChild(self->m_ygNode, item->m_ygNode,
+                              self->m_children.size() - 1);
+            self->scheduleLayout();
+        }
     }
 }
 

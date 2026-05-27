@@ -1,0 +1,290 @@
+#include "textedit.h"
+
+#include "tui/render/cell_buffer.h"
+#include "tui/render/unicode_width.h"
+#include "tui/input/key.h"
+
+namespace {
+
+int cellWidth(const QString& s) {
+    int w = 0;
+    for (uint32_t cp : tui::ucs4FromQString(s)) {
+        int cw = tui::charWidth(cp);
+        if (cw > 0) w += cw;
+    }
+    return w;
+}
+
+YGSize textEditMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                           float, YGMeasureMode) {
+    auto* te = static_cast<TuiTextEdit*>(YGNodeGetContext(node));
+    if (!te) return {0, 0};
+    float maxW = 0;
+    for (const QString& line : te->lines()) {
+        float w = cellWidth(line);
+        if (w > maxW) maxW = w;
+    }
+    return {maxW, static_cast<float>(te->lineCount())};
+}
+
+} // namespace
+
+TuiTextEdit::TuiTextEdit(QObject* parent) : TuiItem(parent) {
+    YGNodeSetMeasureFunc(yogaNode(), textEditMeasureFunc);
+}
+
+QString TuiTextEdit::text() const { return m_lines.join(QLatin1Char('\n')); }
+
+void TuiTextEdit::setText(const QString& v) {
+    QStringList newLines = v.split(QLatin1Char('\n'));
+    if (newLines.isEmpty()) newLines.append(QString());
+    if (m_lines == newLines) return;
+    int oldCount = m_lines.size();
+    m_lines = newLines;
+    if (m_cursorRow >= m_lines.size())
+        m_cursorRow = m_lines.size() - 1;
+    if (m_cursorCol > m_lines[m_cursorRow].size())
+        m_cursorCol = m_lines[m_cursorRow].size();
+    ensureCursorVisible();
+    emit textChanged();
+    if (m_lines.size() != oldCount) emit lineCountChanged();
+    emitCursorChanged();
+    YGNodeMarkDirty(yogaNode());
+    scheduleLayout();
+}
+
+int  TuiTextEdit::lineCount() const { return m_lines.size(); }
+int  TuiTextEdit::cursorRow() const { return m_cursorRow; }
+int  TuiTextEdit::cursorCol() const { return m_cursorCol; }
+
+bool TuiTextEdit::readOnly() const { return m_readOnly; }
+void TuiTextEdit::setReadOnly(bool v) {
+    if (m_readOnly == v) return;
+    m_readOnly = v;
+    emit readOnlyChanged();
+}
+
+int  TuiTextEdit::fg() const { return m_fg; }
+void TuiTextEdit::setFg(int v) {
+    if (m_fg == v) return;
+    m_fg = v;
+    emit fgChanged();
+    scheduleRender();
+}
+
+int  TuiTextEdit::bg() const { return m_bg; }
+void TuiTextEdit::setBg(int v) {
+    if (m_bg == v) return;
+    m_bg = v;
+    emit bgChanged();
+    scheduleRender();
+}
+
+const QStringList& TuiTextEdit::lines() const { return m_lines; }
+
+bool TuiTextEdit::acceptsTab() const { return true; }
+
+void TuiTextEdit::ensureCursorVisible() {
+    if (height() <= 0) return;
+    if (m_cursorRow < m_scrollOffset)
+        m_scrollOffset = m_cursorRow;
+    else if (m_cursorRow >= m_scrollOffset + height())
+        m_scrollOffset = m_cursorRow - height() + 1;
+}
+
+void TuiTextEdit::emitCursorChanged() {
+    emit cursorRowChanged();
+    emit cursorColChanged();
+}
+
+void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (!isVisible() || width() <= 0 || height() <= 0) return;
+
+    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
+    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
+    int maxCol = x() + width();
+    int h = height();
+
+    for (int r = 0; r < h; ++r) {
+        int lineIdx = m_scrollOffset + r;
+        int row = y() + r;
+
+        for (int c = x(); c < maxCol; ++c)
+            buf.setCell(c, row, {U' ', fg, bg, 0});
+
+        if (lineIdx < m_lines.size())
+            buf.putString(x(), row, m_lines[lineIdx], fg, bg, 0, maxCol);
+    }
+
+    if (hasActiveFocus()) {
+        int visRow = m_cursorRow - m_scrollOffset;
+        if (visRow >= 0 && visRow < h) {
+            int cursorScreenCol = x() + cellWidth(m_lines[m_cursorRow].left(m_cursorCol));
+            if (cursorScreenCol >= x() && cursorScreenCol < maxCol) {
+                int screenRow = y() + visRow;
+                tui::Cell cursorCell = buf.cellAt(cursorScreenCol, screenRow);
+                cursorCell.attrs = tui::AttrReverse;
+                buf.setCell(cursorScreenCol, screenRow, cursorCell);
+            }
+        }
+    }
+}
+
+void TuiTextEdit::keyEvent(int key, const QString& text) {
+    // Navigation keys work in both normal and readOnly mode.
+    switch (key) {
+    case tui::Up:
+        if (m_cursorRow > 0) {
+            m_cursorRow--;
+            m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
+            ensureCursorVisible();
+            emitCursorChanged();
+            scheduleRender();
+        }
+        return;
+    case tui::Down:
+        if (m_cursorRow < m_lines.size() - 1) {
+            m_cursorRow++;
+            m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
+            ensureCursorVisible();
+            emitCursorChanged();
+            scheduleRender();
+        }
+        return;
+    case tui::Left:
+        if (m_cursorCol > 0) {
+            m_cursorCol--;
+        } else if (m_cursorRow > 0) {
+            m_cursorRow--;
+            m_cursorCol = m_lines[m_cursorRow].size();
+        }
+        ensureCursorVisible();
+        emitCursorChanged();
+        scheduleRender();
+        return;
+    case tui::Right:
+        if (m_cursorCol < m_lines[m_cursorRow].size()) {
+            m_cursorCol++;
+        } else if (m_cursorRow < m_lines.size() - 1) {
+            m_cursorRow++;
+            m_cursorCol = 0;
+        }
+        ensureCursorVisible();
+        emitCursorChanged();
+        scheduleRender();
+        return;
+    case tui::Home:
+        m_cursorCol = 0;
+        emitCursorChanged();
+        scheduleRender();
+        return;
+    case tui::End:
+        m_cursorCol = m_lines[m_cursorRow].size();
+        emitCursorChanged();
+        scheduleRender();
+        return;
+    case tui::PageUp:
+        m_cursorRow = qMax(0, m_cursorRow - qMax(1, height()));
+        m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
+        ensureCursorVisible();
+        emitCursorChanged();
+        scheduleRender();
+        return;
+    case tui::PageDown:
+        m_cursorRow = qMin(m_lines.size() - 1, m_cursorRow + qMax(1, height()));
+        m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
+        ensureCursorVisible();
+        emitCursorChanged();
+        scheduleRender();
+        return;
+    default:
+        break;
+    }
+
+    if (m_readOnly) {
+        TuiItem::keyEvent(key, text);
+        return;
+    }
+
+    // Tab inserts 4 spaces.
+    if (key == tui::Tab) {
+        m_lines[m_cursorRow].insert(m_cursorCol, QStringLiteral("    "));
+        m_cursorCol += 4;
+        emit textChanged();
+        ensureCursorVisible();
+        emitCursorChanged();
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+        return;
+    }
+
+    // Printable character input (0x20+ excludes control bytes 0x01–0x1F).
+    if (key >= 0x20 && key < tui::Escape && !text.isEmpty()) {
+        m_lines[m_cursorRow].insert(m_cursorCol, text);
+        m_cursorCol += text.length();
+        emit textChanged();
+        ensureCursorVisible();
+        emitCursorChanged();
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+        return;
+    }
+
+    switch (key) {
+    case tui::Enter: {
+        QString tail = m_lines[m_cursorRow].mid(m_cursorCol);
+        m_lines[m_cursorRow].truncate(m_cursorCol);
+        m_lines.insert(m_cursorRow + 1, tail);
+        m_cursorRow++;
+        m_cursorCol = 0;
+        emit textChanged();
+        emit lineCountChanged();
+        ensureCursorVisible();
+        emitCursorChanged();
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+        return;
+    }
+    case tui::Backspace:
+        if (m_cursorCol > 0) {
+            m_lines[m_cursorRow].remove(m_cursorCol - 1, 1);
+            m_cursorCol--;
+            emit textChanged();
+            ensureCursorVisible();
+            emitCursorChanged();
+            YGNodeMarkDirty(yogaNode());
+            scheduleLayout();
+        } else if (m_cursorRow > 0) {
+            m_cursorCol = m_lines[m_cursorRow - 1].size();
+            m_lines[m_cursorRow - 1] += m_lines[m_cursorRow];
+            m_lines.removeAt(m_cursorRow);
+            m_cursorRow--;
+            emit textChanged();
+            emit lineCountChanged();
+            ensureCursorVisible();
+            emitCursorChanged();
+            YGNodeMarkDirty(yogaNode());
+            scheduleLayout();
+        }
+        return;
+    case tui::Delete:
+        if (m_cursorCol < m_lines[m_cursorRow].size()) {
+            m_lines[m_cursorRow].remove(m_cursorCol, 1);
+            emit textChanged();
+            YGNodeMarkDirty(yogaNode());
+            scheduleLayout();
+        } else if (m_cursorRow < m_lines.size() - 1) {
+            m_lines[m_cursorRow] += m_lines[m_cursorRow + 1];
+            m_lines.removeAt(m_cursorRow + 1);
+            emit textChanged();
+            emit lineCountChanged();
+            YGNodeMarkDirty(yogaNode());
+            scheduleLayout();
+        }
+        return;
+    default:
+        break;
+    }
+
+    TuiItem::keyEvent(key, text);
+}
