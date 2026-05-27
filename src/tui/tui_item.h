@@ -53,7 +53,7 @@ public:
     QQmlListProperty<QObject> resources();
     int     childCount() const;
     TuiItem* childAt(int i) const;
-    void    insertChild(int index, TuiItem* child);
+    virtual void insertChild(int index, TuiItem* child);
 
     YGNodeRef yogaNode() const { return m_ygNode; }
 
@@ -63,9 +63,10 @@ public:
     void scheduleLayout();
 
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
+    virtual bool clipsChildren() const;
 
     // Propagate computed Yoga layout into m_x/m_y/m_width/m_height.
-    void applyLayoutResults();
+    virtual void applyLayoutResults();
 
     // Read TuiAttached properties and push them to the Yoga node.
     void applyAttachedProps();
@@ -89,6 +90,11 @@ protected:
     virtual void keyEvent(int key, const QString& text);
 
     QVector<TuiItem*> m_children;
+    YGNodeRef m_ygNode = nullptr;
+    int  m_x = 0;
+    int  m_y = 0;
+    int  m_width = 0;
+    int  m_height = 0;
 
     friend class TuiScreenBase;
     friend class TuiRepeater;
@@ -103,13 +109,6 @@ private:
 
     void syncYogaChildren();
     void setActiveFocusInternal(bool v);
-
-    YGNodeRef m_ygNode = nullptr;
-
-    int  m_x = 0;
-    int  m_y = 0;
-    int  m_width = 0;
-    int  m_height = 0;
     bool m_visible = true;
     bool m_focus = false;
     bool m_activeFocus = false;

@@ -1,0 +1,48 @@
+#pragma once
+
+#include "../tui_item.h"
+
+#include <QTimer>
+
+class TuiSpinner : public TuiItem {
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
+    Q_PROPERTY(QString style READ style WRITE setStyle NOTIFY styleChanged)
+    Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)
+    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
+    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
+
+public:
+    explicit TuiSpinner(QObject* parent = nullptr);
+
+    bool    running() const;
+    void    setRunning(bool v);
+    QString style() const;
+    void    setStyle(const QString& v);
+    int     interval() const;
+    void    setInterval(int v);
+    int     fg() const;
+    void    setFg(int v);
+    int     bg() const;
+    void    setBg(int v);
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
+
+signals:
+    void runningChanged();
+    void styleChanged();
+    void intervalChanged();
+    void fgChanged();
+    void bgChanged();
+
+private:
+    void advance();
+
+    bool    m_running = true;
+    QString m_style = QStringLiteral("dots");
+    int     m_interval = 80;
+    int     m_fg = -1;
+    int     m_bg = -1;
+    int     m_frameIndex = 0;
+    QTimer* m_timer = nullptr;
+};

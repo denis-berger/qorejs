@@ -60,6 +60,14 @@ public:
                   uint8_t  attrs = 0,
                   int      maxCol = -1);
 
+    // Copy a rectangular region from `src` into this buffer. Cells outside
+    // either buffer's bounds are silently skipped. Wide characters clipped
+    // at the left or right edge of the region are replaced with spaces.
+    void blit(const CellBuffer& src,
+              int srcX, int srcY,
+              int dstX, int dstY,
+              int w, int h);
+
 private:
     int           m_cols = 0;
     int           m_rows = 0;

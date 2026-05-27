@@ -834,26 +834,24 @@ the answer is needed.
     `regionHeight`, `clearOnExit`, `logged` signal.
     Examples: `tui-progress-3.qml` (cargo-style) and `tui-prompt.qml`
     (interactive prompt).
-11. **Stop for a real example.** Build a `top`-style process viewer
-    in `examples/tui_top.qml` (fullscreen) *and* a long-running
-    inline task in `examples/tui_install.qml`. Whatever hurts most
-    in writing either is the next priority — *not* the next item on
-    this list.
-
-### Beyond the milestone plan
-
-- **`Repeater`** — Custom `TuiRepeater` (extends `TuiItem`, invisible
-  `display:none`) that creates `model`-count delegate instances and
-  inserts them into the parent container's visual tree right after the
-  Repeater's own position. Each delegate gets `index` as a context
-  property. Supports `model: <int>` count, `delegate: <QQmlComponent>`
-  (default property), `count` (readonly). Registered as `Repeater`
-  in the `Tui` module. See `src/tui/tui_repeater.{h,cpp}`.
-
-The discipline of step 10 is the most important thing in this
-document. The list above is plausible but it's a list of features,
-not a list of friction points. The friction will surface only when
-someone tries to build a real UI on top.
+11. **Extended widget set + clipping** ✓. Covered by existing examples
+    (`tui-process.qml`, `tui-dashboard.qml`, `tui-progress-3.qml`,
+    `tui-prompt.qml`). Added five new widgets:
+    - `Spinner` — animated indicator, 4 styles (dots/line/box/star).
+    - `Table` — multi-column data with headers, selection, scroll,
+      keyboard nav, `accepted` signal.
+    - `Grid` — 2D layout via Yoga flex-wrap, `columns` property.
+    - `ScrollView` — scrollable container with private `CellBuffer`,
+      viewport clipping via `clipsChildren()`.
+    - `Canvas` — isolated render region for TUI-in-TUI embedding,
+      programmatic drawing (`drawText`/`drawCell`/`clear`) +
+      declarative children.
+    Infrastructure: `CellBuffer::blit()` rectangular copy with
+    wide-char edge handling; `clipsChildren()` virtual in `TuiItem`
+    checked by `paintTree()`; `applyLayoutResults()` and
+    `insertChild()` made virtual; layout members moved to protected.
+    Examples: `tui-spinner.qml`, `tui-table.qml`, `tui-grid.qml`,
+    `tui-scrollview.qml`, `tui-canvas.qml`.
 
 ---
 

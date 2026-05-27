@@ -52,6 +52,67 @@ void TuiHbox::componentComplete() {
         YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, m_padding);
 }
 
+// --- TuiGrid ---
+
+TuiGrid::TuiGrid(QObject* parent) : TuiItem(parent) {
+    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionRow);
+    YGNodeStyleSetFlexWrap(yogaNode(), YGWrapWrap);
+    YGNodeStyleSetAlignItems(yogaNode(), YGAlignStretch);
+}
+
+int TuiGrid::columns() const { return m_columns; }
+void TuiGrid::setColumns(int v) {
+    if (v < 1) v = 1;
+    if (m_columns == v) return;
+    m_columns = v;
+    applyChildBasis();
+    emit columnsChanged();
+    scheduleLayout();
+}
+
+float TuiGrid::spacing() const { return m_spacing; }
+void TuiGrid::setSpacing(float v) {
+    if (qFuzzyCompare(1.0f + m_spacing, 1.0f + v)) return;
+    m_spacing = v;
+    YGNodeStyleSetGap(yogaNode(), YGGutterAll, v);
+    scheduleLayout();
+    emit spacingChanged();
+}
+
+float TuiGrid::padding() const { return m_padding; }
+void TuiGrid::setPadding(float v) {
+    if (qFuzzyCompare(1.0f + m_padding, 1.0f + v)) return;
+    m_padding = v;
+    YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, v);
+    scheduleLayout();
+    emit paddingChanged();
+}
+
+void TuiGrid::componentComplete() {
+    TuiItem::componentComplete();
+    YGNodeStyleSetGap(yogaNode(), YGGutterAll, m_spacing);
+    if (m_padding > 0)
+        YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, m_padding);
+    applyChildBasis();
+}
+
+void TuiGrid::insertChild(int index, TuiItem* child) {
+    TuiItem::insertChild(index, child);
+    applyBasisToChild(child);
+}
+
+void TuiGrid::applyChildBasis() {
+    for (int i = 0; i < childCount(); ++i)
+        applyBasisToChild(childAt(i));
+}
+
+void TuiGrid::applyBasisToChild(TuiItem* child) {
+    float pct = 100.0f / float(m_columns);
+    YGNodeStyleSetFlexBasisPercent(child->yogaNode(), pct);
+    YGNodeStyleSetFlexGrow(child->yogaNode(), 0);
+    YGNodeStyleSetFlexShrink(child->yogaNode(), 0);
+}
+
 // --- TuiVbox ---
 
 TuiVbox::TuiVbox(QObject* parent) : TuiItem(parent) {

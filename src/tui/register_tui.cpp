@@ -13,6 +13,10 @@
 #include "widgets/input.h"
 #include "widgets/progress.h"
 #include "widgets/list.h"
+#include "widgets/spinner.h"
+#include "widgets/table.h"
+#include "widgets/scrollview.h"
+#include "widgets/canvas.h"
 
 #include "qt_bindings/js_dbus_interface.h"
 #include "qt_bindings/js_file_system_watcher.h"
@@ -36,7 +40,12 @@ void registerTuiModule() {
     qmlRegisterType<TuiInput>("Tui", 1, 0, "Input");
     qmlRegisterType<TuiProgress>("Tui", 1, 0, "Progress");
     qmlRegisterType<TuiList>("Tui", 1, 0, "List");
+    qmlRegisterType<TuiSpinner>("Tui", 1, 0, "Spinner");
+    qmlRegisterType<TuiTable>("Tui", 1, 0, "Table");
+    qmlRegisterType<TuiScrollView>("Tui", 1, 0, "ScrollView");
+    qmlRegisterType<TuiCanvas>("Tui", 1, 0, "Canvas");
     qmlRegisterType<TuiHbox>("Tui", 1, 0, "Hbox");
+    qmlRegisterType<TuiGrid>("Tui", 1, 0, "Grid");
     qmlRegisterType<TuiVbox>("Tui", 1, 0, "Vbox");
     qmlRegisterType<TuiRepeater>("Tui", 1, 0, "Repeater");
     qmlRegisterSingletonType<TuiKeys>("Tui", 1, 0, "Key",

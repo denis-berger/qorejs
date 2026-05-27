@@ -105,6 +105,8 @@ void TuiItem::keyEvent(int key, const QString& text) {
     emit keyPressed(key, text);
 }
 
+bool TuiItem::clipsChildren() const { return false; }
+
 void TuiItem::setActiveFocusInternal(bool v) {
     if (m_activeFocus == v) return;
     m_activeFocus = v;

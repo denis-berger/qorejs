@@ -73,4 +73,25 @@ int CellBuffer::putString(int col, int row, const QString& text,
     return col;
 }
 
+void CellBuffer::blit(const CellBuffer& src,
+                      int srcX, int srcY,
+                      int dstX, int dstY,
+                      int w, int h) {
+    for (int r = 0; r < h; ++r) {
+        for (int c = 0; c < w; ++c) {
+            Cell cell = src.cellAt(srcX + c, srcY + r);
+            // Left edge: orphaned wide-char continuation without its leader.
+            if (c == 0 && cell.ch == kWideContinuation)
+                cell.ch = ' ';
+            // Right edge: wide leader whose continuation falls outside the region.
+            if (c == w - 1 && cell.ch != kWideContinuation) {
+                int cw = charWidth(cell.ch);
+                if (cw == 2)
+                    cell.ch = ' ';
+            }
+            setCell(dstX + c, dstY + r, cell);
+        }
+    }
+}
+
 } // namespace tui

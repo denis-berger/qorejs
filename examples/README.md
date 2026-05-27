@@ -312,6 +312,23 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-list.qml` | `List {}` widget — string list with keyboard navigation, prefix selection indicator, `accepted` signal. |
 | `tui-progress-2.qml` | `Progress {}` widget — timer-driven bar with `showPercent`, auto-exits at 100%. |
 | `tui-dashboard-2.qml` | Combined `List {}` + `Progress {}` — task picker drives progress bar via property binding. |
+| `tui-resize.qml` | SIGWINCH handling — columns/rows update live on terminal resize. |
+| `tui-spinner.qml` | `Spinner {}` widget — four animated styles (dots/line/box/star) side by side. |
+| `tui-table.qml` | `Table {}` widget — multi-column data display with headers, row selection, keyboard navigation. |
+| `tui-grid.qml` | `Grid {}` layout — 3-column dashboard with Spinners and Progress bars flowing into rows. |
+| `tui-scrollview.qml` | `ScrollView {}` — 40-line log viewer, Up/Down/PgUp/PgDn scrolling with scroll indicator. |
+| `tui-canvas.qml` | `Canvas {}` — isolated render region with programmatic drawing (`drawText`) + declarative children. |
+
+### Inline TUI (non-fullscreen)
+
+These examples use `InlineRegion` instead of `Screen` — they own the bottom
+N rows of the terminal without alt-screen, and log lines scroll into the
+native scrollback above the live region.
+
+| File | What it shows |
+|------|--------------|
+| `tui-progress-3.qml` | Cargo-style inline progress — multiple parallel tasks with log lines scrolling above live bars. |
+| `tui-prompt.qml` | Claude-Code-style interactive prompt — input at the bottom, command history scrolling above. |
 
 ---
 

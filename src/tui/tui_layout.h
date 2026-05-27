@@ -37,6 +37,40 @@ private:
     float m_padding = 0;
 };
 
+// Grid container — items flow left-to-right, wrapping into rows.
+class TuiGrid : public TuiItem {
+    Q_OBJECT
+    Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY columnsChanged)
+    Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
+    Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
+
+public:
+    explicit TuiGrid(QObject* parent = nullptr);
+
+    int   columns() const;
+    void  setColumns(int v);
+    float spacing() const;
+    void  setSpacing(float v);
+    float padding() const;
+    void  setPadding(float v);
+
+    void componentComplete() override;
+    void insertChild(int index, TuiItem* child) override;
+
+signals:
+    void columnsChanged();
+    void spacingChanged();
+    void paddingChanged();
+
+private:
+    void applyChildBasis();
+    void applyBasisToChild(TuiItem* child);
+
+    int   m_columns = 2;
+    float m_spacing = 0;
+    float m_padding = 0;
+};
+
 // Vertical flexbox container.
 class TuiVbox : public TuiItem {
     Q_OBJECT

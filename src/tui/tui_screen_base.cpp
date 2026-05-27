@@ -102,8 +102,9 @@ void TuiScreenBase::onSigwinch() {
 void TuiScreenBase::paintTree(TuiItem* item) {
     if (!item->isVisible()) return;
     item->paint(m_buffer, m_tier);
-    for (int i = 0; i < item->childCount(); ++i)
-        paintTree(item->childAt(i));
+    if (!item->clipsChildren())
+        for (int i = 0; i < item->childCount(); ++i)
+            paintTree(item->childAt(i));
 }
 
 void TuiScreenBase::applyAttachedPropsTree(TuiItem* item) {

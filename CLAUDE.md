@@ -306,4 +306,21 @@ per quirk.
   (with styled prefix for warn/error). `clearOnExit` property (default
   false). `RawMode` parameterized for alt-screen vs inline. ANSI emitter
   `startRow` parameter for region-relative addressing. `logged` signal.
+  Milestone 11: extended widget set + clipping infrastructure.
+  `Spinner` (animated indicator, 4 styles: dots/line/box/star,
+  `running`/`style`/`interval`/`fg`/`bg`).
+  `Table` (multi-column data display, `columns` list of
+  `{header,width,key}`, `model` list of maps, `currentIndex`,
+  scroll, keyboard nav, `accepted` signal, header/selected colors).
+  `Grid` layout (Yoga flex-wrap, `columns` int, items flow
+  left-to-right wrapping; `spacing`/`padding`).
+  `ScrollView` (scrollable container with private `CellBuffer`,
+  `contentWidth`/`contentHeight`/`scrollX`/`scrollY`,
+  `showScrollBar`, keyboard scroll). `Canvas` (isolated render
+  region for TUI-in-TUI, `clipsChildren`, `drawText`/`drawCell`/
+  `clear` for programmatic drawing plus declarative children).
+  Infrastructure: `CellBuffer::blit()` for rectangular copy with
+  wide-char edge handling; `TuiItem::clipsChildren()` virtual
+  checked by `paintTree()`; `applyLayoutResults()` and
+  `insertChild()` made virtual; layout members moved to protected.
 - **v0.8**: dOs HMI integration.
