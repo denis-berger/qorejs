@@ -20,6 +20,8 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(bool diffEnabled READ diffEnabled WRITE setDiffEnabled NOTIFY diffEnabledChanged)
     Q_PROPERTY(int columns READ columns NOTIFY resized)
     Q_PROPERTY(int rows READ rows NOTIFY resized)
+    // mouseEnabled is inherited from TuiItem; we override the setter to emit
+    // the SGR enable/disable escape sequences when it flips.
 
 public:
     explicit TuiScreenBase(QObject* parent = nullptr);
@@ -64,6 +66,9 @@ protected:
     virtual void doRender() = 0;
     virtual void onSigwinch();
 
+    void dispatchMouseEvent(const tui::MouseEvent& ev);
+    TuiItem* itemAt(int col, int row, TuiItem* root);
+
     std::unique_ptr<RawMode>     m_rawMode;
     tui::CellBuffer              m_buffer;
     tui::CellBuffer              m_frontBuffer;
@@ -82,6 +87,8 @@ protected:
     int                          m_lastModifiers = 0;
     QString                      m_lastText;
     bool                         m_dispatching = false;
+    TuiMouseEvent*               m_mouseEvent = nullptr;
+    TuiItem*                     m_mouseGrabber = nullptr;
 
     static TuiScreenBase*        s_active;
     static int                   s_sigwinchPipe[2];

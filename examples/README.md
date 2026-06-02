@@ -318,6 +318,10 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-grid.qml` | `Grid {}` layout — 3-column dashboard with Spinners and Progress bars flowing into rows. |
 | `tui-scrollview.qml` | `ScrollView {}` — 40-line log viewer, Up/Down/PgUp/PgDn scrolling with scroll indicator. |
 | `tui-canvas.qml` | `Canvas {}` — isolated render region with programmatic drawing (`drawText`) + declarative children. |
+| `tui-stack.qml` | `Stack {}` — content switcher (one child at a time via `currentIndex`), tab-style navigation. |
+| `tui-settings.qml` | `Checkbox {}` — four toggles (Dark Mode, Notifications, Auto-save, Verbose) with live state display. |
+| `tui-borders.qml` | `border`/`borderTitle` properties — dashboard-style titled panels (CPU, Memory, Disk). |
+| `tui-mouse.qml` | Mouse support — `mouseEnabled` on `Screen` + widgets, `onPressed`/`onWheel(ev)` with `TuiMouseEvent` (`button`/`x`/`y`/`wheelDelta`/`accepted`), click-to-focus, scroll wheel on `List`. |
 
 ### Multi-file TUI applications
 

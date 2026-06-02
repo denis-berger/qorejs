@@ -124,6 +124,14 @@ void TuiScrollView::keyEvent(int key, const QString& text) {
     TuiItem::keyEvent(key, text);
 }
 
+void TuiScrollView::wheelEvent(TuiMouseEvent* ev) {
+    if (ev->wheelDelta() > 0)
+        setScrollY(m_scrollY - 3);
+    else if (ev->wheelDelta() < 0)
+        setScrollY(m_scrollY + 3);
+    ev->setAccepted(true);
+}
+
 void TuiScrollView::paintSubTree(TuiItem* item, tui::CellBuffer& buf,
                                   tui::ColorTier tier) {
     if (!item->isVisible()) return;

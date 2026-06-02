@@ -117,6 +117,57 @@ void TuiItem::childEvent(QChildEvent* event) {
 bool TuiItem::clipsChildren() const { return false; }
 bool TuiItem::acceptsTab() const { return false; }
 
+bool TuiItem::border() const { return m_border; }
+void TuiItem::setBorder(bool v) {
+    if (m_border == v) return;
+    m_border = v;
+    if (m_complete && m_ygNode) {
+        if (m_border)
+            YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 1.0f);
+        else
+            YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 0.0f);
+        scheduleLayout();
+    }
+    emit borderChanged();
+    scheduleRender();
+}
+
+QString TuiItem::borderTitle() const { return m_borderTitle; }
+void TuiItem::setBorderTitle(const QString& v) {
+    if (m_borderTitle == v) return;
+    m_borderTitle = v;
+    emit borderTitleChanged();
+    scheduleRender();
+}
+
+int TuiItem::borderFg() const { return m_borderFg; }
+void TuiItem::setBorderFg(int v) {
+    if (m_borderFg == v) return;
+    m_borderFg = v;
+    emit borderFgChanged();
+    scheduleRender();
+}
+
+int TuiItem::borderBg() const { return m_borderBg; }
+void TuiItem::setBorderBg(int v) {
+    if (m_borderBg == v) return;
+    m_borderBg = v;
+    emit borderBgChanged();
+    scheduleRender();
+}
+
+bool TuiItem::mouseEnabled() const { return m_mouseEnabled; }
+void TuiItem::setMouseEnabled(bool v) {
+    if (m_mouseEnabled == v) return;
+    m_mouseEnabled = v;
+    emit mouseEnabledChanged();
+}
+
+void TuiItem::mousePressEvent(TuiMouseEvent* ev)   { emit pressed(ev); }
+void TuiItem::mouseReleaseEvent(TuiMouseEvent* ev) { emit released(ev); }
+void TuiItem::mouseMoveEvent(TuiMouseEvent* ev)    { emit positionChanged(ev); }
+void TuiItem::wheelEvent(TuiMouseEvent* ev)        { emit wheel(ev); }
+
 void TuiItem::setActiveFocusInternal(bool v) {
     if (m_activeFocus == v) return;
     m_activeFocus = v;

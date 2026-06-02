@@ -73,3 +73,8 @@ void TuiButton::keyEvent(int key, const QString& text) {
     }
     TuiItem::keyEvent(key, text);
 }
+
+void TuiButton::mousePressEvent(TuiMouseEvent* ev) {
+    emit clicked();
+    ev->setAccepted(true);
+}

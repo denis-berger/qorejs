@@ -164,3 +164,45 @@ void TuiVbox::componentComplete() {
     if (m_padding > 0)
         YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, m_padding);
 }
+
+// --- TuiStack ---
+
+TuiStack::TuiStack(QObject* parent) : TuiItem(parent) {
+    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionColumn);
+    YGNodeStyleSetAlignItems(yogaNode(), YGAlignStretch);
+}
+
+int TuiStack::currentIndex() const { return m_currentIndex; }
+
+void TuiStack::setCurrentIndex(int v) {
+    if (v < 0) v = 0;
+    if (v >= childCount()) v = childCount() - 1;
+    if (m_currentIndex == v) return;
+    m_currentIndex = v;
+    applyDisplayStates();
+    emit currentIndexChanged();
+}
+
+int TuiStack::count() const { return childCount(); }
+
+void TuiStack::componentComplete() {
+    TuiItem::componentComplete();
+    applyDisplayStates();
+}
+
+void TuiStack::insertChild(int index, TuiItem* child) {
+    TuiItem::insertChild(index, child);
+    if (index == m_currentIndex)
+        child->setVisible(true);
+    else
+        child->setVisible(false);
+    emit countChanged();
+}
+
+void TuiStack::applyDisplayStates() {
+    for (int i = 0; i < childCount(); ++i) {
+        TuiItem* child = childAt(i);
+        child->setVisible(i == m_currentIndex);
+    }
+    scheduleLayout();
+}

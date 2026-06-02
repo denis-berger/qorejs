@@ -22,10 +22,26 @@ void TuiScreenBase::sigwinchHandler(int) {
     ::write(s_sigwinchPipe[1], &c, 1);
 }
 
-TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {}
+TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {
+    // Side-effect for the inherited mouseEnabled flag: toggle SGR extended
+    // mouse tracking sequences when it changes.
+    connect(this, &TuiItem::mouseEnabledChanged, this, [this]() {
+        if (mouseEnabled()) {
+            ::write(STDOUT_FILENO, "\x1b[?1002h", 8);
+            ::write(STDOUT_FILENO, "\x1b[?1006h", 8);
+        } else {
+            ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
+            ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
+        }
+    });
+}
 
 TuiScreenBase::~TuiScreenBase() {
     if (s_active == this) {
+        if (mouseEnabled()) {
+            ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
+            ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
+        }
         std::signal(SIGWINCH, SIG_DFL);
         if (s_sigwinchPipe[0] >= 0) { ::close(s_sigwinchPipe[0]); s_sigwinchPipe[0] = -1; }
         if (s_sigwinchPipe[1] >= 0) { ::close(s_sigwinchPipe[1]); s_sigwinchPipe[1] = -1; }
@@ -102,6 +118,12 @@ void TuiScreenBase::onSigwinch() {
 void TuiScreenBase::paintTree(TuiItem* item) {
     if (!item->isVisible()) return;
     item->paint(m_buffer, m_tier);
+    if (item->border() && item->width() >= 2 && item->height() >= 2) {
+        uint32_t bfg = (item->borderFg() >= 0) ? (uint32_t(item->borderFg()) & 0xFFFFFFu) : tui::ColorDefault;
+        uint32_t bbg = (item->borderBg() >= 0) ? (uint32_t(item->borderBg()) & 0xFFFFFFu) : tui::ColorDefault;
+        m_buffer.drawBorder(item->x(), item->y(), item->width(), item->height(),
+                            bfg, bbg, item->borderTitle());
+    }
     if (!item->clipsChildren())
         for (int i = 0; i < item->childCount(); ++i)
             paintTree(item->childAt(i));
@@ -169,6 +191,11 @@ void TuiScreenBase::onStdinReady() {
 
         dispatchKeyEvent(ev);
     }
+
+    while (m_keyParser.hasMouseEvent()) {
+        tui::MouseEvent mev = m_keyParser.nextMouseEvent();
+        dispatchMouseEvent(mev);
+    }
 }
 
 void TuiScreenBase::onEscapeTimeout() {
@@ -181,6 +208,10 @@ void TuiScreenBase::onEscapeTimeout() {
             return;
         }
         dispatchKeyEvent(ev);
+    }
+    while (m_keyParser.hasMouseEvent()) {
+        tui::MouseEvent mev = m_keyParser.nextMouseEvent();
+        dispatchMouseEvent(mev);
     }
 }
 
@@ -312,4 +343,92 @@ void TuiScreenBase::tuiMessageHandler(QtMsgType type,
     }
 
     s_inHandler = false;
+}
+
+// --- Mouse dispatch ---
+
+TuiItem* TuiScreenBase::itemAt(int col, int row, TuiItem* root) {
+    // Find the deepest mouseEnabled item whose rect contains (col, row).
+    for (int i = root->childCount() - 1; i >= 0; --i) {
+        TuiItem* child = root->childAt(i);
+        if (!child->isVisible()) continue;
+        if (col >= child->x() && col < child->x() + child->width() &&
+            row >= child->y() && row < child->y() + child->height()) {
+            TuiItem* deeper = itemAt(col, row, child);
+            if (deeper) return deeper;
+            if (child->mouseEnabled()) return child;
+        }
+    }
+    return nullptr;
+}
+
+static void dispatchByAction(TuiItem* item, TuiMouseEvent* ev,
+                              tui::MouseAction action) {
+    switch (action) {
+    case tui::MousePress:       item->mousePressEvent(ev); break;
+    case tui::MouseRelease:     item->mouseReleaseEvent(ev); break;
+    case tui::MouseMove:        item->mouseMoveEvent(ev); break;
+    case tui::MouseScrollUp:
+    case tui::MouseScrollDown:  item->wheelEvent(ev); break;
+    }
+}
+
+void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev) {
+    if (!m_mouseEvent)
+        m_mouseEvent = new TuiMouseEvent(this);
+    TuiMouseEvent* ev = m_mouseEvent;
+    ev->m_button     = mev.button;
+    ev->m_x          = mev.col;
+    ev->m_y          = mev.row;
+    ev->m_modifiers  = mev.modifiers;
+    ev->m_wheelDelta = (mev.action == tui::MouseScrollUp)   ?  1 :
+                       (mev.action == tui::MouseScrollDown) ? -1 : 0;
+
+    // Press grabs the accepting item; subsequent move/release route to it
+    // until release clears the grab, mirroring Qt's implicit grab.
+    TuiItem* target = nullptr;
+    if (m_mouseGrabber &&
+        (mev.action == tui::MouseRelease || mev.action == tui::MouseMove)) {
+        target = m_mouseGrabber;
+    } else {
+        target = itemAt(mev.col, mev.row, this);
+        if (!target && mouseEnabled())
+            target = this;
+    }
+
+    TuiItem* cur = target;
+    while (cur) {
+        ev->m_accepted = true;
+        dispatchByAction(cur, ev, mev.action);
+
+        if (ev->m_accepted) {
+            if (mev.action == tui::MousePress) {
+                m_mouseGrabber = cur;
+                // Click-to-focus: if the accepting item or one of its
+                // descendants is focusable, give it focus.
+                if (cur->focus())
+                    setFocusedItem(cur);
+                else {
+                    QVector<TuiItem*> focusable;
+                    collectFocusableItems(cur, focusable);
+                    if (!focusable.isEmpty())
+                        setFocusedItem(focusable.first());
+                }
+            } else if (mev.action == tui::MouseRelease) {
+                m_mouseGrabber = nullptr;
+            }
+            return;
+        }
+
+        // Bubble to next mouseEnabled ancestor.
+        TuiItem* parent = qobject_cast<TuiItem*>(cur->parent());
+        cur = nullptr;
+        while (parent) {
+            if (parent->mouseEnabled()) { cur = parent; break; }
+            parent = qobject_cast<TuiItem*>(parent->parent());
+        }
+    }
+
+    if (mev.action == tui::MouseRelease)
+        m_mouseGrabber = nullptr;
 }

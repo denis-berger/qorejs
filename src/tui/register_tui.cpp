@@ -17,6 +17,7 @@
 #include "widgets/table.h"
 #include "widgets/scrollview.h"
 #include "widgets/canvas.h"
+#include "widgets/checkbox.h"
 #include "widgets/textedit.h"
 
 #include "qt_bindings/js_dbus_interface.h"
@@ -45,10 +46,12 @@ void registerTuiModule() {
     qmlRegisterType<TuiTable>("Tui", 1, 0, "Table");
     qmlRegisterType<TuiScrollView>("Tui", 1, 0, "ScrollView");
     qmlRegisterType<TuiCanvas>("Tui", 1, 0, "Canvas");
+    qmlRegisterType<TuiCheckbox>("Tui", 1, 0, "Checkbox");
     qmlRegisterType<TuiTextEdit>("Tui", 1, 0, "TextEdit");
     qmlRegisterType<TuiHbox>("Tui", 1, 0, "Hbox");
     qmlRegisterType<TuiGrid>("Tui", 1, 0, "Grid");
     qmlRegisterType<TuiVbox>("Tui", 1, 0, "Vbox");
+    qmlRegisterType<TuiStack>("Tui", 1, 0, "Stack");
     qmlRegisterType<TuiRepeater>("Tui", 1, 0, "Repeater");
     qmlRegisterSingletonType<TuiKeys>("Tui", 1, 0, "Key",
         [](QQmlEngine*, QJSEngine*) -> QObject* {

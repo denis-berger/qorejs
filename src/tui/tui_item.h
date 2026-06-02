@@ -17,6 +17,37 @@ enum class ColorTier;
 class TuiAttached;
 class TuiScreenBase;
 
+// Mouse event payload passed to TuiItem virtuals and pressed/released/
+// positionChanged/wheel signals.  Mirrors QtQuick MouseEvent: handlers
+// can call ev.accepted = false to bubble to the parent.
+class TuiMouseEvent : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int button READ button CONSTANT)
+    Q_PROPERTY(int x READ x CONSTANT)
+    Q_PROPERTY(int y READ y CONSTANT)
+    Q_PROPERTY(int modifiers READ modifiers CONSTANT)
+    Q_PROPERTY(int wheelDelta READ wheelDelta CONSTANT)
+    Q_PROPERTY(bool accepted READ accepted WRITE setAccepted)
+public:
+    explicit TuiMouseEvent(QObject* parent = nullptr) : QObject(parent) {}
+    int  button() const     { return m_button; }
+    int  x() const          { return m_x; }
+    int  y() const          { return m_y; }
+    int  modifiers() const  { return m_modifiers; }
+    int  wheelDelta() const { return m_wheelDelta; }
+    bool accepted() const   { return m_accepted; }
+    void setAccepted(bool v){ m_accepted = v; }
+    Q_INVOKABLE void accept() { m_accepted = true; }
+    Q_INVOKABLE void ignore() { m_accepted = false; }
+
+    int  m_button = 0;
+    int  m_x = 0;
+    int  m_y = 0;
+    int  m_modifiers = 0;
+    int  m_wheelDelta = 0;
+    bool m_accepted = true;
+};
+
 class TuiItem : public QObject, public QQmlParserStatus {
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
@@ -30,6 +61,11 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(QQmlListProperty<QObject> data READ data CONSTANT)
     Q_PROPERTY(QQmlListProperty<TuiItem> children READ children CONSTANT)
     Q_PROPERTY(QQmlListProperty<QObject> resources READ resources CONSTANT)
+    Q_PROPERTY(bool border READ border WRITE setBorder NOTIFY borderChanged)
+    Q_PROPERTY(QString borderTitle READ borderTitle WRITE setBorderTitle NOTIFY borderTitleChanged)
+    Q_PROPERTY(int borderFg READ borderFg WRITE setBorderFg NOTIFY borderFgChanged)
+    Q_PROPERTY(int borderBg READ borderBg WRITE setBorderBg NOTIFY borderBgChanged)
+    Q_PROPERTY(bool mouseEnabled READ mouseEnabled WRITE setMouseEnabled NOTIFY mouseEnabledChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
@@ -53,6 +89,19 @@ public:
     QQmlListProperty<QObject> data();
     QQmlListProperty<TuiItem> children();
     QQmlListProperty<QObject> resources();
+
+    bool  border() const;
+    void  setBorder(bool v);
+    QString borderTitle() const;
+    void  setBorderTitle(const QString& v);
+    int   borderFg() const;
+    void  setBorderFg(int v);
+    int   borderBg() const;
+    void  setBorderBg(int v);
+
+    bool  mouseEnabled() const;
+    void  setMouseEnabled(bool v);
+
     int     childCount() const;
     TuiItem* childAt(int i) const;
     virtual void insertChild(int index, TuiItem* child);
@@ -67,6 +116,15 @@ public:
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
+
+    // Mouse event handlers — default impls emit the corresponding signal
+    // (pressed/released/positionChanged/wheel) with the event object.
+    // Override in widgets to consume.  ev->accepted defaults to true on
+    // entry; set to false to bubble to the parent's handler.
+    virtual void mousePressEvent(TuiMouseEvent* event);
+    virtual void mouseReleaseEvent(TuiMouseEvent* event);
+    virtual void mouseMoveEvent(TuiMouseEvent* event);
+    virtual void wheelEvent(TuiMouseEvent* event);
 
     // Propagate computed Yoga layout into m_x/m_y/m_width/m_height.
     virtual void applyLayoutResults();
@@ -83,6 +141,15 @@ signals:
     void focusChanged();
     void activeFocusChanged();
     void keyPressed(int key, const QString& text);
+    void borderChanged();
+    void borderTitleChanged();
+    void borderFgChanged();
+    void borderBgChanged();
+    void mouseEnabledChanged();
+    void pressed(TuiMouseEvent* event);
+    void released(TuiMouseEvent* event);
+    void positionChanged(TuiMouseEvent* event);
+    void wheel(TuiMouseEvent* event);
 
 protected:
     void        scheduleRender();
@@ -122,4 +189,9 @@ private:
     bool m_explicitX = false;
     bool m_explicitY = false;
     QVector<QObject*> m_resources;
+    bool     m_border = false;
+    QString  m_borderTitle;
+    int      m_borderFg = -1;
+    int      m_borderBg = -1;
+    bool     m_mouseEnabled = false;
 };

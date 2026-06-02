@@ -182,6 +182,22 @@ void TuiList::keyEvent(int key, const QString& text) {
     TuiItem::keyEvent(key, text);
 }
 
+void TuiList::mousePressEvent(TuiMouseEvent* ev) {
+    int relRow = ev->y() - y();
+    int idx = m_scrollOffset + relRow;
+    if (idx >= 0 && idx < m_model.size())
+        setCurrentIndex(idx);
+    ev->setAccepted(true);
+}
+
+void TuiList::wheelEvent(TuiMouseEvent* ev) {
+    if (ev->wheelDelta() > 0)
+        setCurrentIndex(m_currentIndex - 3);
+    else if (ev->wheelDelta() < 0)
+        setCurrentIndex(m_currentIndex + 3);
+    ev->setAccepted(true);
+}
+
 void TuiList::ensureVisible() {
     if (height() <= 0) return;
     if (m_currentIndex < m_scrollOffset)

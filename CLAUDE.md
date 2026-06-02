@@ -331,4 +331,18 @@ per quirk.
   Live editor example (`examples/tui/live-editor/`): split-screen
   QML editor + Canvas preview via `Qt.createQmlObject`, 400ms
   debounce, Ctrl+S save, file load via `argv[1]`.
-- **v0.8**: dOs HMI integration.
+- **v0.8**: TUI polish. `Stack` (content switcher, `currentIndex`/`count`).
+  `Checkbox` (toggle, `text`/`checked`/`toggled` signal). Border properties
+  on `TuiItem`: `border`, `borderTitle`, `borderFg`, `borderBg` —
+  box-drawing chars with optional centered title, Yoga padding of 1 cell.
+  Mouse support modeled on QtQuick `MouseArea`: `mouseEnabled` on `TuiItem`
+  opts an item into hit-testing; `Screen.mouseEnabled` additionally enables
+  SGR extended mouse tracking (`ESC[?1002h` + `ESC[?1006h`). Separate
+  signals per action: `pressed`/`released`/`positionChanged`/`wheel`, each
+  carrying a `TuiMouseEvent` (`button`, `x`, `y`, `modifiers`, `wheelDelta`,
+  `accepted`). Dispatcher picks the deepest `mouseEnabled` target; on
+  press, sets implicit grab and routes subsequent move/release to grabber
+  until release. `ev.accepted` defaults to true (consume); handlers set it
+  to false to bubble to the next `mouseEnabled` ancestor (Qt-style). Press
+  also click-to-focuses the accepting item if focusable. `MouseAction`
+  enum + `MouseEvent` struct in `key.h` are internal SGR-parser types.

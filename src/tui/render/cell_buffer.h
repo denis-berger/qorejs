@@ -68,6 +68,12 @@ public:
               int dstX, int dstY,
               int w, int h);
 
+    // Draw a box-drawing border around (x, y, w, h). Title is centered on
+    // the top edge. Does nothing if w < 2 or h < 2.
+    void drawBorder(int x, int y, int w, int h,
+                    uint32_t fg = ColorDefault, uint32_t bg = ColorDefault,
+                    const QString& title = {});
+
 private:
     int           m_cols = 0;
     int           m_rows = 0;

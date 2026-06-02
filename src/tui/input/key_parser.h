@@ -16,6 +16,9 @@ public:
     bool hasEvent() const;
     KeyEvent nextEvent();
 
+    bool hasMouseEvent() const;
+    MouseEvent nextMouseEvent();
+
     State state() const { return m_state; }
 
     // Flush a pending escape as a standalone KeyEscape.  Called by the
@@ -28,6 +31,7 @@ private:
     void handleByte(uint8_t b);
     void dispatchCsi(uint8_t finalByte);
     void handleSs3(uint8_t finalByte);
+    void dispatchMouse(bool press);
 
     State            m_state = StIdle;
 
@@ -42,8 +46,12 @@ private:
     // Pending SS3 byte (after ESC O, next byte is the final).
     bool             m_ss3Pending = false;
 
+    // SGR mouse sequence detected (first CSI param was '<').
+    bool             m_mousePending = false;
+
     // Completed events queue.
     QVector<KeyEvent> m_events;
+    QVector<MouseEvent> m_mouseEvents;
 };
 
 } // namespace tui

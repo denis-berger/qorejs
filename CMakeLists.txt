@@ -80,6 +80,7 @@ add_executable(dosjs
     src/tui/widgets/table.cpp
     src/tui/widgets/scrollview.cpp
     src/tui/widgets/canvas.cpp
+    src/tui/widgets/checkbox.cpp
     src/tui/widgets/textedit.cpp
     src/tui/tui_layout.cpp
     src/tui/tui_attached.cpp

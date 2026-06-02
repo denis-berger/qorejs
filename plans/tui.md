@@ -775,14 +775,14 @@ the answer is needed.
 | §7.13 | Single-Screen enforcement: assert vs document | 1 | assert |
 | §7.14 | Worker + TUI: hard-error vs no-op | 1 | hard-error |
 | §7.15 | `.mjs` + TUI: support or document-out | when asked | document as unsupported |
-| §7.9 | Borders: widget vs property on container | 4 | property (revisit after first real app) |
+| §7.9 | Borders: widget vs property on container | 4 | **resolved v0.8**: property on `TuiItem` (`border`/`borderTitle`/`borderFg`/`borderBg`), box-drawing chars, Yoga padding |
 | §7.7 | Resize storm: coalesce via 0-ms timer, or different scheme | 9 | reuse the render-invalidation timer |
 
 ### Wait for first real use (decide on first contact)
 
 | # | Open question |
 | - | ------------- |
-| §7.1 | Mouse support — defer to v0.7.1 |
+| §7.1 | Mouse support — **resolved v0.8**: SGR extended mouse, `Screen.mouseEnabled`, `TuiItem.mouseEnabled`, click-to-focus, scroll wheel. Modeled on QtQuick `MouseArea`: separate `pressed`/`released`/`positionChanged`/`wheel` signals with `TuiMouseEvent` payload, `ev.accepted` default-true, bubbles through mouseEnabled ancestors when ignored, implicit press-to-release grab. |
 | §7.2 | Image protocols (Sixel, Kitty graphics, iTerm2 inline) — defer entirely |
 | §7.3 | Theming / styling DSL — prototype in real `.qml`, see what feels least bad |
 | §7.4 | Wide chars / grapheme clusters beyond `wcwidth(3)` — fix on bug reports |
@@ -860,6 +860,26 @@ the answer is needed.
     Live editor example (`examples/tui/live-editor/`): split-screen
     QML editor (TextEdit) + Canvas preview via `Qt.createQmlObject`,
     400ms debounce timer, Ctrl+S save, file load via `argv[1]`.
+12. **TUI polish** ✓. `Stack` — content switcher (one child at a time,
+    `currentIndex`/`count`). `Checkbox` — toggle widget
+    (`text`/`checked`/`toggled`). Border properties on `TuiItem`
+    (`border`/`borderTitle`/`borderFg`/`borderBg`), box-drawing
+    chars with centered title, `CellBuffer::drawBorder()`, Yoga
+    padding of 1 cell when border enabled. Mouse support modeled on
+    QtQuick `MouseArea`: `TuiItem.mouseEnabled` opts items into hit
+    testing; `Screen.mouseEnabled` additionally toggles SGR mouse
+    tracking (`?1002h` + `?1006h`). Per-action signals on TuiItem:
+    `pressed`/`released`/`positionChanged`/`wheel`, each delivering a
+    `TuiMouseEvent` (`button`, `x`, `y`, `modifiers`, `wheelDelta`,
+    `accepted`). Dispatcher hits the deepest mouseEnabled target; on
+    press grants implicit grab routing subsequent move/release until
+    release. `ev.accepted` defaults to true; setting it false bubbles
+    to the next mouseEnabled ancestor (eventually reaching Screen).
+    Click-to-focus on the accepting item if focusable.
+    `MouseEvent`/`MouseAction` in key.h are internal SGR-parser types;
+    SGR mouse parsing lives in `KeyParser`.
+    Examples: `tui-stack.qml`, `tui-settings.qml`, `tui-borders.qml`,
+    `tui-mouse.qml`.
 
 ---
 

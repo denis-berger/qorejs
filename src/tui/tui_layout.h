@@ -105,3 +105,29 @@ private:
     int   m_alignItems = 4;
     float m_padding = 0;
 };
+
+// Content switcher — shows exactly one child at a time (currentIndex).
+class TuiStack : public TuiItem {
+    Q_OBJECT
+    Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+
+public:
+    explicit TuiStack(QObject* parent = nullptr);
+
+    int currentIndex() const;
+    void setCurrentIndex(int v);
+    int count() const;
+
+    void componentComplete() override;
+    void insertChild(int index, TuiItem* child) override;
+
+signals:
+    void currentIndexChanged();
+    void countChanged();
+
+private:
+    void applyDisplayStates();
+
+    int m_currentIndex = 0;
+};

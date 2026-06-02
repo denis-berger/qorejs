@@ -56,4 +56,20 @@ struct KeyEvent {
     KeyEvent(Key k, Modifier m, QString t) : key(k), modifiers(m), text(std::move(t)) {}
 };
 
+enum MouseAction : int {
+    MousePress      = 0,
+    MouseRelease    = 1,
+    MouseScrollUp   = 2,
+    MouseScrollDown = 3,
+    MouseMove       = 4,
+};
+
+struct MouseEvent {
+    MouseAction action = MousePress;
+    int button  = 0;
+    int col     = 0;
+    int row     = 0;
+    int modifiers = 0;
+};
+
 } // namespace tui

@@ -19,6 +19,14 @@ void KeyParser::emitEvent(const KeyEvent& ev) {
     m_events.append(ev);
 }
 
+bool KeyParser::hasMouseEvent() const {
+    return !m_mouseEvents.isEmpty();
+}
+
+MouseEvent KeyParser::nextMouseEvent() {
+    return m_mouseEvents.takeFirst();
+}
+
 void KeyParser::flushEscape() {
     if (m_state == StEscape) {
         emitEvent(KeyEvent(Escape, NoMod, {}));
@@ -70,6 +78,7 @@ void KeyParser::handleByte(uint8_t b) {
         if (b == '[') {
             m_csiParamCount = 0;
             m_ss3Pending = false;
+            m_mousePending = false;
             m_state = StCsiParam;
         } else if (b == 'O') {
             m_ss3Pending = true;
@@ -103,6 +112,10 @@ void KeyParser::handleByte(uint8_t b) {
             handleSs3(b);
             break;
         }
+        if (b == '<' && m_csiParamCount == 0) {
+            m_mousePending = true;
+            break;
+        }
         if (b >= 0x30 && b <= 0x3F) {
             if (m_csiParamCount < 16)
                 m_csiParams[m_csiParamCount++] = b;
@@ -110,7 +123,12 @@ void KeyParser::handleByte(uint8_t b) {
             m_state = StCsiIntermed;
         } else if (b >= 0x40 && b <= 0x7E) {
             m_state = StIdle;
-            dispatchCsi(b);
+            if (m_mousePending) {
+                m_mousePending = false;
+                dispatchMouse(b == 'M');
+            } else {
+                dispatchCsi(b);
+            }
         } else {
             m_state = StIdle;
         }
@@ -234,6 +252,64 @@ void KeyParser::handleSs3(uint8_t finalByte) {
     default:
         break;
     }
+}
+
+void KeyParser::dispatchMouse(bool press) {
+    // SGR mouse: ESC[<Cb;Cx;CyM or ESC[<Cb;Cx;Cym
+    // Cb encodes: bits 0-1 = button (0=left,1=middle,2=right),
+    //             bit 2 = shift, bit 3 = meta, bit 4 = ctrl,
+    //             bit 5 = scroll (64+button: 4=up,5=down),
+    //             bit 6 = movement.
+    int params[4] = {};
+    int paramCount = 0;
+    int current = -1;
+    for (int i = 0; i < m_csiParamCount; ++i) {
+        uint8_t c = m_csiParams[i];
+        if (c == ';') {
+            if (paramCount < 4)
+                params[paramCount++] = (current < 0) ? 0 : current;
+            current = -1;
+        } else if (c >= '0' && c <= '9') {
+            if (current < 0) current = 0;
+            current = current * 10 + (c - '0');
+        }
+    }
+    if (paramCount < 4)
+        params[paramCount++] = (current < 0) ? 0 : current;
+
+    if (paramCount < 3) return;
+
+    int cb = params[0];
+    int col = params[1] - 1; // SGR is 1-based
+    int row = params[2] - 1;
+
+    MouseEvent ev;
+    ev.col = col;
+    ev.row = row;
+    ev.modifiers = NoMod;
+    if (cb & 4)  ev.modifiers |= Shift;
+    if (cb & 8)  ev.modifiers |= Alt;
+    if (cb & 16) ev.modifiers |= Ctrl;
+
+    int buttonBits = cb & 3;
+    bool isScroll  = (cb & 64) != 0;
+    bool isMove    = (cb & 32) != 0;
+
+    if (isScroll) {
+        ev.button = (buttonBits == 0) ? 4 : 5; // 4=scroll up, 5=scroll down
+        ev.action = (buttonBits == 0) ? MouseScrollUp : MouseScrollDown;
+    } else if (isMove) {
+        ev.button = buttonBits;
+        ev.action = MouseMove;
+    } else if (press) {
+        ev.button = buttonBits;
+        ev.action = MousePress;
+    } else {
+        ev.button = buttonBits;
+        ev.action = MouseRelease;
+    }
+
+    m_mouseEvents.append(ev);
 }
 
 } // namespace tui
