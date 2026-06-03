@@ -888,11 +888,26 @@ the answer is needed.
     press grants implicit grab routing subsequent move/release until
     release. `ev.accepted` defaults to true; setting it false bubbles
     to the next mouseEnabled ancestor (eventually reaching Screen).
-    Click-to-focus on the accepting item if focusable.
+    Click-to-focus on the accepting item if focusable (independent of any
+    `mousePressEvent` override).
     `MouseEvent`/`MouseAction` in key.h are internal SGR-parser types;
     SGR mouse parsing lives in `KeyParser`.
+    Widget-level handlers: `Button` press→`clicked`; `Checkbox`
+    press→toggle; `List`/`Table` press→select row + wheel→scroll (Table
+    accounts for its header row); `ScrollView` wheel→scroll; `Input`/
+    `TextEdit` press→position cursor at the clicked cell (TextEdit maps
+    the cell to a UTF-16 index honoring wide chars, and wheel-scrolls by
+    moving the cursor since it has no independent scroll offset).
     Examples: `tui-stack.qml`, `tui-settings.qml`, `tui-borders.qml`,
-    `tui-mouse.qml`.
+    `tui-mouse.qml`. Mouse dispatch tests:
+    `tests/test_tui_mouse_{click,bubble,scroll,focus,table,textedit,input}.sh`
+    drive a PTY and inject SGR sequences.
+    `Input`/`TextEdit` `overwriteMode` property (mirrors Qt's
+    `QTextEdit.overwriteMode`): `Insert` toggles it; typed chars replace
+    the char under the cursor (up to line end) instead of shifting. Cursor
+    aspect tracks the mode — `AttrUnderline` caret (insert) vs `AttrReverse`
+    block (overwrite). Tests: `tests/test_tui_overwrite_{input,textedit}.sh`
+    inject `ESC[2~` then a char over a PTY.
 13. **Arrow-key directional focus navigation** ✓. Supplements Tab/Shift-Tab
     (declaration-order cycling) with 2-D spatial focus on the arrow keys,
     modeled on Qt `StrongFocus` / Textual's `focus_left/right/up/down`.

@@ -52,6 +52,8 @@ public:
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
+    void mousePressEvent(TuiMouseEvent* event) override;
+    void wheelEvent(TuiMouseEvent* event) override;
 
 signals:
     void columnsChanged();

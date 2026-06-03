@@ -64,6 +64,14 @@ void TuiTextEdit::setReadOnly(bool v) {
     emit readOnlyChanged();
 }
 
+bool TuiTextEdit::overwriteMode() const { return m_overwriteMode; }
+void TuiTextEdit::setOverwriteMode(bool v) {
+    if (m_overwriteMode == v) return;
+    m_overwriteMode = v;
+    emit overwriteModeChanged();
+    scheduleRender();
+}
+
 int  TuiTextEdit::fg() const { return m_fg; }
 void TuiTextEdit::setFg(int v) {
     if (m_fg == v) return;
@@ -83,6 +91,55 @@ void TuiTextEdit::setBg(int v) {
 const QStringList& TuiTextEdit::lines() const { return m_lines; }
 
 bool TuiTextEdit::acceptsTab() const { return true; }
+
+void TuiTextEdit::mousePressEvent(TuiMouseEvent* ev) {
+    int relRow = ev->y() - y();
+    int lineIdx = m_scrollOffset + relRow;
+    if (relRow < 0 || lineIdx < 0 || lineIdx >= m_lines.size()) {
+        ev->setAccepted(true);
+        return;
+    }
+    m_cursorRow = lineIdx;
+
+    // Map the clicked cell to a UTF-16 index, honoring wide chars (matches
+    // the cellWidth-based cursor placement in paint()).
+    int targetCol = qMax(0, ev->x() - x());
+    const QString& line = m_lines[m_cursorRow];
+    int w = 0, idx = 0;
+    while (idx < line.size()) {
+        QChar ch = line[idx];
+        uint32_t cp = ch.unicode();
+        int adv = 1;
+        if (ch.isHighSurrogate() && idx + 1 < line.size()
+            && line[idx + 1].isLowSurrogate()) {
+            cp = QChar::surrogateToUcs4(ch, line[idx + 1]);
+            adv = 2;
+        }
+        int cw = tui::charWidth(cp);
+        if (cw < 0) cw = 0;
+        if (w + cw > targetCol) break;
+        w += cw;
+        idx += adv;
+    }
+    m_cursorCol = idx;
+
+    ensureCursorVisible();
+    emitCursorChanged();
+    scheduleRender();
+    ev->setAccepted(true);
+}
+
+void TuiTextEdit::wheelEvent(TuiMouseEvent* ev) {
+    // No independent scroll offset — move the cursor, which scrolls the
+    // viewport via ensureCursorVisible().
+    int delta = (ev->wheelDelta() > 0) ? -3 : 3;
+    m_cursorRow = qBound(0, m_cursorRow + delta, m_lines.size() - 1);
+    m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
+    ensureCursorVisible();
+    emitCursorChanged();
+    scheduleRender();
+    ev->setAccepted(true);
+}
 
 void TuiTextEdit::ensureCursorVisible() {
     if (height() <= 0) return;
@@ -123,7 +180,8 @@ void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
             if (cursorScreenCol >= x() && cursorScreenCol < maxCol) {
                 int screenRow = y() + visRow;
                 tui::Cell cursorCell = buf.cellAt(cursorScreenCol, screenRow);
-                cursorCell.attrs = tui::AttrReverse;
+                // Reverse-video block for overwrite, underline caret for insert.
+                cursorCell.attrs = m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline;
                 buf.setCell(cursorScreenCol, screenRow, cursorCell);
             }
         }
@@ -205,6 +263,12 @@ bool TuiTextEdit::keyEvent(int key, const QString& text) {
     if (m_readOnly)
         return TuiItem::keyEvent(key, text);
 
+    // Toggle insert/overwrite mode.
+    if (key == tui::Insert) {
+        setOverwriteMode(!m_overwriteMode);
+        return true;
+    }
+
     // Tab inserts 4 spaces.
     if (key == tui::Tab) {
         m_lines[m_cursorRow].insert(m_cursorCol, QStringLiteral("    "));
@@ -219,7 +283,11 @@ bool TuiTextEdit::keyEvent(int key, const QString& text) {
 
     // Printable character input (0x20+ excludes control bytes 0x01–0x1F).
     if (key >= 0x20 && key < tui::Escape && !text.isEmpty()) {
-        m_lines[m_cursorRow].insert(m_cursorCol, text);
+        // Overwrite mode replaces chars under the cursor within the current
+        // line (up to its end) instead of shifting them right.
+        int overwritten = m_overwriteMode
+            ? qMin(text.length(), m_lines[m_cursorRow].size() - m_cursorCol) : 0;
+        m_lines[m_cursorRow].replace(m_cursorCol, overwritten, text);
         m_cursorCol += text.length();
         emit textChanged();
         ensureCursorVisible();

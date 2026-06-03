@@ -61,6 +61,14 @@ void TuiInput::setCursorPosition(int v) {
     scheduleRender();
 }
 
+bool TuiInput::overwriteMode() const { return m_overwriteMode; }
+void TuiInput::setOverwriteMode(bool v) {
+    if (m_overwriteMode == v) return;
+    m_overwriteMode = v;
+    emit overwriteModeChanged();
+    scheduleRender();
+}
+
 void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0) return;
 
@@ -85,7 +93,10 @@ void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
         int cursorCol = x() + (m_cursorPos - m_scrollOffset);
         if (cursorCol >= x() && cursorCol < maxCol) {
             tui::Cell cursorCell = buf.cellAt(cursorCol, y());
-            cursorCell.attrs = tui::AttrReverse;
+            // Cursor aspect reflects the edit mode: a reverse-video block for
+            // overwrite (it sits on the char it will replace), an underline
+            // caret for insert.
+            cursorCell.attrs = m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline;
             buf.setCell(cursorCol, y(), cursorCell);
         }
     }
@@ -95,9 +106,14 @@ bool TuiInput::keyEvent(int key, const QString& text) {
     // Printable character input.  Owned by the widget even when rejected at
     // maximumLength.
     if (key < tui::Escape && !text.isEmpty()) {
-        if (m_maximumLength > 0 && m_text.length() >= m_maximumLength)
+        // In overwrite mode, typed chars replace those under the cursor
+        // (up to end of text) rather than shifting them right.
+        int overwritten = m_overwriteMode
+            ? qMin(text.length(), m_text.length() - m_cursorPos) : 0;
+        if (m_maximumLength > 0
+            && m_text.length() - overwritten >= m_maximumLength)
             return true;
-        m_text.insert(m_cursorPos, text);
+        m_text.replace(m_cursorPos, overwritten, text);
         m_cursorPos += text.length();
         emit textChanged();
         ensureCursorVisible();
@@ -107,6 +123,9 @@ bool TuiInput::keyEvent(int key, const QString& text) {
     }
 
     switch (key) {
+    case tui::Insert:
+        setOverwriteMode(!m_overwriteMode);
+        return true;
     case tui::Backspace:
         if (m_cursorPos > 0) {
             m_text.remove(m_cursorPos - 1, 1);
@@ -144,6 +163,13 @@ bool TuiInput::keyEvent(int key, const QString& text) {
     }
 
     return TuiItem::keyEvent(key, text);
+}
+
+void TuiInput::mousePressEvent(TuiMouseEvent* ev) {
+    // Map the clicked cell to a character index (1 cell per char, matching
+    // paint()).  setCursorPosition clamps to [0, text length].
+    setCursorPosition(m_scrollOffset + (ev->x() - x()));
+    ev->setAccepted(true);
 }
 
 void TuiInput::ensureCursorVisible() {

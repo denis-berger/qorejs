@@ -10,6 +10,7 @@ class TuiInput : public TuiItem {
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
     Q_PROPERTY(int maximumLength READ maximumLength WRITE setMaximumLength NOTIFY maximumLengthChanged)
     Q_PROPERTY(int cursorPosition READ cursorPosition WRITE setCursorPosition NOTIFY cursorPositionChanged)
+    Q_PROPERTY(bool overwriteMode READ overwriteMode WRITE setOverwriteMode NOTIFY overwriteModeChanged)
 
 public:
     explicit TuiInput(QObject* parent = nullptr);
@@ -26,9 +27,12 @@ public:
     void    setMaximumLength(int v);
     int     cursorPosition() const;
     void    setCursorPosition(int v);
+    bool    overwriteMode() const;
+    void    setOverwriteMode(bool v);
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
+    void mousePressEvent(TuiMouseEvent* event) override;
 
 signals:
     void textChanged();
@@ -37,6 +41,7 @@ signals:
     void bgChanged();
     void maximumLengthChanged();
     void cursorPositionChanged();
+    void overwriteModeChanged();
     void accepted();
 
 private:
@@ -49,4 +54,5 @@ private:
     int     m_maximumLength = 0;
     int     m_cursorPos = 0;
     int     m_scrollOffset = 0;
+    bool    m_overwriteMode = false;
 };

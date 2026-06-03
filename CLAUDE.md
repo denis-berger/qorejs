@@ -326,8 +326,8 @@ per quirk.
   `TuiItem::acceptsTab()` virtual (default false); when true, Tab
   is delivered to the focused widget instead of triggering focus
   navigation. `TextEdit` (multi-line editor, `text`/`lineCount`/
-  `cursorRow`/`cursorCol`/`readOnly`/`fg`/`bg`, Yoga measure func,
-  vertical scroll, Tab inserts 4 spaces, acceptsTab returns true).
+  `cursorRow`/`cursorCol`/`readOnly`/`overwriteMode`/`fg`/`bg`, Yoga
+  measure func, vertical scroll, Tab inserts 4 spaces, acceptsTab true).
   Live editor example (`examples/tui/live-editor/`): split-screen
   QML editor + Canvas preview via `Qt.createQmlObject`, 400ms
   debounce, Ctrl+S save, file load via `argv[1]`.
@@ -345,8 +345,20 @@ per quirk.
   press, sets implicit grab and routes subsequent move/release to grabber
   until release. `ev.accepted` defaults to true (consume); handlers set it
   to false to bubble to the next `mouseEnabled` ancestor (Qt-style). Press
-  also click-to-focuses the accepting item if focusable. `MouseAction`
+  also click-to-focuses the accepting item if focusable (independent of
+  whether the widget overrides `mousePressEvent`). `MouseAction`
   enum + `MouseEvent` struct in `key.h` are internal SGR-parser types.
+  Widget-level mouse handlers (override `mousePressEvent`/`wheelEvent`):
+  `Button` (press→`clicked`), `Checkbox` (press→toggle), `List` and
+  `Table` (press→select row, wheel→scroll; Table offsets for its header
+  row), `ScrollView` (wheel→scroll), `Input` and `TextEdit`
+  (press→position cursor at the clicked cell; TextEdit is wide-char aware
+  and wheel-scrolls by moving the cursor).
+  `Input` and `TextEdit` have an `overwriteMode` property (mirrors Qt's
+  `QTextEdit.overwriteMode`): the `Insert` key toggles it; typed chars
+  replace the char under the cursor (up to line end) instead of shifting.
+  The cursor aspect reflects the mode — `AttrUnderline` caret for insert,
+  `AttrReverse` block for overwrite.
   Arrow-key directional focus navigation (Qt `StrongFocus` / Textual
   model): `TuiItem::keyEvent` returns `bool` (true = consumed). The
   focused widget gets the key first, then it bubbles up the parent

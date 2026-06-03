@@ -105,6 +105,7 @@ Screen {
                         placeholderText: "type your name..."
                         Tui.fillWidth: true
                         focus: true
+                        mouseEnabled: true
                         onAccepted: inputStatus.text = "Hello, " + nameInput.text + "!"
                     }
                 }
@@ -118,11 +119,17 @@ Screen {
                         maximumLength: 6
                         Tui.fillWidth: true
                         focus: true
+                        mouseEnabled: true
                         onAccepted: inputStatus.text = "Code: " + codeInput.text
                     }
                 }
 
-                Label { id: inputStatus; text: "Press Enter in an input to submit"; fg: 0xCCCC00 }
+                Label {
+                    id: inputStatus
+                    text: "Press Enter to submit | Insert toggles INS/OVR (mode: " +
+                          (nameInput.overwriteMode ? "OVR" : "INS") + ")"
+                    fg: 0xCCCC00
+                }
                 Label { text: "" }
 
                 Label { text: "── TextEdit ──"; fg: 0x00CC00 }
@@ -132,6 +139,7 @@ Screen {
                     Tui.fillWidth: true
                     Tui.flexGrow: 1
                     focus: true
+                    mouseEnabled: true
                     fg: 0xDDDDDD
                     bg: 0x1E1E1E
                     text: "Line 1: editable text\nLine 2: Tab inserts 4 spaces\nLine 3: use arrow keys"
@@ -140,10 +148,11 @@ Screen {
                 Label {
                     fg: 0x888888
                     text: "row=" + textEdit.cursorRow + " col=" + textEdit.cursorCol +
-                          " lines=" + textEdit.lineCount
+                          " lines=" + textEdit.lineCount +
+                          "  mode=" + (textEdit.overwriteMode ? "OVR" : "INS")
                 }
 
-                Label { fg: 0x666666; text: "Shift+Tab escapes TextEdit (Tab inserts spaces)" }
+                Label { fg: 0x666666; text: "Insert toggles INS/OVR (cursor: underline vs block) | Shift+Tab escapes" }
             }
 
             // ════════════════════════════════════════════════════════
@@ -207,6 +216,7 @@ Screen {
                     Tui.fillWidth: true
                     Tui.preferredHeight: 8
                     focus: true
+                    mouseEnabled: true
                     prefix: "▸ "
                     selectedFg: 0x000000
                     selectedBg: 0x00CCCC
@@ -226,6 +236,7 @@ Screen {
                     Tui.fillWidth: true
                     Tui.flexGrow: 1
                     focus: true
+                    mouseEnabled: true
                     headerFg: 0x000000
                     headerBg: 0x666666
                     selectedFg: 0x000000
@@ -434,6 +445,7 @@ Screen {
                     Tui.preferredHeight: 8
                     contentHeight: 30
                     focus: true
+                    mouseEnabled: true
 
                     Vbox {
                         Repeater {

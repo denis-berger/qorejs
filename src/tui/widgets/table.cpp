@@ -215,6 +215,23 @@ bool TuiTable::keyEvent(int key, const QString& text) {
     return TuiItem::keyEvent(key, text);
 }
 
+void TuiTable::mousePressEvent(TuiMouseEvent* ev) {
+    int headerRows = m_showHeader ? 1 : 0;
+    int relRow = ev->y() - y() - headerRows;
+    int idx = m_scrollOffset + relRow;
+    if (relRow >= 0 && idx >= 0 && idx < m_model.size())
+        setCurrentIndex(idx);
+    ev->setAccepted(true);
+}
+
+void TuiTable::wheelEvent(TuiMouseEvent* ev) {
+    if (ev->wheelDelta() > 0)
+        setCurrentIndex(m_currentIndex - 3);
+    else if (ev->wheelDelta() < 0)
+        setCurrentIndex(m_currentIndex + 3);
+    ev->setAccepted(true);
+}
+
 void TuiTable::ensureVisible() {
     int visibleRows = height() - (m_showHeader ? 1 : 0);
     if (visibleRows <= 0) return;

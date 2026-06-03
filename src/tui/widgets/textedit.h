@@ -10,6 +10,7 @@ class TuiTextEdit : public TuiItem {
     Q_PROPERTY(int cursorRow READ cursorRow NOTIFY cursorRowChanged)
     Q_PROPERTY(int cursorCol READ cursorCol NOTIFY cursorColChanged)
     Q_PROPERTY(bool readOnly READ readOnly WRITE setReadOnly NOTIFY readOnlyChanged)
+    Q_PROPERTY(bool overwriteMode READ overwriteMode WRITE setOverwriteMode NOTIFY overwriteModeChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
 
@@ -26,6 +27,9 @@ public:
     bool readOnly() const;
     void setReadOnly(bool v);
 
+    bool overwriteMode() const;
+    void setOverwriteMode(bool v);
+
     int  fg() const;
     void setFg(int v);
     int  bg() const;
@@ -37,6 +41,8 @@ public:
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
+    void mousePressEvent(TuiMouseEvent* event) override;
+    void wheelEvent(TuiMouseEvent* event) override;
 
 signals:
     void textChanged();
@@ -44,6 +50,7 @@ signals:
     void cursorRowChanged();
     void cursorColChanged();
     void readOnlyChanged();
+    void overwriteModeChanged();
     void fgChanged();
     void bgChanged();
 
@@ -56,6 +63,7 @@ private:
     int  m_cursorCol = 0;
     int  m_scrollOffset = 0;
     bool m_readOnly = false;
+    bool m_overwriteMode = false;
     int  m_fg = -1;
     int  m_bg = -1;
 };
