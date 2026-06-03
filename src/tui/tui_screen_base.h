@@ -101,9 +101,16 @@ protected:
                                   const QString& msg);
 
 private:
+    enum class Direction { Up, Down, Left, Right };
+
     void onStdinReady();
     void onEscapeTimeout();
     void dispatchKeyEvent(const tui::KeyEvent& ev);
     void collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out);
     void setFocusedItem(TuiItem* item);
+
+    // Move focus to the nearest focusable neighbour of the currently focused
+    // item in the given direction.  Invoked when an unmodified arrow key
+    // reaches the screen unhandled.  No-op if there is no candidate.
+    void focusInDirection(Direction dir);
 };

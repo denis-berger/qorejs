@@ -72,13 +72,13 @@ void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
     buf.putString(col, y(), m_text, fg, bg, attrs, maxCol);
 }
 
-void TuiCheckbox::keyEvent(int key, const QString& text) {
+bool TuiCheckbox::keyEvent(int key, const QString& text) {
     if (key == tui::Enter || key == 0x20) {
         m_checked = !m_checked;
         emit checkedChanged();
         emit toggled();
         scheduleRender();
-        return;
+        return true;
     }
-    TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(key, text);
 }

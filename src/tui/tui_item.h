@@ -156,8 +156,11 @@ protected:
     TuiScreenBase*  findScreen() const;
 
     // Called by the focus dispatch chain.  Base implementation emits
-    // keyPressed(key, text).  Subclasses override to handle keys internally.
-    virtual void keyEvent(int key, const QString& text);
+    // keyPressed(key, text) and returns false (unhandled).  Subclasses
+    // override to handle keys internally and return true when they consume
+    // the key; an unhandled (false) arrow key bubbles to the Screen, which
+    // may use it for directional focus navigation.
+    virtual bool keyEvent(int key, const QString& text);
     void childEvent(QChildEvent* event) override;
 
     QVector<TuiItem*> m_children;

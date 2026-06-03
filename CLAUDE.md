@@ -346,3 +346,15 @@ per quirk.
   to false to bubble to the next `mouseEnabled` ancestor (Qt-style). Press
   also click-to-focuses the accepting item if focusable. `MouseAction`
   enum + `MouseEvent` struct in `key.h` are internal SGR-parser types.
+  Arrow-key directional focus navigation (Qt `StrongFocus` / Textual
+  model): `TuiItem::keyEvent` returns `bool` (true = consumed). The
+  focused widget gets the key first, then it bubbles up the parent
+  chain; if it reaches `TuiScreenBase` unhandled AND is an unmodified
+  arrow, `focusInDirection()` moves focus to the nearest focusable
+  neighbour by Yoga geometry (half-plane filter → perpendicular-overlap
+  preference → nearest-edge distance → tree order; no wrap-around).
+  Widgets that consume arrows (Input, TextEdit, List, Table, ScrollView)
+  own them fully — focus does not escape at a boundary; Tab leaves them.
+  Lives on `TuiScreenBase` so `Screen` and `InlineRegion` share it.
+  Example: `examples/tui-arrow-nav.qml`. Known gap: items scrolled out
+  of a `ScrollView`/`Canvas` viewport can still be chosen as targets.

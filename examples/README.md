@@ -301,6 +301,7 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-tcp.qml` | `TcpServer {}` + `TcpSocket {}` — self-contained echo server/client round-trip. |
 | `tui-keyecho.qml` | Key echo — displays pressed key name + modifiers (`Key.*`/`Mod.*`), `q` to quit. |
 | `tui-focus.qml` | Focus navigation — 3 focusable Items, Tab/Shift-Tab cycling, `activeFocus` binding. |
+| `tui-arrow-nav.qml` | Arrow-key directional focus — button grid navigable with ↑↓←→ (nearest neighbour by geometry, no wrap), Tab still cycles; Input owns its arrows so focus stays put until Tab. |
 | `tui-menu.qml` | Menu selector — `Repeater {}` with Up/Down highlight, Enter to select. |
 | `tui-input-field.qml` | `Input {}` widget — native text input with cursor, placeholder, Backspace/Delete/arrows, Enter to submit. |
 | `tui-button.qml` | `Button {}` widget — `[ OK ]` / `[ Cancel ]`, Tab to navigate, Enter/Space to click. |

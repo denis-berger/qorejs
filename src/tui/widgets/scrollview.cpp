@@ -97,31 +97,31 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
     }
 }
 
-void TuiScrollView::keyEvent(int key, const QString& text) {
+bool TuiScrollView::keyEvent(int key, const QString& text) {
     int ch = m_contentHeight > 0 ? m_contentHeight : height();
     switch (key) {
     case tui::Up:
         setScrollY(m_scrollY - 1);
-        return;
+        return true;
     case tui::Down:
         setScrollY(m_scrollY + 1);
-        return;
+        return true;
     case tui::PageUp:
         setScrollY(m_scrollY - qMax(1, height()));
-        return;
+        return true;
     case tui::PageDown:
         setScrollY(m_scrollY + qMax(1, height()));
-        return;
+        return true;
     case tui::Home:
         setScrollY(0);
-        return;
+        return true;
     case tui::End:
         setScrollY(ch - height());
-        return;
+        return true;
     default:
         break;
     }
-    TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(key, text);
 }
 
 void TuiScrollView::wheelEvent(TuiMouseEvent* ev) {

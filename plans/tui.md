@@ -698,12 +698,22 @@ props — small cost, paid everywhere.
 Recommend enum + bitflag for both — cheaper at the binding layer and
 matches Qt convention. Decide when wiring the parser in milestone 5.
 
-### 7.11 Focus model
+### 7.11 Focus model — **resolved**
 
 QtQuick has `activeFocusOnTab` + `KeyNavigation` attached properties.
 Worth mimicking, but: tab order by declaration vs. explicit
 `Tui.tabIndex`? Containers walk their own children for `nextFocus()`,
 or `Screen` walks the whole tree? Decide in milestone 5–6.
+
+**Resolved:** `Screen`/`InlineRegion` (i.e. `TuiScreenBase`) walks the
+whole tree depth-first in declaration order — no `Tui.tabIndex`. Tab /
+Shift-Tab cycle this order (milestone 5). Milestone 13 added 2-D
+*directional* navigation on arrow keys (Qt `StrongFocus` / Textual
+model): `keyEvent` returns `bool`; an unmodified arrow the focused
+widget doesn't consume bubbles to `TuiScreenBase` and drives
+`focusInDirection()`, a geometry-based nearest-neighbour search. No
+explicit `KeyNavigation`-style per-item link targets — neighbours are
+computed from Yoga rects.
 
 ### 7.12 Ctrl+C in raw mode
 
@@ -880,6 +890,30 @@ the answer is needed.
     SGR mouse parsing lives in `KeyParser`.
     Examples: `tui-stack.qml`, `tui-settings.qml`, `tui-borders.qml`,
     `tui-mouse.qml`.
+13. **Arrow-key directional focus navigation** ✓. Supplements Tab/Shift-Tab
+    (declaration-order cycling) with 2-D spatial focus on the arrow keys,
+    modeled on Qt `StrongFocus` / Textual's `focus_left/right/up/down`.
+    `TuiItem::keyEvent` changed from `void` to `bool` (true = consumed);
+    all widget overrides updated. Dispatch in `TuiScreenBase` bubbles the
+    key from the focused item up the parent chain, stopping at the first
+    handler that returns true (or that moves focus). If it reaches the
+    screen unhandled AND is an **unmodified** arrow, `focusInDirection()`
+    picks the nearest focusable neighbour: half-plane filter in the travel
+    direction → prefer candidates whose perpendicular span overlaps →
+    nearest-edge (along-axis) distance → perpendicular centre distance →
+    tree order. No wrap-around at edges. Widgets that already consume
+    arrows (Input, TextEdit, List, Table, ScrollView) own them fully —
+    focus does **not** escape at a boundary; Tab leaves them ("widget owns
+    arrows" camp, like ncurses/Textual/Qt, not the tview/GTK
+    boundary-escape camp). Lives on `TuiScreenBase`, so `Screen` and
+    `InlineRegion` share it. Shift/Ctrl+Arrow left unconsumed (reserved
+    for future selection / word-nav). Known gap: items scrolled out of a
+    `ScrollView`/`Canvas` viewport can still be chosen as targets (selected
+    by absolute Yoga geometry, not viewport-clipped).
+    Example: `tui-arrow-nav.qml`. Tests: `test_tui_arrow_nav.sh`
+    (grid + no-wrap, all four directions), `test_tui_arrow_input.sh`
+    (Input keeps focus on arrows, Tab still leaves), `test_tui_arrow_inline.sh`
+    (InlineRegion inheritance).
 
 ---
 

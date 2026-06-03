@@ -130,8 +130,9 @@ void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-void TuiTextEdit::keyEvent(int key, const QString& text) {
-    // Navigation keys work in both normal and readOnly mode.
+bool TuiTextEdit::keyEvent(int key, const QString& text) {
+    // Navigation keys work in both normal and readOnly mode.  They are owned
+    // by the widget even at a boundary (no directional-focus escape).
     switch (key) {
     case tui::Up:
         if (m_cursorRow > 0) {
@@ -141,7 +142,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
             emitCursorChanged();
             scheduleRender();
         }
-        return;
+        return true;
     case tui::Down:
         if (m_cursorRow < m_lines.size() - 1) {
             m_cursorRow++;
@@ -150,7 +151,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
             emitCursorChanged();
             scheduleRender();
         }
-        return;
+        return true;
     case tui::Left:
         if (m_cursorCol > 0) {
             m_cursorCol--;
@@ -161,7 +162,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
         ensureCursorVisible();
         emitCursorChanged();
         scheduleRender();
-        return;
+        return true;
     case tui::Right:
         if (m_cursorCol < m_lines[m_cursorRow].size()) {
             m_cursorCol++;
@@ -172,39 +173,37 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
         ensureCursorVisible();
         emitCursorChanged();
         scheduleRender();
-        return;
+        return true;
     case tui::Home:
         m_cursorCol = 0;
         emitCursorChanged();
         scheduleRender();
-        return;
+        return true;
     case tui::End:
         m_cursorCol = m_lines[m_cursorRow].size();
         emitCursorChanged();
         scheduleRender();
-        return;
+        return true;
     case tui::PageUp:
         m_cursorRow = qMax(0, m_cursorRow - qMax(1, height()));
         m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
         ensureCursorVisible();
         emitCursorChanged();
         scheduleRender();
-        return;
+        return true;
     case tui::PageDown:
         m_cursorRow = qMin(m_lines.size() - 1, m_cursorRow + qMax(1, height()));
         m_cursorCol = qMin(m_cursorCol, m_lines[m_cursorRow].size());
         ensureCursorVisible();
         emitCursorChanged();
         scheduleRender();
-        return;
+        return true;
     default:
         break;
     }
 
-    if (m_readOnly) {
-        TuiItem::keyEvent(key, text);
-        return;
-    }
+    if (m_readOnly)
+        return TuiItem::keyEvent(key, text);
 
     // Tab inserts 4 spaces.
     if (key == tui::Tab) {
@@ -215,7 +214,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
         emitCursorChanged();
         YGNodeMarkDirty(yogaNode());
         scheduleLayout();
-        return;
+        return true;
     }
 
     // Printable character input (0x20+ excludes control bytes 0x01–0x1F).
@@ -227,7 +226,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
         emitCursorChanged();
         YGNodeMarkDirty(yogaNode());
         scheduleLayout();
-        return;
+        return true;
     }
 
     switch (key) {
@@ -243,7 +242,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
         emitCursorChanged();
         YGNodeMarkDirty(yogaNode());
         scheduleLayout();
-        return;
+        return true;
     }
     case tui::Backspace:
         if (m_cursorCol > 0) {
@@ -266,7 +265,7 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
             YGNodeMarkDirty(yogaNode());
             scheduleLayout();
         }
-        return;
+        return true;
     case tui::Delete:
         if (m_cursorCol < m_lines[m_cursorRow].size()) {
             m_lines[m_cursorRow].remove(m_cursorCol, 1);
@@ -281,10 +280,10 @@ void TuiTextEdit::keyEvent(int key, const QString& text) {
             YGNodeMarkDirty(yogaNode());
             scheduleLayout();
         }
-        return;
+        return true;
     default:
         break;
     }
 
-    TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(key, text);
 }

@@ -246,12 +246,27 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
         }
     }
 
+    bool handled = false;
     if (m_focusedItem) {
+        TuiItem* before = m_focusedItem;
         TuiItem* target = m_focusedItem;
         while (target && target != this) {
-            target->keyEvent(int(ev.key), ev.text);
-            if (m_focusedItem != target) break;
+            if (target->keyEvent(int(ev.key), ev.text)) { handled = true; break; }
+            // A handler that moved focus (without returning true) also counts
+            // as consuming the key.
+            if (m_focusedItem != before) { handled = true; break; }
             target = qobject_cast<TuiItem*>(target->parent());
+        }
+    }
+
+    // Unhandled, unmodified arrow keys drive 2-D directional focus navigation.
+    if (!handled && ev.modifiers == 0) {
+        switch (ev.key) {
+        case tui::Up:    focusInDirection(Direction::Up);    break;
+        case tui::Down:  focusInDirection(Direction::Down);  break;
+        case tui::Left:  focusInDirection(Direction::Left);  break;
+        case tui::Right: focusInDirection(Direction::Right); break;
+        default: break;
         }
     }
 
@@ -303,6 +318,88 @@ void TuiScreenBase::setFocusedItem(TuiItem* item) {
     m_focusedItem = item;
     if (m_focusedItem)
         m_focusedItem->setActiveFocusInternal(true);
+}
+
+void TuiScreenBase::focusInDirection(Direction dir) {
+    if (!m_focusedItem) return;
+
+    QVector<TuiItem*> items;
+    collectFocusableItems(this, items);
+    if (items.size() < 2) return;
+
+    // Focused item's rectangle edges.
+    const int fl = m_focusedItem->x();
+    const int ft = m_focusedItem->y();
+    const int fr = fl + m_focusedItem->width();
+    const int fb = ft + m_focusedItem->height();
+
+    TuiItem*  best        = nullptr;
+    bool      bestOverlap = false;
+    int       bestPrimary = 0;   // gap along the movement axis (>= 0)
+    int       bestPerp    = 0;   // perpendicular centre distance
+
+    for (TuiItem* cand : items) {
+        if (cand == m_focusedItem) continue;
+
+        const int cl = cand->x();
+        const int ct = cand->y();
+        const int cr = cl + cand->width();
+        const int cb = ct + cand->height();
+
+        int  primary;
+        bool overlap;
+        switch (dir) {
+        case Direction::Right:
+            if (cl < fr) continue;                 // must be to the right
+            primary = cl - fr;
+            overlap = ct < fb && cb > ft;           // vertical span overlaps
+            break;
+        case Direction::Left:
+            if (cr > fl) continue;
+            primary = fl - cr;
+            overlap = ct < fb && cb > ft;
+            break;
+        case Direction::Down:
+            if (ct < fb) continue;                  // must be below
+            primary = ct - fb;
+            overlap = cl < fr && cr > fl;           // horizontal span overlaps
+            break;
+        case Direction::Up:
+        default:
+            if (cb > ft) continue;
+            primary = ft - cb;
+            overlap = cl < fr && cr > fl;
+            break;
+        }
+
+        // Perpendicular centre distance, used as a tiebreak.
+        int perp;
+        if (dir == Direction::Left || dir == Direction::Right)
+            perp = qAbs((ct + cb) - (ft + fb));     // doubled centres cancel
+        else
+            perp = qAbs((cl + cr) - (fl + fr));
+
+        // Prefer overlap, then nearest along-axis gap, then nearest centre.
+        bool better;
+        if (!best)
+            better = true;
+        else if (overlap != bestOverlap)
+            better = overlap;                       // overlapping always wins
+        else if (primary != bestPrimary)
+            better = primary < bestPrimary;
+        else
+            better = perp < bestPerp;
+
+        if (better) {
+            best        = cand;
+            bestOverlap = overlap;
+            bestPrimary = primary;
+            bestPerp    = perp;
+        }
+    }
+
+    if (best)
+        setFocusedItem(best);
 }
 
 void TuiScreenBase::grantInitialFocus() {

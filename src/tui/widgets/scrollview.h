@@ -28,7 +28,7 @@ public:
     bool clipsChildren() const override;
     void applyLayoutResults() override;
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    void keyEvent(int key, const QString& text) override;
+    bool keyEvent(int key, const QString& text) override;
     void wheelEvent(TuiMouseEvent* event) override;
 
 signals:

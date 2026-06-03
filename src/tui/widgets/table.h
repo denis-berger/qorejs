@@ -51,7 +51,7 @@ public:
     int          totalWidth() const;
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    void keyEvent(int key, const QString& text) override;
+    bool keyEvent(int key, const QString& text) override;
 
 signals:
     void columnsChanged();

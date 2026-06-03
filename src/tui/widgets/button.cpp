@@ -66,12 +66,12 @@ void TuiButton::paint(tui::CellBuffer& buf, tui::ColorTier) {
     buf.putString(col, row, QStringLiteral(" ]"), fg, bg, attrs, maxCol);
 }
 
-void TuiButton::keyEvent(int key, const QString& text) {
+bool TuiButton::keyEvent(int key, const QString& text) {
     if (key == tui::Enter || key == 0x20) {
         emit clicked();
-        return;
+        return true;
     }
-    TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(key, text);
 }
 
 void TuiButton::mousePressEvent(TuiMouseEvent* ev) {

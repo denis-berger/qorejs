@@ -185,34 +185,34 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-void TuiTable::keyEvent(int key, const QString& text) {
+bool TuiTable::keyEvent(int key, const QString& text) {
     int headerRows = m_showHeader ? 1 : 0;
     switch (key) {
     case tui::Up:
         setCurrentIndex(m_currentIndex - 1);
-        return;
+        return true;
     case tui::Down:
         setCurrentIndex(m_currentIndex + 1);
-        return;
+        return true;
     case tui::Home:
         setCurrentIndex(0);
-        return;
+        return true;
     case tui::End:
         setCurrentIndex(m_model.size() - 1);
-        return;
+        return true;
     case tui::PageUp:
         setCurrentIndex(m_currentIndex - qMax(1, height() - headerRows));
-        return;
+        return true;
     case tui::PageDown:
         setCurrentIndex(m_currentIndex + qMax(1, height() - headerRows));
-        return;
+        return true;
     case tui::Enter:
         emit accepted();
-        return;
+        return true;
     default:
         break;
     }
-    TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(key, text);
 }
 
 void TuiTable::ensureVisible() {

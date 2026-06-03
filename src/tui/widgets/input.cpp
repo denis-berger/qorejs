@@ -91,18 +91,19 @@ void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-void TuiInput::keyEvent(int key, const QString& text) {
-    // Printable character input.
+bool TuiInput::keyEvent(int key, const QString& text) {
+    // Printable character input.  Owned by the widget even when rejected at
+    // maximumLength.
     if (key < tui::Escape && !text.isEmpty()) {
         if (m_maximumLength > 0 && m_text.length() >= m_maximumLength)
-            return;
+            return true;
         m_text.insert(m_cursorPos, text);
         m_cursorPos += text.length();
         emit textChanged();
         ensureCursorVisible();
         emit cursorPositionChanged();
         scheduleRender();
-        return;
+        return true;
     }
 
     switch (key) {
@@ -115,34 +116,34 @@ void TuiInput::keyEvent(int key, const QString& text) {
             emit cursorPositionChanged();
             scheduleRender();
         }
-        return;
+        return true;
     case tui::Delete:
         if (m_cursorPos < m_text.length()) {
             m_text.remove(m_cursorPos, 1);
             emit textChanged();
             scheduleRender();
         }
-        return;
+        return true;
     case tui::Left:
         setCursorPosition(m_cursorPos - 1);
-        return;
+        return true;
     case tui::Right:
         setCursorPosition(m_cursorPos + 1);
-        return;
+        return true;
     case tui::Home:
         setCursorPosition(0);
-        return;
+        return true;
     case tui::End:
         setCursorPosition(m_text.length());
-        return;
+        return true;
     case tui::Enter:
         emit accepted();
-        return;
+        return true;
     default:
         break;
     }
 
-    TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(key, text);
 }
 
 void TuiInput::ensureCursorVisible() {
