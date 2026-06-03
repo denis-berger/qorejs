@@ -23,10 +23,17 @@ void TuiScreenBase::sigwinchHandler(int) {
 }
 
 TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {
-    // Side-effect for the inherited mouseEnabled flag: toggle SGR extended
-    // mouse tracking sequences when it changes.
-    connect(this, &TuiItem::mouseEnabledChanged, this, [this]() {
-        if (mouseEnabled()) {
+    // Terminal mouse tracking is driven by mouseMode (see setMouseMode),
+    // not by the per-item mouseEnabled policy.
+}
+
+void TuiScreenBase::setMouseMode(MouseMode m) {
+    if (m_mouseMode == m) return;
+    const bool wasTracking = (m_mouseMode != None);
+    const bool nowTracking = (m != None);
+    m_mouseMode = m;
+    if (nowTracking != wasTracking) {
+        if (nowTracking) {
             ::write(STDOUT_FILENO, "\x1b[?1002h", 8);
             ::write(STDOUT_FILENO, "\x1b[?1006h", 8);
             setMouseTracking(true);
@@ -35,12 +42,13 @@ TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {
             ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
             setMouseTracking(false);
         }
-    });
+    }
+    emit mouseModeChanged();
 }
 
 TuiScreenBase::~TuiScreenBase() {
     if (s_active == this) {
-        if (mouseEnabled()) {
+        if (m_mouseMode != None) {
             ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
             ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
         }
@@ -483,7 +491,7 @@ TuiItem* TuiScreenBase::itemAt(int col, int row, TuiItem* root) {
             row >= child->y() && row < child->y() + child->height()) {
             TuiItem* deeper = itemAt(col, row, child);
             if (deeper) return deeper;
-            if (child->mouseEnabled()) return child;
+            if (child->effectiveMouseEnabled()) return child;
         }
     }
     return nullptr;
@@ -519,7 +527,7 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev) {
         target = m_mouseGrabber;
     } else {
         target = itemAt(mev.col, mev.row, this);
-        if (!target && mouseEnabled())
+        if (!target && effectiveMouseEnabled())
             target = this;
     }
 
@@ -551,7 +559,7 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev) {
         TuiItem* parent = qobject_cast<TuiItem*>(cur->parent());
         cur = nullptr;
         while (parent) {
-            if (parent->mouseEnabled()) { cur = parent; break; }
+            if (parent->effectiveMouseEnabled()) { cur = parent; break; }
             parent = qobject_cast<TuiItem*>(parent->parent());
         }
     }

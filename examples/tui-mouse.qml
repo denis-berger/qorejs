@@ -2,10 +2,15 @@ import QtQml 2.15
 import Tui 1.0
 
 // Mouse demo — click buttons, scroll the list, see coordinates.
+//
+// Explicit mode: mouseMode turns terminal tracking on, but each widget must
+// opt in with `mouseEnabled: true`.  (For the opposite — everything on by
+// default — use `mouseMode: Screen.Implicit` and drop the per-widget flags;
+// see examples/tui-gallery.qml.)
 
 Screen {
     id: root
-    mouseEnabled: true
+    mouseMode: Screen.Explicit
 
     Hbox {
         Tui.fillWidth: true

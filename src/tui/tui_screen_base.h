@@ -21,10 +21,17 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(int columns READ columns NOTIFY resized)
     Q_PROPERTY(int rows READ rows NOTIFY resized)
     Q_PROPERTY(bool hardwareCursor READ hardwareCursor WRITE setHardwareCursor NOTIFY hardwareCursorChanged)
-    // mouseEnabled is inherited from TuiItem; we override the setter to emit
-    // the SGR enable/disable escape sequences when it flips.
+    Q_PROPERTY(MouseMode mouseMode READ mouseMode WRITE setMouseMode NOTIFY mouseModeChanged)
 
 public:
+    // App-wide mouse policy.  Drives terminal tracking (coupled: on for
+    // Explicit/Implicit, off for None) and the default for items whose
+    // mouseEnabled is "inherit": Implicit -> participate, Explicit/None -> not.
+    // Defaults to None so apps that don't use the mouse never grab it
+    // (matching the pre-v0.9 default of no tracking).
+    enum MouseMode { Explicit, Implicit, None };
+    Q_ENUM(MouseMode)
+
     explicit TuiScreenBase(QObject* parent = nullptr);
     ~TuiScreenBase() override;
 
@@ -46,6 +53,9 @@ public:
     bool hardwareCursor() const { return m_hardwareCursor; }
     void setHardwareCursor(bool v);
 
+    MouseMode mouseMode() const { return m_mouseMode; }
+    void setMouseMode(MouseMode m);
+
     void requestFocus(TuiItem* item);
     void focusNext();
     void focusPrevious();
@@ -61,6 +71,7 @@ signals:
     void lastTextChanged();
     void diffEnabledChanged();
     void hardwareCursorChanged();
+    void mouseModeChanged();
 
 protected:
     void initTerminal(bool altScreen);
@@ -86,6 +97,7 @@ protected:
     tui::ColorTier               m_tier = tui::ColorTier::Ansi16;
     bool                         m_diffEnabled = true;
     bool                         m_hardwareCursor = true;
+    MouseMode                    m_mouseMode = None;
     bool                         m_renderPending = false;
     QSocketNotifier*             m_stdinNotifier = nullptr;
     int                          m_columns = 0;

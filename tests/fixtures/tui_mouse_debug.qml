@@ -3,7 +3,7 @@ import Tui 1.0
 
 Screen {
     id: root
-    mouseEnabled: true
+    mouseMode: Screen.Explicit
 
     function dbg(msg) {
         var f = new QFile("/tmp/dosjs_mouse_debug.log");

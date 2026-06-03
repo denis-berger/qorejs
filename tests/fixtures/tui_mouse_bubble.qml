@@ -6,6 +6,7 @@ import Tui 1.0
 
 Screen {
     id: root
+    mouseMode: Screen.Explicit
     mouseEnabled: true
 
     property int innerHits: 0

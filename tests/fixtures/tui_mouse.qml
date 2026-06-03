@@ -1,11 +1,11 @@
 import QtQml 2.15
 import Tui 1.0
 
-// Verify mouseEnabled property works without errors.
+// Verify mouseMode / mouseEnabled properties work without errors.
 
 Screen {
     id: root
-    mouseEnabled: true
+    mouseMode: Screen.Explicit
 
     Vbox {
         padding: 1
@@ -37,12 +37,12 @@ Screen {
         onTriggered: {
             step++;
             if (step === 1) {
-                if (!root.mouseEnabled) {
-                    console.error("FAIL: mouseEnabled not true");
+                if (root.mouseMode !== Screen.Explicit) {
+                    console.error("FAIL: mouseMode not Explicit");
                     exit(1);
                 }
-                if (!btn.mouseEnabled) {
-                    console.error("FAIL: button mouseEnabled not true");
+                if (btn.mouseEnabled !== "on") {
+                    console.error("FAIL: button mouseEnabled not 'on'");
                     exit(1);
                 }
                 console.error("MOUSE_OK");

@@ -7,7 +7,7 @@ import Tui 1.0
 // raw-mode restore path, not the destructor. Exit via Ctrl-C (byte 0x03).
 
 Screen {
-    mouseEnabled: true
+    mouseMode: Screen.Explicit
     Component.onCompleted: console.log("MOUSE_TEARDOWN_READY")
     onInterrupted: exit(0)
     Timer { interval: 5000; running: true; onTriggered: { console.error("FAIL timeout"); exit(1) } }

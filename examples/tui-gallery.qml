@@ -5,13 +5,16 @@
 //
 // Seven tabs, switched via the button bar at the top.  Mouse and keyboard
 // are both active everywhere.  Ctrl-C to quit.
+//
+// Mouse is enabled app-wide via `mouseMode: Screen.Implicit`: every widget
+// participates by default, so no per-widget `mouseEnabled` is needed.
 
 import QtQml 2.15
 import Tui 1.0
 
 Screen {
     id: root
-    mouseEnabled: true
+    mouseMode: Screen.Implicit
 
     // ── shared state ──────────────────────────────────────────────
     property string mouseInfo: ""
@@ -36,13 +39,13 @@ Screen {
             Tui.fillWidth: true
             padding: 1
 
-            Button { text: "Labels";    focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 0 }
-            Button { text: "Inputs";    focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 1 }
-            Button { text: "Btn/Chk";   focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 2 }
-            Button { text: "List/Tbl";  focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 3 }
-            Button { text: "Prog/Spin"; focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 4 }
-            Button { text: "Layout";    focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 5 }
-            Button { text: "Scroll/Cv"; focus: true; mouseEnabled: true; onClicked: stack.currentIndex = 6 }
+            Button { text: "Labels";    focus: true; onClicked: stack.currentIndex = 0 }
+            Button { text: "Inputs";    focus: true; onClicked: stack.currentIndex = 1 }
+            Button { text: "Btn/Chk";   focus: true; onClicked: stack.currentIndex = 2 }
+            Button { text: "List/Tbl";  focus: true; onClicked: stack.currentIndex = 3 }
+            Button { text: "Prog/Spin"; focus: true; onClicked: stack.currentIndex = 4 }
+            Button { text: "Layout";    focus: true; onClicked: stack.currentIndex = 5 }
+            Button { text: "Scroll/Cv"; focus: true; onClicked: stack.currentIndex = 6 }
 
             Label {
                 Tui.flexGrow: 1
@@ -93,7 +96,6 @@ Screen {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
                 padding: 1
-                mouseEnabled: true
 
                 Label { text: "── Input ──"; fg: 0x00CC00 }
 
@@ -105,7 +107,6 @@ Screen {
                         placeholderText: "type your name..."
                         Tui.fillWidth: true
                         focus: true
-                        mouseEnabled: true
                         onAccepted: inputStatus.text = "Hello, " + nameInput.text + "!"
                     }
                 }
@@ -119,7 +120,6 @@ Screen {
                         maximumLength: 6
                         Tui.fillWidth: true
                         focus: true
-                        mouseEnabled: true
                         onAccepted: inputStatus.text = "Code: " + codeInput.text
                     }
                 }
@@ -144,7 +144,6 @@ Screen {
                     Tui.fillWidth: true
                     Tui.flexGrow: 1
                     focus: true
-                    mouseEnabled: true
                     fg: 0xDDDDDD
                     bg: 0x1E1E1E
                     text: "Line 1: editable text\nLine 2: Tab inserts 4 spaces\nLine 3: use arrow keys"
@@ -173,11 +172,11 @@ Screen {
 
                 Hbox {
                     spacing: 1
-                    Button { text: "Alpha";   focus: true; mouseEnabled: true; onClicked: bcStatus.text = "Alpha clicked" }
-                    Button { text: "Bravo";   focus: true; mouseEnabled: true; onClicked: bcStatus.text = "Bravo clicked" }
-                    Button { text: "Charlie"; focus: true; mouseEnabled: true; onClicked: bcStatus.text = "Charlie clicked" }
+                    Button { text: "Alpha";   focus: true; onClicked: bcStatus.text = "Alpha clicked" }
+                    Button { text: "Bravo";   focus: true; onClicked: bcStatus.text = "Bravo clicked" }
+                    Button { text: "Charlie"; focus: true; onClicked: bcStatus.text = "Charlie clicked" }
                     Button {
-                        text: "Styled"; focus: true; mouseEnabled: true; fg: 0x000000; bg: 0xFF8800
+                        text: "Styled"; focus: true; fg: 0x000000; bg: 0xFF8800
                         onClicked: bcStatus.text = "Styled button (fg+bg)"
                     }
                 }
@@ -188,10 +187,10 @@ Screen {
                 Label { text: "── Checkbox ──"; fg: 0x00CC00 }
                 Label { text: "" }
 
-                Checkbox { id: cbA; text: "Enable logging";    focus: true; mouseEnabled: true; onToggled: updateCheckState() }
-                Checkbox { id: cbB; text: "Dark mode";         focus: true; mouseEnabled: true; onToggled: updateCheckState() }
-                Checkbox { id: cbC; text: "Auto-update";       focus: true; mouseEnabled: true; onToggled: updateCheckState() }
-                Checkbox { id: cbD; text: "Show hidden files";  focus: true; mouseEnabled: true; onToggled: updateCheckState() }
+                Checkbox { id: cbA; text: "Enable logging";    focus: true; onToggled: updateCheckState() }
+                Checkbox { id: cbB; text: "Dark mode";         focus: true; onToggled: updateCheckState() }
+                Checkbox { id: cbC; text: "Auto-update";       focus: true; onToggled: updateCheckState() }
+                Checkbox { id: cbD; text: "Show hidden files";  focus: true; onToggled: updateCheckState() }
 
                 Label { text: "" }
 
@@ -221,7 +220,6 @@ Screen {
                     Tui.fillWidth: true
                     Tui.preferredHeight: 8
                     focus: true
-                    mouseEnabled: true
                     prefix: "▸ "
                     selectedFg: 0x000000
                     selectedBg: 0x00CCCC
@@ -241,7 +239,6 @@ Screen {
                     Tui.fillWidth: true
                     Tui.flexGrow: 1
                     focus: true
-                    mouseEnabled: true
                     headerFg: 0x000000
                     headerBg: 0x666666
                     selectedFg: 0x000000
@@ -450,7 +447,6 @@ Screen {
                     Tui.preferredHeight: 8
                     contentHeight: 30
                     focus: true
-                    mouseEnabled: true
 
                     Vbox {
                         Repeater {

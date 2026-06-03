@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QQmlListProperty>
+#include <QVariant>
 #include <QQmlParserStatus>
 #include <QVector>
 
@@ -65,10 +66,17 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(QString borderTitle READ borderTitle WRITE setBorderTitle NOTIFY borderTitleChanged)
     Q_PROPERTY(int borderFg READ borderFg WRITE setBorderFg NOTIFY borderFgChanged)
     Q_PROPERTY(int borderBg READ borderBg WRITE setBorderBg NOTIFY borderBgChanged)
-    Q_PROPERTY(bool mouseEnabled READ mouseEnabled WRITE setMouseEnabled NOTIFY mouseEnabledChanged)
+    // Accepts "inherit" (default) / "on" / "off", or the bool aliases
+    // true/false.  QVariant so QML can assign either a string or a bool.
+    Q_PROPERTY(QVariant mouseEnabled READ mouseEnabled WRITE setMouseEnabled NOTIFY mouseEnabledChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
+    // Per-item mouse participation policy.  Tri-state so that "inherit"
+    // (the default) defers to the nearest explicit ancestor, and ultimately
+    // to Screen.mouseMode.  See effectiveMouseEnabled().
+    enum MousePolicy { MouseInherit, MouseOn, MouseOff };
+
     explicit TuiItem(QObject* parent = nullptr);
     ~TuiItem() override;
 
@@ -99,8 +107,13 @@ public:
     int   borderBg() const;
     void  setBorderBg(int v);
 
-    bool  mouseEnabled() const;
-    void  setMouseEnabled(bool v);
+    QVariant mouseEnabled() const;
+    void     setMouseEnabled(const QVariant& v);
+
+    // Resolved participation: walk self->ancestors, first explicit On/Off
+    // wins; if none is explicit, fall back to Screen.mouseMode (Implicit ->
+    // true, Explicit/None -> false).  Used by the mouse dispatcher.
+    bool    effectiveMouseEnabled() const;
 
     int     childCount() const;
     TuiItem* childAt(int i) const;
@@ -209,5 +222,5 @@ private:
     QString  m_borderTitle;
     int      m_borderFg = -1;
     int      m_borderBg = -1;
-    bool     m_mouseEnabled = false;
+    MousePolicy m_mousePolicy = MouseInherit;
 };

@@ -5,6 +5,7 @@ import Tui 1.0
 
 Screen {
     id: root
+    mouseMode: Screen.Explicit
     mouseEnabled: true
 
     property int scrollDownCount: 0

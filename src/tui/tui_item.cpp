@@ -174,11 +174,50 @@ void TuiItem::setBorderBg(int v) {
     scheduleRender();
 }
 
-bool TuiItem::mouseEnabled() const { return m_mouseEnabled; }
-void TuiItem::setMouseEnabled(bool v) {
-    if (m_mouseEnabled == v) return;
-    m_mouseEnabled = v;
+QVariant TuiItem::mouseEnabled() const {
+    switch (m_mousePolicy) {
+    case MouseOn:  return QStringLiteral("on");
+    case MouseOff: return QStringLiteral("off");
+    default:       return QStringLiteral("inherit");
+    }
+}
+
+void TuiItem::setMouseEnabled(const QVariant& v) {
+    // Accept the canonical "on"/"off"/"inherit" strings plus bool aliases
+    // (true -> on, false -> off), so `mouseEnabled: true` keeps working.
+    MousePolicy p = MouseInherit;
+    if (v.typeId() == QMetaType::Bool) {
+        p = v.toBool() ? MouseOn : MouseOff;
+    } else {
+        const QString s = v.toString().trimmed().toLower();
+        if (s == QLatin1String("on") || s == QLatin1String("true") || s == QLatin1String("1"))
+            p = MouseOn;
+        else if (s == QLatin1String("off") || s == QLatin1String("false") || s == QLatin1String("0"))
+            p = MouseOff;
+        else
+            p = MouseInherit;
+    }
+    if (m_mousePolicy == p) return;
+    m_mousePolicy = p;
     emit mouseEnabledChanged();
+}
+
+bool TuiItem::effectiveMouseEnabled() const {
+    // "off" cascades: an explicitly disabled item or any disabled ancestor
+    // disables the whole subtree (matches Qt's `enabled` semantics).
+    for (const TuiItem* it = this; it;
+         it = qobject_cast<const TuiItem*>(it->parent()))
+        if (it->m_mousePolicy == MouseOff) return false;
+    // "on" is per-item: it participates regardless of mode, but does NOT
+    // propagate down to "inherit" descendants (an unmarked Label inside an
+    // enabled container stays transparent, so clicks fall through to it).
+    if (m_mousePolicy == MouseOn) return true;
+    // "inherit": defer to the app-wide policy.  Implicit => participate.
+    // findScreen() only walks ancestors, so handle the case where `this` is
+    // itself the Screen/InlineRegion root.
+    const TuiScreenBase* scr = qobject_cast<const TuiScreenBase*>(this);
+    if (!scr) scr = findScreen();
+    return scr && scr->mouseMode() == TuiScreenBase::Implicit;
 }
 
 void TuiItem::mousePressEvent(TuiMouseEvent* ev)   { emit pressed(ev); }

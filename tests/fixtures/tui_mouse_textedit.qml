@@ -5,7 +5,7 @@ import Tui 1.0
 
 Screen {
     id: root
-    mouseEnabled: true
+    mouseMode: Screen.Explicit
 
     TextEdit {
         id: te

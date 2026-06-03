@@ -384,3 +384,26 @@ per quirk.
   Lives on `TuiScreenBase` so `Screen` and `InlineRegion` share it.
   Example: `examples/tui-arrow-nav.qml`. Known gap: items scrolled out
   of a `ScrollView`/`Canvas` viewport can still be chosen as targets.
+- **v0.9 (in progress)**: app-wide mouse policy + hierarchical
+  participation. `Screen.mouseMode` enum (`Explicit`/`Implicit`/`None`,
+  default `None`) replaces `Screen.mouseEnabled` as the terminal-tracking
+  switch — tracking is now *coupled* to the mode (SGR `?1002h`/`?1006h`
+  on for `Explicit`/`Implicit`, off for `None`). Default `None` preserves
+  the old "no mouse unless asked" behavior (apps that don't opt in never
+  grab the mouse / lose native selection). `TuiItem::mouseEnabled` is now
+  **tri-state** (`QVariant`: `"inherit"` (default) / `"on"` / `"off"`,
+  with bool `true`/`false` accepted as `"on"`/`"off"` aliases).
+  `effectiveMouseEnabled()` resolves participation: an `"off"` item or any
+  `"off"` ancestor disables the whole subtree (cascades, like Qt's
+  `enabled`); an explicit `"on"` participates regardless of mode but does
+  NOT propagate down to `"inherit"` descendants (so an unmarked `Label`
+  inside an enabled container stays click-through); `"inherit"` defers to
+  `mouseMode` (`Implicit` ⇒ participate, `Explicit`/`None` ⇒ not). The
+  dispatcher/hit-test (`itemAt`, bubble loop, screen fall-through) all use
+  `effectiveMouseEnabled()` instead of the raw flag. `findScreen()` only
+  walks ancestors, so `effectiveMouseEnabled()` self-checks
+  `qobject_cast<TuiScreenBase*>(this)` for the root. Migration: a Screen
+  that set `mouseEnabled: true` now sets `mouseMode: Screen.Explicit`
+  (keep per-widget `mouseEnabled: true`) or `Screen.Implicit` (drop them).
+  Examples: `examples/tui-mouse.qml` (explicit), `examples/tui-gallery.qml`
+  (implicit). Tests: `tests/test_tui_mouse_mode.sh`.
