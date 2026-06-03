@@ -74,11 +74,20 @@ void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
 bool TuiCheckbox::keyEvent(int key, const QString& text) {
     if (key == tui::Enter || key == 0x20) {
-        m_checked = !m_checked;
-        emit checkedChanged();
-        emit toggled();
-        scheduleRender();
+        toggle();
         return true;
     }
     return TuiItem::keyEvent(key, text);
+}
+
+void TuiCheckbox::mousePressEvent(TuiMouseEvent* ev) {
+    toggle();
+    ev->setAccepted(true);
+}
+
+void TuiCheckbox::toggle() {
+    m_checked = !m_checked;
+    emit checkedChanged();
+    emit toggled();
+    scheduleRender();
 }

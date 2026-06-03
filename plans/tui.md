@@ -872,7 +872,10 @@ the answer is needed.
     400ms debounce timer, Ctrl+S save, file load via `argv[1]`.
 12. **TUI polish** ✓. `Stack` — content switcher (one child at a time,
     `currentIndex`/`count`). `Checkbox` — toggle widget
-    (`text`/`checked`/`toggled`). Border properties on `TuiItem`
+    (`text`/`checked`/`toggled`); toggles on Space/Enter
+    (`keyEvent`) and on mouse press (`mousePressEvent`), both routed
+    through a private `toggle()` so `toggled` fires identically for
+    keyboard and mouse. Border properties on `TuiItem`
     (`border`/`borderTitle`/`borderFg`/`borderBg`), box-drawing
     chars with centered title, `CellBuffer::drawBorder()`, Yoga
     padding of 1 cell when border enabled. Mouse support modeled on

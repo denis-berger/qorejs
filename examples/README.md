@@ -323,6 +323,7 @@ go to a resources list (same as QtQuick's `data` property).
 | `tui-settings.qml` | `Checkbox {}` — four toggles (Dark Mode, Notifications, Auto-save, Verbose) with live state display. |
 | `tui-borders.qml` | `border`/`borderTitle` properties — dashboard-style titled panels (CPU, Memory, Disk). |
 | `tui-mouse.qml` | Mouse support — `mouseEnabled` on `Screen` + widgets, `onPressed`/`onWheel(ev)` with `TuiMouseEvent` (`button`/`x`/`y`/`wheelDelta`/`accepted`), click-to-focus, scroll wheel on `List`. |
+| `tui-gallery.qml` | Capstone showcase — every widget, layout, and feature across seven tab-switched pages (`Stack`): Labels, Inputs/`TextEdit`, Buttons/`Checkbox`, `List`/`Table`, `Progress`/`Spinner`, layouts/borders/attached props, `ScrollView`/`Canvas`. Mouse + keyboard active throughout. |
 
 ### Multi-file TUI applications
 

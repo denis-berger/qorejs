@@ -23,6 +23,7 @@ public:
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
+    void mousePressEvent(TuiMouseEvent* event) override;
 
 signals:
     void textChanged();
@@ -32,6 +33,8 @@ signals:
     void toggled();
 
 private:
+    void    toggle();
+
     QString m_text;
     bool    m_checked = false;
     int     m_fg = -1;

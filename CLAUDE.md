@@ -332,7 +332,8 @@ per quirk.
   QML editor + Canvas preview via `Qt.createQmlObject`, 400ms
   debounce, Ctrl+S save, file load via `argv[1]`.
 - **v0.8**: TUI polish. `Stack` (content switcher, `currentIndex`/`count`).
-  `Checkbox` (toggle, `text`/`checked`/`toggled` signal). Border properties
+  `Checkbox` (toggle, `text`/`checked`/`toggled` signal; toggles on both
+  Space/Enter and mouse press, emitting `toggled` either way). Border properties
   on `TuiItem`: `border`, `borderTitle`, `borderFg`, `borderBg` —
   box-drawing chars with optional centered title, Yoga padding of 1 cell.
   Mouse support modeled on QtQuick `MouseArea`: `mouseEnabled` on `TuiItem`
