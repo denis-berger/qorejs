@@ -23,6 +23,12 @@ constexpr unsigned kRestoreInlineLen   = sizeof(kRestoreInline) - 1;
 
 bool g_altScreen = true;
 
+// SGR extended mouse tracking enable/disable sequences (?1002 button+drag,
+// ?1006 SGR coordinates). Disabled in the restore path when active.
+constexpr char     kDisableMouse[]    = "\x1b[?1006l\x1b[?1002l";
+constexpr unsigned kDisableMouseLen   = sizeof(kDisableMouse) - 1;
+bool               g_mouseTracking     = false;
+
 // TU-private state for the restore path. Stashed here (not on the RawMode
 // instance) so the atexit / signal handlers can reach it without chasing
 // pointers through possibly-already-destroyed objects.
@@ -35,6 +41,10 @@ bool g_hooksInstalled = false;
 void doRestore() noexcept {
     bool expected = false;
     if (!g_restored.compare_exchange_strong(expected, true)) return;
+    if (g_mouseTracking) {
+        ssize_t m = ::write(STDOUT_FILENO, kDisableMouse, kDisableMouseLen);
+        (void)m;
+    }
     if (g_termiosSaved) {
         tcsetattr(STDIN_FILENO, TCSANOW, &g_origTermios);
     }
@@ -58,7 +68,8 @@ void installHooksOnce() {
     if (g_hooksInstalled) return;
     g_hooksInstalled = true;
     std::atexit(atexitHandler);
-    for (int s : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL}) {
+    for (int s : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL,
+                  SIGHUP, SIGTERM, SIGINT}) {
         std::signal(s, signalRestoreHandler);
     }
 }
@@ -86,4 +97,8 @@ RawMode::RawMode(bool altScreen) {
 
 RawMode::~RawMode() {
     if (m_active) doRestore();
+}
+
+void setMouseTracking(bool enabled) {
+    g_mouseTracking = enabled;
 }

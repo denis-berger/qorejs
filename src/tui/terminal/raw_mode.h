@@ -19,3 +19,10 @@ private:
     bool m_termiosSaved = false;
     bool m_active = false;
 };
+
+// Register whether SGR mouse tracking is currently enabled, so the shared
+// restore path (RawMode destructor, std::atexit, signal handlers) emits the
+// disable sequences. Without this, an abnormal exit — or our normal exit,
+// which leaks the QQmlEngine and so never runs the Screen's destructor —
+// leaves the terminal reporting mouse events as stray input.
+void setMouseTracking(bool enabled);

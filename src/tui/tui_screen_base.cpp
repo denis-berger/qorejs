@@ -29,9 +29,11 @@ TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {
         if (mouseEnabled()) {
             ::write(STDOUT_FILENO, "\x1b[?1002h", 8);
             ::write(STDOUT_FILENO, "\x1b[?1006h", 8);
+            setMouseTracking(true);
         } else {
             ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
             ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
+            setMouseTracking(false);
         }
     });
 }
