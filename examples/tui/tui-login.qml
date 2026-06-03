@@ -35,7 +35,7 @@ Screen {
                 focus: true
                 onAccepted: {
                     console.log("Login: user=" + user.text + " pass=" + pass.text)
-                    exit(0)
+                    Qt.quit()
                 }
             }
         }
@@ -50,17 +50,17 @@ Screen {
                 focus: true
                 onClicked: {
                     console.log("Login: user=" + user.text + " pass=" + pass.text)
-                    exit(0)
+                    Qt.quit()
                 }
             }
             Button {
                 text: "Quit"
                 focus: true
-                onClicked: exit(0)
+                onClicked: Qt.quit()
             }
         }
     }
 
-    onInterrupted: exit(0)
-    Timer { interval: 30000; running: true; onTriggered: exit(0) }
+    onInterrupted: Qt.quit()
+    Timer { interval: 30000; running: true; onTriggered: Qt.quit() }
 }

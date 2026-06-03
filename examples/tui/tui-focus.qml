@@ -46,10 +46,10 @@ Screen {
     }
 
     onKeyPressed: function(key, text) {
-        if (key === 113) exit(0)
+        if (key === 113) Qt.quit()
     }
 
-    onInterrupted: exit(0)
+    onInterrupted: Qt.quit()
 
-    Timer { interval: 10000; running: true; onTriggered: exit(0) }
+    Timer { interval: 10000; running: true; onTriggered: Qt.quit() }
 }

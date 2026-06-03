@@ -66,8 +66,10 @@ Screen {
             if (root.step >= 20) {
                 progressTimer.stop();
                 pctLabel.text = "  done!";
-                setTimeout(function() { exit(0); }, 800);
+                quitTimer.start();   // one-shot; portable quit (works on any host)
             }
         }
     }
+
+    Timer { id: quitTimer; interval: 800; repeat: false; onTriggered: Qt.quit() }
 }

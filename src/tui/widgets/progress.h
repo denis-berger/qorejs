@@ -4,6 +4,7 @@
 
 class TuiProgress : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Progress)
     Q_PROPERTY(qreal value READ value WRITE setValue NOTIFY valueChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)

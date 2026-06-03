@@ -37,11 +37,11 @@ Screen {
             root.selected = (root.selected + 1) % root.items.length
         } else if (key === Key.Enter) {
             console.log("Selected: " + root.items[root.selected])
-            exit(0)
+            Qt.quit()
         }
     }
 
-    onInterrupted: exit(0)
+    onInterrupted: Qt.quit()
 
-    Timer { interval: 15000; running: true; onTriggered: exit(0) }
+    Timer { interval: 15000; running: true; onTriggered: Qt.quit() }
 }

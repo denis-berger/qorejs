@@ -2,12 +2,15 @@
 
 #include <QJSValue>
 #include <QObject>
+#include <QtQmlIntegration>
 
 // Singleton accessible as `Tui.Render` after `import Tui 1.0`. Thin script
 // front-end onto CellBuffer + AnsiEmitter so tests (and curious users) can
 // exercise the renderer in isolation, without a `Tui.Screen` or a PTY.
 class TuiRender : public QObject {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Render)
+    QML_SINGLETON
 public:
     explicit TuiRender(QObject* parent = nullptr) : QObject(parent) {}
 

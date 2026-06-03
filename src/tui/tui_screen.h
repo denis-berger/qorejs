@@ -4,6 +4,7 @@
 
 class TuiScreen : public TuiScreenBase {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Screen)
 
 public:
     explicit TuiScreen(QObject* parent = nullptr);

@@ -38,10 +38,10 @@ Screen {
         if (mods.length > 0) info += "  [" + mods.join("+") + "]"
         lastInfo = info
 
-        if (key === 113) exit(0)  // 'q'
+        if (key === 113) Qt.quit()  // 'q'
     }
 
-    onInterrupted: exit(0)
+    onInterrupted: Qt.quit()
 
     Vbox {
         padding: 2
@@ -53,5 +53,5 @@ Screen {
         Label { text: "press 'q' to quit"; fg: 0x888888 }
     }
 
-    Timer { interval: 10000; running: true; onTriggered: exit(0) }
+    Timer { interval: 10000; running: true; onTriggered: Qt.quit() }
 }

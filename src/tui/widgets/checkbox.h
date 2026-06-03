@@ -4,6 +4,7 @@
 
 class TuiCheckbox : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Checkbox)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(bool checked READ checked WRITE setChecked NOTIFY checkedChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)

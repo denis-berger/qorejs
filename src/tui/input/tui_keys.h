@@ -1,14 +1,17 @@
 #pragma once
 
 #include <QObject>
+#include <QtQmlIntegration>
 
-// QObject wrapper that exposes tui::Key and tui::Modifier enums to JS/QML.
-// Registered as global Key.* and Mod.* via newQMetaObject in register_all.cpp.
+// QObject wrapper that exposes tui::Key and tui::Modifier enums to QML.
+// Registered as the `Tui.Key` and `Tui.Mod` singletons (see TuiMods below).
 // Values are mirrored from input/key.h (V4 quirk #1: Q_ENUM values must be
 // on the QObject itself, not inherited from a plain enum).
 
 class TuiKeys : public QObject {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Key)
+    QML_SINGLETON
 public:
     enum Key {
         Null      = 0x0000,
@@ -51,4 +54,15 @@ public:
     Q_ENUM(Modifier)
 
     explicit TuiKeys(QObject* parent = nullptr) : QObject(parent) {}
+};
+
+// `Tui.Mod` singleton. A QML element carries a single name, so the modifier
+// enum is surfaced through this trivial alias of TuiKeys (which already
+// mirrors tui::Modifier as the Modifier Q_ENUM).
+class TuiMods : public TuiKeys {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Mod)
+    QML_SINGLETON
+public:
+    explicit TuiMods(QObject* parent = nullptr) : TuiKeys(parent) {}
 };

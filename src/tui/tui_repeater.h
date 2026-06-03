@@ -7,6 +7,7 @@
 
 class TuiRepeater : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Repeater)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(QQmlComponent* delegate READ delegate WRITE setDelegate NOTIFY delegateChanged)

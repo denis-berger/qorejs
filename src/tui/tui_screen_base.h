@@ -14,6 +14,7 @@ class RawMode;
 
 class TuiScreenBase : public TuiItem {
     Q_OBJECT
+    QML_ANONYMOUS
     Q_PROPERTY(int lastKey READ lastKey NOTIFY lastKeyChanged)
     Q_PROPERTY(int lastModifiers READ lastModifiers NOTIFY lastModifiersChanged)
     Q_PROPERTY(QString lastText READ lastText NOTIFY lastTextChanged)

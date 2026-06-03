@@ -19,7 +19,7 @@ Screen {
             placeholderText: "type here..."
             onAccepted: {
                 console.log("Input: " + inp.text)
-                exit(0)
+                Qt.quit()
             }
         }
 
@@ -27,6 +27,6 @@ Screen {
         Label { text: "type text, Backspace to delete, Enter to submit"; fg: 0x888888 }
     }
 
-    onInterrupted: exit(0)
-    Timer { interval: 30000; running: true; onTriggered: exit(0) }
+    onInterrupted: Qt.quit()
+    Timer { interval: 30000; running: true; onTriggered: Qt.quit() }
 }

@@ -5,6 +5,7 @@
 
 class TuiCanvas : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Canvas)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
 

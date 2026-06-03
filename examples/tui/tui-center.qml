@@ -18,7 +18,8 @@ Screen {
         }
     }
 
-    Component.onCompleted: {
-        setTimeout(function() { exit(0); }, 3000);
-    }
+    // Auto-exit after 3 s. Qt.quit() + a declarative Timer are portable across
+    // hosts (dosjs and the bare qoreml/qml tool); the dosjs timer/quit globals
+    // are not.
+    Timer { interval: 3000; running: true; repeat: false; onTriggered: Qt.quit() }
 }

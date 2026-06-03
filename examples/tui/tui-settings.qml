@@ -43,6 +43,6 @@ Screen {
         }
     }
 
-    onInterrupted: exit(0)
-    Timer { interval: 120000; running: true; onTriggered: exit(0) }
+    onInterrupted: Qt.quit()
+    Timer { interval: 120000; running: true; onTriggered: Qt.quit() }
 }

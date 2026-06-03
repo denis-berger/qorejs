@@ -10,10 +10,92 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus Sql)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBGPIOD REQUIRED libgpiod)
 
-# Yoga (flexbox layout engine) — static lib from libyoga-dev
+qt_standard_project_setup(REQUIRES 6.5)
+
+# Yoga (flexbox layout engine) — static lib from libyoga-dev. Only the TUI
+# module uses it.
 find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h)
 find_library(YOGA_LIBRARY NAMES yogacore)
 
+# Where the Tui QML plugin is installed so external hosts (qml/qmlscene) and
+# dosjs find it via the default QML import path. Defaults to Qt's QML dir.
+if(NOT DEFINED QML_INSTALL_DIR)
+    find_program(QTPATHS6_EXECUTABLE NAMES qtpaths6 qtpaths)
+    if(QTPATHS6_EXECUTABLE)
+        execute_process(COMMAND ${QTPATHS6_EXECUTABLE} --query QT_INSTALL_QML
+                        OUTPUT_VARIABLE QML_INSTALL_DIR
+                        OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+    if(NOT QML_INSTALL_DIR)
+        set(QML_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/lib/qml")
+    endif()
+endif()
+
+# ----------------------------------------------------------------------------
+# Tui — standalone QML module (terminal widget set + Yoga layout).
+# Self-contained: zero dependency on dosjs core. Built as a dynamically
+# loadable QML plugin so ANY QML host (`qml`, `qmlscene`, dosjs) can
+# `import Tui 1.0`. NOT linked into the dosjs binary.
+# ----------------------------------------------------------------------------
+# SHARED + PLUGIN_TARGET == backing target → one self-contained, dynamically
+# loadable plugin (libtui_module.so), so external hosts (qml/qmlscene) can
+# dlopen it from the import path.
+qt_add_library(tui_module SHARED)
+qt_add_qml_module(tui_module
+    URI Tui
+    VERSION 1.0
+    PLUGIN_TARGET tui_module
+    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Tui
+    SOURCES
+        src/tui/tui_item.cpp                src/tui/tui_item.h
+        src/tui/tui_screen_base.cpp         src/tui/tui_screen_base.h
+        src/tui/tui_screen.cpp              src/tui/tui_screen.h
+        src/tui/tui_inline_region.cpp       src/tui/tui_inline_region.h
+        src/tui/tui_render.cpp              src/tui/tui_render.h
+        src/tui/tui_layout.cpp              src/tui/tui_layout.h
+        src/tui/tui_attached.cpp            src/tui/tui_attached.h
+        src/tui/tui_repeater.cpp            src/tui/tui_repeater.h
+        src/tui/input/key_parser.cpp        src/tui/input/key_parser.h
+        src/tui/input/tui_keys.cpp          src/tui/input/tui_keys.h
+        src/tui/terminal/raw_mode.cpp       src/tui/terminal/raw_mode.h
+        src/tui/render/unicode_width.cpp    src/tui/render/unicode_width.h
+        src/tui/render/cell_buffer.cpp      src/tui/render/cell_buffer.h
+        src/tui/render/ansi_emitter.cpp     src/tui/render/ansi_emitter.h
+        src/tui/widgets/label.cpp           src/tui/widgets/label.h
+        src/tui/widgets/button.cpp          src/tui/widgets/button.h
+        src/tui/widgets/input.cpp           src/tui/widgets/input.h
+        src/tui/widgets/progress.cpp        src/tui/widgets/progress.h
+        src/tui/widgets/list.cpp            src/tui/widgets/list.h
+        src/tui/widgets/spinner.cpp         src/tui/widgets/spinner.h
+        src/tui/widgets/table.cpp           src/tui/widgets/table.h
+        src/tui/widgets/scrollview.cpp      src/tui/widgets/scrollview.h
+        src/tui/widgets/canvas.cpp          src/tui/widgets/canvas.h
+        src/tui/widgets/checkbox.cpp        src/tui/widgets/checkbox.h
+        src/tui/widgets/textedit.cpp        src/tui/widgets/textedit.h
+)
+# `src` resolves the inter-header "tui/..." includes; the per-directory entries
+# let the generated qmltyperegistrations.cpp resolve its bare-basename
+# `#include <button.h>` / `<tui_layout.h>` guards (moc records only basenames).
+target_include_directories(tui_module PRIVATE
+    src
+    src/tui
+    src/tui/input
+    src/tui/render
+    src/tui/terminal
+    src/tui/widgets
+    ${YOGA_INCLUDE_DIR})
+target_link_libraries(tui_module PRIVATE Qt6::Core Qt6::Qml ${YOGA_LIBRARY})
+target_compile_options(tui_module PRIVATE -Wall -Wextra -Wpedantic)
+
+# Install the loadable plugin + qmldir + .qmltypes into the QML import path.
+# The .qrc is a build-time artifact; not needed at runtime.
+install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
+        DESTINATION "${QML_INSTALL_DIR}/Tui"
+        PATTERN "*.qrc" EXCLUDE)
+
+# ----------------------------------------------------------------------------
+# dosjs — the interpreter binary. Imports the Tui plugin at runtime.
+# ----------------------------------------------------------------------------
 add_executable(dosjs
     src/main.cpp
     src/runner.cpp
@@ -26,7 +108,10 @@ add_executable(dosjs
     src/worker.cpp
     src/timers.cpp
     src/exit.cpp
+    src/signal_handler.cpp
     src/qt_bindings/register_all.cpp
+    src/qt_bindings/register_qml_bindings.cpp
+    src/qt_bindings/js_keys.h
     src/qt_bindings/js_file.cpp
     src/qt_bindings/js_file_info.cpp
     src/qt_bindings/js_io_device.cpp
@@ -58,39 +143,25 @@ add_executable(dosjs
     src/qt_bindings/js_save_file.cpp
     src/qt_bindings/js_sql_database.cpp
     src/qt_bindings/js_sql_query.cpp
-    src/signal_handler.cpp
-    src/tui/tui_item.cpp
-    src/tui/tui_screen_base.cpp
-    src/tui/tui_screen.cpp
-    src/tui/tui_inline_region.cpp
-    src/tui/input/key_parser.cpp
-    src/tui/input/tui_keys.cpp
-    src/tui/tui_render.cpp
-    src/tui/register_tui.cpp
-    src/tui/terminal/raw_mode.cpp
-    src/tui/render/unicode_width.cpp
-    src/tui/render/cell_buffer.cpp
-    src/tui/render/ansi_emitter.cpp
-    src/tui/widgets/label.cpp
-    src/tui/widgets/button.cpp
-    src/tui/widgets/input.cpp
-    src/tui/widgets/progress.cpp
-    src/tui/widgets/list.cpp
-    src/tui/widgets/spinner.cpp
-    src/tui/widgets/table.cpp
-    src/tui/widgets/scrollview.cpp
-    src/tui/widgets/canvas.cpp
-    src/tui/widgets/checkbox.cpp
-    src/tui/widgets/textedit.cpp
-    src/tui/tui_layout.cpp
-    src/tui/tui_attached.cpp
-    src/tui/tui_repeater.cpp
 )
 
-target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS} ${YOGA_INCLUDE_DIR})
+target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
 target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql
-                                    ${LIBGPIOD_LIBRARIES} gpiodcxx ${YOGA_LIBRARY})
+                                    ${LIBGPIOD_LIBRARIES} gpiodcxx)
 
 target_compile_options(dosjs PRIVATE -Wall -Wextra -Wpedantic)
 
 install(TARGETS dosjs RUNTIME DESTINATION bin)
+
+# ----------------------------------------------------------------------------
+# qoreml — minimal headless QtQml runtime (Qt core + QML only; no QtQuick/Gui).
+# A bare QML host: loads a .qml and runs the loop. Knows nothing about TUI —
+# `import Tui 1.0` (or any other non-QtQuick module) resolves via the standard
+# QML import path / -I / $QML_IMPORT_PATH, same as the stock `qml` tool but
+# without the GUI stack.
+# ----------------------------------------------------------------------------
+add_executable(qoreml src/qoreml_main.cpp)
+target_compile_definitions(qoreml PRIVATE QOREML_VERSION="${PROJECT_VERSION}")
+target_link_libraries(qoreml PRIVATE Qt6::Core Qt6::Qml)
+target_compile_options(qoreml PRIVATE -Wall -Wextra -Wpedantic)
+install(TARGETS qoreml RUNTIME DESTINATION bin)

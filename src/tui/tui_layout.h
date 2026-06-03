@@ -5,6 +5,7 @@
 // Horizontal flexbox container.
 class TuiHbox : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Hbox)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
     Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
     Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
@@ -40,6 +41,7 @@ private:
 // Grid container — items flow left-to-right, wrapping into rows.
 class TuiGrid : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Grid)
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY columnsChanged)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
     Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
@@ -74,6 +76,7 @@ private:
 // Vertical flexbox container.
 class TuiVbox : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Vbox)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
     Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
     Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
@@ -109,6 +112,7 @@ private:
 // Content switcher — shows exactly one child at a time (currentIndex).
 class TuiStack : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Stack)
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 

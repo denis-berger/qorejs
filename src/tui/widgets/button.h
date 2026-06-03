@@ -4,6 +4,7 @@
 
 class TuiButton : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Button)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)

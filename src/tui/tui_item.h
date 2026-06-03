@@ -2,8 +2,9 @@
 
 #include <QObject>
 #include <QQmlListProperty>
-#include <QVariant>
 #include <QQmlParserStatus>
+#include <QtQmlIntegration>
+#include <QVariant>
 #include <QVector>
 
 #include <yoga/Yoga.h>
@@ -23,6 +24,7 @@ class TuiScreenBase;
 // can call ev.accepted = false to bubble to the parent.
 class TuiMouseEvent : public QObject {
     Q_OBJECT
+    QML_ANONYMOUS
     Q_PROPERTY(int button READ button CONSTANT)
     Q_PROPERTY(int x READ x CONSTANT)
     Q_PROPERTY(int y READ y CONSTANT)
@@ -51,6 +53,7 @@ public:
 
 class TuiItem : public QObject, public QQmlParserStatus {
     Q_OBJECT
+    QML_NAMED_ELEMENT(Item)
     Q_INTERFACES(QQmlParserStatus)
     Q_PROPERTY(int x READ x WRITE setX NOTIFY xChanged)
     Q_PROPERTY(int y READ y WRITE setY NOTIFY yChanged)

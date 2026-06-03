@@ -44,7 +44,7 @@ Screen {
         onTriggered: {
             step++;
             root.alert = (step === 3 || step === 4);
-            if (step >= 6) exit(0);
+            if (step >= 6) Qt.quit();
         }
     }
 }

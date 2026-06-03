@@ -289,6 +289,49 @@ Non-visual QtQml elements (`Timer`, `Binding`, `Connections`) can be placed
 directly inside `Screen` — TUI items go to the visual tree, other objects
 go to a resources list (same as QtQuick's `data` property).
 
+### Running the Tui module under any QML host
+
+`Tui` is a standalone QML module (built to `build/qml/Tui/`, installed to the
+Qt QML import path), so the same `.qml` runs under **any** QML host — not just
+dosjs. Three hosts, same engine:
+
+- **`dosjs`** — batteries-included (system bindings + JS globals).
+- **`qoreml`** — this project's minimal headless runtime: Qt core + QML only,
+  no QtGui/QtQuick. The leanest host for terminal/non-visual QML.
+- **`qml6`** — Debian's stock `qml-qt6` tool; general-purpose but links QtGui.
+
+```bash
+# from the repo root, after `cmake --build build`
+
+# qoreml — no GUI stack, so no QPA platform is needed at all (only -I):
+scripts/run-qoreml.sh examples/tui/tui-button.qml
+# (equivalently: ./build/qoreml -I build/qml <file>.qml)
+
+# stock qml tool — links QtGui, so on a headless box pick an offscreen platform:
+scripts/run-qml.sh examples/tui/tui-button.qml
+# (equivalently: QT_QPA_PLATFORM=offscreen qml6 -I build/qml <file>.qml)
+```
+
+After `cmake --install`, the module is on the default QML import path and `-I`
+is unnecessary for either host.
+
+Two things differ from dosjs as host (apply to both `qoreml` and `qml6`):
+- dosjs-only globals don't exist (`exit`, `argv`, `require`,
+  `signalToPromise`, `setTimeout`/`setInterval`, `onSignal`, and the
+  `new QFile()`-style JS constructors). The **portable** equivalents work in
+  every host: `Qt.quit()` / `Qt.exit(code)` to exit (dosjs honours these too),
+  and the QtQml `Timer {}` element instead of `setTimeout`.
+- The async Qt bindings used declaratively (`Process {}`, `TcpSocket {}`, …)
+  live in dosjs's separate `Dos` module (`import Dos 1.0`), which only dosjs
+  registers — so `tui-process.qml` / `tui-tcp.qml` run under dosjs, not a bare
+  QML host.
+
+Almost all bundled TUI examples use the portable idioms and run unchanged under
+`qoreml`/`qml6` as well as dosjs. Only five reach into the system and are
+therefore dosjs-only: `tui-process` and `tui-tcp` (`import Dos`), `tui-columns`
+and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
+(`onSignal`).
+
 | File | What it shows |
 |------|--------------|
 | `tui-center.qml` | Minimal — centered Label, auto-exit after 3 s. |

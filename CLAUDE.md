@@ -33,12 +33,28 @@ QtQuick).
   engine.newQMetaObject(&JsFoo::staticMetaObject))` for every exposed Qt
   class. Wrappers add `Q_INVOKABLE` constructors that stock Qt classes
   lack. One wrapper per pair of files under `src/qt_bindings/`.
-- **Declarative types** (TUI etc.): registered via
-  `qmlRegisterType<T>("Tui", 1, 0, "Foo")` so they're usable as
-  `Foo { ... }` in QML. Qt bindings with async lifecycle (Process,
-  TcpSocket, TcpServer, etc.) are dual-registered: `new QTcpSocket()`
-  in JS, `TcpSocket {}` in QML (Q-dropped names, like QtQuick's
-  `Rectangle` not `QRectangle`).
+- **TUI is a standalone QML module.** The `src/tui/` widget set is built by
+  `qt_add_qml_module` (CMakeLists.txt) into a self-contained, dynamically
+  loadable `Tui` plugin (`build/qml/Tui/`), installed to the Qt QML import
+  path. Types use declarative `QML_ELEMENT`/`QML_NAMED_ELEMENT` macros (not
+  imperative `qmlRegisterType`). It has ZERO dependency on dosjs core, so ANY
+  QML host (`qml`, `qmlscene`, dosjs) can `import Tui 1.0`. dosjs is just a
+  host: it adds `<exe-dir>/qml` (and Qt's standard `$QML_IMPORT_PATH`) to the
+  engine's import path and imports the plugin like everyone else — it does NOT
+  link it.
+  `qoreml` (`src/qoreml_main.cpp`) is the minimal sibling host: a bare
+  `QCoreApplication` + `QQmlEngine` runner linking only `Core`+`Qml` (no
+  QtGui/QtQuick, no system bindings, no JS globals) — the leanest way to run a
+  `Tui` (or any non-QtQuick) `.qml`. Same engine as dosjs, minus the batteries.
+  Caveat: the stock `qml`/`qmlscene` tools link QtGui; on a headless box set
+  `QT_QPA_PLATFORM=offscreen`, and prefer `qml` over `qmlscene` (the latter
+  forces a window, unsuitable for a terminal root).
+- **Declarative Qt bindings** (async-lifecycle: Process, TcpSocket, TcpServer,
+  etc.) are dosjs-specific, so they live in a separate `Dos` URI registered by
+  dosjs (`src/qt_bindings/register_qml_bindings.cpp`), NOT in the host-agnostic
+  `Tui` module. They are dual-exposed: `new QTcpSocket()` in JS (via
+  `register_all.cpp`), `TcpSocket {}` in QML after `import Dos 1.0` (Q-dropped
+  names, like QtQuick's `Rectangle` not `QRectangle`).
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
   `EventTracker`'s async refcount is zero. Each binding wrapper increments

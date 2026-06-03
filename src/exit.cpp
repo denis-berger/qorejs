@@ -28,6 +28,15 @@ void installExit(QQmlEngine& engine, EventTracker& tracker) {
     QJSValue helperJs = engine.newQObject(helper);
     auto global = engine.globalObject();
 
+    // Route Qt.quit() / Qt.exit(code) through the same sticky-exit path. The
+    // stock `qml` tool wires these to the loop; doing so here makes them the
+    // portable quit idiom that works under dosjs AND the bare `qoreml` host
+    // (so a TUI .qml using Qt.quit() runs unchanged on either).
+    QObject::connect(&engine, &QQmlEngine::quit, helper,
+                     [helper] { helper->exit(0); });
+    QObject::connect(&engine, &QQmlEngine::exit, helper,
+                     [helper](int code) { helper->exit(code); });
+
     // exit(code) — bound to the helper so `this` is correct. Reject
     // non-number codes loudly so `exit("done")` doesn't silently exit 0.
     QJSValue bound = engine.evaluate(QStringLiteral(

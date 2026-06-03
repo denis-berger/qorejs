@@ -18,12 +18,12 @@ Screen {
             Button {
                 text: "OK"
                 focus: true
-                onClicked: { console.log("OK clicked"); exit(0) }
+                onClicked: { console.log("OK clicked"); Qt.quit() }
             }
             Button {
                 text: "Cancel"
                 focus: true
-                onClicked: { console.log("Cancel clicked"); exit(1) }
+                onClicked: { console.log("Cancel clicked"); Qt.exit(1) }
             }
         }
 
@@ -31,6 +31,6 @@ Screen {
         Label { text: "press Ctrl-C to quit"; fg: 0x888888 }
     }
 
-    onInterrupted: exit(0)
-    Timer { interval: 15000; running: true; onTriggered: exit(0) }
+    onInterrupted: Qt.quit()
+    Timer { interval: 15000; running: true; onTriggered: Qt.quit() }
 }

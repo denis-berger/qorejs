@@ -5,6 +5,7 @@
 
 class TuiScrollView : public TuiItem {
     Q_OBJECT
+    QML_NAMED_ELEMENT(ScrollView)
     Q_PROPERTY(int contentWidth READ contentWidth WRITE setContentWidth NOTIFY contentWidthChanged)
     Q_PROPERTY(int contentHeight READ contentHeight WRITE setContentHeight NOTIFY contentHeightChanged)
     Q_PROPERTY(int scrollX READ scrollX WRITE setScrollX NOTIFY scrollXChanged)

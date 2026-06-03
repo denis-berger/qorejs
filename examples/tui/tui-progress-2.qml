@@ -23,7 +23,7 @@ Screen {
             prog.value += 0.02;
             if (prog.value >= 1.0) {
                 running = false;
-                exit(0);
+                Qt.quit();
             }
         }
     }

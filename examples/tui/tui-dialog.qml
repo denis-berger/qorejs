@@ -25,12 +25,12 @@ Screen {
                 Button {
                     text: "Yes"
                     focus: true
-                    onClicked: { console.log("Confirmed"); exit(0) }
+                    onClicked: { console.log("Confirmed"); Qt.quit() }
                 }
                 Button {
                     text: "No"
                     focus: true
-                    onClicked: { console.log("Cancelled"); exit(1) }
+                    onClicked: { console.log("Cancelled"); Qt.exit(1) }
                 }
             }
         }
@@ -39,6 +39,6 @@ Screen {
         Label { text: "Tab to switch, Enter/Space to select"; fg: 0x888888 }
     }
 
-    onInterrupted: exit(0)
-    Timer { interval: 15000; running: true; onTriggered: exit(0) }
+    onInterrupted: Qt.quit()
+    Timer { interval: 15000; running: true; onTriggered: Qt.quit() }
 }

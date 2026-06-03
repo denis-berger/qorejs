@@ -48,7 +48,7 @@ InlineRegion {
                     if (cmd === "quit" || cmd === "exit") {
                         root.log("[" + root.timestamp() + "] > " + cmd);
                         root.log("goodbye.");
-                        exit(0);
+                        Qt.quit();
                     }
                     root.cmdCount++;
                     root.log("[" + root.timestamp() + "] > " + cmd);

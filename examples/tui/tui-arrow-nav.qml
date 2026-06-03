@@ -31,7 +31,7 @@ Screen {
             Button { text: "Paste";  focus: true }
             Button { text: "Undo";   focus: true }
             Button { text: "Redo";   focus: true }
-            Button { text: "Quit";   focus: true; onClicked: exit(0) }
+            Button { text: "Quit";   focus: true; onClicked: Qt.quit() }
         }
 
         Label { text: "" }
@@ -46,8 +46,8 @@ Screen {
     }
 
     onKeyPressed: function(key, text) {
-        if (key === 113) exit(0)   // 'q'
+        if (key === 113) Qt.quit()   // 'q'
     }
 
-    onInterrupted: exit(0)
+    onInterrupted: Qt.quit()
 }

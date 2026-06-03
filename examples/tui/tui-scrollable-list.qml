@@ -63,11 +63,11 @@ Screen {
             if (root.offset < 0) root.offset = 0
         } else if (key === Key.Enter) {
             console.log("Selected: " + root.items[root.cursor])
-            exit(0)
+            Qt.quit()
         }
     }
 
-    onInterrupted: exit(0)
+    onInterrupted: Qt.quit()
 
-    Timer { interval: 30000; running: true; onTriggered: exit(0) }
+    Timer { interval: 30000; running: true; onTriggered: Qt.quit() }
 }

@@ -48,7 +48,7 @@ Screen {
 
     onKeyPressed: function(key, text) {
         if (key === 113 && !(lastModifiers & Mod.Ctrl) && !(lastModifiers & Mod.Alt))
-            exit(0)
+            Qt.quit()
 
         root.hasCtrl  = !!(lastModifiers & Mod.Ctrl)
         root.hasShift = !!(lastModifiers & Mod.Shift)
@@ -70,7 +70,7 @@ Screen {
             root.keyName = "0x" + key.toString(16)
     }
 
-    onInterrupted: exit(0)
+    onInterrupted: Qt.quit()
 
-    Timer { interval: 30000; running: true; onTriggered: exit(0) }
+    Timer { interval: 30000; running: true; onTriggered: Qt.quit() }
 }

@@ -49,7 +49,7 @@ Screen {
             cv.drawText(col, row, "*");
             cv.drawText(2, h - 1, "pos=" + col + "  ");
 
-            if (root.tick > 50) exit(0);
+            if (root.tick > 50) Qt.quit();
         }
     }
 }

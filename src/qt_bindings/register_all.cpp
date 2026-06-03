@@ -10,6 +10,7 @@
 #include "js_gpio_chip.h"
 #include "js_gpio_line.h"
 #include "js_io_device.h"
+#include "js_keys.h"
 #include "js_network_access_manager.h"
 #include "js_network_reply.h"
 #include "js_network_request.h"
@@ -29,7 +30,6 @@
 #include "js_text_stream.h"
 #include "js_timer.h"
 #include "js_udp_socket.h"
-#include "tui/input/tui_keys.h"
 #include "js_url.h"
 #include "worker.h"
 
@@ -130,8 +130,8 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     // TUI key/modifier enums — exposed as global Key.* and Mod.* so they're
     // available in both JS and QML modes (V4 doesn't surface Q_ENUMs through
     // QML type registration).
-    g.setProperty("Key", engine.newQMetaObject(&TuiKeys::staticMetaObject));
-    g.setProperty("Mod", engine.newQMetaObject(&TuiKeys::staticMetaObject));
+    g.setProperty("Key", engine.newQMetaObject(&JsKeys::staticMetaObject));
+    g.setProperty("Mod", engine.newQMetaObject(&JsKeys::staticMetaObject));
 
     // QStandardPaths: singleton (for method calls) + manual enum copy (because
     // newQObject() doesn't surface Q_ENUMs automatically like newQMetaObject()).

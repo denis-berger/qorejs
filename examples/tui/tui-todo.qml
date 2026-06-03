@@ -55,6 +55,6 @@ Screen {
         inp.text = "";
     }
 
-    onInterrupted: exit(0)
-    Timer { interval: 60000; running: true; onTriggered: exit(0) }
+    onInterrupted: Qt.quit()
+    Timer { interval: 60000; running: true; onTriggered: Qt.quit() }
 }

@@ -61,7 +61,7 @@ InlineRegion {
             if (root.done >= root.tasks.length) {
                 running = false;
                 root.log("  Build complete: " + root.tasks.length + " crates.");
-                exit(0);
+                Qt.quit();
             }
         }
     }

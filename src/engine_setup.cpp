@@ -8,11 +8,13 @@
 #include "signal_handler.h"
 #include "timers.h"
 #include "qt_bindings/register_all.h"
-#include "tui/register_tui.h"
+#include "qt_bindings/register_qml_bindings.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJSValue>
+#include <QProcessEnvironment>
 #include <QQmlEngine>
 
 Runtime makeRuntime(const QString& scriptPath,
@@ -56,7 +58,23 @@ Runtime makeRuntime(const QString& scriptPath,
     installEsmLoader(*engine, *esmLoader, absDir);
 
     registerQtBindings(*engine, *tracker);
-    registerTuiModule();
+    registerQmlBindings();
+
+    // The TUI widgets now live in a standalone `Tui` QML plugin (importable by
+    // any QML host: `qml`, `qmlscene`, ...). dosjs imports it like everyone
+    // else. The default Qt QML import path covers an installed plugin; for
+    // dev/build trees, look beside the executable (<build>/qml) and honour
+    // Qt's standard colon-separated $QML_IMPORT_PATH (the same var qoreml and
+    // the stock `qml` tool use, so module overrides are portable across hosts).
+    engine->addImportPath(QCoreApplication::applicationDirPath() +
+                          QStringLiteral("/qml"));
+    const QString qmlPath =
+        QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
+    if (!qmlPath.isEmpty()) {
+        const auto paths = qmlPath.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        for (const QString& p : paths)
+            engine->addImportPath(p);
+    }
 
     return Runtime{ engine, tracker, requireHost, esmLoader };
 }
