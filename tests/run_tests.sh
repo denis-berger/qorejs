@@ -24,22 +24,20 @@ run_script() {
     fi
 }
 
-for t in test_*.js test_*.mjs test_*.qml; do
-    [[ -e "$t" ]] || continue
+while IFS= read -r t; do
     run_script "$t"
-done
+done < <(find . -maxdepth 2 -name 'test_*.js' -o -name 'test_*.mjs' -o -name 'test_*.qml' | sort)
 
 # Shell-driven tests for CLI surface (exit codes, -e, errors). Each is a
 # bash script that exits 0 on success.
-for t in test_*.sh; do
-    [[ -e "$t" ]] || continue
-    [[ "$t" == "run_tests.sh" ]] && continue
+while IFS= read -r t; do
+    [[ "$t" == "./run_tests.sh" ]] && continue
     echo "== $t"
     if ! DOSJS_BIN="$BIN" bash "$t"; then
         echo "FAIL: $t"
         fail=$((fail+1))
     fi
-done
+done < <(find . -maxdepth 2 -name 'test_*.sh' | sort)
 
 if (( fail > 0 )); then
     echo "$fail test(s) failed."

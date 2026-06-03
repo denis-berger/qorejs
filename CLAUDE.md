@@ -382,7 +382,7 @@ per quirk.
   Widgets that consume arrows (Input, TextEdit, List, Table, ScrollView)
   own them fully — focus does not escape at a boundary; Tab leaves them.
   Lives on `TuiScreenBase` so `Screen` and `InlineRegion` share it.
-  Example: `examples/tui-arrow-nav.qml`. Known gap: items scrolled out
+  Example: `examples/tui/tui-arrow-nav.qml`. Known gap: items scrolled out
   of a `ScrollView`/`Canvas` viewport can still be chosen as targets.
 - **v0.9 (in progress)**: app-wide mouse policy + hierarchical
   participation. `Screen.mouseMode` enum (`Explicit`/`Implicit`/`None`,
@@ -405,5 +405,5 @@ per quirk.
   `qobject_cast<TuiScreenBase*>(this)` for the root. Migration: a Screen
   that set `mouseEnabled: true` now sets `mouseMode: Screen.Explicit`
   (keep per-widget `mouseEnabled: true`) or `Screen.Implicit` (drop them).
-  Examples: `examples/tui-mouse.qml` (explicit), `examples/tui-gallery.qml`
+  Examples: `examples/tui/tui-mouse.qml` (explicit), `examples/tui/tui-gallery.qml`
   (implicit). Tests: `tests/test_tui_mouse_mode.sh`.

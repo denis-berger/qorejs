@@ -283,7 +283,8 @@ onSignal("SIGINT", function () { btn.release(); chip.close(); exit(0); });
 
 ## TUI examples
 
-All TUI examples use `import Tui 1.0` and run as `dosjs <file>.qml`.
+All TUI examples live under `examples/tui/`, use `import Tui 1.0`, and run as
+`dosjs examples/tui/<file>.qml`.
 Non-visual QtQml elements (`Timer`, `Binding`, `Connections`) can be placed
 directly inside `Screen` — TUI items go to the visual tree, other objects
 go to a resources list (same as QtQuick's `data` property).
