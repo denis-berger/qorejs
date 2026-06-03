@@ -171,6 +171,34 @@ void TuiScreenBase::setDiffEnabled(bool v) {
     emit diffEnabledChanged();
 }
 
+void TuiScreenBase::setHardwareCursor(bool v) {
+    if (m_hardwareCursor == v) return;
+    m_hardwareCursor = v;
+    emit hardwareCursorChanged();
+    scheduleRender();
+}
+
+void TuiScreenBase::appendCursorSequence(QByteArray& out, int startRow) const {
+    int col = 0, row = 0, shape = 0;
+    if (m_focusedItem && m_focusedItem->hardwareCursorActive() &&
+        m_focusedItem->cursorInfo(col, row, shape)) {
+        // CUP (1-based) to the cursor cell, set DECSCUSR shape, show cursor.
+        out += "\x1b[";
+        out += QByteArray::number(startRow + row);
+        out += ';';
+        out += QByteArray::number(col + 1);
+        out += 'H';
+        out += "\x1b[";
+        out += QByteArray::number(shape);
+        out += " q";
+        out += "\x1b[?25h";
+    } else {
+        // No hardware cursor this frame (non-text focus, none, scrolled out,
+        // virtual surface, or feature off) — keep it hidden.
+        out += "\x1b[?25l";
+    }
+}
+
 void TuiScreenBase::onStdinReady() {
     char buf[64];
     ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));

@@ -9,16 +9,18 @@
 
 namespace {
 
-// Alt-screen mode: enter alt screen + hide cursor.
+// Alt-screen mode: enter alt screen + hide cursor.  Restore resets the
+// DECSCUSR cursor shape to the terminal default (ESC[0 q) before showing it,
+// so a crash/exit mid-edit doesn't leave a bar/block cursor in the shell.
 constexpr char     kEnterAlt[]      = "\x1b[?1049h\x1b[?25l";
 constexpr unsigned kEnterAltLen     = sizeof(kEnterAlt) - 1;
-constexpr char     kRestoreAlt[]    = "\x1b[?25h\x1b[?1049l";
+constexpr char     kRestoreAlt[]    = "\x1b[0 q\x1b[?25h\x1b[?1049l";
 constexpr unsigned kRestoreAltLen   = sizeof(kRestoreAlt) - 1;
 
 // Inline mode: hide/show cursor only (no alt-screen switch).
 constexpr char     kEnterInline[]      = "\x1b[?25l";
 constexpr unsigned kEnterInlineLen     = sizeof(kEnterInline) - 1;
-constexpr char     kRestoreInline[]    = "\x1b[?25h";
+constexpr char     kRestoreInline[]    = "\x1b[0 q\x1b[?25h";
 constexpr unsigned kRestoreInlineLen   = sizeof(kRestoreInline) - 1;
 
 bool g_altScreen = true;

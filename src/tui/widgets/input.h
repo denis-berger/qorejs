@@ -33,6 +33,7 @@ public:
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
     void mousePressEvent(TuiMouseEvent* event) override;
+    bool cursorInfo(int& col, int& row, int& shapeCode) const override;
 
 signals:
     void textChanged();

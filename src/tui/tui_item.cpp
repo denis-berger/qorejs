@@ -118,6 +118,23 @@ void TuiItem::childEvent(QChildEvent* event) {
 bool TuiItem::clipsChildren() const { return false; }
 bool TuiItem::acceptsTab() const { return false; }
 
+bool TuiItem::cursorInfo(int&, int&, int&) const { return false; }
+
+bool TuiItem::hardwareCursorActive() const {
+    TuiScreenBase* screen = findScreen();
+    if (!screen || !screen->hardwareCursor()) return false;
+    // Walk ancestors up to (not including) the screen.  A virtual-surface
+    // container (clipsChildren) renders this item into its own buffer with
+    // buffer-local coordinates, so the hardware cursor can't be placed.
+    for (QObject* p = parent(); p; p = p->parent()) {
+        if (p == screen) break;
+        auto* item = qobject_cast<TuiItem*>(p);
+        if (!item) break;
+        if (item->clipsChildren()) return false;
+    }
+    return true;
+}
+
 bool TuiItem::border() const { return m_border; }
 void TuiItem::setBorder(bool v) {
     if (m_border == v) return;

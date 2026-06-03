@@ -121,6 +121,7 @@ void TuiInlineRegion::doRender() {
         tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out, startRow);
     else
         tui::emitFull(m_buffer, m_tier, out, startRow);
+    appendCursorSequence(out, startRow);
     m_lastOutput = out;
     ::write(STDOUT_FILENO, out.constData(), out.size());
     m_frontBuffer = m_buffer;
@@ -158,6 +159,7 @@ void TuiInlineRegion::log(const QString& text) {
     int startRow = termRows - m_regionHeight + 1;
     tui::emitFull(m_buffer, m_tier, out, startRow);
     out += "\x1b[0m";
+    out += "\x1b[?25l";  // keep cursor hidden until the next render
 
     ::write(STDOUT_FILENO, out.constData(), out.size());
 

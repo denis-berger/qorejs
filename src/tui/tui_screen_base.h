@@ -20,6 +20,7 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(bool diffEnabled READ diffEnabled WRITE setDiffEnabled NOTIFY diffEnabledChanged)
     Q_PROPERTY(int columns READ columns NOTIFY resized)
     Q_PROPERTY(int rows READ rows NOTIFY resized)
+    Q_PROPERTY(bool hardwareCursor READ hardwareCursor WRITE setHardwareCursor NOTIFY hardwareCursorChanged)
     // mouseEnabled is inherited from TuiItem; we override the setter to emit
     // the SGR enable/disable escape sequences when it flips.
 
@@ -42,6 +43,9 @@ public:
     int columns() const { return m_columns; }
     int rows() const { return m_rows; }
 
+    bool hardwareCursor() const { return m_hardwareCursor; }
+    void setHardwareCursor(bool v);
+
     void requestFocus(TuiItem* item);
     void focusNext();
     void focusPrevious();
@@ -56,6 +60,7 @@ signals:
     void lastModifiersChanged();
     void lastTextChanged();
     void diffEnabledChanged();
+    void hardwareCursorChanged();
 
 protected:
     void initTerminal(bool altScreen);
@@ -66,6 +71,12 @@ protected:
     virtual void doRender() = 0;
     virtual void onSigwinch();
 
+    // Append this frame's cursor-control sequence to `out`: either CUP +
+    // DECSCUSR shape + show for the focused text widget, or hide.  `startRow`
+    // is the emitter's 1-based row of buffer row 0 (1 fullscreen; computed for
+    // inline).  Always appends exactly one branch so stale cursors don't linger.
+    void appendCursorSequence(QByteArray& out, int startRow) const;
+
     void dispatchMouseEvent(const tui::MouseEvent& ev);
     TuiItem* itemAt(int col, int row, TuiItem* root);
 
@@ -74,6 +85,7 @@ protected:
     tui::CellBuffer              m_frontBuffer;
     tui::ColorTier               m_tier = tui::ColorTier::Ansi16;
     bool                         m_diffEnabled = true;
+    bool                         m_hardwareCursor = true;
     bool                         m_renderPending = false;
     QSocketNotifier*             m_stdinNotifier = nullptr;
     int                          m_columns = 0;

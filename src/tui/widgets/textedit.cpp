@@ -141,6 +141,19 @@ void TuiTextEdit::wheelEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
+bool TuiTextEdit::cursorInfo(int& col, int& row, int& shapeCode) const {
+    if (!isVisible() || width() <= 0 || height() <= 0 || !hasActiveFocus())
+        return false;
+    int visRow = m_cursorRow - m_scrollOffset;
+    if (visRow < 0 || visRow >= height()) return false;
+    int cursorScreenCol = x() + cellWidth(m_lines[m_cursorRow].left(m_cursorCol));
+    if (cursorScreenCol < x() || cursorScreenCol >= x() + width()) return false;
+    col = cursorScreenCol;
+    row = y() + visRow;
+    shapeCode = m_overwriteMode ? 1 : 5;  // blinking block / blinking bar
+    return true;
+}
+
 void TuiTextEdit::ensureCursorVisible() {
     if (height() <= 0) return;
     if (m_cursorRow < m_scrollOffset)
@@ -173,7 +186,7 @@ void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
             buf.putString(x(), row, m_lines[lineIdx], fg, bg, 0, maxCol);
     }
 
-    if (hasActiveFocus()) {
+    if (hasActiveFocus() && !hardwareCursorActive()) {
         int visRow = m_cursorRow - m_scrollOffset;
         if (visRow >= 0 && visRow < h) {
             int cursorScreenCol = x() + cellWidth(m_lines[m_cursorRow].left(m_cursorCol));

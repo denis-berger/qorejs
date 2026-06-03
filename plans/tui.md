@@ -908,6 +908,21 @@ the answer is needed.
     aspect tracks the mode — `AttrUnderline` caret (insert) vs `AttrReverse`
     block (overwrite). Tests: `tests/test_tui_overwrite_{input,textedit}.sh`
     inject `ESC[2~` then a char over a PTY.
+    Real hardware cursor (replaces the painted cell in the common case): the
+    focused text widget drives the actual terminal cursor via CUP + DECSCUSR
+    appended per frame — blinking bar `ESC[5 q` (insert), blinking block
+    `ESC[1 q` (overwrite); native blink, zero CPU. New `TuiItem::cursorInfo
+    (col,row,shape)` virtual (0-based buffer cell + DECSCUSR code, false =
+    none/out-of-view); `TuiScreenBase::appendCursorSequence(out,startRow)`
+    emits CUP+shape+`?25h` or `?25l`, called from both `doRender`s with the
+    emitter's `startRow`. `Screen.hardwareCursor` property (default true);
+    `TuiItem::hardwareCursorActive()` (screen + `hardwareCursor` + no
+    `clipsChildren`/virtual-surface ancestor) is the single switch — text
+    widgets paint the synthetic cell only when it's false, so there's never a
+    double cursor and ScrollView/Canvas descendants keep the painted cell.
+    `RawMode` restore prepends `ESC[0 q` (covers atexit/signal hooks). Tests:
+    `tests/test_tui_hwcursor_{input,overwrite,button,scrollview,off,restore}.sh`
+    assert the emitted bytes via `lastOutputString()` / raw transcript.
 13. **Arrow-key directional focus navigation** ✓. Supplements Tab/Shift-Tab
     (declaration-order cycling) with 2-D spatial focus on the arrow keys,
     modeled on Qt `StrongFocus` / Textual's `focus_left/right/up/down`.

@@ -51,6 +51,7 @@ void TuiScreen::doRender() {
         tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out);
     else
         tui::emitFull(m_buffer, m_tier, out);
+    appendCursorSequence(out, /*startRow=*/1);
     m_lastOutput = out;
     ::write(STDOUT_FILENO, out.constData(), out.size());
     m_frontBuffer = m_buffer;

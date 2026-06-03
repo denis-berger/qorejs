@@ -117,6 +117,19 @@ public:
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
 
+    // Reports the 0-based buffer cell and DECSCUSR shape of this item's text
+    // cursor (same coords the item writes in paint()).  Returns false if the
+    // item has no cursor or the cursor is outside its visible viewport.
+    // The Screen uses this to drive the real terminal cursor.  Default: false.
+    virtual bool cursorInfo(int& col, int& row, int& shapeCode) const;
+
+    // True when the real terminal hardware cursor should drive this item: it
+    // is reachable from a Screen with hardwareCursor() enabled and has no
+    // virtual-surface (clipsChildren) ancestor whose buffer-local coordinates
+    // would make x()/y() non-screen cells.  Used both by the Screen and by
+    // text widgets (to suppress the synthetic painted cursor cell).
+    bool hardwareCursorActive() const;
+
     // Mouse event handlers — default impls emit the corresponding signal
     // (pressed/released/positionChanged/wheel) with the event object.
     // Override in widgets to consume.  ev->accepted defaults to true on

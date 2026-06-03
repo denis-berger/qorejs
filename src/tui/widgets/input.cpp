@@ -88,8 +88,9 @@ void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
         buf.putString(x(), y(), visible, fg, bg, 0, maxCol);
     }
 
-    // Draw cursor.
-    if (hasActiveFocus()) {
+    // Draw synthetic cursor cell — only when the real terminal cursor is not
+    // driving this widget (see hardwareCursorActive / cursorInfo).
+    if (hasActiveFocus() && !hardwareCursorActive()) {
         int cursorCol = x() + (m_cursorPos - m_scrollOffset);
         if (cursorCol >= x() && cursorCol < maxCol) {
             tui::Cell cursorCell = buf.cellAt(cursorCol, y());
@@ -170,6 +171,16 @@ void TuiInput::mousePressEvent(TuiMouseEvent* ev) {
     // paint()).  setCursorPosition clamps to [0, text length].
     setCursorPosition(m_scrollOffset + (ev->x() - x()));
     ev->setAccepted(true);
+}
+
+bool TuiInput::cursorInfo(int& col, int& row, int& shapeCode) const {
+    if (!isVisible() || width() <= 0 || !hasActiveFocus()) return false;
+    int cursorCol = x() + (m_cursorPos - m_scrollOffset);
+    if (cursorCol < x() || cursorCol >= x() + width()) return false;
+    col = cursorCol;
+    row = y();
+    shapeCode = m_overwriteMode ? 1 : 5;  // blinking block / blinking bar
+    return true;
 }
 
 void TuiInput::ensureCursorVisible() {

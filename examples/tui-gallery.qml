@@ -130,6 +130,11 @@ Screen {
                           (nameInput.overwriteMode ? "OVR" : "INS") + ")"
                     fg: 0xCCCC00
                 }
+                Label {
+                    fg: 0x666666
+                    text: "Real terminal cursor: blinking bar (insert) / block (overwrite)" +
+                          (root.hardwareCursor ? "" : "  [hardwareCursor off → painted cell]")
+                }
                 Label { text: "" }
 
                 Label { text: "── TextEdit ──"; fg: 0x00CC00 }
@@ -152,7 +157,7 @@ Screen {
                           "  mode=" + (textEdit.overwriteMode ? "OVR" : "INS")
                 }
 
-                Label { fg: 0x666666; text: "Insert toggles INS/OVR (cursor: underline vs block) | Shift+Tab escapes" }
+                Label { fg: 0x666666; text: "Insert toggles INS/OVR (bar vs block, native blink) | Shift+Tab escapes" }
             }
 
             // ════════════════════════════════════════════════════════

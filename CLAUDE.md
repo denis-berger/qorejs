@@ -357,8 +357,21 @@ per quirk.
   `Input` and `TextEdit` have an `overwriteMode` property (mirrors Qt's
   `QTextEdit.overwriteMode`): the `Insert` key toggles it; typed chars
   replace the char under the cursor (up to line end) instead of shifting.
-  The cursor aspect reflects the mode — `AttrUnderline` caret for insert,
-  `AttrReverse` block for overwrite.
+  Real hardware cursor: the focused text widget drives the actual terminal
+  cursor via CUP + DECSCUSR (`ESC[ q`) appended to each frame —
+  blinking bar (`ESC[5 q`) for insert, blinking block (`ESC[1 q`) for
+  overwrite (native blink, zero CPU). `TuiItem::cursorInfo(col,row,shape)`
+  virtual (default false) reports the 0-based buffer cell + DECSCUSR code;
+  `TuiScreenBase::appendCursorSequence()` emits CUP+shape+`?25h` when the
+  focused item reports a cursor, else `?25l` (hidden — non-text focus, no
+  focus, or scrolled out of view). `Screen.hardwareCursor` (default true)
+  disables it. `TuiItem::hardwareCursorActive()` (screen reachable +
+  `hardwareCursor` on + no `clipsChildren` ancestor) is the single switch:
+  text widgets paint their synthetic cursor cell (`AttrUnderline`/
+  `AttrReverse`) only when it's false. Virtual surfaces (`ScrollView`,
+  `Canvas`) render children into a buffer-local space, so descendants there
+  keep the painted cell, not the hardware cursor. `RawMode` restore resets
+  the shape (`ESC[0 q`) so exit/crash doesn't leak a cursor shape.
   Arrow-key directional focus navigation (Qt `StrongFocus` / Textual
   model): `TuiItem::keyEvent` returns `bool` (true = consumed). The
   focused widget gets the key first, then it bubbles up the parent
