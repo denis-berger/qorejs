@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "dosjs 0.6.0";
+constexpr const char* kVersion = "dosjs 0.9.0";
 
 // Route console.log / console.info / console.debug to stdout, console.warn
 // / console.error and Qt's internal warnings to stderr. Without this, all
@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
 
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("dosjs");
-    QCoreApplication::setApplicationVersion("0.6.0");
+    QCoreApplication::setApplicationVersion("0.9.0");
 
     QStringList args = app.arguments();
     args.removeFirst(); // argv[0] = dosjs binary

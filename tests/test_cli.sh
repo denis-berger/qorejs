@@ -11,7 +11,7 @@ check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fail
 
 # --- --version ---
 out=$("$BIN" --version)
-check "$out" "dosjs 0.6.0" "--version stdout"
+check "$out" "dosjs 0.9.0" "--version stdout"
 
 # --- --help exits 0 and mentions Usage ---
 "$BIN" --help >/tmp/dosjs-help.out 2>&1

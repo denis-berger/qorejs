@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-DOSJS_VERSION = 0.1.0
+DOSJS_VERSION = 0.9.0
 DOSJS_SITE = $(BR2_EXTERNAL_DOSJS_PATH)
 DOSJS_SITE_METHOD = local
 

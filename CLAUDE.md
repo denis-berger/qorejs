@@ -287,7 +287,7 @@ per quirk.
 ## Roadmap
 
 - **v0.1-v0.6**: Complete. See git history.
-- **v0.7 (in progress)**: TUI module — see `plans/tui.md`.
+- **v0.7**: TUI module — see `plans/tui.md`.
   Milestones 1-9 complete (Screen, cell buffer + ANSI emitter, Item + Label,
   Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus,
   Button + Input widgets, diff-based rendering). Milestone 8 complete:
@@ -405,7 +405,7 @@ per quirk.
   viewport — `itemScreenRects()` in `tui_screen_base.cpp` returns the
   visible (clipped) rect, false when fully hidden. Test:
   `tests/tui/test_tui_arrow_scroll_clip.sh`.
-- **v0.9 (in progress)**: app-wide mouse policy + hierarchical
+- **v0.9**: app-wide mouse policy + hierarchical
   participation. `Screen.mouseMode` enum (`Explicit`/`Implicit`/`None`,
   default `None`) replaces `Screen.mouseEnabled` as the terminal-tracking
   switch — tracking is now *coupled* to the mode (SGR `?1002h`/`?1006h`
@@ -427,4 +427,20 @@ per quirk.
   that set `mouseEnabled: true` now sets `mouseMode: Screen.Explicit`
   (keep per-widget `mouseEnabled: true`) or `Screen.Implicit` (drop them).
   Examples: `examples/tui/tui-mouse.qml` (explicit), `examples/tui/tui-gallery.qml`
-  (implicit). Tests: `tests/test_tui_mouse_mode.sh`.
+  (implicit). Tests: `tests/tui/test_tui_mouse_mode.sh`.
+  Standalone-module extraction (closes out the TUI line): the `src/tui/`
+  widget set became a self-contained, dynamically loadable `Tui` QML
+  plugin (`qt_add_qml_module`, declarative `QML_ELEMENT` macros, zero
+  dosjs-core dependency) importable by ANY QML host. dosjs is now just a
+  host that adds `<exe-dir>/qml` + `$DOSJS_QML_PATH` to the import path
+  and `import Tui 1.0` like everyone else; `qoreml` (`src/qoreml_main.cpp`)
+  is the minimal `Core`+`Qml`-only sibling host. Async/lifecycle bindings
+  (Process, TcpSocket, …) moved out of `Tui` into the dosjs-owned `Dos`
+  URI. See the "Architecture decisions" + "Design principle" sections
+  above for the full shape. Examples/tests relocated under
+  `examples/tui/` and `tests/tui/`. Follow-up fixes: ScrollView viewport
+  sizing (decouple content from flex layout), `Screen.columns/rows`
+  binding (was frozen at 0 until first resize), viewport-clipped focus
+  navigation, test-runner stdin drain. Version bumped to `0.9.0`
+  (`CMakeLists.txt`, `src/main.cpp`, Buildroot package). All
+  milestones 1–13 (`plans/tui.md`) complete; full test suite green.

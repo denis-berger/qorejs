@@ -1,4 +1,10 @@
-# v0.7 — TUI module (planning)
+# v0.7–v0.9 — TUI module (complete)
+
+> **Status (v0.9):** all 14 milestones below are implemented and the full
+> test suite passes. The TUI now ships as a standalone, host-agnostic
+> `Tui` QML module (see milestone 14). What remains is net-new scope —
+> `Tui.Popup`/modal overlays, `Tree`, multi-select `List`, theming, image
+> protocols — tracked in §7. This document is kept as the design record.
 
 A working document for future-us. Goal: bring up a declarative terminal
 UI module callable as `import Tui 1.0` from `.qml` scripts, with no
@@ -952,6 +958,35 @@ the answer is needed.
     (Input keeps focus on arrows, Tab still leaves), `test_tui_arrow_inline.sh`
     (InlineRegion inheritance), `test_tui_arrow_scroll_clip.sh` (a button
     scrolled out of a `ScrollView` viewport is never chosen as a target).
+14. **Standalone `Tui` QML module + `qoreml` host** ✓ (closes out the
+    TUI line through v0.9). The `src/tui/` widget set is now a
+    self-contained, dynamically loadable QML plugin built by
+    `qt_add_qml_module` — declarative `QML_ELEMENT`/`QML_NAMED_ELEMENT`
+    macros (the imperative `register_tui.{cpp,h}` is gone), installed to
+    the Qt QML import path (`build/qml/Tui/`), with ZERO dependency on
+    dosjs core. Any QML host (`qml`, `qmlscene`, dosjs, the new `qoreml`)
+    can `import Tui 1.0`. dosjs is demoted to a host: it adds
+    `<exe-dir>/qml` + `$DOSJS_QML_PATH` (and Qt's `$QML_IMPORT_PATH`) to
+    the engine import path and imports the plugin — it does NOT link it.
+    `qoreml` (`src/qoreml_main.cpp`) is the minimal sibling host: bare
+    `QCoreApplication` + `QQmlEngine` linking only `Core`+`Qml` (no
+    QtGui/QtQuick, no system bindings, no JS globals) — the leanest
+    runner for a `Tui` (or any non-QtQuick) `.qml`. Async/lifecycle
+    bindings (Process, TcpSocket, TcpServer, UdpSocket,
+    FileSystemWatcher, NetworkAccessManager, DBusInterface, GpioChip)
+    moved out of the host-agnostic `Tui` module into a dosjs-owned `Dos`
+    URI (`src/qt_bindings/register_qml_bindings.cpp`), dual-exposed as
+    `new QTcpSocket()` in JS and `TcpSocket {}` after `import Dos 1.0`.
+    The `Key`/`Mod` enums are shared via a local `JsKeys` wrapper sourced
+    from `tui/input/key.h` rather than linking the module. Portable quit:
+    `Qt.quit()`/`Qt.exit(n)` wired into dosjs's exit path so they work on
+    dosjs and qoreml alike. Examples/tests relocated under
+    `examples/tui/` and `tests/tui/`; dual-host smoke test
+    (`tests/tui/test_tui_qoreml.sh`), `run-qoreml.sh`/`run-qml.sh`
+    launchers. Follow-up correctness fixes: ScrollView viewport sizing
+    (decouple content from flex layout), `Screen.columns/rows` binding
+    (was frozen at 0 until first resize), viewport-clipped focus nav,
+    test-runner stdin drain. Version bumped to `0.9.0`. Full suite green.
 
 ---
 
