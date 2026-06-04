@@ -29,6 +29,11 @@ run_fixture tui_spinner.qml     TUI_SPINNER_OK     || fail=1
 run_fixture tui_table.qml       TUI_TABLE_OK       || fail=1
 run_fixture tui_grid.qml        TUI_GRID_OK        || fail=1
 run_fixture tui_scrollview.qml  TUI_SCROLLVIEW_OK  || fail=1
+run_fixture tui_scrollview_flex.qml TUI_SCROLLVIEW_FLEX_OK || fail=1
+run_fixture tui_scrollview_bare.qml TUI_SCROLLVIEW_BARE_OK || fail=1
+run_fixture tui_scrollview_measured.qml TUI_SCROLLVIEW_MEASURED_OK || fail=1
+run_fixture tui_scrollview_border.qml TUI_SCROLLVIEW_BORDER_OK || fail=1
+run_fixture tui_scrollview_hscroll.qml TUI_SCROLLVIEW_HSCROLL_OK || fail=1
 run_fixture tui_canvas.qml      TUI_CANVAS_OK      || fail=1
 
 if [ "$fail" -ne 0 ]; then

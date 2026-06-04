@@ -17,6 +17,8 @@ Screen {
             Tui.fillWidth: true
             Tui.flexGrow: 1
             contentHeight: 40
+            border: true
+            borderTitle: "log"
 
             Vbox {
                 Repeater {

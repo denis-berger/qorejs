@@ -374,12 +374,16 @@ static bool itemScreenRects(TuiItem* item, QRect& screen, QRect& visible) {
         if (!anc->clipsChildren()) continue;
         QRect ancScreen, ancVisible;
         if (!itemScreenRects(anc, ancScreen, ancVisible)) return false;
-        // Content origin (0,0) maps to the container's true top-left, offset
-        // by how far its content has scrolled.
-        const QPoint origin = ancScreen.topLeft()
+        // Content origin (0,0) maps to the container's true top-left, plus any
+        // inset stolen by a border, offset by how far its content has scrolled.
+        const int ox = anc->contentOriginX(), oy = anc->contentOriginY();
+        const QPoint origin = ancScreen.topLeft() + QPoint(ox, oy)
             - QPoint(anc->contentScrollX(), anc->contentScrollY());
         screen  = local.translated(origin);
-        visible = screen.intersected(ancVisible);
+        // Clip to the inner content viewport (the border ring is not scrollable).
+        const QRect inner =
+            ancScreen.adjusted(ox, oy, -ox, -oy).intersected(ancVisible);
+        visible = screen.intersected(inner);
         return !visible.isEmpty();
     }
     // No clipping ancestor: coordinates are already absolute screen cells.

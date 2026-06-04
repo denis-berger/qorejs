@@ -124,6 +124,13 @@ public:
 
     YGNodeRef yogaNode() const { return m_ygNode; }
 
+    // The Yoga node that child items' nodes are parented under.  Defaults to
+    // m_ygNode.  A scroll container overrides this to a private content root,
+    // so its (overflowing) content does NOT inflate the viewport node's size
+    // in the main layout pass — the viewport is sized by its flex parent and
+    // the content is laid out separately.  See TuiScrollView.
+    virtual YGNodeRef yogaContentNode() const { return m_ygNode; }
+
     void classBegin() override;
     void componentComplete() override;
 
@@ -140,6 +147,13 @@ public:
     // and discard targets scrolled out of view.  Default: 0.
     virtual int contentScrollX() const;
     virtual int contentScrollY() const;
+
+    // Inset of this item's child/content coordinate space within its own rect
+    // (e.g. a border or padding steals the outer ring, so content origin (0,0)
+    // sits at the item's top-left + this inset).  Used alongside
+    // contentScrollX/Y to map clipped descendants into screen space.  Default 0.
+    virtual int contentOriginX() const { return 0; }
+    virtual int contentOriginY() const { return 0; }
 
     // Reports the 0-based buffer cell and DECSCUSR shape of this item's text
     // cursor (same coords the item writes in paint()).  Returns false if the
@@ -167,7 +181,7 @@ public:
     virtual void applyLayoutResults();
 
     // Read TuiAttached properties and push them to the Yoga node.
-    void applyAttachedProps();
+    virtual void applyAttachedProps();
 
 signals:
     void xChanged();
