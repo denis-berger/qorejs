@@ -14,7 +14,7 @@ int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
                const QString& path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        QTextStream(stderr) << "dosjs: cannot open " << path << ": "
+        QTextStream(stderr) << "qorejs: cannot open " << path << ": "
                             << f.errorString() << "\n";
         return 1;
     }
@@ -33,7 +33,7 @@ int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
 
     if (component.isError()) {
         for (const auto& e : component.errors()) {
-            QTextStream(stderr) << "dosjs: " << e.toString() << "\n";
+            QTextStream(stderr) << "qorejs: " << e.toString() << "\n";
         }
         return 1;
     }
@@ -41,7 +41,7 @@ int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
     QObject* root = component.create();
     if (!root || component.isError()) {
         for (const auto& e : component.errors()) {
-            QTextStream(stderr) << "dosjs: " << e.toString() << "\n";
+            QTextStream(stderr) << "qorejs: " << e.toString() << "\n";
         }
         return 1;
     }

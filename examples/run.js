@@ -1,11 +1,11 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Wrap a command, capture stdout/stderr, report rc — the classic
 // embedded-Linux scripting pattern.
 //
-//   dosjs examples/run.js -- ls /etc
-//   dosjs examples/run.js -- sh -c 'echo hi; echo err 1>&2; exit 2'
+//   qorejs examples/run.js -- ls /etc
+//   qorejs examples/run.js -- sh -c 'echo hi; echo err 1>&2; exit 2'
 if (argv.length < 3 || argv[1] !== "--") {
-    console.error("usage: dosjs examples/run.js -- <cmd> [args...]");
+    console.error("usage: qorejs examples/run.js -- <cmd> [args...]");
     exit(2);
 }
 const [cmd, ...args] = argv.slice(2);

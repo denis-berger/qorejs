@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Milestone 9: SIGWINCH triggers re-layout and emits the resized signal.
-# Uses Python to open a real PTY, launch dosjs, resize the PTY, and verify
+# Uses Python to open a real PTY, launch qorejs, resize the PTY, and verify
 # Screen.columns/rows update via the resized signal.
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../../build/dosjs}"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
 
 if ! python3 -c "import pty, fcntl, termios, struct, select" 2>/dev/null; then
     echo "SKIP: python3 with pty/fcntl not available"
@@ -22,7 +22,7 @@ fixture  = os.path.join(test_dir, "fixtures/tui_resize.qml")
 
 pid, master_fd = pty.fork()
 if pid == 0:
-    # Child: set PTY size before exec so dosjs sees 80x24 from the start.
+    # Child: set PTY size before exec so qorejs sees 80x24 from the start.
     ws = struct.pack('HHHH', 24, 80, 0, 0)
     fcntl.ioctl(sys.stdout.fileno(), termios.TIOCSWINSZ, ws)
     os.execvp(bin_path, [bin_path, fixture])

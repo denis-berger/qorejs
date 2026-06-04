@@ -1,11 +1,11 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Main thread queues work in a SQLite table; a Worker processes each row
 // using its own connection. Demonstrates per-thread DB connections.
 //
 // Each thread MUST open its own QSqlDatabase — Qt does not allow sharing
 // a QSqlDatabase across threads.
 
-var dbPath = "/tmp/dosjs-sqlite-worker.db";
+var dbPath = "/tmp/qorejs-sqlite-worker.db";
 
 // Main: create the work table, enqueue rows.
 var main = new QSqlDatabase("QSQLITE", "main_conn");
@@ -16,7 +16,7 @@ var mq = new QSqlQuery(main);
 mq.exec("DROP TABLE IF EXISTS work");
 mq.exec("CREATE TABLE work (id INTEGER PRIMARY KEY, payload TEXT, result TEXT)");
 mq.prepare("INSERT INTO work (id, payload) VALUES (:i, :p)");
-var items = ["hello", "world", "from", "dosjs"];
+var items = ["hello", "world", "from", "qorejs"];
 items.forEach(function (s, i) {
     mq.bindValue(":i", i + 1);
     mq.bindValue(":p", s);

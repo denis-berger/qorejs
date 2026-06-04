@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Test QUdpSocket — bind, sendto, recvfrom on localhost.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 

@@ -1,6 +1,6 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Application module using esm-lib.mjs. Run as the .mjs main script.
-// dosjs examples/esm-app.mjs
+// qorejs examples/esm-app.mjs
 import { APP_NAME, formatNow, readLine } from "./esm-lib.mjs";
 
 console.log(APP_NAME + " starting at " + formatNow());

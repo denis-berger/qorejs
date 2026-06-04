@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Recursive directory size — a mini `du -sh`.
 // Showcases: QDir cd/cdUp, QFileInfo isDir/isFile/size, recursion.
 //
-//   dosjs examples/du.js          # current dir
-//   dosjs examples/du.js /var/log
+//   qorejs examples/du.js          # current dir
+//   qorejs examples/du.js /var/log
 const root = argv[1] || ".";
 
 function du(path) {

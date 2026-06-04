@@ -1,5 +1,5 @@
-config BR2_PACKAGE_DOSJS
-	bool "dosjs"
+config BR2_PACKAGE_QOREJS
+	bool "qorejs"
 	depends on BR2_PACKAGE_QT6
 	select BR2_PACKAGE_QT6BASE
 	select BR2_PACKAGE_QT6BASE_SQLITE
@@ -11,7 +11,7 @@ config BR2_PACKAGE_DOSJS
 	  as a Python-replacement for system scripting on Buildroot-based
 	  embedded targets. Runs both .js and .qml files.
 
-	  https://github.com/denis-berger/dosjs
+	  https://github.com/denis-berger/qorejs
 
-comment "dosjs needs a toolchain w/ C++ and Qt6"
+comment "qorejs needs a toolchain w/ C++ and Qt6"
 	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_PACKAGE_QT6

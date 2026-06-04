@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Worker pool: spawn N workers, round-robin a batch of tasks to them,
 // collect results. Demonstrates the natural use case for Worker.
 //
-// Run: dosjs examples/worker-pool.js
+// Run: qorejs examples/worker-pool.js
 var POOL_SIZE = 3;
 var TASKS = [ 2, 3, 5, 7, 11, 13, 17, 19, 23 ];
 

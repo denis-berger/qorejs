@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Blink an LED on GPIO line 17 (BCM) five times then exit.
 // Requires a GPIO chip at /dev/gpiochip0 — skips on dev machines.
 //
-// Usage: dosjs examples/gpio-blink.js
+// Usage: qorejs examples/gpio-blink.js
 
 var chipPath = "/dev/gpiochip0";
 var lineOffset = 17;

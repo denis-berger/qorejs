@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Pull out per-CPU model names from /proc/cpuinfo. Showcase: QFile +
 // QIODevice flags + ArrayBuffer.toString() interop.
 const f = new QFile("/proc/cpuinfo");

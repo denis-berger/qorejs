@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests DOSJS_PATH resolution: bare module names (no ./ prefix) are looked
-# up in each colon-separated directory listed in DOSJS_PATH.
+# Tests QOREJS_PATH resolution: bare module names (no ./ prefix) are looked
+# up in each colon-separated directory listed in QOREJS_PATH.
 set -u
-BIN="${DOSJS_BIN:-../build/dosjs}"
+BIN="${QOREJS_BIN:-../build/qorejs}"
 fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
@@ -16,20 +16,20 @@ trap 'rm -rf "$tmpdir" "$tmpdir2"; rm -f "$tmpscript" "$tmpscript2"' EXIT
 
 # A simple module installed into the search-path directory.
 cat >"$tmpdir/pathmod.js" <<'JS'
-module.exports = "from-dosjs-path";
+module.exports = "from-qorejs-path";
 JS
 
 cat >"$tmpscript" <<'JS'
 const m = require("pathmod");
-if (m !== "from-dosjs-path") { console.error("FAIL: got", m); exit(1); }
+if (m !== "from-qorejs-path") { console.error("FAIL: got", m); exit(1); }
 console.log("OK: require_path");
 exit(0);
 JS
 
-out=$(DOSJS_PATH="$tmpdir" "$BIN" "$tmpscript" 2>&1)
+out=$(QOREJS_PATH="$tmpdir" "$BIN" "$tmpscript" 2>&1)
 rc=$?
-check "$rc" "0" "DOSJS_PATH exit code"
-check "$out" "OK: require_path" "DOSJS_PATH output"
+check "$rc" "0" "QOREJS_PATH exit code"
+check "$out" "OK: require_path" "QOREJS_PATH output"
 
 # Multiple colon-separated dirs: module found in second dir.
 cat >"$tmpdir2/secondmod.js" <<'JS'
@@ -43,10 +43,10 @@ console.log("OK: require_path2");
 exit(0);
 JS
 
-out=$(DOSJS_PATH="$tmpdir:$tmpdir2" "$BIN" "$tmpscript2" 2>&1)
+out=$(QOREJS_PATH="$tmpdir:$tmpdir2" "$BIN" "$tmpscript2" 2>&1)
 rc=$?
-check "$rc" "0" "DOSJS_PATH multi-dir exit code"
-check "$out" "OK: require_path2" "DOSJS_PATH multi-dir output"
+check "$rc" "0" "QOREJS_PATH multi-dir exit code"
+check "$out" "OK: require_path2" "QOREJS_PATH multi-dir output"
 
 if (( fails > 0 )); then
     echo "$fails require_path check(s) failed."

@@ -1,15 +1,15 @@
-# dosjs — Qt6 JavaScript & QML runtime for embedded Linux scripting
+# qorejs — Qt6 JavaScript & QML runtime for embedded Linux scripting
 
-A standalone `#!/usr/bin/env dosjs` interpreter built on Qt6 `QQmlEngine` (V4),
+A standalone `#!/usr/bin/env qorejs` interpreter built on Qt6 `QQmlEngine` (V4),
 intended as a Python-replacement for system scripting on Buildroot-based
-embedded targets (primarily dOs on RPi CM3+/CM4S). Zero marginal footprint on
+embedded targets (primarily RPi CM3+/CM4S). Zero marginal footprint on
 systems already shipping Qt6 QML.
 
 ## Design principle
 
 **The JS API surface is Qt's API surface.** Scripts use `new QFile(path)`,
 `new QProcess()`, `QSysInfo.kernelVersion()`, signals via `.connect()`, etc.
-Qt's documentation IS the dosjs scripting manual. No Python/Node-style
+Qt's documentation IS the qorejs scripting manual. No Python/Node-style
 re-naming layer. The runtime adds only what JS/QML genuinely lacks
 (`argv`, `__filename`, `exit`, `require`, `setTimeout`, `signalToPromise`).
 
@@ -37,23 +37,23 @@ QtQuick).
   `qt_add_qml_module` (CMakeLists.txt) into a self-contained, dynamically
   loadable `Tui` plugin (`build/qml/Tui/`), installed to the Qt QML import
   path. Types use declarative `QML_ELEMENT`/`QML_NAMED_ELEMENT` macros (not
-  imperative `qmlRegisterType`). It has ZERO dependency on dosjs core, so ANY
-  QML host (`qml`, `qmlscene`, dosjs) can `import Tui 1.0`. dosjs is just a
+  imperative `qmlRegisterType`). It has ZERO dependency on qorejs core, so ANY
+  QML host (`qml`, `qmlscene`, qorejs) can `import Tui 1.0`. qorejs is just a
   host: it adds `<exe-dir>/qml` (and Qt's standard `$QML_IMPORT_PATH`) to the
   engine's import path and imports the plugin like everyone else — it does NOT
   link it.
   `qoreml` (`src/qoreml_main.cpp`) is the minimal sibling host: a bare
   `QCoreApplication` + `QQmlEngine` runner linking only `Core`+`Qml` (no
   QtGui/QtQuick, no system bindings, no JS globals) — the leanest way to run a
-  `Tui` (or any non-QtQuick) `.qml`. Same engine as dosjs, minus the batteries.
+  `Tui` (or any non-QtQuick) `.qml`. Same engine as qorejs, minus the batteries.
   Caveat: the stock `qml`/`qmlscene` tools link QtGui; on a headless box set
   `QT_QPA_PLATFORM=offscreen`, and prefer `qml` over `qmlscene` (the latter
   forces a window, unsuitable for a terminal root).
 - **Declarative Qt bindings** (async-lifecycle: Process, TcpSocket, TcpServer,
-  etc.) are dosjs-specific, so they live in a separate `Dos` URI registered by
-  dosjs (`src/qt_bindings/register_qml_bindings.cpp`), NOT in the host-agnostic
+  etc.) are qorejs-specific, so they live in a separate `Qore` URI registered by
+  qorejs (`src/qt_bindings/register_qml_bindings.cpp`), NOT in the host-agnostic
   `Tui` module. They are dual-exposed: `new QTcpSocket()` in JS (via
-  `register_all.cpp`), `TcpSocket {}` in QML after `import Dos 1.0` (Q-dropped
+  `register_all.cpp`), `TcpSocket {}` in QML after `import Qore 1.0` (Q-dropped
   names, like QtQuick's `Rectangle` not `QRectangle`).
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
@@ -63,7 +63,7 @@ QtQuick).
   `engine.throwError(QJSValue::TypeError, msg)`. Top-level uncaught
   exceptions print stack to stderr and exit 1.
 - **Module loader**: CommonJS `require(path)`. Resolution: relative to
-  caller, then `DOSJS_PATH` (colon-separated), then `/usr/lib/dosjs/js`.
+  caller, then `QOREJS_PATH` (colon-separated), then `/usr/lib/qorejs/js`.
   `.js` and `.json` only. Cache by realpath.
 - **Binary data**: `QByteArray` auto-converts to JS `ArrayBuffer`.
   `ArrayBuffer.prototype.toString()` is overridden by V4 to return UTF-8.
@@ -72,11 +72,11 @@ QtQuick).
 ## Three script modes
 
 ```
-dosjs <script.js> [script-args...]   # JS mode: evaluate script in engine
-dosjs <script.qml> [script-args...]  # QML mode: QQmlComponent load + run
-dosjs <script.mjs> [script-args...]  # ESM mode: engine.importModule()
-dosjs -e '<code>'                    # eval one-liner (JS)
-dosjs --version / --help
+qorejs <script.js> [script-args...]   # JS mode: evaluate script in engine
+qorejs <script.qml> [script-args...]  # QML mode: QQmlComponent load + run
+qorejs <script.mjs> [script-args...]  # ESM mode: engine.importModule()
+qorejs -e '<code>'                    # eval one-liner (JS)
+qorejs --version / --help
 ```
 
 All modes share the same engine instance and binding globals.
@@ -141,15 +141,15 @@ importModule(path) -> namespace         // dynamic ES module load
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
-./build/dosjs examples/hello.js
+./build/qorejs examples/hello.js
 ```
 
-Buildroot: `buildroot/package/dosjs/` uses `cmake-package` infra.
+Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
 
 ## Testing
 
 `tests/run_tests.sh` iterates `test_*.{js,qml,sh}`, runs each via
-`./build/dosjs`, expects exit 0. Supports a `// args: ...` directive.
+`./build/qorejs`, expects exit 0. Supports a `// args: ...` directive.
 
 `lib/test.js` — CommonJS test framework (`ok`/`equal`/`notEqual`/
 `deepEqual`/`throws`/`match`/`run`/`summary`). Synchronous only.
@@ -431,11 +431,11 @@ per quirk.
   Standalone-module extraction (closes out the TUI line): the `src/tui/`
   widget set became a self-contained, dynamically loadable `Tui` QML
   plugin (`qt_add_qml_module`, declarative `QML_ELEMENT` macros, zero
-  dosjs-core dependency) importable by ANY QML host. dosjs is now just a
-  host that adds `<exe-dir>/qml` + `$DOSJS_QML_PATH` to the import path
+  qorejs-core dependency) importable by ANY QML host. qorejs is now just a
+  host that adds `<exe-dir>/qml` + `$QOREJS_QML_PATH` to the import path
   and `import Tui 1.0` like everyone else; `qoreml` (`src/qoreml_main.cpp`)
   is the minimal `Core`+`Qml`-only sibling host. Async/lifecycle bindings
-  (Process, TcpSocket, …) moved out of `Tui` into the dosjs-owned `Dos`
+  (Process, TcpSocket, …) moved out of `Tui` into the qorejs-owned `Qore`
   URI. See the "Architecture decisions" + "Design principle" sections
   above for the full shape. Examples/tests relocated under
   `examples/tui/` and `tests/tui/`. Follow-up fixes: ScrollView viewport

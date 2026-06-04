@@ -61,7 +61,7 @@ Runtime makeRuntime(const QString& scriptPath,
     registerQmlBindings();
 
     // The TUI widgets now live in a standalone `Tui` QML plugin (importable by
-    // any QML host: `qml`, `qmlscene`, ...). dosjs imports it like everyone
+    // any QML host: `qml`, `qmlscene`, ...). qorejs imports it like everyone
     // else. The default Qt QML import path covers an installed plugin; for
     // dev/build trees, look beside the executable (<build>/qml) and honour
     // Qt's standard colon-separated $QML_IMPORT_PATH (the same var qoreml and

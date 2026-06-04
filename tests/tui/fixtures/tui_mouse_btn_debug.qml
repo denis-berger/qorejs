@@ -6,7 +6,7 @@ Screen {
     mouseMode: Screen.Explicit
 
     function dbg(msg) {
-        var f = new QFile("/tmp/dosjs_mouse_debug.log");
+        var f = new QFile("/tmp/qorejs_mouse_debug.log");
         f.open(QIODevice.WriteOnly | QIODevice.Append);
         f.write(msg + "\n");
         f.close();

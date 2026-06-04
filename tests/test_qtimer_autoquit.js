@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Regression: a bare QTimer (no setTimeout safety, no signalToPromise)
 // must keep the loop alive while it's running. Previously JsTimer did not
 // retain the auto-quit tracker, so a script like this exited immediately

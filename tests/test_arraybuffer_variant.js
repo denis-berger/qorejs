@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Spike: verify ArrayBuffer <-> QVariant conversion works correctly.
 // This exercises the exact path that JsSqlQuery::bindValue / value() will use:
 //   JS ArrayBuffer  -->  QVariant(QByteArray)  [for bind inputs]
@@ -8,7 +8,7 @@
 // go through the same V4 marshalling as any Q_INVOKABLE taking/returning QVariant.
 var t = require("../lib/test");
 
-var tmpPath = "/tmp/dosjs-ab-variant-test-" + Date.now() + ".ini";
+var tmpPath = "/tmp/qorejs-ab-variant-test-" + Date.now() + ".ini";
 
 t.run("QByteArray -> QVariant -> JS (output direction)", function () {
     // readAll() returns a QByteArray, V4 gives us an ArrayBuffer.

@@ -1,5 +1,5 @@
 // Reusable library module. Imported by esm-app.mjs.
-export const APP_NAME = "dosjs-esm-demo";
+export const APP_NAME = "qorejs-esm-demo";
 
 export function formatNow() {
     return Qt.formatDateTime(new Date(), "yyyy-MM-dd hh:mm:ss");

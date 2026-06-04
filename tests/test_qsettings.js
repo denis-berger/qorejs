@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 var t = require("../lib/test");
 
 // Use a temp file so each run is hermetic and leaves nothing behind.

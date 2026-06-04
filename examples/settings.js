@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Read and write persistent settings using QSettings (INI format).
-// The settings file lives at ~/.config/dosjs-demo.ini
+// The settings file lives at ~/.config/qorejs-demo.ini
 
 var home = QStandardPaths.writableLocation(QStandardPaths.HomeLocation);
-var iniPath = home + "/.config/dosjs-demo.ini";
+var iniPath = home + "/.config/qorejs-demo.ini";
 
 var s = new QSettings(iniPath, QSettings.IniFormat);
 

@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // SQLite-backed HTTP cache. Stores body + etag + last-modified per URL.
 // On subsequent runs, sends If-None-Match / If-Modified-Since; on 304 the
 // cached body is reused. Showcases QNAM + BLOB column.
 //
-// Usage: dosjs http-cache.js <url> [cache.db]
+// Usage: qorejs http-cache.js <url> [cache.db]
 //
 // Run twice on the same URL to see "(from cache)" on the second invocation.
 
@@ -12,7 +12,7 @@ if (argv.length < 2) {
     exit(2);
 }
 var url     = argv[1];
-var dbPath  = argv[2] || "/tmp/dosjs-http-cache.db";
+var dbPath  = argv[2] || "/tmp/qorejs-http-cache.db";
 
 var db = new QSqlDatabase("QSQLITE");
 db.setDatabaseName(dbPath);

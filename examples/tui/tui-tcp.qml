@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Declarative TcpServer + TcpSocket — embedded echo server + client round-trip.
 import QtQml 2.15
 import Tui 1.0
-import Dos 1.0 // TcpServer {} / TcpSocket {} — dosjs's async Qt bindings
+import Qore 1.0 // TcpServer {} / TcpSocket {} — qorejs's async Qt bindings
 
 Screen {
     id: root
@@ -39,7 +39,7 @@ Screen {
         onConnected: {
             clientStatus.text = "client: connected";
             clientStatus.fg = 0x00CC44;
-            sock.write("hello from dosjs\n");
+            sock.write("hello from qorejs\n");
         }
         onReadyRead: {
             replyLabel.text = "reply: " + sock.readAll().toString().trim();

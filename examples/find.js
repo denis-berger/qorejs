@@ -1,11 +1,11 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Recursive file finder — a mini `find <dir> -name <pattern>`.
 // Showcases: QDir entryList with name filters and filter/sort flags,
 //            QFileInfo isDir/isFile/absoluteFilePath, recursion.
 //
-//   dosjs examples/find.js                    # list all files under .
-//   dosjs examples/find.js /etc "*.conf"      # find .conf files under /etc
-//   dosjs examples/find.js /var/log "*.log"   # find .log files under /var/log
+//   qorejs examples/find.js                    # list all files under .
+//   qorejs examples/find.js /etc "*.conf"      # find .conf files under /etc
+//   qorejs examples/find.js /var/log "*.log"   # find .log files under /var/log
 const root = argv[1] || ".";
 const pattern = argv[2] || "*";
 

@@ -1,18 +1,18 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // POST a JSON body to a URL and print the response.
-// Usage: dosjs examples/http-post.js <url> [json-body]
+// Usage: qorejs examples/http-post.js <url> [json-body]
 
 var url  = argv[1];
-var body = argv[2] || '{"hello":"dosjs"}';
+var body = argv[2] || '{"hello":"qorejs"}';
 
 if (!url) {
-    console.error("Usage: dosjs examples/http-post.js <url> [json-body]");
+    console.error("Usage: qorejs examples/http-post.js <url> [json-body]");
     exit(1);
 }
 
 var nam = new QNetworkAccessManager();
 var req = new QNetworkRequest(url);
-req.setHeader(QNetworkRequest.UserAgentHeader, "dosjs/0.2");
+req.setHeader(QNetworkRequest.UserAgentHeader, "qorejs/0.2");
 req.setRawHeader("Content-Type", "application/json");
 
 var reply = nam.post(req, body);

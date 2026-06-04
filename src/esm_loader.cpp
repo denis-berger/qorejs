@@ -40,15 +40,15 @@ QString ModuleLoader::resolve(const QString& request,
         return {};
     }
 
-    // Bare name → search DOSJS_PATH then /usr/lib/dosjs/js
-    const QByteArray env = qgetenv("DOSJS_PATH");
+    // Bare name → search QOREJS_PATH then /usr/lib/qorejs/js
+    const QByteArray env = qgetenv("QOREJS_PATH");
     for (const auto& dir :
          QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts)) {
         QString candidate = QDir(dir).filePath(request);
         if (tryWithExtensions(candidate))
             return QFileInfo(candidate).canonicalFilePath();
     }
-    QString candidate = QDir("/usr/lib/dosjs/js").filePath(request);
+    QString candidate = QDir("/usr/lib/qorejs/js").filePath(request);
     if (tryWithExtensions(candidate))
         return QFileInfo(candidate).canonicalFilePath();
     return {};

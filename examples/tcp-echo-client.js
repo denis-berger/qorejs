@@ -1,10 +1,10 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Connect to a TCP echo server, send a line, print the response.
-// Usage: dosjs examples/tcp-echo-client.js [host] [port]
+// Usage: qorejs examples/tcp-echo-client.js [host] [port]
 
 var host = argv[1] || "127.0.0.1";
 var port = parseInt(argv[2]) || 7000;
-var msg  = "hello from dosjs\n";
+var msg  = "hello from qorejs\n";
 
 var sock = new QTcpSocket();
 

@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 import QtQml 2.15
 
 QtObject {
-    property string greeting: "hello, dosjs (QML mode)"
+    property string greeting: "hello, qorejs (QML mode)"
     Component.onCompleted: {
         console.log(greeting)
         console.log("os:", Qt.platform.os)

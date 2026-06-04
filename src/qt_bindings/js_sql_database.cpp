@@ -8,7 +8,7 @@
 static std::atomic<int> s_connCounter{0};
 
 static QString makeUniqueName() {
-    return QStringLiteral("dosjs_conn_%1").arg(s_connCounter.fetch_add(1));
+    return QStringLiteral("qorejs_conn_%1").arg(s_connCounter.fetch_add(1));
 }
 
 JsSqlDatabase::JsSqlDatabase() {

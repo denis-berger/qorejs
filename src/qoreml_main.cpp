@@ -10,7 +10,7 @@
 // the leanest possible host for non-visual QML and custom-render modules like
 // the standalone `Tui` terminal widget set.
 //
-// dosjs is the batteries-included sibling (same engine + system bindings and
+// qorejs is the batteries-included sibling (same engine + system bindings and
 // JS globals); qoreml is the bare runtime.
 
 #include <QByteArray>
@@ -30,7 +30,7 @@
 namespace {
 
 // Qt routes console.log to stderr by default; route debug/info to stdout and
-// warn/error to stderr so scripts behave like a normal CLI (matches dosjs).
+// warn/error to stderr so scripts behave like a normal CLI (matches qorejs).
 void messageHandler(QtMsgType type, const QMessageLogContext&,
                     const QString& msg) {
     switch (type) {

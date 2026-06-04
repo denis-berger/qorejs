@@ -1,12 +1,12 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Mini grep — search files for a regex pattern.
 // Showcases: QRegularExpression match/capture, QFile line-by-line reading,
 //            QDir entryList, QFileInfo.
 //
-//   dosjs examples/grep.js pattern [file_or_dir]
-//   dosjs examples/grep.js "TODO|FIXME" .
+//   qorejs examples/grep.js pattern [file_or_dir]
+//   qorejs examples/grep.js "TODO|FIXME" .
 if (argv.length < 2) {
-    console.error("usage: dosjs examples/grep.js <pattern> [path]");
+    console.error("usage: qorejs examples/grep.js <pattern> [path]");
     exit(1);
 }
 var pattern = argv[1];

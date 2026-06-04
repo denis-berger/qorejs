@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Animated progress bar — simulates a task progressing 0 → 100%.
 // Demonstrates: Timer, property bindings, colored Labels, Hbox/Vbox layout.
 import QtQml 2.15
@@ -15,7 +15,7 @@ Screen {
         alignItems: 2      // YGAlignCenter
 
         Label {
-            text: "Building dosjs..."
+            text: "Building qorejs..."
             fg: 0x00FFFF
         }
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Test QNetworkAccessManager: POST with body, error handling (connection
 // refused), and bad-argument rejection.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

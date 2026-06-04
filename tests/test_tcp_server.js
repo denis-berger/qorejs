@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // QTcpServer echo round-trip: listen, accept, echo, verify reply.
 var server = new QTcpServer();
 var pass = 0;

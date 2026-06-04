@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // End-to-end SQLite test: transactions, prepared statements, iteration.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 

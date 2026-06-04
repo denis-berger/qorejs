@@ -162,7 +162,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
 
     auto* sqlHelper = new SqlStaticHelper(&engine);
     QQmlEngine::setObjectOwnership(sqlHelper, QQmlEngine::CppOwnership);
-    g.setProperty("__dosjs_sql", engine.newQObject(sqlHelper));
+    g.setProperty("__qorejs_sql", engine.newQObject(sqlHelper));
 
     // Static-like helpers on the QSqlDatabase constructor object. V4's
     // static-Q_INVOKABLE dispatch via newQMetaObject() is unreliable; install
@@ -173,13 +173,13 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
         "                            : new QSqlDatabase(driver, name);"
         "};"
         "QSqlDatabase.drivers = function() {"
-        "  var qs = __dosjs_sql.driverList();"
+        "  var qs = __qorejs_sql.driverList();"
         "  var out = [];"
         "  for (var i = 0; i < qs.length; i++) out.push(qs[i]);"
         "  return out;"
         "};"
         "QSqlDatabase.isDriverAvailable = function(name) {"
-        "  return __dosjs_sql.isDriverAvailable(name);"
+        "  return __qorejs_sql.isDriverAvailable(name);"
         "};"
     );
 }

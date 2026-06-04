@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 function assert(cond, msg) {
     if (!cond) { console.error("FAIL:", msg); exit(1); }
 }
@@ -6,8 +6,8 @@ function assert(cond, msg) {
 // 1. Relative .js with module.exports = function.
 const greet = require("./fixtures/greet.js");
 assert(typeof greet === "function", "greet is a function");
-const out = greet("dosjs");
-assert(out.indexOf("hello, dosjs") === 0, "greet output");
+const out = greet("qorejs");
+assert(out.indexOf("hello, qorejs") === 0, "greet output");
 assert(out.indexOf("fixtures/greet.js") > 0,
        "__filename injected into module: " + out);
 

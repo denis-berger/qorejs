@@ -1,7 +1,7 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // TUI Gallery — every widget, layout, and feature in one file.
 //
-//   run:  dosjs examples/tui/tui-gallery.qml
+//   run:  qorejs examples/tui/tui-gallery.qml
 //
 // Seven tabs, switched via the button bar at the top.  Mouse and keyboard
 // are both active everywhere.  Ctrl-C to quit.
@@ -26,7 +26,7 @@ Screen {
 
         // Title bar
         Label {
-            text: "  dosjs TUI Gallery"
+            text: "  qorejs TUI Gallery"
             Tui.fillWidth: true
             fg: 0x000000
             bg: 0x00CCCC

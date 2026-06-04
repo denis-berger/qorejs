@@ -9,8 +9,8 @@
 # so the script should exit non-zero (killed by signal). If the bug is
 # present, SIGUSR2 is swallowed and the script exits 0 (the FAIL branch).
 
-DOSJS="${DOSJS_BIN:-../build/dosjs}"
-HELPER=$(mktemp /tmp/dosjs_sigtest_XXXXXX.js)
+QOREJS="${QOREJS_BIN:-../build/qorejs}"
+HELPER=$(mktemp /tmp/qorejs_sigtest_XXXXXX.js)
 trap 'rm -f "$HELPER"' EXIT
 
 cat > "$HELPER" << 'JSEOF'
@@ -36,7 +36,7 @@ setTimeout(function () {
 }, 3000);
 JSEOF
 
-"$DOSJS" "$HELPER"
+"$QOREJS" "$HELPER"
 status=$?
 
 if [ "$status" -ne 0 ]; then

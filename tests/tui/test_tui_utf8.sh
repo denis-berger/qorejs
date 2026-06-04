@@ -2,7 +2,7 @@
 # Test that multi-byte UTF-8 input is correctly parsed and delivered as lastText.
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../../build/dosjs}"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "SKIP: 'python3' not available"

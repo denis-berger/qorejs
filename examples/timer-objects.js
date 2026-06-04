@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Periodic timer using the QTimer object API (vs setTimeout/setInterval globals).
 // Showcases: QTimer as a first-class object — start, stop, interval,
 //            singleShot, timeout signal, signalToPromise.
 //
-//   dosjs examples/timer-objects.js
+//   qorejs examples/timer-objects.js
 
 // Repeating timer — count 5 ticks then stop
 var ticks = 0;

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Regression test: an idle Worker must not spin its CPU.
-# Spawns a dosjs process that starts a Worker but sends it no work, sleeps
+# Spawns a qorejs process that starts a Worker but sends it no work, sleeps
 # for ~1.5 s, then exits. CPU time consumed by the worker thread should be
 # well under that wall time.
 set -u
 cd "$(dirname "$0")"
-DOSJS="${DOSJS_BIN:-../build/dosjs}"
+QOREJS="${QOREJS_BIN:-../build/qorejs}"
 
 TMPJS=$(mktemp --suffix=.js)
 trap "rm -f $TMPJS" EXIT
@@ -18,7 +18,7 @@ setTimeout(function () {
 }, 1500);
 EOF
 
-"$DOSJS" "$TMPJS" &
+"$QOREJS" "$TMPJS" &
 PID=$!
 
 # Wait for the process to settle (worker thread spawned).

@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // System info dashboard — deep nesting of Hbox/Vbox with mixed sizing.
 import QtQml 2.15
 import Tui 1.0
@@ -13,7 +13,7 @@ Screen {
 
         // Header bar
         Label {
-            text: "  dosjs system dashboard"
+            text: "  qorejs system dashboard"
             Tui.fillWidth: true
             fg: 0x000000
             bg: 0x00CCCC

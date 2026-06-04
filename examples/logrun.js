@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Run a command and redirect its streams to log files — the classic
 // "schedule a job, capture output" embedded-Linux pattern.
 //
@@ -6,13 +6,13 @@
 //            QProcess.setProcessChannelMode(MergedChannels) when stderr
 //            should be folded into the same file.
 //
-//   dosjs examples/logrun.js /tmp/out.log /tmp/err.log -- ls /etc /nope
-//   dosjs examples/logrun.js /tmp/all.log - -- sh -c 'echo o; echo e 1>&2'
+//   qorejs examples/logrun.js /tmp/out.log /tmp/err.log -- ls /etc /nope
+//   qorejs examples/logrun.js /tmp/all.log - -- sh -c 'echo o; echo e 1>&2'
 //
 // Pass "-" for the stderr log to merge stderr into the stdout log.
 var dashIdx = argv.indexOf("--");
 if (dashIdx < 3 || argv.length < dashIdx + 2) {
-    console.error("usage: dosjs examples/logrun.js <out.log> <err.log|-> -- <cmd> [args...]");
+    console.error("usage: qorejs examples/logrun.js <out.log> <err.log|-> -- <cmd> [args...]");
     exit(2);
 }
 var outLog = argv[1];

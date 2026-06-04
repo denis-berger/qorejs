@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Timestamp and date arithmetic — log file naming, scheduling, etc.
 // Showcases: QDateTime construction, format, epoch conversion, addDays/addMonths.
 //
-//   dosjs examples/timestamp.js
+//   qorejs examples/timestamp.js
 var now = new QDateTime();
 now.setSecsSinceEpoch(Math.floor(Date.now() / 1000));
 

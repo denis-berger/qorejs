@@ -1,10 +1,10 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Parse and dissect URLs — useful for validating config files, log parsing.
 // Showcases: QUrl decomposition, mutation, local file detection.
 //
-//   dosjs examples/url-parse.js https://user:pass@api.example.com:8443/v2/endpoint?key=val#section
+//   qorejs examples/url-parse.js https://user:pass@api.example.com:8443/v2/endpoint?key=val#section
 if (argv.length < 2) {
-    console.error("usage: dosjs examples/url-parse.js <url>");
+    console.error("usage: qorejs examples/url-parse.js <url>");
     exit(1);
 }
 var u = new QUrl(argv[1]);

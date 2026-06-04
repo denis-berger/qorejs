@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 var t = require("../lib/test");
 
 t.run("type check", function () {
@@ -15,9 +15,9 @@ t.run("default constructor", function () {
 });
 
 t.run("template path constructor", function () {
-    var d = new QTemporaryDir("/tmp/dosjs-test-XXXXXX");
+    var d = new QTemporaryDir("/tmp/qorejs-test-XXXXXX");
     t.ok(d.isValid(), "isValid with template");
-    t.ok(d.path().indexOf("/tmp/dosjs-test-") === 0, "path matches template prefix");
+    t.ok(d.path().indexOf("/tmp/qorejs-test-") === 0, "path matches template prefix");
     d.remove();
 });
 

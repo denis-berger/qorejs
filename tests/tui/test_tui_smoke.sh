@@ -4,14 +4,14 @@
 # being run from a terminal.
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../../build/dosjs}"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
 
 if ! command -v script >/dev/null 2>&1; then
     echo "SKIP: 'script' not available"
     exit 0
 fi
 
-# Run under PTY. Capture termios state before and after the dosjs invocation
+# Run under PTY. Capture termios state before and after the qorejs invocation
 # from the *same* PTY session so we directly observe whether ~RawMode() ran.
 out=$(script -qc "orig=\$(stty -g); $BIN fixtures/tui_smoke.qml; rc=\$?; now=\$(stty -g); echo EXIT:\$rc; [ \"\$orig\" = \"\$now\" ] && echo TERMIOS:RESTORED || echo TERMIOS:CHANGED" /dev/null)
 # Strip CRs and ANSI CSI sequences so markers we look for aren't prefixed

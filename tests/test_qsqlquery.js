@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 var t = require("../lib/test");
 
 function openDb() {

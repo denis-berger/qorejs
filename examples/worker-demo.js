@@ -1,5 +1,5 @@
 // Worker demo — spawn a worker, send it data, receive results.
-// Run: dosjs examples/worker-demo.js
+// Run: qorejs examples/worker-demo.js
 var w = new Worker(__dirname + "/worker_task.js");
 w.onmessage = function(args) {
     var data = args[0];

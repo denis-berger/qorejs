@@ -2,10 +2,10 @@
 # v0.7 milestone 2: color-tier detection from $NO_COLOR / $COLORTERM / $TERM.
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../../build/dosjs}"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
 F=fixtures/tui_palette.qml
 
-# Run dosjs with a controlled env. Strip any inherited tty / color hints
+# Run qorejs with a controlled env. Strip any inherited tty / color hints
 # so each scenario starts from a known state.
 probe() {
     env -i HOME="$HOME" PATH="$PATH" "$@" "$BIN" "$F" 2>&1 | tr -d '\r' | tail -1

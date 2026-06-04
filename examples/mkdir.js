@@ -1,13 +1,13 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Create (and optionally clean up) directory trees.
 // Showcases: QDir mkdir/mkpath/rmdir/rmpath/exists/isEmpty/hasEntry,
 //            QFileInfo isDir.
 //
-//   dosjs examples/mkdir.js             # demo: create + remove a temp tree
-//   dosjs examples/mkdir.js /tmp/mydir  # create a directory tree
+//   qorejs examples/mkdir.js             # demo: create + remove a temp tree
+//   qorejs examples/mkdir.js /tmp/mydir  # create a directory tree
 const target = argv[1] || "";
 
-var tmp = "/tmp/dosjs-mkdir-demo-" + Math.random().toString(36).slice(2, 8);
+var tmp = "/tmp/qorejs-mkdir-demo-" + Math.random().toString(36).slice(2, 8);
 var base = target || tmp;
 
 var d = new QDir();

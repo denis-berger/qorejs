@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 // 1. Info on a known file.
@@ -68,7 +68,7 @@ assert(typeof own.groupId() === "number" && own.groupId() >= 0,   "groupId numbe
 assert(typeof own.permissions() === "number" && own.permissions() > 0, "permissions int");
 
 // 9. symLinkTarget round-trips through /tmp.
-const linkPath = "/tmp/dosjs-fi-symtest-" + Date.now();
+const linkPath = "/tmp/qorejs-fi-symtest-" + Date.now();
 const lp = new QProcess();
 lp.start("/bin/ln", ["-s", "/etc/hostname", linkPath]);
 lp.waitForFinished(2000);

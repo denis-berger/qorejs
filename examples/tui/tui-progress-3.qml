@@ -7,7 +7,7 @@ InlineRegion {
     id: root
     regionHeight: 6
 
-    property var tasks: ["libcore", "libnet", "libcrypto", "dosjs"]
+    property var tasks: ["libcore", "libnet", "libcrypto", "qorejs"]
     property var progress: [0, 0, 0, 0]
     property var speeds: [0.04, 0.025, 0.015, 0.008]
     property int done: 0

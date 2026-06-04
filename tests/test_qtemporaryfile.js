@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 var t = require("../lib/test");
 
 t.run("type check", function () {
@@ -43,10 +43,10 @@ t.run("readLine", function () {
 });
 
 t.run("template name", function () {
-    var f = new QTemporaryFile("/tmp/dosjs-test-XXXXXX");
+    var f = new QTemporaryFile("/tmp/qorejs-test-XXXXXX");
     t.ok(f.open(), "open with template");
     var name = f.fileName();
-    t.ok(name.indexOf("/tmp/dosjs-test-") === 0, "name matches template prefix");
+    t.ok(name.indexOf("/tmp/qorejs-test-") === 0, "name matches template prefix");
     f.close();
     f.remove();
 });

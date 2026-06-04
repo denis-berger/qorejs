@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // QML mode demo: property bindings + QtQml's Timer element.
 // `display` recomputes automatically whenever `ticks` changes.
 import QtQml 2.15

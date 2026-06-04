@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Additional QSqlQuery / QSqlDatabase coverage beyond test_qsqlquery.js:
 // constraint violations, multiple connections, PRAGMA round-trip, ALTER TABLE,
 // executedQuery(), q.size() == -1 for SQLite SELECT, post-close failure,
@@ -38,8 +38,8 @@ t.run("NOT NULL constraint violation", function () {
 });
 
 t.run("two simultaneous connections are isolated", function () {
-    var pathA = "/tmp/dosjs-sql-iso-a-" + Date.now() + ".db";
-    var pathB = "/tmp/dosjs-sql-iso-b-" + Date.now() + ".db";
+    var pathA = "/tmp/qorejs-sql-iso-a-" + Date.now() + ".db";
+    var pathB = "/tmp/qorejs-sql-iso-b-" + Date.now() + ".db";
 
     var a = new QSqlDatabase("QSQLITE", "iso_a_" + Date.now());
     a.setDatabaseName(pathA);
@@ -72,7 +72,7 @@ t.run("two simultaneous connections are isolated", function () {
 
 t.run("PRAGMA round-trip: journal_mode", function () {
     // In-memory DBs reject WAL, so use a file path.
-    var path = "/tmp/dosjs-sql-wal-" + Date.now() + ".db";
+    var path = "/tmp/qorejs-sql-wal-" + Date.now() + ".db";
     var db = new QSqlDatabase("QSQLITE");
     db.setDatabaseName(path);
     db.open();

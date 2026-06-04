@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 // 1. Path queries on a known directory.
@@ -17,14 +17,14 @@ const nodir = new QDir("/no/such/dir/" + Date.now());
 assert(!nodir.exists(), "nonexistent dir: exists() false");
 
 // 3. mkdir + hasEntry + rmdir round-trip.
-const name3 = "dosjs-qdir-" + Date.now();
+const name3 = "qorejs-qdir-" + Date.now();
 assert(tmp.mkdir(name3),             "mkdir");
 assert(tmp.hasEntry(name3),          "hasEntry after mkdir");
 assert(tmp.rmdir(name3),             "rmdir");
 assert(!tmp.hasEntry(name3),         "hasEntry false after rmdir");
 
 // 4. mkpath + rmpath for nested paths.
-const name4 = "dosjs-qdir-" + Date.now();
+const name4 = "qorejs-qdir-" + Date.now();
 const nested = name4 + "/a/b/c";
 assert(tmp.mkpath(nested),           "mkpath nested");
 assert(tmp.hasEntry(name4),          "top-level dir created by mkpath");
@@ -33,7 +33,7 @@ assert(tmp.rmpath(nested),           "rmpath deepest leaf");
 assert(!new QDir("/tmp/" + nested).exists(), "nested dir gone after rmpath");
 
 // 5. cd + cdUp navigation.
-const name5 = "dosjs-qdir-" + Date.now();
+const name5 = "qorejs-qdir-" + Date.now();
 tmp.mkdir(name5);
 const nav = new QDir("/tmp");
 assert(nav.cd(name5),                "cd into subdir");
@@ -55,7 +55,7 @@ assert(entries.indexOf(".") === -1,    "NoDotAndDotDot: no '.'");
 assert(entries.indexOf("..") === -1,   "NoDotAndDotDot: no '..'");
 
 // entryList with nameFilters returns only matching names.
-const name7 = "dosjs-qdir-" + Date.now();
+const name7 = "qorejs-qdir-" + Date.now();
 tmp.mkdir(name7);
 const sub7 = new QDir("/tmp/" + name7);
 const qf1 = new QFile("/tmp/" + name7 + "/a.txt");
@@ -71,7 +71,7 @@ sub7.remove("b.log");
 tmp.rmdir(name7);
 
 // 8. remove() deletes a file relative to the dir; rename() renames one.
-const name8 = "dosjs-qdir-" + Date.now();
+const name8 = "qorejs-qdir-" + Date.now();
 tmp.mkdir(name8);
 const sub8 = new QDir("/tmp/" + name8);
 const qf = new QFile("/tmp/" + name8 + "/orig.txt");

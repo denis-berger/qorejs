@@ -1,10 +1,10 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Tiny sqlite3-like REPL. Read SQL from stdin (one statement per line,
 // terminated by ';' or EOL), exec, print rows as TSV.
 //
 // Usage:
-//   dosjs sqlite-repl.js [db]       # interactive (stdin)
-//   echo 'SELECT 1' | dosjs sqlite-repl.js :memory:
+//   qorejs sqlite-repl.js [db]       # interactive (stdin)
+//   echo 'SELECT 1' | qorejs sqlite-repl.js :memory:
 //
 // Note: this is intentionally minimal — no multi-line statements, no dot-
 // commands. It's a 50-line demo, not a real sqlite3 replacement.

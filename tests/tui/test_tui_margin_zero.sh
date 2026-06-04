@@ -2,7 +2,7 @@
 # Resetting Tui.margins to 0 must clear the Yoga margin and re-layout.
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../../build/dosjs}"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
 
 if ! command -v script >/dev/null 2>&1; then
     echo "SKIP: 'script' not available"

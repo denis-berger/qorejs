@@ -1,12 +1,12 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Pipe data to a subprocess via stdin, capture the result.
 // Showcases: QProcess write/closeWriteChannel + signalToPromise.
 //
-//   dosjs examples/pipe.js
+//   qorejs examples/pipe.js
 const p = new QProcess();
 p.start("/bin/sh", ["-c", "cat | tr a-z A-Z"]);
 
-p.write("hello from dosjs\n");
+p.write("hello from qorejs\n");
 p.write("qprocess stdin works\n");
 p.closeWriteChannel();
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // GPIO test — skips gracefully when no gpiochip hardware is present.
 // On embedded targets with real GPIO, this tests open/close and line request.
 

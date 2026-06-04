@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Print system identity — useful at the top of deployment/setup scripts.
 // Showcases: QSysInfo full surface.
 console.log("host:       ", QSysInfo.machineHostName());

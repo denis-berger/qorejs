@@ -4,10 +4,10 @@
 
 #include "tui/input/key.h"
 
-// dosjs-local QObject mirroring the canonical tui::Key / tui::Modifier enums
+// qorejs-local QObject mirroring the canonical tui::Key / tui::Modifier enums
 // (the single source of truth in tui/input/key.h, a header-only file shared
 // with the standalone Tui QML module). Exposed as the global Key.* and Mod.*
-// in JS/QML modes via newQMetaObject in register_all.cpp. dosjs registers
+// in JS/QML modes via newQMetaObject in register_all.cpp. qorejs registers
 // these itself so it needs no link dependency on the Tui module.
 //
 // V4 quirk #1: Q_ENUM values must live on this QObject, not be inherited from

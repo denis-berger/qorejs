@@ -1,6 +1,6 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Stream a CSV file into a SQLite table using QFile + QTextStream + QSqlQuery.
-// Usage: dosjs csv-to-sqlite.js input.csv output.db [tableName]
+// Usage: qorejs csv-to-sqlite.js input.csv output.db [tableName]
 //
 // The CSV's first row is treated as the column header. Commas inside quotes
 // are NOT supported — keep the example small; real CSV parsing belongs in a

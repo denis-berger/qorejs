@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Minimal D-Bus session-bus server for dosjs roundtrip tests.
+Minimal D-Bus session-bus server for qorejs roundtrip tests.
 
-Service:   io.dosjs.Test
-Object:    /io/dosjs/Test
-Interface: io.dosjs.Test
+Service:   io.qorejs.Test
+Object:    /io/qorejs/Test
+Interface: io.qorejs.Test
 
 Methods:
   Hello(name: s)         -> s   "Hello, {name}!"
@@ -30,9 +30,9 @@ import dbus.service
 import dbus.mainloop.glib
 from gi.repository import GLib
 
-BUS_NAME  = "io.dosjs.Test"
-OBJ_PATH  = "/io/dosjs/Test"
-INTERFACE = "io.dosjs.Test"
+BUS_NAME  = "io.qorejs.Test"
+OBJ_PATH  = "/io/qorejs/Test"
+INTERFACE = "io.qorejs.Test"
 
 
 class TestService(dbus.service.Object):
@@ -75,12 +75,12 @@ class TestService(dbus.service.Object):
     def RaiseFault(self):
         raise dbus.DBusException(
             "Test error from RaiseFault",
-            name="io.dosjs.Test.Error",
+            name="io.qorejs.Test.Error",
         )
 
 
 def main():
-    # Die if parent process (the dosjs test) exits unexpectedly.
+    # Die if parent process (the qorejs test) exits unexpectedly.
     try:
         import ctypes
         libc = ctypes.CDLL("libc.so.6", use_errno=True)

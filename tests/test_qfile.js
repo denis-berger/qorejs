@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // QFile via the JsFile wrapper. Covers: existence check, open/close,
 // readAll → ArrayBuffer, write+read round-trip in a tmp file, size, atEnd,
 // remove, and that QIODevice.* flags compose with bitwise-OR.
@@ -18,11 +18,11 @@ cpu.close();
 assert(!cpu.isOpen(), "isOpen false after close");
 
 // 2. Round-trip write/read with a tmp file.
-const tmpPath = "/tmp/dosjs-test-qfile-" + Date.now() + ".txt";
+const tmpPath = "/tmp/qorejs-test-qfile-" + Date.now() + ".txt";
 const w = new QFile(tmpPath);
 assert(w.open(QIODevice.WriteOnly | QIODevice.Truncate),
        "open for write: " + w.errorString());
-const payload = "hello\nfrom\ndosjs\n";
+const payload = "hello\nfrom\nqorejs\n";
 const bytes = new Uint8Array(payload.length);
 for (let i = 0; i < payload.length; i++) bytes[i] = payload.charCodeAt(i);
 const written = w.write(bytes.buffer);
@@ -61,7 +61,7 @@ function mkBytes(s) {
 }
 
 // 7. read(max) — partial read returns exactly the requested byte count.
-const tmp7 = "/tmp/dosjs-test-qfile7-" + Date.now() + ".bin";
+const tmp7 = "/tmp/qorejs-test-qfile7-" + Date.now() + ".bin";
 const fw7 = new QFile(tmp7);
 fw7.open(QIODevice.WriteOnly);
 fw7.write(mkBytes("ABCDEFGHIJKLMNOPQRST").buffer); // 20 bytes
@@ -78,7 +78,7 @@ fr7.close();
 assert(fr7.remove(), "remove tmp7");
 
 // 8. readLine() — reads one newline-terminated line at a time.
-const tmp8 = "/tmp/dosjs-test-qfile8-" + Date.now() + ".txt";
+const tmp8 = "/tmp/qorejs-test-qfile8-" + Date.now() + ".txt";
 const fw8 = new QFile(tmp8);
 fw8.open(QIODevice.WriteOnly);
 fw8.write(mkBytes("line1\nline2\nline3\n").buffer);
@@ -93,7 +93,7 @@ fr8.close();
 assert(fr8.remove(), "remove tmp8");
 
 // 9. seek() + pos() — random access within a file.
-const tmp9 = "/tmp/dosjs-test-qfile9-" + Date.now() + ".bin";
+const tmp9 = "/tmp/qorejs-test-qfile9-" + Date.now() + ".bin";
 const fw9 = new QFile(tmp9);
 fw9.open(QIODevice.WriteOnly);
 fw9.write(mkBytes("0123456789").buffer);
@@ -109,7 +109,7 @@ fr9.close();
 assert(fr9.remove(), "remove tmp9");
 
 // 10. flush() — returns true on an open writable file.
-const tmp10 = "/tmp/dosjs-test-qfile10-" + Date.now() + ".txt";
+const tmp10 = "/tmp/qorejs-test-qfile10-" + Date.now() + ".txt";
 const fw10 = new QFile(tmp10);
 assert(fw10.open(QIODevice.WriteOnly), "flush: open");
 fw10.write(mkBytes("test").buffer);
@@ -118,7 +118,7 @@ fw10.close();
 assert(fw10.remove(), "remove tmp10");
 
 // 11. QIODevice.Append — successive opens accumulate content.
-const tmp11 = "/tmp/dosjs-test-qfile11-" + Date.now() + ".txt";
+const tmp11 = "/tmp/qorejs-test-qfile11-" + Date.now() + ".txt";
 const fw11a = new QFile(tmp11);
 assert(fw11a.open(QIODevice.WriteOnly), "append: initial write open");
 fw11a.write(mkBytes("hello\n").buffer);
@@ -142,7 +142,7 @@ const composed = QIODevice.WriteOnly | QIODevice.Unbuffered;
 assert((composed & QIODevice.Unbuffered) !== 0, "Unbuffered survives bitwise OR");
 
 // 13. QIODevice.NewOnly — succeeds on new file, fails on existing.
-const tmp13 = "/tmp/dosjs-test-qfile13-" + Date.now() + ".txt";
+const tmp13 = "/tmp/qorejs-test-qfile13-" + Date.now() + ".txt";
 const fn13 = new QFile(tmp13);
 assert(!fn13.exists(), "NewOnly: file absent initially");
 assert(fn13.open(QIODevice.WriteOnly | QIODevice.NewOnly), "NewOnly: open new file");
@@ -151,7 +151,7 @@ assert(!fn13.open(QIODevice.WriteOnly | QIODevice.NewOnly), "NewOnly: fails on e
 assert(fn13.remove(), "NewOnly: remove");
 
 // 14. QIODevice.ExistingOnly — fails for absent file, ok for existing.
-const fe14a = new QFile("/tmp/dosjs-noexist-" + Date.now() + ".txt");
+const fe14a = new QFile("/tmp/qorejs-noexist-" + Date.now() + ".txt");
 assert(!fe14a.open(QIODevice.ReadOnly | QIODevice.ExistingOnly), "ExistingOnly: fails on absent");
 const fe14b = new QFile("/etc/hostname");
 assert(fe14b.open(QIODevice.ReadOnly | QIODevice.ExistingOnly), "ExistingOnly: ok on existing");

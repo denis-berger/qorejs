@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Compute SHA-256 of a file passed as argv[0]. Streams through
 // QCryptographicHash.addData in chunks for memory efficiency.
 //
-// Usage: dosjs examples/hash-file.js <path>
+// Usage: qorejs examples/hash-file.js <path>
 
 if (argv.length < 2) {
     console.error("Usage: hash-file.js <path>");

@@ -6,7 +6,7 @@ import Tui 1.0
 // the nearest focusable neighbour in that direction (Up/Down/Left/Right).
 // Tab / Shift-Tab still cycle focus in declaration order.
 //
-//   run:  dosjs examples/tui/tui-arrow-nav.qml
+//   run:  qorejs examples/tui/tui-arrow-nav.qml
 
 Screen {
     id: root

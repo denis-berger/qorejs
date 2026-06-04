@@ -16,8 +16,8 @@ class EventTracker;
 // Resolution order (same as require):
 //   1. Absolute path → use directly
 //   2. Relative path (./, ../) → resolve against caller's __dirname
-//   3. DOSJS_PATH (colon-separated)
-//   4. /usr/lib/dosjs/js
+//   3. QOREJS_PATH (colon-separated)
+//   4. /usr/lib/qorejs/js
 // Tries .mjs then .js extensions. Cached by canonical path.
 
 class ModuleLoader : public QObject {

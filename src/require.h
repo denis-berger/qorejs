@@ -9,8 +9,8 @@ class QQmlEngine;
 
 // CommonJS-style require(path). Resolution order:
 //   1. relative to caller's __dirname (if path starts with ./ or ../)
-//   2. DOSJS_PATH (colon-separated)
-//   3. /usr/lib/dosjs/js
+//   2. QOREJS_PATH (colon-separated)
+//   3. /usr/lib/qorejs/js
 // Supports .js (evaluated as CJS module) and .json. Cached by realpath.
 class RequireHost : public QObject {
     Q_OBJECT

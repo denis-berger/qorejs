@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // QProcess + signalToPromise round-trip. Spec example from CLAUDE.md
 // adapted in two ways:
 //   1. No top-level `await` — V4 in Qt 6.8 rejects async/await syntax.
@@ -105,8 +105,8 @@ function step7() {
 //    Chained after step7 in the main promise chain below.
 function step8() {
     const p8 = new QProcess();
-    p8.setEnvironment({ DOSJS_TEST: "value-here", OTHER: "x" });
-    p8.start("/bin/sh", ["-c", "echo $DOSJS_TEST:$OTHER"]);
+    p8.setEnvironment({ QOREJS_TEST: "value-here", OTHER: "x" });
+    p8.start("/bin/sh", ["-c", "echo $QOREJS_TEST:$OTHER"]);
     return signalToPromise(p8, "finished").then(function(){
         assert(p8.readAllStandardOutput().toString().trim() === "value-here:x",
                "env vars passed");
@@ -137,7 +137,7 @@ function step10() {
 
 // 11. setStandardOutputFile — redirect stdout to a file we can read back.
 function step11() {
-    const tmp = "/tmp/dosjs-test-stdout-" + Date.now() + ".txt";
+    const tmp = "/tmp/qorejs-test-stdout-" + Date.now() + ".txt";
     const p11 = new QProcess();
     p11.setStandardOutputFile(tmp);
     p11.start("/bin/sh", ["-c", "echo redirected"]);

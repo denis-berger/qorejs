@@ -1,15 +1,15 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Tiny SQLite-backed journal. Append timestamped entries; query them.
 //
 // Usage:
-//   dosjs journal.js add "what I did today"
-//   dosjs journal.js list                  # all entries
-//   dosjs journal.js since 1h              # entries from the last hour
+//   qorejs journal.js add "what I did today"
+//   qorejs journal.js list                  # all entries
+//   qorejs journal.js since 1h              # entries from the last hour
 //                          1d              # ...or day
 //                          7d
-//   dosjs journal.js clear
+//   qorejs journal.js clear
 
-var DB_PATH = "/tmp/dosjs-journal.db";
+var DB_PATH = "/tmp/qorejs-journal.db";
 
 function open() {
     var db = new QSqlDatabase("QSQLITE");

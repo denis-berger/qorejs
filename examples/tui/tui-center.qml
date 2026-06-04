@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Centered label — demonstrates Vbox alignment properties.
 // justifyContent: 1 = Center (YGJustifyCenter)
 // alignItems: 2 = Center (YGAlignCenter)
@@ -13,13 +13,13 @@ Screen {
         alignItems: 2      // Center
 
         Label {
-            text: "  Hello from dosjs TUI!  "
+            text: "  Hello from qorejs TUI!  "
             fg: 0x00FF00
         }
     }
 
     // Auto-exit after 3 s. Qt.quit() + a declarative Timer are portable across
-    // hosts (dosjs and the bare qoreml/qml tool); the dosjs timer/quit globals
+    // hosts (qorejs and the bare qoreml/qml tool); the qorejs timer/quit globals
     // are not.
     Timer { interval: 3000; running: true; repeat: false; onTriggered: Qt.quit() }
 }

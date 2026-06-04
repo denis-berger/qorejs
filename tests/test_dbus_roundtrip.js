@@ -1,16 +1,16 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Roundtrip D-Bus test: starts a Python server, exercises all QDBusInterface
 // methods and type conversions, then kills the server.
 //
 // Server: tests/helpers/dbus_server.py
-// Service: io.dosjs.Test  /io/dosjs/Test  io.dosjs.Test
+// Service: io.qorejs.Test  /io/qorejs/Test  io.qorejs.Test
 
 var t = require("../lib/test");
 
 var SERVER    = __dirname + "/helpers/dbus_server.py";
-var SERVICE   = "io.dosjs.Test";
-var OBJ_PATH  = "/io/dosjs/Test";
-var INTERFACE = "io.dosjs.Test";
+var SERVICE   = "io.qorejs.Test";
+var OBJ_PATH  = "/io/qorejs/Test";
+var INTERFACE = "io.qorejs.Test";
 
 var server = new QProcess();
 server.setProcessChannelMode(QProcess.MergedChannels);
@@ -49,9 +49,9 @@ waitForReady(function () {
 
     // ── Synchronous calls ─────────────────────────────────────────────────────
     t.run("Hello — string arg, string return", function () {
-        var r = iface.call("Hello", ["dosjs"]);
+        var r = iface.call("Hello", ["qorejs"]);
         t.ok(r !== undefined, "call succeeded");
-        t.equal(r[0], "Hello, dosjs!", "return value");
+        t.equal(r[0], "Hello, qorejs!", "return value");
     });
 
     t.run("Add — int args, int return", function () {

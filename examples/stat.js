@@ -1,12 +1,12 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Mini `stat` — print mode, size, owner, mtime, ctime, symlink target.
 // Showcases: QFileInfo timestamps as JS Date, owner/group/permissions,
 //            symLinkTarget.
 //
-//   dosjs examples/stat.js /etc/hostname
-//   dosjs examples/stat.js /tmp /etc/passwd
+//   qorejs examples/stat.js /etc/hostname
+//   qorejs examples/stat.js /tmp /etc/passwd
 if (argv.length < 2) {
-    console.error("usage: dosjs examples/stat.js <path> [path...]");
+    console.error("usage: qorejs examples/stat.js <path> [path...]");
     exit(2);
 }
 

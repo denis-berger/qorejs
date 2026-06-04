@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // SQLite demo: CRUD on an in-memory database.
 
 var db = new QSqlDatabase("QSQLITE");

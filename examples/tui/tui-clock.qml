@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Live clock — updates every second using QtQml's Timer element.
 // Demonstrates: property bindings, Timer, Vbox centering.
 import QtQml 2.15

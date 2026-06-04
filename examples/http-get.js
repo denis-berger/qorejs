@@ -1,10 +1,10 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Fetch a URL via HTTP GET and print the response body.
-// Usage: dosjs examples/http-get.js <url>
+// Usage: qorejs examples/http-get.js <url>
 
 var url = argv[1];
 if (!url) {
-    console.error("Usage: dosjs examples/http-get.js <url>");
+    console.error("Usage: qorejs examples/http-get.js <url>");
     exit(1);
 }
 
@@ -12,7 +12,7 @@ var nam = new QNetworkAccessManager();
 var req = new QNetworkRequest(url);
 
 // Set a User-Agent header.
-req.setHeader(QNetworkRequest.UserAgentHeader, "dosjs/0.2");
+req.setHeader(QNetworkRequest.UserAgentHeader, "qorejs/0.2");
 
 var reply = nam.get(req);
 

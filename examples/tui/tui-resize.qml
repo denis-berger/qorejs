@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Resize the terminal window to see the dimensions update live.
 // Demonstrates: Screen.columns/rows properties, resized signal.
 import QtQml 2.15

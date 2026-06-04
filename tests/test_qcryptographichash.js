@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 var t = require("../lib/test");
 
 // Encode a JS string to UTF-8 bytes as QByteArray (ArrayBuffer).

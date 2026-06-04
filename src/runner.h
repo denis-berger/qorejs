@@ -12,6 +12,6 @@ class EventTracker;
 int runJsFile(QQmlEngine& engine, EventTracker& tracker,
               const QString& path);
 
-// Evaluates a JS string via `dosjs -e '...'`.
+// Evaluates a JS string via `qorejs -e '...'`.
 int runJsEval(QQmlEngine& engine, EventTracker& tracker,
               const QString& source);

@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Regression: calling exit() synchronously inside Component.onCompleted
 // must terminate the process. Component.onCompleted runs during
 // component.create(), i.e. BEFORE app.exec() — so a naive

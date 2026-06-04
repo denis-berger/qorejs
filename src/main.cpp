@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "dosjs 0.9.0";
+constexpr const char* kVersion = "qorejs 0.9.0";
 
 // Route console.log / console.info / console.debug to stdout, console.warn
 // / console.error and Qt's internal warnings to stderr. Without this, all
@@ -30,12 +30,12 @@ void scriptMessageHandler(QtMsgType type, const QMessageLogContext&,
 void printHelp() {
     QTextStream out(stdout);
     out << "Usage:\n"
-        << "  dosjs <script.js> [args...]   Run a JavaScript file\n"
-        << "  dosjs <script.qml> [args...]  Run a QML file\n"
-        << "  dosjs <script.mjs> [args...]  Run an ES module file\n"
-        << "  dosjs -e '<code>'             Evaluate one-liner (JS)\n"
-        << "  dosjs --version\n"
-        << "  dosjs --help\n";
+        << "  qorejs <script.js> [args...]   Run a JavaScript file\n"
+        << "  qorejs <script.qml> [args...]  Run a QML file\n"
+        << "  qorejs <script.mjs> [args...]  Run an ES module file\n"
+        << "  qorejs -e '<code>'             Evaluate one-liner (JS)\n"
+        << "  qorejs --version\n"
+        << "  qorejs --help\n";
 }
 
 } // namespace
@@ -47,11 +47,11 @@ int main(int argc, char** argv) {
     qInstallMessageHandler(scriptMessageHandler);
 
     QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName("dosjs");
+    QCoreApplication::setApplicationName("qorejs");
     QCoreApplication::setApplicationVersion("0.9.0");
 
     QStringList args = app.arguments();
-    args.removeFirst(); // argv[0] = dosjs binary
+    args.removeFirst(); // argv[0] = qorejs binary
 
     if (args.isEmpty()) {
         printHelp();
@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
 
     if (first == "-e") {
         if (args.size() < 2) {
-            QTextStream(stderr) << "dosjs: -e requires an argument\n";
+            QTextStream(stderr) << "qorejs: -e requires an argument\n";
             return 1;
         }
         QString source = args.at(1);

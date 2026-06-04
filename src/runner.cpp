@@ -12,7 +12,7 @@
 static QString readScript(const QString& path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream(stderr) << "dosjs: cannot open " << path << ": "
+        QTextStream(stderr) << "qorejs: cannot open " << path << ": "
                             << f.errorString() << "\n";
         return {};
     }

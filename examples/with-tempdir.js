@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Create a temporary directory, populate it, list its contents,
 // then auto-clean up when the QTemporaryDir goes out of scope.
 

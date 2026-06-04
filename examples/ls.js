@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // List a directory with file metadata — a mini `ls -l`.
 // Showcases: QDir entryList with filters/sort, QFileInfo for metadata.
 //
-//   dosjs examples/ls.js          # list current dir
-//   dosjs examples/ls.js /tmp     # list /tmp
+//   qorejs examples/ls.js          # list current dir
+//   qorejs examples/ls.js /tmp     # list /tmp
 const dirPath = argv[1] || ".";
 const d = new QDir(dirPath);
 

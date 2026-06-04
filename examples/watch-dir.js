@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Watch a directory for changes. Press Ctrl-C (or wait 30s) to stop.
 // Showcases: QFileSystemWatcher, signalToPromise, async lifecycle.
 //
-//   dosjs examples/watch-dir.js          # watch current dir
-//   dosjs examples/watch-dir.js /tmp     # watch /tmp
+//   qorejs examples/watch-dir.js          # watch current dir
+//   qorejs examples/watch-dir.js /tmp     # watch /tmp
 const watchPath = argv[1] || ".";
 
 const w = new QFileSystemWatcher();

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../build/dosjs}"
+BIN="${QOREJS_BIN:-../build/qorejs}"
 if [[ ! -x "$BIN" ]]; then
-    echo "dosjs binary not found at $BIN; build first." >&2
+    echo "qorejs binary not found at $BIN; build first." >&2
     exit 1
 fi
 # Resolve to an absolute path: subdir tests (tui/) cd into their own directory
-# and re-derive BIN from DOSJS_BIN, so a relative path would break for them.
+# and re-derive BIN from QOREJS_BIN, so a relative path would break for them.
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
 fail=0
@@ -44,7 +44,7 @@ done 3< <(find . -maxdepth 2 -name 'test_*.js' -o -name 'test_*.mjs' -o -name 't
 while IFS= read -r t <&3; do
     [[ "$t" == "./run_tests.sh" ]] && continue
     echo "== $t"
-    if ! DOSJS_BIN="$BIN" bash "$t" </dev/null; then
+    if ! QOREJS_BIN="$BIN" bash "$t" </dev/null; then
         echo "FAIL: $t"
         fail=$((fail+1))
     fi

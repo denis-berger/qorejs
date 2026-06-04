@@ -1,9 +1,9 @@
 # v0.6 — Database module (planning)
 
-A working document for the `QtSql` integration in dosjs. Goal: expose
+A working document for the `QtSql` integration in qorejs. Goal: expose
 SQLite (and optionally other Qt SQL drivers) to scripts via a thin wrapper
 layer, keeping the JS API as close to Qt's own API as possible — consistent
-with the project's core principle that Qt's docs are the dosjs manual.
+with the project's core principle that Qt's docs are the qorejs manual.
 
 ---
 
@@ -18,7 +18,7 @@ with the project's core principle that Qt's docs are the dosjs manual.
 - `QSqlRecord` — field name → value lookup on the current row; returned by
   `QSqlQuery::record()`.
 - SQLite driver (`QSQLITE`) as the primary target; other drivers work if
-  the host Qt build includes them — dosjs doesn't gate on driver name.
+  the host Qt build includes them — qorejs doesn't gate on driver name.
 - Synchronous API only (Qt SQL is inherently synchronous; there is no
   async Qt SQL API to wrap).
 - `QSqlDatabase::transaction()` / `commit()` / `rollback()`.
@@ -41,12 +41,12 @@ Add `Qt6::Sql` to `CMakeLists.txt`:
 
 ```cmake
 find_package(Qt6 REQUIRED COMPONENTS Core Qml Network DBus Sql)
-target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
+target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
 ```
 
 No new system dependencies: `libQt6Sql` is part of the standard Qt6
 package split; `QSQLITE` driver is bundled. On Buildroot, add `qt6sql`
-to the dosjs package `BR2_DEPENDS` list.
+to the qorejs package `BR2_DEPENDS` list.
 
 `ldd` will gain `libQt6Sql.so.6` — acceptable. Still no `libQt6Quick`,
 no `libQt6Gui`.
@@ -76,7 +76,7 @@ instance using a monotonic counter:
 ```cpp
 static std::atomic<int> s_connCounter{0};
 // in ctor:
-m_connName = QStringLiteral("dosjs_conn_%1").arg(s_connCounter.fetch_add(1));
+m_connName = QStringLiteral("qorejs_conn_%1").arg(s_connCounter.fetch_add(1));
 m_db = QSqlDatabase::addDatabase(driver, m_connName);
 ```
 
@@ -161,7 +161,7 @@ QSqlDatabase.drivers();         // Array of available driver name strings
 QSqlDatabase.isDriverAvailable("QSQLITE");  // bool
 ```
 
-**`new` vs `addDatabase` rationale**: every other dosjs wrapper uses
+**`new` vs `addDatabase` rationale**: every other qorejs wrapper uses
 `new`, so `new QSqlDatabase(...)` is idiomatic for the project. But Qt's
 own API uses the `addDatabase` static factory, and CLAUDE.md commits us
 to mirroring Qt. We offer both: `addDatabase` is a thin JS shim that
@@ -444,16 +444,16 @@ dbCtor.setProperty("addDatabase", e.evaluate(
 ));
 
 // drivers() / isDriverAvailable(name) — call into C++ helpers installed
-// on the global object as __dosjs_sqlDrivers / __dosjs_sqlDriverAvailable.
+// on the global object as __qorejs_sqlDrivers / __qorejs_sqlDriverAvailable.
 dbCtor.setProperty("drivers", e.evaluate(
-    "(function() { return __dosjs_sqlDrivers(); })"
+    "(function() { return __qorejs_sqlDrivers(); })"
 ));
 dbCtor.setProperty("isDriverAvailable", e.evaluate(
-    "(function(name) { return __dosjs_sqlDriverAvailable(name); })"
+    "(function(name) { return __qorejs_sqlDriverAvailable(name); })"
 ));
 ```
 
-The `__dosjs_sql*` helpers are thin C++ lambdas installed on the global
+The `__qorejs_sql*` helpers are thin C++ lambdas installed on the global
 object beforehand, following the `QCryptographicHash.hash` pattern in the
 existing `register_all.cpp`.
 
@@ -471,7 +471,7 @@ existing `register_all.cpp`.
 - `addBindValue` with a non-array: throw TypeError.
 
 No exceptions cross the C++/JS boundary — all errors surface via return
-values and `lastError()`, consistent with the rest of dosjs.
+values and `lastError()`, consistent with the rest of qorejs.
 
 ---
 
@@ -565,7 +565,7 @@ Uses `:memory:` so no file is left behind.
 
 ### Example (`examples/sqlite-persist.js`)
 
-Reads/writes a real file (`/tmp/dosjs_demo.db`) to demonstrate persistence
+Reads/writes a real file (`/tmp/qorejs_demo.db`) to demonstrate persistence
 across two script runs: first run creates and populates; second run reads
 back.
 

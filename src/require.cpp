@@ -42,12 +42,12 @@ QString RequireHost::resolve(const QString& request, const QString& fromDir) con
         return {};
     }
 
-    const QByteArray env = qgetenv("DOSJS_PATH");
+    const QByteArray env = qgetenv("QOREJS_PATH");
     for (const auto& dir : QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts)) {
         QString r = tryDir(dir);
         if (!r.isEmpty()) return r;
     }
-    QString r = tryDir(QStringLiteral("/usr/lib/dosjs/js"));
+    QString r = tryDir(QStringLiteral("/usr/lib/qorejs/js"));
     return r;
 }
 

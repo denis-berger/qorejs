@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Column-aligned rows — like 'ls -la' output.
 // Uses Hbox with preferredWidth Labels for fixed-width columns,
 // nested in Vbox for vertical stacking. Shows layout + file I/O.
@@ -42,7 +42,7 @@ Screen {
             Tui.fillWidth: true
             Label { text: "-rwxr-xr-x"; Tui.preferredWidth: 10 }
             Label { text: "987   "; Tui.preferredWidth: 8 }
-            Label { text: "build/dosjs"; Tui.fillWidth: true }
+            Label { text: "build/qorejs"; Tui.fillWidth: true }
         }
 
         // Row 4 — read real data

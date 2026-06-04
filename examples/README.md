@@ -1,7 +1,7 @@
-# dosjs examples
+# qorejs examples
 
-Run any example with `dosjs examples/<name>.js [args]` or make it executable
-and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
+Run any example with `qorejs examples/<name>.js [args]` or make it executable
+and invoke it directly via the `#!/usr/bin/env qorejs` shebang.
 
 ---
 
@@ -20,46 +20,46 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `ls.js` | `dosjs ls.js [dir]` | `QDir.entryList` with filters/sort, `QFileInfo` metadata. |
-| `du.js` | `dosjs du.js [dir]` | Recursive directory size (`QDir` cd/cdUp, `QFileInfo` isDir/size). |
-| `find.js` | `dosjs find.js <dir> <pattern>` | `QDir.entryList` with name filters and recursion. |
-| `stat.js` | `dosjs stat.js <path>` | `QFileInfo` timestamps (as JS Date), permissions, owner/group, symlink target. |
-| `mkdir.js` | `dosjs mkdir.js <dir>` | `QDir` mkdir/mkpath/rmdir/rmpath/exists. |
-| `cpuinfo.js` | `dosjs cpuinfo.js` | `QFile` + `QIODevice` flags + `ArrayBuffer.toString()` on `/proc/cpuinfo`. |
-| `tee.js` | `dosjs tee.js <cmd> [args…]` | `QProcess` error APIs — `error()`, `errorString()`, `stateChanged`. |
-| `watch-dir.js` | `dosjs watch-dir.js [dir]` | `QFileSystemWatcher`, `signalToPromise`, async lifecycle (runs 30 s). |
-| `with-tempdir.js` | `dosjs with-tempdir.js` | `QTemporaryDir` + `QTextStream` — create, populate, list, auto-clean a temp directory. |
-| `atomic-write.js` | `dosjs atomic-write.js` | `QSaveFile` — `commit()` replaces target atomically; `cancelWriting()` leaves original untouched. |
+| `ls.js` | `qorejs ls.js [dir]` | `QDir.entryList` with filters/sort, `QFileInfo` metadata. |
+| `du.js` | `qorejs du.js [dir]` | Recursive directory size (`QDir` cd/cdUp, `QFileInfo` isDir/size). |
+| `find.js` | `qorejs find.js <dir> <pattern>` | `QDir.entryList` with name filters and recursion. |
+| `stat.js` | `qorejs stat.js <path>` | `QFileInfo` timestamps (as JS Date), permissions, owner/group, symlink target. |
+| `mkdir.js` | `qorejs mkdir.js <dir>` | `QDir` mkdir/mkpath/rmdir/rmpath/exists. |
+| `cpuinfo.js` | `qorejs cpuinfo.js` | `QFile` + `QIODevice` flags + `ArrayBuffer.toString()` on `/proc/cpuinfo`. |
+| `tee.js` | `qorejs tee.js <cmd> [args…]` | `QProcess` error APIs — `error()`, `errorString()`, `stateChanged`. |
+| `watch-dir.js` | `qorejs watch-dir.js [dir]` | `QFileSystemWatcher`, `signalToPromise`, async lifecycle (runs 30 s). |
+| `with-tempdir.js` | `qorejs with-tempdir.js` | `QTemporaryDir` + `QTextStream` — create, populate, list, auto-clean a temp directory. |
+| `atomic-write.js` | `qorejs atomic-write.js` | `QSaveFile` — `commit()` replaces target atomically; `cancelWriting()` leaves original untouched. |
 
 ### Processes
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `run.js` | `dosjs run.js <cmd> [args…]` | Capture stdout/stderr, check exit code — the embedded scripting idiom. |
-| `pipe.js` | `dosjs pipe.js` | Write to subprocess stdin via `QProcess.write` + `closeWriteChannel`. |
-| `logrun.js` | `dosjs logrun.js` | Redirect child streams to log files via `setStandard{Output,Error}File`. |
+| `run.js` | `qorejs run.js <cmd> [args…]` | Capture stdout/stderr, check exit code — the embedded scripting idiom. |
+| `pipe.js` | `qorejs pipe.js` | Write to subprocess stdin via `QProcess.write` + `closeWriteChannel`. |
+| `logrun.js` | `qorejs logrun.js` | Redirect child streams to log files via `setStandard{Output,Error}File`. |
 
 ### Text / data
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `grep.js` | `dosjs grep.js <pattern> <file…>` | `QRegularExpression` match/capture, line-by-line `QFile` reading. |
-| `url-parse.js` | `dosjs url-parse.js <url>` | `QUrl` decomposition, mutation, local-file detection. |
-| `timestamp.js` | `dosjs timestamp.js` | `QDateTime` construction, format strings, epoch conversion, date arithmetic. |
-| `hash-file.js` | `dosjs hash-file.js <path>` | `QCryptographicHash` — stream a file in chunks, print SHA-256 hex digest. |
+| `grep.js` | `qorejs grep.js <pattern> <file…>` | `QRegularExpression` match/capture, line-by-line `QFile` reading. |
+| `url-parse.js` | `qorejs url-parse.js <url>` | `QUrl` decomposition, mutation, local-file detection. |
+| `timestamp.js` | `qorejs timestamp.js` | `QDateTime` construction, format strings, epoch conversion, date arithmetic. |
+| `hash-file.js` | `qorejs hash-file.js <path>` | `QCryptographicHash` — stream a file in chunks, print SHA-256 hex digest. |
 
 ### Settings & config
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `settings.js` | `dosjs settings.js` | `QSettings` + `QStandardPaths` — read/write an INI config, increment visit counter, group access. |
+| `settings.js` | `qorejs settings.js` | `QSettings` + `QStandardPaths` — read/write an INI config, increment visit counter, group access. |
 
 ### System info
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `sysinfo.js` | `dosjs sysinfo.js` | Full `QSysInfo` surface — hostname, kernel, product, CPU arch. |
-| `argv.js` | `dosjs argv.js [args…]` | `argv` global, `__filename`, `__dirname`. |
+| `sysinfo.js` | `qorejs sysinfo.js` | Full `QSysInfo` surface — hostname, kernel, product, CPU arch. |
+| `argv.js` | `qorejs argv.js [args…]` | `argv` global, `__filename`, `__dirname`. |
 
 ---
 
@@ -67,8 +67,8 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `countdown.js` | `dosjs countdown.js` | `setInterval` / `clearInterval` / `setTimeout` chained quit. |
-| `timer-objects.js` | `dosjs timer-objects.js` | `QTimer` as a first-class object — `start`, `stop`, `interval` (Q_PROPERTY), `timeout` signal. |
+| `countdown.js` | `qorejs countdown.js` | `setInterval` / `clearInterval` / `setTimeout` chained quit. |
+| `timer-objects.js` | `qorejs timer-objects.js` | `QTimer` as a first-class object — `start`, `stop`, `interval` (Q_PROPERTY), `timeout` signal. |
 
 ---
 
@@ -78,20 +78,20 @@ and invoke it directly via the `#!/usr/bin/env dosjs` shebang.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `require-demo.js` | `dosjs require-demo.js` | CommonJS `require()` — `.js` and `.json`, relative resolution, module cache. |
-| `qt-helpers.js` | `dosjs qt-helpers.js` | Built-in `Qt.*` namespace — `Qt.formatDateTime`, `Qt.md5`, `Qt.btoa`, `Qt.platform`, `Qt.locale`. |
+| `require-demo.js` | `qorejs require-demo.js` | CommonJS `require()` — `.js` and `.json`, relative resolution, module cache. |
+| `qt-helpers.js` | `qorejs qt-helpers.js` | Built-in `Qt.*` namespace — `Qt.formatDateTime`, `Qt.md5`, `Qt.btoa`, `Qt.platform`, `Qt.locale`. |
 
 ### ES modules (`.mjs`)
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `esm-demo.mjs` | `dosjs esm-demo.mjs` | Run an `.mjs` main script with native `import`/`export`; use Qt bindings (`QFile`) under module scope. |
-| `esm-app.mjs` + `esm-lib.mjs` | `dosjs esm-app.mjs` | Paired library/app modules. `esm-app.mjs` imports `formatNow` and `readLine` from `esm-lib.mjs`. |
+| `esm-demo.mjs` | `qorejs esm-demo.mjs` | Run an `.mjs` main script with native `import`/`export`; use Qt bindings (`QFile`) under module scope. |
+| `esm-app.mjs` + `esm-lib.mjs` | `qorejs esm-app.mjs` | Paired library/app modules. `esm-app.mjs` imports `formatNow` and `readLine` from `esm-lib.mjs`. |
 
 `importModule(path)` is also available as a global from any script mode
 (JS, QML, `.mjs`) for dynamic ES module loading; resolution mirrors
-`require()` (relative to caller, then `DOSJS_PATH`, then
-`/usr/lib/dosjs/js`).
+`require()` (relative to caller, then `QOREJS_PATH`, then
+`/usr/lib/qorejs/js`).
 
 ---
 
@@ -103,8 +103,8 @@ boundary as JSON via `postMessage` / `onmessage`.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `worker-demo.js` + `worker_task.js` | `dosjs worker-demo.js` | Single worker, request/response round-trip. |
-| `worker-pool.js` + `worker_pool_task.js` | `dosjs worker-pool.js` | Pool of three workers; round-robin a batch of tasks and collect results. |
+| `worker-demo.js` + `worker_task.js` | `qorejs worker-demo.js` | Single worker, request/response round-trip. |
+| `worker-pool.js` + `worker_pool_task.js` | `qorejs worker-pool.js` | Pool of three workers; round-robin a batch of tasks and collect results. |
 
 ```js
 // Main thread
@@ -141,14 +141,14 @@ DATETIME columns from SQLite come back as ISO strings (re-hydrate with
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `sqlite-demo.js` | `dosjs sqlite-demo.js` | In-memory CRUD — CREATE/INSERT/UPDATE/DELETE inside a transaction with a single prepared statement. |
-| `sqlite-persist.js` | `dosjs sqlite-persist.js [msg]` | Persistent SQLite file — append one row per invocation, rerun to see persistence. |
-| `csv-to-sqlite.js` | `dosjs csv-to-sqlite.js <input.csv> <output.db> [table]` | Stream a CSV into SQLite via `QFile` + `QTextStream` + a prepared INSERT inside a transaction. |
-| `http-cache.js` | `dosjs http-cache.js <url> [cache.db]` | SQLite-backed HTTP cache — BLOB column stores the body; second run serves on 304. |
-| `journal.js` | `dosjs journal.js {add MSG\|list\|since 1h\|clear}` | Timestamped journal — date arithmetic against ISO strings. |
-| `proc-snapshot.js` | `dosjs proc-snapshot.js [output.db]` | Walk `/proc/*/status`, insert one row per PID, query top-RSS and state counts. |
-| `sqlite-worker.js` + `sqlite-worker_task.js` | `dosjs sqlite-worker.js` | Main thread enqueues work in SQLite; a `Worker` processes rows with its own connection. |
-| `sqlite-repl.js` | `dosjs sqlite-repl.js [db] < script.sql` | 50-line `sqlite3`-style REPL — read SQL from stdin, print rows as TSV. |
+| `sqlite-demo.js` | `qorejs sqlite-demo.js` | In-memory CRUD — CREATE/INSERT/UPDATE/DELETE inside a transaction with a single prepared statement. |
+| `sqlite-persist.js` | `qorejs sqlite-persist.js [msg]` | Persistent SQLite file — append one row per invocation, rerun to see persistence. |
+| `csv-to-sqlite.js` | `qorejs csv-to-sqlite.js <input.csv> <output.db> [table]` | Stream a CSV into SQLite via `QFile` + `QTextStream` + a prepared INSERT inside a transaction. |
+| `http-cache.js` | `qorejs http-cache.js <url> [cache.db]` | SQLite-backed HTTP cache — BLOB column stores the body; second run serves on 304. |
+| `journal.js` | `qorejs journal.js {add MSG\|list\|since 1h\|clear}` | Timestamped journal — date arithmetic against ISO strings. |
+| `proc-snapshot.js` | `qorejs proc-snapshot.js [output.db]` | Walk `/proc/*/status`, insert one row per PID, query top-RSS and state counts. |
+| `sqlite-worker.js` + `sqlite-worker_task.js` | `qorejs sqlite-worker.js` | Main thread enqueues work in SQLite; a `Worker` processes rows with its own connection. |
+| `sqlite-repl.js` | `qorejs sqlite-repl.js [db] < script.sql` | 50-line `sqlite3`-style REPL — read SQL from stdin, print rows as TSV. |
 
 ```js
 // CRUD with a prepared statement, in a transaction
@@ -197,10 +197,10 @@ Notes:
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `http-get.js` | `dosjs http-get.js <url>` | HTTP GET via `QNetworkAccessManager` — headers, status code, response body. |
-| `http-post.js` | `dosjs http-post.js <url> [json]` | HTTP POST with a JSON body and `Content-Type` raw header. |
-| `tcp-echo-client.js` | `dosjs tcp-echo-client.js [host] [port]` | `QTcpSocket` — connect, write, read echo, disconnect. Default port: 7000. |
-| `udp-logger.js` | `dosjs udp-logger.js [port]` | `QUdpSocket` — bind, loop on `readyRead`, print timestamped datagrams. Default: port 9000. Send with `echo "msg" \| nc -u 127.0.0.1 9000`. |
+| `http-get.js` | `qorejs http-get.js <url>` | HTTP GET via `QNetworkAccessManager` — headers, status code, response body. |
+| `http-post.js` | `qorejs http-post.js <url> [json]` | HTTP POST with a JSON body and `Content-Type` raw header. |
+| `tcp-echo-client.js` | `qorejs tcp-echo-client.js [host] [port]` | `QTcpSocket` — connect, write, read echo, disconnect. Default port: 7000. |
+| `udp-logger.js` | `qorejs udp-logger.js [port]` | `QUdpSocket` — bind, loop on `readyRead`, print timestamped datagrams. Default: port 9000. Send with `echo "msg" \| nc -u 127.0.0.1 9000`. |
 
 ---
 
@@ -208,8 +208,8 @@ Notes:
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `signal-handler.js` | `dosjs signal-handler.js` | `onSignal()` — wait for SIGTERM or SIGINT, exit cleanly. |
-| `reload-on-sighup.js` | `dosjs reload-on-sighup.js` | Multiple `onSignal()` — SIGHUP reloads config, SIGTERM/SIGINT shuts down. |
+| `signal-handler.js` | `qorejs signal-handler.js` | `onSignal()` — wait for SIGTERM or SIGINT, exit cleanly. |
+| `reload-on-sighup.js` | `qorejs reload-on-sighup.js` | Multiple `onSignal()` — SIGHUP reloads config, SIGTERM/SIGINT shuts down. |
 
 ---
 
@@ -217,7 +217,7 @@ Notes:
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `dbus-query.js` | `dosjs dbus-query.js` | `QDBusInterface` sync call — list all names registered on the session bus. |
+| `dbus-query.js` | `qorejs dbus-query.js` | `QDBusInterface` sync call — list all names registered on the session bus. |
 
 ```js
 // Synchronous call
@@ -249,8 +249,8 @@ On embedded targets (RPi CM3+/CM4S) they run against real hardware.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `gpio-blink.js` | `dosjs gpio-blink.js` | `GpioChip` + `GpioLine` output — blink an LED on line 17 five times. |
-| `gpio-watch.js` | `dosjs gpio-watch.js [chip] [offset]` | `GpioLine` input — print rising/falling edge events; `onSignal` for clean exit. |
+| `gpio-blink.js` | `qorejs gpio-blink.js` | `GpioChip` + `GpioLine` output — blink an LED on line 17 five times. |
+| `gpio-watch.js` | `qorejs gpio-watch.js [chip] [offset]` | `GpioLine` input — print rising/falling edge events; `onSignal` for clean exit. |
 
 ```js
 // Output — blink
@@ -275,16 +275,16 @@ onSignal("SIGINT", function () { btn.release(); chip.close(); exit(0); });
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `hello.qml` | `dosjs hello.qml` | Minimal QML — `QtObject`, `Component.onCompleted`, property access. |
-| `clock.qml` | `dosjs clock.qml` | Property bindings + `QtQml.Timer` element — `display` recomputes on every tick. |
-| `sysinfo.qml` | `dosjs sysinfo.qml` | Qt bindings (`QSysInfo`, `QFile`, `QDir`, `QFileInfo`) called from QML. |
+| `hello.qml` | `qorejs hello.qml` | Minimal QML — `QtObject`, `Component.onCompleted`, property access. |
+| `clock.qml` | `qorejs clock.qml` | Property bindings + `QtQml.Timer` element — `display` recomputes on every tick. |
+| `sysinfo.qml` | `qorejs sysinfo.qml` | Qt bindings (`QSysInfo`, `QFile`, `QDir`, `QFileInfo`) called from QML. |
 
 ---
 
 ## TUI examples
 
 All TUI examples live under `examples/tui/`, use `import Tui 1.0`, and run as
-`dosjs examples/tui/<file>.qml`.
+`qorejs examples/tui/<file>.qml`.
 Non-visual QtQml elements (`Timer`, `Binding`, `Connections`) can be placed
 directly inside `Screen` — TUI items go to the visual tree, other objects
 go to a resources list (same as QtQuick's `data` property).
@@ -293,9 +293,9 @@ go to a resources list (same as QtQuick's `data` property).
 
 `Tui` is a standalone QML module (built to `build/qml/Tui/`, installed to the
 Qt QML import path), so the same `.qml` runs under **any** QML host — not just
-dosjs. Three hosts, same engine:
+qorejs. Three hosts, same engine:
 
-- **`dosjs`** — batteries-included (system bindings + JS globals).
+- **`qorejs`** — batteries-included (system bindings + JS globals).
 - **`qoreml`** — this project's minimal headless runtime: Qt core + QML only,
   no QtGui/QtQuick. The leanest host for terminal/non-visual QML.
 - **`qml6`** — Debian's stock `qml-qt6` tool; general-purpose but links QtGui.
@@ -315,20 +315,20 @@ scripts/run-qml.sh examples/tui/tui-button.qml
 After `cmake --install`, the module is on the default QML import path and `-I`
 is unnecessary for either host.
 
-Two things differ from dosjs as host (apply to both `qoreml` and `qml6`):
-- dosjs-only globals don't exist (`exit`, `argv`, `require`,
+Two things differ from qorejs as host (apply to both `qoreml` and `qml6`):
+- qorejs-only globals don't exist (`exit`, `argv`, `require`,
   `signalToPromise`, `setTimeout`/`setInterval`, `onSignal`, and the
   `new QFile()`-style JS constructors). The **portable** equivalents work in
-  every host: `Qt.quit()` / `Qt.exit(code)` to exit (dosjs honours these too),
+  every host: `Qt.quit()` / `Qt.exit(code)` to exit (qorejs honours these too),
   and the QtQml `Timer {}` element instead of `setTimeout`.
 - The async Qt bindings used declaratively (`Process {}`, `TcpSocket {}`, …)
-  live in dosjs's separate `Dos` module (`import Dos 1.0`), which only dosjs
-  registers — so `tui-process.qml` / `tui-tcp.qml` run under dosjs, not a bare
+  live in qorejs's separate `Qore` module (`import Qore 1.0`), which only qorejs
+  registers — so `tui-process.qml` / `tui-tcp.qml` run under qorejs, not a bare
   QML host.
 
 Almost all bundled TUI examples use the portable idioms and run unchanged under
-`qoreml`/`qml6` as well as dosjs. Only five reach into the system and are
-therefore dosjs-only: `tui-process` and `tui-tcp` (`import Dos`), `tui-columns`
+`qoreml`/`qml6` as well as qorejs. Only five reach into the system and are
+therefore qorejs-only: `tui-process` and `tui-tcp` (`import Qore`), `tui-columns`
 and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
 (`onSignal`).
 
@@ -374,7 +374,7 @@ and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
 
 | Directory | Usage | What it shows |
 |-----------|-------|--------------|
-| `tui/live-editor/` | `dosjs examples/tui/live-editor/main.qml [file.qml]` | Split-screen QML editor + live preview. `TextEdit` on the left, `Canvas` preview on the right via `Qt.createQmlObject`. 400ms debounce, Ctrl+S save, Ctrl+C exit. |
+| `tui/live-editor/` | `qorejs examples/tui/live-editor/main.qml [file.qml]` | Split-screen QML editor + live preview. `TextEdit` on the left, `Canvas` preview on the right via `Qt.createQmlObject`. 400ms debounce, Ctrl+S save, Ctrl+C exit. |
 
 ### Inline TUI (non-fullscreen)
 
@@ -470,12 +470,12 @@ tf.write(new Uint8Array([1,2,3]).buffer);
 tf.close();   // auto-removed on GC (or call tf.remove() explicitly)
 
 var td = new QTemporaryDir();
-var path = td.filePath("output.txt");   // /tmp/dosjs-XXXXXX/output.txt
+var path = td.filePath("output.txt");   // /tmp/qorejs-XXXXXX/output.txt
 td.remove();  // recursive delete
 
 // ES modules — dynamic import from any script mode (JS/QML/.mjs)
 var mod = importModule("./util.mjs");
-console.log(mod.greet("dosjs"));
+console.log(mod.greet("qorejs"));
 
 // Static import inside an .mjs main script
 //   import { greet } from "./util.mjs";

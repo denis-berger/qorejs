@@ -1,15 +1,15 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Run each example as a subprocess and verify exit code + output.
-// Dog-fooding: uses dosjs's own QProcess + signalToPromise to test dosjs.
+// Dog-fooding: uses qorejs's own QProcess + signalToPromise to test qorejs.
 var t = require("../lib/test");
 
-var BIN = __dirname + "/../build/dosjs";
+var BIN = __dirname + "/../build/qorejs";
 
 var examples = [
     { file: "examples/hello.js",
-      stdoutHas: ["hello, dosjs"] },
+      stdoutHas: ["hello, qorejs"] },
     { file: "examples/hello.qml",
-      stdoutHas: ["hello, dosjs (QML mode)"] },
+      stdoutHas: ["hello, qorejs (QML mode)"] },
     { file: "examples/sysinfo.js",
       stdoutHas: ["host:", "kernel:", "arch:"] },
     { file: "examples/sysinfo.qml",
@@ -25,7 +25,7 @@ var examples = [
     { file: "examples/find.js", args: ["/tmp", "*.txt"],
       stdoutHas: ["files"] },
     { file: "examples/pipe.js",
-      stdoutHas: ["HELLO FROM DOSJS"] },
+      stdoutHas: ["HELLO FROM QOREJS"] },
     { file: "examples/url-parse.js", args: ["https://example.com/path?q=1"],
       stdoutHas: ["scheme:", "host:", "path:"] },
     { file: "examples/timestamp.js",
@@ -43,7 +43,7 @@ var examples = [
     { file: "examples/qt-helpers.js",
       stdoutHas: ["now:", "md5(hi):", "(callLater fired)"] },
     { file: "examples/require-demo.js",
-      stdoutHas: ["hello, dosjs!", "demo-pkg", "cached same instance: true"] },
+      stdoutHas: ["hello, qorejs!", "demo-pkg", "cached same instance: true"] },
     { file: "examples/countdown.js", args: ["2"],
       stdoutHas: ["2", "1", "0", "liftoff"] },
     { file: "examples/clock.qml",
@@ -51,7 +51,7 @@ var examples = [
     { file: "examples/stat.js", args: ["/etc/hostname"],
       stdoutHas: ["path:", "type:", "mtime:", "owner:"] },
     { file: "examples/logrun.js",
-      args: ["/tmp/dosjs-logrun-out.log", "-", "--",
+      args: ["/tmp/qorejs-logrun-out.log", "-", "--",
              "sh", "-c", "echo hi; echo err 1>&2"],
       stdoutHas: ["exit code:", "stderr merged"] },
     { file: "examples/dbus-query.js",
@@ -67,9 +67,9 @@ var examples = [
     { file: "examples/atomic-write.js",
       stdoutHas: ["After commit:", "host=new-host", "After cancel", "host=new-host"] },
     { file: "examples/esm-demo.mjs",
-      stdoutHas: ["ES module loaded:", "hello dosjs", "Running on:"] },
+      stdoutHas: ["ES module loaded:", "hello qorejs", "Running on:"] },
     { file: "examples/esm-app.mjs",
-      stdoutHas: ["dosjs-esm-demo starting at", "hostname:"] },
+      stdoutHas: ["qorejs-esm-demo starting at", "hostname:"] },
     { file: "examples/worker-demo.js",
       stdoutHas: ["Worker replied:", "42"] },
     { file: "examples/worker-pool.js",
@@ -77,7 +77,7 @@ var examples = [
     { file: "examples/sqlite-demo.js",
       stdoutHas: ["after insert:", "bob's birthday", "final state:", "carol = 41"] },
     { file: "examples/sqlite-worker.js",
-      stdoutHas: ["enqueued 4 items", "hello -> HELLO", "dosjs -> DOSJS"] },
+      stdoutHas: ["enqueued 4 items", "hello -> HELLO", "qorejs -> QOREJS"] },
     { file: "examples/journal.js",
       args: ["add", "example run"],
       stdoutHas: ["added entry"] },

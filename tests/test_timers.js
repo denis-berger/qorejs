@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 let n = 0;
 const h = setInterval(() => {
     n++;

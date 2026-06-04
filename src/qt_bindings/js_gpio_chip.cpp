@@ -65,7 +65,7 @@ JsGpioLine* JsGpioChip::makeRequest(int offset,
             settings.set_output_value(initValue);
 
         auto req = m_chip->prepare_request()
-                       .set_consumer("dosjs")
+                       .set_consumer("qorejs")
                        .add_line_settings(gpiod::line::offset(offset), settings)
                        .do_request();
 

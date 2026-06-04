@@ -27,7 +27,7 @@ InlineRegion {
 
         Label {
             id: status
-            text: "dosjs shell  |  type a command, 'quit' to exit"
+            text: "qorejs shell  |  type a command, 'quit' to exit"
             Tui.fillWidth: true
         }
 
@@ -53,7 +53,7 @@ InlineRegion {
                     root.cmdCount++;
                     root.log("[" + root.timestamp() + "] > " + cmd);
                     root.log("  [" + root.cmdCount + "] ok: " + cmd);
-                    status.text = "dosjs shell  |  " + root.cmdCount + " commands run";
+                    status.text = "qorejs shell  |  " + root.cmdCount + " commands run";
                 }
             }
         }

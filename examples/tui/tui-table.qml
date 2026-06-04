@@ -26,7 +26,7 @@ Screen {
             model: [
                 { pid: "1",    user: "root",  cpu: "0.0", mem: "0.1", cmd: "/sbin/init" },
                 { pid: "42",   user: "root",  cpu: "1.2", mem: "3.4", cmd: "systemd-journald" },
-                { pid: "128",  user: "denis", cpu: "5.6", mem: "12.3", cmd: "dosjs tui-table.qml" },
+                { pid: "128",  user: "denis", cpu: "5.6", mem: "12.3", cmd: "qorejs tui-table.qml" },
                 { pid: "256",  user: "denis", cpu: "0.3", mem: "2.1", cmd: "bash" },
                 { pid: "512",  user: "www",   cpu: "2.1", mem: "8.7", cmd: "nginx: worker" },
                 { pid: "1024", user: "redis", cpu: "0.8", mem: "4.5", cmd: "redis-server" },

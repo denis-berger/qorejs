@@ -28,8 +28,8 @@ the decisions that genuinely should wait for first contact.
   focused element through signals.
 - Property bindings work end-to-end: `Label { text: "n=" + counter }`
   re-renders when `counter` changes.
-- Invocation: `dosjs ui.qml` with `import Tui 1.0` and a `Screen` root,
-  or possibly `dosjs --tui ui.qml`.
+- Invocation: `qorejs ui.qml` with `import Tui 1.0` and a `Screen` root,
+  or possibly `qorejs --tui ui.qml`.
 - **Two root modes, both first-class** (added after design review):
   - **Fullscreen** (`Tui.Screen`) — alt-screen, owns the whole terminal,
     classic TUI (htop, vim shape).
@@ -37,7 +37,7 @@ the decisions that genuinely should wait for first contact.
     shape: stays on the primary screen, owns the bottom N rows, log
     lines scroll into the terminal's native scrollback above the live
     region, raw stdin still captures keys for the interactive band.
-    Required, not optional — many of the scripts dosjs is meant for
+    Required, not optional — many of the scripts qorejs is meant for
     (long-running tasks with progress, REPLs, agents) are inline-shaped,
     not fullscreen.
 
@@ -176,7 +176,7 @@ CLAUDE.md proposes a v0.7 catalog of `Screen`, `Hbox`, `Vbox`, `Stack`,
 actually ship — that tells us what users expect from a TUI toolkit
 and which of our proposed items carry their weight.
 
-| Category      | Textual                                                    | ink (core)         | Bubbles (Bubble Tea)              | Ratatui                          | dosjs proposal           |
+| Category      | Textual                                                    | ink (core)         | Bubbles (Bubble Tea)              | Ratatui                          | qorejs proposal           |
 | ------------- | ---------------------------------------------------------- | ------------------ | --------------------------------- | -------------------------------- | ------------------------ |
 | **Root/app**  | `App` (implicit)                                           | `render(<App/>)`   | `tea.NewProgram`                  | `Frame` per draw                 | `Screen` ✓               |
 | **Layout**    | `Horizontal`, `Vertical`, `Grid`, `Container`, scrollables | `Box` (flexbox), `Spacer` | none — user composes via lipgloss | `Layout` (constraint solver), `Block` | `Hbox`, `Vbox`, `Stack`, `Grid` |
@@ -488,7 +488,7 @@ we revisit (see §7.4).
 
 ### 6.6 Invocation
 
-Recommendation: no special flag. `dosjs ui.qml` already dispatches to
+Recommendation: no special flag. `qorejs ui.qml` already dispatches to
 QML mode. If the QML tree's root is a `Tui.Screen`, the Screen
 constructor takes over the terminal. If it's a plain `QtObject`, we
 behave as today.
@@ -594,7 +594,7 @@ one registration source of truth.
 - **Key-parser tests**: feed byte sequences, assert key events.
 - **Layout tests**: build a tree, run layout, assert rects.
 - **Integration tests**: a small PTY harness (`forkpty`) that runs a
-  real `dosjs ui.qml` and reads back the ANSI bytes. Verify diff
+  real `qorejs ui.qml` and reads back the ANSI bytes. Verify diff
   output is small after a single property change. Optional / later —
   unit tests cover most of it.
 
@@ -613,7 +613,7 @@ parser gets noticeably hairier (X10 vs SGR vs URXVT modes, 1006 vs
 
 ### 7.2 Image protocols (Sixel, Kitty graphics, iTerm2 inline)
 
-Tempting on dOs (RPi terminal can do sixel via foot/mlterm). Adds
+Tempting on embedded targets (RPi terminal can do sixel via foot/mlterm). Adds
 lots of surface. Defer entirely; revisit only if a concrete
 dashboard use case arrives.
 
@@ -808,7 +808,7 @@ the answer is needed.
 ### Pointers to design decisions made elsewhere
 
 - TUI + GUI hybrid (X11/Wayland) — out of scope; would be a separate
-  `dosjs-gui` build flag, not auto-detected. See chat history; not
+  `qorejs-gui` build flag, not auto-detected. See chat history; not
   in this doc yet (add if revisited).
 - v0.7 widget catalog scope — see §3.5. `Table`/`Tree`/multi-select
   list deferred past v0.7.
@@ -965,9 +965,9 @@ the answer is needed.
     `qt_add_qml_module` — declarative `QML_ELEMENT`/`QML_NAMED_ELEMENT`
     macros (the imperative `register_tui.{cpp,h}` is gone), installed to
     the Qt QML import path (`build/qml/Tui/`), with ZERO dependency on
-    dosjs core. Any QML host (`qml`, `qmlscene`, dosjs, the new `qoreml`)
-    can `import Tui 1.0`. dosjs is demoted to a host: it adds
-    `<exe-dir>/qml` + `$DOSJS_QML_PATH` (and Qt's `$QML_IMPORT_PATH`) to
+    qorejs core. Any QML host (`qml`, `qmlscene`, qorejs, the new `qoreml`)
+    can `import Tui 1.0`. qorejs is demoted to a host: it adds
+    `<exe-dir>/qml` + `$QOREJS_QML_PATH` (and Qt's `$QML_IMPORT_PATH`) to
     the engine import path and imports the plugin — it does NOT link it.
     `qoreml` (`src/qoreml_main.cpp`) is the minimal sibling host: bare
     `QCoreApplication` + `QQmlEngine` linking only `Core`+`Qml` (no
@@ -975,13 +975,13 @@ the answer is needed.
     runner for a `Tui` (or any non-QtQuick) `.qml`. Async/lifecycle
     bindings (Process, TcpSocket, TcpServer, UdpSocket,
     FileSystemWatcher, NetworkAccessManager, DBusInterface, GpioChip)
-    moved out of the host-agnostic `Tui` module into a dosjs-owned `Dos`
+    moved out of the host-agnostic `Tui` module into a qorejs-owned `Qore`
     URI (`src/qt_bindings/register_qml_bindings.cpp`), dual-exposed as
-    `new QTcpSocket()` in JS and `TcpSocket {}` after `import Dos 1.0`.
+    `new QTcpSocket()` in JS and `TcpSocket {}` after `import Qore 1.0`.
     The `Key`/`Mod` enums are shared via a local `JsKeys` wrapper sourced
     from `tui/input/key.h` rather than linking the module. Portable quit:
-    `Qt.quit()`/`Qt.exit(n)` wired into dosjs's exit path so they work on
-    dosjs and qoreml alike. Examples/tests relocated under
+    `Qt.quit()`/`Qt.exit(n)` wired into qorejs's exit path so they work on
+    qorejs and qoreml alike. Examples/tests relocated under
     `examples/tui/` and `tests/tui/`; dual-host smoke test
     (`tests/tui/test_tui_qoreml.sh`), `run-qoreml.sh`/`run-qml.sh`
     launchers. Follow-up correctness fixes: ScrollView viewport sizing

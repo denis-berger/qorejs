@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Daemon-style script: reloads config on SIGHUP, exits on SIGTERM/SIGINT.
 // Demonstrates registering multiple signals without interfering with each other.
 //
-// Usage: dosjs examples/reload-on-sighup.js
+// Usage: qorejs examples/reload-on-sighup.js
 // Then:  kill -HUP <pid>    # reload
 //        kill -TERM <pid>   # shutdown
 

@@ -1,12 +1,12 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Run a command and echo stderr inline (like `tee` for diagnostics).
 // Showcases: QProcess error-path APIs — error(), errorString(),
 //            readAllStandardError(), state enum, exitStatus.
 //
-//   dosjs examples/tee.js -- ls /no/such/dir     # non-zero exit + stderr
-//   dosjs examples/tee.js -- echo hello           # success
+//   qorejs examples/tee.js -- ls /no/such/dir     # non-zero exit + stderr
+//   qorejs examples/tee.js -- echo hello           # success
 if (argv.length < 3 || argv[1] !== "--") {
-    console.error("usage: dosjs examples/tee.js -- <cmd> [args...]");
+    console.error("usage: qorejs examples/tee.js -- <cmd> [args...]");
     exit(2);
 }
 var cmd = argv[2];

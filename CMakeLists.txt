@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.21)
-project(dosjs LANGUAGES CXX VERSION 0.9.0)
+project(qorejs
+    LANGUAGES CXX
+    VERSION 0.9.0
+    DESCRIPTION "Qt6 JavaScript & QML runtime for embedded Linux scripting"
+    HOMEPAGE_URL "https://github.com/denis-berger/qorejs")
+
+# Package metadata / branding
+set(QOREJS_VENDOR "Den's Designs (DD)")
+set(CPACK_PACKAGE_VENDOR "${QOREJS_VENDOR}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,7 +26,7 @@ find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h)
 find_library(YOGA_LIBRARY NAMES yogacore)
 
 # Where the Tui QML plugin is installed so external hosts (qml/qmlscene) and
-# dosjs find it via the default QML import path. Defaults to Qt's QML dir.
+# qorejs find it via the default QML import path. Defaults to Qt's QML dir.
 if(NOT DEFINED QML_INSTALL_DIR)
     find_program(QTPATHS6_EXECUTABLE NAMES qtpaths6 qtpaths)
     if(QTPATHS6_EXECUTABLE)
@@ -33,9 +41,9 @@ endif()
 
 # ----------------------------------------------------------------------------
 # Tui — standalone QML module (terminal widget set + Yoga layout).
-# Self-contained: zero dependency on dosjs core. Built as a dynamically
-# loadable QML plugin so ANY QML host (`qml`, `qmlscene`, dosjs) can
-# `import Tui 1.0`. NOT linked into the dosjs binary.
+# Self-contained: zero dependency on qorejs core. Built as a dynamically
+# loadable QML plugin so ANY QML host (`qml`, `qmlscene`, qorejs) can
+# `import Tui 1.0`. NOT linked into the qorejs binary.
 # ----------------------------------------------------------------------------
 # SHARED + PLUGIN_TARGET == backing target → one self-contained, dynamically
 # loadable plugin (libtui_module.so), so external hosts (qml/qmlscene) can
@@ -95,9 +103,9 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
         PATTERN "*.qrc" EXCLUDE)
 
 # ----------------------------------------------------------------------------
-# dosjs — the interpreter binary. Imports the Tui plugin at runtime.
+# qorejs — the interpreter binary. Imports the Tui plugin at runtime.
 # ----------------------------------------------------------------------------
-add_executable(dosjs
+add_executable(qorejs
     src/main.cpp
     src/runner.cpp
     src/qml_runner.cpp
@@ -146,13 +154,13 @@ add_executable(dosjs
     src/qt_bindings/js_sql_query.cpp
 )
 
-target_include_directories(dosjs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
-target_link_libraries(dosjs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql
+target_include_directories(qorejs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
+target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql
                                     ${LIBGPIOD_LIBRARIES} gpiodcxx)
 
-target_compile_options(dosjs PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
 
-install(TARGETS dosjs RUNTIME DESTINATION bin)
+install(TARGETS qorejs RUNTIME DESTINATION bin)
 
 # ----------------------------------------------------------------------------
 # qoreml — minimal headless QtQml runtime (Qt core + QML only; no QtQuick/Gui).

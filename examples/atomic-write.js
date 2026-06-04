@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Demonstrate QSaveFile atomic writes: commit() replaces the target
 // atomically; cancelWriting() leaves the original untouched.
 

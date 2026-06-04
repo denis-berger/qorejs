@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Demonstrates the CommonJS-style require() loader.
 //  - relative .js resolution
 //  - .json files parse to objects
@@ -6,7 +6,7 @@
 const greeter = require("./lib/greeter.js");
 const pkg     = require("./lib/pkg.json");
 
-console.log(greeter.greet("dosjs"));
+console.log(greeter.greet("qorejs"));
 console.log("pkg:", JSON.stringify(pkg));
 
 const again = require("./lib/greeter.js");

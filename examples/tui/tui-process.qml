@@ -1,9 +1,9 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Declarative Process — run a subprocess and display output in TUI.
 // Demonstrates: Process {} with declarative signal handlers.
 import QtQml 2.15
 import Tui 1.0
-import Dos 1.0 // Process {} — dosjs's async Qt bindings
+import Qore 1.0 // Process {} — qorejs's async Qt bindings
 
 Screen {
     id: root

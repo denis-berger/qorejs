@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Regression: in QML mode, declarative async (Timer, signal handlers,
 // property bindings) is invisible to EventTracker. Auto-quit must NOT fire
 // after Component.onCompleted returns — otherwise this Timer never ticks.

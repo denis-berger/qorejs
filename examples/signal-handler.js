@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Daemon-style script: waits for SIGTERM or SIGINT, then exits.
 // Demonstrates the onSignal() API for graceful shutdown.
 //
-// Usage: dosjs examples/signal-handler.js
+// Usage: qorejs examples/signal-handler.js
 // Then: kill -TERM <pid>
 
 console.log("signal-handler started (PID from /proc/self)");

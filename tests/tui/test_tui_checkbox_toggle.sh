@@ -2,7 +2,7 @@
 # v0.8: Checkbox Space key toggles checked + emits toggled() exactly once.
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../../build/dosjs}"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "SKIP: 'python3' not available"

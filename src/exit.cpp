@@ -30,7 +30,7 @@ void installExit(QQmlEngine& engine, EventTracker& tracker) {
 
     // Route Qt.quit() / Qt.exit(code) through the same sticky-exit path. The
     // stock `qml` tool wires these to the loop; doing so here makes them the
-    // portable quit idiom that works under dosjs AND the bare `qoreml` host
+    // portable quit idiom that works under qorejs AND the bare `qoreml` host
     // (so a TUI .qml using Qt.quit() runs unchanged on either).
     QObject::connect(&engine, &QQmlEngine::quit, helper,
                      [helper] { helper->exit(0); });

@@ -8,12 +8,12 @@ Usage:
     python3 tests/tui_pty_verify.py                     # verify all examples
     python3 tests/tui_pty_verify.py examples/tui-menu.qml  # verify one
 
-Requires: dosjs already built at ./build/dosjs
+Requires: qorejs already built at ./build/qorejs
 """
 
 import os, sys, pty, select, time, struct, fcntl, termios, signal
 
-BINARY = os.path.join(os.path.dirname(__file__), "..", "build", "dosjs")
+BINARY = os.path.join(os.path.dirname(__file__), "..", "build", "qorejs")
 ROWS, COLS = 24, 80
 
 

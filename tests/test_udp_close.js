@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Test that QUdpSocket.close() releases the EventTracker so the process
 // auto-quits without an explicit exit() call.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

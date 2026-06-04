@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Query the D-Bus session bus for all registered well-known names.
 // Also fetches the bus ID and the name owner of org.freedesktop.DBus.
 //
-// Usage: dosjs examples/dbus-query.js
+// Usage: qorejs examples/dbus-query.js
 
 var bus = new QDBusInterface(
     "org.freedesktop.DBus",

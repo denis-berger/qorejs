@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run a Tui .qml under the stock Qt `qml` tool (qml6) — proving the Tui module
-# works in any QML host, not just dosjs.
+# works in any QML host, not just qorejs.
 #
 #   scripts/run-qml.sh examples/tui/tui-button.qml [qml args...]
 #
@@ -8,9 +8,9 @@
 # `cmake --install`, the module is on the default QML import path and the -I is
 # no longer needed.
 #
-# Note: dosjs-only globals (exit/argv/require/...) don't exist under the stock
+# Note: qorejs-only globals (exit/argv/require/...) don't exist under the stock
 # `qml` tool — use Qt.quit() to exit. Declarative Process{}/TcpSocket{} live in
-# dosjs's `Dos` module, so those examples only run under dosjs.
+# qorejs's `Qore` module, so those examples only run under qorejs.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

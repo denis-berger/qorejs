@@ -461,7 +461,7 @@ PTY test (follow `test_tui_widgets.sh` pattern):
 #!/usr/bin/env bash
 set -u
 cd "$(dirname "$0")"
-BIN="${DOSJS_BIN:-../build/dosjs}"
+BIN="${QOREJS_BIN:-../build/qorejs}"
 
 if ! command -v script >/dev/null 2>&1; then
     echo "SKIP: 'script' not available"; exit 0
@@ -705,7 +705,7 @@ Canvas {
 ```
 
 **Key points:**
-- `Qt.createQmlObject(source, parent)` is confirmed working in dosjs
+- `Qt.createQmlObject(source, parent)` is confirmed working in qorejs
   — see `tests/fixtures/tui_inline_double.qml:12–14` for the
   try-catch error handling pattern.
 - Canvas `clipsChildren()` returns `true` (`canvas.cpp:42`), so the
@@ -767,9 +767,9 @@ wait for initial render, verify Ctrl+C exits cleanly.
 
 1. `cmake --build build -j`
 2. `tests/run_tests.sh` — all tests pass including new ones
-3. `./build/dosjs examples/tui/live-editor/main.qml` — interactive
+3. `./build/qorejs examples/tui/live-editor/main.qml` — interactive
 4. Type QML in the editor, verify preview updates after 400ms
 5. Introduce a syntax error, verify error text appears in preview
 6. Fix the error, verify preview recovers
-7. `./build/dosjs examples/tui/live-editor/main.qml somefile.qml` —
+7. `./build/qorejs examples/tui/live-editor/main.qml somefile.qml` —
    verify file loads into editor

@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Conditional property override using QtQml's Binding element.
 // Binding overrides a property while `when` is true, restores it when false.
 // Note: V4 does not reliably handle multiple Bindings on the same property

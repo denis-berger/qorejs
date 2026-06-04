@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Watch a GPIO input line for rising/falling edge events and print each one.
 // Press Ctrl+C or send SIGTERM to exit cleanly.
 //
-// Usage: dosjs examples/gpio-watch.js [chip] [offset]
+// Usage: qorejs examples/gpio-watch.js [chip] [offset]
 //   chip:   device path or index, default /dev/gpiochip0
 //   offset: line offset, default 4
 

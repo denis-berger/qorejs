@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Host-independence: the standalone Tui module loads + renders, and the portable
 # quit idiom (Qt.quit()/Qt.exit()) works, under BOTH hosts —
-#   * qoreml: minimal Qt-core+QML runtime, no QtGui/QtQuick, no dosjs
-#   * dosjs:  the batteries-included host
-# The fixture uses only Tui + QtQml (Timer, Qt.quit) — no dosjs-only globals.
+#   * qoreml: minimal Qt-core+QML runtime, no QtGui/QtQuick, no qorejs
+#   * qorejs:  the batteries-included host
+# The fixture uses only Tui + QtQml (Timer, Qt.quit) — no qorejs-only globals.
 set -u
 cd "$(dirname "$0")"
 
-DOSJS_BIN="${DOSJS_BIN:-../../build/dosjs}"
-bindir="$(cd "$(dirname "$DOSJS_BIN")" && pwd)"
+QOREJS_BIN="${QOREJS_BIN:-../../build/qorejs}"
+bindir="$(cd "$(dirname "$QOREJS_BIN")" && pwd)"
 QOREML="$bindir/qoreml"
-DOSJS="$bindir/dosjs"
+QOREJS="$bindir/qorejs"
 QML_PATH="$bindir/qml"
 FIXTURE="fixtures/qoreml_smoke.qml"   # Label "QOREML_OK" + Timer{ onTriggered: Qt.quit() }
 
@@ -34,5 +34,5 @@ if [[ ! -x "$QOREML" ]]; then
 fi
 
 check "qoreml" "$QOREML" -I "$QML_PATH" "$FIXTURE" || exit 1
-check "dosjs"  "$DOSJS" "$FIXTURE"                 || exit 1
+check "qorejs"  "$QOREJS" "$FIXTURE"                 || exit 1
 echo "OK"

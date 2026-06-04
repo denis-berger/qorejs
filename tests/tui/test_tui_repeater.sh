@@ -11,7 +11,7 @@ fi
 python3 - <<'PYEOF'
 import os, pty, select, time, struct, fcntl, termios, signal, sys, re
 
-BINARY = os.environ.get("DOSJS_BIN", "../../build/dosjs")
+BINARY = os.environ.get("QOREJS_BIN", "../../build/qorejs")
 QML = "fixtures/tui_repeater.qml"
 
 def set_pty_size(fd):

@@ -1,8 +1,8 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // Walk /proc/<pid>/status, insert one row per process into SQLite, then run
 // a few sample queries. Pairs QDir + QFile with the SQL module.
 //
-// Usage: dosjs proc-snapshot.js [output.db]
+// Usage: qorejs proc-snapshot.js [output.db]
 
 var dbPath = argv[1] || ":memory:";
 

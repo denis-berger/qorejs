@@ -1,4 +1,4 @@
-#!/usr/bin/env dosjs
+#!/usr/bin/env qorejs
 // QFileSystemWatcher — verifies that:
 //   1. addPath / directories / removePath work.
 //   2. directoryChanged fires when a file is created inside the watched dir.
@@ -8,7 +8,7 @@ function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 // Create a temp directory to watch.
 const base    = new QDir("/tmp");
-const dirName = "dosjs-test-fsw-" + Date.now();
+const dirName = "qorejs-test-fsw-" + Date.now();
 const watchDir = "/tmp/" + dirName;
 assert(base.mkdir(dirName), "create watch dir");
 
