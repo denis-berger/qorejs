@@ -104,8 +104,13 @@ void TuiItem::setFocus(bool v) {
 bool TuiItem::hasActiveFocus() const { return m_activeFocus; }
 
 bool TuiItem::keyEvent(int key, const QString& text) {
+    m_keyAccepted = false;
     emit keyPressed(key, text);
-    return false;
+    return m_keyAccepted;
+}
+
+void TuiItem::acceptKey() {
+    m_keyAccepted = true;
 }
 
 void TuiItem::childEvent(QChildEvent* event) {

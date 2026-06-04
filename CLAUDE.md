@@ -473,3 +473,31 @@ per quirk.
   Example: `examples/tui/tui-popup.qml`. Tests:
   `tests/tui/test_tui_popup.sh` (open/close/focus-scope, inspect-based),
   `tests/tui/test_tui_popup_escape.sh` (PTY: Escape closes a modal popup).
+  Experiment — pure-QML widgets on a minimal C++ core. Probes "how much of
+  the widget layer can leave C++". `Paintable`
+  (`src/tui/tui_paintable.{cpp,h}`, QML `Paintable`) is a lean `TuiItem` that
+  is the single primitive enabling QML-authored widgets: it emits
+  `paintRequested(TuiPainter* p)` so a leaf draws imperatively (`p.text/cell/
+  fill/width/height`, item-local + auto-clipped to the rect — the lightweight
+  cousin of `Canvas`); exposes `contentWidth`/`contentHeight` feeding a Yoga
+  measure func so text leaves self-size (a node may have a measure func XOR
+  children, so it is installed only for a sized leaf and dropped once children
+  appear); and exposes flex props (`flexDirection`/`spacing`/`padding`/
+  `justifyContent`/`alignItems`) so it doubles as a layout container. Two
+  supporting C++ additions: `Tui.Render.textWidth(s)` (wcwidth column count,
+  for QML self-measuring) and `TuiItem::acceptKey()` — the declarative
+  equivalent of `keyEvent()` returning true: a `keyPressed` handler calls it to
+  consume the key (base `keyEvent` now returns the flag, default false, so all
+  C++ widgets are unchanged). A second, C++-free QML module `TuiQml`
+  (`src/tui_qml/*.qml`, `qt_add_qml_module` with `QML_FILES`, `URI TuiQml`,
+  zero link to `tui_module`) reimplements `Label`/`Hbox`/`Vbox`/`Button`
+  purely in QML on top of `Paintable` — at full behavioral parity with the C++
+  versions (render, Tab/arrow focus nav, mouse click, key-consume). It imports
+  `Tui` like any host; both modules resolve via the same `<exe-dir>/qml` import
+  path. Example: `examples/tui/tui-qml-widgets.qml` (note `mouseMode:
+  Screen.Implicit` + per-button `focus: true` — the toolkit's opt-in
+  conventions for mouse and tab order). Tests: `tests/tui/test_tui_qml_widgets.sh`
+  (QML Label cells === C++ Label cells), `_nav.sh` (Tab + arrow), `_mouse.sh`
+  (SGR click → `clicked`), `_consume.sh` (Enter consumed, no bubble). Remaining
+  C++-only capabilities not yet surfaced to QML (the gap to a *full* widget
+  port): scroll/clip viewports, the hardware text cursor (`cursorInfo`).

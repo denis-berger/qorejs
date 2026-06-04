@@ -39,4 +39,9 @@ public:
 
     // Returns true once emitDiff() has a real diff algorithm (milestone 7).
     Q_INVOKABLE bool hasDiffSupport() const { return true; }
+
+    // Display width of `s` in terminal cells (wcwidth-based; wide chars count
+    // 2, combining/control 0). Lets a QML widget self-size to its text, the
+    // same measurement the C++ Label uses internally.
+    Q_INVOKABLE int textWidth(const QString& s) const;
 };

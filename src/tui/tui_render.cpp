@@ -2,6 +2,7 @@
 
 #include "render/ansi_emitter.h"
 #include "render/cell_buffer.h"
+#include "render/unicode_width.h"
 
 #include <QByteArray>
 #include <QJSEngine>
@@ -132,4 +133,13 @@ QString TuiRender::renderDiff(const QJSValue& spec) {
 
 QString TuiRender::detectPalette() const {
     return tierName(tui::detectColorTier());
+}
+
+int TuiRender::textWidth(const QString& s) const {
+    int w = 0;
+    for (uint32_t cp : tui::ucs4FromQString(s)) {
+        int cw = tui::charWidth(cp);
+        if (cw > 0) w += cw;
+    }
+    return w;
 }

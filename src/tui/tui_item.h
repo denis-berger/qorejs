@@ -178,6 +178,12 @@ public:
     // text widgets (to suppress the synthetic painted cursor cell).
     bool hardwareCursorActive() const;
 
+    // Mark the in-flight key as consumed from a QML keyPressed handler, so it
+    // stops bubbling to ancestor containers / directional focus nav — the
+    // declarative equivalent of a C++ widget's keyEvent() returning true.
+    // No-op outside a keyPressed emission.
+    Q_INVOKABLE void acceptKey();
+
     // Mouse event handlers — default impls emit the corresponding signal
     // (pressed/released/positionChanged/wheel) with the event object.
     // Override in widgets to consume.  ev->accepted defaults to true on
@@ -264,4 +270,5 @@ private:
     int      m_borderFg = -1;
     int      m_borderBg = -1;
     MousePolicy m_mousePolicy = MouseInherit;
+    bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
 };

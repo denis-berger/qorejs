@@ -60,6 +60,7 @@ qt_add_qml_module(tui_module
         src/tui/tui_screen.cpp              src/tui/tui_screen.h
         src/tui/tui_inline_region.cpp       src/tui/tui_inline_region.h
         src/tui/tui_render.cpp              src/tui/tui_render.h
+        src/tui/tui_paintable.cpp           src/tui/tui_paintable.h
         src/tui/tui_layout.cpp              src/tui/tui_layout.h
         src/tui/tui_popup.cpp               src/tui/tui_popup.h
         src/tui/tui_attached.cpp            src/tui/tui_attached.h
@@ -100,6 +101,28 @@ target_compile_options(tui_module PRIVATE -Wall -Wextra -Wpedantic)
 # The .qrc is a build-time artifact; not needed at runtime.
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
         DESTINATION "${QML_INSTALL_DIR}/Tui"
+        PATTERN "*.qrc" EXCLUDE)
+
+# ----------------------------------------------------------------------------
+# TuiQml — experimental, pure-QML widget set built ON TOP of the Tui module.
+# Zero C++: it ships only .qml files that `import Tui 1.0` and reimplement
+# widgets (Label/Button/Hbox/Vbox) using the lean Paintable primitive. Probes
+# how much of the widget layer can leave C++. Loadable by any QML host.
+# ----------------------------------------------------------------------------
+qt_add_library(tuiqml_module SHARED)
+qt_add_qml_module(tuiqml_module
+    URI TuiQml
+    VERSION 1.0
+    PLUGIN_TARGET tuiqml_module
+    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/TuiQml
+    QML_FILES
+        src/tui_qml/Label.qml
+        src/tui_qml/Hbox.qml
+        src/tui_qml/Vbox.qml
+        src/tui_qml/Button.qml
+)
+install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
+        DESTINATION "${QML_INSTALL_DIR}/TuiQml"
         PATTERN "*.qrc" EXCLUDE)
 
 # ----------------------------------------------------------------------------
