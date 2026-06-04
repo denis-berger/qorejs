@@ -55,6 +55,7 @@ void TuiItem::setY(int v) {
 int  TuiItem::width() const { return m_width; }
 void TuiItem::setWidth(int v) {
     m_explicitWidth = true;
+    m_explicitWidthValue = v;
     if (m_width == v) return;
     m_width = v;
     if (m_complete && m_ygNode) {
@@ -66,6 +67,7 @@ void TuiItem::setWidth(int v) {
 int  TuiItem::height() const { return m_height; }
 void TuiItem::setHeight(int v) {
     m_explicitHeight = true;
+    m_explicitHeightValue = v;
     if (m_height == v) return;
     m_height = v;
     if (m_complete && m_ygNode) {
@@ -117,6 +119,14 @@ void TuiItem::childEvent(QChildEvent* event) {
 
 bool TuiItem::clipsChildren() const { return false; }
 bool TuiItem::acceptsTab() const { return false; }
+bool TuiItem::isOverlay() const { return false; }
+
+void TuiItem::translateSubtree(int dx, int dy) {
+    m_x += dx;
+    m_y += dy;
+    for (TuiItem* child : m_children)
+        child->translateSubtree(dx, dy);
+}
 
 int TuiItem::contentScrollX() const { return 0; }
 int TuiItem::contentScrollY() const { return 0; }
@@ -277,8 +287,13 @@ void TuiItem::componentComplete() {
         if (m_explicitX) YGNodeStyleSetPosition(m_ygNode, YGEdgeLeft, float(m_x));
         if (m_explicitY) YGNodeStyleSetPosition(m_ygNode, YGEdgeTop, float(m_y));
     }
-    if (m_explicitWidth)  YGNodeStyleSetWidth(m_ygNode, float(m_width));
-    if (m_explicitHeight) YGNodeStyleSetHeight(m_ygNode, float(m_height));
+    if (m_explicitWidth)  YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
+    if (m_explicitHeight) YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
+    // A declaratively-set border reserves a 1-cell ring for the box drawing.
+    // (Layout containers re-apply their own padding after this, so this only
+    // takes effect for items without an explicit padding property — e.g. Popup.)
+    if (m_border)
+        YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 1.0f);
     applyAttachedProps();
 }
 
@@ -385,9 +400,9 @@ void TuiItem::applyAttachedProps() {
     if (!att) {
         // No attached props — apply explicit geometry if set.
         if (m_explicitWidth)
-            YGNodeStyleSetWidth(m_ygNode, float(m_width));
+            YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
         if (m_explicitHeight)
-            YGNodeStyleSetHeight(m_ygNode, float(m_height));
+            YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
         return;
     }
 
@@ -426,12 +441,12 @@ void TuiItem::applyAttachedProps() {
     if (!att->fillWidth() && att->preferredWidth() > 0)
         YGNodeStyleSetWidth(m_ygNode, att->preferredWidth());
     else if (!att->fillWidth() && m_explicitWidth)
-        YGNodeStyleSetWidth(m_ygNode, float(m_width));
+        YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
 
     if (!att->fillHeight() && att->preferredHeight() > 0)
         YGNodeStyleSetHeight(m_ygNode, att->preferredHeight());
     else if (!att->fillHeight() && m_explicitHeight)
-        YGNodeStyleSetHeight(m_ygNode, float(m_height));
+        YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
 
     // min/max constraints.
     // Always apply so that a binding can clear a previously-set value.

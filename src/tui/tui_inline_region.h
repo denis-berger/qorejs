@@ -22,6 +22,9 @@ public:
 
     Q_INVOKABLE void log(const QString& text);
 
+    // No alt-screen / room above the live region to float a modal into.
+    bool overlaysSupported() const override { return false; }
+
 signals:
     void logged(const QString& text);
     void regionHeightChanged();

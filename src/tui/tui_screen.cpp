@@ -48,6 +48,7 @@ void TuiScreen::doRender() {
 
     for (int i = 0; i < childCount(); ++i)
         paintTree(childAt(i));
+    paintOverlays();
 
     QByteArray out;
     if (m_diffEnabled && !sizeChanged && !firstRender)

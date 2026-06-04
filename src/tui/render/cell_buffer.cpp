@@ -16,6 +16,10 @@ void CellBuffer::fill(const Cell& c) {
     for (Cell& cell : m_cells) cell = c;
 }
 
+void CellBuffer::applyDim() {
+    for (Cell& cell : m_cells) cell.attrs |= AttrDim;
+}
+
 void CellBuffer::swap(CellBuffer& other) noexcept {
     std::swap(m_cols, other.m_cols);
     std::swap(m_rows, other.m_rows);

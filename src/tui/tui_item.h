@@ -140,6 +140,16 @@ public:
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
 
+    // True for items that float above the normal tree (Popup): they are
+    // skipped by the in-tree paint/iteration and instead painted last by the
+    // screen's overlay pass, and they scope focus/mouse dispatch while open.
+    virtual bool isOverlay() const;
+
+    // Shift this item and its whole subtree by (dx, dy) in absolute screen
+    // coordinates.  Called after applyLayoutResults() to reposition an
+    // overlay (e.g. center a Popup) without re-running Yoga.
+    void translateSubtree(int dx, int dy);
+
     // For a clipsChildren container, the scroll offset applied to its content
     // space when mapping child (content-local) coordinates into the viewport.
     // Non-scrolling virtual surfaces (Canvas) return 0.  Used by directional
@@ -240,6 +250,12 @@ private:
     bool m_complete = false;
     bool m_explicitWidth = false;
     bool m_explicitHeight = false;
+    // The width/height the script assigned, kept separate from m_width/m_height
+    // (which hold the latest layout result and can be zeroed by a display:none
+    // render). Used as the authoritative source when (re-)applying the Yoga
+    // style, so an item that toggles visibility keeps its requested size.
+    int  m_explicitWidthValue = 0;
+    int  m_explicitHeightValue = 0;
     bool m_explicitX = false;
     bool m_explicitY = false;
     QVector<QObject*> m_resources;

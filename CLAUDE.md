@@ -444,3 +444,32 @@ per quirk.
   navigation, test-runner stdin drain. Version bumped to `0.9.0`
   (`CMakeLists.txt`, `src/main.cpp`, Buildroot package). All
   milestones 1–13 (`plans/tui.md`) complete; full test suite green.
+- **v0.10 (in progress)**: floating overlays / modal dialogs. `Popup`
+  (`src/tui/tui_popup.{cpp,h}`, QML `Popup`) — a `TuiItem` declared
+  inside a `Screen` that stays out of its parent's flex flow
+  (`YGPositionTypeAbsolute`) and, while `open`, is centered in the
+  terminal and painted last by the screen's overlay pass. Properties:
+  `open`, `modal` (default true), `closeOnEscape` (default true),
+  `closeOnClickOutside` (default false), `dim` (default true); signals
+  `opened`/`closed`; methods `close()`/`toggle()`. Mechanics, all on the
+  shared `TuiScreenBase`: an `isOverlay()` virtual (default false; `Popup`
+  true) makes `paintTree()` skip overlay children so `paintOverlays()`
+  can draw them on top — optional background `applyDim()`, an opaque
+  per-overlay panel fill, then the subtree. `addOverlay`/`removeOverlay`
+  keep a z-ordered stack with saved focus: opening saves the current
+  focus and moves it into the popup, closing restores it. Focus traversal
+  (`focusNext`/`focusPrevious`/`focusInDirection`) is scoped to
+  `activeScopeRoot()` (topmost overlay or the screen). When modal,
+  `topModalOverlay()` confines mouse hit-testing to the popup and swallows
+  background clicks (optionally closing on outside click); `Escape` closes
+  the topmost `closeOnEscape` popup before any widget sees it. Centering
+  uses `TuiItem::translateSubtree()` after layout. Overlays require a
+  fullscreen `Screen` — `InlineRegion::overlaysSupported()` returns false
+  and `Popup` warns + stays closed there. Incidental fix: explicit
+  width/height are now stored separately (`m_explicitWidthValue/Height`)
+  so a `display:none` (closed) render no longer zeroes them; a
+  declaratively-set `border` now reserves its 1-cell padding at
+  `componentComplete` (so a borderless-padding `Popup` insets content).
+  Example: `examples/tui/tui-popup.qml`. Tests:
+  `tests/tui/test_tui_popup.sh` (open/close/focus-scope, inspect-based),
+  `tests/tui/test_tui_popup_escape.sh` (PTY: Escape closes a modal popup).

@@ -53,6 +53,7 @@ qt_add_qml_module(tui_module
         src/tui/tui_inline_region.cpp       src/tui/tui_inline_region.h
         src/tui/tui_render.cpp              src/tui/tui_render.h
         src/tui/tui_layout.cpp              src/tui/tui_layout.h
+        src/tui/tui_popup.cpp               src/tui/tui_popup.h
         src/tui/tui_attached.cpp            src/tui/tui_attached.h
         src/tui/tui_repeater.cpp            src/tui/tui_repeater.h
         src/tui/input/key_parser.cpp        src/tui/input/key_parser.h

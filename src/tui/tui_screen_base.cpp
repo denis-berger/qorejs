@@ -1,5 +1,6 @@
 #include "tui_screen_base.h"
 
+#include "tui_popup.h"
 #include "tui/terminal/raw_mode.h"
 #include "tui/render/unicode_width.h"
 
@@ -136,8 +137,67 @@ void TuiScreenBase::paintTree(TuiItem* item) {
                             bfg, bbg, item->borderTitle());
     }
     if (!item->clipsChildren())
-        for (int i = 0; i < item->childCount(); ++i)
-            paintTree(item->childAt(i));
+        for (int i = 0; i < item->childCount(); ++i) {
+            TuiItem* child = item->childAt(i);
+            if (child->isOverlay()) continue;  // painted by paintOverlays()
+            paintTree(child);
+        }
+}
+
+void TuiScreenBase::paintOverlays() {
+    if (m_overlays.isEmpty()) return;
+
+    bool anyDim = false;
+    for (TuiItem* ov : m_overlays)
+        if (auto* p = qobject_cast<TuiPopup*>(ov); p && p->dim()) {
+            anyDim = true;
+            break;
+        }
+    if (anyDim) m_buffer.applyDim();
+
+    for (TuiItem* ov : m_overlays) {
+        if (!ov->isVisible()) continue;
+        // Opaque panel: reset the overlay's rect to blank cells so the
+        // (possibly dimmed) background never shows through gaps between widgets.
+        for (int r = ov->y(); r < ov->y() + ov->height(); ++r)
+            for (int c = ov->x(); c < ov->x() + ov->width(); ++c)
+                m_buffer.setCell(c, r, tui::Cell{});
+        paintTree(ov);
+    }
+}
+
+TuiItem* TuiScreenBase::activeScopeRoot() const {
+    return m_overlays.isEmpty() ? const_cast<TuiScreenBase*>(this)
+                                : m_overlays.last();
+}
+
+TuiItem* TuiScreenBase::topModalOverlay() const {
+    if (m_overlays.isEmpty()) return nullptr;
+    TuiItem* top = m_overlays.last();
+    auto* p = qobject_cast<TuiPopup*>(top);
+    return (p && p->modal()) ? top : nullptr;
+}
+
+void TuiScreenBase::addOverlay(TuiItem* overlay) {
+    if (m_overlays.contains(overlay)) return;
+    m_overlaySavedFocus.append(QPointer<TuiItem>(m_focusedItem));
+    m_overlays.append(overlay);
+    // Move focus into the overlay (first focusable descendant, if any).
+    QVector<TuiItem*> focusable;
+    collectFocusableItems(overlay, focusable);
+    setFocusedItem(focusable.isEmpty() ? nullptr : focusable.first());
+    scheduleRender();
+}
+
+void TuiScreenBase::removeOverlay(TuiItem* overlay) {
+    int idx = m_overlays.indexOf(overlay);
+    if (idx < 0) return;
+    TuiItem* restore = m_overlaySavedFocus.value(idx).data();
+    m_overlays.removeAt(idx);
+    m_overlaySavedFocus.removeAt(idx);
+    // Restore focus to whatever held it before this overlay opened.
+    setFocusedItem(restore);
+    scheduleRender();
 }
 
 void TuiScreenBase::applyAttachedPropsTree(TuiItem* item) {
@@ -271,6 +331,17 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
         emit lastTextChanged();
     }
 
+    // Escape closes the topmost open Popup that opts into it, before any
+    // widget sees the key.
+    if (ev.key == tui::Escape && ev.modifiers == 0 && !m_overlays.isEmpty()) {
+        if (auto* p = qobject_cast<TuiPopup*>(m_overlays.last());
+            p && p->closeOnEscape()) {
+            p->setOpen(false);
+            m_dispatching = false;
+            return;
+        }
+    }
+
     if (ev.key == tui::Tab && !(ev.modifiers & tui::Ctrl)) {
         if (ev.modifiers & tui::Shift) {
             focusPrevious();
@@ -322,7 +393,7 @@ void TuiScreenBase::requestFocus(TuiItem* item) {
 
 void TuiScreenBase::focusNext() {
     QVector<TuiItem*> items;
-    collectFocusableItems(this, items);
+    collectFocusableItems(activeScopeRoot(), items);
     if (items.isEmpty()) return;
 
     int idx = items.indexOf(m_focusedItem);
@@ -332,7 +403,7 @@ void TuiScreenBase::focusNext() {
 
 void TuiScreenBase::focusPrevious() {
     QVector<TuiItem*> items;
-    collectFocusableItems(this, items);
+    collectFocusableItems(activeScopeRoot(), items);
     if (items.isEmpty()) return;
 
     int idx = items.indexOf(m_focusedItem);
@@ -395,7 +466,7 @@ void TuiScreenBase::focusInDirection(Direction dir) {
     if (!m_focusedItem) return;
 
     QVector<TuiItem*> items;
-    collectFocusableItems(this, items);
+    collectFocusableItems(activeScopeRoot(), items);
     if (items.size() < 2) return;
 
     // Focused item's visible rectangle edges (in absolute screen coords).
@@ -563,6 +634,20 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev) {
     if (m_mouseGrabber &&
         (mev.action == tui::MouseRelease || mev.action == tui::MouseMove)) {
         target = m_mouseGrabber;
+    } else if (TuiItem* modal = topModalOverlay()) {
+        // Modal: hit-test is confined to the overlay's subtree; clicks outside
+        // it are blocked (and optionally close the popup).
+        bool inside = mev.col >= modal->x() && mev.col < modal->x() + modal->width() &&
+                      mev.row >= modal->y() && mev.row < modal->y() + modal->height();
+        if (!inside) {
+            if (mev.action == tui::MousePress)
+                if (auto* p = qobject_cast<TuiPopup*>(modal); p && p->closeOnClickOutside())
+                    p->setOpen(false);
+            return;  // consume — the modal swallows background clicks
+        }
+        target = itemAt(mev.col, mev.row, modal);
+        if (!target && modal->effectiveMouseEnabled())
+            target = modal;
     } else {
         target = itemAt(mev.col, mev.row, this);
         if (!target && effectiveMouseEnabled())

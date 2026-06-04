@@ -1,10 +1,11 @@
-# v0.7–v0.9 — TUI module (complete)
+# v0.7–v0.10 — TUI module
 
-> **Status (v0.9):** all 14 milestones below are implemented and the full
-> test suite passes. The TUI now ships as a standalone, host-agnostic
-> `Tui` QML module (see milestone 14). What remains is net-new scope —
-> `Tui.Popup`/modal overlays, `Tree`, multi-select `List`, theming, image
-> protocols — tracked in §7. This document is kept as the design record.
+> **Status (v0.10):** all 15 milestones below are implemented and the full
+> test suite passes. The TUI ships as a standalone, host-agnostic `Tui`
+> QML module (milestone 14); `Tui.Popup`/modal overlays landed in v0.10
+> (milestone 15). What remains is net-new scope — `Tree`, multi-select
+> `List`, theming, image protocols — tracked in §7. This document is kept
+> as the design record.
 
 A working document for future-us. Goal: bring up a declarative terminal
 UI module callable as `import Tui 1.0` from `.qml` scripts, with no
@@ -675,7 +676,7 @@ decision in §6.2.
 The other two meanings get separate types when needed:
 
 - **Z-overlay / modal** → `Tui.Popup` (matching QtQuick.Controls'
-  `Popup` name). Not in v0.7 — comes with the first modal use case.
+  `Popup` name). **Implemented v0.10** — see milestone 15.
 - **Navigation / screen stack** → `Tui.ScreenStack` if/when push-pop
   full-screen navigation is needed. Probably never in v0.7; scripts
   can swap a `Tui.Stack`'s `currentIndex` for the same effect.
@@ -987,6 +988,39 @@ the answer is needed.
     (decouple content from flex layout), `Screen.columns/rows` binding
     (was frozen at 0 until first resize), viewport-clipped focus nav,
     test-runner stdin drain. Version bumped to `0.9.0`. Full suite green.
+15. **`Tui.Popup` — floating overlays / modal dialogs** ✓ (v0.10, resolves
+    §7.8's deferred z-overlay). A `Popup` (`src/tui/tui_popup.{cpp,h}`) is a
+    `TuiItem` declared inside a `Screen`; its Yoga node is
+    `YGPositionTypeAbsolute` so it never disturbs sibling layout, and while
+    `open` it is centered in the terminal and painted on top. Properties:
+    `open`, `modal` (default true), `closeOnEscape` (default true),
+    `closeOnClickOutside` (default false), `dim` (default true); signals
+    `opened`/`closed`; `Q_INVOKABLE close()`/`toggle()`. The orchestration
+    lives on the shared `TuiScreenBase` so `Screen` gets it (InlineRegion
+    opts out via `overlaysSupported()`):
+    - `TuiItem::isOverlay()` virtual (default false; `Popup` true) — the
+      in-tree `paintTree()` skips overlay children; `paintOverlays()` draws
+      the open overlays last (optional `CellBuffer::applyDim()` of the
+      background, an opaque panel fill per overlay, then its subtree).
+    - `addOverlay`/`removeOverlay` keep a z-ordered stack plus a parallel
+      saved-focus vector (`QPointer`): opening saves the live focus and
+      moves it into the popup; closing restores it.
+    - Focus traversal (`focusNext`/`focusPrevious`/`focusInDirection`) runs
+      against `activeScopeRoot()` (topmost overlay, else the screen).
+    - `topModalOverlay()` confines mouse hit-testing to the popup and
+      swallows background clicks (optionally closing on an outside press);
+      `Escape` closes the topmost `closeOnEscape` popup before widgets see it.
+    - Centering: `Popup::applyLayoutResults()` calls the base, then
+      `TuiItem::translateSubtree(dx,dy)` to recenter the whole subtree
+      without re-running Yoga.
+    Incidental correctness fixes surfaced by the popup's visibility
+    toggling: explicit width/height are stored separately
+    (`m_explicitWidthValue/Height`) so a `display:none` render no longer
+    zeroes them; a declaratively-set `border` reserves its 1-cell padding at
+    `componentComplete` (a `Popup` has no `padding` property, so this is what
+    insets its content). Example: `examples/tui/tui-popup.qml`. Tests:
+    `tests/tui/test_tui_popup.sh` (inspect-based open/close/focus-scope),
+    `tests/tui/test_tui_popup_escape.sh` (PTY Escape-to-close).
 
 ---
 

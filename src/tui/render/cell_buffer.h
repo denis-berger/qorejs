@@ -44,6 +44,9 @@ public:
 
     void fill(const Cell& c);
     void clear() { fill(Cell{}); }
+    // OR the dim attribute into every cell — used to shade the background
+    // behind a modal overlay.
+    void applyDim();
     void swap(CellBuffer& other) noexcept;
 
     const Cell& cellAt(int col, int row) const;

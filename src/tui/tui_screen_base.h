@@ -7,6 +7,7 @@
 
 #include <memory>
 
+#include <QPointer>
 #include <QSocketNotifier>
 #include <QTimer>
 
@@ -61,6 +62,19 @@ public:
     void focusNext();
     void focusPrevious();
 
+    TuiItem* focusedItem() const { return m_focusedItem; }
+
+    // Overlay (Popup) registration.  An open overlay floats above the tree:
+    // it is painted last, captures focus, and — when modal — scopes key/mouse
+    // dispatch to its subtree.  addOverlay saves the current focus and moves
+    // it into the overlay; removeOverlay restores the saved focus.
+    void addOverlay(TuiItem* overlay);
+    void removeOverlay(TuiItem* overlay);
+
+    // Whether this root supports floating overlays.  Fullscreen Screen: yes;
+    // InlineRegion: no (there is no room above the live region to draw into).
+    virtual bool overlaysSupported() const { return true; }
+
     static TuiScreenBase* active() { return s_active; }
 
 signals:
@@ -80,7 +94,16 @@ protected:
     void initTerminal(bool altScreen);
     void grantInitialFocus();
     void paintTree(TuiItem* item);
+    // Paint the open overlays on top of the already-rendered tree: optional
+    // background dim, an opaque panel fill per overlay, then its subtree.
+    void paintOverlays();
     void applyAttachedPropsTree(TuiItem* item);
+
+    // The subtree that focus traversal and (when modal) input dispatch are
+    // scoped to: the topmost open overlay if any, else the whole screen.
+    TuiItem* activeScopeRoot() const;
+    // The topmost open overlay if it is modal, else nullptr.
+    TuiItem* topModalOverlay() const;
 
     virtual void doRender() = 0;
     virtual void onSigwinch();
@@ -120,6 +143,8 @@ protected:
     bool                         m_dispatching = false;
     TuiMouseEvent*               m_mouseEvent = nullptr;
     TuiItem*                     m_mouseGrabber = nullptr;
+    QVector<TuiItem*>            m_overlays;            // open overlays, z-order
+    QVector<QPointer<TuiItem>>   m_overlaySavedFocus;  // focus to restore on close
 
     static TuiScreenBase*        s_active;
     static int                   s_sigwinchPipe[2];
