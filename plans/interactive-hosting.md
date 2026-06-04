@@ -1,0 +1,154 @@
+# Interactive hosting: REPL, embedded console-over-transport, multiple engines
+
+## Context
+
+Three related ideas, all about turning qorejs from a batch script runner into
+something interactive and/or embeddable:
+
+1. **REPL** — interactive `qorejs` prompt; possibly a rich one built with `Tui`.
+2. **Embedded console over a transport** — drop the JS/QML engine into an
+   *existing* Qt app, expose a REPL/TUI over a TCP socket, connect with
+   telnet/nc to poke at the running app.
+3. **Multiple instances** — many such REPLs / QML-TUIs at once. One engine
+   or many?
+
+This doc records what the current architecture already supports, what each
+idea actually requires, and the difficulty gradient — so we can decide which
+(if any) to pursue. Status: feasibility analysis, not a committed milestone.
+
+## What the codebase already gives us
+
+- **The runtime is not tied to a global engine.** `makeRuntime(scriptPath, args)`
+  (`src/engine_setup.cpp`) builds a `QQmlEngine` + `EventTracker` and calls
+  `registerQtBindings(engine, tracker)` / `installTimers/Promise/Exit(...)`
+  — all take the engine **by reference**. Any host can construct an engine and
+  register the bindings onto it.
+- **Multiple engines already coexist.** `src/worker.cpp` constructs a fresh
+  `QQmlEngine` + `EventTracker` + `QEventLoop` *inside each Worker thread's
+  started-lambda* (quirk #24) and calls `registerQtBindings(engine, tracker)`.
+  This is concrete proof the binding layer is re-entrant per engine.
+- **Auto-quit is per-engine and overridable.** `EventTracker` is an instance
+  (not a singleton) with `setQuitFn(...)` — Workers redirect it to
+  `loop.quit()` instead of `QCoreApplication::quit()`. An embedding app can
+  set it to a no-op so the engine never tries to kill the host. `disableAutoQuit()`
+  exists too.
+- **Async TCP bindings exist.** `TcpServer` / `TcpSocket` (`js_tcp_server.*`,
+  `js_tcp_socket.*`, registered in the `Qore` URI) with `listen`,
+  `nextPendingConnection`, `readAll`/`readLine`/`write`, and tracker-aware
+  lifecycle (`retainTracker`/`releaseTracker`).
+- **`qoreml` (`src/qoreml_main.cpp`) is the minimal-host template** — a bare
+  `QCoreApplication` + `QQmlEngine` + import-path wiring. The pattern for
+  embedding into a third-party Qt app.
+
+## The one hard constraint
+
+**Terminal I/O is hardwired and single-instance.**
+
+- `TuiScreenBase` enforces `static TuiScreenBase* s_active` →
+  "only one Screen or InlineRegion allowed per process" (`tui_screen_base.cpp`).
+- It reads input via `QSocketNotifier(STDIN_FILENO, ...)`, queries size via
+  `ioctl(STDOUT_FILENO, TIOCGWINSZ, ...)`, and `RawMode` saves/restores the
+  local TTY `termios` in process-global statics (`raw_mode.cpp` anon namespace).
+
+So: **multiple engines = fine. Multiple *terminals* = not, as written.** Core
+(non-TUI) qorejs reads no stdin at all, so a plain REPL or a socket console
+sidesteps this entirely; only a *TUI over a transport* runs into it.
+
+## The difficulty gradient
+
+### A. Plain stdin REPL — small, self-contained
+- New mode in `main.cpp`: no script arg (or `-i`) → REPL.
+- New `src/repl.cpp`: `QSocketNotifier` on `STDIN_FILENO`, read a line,
+  `engine.evaluate(line, "<repl>")`, print `result.toString()`.
+- Persistent engine; **do not** call `tracker.topLevelFinished()` (or
+  `disableAutoQuit()`) so it doesn't auto-quit; `exit`/Ctrl-D ends it.
+- Caveats: V4 has no `async`/`await` (quirk #2); a result that's a `Promise`
+  won't resolve inline — print a note or `.then`-print. Multiline input needs
+  a "continue on incomplete parse" check.
+
+**Line editing + history + completion (wanted for both shapes):**
+- Cooked-mode `readLine()` gives you the *terminal's* basic line editing only,
+  with **no history navigation and no completion**. Real in-REPL editing means
+  raw mode + handling arrow keys / Ctrl-A/E/etc. ourselves, or linking a
+  readline-style lib. On Buildroot, a vendored single-file lib (linenoise /
+  replxx) keeps footprint sane vs. GNU readline; but see the synergy below.
+- **History**: a ring buffer + Up/Down recall + persist to
+  `~/.config/qorejs/history` (use the existing `QStandardPaths` binding). Cheap
+  once raw-mode key handling exists.
+- **Autocompletion**: enumerate `engine.globalObject()` properties for bare
+  identifiers; for `foo.<TAB>`, evaluate `foo` and enumerate its properties.
+  QObject members need meta-object walking (harder, can be phase 2). Tab handler
+  shows common-prefix completion / a candidate list.
+
+**Synergy — the two REPL shapes collapse into one.** The `Tui` module already
+ships an `Input` widget (cursor movement, insert/overwrite, mouse-position) and
+an `InlineRegion` (bottom-of-screen live input + `log()` scrollback above). A
+"plain line" REPL built on `InlineRegion { Input {} }` gets line editing,
+cursor, and a scrollback transcript essentially for free, and history +
+completion become JS/QML on top — i.e. the plain REPL *is* a minimal Tui REPL,
+and the rich one just adds panes. The catch is the `Tui` Screen/InlineRegion
+owns stdin + raw mode (the `s_active` singleton), so eval must be wired as a
+function the Input's `accepted` handler calls **in the same engine** (expose an
+`eval`/`evaluate` binding, or use `Qt.createQmlObject` for QML snippets) rather
+than a second stdin reader. A pure-C++ linenoise REPL stays an option if a
+zero-Tui-dependency interactive binary is wanted.
+
+### B. Embed engine in an existing Qt app — already supported
+- In the host app: `QQmlEngine engine; EventTracker tracker(&engine);
+  registerQtBindings(engine, tracker); tracker.setQuitFn([]{});` then feed it
+  code. No core changes needed — this is what `qoreml`/`worker.cpp` already do.
+- Mostly a **packaging** question: expose `registerQtBindings` + the global
+  installers (`installTimers/Promise/Exit/require`) as a small embeddable
+  library target (today they're compiled into the `qorejs` executable).
+
+### C. Console (REPL) over a TCP socket — medium; this is where "multiple" lives
+- A "console server": `TcpServer.listen()`, and **per connection** a worker
+  thread with its own `QQmlEngine` + `EventTracker` + `QEventLoop` (reuse the
+  `worker.cpp` pattern). Socket `readyRead` → accumulate command → `evaluate`
+  → `write` result back. Telnet/nc just sees a line-oriented eval loop.
+- **Multiple instances answer: one engine per connection, one thread each.**
+  Same-thread multi-engine is *not* safe because the async bindings store the
+  tracker in `thread_local s_tracker` (quirk #22) — a second
+  `registerQtBindings` on the same thread overwrites the first engine's tracker.
+  Per-thread isolation is the supported model and Workers already prove it.
+- Could even be prototyped largely in JS using the existing `QTcpServer`/
+  `QTcpSocket` bindings + an exposed `eval`, before committing C++.
+- **Security: this is remote code execution by design.** Plaintext telnet, no
+  auth. Fine as a *debug/maintenance console on a trusted embedded LAN*; should
+  default to binding `127.0.0.1`, and ideally gate behind a token / Unix socket
+  / SSH tunnel. Worth stating explicitly in the design.
+
+### D. TUI over a transport (and multiple concurrent TUIs) — the big one
+- Requires **abstracting the terminal transport** out of `TuiScreenBase` /
+  `RawMode` / the ANSI emitter: replace the baked-in `STDIN_FILENO` /
+  `STDOUT_FILENO` with an injectable byte source/sink, and replace local
+  `termios` raw-mode + `TIOCGWINSZ` with **telnet IAC negotiation** (ECHO,
+  SGA, NAWS for window size) over the socket — or assume a raw client.
+- And for *multiple* concurrent TUIs, **relax the `s_active` singleton** and
+  move the process-global `RawMode` termios state to per-instance state (the
+  socket path doesn't touch local termios at all, so it's a separate
+  transport-mode `RawMode`).
+- This touches the **host-agnostic `Tui` plugin** (per CLAUDE.md it must stay
+  zero-dependency on qorejs core), so the transport abstraction has to live as
+  a clean interface in `src/tui/`, not a qorejs-specific hook. Biggest design
+  surface of the four.
+
+## Recommendation / sequencing
+
+A → B → C are a natural, low-risk progression that already fits the
+"add only what JS lacks" design principle and reuse the Worker/EventTracker
+machinery. **D is a real refactor** of the standalone TUI module and should be
+its own milestone (likely a `v0.11` "TUI transport abstraction") only if a
+remote/multiplexed TUI is genuinely wanted — a socket *REPL* (C) covers most
+"connect in and poke at it" needs without it.
+
+## Verification (when/if implemented)
+
+- **A**: `echo '1+1' | ./build/qorejs -i` prints `2`; interactive Ctrl-D exits 0.
+- **B**: a tiny throwaway host linking the bindings lib, `engine.evaluate`,
+  confirm host event loop keeps running after script (no auto-quit).
+- **C**: `./build/qorejs examples/console-server.js &` then
+  `nc localhost <port>`, type `QSysInfo.kernelVersion()`, see output; open two
+  `nc` sessions, confirm independent state (separate engines).
+- **D**: telnet in, observe a rendered `Tui` screen; resize client, confirm
+  NAWS-driven re-layout; two simultaneous clients render independently.
