@@ -24,8 +24,11 @@ void TuiScreen::doRender() {
         if (ws.ws_row > 0) rows = ws.ws_row;
     }
 
-    bool firstRender = (m_columns == 0 && m_rows == 0);
-    bool sizeChanged = !firstRender && (cols != m_columns || rows != m_rows);
+    bool firstRender = !m_everRendered;
+    m_everRendered = true;
+    bool colsDiff = (cols != m_columns);
+    bool rowsDiff = (rows != m_rows);
+    bool sizeChanged = colsDiff || rowsDiff;
     m_columns = cols;
     m_rows = rows;
 
@@ -47,7 +50,7 @@ void TuiScreen::doRender() {
         paintTree(childAt(i));
 
     QByteArray out;
-    if (m_diffEnabled && !sizeChanged)
+    if (m_diffEnabled && !sizeChanged && !firstRender)
         tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out);
     else
         tui::emitFull(m_buffer, m_tier, out);
@@ -56,6 +59,11 @@ void TuiScreen::doRender() {
     ::write(STDOUT_FILENO, out.constData(), out.size());
     m_frontBuffer = m_buffer;
 
-    if (sizeChanged)
-        emit resized();
+    // On the first frame, m_columns/m_rows were pre-seeded by initTerminal(),
+    // so colsChanged/rowsChanged are false here — but the columns/rows bindings
+    // were evaluated at their initial 0 and need a notify to pick up the real
+    // size.  resized() is reserved for genuine post-launch size changes.
+    if (firstRender || colsDiff) emit columnsChanged();
+    if (firstRender || rowsDiff) emit rowsChanged();
+    if (sizeChanged && !firstRender) emit resized();
 }

@@ -19,8 +19,8 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(int lastModifiers READ lastModifiers NOTIFY lastModifiersChanged)
     Q_PROPERTY(QString lastText READ lastText NOTIFY lastTextChanged)
     Q_PROPERTY(bool diffEnabled READ diffEnabled WRITE setDiffEnabled NOTIFY diffEnabledChanged)
-    Q_PROPERTY(int columns READ columns NOTIFY resized)
-    Q_PROPERTY(int rows READ rows NOTIFY resized)
+    Q_PROPERTY(int columns READ columns NOTIFY columnsChanged)
+    Q_PROPERTY(int rows READ rows NOTIFY rowsChanged)
     Q_PROPERTY(bool hardwareCursor READ hardwareCursor WRITE setHardwareCursor NOTIFY hardwareCursorChanged)
     Q_PROPERTY(MouseMode mouseMode READ mouseMode WRITE setMouseMode NOTIFY mouseModeChanged)
 
@@ -67,6 +67,8 @@ signals:
     void keyPressed(int key, const QString& text);
     void interrupted();
     void resized();
+    void columnsChanged();
+    void rowsChanged();
     void lastKeyChanged();
     void lastModifiersChanged();
     void lastTextChanged();
@@ -100,6 +102,10 @@ protected:
     bool                         m_hardwareCursor = true;
     MouseMode                    m_mouseMode = None;
     bool                         m_renderPending = false;
+    // False until the first doRender() completes.  The first frame emits
+    // resized() unconditionally so data bindings to columns/rows (whose
+    // NOTIFY is resized) update from their initial 0 to the real size.
+    bool                         m_everRendered = false;
     QSocketNotifier*             m_stdinNotifier = nullptr;
     int                          m_columns = 0;
     int                          m_rows = 0;

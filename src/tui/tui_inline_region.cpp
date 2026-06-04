@@ -82,7 +82,11 @@ void TuiInlineRegion::doRender() {
         if (ws.ws_row > 0) termRows = ws.ws_row;
     }
 
-    bool sizeChanged = (cols != m_columns);
+    bool firstRender = !m_everRendered;
+    m_everRendered = true;
+    bool colsDiff = (cols != m_columns);
+    bool rowsDiff = (termRows != m_rows);
+    bool sizeChanged = colsDiff || firstRender;
     m_columns = cols;
     m_rows = termRows;
 
@@ -126,7 +130,12 @@ void TuiInlineRegion::doRender() {
     ::write(STDOUT_FILENO, out.constData(), out.size());
     m_frontBuffer = m_buffer;
 
-    if (sizeChanged)
+    // See TuiScreen::doRender: notify the columns/rows bindings on the first
+    // frame (size pre-seeded by initTerminal) and on genuine changes; reserve
+    // resized() for genuine post-launch size changes.
+    if (firstRender || colsDiff) emit columnsChanged();
+    if (firstRender || rowsDiff) emit rowsChanged();
+    if (sizeChanged && !firstRender)
         emit resized();
 }
 
