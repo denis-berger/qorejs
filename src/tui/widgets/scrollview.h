@@ -27,6 +27,8 @@ public:
     void setShowScrollBar(bool v);
 
     bool clipsChildren() const override;
+    int  contentScrollX() const override { return m_scrollX; }
+    int  contentScrollY() const override { return m_scrollY; }
     void applyLayoutResults() override;
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;

@@ -1,15 +1,18 @@
 #!/bin/bash
 # Test Repeater: delegates appear between Header and Footer, Down changes selection.
 set -e
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
 
-FIXTURE=tests/fixtures/tui_repeater.qml
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "SKIP: 'python3' not available"
+    exit 0
+fi
 
 python3 - <<'PYEOF'
 import os, pty, select, time, struct, fcntl, termios, signal, sys, re
 
-BINARY = ../../build/dosjs"
-QML = "tests/fixtures/tui_repeater.qml"
+BINARY = os.environ.get("DOSJS_BIN", "../../build/dosjs")
+QML = "fixtures/tui_repeater.qml"
 
 def set_pty_size(fd):
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))

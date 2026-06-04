@@ -133,6 +133,14 @@ public:
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
 
+    // For a clipsChildren container, the scroll offset applied to its content
+    // space when mapping child (content-local) coordinates into the viewport.
+    // Non-scrolling virtual surfaces (Canvas) return 0.  Used by directional
+    // focus navigation to map a clipped descendant's rect into screen space
+    // and discard targets scrolled out of view.  Default: 0.
+    virtual int contentScrollX() const;
+    virtual int contentScrollY() const;
+
     // Reports the 0-based buffer cell and DECSCUSR shape of this item's text
     // cursor (same coords the item writes in paint()).  Returns false if the
     // item has no cursor or the cursor is outside its visible viewport.

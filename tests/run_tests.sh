@@ -21,26 +21,34 @@ run_script() {
     local extra
     extra=$(head -5 "$t" | sed -n 's|^[[:space:]]*//[[:space:]]*args:[[:space:]]*||p' | head -1)
     # shellcheck disable=SC2086 # word-split intentional
-    if ! "$BIN" "$t" $extra; then
+    if ! "$BIN" "$t" $extra </dev/null; then
         echo "FAIL: $t"
         fail=$((fail+1))
     fi
 }
 
-while IFS= read -r t; do
+# Read the test list from FD 3 (not stdin) so a test that reads stdin can't
+# drain the shared list; children get stdin from /dev/null. See the note on
+# the shell-test loop below.
+while IFS= read -r t <&3; do
     run_script "$t"
-done < <(find . -maxdepth 2 -name 'test_*.js' -o -name 'test_*.mjs' -o -name 'test_*.qml' | sort)
+done 3< <(find . -maxdepth 2 -name 'test_*.js' -o -name 'test_*.mjs' -o -name 'test_*.qml' | sort)
 
 # Shell-driven tests for CLI surface (exit codes, -e, errors). Each is a
 # bash script that exits 0 on success.
-while IFS= read -r t; do
+#
+# Read the test list from FD 3 (not stdin): some tests invoke helpers that
+# read stdin (e.g. `script -qc ...`), which would otherwise drain the shared
+# process-substitution stream and silently skip every later test. Children
+# also get stdin from /dev/null so they can't consume the list.
+while IFS= read -r t <&3; do
     [[ "$t" == "./run_tests.sh" ]] && continue
     echo "== $t"
-    if ! DOSJS_BIN="$BIN" bash "$t"; then
+    if ! DOSJS_BIN="$BIN" bash "$t" </dev/null; then
         echo "FAIL: $t"
         fail=$((fail+1))
     fi
-done < <(find . -maxdepth 2 -name 'test_*.sh' | sort)
+done 3< <(find . -maxdepth 2 -name 'test_*.sh' | sort)
 
 if (( fail > 0 )); then
     echo "$fail test(s) failed."

@@ -118,6 +118,9 @@ void TuiItem::childEvent(QChildEvent* event) {
 bool TuiItem::clipsChildren() const { return false; }
 bool TuiItem::acceptsTab() const { return false; }
 
+int TuiItem::contentScrollX() const { return 0; }
+int TuiItem::contentScrollY() const { return 0; }
+
 bool TuiItem::cursorInfo(int&, int&, int&) const { return false; }
 
 bool TuiItem::hardwareCursorActive() const {

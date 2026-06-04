@@ -6,6 +6,7 @@
 #include <QQmlEngine>
 #include <QCoreApplication>
 #include <QThread>
+#include <QRect>
 
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -358,6 +359,34 @@ void TuiScreenBase::setFocusedItem(TuiItem* item) {
         m_focusedItem->setActiveFocusInternal(true);
 }
 
+// Compute an item's absolute screen rect (`screen`) and its viewport-clipped
+// visible rect (`visible`).  Items inside a clipsChildren container live in
+// that container's content space (origin 0,0); this walks up the clipping
+// chain, mapping each level through the container's true screen origin minus
+// its scroll offset and intersecting with the container's visible viewport.
+// Returns false when the item is scrolled/clipped entirely out of view, so
+// directional focus navigation can skip targets the user can't see.
+static bool itemScreenRects(TuiItem* item, QRect& screen, QRect& visible) {
+    const QRect local(item->x(), item->y(), item->width(), item->height());
+    for (QObject* p = item->parent(); p; p = p->parent()) {
+        auto* anc = qobject_cast<TuiItem*>(p);
+        if (!anc) break;
+        if (!anc->clipsChildren()) continue;
+        QRect ancScreen, ancVisible;
+        if (!itemScreenRects(anc, ancScreen, ancVisible)) return false;
+        // Content origin (0,0) maps to the container's true top-left, offset
+        // by how far its content has scrolled.
+        const QPoint origin = ancScreen.topLeft()
+            - QPoint(anc->contentScrollX(), anc->contentScrollY());
+        screen  = local.translated(origin);
+        visible = screen.intersected(ancVisible);
+        return !visible.isEmpty();
+    }
+    // No clipping ancestor: coordinates are already absolute screen cells.
+    screen = visible = local;
+    return true;
+}
+
 void TuiScreenBase::focusInDirection(Direction dir) {
     if (!m_focusedItem) return;
 
@@ -365,11 +394,13 @@ void TuiScreenBase::focusInDirection(Direction dir) {
     collectFocusableItems(this, items);
     if (items.size() < 2) return;
 
-    // Focused item's rectangle edges.
-    const int fl = m_focusedItem->x();
-    const int ft = m_focusedItem->y();
-    const int fr = fl + m_focusedItem->width();
-    const int fb = ft + m_focusedItem->height();
+    // Focused item's visible rectangle edges (in absolute screen coords).
+    QRect fScreen, fVisible;
+    if (!itemScreenRects(m_focusedItem, fScreen, fVisible)) return;
+    const int fl = fVisible.left();
+    const int ft = fVisible.top();
+    const int fr = fVisible.left() + fVisible.width();
+    const int fb = fVisible.top() + fVisible.height();
 
     TuiItem*  best        = nullptr;
     bool      bestOverlap = false;
@@ -379,10 +410,13 @@ void TuiScreenBase::focusInDirection(Direction dir) {
     for (TuiItem* cand : items) {
         if (cand == m_focusedItem) continue;
 
-        const int cl = cand->x();
-        const int ct = cand->y();
-        const int cr = cl + cand->width();
-        const int cb = ct + cand->height();
+        // Skip candidates scrolled/clipped out of their container's viewport.
+        QRect cScreen, cVisible;
+        if (!itemScreenRects(cand, cScreen, cVisible)) continue;
+        const int cl = cVisible.left();
+        const int ct = cVisible.top();
+        const int cr = cVisible.left() + cVisible.width();
+        const int cb = cVisible.top() + cVisible.height();
 
         int  primary;
         bool overlap;

@@ -398,8 +398,13 @@ per quirk.
   Widgets that consume arrows (Input, TextEdit, List, Table, ScrollView)
   own them fully — focus does not escape at a boundary; Tab leaves them.
   Lives on `TuiScreenBase` so `Screen` and `InlineRegion` share it.
-  Example: `examples/tui/tui-arrow-nav.qml`. Known gap: items scrolled out
-  of a `ScrollView`/`Canvas` viewport can still be chosen as targets.
+  Example: `examples/tui/tui-arrow-nav.qml`. Viewport clipping: directional
+  navigation maps each focusable item into absolute screen space through its
+  clipping ancestors (`TuiItem::contentScrollX/Y()` report a container's
+  scroll offset) and skips any item clipped out of a `ScrollView`/`Canvas`
+  viewport — `itemScreenRects()` in `tui_screen_base.cpp` returns the
+  visible (clipped) rect, false when fully hidden. Test:
+  `tests/tui/test_tui_arrow_scroll_clip.sh`.
 - **v0.9 (in progress)**: app-wide mouse policy + hierarchical
   participation. `Screen.mouseMode` enum (`Explicit`/`Implicit`/`None`,
   default `None`) replaces `Screen.mouseEnabled` as the terminal-tracking

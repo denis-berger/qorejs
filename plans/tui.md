@@ -940,13 +940,18 @@ the answer is needed.
     arrows" camp, like ncurses/Textual/Qt, not the tview/GTK
     boundary-escape camp). Lives on `TuiScreenBase`, so `Screen` and
     `InlineRegion` share it. Shift/Ctrl+Arrow left unconsumed (reserved
-    for future selection / word-nav). Known gap: items scrolled out of a
-    `ScrollView`/`Canvas` viewport can still be chosen as targets (selected
-    by absolute Yoga geometry, not viewport-clipped).
+    for future selection / word-nav). Viewport clipping (resolved):
+    `itemScreenRects()` maps each focusable item into absolute screen space
+    through its clipping ancestors — translating by each container's screen
+    origin minus its scroll offset (`TuiItem::contentScrollX/Y()`) and
+    intersecting with the container's viewport — and returns false when the
+    item is scrolled/clipped entirely out of view, so directional navigation
+    skips targets the user can't see.
     Example: `tui-arrow-nav.qml`. Tests: `test_tui_arrow_nav.sh`
     (grid + no-wrap, all four directions), `test_tui_arrow_input.sh`
     (Input keeps focus on arrows, Tab still leaves), `test_tui_arrow_inline.sh`
-    (InlineRegion inheritance).
+    (InlineRegion inheritance), `test_tui_arrow_scroll_clip.sh` (a button
+    scrolled out of a `ScrollView` viewport is never chosen as a target).
 
 ---
 
