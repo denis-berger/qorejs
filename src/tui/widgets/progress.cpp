@@ -75,9 +75,6 @@ void TuiProgress::setShowPercent(bool v) {
 void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-
     int w = width();
     int filledCols = static_cast<int>(std::round(m_value * w));
 
@@ -86,14 +83,11 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
     uint8_t emptyAttrs = (m_bg >= 0) ? 0 : tui::AttrDim;
 
+    auto* p = beginPaint(buf);
     for (int c = 0; c < w; ++c) {
         bool filled = (c < filledCols);
-        buf.setCell(x() + c, y(), {
-            filled ? filledCp : emptyCp,
-            fg,
-            bg,
-            static_cast<uint8_t>(filled ? 0 : emptyAttrs)
-        });
+        p->cell(c, 0, int(filled ? filledCp : emptyCp), m_fg, m_bg,
+                filled ? 0 : emptyAttrs);
     }
 
     if (m_showPercent) {
@@ -106,12 +100,7 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
             for (int i = 0; i < cps.size(); ++i) {
                 int c = startCol + i;
                 bool filled = (c < filledCols);
-                buf.setCell(x() + c, y(), {
-                    static_cast<uint32_t>(cps[i]),
-                    fg,
-                    bg,
-                    static_cast<uint8_t>(filled ? 0 : emptyAttrs)
-                });
+                p->cell(c, 0, int(cps[i]), m_fg, m_bg, filled ? 0 : emptyAttrs);
             }
         }
     }

@@ -99,9 +99,6 @@ void TuiSpinner::advance() {
 void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible()) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-
     const auto& sets = frameSets();
     auto it = sets.find(m_style);
     if (it == sets.end()) return;
@@ -109,6 +106,5 @@ void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int idx = m_frameIndex % it->count;
     QString frame = QString::fromUtf8(it->frames[idx]);
 
-    int maxCol = (width() > 0) ? x() + width() : -1;
-    buf.putString(x(), y(), frame, fg, bg, 0, maxCol);
+    beginPaint(buf)->text(0, 0, frame, m_fg, m_bg);
 }

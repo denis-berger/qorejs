@@ -170,23 +170,20 @@ void TuiTextEdit::emitCursorChanged() {
 void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0 || height() <= 0) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-    int maxCol = x() + width();
     int h = height();
 
+    auto* p = beginPaint(buf);
+    p->fill(' ', m_fg, m_bg);  // blank the viewport
     for (int r = 0; r < h; ++r) {
         int lineIdx = m_scrollOffset + r;
-        int row = y() + r;
-
-        for (int c = x(); c < maxCol; ++c)
-            buf.setCell(c, row, {U' ', fg, bg, 0});
-
         if (lineIdx < m_lines.size())
-            buf.putString(x(), row, m_lines[lineIdx], fg, bg, 0, maxCol);
+            p->text(0, r, m_lines[lineIdx], m_fg, m_bg);
     }
 
+    // Synthetic cursor cell — a read-modify-write (preserve the char, flip
+    // attrs) the painter can't express, so it pokes the buffer directly.
     if (hasActiveFocus() && !hardwareCursorActive()) {
+        int maxCol = x() + width();
         int visRow = m_cursorRow - m_scrollOffset;
         if (visRow >= 0 && visRow < h) {
             int cursorScreenCol = x() + cellWidth(m_lines[m_cursorRow].left(m_cursorCol));

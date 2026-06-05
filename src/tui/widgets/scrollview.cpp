@@ -156,10 +156,13 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
     buf.blit(m_contentBuffer, m_scrollX, m_scrollY, x() + inset, y() + inset, vw, vh);
 
     if (m_showScrollBar && ch > vh && vw > 0) {
-        int barCol = x() + inset + vw - 1;
-        int barRow = y() + inset + (m_scrollY * vh) / ch;
-        barRow = qBound(y() + inset, barRow, y() + inset + vh - 1);
-        buf.setCell(barCol, barRow, {U'▐', tui::ColorDefault, tui::ColorDefault, tui::AttrDim});
+        // The scrollbar thumb lives on the screen buffer at the item's rect, so
+        // it draws through the painter (unlike the content, which renders into
+        // the private content buffer above and is blitted in).  Item-local cols.
+        int barCol = inset + vw - 1;
+        int barRow = inset + (m_scrollY * vh) / ch;
+        barRow = qBound(inset, barRow, inset + vh - 1);
+        beginPaint(buf)->cell(barCol, barRow, int(U'▐'), -1, -1, tui::AttrDim);
     }
 }
 

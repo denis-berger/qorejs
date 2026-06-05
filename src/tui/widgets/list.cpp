@@ -119,37 +119,30 @@ void TuiList::setPrefix(const QString& v) {
 void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || m_model.isEmpty()) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-    int maxCol = (width() > 0) ? x() + width() : -1;
     int h = height();
     int prefW = prefixCellWidth();
     QString spaces = QString(prefW, QChar(' '));
 
+    auto* p = beginPaint(buf);
     for (int r = 0; r < h; ++r) {
         int idx = m_scrollOffset + r;
         if (idx >= m_model.size()) break;
 
         bool selected = (idx == m_currentIndex);
-        uint32_t rowFg = fg;
-        uint32_t rowBg = bg;
+        int rowFg = m_fg;
+        int rowBg = m_bg;
         uint8_t attrs = 0;
 
         if (selected) {
-            if (m_selectedFg >= 0) rowFg = uint32_t(m_selectedFg) & 0xFFFFFFu;
-            if (m_selectedBg >= 0) rowBg = uint32_t(m_selectedBg) & 0xFFFFFFu;
+            if (m_selectedFg >= 0) rowFg = m_selectedFg;
+            if (m_selectedBg >= 0) rowBg = m_selectedBg;
             if (hasActiveFocus()) attrs = tui::AttrReverse;
         }
 
-        int col = x();
-        int row = y() + r;
-
-        if (selected)
-            col = buf.putString(col, row, m_prefix, rowFg, rowBg, attrs, maxCol);
-        else
-            col = buf.putString(col, row, spaces, rowFg, rowBg, attrs, maxCol);
-
-        buf.putString(col, row, m_model[idx], rowFg, rowBg, attrs, maxCol);
+        // prefix and spaces both occupy prefW cells, so the item text always
+        // starts at the same column.
+        p->text(0, r, selected ? m_prefix : spaces, rowFg, rowBg, attrs);
+        p->text(prefW, r, m_model[idx], rowFg, rowBg, attrs);
     }
 }
 

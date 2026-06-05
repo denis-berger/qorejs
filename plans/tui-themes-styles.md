@@ -18,36 +18,39 @@ Terminology: we use **Skin** (not "Style") for swappable widget
   cell-identical to the old direct-`CellBuffer` path (asserted by
   `tests/tui/test_tui_qml_widgets.sh`). Full suite green; `ldd` clean.
 
-- **Tier-1 rollout — NEXT (this is the task to pick up).** Rewrite each
-  remaining C++ widget's `paint(CellBuffer&, ColorTier)` to draw through
-  `beginPaint(buf)` instead of poking `CellBuffer`/`putString`/`setCell`
-  directly. **Use `src/tui/widgets/label.cpp` as the worked example.** Do them
-  one at a time; after each, build (`cmake --build build -j`) + run
-  `QT_QPA_PLATFORM=offscreen bash tests/run_tests.sh` and confirm green before
-  the next. The `TuiPainter` API is `text(col,row,s,fg,bg,attrs)` /
-  `cell(col,row,ch,fg,bg,attrs)` / `fill(ch,fg,bg,attrs)` / `width()` /
-  `height()` — all item-local coords, auto-offset to `x()/y()` and clipped to
-  `width()/height()` (so existing manual `x()+`/`maxCol` clipping is dropped).
+- **Tier-1 rollout — DONE.** Every C++ widget's `paint(CellBuffer&, ColorTier)`
+  now draws through `beginPaint(buf)` instead of poking
+  `CellBuffer`/`putString`/`setCell` directly. The `TuiPainter` API is
+  `text(col,row,s,fg,bg,attrs)` / `cell(col,row,ch,fg,bg,attrs)` /
+  `fill(ch,fg,bg,attrs)` / `width()` / `height()` — all item-local coords,
+  auto-offset to `x()/y()` and clipped to `width()/height()` (manual `x()+`/
+  `maxCol` clipping dropped). Full suite green after each; `ldd` clean.
 
   Straightforward (plain leaf/row painters):
-  - [ ] `button.cpp` · [ ] `checkbox.cpp` · [ ] `input.cpp` ·
-        [ ] `progress.cpp` · [ ] `list.cpp` · [ ] `spinner.cpp` ·
-        [ ] `table.cpp` · [ ] `textedit.cpp`
+  - [x] `button.cpp` · [x] `checkbox.cpp` · [x] `input.cpp` ·
+        [x] `progress.cpp` · [x] `list.cpp` · [x] `spinner.cpp` ·
+        [x] `table.cpp` · [x] `textedit.cpp`
 
-  Care needed — virtual surfaces with their own buffer-local space; do these
-  LAST and review individually (do NOT blindly swap to `beginPaint`, which
-  targets the screen buffer at `x()/y()`):
-  - [ ] `scrollview.cpp` (private `CellBuffer`, `clipsChildren`, scroll offset)
-  - [ ] `canvas.cpp` (isolated render region; the plan's "leave Canvas
-        imperative `-1 → ColorDefault` contract intact" note applies — it may
-        keep drawing into its own buffer rather than via the shared painter)
+  Virtual surfaces with their own buffer-local space:
+  - [x] `scrollview.cpp` — content still renders into the private `CellBuffer`
+        and is blitted; only the scrollbar thumb (a screen-buffer cell at the
+        item rect) was routed through `beginPaint`.
+  - [x] `canvas.cpp` — **unchanged.** It only renders children into its own
+        content buffer and blits; no screen-buffer poke exists, and the
+        imperative `-1 → ColorDefault` contract is preserved.
 
-  Watch for: per-widget synthetic cursor cells (Input/TextEdit paint a reverse/
-  underline cursor when `hardwareCursorActive()` is false — preserve the attr);
-  wide-char clipping (painter's `text()` already clips at `m_ox+m_w`); the
-  zero-size guard now lives in the base `paint()` but widgets keep their own
-  early-returns (empty text, etc.). Verify no QtQuick/Gui via `ldd
-  build/qml/Tui/*.so` at the end. Hand the finished diff to `/code-review`.
+  Notes from the rollout:
+  - **Synthetic text cursors** (Input/TextEdit, drawn when
+    `hardwareCursorActive()` is false) are a read-modify-write
+    (`cellAt` → flip attrs → `setCell`) the painter API can't express, so they
+    stay poking `buf` at absolute coords. Background fill + text go through the
+    painter.
+  - **Per-column clipping** (`table.cpp`) was lost when dropping `putString`'s
+    `colClip`, so a `clipToCells(s, maxCells)` helper pre-truncates each column
+    value/header before handing it to the painter (which only clips to the item
+    rect).
+  - The base `paint()` zero-size guard exists, but widgets keep their own
+    early-returns (empty text, empty model, etc.).
 
 ## Motivation
 
@@ -267,8 +270,8 @@ adds **per-subtree** scoping.
   paint-only, design ready above.
 - **Skins (Tiers 1+2)** — staged:
   1. **Tier-1 merge**, spiked on Label (Painter→TuiItem; prove no regression).
-     *Spike DONE (commit `d957896`); rollout to remaining widgets is the next
-     task — see "Implementation progress" at the top for the checklist.*
+     *DONE — spike (commit `d957896`) + rollout to all remaining widgets
+     complete; see "Implementation progress" at the top.*
   2. **Base widgets become concrete skinnable types** (default skin); define
      each type's seams (P1) + the C++/QML bridge. TuiQml = reference alt skin.
   3. **Skin object** (`name → impl-type` map + `base:`).

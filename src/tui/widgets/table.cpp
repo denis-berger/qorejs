@@ -15,6 +15,28 @@ int cellWidth(const QString& s) {
     return w;
 }
 
+// Truncate to at most maxCells terminal columns (wide chars straddling the
+// boundary are dropped whole).  Replaces putString's per-column colClip now
+// that drawing goes through the item-local painter, which only clips to the
+// item rect.  Mirrors putString's codepoint handling so the result is
+// cell-identical to what putString would have rendered for the same prefix:
+// control codepoints (charWidth < 0) become a 1-cell '?', combining marks
+// (charWidth == 0) are skipped.
+QString clipToCells(const QString& s, int maxCells) {
+    if (maxCells <= 0) return {};
+    int w = 0;
+    QString out;
+    for (uint32_t cp : tui::ucs4FromQString(s)) {
+        int cw = tui::charWidth(cp);
+        if (cw < 0) { cw = 1; cp = uint32_t('?'); }  // control -> '?'
+        else if (cw == 0) continue;                  // combining: skip
+        if (w + cw > maxCells) break;
+        w += cw;
+        out += QString::fromUcs4(reinterpret_cast<const char32_t*>(&cp), 1);
+    }
+    return out;
+}
+
 YGSize tableMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
                         float, YGMeasureMode) {
     auto* table = static_cast<TuiTable*>(YGNodeGetContext(node));
@@ -136,20 +158,18 @@ int TuiTable::totalWidth() const {
 void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || m_colDefs.isEmpty()) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t hFg = (m_headerFg >= 0) ? (uint32_t(m_headerFg) & 0xFFFFFFu) : fg;
-    uint32_t hBg = (m_headerBg >= 0) ? (uint32_t(m_headerBg) & 0xFFFFFFu) : bg;
-    int maxCol = (width() > 0) ? x() + width() : -1;
+    int hFg = (m_headerFg >= 0) ? m_headerFg : m_fg;
+    int hBg = (m_headerBg >= 0) ? m_headerBg : m_bg;
 
+    auto* p = beginPaint(buf);
     int dataStartRow = 0;
 
     if (m_showHeader) {
-        int col = x();
+        int col = 0;
         for (int c = 0; c < m_colDefs.size(); ++c) {
-            if (c > 0) col = buf.putString(col, y(), m_separator, hFg, hBg, tui::AttrBold, maxCol);
-            int colClip = (maxCol >= 0) ? qMin(maxCol, col + m_colDefs[c].width) : col + m_colDefs[c].width;
-            buf.putString(col, y(), m_colDefs[c].header, hFg, hBg, tui::AttrBold, colClip);
+            if (c > 0) { p->text(col, 0, m_separator, hFg, hBg, tui::AttrBold); col += m_separatorWidth; }
+            p->text(col, 0, clipToCells(m_colDefs[c].header, m_colDefs[c].width),
+                    hFg, hBg, tui::AttrBold);
             col += m_colDefs[c].width;
         }
         dataStartRow = 1;
@@ -161,25 +181,24 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
         if (idx >= m_model.size()) break;
 
         bool selected = (idx == m_currentIndex);
-        uint32_t rowFg = fg;
-        uint32_t rowBg = bg;
+        int rowFg = m_fg;
+        int rowBg = m_bg;
         uint8_t attrs = 0;
 
         if (selected) {
-            if (m_selectedFg >= 0) rowFg = uint32_t(m_selectedFg) & 0xFFFFFFu;
-            if (m_selectedBg >= 0) rowBg = uint32_t(m_selectedBg) & 0xFFFFFFu;
+            if (m_selectedFg >= 0) rowFg = m_selectedFg;
+            if (m_selectedBg >= 0) rowBg = m_selectedBg;
             if (hasActiveFocus()) attrs = tui::AttrReverse;
         }
 
         QVariantMap row = m_model[idx].toMap();
-        int col = x();
-        int rowY = y() + dataStartRow + r;
+        int col = 0;
+        int rowRow = dataStartRow + r;
 
         for (int c = 0; c < m_colDefs.size(); ++c) {
-            if (c > 0) col = buf.putString(col, rowY, m_separator, rowFg, rowBg, attrs, maxCol);
+            if (c > 0) { p->text(col, rowRow, m_separator, rowFg, rowBg, attrs); col += m_separatorWidth; }
             QString val = row.value(m_colDefs[c].key).toString();
-            int colClip = (maxCol >= 0) ? qMin(maxCol, col + m_colDefs[c].width) : col + m_colDefs[c].width;
-            buf.putString(col, rowY, val, rowFg, rowBg, attrs, colClip);
+            p->text(col, rowRow, clipToCells(val, m_colDefs[c].width), rowFg, rowBg, attrs);
             col += m_colDefs[c].width;
         }
     }

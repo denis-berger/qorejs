@@ -53,17 +53,18 @@ void TuiButton::setBg(int v) {
 void TuiButton::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible()) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
     uint8_t attrs = hasActiveFocus() ? tui::AttrReverse : 0;
 
-    int col = x();
-    int row = y();
-    int maxCol = (width() > 0) ? x() + width() : -1;
-
-    buf.putString(col, row, QStringLiteral("[ "), fg, bg, attrs, maxCol);
-    col = buf.putString(col + 2, row, m_text, fg, bg, attrs, maxCol);
-    buf.putString(col, row, QStringLiteral(" ]"), fg, bg, attrs, maxCol);
+    // The painter offsets to x()/y() and clips to width(); item-local columns.
+    auto* p = beginPaint(buf);
+    p->text(0, 0, QStringLiteral("[ "), m_fg, m_bg, attrs);
+    int col = 2;
+    for (uint32_t cp : tui::ucs4FromQString(m_text)) {
+        int cw = tui::charWidth(cp);
+        if (cw > 0) col += cw;
+    }
+    p->text(2, 0, m_text, m_fg, m_bg, attrs);
+    p->text(col, 0, QStringLiteral(" ]"), m_fg, m_bg, attrs);
 }
 
 bool TuiButton::keyEvent(int key, const QString& text) {

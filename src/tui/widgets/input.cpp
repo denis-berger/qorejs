@@ -72,25 +72,22 @@ void TuiInput::setOverwriteMode(bool v) {
 void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0) return;
 
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-    int maxCol = x() + width();
-
-    // Fill background.
-    for (int c = x(); c < maxCol; ++c)
-        buf.setCell(c, y(), {U' ', fg, bg, 0});
+    auto* p = beginPaint(buf);
+    p->fill(' ', m_fg, m_bg);  // background
 
     if (m_text.isEmpty() && !m_placeholderText.isEmpty()) {
-        buf.putString(x(), y(), m_placeholderText, fg, bg, tui::AttrDim, maxCol);
+        p->text(0, 0, m_placeholderText, m_fg, m_bg, tui::AttrDim);
     } else {
         // Draw visible portion of text.
-        QString visible = m_text.mid(m_scrollOffset);
-        buf.putString(x(), y(), visible, fg, bg, 0, maxCol);
+        p->text(0, 0, m_text.mid(m_scrollOffset), m_fg, m_bg);
     }
 
     // Draw synthetic cursor cell — only when the real terminal cursor is not
-    // driving this widget (see hardwareCursorActive / cursorInfo).
+    // driving this widget (see hardwareCursorActive / cursorInfo).  This is a
+    // read-modify-write (preserve the char, flip attrs) the painter can't do,
+    // so it pokes the buffer at absolute coords.
     if (hasActiveFocus() && !hardwareCursorActive()) {
+        int maxCol = x() + width();
         int cursorCol = x() + (m_cursorPos - m_scrollOffset);
         if (cursorCol >= x() && cursorCol < maxCol) {
             tui::Cell cursorCell = buf.cellAt(cursorCol, y());
