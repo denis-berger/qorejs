@@ -444,7 +444,7 @@ per quirk.
   navigation, test-runner stdin drain. Version bumped to `0.9.0`
   (`CMakeLists.txt`, `src/main.cpp`, Buildroot package). All
   milestones 1–13 (`plans/tui.md`) complete; full test suite green.
-- **v0.10 (in progress)**: floating overlays / modal dialogs. `Popup`
+- **v0.10**: floating overlays / modal dialogs. `Popup`
   (`src/tui/tui_popup.{cpp,h}`, QML `Popup`) — a `TuiItem` declared
   inside a `Screen` that stays out of its parent's flex flow
   (`YGPositionTypeAbsolute`) and, while `open`, is centered in the
@@ -501,3 +501,25 @@ per quirk.
   (SGR click → `clicked`), `_consume.sh` (Enter consumed, no bubble). Remaining
   C++-only capabilities not yet surfaced to QML (the gap to a *full* widget
   port): scroll/clip viewports, the hardware text cursor (`cursorInfo`).
+- **v0.11 (in progress)**: theming / skins — see `plans/tui-themes-styles.md`
+  (layered Theme palette / swappable Skin impls / Painter-into-`TuiItem`
+  model). **Tier-1 (the enabling merge) — DONE:** the `TuiPainter` draw
+  surface, `paintRequested(TuiPainter*)` signal, and `beginPaint(buf)` helper
+  were lifted from `Paintable` up into `TuiItem`, so every item is uniformly
+  drawable; the base `paint()` retargets a shared painter and emits
+  `paintRequested` (a QML subclass draws via `onPaintRequested`; a C++ subclass
+  overrides `paint()` and draws through `beginPaint(buf)`). `TuiPainter` lives
+  in `src/tui/tui_painter.{h,cpp}`; its API is `text(col,row,s,fg,bg,attrs)` /
+  `cell(col,row,ch,fg,bg,attrs)` / `fill(ch,fg,bg,attrs)` / `width()` /
+  `height()`, all item-local coords auto-offset to `x()/y()` and clipped to the
+  item rect. Every C++ widget's `paint()` was rolled out onto it (Label first
+  as the reference, then button/checkbox/input/progress/list/spinner/table/
+  textedit; `scrollview` routes only its scrollbar thumb through the painter and
+  keeps its private content buffer; `canvas` unchanged — own buffer, imperative
+  `-1 → ColorDefault` contract preserved). Carve-outs: the synthetic text
+  cursor (Input/TextEdit) stays a direct buffer read-modify-write the painter
+  can't express; `table` gained a `clipToCells()` helper (mirrors `putString`'s
+  codepoint handling: control → `'?'`, combining skipped) to replace
+  `putString`'s per-column clip. Tiers 2 (Skins) and 3 (Theme palette) remain
+  design-only. This reframes the TuiQml experiment: the base is now
+  paint-capable, so C++ and QML are co-equal ways to author a skin.
