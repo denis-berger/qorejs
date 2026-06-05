@@ -1,9 +1,53 @@
 # TUI Theming & Skins — design
 
-Status: **design / discussion** (not yet implemented). Tracks `plans/tui.md`
-§7.3 ("Theming / styling DSL — prototype in real `.qml`, see what feels least
-bad"). Terminology: we use **Skin** (not "Style") for swappable widget
+Status: **design / discussion**, with **Tier-1 in progress** (see
+"Implementation progress" below). Tracks `plans/tui.md` §7.3 ("Theming /
+styling DSL — prototype in real `.qml`, see what feels least bad").
+Terminology: we use **Skin** (not "Style") for swappable widget
 *implementations*.
+
+## Implementation progress
+
+- **Tier-1 spike — DONE** (commit `d957896`, "lift the Painter draw surface
+  into TuiItem"). `TuiPainter` extracted to `src/tui/tui_painter.{h,cpp}`;
+  `TuiItem` now owns a shared `m_painter`, a `paintRequested(TuiPainter*)`
+  signal, a protected `beginPaint(buf)` helper, and a base `paint()` that
+  retargets the painter and emits `paintRequested`. `TuiPaintable` dropped its
+  duplicate painter/signal/`paint()` override. **Label** is the proven
+  reference: its `paint()` draws via `beginPaint(buf)->text(0,0,...)` —
+  cell-identical to the old direct-`CellBuffer` path (asserted by
+  `tests/tui/test_tui_qml_widgets.sh`). Full suite green; `ldd` clean.
+
+- **Tier-1 rollout — NEXT (this is the task to pick up).** Rewrite each
+  remaining C++ widget's `paint(CellBuffer&, ColorTier)` to draw through
+  `beginPaint(buf)` instead of poking `CellBuffer`/`putString`/`setCell`
+  directly. **Use `src/tui/widgets/label.cpp` as the worked example.** Do them
+  one at a time; after each, build (`cmake --build build -j`) + run
+  `QT_QPA_PLATFORM=offscreen bash tests/run_tests.sh` and confirm green before
+  the next. The `TuiPainter` API is `text(col,row,s,fg,bg,attrs)` /
+  `cell(col,row,ch,fg,bg,attrs)` / `fill(ch,fg,bg,attrs)` / `width()` /
+  `height()` — all item-local coords, auto-offset to `x()/y()` and clipped to
+  `width()/height()` (so existing manual `x()+`/`maxCol` clipping is dropped).
+
+  Straightforward (plain leaf/row painters):
+  - [ ] `button.cpp` · [ ] `checkbox.cpp` · [ ] `input.cpp` ·
+        [ ] `progress.cpp` · [ ] `list.cpp` · [ ] `spinner.cpp` ·
+        [ ] `table.cpp` · [ ] `textedit.cpp`
+
+  Care needed — virtual surfaces with their own buffer-local space; do these
+  LAST and review individually (do NOT blindly swap to `beginPaint`, which
+  targets the screen buffer at `x()/y()`):
+  - [ ] `scrollview.cpp` (private `CellBuffer`, `clipsChildren`, scroll offset)
+  - [ ] `canvas.cpp` (isolated render region; the plan's "leave Canvas
+        imperative `-1 → ColorDefault` contract intact" note applies — it may
+        keep drawing into its own buffer rather than via the shared painter)
+
+  Watch for: per-widget synthetic cursor cells (Input/TextEdit paint a reverse/
+  underline cursor when `hardwareCursorActive()` is false — preserve the attr);
+  wide-char clipping (painter's `text()` already clips at `m_ox+m_w`); the
+  zero-size guard now lives in the base `paint()` but widgets keep their own
+  early-returns (empty text, etc.). Verify no QtQuick/Gui via `ldd
+  build/qml/Tui/*.so` at the end. Hand the finished diff to `/code-review`.
 
 ## Motivation
 
@@ -223,6 +267,8 @@ adds **per-subtree** scoping.
   paint-only, design ready above.
 - **Skins (Tiers 1+2)** — staged:
   1. **Tier-1 merge**, spiked on Label (Painter→TuiItem; prove no regression).
+     *Spike DONE (commit `d957896`); rollout to remaining widgets is the next
+     task — see "Implementation progress" at the top for the checklist.*
   2. **Base widgets become concrete skinnable types** (default skin); define
      each type's seams (P1) + the C++/QML bridge. TuiQml = reference alt skin.
   3. **Skin object** (`name → impl-type` map + `base:`).
