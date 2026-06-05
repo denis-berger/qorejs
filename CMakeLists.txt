@@ -182,6 +182,7 @@ target_include_directories(qorejs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
 target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql
                                     ${LIBGPIOD_LIBRARIES} gpiodcxx)
 
+target_compile_definitions(qorejs PRIVATE QOREJS_VERSION="${PROJECT_VERSION}")
 target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
 
 install(TARGETS qorejs RUNTIME DESTINATION bin)
