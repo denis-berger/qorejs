@@ -1,0 +1,38 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QtQmlIntegration>
+
+namespace tui { class CellBuffer; }
+
+// Per-paint drawing surface handed to QML via TuiItem::paintRequested (and used
+// directly by C++ widgets in their paint() override).  Coordinates are
+// item-local (0,0 = the item's top-left); writes are offset to the item's
+// absolute screen position and clipped to its rect.  A single instance is
+// reused across paints (retarget()), so handlers must not retain it past the
+// signal.
+class TuiPainter : public QObject {
+    Q_OBJECT
+    QML_ANONYMOUS
+public:
+    explicit TuiPainter(QObject* parent = nullptr) : QObject(parent) {}
+
+    void retarget(tui::CellBuffer* buf, int ox, int oy, int w, int h) {
+        m_buf = buf; m_ox = ox; m_oy = oy; m_w = w; m_h = h;
+    }
+
+    // fg/bg are 0xRRGGBB ints, or -1 for the terminal default.  attrs is the
+    // CellAttr bitfield (1=bold, 2=dim, 4=italic, 8=underline, 16=reverse).
+    Q_INVOKABLE void text(int col, int row, const QString& s,
+                          int fg = -1, int bg = -1, int attrs = 0);
+    Q_INVOKABLE void cell(int col, int row, int ch,
+                          int fg = -1, int bg = -1, int attrs = 0);
+    Q_INVOKABLE void fill(int ch = ' ', int fg = -1, int bg = -1, int attrs = 0);
+    Q_INVOKABLE int width() const { return m_w; }
+    Q_INVOKABLE int height() const { return m_h; }
+
+private:
+    tui::CellBuffer* m_buf = nullptr;
+    int m_ox = 0, m_oy = 0, m_w = 0, m_h = 0;
+};

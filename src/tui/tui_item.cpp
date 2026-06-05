@@ -302,7 +302,15 @@ void TuiItem::componentComplete() {
     applyAttachedProps();
 }
 
-void TuiItem::paint(tui::CellBuffer&, tui::ColorTier) {}
+TuiPainter* TuiItem::beginPaint(tui::CellBuffer& buf) {
+    m_painter.retarget(&buf, x(), y(), width(), height());
+    return &m_painter;
+}
+
+void TuiItem::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (!isVisible() || width() <= 0 || height() <= 0) return;
+    emit paintRequested(beginPaint(buf));
+}
 
 void TuiItem::appendData(QQmlListProperty<QObject>* list, QObject* obj) {
     auto* self = static_cast<TuiItem*>(list->data);

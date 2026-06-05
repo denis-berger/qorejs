@@ -1,6 +1,5 @@
 #include "label.h"
 
-#include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 
 namespace {
@@ -51,11 +50,8 @@ void TuiLabel::setBg(int v) {
 
 void TuiLabel::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || m_text.isEmpty()) return;
-    uint32_t fg = (m_fg >= 0) ? (uint32_t(m_fg) & 0xFFFFFFu) : tui::ColorDefault;
-    uint32_t bg = (m_bg >= 0) ? (uint32_t(m_bg) & 0xFFFFFFu) : tui::ColorDefault;
-    // Clip text to the Yoga-computed label width so that a label whose
+    // The painter offsets to x()/y() and clips to width(), so a label whose
     // natural text width exceeds its allocated space cannot overwrite the
     // cells that belong to adjacent siblings.
-    const int maxCol = (width() > 0) ? x() + width() : -1;
-    buf.putString(x(), y(), m_text, fg, bg, 0, maxCol);
+    beginPaint(buf)->text(0, 0, m_text, m_fg, m_bg);
 }

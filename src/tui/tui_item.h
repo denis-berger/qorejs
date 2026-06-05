@@ -11,6 +11,8 @@
 
 #include <QChildEvent>
 
+#include "tui_painter.h"
+
 namespace tui {
 class CellBuffer;
 enum class ColorTier;
@@ -136,6 +138,10 @@ public:
 
     void scheduleLayout();
 
+    // Draw this item's content.  The base implementation retargets the shared
+    // painter to this item's rect and emits paintRequested(p) — so a plain
+    // Item (or a QML subclass) draws via onPaintRequested.  A C++ widget
+    // overrides this and draws through beginPaint(buf) directly.
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
@@ -217,10 +223,18 @@ signals:
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
     void wheel(TuiMouseEvent* event);
+    // Emitted by the base paint() so QML (or any item) can draw its content.
+    // `p` is valid only for the duration of the handler.
+    void paintRequested(TuiPainter* p);
 
 protected:
     void        scheduleRender();
     TuiScreenBase*  findScreen() const;
+
+    // Retarget the shared painter to this item's current rect and return it,
+    // for use inside a paint() override.  Coordinates passed to the painter are
+    // item-local; it offsets to x()/y() and clips to width()/height().
+    TuiPainter* beginPaint(tui::CellBuffer& buf);
 
     // Called by the focus dispatch chain.  Base implementation emits
     // keyPressed(key, text) and returns false (unhandled).  Subclasses
@@ -271,4 +285,5 @@ private:
     int      m_borderBg = -1;
     MousePolicy m_mousePolicy = MouseInherit;
     bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
+    TuiPainter m_painter;        // shared per-paint draw surface (retargeted)
 };
