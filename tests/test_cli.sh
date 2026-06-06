@@ -10,8 +10,12 @@ fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
 # --- --version ---
+# Expected version is derived from CMakeLists.txt (the single source of truth,
+# per CLAUDE.md) so a version bump never silently breaks this test.
+ver=$(sed -n 's/^[[:space:]]*VERSION[[:space:]]\+\([0-9][0-9.]*\).*/\1/p' \
+      "$(dirname "$0")/../CMakeLists.txt" | head -1)
 out=$("$BIN" --version)
-check "$out" "qorejs 0.9.0" "--version stdout"
+check "$out" "qorejs $ver" "--version stdout"
 
 # --- --help exits 0 and mentions Usage ---
 "$BIN" --help >/tmp/qorejs-help.out 2>&1
