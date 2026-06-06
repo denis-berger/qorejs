@@ -135,6 +135,16 @@ importModule(path) -> namespace         // dynamic ES module load
 - **`register_all.cpp` is the single source of truth** for what's exposed.
 - **Don't shadow `Qt.*`** or **`console`** — free from QQmlEngine.
 - **No QtQuick** — verify with `ldd`.
+- **QML imports: no version number.** Write `import Tui`, `import QtQml` (Qt
+  6.5+ auto-resolves latest). Existing versioned imports (`import Tui 1.0`) can
+  stay; this is about new QML.
+- **In QML, use `Qt.exit(code)`**, NOT the qorejs `exit()` global. The
+  `Tui`/`Qore` modules are host-agnostic and must run under `qoreml`, which
+  defines no JS globals. `Qt.exit` is the engine built-in in any host.
+- **Examples are framework stress-tests.** When an example needs something the
+  TUI framework lacks, extend the framework rather than working around it.
+- **Docs layout**: user-facing docs in `docs/` (TUI under `docs/tui/`);
+  `plans/` = design notes; `CLAUDE.md` = roadmap/architecture record.
 
 ## Build
 
@@ -145,6 +155,18 @@ cmake --build build -j
 ```
 
 Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
+
+## Git & releases
+
+- **Commit on `master`** (no feature branch), but **always ask before
+  committing** — finishing a feature is not an implicit request to commit.
+- **Omit the `Co-Authored-By` trailer** from commit messages and PR bodies.
+- **Binary version: single source of truth is `CMakeLists.txt`
+  `project(... VERSION x.y.z)`**, injected as `QOREJS_VERSION`/`QOREML_VERSION`.
+  Never hardcode a version string. Release checklist: (1) bump CMake `VERSION`;
+  (2) update `buildroot/package/qorejs/qorejs.mk` `QOREJS_VERSION` (manual —
+  Buildroot can't read CMake); (3) flip the Roadmap entry and add the next
+  `(in progress)` entry; (4) `git tag vX.Y <commit>` (lightweight).
 
 ## Testing
 
