@@ -122,7 +122,7 @@ style → design tokens, but split the way we actually want:
 | Tier | What it owns | Authored as | Scoped per subtree? |
 |---|---|---|---|
 | **1. `TuiItem` (+ Painter)** | the universal *paintable* base + behavior | C++ | — |
-| **2. Skin** | swappable widget *implementations* (how a `Button` is built, drawn, *and behaves*) | **C++ or QML** | yes (tree-walk) |
+| **2. Skin** | swappable widget *implementations* (how a `Button` is built, drawn, *and behaves*) | **QML default, C++ perf skin** | yes (tree-walk) |
 | **3. Theme** | the color/attribute *palette* a skin reads while drawing | QML element | yes (tree-walk) |
 
 They compose: a **Skin** decides *shape/implementation*; while drawing it reads
@@ -150,12 +150,14 @@ widget" and "QML widget" feel like different species.
   language, inheriting a working item and overriding only the draw — no
   template/delegate ceremony.
 
-**Consequence:** the current C++ widget set becomes the **default Skin**;
-**TuiQml** (the existing pure-QML Label/Hbox/Vbox/Button experiment) becomes an
-**alternate Skin** and the reference proof that a skin is authorable in pure
-QML. This reframes the "TuiQml is validation, not a migration mandate" note
-([[project_tuiqml_experiment]]): it's *not* "rewrite widgets in QML" — it's
-"the base is paint-capable, and C++ and QML are co-equal ways to author a skin."
+**Consequence (revised — see Tier 2 for the decided shape):** the base is now
+paint-capable, so C++ and QML are co-equal ways to author a widget. Tier 2
+makes **QML the default skin** and keeps the **current C++ widget set as the
+co-equal perf skin** (the reverse of this section's original guess). **TuiQml**
+(the existing pure-QML Label/Hbox/Vbox/Button experiment) is the reference proof
+and the seed of that default skin. This reframes the "TuiQml is validation, not
+a migration mandate" note ([[project_tuiqml_experiment]]): it graduates from
+validation to *the default authoring path*.
 
 **Cost / risks:** every C++ widget's `paint(CellBuffer&, ColorTier)` is
 rewritten to draw through `TuiPainter` (mechanical but touches all of them);
@@ -172,35 +174,104 @@ through it, prove no regression in `tests/tui`, before touching the rest.
 
 **Behavior travels with visual** — an override changes how a widget *looks* AND
 *acts*. A **Skin** = "a scoped set of widget implementations" (lossy name, kept
-for now). Two parts: how you *write* an override (P1), how you *select* it (P2).
+for now). Two parts: how you *write* a widget impl (P1), how you *select* it (P2).
 
-### No templates — the base widget IS the contract (hard constraint)
-We do NOT author per-widget template types (QtQuick's `T.Button` ceremony).
-QtQuick needs an abstract template because its base control has no visuals; OUR
-base widget is **concrete and fully working** (the Tier-1 merge gives it its own
-paint/measure). So the base type (`BaseButton`) *is* the contract — `text`,
-`clicked`, focus/key behavior, default draw — and **a skin's widget is just a
-subclass overriding some seams**. The contract is "subclass the base," nothing
-more. This is a user requirement: no template authoring.
+### The pivot: QML is the default skin; C++ is the co-equal perf skin
+**Decided (this is the spine of Tier 2).** With Tier-1 done, every `TuiItem` is
+already paint-capable, so authoring a widget in QML vs C++ is no longer a
+species difference. We therefore make **QML the default authoring language for
+the widget set** and keep the **existing C++ widgets as a co-equal "perf skin"**
+(nothing deleted; the green suite stays green). The frontier between the two
+languages is *where things become visual*: **C++ owns the engine** (item tree,
+Yoga layout, focus, key/mouse dispatch, the cell buffer, raw stdin/RawMode/
+SIGWINCH, the paint *surface*, clip/viewport, hardware-cursor plumbing, the
+wcwidth measure primitive, and the theme/glyph *resolver*); **QML owns the
+widgets** (what is actually drawn, plus the behavior that travels with it).
 
-### P1 — the override mechanism (writing a skin's widget)
-Per item type, a *few* overridable **seams** (visual AND behavioral) with
-working defaults, chosen per type (a Button's seams ≠ a List's). One mechanism,
-two languages:
-- **C++ skin:** subclass the base, override the seam virtuals; `Base::seam(...)`
-  for super.
-- **QML skin:** subclass the base; the seam's default C++ impl dispatches to a
-  QML-supplied function/property (QML can't override a C++ virtual) — the
-  **bridge**. Super via an exposed `seamBase()` callable.
-- **Draw + measure are a pair** (a new look usually changes intrinsic size).
-- **Granularity per type** is the judgement call that keeps it from QtQuick's
-  "do it all"; covers behavioral hooks (key/click) too.
+Boundary rule: C++ is **mechanism** (route a key to the focused item); QML is
+**policy + visual** (`List`: Down ⇒ `currentIndex++`, and how a row paints).
+
+### P1 — the override mechanism: whole-widget authorship (no seam bridge)
+**The seam/bridge ceremony is deleted.** It only ever existed to let QML
+*partially* override a *C++* widget's virtuals (mixed authorship of one widget).
+We don't need it, because each widget is authored **wholly in one language**:
+- **QML widget (default):** subclass the base `Item` and add widget-ness —
+  `onPaintRequested` for the draw, `onKeyPressed`/`acceptKey()` and
+  `mousePressEvent` for behavior, `contentWidth/Height` for self-size. No
+  virtual-override problem: QML isn't overriding a C++ widget, it *is* the widget.
+- **C++ widget (perf escape hatch):** subclass the base and override
+  `paint(CellBuffer&)` via `beginPaint(buf)`. Same base, same contract.
+
+These are **co-equal** (the Tier-1 merge made `Item::paint()` virtual with both
+draw paths). So a widget can be either language, whole, and the resolver below
+doesn't care which. "Leave some C++ mechanisms / drop a widget to C++ if perf
+bites later" falls out for free — point the resolver at the C++ type.
+
+No templates: our base `Item` is concrete and fully working, so the base type
+*is* the contract (`text`, `clicked`, focus/key behavior, default draw) — a
+widget is just "subclass the base," in either language.
+
+### Fold: `Paintable` → `Item` (the enabling refactor)
+Post-Tier-1, `Paintable` adds only two things over `Item`, *neither of which is
+painting* (paint went universal): `contentWidth/Height` + the Yoga measure func
+(install-for-sized-leaf, drop-on-children), and the QML-exposed flex props
+(`flexDirection/spacing/padding/justifyContent/alignItems`). The name is now a
+misnomer. **Fold both down into `TuiItem` and delete `Paintable`** — the
+symmetric other half of Tier-1 (which lifted *paint*; this lifts *measure +
+layout-props*). Result: the single concrete QML widget base is just `Item`
+(already `QML_NAMED_ELEMENT(Item)`); a widget author writes
+`Item { property string text; onPaintRequested: … }` — the QtQuick mental model.
+
+### Object hierarchy (target end-state) — C++ vs QML
+
+**C++ engine core (below the visual frontier — always C++):**
+```
+QObject
+├── Item              [C++]  ← Paintable folded in: tree, Yoga layout,
+│   │                         self-measure + flex props, focus, key/mouse
+│   │                         dispatch, paint surface, theme/glyph resolve,
+│   │                         clip, cursor plumbing
+│   ├── ScreenBase    [C++, abstract]  raw mode, stdin, SIGWINCH, render loop,
+│   │   │                              focus traversal, overlay/mouse dispatch
+│   │   ├── Screen        [C++]  alt-screen root
+│   │   └── InlineRegion  [C++]  inline root + scrollback log
+│   ├── Popup         [C++]  overlay/modal mechanics (live on ScreenBase)
+│   └── Repeater      [C++]  structural: QQmlComponent delegate instancing
+├── Theme             [C++]  palette/glyph value-holder (non-visual)
+├── Render            [C++]  textWidth (wcwidth), cellAt, diff
+├── Tui (attached)    [C++]  fillWidth/margins/alignSelf/…
+└── MouseEvent / Attr / Key / Mod   [C++]  event + enum singletons
+```
+
+**Widget layer — default = QML, perf skin = C++ (each subclasses `Item`):**
+```
+Item
+├── Label / Button / Checkbox / Progress / Spinner / List / Table / Grid
+│                       default [QML]  · perf [C++]   ✓ ready (no new C++)
+├── Hbox / Vbox / Stack            [QML]              ✓ trivial (Item + flex / index)
+├── Input / TextEdit   default [QML*] · perf [C++]   ⚠ needs cursor primitive
+└── ScrollView / Canvas            [C++ → QML]        ⚠ needs viewport primitive
+```
+
+**The two gating C++ primitives (the only genuinely-new C++ work):**
+1. **Viewport / clip surface** — extract the private-`CellBuffer` + `blit` +
+   `contentScrollX/Y` machinery out of `ScrollView`/`Canvas` into a composable
+   C++ primitive a QML widget can wrap. Unblocks QML `ScrollView`/`Canvas`.
+2. **`cursorInfo` as a settable property/invokable on `Item`** — today a
+   C++-only virtual, so a QML text widget can't report its hardware cursor (the
+   synthetic painted cursor is a buffer RMW the painter can't express). Unblocks
+   QML `Input`/`TextEdit`.
+
+Everything else needs **no new C++**: the base already exposes paint, key
+(`keyPressed`/`acceptKey`), mouse (`mousePressEvent`), focus, and theme resolve.
 
 ### P2 — resolution: two resolvers over one Skin definition
-A **Skin** is one explicit object: a `name → impl-type` map (impl = C++ type or
-QML component) + `base:` for skin-on-skin inheritance (unlisted widgets fall
-back, like Theme's cascade). The SAME Skin objects feed two resolvers; ship the
-first now, add the second later without disturbing it:
+A **Skin** is one explicit object: a `name → impl-type` map (impl = QML
+component *or* C++ type) + `base:` for skin-on-skin inheritance (unlisted
+widgets fall back, like Theme's cascade). The default skin maps every widget to
+its QML component; pointing an entry at the C++ type is the perf escape hatch.
+The SAME Skin objects feed two resolvers; ship the first now, add the second
+later without disturbing it:
 
 - **Per-document (now): load-time type resolution — no proxy, no template.** A
   document loaded under a skin's context has `Button {}` resolve *at load* to
@@ -249,10 +320,13 @@ Q_GADGET mutation-persistence quirk).
 | `muted` | placeholder, progress empty track, scrollbar thumb | scattered `AttrDim` |
 | `border` | item borders | `borderFg/Bg` |
 
-Plus `borderStyle` enum (Single/Double/Rounded/Thick/Ascii/None) and `unicode`
-bool (auto from `$LANG`/`$LC_ALL`; false ⇒ ASCII border + glyphs). **Note:**
-`borderStyle` straddles Theme vs Skin (it's shape, but pairs with a palette) —
-open question whether it lives in Theme, Skin, or both with Skin winning.
+Plus `borderStyle` (Single/Double/Rounded/Thick/Ascii/None) and `unicode`
+bool (auto from `$LANG`/`$LC_ALL`; false ⇒ ASCII border + glyphs). **Resolved:**
+`borderStyle` lives in **Theme** — it shipped as the `Border` glyph role (one of
+the five glyph presets, `m_glyphs[Glyph::Border]`), cascading through the same
+tree-walk as the color roles. It changes the box-drawing char *set* but
+preserves the column footprint (a glyph-tier, repaint-only change), so it
+belongs with the palette, not the structural Skin tier.
 
 ### Hierarchical scoping + intention
 `Theme` is an **instantiable, non-visual element**; every item has a `theme`
@@ -331,20 +405,29 @@ adds **per-subtree** scoping.
   layer (`borderStyle`/`buttonStyle`/`toggleStyle`/`scrollbarStyle`/`markerStyle`
   + `unicode` fallback) wired through every widget. See "Implementation
   progress" at the top.*
-- **Skins (Tiers 1+2)** — staged:
+- **Skins (Tiers 1+2)** — staged (QML = default skin, C++ = co-equal perf skin;
+  no seam bridge — see Tier 2):
   1. **Tier-1 merge**, spiked on Label (Painter→TuiItem; prove no regression).
      *DONE — spike (commit `d957896`) + rollout to all remaining widgets
      complete; see "Implementation progress" at the top.*
-  2. **Base widgets become concrete skinnable types** (default skin); define
-     each type's seams (P1) + the C++/QML bridge. TuiQml = reference alt skin.
-  3. **Skin object** (`name → impl-type` map + `base:`).
-  4. **Per-document resolver** (load-time type resolution) — covers the
+  2. **Fold `Paintable` → `Item`**: lift `contentWidth/Height` + measure func +
+     flex props down into `TuiItem`, delete `Paintable`. The single concrete
+     widget base becomes `Item`.
+  3. **Port the ✓-ready widgets to QML** as the default skin (Label, Button,
+     Checkbox, Progress, Spinner, List, Table, Grid, Hbox, Vbox, Stack). C++
+     versions retained as the perf skin; no new C++ needed. TuiQml is the seed.
+  4. **Surface the two gating C++ primitives** — viewport/clip surface and
+     `cursorInfo` as settable — then port the ⚠ widgets (ScrollView/Canvas,
+     Input/TextEdit) to QML.
+  5. **Skin object** (`name → impl-type` map + `base:`); default maps every
+     widget to its QML component, C++ type = the perf escape hatch.
+  6. **Per-document resolver** (load-time type resolution) — covers the
      live-editor. Ships first of the two resolvers.
-  5. **Per-subtree resolver** (opt-in proxy element) — later, reuses the same
-     Skin objects; no rework of 1–4.
-- Shared core (concrete base widgets = no templates; one explicit Skin object)
-  is built once and serves both resolvers — so "per-doc first, subtree later"
-  needs no architectural change.
+  7. **Per-subtree resolver** (opt-in proxy element) — later, reuses the same
+     Skin objects; no rework of 1–6.
+- Shared core (concrete base widget = no templates; one explicit Skin object) is
+  built once and serves both resolvers — so "per-doc first, subtree later" needs
+  no architectural change.
 
 ## Verification (when implemented)
 - Build `tui_module`; `ldd build/qml/Tui/*.so` shows no QtQuick/Gui.
