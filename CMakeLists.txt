@@ -15,8 +15,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus Sql)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(LIBGPIOD REQUIRED libgpiod)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -166,8 +164,6 @@ add_executable(qorejs
     src/qt_bindings/js_network_reply.cpp
     src/qt_bindings/js_network_reply_wrapper.cpp
     src/qt_bindings/js_dbus_interface.cpp
-    src/qt_bindings/js_gpio_chip.cpp
-    src/qt_bindings/js_gpio_line.cpp
     src/qt_bindings/js_settings.cpp
     src/qt_bindings/js_standard_paths.cpp
     src/qt_bindings/js_text_stream.cpp
@@ -180,9 +176,8 @@ add_executable(qorejs
     src/qt_bindings/js_sql_query.cpp
 )
 
-target_include_directories(qorejs PRIVATE src ${LIBGPIOD_INCLUDE_DIRS})
-target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql
-                                    ${LIBGPIOD_LIBRARIES} gpiodcxx)
+target_include_directories(qorejs PRIVATE src)
+target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
 
 target_compile_definitions(qorejs PRIVATE QOREJS_VERSION="${PROJECT_VERSION}")
 target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)

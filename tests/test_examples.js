@@ -56,7 +56,6 @@ var examples = [
       stdoutHas: ["exit code:", "stderr merged"] },
     { file: "examples/dbus-query.js",
       stdoutHas: ["Session bus ID:", "org.freedesktop.DBus"] },
-    // gpio-blink.js and gpio-watch.js require /dev/gpiochip0; skipped here.
     { file: "examples/settings.js",
       stdoutHas: ["Settings file:", "Visit:", "Server:", "Keys:"] },
     { file: "examples/hash-file.js",

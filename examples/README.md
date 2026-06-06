@@ -240,37 +240,6 @@ bus.subscribe("NameOwnerChanged", function (sigArgs) {
 });
 ```
 
----
-
-## GPIO *(requires `/dev/gpiochip0`)*
-
-These examples skip gracefully when no GPIO chip is present (dev machines).
-On embedded targets (RPi CM3+/CM4S) they run against real hardware.
-
-| File | Usage | What it shows |
-|------|-------|--------------|
-| `gpio-blink.js` | `qorejs gpio-blink.js` | `GpioChip` + `GpioLine` output — blink an LED on line 17 five times. |
-| `gpio-watch.js` | `qorejs gpio-watch.js [chip] [offset]` | `GpioLine` input — print rising/falling edge events; `onSignal` for clean exit. |
-
-```js
-// Output — blink
-var chip = new GpioChip("/dev/gpiochip0");
-var led  = chip.requestOutput(17, 0);   // line 17, initial LOW
-led.setValue(1);
-led.release();
-chip.close();
-
-// Input — edge events
-var btn = chip.requestInput(4);         // line 4, both-edge detection
-btn.edgeEvent.connect(function (type, offset) {
-    var edge = type === GpioLine.RisingEdge ? "RISING" : "FALLING";
-    console.log("line", offset, edge);
-});
-onSignal("SIGINT", function () { btn.release(); chip.close(); exit(0); });
-```
-
----
-
 ## QML mode
 
 | File | Usage | What it shows |
@@ -417,11 +386,6 @@ var iface = new QDBusInterface("org.example.Service",
                                "/org/example/Object",
                                "org.example.Interface", "session");
 var result = iface.call("SomeMethod", ["arg1", 42]);
-
-// GPIO edge events
-var chip = new GpioChip("/dev/gpiochip0");
-var line = chip.requestInput(4);
-line.edgeEvent.connect(function (type, offset) { /* ... */ });
 
 // POSIX signals
 onSignal("SIGTERM", function () { exit(0); });

@@ -2,7 +2,6 @@
 
 #include "js_dbus_interface.h"
 #include "js_file_system_watcher.h"
-#include "js_gpio_chip.h"
 #include "js_network_access_manager.h"
 #include "js_process.h"
 #include "js_tcp_server.h"
@@ -21,5 +20,4 @@ void registerQmlBindings() {
     qmlRegisterType<JsFileSystemWatcher>("Qore", 1, 0, "FileSystemWatcher");
     qmlRegisterType<JsNetworkAccessManager>("Qore", 1, 0, "NetworkAccessManager");
     qmlRegisterType<JsDBusInterface>("Qore", 1, 0, "DBusInterface");
-    qmlRegisterType<JsGpioChip>("Qore", 1, 0, "GpioChip");
 }

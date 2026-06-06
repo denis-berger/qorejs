@@ -333,7 +333,7 @@ per quirk.
   `"stretch"`, `"baseline"`, `"auto"`), `Tui.flexGrow`, `Tui.flexShrink`,
   `Tui.margins`, `Tui.leftMargin/topMargin/rightMargin/bottomMargin`.
   Qt async bindings (Process, TcpSocket, TcpServer, UdpSocket,
-  FileSystemWatcher, NetworkAccessManager, DBusInterface, GpioChip)
+  FileSystemWatcher, NetworkAccessManager, DBusInterface)
   registered for declarative QML use.
   Milestone 10: `InlineRegion` — non-fullscreen inline TUI root.
   `TuiScreenBase` base class shared with `Screen` (focus, key dispatch,

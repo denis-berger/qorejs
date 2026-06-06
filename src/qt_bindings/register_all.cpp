@@ -7,8 +7,6 @@
 #include "js_file.h"
 #include "js_file_info.h"
 #include "js_file_system_watcher.h"
-#include "js_gpio_chip.h"
-#include "js_gpio_line.h"
 #include "js_io_device.h"
 #include "js_keys.h"
 #include "js_network_access_manager.h"
@@ -83,7 +81,6 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     JsNetworkAccessManager::setEngine(&engine);
     JsDBusInterface::setTracker(&tracker);
     JsDBusInterface::setEngine(&engine);
-    JsGpioChip::setTracker(&tracker);
 
     auto g = engine.globalObject();
     g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
@@ -108,10 +105,6 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
                   engine.newQMetaObject(&JsNetworkAccessManager::staticMetaObject));
     g.setProperty("QDBusInterface",
                   engine.newQMetaObject(&JsDBusInterface::staticMetaObject));
-    g.setProperty("GpioChip",
-                  engine.newQMetaObject(&JsGpioChip::staticMetaObject));
-    g.setProperty("GpioLine",
-                  engine.newQMetaObject(&JsGpioLine::staticMetaObject));
 
     // v0.4 bindings
     g.setProperty("QSettings",          engine.newQMetaObject(&JsSettings::staticMetaObject));

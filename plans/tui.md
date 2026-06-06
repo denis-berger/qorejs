@@ -974,7 +974,7 @@ the answer is needed.
     QtGui/QtQuick, no system bindings, no JS globals) — the leanest
     runner for a `Tui` (or any non-QtQuick) `.qml`. Async/lifecycle
     bindings (Process, TcpSocket, TcpServer, UdpSocket,
-    FileSystemWatcher, NetworkAccessManager, DBusInterface, GpioChip)
+    FileSystemWatcher, NetworkAccessManager, DBusInterface)
     moved out of the host-agnostic `Tui` module into a qorejs-owned `Qore`
     URI (`src/qt_bindings/register_qml_bindings.cpp`), dual-exposed as
     `new QTcpSocket()` in JS and `TcpSocket {}` after `import Qore 1.0`.
