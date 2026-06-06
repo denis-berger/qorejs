@@ -106,9 +106,10 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
 # ----------------------------------------------------------------------------
 # TuiQml — experimental, pure-QML widget set built ON TOP of the Tui module.
 # Zero C++: it ships only .qml files that `import Tui 1.0` and reimplement
-# widgets (Label/Button/Hbox/Vbox) on the base Item (self-sizing via
-# contentWidth/Height + drawing via onPaintRequested). Probes how much of the
-# widget layer can leave C++. Loadable by any QML host.
+# widgets (Label/Button/Checkbox/Progress/Spinner/Stack/List/Table + Hbox/Vbox)
+# on the base Item (self-sizing via contentWidth/Height + drawing via
+# onPaintRequested). The seed of the v0.11 "QML = default skin" line. Loadable
+# by any QML host.
 # ----------------------------------------------------------------------------
 qt_add_library(tuiqml_module SHARED)
 qt_add_qml_module(tuiqml_module
@@ -121,6 +122,12 @@ qt_add_qml_module(tuiqml_module
         src/tui_qml/Hbox.qml
         src/tui_qml/Vbox.qml
         src/tui_qml/Button.qml
+        src/tui_qml/Checkbox.qml
+        src/tui_qml/Progress.qml
+        src/tui_qml/Spinner.qml
+        src/tui_qml/Stack.qml
+        src/tui_qml/List.qml
+        src/tui_qml/Table.qml
 )
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
         DESTINATION "${QML_INSTALL_DIR}/TuiQml"

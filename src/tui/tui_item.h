@@ -262,6 +262,15 @@ public:
     // No-op outside a keyPressed emission.
     Q_INVOKABLE void acceptKey();
 
+    // QML-facing forwarders for the protected schedulers below: a pure-QML
+    // widget whose visual changes are NOT driven by an input event (a Spinner
+    // on a Timer, a Progress whose value updates from async work) calls
+    // requestRender() to repaint; requestLayout() additionally re-runs Yoga
+    // (use when a change affects the widget's measured size). Same role as
+    // acceptKey() — surfacing an existing internal call to QML, not new logic.
+    Q_INVOKABLE void requestRender() { scheduleRender(); }
+    Q_INVOKABLE void requestLayout() { scheduleLayout(); }
+
     // Mouse event handlers — default impls emit the corresponding signal
     // (pressed/released/positionChanged/wheel) with the event object.
     // Override in widgets to consume.  ev->accepted defaults to true on

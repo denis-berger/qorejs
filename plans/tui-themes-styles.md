@@ -10,6 +10,41 @@ Terminology: we use **Skin** (not "Style") for swappable widget
 
 ## Implementation progress
 
+- **Port ✓-ready widgets to QML (Tier-2 step 3) — IN PROGRESS.** The TuiQml
+  module graduated from a 4-widget proof (Label/Hbox/Vbox/Button) to the seed of
+  the default skin. Added pure-QML `Checkbox`/`Progress`/`Spinner`/`Stack`/
+  `List`/`Table` (`src/tui_qml/*.qml`, wired into the `qt_add_qml_module`
+  QML_FILES), each subclassing the base `Item` and reaching **render parity**
+  with its C++ twin — verified by `tests/tui/test_tui_qml_widgets2.sh` (+ fixture
+  `tui_qml_widgets2.qml`), which stacks each QML widget directly above its `Tui`
+  C++ widget with identical props and asserts byte-identical `inspect()` rows
+  (Stack checked behaviorally: `count` + child `visible` flip). Full `tests/tui`
+  suite green; `ldd` on both modules clean (no QtQuick/QtGui).
+  - **One small C++ touch was required** (the step-3 "no new C++" estimate was
+    slightly optimistic): timer-/async-driven QML widgets need to request a
+    repaint with no input event to piggy-back on. Exposed `requestRender()` /
+    `requestLayout()` as `Q_INVOKABLE` forwarders on `TuiItem` (parallel to the
+    existing `acceptKey()` — surfacing the protected `scheduleRender()`/
+    `scheduleLayout()` to QML, not new logic). Spinner's Timer and Progress's
+    `onValueChanged` call `requestRender()`; Stack calls `requestLayout()`.
+  - **Deferred (still C++-only in this step):**
+    - **Grid** — needs `flexWrap` (+ per-child flex-basis) exposed on `Item`,
+      not yet surfaced. A small new engine primitive; port once exposed.
+    - **Input/TextEdit, ScrollView/Canvas** — the two gating primitives
+      (cursorInfo-as-settable, viewport/clip surface) per step 4 below.
+    - **Theme-awareness of the QML widgets.** These ports match the *existing*
+      TuiQml level: raw `fg`/`bg` + hardcoded focus attr (16=AttrReverse) /
+      glyphs, NOT the themed resolver the C++ widgets now use. So under a
+      `Theme` the QML skin currently ignores roles. Closing this needs the
+      protected resolvers (`themed`/`roleStyle`/`focusStyle`/`glyphPreset`/
+      `unicodeGlyphs`) exposed to QML (likely returning a `{fg,bg,attrs}` map +
+      glyph string getters) — a natural companion to the Skin-object work
+      (step 5), not part of the raw port.
+  - **Stack note:** a cross-document `Component.onCompleted` fires *after* the
+    outer host's, and its `requestLayout()` defers — so a test that constructs
+    and inspects in the same tick sees the pre-hide state. Real (running) apps
+    settle on the next render; the parity fixture asserts after a 100ms Timer.
+
 - **Fold `Paintable` → `Item` (Tier-2 step 2) — DONE.** The symmetric other
   half of the Tier-1 merge: Tier-1 lifted *paint* into `TuiItem`, this lifts
   *measure + layout-props*. `contentWidth`/`contentHeight` + the self-measure
@@ -436,7 +471,12 @@ adds **per-subtree** scoping.
      top; suite green, `ldd` clean.*
   3. **Port the ✓-ready widgets to QML** as the default skin (Label, Button,
      Checkbox, Progress, Spinner, List, Table, Grid, Hbox, Vbox, Stack). C++
-     versions retained as the perf skin; no new C++ needed. TuiQml is the seed.
+     versions retained as the perf skin. TuiQml is the seed. *IN PROGRESS —
+     Label/Button/Hbox/Vbox (v0.10) + Checkbox/Progress/Spinner/Stack/List/Table
+     (this step) ported at render parity; see "Implementation progress" at the
+     top. Grid deferred (needs `flexWrap`); QML-widget theme-awareness deferred
+     to the Skin-object step. One tiny C++ touch: `requestRender()`/
+     `requestLayout()` Q_INVOKABLE forwarders for timer-/async-driven widgets.*
   4. **Surface the two gating C++ primitives** — viewport/clip surface and
      `cursorInfo` as settable — then port the ⚠ widgets (ScrollView/Canvas,
      Input/TextEdit) to QML.
