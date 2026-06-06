@@ -106,5 +106,9 @@ void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int idx = m_frameIndex % it->count;
     QString frame = QString::fromUtf8(it->frames[idx]);
 
-    beginPaint(buf)->text(0, 0, frame, m_fg, m_bg);
+    // The spinner is an accent indicator: it reads the Accent role, falling
+    // back to the (themed) base colors.
+    tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
+    tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
+    beginPaint(buf)->text(0, 0, frame, acc.fg, acc.bg, uint8_t(acc.attrs));
 }

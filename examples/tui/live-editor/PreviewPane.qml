@@ -8,6 +8,14 @@ Canvas {
     property var previewObject: null
     property string lastError: ""
 
+    // Theme applied to the previewed content only. The created preview object
+    // is a child of this Canvas, so it (and its widgets) resolve theme roles
+    // up the tree to here — restyling the live view without touching the
+    // editor chrome. Empty name = no theme (terminal default), so the preview
+    // renders exactly as before until a palette is picked.
+    property string themeName: ""
+    theme: Theme { name: previewRoot.themeName }
+
     function markStale() {
         if (previewRoot.previewObject)
             previewRoot.previewObject.visible = false;

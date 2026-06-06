@@ -5,6 +5,12 @@ Screen {
     id: root
     property string filePath: argv.length > 1 ? argv[1] : ""
 
+    // Built-in palettes the live preview cycles through (Ctrl+T). Index 0 =
+    // "default" = no theme. Only the preview is themed — the editor chrome and
+    // status bar keep their fixed colors.
+    property var previewThemes: ["default", "dark", "light", "nord", "dracula", "gruvbox", "catppuccin"]
+    property int previewThemeIndex: 0
+
     property string defaultSource:
         'import QtQml 2.15\n' +
         'import Tui 1.0\n\n' +
@@ -48,6 +54,8 @@ Screen {
                 id: preview
                 Tui.fillWidth: true
                 Tui.fillHeight: true
+                themeName: root.previewThemeIndex === 0
+                    ? "" : root.previewThemes[root.previewThemeIndex]
             }
         }
 
@@ -60,8 +68,10 @@ Screen {
                 if (root.filePath) s += root.filePath + " | ";
                 s += "Ln " + (editor.cursorRow + 1) +
                      ", Col " + (editor.cursorCol + 1);
+                s += " | Theme: " + root.previewThemes[root.previewThemeIndex];
                 if (preview.lastError)
                     s += " | ERROR";
+                s += " | ^S save  ^T theme";
                 return s;
             }
         }
@@ -88,7 +98,9 @@ Screen {
         refreshTimer.start();
     }
 
-    // Ctrl+S = save (raw byte 0x13)
+    // Ctrl+S = save (0x13), Ctrl+T = cycle preview theme (0x14). Control keys
+    // bubble here past the focused editor (they carry no text, so TextEdit
+    // ignores them).
     onKeyPressed: function(key, text) {
         if (key === 0x13 && root.filePath) {
             var f = new QFile(root.filePath);
@@ -96,6 +108,9 @@ Screen {
                 f.write(editor.source);
                 f.close();
             }
+        } else if (key === 0x14) {
+            root.previewThemeIndex =
+                (root.previewThemeIndex + 1) % root.previewThemes.length;
         }
     }
 

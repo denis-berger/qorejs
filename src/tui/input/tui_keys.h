@@ -66,3 +66,24 @@ class TuiMods : public TuiKeys {
 public:
     explicit TuiMods(QObject* parent = nullptr) : TuiKeys(parent) {}
 };
+
+// `Tui.Attr` singleton. Mirrors tui::CellAttr (render/cell_buffer.h) so a
+// Theme's `attrs` fields can be written as `Tui.Attr.Bold | Tui.Attr.Underline`
+// in QML.  Values must match the CellAttr bitfield exactly.
+class TuiAttr : public QObject {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Attr)
+    QML_SINGLETON
+public:
+    enum Attr {
+        None      = 0,
+        Bold      = 1 << 0,
+        Dim       = 1 << 1,
+        Italic    = 1 << 2,
+        Underline = 1 << 3,
+        Reverse   = 1 << 4,
+    };
+    Q_ENUM(Attr)
+
+    explicit TuiAttr(QObject* parent = nullptr) : QObject(parent) {}
+};

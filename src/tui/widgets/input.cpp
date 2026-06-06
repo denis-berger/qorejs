@@ -72,14 +72,17 @@ void TuiInput::setOverwriteMode(bool v) {
 void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0) return;
 
+    tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     auto* p = beginPaint(buf);
-    p->fill(' ', m_fg, m_bg);  // background
+    p->fill(' ', s.fg, s.bg);  // background
 
     if (m_text.isEmpty() && !m_placeholderText.isEmpty()) {
-        p->text(0, 0, m_placeholderText, m_fg, m_bg, tui::AttrDim);
+        // Placeholder uses the Muted role, falling back to dimmed base.
+        tui::Style mu = mutedStyle(s);
+        p->text(0, 0, m_placeholderText, mu.fg, mu.bg, uint8_t(mu.attrs));
     } else {
         // Draw visible portion of text.
-        p->text(0, 0, m_text.mid(m_scrollOffset), m_fg, m_bg);
+        p->text(0, 0, m_text.mid(m_scrollOffset), s.fg, s.bg, s.attrs);
     }
 
     // Draw synthetic cursor cell — only when the real terminal cursor is not

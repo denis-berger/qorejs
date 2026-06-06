@@ -81,13 +81,24 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
     uint32_t filledCp = firstCodepoint(m_filledChar);
     uint32_t emptyCp  = firstCodepoint(m_emptyChar);
 
-    uint8_t emptyAttrs = (m_bg >= 0) ? 0 : tui::AttrDim;
+    // Filled run -> Accent role, empty track -> Muted role; both fall back to
+    // the (themed) base colors.
+    tui::Style base  = themed(tui::Role::Base, m_fg, m_bg);
+    tui::Style acc   = secondaryStyle(tui::Role::Accent, base);
+    tui::Style mu    = mutedStyle(base);
+    int fFg = acc.fg;
+    int fBg = acc.bg;
+    int eFg = mu.fg;
+    int eBg = mu.bg;
+    uint8_t fAttrs = uint8_t(acc.attrs);
+    uint8_t eAttrs = uint8_t(mu.attrs);
 
     auto* p = beginPaint(buf);
     for (int c = 0; c < w; ++c) {
         bool filled = (c < filledCols);
-        p->cell(c, 0, int(filled ? filledCp : emptyCp), m_fg, m_bg,
-                filled ? 0 : emptyAttrs);
+        p->cell(c, 0, int(filled ? filledCp : emptyCp),
+                filled ? fFg : eFg, filled ? fBg : eBg,
+                filled ? fAttrs : eAttrs);
     }
 
     if (m_showPercent) {
@@ -100,7 +111,8 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
             for (int i = 0; i < cps.size(); ++i) {
                 int c = startCol + i;
                 bool filled = (c < filledCols);
-                p->cell(c, 0, int(cps[i]), m_fg, m_bg, filled ? 0 : emptyAttrs);
+                p->cell(c, 0, int(cps[i]), filled ? fFg : eFg,
+                        filled ? fBg : eBg, filled ? fAttrs : eAttrs);
             }
         }
     }

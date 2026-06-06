@@ -123,20 +123,30 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int prefW = prefixCellWidth();
     QString spaces = QString(prefW, QChar(' '));
 
+    tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
+
     auto* p = beginPaint(buf);
     for (int r = 0; r < h; ++r) {
         int idx = m_scrollOffset + r;
         if (idx >= m_model.size()) break;
 
         bool selected = (idx == m_currentIndex);
-        int rowFg = m_fg;
-        int rowBg = m_bg;
-        uint8_t attrs = 0;
+        int rowFg = base.fg;
+        int rowBg = base.bg;
+        uint8_t attrs = uint8_t(base.attrs);
 
         if (selected) {
-            if (m_selectedFg >= 0) rowFg = m_selectedFg;
-            if (m_selectedBg >= 0) rowBg = m_selectedBg;
-            if (hasActiveFocus()) attrs = tui::AttrReverse;
+            tui::Style sel = themed(tui::Role::Selection, m_selectedFg, m_selectedBg);
+            if (sel.fg >= 0) rowFg = sel.fg;
+            if (sel.bg >= 0) rowBg = sel.bg;
+            attrs |= uint8_t(sel.attrs);
+            // For a selected row, Focus only contributes attrs (e.g. reverse
+            // or underline) — the Selection role already provides fg/bg.
+            if (hasActiveFocus()) {
+                tui::Style f = roleStyle(tui::Role::Focus);
+                bool defined = (f.fg >= 0 || f.bg >= 0 || f.attrs != 0);
+                attrs |= defined ? uint8_t(f.attrs) : uint8_t(tui::AttrReverse);
+            }
         }
 
         // prefix and spaces both occupy prefW cells, so the item text always

@@ -2,6 +2,7 @@
 
 #include "tui_attached.h"
 #include "tui_screen_base.h"
+#include "tui_theme.h"
 #include "tui/render/ansi_emitter.h"
 #include "tui/render/cell_buffer.h"
 
@@ -236,6 +237,74 @@ bool TuiItem::effectiveMouseEnabled() const {
     const TuiScreenBase* scr = qobject_cast<const TuiScreenBase*>(this);
     if (!scr) scr = findScreen();
     return scr && scr->mouseMode() == TuiScreenBase::Implicit;
+}
+
+void TuiItem::setTheme(TuiTheme* t) {
+    if (m_theme == t) return;
+    if (m_theme) disconnect(m_theme, nullptr, this, nullptr);
+    m_theme = t;
+    // A live palette edit (e.g. a runtime theme swap) repaints the subtree.
+    if (m_theme)
+        connect(m_theme, &TuiTheme::changed, this, [this] { scheduleRender(); });
+    emit themeChanged();
+    scheduleRender();
+}
+
+tui::Style TuiItem::roleStyle(tui::Role role) const {
+    tui::Style out;  // all unset
+    for (const TuiItem* it = this; it;
+         it = qobject_cast<const TuiItem*>(it->parent())) {
+        if (!it->m_theme) continue;
+        tui::Style s = it->m_theme->resolved(role);
+        if (out.fg < 0) out.fg = s.fg;
+        if (out.bg < 0) out.bg = s.bg;
+        out.attrs |= s.attrs;
+        // An isolated theme stops the cascade: still-unset fields fall to the
+        // terminal default rather than inheriting from a further ancestor.
+        if (!it->m_theme->inherit()) break;
+    }
+    return out;
+}
+
+tui::Style TuiItem::themed(tui::Role role, int fg, int bg, int attrs) const {
+    tui::Style s = roleStyle(role);
+    if (fg >= 0) s.fg = fg;
+    if (bg >= 0) s.bg = bg;
+    s.attrs |= attrs;
+    return s;
+}
+
+tui::Style TuiItem::focusStyle(tui::Style s) const {
+    tui::Style f = roleStyle(tui::Role::Focus);
+    if (f.fg >= 0) s.fg = f.fg;
+    if (f.bg >= 0) s.bg = f.bg;
+    // Defined Focus role wins as-is (its attrs may legitimately be 0 for a
+    // pure bg highlight); an entirely undefined role keeps the old reverse.
+    bool defined = (f.fg >= 0 || f.bg >= 0 || f.attrs != 0);
+    s.attrs |= defined ? f.attrs : int(tui::AttrReverse);
+    return s;
+}
+
+tui::Style TuiItem::secondaryStyle(tui::Role role, tui::Style base) const {
+    tui::Style sec = roleStyle(role);
+    tui::Style out;
+    out.fg    = sec.fg >= 0 ? sec.fg : base.fg;
+    out.bg    = sec.bg >= 0 ? sec.bg : base.bg;
+    out.attrs = base.attrs | sec.attrs;
+    return out;
+}
+
+tui::Style TuiItem::mutedStyle(tui::Style base) const {
+    tui::Style mu = roleStyle(tui::Role::Muted);
+    tui::Style out;
+    out.fg = mu.fg >= 0 ? mu.fg : base.fg;
+    out.bg = mu.bg >= 0 ? mu.bg : base.bg;
+    // Muted attrs win; if the role has none, fall back to base attrs, and
+    // if both are zero apply AttrDim (the historical default for "dimmed"
+    // content like placeholders and empty tracks).
+    out.attrs = mu.attrs ? mu.attrs
+               : (base.attrs ? base.attrs : int(tui::AttrDim));
+    return out;
 }
 
 void TuiItem::mousePressEvent(TuiMouseEvent* ev)   { emit pressed(ev); }

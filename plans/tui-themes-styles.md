@@ -1,12 +1,40 @@
 # TUI Theming & Skins — design
 
-Status: **design / discussion**, with **Tier-1 in progress** (see
-"Implementation progress" below). Tracks `plans/tui.md` §7.3 ("Theming /
+Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette) DONE**; Tier-2
+(Skins) design-only (see "Implementation progress" below). Tracks
+`plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
 *implementations*.
 
 ## Implementation progress
+
+- **Tier-3 (Theme) — DONE.** The color/attribute palette shipped (the
+  self-contained, "ships first" layer). `tui_style.h` holds the host-agnostic
+  value types: `tui::Role` (Base/Accent/Focus/Selection/Header/Muted/Border)
+  and the `Style` triple (`fg`/`bg` = `0xRRGGBB`, -1 = unset; `attrs` =
+  CellAttr bitfield). `Theme` (`tui_theme.{h,cpp}`, QML `Theme`) is an
+  instantiable non-visual `QObject`: one `QVariantMap` prop per role (assigned
+  whole as a JS map, dodging the Q_GADGET quirk), a `name` that pre-loads a
+  built-in palette (`dark`/`light`/`nord`/`dracula`/`gruvbox`/`catppuccin`,
+  static tables in `tui_theme.cpp`), an `inherit` flag, and a single `changed()`
+  signal. `TuiItem` gained a `theme` property (connects `changed → scheduleRender`)
+  and the resolver: `roleStyle(role)` walks self→ancestors filling still-unset
+  fg/bg and OR-merging attrs, stopping at an `inherit:false` theme; `themed(role,
+  fg,bg,attrs)` overlays explicit widget props; `focusStyle(s)` overlays the
+  Focus role (falling back to the historical `AttrReverse` when undefined).
+  Every widget `paint()` now resolves its role(s) instead of reading raw
+  `m_fg/m_bg`: Label/Button/Checkbox/Input/TextEdit/Spinner → Base (+ Focus,
+  Muted placeholder); Progress → Accent fill + Muted track; List/Table →
+  Base + Selection + Focus, Table header → Header (Bold fallback); ScrollView
+  thumb → Muted; item borders (`paintTree`) → Border role. No-theme apps render
+  identically to before (all roles unset ⇒ -1/0). `Tui.Attr` singleton mirrors
+  `tui::CellAttr` for `attrs: Tui.Attr.Bold | …` in QML. Host-agnostic preserved
+  (`ldd` clean). Test `tests/tui/test_tui_theme.sh` (+ fixture) asserts nord
+  base/header/selection colors in the emitted truecolor SGR, explicit override,
+  and `inherit:false` isolation. Example `examples/tui/tui-theme.qml` (live
+  palette swap + scoped subtree override). **Deferred to a follow-up:** glyph
+  roles (see "Glyph layer — resolved design" below).
 
 - **Tier-1 spike — DONE** (commit `d957896`, "lift the Painter draw surface
   into TuiItem"). `TuiPainter` extracted to `src/tui/tui_painter.{h,cpp}`;
@@ -225,7 +253,8 @@ in `tui_theme.cpp` (role → Style), each with a `dark` hint.
 
 ### Mechanics
 - `Theme` = instantiable `QML_ELEMENT` (`TuiTheme : QObject`): role JS-map
-  props, `name`, `borderStyle`, `unicode`, `inherit`, `apply()`, `changed()`.
+  props, `name`, `inherit`, `changed()`. (Color roles only; glyph roles are a
+  planned extension — see "Glyph layer" below.)
 - `theme` = `TuiItem` property (`TuiTheme*`); `setTheme` connects
   `theme.changed → this.scheduleRender` (context = item).
 - `Tui.Attr` = tiny `QML_SINGLETON` mirroring `tui::CellAttr`, registered like
@@ -258,16 +287,25 @@ adds **per-subtree** scoping.
   `list.cpp:141`, `table.cpp:171`); text cursor reverse/underline
   (`input.cpp:100`, `textedit.cpp:197`); placeholder/empty/scrollbar `AttrDim`
   (`input.cpp:84`, `progress.cpp:87`, `scrollview.cpp:162`).
+  → *All resolved by Theme color roles (shipped).*
 - **Borders:** single-line hardcoded in `CellBuffer::drawBorder`
-  (`cell_buffer.cpp:101`).
-- **Glyphs:** checkbox `[✓]`/`[ ]` (`checkbox.cpp:70`), scrollbar `▐`
-  (`scrollview.cpp:162`), spinner frame sets (`spinner.cpp`).
+  (`cell_buffer.cpp:101`). Border *color* via the `border` role (shipped);
+  border *glyphs* via the `border` glyph role (deferred).
+- **Glyphs:** checkbox `[✓]`/`[ ]` (`checkbox.cpp:67`), button `[` `]`
+  (`button.cpp:61,68`), scrollbar `▐` (`scrollview.cpp:169`), list prefix `>`
+  (`list.h:67`), spinner frame sets (`spinner.cpp:15-27`).
+  → *Spinner is a special case (already has a per-instance `style` property
+  that selects among hardcoded frame sets); the other four are glyph-role
+  candidates (deferred).*
 - **Colors:** per-widget `fg`/`bg`/`selectedFg/Bg`/`headerFg/Bg`/`borderFg/Bg`
   ints (-1 = default), all per-instance.
+  → *Resolved by Theme color roles (shipped).*
 
 ## Sequencing
 - **Theme (Tier 3)** is self-contained and ships independently — concrete,
-  paint-only, design ready above.
+  paint-only. *DONE — color/attribute roles + built-in palettes wired through
+  every widget; `borderStyle`/`unicode` glyph swap deferred. See
+  "Implementation progress" at the top.*
 - **Skins (Tiers 1+2)** — staged:
   1. **Tier-1 merge**, spiked on Label (Painter→TuiItem; prove no regression).
      *DONE — spike (commit `d957896`) + rollout to all remaining widgets
@@ -285,9 +323,87 @@ adds **per-subtree** scoping.
 
 ## Verification (when implemented)
 - Build `tui_module`; `ldd build/qml/Tui/*.so` shows no QtQuick/Gui.
-- Theme: role colors/attrs land on unstyled widgets; explicit prop overrides;
-  focus/header attrs from theme; `borderStyle` swaps glyphs; `unicode:false`
-  ASCII fallback; scoped subtree + `inherit` true/false cascade; no-theme ⇒
-  identical to today.
+- Theme (color roles): role colors/attrs land on unstyled widgets; explicit
+  prop overrides; focus/header attrs from theme; scoped subtree + `inherit`
+  true/false cascade; no-theme ⇒ identical to today. *DONE — verified by
+  `tests/tui/test_tui_theme.sh`.*
+- Glyph layer: glyph roles swap chars without changing widths; `unicode:false`
+  forces ASCII fallback across all roles; no-glyph-theme ⇒ identical to today.
 - Skin spike: Label redrawn through `TuiPainter` is cell-identical to the old
   `paint(CellBuffer&)`; full `tests/tui` green (esp. Canvas/Paintable contract).
+
+---
+
+## Glyph layer — resolved design (Theme extension)
+
+**Status:** design resolved, not yet implemented. Will ship as an extension of
+the `Theme` element — same cascade, same resolver, same per-subtree scoping.
+
+### Three theming tiers
+
+The full theming model has three tiers, each preserving an additional invariant:
+
+| Tier | May change | Must preserve | Pipeline cost |
+|------|-----------|---------------|---------------|
+| **Color** (shipped) | fg / bg / attrs | char, width, layout, behavior | repaint |
+| **Glyph** (planned) | + the char (`ch`) | **width/footprint**, layout, behavior | repaint |
+| **Skin** (future) | + measure, + handlers | nothing | relayout + repaint + rebind |
+
+Color and Glyph are siblings — two cheap, cascadable palettes that only
+trigger repaint. Skin is the structural tier that invalidates layout.
+
+### Glyph roles
+
+Five roles, each controlling a small set of 1-cell-wide characters. Named
+presets swap the whole set; the `unicode` auto-flag (from `$LANG`/`$LC_ALL`)
+forces ASCII fallback across all five simultaneously (the glyph analog of
+color-tier downsampling).
+
+| Role | Glyphs it controls | Unicode default | ASCII fallback | Example presets |
+|------|-------------------|----------------|----------------|----------------|
+| `border` | 8 box-drawing chars (4 corners + 2 horizontals + 2 verticals) | `┌─┐│└┘` | `+-+\|` | single / double / rounded / thick / ascii / none |
+| `button` | left + right delimiter strings | `[` `]` | `[` `]` | brackets / angles (`<` `>`) / arrows (`❮` `❯`) / guillemets (`«` `»`) |
+| `toggle` | on + off indicator strings | `[✓]` `[ ]` | `[x]` `[ ]` | brackets / circles (`◉`/`◯`) / boxes (`☑`/`☐`) |
+| `scrollbar` | thumb char | `▐` | `\|` | half-block / full-block (`█`) / pipe |
+| `marker` | selection prefix | `>` | `>` (already ASCII) | chevron / arrow (`→`) / star (`*`) |
+
+**Why these five and no more:**
+- `border` is the only glyph shared across all items (any `TuiItem` can have
+  `border: true`) — inherently an item-level concept.
+- `button` and `toggle` are two distinct delimiter roles: button delimiters
+  frame *content* (the label text), toggle delimiters frame *state* (on/off).
+  They happen to both be `[` `]` today, but they'd diverge naturally (e.g.
+  `< OK >` for buttons, `◉`/`◯` for toggle).
+- `scrollbar` is a standalone position indicator.
+- `marker` is the list's selection pointer.
+- Spinner is **not** a glyph role — it already has a per-instance `style`
+  property selecting among frame sets (dots/line/box/star). Changing spinner
+  glyphs is a widget property, not a palette concern.
+- Progress `filledChar`/`emptyChar` are **not** glyph roles — they're
+  per-instance content, already exposed as properties, and the chars don't
+  change with unicode/ASCII (they're app content, not chrome).
+
+### Glyphs vs Skin boundary
+
+A glyph substitution is only a glyph-tier change if it **preserves the column
+footprint** (1 cell in → 1 cell out). The moment a substitution wants a wider
+char (e.g. a 2-cell emoji checkbox), it changes the measure → forces reflow →
+it is a Skin change by definition. The framework can enforce width-preservation
+on glyph-tier substitutions.
+
+### How it extends Theme
+
+Same `Theme` element, same tree-walk resolver, same `inherit`/`name`/`changed()`
+mechanics. Color roles and glyph roles coexist in one cascade. A built-in
+palette (`name: "nord"`) ships both its color table and its glyph choices; an
+explicit glyph role overrides just the glyphs (per field), same as color roles
+work today.
+
+### `unicode` auto-detection
+
+A `unicode` property on `Theme` (default: auto from `$LANG`/`$LC_ALL`). When
+false, forces the ASCII fallback column for all five glyph roles regardless
+of what the palette says — the glyph analog of the existing color-tier
+downsampling (`Mono`/`Ansi16`/`Ansi256`/`Truecolor`). Independent of color
+tier: you can have truecolor + ASCII glyphs on a capable terminal that lacks
+a Unicode locale.

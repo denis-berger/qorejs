@@ -53,18 +53,19 @@ void TuiButton::setBg(int v) {
 void TuiButton::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible()) return;
 
-    uint8_t attrs = hasActiveFocus() ? tui::AttrReverse : 0;
+    tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
+    if (hasActiveFocus()) s = focusStyle(s);
 
     // The painter offsets to x()/y() and clips to width(); item-local columns.
     auto* p = beginPaint(buf);
-    p->text(0, 0, QStringLiteral("[ "), m_fg, m_bg, attrs);
+    p->text(0, 0, QStringLiteral("[ "), s.fg, s.bg, s.attrs);
     int col = 2;
     for (uint32_t cp : tui::ucs4FromQString(m_text)) {
         int cw = tui::charWidth(cp);
         if (cw > 0) col += cw;
     }
-    p->text(2, 0, m_text, m_fg, m_bg, attrs);
-    p->text(col, 0, QStringLiteral(" ]"), m_fg, m_bg, attrs);
+    p->text(2, 0, m_text, s.fg, s.bg, s.attrs);
+    p->text(col, 0, QStringLiteral(" ]"), s.fg, s.bg, s.attrs);
 }
 
 bool TuiButton::keyEvent(int key, const QString& text) {

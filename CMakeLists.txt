@@ -61,6 +61,7 @@ qt_add_qml_module(tui_module
         src/tui/tui_inline_region.cpp       src/tui/tui_inline_region.h
         src/tui/tui_render.cpp              src/tui/tui_render.h
         src/tui/tui_painter.cpp             src/tui/tui_painter.h
+        src/tui/tui_theme.cpp               src/tui/tui_theme.h
         src/tui/tui_paintable.cpp           src/tui/tui_paintable.h
         src/tui/tui_layout.cpp              src/tui/tui_layout.h
         src/tui/tui_popup.cpp               src/tui/tui_popup.h

@@ -158,8 +158,14 @@ int TuiTable::totalWidth() const {
 void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || m_colDefs.isEmpty()) return;
 
-    int hFg = (m_headerFg >= 0) ? m_headerFg : m_fg;
-    int hBg = (m_headerBg >= 0) ? m_headerBg : m_bg;
+    tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
+
+    // Header: explicit headerFg/Bg win, else the Header role, else base; attrs
+    // from the role, falling back to the historical Bold.
+    tui::Style hd = roleStyle(tui::Role::Header);
+    int hFg = (m_headerFg >= 0) ? m_headerFg : (hd.fg >= 0 ? hd.fg : base.fg);
+    int hBg = (m_headerBg >= 0) ? m_headerBg : (hd.bg >= 0 ? hd.bg : base.bg);
+    uint8_t hAttrs = hd.attrs ? uint8_t(hd.attrs) : uint8_t(tui::AttrBold);
 
     auto* p = beginPaint(buf);
     int dataStartRow = 0;
@@ -167,9 +173,9 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (m_showHeader) {
         int col = 0;
         for (int c = 0; c < m_colDefs.size(); ++c) {
-            if (c > 0) { p->text(col, 0, m_separator, hFg, hBg, tui::AttrBold); col += m_separatorWidth; }
+            if (c > 0) { p->text(col, 0, m_separator, hFg, hBg, hAttrs); col += m_separatorWidth; }
             p->text(col, 0, clipToCells(m_colDefs[c].header, m_colDefs[c].width),
-                    hFg, hBg, tui::AttrBold);
+                    hFg, hBg, hAttrs);
             col += m_colDefs[c].width;
         }
         dataStartRow = 1;
@@ -181,14 +187,22 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
         if (idx >= m_model.size()) break;
 
         bool selected = (idx == m_currentIndex);
-        int rowFg = m_fg;
-        int rowBg = m_bg;
-        uint8_t attrs = 0;
+        int rowFg = base.fg;
+        int rowBg = base.bg;
+        uint8_t attrs = uint8_t(base.attrs);
 
         if (selected) {
-            if (m_selectedFg >= 0) rowFg = m_selectedFg;
-            if (m_selectedBg >= 0) rowBg = m_selectedBg;
-            if (hasActiveFocus()) attrs = tui::AttrReverse;
+            tui::Style sel = themed(tui::Role::Selection, m_selectedFg, m_selectedBg);
+            if (sel.fg >= 0) rowFg = sel.fg;
+            if (sel.bg >= 0) rowBg = sel.bg;
+            attrs |= uint8_t(sel.attrs);
+            // For a selected row, Focus only contributes attrs (e.g. reverse
+            // or underline) — the Selection role already provides fg/bg.
+            if (hasActiveFocus()) {
+                tui::Style f = roleStyle(tui::Role::Focus);
+                bool defined = (f.fg >= 0 || f.bg >= 0 || f.attrs != 0);
+                attrs |= defined ? uint8_t(f.attrs) : uint8_t(tui::AttrReverse);
+            }
         }
 
         QVariantMap row = m_model[idx].toMap();

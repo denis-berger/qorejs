@@ -131,10 +131,15 @@ void TuiScreenBase::paintTree(TuiItem* item) {
     if (!item->isVisible()) return;
     item->paint(m_buffer, m_tier);
     if (item->border() && item->width() >= 2 && item->height() >= 2) {
-        uint32_t bfg = (item->borderFg() >= 0) ? (uint32_t(item->borderFg()) & 0xFFFFFFu) : tui::ColorDefault;
-        uint32_t bbg = (item->borderBg() >= 0) ? (uint32_t(item->borderBg()) & 0xFFFFFFu) : tui::ColorDefault;
+        // Border style: explicit borderFg/Bg win, else the Border theme role,
+        // else terminal default.  Attrs from the role are OR-merged (e.g.
+        // AttrDim for subtle borders).
+        tui::Style bs = item->themed(tui::Role::Border, item->borderFg(),
+                                     item->borderBg());
+        uint32_t bfg = (bs.fg >= 0) ? (uint32_t(bs.fg) & 0xFFFFFFu) : tui::ColorDefault;
+        uint32_t bbg = (bs.bg >= 0) ? (uint32_t(bs.bg) & 0xFFFFFFu) : tui::ColorDefault;
         m_buffer.drawBorder(item->x(), item->y(), item->width(), item->height(),
-                            bfg, bbg, item->borderTitle());
+                            bfg, bbg, item->borderTitle(), uint8_t(bs.attrs));
     }
     if (!item->clipsChildren())
         for (int i = 0; i < item->childCount(); ++i) {

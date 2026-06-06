@@ -520,6 +520,29 @@ per quirk.
   cursor (Input/TextEdit) stays a direct buffer read-modify-write the painter
   can't express; `table` gained a `clipToCells()` helper (mirrors `putString`'s
   codepoint handling: control → `'?'`, combining skipped) to replace
-  `putString`'s per-column clip. Tiers 2 (Skins) and 3 (Theme palette) remain
-  design-only. This reframes the TuiQml experiment: the base is now
-  paint-capable, so C++ and QML are co-equal ways to author a skin.
+  `putString`'s per-column clip. This reframes the TuiQml experiment: the base
+  is now paint-capable, so C++ and QML are co-equal ways to author a skin.
+  **Tier 3 (Theme palette) — DONE** (the self-contained, paint-only color
+  layer): `tui_style.h` holds the host-agnostic `tui::Role`
+  (Base/Accent/Focus/Selection/Header/Muted/Border) + `Style` triple
+  (`fg`/`bg` = `0xRRGGBB`, -1 = unset; `attrs` = `CellAttr` bitfield). `Theme`
+  (`tui_theme.{h,cpp}`, QML `Theme`) is an instantiable non-visual `QObject`:
+  one `QVariantMap` prop per role (assigned whole as a JS map — dodges the
+  Q_GADGET quirk), a `name` pre-loading a built-in palette
+  (`dark`/`light`/`nord`/`dracula`/`gruvbox`/`catppuccin`), an `inherit` flag,
+  one `changed()` signal. `TuiItem` gained a `theme` property (connects
+  `changed → scheduleRender`) and the resolver: `roleStyle(role)` walks
+  self→ancestors filling still-unset fg/bg + OR-merging attrs, stopping at an
+  `inherit:false` theme; `themed(role,fg,bg,attrs)` overlays explicit widget
+  props; `focusStyle(s)` overlays the Focus role (fallback `AttrReverse`). Every
+  widget `paint()` resolves its role(s) instead of raw `m_fg/m_bg`
+  (Label/Button/Checkbox/Input/TextEdit/Spinner → Base; Progress →
+  Accent+Muted; List/Table → Base+Selection+Focus, header → Header; ScrollView
+  thumb → Muted; borders → Border). No-theme apps render identically to before.
+  `Tui.Attr` singleton mirrors `tui::CellAttr` for QML (`Tui.Attr.Bold | …`).
+  Example `examples/tui/tui-theme.qml` (live palette swap + scoped subtree).
+  Test `tests/tui/test_tui_theme.sh`. Deferred follow-up: `borderStyle` glyph
+  sets (Single/Double/Rounded/Thick/Ascii/None) + `unicode` ASCII fallback
+  (touches `CellBuffer::drawBorder` + scattered widget glyphs; the design flags
+  `borderStyle` as straddling Theme vs Skin). Tier 2 (Skins) remains
+  design-only.

@@ -12,6 +12,8 @@
 #include <QChildEvent>
 
 #include "tui_painter.h"
+#include "tui_style.h"
+#include "tui_theme.h"
 
 namespace tui {
 class CellBuffer;
@@ -74,6 +76,9 @@ class TuiItem : public QObject, public QQmlParserStatus {
     // Accepts "inherit" (default) / "on" / "off", or the bool aliases
     // true/false.  QVariant so QML can assign either a string or a bool.
     Q_PROPERTY(QVariant mouseEnabled READ mouseEnabled WRITE setMouseEnabled NOTIFY mouseEnabledChanged)
+    // The palette this item (and its subtree) draws against.  Resolution walks
+    // up the item tree, nearest themed ancestor wins (see roleStyle()).
+    Q_PROPERTY(TuiTheme* theme READ theme WRITE setTheme NOTIFY themeChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
@@ -114,6 +119,34 @@ public:
 
     QVariant mouseEnabled() const;
     void     setMouseEnabled(const QVariant& v);
+
+    TuiTheme* theme() const { return m_theme; }
+    void      setTheme(TuiTheme* t);
+
+    // Resolve a theme role to a concrete Style by walking self -> ancestors:
+    // each themed ancestor fills still-unset fg/bg fields and OR-merges attrs;
+    // a theme with inherit() == false stops the walk (isolated).  Returns
+    // {-1,-1,0} (terminal default) when no theme is in scope.
+    tui::Style roleStyle(tui::Role role) const;
+
+    // The Base role with explicit per-widget overrides applied on top
+    // (fg/bg >= 0 win; attrs OR-merged).  The common case for content widgets.
+    tui::Style themed(tui::Role role, int fg = -1, int bg = -1,
+                      int attrs = 0) const;
+
+    // Overlay the Focus role onto `s` for a focused widget; when no Focus role
+    // is defined anywhere, falls back to the historical AttrReverse highlight.
+    tui::Style focusStyle(tui::Style s) const;
+
+    // Resolve a secondary role (Accent or Muted) with fallback to an
+    // already-resolved base style.  Per field: if the role sets it, use it;
+    // otherwise inherit from base.  Attrs are OR-merged from both.
+    tui::Style secondaryStyle(tui::Role role, tui::Style base) const;
+
+    // Resolve the Muted role with a consistent attr fallback: role attrs win,
+    // else base.attrs are preserved, else AttrDim.  This is the single place
+    // that decides what "muted but no explicit attrs" means.
+    tui::Style mutedStyle(tui::Style base) const;
 
     // Resolved participation: walk self->ancestors, first explicit On/Off
     // wins; if none is explicit, fall back to Screen.mouseMode (Implicit ->
@@ -219,6 +252,7 @@ signals:
     void borderFgChanged();
     void borderBgChanged();
     void mouseEnabledChanged();
+    void themeChanged();
     void pressed(TuiMouseEvent* event);
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
@@ -284,6 +318,7 @@ private:
     int      m_borderFg = -1;
     int      m_borderBg = -1;
     MousePolicy m_mousePolicy = MouseInherit;
+    TuiTheme* m_theme = nullptr;
     bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
     TuiPainter m_painter;        // shared per-paint draw surface (retargeted)
 };

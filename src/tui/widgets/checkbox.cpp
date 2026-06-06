@@ -61,12 +61,13 @@ void TuiCheckbox::setBg(int v) {
 void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible()) return;
 
-    uint8_t attrs = hasActiveFocus() ? tui::AttrReverse : 0;
+    tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
+    if (hasActiveFocus()) s = focusStyle(s);
 
     QString indicator = m_checked ? QStringLiteral("[✓] ") : QStringLiteral("[ ] ");
     auto* p = beginPaint(buf);
-    p->text(0, 0, indicator, m_fg, m_bg, attrs);
-    p->text(4, 0, m_text, m_fg, m_bg, attrs); // indicator is always 4 cells
+    p->text(0, 0, indicator, s.fg, s.bg, s.attrs);
+    p->text(4, 0, m_text, s.fg, s.bg, s.attrs); // indicator is always 4 cells
 }
 
 bool TuiCheckbox::keyEvent(int key, const QString& text) {

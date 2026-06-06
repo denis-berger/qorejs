@@ -72,10 +72,11 @@ public:
               int w, int h);
 
     // Draw a box-drawing border around (x, y, w, h). Title is centered on
-    // the top edge. Does nothing if w < 2 or h < 2.
+    // the top edge. Does nothing if w < 2 or h < 2.  attrs are applied to
+    // every border cell (e.g. AttrDim for subtle borders).
     void drawBorder(int x, int y, int w, int h,
                     uint32_t fg = ColorDefault, uint32_t bg = ColorDefault,
-                    const QString& title = {});
+                    const QString& title = {}, uint8_t attrs = 0);
 
 private:
     int           m_cols = 0;

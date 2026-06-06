@@ -162,7 +162,10 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
         int barCol = inset + vw - 1;
         int barRow = inset + (m_scrollY * vh) / ch;
         barRow = qBound(inset, barRow, inset + vh - 1);
-        beginPaint(buf)->cell(barCol, barRow, int(U'▐'), -1, -1, tui::AttrDim);
+        // Scrollbar thumb reads the Muted role (fg/bg/attrs), falling back to
+        // the historical dim default.
+        tui::Style mu = mutedStyle(themed(tui::Role::Base));
+        beginPaint(buf)->cell(barCol, barRow, int(U'▐'), mu.fg, mu.bg, uint8_t(mu.attrs));
     }
 }
 

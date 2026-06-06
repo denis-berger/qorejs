@@ -53,5 +53,6 @@ void TuiLabel::paint(tui::CellBuffer& buf, tui::ColorTier) {
     // The painter offsets to x()/y() and clips to width(), so a label whose
     // natural text width exceeds its allocated space cannot overwrite the
     // cells that belong to adjacent siblings.
-    beginPaint(buf)->text(0, 0, m_text, m_fg, m_bg);
+    tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
+    beginPaint(buf)->text(0, 0, m_text, s.fg, s.bg, s.attrs);
 }

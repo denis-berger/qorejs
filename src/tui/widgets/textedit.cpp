@@ -172,12 +172,13 @@ void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
     int h = height();
 
+    tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     auto* p = beginPaint(buf);
-    p->fill(' ', m_fg, m_bg);  // blank the viewport
+    p->fill(' ', s.fg, s.bg);  // blank the viewport
     for (int r = 0; r < h; ++r) {
         int lineIdx = m_scrollOffset + r;
         if (lineIdx < m_lines.size())
-            p->text(0, r, m_lines[lineIdx], m_fg, m_bg);
+            p->text(0, r, m_lines[lineIdx], s.fg, s.bg, s.attrs);
     }
 
     // Synthetic cursor cell — a read-modify-write (preserve the char, flip
