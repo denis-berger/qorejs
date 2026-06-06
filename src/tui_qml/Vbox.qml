@@ -1,6 +1,6 @@
-// Pure-QML vertical flex container — Paintable configured as a Yoga column.
+// Pure-QML vertical flex container — base Item configured as a Yoga column.
 import Tui 1.0
 
-Paintable {
+Item {
     flexDirection: "column"
 }

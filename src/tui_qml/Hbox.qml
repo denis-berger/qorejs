@@ -1,6 +1,6 @@
-// Pure-QML horizontal flex container — Paintable configured as a Yoga row.
+// Pure-QML horizontal flex container — base Item configured as a Yoga row.
 import Tui 1.0
 
-Paintable {
+Item {
     flexDirection: "row"
 }

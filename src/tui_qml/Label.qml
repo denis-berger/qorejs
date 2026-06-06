@@ -1,9 +1,9 @@
-// Pure-QML reimplementation of Tui.Label, built on the Paintable primitive.
+// Pure-QML reimplementation of Tui.Label, built on the base Item.
 // A leaf: self-sizes to its text via contentWidth/Height and draws imperatively
 // in onPaintRequested. Compare src/tui/widgets/label.cpp — same behavior, no C++.
 import Tui 1.0
 
-Paintable {
+Item {
     id: root
 
     property string text: ""

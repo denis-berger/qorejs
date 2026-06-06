@@ -1,6 +1,7 @@
 // Experimental pure-QML widget set (TuiQml) running on the Tui C++ core.
-// Label / Vbox / Hbox / Button here are 100% QML (src/tui_qml/*.qml), drawing
-// through the lean C++ Paintable primitive — no per-widget C++.
+// Label / Vbox / Hbox / Button here are 100% QML (src/tui_qml/*.qml), built on
+// the base Tui Item (self-size via contentWidth/Height, draw via
+// onPaintRequested) — no per-widget C++.
 //
 //   qorejs examples/tui/tui-qml-widgets.qml
 //

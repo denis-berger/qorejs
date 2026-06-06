@@ -581,4 +581,24 @@ per quirk.
   layout is unchanged). No-glyph-theme renders identically to before. Example
   `examples/tui/tui-glyphs.qml`, test `tests/tui/test_tui_glyphs.sh`. Spinner
   frame sets + Progress `filledChar`/`emptyChar` stay per-instance (not glyph
-  roles). Tier 2 (Skins) remains design-only.
+  roles).
+  **Tier-2 step 2 — fold `Paintable` → `Item` — DONE** (symmetric half of the
+  Tier-1 paint merge: Tier-1 lifted *paint* into `TuiItem`, this lifts *measure
+  + layout-props*). `contentWidth`/`contentHeight` + the self-measure Yoga func
+  and the five flex props (`flexDirection`/`spacing`/`padding`/`justifyContent`/
+  `alignItems`) moved from `TuiPaintable` down into `TuiItem`;
+  `src/tui/tui_paintable.{h,cpp}` deleted. The single concrete QML widget base is
+  now `Item` — `Item { property string text; onPaintRequested: … }` is the
+  QtQuick mental model. Two guard flags keep unstyled items / existing C++
+  widgets byte-identical: `updateMeasureFunc()` no-ops unless
+  `m_usesContentMeasure` (set only when `contentWidth/Height ≥ 0`), so it never
+  clears the measure funcs widgets install in their constructors;
+  `applyFlexStyle()` runs in `componentComplete()` only if `m_flexConfigured`,
+  and *before* the border-padding block so a bordered item's 1-cell ring still
+  wins (the C++ `Hbox`/`Vbox`/`Grid` re-apply their own styles after base
+  `componentComplete()`, unaffected). `src/tui_qml/{Label,Hbox,Vbox,Button}.qml`
+  now subclass `Item`. Suite green; `ldd` clean. The rest of Tier 2 (Skins)
+  remains design-only.
+  The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
+  removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
+  `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.

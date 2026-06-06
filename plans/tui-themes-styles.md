@@ -1,13 +1,33 @@
 # TUI Theming & Skins — design
 
 Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette, color + glyph)
-DONE**; Tier-2 (Skins) design-only (see "Implementation progress" below). Tracks
+DONE; Tier-2 step 2 (fold `Paintable` → `Item`) DONE** — rest of Tier-2 (Skins)
+design-only (see "Implementation progress" below). Tracks
 `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
 *implementations*.
 
 ## Implementation progress
+
+- **Fold `Paintable` → `Item` (Tier-2 step 2) — DONE.** The symmetric other
+  half of the Tier-1 merge: Tier-1 lifted *paint* into `TuiItem`, this lifts
+  *measure + layout-props*. `contentWidth`/`contentHeight` + the self-measure
+  Yoga func and the five flex props (`flexDirection`/`spacing`/`padding`/
+  `justifyContent`/`alignItems`) moved from `TuiPaintable` down into `TuiItem`;
+  `src/tui/tui_paintable.{h,cpp}` deleted (removed from `CMakeLists.txt`). The
+  single concrete QML widget base is now `Item` — `Item { property string text;
+  onPaintRequested: … }` is the QtQuick mental model. Two flags keep unstyled
+  items / existing C++ widgets byte-identical: `updateMeasureFunc()` no-ops
+  unless `m_usesContentMeasure` (set only when `contentWidth/Height ≥ 0`), so it
+  never clears the measure funcs that Label/Button/Checkbox/etc. install in
+  their constructors; `applyFlexStyle()` runs in `componentComplete()` only if
+  `m_flexConfigured`, and *before* the border-padding block so a bordered item's
+  1-cell ring still wins (the C++ `Hbox`/`Vbox`/`Grid` re-apply their own styles
+  after `TuiItem::componentComplete()`, unaffected). `src/tui_qml/{Label,Hbox,
+  Vbox,Button}.qml` now subclass `Item` instead of `Paintable`. Full `tests/tui`
+  suite green (incl. the four TuiQml tests: widgets/nav/mouse/consume); `ldd`
+  unaffected. Next: step 3 — port the ✓-ready widgets to QML as the default skin.
 
 - **Glyph layer (Theme extension) — DONE.** The chrome-character sibling of the
   color palette. `tui::Glyph` (Border/Button/Toggle/Scrollbar/Marker) added to
@@ -412,7 +432,8 @@ adds **per-subtree** scoping.
      complete; see "Implementation progress" at the top.*
   2. **Fold `Paintable` → `Item`**: lift `contentWidth/Height` + measure func +
      flex props down into `TuiItem`, delete `Paintable`. The single concrete
-     widget base becomes `Item`.
+     widget base becomes `Item`. *DONE — see "Implementation progress" at the
+     top; suite green, `ldd` clean.*
   3. **Port the ✓-ready widgets to QML** as the default skin (Label, Button,
      Checkbox, Progress, Spinner, List, Table, Grid, Hbox, Vbox, Stack). C++
      versions retained as the perf skin; no new C++ needed. TuiQml is the seed.

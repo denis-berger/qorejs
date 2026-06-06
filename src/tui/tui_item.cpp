@@ -9,6 +9,21 @@
 
 #include <QQmlEngine>
 
+namespace {
+
+// Measure func for a content-sized leaf: report the item's contentWidth/Height
+// (0 for an unset axis) so a QML-authored leaf widget self-sizes to its text.
+YGSize itemContentMeasure(YGNodeConstRef node, float, YGMeasureMode,
+                          float, YGMeasureMode) {
+    auto* it = static_cast<TuiItem*>(YGNodeGetContext(node));
+    if (!it) return {0, 0};
+    float w = (it->contentWidth()  >= 0) ? float(it->contentWidth())  : 0.0f;
+    float h = (it->contentHeight() >= 0) ? float(it->contentHeight()) : 0.0f;
+    return {w, h};
+}
+
+} // namespace
+
 TuiItem::TuiItem(QObject* parent) : QObject(parent) {
     m_ygNode = YGNodeNew();
     YGNodeSetContext(m_ygNode, this);
@@ -251,6 +266,103 @@ void TuiItem::setTheme(TuiTheme* t) {
     scheduleRender();
 }
 
+// --- Content-size + flex-container styling (folded in from Paintable) ---
+
+int TuiItem::contentWidth() const { return m_contentWidth; }
+void TuiItem::setContentWidth(int v) {
+    if (m_contentWidth == v) return;
+    m_contentWidth = v;
+    if (v >= 0) m_usesContentMeasure = true;
+    updateMeasureFunc();
+    emit contentWidthChanged();
+    scheduleLayout();
+}
+
+int TuiItem::contentHeight() const { return m_contentHeight; }
+void TuiItem::setContentHeight(int v) {
+    if (m_contentHeight == v) return;
+    m_contentHeight = v;
+    if (v >= 0) m_usesContentMeasure = true;
+    updateMeasureFunc();
+    emit contentHeightChanged();
+    scheduleLayout();
+}
+
+QString TuiItem::flexDirection() const { return m_flexDirection; }
+void TuiItem::setFlexDirection(const QString& v) {
+    if (m_flexDirection == v) return;
+    m_flexDirection = v;
+    m_flexConfigured = true;
+    applyFlexStyle();
+    emit flexDirectionChanged();
+    scheduleLayout();
+}
+
+float TuiItem::spacing() const { return m_spacing; }
+void TuiItem::setSpacing(float v) {
+    if (qFuzzyCompare(1.0f + m_spacing, 1.0f + v)) return;
+    m_spacing = v;
+    m_flexConfigured = true;
+    applyFlexStyle();
+    emit spacingChanged();
+    scheduleLayout();
+}
+
+float TuiItem::padding() const { return m_padding; }
+void TuiItem::setPadding(float v) {
+    if (qFuzzyCompare(1.0f + m_padding, 1.0f + v)) return;
+    m_padding = v;
+    m_flexConfigured = true;
+    applyFlexStyle();
+    emit paddingChanged();
+    scheduleLayout();
+}
+
+int TuiItem::justifyContent() const { return m_justifyContent; }
+void TuiItem::setJustifyContent(int v) {
+    if (m_justifyContent == v) return;
+    m_justifyContent = v;
+    m_flexConfigured = true;
+    applyFlexStyle();
+    emit justifyContentChanged();
+    scheduleLayout();
+}
+
+int TuiItem::alignItems() const { return m_alignItems; }
+void TuiItem::setAlignItems(int v) {
+    if (m_alignItems == v) return;
+    m_alignItems = v;
+    m_flexConfigured = true;
+    applyFlexStyle();
+    emit alignItemsChanged();
+    scheduleLayout();
+}
+
+void TuiItem::applyFlexStyle() {
+    YGNodeRef n = yogaNode();
+    if (m_flexDirection == QLatin1String("row"))
+        YGNodeStyleSetFlexDirection(n, YGFlexDirectionRow);
+    else if (m_flexDirection == QLatin1String("column"))
+        YGNodeStyleSetFlexDirection(n, YGFlexDirectionColumn);
+    YGNodeStyleSetGap(n, YGGutterAll, m_spacing);
+    YGNodeStyleSetPadding(n, YGEdgeAll, m_padding);
+    YGNodeStyleSetJustifyContent(n, static_cast<YGJustify>(m_justifyContent));
+    YGNodeStyleSetAlignItems(n, static_cast<YGAlign>(m_alignItems));
+}
+
+void TuiItem::updateMeasureFunc() {
+    if (!m_usesContentMeasure) return;
+    YGNodeRef n = yogaNode();
+    bool wantMeasure = childCount() == 0 &&
+                       (m_contentWidth >= 0 || m_contentHeight >= 0);
+    if (wantMeasure) {
+        YGNodeSetMeasureFunc(n, itemContentMeasure);
+        YGNodeMarkDirty(n);
+    } else {
+        YGNodeSetMeasureFunc(n, nullptr);
+    }
+}
+
 tui::Style TuiItem::roleStyle(tui::Role role) const {
     tui::Style out;  // all unset
     for (const TuiItem* it = this; it;
@@ -374,6 +486,7 @@ void TuiItem::insertChild(int index, TuiItem* child) {
         YGNodeInsertChild(yogaContentNode(), child->m_ygNode, index);
         scheduleLayout();
     }
+    updateMeasureFunc();  // a container can't keep a content measure func
 }
 
 void TuiItem::classBegin() {}
@@ -389,6 +502,10 @@ void TuiItem::componentComplete() {
     }
     if (m_explicitWidth)  YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
     if (m_explicitHeight) YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
+    // Apply self-size / flex-container styling before the border block below,
+    // so a bordered item's 1-cell padding still wins over any flex padding.
+    if (m_flexConfigured) applyFlexStyle();
+    updateMeasureFunc();
     // A declaratively-set border reserves a 1-cell ring for the box drawing.
     // (Layout containers re-apply their own padding after this, so this only
     // takes effect for items without an explicit padding property — e.g. Popup.)

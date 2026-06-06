@@ -4,7 +4,7 @@
 // `focus: true` to make it reachable by Tab, like the C++ examples.
 import Tui 1.0
 
-Paintable {
+Item {
     id: root
 
     property string text: ""

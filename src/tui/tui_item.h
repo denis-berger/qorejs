@@ -80,6 +80,18 @@ class TuiItem : public QObject, public QQmlParserStatus {
     // The palette this item (and its subtree) draws against.  Resolution walks
     // up the item tree, nearest themed ancestor wins (see roleStyle()).
     Q_PROPERTY(TuiTheme* theme READ theme WRITE setTheme NOTIFY themeChanged)
+    // Intrinsic size for a leaf (no children).  -1 = unset (sized by flex).
+    // When set, a Yoga measure func makes the item self-size to this content
+    // (the basis for a QML-authored leaf widget like Label).
+    Q_PROPERTY(int contentWidth READ contentWidth WRITE setContentWidth NOTIFY contentWidthChanged)
+    Q_PROPERTY(int contentHeight READ contentHeight WRITE setContentHeight NOTIFY contentHeightChanged)
+    // Flex container styling (the same knobs as the C++ Hbox/Vbox), so a plain
+    // Item doubles as a layout container.  flexDirection: "row"/"column".
+    Q_PROPERTY(QString flexDirection READ flexDirection WRITE setFlexDirection NOTIFY flexDirectionChanged)
+    Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
+    Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
+    Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
+    Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
@@ -123,6 +135,21 @@ public:
 
     TuiTheme* theme() const { return m_theme; }
     void      setTheme(TuiTheme* t);
+
+    int  contentWidth() const;
+    void setContentWidth(int v);
+    int  contentHeight() const;
+    void setContentHeight(int v);
+    QString flexDirection() const;
+    void    setFlexDirection(const QString& v);
+    float spacing() const;
+    void  setSpacing(float v);
+    float padding() const;
+    void  setPadding(float v);
+    int   justifyContent() const;
+    void  setJustifyContent(int v);
+    int   alignItems() const;
+    void  setAlignItems(int v);
 
     // Resolve a theme role to a concrete Style by walking self -> ancestors:
     // each themed ancestor fills still-unset fg/bg fields and OR-merges attrs;
@@ -265,6 +292,13 @@ signals:
     void borderBgChanged();
     void mouseEnabledChanged();
     void themeChanged();
+    void contentWidthChanged();
+    void contentHeightChanged();
+    void flexDirectionChanged();
+    void spacingChanged();
+    void paddingChanged();
+    void justifyContentChanged();
+    void alignItemsChanged();
     void pressed(TuiMouseEvent* event);
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
@@ -310,6 +344,17 @@ private:
 
     void syncYogaChildren();
     void setActiveFocusInternal(bool v);
+
+    // Push the flex container style onto the Yoga node.  Only invoked once a
+    // flex property has been set (m_flexConfigured), so a plain Item / a C++
+    // widget that never touches these is left exactly as it was.
+    void applyFlexStyle();
+    // Install or drop the content-size measure func.  A Yoga node may have a
+    // measure func XOR children, so it is installed only for a sized leaf and
+    // dropped once children appear.  Guarded by m_usesContentMeasure so it
+    // never disturbs a widget that installs its own measure func.
+    void updateMeasureFunc();
+
     bool m_visible = true;
     bool m_focus = false;
     bool m_activeFocus = false;
@@ -333,4 +378,17 @@ private:
     TuiTheme* m_theme = nullptr;
     bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
     TuiPainter m_painter;        // shared per-paint draw surface (retargeted)
+
+    // Self-sizing leaf + flex-container styling (folded in from the former
+    // Paintable).  All inert until used: m_usesContentMeasure / m_flexConfigured
+    // gate the Yoga touch points so unstyled items behave exactly as before.
+    int m_contentWidth = -1;
+    int m_contentHeight = -1;
+    bool m_usesContentMeasure = false;
+    QString m_flexDirection;        // "" = leave Yoga default
+    float m_spacing = 0;
+    float m_padding = 0;
+    int   m_justifyContent = 0;     // YGJustifyFlexStart
+    int   m_alignItems = 4;         // YGAlignStretch
+    bool  m_flexConfigured = false;
 };

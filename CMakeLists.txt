@@ -63,7 +63,6 @@ qt_add_qml_module(tui_module
         src/tui/tui_painter.cpp             src/tui/tui_painter.h
         src/tui/tui_theme.cpp               src/tui/tui_theme.h
         src/tui/tui_glyphs.cpp              src/tui/tui_glyphs.h
-        src/tui/tui_paintable.cpp           src/tui/tui_paintable.h
         src/tui/tui_layout.cpp              src/tui/tui_layout.h
         src/tui/tui_popup.cpp               src/tui/tui_popup.h
         src/tui/tui_attached.cpp            src/tui/tui_attached.h
@@ -109,8 +108,9 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
 # ----------------------------------------------------------------------------
 # TuiQml — experimental, pure-QML widget set built ON TOP of the Tui module.
 # Zero C++: it ships only .qml files that `import Tui 1.0` and reimplement
-# widgets (Label/Button/Hbox/Vbox) using the lean Paintable primitive. Probes
-# how much of the widget layer can leave C++. Loadable by any QML host.
+# widgets (Label/Button/Hbox/Vbox) on the base Item (self-sizing via
+# contentWidth/Height + drawing via onPaintRequested). Probes how much of the
+# widget layer can leave C++. Loadable by any QML host.
 # ----------------------------------------------------------------------------
 qt_add_library(tuiqml_module SHARED)
 qt_add_qml_module(tuiqml_module
