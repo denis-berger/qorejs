@@ -1,13 +1,38 @@
 # TUI Theming & Skins — design
 
-Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette) DONE**; Tier-2
-(Skins) design-only (see "Implementation progress" below). Tracks
+Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette, color + glyph)
+DONE**; Tier-2 (Skins) design-only (see "Implementation progress" below). Tracks
 `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
 *implementations*.
 
 ## Implementation progress
+
+- **Glyph layer (Theme extension) — DONE.** The chrome-character sibling of the
+  color palette. `tui::Glyph` (Border/Button/Toggle/Scrollbar/Marker) added to
+  `tui_style.h`; the concrete preset tables live in `tui_glyphs.{h,cpp}` as pure
+  functions (`borderGlyphs`/`buttonOpen`/`buttonClose`/`toggleOn`/`toggleOff`/
+  `scrollbarThumb`/`marker` + `detectUnicodeFromEnv`), mapping a preset NAME +
+  the resolved `unicode` flag to chars — every preset preserves its role's column
+  footprint, so a glyph swap is repaint-only (no relayout). `BorderGlyphs` (the
+  6 box chars) moved to a top-level `tui::` struct in `cell_buffer.h` and
+  `CellBuffer::drawBorder` takes one (default = single-line). `Theme` gained five
+  string preset props (`borderStyle`/`buttonStyle`/`toggleStyle`/`scrollbarStyle`/
+  `markerStyle`, "" = unset) + a tri-state `unicode` (`QVariant`: null = cascade
+  then auto-detect from `$LANG`/`$LC_ALL`; explicit false = ASCII everywhere).
+  `TuiItem` gained the cascade resolvers `glyphPreset(Glyph)` / `unicodeGlyphs()`
+  (same self→ancestor walk + `inherit:false` cut-off as `roleStyle`) and
+  `resolvedBorderGlyphs()`. Wiring: border in `paintTree` (`tui_screen_base.cpp`),
+  toggle in `checkbox.cpp`, delimiters in `button.cpp`, thumb in `scrollview.cpp`,
+  marker in `list.cpp` (only when `prefix` isn't explicitly set — tracked by
+  `m_prefixExplicit`; all markers are 1-cell so `prefixCellWidth` is unchanged).
+  No-glyph-theme apps render exactly as before (defaults = the historical
+  hardcoded chars). Example `examples/tui/tui-glyphs.qml` (live preset cycling +
+  unicode toggle). Test `tests/tui/test_tui_glyphs.sh` (+ fixture) asserts each
+  preset's chars land in the grid and the `unicode:false`/`inherit:false`
+  subtree falls back to ASCII. **Not yet a glyph role:** spinner frame sets and
+  Progress `filledChar`/`emptyChar` stay per-instance properties (see Inventory).
 
 - **Tier-3 (Theme) — DONE.** The color/attribute palette shipped (the
   self-contained, "ships first" layer). `tui_style.h` holds the host-agnostic
@@ -288,24 +313,24 @@ adds **per-subtree** scoping.
   (`input.cpp:100`, `textedit.cpp:197`); placeholder/empty/scrollbar `AttrDim`
   (`input.cpp:84`, `progress.cpp:87`, `scrollview.cpp:162`).
   → *All resolved by Theme color roles (shipped).*
-- **Borders:** single-line hardcoded in `CellBuffer::drawBorder`
-  (`cell_buffer.cpp:101`). Border *color* via the `border` role (shipped);
-  border *glyphs* via the `border` glyph role (deferred).
-- **Glyphs:** checkbox `[✓]`/`[ ]` (`checkbox.cpp:67`), button `[` `]`
-  (`button.cpp:61,68`), scrollbar `▐` (`scrollview.cpp:169`), list prefix `>`
-  (`list.h:67`), spinner frame sets (`spinner.cpp:15-27`).
-  → *Spinner is a special case (already has a per-instance `style` property
-  that selects among hardcoded frame sets); the other four are glyph-role
-  candidates (deferred).*
+- **Borders:** box set in `CellBuffer::drawBorder` (`cell_buffer.cpp`). Border
+  *color* via the `border` role and border *glyphs* via the `border` glyph role
+  (both shipped — `drawBorder` takes a `tui::BorderGlyphs`).
+- **Glyphs:** checkbox `[✓]`/`[ ]`, button `[` `]`, scrollbar `▐`, list prefix
+  `>`, spinner frame sets (`spinner.cpp:15-27`).
+  → *checkbox/button/scrollbar/marker resolved by the Toggle/Button/Scrollbar/
+  Marker glyph roles (shipped). Spinner stays a special case (its per-instance
+  `style` property already selects among hardcoded frame sets).*
 - **Colors:** per-widget `fg`/`bg`/`selectedFg/Bg`/`headerFg/Bg`/`borderFg/Bg`
   ints (-1 = default), all per-instance.
   → *Resolved by Theme color roles (shipped).*
 
 ## Sequencing
 - **Theme (Tier 3)** is self-contained and ships independently — concrete,
-  paint-only. *DONE — color/attribute roles + built-in palettes wired through
-  every widget; `borderStyle`/`unicode` glyph swap deferred. See
-  "Implementation progress" at the top.*
+  paint-only. *DONE — color/attribute roles + built-in palettes AND the glyph
+  layer (`borderStyle`/`buttonStyle`/`toggleStyle`/`scrollbarStyle`/`markerStyle`
+  + `unicode` fallback) wired through every widget. See "Implementation
+  progress" at the top.*
 - **Skins (Tiers 1+2)** — staged:
   1. **Tier-1 merge**, spiked on Label (Painter→TuiItem; prove no regression).
      *DONE — spike (commit `d957896`) + rollout to all remaining widgets
@@ -329,6 +354,7 @@ adds **per-subtree** scoping.
   `tests/tui/test_tui_theme.sh`.*
 - Glyph layer: glyph roles swap chars without changing widths; `unicode:false`
   forces ASCII fallback across all roles; no-glyph-theme ⇒ identical to today.
+  *DONE — verified by `tests/tui/test_tui_glyphs.sh`.*
 - Skin spike: Label redrawn through `TuiPainter` is cell-identical to the old
   `paint(CellBuffer&)`; full `tests/tui` green (esp. Canvas/Paintable contract).
 
@@ -336,8 +362,12 @@ adds **per-subtree** scoping.
 
 ## Glyph layer — resolved design (Theme extension)
 
-**Status:** design resolved, not yet implemented. Will ship as an extension of
-the `Theme` element — same cascade, same resolver, same per-subtree scoping.
+**Status:** DONE (shipped as a `Theme` extension — same cascade, resolver, and
+per-subtree scoping; see "Implementation progress" at the top). The design below
+is preserved as the rationale. Note: the implementation models the `border`
+glyph role as the classic 6 box chars (corners + 1 horizontal + 1 vertical),
+not the table's notional 8 — both top/bottom and left/right share a glyph in
+every shipped preset.
 
 ### Three theming tiers
 

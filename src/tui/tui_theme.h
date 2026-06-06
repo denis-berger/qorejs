@@ -35,6 +35,19 @@ class TuiTheme : public QObject {
     // cascading to a themed ancestor (a hermetic preview).  Default true.
     Q_PROPERTY(bool inherit READ inherit WRITE setInherit NOTIFY changed)
 
+    // Glyph roles (the chrome-character layer).  Each is a preset NAME; "" =
+    // unset (cascade keeps walking, then a built-in default that matches the
+    // historical hardcoded glyphs).  See tui_glyphs.h for the preset sets.
+    Q_PROPERTY(QString borderStyle    READ borderStyle    WRITE setBorderStyle    NOTIFY changed)
+    Q_PROPERTY(QString buttonStyle    READ buttonStyle    WRITE setButtonStyle    NOTIFY changed)
+    Q_PROPERTY(QString toggleStyle    READ toggleStyle    WRITE setToggleStyle    NOTIFY changed)
+    Q_PROPERTY(QString scrollbarStyle READ scrollbarStyle WRITE setScrollbarStyle NOTIFY changed)
+    Q_PROPERTY(QString markerStyle    READ markerStyle    WRITE setMarkerStyle    NOTIFY changed)
+    // Tri-state UTF-8 switch shared by every glyph role.  Unset (a null/absent
+    // value) cascades, then auto-detects from $LANG/$LC_ALL; an explicit
+    // false forces the ASCII fallback of every glyph role.
+    Q_PROPERTY(QVariant unicode READ unicode WRITE setUnicode NOTIFY changed)
+
 public:
     explicit TuiTheme(QObject* parent = nullptr) : QObject(parent) {}
 
@@ -60,21 +73,48 @@ public:
     bool inherit() const { return m_inherit; }
     void setInherit(bool v);
 
+    QString borderStyle()    const { return m_glyphs[int(tui::Glyph::Border)]; }
+    QString buttonStyle()    const { return m_glyphs[int(tui::Glyph::Button)]; }
+    QString toggleStyle()    const { return m_glyphs[int(tui::Glyph::Toggle)]; }
+    QString scrollbarStyle() const { return m_glyphs[int(tui::Glyph::Scrollbar)]; }
+    QString markerStyle()    const { return m_glyphs[int(tui::Glyph::Marker)]; }
+
+    void setBorderStyle(const QString& v)    { setGlyph(tui::Glyph::Border, v); }
+    void setButtonStyle(const QString& v)    { setGlyph(tui::Glyph::Button, v); }
+    void setToggleStyle(const QString& v)    { setGlyph(tui::Glyph::Toggle, v); }
+    void setScrollbarStyle(const QString& v) { setGlyph(tui::Glyph::Scrollbar, v); }
+    void setMarkerStyle(const QString& v)    { setGlyph(tui::Glyph::Marker, v); }
+
+    QVariant unicode() const { return m_unicode; }
+    void     setUnicode(const QVariant& v);
+
     // The effective Style for a role on THIS theme: explicit role map fields
     // win over the named built-in palette (per field), attrs OR-merged.  Unset
     // fields stay -1 so the tree-walk in TuiItem::roleStyle can keep cascading.
     tui::Style resolved(tui::Role role) const;
+
+    // The preset name this theme sets for a glyph role ("" = unset, so the
+    // tree-walk in TuiItem::glyphPreset keeps cascading).
+    QString glyphPreset(tui::Glyph g) const { return m_glyphs[int(g)]; }
+
+    // The unicode flag: `set` is false when this theme leaves it to cascade /
+    // auto-detect; `value` is meaningful only when `set` is true.
+    bool unicodeSet() const { return !m_unicode.isNull() && m_unicode.isValid(); }
+    bool unicodeValue() const { return m_unicode.toBool(); }
 
 signals:
     void changed();
 
 private:
     void setRole(tui::Role role, const QVariantMap& v);
+    void setGlyph(tui::Glyph g, const QString& v);
     // Parse a JS map into a Style (missing fields -> unset).
     static tui::Style parseMap(const QVariantMap& m);
 
     QString     m_name;
     QVariantMap m_maps[int(tui::Role::Count)];
     tui::Style  m_explicit[int(tui::Role::Count)];
+    QString     m_glyphs[int(tui::Glyph::Count)];
+    QVariant    m_unicode;
     bool        m_inherit = true;
 };

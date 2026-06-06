@@ -1,6 +1,7 @@
 #include "tui_item.h"
 
 #include "tui_attached.h"
+#include "tui_glyphs.h"
 #include "tui_screen_base.h"
 #include "tui_theme.h"
 #include "tui/render/ansi_emitter.h"
@@ -305,6 +306,31 @@ tui::Style TuiItem::mutedStyle(tui::Style base) const {
     out.attrs = mu.attrs ? mu.attrs
                : (base.attrs ? base.attrs : int(tui::AttrDim));
     return out;
+}
+
+QString TuiItem::glyphPreset(tui::Glyph g) const {
+    for (const TuiItem* it = this; it;
+         it = qobject_cast<const TuiItem*>(it->parent())) {
+        if (!it->m_theme) continue;
+        QString p = it->m_theme->glyphPreset(g);
+        if (!p.isEmpty()) return p;
+        if (!it->m_theme->inherit()) break;
+    }
+    return {};  // built-in default preset
+}
+
+bool TuiItem::unicodeGlyphs() const {
+    for (const TuiItem* it = this; it;
+         it = qobject_cast<const TuiItem*>(it->parent())) {
+        if (!it->m_theme) continue;
+        if (it->m_theme->unicodeSet()) return it->m_theme->unicodeValue();
+        if (!it->m_theme->inherit()) break;
+    }
+    return tui::detectUnicodeFromEnv();
+}
+
+tui::BorderGlyphs TuiItem::resolvedBorderGlyphs() const {
+    return tui::borderGlyphs(glyphPreset(tui::Glyph::Border), unicodeGlyphs());
 }
 
 void TuiItem::mousePressEvent(TuiMouseEvent* ev)   { emit pressed(ev); }

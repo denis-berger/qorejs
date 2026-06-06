@@ -14,6 +14,7 @@
 #include "tui_painter.h"
 #include "tui_style.h"
 #include "tui_theme.h"
+#include "render/cell_buffer.h"  // CellBuffer::BorderGlyphs (resolvedBorderGlyphs)
 
 namespace tui {
 class CellBuffer;
@@ -147,6 +148,17 @@ public:
     // else base.attrs are preserved, else AttrDim.  This is the single place
     // that decides what "muted but no explicit attrs" means.
     tui::Style mutedStyle(tui::Style base) const;
+
+    // Glyph-role resolution (the chrome-character cascade; sibling of
+    // roleStyle).  glyphPreset() walks self->ancestors for the nearest theme
+    // that sets this role's preset name (stopping at inherit:false); ""
+    // (= the built-in default preset) when none does.  unicodeGlyphs()
+    // resolves the shared tri-state UTF-8 flag (first theme that sets it wins;
+    // else auto-detect from the locale).  The resolved* helpers turn those
+    // into concrete chars via tui_glyphs.h.
+    QString glyphPreset(tui::Glyph g) const;
+    bool    unicodeGlyphs() const;
+    tui::BorderGlyphs resolvedBorderGlyphs() const;
 
     // Resolved participation: walk self->ancestors, first explicit On/Off
     // wins; if none is explicit, fall back to Screen.mouseMode (Implicit ->

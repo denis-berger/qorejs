@@ -3,6 +3,7 @@
 #include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
+#include "tui/tui_glyphs.h"
 
 namespace {
 
@@ -56,16 +57,23 @@ void TuiButton::paint(tui::CellBuffer& buf, tui::ColorTier) {
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     if (hasActiveFocus()) s = focusStyle(s);
 
+    // Button glyph role: 1-cell open/close delimiters with a space inside, so
+    // the label still starts at column 2 (matching the measure func's "[ "+" ]").
+    QString preset = glyphPreset(tui::Glyph::Button);
+    bool uni = unicodeGlyphs();
+    QString open  = tui::buttonOpen(preset, uni) + QLatin1Char(' ');
+    QString close = QLatin1Char(' ') + tui::buttonClose(preset, uni);
+
     // The painter offsets to x()/y() and clips to width(); item-local columns.
     auto* p = beginPaint(buf);
-    p->text(0, 0, QStringLiteral("[ "), s.fg, s.bg, s.attrs);
+    p->text(0, 0, open, s.fg, s.bg, s.attrs);
     int col = 2;
     for (uint32_t cp : tui::ucs4FromQString(m_text)) {
         int cw = tui::charWidth(cp);
         if (cw > 0) col += cw;
     }
     p->text(2, 0, m_text, s.fg, s.bg, s.attrs);
-    p->text(col, 0, QStringLiteral(" ]"), s.fg, s.bg, s.attrs);
+    p->text(col, 0, close, s.fg, s.bg, s.attrs);
 }
 
 bool TuiButton::keyEvent(int key, const QString& text) {

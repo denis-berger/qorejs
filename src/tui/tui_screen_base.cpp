@@ -139,7 +139,8 @@ void TuiScreenBase::paintTree(TuiItem* item) {
         uint32_t bfg = (bs.fg >= 0) ? (uint32_t(bs.fg) & 0xFFFFFFu) : tui::ColorDefault;
         uint32_t bbg = (bs.bg >= 0) ? (uint32_t(bs.bg) & 0xFFFFFFu) : tui::ColorDefault;
         m_buffer.drawBorder(item->x(), item->y(), item->width(), item->height(),
-                            bfg, bbg, item->borderTitle(), uint8_t(bs.attrs));
+                            bfg, bbg, item->borderTitle(), uint8_t(bs.attrs),
+                            item->resolvedBorderGlyphs());
     }
     if (!item->clipsChildren())
         for (int i = 0; i < item->childCount(); ++i) {

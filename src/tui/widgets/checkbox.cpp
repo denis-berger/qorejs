@@ -3,6 +3,7 @@
 #include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
+#include "tui/tui_glyphs.h"
 
 namespace {
 
@@ -64,7 +65,12 @@ void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     if (hasActiveFocus()) s = focusStyle(s);
 
-    QString indicator = m_checked ? QStringLiteral("[✓] ") : QStringLiteral("[ ] ");
+    // Toggle glyph role: a 3-cell on/off indicator + a separating space, so
+    // the text always starts at column 4 (matching the measure func).
+    bool uni = unicodeGlyphs();
+    QString preset = glyphPreset(tui::Glyph::Toggle);
+    QString indicator = (m_checked ? tui::toggleOn(preset, uni)
+                                   : tui::toggleOff(preset, uni)) + QLatin1Char(' ');
     auto* p = beginPaint(buf);
     p->text(0, 0, indicator, s.fg, s.bg, s.attrs);
     p->text(4, 0, m_text, s.fg, s.bg, s.attrs); // indicator is always 4 cells

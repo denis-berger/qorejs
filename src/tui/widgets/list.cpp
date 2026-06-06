@@ -3,6 +3,7 @@
 #include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
+#include "tui/tui_glyphs.h"
 
 namespace {
 
@@ -109,6 +110,7 @@ void TuiList::setSelectedBg(int v) {
 
 QString TuiList::prefix() const { return m_prefix; }
 void TuiList::setPrefix(const QString& v) {
+    m_prefixExplicit = true;
     if (m_prefix == v) return;
     m_prefix = v;
     YGNodeMarkDirty(yogaNode());
@@ -122,6 +124,14 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int h = height();
     int prefW = prefixCellWidth();
     QString spaces = QString(prefW, QChar(' '));
+
+    // The selection marker: an explicit `prefix` wins; otherwise the Marker
+    // glyph role supplies a 1-cell marker + a space (so the rendered width
+    // stays prefW and the text column is unchanged — no relayout).
+    QString marker = m_prefixExplicit
+        ? m_prefix
+        : tui::marker(glyphPreset(tui::Glyph::Marker), unicodeGlyphs())
+              + QLatin1Char(' ');
 
     tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
 
@@ -151,7 +161,7 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
         // prefix and spaces both occupy prefW cells, so the item text always
         // starts at the same column.
-        p->text(0, r, selected ? m_prefix : spaces, rowFg, rowBg, attrs);
+        p->text(0, r, selected ? marker : spaces, rowFg, rowBg, attrs);
         p->text(prefW, r, m_model[idx], rowFg, rowBg, attrs);
     }
 }

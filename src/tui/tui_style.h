@@ -28,4 +28,18 @@ struct Style {
     int attrs = 0;
 };
 
+// A glyph role: the chrome character set a widget reads while drawing (the
+// glyph sibling of Role; see plans/tui-themes-styles.md "Glyph layer").  Each
+// role is selected on a Theme by a preset NAME (an empty name = unset, cascade
+// keeps walking).  Resolution preserves the column footprint, so a glyph swap
+// is repaint-only (never relayout) — unlike a Skin change.
+enum class Glyph {
+    Border,     // 6 box-drawing chars (corners + horizontal + vertical)
+    Button,     // left/right delimiters around a Button label
+    Toggle,     // on/off indicator strings (Checkbox)
+    Scrollbar,  // ScrollView thumb char
+    Marker,     // List selection prefix char
+    Count
+};
+
 } // namespace tui

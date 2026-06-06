@@ -100,27 +100,28 @@ void CellBuffer::blit(const CellBuffer& src,
 
 void CellBuffer::drawBorder(int x, int y, int w, int h,
                              uint32_t fg, uint32_t bg,
-                             const QString& title, uint8_t attrs) {
+                             const QString& title, uint8_t attrs,
+                             const BorderGlyphs& g) {
     if (w < 2 || h < 2) return;
 
     // Corners
-    setCell(x,         y,         {U'┌', fg, bg, attrs});
-    setCell(x + w - 1, y,         {U'┐', fg, bg, attrs});
-    setCell(x,         y + h - 1, {U'└', fg, bg, attrs});
-    setCell(x + w - 1, y + h - 1, {U'┘', fg, bg, attrs});
+    setCell(x,         y,         {g.tl, fg, bg, attrs});
+    setCell(x + w - 1, y,         {g.tr, fg, bg, attrs});
+    setCell(x,         y + h - 1, {g.bl, fg, bg, attrs});
+    setCell(x + w - 1, y + h - 1, {g.br, fg, bg, attrs});
 
     // Top edge
     for (int c = x + 1; c < x + w - 1; ++c)
-        setCell(c, y, {U'─', fg, bg, attrs});
+        setCell(c, y, {g.h, fg, bg, attrs});
 
     // Bottom edge
     for (int c = x + 1; c < x + w - 1; ++c)
-        setCell(c, y + h - 1, {U'─', fg, bg, attrs});
+        setCell(c, y + h - 1, {g.h, fg, bg, attrs});
 
     // Left and right edges
     for (int r = y + 1; r < y + h - 1; ++r) {
-        setCell(x,         r, {U'│', fg, bg, attrs});
-        setCell(x + w - 1, r, {U'│', fg, bg, attrs});
+        setCell(x,         r, {g.v, fg, bg, attrs});
+        setCell(x + w - 1, r, {g.v, fg, bg, attrs});
     }
 
     // Title: centered on the top edge, overwriting ─ chars.

@@ -541,8 +541,22 @@ per quirk.
   thumb → Muted; borders → Border). No-theme apps render identically to before.
   `Tui.Attr` singleton mirrors `tui::CellAttr` for QML (`Tui.Attr.Bold | …`).
   Example `examples/tui/tui-theme.qml` (live palette swap + scoped subtree).
-  Test `tests/tui/test_tui_theme.sh`. Deferred follow-up: `borderStyle` glyph
-  sets (Single/Double/Rounded/Thick/Ascii/None) + `unicode` ASCII fallback
-  (touches `CellBuffer::drawBorder` + scattered widget glyphs; the design flags
-  `borderStyle` as straddling Theme vs Skin). Tier 2 (Skins) remains
-  design-only.
+  Test `tests/tui/test_tui_theme.sh`.
+  **Glyph layer (Theme extension) — DONE** (the chrome-character sibling of the
+  color palette): `tui::Glyph` (Border/Button/Toggle/Scrollbar/Marker) in
+  `tui_style.h`; preset tables as pure functions in `tui_glyphs.{h,cpp}`
+  (preset name + resolved `unicode` flag → chars, every preset width-preserving
+  so a swap is repaint-only). `tui::BorderGlyphs` (6 box chars) moved to a
+  top-level struct in `cell_buffer.h`; `CellBuffer::drawBorder` takes one
+  (default single-line). `Theme` gained five preset string props
+  (`borderStyle`/`buttonStyle`/`toggleStyle`/`scrollbarStyle`/`markerStyle`, ""
+  = unset) + a tri-state `unicode` (`QVariant`: null = cascade then auto-detect
+  from `$LANG`/`$LC_ALL`; false = ASCII fallback across all roles). `TuiItem`
+  resolvers `glyphPreset(Glyph)`/`unicodeGlyphs()` cascade like `roleStyle`
+  (`inherit:false` cuts off), plus `resolvedBorderGlyphs()`. Wired: border in
+  `paintTree`, toggle in checkbox, delimiters in button, thumb in scrollview,
+  marker in list (only when `prefix` not explicitly set; markers are 1-cell so
+  layout is unchanged). No-glyph-theme renders identically to before. Example
+  `examples/tui/tui-glyphs.qml`, test `tests/tui/test_tui_glyphs.sh`. Spinner
+  frame sets + Progress `filledChar`/`emptyChar` stay per-instance (not glyph
+  roles). Tier 2 (Skins) remains design-only.

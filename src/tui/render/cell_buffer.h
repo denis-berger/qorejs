@@ -33,6 +33,15 @@ struct Cell {
 // runs coalesce correctly across wide chars.
 constexpr uint32_t kWideContinuation = 0;
 
+// The six characters drawn for a box border.  Default is the single-line set
+// (┌┐└┘─│); a glyph theme swaps in double/rounded/thick/ascii/none via
+// tui::borderGlyphs() (src/tui/tui_glyphs.h).  All forms are 1 cell wide so
+// the border footprint is identical regardless of preset.
+struct BorderGlyphs {
+    uint32_t tl = U'┌', tr = U'┐', bl = U'└', br = U'┘';
+    uint32_t h  = U'─', v  = U'│';
+};
+
 class CellBuffer {
 public:
     CellBuffer() = default;
@@ -76,7 +85,8 @@ public:
     // every border cell (e.g. AttrDim for subtle borders).
     void drawBorder(int x, int y, int w, int h,
                     uint32_t fg = ColorDefault, uint32_t bg = ColorDefault,
-                    const QString& title = {}, uint8_t attrs = 0);
+                    const QString& title = {}, uint8_t attrs = 0,
+                    const BorderGlyphs& glyphs = {});
 
 private:
     int           m_cols = 0;

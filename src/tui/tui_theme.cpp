@@ -97,6 +97,19 @@ void TuiTheme::setInherit(bool v) {
     emit changed();
 }
 
+void TuiTheme::setGlyph(tui::Glyph g, const QString& v) {
+    int i = int(g);
+    if (m_glyphs[i] == v) return;
+    m_glyphs[i] = v;
+    emit changed();
+}
+
+void TuiTheme::setUnicode(const QVariant& v) {
+    if (m_unicode == v) return;
+    m_unicode = v;
+    emit changed();
+}
+
 void TuiTheme::setRole(tui::Role role, const QVariantMap& v) {
     int i = int(role);
     if (m_maps[i] == v) return;

@@ -65,5 +65,6 @@ private:
     int         m_selectedFg = -1;
     int         m_selectedBg = -1;
     QString     m_prefix = QStringLiteral("> ");
+    bool        m_prefixExplicit = false;  // set true once `prefix` is assigned
     int         m_scrollOffset = 0;
 };
