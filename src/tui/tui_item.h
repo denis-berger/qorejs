@@ -361,8 +361,9 @@ private:
     // Install or drop the content-size measure func.  A Yoga node may have a
     // measure func XOR children, so it is installed only for a sized leaf and
     // dropped once children appear.  Guarded by m_usesContentMeasure so it
-    // never disturbs a widget that installs its own measure func.
-    void updateMeasureFunc();
+    // never disturbs a widget that installs its own measure func.  Virtual so
+    // a viewport (sized by its parent, never by its content) can suppress it.
+    virtual void updateMeasureFunc();
 
     bool m_visible = true;
     bool m_focus = false;

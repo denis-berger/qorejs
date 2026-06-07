@@ -4,71 +4,9 @@
 #include "tui/input/key.h"
 #include "tui/tui_glyphs.h"
 
-TuiScrollView::TuiScrollView(QObject* parent) : TuiItem(parent) {
-    // The viewport node (yogaNode()) must be sized purely by its flex parent
-    // (grow/shrink/explicit size), NOT by its content — otherwise an
-    // overflowing content inflates the viewport and inflates every ancestor,
-    // so the viewport can never be smaller than the content and scrolling is
-    // impossible. To achieve that, child items are parented under this private
-    // content root (see yogaContentNode()) instead of the viewport node, and
-    // laid out in a separate pass sized to the content area. Default Yoga
-    // column + align-items:stretch lets a single fillWidth child fill the
-    // content width and stack to its natural height.
-    m_contentRoot = YGNodeNew();
-}
+TuiScrollView::TuiScrollView(QObject* parent) : TuiViewport(parent) {}
 
-TuiScrollView::~TuiScrollView() {
-    if (m_contentRoot) {
-        // Detach children first so their (still-alive) TuiItem destructors
-        // don't try to remove themselves from a freed owner.
-        YGNodeRemoveAllChildren(m_contentRoot);
-        YGNodeFree(m_contentRoot);
-        m_contentRoot = nullptr;
-    }
-}
-
-int TuiScrollView::effContentWidth() const {
-    return m_contentWidth > 0 ? m_contentWidth : m_measuredContentWidth;
-}
-int TuiScrollView::effContentHeight() const {
-    return m_contentHeight > 0 ? m_contentHeight : m_measuredContentHeight;
-}
-
-int TuiScrollView::contentWidth() const { return m_contentWidth; }
-void TuiScrollView::setContentWidth(int v) {
-    if (v < 0) v = 0;
-    if (m_contentWidth == v) return;
-    m_contentWidth = v;
-    emit contentWidthChanged();
-    scheduleRender();
-}
-
-int TuiScrollView::contentHeight() const { return m_contentHeight; }
-void TuiScrollView::setContentHeight(int v) {
-    if (v < 0) v = 0;
-    if (m_contentHeight == v) return;
-    m_contentHeight = v;
-    emit contentHeightChanged();
-    scheduleRender();
-}
-
-int TuiScrollView::scrollX() const { return m_scrollX; }
-void TuiScrollView::setScrollX(int v) {
-    if (m_scrollX == v) return;
-    m_scrollX = v;
-    clampScroll();
-    emit scrollXChanged();
-    scheduleRender();
-}
-
-int TuiScrollView::scrollY() const { return m_scrollY; }
-void TuiScrollView::setScrollY(int v) {
-    if (m_scrollY == v) return;
-    m_scrollY = v;
-    clampScroll();
-    emit scrollYChanged();
-    scheduleRender();
-}
+TuiScrollView::~TuiScrollView() {}
 
 bool TuiScrollView::showScrollBar() const { return m_showScrollBar; }
 void TuiScrollView::setShowScrollBar(bool v) {
@@ -77,8 +15,6 @@ void TuiScrollView::setShowScrollBar(bool v) {
     emit showScrollBarChanged();
     scheduleRender();
 }
-
-bool TuiScrollView::clipsChildren() const { return true; }
 
 void TuiScrollView::applyAttachedProps() {
     TuiItem::applyAttachedProps();
@@ -99,62 +35,12 @@ void TuiScrollView::applyAttachedProps() {
     }
 }
 
-void TuiScrollView::applyLayoutResults() {
-    int parentAbsX = 0, parentAbsY = 0;
-    if (auto* pi = qobject_cast<TuiItem*>(parent())) {
-        parentAbsX = pi->x();
-        parentAbsY = pi->y();
-    }
-    m_x = parentAbsX + int(YGNodeLayoutGetLeft(m_ygNode));
-    m_y = parentAbsY + int(YGNodeLayoutGetTop(m_ygNode));
-    m_width = int(YGNodeLayoutGetWidth(m_ygNode));
-    m_height = int(YGNodeLayoutGetHeight(m_ygNode));
-
-    // Lay out the content subtree in its own pass, sized to the content area:
-    // the declared contentWidth/Height when set, else the viewport width and
-    // the content's natural (intrinsic) height. This is independent of the
-    // viewport size, so the content can overflow and be scrolled.
-    int cw = m_contentWidth > 0 ? m_contentWidth : viewportWidth();
-    YGNodeStyleSetWidth(m_contentRoot, float(cw));
-    if (m_contentHeight > 0)
-        YGNodeStyleSetHeight(m_contentRoot, float(m_contentHeight));
-    else
-        YGNodeStyleSetHeightAuto(m_contentRoot);
-    YGNodeCalculateLayout(m_contentRoot, float(cw),
-                          m_contentHeight > 0 ? float(m_contentHeight) : YGUndefined,
-                          YGDirectionLTR);
-    m_measuredContentWidth  = int(YGNodeLayoutGetWidth(m_contentRoot));
-    m_measuredContentHeight = int(YGNodeLayoutGetHeight(m_contentRoot));
-
-    // Children get content-relative coordinates (origin 0,0).
-    int savedX = m_x, savedY = m_y;
-    m_x = 0;
-    m_y = 0;
-    for (auto* child : m_children)
-        child->applyLayoutResults();
-    m_x = savedX;
-    m_y = savedY;
-}
-
 void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
-    if (!isVisible() || width() <= 0 || height() <= 0) return;
+    TuiViewport::paint(buf, tier);
 
     int inset = borderInset();
     int vw = viewportWidth(), vh = viewportHeight();
-    int cw = qMax(effContentWidth(), vw);
     int ch = qMax(effContentHeight(), vh);
-
-    if (m_contentBuffer.cols() != cw || m_contentBuffer.rows() != ch)
-        m_contentBuffer.resize(cw, ch);
-    m_contentBuffer.clear();
-
-    for (int i = 0; i < childCount(); ++i)
-        paintSubTree(childAt(i), m_contentBuffer, tier);
-
-    clampScroll();
-
-    // Blit the scrolled content into the inner viewport, inside the border ring.
-    buf.blit(m_contentBuffer, m_scrollX, m_scrollY, x() + inset, y() + inset, vw, vh);
 
     if (m_showScrollBar && ch > vh && vw > 0) {
         // The scrollbar thumb lives on the screen buffer at the item's rect, so
@@ -205,20 +91,4 @@ void TuiScrollView::wheelEvent(TuiMouseEvent* ev) {
     else if (ev->wheelDelta() < 0)
         setScrollY(m_scrollY + 3);
     ev->setAccepted(true);
-}
-
-void TuiScrollView::paintSubTree(TuiItem* item, tui::CellBuffer& buf,
-                                  tui::ColorTier tier) {
-    if (!item->isVisible()) return;
-    item->paint(buf, tier);
-    if (!item->clipsChildren())
-        for (int i = 0; i < item->childCount(); ++i)
-            paintSubTree(item->childAt(i), buf, tier);
-}
-
-void TuiScrollView::clampScroll() {
-    int cw = effContentWidth();
-    int ch = effContentHeight();
-    m_scrollX = qBound(0, m_scrollX, qMax(0, cw - viewportWidth()));
-    m_scrollY = qBound(0, m_scrollY, qMax(0, ch - viewportHeight()));
 }

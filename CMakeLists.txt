@@ -78,6 +78,7 @@ qt_add_qml_module(tui_module
         src/tui/widgets/list.cpp            src/tui/widgets/list.h
         src/tui/widgets/spinner.cpp         src/tui/widgets/spinner.h
         src/tui/widgets/table.cpp           src/tui/widgets/table.h
+        src/tui/widgets/viewport.cpp        src/tui/widgets/viewport.h
         src/tui/widgets/scrollview.cpp      src/tui/widgets/scrollview.h
         src/tui/widgets/canvas.cpp          src/tui/widgets/canvas.h
         src/tui/widgets/checkbox.cpp        src/tui/widgets/checkbox.h
