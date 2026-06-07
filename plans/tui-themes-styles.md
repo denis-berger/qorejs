@@ -10,7 +10,7 @@ Terminology: we use **Skin** (not "Style") for swappable widget
 
 ## Implementation progress
 
-- **Port ✓-ready widgets to QML (Tier-2 step 3) — IN PROGRESS.** The TuiQml
+- **Port ✓-ready widgets to QML (Tier-2 step 3) — DONE.** The TuiQml
   module graduated from a 4-widget proof (Label/Hbox/Vbox/Button) to the seed of
   the default skin. Added pure-QML `Checkbox`/`Progress`/`Spinner`/`Stack`/
   `List`/`Table` (`src/tui_qml/*.qml`, wired into the `qt_add_qml_module`
@@ -27,11 +27,19 @@ Terminology: we use **Skin** (not "Style") for swappable widget
     existing `acceptKey()` — surfacing the protected `scheduleRender()`/
     `scheduleLayout()` to QML, not new logic). Spinner's Timer and Progress's
     `onValueChanged` call `requestRender()`; Stack calls `requestLayout()`.
-  - **Deferred (still C++-only in this step):**
-    - **Grid** — needs `flexWrap` (+ per-child flex-basis) exposed on `Item`,
-      not yet surfaced. A small new engine primitive; port once exposed.
-    - **Input/TextEdit, ScrollView/Canvas** — the two gating primitives
-      (cursorInfo-as-settable, viewport/clip surface) per step 4 below.
+  - **`flexWrap` property added to `TuiItem`** — the one engine primitive
+    identified as a step-3 dependency. `flexWrap: true` on any `Item` enables
+    `YGWrapWrap` (the Yoga flag the C++ Grid uses). Verified by
+    `fixtures/tui_flexwrap.qml`.
+  - **Grid stays C++.** On review, Grid is a layout container (no visual
+    rendering) with imperative per-child Yoga calls (`applyChildBasis` →
+    `YGNodeStyleSetFlexBasisPercent`), not a skinning target — it doesn't need
+    QML authoring the way paint-facing widgets do.
+  - **Still C++-only (per step 4):**
+    - **Input/TextEdit** — the gating primitive is `cursorInfo` as settable
+      (today a C++-only virtual).
+    - **ScrollView/Canvas** — the viewport/clip surface was extracted into
+      `TuiViewport` (commit `b3286b6`); the remaining work is the QML port.
     - **Theme-awareness of the QML widgets.** These ports match the *existing*
       TuiQml level: raw `fg`/`bg` + hardcoded focus attr (16=AttrReverse) /
       glyphs, NOT the themed resolver the C++ widgets now use. So under a
@@ -301,11 +309,12 @@ QObject
 **Widget layer — default = QML, perf skin = C++ (each subclasses `Item`):**
 ```
 Item
-├── Label / Button / Checkbox / Progress / Spinner / List / Table / Grid
-│                       default [QML]  · perf [C++]   ✓ ready (no new C++)
-├── Hbox / Vbox / Stack            [QML]              ✓ trivial (Item + flex / index)
+├── Label / Button / Checkbox / Progress / Spinner / List / Table
+│                       default [QML]  · perf [C++]   ✓ ported
+├── Hbox / Vbox / Stack            [QML]              ✓ ported
+├── Grid                         [C++ stays]           layout container (not visual)
 ├── Input / TextEdit   default [QML*] · perf [C++]   ⚠ needs cursor primitive
-└── ScrollView / Canvas            [C++ → QML]        ⚠ needs viewport primitive
+└── ScrollView / Canvas            [C++ → QML]        viewport extracted (TuiViewport)
 ```
 
 **The two gating C++ primitives (the only genuinely-new C++ work):**
@@ -470,16 +479,15 @@ adds **per-subtree** scoping.
      widget base becomes `Item`. *DONE — see "Implementation progress" at the
      top; suite green, `ldd` clean.*
   3. **Port the ✓-ready widgets to QML** as the default skin (Label, Button,
-     Checkbox, Progress, Spinner, List, Table, Grid, Hbox, Vbox, Stack). C++
-     versions retained as the perf skin. TuiQml is the seed. *IN PROGRESS —
-     Label/Button/Hbox/Vbox (v0.10) + Checkbox/Progress/Spinner/Stack/List/Table
-     (this step) ported at render parity; see "Implementation progress" at the
-     top. Grid deferred (needs `flexWrap`); QML-widget theme-awareness deferred
-     to the Skin-object step. One tiny C++ touch: `requestRender()`/
-     `requestLayout()` Q_INVOKABLE forwarders for timer-/async-driven widgets.*
-  4. **Surface the two gating C++ primitives** — viewport/clip surface and
-     `cursorInfo` as settable — then port the ⚠ widgets (ScrollView/Canvas,
-     Input/TextEdit) to QML.
+     Checkbox, Progress, Spinner, List, Table, Hbox, Vbox, Stack). C++
+     versions retained as the perf skin. TuiQml is the seed. *DONE —
+     all visual widgets ported at render parity; Grid stays C++ (layout
+     container, not visual). `flexWrap` added to `TuiItem` as a building
+     block. See "Implementation progress" at the top.*
+  4. **Surface the remaining gating C++ primitives** — `cursorInfo` as
+     settable — then port the ⚠ widgets (Input/TextEdit) to QML.
+     (Viewport/clip surface extracted into `TuiViewport` in commit
+     `b3286b6`.)
   5. **Skin object** (`name → impl-type` map + `base:`); default maps every
      widget to its QML component, C++ type = the perf escape hatch.
   6. **Per-document resolver** (load-time type resolution) — covers the

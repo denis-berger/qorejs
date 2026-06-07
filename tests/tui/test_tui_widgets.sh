@@ -28,6 +28,7 @@ fail=0
 run_fixture tui_spinner.qml     TUI_SPINNER_OK     || fail=1
 run_fixture tui_table.qml       TUI_TABLE_OK       || fail=1
 run_fixture tui_grid.qml        TUI_GRID_OK        || fail=1
+run_fixture tui_flexwrap.qml    TUI_FLEXWRAP_OK    || fail=1
 run_fixture tui_scrollview.qml  TUI_SCROLLVIEW_OK  || fail=1
 run_fixture tui_scrollview_flex.qml TUI_SCROLLVIEW_FLEX_OK || fail=1
 run_fixture tui_scrollview_bare.qml TUI_SCROLLVIEW_BARE_OK || fail=1

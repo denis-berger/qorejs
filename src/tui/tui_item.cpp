@@ -338,6 +338,16 @@ void TuiItem::setAlignItems(int v) {
     scheduleLayout();
 }
 
+bool TuiItem::flexWrap() const { return m_flexWrap; }
+void TuiItem::setFlexWrap(bool v) {
+    if (m_flexWrap == v) return;
+    m_flexWrap = v;
+    m_flexConfigured = true;
+    applyFlexStyle();
+    emit flexWrapChanged();
+    scheduleLayout();
+}
+
 void TuiItem::applyFlexStyle() {
     YGNodeRef n = yogaNode();
     if (m_flexDirection == QLatin1String("row"))
@@ -348,6 +358,7 @@ void TuiItem::applyFlexStyle() {
     YGNodeStyleSetPadding(n, YGEdgeAll, m_padding);
     YGNodeStyleSetJustifyContent(n, static_cast<YGJustify>(m_justifyContent));
     YGNodeStyleSetAlignItems(n, static_cast<YGAlign>(m_alignItems));
+    YGNodeStyleSetFlexWrap(n, m_flexWrap ? YGWrapWrap : YGWrapNoWrap);
 }
 
 void TuiItem::updateMeasureFunc() {

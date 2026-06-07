@@ -92,6 +92,7 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
     Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
     Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
+    Q_PROPERTY(bool flexWrap READ flexWrap WRITE setFlexWrap NOTIFY flexWrapChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
@@ -150,6 +151,8 @@ public:
     void  setJustifyContent(int v);
     int   alignItems() const;
     void  setAlignItems(int v);
+    bool  flexWrap() const;
+    void  setFlexWrap(bool v);
 
     // Resolve a theme role to a concrete Style by walking self -> ancestors:
     // each themed ancestor fills still-unset fg/bg fields and OR-merges attrs;
@@ -308,6 +311,7 @@ signals:
     void paddingChanged();
     void justifyContentChanged();
     void alignItemsChanged();
+    void flexWrapChanged();
     void pressed(TuiMouseEvent* event);
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
@@ -400,5 +404,6 @@ private:
     float m_padding = 0;
     int   m_justifyContent = 0;     // YGJustifyFlexStart
     int   m_alignItems = 4;         // YGAlignStretch
+    bool  m_flexWrap = false;
     bool  m_flexConfigured = false;
 };
