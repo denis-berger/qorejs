@@ -22,6 +22,30 @@ YGSize itemContentMeasure(YGNodeConstRef node, float, YGMeasureMode,
     return {w, h};
 }
 
+// --- QML resolver bridge helpers ---
+tui::Role roleFromName(const QString& name) {
+    if (name == QLatin1String("accent"))    return tui::Role::Accent;
+    if (name == QLatin1String("focus"))     return tui::Role::Focus;
+    if (name == QLatin1String("selection")) return tui::Role::Selection;
+    if (name == QLatin1String("header"))    return tui::Role::Header;
+    if (name == QLatin1String("muted"))     return tui::Role::Muted;
+    if (name == QLatin1String("border"))    return tui::Role::Border;
+    return tui::Role::Base;
+}
+
+QVariantMap styleToMap(tui::Style s) {
+    return {{QStringLiteral("fg"), s.fg},
+            {QStringLiteral("bg"), s.bg},
+            {QStringLiteral("attrs"), int(s.attrs)}};
+}
+
+tui::Style mapToStyle(const QVariantMap& m) {
+    tui::Style s;
+    s.fg    = m.value(QStringLiteral("fg")).toInt();
+    s.bg    = m.value(QStringLiteral("bg")).toInt();
+    s.attrs = m.value(QStringLiteral("attrs")).toInt();
+    return s;
+}
 } // namespace
 
 TuiItem::TuiItem(QObject* parent) : QObject(parent) {
@@ -153,7 +177,40 @@ void TuiItem::translateSubtree(int dx, int dy) {
 int TuiItem::contentScrollX() const { return 0; }
 int TuiItem::contentScrollY() const { return 0; }
 
-bool TuiItem::cursorInfo(int&, int&, int&) const { return false; }
+bool TuiItem::cursorInfo(int& col, int& row, int& shapeCode) const {
+    if (m_cursorInfoExplicit) {
+        col = m_cursorCol;
+        row = m_cursorRow;
+        shapeCode = m_cursorShape;
+        return true;
+    }
+    return false;
+}
+
+int  TuiItem::cursorCol() const { return m_cursorCol; }
+void TuiItem::setCursorCol(int v) {
+    if (m_cursorCol == v && m_cursorInfoExplicit) return;
+    m_cursorCol = v;
+    m_cursorInfoExplicit = true;
+    emit cursorColChanged();
+    scheduleRender();
+}
+int  TuiItem::cursorRow() const { return m_cursorRow; }
+void TuiItem::setCursorRow(int v) {
+    if (m_cursorRow == v && m_cursorInfoExplicit) return;
+    m_cursorRow = v;
+    m_cursorInfoExplicit = true;
+    emit cursorRowChanged();
+    scheduleRender();
+}
+int  TuiItem::cursorShape() const { return m_cursorShape; }
+void TuiItem::setCursorShape(int v) {
+    if (m_cursorShape == v && m_cursorInfoExplicit) return;
+    m_cursorShape = v;
+    m_cursorInfoExplicit = true;
+    emit cursorShapeChanged();
+    scheduleRender();
+}
 
 bool TuiItem::hardwareCursorActive() const {
     TuiScreenBase* screen = findScreen();
@@ -454,6 +511,52 @@ bool TuiItem::unicodeGlyphs() const {
 
 tui::BorderGlyphs TuiItem::resolvedBorderGlyphs() const {
     return tui::borderGlyphs(glyphPreset(tui::Glyph::Border), unicodeGlyphs());
+}
+
+// --- QML-facing resolver bridge implementations ---
+
+QVariantMap TuiItem::resolveRole(const QString& roleName) const {
+    return styleToMap(roleStyle(roleFromName(roleName)));
+}
+
+QVariantMap TuiItem::resolveThemed(const QString& roleName, int fg, int bg, int attrs) const {
+    return styleToMap(themed(roleFromName(roleName), fg, bg, attrs));
+}
+
+QVariantMap TuiItem::resolveFocus(const QVariantMap& baseStyle) const {
+    return styleToMap(focusStyle(mapToStyle(baseStyle)));
+}
+
+QVariantMap TuiItem::resolveSecondary(const QString& roleName, const QVariantMap& baseStyle) const {
+    return styleToMap(secondaryStyle(roleFromName(roleName), mapToStyle(baseStyle)));
+}
+
+QVariantMap TuiItem::resolveMuted(const QVariantMap& baseStyle) const {
+    return styleToMap(mutedStyle(mapToStyle(baseStyle)));
+}
+
+QString TuiItem::resolvedButtonOpen() const {
+    return tui::buttonOpen(glyphPreset(tui::Glyph::Button), unicodeGlyphs());
+}
+
+QString TuiItem::resolvedButtonClose() const {
+    return tui::buttonClose(glyphPreset(tui::Glyph::Button), unicodeGlyphs());
+}
+
+QString TuiItem::resolvedToggleOn() const {
+    return tui::toggleOn(glyphPreset(tui::Glyph::Toggle), unicodeGlyphs());
+}
+
+QString TuiItem::resolvedToggleOff() const {
+    return tui::toggleOff(glyphPreset(tui::Glyph::Toggle), unicodeGlyphs());
+}
+
+QString TuiItem::resolvedMarker() const {
+    return tui::marker(glyphPreset(tui::Glyph::Marker), unicodeGlyphs());
+}
+
+int TuiItem::resolvedScrollbarThumb() const {
+    return int(tui::scrollbarThumb(glyphPreset(tui::Glyph::Scrollbar), unicodeGlyphs()));
 }
 
 void TuiItem::mousePressEvent(TuiMouseEvent* ev)   { emit pressed(ev); }

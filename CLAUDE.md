@@ -599,6 +599,22 @@ per quirk.
   `componentComplete()`, unaffected). `src/tui_qml/{Label,Hbox,Vbox,Button}.qml`
   now subclass `Item`. Suite green; `ldd` clean. The rest of Tier 2 (Skins)
   remains design-only.
+  **Tier-2 step 4 — theme-aware QML widgets + cursorInfo — DONE.** The C++
+  theme resolvers were exposed to QML via 12 `Q_INVOKABLE` bridge methods on
+  `TuiItem` (`resolveRole`/`resolveThemed`/`resolveFocus`/`resolveSecondary`/
+  `resolveMuted` returning `{fg,bg,attrs}` maps; `resolvedButtonOpen/Close`/
+  `resolvedToggleOn/Off`/`resolvedMarker`/`resolvedScrollbarThumb` for glyphs).
+  All 7 visual QML widgets (`Label`/`Button`/`Checkbox`/`Progress`/`Spinner`/
+  `List`/`Table`) now resolve theme roles and glyph presets instead of using
+  raw `fg`/`bg` and hardcoded attrs — matching the C++ widget pattern exactly.
+  No-theme apps render identically to before (resolvers return defaults).
+  `cursorCol`/`cursorRow`/`cursorShape` Q_PROPERTY on `TuiItem` allow QML
+  widgets to drive the hardware text cursor (the base `cursorInfo()` returns
+  these when explicitly set), unblocking future QML Input/TextEdit ports.
+  C++ widgets that override `cursorInfo()` are unaffected. Tests:
+  `tests/tui/test_tui_qml_themed.sh` (QML widgets pick up theme colors),
+  `tests/tui/test_tui_cursor_info.sh` (declarative cursor drives hardware
+  cursor). Suite green (131/131); `ldd` clean.
   The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
   removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
   `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.

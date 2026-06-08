@@ -65,14 +65,27 @@ Item {
 
     onPaintRequested: function(p) {
         if (columns.length === 0) return;
+
+        // Four-role resolution (mirrors table.cpp exactly).
+        var base = resolveThemed("base", root.fg, root.bg, 0);
+
+        // Header: 3-tier fallback (explicit prop > Header role > base).
+        var hd = resolveRole("header");
+        var hFg = root.headerFg >= 0 ? root.headerFg : (hd.fg >= 0 ? hd.fg : base.fg);
+        var hBg = root.headerBg >= 0 ? root.headerBg : (hd.bg >= 0 ? hd.bg : base.bg);
+        var hAttrs = hd.attrs ? hd.attrs : 8; // AttrBold fallback
+
+        // Selection + Focus (same pattern as List).
+        var sel = resolveThemed("selection", root.selectedFg, root.selectedBg, 0);
+        var f   = resolveRole("focus");
+        var focusAttrs = (f.fg >= 0 || f.bg >= 0 || f.attrs) ? f.attrs : 16;
+
         var dataStart = 0;
         if (showHeader) {
-            var hFg = headerFg >= 0 ? headerFg : fg;
-            var hBg = headerBg >= 0 ? headerBg : bg;
             var col = 0;
             for (var c = 0; c < columns.length; ++c) {
-                if (c > 0) { p.text(col, 0, separator, hFg, hBg, 8); col += _sepW; } // 8 = AttrBold
-                p.text(col, 0, _clip(columns[c].header, columns[c].width || 10), hFg, hBg, 8);
+                if (c > 0) { p.text(col, 0, separator, hFg, hBg, hAttrs); col += _sepW; }
+                p.text(col, 0, _clip(columns[c].header, columns[c].width || 10), hFg, hBg, hAttrs);
                 col += (columns[c].width || 10);
             }
             dataStart = 1;
@@ -81,18 +94,15 @@ Item {
         for (var r = 0; r < visibleRows; ++r) {
             var idx = _scroll + r;
             if (idx >= model.length) break;
-            var sel = (idx === currentIndex);
-            var rfg = fg, rbg = bg, attrs = 0;
-            if (sel) {
-                if (selectedFg >= 0) rfg = selectedFg;
-                if (selectedBg >= 0) rbg = selectedBg;
-                if (root.activeFocus) attrs |= 16; // AttrReverse
-            }
+            var isSel = (idx === currentIndex);
+            var s = isSel ? sel : base;
+            var attrs = s.attrs;
+            if (isSel && root.activeFocus) attrs |= focusAttrs;
             var row = model[idx] || {};
             var cc = 0, rowRow = dataStart + r;
             for (var k = 0; k < columns.length; ++k) {
-                if (k > 0) { p.text(cc, rowRow, separator, rfg, rbg, attrs); cc += _sepW; }
-                p.text(cc, rowRow, _clip(row[columns[k].key], columns[k].width || 10), rfg, rbg, attrs);
+                if (k > 0) { p.text(cc, rowRow, separator, s.fg, s.bg, attrs); cc += _sepW; }
+                p.text(cc, rowRow, _clip(row[columns[k].key], columns[k].width || 10), s.fg, s.bg, attrs);
                 cc += (columns[k].width || 10);
             }
         }

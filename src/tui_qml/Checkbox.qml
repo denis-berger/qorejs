@@ -24,10 +24,11 @@ Item {
     onCheckedChanged: requestRender()
 
     onPaintRequested: function(p) {
-        var attrs = root.activeFocus ? 16 : 0; // 16 = AttrReverse
-        var indicator = (root.checked ? "[✓]" : "[ ]") + " ";
-        p.text(0, 0, indicator, root.fg, root.bg, attrs); // always 4 cells
-        p.text(4, 0, root.text, root.fg, root.bg, attrs);
+        var s = resolveThemed("base", root.fg, root.bg, 0);
+        if (root.activeFocus) s = resolveFocus(s);
+        var indicator = (root.checked ? resolvedToggleOn() : resolvedToggleOff()) + " ";
+        p.text(0, 0, indicator, s.fg, s.bg, s.attrs);
+        p.text(Render.textWidth(indicator), 0, root.text, s.fg, s.bg, s.attrs);
     }
 
     onKeyPressed: function(key, text) {

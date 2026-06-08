@@ -14,5 +14,9 @@ Item {
     contentWidth: Render.textWidth(text)
 
     // `p` is the painter parameter of paintRequested(TuiPainter* p).
-    onPaintRequested: function(p) { if (text.length > 0) p.text(0, 0, text, fg, bg); }
+    onPaintRequested: function(p) {
+        if (text.length === 0) return;
+        var s = resolveThemed("base", root.fg, root.bg, 0);
+        p.text(0, 0, text, s.fg, s.bg, s.attrs);
+    }
 }

@@ -39,6 +39,8 @@ Item {
     onPaintRequested: function(p) {
         var frames = root._sets[root.style];
         if (!frames) return;
-        p.text(0, 0, frames[root._frame % frames.length], root.fg, root.bg);
+        var base = resolveThemed("base", root.fg, root.bg, 0);
+        var acc = resolveSecondary("accent", base);
+        p.text(0, 0, frames[root._frame % frames.length], acc.fg, acc.bg, acc.attrs);
     }
 }

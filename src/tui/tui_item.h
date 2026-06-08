@@ -93,6 +93,12 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
     Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
     Q_PROPERTY(bool flexWrap READ flexWrap WRITE setFlexWrap NOTIFY flexWrapChanged)
+    // Declarative text cursor position/shape for QML-authored text widgets.
+    // When set (col >= 0), cursorInfo() returns these values instead of the
+    // default false.  C++ subclasses that override cursorInfo() are unaffected.
+    Q_PROPERTY(int cursorCol READ cursorCol WRITE setCursorCol NOTIFY cursorColChanged)
+    Q_PROPERTY(int cursorRow READ cursorRow WRITE setCursorRow NOTIFY cursorRowChanged)
+    Q_PROPERTY(int cursorShape READ cursorShape WRITE setCursorShape NOTIFY cursorShapeChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
@@ -187,8 +193,27 @@ public:
     // else auto-detect from the locale).  The resolved* helpers turn those
     // into concrete chars via tui_glyphs.h.
     QString glyphPreset(tui::Glyph g) const;
-    bool    unicodeGlyphs() const;
+    Q_INVOKABLE bool unicodeGlyphs() const;
     tui::BorderGlyphs resolvedBorderGlyphs() const;
+
+    // --- QML-facing theme resolver bridge ---
+    // Wrap the C++ resolvers for QML access: role names as strings,
+    // return {fg, bg, attrs} QVariantMaps.  Pure query wrappers over the
+    // existing tree-walk resolvers — no new state or logic.
+    Q_INVOKABLE QVariantMap resolveRole(const QString& roleName) const;
+    Q_INVOKABLE QVariantMap resolveThemed(const QString& roleName, int fg, int bg, int attrs) const;
+    Q_INVOKABLE QVariantMap resolveFocus(const QVariantMap& baseStyle) const;
+    Q_INVOKABLE QVariantMap resolveSecondary(const QString& roleName, const QVariantMap& baseStyle) const;
+    Q_INVOKABLE QVariantMap resolveMuted(const QVariantMap& baseStyle) const;
+
+    // Resolved glyph helpers — one call per concrete character, combining
+    // glyphPreset() + unicodeGlyphs() + the tui::*() function.
+    Q_INVOKABLE QString resolvedButtonOpen() const;
+    Q_INVOKABLE QString resolvedButtonClose() const;
+    Q_INVOKABLE QString resolvedToggleOn() const;
+    Q_INVOKABLE QString resolvedToggleOff() const;
+    Q_INVOKABLE QString resolvedMarker() const;
+    Q_INVOKABLE int     resolvedScrollbarThumb() const;
 
     // Resolved participation: walk self->ancestors, first explicit On/Off
     // wins; if none is explicit, fall back to Screen.mouseMode (Implicit ->
@@ -252,6 +277,16 @@ public:
     // The Screen uses this to drive the real terminal cursor.  Default: false.
     virtual bool cursorInfo(int& col, int& row, int& shapeCode) const;
 
+    // QML-facing cursor properties — when any is explicitly set, the base
+    // cursorInfo() returns those values (see above).  Shape codes match
+    // DECSCUSR: 1 = blinking block, 5 = blinking bar, etc.
+    int  cursorCol() const;
+    void setCursorCol(int v);
+    int  cursorRow() const;
+    void setCursorRow(int v);
+    int  cursorShape() const;
+    void setCursorShape(int v);
+
     // True when the real terminal hardware cursor should drive this item: it
     // is reachable from a Screen with hardwareCursor() enabled and has no
     // virtual-surface (clipsChildren) ancestor whose buffer-local coordinates
@@ -312,6 +347,9 @@ signals:
     void justifyContentChanged();
     void alignItemsChanged();
     void flexWrapChanged();
+    void cursorColChanged();
+    void cursorRowChanged();
+    void cursorShapeChanged();
     void pressed(TuiMouseEvent* event);
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
@@ -406,4 +444,9 @@ private:
     int   m_alignItems = 4;         // YGAlignStretch
     bool  m_flexWrap = false;
     bool  m_flexConfigured = false;
+    // Declarative cursor info (set from QML, read by base cursorInfo()).
+    int  m_cursorCol = -1;
+    int  m_cursorRow = -1;
+    int  m_cursorShape = 0;
+    bool m_cursorInfoExplicit = false;
 };

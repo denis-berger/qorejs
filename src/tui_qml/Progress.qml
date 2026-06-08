@@ -21,22 +21,23 @@ Item {
     onPaintRequested: function(p) {
         var w = p.width();
         if (w <= 0) return;
+        var base = resolveThemed("base", root.fg, root.bg, 0);
+        var fill = resolveSecondary("accent", base);
+        var empty = resolveMuted(base);
         var filledCols = Math.round(root.value * w);
-        // Use only the first codepoint of each char, one cell per column —
-        // mirrors progress.cpp's firstCodepoint()/p->cell() (a multi-codepoint
-        // string must not bleed past its single column).
         var fcp = root.filledChar.length > 0 ? root.filledChar.codePointAt(0) : 32;
         var ecp = root.emptyChar.length > 0 ? root.emptyChar.codePointAt(0) : 32;
         for (var c = 0; c < w; ++c) {
             var on = c < filledCols;
-            p.cell(c, 0, on ? fcp : ecp, root.fg, root.bg);
+            var s = on ? fill : empty;
+            p.cell(c, 0, on ? fcp : ecp, s.fg, s.bg, s.attrs);
         }
         if (root.showPercent) {
             var pct = Math.round(root.value * 100) + "%";
             var start = Math.floor((w - pct.length) / 2);
             if (start >= 0 && start + pct.length <= w)
                 for (var i = 0; i < pct.length; ++i)
-                    p.text(start + i, 0, pct.charAt(i), root.fg, root.bg);
+                    p.text(start + i, 0, pct.charAt(i), base.fg, base.bg, base.attrs);
         }
     }
 }

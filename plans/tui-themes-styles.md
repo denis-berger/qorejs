@@ -1,8 +1,9 @@
 # TUI Theming & Skins — design
 
 Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette, color + glyph)
-DONE; Tier-2 step 2 (fold `Paintable` → `Item`) DONE** — rest of Tier-2 (Skins)
-design-only (see "Implementation progress" below). Tracks
+DONE; Tier-2 steps 2–4 (fold `Paintable` → `Item`, QML widget ports,
+theme-aware QML widgets + cursorInfo) DONE** — rest of Tier-2 (Skins
+steps 5–7) design-only (see "Implementation progress" below). Tracks
 `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
@@ -35,19 +36,29 @@ Terminology: we use **Skin** (not "Style") for swappable widget
     rendering) with imperative per-child Yoga calls (`applyChildBasis` →
     `YGNodeStyleSetFlexBasisPercent`), not a skinning target — it doesn't need
     QML authoring the way paint-facing widgets do.
-  - **Still C++-only (per step 4):**
-    - **Input/TextEdit** — the gating primitive is `cursorInfo` as settable
-      (today a C++-only virtual).
+  - **Still C++-only:**
+    - **Input/TextEdit** — QML port deferred; the gating primitive (`cursorInfo`
+      as settable) is now available (see step 4 below).
     - **ScrollView/Canvas** — the viewport/clip surface was extracted into
-      `TuiViewport` (commit `b3286b6`); the remaining work is the QML port.
-    - **Theme-awareness of the QML widgets.** These ports match the *existing*
-      TuiQml level: raw `fg`/`bg` + hardcoded focus attr (16=AttrReverse) /
-      glyphs, NOT the themed resolver the C++ widgets now use. So under a
-      `Theme` the QML skin currently ignores roles. Closing this needs the
-      protected resolvers (`themed`/`roleStyle`/`focusStyle`/`glyphPreset`/
-      `unicodeGlyphs`) exposed to QML (likely returning a `{fg,bg,attrs}` map +
-      glyph string getters) — a natural companion to the Skin-object work
-      (step 5), not part of the raw port.
+      `TuiViewport` (commit `b3286b6`); the QML port remains future work.
+
+- **Theme-aware QML widgets + cursorInfo (Tier-2 step 4) — DONE.** The C++
+  theme resolvers were exposed to QML via 12 `Q_INVOKABLE` bridge methods on
+  `TuiItem`: 5 style resolvers (`resolveRole`/`resolveThemed`/`resolveFocus`/
+  `resolveSecondary`/`resolveMuted`) returning `{fg,bg,attrs}` QVariantMaps from
+  role-name strings, and 6 glyph resolvers (`resolvedButtonOpen`/`Close`,
+  `resolvedToggleOn`/`Off`, `resolvedMarker`, `resolvedScrollbarThumb`).
+  `unicodeGlyphs()` promoted to `Q_INVOKABLE`. All 7 visual QML widgets
+  (`Label`/`Button`/`Checkbox`/`Progress`/`Spinner`/`List`/`Table`) now resolve
+  theme roles and glyph presets instead of raw `fg`/`bg` + hardcoded attrs —
+  matching the C++ widget paint pattern exactly. No-theme apps render
+  identically to before (resolvers return defaults when no `Theme` is in scope).
+  `cursorCol`/`cursorRow`/`cursorShape` Q_PROPERTY on `TuiItem` allow QML
+  widgets to drive the hardware text cursor (base `cursorInfo()` returns these
+  when explicitly set); C++ widgets that override `cursorInfo()` are unaffected.
+  Tests: `tests/tui/test_tui_qml_themed.sh` (QML widgets pick up theme colors),
+  `tests/tui/test_tui_cursor_info.sh` (declarative cursor drives hardware
+  cursor). Full suite green (131/131); `ldd` clean.
   - **Stack note:** a cross-document `Component.onCompleted` fires *after* the
     outer host's, and its `requestLayout()` defers — so a test that constructs
     and inspects in the same tick sees the pre-hide state. Real (running) apps

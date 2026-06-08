@@ -16,12 +16,19 @@ Item {
     property int bg: -1
     property int selectedFg: -1
     property int selectedBg: -1
-    property string prefix: "> "
+    // Empty = unset: use the themed Marker glyph (re-resolved each paint, so a
+    // theme that swaps the marker takes effect).  A non-empty value is an
+    // explicit override (mirrors C++ m_prefixExplicit, without the binding hack:
+    // a bound default would itself fire onPrefixChanged and look "explicit").
+    property string prefix: ""
     signal accepted()
 
     property int _scroll: 0
 
-    readonly property int _prefW: Render.textWidth(prefix)
+    // The rendered marker: explicit prefix wins, otherwise themed glyph + space.
+    readonly property string _marker: prefix.length > 0 ? prefix : (resolvedMarker() + " ")
+
+    readonly property int _prefW: Render.textWidth(_marker)
     contentWidth: {
         var max = 0;
         for (var i = 0; i < model.length; ++i) {
@@ -48,19 +55,26 @@ Item {
 
     onPaintRequested: function(p) {
         if (model.length === 0) return;
-        var spaces = " ".repeat(_prefW);
+
+        var markerStr = root._marker;
+        var prefW = root._prefW;
+        var spaces = " ".repeat(prefW);
+
+        // Three-role resolution (mirrors list.cpp exactly).
+        var base = resolveThemed("base", root.fg, root.bg, 0);
+        var sel  = resolveThemed("selection", root.selectedFg, root.selectedBg, 0);
+        var f    = resolveRole("focus");
+        var focusAttrs = (f.fg >= 0 || f.bg >= 0 || f.attrs) ? f.attrs : 16;
+
         for (var r = 0; r < p.height(); ++r) {
             var idx = _scroll + r;
             if (idx >= model.length) break;
-            var sel = (idx === currentIndex);
-            var rfg = root.fg, rbg = root.bg, attrs = 0;
-            if (sel) {
-                if (root.selectedFg >= 0) rfg = root.selectedFg;
-                if (root.selectedBg >= 0) rbg = root.selectedBg;
-                if (root.activeFocus) attrs |= 16; // AttrReverse
-            }
-            p.text(0, r, sel ? root.prefix : spaces, rfg, rbg, attrs);
-            p.text(_prefW, r, model[idx], rfg, rbg, attrs);
+            var isSel = (idx === currentIndex);
+            var s = isSel ? sel : base;
+            var attrs = s.attrs;
+            if (isSel && root.activeFocus) attrs |= focusAttrs;
+            p.text(0, r, isSel ? markerStr : spaces, s.fg, s.bg, attrs);
+            p.text(prefW, r, model[idx], s.fg, s.bg, attrs);
         }
     }
 

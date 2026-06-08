@@ -16,8 +16,10 @@ Item {
     contentWidth: Render.textWidth(text) + 4   // "[ " + text + " ]"
 
     onPaintRequested: function(p) {
-        var attrs = root.activeFocus ? 16 : 0; // 16 = AttrReverse
-        p.text(0, 0, "[ " + root.text + " ]", root.fg, root.bg, attrs);
+        var s = resolveThemed("base", root.fg, root.bg, 0);
+        if (root.activeFocus) s = resolveFocus(s);
+        var open = resolvedButtonOpen(), close = resolvedButtonClose();
+        p.text(0, 0, open + " " + root.text + " " + close, s.fg, s.bg, s.attrs);
     }
 
     onKeyPressed: function(key, text) {
