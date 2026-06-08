@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v0.11 Step C: settable cursorInfo from QML.  Verifies that an Item with
-# cursorCol/cursorRow/cursorShape set drives the hardware cursor output.
+# cursorScreenCol/cursorScreenRow/cursorShape set drives the hardware cursor output.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

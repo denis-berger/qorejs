@@ -341,6 +341,20 @@ and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
 | `tui-mouse.qml` | Mouse support — `mouseMode: Screen.Explicit` + per-widget `mouseEnabled`, `onPressed`/`onWheel(ev)` with `TuiMouseEvent` (`button`/`x`/`y`/`wheelDelta`/`accepted`), click-to-focus, scroll wheel on `List`. (`tui-gallery.qml` shows `Screen.Implicit` — mouse on everywhere, no per-widget flags.) |
 | `tui-gallery.qml` | Capstone showcase — every widget, layout, and feature across seven tab-switched pages (`Stack`): Labels, Inputs/`TextEdit`, Buttons/`Checkbox`, `List`/`Table`, `Progress`/`Spinner`, layouts/borders/attached props, `ScrollView`/`Canvas`. Mouse + keyboard active throughout. |
 
+### Pure-QML widget set (`TuiQml`)
+
+The widgets above are the C++ "perf skin" (`import Tui`). The same widgets are
+also authored entirely in QML — the **default skin** (`import TuiQml`) — built
+on the base `Tui` `Item` with no per-widget C++. Both render and behave
+identically; these examples exercise the QML skin. See
+[`docs/tui/theming.md`](../docs/tui/theming.md).
+
+| Example | What it shows |
+|---------|--------------|
+| `tui-qml-widgets.qml` | The QML `Label`/`Hbox`/`Vbox`/`Button` on the Tui core — `mouseMode: Screen.Implicit` + per-button `focus: true` (the toolkit's mouse + tab-order conventions). |
+| `tui-qml-gallery.qml` | Capstone for the QML skin — `Label`/`Checkbox`/`Progress`/`Spinner`/`List`/`Table`/`Stack`/`Input`/`TextEdit`, all 100% QML, with Tab navigation, arrows, mouse, and a live `Progress` bar. |
+| `tui-qml-text.qml` | QML `Input` + multi-line `TextEdit` — Tab between fields (TextEdit keeps Tab to insert spaces), Enter submits the Input, and the focused widget drives the real terminal cursor (bar in insert mode, block in overwrite via the Insert key). |
+
 ### Multi-file TUI applications
 
 | Directory | Usage | What it shows |

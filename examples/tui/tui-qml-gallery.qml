@@ -1,6 +1,7 @@
 // Showcase of the pure-QML widget set (TuiQml) running on the Tui C++ core.
-// Checkbox / Progress / Spinner / List / Table / Stack here are 100% QML
-// (src/tui_qml/*.qml), built on the base Tui Item — no per-widget C++.
+// Checkbox / Progress / Spinner / List / Table / Stack / Input / TextEdit here
+// are 100% QML (src/tui_qml/*.qml), built on the base Tui Item — no per-widget
+// C++.  Input/TextEdit drive the real terminal cursor (bar in insert mode).
 //
 //   qorejs examples/tui/tui-qml-gallery.qml
 //
@@ -66,6 +67,30 @@ T.Screen {
                     model: [{ name: "Apples", qty: "12" },
                             { name: "Bananas", qty: "7" },
                             { name: "Cherries", qty: "30" }]
+                }
+            }
+        }
+
+        // --- text entry: Input + multi-line TextEdit (Tab between them) ---
+        Hbox {
+            spacing: 3
+            Vbox {
+                spacing: 1
+                Label { text: "Name (Input):"; fg: 0xFFCC00 }
+                Input {
+                    id: name
+                    focus: true
+                    placeholderText: "type a name…"
+                    onAccepted: status.text = "Hello, " + text + "!"
+                }
+            }
+            Vbox {
+                spacing: 1
+                Label { text: "Notes (TextEdit, Tab inserts spaces):"; fg: 0xFFCC00 }
+                TextEdit {
+                    id: notes
+                    focus: true
+                    text: "first line\nsecond line"
                 }
             }
         }

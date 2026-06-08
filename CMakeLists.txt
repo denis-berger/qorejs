@@ -129,6 +129,8 @@ qt_add_qml_module(tuiqml_module
         src/tui_qml/Stack.qml
         src/tui_qml/List.qml
         src/tui_qml/Table.qml
+        src/tui_qml/Input.qml
+        src/tui_qml/TextEdit.qml
 )
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
         DESTINATION "${QML_INSTALL_DIR}/TuiQml"

@@ -1,9 +1,10 @@
 # TUI Theming & Skins — design
 
 Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette, color + glyph)
-DONE; Tier-2 steps 2–4 (fold `Paintable` → `Item`, QML widget ports,
-theme-aware QML widgets + cursorInfo) DONE** — rest of Tier-2 (Skins
-steps 5–7) design-only (see "Implementation progress" below). Tracks
+DONE; Tier-2 steps 2–4 (fold `Paintable` → `Item`, QML widget ports incl.
+Input/TextEdit, theme-aware QML widgets + cursor) DONE — every visual widget
+now exists in both QML (default skin) and C++ (perf skin)** — rest of Tier-2
+(Skins steps 5–7) design-only (see "Implementation progress" below). Tracks
 `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
@@ -36,9 +37,28 @@ Terminology: we use **Skin** (not "Style") for swappable widget
     rendering) with imperative per-child Yoga calls (`applyChildBasis` →
     `YGNodeStyleSetFlexBasisPercent`), not a skinning target — it doesn't need
     QML authoring the way paint-facing widgets do.
-  - **Still C++-only:**
-    - **Input/TextEdit** — QML port deferred; the gating primitive (`cursorInfo`
-      as settable) is now available (see step 4 below).
+  - **Input/TextEdit ported to QML — DONE.** `src/tui_qml/Input.qml` +
+    `TextEdit.qml` reach render + behavior parity with their C++ twins
+    (`tests/tui/test_tui_qml_input.sh` asserts byte-identical `inspect()` rows;
+    `test_tui_qml_input_type.sh` is a PTY test: typing updates `text`, Enter
+    fires `accepted()`, and the focused widget drives the real hardware cursor).
+    Two prerequisite primitives were surfaced on `TuiItem` (the established
+    "expose an existing C++-only mechanism to QML" pattern, like `flexWrap`):
+    (a) a **settable `acceptsTab`** property (base `acceptsTab()` returns
+    `m_acceptsTab`; the C++ `TextEdit` override → `true` still wins) so a QML
+    `TextEdit` can claim Tab; (b) the hardware-cursor base props added in step 4
+    were **renamed `cursorCol`/`cursorRow` → `cursorScreenCol`/`cursorScreenRow`**
+    (kept `cursorShape`) to free the `cursorRow`/`cursorCol` names for
+    `TextEdit`'s text-caret API (line/column in characters, ≠ screen cells). The
+    QML ports use the base cursor props for the real terminal cursor instead of
+    a synthetic painted cell — see the known limitation below. Example:
+    `examples/tui/tui-qml-text.qml`.
+    - **Known limitation:** inside a `clipsChildren` viewport
+      (ScrollView/Canvas) `hardwareCursorActive()` is false and the C++ widgets
+      fall back to a synthetic painted-cursor cell (a buffer read-modify-write
+      the painter can't express). The QML ports can't replicate that RMW, so a
+      QML text widget inside a clipping viewport shows no cursor (a genuine fix
+      would need a painter "invert cell" op — out of scope).
     - **ScrollView/Canvas** — the viewport/clip surface was extracted into
       `TuiViewport` (commit `b3286b6`); the QML port remains future work.
 
@@ -324,7 +344,7 @@ Item
 │                       default [QML]  · perf [C++]   ✓ ported
 ├── Hbox / Vbox / Stack            [QML]              ✓ ported
 ├── Grid                         [C++ stays]           layout container (not visual)
-├── Input / TextEdit   default [QML*] · perf [C++]   ⚠ needs cursor primitive
+├── Input / TextEdit   default [QML]  · perf [C++]   ✓ ported
 └── ScrollView / Canvas            [C++ → QML]        viewport extracted (TuiViewport)
 ```
 
@@ -332,10 +352,13 @@ Item
 1. **Viewport / clip surface** — extract the private-`CellBuffer` + `blit` +
    `contentScrollX/Y` machinery out of `ScrollView`/`Canvas` into a composable
    C++ primitive a QML widget can wrap. Unblocks QML `ScrollView`/`Canvas`.
-2. **`cursorInfo` as a settable property/invokable on `Item`** — today a
-   C++-only virtual, so a QML text widget can't report its hardware cursor (the
-   synthetic painted cursor is a buffer RMW the painter can't express). Unblocks
-   QML `Input`/`TextEdit`.
+   *DONE — extracted into `TuiViewport` (commit `b3286b6`); QML port still
+   future work.*
+2. **Hardware cursor as settable properties on `Item`** — the C++-only
+   `cursorInfo()` virtual was a write-only dead end for QML. *DONE — settable
+   `cursorScreenCol`/`cursorScreenRow`/`cursorShape` (the base `cursorInfo()`
+   returns them when set), plus a settable `acceptsTab`. Unblocked the QML
+   `Input`/`TextEdit` ports (now done — see "Implementation progress").*
 
 Everything else needs **no new C++**: the base already exposes paint, key
 (`keyPressed`/`acceptKey`), mouse (`mousePressEvent`), focus, and theme resolve.
@@ -495,10 +518,12 @@ adds **per-subtree** scoping.
      all visual widgets ported at render parity; Grid stays C++ (layout
      container, not visual). `flexWrap` added to `TuiItem` as a building
      block. See "Implementation progress" at the top.*
-  4. **Surface the remaining gating C++ primitives** — `cursorInfo` as
-     settable — then port the ⚠ widgets (Input/TextEdit) to QML.
-     (Viewport/clip surface extracted into `TuiViewport` in commit
-     `b3286b6`.)
+  4. **Surface the remaining gating C++ primitives + port the ⚠ widgets
+     (Input/TextEdit) to QML.** *DONE* — settable `cursorScreenCol/Row`/
+     `cursorShape` (renamed from `cursorCol/Row`) + settable `acceptsTab` on
+     `TuiItem`; `src/tui_qml/{Input,TextEdit}.qml` at parity. See "Implementation
+     progress" at the top. (Viewport/clip surface extracted into `TuiViewport`
+     in commit `b3286b6`; QML ScrollView/Canvas remains future work.)
   5. **Skin object** (`name → impl-type` map + `base:`); default maps every
      widget to its QML component, C++ type = the perf escape hatch.
   6. **Per-document resolver** (load-time type resolution) — covers the

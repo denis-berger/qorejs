@@ -164,7 +164,12 @@ void TuiItem::childEvent(QChildEvent* event) {
 }
 
 bool TuiItem::clipsChildren() const { return false; }
-bool TuiItem::acceptsTab() const { return false; }
+bool TuiItem::acceptsTab() const { return m_acceptsTab; }
+void TuiItem::setAcceptsTab(bool v) {
+    if (m_acceptsTab == v) return;
+    m_acceptsTab = v;
+    emit acceptsTabChanged();
+}
 bool TuiItem::isOverlay() const { return false; }
 
 void TuiItem::translateSubtree(int dx, int dy) {
@@ -179,28 +184,28 @@ int TuiItem::contentScrollY() const { return 0; }
 
 bool TuiItem::cursorInfo(int& col, int& row, int& shapeCode) const {
     if (m_cursorInfoExplicit) {
-        col = m_cursorCol;
-        row = m_cursorRow;
+        col = m_cursorScreenCol;
+        row = m_cursorScreenRow;
         shapeCode = m_cursorShape;
         return true;
     }
     return false;
 }
 
-int  TuiItem::cursorCol() const { return m_cursorCol; }
-void TuiItem::setCursorCol(int v) {
-    if (m_cursorCol == v && m_cursorInfoExplicit) return;
-    m_cursorCol = v;
+int  TuiItem::cursorScreenCol() const { return m_cursorScreenCol; }
+void TuiItem::setCursorScreenCol(int v) {
+    if (m_cursorScreenCol == v && m_cursorInfoExplicit) return;
+    m_cursorScreenCol = v;
     m_cursorInfoExplicit = true;
-    emit cursorColChanged();
+    emit cursorScreenColChanged();
     scheduleRender();
 }
-int  TuiItem::cursorRow() const { return m_cursorRow; }
-void TuiItem::setCursorRow(int v) {
-    if (m_cursorRow == v && m_cursorInfoExplicit) return;
-    m_cursorRow = v;
+int  TuiItem::cursorScreenRow() const { return m_cursorScreenRow; }
+void TuiItem::setCursorScreenRow(int v) {
+    if (m_cursorScreenRow == v && m_cursorInfoExplicit) return;
+    m_cursorScreenRow = v;
     m_cursorInfoExplicit = true;
-    emit cursorRowChanged();
+    emit cursorScreenRowChanged();
     scheduleRender();
 }
 int  TuiItem::cursorShape() const { return m_cursorShape; }

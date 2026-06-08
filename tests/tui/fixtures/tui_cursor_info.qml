@@ -11,8 +11,8 @@ Screen {
     Item {
         id: cursorItem
         focus: true
-        cursorCol: 0
-        cursorRow: 0
+        cursorScreenCol: 0
+        cursorScreenRow: 0
         cursorShape: 5   // blinking bar
     }
 

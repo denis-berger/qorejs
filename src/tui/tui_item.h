@@ -93,12 +93,18 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
     Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
     Q_PROPERTY(bool flexWrap READ flexWrap WRITE setFlexWrap NOTIFY flexWrapChanged)
-    // Declarative text cursor position/shape for QML-authored text widgets.
-    // When set (col >= 0), cursorInfo() returns these values instead of the
-    // default false.  C++ subclasses that override cursorInfo() are unaffected.
-    Q_PROPERTY(int cursorCol READ cursorCol WRITE setCursorCol NOTIFY cursorColChanged)
-    Q_PROPERTY(int cursorRow READ cursorRow WRITE setCursorRow NOTIFY cursorRowChanged)
+    // Declarative hardware-cursor position/shape (absolute screen cells) for
+    // QML-authored text widgets.  When any is explicitly set, cursorInfo()
+    // returns these values instead of the default false.  Named *Screen* to
+    // distinguish from a widget's text caret (e.g. TextEdit's cursorRow/Col,
+    // which are line/column in characters, not cells).  C++ subclasses that
+    // override cursorInfo() are unaffected.
+    Q_PROPERTY(int cursorScreenCol READ cursorScreenCol WRITE setCursorScreenCol NOTIFY cursorScreenColChanged)
+    Q_PROPERTY(int cursorScreenRow READ cursorScreenRow WRITE setCursorScreenRow NOTIFY cursorScreenRowChanged)
     Q_PROPERTY(int cursorShape READ cursorShape WRITE setCursorShape NOTIFY cursorShapeChanged)
+    // Settable equivalent of the acceptsTab() virtual: a QML widget sets this
+    // true so the screen delivers Tab to it instead of moving focus.
+    Q_PROPERTY(bool acceptsTab READ acceptsTab WRITE setAcceptsTab NOTIFY acceptsTabChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
@@ -245,6 +251,7 @@ public:
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
+    void setAcceptsTab(bool v);
 
     // True for items that float above the normal tree (Popup): they are
     // skipped by the in-tree paint/iteration and instead painted last by the
@@ -280,10 +287,10 @@ public:
     // QML-facing cursor properties — when any is explicitly set, the base
     // cursorInfo() returns those values (see above).  Shape codes match
     // DECSCUSR: 1 = blinking block, 5 = blinking bar, etc.
-    int  cursorCol() const;
-    void setCursorCol(int v);
-    int  cursorRow() const;
-    void setCursorRow(int v);
+    int  cursorScreenCol() const;
+    void setCursorScreenCol(int v);
+    int  cursorScreenRow() const;
+    void setCursorScreenRow(int v);
     int  cursorShape() const;
     void setCursorShape(int v);
 
@@ -347,9 +354,10 @@ signals:
     void justifyContentChanged();
     void alignItemsChanged();
     void flexWrapChanged();
-    void cursorColChanged();
-    void cursorRowChanged();
+    void cursorScreenColChanged();
+    void cursorScreenRowChanged();
     void cursorShapeChanged();
+    void acceptsTabChanged();
     void pressed(TuiMouseEvent* event);
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
@@ -445,8 +453,9 @@ private:
     bool  m_flexWrap = false;
     bool  m_flexConfigured = false;
     // Declarative cursor info (set from QML, read by base cursorInfo()).
-    int  m_cursorCol = -1;
-    int  m_cursorRow = -1;
+    int  m_cursorScreenCol = -1;
+    int  m_cursorScreenRow = -1;
     int  m_cursorShape = 0;
     bool m_cursorInfoExplicit = false;
+    bool m_acceptsTab = false;
 };

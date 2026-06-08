@@ -608,13 +608,31 @@ per quirk.
   `List`/`Table`) now resolve theme roles and glyph presets instead of using
   raw `fg`/`bg` and hardcoded attrs — matching the C++ widget pattern exactly.
   No-theme apps render identically to before (resolvers return defaults).
-  `cursorCol`/`cursorRow`/`cursorShape` Q_PROPERTY on `TuiItem` allow QML
-  widgets to drive the hardware text cursor (the base `cursorInfo()` returns
-  these when explicitly set), unblocking future QML Input/TextEdit ports.
-  C++ widgets that override `cursorInfo()` are unaffected. Tests:
-  `tests/tui/test_tui_qml_themed.sh` (QML widgets pick up theme colors),
-  `tests/tui/test_tui_cursor_info.sh` (declarative cursor drives hardware
-  cursor). Suite green (131/131); `ldd` clean.
+  `cursorScreenCol`/`cursorScreenRow`/`cursorShape` Q_PROPERTY on `TuiItem`
+  allow QML widgets to drive the hardware text cursor (the base `cursorInfo()`
+  returns these when explicitly set). C++ widgets that override `cursorInfo()`
+  are unaffected. Tests: `tests/tui/test_tui_qml_themed.sh` (QML widgets pick up
+  theme colors), `tests/tui/test_tui_cursor_info.sh` (declarative cursor drives
+  hardware cursor). `ldd` clean.
+  **Tier-2 step 4 (cont.) — Input/TextEdit ported to QML — DONE.** The last two
+  C++-only visual widgets now have pure-QML twins (`src/tui_qml/Input.qml`,
+  `TextEdit.qml`) at render + behavior parity — every visual widget now exists
+  in both QML (default skin) and C++ (perf skin). Two prerequisite primitives
+  surfaced on `TuiItem` (the established "expose a C++-only mechanism to QML"
+  pattern): a **settable `acceptsTab`** property (base `acceptsTab()` returns
+  `m_acceptsTab`; the C++ `TextEdit` override → `true` still wins) so a QML
+  `TextEdit` claims Tab; and the step-4 hardware-cursor props were **renamed
+  `cursorCol`/`cursorRow` → `cursorScreenCol`/`cursorScreenRow`** (kept
+  `cursorShape`) to free `cursorRow`/`cursorCol` for `TextEdit`'s text-caret API
+  (line/column in characters, ≠ screen cells). The QML ports drive the real
+  terminal cursor via the base props rather than a synthetic painted cell —
+  so a QML text widget inside a `clipsChildren` viewport shows no cursor (the
+  C++ synthetic-cursor buffer read-modify-write can't be expressed by the
+  painter; out of scope). Example `examples/tui/tui-qml-text.qml`. Tests:
+  `test_tui_qml_input.sh` (byte-identical `inspect()` rows vs C++ twins),
+  `test_tui_qml_input_type.sh` (PTY: typing updates `text`, Enter fires
+  `accepted()`, focused widget emits the DECSCUSR cursor). Suite green; `ldd`
+  clean.
   The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
   removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
   `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.
