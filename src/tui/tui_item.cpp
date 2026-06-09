@@ -328,6 +328,27 @@ void TuiItem::setTheme(TuiTheme* t) {
     scheduleRender();
 }
 
+void TuiItem::setSkin(TuiSkin* s) {
+    if (m_skin == s) return;
+    if (m_skin) disconnect(m_skin, nullptr, this, nullptr);
+    m_skin = s;
+    // A live skin edit (a runtime re-skin) repaints the subtree, same idiom as
+    // setTheme; instantiation/swapping is a later resolver's job.
+    if (m_skin)
+        connect(m_skin, &TuiSkin::changed, this, [this] { scheduleRender(); });
+    emit skinChanged();
+    scheduleRender();
+}
+
+QQmlComponent* TuiItem::resolveSkin(const QString& name) const {
+    for (const TuiItem* it = this; it;
+         it = qobject_cast<const TuiItem*>(it->parent())) {
+        if (it->m_skin)
+            return it->m_skin->resolve(name);
+    }
+    return nullptr;
+}
+
 // --- Content-size + flex-container styling (folded in from Paintable) ---
 
 int TuiItem::contentWidth() const { return m_contentWidth; }

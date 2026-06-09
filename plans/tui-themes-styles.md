@@ -3,14 +3,42 @@
 Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette, color + glyph)
 DONE; Tier-2 steps 2–4 (fold `Paintable` → `Item`, QML widget ports incl.
 Input/TextEdit, theme-aware QML widgets + cursor) DONE — every visual widget
-now exists in both QML (default skin) and C++ (perf skin)** — rest of Tier-2
-(Skins steps 5–7) design-only (see "Implementation progress" below). Tracks
+now exists in both QML (default skin) and C++ (perf skin); step 5 (the `Skin`
+object + `resolveSkin()` tree-walk) DONE** — rest of Tier-2 (Skins steps 6–7,
+the two resolvers) design-only (see "Implementation progress" below). Tracks
 `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
 *implementations*.
 
 ## Implementation progress
+
+- **Skin object (Tier-2 step 5) — DONE.** The keystone of the Skins tier: a
+  first-class, runtime-resolvable `Skin` = a `widget-name → implementation-
+  Component` map with `base:` skin-on-skin inheritance. Until now the QML
+  default skin and the C++ perf skin were selectable only by which URI a
+  document imported; `Skin` makes that choice an object both later resolvers
+  consume. `TuiSkin` (`src/tui/tui_skin.{h,cpp}`, QML `Skin`) is an instantiable,
+  non-visual `QObject` modeled on `TuiTheme`: `name`, `base` (`TuiSkin*`),
+  `components` (a `QVariantMap` assigned whole as a JS map, values are
+  `QQmlComponent*` — an inline `Component {}` *is* one), one `changed()` signal,
+  and `Q_INVOKABLE QQmlComponent* resolve(name)` walking the `base` chain
+  (self-reference guarded). `TuiItem` gained a `theme`-parallel `skin` property
+  (`setSkin` connects `changed → scheduleRender`) and `Q_INVOKABLE
+  resolveSkin(name)` — the shared lookup that walks self→ancestors for the
+  nearest skinned item, then delegates to its `resolve()`; `nullptr` when no
+  skin is in scope (so no-skin apps are untouched). The default skin instance is
+  authored in QML in the `TuiQml` module (`src/tui_qml/DefaultSkin.qml`) to keep
+  the dependency direction `TuiQml → Tui` — a `Skin` mapping all 12 widget names
+  to `Component { <TuiQml widget> {} }` (sibling types, resolved implicitly;
+  `Skin` qualified from `Tui` to dodge the C++ widget name clash). No swap
+  mechanism here — instantiation/selection is steps 6 (per-document load-time
+  resolver) and 7 (per-subtree proxy), both consumers of `resolveSkin()`. The
+  C++ "perf skin" needs no artifact: bare `Tui.*` types, or a `Skin` pointing an
+  entry at a `Component { <Tui widget> {} }`. Test `tests/tui/test_tui_skin.qml`
+  (no PTY — pure resolution: mapped-component createObject identity, base-chain
+  fallback, unmapped → null, tree-walk nearest-wins + no-skin → null, all 12
+  default names resolve). Suite green (132 tests); `ldd` clean on both modules.
 
 - **Port ✓-ready widgets to QML (Tier-2 step 3) — DONE.** The TuiQml
   module graduated from a 4-widget proof (Label/Hbox/Vbox/Button) to the seed of
@@ -525,7 +553,9 @@ adds **per-subtree** scoping.
      progress" at the top. (Viewport/clip surface extracted into `TuiViewport`
      in commit `b3286b6`; QML ScrollView/Canvas remains future work.)
   5. **Skin object** (`name → impl-type` map + `base:`); default maps every
-     widget to its QML component, C++ type = the perf escape hatch.
+     widget to its QML component, C++ type = the perf escape hatch. *DONE —
+     `Skin` element + tree-walk `resolveSkin()` + `DefaultSkin`; see
+     "Implementation progress" at the top.*
   6. **Per-document resolver** (load-time type resolution) — covers the
      live-editor. Ships first of the two resolvers.
   7. **Per-subtree resolver** (opt-in proxy element) — later, reuses the same
@@ -625,3 +655,19 @@ of what the palette says — the glyph analog of the existing color-tier
 downsampling (`Mono`/`Ansi16`/`Ansi256`/`Truecolor`). Independent of color
 tier: you can have truecolor + ASCII glyphs on a capable terminal that lacks
 a Unicode locale.
+
+### Backlog — sub-cell precision (Progress, scrollbar thumb)
+
+Rendering is whole-cell only today. `Progress` quantizes its fill to 1/width
+(`filledCols = round(value*w)`); the scrollbar thumb snaps to integer cells.
+Both are the canonical spots where TUIs add sub-cell resolution via
+partial-block glyphs (`▏▎▍▌▋▊▉` for horizontal fill, `▁▂▃▄▅▆▇` for vertical
+thumb position), giving 8× the effective resolution.
+
+Add as opt-in (e.g. `Progress.subCell`, default off): `full = floor(value*w)`,
+`eighths = round((value*w - full)*8)`, emit the matching partial block in the
+boundary cell. **Must degrade to the current whole-cell path when
+`unicode:false`** — partial blocks have no width-preserving ASCII fallback, so
+this is precisely a case the glyph-tier width-preservation rule above forbids
+substituting; it's a render-mode toggle, not a glyph role. Code TODO is at
+`src/tui/widgets/progress.cpp` (the `filledCols` line).

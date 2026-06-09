@@ -12,6 +12,7 @@
 #include <QChildEvent>
 
 #include "tui_painter.h"
+#include "tui_skin.h"
 #include "tui_style.h"
 #include "tui_theme.h"
 #include "render/cell_buffer.h"  // CellBuffer::BorderGlyphs (resolvedBorderGlyphs)
@@ -80,6 +81,10 @@ class TuiItem : public QObject, public QQmlParserStatus {
     // The palette this item (and its subtree) draws against.  Resolution walks
     // up the item tree, nearest themed ancestor wins (see roleStyle()).
     Q_PROPERTY(TuiTheme* theme READ theme WRITE setTheme NOTIFY themeChanged)
+    // The widget-implementation skin this item (and its subtree) resolves
+    // against.  Resolution walks up the item tree, nearest skinned ancestor
+    // wins (see resolveSkin()).
+    Q_PROPERTY(TuiSkin* skin READ skin WRITE setSkin NOTIFY skinChanged)
     // Intrinsic size for a leaf (no children).  -1 = unset (sized by flex).
     // When set, a Yoga measure func makes the item self-size to this content
     // (the basis for a QML-authored leaf widget like Label).
@@ -148,6 +153,17 @@ public:
 
     TuiTheme* theme() const { return m_theme; }
     void      setTheme(TuiTheme* t);
+
+    TuiSkin* skin() const { return m_skin; }
+    void     setSkin(TuiSkin* s);
+
+    // Resolve a widget name to its implementing Component by walking
+    // self -> ancestors for the nearest item with a `skin`, then delegating to
+    // that skin's resolve() (which walks its own `base` chain).  Returns
+    // nullptr when no skin is in scope -- the signal to use the document's own
+    // type, so no-skin apps are untouched.  The shared lookup both later
+    // resolvers (per-document, per-subtree) call.
+    Q_INVOKABLE QQmlComponent* resolveSkin(const QString& name) const;
 
     int  contentWidth() const;
     void setContentWidth(int v);
@@ -346,6 +362,7 @@ signals:
     void borderBgChanged();
     void mouseEnabledChanged();
     void themeChanged();
+    void skinChanged();
     void contentWidthChanged();
     void contentHeightChanged();
     void flexDirectionChanged();
@@ -436,6 +453,7 @@ private:
     int      m_borderBg = -1;
     MousePolicy m_mousePolicy = MouseInherit;
     TuiTheme* m_theme = nullptr;
+    TuiSkin*  m_skin = nullptr;
     bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
     TuiPainter m_painter;        // shared per-paint draw surface (retargeted)
 

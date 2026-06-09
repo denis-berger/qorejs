@@ -76,6 +76,11 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0) return;
 
     int w = width();
+    // TODO: optional sub-cell precision. Whole-cell only today (quantizes to
+    // 1/width). Add an opt-in `subCell` property: full = floor(m_value*w),
+    // emit a partial-block ▏▎▍▌▋▊▉ in the boundary cell from the eighths
+    // remainder. Must degrade to this whole-cell path when unicode:false
+    // (partial blocks have no width-preserving ASCII fallback).
     int filledCols = static_cast<int>(std::round(m_value * w));
 
     uint32_t filledCp = firstCodepoint(m_filledChar);

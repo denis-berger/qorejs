@@ -135,9 +135,11 @@ importModule(path) -> namespace         // dynamic ES module load
 - **`register_all.cpp` is the single source of truth** for what's exposed.
 - **Don't shadow `Qt.*`** or **`console`** — free from QQmlEngine.
 - **No QtQuick** — verify with `ldd`.
-- **QML imports: no version number.** Write `import Tui`, `import QtQml` (Qt
-  6.5+ auto-resolves latest). Existing versioned imports (`import Tui 1.0`) can
-  stay; this is about new QML.
+- **QML imports: no version number — ever.** Write `import Tui`, `import QtQml`,
+  `import TuiQml as Q` (Qt 6.5+ auto-resolves latest). Every `.qml` file — new
+  or existing — must use versionless imports. When editing a file that still has
+  versioned imports (`import Tui 1.0`, `import QtQml 2.15`), remove the version
+  in the same commit. Versioned imports are legacy; do not add new ones.
 - **In QML, use `Qt.exit(code)`**, NOT the qorejs `exit()` global. The
   `Tui`/`Qore` modules are host-agnostic and must run under `qoreml`, which
   defines no JS globals. `Qt.exit` is the engine built-in in any host.
@@ -633,6 +635,33 @@ per quirk.
   `test_tui_qml_input_type.sh` (PTY: typing updates `text`, Enter fires
   `accepted()`, focused widget emits the DECSCUSR cursor). Suite green; `ldd`
   clean.
+  **Tier-2 step 5 — the `Skin` object — DONE.** The keystone of the Skins tier:
+  a first-class, runtime-resolvable `Skin` = a `widget-name → implementation-
+  Component` map with `base:` skin-on-skin inheritance. Until now the QML
+  default skin and the C++ perf skin were selectable only by which URI a
+  document imported (`Tui` vs `TuiQml`); a `Skin` makes that choice an object
+  both later resolvers consume. `TuiSkin` (`src/tui/tui_skin.{h,cpp}`, QML
+  `Skin`) is an instantiable non-visual `QObject` modeled on `TuiTheme`: `name`,
+  `base` (`TuiSkin*`), `components` (a `QVariantMap` assigned whole as a JS map —
+  values are `QQmlComponent*`, since an inline `Component {}` *is* one), one
+  `changed()` signal, and `Q_INVOKABLE QQmlComponent* resolve(name)` walking the
+  `base` chain (self-reference guarded). `TuiItem` gained a `theme`-parallel
+  `skin` property (`setSkin` connects `changed → scheduleRender`) and
+  `Q_INVOKABLE resolveSkin(name)` — the shared lookup that walks self→ancestors
+  for the nearest skinned item, then delegates to its `resolve()`; `nullptr`
+  when no skin is in scope (so no-skin apps are untouched). The default skin
+  instance is authored in QML in the `TuiQml` module
+  (`src/tui_qml/DefaultSkin.qml`) to keep the dependency direction `TuiQml →
+  Tui` — a `Skin` mapping all 12 widget names to `Component { <TuiQml widget> {}
+  }` (sibling types, resolved implicitly; `Skin` qualified from `Tui` to dodge
+  the C++ widget name clash). No swap mechanism ships here — instantiation /
+  selection is steps 6 (per-document load-time resolver, the live-editor
+  payoff) and 7 (per-subtree proxy), both consumers of `resolveSkin()`. The C++
+  "perf skin" needs no artifact: bare `Tui.*` types, or a `Skin` pointing an
+  entry at a `Component { <Tui widget> {} }`. Test `tests/tui/test_tui_skin.qml`
+  (no PTY — pure resolution: mapped-component createObject identity, base-chain
+  fallback, unmapped → null, tree-walk nearest-wins + no-skin → null, all 12
+  default names resolve). Suite green; `ldd` clean on both modules.
   The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
   removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
   `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.

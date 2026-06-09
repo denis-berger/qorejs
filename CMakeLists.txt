@@ -60,6 +60,7 @@ qt_add_qml_module(tui_module
         src/tui/tui_render.cpp              src/tui/tui_render.h
         src/tui/tui_painter.cpp             src/tui/tui_painter.h
         src/tui/tui_theme.cpp               src/tui/tui_theme.h
+        src/tui/tui_skin.cpp                src/tui/tui_skin.h
         src/tui/tui_glyphs.cpp              src/tui/tui_glyphs.h
         src/tui/tui_layout.cpp              src/tui/tui_layout.h
         src/tui/tui_popup.cpp               src/tui/tui_popup.h
@@ -131,6 +132,7 @@ qt_add_qml_module(tuiqml_module
         src/tui_qml/Table.qml
         src/tui_qml/Input.qml
         src/tui_qml/TextEdit.qml
+        src/tui_qml/DefaultSkin.qml
 )
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
         DESTINATION "${QML_INSTALL_DIR}/TuiQml"
