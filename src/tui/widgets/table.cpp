@@ -37,6 +37,99 @@ QString clipToCells(const QString& s, int maxCells) {
     return out;
 }
 
+} // namespace
+
+// C++ default appearance for the Model-B delegate path.
+class TuiTableAppearance : public TuiItem {
+public:
+    explicit TuiTableAppearance(TuiTable* host)
+        : TuiItem(host), m_host(host) {
+        YGNodeSetMeasureFunc(yogaNode(), measure);
+    }
+
+    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
+                          float, YGMeasureMode) {
+        auto* a = static_cast<TuiTableAppearance*>(YGNodeGetContext(node));
+        if (!a || !a->m_host) return {0, 0};
+        float w = float(a->m_host->totalWidth());
+        float h = float(a->m_host->count() + (a->m_host->showHeader() ? 1 : 0));
+        return {w, h};
+    }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
+        if (!isVisible() || !m_host) return;
+        int numCols = m_host->colDefCount();
+        if (numCols == 0) return;
+
+        tui::Style base = themed(tui::Role::Base, m_host->fg(), m_host->bg());
+
+        tui::Style hd = roleStyle(tui::Role::Header);
+        int hFg = (m_host->headerFg() >= 0) ? m_host->headerFg() : (hd.fg >= 0 ? hd.fg : base.fg);
+        int hBg = (m_host->headerBg() >= 0) ? m_host->headerBg() : (hd.bg >= 0 ? hd.bg : base.bg);
+        uint8_t hAttrs = hd.attrs ? uint8_t(hd.attrs) : uint8_t(tui::AttrBold);
+
+        QString sep = m_host->separator();
+        int sepW = m_host->separatorWidth();
+        int scrollOffset = m_host->scrollOffset();
+        int currentIndex = m_host->currentIndex();
+        const QVariantList& model = m_host->model();
+
+        auto* p = beginPaint(buf);
+        int dataStartRow = 0;
+
+        if (m_host->showHeader()) {
+            int col = 0;
+            for (int c = 0; c < numCols; ++c) {
+                if (c > 0) { p->text(col, 0, sep, hFg, hBg, hAttrs); col += sepW; }
+                p->text(col, 0, clipToCells(m_host->colDefHeader(c), m_host->colDefWidth(c)),
+                        hFg, hBg, hAttrs);
+                col += m_host->colDefWidth(c);
+            }
+            dataStartRow = 1;
+        }
+
+        int visibleRows = height() - dataStartRow;
+        for (int r = 0; r < visibleRows; ++r) {
+            int idx = scrollOffset + r;
+            if (idx >= model.size()) break;
+
+            bool selected = (idx == currentIndex);
+            int rowFg = base.fg;
+            int rowBg = base.bg;
+            uint8_t attrs = uint8_t(base.attrs);
+
+            if (selected) {
+                tui::Style sel = themed(tui::Role::Selection, m_host->selectedFg(), m_host->selectedBg());
+                if (sel.fg >= 0) rowFg = sel.fg;
+                if (sel.bg >= 0) rowBg = sel.bg;
+                attrs |= uint8_t(sel.attrs);
+                if (m_host->hasActiveFocus()) {
+                    tui::Style f = roleStyle(tui::Role::Focus);
+                    bool defined = (f.fg >= 0 || f.bg >= 0 || f.attrs != 0);
+                    attrs |= defined ? uint8_t(f.attrs) : uint8_t(tui::AttrReverse);
+                }
+            }
+
+            QVariantMap row = model[idx].toMap();
+            int col = 0;
+            int rowRow = dataStartRow + r;
+
+            for (int c = 0; c < numCols; ++c) {
+                if (c > 0) { p->text(col, rowRow, sep, rowFg, rowBg, attrs); col += sepW; }
+                QString val = row.value(m_host->colDefKey(c)).toString();
+                p->text(col, rowRow, clipToCells(val, m_host->colDefWidth(c)), rowFg, rowBg, attrs);
+                col += m_host->colDefWidth(c);
+            }
+        }
+    }
+
+    TuiTable* m_host;
+};
+
+// --- Fast-path (inline) measure + paint -------------------------------------
+
+namespace {
+
 YGSize tableMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
                         float, YGMeasureMode) {
     auto* table = static_cast<TuiTable*>(YGNodeGetContext(node));
@@ -58,8 +151,12 @@ void TuiTable::setColumns(const QVariantList& v) {
     m_columns = v;
     parseColumns();
     emit columnsChanged();
-    YGNodeMarkDirty(yogaNode());
-    scheduleLayout();
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
 }
 
 QVariantList TuiTable::model() const { return m_model; }
@@ -79,8 +176,12 @@ void TuiTable::setModel(const QVariantList& v) {
     if (m_model.size() != oldCount) emit countChanged();
     emit currentItemChanged();
 
-    YGNodeMarkDirty(yogaNode());
-    scheduleLayout();
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
 }
 
 int TuiTable::currentIndex() const { return m_currentIndex; }
@@ -107,8 +208,12 @@ void TuiTable::setShowHeader(bool v) {
     if (m_showHeader == v) return;
     m_showHeader = v;
     emit showHeaderChanged();
-    YGNodeMarkDirty(yogaNode());
-    scheduleLayout();
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
 }
 
 QString TuiTable::separator() const { return m_separator; }
@@ -117,8 +222,12 @@ void TuiTable::setSeparator(const QString& v) {
     m_separator = v;
     m_separatorWidth = cellWidth(v);
     emit separatorChanged();
-    YGNodeMarkDirty(yogaNode());
-    scheduleLayout();
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
 }
 
 int TuiTable::fg() const { return m_fg; }
@@ -155,7 +264,10 @@ int TuiTable::totalWidth() const {
     return w;
 }
 
+TuiItem* TuiTable::createDefaultAppearance() { return new TuiTableAppearance(this); }
+
 void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (m_appearance) return;
     if (!isVisible() || m_colDefs.isEmpty()) return;
 
     tui::Style base = themed(tui::Role::Base, m_fg, m_bg);

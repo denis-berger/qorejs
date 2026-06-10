@@ -4,14 +4,160 @@ Status: **Tier-1 (Painter merge) + Tier-3 (Theme palette, color + glyph)
 DONE; Tier-2 steps 2–4 (fold `Paintable` → `Item`, QML widget ports incl.
 Input/TextEdit, theme-aware QML widgets + cursor) DONE — every visual widget
 now exists in both QML (default skin) and C++ (perf skin); step 5 (the `Skin`
-object + `resolveSkin()` tree-walk) DONE** — rest of Tier-2 (Skins steps 6–7,
-the two resolvers) design-only (see "Implementation progress" below). Tracks
-`plans/tui.md` §7.3 ("Theming /
+object + `resolveSkin()` tree-walk) DONE.** Steps 6–7 (the resolver) were
+investigated and the model **pivoted to "Model B"** (a skin swaps a widget's
+*appearance*, not the whole widget) after three spikes ruled out the original
+replacement/load-time design — **see "Model B pivot" below; it SUPERSEDES the
+replacement-based Tier-2 P1/P2 and the "Glyphs vs Skin boundary" framing further
+down.** Model B **incremental rollout in progress** — 5 of 9 visual leaf widgets
+done (Label/Button/Checkbox/Progress/Spinner); remaining: List/Table/Input/TextEdit.
+Tracks `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
-*implementations*.
+*implementations* (under Model B: swappable widget **appearances**).
 
 ## Implementation progress
+
+- **Model B pivot (Tier-2 steps 6–7) — DECIDED, validated on Button, build
+  pending.** Investigating the step-6 resolver collapsed the original
+  replacement/load-time design and reshaped what a *skin* is. Three spikes:
+
+  1. **Load-time token-remap is impossible** here. QML binds an element token
+     (`Button {}`) to a *type* in a compile phase that runs **before any object
+     exists** (no tree, no skin reachable). The only hooks into that phase —
+     `QQmlFileSelector`, `QQmlAbstractUrlInterceptor`, import path/qmldir —
+     resolve a name to a **file or C++ type**, never to the step-5 `Skin`'s
+     **in-memory `Component`**. Doing it anyway needs QtQuick's folder-of-QML +
+     file-selector ceremony this design explicitly drops. ⇒ any consumer of the
+     `Skin` map is necessarily a runtime (post-instantiation) tree operation.
+
+  2. **Replacement is not binding-faithful.** Instantiating the skin Component
+     and transplanting the author's state/children onto it (Repeater splice
+     idiom) works *mechanically* — value-copied props + reparented children,
+     suite green — BUT a live binding is **lost**: `QQmlAnyBinding::takeFrom(
+     author.text)` + `installOn(skin.text)` leaves the target **empty**, because
+     a classic QML binding's target object is **baked in at creation**
+     (`installOn` asserts `targetObject == target`); it cannot be moved. Author
+     `on<Signal>` handlers (connections on the discarded object) are lost too.
+     ⇒ **the authored object must stay canonical** — you cannot replace what
+     bindings/handlers target.
+
+  3. **Model B (DECIDED).** The authored widget is the **one canonical object**
+     (state + behavior + bindings + handlers, never replaced). Skinning swaps
+     only its **appearance = paint + measure**, which lives in an **internal
+     child item** that reads the host (legal: the appearance binds `host.text`,
+     a *new* binding sourcing the host, injected like Repeater injects `index`).
+     This also makes widgets **composable** (`Button { Spinner {} }`): the Yoga
+     *measure-func XOR children* rule is resolved the QtQuick way — intrinsic
+     content (the text) becomes an internal child **leaf** carrying the measure,
+     so the widget is a paint+container that also holds author children (in flow,
+     or absolute-overlaid via explicit `x`/`y`). **Boundary:** a Model-B skin
+     changes how a widget **draws / sizes / arranges** (and the chrome it paints),
+     NOT what **sub-objects it is recomposed from** (recomposition would be the
+     replacement model → binding-hostile). The step-5 `Skin` (`name → Component`
+     map) is **reused unchanged** — reinterpreted as a map to *appearance*
+     Components, not replacement widgets.
+
+  - **SPIKE-3 — Model B validated on Button** (original spike, superseded by
+    the incremental rollout below). Proved the canonical-host + appearance-delegate
+    pattern on Button: binding-faithful (`text:` tracks live mutation), composable
+    (`[ Go ]X`), skin-swap (`<<Hi>>`), handler/mouse-faithful. Key rules
+    discovered: the internal appearance child must be mouse-transparent
+    (`setMouseEnabled("off")`); the host shrink-wraps its appearance child so
+    byte-identity is free.
+
+  - **Incremental rollout — DONE** (all 9 visual widgets).
+    Strategy (i) chosen: keep each C++ `paint()` as the default look; engage the
+    appearance-delegate path only when a widget has children or a skin in scope —
+    childless no-skin widgets keep today's exact fast path (zero overhead).
+
+    Each widget has **two code paths**:
+    - **Fast path** (no skin, no author children): the widget retains its Yoga
+      measure func and inline `paint()` override, byte-identical to the pre-skin
+      era. `componentComplete()` is a no-op.
+    - **Delegate path** (skin in scope or author children): the widget drops its
+      measure func, becomes a `flexDirection: Row` container, and an internal
+      appearance child is created — the skin's QML `Component` (injected `host`
+      context property via `beginCreate`) or a C++ default (`TuiXxxAppearance`,
+      a no-`Q_OBJECT` `TuiItem` subclass with its own measure func + paint reading
+      `m_host`). The host's `paint()` early-returns; the appearance child handles
+      all drawing and sizing.
+
+    **Rolled out (incremental pattern):**
+    - [x] **Label** — simplest leaf: text measure + single `painter->text()`.
+    - [x] **Button** — the reference implementation; validates skin-swap,
+          composability, binding-faithfulness, mouse transparency.
+    - [x] **Checkbox** — adds `checked` state read by the appearance's toggle
+          glyph paint.
+    - [x] **Progress** — fixed 10×1 measure; the appearance reads `value()`,
+          `filledChar()`, `emptyChar()`, `showPercent()` from the host.
+    - [x] **Spinner** — the host owns the timer and `m_frameIndex`; the
+          appearance reads `style()`, `frameIndex()`, `fg()`/`bg()` to paint the
+          current frame. `frameIndex()` promoted to a public getter.
+
+    **Rolled out (state-rich widgets):**
+    - [x] **List** — selection state (`currentIndex`, scroll offset, `prefix`),
+          keyboard nav; appearance reads `scrollOffset()`/`prefixIsExplicit()`.
+    - [x] **Table** — columns/header/selection, multi-state paint; appearance
+          reads `colDef*()`/`separatorWidth()`/`scrollOffset()`.
+    - [x] **Input** — cursor position, text editing state; the appearance fills
+          via `flexGrow` (no measure func) and reads `scrollOffset()`. The host's
+          `cursorInfo()`/`mousePressEvent()` offset by the appearance child's
+          rect (`m_appearance->x()/width()/y()`) so the hardware cursor and
+          click-to-position track the delegate's geometry.
+    - [x] **TextEdit** — multi-line cursor, scroll, overwrite mode; appearance
+          measures to widest line × line count and reads `scrollOffset()`.
+
+    **Not applicable (no paint → no Model B needed):**
+    Hbox, Vbox, Grid, Stack (layout containers); ScrollView, Canvas (viewport
+    containers with private buffers — different pattern).
+
+    **Infrastructure added for the rollout:**
+    - `m_internal` flag on `TuiItem` + `isInternal()`/`setInternal()`: an
+      internal child is hidden from the QML `children` list property (filtered
+      `childCountCb`/`childAtCb`) but visible to all C++ engine internals
+      (`childCount()`/`childAt()` → `m_children`, used by layout, paint, focus,
+      mouse dispatch). Solved the open question "should internals be hidden from
+      `children`" — yes; Stack iterates `children[i]` and would hide/show the
+      appearance child if it leaked.
+    - `authorChildCount()`/`authorChildAt()`: filtered accessors skipping
+      internals.
+    - **All orchestration lives in the `TuiItem` base** (no per-widget
+      boilerplate). A skinnable widget overrides just `skinRoleName()` (the Skin
+      component key) and `createDefaultAppearance()` (its C++ default look), plus
+      its `*Appearance` class. Base `componentComplete()` does the rest:
+      `appearanceWanted()` (skin resolves OR author children) →
+      `engageContainerLayout()` (drop measure func + `flexDirection: Row`)
+      *before* `syncYogaChildren()`, then `setupAppearance()` at the end
+      (`instantiateSkinAppearance()` for a QML skin Component, else the C++
+      default) → `markAppearanceDirty()` (guarded by `YGNodeHasMeasureFunc` — a
+      `flexGrow` appearance like Input has no measure func and must not be marked
+      dirty, which Yoga asserts against). **Why the measure-func drop must
+      precede the sync:** author children are already in `m_children` when
+      `TuiItem::componentComplete()` runs; `syncYogaChildren()` inserts them into
+      Yoga, which rejects children on a measured node.
+    - `prepareComplete()` virtual on `TuiItem` remains as an extra hook (called
+      after `engageContainerLayout()` but before `syncYogaChildren()`), default
+      no-op; no widget currently needs it but it is the seam for special init.
+
+    **Test:** `tests/tui/test_tui_skin_modelb_spike.sh` (+ fixture
+    `tests/tui/fixtures/spike_modelb_button.qml`) — asserts binding-faithfulness
+    (`text:` tracks live mutation), composability (author `Label` beside chrome),
+    skin-swap (`<<Hi>>`), and internal-child hiding (`children.length === 1`,
+    `children[0].text === "X"`). Full suite green; `ldd` clean.
+
+  - **Resolved (rollout complete):** the appearance child is mouse-transparent
+    (`setMouseEnabled("off")`) and not focusable/Tab-reachable — focus/keys
+    target the canonical host. Widgets with extra paint state expose host getters
+    the appearance reads (List/Table: `scrollOffset()`/`prefixIsExplicit()`/
+    `colDef*()`; Input/TextEdit: `scrollOffset()`). The hardware text cursor
+    stays a host concern: Input/TextEdit `cursorInfo()` offsets by the appearance
+    child's rect, and the synthetic painted-cursor fallback (read-modify-write
+    the painter can't express) lives in the C++ default appearance's `paint()`.
+    Clip viewports (ScrollView/Canvas) remain a different, non-Model-B pattern.
+    **Tests:** `test_tui_skin_modelb_widgets.sh` (all 9 resolve a custom skin),
+    `_compose.sh` (author children + internal-child hiding on the state-rich
+    four), `_cursor.sh` (PTY: skinned Input/TextEdit hardware cursor).
 
 - **Skin object (Tier-2 step 5) — DONE.** The keystone of the Skins tier: a
   first-class, runtime-resolvable `Skin` = a `widget-name → implementation-
@@ -312,6 +458,13 @@ widgets** (what is actually drawn, plus the behavior that travels with it).
 
 Boundary rule: C++ is **mechanism** (route a key to the focused item); QML is
 **policy + visual** (`List`: Down ⇒ `currentIndex++`, and how a row paints).
+
+> **SUPERSEDED (P1 + P2 below).** This whole-widget-replacement framing was
+> ruled out by SPIKE-2 (a live binding cannot be moved to a replacement object).
+> The shipping model is **Model B** (a skin swaps a widget's *appearance*, not
+> the widget) — see "Model B pivot" at the top of "Implementation progress". The
+> step-5 `Skin` map survives; "replace the type / instantiate the impl" does not.
+> P1/P2 are kept below as the rationale for why we pivoted.
 
 ### P1 — the override mechanism: whole-widget authorship (no seam bridge)
 **The seam/bridge ceremony is deleted.** It only ever existed to let QML

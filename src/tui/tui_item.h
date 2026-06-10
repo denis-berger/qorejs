@@ -242,9 +242,14 @@ public:
     // true, Explicit/None -> false).  Used by the mouse dispatcher.
     bool    effectiveMouseEnabled() const;
 
-    int     childCount() const;
-    TuiItem* childAt(int i) const;
+    int     childCount() const;           // all children (including internal)
+    int     authorChildCount() const;      // children visible to QML authors
+    TuiItem* childAt(int i) const;         // all children (including internal)
+    TuiItem* authorChildAt(int i) const;   // children visible to QML authors
     virtual void insertChild(int index, TuiItem* child);
+
+    bool    isInternal() const { return m_internal; }
+    void    setInternal(bool v) { m_internal = v; }
 
     YGNodeRef yogaNode() const { return m_ygNode; }
 
@@ -257,6 +262,11 @@ public:
 
     void classBegin() override;
     void componentComplete() override;
+
+    // Extra hook run inside componentComplete(), after the Model-B container
+    // layout is engaged (if wanted) but before syncYogaChildren() inserts
+    // m_children into Yoga.  Default no-op; widgets with special init override.
+    virtual void prepareComplete() {}
 
     void scheduleLayout();
 
@@ -341,6 +351,27 @@ public:
     virtual void mouseMoveEvent(TuiMouseEvent* event);
     virtual void wheelEvent(TuiMouseEvent* event);
 
+    // --- Model-B appearance-delegate plumbing -------------------------------
+    // A skinnable widget keeps its state/behavior/bindings (it is never
+    // replaced) and overrides skinRoleName() (the Skin component key) plus
+    // createDefaultAppearance() (its C++ default look).  The base
+    // componentComplete() then engages the delegate path automatically: when a
+    // skin resolves or the author placed children inside the widget, an
+    // internal appearance child draws the chrome and author children flow
+    // beside it.  Childless, skin-less widgets keep the inline fast path.
+    virtual QString  skinRoleName() const { return QString(); }
+    virtual TuiItem* createDefaultAppearance() { return nullptr; }
+
+    // True iff the delegate path should run (a skin resolves for skinRoleName()
+    // OR the author placed children inside this widget).
+    bool appearanceWanted() const;
+    // Mark the C++ default appearance's measure dirty (no-op for a QML skin
+    // appearance, which self-sizes through its own bindings) and relayout.
+    void markAppearanceDirty();
+
+    TuiItem* m_appearance = nullptr;  // internal child that paints the chrome
+    TuiItem* m_cppApp     = nullptr;  // set iff m_appearance is the C++ default
+
     // Propagate computed Yoga layout into m_x/m_y/m_width/m_height.
     virtual void applyLayoutResults();
 
@@ -411,6 +442,11 @@ protected:
     friend class TuiRepeater;
 
 private:
+    // Model-B helpers (called from componentComplete()).
+    void     engageContainerLayout();           // drop measure func + become Row
+    TuiItem* instantiateSkinAppearance(const QString& name);  // QML skin -> child
+    void     setupAppearance();                 // create + engage the delegate
+
     static void    appendData(QQmlListProperty<QObject>* list, QObject* obj);
     static void    appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item);
     static qsizetype childCountCb(QQmlListProperty<TuiItem>* list);
@@ -476,4 +512,5 @@ private:
     int  m_cursorShape = 0;
     bool m_cursorInfoExplicit = false;
     bool m_acceptsTab = false;
+    bool m_internal = false;  // hidden from the QML-facing children list
 };

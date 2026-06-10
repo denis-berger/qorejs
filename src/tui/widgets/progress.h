@@ -2,6 +2,9 @@
 
 #include "../tui_item.h"
 
+class TuiProgressAppearance;  // C++ default appearance (defined in progress.cpp)
+
+// Model-B canonical host for Progress.
 class TuiProgress : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Progress)
@@ -38,11 +41,15 @@ signals:
     void emptyCharChanged();
     void showPercentChanged();
 
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("Progress"); }
+    TuiItem* createDefaultAppearance() override;
+
 private:
-    qreal   m_value = 0.0;
-    int     m_fg = -1;
-    int     m_bg = -1;
-    QString m_filledChar = QStringLiteral("█");
-    QString m_emptyChar  = QStringLiteral("░");
-    bool    m_showPercent = false;
+    qreal    m_value = 0.0;
+    int      m_fg = -1;
+    int      m_bg = -1;
+    QString  m_filledChar = QStringLiteral("█");
+    QString  m_emptyChar  = QStringLiteral("░");
+    bool     m_showPercent = false;
 };

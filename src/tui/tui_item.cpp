@@ -7,6 +7,8 @@
 #include "tui/render/ansi_emitter.h"
 #include "tui/render/cell_buffer.h"
 
+#include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 
 namespace {
@@ -612,6 +614,24 @@ QQmlListProperty<TuiItem> TuiItem::children() {
 int      TuiItem::childCount() const { return m_children.size(); }
 TuiItem* TuiItem::childAt(int i) const { return m_children.at(i); }
 
+int TuiItem::authorChildCount() const {
+    int n = 0;
+    for (auto* c : m_children)
+        if (!c->m_internal) ++n;
+    return n;
+}
+
+TuiItem* TuiItem::authorChildAt(int i) const {
+    int seen = 0;
+    for (auto* c : m_children) {
+        if (!c->m_internal) {
+            if (seen == i) return c;
+            ++seen;
+        }
+    }
+    return nullptr;
+}
+
 void TuiItem::insertChild(int index, TuiItem* child) {
     int cur = m_children.indexOf(child);
     if (cur >= 0) {
@@ -633,6 +653,12 @@ void TuiItem::classBegin() {}
 
 void TuiItem::componentComplete() {
     m_complete = true;
+    // Model-B: if a skinnable widget will get an appearance delegate, become a
+    // Row container BEFORE syncYogaChildren() inserts children into what might
+    // still be a measured node (Yoga rejects children on a measured node).
+    if (appearanceWanted())
+        engageContainerLayout();
+    prepareComplete();
     syncYogaChildren();
     // Apply explicit geometry to Yoga node.
     if (m_explicitX || m_explicitY) {
@@ -652,6 +678,76 @@ void TuiItem::componentComplete() {
     if (m_border)
         YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 1.0f);
     applyAttachedProps();
+    // Model-B: create the appearance delegate last, after this item's own
+    // layout config is in place (so the appearance child / author children lay
+    // out correctly).
+    setupAppearance();
+}
+
+bool TuiItem::appearanceWanted() const {
+    const QString role = skinRoleName();
+    return !role.isEmpty() && (resolveSkin(role) || authorChildCount() > 0);
+}
+
+void TuiItem::engageContainerLayout() {
+    // A measured Yoga node cannot have children; drop the measure func and flow
+    // the appearance child (and any author children) horizontally.  Clearing a
+    // node that has no measure func is a harmless no-op (e.g. Input).
+    YGNodeSetMeasureFunc(yogaNode(), nullptr);
+    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionRow);
+}
+
+TuiItem* TuiItem::instantiateSkinAppearance(const QString& name) {
+    QQmlComponent* comp = resolveSkin(name);
+    if (!comp) return nullptr;
+    // Inject the canonical host as the `host` context property so the skin's
+    // QML appearance reads the widget's live state/bindings.
+    QQmlContext* ctx = new QQmlContext(qmlContext(comp), comp);
+    ctx->setContextProperty(QStringLiteral("host"), this);
+    QObject* obj = comp->beginCreate(ctx);
+    auto* app = qobject_cast<TuiItem*>(obj);
+    if (app) {
+        app->setParent(this);
+        insertChild(0, app);
+        comp->completeCreate();
+        QQmlEngine::setObjectOwnership(obj, QQmlEngine::CppOwnership);
+    } else if (obj) {
+        delete obj;
+    } else {
+        delete ctx;
+    }
+    return app;
+}
+
+void TuiItem::setupAppearance() {
+    if (m_appearance) return;
+    const QString role = skinRoleName();
+    if (role.isEmpty()) return;
+
+    TuiItem* app = instantiateSkinAppearance(role);
+    if (!app && authorChildCount() > 0) {
+        // No skin, but author children: the C++ default look becomes an
+        // internal leaf so author children flow beside the chrome.
+        app = createDefaultAppearance();
+        if (app) {
+            insertChild(0, app);
+            m_cppApp = app;
+        }
+    }
+    if (!app) return;
+
+    m_appearance = app;
+    app->setInternal(true);
+    app->setMouseEnabled(QVariant(QStringLiteral("off")));  // clicks fall through
+    markAppearanceDirty();
+}
+
+void TuiItem::markAppearanceDirty() {
+    // Only a leaf with a custom measure func may mark itself dirty (Yoga
+    // asserts otherwise); a flexGrow appearance (Input) self-sizes from layout.
+    if (m_cppApp && YGNodeHasMeasureFunc(m_cppApp->yogaNode()))
+        YGNodeMarkDirty(m_cppApp->yogaNode());
+    scheduleLayout();
 }
 
 TuiPainter* TuiItem::beginPaint(tui::CellBuffer& buf) {
@@ -697,11 +793,11 @@ void TuiItem::appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item) {
 }
 
 qsizetype TuiItem::childCountCb(QQmlListProperty<TuiItem>* list) {
-    return static_cast<TuiItem*>(list->data)->m_children.size();
+    return static_cast<TuiItem*>(list->data)->authorChildCount();
 }
 
 TuiItem* TuiItem::childAtCb(QQmlListProperty<TuiItem>* list, qsizetype index) {
-    return static_cast<TuiItem*>(list->data)->m_children.at(index);
+    return static_cast<TuiItem*>(list->data)->authorChildAt(index);
 }
 
 qsizetype TuiItem::resourceCountCb(QQmlListProperty<QObject>* list) {

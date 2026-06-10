@@ -5,19 +5,18 @@
 
 #include <QHash>
 
-namespace {
-
-struct FrameSet {
-    const char* const* frames;
-    int count;
-};
-
+// Frame sets used by both the fast-path paint and the appearance delegate.
 static const char* kDots[] = {
     "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"
 };
 static const char* kLine[] = { "|", "/", "-", "\\" };
 static const char* kBox[]  = { "◰", "◳", "◲", "◱" };
 static const char* kStar[] = { "✶", "✸", "✹", "✺", "✹", "✷" };
+
+struct FrameSet {
+    const char* const* frames;
+    int count;
+};
 
 static const QHash<QString, FrameSet>& frameSets() {
     static const QHash<QString, FrameSet> sets = {
@@ -28,6 +27,39 @@ static const QHash<QString, FrameSet>& frameSets() {
     };
     return sets;
 }
+
+// C++ default appearance for the Model-B delegate path.
+class TuiSpinnerAppearance : public TuiItem {
+public:
+    explicit TuiSpinnerAppearance(TuiSpinner* host)
+        : TuiItem(host), m_host(host) {
+        YGNodeSetMeasureFunc(yogaNode(), measure);
+    }
+
+    static YGSize measure(YGNodeConstRef, float, YGMeasureMode,
+                          float, YGMeasureMode) {
+        return {1.0f, 1.0f};
+    }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
+        if (!isVisible() || !m_host) return;
+        const auto& sets = frameSets();
+        auto it = sets.find(m_host->style());
+        if (it == sets.end()) return;
+        int idx = m_host->frameIndex() % it->count;
+        QString frame = QString::fromUtf8(it->frames[idx]);
+
+        tui::Style base = themed(tui::Role::Base, m_host->fg(), m_host->bg());
+        tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
+        beginPaint(buf)->text(0, 0, frame, acc.fg, acc.bg, uint8_t(acc.attrs));
+    }
+
+    TuiSpinner* m_host;
+};
+
+// --- Fast-path (inline) measure + paint -------------------------------------
+
+namespace {
 
 YGSize spinnerMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
                           float, YGMeasureMode) {
@@ -96,7 +128,10 @@ void TuiSpinner::advance() {
     scheduleRender();
 }
 
+TuiItem* TuiSpinner::createDefaultAppearance() { return new TuiSpinnerAppearance(this); }
+
 void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (m_appearance) return;
     if (!isVisible()) return;
 
     const auto& sets = frameSets();
@@ -106,8 +141,6 @@ void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int idx = m_frameIndex % it->count;
     QString frame = QString::fromUtf8(it->frames[idx]);
 
-    // The spinner is an accent indicator: it reads the Accent role, falling
-    // back to the (themed) base colors.
     tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
     tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
     beginPaint(buf)->text(0, 0, frame, acc.fg, acc.bg, uint8_t(acc.attrs));

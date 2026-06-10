@@ -16,6 +16,81 @@ int cellWidth(const QString& s) {
     return w;
 }
 
+} // namespace
+
+// C++ default appearance for the Model-B delegate path.
+class TuiListAppearance : public TuiItem {
+public:
+    explicit TuiListAppearance(TuiList* host)
+        : TuiItem(host), m_host(host) {
+        YGNodeSetMeasureFunc(yogaNode(), measure);
+    }
+
+    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
+                          float, YGMeasureMode) {
+        auto* a = static_cast<TuiListAppearance*>(YGNodeGetContext(node));
+        if (!a || !a->m_host) return {0, 0};
+        int prefixW = a->m_host->prefixCellWidth();
+        float maxW = 0;
+        for (const QString& item : a->m_host->model()) {
+            float w = prefixW + cellWidth(item);
+            if (w > maxW) maxW = w;
+        }
+        return {maxW, static_cast<float>(a->m_host->model().size())};
+    }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
+        if (!isVisible() || !m_host || m_host->model().isEmpty()) return;
+
+        int h = height();
+        int prefW = m_host->prefixCellWidth();
+        QString spaces = QString(prefW, QChar(' '));
+
+        QString marker = m_host->prefixIsExplicit()
+            ? m_host->prefix()
+            : tui::marker(glyphPreset(tui::Glyph::Marker), unicodeGlyphs())
+                  + QLatin1Char(' ');
+
+        tui::Style base = themed(tui::Role::Base, m_host->fg(), m_host->bg());
+
+        auto* p = beginPaint(buf);
+        int scrollOffset = m_host->scrollOffset();
+        int currentIndex = m_host->currentIndex();
+        const QStringList& model = m_host->model();
+
+        for (int r = 0; r < h; ++r) {
+            int idx = scrollOffset + r;
+            if (idx >= model.size()) break;
+
+            bool selected = (idx == currentIndex);
+            int rowFg = base.fg;
+            int rowBg = base.bg;
+            uint8_t attrs = uint8_t(base.attrs);
+
+            if (selected) {
+                tui::Style sel = themed(tui::Role::Selection, m_host->selectedFg(), m_host->selectedBg());
+                if (sel.fg >= 0) rowFg = sel.fg;
+                if (sel.bg >= 0) rowBg = sel.bg;
+                attrs |= uint8_t(sel.attrs);
+                if (m_host->hasActiveFocus()) {
+                    tui::Style f = roleStyle(tui::Role::Focus);
+                    bool defined = (f.fg >= 0 || f.bg >= 0 || f.attrs != 0);
+                    attrs |= defined ? uint8_t(f.attrs) : uint8_t(tui::AttrReverse);
+                }
+            }
+
+            p->text(0, r, selected ? marker : spaces, rowFg, rowBg, attrs);
+            p->text(prefW, r, model[idx], rowFg, rowBg, attrs);
+        }
+    }
+
+    TuiList* m_host;
+};
+
+// --- Fast-path (inline) measure + paint -------------------------------------
+
+namespace {
+
 YGSize listMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
                        float, YGMeasureMode) {
     auto* list = static_cast<TuiList*>(YGNodeGetContext(node));
@@ -53,8 +128,12 @@ void TuiList::setModel(const QStringList& v) {
     if (m_model.size() != oldCount) emit countChanged();
     emit currentItemChanged();
 
-    YGNodeMarkDirty(yogaNode());
-    scheduleLayout();
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
 }
 
 int TuiList::currentIndex() const { return m_currentIndex; }
@@ -113,12 +192,21 @@ void TuiList::setPrefix(const QString& v) {
     m_prefixExplicit = true;
     if (m_prefix == v) return;
     m_prefix = v;
-    YGNodeMarkDirty(yogaNode());
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        emit prefixChanged();
+        scheduleLayout();
+        return;
+    }
     emit prefixChanged();
-    scheduleLayout();
 }
 
+TuiItem* TuiList::createDefaultAppearance() { return new TuiListAppearance(this); }
+
 void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (m_appearance) return;
     if (!isVisible() || m_model.isEmpty()) return;
 
     int h = height();

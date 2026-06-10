@@ -2,6 +2,9 @@
 
 #include "../tui_item.h"
 
+class TuiCheckboxAppearance;  // C++ default appearance (defined in checkbox.cpp)
+
+// Model-B canonical host for Checkbox.
 class TuiCheckbox : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Checkbox)
@@ -33,11 +36,15 @@ signals:
     void bgChanged();
     void toggled();
 
-private:
-    void    toggle();
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("Checkbox"); }
+    TuiItem* createDefaultAppearance() override;
 
-    QString m_text;
-    bool    m_checked = false;
-    int     m_fg = -1;
-    int     m_bg = -1;
+private:
+    void toggle();
+
+    QString  m_text;
+    bool     m_checked = false;
+    int      m_fg = -1;
+    int      m_bg = -1;
 };

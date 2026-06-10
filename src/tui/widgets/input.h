@@ -2,6 +2,11 @@
 
 #include "../tui_item.h"
 
+class TuiInputAppearance;  // C++ default appearance (defined in input.cpp)
+
+// Model-B canonical host for Input.  Fast path (no skin, no children): inline
+// paint with fixed Yoga dims, zero overhead.  Delegate path: internal
+// appearance child fills the host's space via flexGrow.
 class TuiInput : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Input)
@@ -30,6 +35,7 @@ public:
     void    setCursorPosition(int v);
     bool    overwriteMode() const;
     void    setOverwriteMode(bool v);
+    int     scrollOffset() const { return m_scrollOffset; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
@@ -45,6 +51,10 @@ signals:
     void cursorPositionChanged();
     void overwriteModeChanged();
     void accepted();
+
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("Input"); }
+    TuiItem* createDefaultAppearance() override;
 
 private:
     void ensureCursorVisible();

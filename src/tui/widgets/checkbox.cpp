@@ -5,6 +5,46 @@
 #include "tui/input/key.h"
 #include "tui/tui_glyphs.h"
 
+// C++ default appearance for the Model-B delegate path.
+class TuiCheckboxAppearance : public TuiItem {
+public:
+    explicit TuiCheckboxAppearance(TuiCheckbox* host)
+        : TuiItem(host), m_host(host) {
+        YGNodeSetMeasureFunc(yogaNode(), measure);
+    }
+
+    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
+                          float, YGMeasureMode) {
+        auto* a = static_cast<TuiCheckboxAppearance*>(YGNodeGetContext(node));
+        if (!a || !a->m_host) return {5, 1};
+        float w = 5; // "[✓] " = 4 chars + 1 space
+        for (uint32_t cp : tui::ucs4FromQString(a->m_host->text())) {
+            int cw = tui::charWidth(cp);
+            if (cw > 0) w += cw;
+        }
+        return {w, 1.0f};
+    }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
+        if (!isVisible() || !m_host) return;
+        tui::Style s = themed(tui::Role::Base, m_host->fg(), m_host->bg());
+        if (m_host->hasActiveFocus()) s = focusStyle(s);
+
+        bool uni = unicodeGlyphs();
+        QString preset = glyphPreset(tui::Glyph::Toggle);
+        QString indicator = (m_host->checked() ? tui::toggleOn(preset, uni)
+                                               : tui::toggleOff(preset, uni))
+                            + QLatin1Char(' ');
+        auto* p = beginPaint(buf);
+        p->text(0, 0, indicator, s.fg, s.bg, s.attrs);
+        p->text(4, 0, m_host->text(), s.fg, s.bg, s.attrs);
+    }
+
+    TuiCheckbox* m_host;
+};
+
+// --- Fast-path (inline) measure + paint -------------------------------------
+
 namespace {
 
 YGSize checkboxMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
@@ -30,9 +70,13 @@ QString TuiCheckbox::text() const { return m_text; }
 void TuiCheckbox::setText(const QString& v) {
     if (m_text == v) return;
     m_text = v;
-    YGNodeMarkDirty(yogaNode());
+    if (m_appearance) {
+        markAppearanceDirty();
+    } else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
     emit textChanged();
-    scheduleLayout();
 }
 
 bool TuiCheckbox::checked() const { return m_checked; }
@@ -59,21 +103,22 @@ void TuiCheckbox::setBg(int v) {
     scheduleRender();
 }
 
+TuiItem* TuiCheckbox::createDefaultAppearance() { return new TuiCheckboxAppearance(this); }
+
 void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (m_appearance) return;
     if (!isVisible()) return;
 
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     if (hasActiveFocus()) s = focusStyle(s);
 
-    // Toggle glyph role: a 3-cell on/off indicator + a separating space, so
-    // the text always starts at column 4 (matching the measure func).
     bool uni = unicodeGlyphs();
     QString preset = glyphPreset(tui::Glyph::Toggle);
     QString indicator = (m_checked ? tui::toggleOn(preset, uni)
                                    : tui::toggleOff(preset, uni)) + QLatin1Char(' ');
     auto* p = beginPaint(buf);
     p->text(0, 0, indicator, s.fg, s.bg, s.attrs);
-    p->text(4, 0, m_text, s.fg, s.bg, s.attrs); // indicator is always 4 cells
+    p->text(4, 0, m_text, s.fg, s.bg, s.attrs);
 }
 
 bool TuiCheckbox::keyEvent(int key, const QString& text) {

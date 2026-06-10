@@ -5,16 +5,75 @@
 
 #include <cmath>
 
+// C++ default appearance for the Model-B delegate path.
+class TuiProgressAppearance : public TuiItem {
+public:
+    explicit TuiProgressAppearance(TuiProgress* host)
+        : TuiItem(host), m_host(host) {
+        YGNodeSetMeasureFunc(yogaNode(), measure);
+    }
+
+    static YGSize measure(YGNodeConstRef, float, YGMeasureMode,
+                          float, YGMeasureMode) {
+        return {10.0f, 1.0f};
+    }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
+        if (!isVisible() || !m_host) return;
+        drawBar(m_host, beginPaint(buf));
+    }
+
+    static void drawBar(TuiProgress* host, TuiPainter* p) {
+        int w = host->width();
+        if (w <= 0) return;
+
+        int filledCols = static_cast<int>(std::round(host->value() * w));
+
+        auto cps = tui::ucs4FromQString(host->filledChar());
+        uint32_t filledCp = cps.isEmpty() ? U' ' : cps[0];
+        cps = tui::ucs4FromQString(host->emptyChar());
+        uint32_t emptyCp  = cps.isEmpty() ? U' ' : cps[0];
+
+        tui::Style base = host->themed(tui::Role::Base, host->fg(), host->bg());
+        tui::Style acc  = host->secondaryStyle(tui::Role::Accent, base);
+        tui::Style mu   = host->mutedStyle(base);
+        int fFg = acc.fg;   int fBg = acc.bg;   uint8_t fAttrs = uint8_t(acc.attrs);
+        int eFg = mu.fg;    int eBg = mu.bg;    uint8_t eAttrs = uint8_t(mu.attrs);
+
+        for (int c = 0; c < w; ++c) {
+            bool filled = (c < filledCols);
+            p->cell(c, 0, int(filled ? filledCp : emptyCp),
+                    filled ? fFg : eFg, filled ? fBg : eBg,
+                    filled ? fAttrs : eAttrs);
+        }
+
+        if (host->showPercent()) {
+            int pct = static_cast<int>(std::round(host->value() * 100.0));
+            QString pctStr = QString::number(pct) + QStringLiteral("%");
+            int pctLen = pctStr.length();
+            int startCol = (w - pctLen) / 2;
+            if (startCol >= 0 && startCol + pctLen <= w) {
+                auto pcps = tui::ucs4FromQString(pctStr);
+                for (int i = 0; i < pcps.size(); ++i) {
+                    int c = startCol + i;
+                    bool filled = (c < filledCols);
+                    p->cell(c, 0, int(pcps[i]), filled ? fFg : eFg,
+                            filled ? fBg : eBg, filled ? fAttrs : eAttrs);
+                }
+            }
+        }
+    }
+
+    TuiProgress* m_host;
+};
+
+// --- Fast-path (inline) measure + paint -------------------------------------
+
 namespace {
 
 YGSize progressMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
                            float, YGMeasureMode) {
     return {10.0f, 1.0f};
-}
-
-uint32_t firstCodepoint(const QString& s) {
-    auto cps = tui::ucs4FromQString(s);
-    return cps.isEmpty() ? U' ' : cps[0];
 }
 
 } // namespace
@@ -72,31 +131,25 @@ void TuiProgress::setShowPercent(bool v) {
     scheduleRender();
 }
 
+TuiItem* TuiProgress::createDefaultAppearance() { return new TuiProgressAppearance(this); }
+
 void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (m_appearance) return;
     if (!isVisible() || width() <= 0) return;
 
     int w = width();
-    // TODO: optional sub-cell precision. Whole-cell only today (quantizes to
-    // 1/width). Add an opt-in `subCell` property: full = floor(m_value*w),
-    // emit a partial-block ▏▎▍▌▋▊▉ in the boundary cell from the eighths
-    // remainder. Must degrade to this whole-cell path when unicode:false
-    // (partial blocks have no width-preserving ASCII fallback).
     int filledCols = static_cast<int>(std::round(m_value * w));
 
-    uint32_t filledCp = firstCodepoint(m_filledChar);
-    uint32_t emptyCp  = firstCodepoint(m_emptyChar);
+    auto cps = tui::ucs4FromQString(m_filledChar);
+    uint32_t filledCp = cps.isEmpty() ? U' ' : cps[0];
+    cps = tui::ucs4FromQString(m_emptyChar);
+    uint32_t emptyCp  = cps.isEmpty() ? U' ' : cps[0];
 
-    // Filled run -> Accent role, empty track -> Muted role; both fall back to
-    // the (themed) base colors.
-    tui::Style base  = themed(tui::Role::Base, m_fg, m_bg);
-    tui::Style acc   = secondaryStyle(tui::Role::Accent, base);
-    tui::Style mu    = mutedStyle(base);
-    int fFg = acc.fg;
-    int fBg = acc.bg;
-    int eFg = mu.fg;
-    int eBg = mu.bg;
-    uint8_t fAttrs = uint8_t(acc.attrs);
-    uint8_t eAttrs = uint8_t(mu.attrs);
+    tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
+    tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
+    tui::Style mu   = mutedStyle(base);
+    int fFg = acc.fg;   int fBg = acc.bg;   uint8_t fAttrs = uint8_t(acc.attrs);
+    int eFg = mu.fg;    int eBg = mu.bg;    uint8_t eAttrs = uint8_t(mu.attrs);
 
     auto* p = beginPaint(buf);
     for (int c = 0; c < w; ++c) {
@@ -112,11 +165,11 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
         int pctLen = pctStr.length();
         int startCol = (w - pctLen) / 2;
         if (startCol >= 0 && startCol + pctLen <= w) {
-            auto cps = tui::ucs4FromQString(pctStr);
-            for (int i = 0; i < cps.size(); ++i) {
+            auto pcps = tui::ucs4FromQString(pctStr);
+            for (int i = 0; i < pcps.size(); ++i) {
                 int c = startCol + i;
                 bool filled = (c < filledCols);
-                p->cell(c, 0, int(cps[i]), filled ? fFg : eFg,
+                p->cell(c, 0, int(pcps[i]), filled ? fFg : eFg,
                         filled ? fBg : eBg, filled ? fAttrs : eAttrs);
             }
         }

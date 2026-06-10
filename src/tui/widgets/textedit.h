@@ -3,6 +3,9 @@
 #include "../tui_item.h"
 #include <QStringList>
 
+class TuiTextEditAppearance;  // C++ default appearance (defined in textedit.cpp)
+
+// Model-B canonical host for TextEdit.
 class TuiTextEdit : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(TextEdit)
@@ -37,6 +40,7 @@ public:
     void setBg(int v);
 
     const QStringList& lines() const;
+    int  scrollOffset() const { return m_scrollOffset; }
 
     bool acceptsTab() const override;
 
@@ -55,6 +59,10 @@ signals:
     void overwriteModeChanged();
     void fgChanged();
     void bgChanged();
+
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("TextEdit"); }
+    TuiItem* createDefaultAppearance() override;
 
 private:
     void ensureCursorVisible();

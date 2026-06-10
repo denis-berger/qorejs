@@ -3,6 +3,9 @@
 #include "../tui_item.h"
 #include <QVariantList>
 
+class TuiTableAppearance;  // C++ default appearance (defined in table.cpp)
+
+// Model-B canonical host for Table.
 class TuiTable : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Table)
@@ -50,6 +53,12 @@ public:
     void setHeaderBg(int v);
 
     int          totalWidth() const;
+    int          scrollOffset() const { return m_scrollOffset; }
+    int          colDefCount() const { return m_colDefs.size(); }
+    QString      colDefHeader(int i) const { return m_colDefs.value(i).header; }
+    int          colDefWidth(int i) const { return m_colDefs.value(i).width; }
+    QString      colDefKey(int i) const { return m_colDefs.value(i).key; }
+    int          separatorWidth() const { return m_separatorWidth; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
@@ -96,4 +105,8 @@ private:
     int              m_headerBg = -1;
     int              m_scrollOffset = 0;
     int              m_separatorWidth = 1;
+
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("Table"); }
+    TuiItem* createDefaultAppearance() override;
 };

@@ -4,6 +4,46 @@
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
 
+// C++ default appearance for the Model-B delegate path: an internal leaf that
+// draws the input field (background, text, placeholder, synthetic cursor),
+// reading its HOST TuiInput's state.  Fills the host's space via flexGrow.
+class TuiInputAppearance : public TuiItem {
+public:
+    explicit TuiInputAppearance(TuiInput* host)
+        : TuiItem(host), m_host(host) {
+        YGNodeStyleSetFlexGrow(yogaNode(), 1.0f);
+    }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
+        if (!isVisible() || !m_host || width() <= 0) return;
+
+        tui::Style s = themed(tui::Role::Base, m_host->fg(), m_host->bg());
+        auto* p = beginPaint(buf);
+        p->fill(' ', s.fg, s.bg);  // background
+
+        if (m_host->text().isEmpty() && !m_host->placeholderText().isEmpty()) {
+            tui::Style mu = mutedStyle(s);
+            p->text(0, 0, m_host->placeholderText(), mu.fg, mu.bg, uint8_t(mu.attrs));
+        } else {
+            p->text(0, 0, m_host->text().mid(m_host->scrollOffset()), s.fg, s.bg, s.attrs);
+        }
+
+        // Synthetic cursor cell — read-modify-write the painter can't express.
+        if (m_host->hasActiveFocus() && !m_host->hardwareCursorActive()) {
+            int maxCol = x() + width();
+            int cursorCol = x() + (m_host->cursorPosition() - m_host->scrollOffset());
+            if (cursorCol >= x() && cursorCol < maxCol) {
+                tui::Cell cursorCell = buf.cellAt(cursorCol, y());
+                cursorCell.attrs = m_host->overwriteMode() ? tui::AttrReverse : tui::AttrUnderline;
+                buf.setCell(cursorCol, y(), cursorCell);
+            }
+        }
+    }
+
+    TuiInput* m_host;
+};
+
+// --- Fast-path (inline) paint -----------------------------------------------
 
 TuiInput::TuiInput(QObject* parent) : TuiItem(parent) {
     YGNodeStyleSetMinWidth(yogaNode(), 3.0f);
@@ -69,9 +109,13 @@ void TuiInput::setOverwriteMode(bool v) {
     scheduleRender();
 }
 
+TuiItem* TuiInput::createDefaultAppearance() { return new TuiInputAppearance(this); }
+
 void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
+    if (m_appearance) return;   // delegate path: appearance handles paint
     if (!isVisible() || width() <= 0) return;
 
+    // Fast path: inline paint, identical to the pre-skin era.
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     auto* p = beginPaint(buf);
     p->fill(' ', s.fg, s.bg);  // background
@@ -169,24 +213,27 @@ bool TuiInput::keyEvent(int key, const QString& text) {
 void TuiInput::mousePressEvent(TuiMouseEvent* ev) {
     // Map the clicked cell to a character index (1 cell per char, matching
     // paint()).  setCursorPosition clamps to [0, text length].
-    setCursorPosition(m_scrollOffset + (ev->x() - x()));
+    int offset = m_scrollOffset + (ev->x() - (m_appearance ? m_appearance->x() : x()));
+    setCursorPosition(offset);
     ev->setAccepted(true);
 }
 
 bool TuiInput::cursorInfo(int& col, int& row, int& shapeCode) const {
     if (!isVisible() || width() <= 0 || !hasActiveFocus()) return false;
-    int cursorCol = x() + (m_cursorPos - m_scrollOffset);
-    if (cursorCol < x() || cursorCol >= x() + width()) return false;
+    int baseX = m_appearance ? m_appearance->x() : x();
+    int baseW = m_appearance ? m_appearance->width() : width();
+    int baseY = m_appearance ? m_appearance->y() : y();
+    int cursorCol = baseX + (m_cursorPos - m_scrollOffset);
+    if (cursorCol < baseX || cursorCol >= baseX + baseW) return false;
     col = cursorCol;
-    row = y();
+    row = baseY;
     shapeCode = m_overwriteMode ? 1 : 5;  // blinking block / blinking bar
     return true;
 }
 
 void TuiInput::ensureCursorVisible() {
-    if (width() <= 0) return;
-
-    int visibleCols = width();
+    int visibleCols = m_appearance ? m_appearance->width() : width();
+    if (visibleCols <= 0) return;
 
     if (m_cursorPos < m_scrollOffset) {
         m_scrollOffset = m_cursorPos;

@@ -662,6 +662,74 @@ per quirk.
   (no PTY — pure resolution: mapped-component createObject identity, base-chain
   fallback, unmapped → null, tree-walk nearest-wins + no-skin → null, all 12
   default names resolve). Suite green; `ldd` clean on both modules.
+  **Tier-2 steps 6–7 — Model B rollout (in progress).** Three spikes (full
+  record in `plans/tui-themes-styles.md`) reshaped what a skin *is*:
+  (1) the planned **load-time token-remap** (`Button {}` resolves to the skin's
+  type at load) is **not buildable** without QtQuick's folder-of-QML +
+  `QQmlFileSelector` ceremony — QML binds an element token to a *type* in a
+  compile phase before any object exists, and the only hooks there (file
+  selector / url interceptor / import path) resolve a name to a *file or C++
+  type*, never to the step-5 `Skin`'s in-memory `Component`.
+  (2) the **replacement** model (instantiate the skin Component, transplant the
+  author's props/children, splice it in) works mechanically BUT **cannot be
+  binding-faithful**: a classic QML binding's target object is baked in at
+  creation (`QQmlAnyBinding::installOn` asserts `targetObject == target`), so a
+  bound `text:` cannot move to the replacement object (it came back empty), and
+  author `on<Signal>` handlers are lost too. ⇒ the authored object must stay
+  canonical.
+  (3) **Model B (decided): the authored widget is the ONE canonical object**
+  (state + behavior + bindings + handlers, never replaced); skinning swaps only
+  its **appearance (paint + measure)**, which lives in an internal child item
+  that reads the host. This also makes widgets **composable**
+  (`Button { Spinner {} }`): the measure-func-XOR-children Yoga rule is resolved
+  the QtQuick way — intrinsic content becomes an internal child leaf, so a widget
+  is a paint+container. (Trade-off vs the old design: a skin changes how a widget
+  draws/sizes/arranges, NOT what sub-objects it is recomposed from.)
+  **Rollout strategy: (i) incremental** — keep each C++ `paint()` as the default
+  look and engage the appearance-delegate path only when a widget has children or
+  a skin (childless no-skin widgets keep today's fast path), vs (ii) convergence
+  (every default look becomes a QML delegate, retire C++ paint). Strategy (i)
+  chosen.
+  **Model B incremental rollout — ALL 9 visual widgets DONE (Label/Button/
+  Checkbox/Progress/Spinner/List/Table/Input/TextEdit).** Each widget follows
+  the same pattern: (a) **fast path** — no skin and no author children → inline
+  `paint()` + widget's own Yoga measure func, zero overhead, byte-identical to
+  pre-skin; (b) **delegate path** — skin in scope or author children → the host
+  drops its measure func, becomes a `flexDirection: Row` container, and an
+  internal appearance child is created at `componentComplete()`: the skin's QML
+  Component (injected `host` context property via `beginCreate`) or the C++
+  default (`TuiXxxAppearance` — a no-`Q_OBJECT` `TuiItem` subclass with its own
+  measure func + paint reading `m_host`). The appearance child is marked
+  `setInternal(true)` (hidden from the QML `children` list) and
+  `setMouseEnabled("off")` (clicks fall through to the host).
+  The per-widget orchestration lives ENTIRELY in the `TuiItem` base, driven by
+  two virtuals a skinnable widget overrides: `skinRoleName()` (the Skin
+  component key, "" = not skinnable) and `createDefaultAppearance()` (the C++
+  default look). Base `componentComplete()` calls `appearanceWanted()` (skin
+  resolves OR author children) → `engageContainerLayout()` (drop measure func +
+  `flexDirection: Row`) before `syncYogaChildren()`, then `setupAppearance()` at
+  the end (`instantiateSkinAppearance()` for the QML skin Component, else the C++
+  default) → `markAppearanceDirty()` (guarded by `YGNodeHasMeasureFunc` since a
+  flexGrow appearance like Input has none). A widget thus adds only its
+  `*Appearance` class + the two one-line overrides; no per-widget
+  `componentComplete`/`prepareComplete`/`engageAppearance`/`markAppearanceDirty`
+  (the `prepareComplete()` virtual remains as an extra hook, default no-op).
+  Infrastructure on `TuiItem`: `m_internal` flag, `authorChildCount()`/
+  `authorChildAt()` (filtered accessors), `childCountCb`/`childAtCb` (QML list
+  property callbacks) skip internals while C++ `childCount()`/`childAt()` remain
+  unfiltered (engine needs the full tree).
+  Tests: `tests/tui/test_tui_skin_modelb_spike.sh` (+ fixture
+  `tests/tui/fixtures/spike_modelb_button.qml`) — binding-faithfulness (`text:`
+  tracks live mutation), composability (author `Label` child beside chrome),
+  skin-swap (`<<Hi>>` QML appearance reading `host`), internal-child hiding.
+  `test_tui_skin_modelb_widgets.sh` — every one of the 9 widgets resolves a
+  custom skin appearance (inspect-based). `test_tui_skin_modelb_compose.sh` —
+  author-child composition + internal-child hiding across List/Table/Input/
+  TextEdit. `test_tui_skin_modelb_cursor.sh` (PTY) — a skinned Input/TextEdit
+  still drives the hardware cursor at the right cell and click-positions
+  against the appearance child's geometry. Examples: `examples/tui/tui-skin.qml`
+  (custom skin, screen-wide + scoped subtree), `examples/tui/tui-compose.qml`
+  (`Button { Spinner {} }` composition). Full suite green; `ldd` clean.
   The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
   removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
   `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.

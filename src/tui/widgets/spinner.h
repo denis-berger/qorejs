@@ -4,6 +4,10 @@
 
 #include <QTimer>
 
+class TuiSpinnerAppearance;  // C++ default appearance (defined in spinner.cpp)
+
+// Model-B canonical host for Spinner.  The timer and frame index live on the
+// host; the appearance just reads them.
 class TuiSpinner : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Spinner)
@@ -26,6 +30,7 @@ public:
     void    setFg(int v);
     int     bg() const;
     void    setBg(int v);
+    int     frameIndex() const { return m_frameIndex; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
 
@@ -36,14 +41,18 @@ signals:
     void fgChanged();
     void bgChanged();
 
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("Spinner"); }
+    TuiItem* createDefaultAppearance() override;
+
 private:
     void advance();
 
-    bool    m_running = true;
-    QString m_style = QStringLiteral("dots");
-    int     m_interval = 80;
-    int     m_fg = -1;
-    int     m_bg = -1;
-    int     m_frameIndex = 0;
-    QTimer* m_timer = nullptr;
+    bool     m_running = true;
+    QString  m_style = QStringLiteral("dots");
+    int      m_interval = 80;
+    int      m_fg = -1;
+    int      m_bg = -1;
+    int      m_frameIndex = 0;
+    QTimer*  m_timer = nullptr;
 };

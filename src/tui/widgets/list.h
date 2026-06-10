@@ -3,6 +3,9 @@
 #include "../tui_item.h"
 #include <QStringList>
 
+class TuiListAppearance;  // C++ default appearance (defined in list.cpp)
+
+// Model-B canonical host for List.
 class TuiList : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(List)
@@ -37,6 +40,8 @@ public:
     void        setPrefix(const QString& v);
 
     int     prefixCellWidth() const;
+    int     scrollOffset() const { return m_scrollOffset; }
+    bool    prefixIsExplicit() const { return m_prefixExplicit; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
@@ -54,6 +59,10 @@ signals:
     void selectedBgChanged();
     void prefixChanged();
     void accepted();
+
+protected:
+    QString  skinRoleName() const override { return QStringLiteral("List"); }
+    TuiItem* createDefaultAppearance() override;
 
 private:
     void ensureVisible();
