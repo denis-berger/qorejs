@@ -525,7 +525,7 @@ per quirk.
   (SGR click → `clicked`), `_consume.sh` (Enter consumed, no bubble). Remaining
   C++-only capabilities not yet surfaced to QML (the gap to a *full* widget
   port): scroll/clip viewports, the hardware text cursor (`cursorInfo`).
-- **v0.11 (in progress)**: theming / skins — see `plans/tui-themes-styles.md`
+- **v0.11**: theming / skins — see `plans/tui-themes-styles.md`
   (layered Theme palette / swappable Skin impls / Painter-into-`TuiItem`
   model). **Tier-1 (the enabling merge) — DONE:** the `TuiPainter` draw
   surface, `paintRequested(TuiPainter*)` signal, and `beginPaint(buf)` helper
@@ -662,7 +662,7 @@ per quirk.
   (no PTY — pure resolution: mapped-component createObject identity, base-chain
   fallback, unmapped → null, tree-walk nearest-wins + no-skin → null, all 12
   default names resolve). Suite green; `ldd` clean on both modules.
-  **Tier-2 steps 6–7 — Model B rollout (in progress).** Three spikes (full
+  **Tier-2 steps 6–7 — Model B rollout — DONE.** Three spikes (full
   record in `plans/tui-themes-styles.md`) reshaped what a skin *is*:
   (1) the planned **load-time token-remap** (`Button {}` resolves to the skin's
   type at load) is **not buildable** without QtQuick's folder-of-QML +
@@ -733,3 +733,10 @@ per quirk.
   The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
   removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
   `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.
+  User docs: `docs/tui/theming.md` (color roles + glyph presets),
+  `docs/tui/skins.md` (Model B skins). Backlog: sub-cell precision for
+  Progress / scrollbar (`plans/tui-themes-styles.md`).
+- **v0.12 (in progress)**: remote QML/TUI — see `plans/tui-remote.md`
+  (design exploration; "the import is the seam" — one QML document runs local,
+  `--serve` (state only), or `--remote-ui` (renders against a remote device)).
+  Nothing implemented yet.

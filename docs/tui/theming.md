@@ -93,6 +93,59 @@ theme: Theme {
 }
 ```
 
+## Glyphs
+
+A theme also carries a **glyph** layer: the box-drawing and chrome characters
+widgets use, as a sibling of the color roles. Same cascade, same `name` /
+`inherit` / `changed()` mechanics — a built-in palette ships both its colors
+*and* its glyph choices; you override per role.
+
+Each glyph role is a **preset name** (a string). Every preset in a role is
+width-preserving (1 cell in → 1 cell out), so swapping one is repaint-only and
+never reflows layout.
+
+| Role | Property | Presets (first = default) |
+|------|----------|---------------------------|
+| border    | `borderStyle`    | `single`, `double`, `rounded`, `thick`, `ascii`, `none` |
+| button    | `buttonStyle`    | `brackets` `[ ]`, `angles` `< >`, `arrows` `❮ ❯`, `guillemets` `« »` |
+| toggle    | `toggleStyle`    | `brackets` `[✓]`/`[ ]`, `parens` `(•)`/`( )`, `boxes` `[■]`/`[ ]` |
+| scrollbar | `scrollbarStyle` | `half-block` `▐`, `full-block` `█`, `pipe` `\|` |
+| marker    | `markerStyle`    | `chevron` `>`, `arrow` `→`, `star` `*` |
+
+```qml
+theme: Theme {
+    name: "nord"
+    borderStyle: "rounded"
+    buttonStyle: "angles"
+    markerStyle: "arrow"
+}
+```
+
+The `marker` preset only applies to a `List` that has **not** set an explicit
+`prefix` (an explicit prefix always wins).
+
+### `unicode` — ASCII fallback
+
+`Theme.unicode` is tri-state:
+
+- **unset** (default) — cascade to an ancestor theme, else auto-detect from
+  `$LANG`/`$LC_ALL` (UTF-8 locale → Unicode glyphs, otherwise ASCII).
+- **`true`** — force Unicode presets.
+- **`false`** — force the ASCII fallback for every glyph role, regardless of the
+  palette (`double`/`rounded`/`thick` borders collapse to `+`/`-`/`|`, `❮ ❯`
+  buttons to `< >`, `▐` thumb to `|`, etc.).
+
+It is independent of color depth — you can run truecolor colors with ASCII
+glyphs on a capable terminal that lacks a Unicode locale:
+
+```qml
+theme: Theme { name: "dracula"; unicode: false }
+```
+
+Spinner frame sets (`style: "dots"`…) and Progress `filledChar`/`emptyChar` are
+**per-instance properties**, not glyph roles — they're widget content, not
+theme chrome.
+
 ## Per-subtree scoping
 
 Any item can carry its own `theme:`. Resolution walks **up** the item tree and
@@ -171,7 +224,10 @@ Screen {
 - **No-theme parity.** With no theme in scope every role is unset, so output is
   byte-identical to a pre-theming app. Adding a theme never changes layout, only
   colors/attributes.
-- **Border glyphs** (single/double/rounded box styles) and an ASCII-only
-  fallback are **not** themed yet — only border *color* (the `border` role) is.
+- **Glyphs vs colors.** A theme carries both: color/attribute *roles* (this
+  page's first half) and glyph *presets* (the [Glyphs](#glyphs) section). They
+  share one cascade. For swapping how a whole *widget* draws — not just its
+  colors and chrome chars — see [Skins](skins.md).
 - See also: `examples/tui/tui-theme.qml` (live palette swap + scoped subtree),
-  and the design notes in `plans/tui-themes-styles.md`.
+  `examples/tui/tui-glyphs.qml` (glyph presets + ASCII fallback), and the design
+  notes in `plans/tui-themes-styles.md`.

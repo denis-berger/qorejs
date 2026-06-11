@@ -9,8 +9,12 @@ investigated and the model **pivoted to "Model B"** (a skin swaps a widget's
 *appearance*, not the whole widget) after three spikes ruled out the original
 replacement/load-time design — **see "Model B pivot" below; it SUPERSEDES the
 replacement-based Tier-2 P1/P2 and the "Glyphs vs Skin boundary" framing further
-down.** Model B **incremental rollout in progress** — 5 of 9 visual leaf widgets
-done (Label/Button/Checkbox/Progress/Spinner); remaining: List/Table/Input/TextEdit.
+down.** Model B **incremental rollout DONE** — all 9 visual leaf widgets
+(Label/Button/Checkbox/Progress/Spinner/List/Table/Input/TextEdit), orchestration
+in the `TuiItem` base. **The theming & skins line is feature-complete**; what
+remains is the v0.11 release wrap (version bump, Buildroot, roadmap flip, tag)
+and the sub-cell-precision backlog item below. User docs:
+`docs/tui/theming.md` + `docs/tui/skins.md`.
 Tracks `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
