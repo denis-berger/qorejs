@@ -12,8 +12,8 @@ Screen {
     Vbox {
         Tui.fillWidth: true
         Tui.fillHeight: true
-        justifyContent: 1  // YGJustifyCenter
-        alignItems: 2      // YGAlignCenter
+        justifyContent: Tui.JustifyCenter
+        alignItems: Tui.AlignCenter
 
         Label {
             text: root.currentDate

@@ -12,7 +12,7 @@
 //   - The first button embeds a Spinner that animates while the app runs.
 //   - The second embeds a colored Label badge.
 //   - The "Layout knobs" row shows you can place children where you want:
-//       * the widget is a normal flex container, so `flexDirection: "column"`
+//       * the widget is a normal flex container, so `flexDirection: Tui.Column`
 //         stacks children BELOW the chrome instead of beside it;
 //       * a child with explicit `x`/`y` is positioned absolutely and overlaps
 //         the chrome wherever you put it.
@@ -81,7 +81,7 @@ Screen {
             Button {
                 text: "Stacked"
                 focus: true
-                flexDirection: "column"
+                flexDirection: Tui.Column
                 onClicked: root.clicks++
                 Label { text: "↑ above"; fg: 0x88ccff }
             }

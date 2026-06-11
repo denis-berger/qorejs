@@ -16,8 +16,8 @@ void TuiHbox::setSpacing(float v) {
     emit spacingChanged();
 }
 
-int TuiHbox::justifyContent() const { return m_justifyContent; }
-void TuiHbox::setJustifyContent(int v) {
+TuiAttached::Justify TuiHbox::justifyContent() const { return m_justifyContent; }
+void TuiHbox::setJustifyContent(TuiAttached::Justify v) {
     if (m_justifyContent == v) return;
     m_justifyContent = v;
     YGNodeStyleSetJustifyContent(yogaNode(), static_cast<YGJustify>(v));
@@ -25,8 +25,8 @@ void TuiHbox::setJustifyContent(int v) {
     emit justifyContentChanged();
 }
 
-int TuiHbox::alignItems() const { return m_alignItems; }
-void TuiHbox::setAlignItems(int v) {
+TuiAttached::Align TuiHbox::alignItems() const { return m_alignItems; }
+void TuiHbox::setAlignItems(TuiAttached::Align v) {
     if (m_alignItems == v) return;
     m_alignItems = v;
     YGNodeStyleSetAlignItems(yogaNode(), static_cast<YGAlign>(v));
@@ -129,8 +129,8 @@ void TuiVbox::setSpacing(float v) {
     emit spacingChanged();
 }
 
-int TuiVbox::justifyContent() const { return m_justifyContent; }
-void TuiVbox::setJustifyContent(int v) {
+TuiAttached::Justify TuiVbox::justifyContent() const { return m_justifyContent; }
+void TuiVbox::setJustifyContent(TuiAttached::Justify v) {
     if (m_justifyContent == v) return;
     m_justifyContent = v;
     YGNodeStyleSetJustifyContent(yogaNode(), static_cast<YGJustify>(v));
@@ -138,8 +138,8 @@ void TuiVbox::setJustifyContent(int v) {
     emit justifyContentChanged();
 }
 
-int TuiVbox::alignItems() const { return m_alignItems; }
-void TuiVbox::setAlignItems(int v) {
+TuiAttached::Align TuiVbox::alignItems() const { return m_alignItems; }
+void TuiVbox::setAlignItems(TuiAttached::Align v) {
     if (m_alignItems == v) return;
     m_alignItems = v;
     YGNodeStyleSetAlignItems(yogaNode(), static_cast<YGAlign>(v));

@@ -35,7 +35,7 @@ InlineRegion {
 
         Hbox {
             Tui.fillWidth: true
-            Label { text: "> "; Tui.alignSelf: "center" }
+            Label { text: "> "; Tui.alignSelf: Tui.AlignCenter }
             Input {
                 id: inp
                 focus: true

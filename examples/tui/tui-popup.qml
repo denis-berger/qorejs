@@ -53,7 +53,7 @@ Screen {
 
             Hbox {
                 spacing: 2
-                justifyContent: 6   // YGJustifyCenter
+                justifyContent: Tui.JustifyCenter
 
                 Button {
                     text: "OK"

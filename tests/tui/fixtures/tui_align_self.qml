@@ -1,7 +1,7 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
-// Verify alignSelf: "center" centers a label within a Vbox.
+// Verify Tui.alignSelf: Tui.AlignCenter centers a label within a Vbox.
 
 Screen {
     id: root
@@ -12,7 +12,7 @@ Screen {
         Label {
             id: lbl
             text: "hi"
-            Tui.alignSelf: "center"
+            Tui.alignSelf: Tui.AlignCenter
         }
     }
 

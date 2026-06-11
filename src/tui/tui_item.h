@@ -11,6 +11,7 @@
 
 #include <QChildEvent>
 
+#include "tui_attached.h"  // TuiAttached::Justify/Align/FlexDirection/Wrap enums
 #include "tui_painter.h"
 #include "tui_skin.h"
 #include "tui_style.h"
@@ -22,7 +23,6 @@ class CellBuffer;
 enum class ColorTier;
 }
 
-class TuiAttached;
 class TuiScreenBase;
 
 // Mouse event payload passed to TuiItem virtuals and pressed/released/
@@ -91,13 +91,14 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(int contentWidth READ contentWidth WRITE setContentWidth NOTIFY contentWidthChanged)
     Q_PROPERTY(int contentHeight READ contentHeight WRITE setContentHeight NOTIFY contentHeightChanged)
     // Flex container styling (the same knobs as the C++ Hbox/Vbox), so a plain
-    // Item doubles as a layout container.  flexDirection: "row"/"column".
-    Q_PROPERTY(QString flexDirection READ flexDirection WRITE setFlexDirection NOTIFY flexDirectionChanged)
+    // Item doubles as a layout container.  Values are the Tui.* layout enums
+    // (e.g. flexDirection: Tui.Row, justifyContent: Tui.JustifyCenter).
+    Q_PROPERTY(TuiAttached::FlexDirection flexDirection READ flexDirection WRITE setFlexDirection NOTIFY flexDirectionChanged)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
     Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
-    Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
-    Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
-    Q_PROPERTY(bool flexWrap READ flexWrap WRITE setFlexWrap NOTIFY flexWrapChanged)
+    Q_PROPERTY(TuiAttached::Justify justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
+    Q_PROPERTY(TuiAttached::Align alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
+    Q_PROPERTY(TuiAttached::FlexWrap flexWrap READ flexWrap WRITE setFlexWrap NOTIFY flexWrapChanged)
     // Declarative hardware-cursor position/shape (absolute screen cells) for
     // QML-authored text widgets.  When any is explicitly set, cursorInfo()
     // returns these values instead of the default false.  Named *Screen* to
@@ -169,18 +170,18 @@ public:
     void setContentWidth(int v);
     int  contentHeight() const;
     void setContentHeight(int v);
-    QString flexDirection() const;
-    void    setFlexDirection(const QString& v);
+    TuiAttached::FlexDirection flexDirection() const;
+    void    setFlexDirection(TuiAttached::FlexDirection v);
     float spacing() const;
     void  setSpacing(float v);
     float padding() const;
     void  setPadding(float v);
-    int   justifyContent() const;
-    void  setJustifyContent(int v);
-    int   alignItems() const;
-    void  setAlignItems(int v);
-    bool  flexWrap() const;
-    void  setFlexWrap(bool v);
+    TuiAttached::Justify justifyContent() const;
+    void  setJustifyContent(TuiAttached::Justify v);
+    TuiAttached::Align alignItems() const;
+    void  setAlignItems(TuiAttached::Align v);
+    TuiAttached::FlexWrap flexWrap() const;
+    void  setFlexWrap(TuiAttached::FlexWrap v);
 
     // Resolve a theme role to a concrete Style by walking self -> ancestors:
     // each themed ancestor fills still-unset fg/bg fields and OR-merges attrs;
@@ -499,12 +500,12 @@ private:
     int m_contentWidth = -1;
     int m_contentHeight = -1;
     bool m_usesContentMeasure = false;
-    QString m_flexDirection;        // "" = leave Yoga default
+    TuiAttached::FlexDirection m_flexDirection = TuiAttached::Column;  // Yoga default
     float m_spacing = 0;
     float m_padding = 0;
-    int   m_justifyContent = 0;     // YGJustifyFlexStart
-    int   m_alignItems = 4;         // YGAlignStretch
-    bool  m_flexWrap = false;
+    TuiAttached::Justify m_justifyContent = TuiAttached::JustifyFlexStart;
+    TuiAttached::Align   m_alignItems = TuiAttached::AlignStretch;
+    TuiAttached::FlexWrap    m_flexWrap = TuiAttached::NoWrap;
     bool  m_flexConfigured = false;
     // Declarative cursor info (set from QML, read by base cursorInfo()).
     int  m_cursorScreenCol = -1;

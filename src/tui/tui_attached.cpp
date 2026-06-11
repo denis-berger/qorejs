@@ -77,8 +77,8 @@ void TuiAttached::setMaximumHeight(float v) {
     emit maximumHeightChanged();
 }
 
-QString TuiAttached::alignSelf() const { return m_alignSelf; }
-void TuiAttached::setAlignSelf(const QString& v) {
+TuiAttached::Align TuiAttached::alignSelf() const { return m_alignSelf; }
+void TuiAttached::setAlignSelf(Align v) {
     if (m_alignSelf == v) return;
     m_alignSelf = v;
     triggerLayout();

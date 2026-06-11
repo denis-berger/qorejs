@@ -14,7 +14,7 @@ down.** Model B **incremental rollout DONE** — all 9 visual leaf widgets
 in the `TuiItem` base. **The theming & skins line is feature-complete**; what
 remains is the v0.11 release wrap (version bump, Buildroot, roadmap flip, tag)
 and the sub-cell-precision backlog item below. User docs:
-`docs/tui/theming.md` + `docs/tui/skins.md`.
+`docs/tui/11-theming.md` + `docs/tui/12-skins.md`.
 Tracks `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget

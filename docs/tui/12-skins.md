@@ -1,11 +1,11 @@
 # TUI Skins
 
-A **theme** ([theming.md](theming.md)) recolors widgets and swaps their chrome
+A **theme** ([theming.md](11-theming.md)) recolors widgets and swaps their chrome
 characters. A **skin** goes further: it changes *how a widget draws and sizes
 itself* — its whole appearance — while the widget keeps its state, behavior,
 bindings, and signal handlers unchanged.
 
-> Requires qorejs ≥ 0.11. Works in any QML host that `import Tui`.
+> Works in any QML host that `import Tui`.
 
 ## The model
 
@@ -75,7 +75,7 @@ before — `onClicked` still fires, focus/Tab/arrow navigation still work.
 - **`p`** (the `TuiPainter`) — item-local, auto-clipped:
   `p.text(col,row,s,fg,bg,attrs)`, `p.cell(...)`, `p.fill(...)`, `p.width()`,
   `p.height()`. `fg`/`bg` are `0xRRGGBB` or `-1` (unset); `attrs` are
-  [`Tui.Attr`](theming.md#tuiattr) bits.
+  [`Tui.Attr`](11-theming.md#tuiattr) bits.
 - **`Render.textWidth(s)`** — the column width of a string (wcwidth-aware), for
   self-measuring.
 
@@ -140,8 +140,8 @@ point its entry at a `Component { <Tui C++ widget> {} }`.
 
 | Want to… | Use |
 |----------|-----|
-| Recolor widgets, change attributes | [Theme](theming.md) color roles |
-| Swap box-drawing / chrome characters (width-preserving) | [Theme](theming.md#glyphs) glyph roles |
+| Recolor widgets, change attributes | [Theme](11-theming.md) color roles |
+| Swap box-drawing / chrome characters (width-preserving) | [Theme](11-theming.md#glyphs) glyph roles |
 | Change how a widget draws / sizes / arranges | **Skin** |
 
 Themes and skins compose: a skinned appearance can still resolve theme roles

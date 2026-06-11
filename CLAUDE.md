@@ -733,8 +733,8 @@ per quirk.
   The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
   removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
   `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.
-  User docs: `docs/tui/theming.md` (color roles + glyph presets),
-  `docs/tui/skins.md` (Model B skins). Backlog: sub-cell precision for
+  User docs: `docs/tui/11-theming.md` (color roles + glyph presets),
+  `docs/tui/12-skins.md` (Model B skins). Backlog: sub-cell precision for
   Progress / scrollbar (`plans/tui-themes-styles.md`).
 - **v0.12 (in progress)**: remote QML/TUI — see `plans/tui-remote.md`
   (design exploration; "the import is the seam" — one QML document runs local,

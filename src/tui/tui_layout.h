@@ -7,8 +7,8 @@ class TuiHbox : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Hbox)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
-    Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
-    Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
+    Q_PROPERTY(TuiAttached::Justify justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
+    Q_PROPERTY(TuiAttached::Align alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
     Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
 
 public:
@@ -16,10 +16,10 @@ public:
 
     float spacing() const;
     void setSpacing(float v);
-    int justifyContent() const;
-    void setJustifyContent(int v);
-    int alignItems() const;
-    void setAlignItems(int v);
+    TuiAttached::Justify justifyContent() const;
+    void setJustifyContent(TuiAttached::Justify v);
+    TuiAttached::Align alignItems() const;
+    void setAlignItems(TuiAttached::Align v);
     float padding() const;
     void setPadding(float v);
 
@@ -33,8 +33,8 @@ signals:
 
 private:
     float m_spacing = 0;
-    int   m_justifyContent = 0; // YGJustifyFlexStart
-    int   m_alignItems = 4;     // YGAlignStretch
+    TuiAttached::Justify m_justifyContent = TuiAttached::JustifyFlexStart;
+    TuiAttached::Align   m_alignItems = TuiAttached::AlignStretch;
     float m_padding = 0;
 };
 
@@ -78,8 +78,8 @@ class TuiVbox : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Vbox)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
-    Q_PROPERTY(int justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
-    Q_PROPERTY(int alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
+    Q_PROPERTY(TuiAttached::Justify justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
+    Q_PROPERTY(TuiAttached::Align alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
     Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
 
 public:
@@ -87,10 +87,10 @@ public:
 
     float spacing() const;
     void setSpacing(float v);
-    int justifyContent() const;
-    void setJustifyContent(int v);
-    int alignItems() const;
-    void setAlignItems(int v);
+    TuiAttached::Justify justifyContent() const;
+    void setJustifyContent(TuiAttached::Justify v);
+    TuiAttached::Align alignItems() const;
+    void setAlignItems(TuiAttached::Align v);
     float padding() const;
     void setPadding(float v);
 
@@ -104,8 +104,8 @@ signals:
 
 private:
     float m_spacing = 0;
-    int   m_justifyContent = 0;
-    int   m_alignItems = 4;
+    TuiAttached::Justify m_justifyContent = TuiAttached::JustifyFlexStart;
+    TuiAttached::Align   m_alignItems = TuiAttached::AlignStretch;
     float m_padding = 0;
 };
 

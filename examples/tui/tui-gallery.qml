@@ -425,7 +425,7 @@ Screen {
                     }
                     Label {
                         text: "centered"
-                        Tui.alignSelf: "center"
+                        Tui.alignSelf: Tui.AlignCenter
                         fg: 0xFFFF00
                     }
                 }

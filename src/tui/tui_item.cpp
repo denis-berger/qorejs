@@ -373,8 +373,8 @@ void TuiItem::setContentHeight(int v) {
     scheduleLayout();
 }
 
-QString TuiItem::flexDirection() const { return m_flexDirection; }
-void TuiItem::setFlexDirection(const QString& v) {
+TuiAttached::FlexDirection TuiItem::flexDirection() const { return m_flexDirection; }
+void TuiItem::setFlexDirection(TuiAttached::FlexDirection v) {
     if (m_flexDirection == v) return;
     m_flexDirection = v;
     m_flexConfigured = true;
@@ -403,8 +403,8 @@ void TuiItem::setPadding(float v) {
     scheduleLayout();
 }
 
-int TuiItem::justifyContent() const { return m_justifyContent; }
-void TuiItem::setJustifyContent(int v) {
+TuiAttached::Justify TuiItem::justifyContent() const { return m_justifyContent; }
+void TuiItem::setJustifyContent(TuiAttached::Justify v) {
     if (m_justifyContent == v) return;
     m_justifyContent = v;
     m_flexConfigured = true;
@@ -413,8 +413,8 @@ void TuiItem::setJustifyContent(int v) {
     scheduleLayout();
 }
 
-int TuiItem::alignItems() const { return m_alignItems; }
-void TuiItem::setAlignItems(int v) {
+TuiAttached::Align TuiItem::alignItems() const { return m_alignItems; }
+void TuiItem::setAlignItems(TuiAttached::Align v) {
     if (m_alignItems == v) return;
     m_alignItems = v;
     m_flexConfigured = true;
@@ -423,8 +423,8 @@ void TuiItem::setAlignItems(int v) {
     scheduleLayout();
 }
 
-bool TuiItem::flexWrap() const { return m_flexWrap; }
-void TuiItem::setFlexWrap(bool v) {
+TuiAttached::FlexWrap TuiItem::flexWrap() const { return m_flexWrap; }
+void TuiItem::setFlexWrap(TuiAttached::FlexWrap v) {
     if (m_flexWrap == v) return;
     m_flexWrap = v;
     m_flexConfigured = true;
@@ -435,15 +435,12 @@ void TuiItem::setFlexWrap(bool v) {
 
 void TuiItem::applyFlexStyle() {
     YGNodeRef n = yogaNode();
-    if (m_flexDirection == QLatin1String("row"))
-        YGNodeStyleSetFlexDirection(n, YGFlexDirectionRow);
-    else if (m_flexDirection == QLatin1String("column"))
-        YGNodeStyleSetFlexDirection(n, YGFlexDirectionColumn);
+    YGNodeStyleSetFlexDirection(n, static_cast<YGFlexDirection>(m_flexDirection));
     YGNodeStyleSetGap(n, YGGutterAll, m_spacing);
     YGNodeStyleSetPadding(n, YGEdgeAll, m_padding);
     YGNodeStyleSetJustifyContent(n, static_cast<YGJustify>(m_justifyContent));
     YGNodeStyleSetAlignItems(n, static_cast<YGAlign>(m_alignItems));
-    YGNodeStyleSetFlexWrap(n, m_flexWrap ? YGWrapWrap : YGWrapNoWrap);
+    YGNodeStyleSetFlexWrap(n, static_cast<YGWrap>(m_flexWrap));
 }
 
 void TuiItem::updateMeasureFunc() {
@@ -920,20 +917,9 @@ void TuiItem::applyAttachedProps() {
     YGNodeStyleSetMaxHeight(m_ygNode,
         att->maximumHeight() > 0 ? att->maximumHeight() : YGUndefined);
 
-    // alignSelf override.
-    if (!att->alignSelf().isEmpty()) {
-        static const QHash<QString, YGAlign> alignMap = {
-            {QStringLiteral("auto"),       YGAlignAuto},
-            {QStringLiteral("flex-start"), YGAlignFlexStart},
-            {QStringLiteral("center"),     YGAlignCenter},
-            {QStringLiteral("flex-end"),   YGAlignFlexEnd},
-            {QStringLiteral("stretch"),    YGAlignStretch},
-            {QStringLiteral("baseline"),   YGAlignBaseline},
-        };
-        auto it = alignMap.find(att->alignSelf());
-        if (it != alignMap.end())
-            YGNodeStyleSetAlignSelf(m_ygNode, it.value());
-    }
+    // alignSelf override.  AlignAuto (the default) means "inherit the parent's
+    // alignItems", so applying it unconditionally is behaviour-neutral.
+    YGNodeStyleSetAlignSelf(m_ygNode, static_cast<YGAlign>(att->alignSelf()));
 
     // Margins — 'margins' is the all-edges shorthand; per-edge values
     // override individual sides (same priority as QtQuick.Layouts).

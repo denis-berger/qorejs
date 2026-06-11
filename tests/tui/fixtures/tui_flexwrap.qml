@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root
@@ -10,8 +10,8 @@ Screen {
         id: wrap
         width: 12
         Tui.fillHeight: true
-        flexDirection: "row"
-        flexWrap: true
+        flexDirection: Tui.Row
+        flexWrap: Tui.Wrap
 
         Label { id: l1; text: "AAAA" }
         Label { id: l2; text: "BBBB" }

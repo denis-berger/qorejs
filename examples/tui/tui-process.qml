@@ -11,8 +11,8 @@ Screen {
     Vbox {
         Tui.fillWidth: true
         Tui.fillHeight: true
-        justifyContent: 1
-        alignItems: 2
+        justifyContent: Tui.JustifyCenter
+        alignItems: Tui.AlignCenter
         spacing: 1
 
         Label { text: "Process {} example"; fg: 0x00FFFF }

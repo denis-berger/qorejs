@@ -347,7 +347,7 @@ The widgets above are the C++ "perf skin" (`import Tui`). The same widgets are
 also authored entirely in QML — the **default skin** (`import TuiQml`) — built
 on the base `Tui` `Item` with no per-widget C++. Both render and behave
 identically; these examples exercise the QML skin. See
-[`docs/tui/theming.md`](../docs/tui/theming.md).
+[`docs/tui/11-theming.md`](../docs/tui/11-theming.md).
 
 | Example | What it shows |
 |---------|--------------|

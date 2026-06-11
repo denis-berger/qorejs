@@ -1,16 +1,16 @@
 #!/usr/bin/env qorejs
 // Centered label — demonstrates Vbox alignment properties.
-// justifyContent: 1 = Center (YGJustifyCenter)
-// alignItems: 2 = Center (YGAlignCenter)
-import QtQml 2.15
-import Tui 1.0
+// justifyContent: Tui.JustifyCenter centers on the main axis,
+// alignItems: Tui.AlignCenter on the cross axis.
+import QtQml
+import Tui
 
 Screen {
     Vbox {
         Tui.fillWidth: true
         Tui.fillHeight: true
-        justifyContent: 1  // Center
-        alignItems: 2      // Center
+        justifyContent: Tui.JustifyCenter
+        alignItems: Tui.AlignCenter
 
         Label {
             text: "  Hello from qorejs TUI!  "

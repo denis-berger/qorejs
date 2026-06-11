@@ -18,7 +18,7 @@ class TuiAttached : public QObject {
     Q_PROPERTY(float minimumHeight READ minimumHeight WRITE setMinimumHeight NOTIFY minimumHeightChanged)
     Q_PROPERTY(float maximumWidth READ maximumWidth WRITE setMaximumWidth NOTIFY maximumWidthChanged)
     Q_PROPERTY(float maximumHeight READ maximumHeight WRITE setMaximumHeight NOTIFY maximumHeightChanged)
-    Q_PROPERTY(QString alignSelf READ alignSelf WRITE setAlignSelf NOTIFY alignSelfChanged)
+    Q_PROPERTY(Align alignSelf READ alignSelf WRITE setAlignSelf NOTIFY alignSelfChanged)
     Q_PROPERTY(float flexGrow READ flexGrow WRITE setFlexGrow NOTIFY flexGrowChanged)
     Q_PROPERTY(float flexShrink READ flexShrink WRITE setFlexShrink NOTIFY flexShrinkChanged)
     Q_PROPERTY(float margins READ margins WRITE setMargins NOTIFY marginsChanged)
@@ -28,6 +28,28 @@ class TuiAttached : public QObject {
     Q_PROPERTY(float bottomMargin READ bottomMargin WRITE setBottomMargin NOTIFY bottomMarginChanged)
 
 public:
+    // Layout enums, mirroring Yoga's YGJustify / YGAlign / YGFlexDirection /
+    // YGWrap value-for-value (so setters are a plain static_cast).  Home of the
+    // whole TUI layout vocabulary: referenced in QML as Tui.JustifyCenter,
+    // Tui.AlignCenter, Tui.Row, Tui.NoWrap — and as the property type on both
+    // TuiItem (justifyContent/alignItems/flexDirection/flexWrap) and the
+    // attached alignSelf below.  Enumerators are prefixed so Justify and Align
+    // don't collide on Center/FlexStart/FlexEnd when flattened into the type.
+    enum Justify { JustifyFlexStart = 0, JustifyCenter = 1, JustifyFlexEnd = 2,
+                   JustifySpaceBetween = 3, JustifySpaceAround = 4,
+                   JustifySpaceEvenly = 5 };
+    Q_ENUM(Justify)
+    enum Align { AlignAuto = 0, AlignFlexStart = 1, AlignCenter = 2,
+                 AlignFlexEnd = 3, AlignStretch = 4, AlignBaseline = 5,
+                 AlignSpaceBetween = 6, AlignSpaceAround = 7,
+                 AlignSpaceEvenly = 8 };
+    Q_ENUM(Align)
+    enum FlexDirection { Column = 0, ColumnReverse = 1, Row = 2,
+                         RowReverse = 3 };
+    Q_ENUM(FlexDirection)
+    enum FlexWrap { NoWrap = 0, Wrap = 1, WrapReverse = 2 };
+    Q_ENUM(FlexWrap)
+
     explicit TuiAttached(QObject* parent = nullptr);
 
     static TuiAttached* qmlAttachedProperties(QObject* object);
@@ -48,8 +70,8 @@ public:
     void setMaximumWidth(float v);
     float maximumHeight() const;
     void setMaximumHeight(float v);
-    QString alignSelf() const;
-    void setAlignSelf(const QString& v);
+    Align alignSelf() const;
+    void setAlignSelf(Align v);
     float flexGrow() const;
     void setFlexGrow(float v);
     float flexShrink() const;
@@ -94,7 +116,7 @@ private:
     float m_minimumHeight = 0;
     float m_maximumWidth = 0;
     float m_maximumHeight = 0;
-    QString m_alignSelf;
+    Align m_alignSelf = AlignAuto;
     float m_flexGrow = -1;
     float m_flexShrink = -1;
     float m_margins = 0;

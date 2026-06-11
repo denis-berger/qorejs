@@ -12,7 +12,7 @@ Screen {
         Label { text: ""; Tui.fillHeight: true }
 
         Vbox {
-            Tui.alignSelf: "center"
+            Tui.alignSelf: Tui.AlignCenter
             padding: 1
 
             Label { text: "Are you sure you want to quit?"; fg: 0xFFFF00 }
@@ -20,7 +20,7 @@ Screen {
 
             Hbox {
                 spacing: 2
-                Tui.alignSelf: "center"
+                Tui.alignSelf: Tui.AlignCenter
 
                 Button {
                     text: "Yes"

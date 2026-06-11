@@ -6,8 +6,7 @@ hard-coding colors per instance. A theme is scoped to a subtree, so different
 parts of one screen can look different, and a whole app can be restyled by
 swapping a single palette.
 
-> Requires qorejs ≥ 0.11. Works in any QML host that `import Tui`
-> (`qorejs`, `qoreml`, `qml`).
+> Works in any QML host that `import Tui` (`qorejs`, `qoreml`, `qml`).
 
 ## Quick start
 
@@ -227,7 +226,7 @@ Screen {
 - **Glyphs vs colors.** A theme carries both: color/attribute *roles* (this
   page's first half) and glyph *presets* (the [Glyphs](#glyphs) section). They
   share one cascade. For swapping how a whole *widget* draws — not just its
-  colors and chrome chars — see [Skins](skins.md).
+  colors and chrome chars — see [Skins](12-skins.md).
 - See also: `examples/tui/tui-theme.qml` (live palette swap + scoped subtree),
   `examples/tui/tui-glyphs.qml` (glyph presets + ASCII fallback), and the design
   notes in `plans/tui-themes-styles.md`.
