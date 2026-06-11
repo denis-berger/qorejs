@@ -49,7 +49,7 @@ Screen {
                 text: "Working"
                 focus: true
                 onClicked: root.clicks++
-                Spinner { style: "dots"; running: true }
+                Spinner { style: Spinner.Dots; running: true }
             }
 
             // A button with a colored Label "badge" child.

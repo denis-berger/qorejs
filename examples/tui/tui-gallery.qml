@@ -297,19 +297,19 @@ Screen {
 
                 Hbox { spacing: 2
                     Hbox { spacing: 1
-                        Spinner { style: "dots"; running: true }
+                        Spinner { style: Spinner.Dots; running: true }
                         Label { text: "dots" }
                     }
                     Hbox { spacing: 1
-                        Spinner { style: "line"; interval: 120; running: true }
+                        Spinner { style: Spinner.Line; interval: 120; running: true }
                         Label { text: "line" }
                     }
                     Hbox { spacing: 1
-                        Spinner { style: "box"; interval: 200; running: true }
+                        Spinner { style: Spinner.Box; interval: 200; running: true }
                         Label { text: "box" }
                     }
                     Hbox { spacing: 1
-                        Spinner { style: "star"; interval: 100; running: true }
+                        Spinner { style: Spinner.Star; interval: 100; running: true }
                         Label { text: "star" }
                     }
                 }

@@ -141,7 +141,7 @@ glyphs on a capable terminal that lacks a Unicode locale:
 theme: Theme { name: "dracula"; unicode: false }
 ```
 
-Spinner frame sets (`style: "dots"`…) and Progress `filledChar`/`emptyChar` are
+Spinner frame sets (`style: Spinner.Dots`…) and Progress `filledChar`/`emptyChar` are
 **per-instance properties**, not glyph roles — they're widget content, not
 theme chrome.
 

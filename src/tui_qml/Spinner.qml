@@ -1,24 +1,25 @@
 // Pure-QML reimplementation of Tui.Spinner, built on the base Item.
 // A 1-cell animated indicator cycling a frame set on a QtQml Timer. Compare
 // src/tui/widgets/spinner.cpp — same frame sets and 80ms default cadence.
-import Tui 1.0
+import Tui
 import QtQml
 
 Item {
     id: root
 
     property bool running: true
-    property string style: "dots"     // dots | line | box | star
+    property int style: Spinner.Dots   // Spinner.Dots | .Line | .Box | .Star
     property int interval: 80
     property int fg: -1
     property int bg: -1
 
-    readonly property var _sets: ({
-        "dots": ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
-        "line": ["|", "/", "-", "\\"],
-        "box":  ["◰", "◳", "◲", "◱"],
-        "star": ["✶", "✸", "✹", "✺", "✹", "✷"]
-    })
+    // Indexed by Spinner.SpinnerStyle (Dots=0, Line=1, Box=2, Star=3).
+    readonly property var _sets: [
+        ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
+        ["|", "/", "-", "\\"],
+        ["◰", "◳", "◲", "◱"],
+        ["✶", "✸", "✹", "✺", "✹", "✷"]
+    ]
     property int _frame: 0
 
     contentWidth: 1

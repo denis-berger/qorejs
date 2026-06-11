@@ -20,7 +20,7 @@ Screen {
             Vbox {
                 Label { text: "── CPU ──" }
                 Hbox {
-                    Spinner { style: "dots" }
+                    Spinner { style: Spinner.Dots }
                     Label { text: " 42%" }
                 }
             }

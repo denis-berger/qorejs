@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root
@@ -8,16 +8,13 @@ Screen {
     Component.onCompleted: {
         // Spinner exists and has correct defaults.
         if (sp.running !== true) { console.error("FAIL: running default"); exit(1) }
-        if (sp.style !== "dots") { console.error("FAIL: style default"); exit(1) }
+        if (sp.style !== Spinner.Dots) { console.error("FAIL: style default"); exit(1) }
         if (sp.interval !== 80)  { console.error("FAIL: interval default"); exit(1) }
 
-        // Set style
-        sp.style = "line";
-        if (sp.style !== "line") { console.error("FAIL: setStyle"); exit(1) }
-
-        // Invalid style is rejected.
-        sp.style = "nonexistent";
-        if (sp.style !== "line") { console.error("FAIL: invalid style accepted"); exit(1) }
+        // Set style (named enum token; type-checked, so a bad value is a
+        // load-time error rather than a silently-rejected assignment).
+        sp.style = Spinner.Line;
+        if (sp.style !== Spinner.Line) { console.error("FAIL: setStyle"); exit(1) }
 
         // Stop/start
         sp.running = false;

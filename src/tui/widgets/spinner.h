@@ -12,18 +12,23 @@ class TuiSpinner : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Spinner)
     Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
-    Q_PROPERTY(QString style READ style WRITE setStyle NOTIFY styleChanged)
+    Q_PROPERTY(SpinnerStyle style READ style WRITE setStyle NOTIFY styleChanged)
     Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
 
 public:
+    // Animated-indicator frame sets.  Values are arbitrary (no Yoga mirror);
+    // QML reads them as Spinner.Dots / Spinner.Line / Spinner.Box / Spinner.Star.
+    enum SpinnerStyle { Dots = 0, Line = 1, Box = 2, Star = 3 };
+    Q_ENUM(SpinnerStyle)
+
     explicit TuiSpinner(QObject* parent = nullptr);
 
-    bool    running() const;
-    void    setRunning(bool v);
-    QString style() const;
-    void    setStyle(const QString& v);
+    bool         running() const;
+    void         setRunning(bool v);
+    SpinnerStyle style() const;
+    void         setStyle(SpinnerStyle v);
     int     interval() const;
     void    setInterval(int v);
     int     fg() const;
@@ -48,9 +53,9 @@ protected:
 private:
     void advance();
 
-    bool     m_running = true;
-    QString  m_style = QStringLiteral("dots");
-    int      m_interval = 80;
+    bool         m_running = true;
+    SpinnerStyle m_style = Dots;
+    int          m_interval = 80;
     int      m_fg = -1;
     int      m_bg = -1;
     int      m_frameIndex = 0;

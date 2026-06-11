@@ -9,19 +9,19 @@ Screen {
         padding: 1
 
         Hbox {
-            Spinner { style: "dots" }
+            Spinner { style: Spinner.Dots }
             Label { text: " Loading configuration..." }
         }
         Hbox {
-            Spinner { style: "line"; interval: 120 }
+            Spinner { style: Spinner.Line; interval: 120 }
             Label { text: " Compiling assets..." }
         }
         Hbox {
-            Spinner { style: "box"; interval: 200 }
+            Spinner { style: Spinner.Box; interval: 200 }
             Label { text: " Deploying to production..." }
         }
         Hbox {
-            Spinner { style: "star"; interval: 100 }
+            Spinner { style: Spinner.Star; interval: 100 }
             Label { text: " Running tests..." }
         }
 

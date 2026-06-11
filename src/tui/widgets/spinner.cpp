@@ -3,8 +3,6 @@
 #include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 
-#include <QHash>
-
 // Frame sets used by both the fast-path paint and the appearance delegate.
 static const char* kDots[] = {
     "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"
@@ -18,14 +16,14 @@ struct FrameSet {
     int count;
 };
 
-static const QHash<QString, FrameSet>& frameSets() {
-    static const QHash<QString, FrameSet> sets = {
-        { QStringLiteral("dots"), { kDots, 10 } },
-        { QStringLiteral("line"), { kLine, 4 } },
-        { QStringLiteral("box"),  { kBox,  4 } },
-        { QStringLiteral("star"), { kStar, 6 } },
-    };
-    return sets;
+static FrameSet frameSetFor(TuiSpinner::SpinnerStyle s) {
+    switch (s) {
+        case TuiSpinner::Line: return { kLine, 4 };
+        case TuiSpinner::Box:  return { kBox,  4 };
+        case TuiSpinner::Star: return { kStar, 6 };
+        case TuiSpinner::Dots:
+        default:               return { kDots, 10 };
+    }
 }
 
 // C++ default appearance for the Model-B delegate path.
@@ -43,11 +41,9 @@ public:
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
         if (!isVisible() || !m_host) return;
-        const auto& sets = frameSets();
-        auto it = sets.find(m_host->style());
-        if (it == sets.end()) return;
-        int idx = m_host->frameIndex() % it->count;
-        QString frame = QString::fromUtf8(it->frames[idx]);
+        FrameSet fs = frameSetFor(m_host->style());
+        int idx = m_host->frameIndex() % fs.count;
+        QString frame = QString::fromUtf8(fs.frames[idx]);
 
         tui::Style base = themed(tui::Role::Base, m_host->fg(), m_host->bg());
         tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
@@ -85,10 +81,9 @@ void TuiSpinner::setRunning(bool v) {
     scheduleRender();
 }
 
-QString TuiSpinner::style() const { return m_style; }
-void TuiSpinner::setStyle(const QString& v) {
+TuiSpinner::SpinnerStyle TuiSpinner::style() const { return m_style; }
+void TuiSpinner::setStyle(SpinnerStyle v) {
     if (m_style == v) return;
-    if (!frameSets().contains(v)) return;
     m_style = v;
     m_frameIndex = 0;
     emit styleChanged();
@@ -121,10 +116,7 @@ void TuiSpinner::setBg(int v) {
 }
 
 void TuiSpinner::advance() {
-    const auto& sets = frameSets();
-    auto it = sets.find(m_style);
-    int count = (it != sets.end()) ? it->count : 1;
-    m_frameIndex = (m_frameIndex + 1) % count;
+    m_frameIndex = (m_frameIndex + 1) % frameSetFor(m_style).count;
     scheduleRender();
 }
 
@@ -134,12 +126,9 @@ void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (m_appearance) return;
     if (!isVisible()) return;
 
-    const auto& sets = frameSets();
-    auto it = sets.find(m_style);
-    if (it == sets.end()) return;
-
-    int idx = m_frameIndex % it->count;
-    QString frame = QString::fromUtf8(it->frames[idx]);
+    FrameSet fs = frameSetFor(m_style);
+    int idx = m_frameIndex % fs.count;
+    QString frame = QString::fromUtf8(fs.frames[idx]);
 
     tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
     tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
