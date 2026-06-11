@@ -146,7 +146,8 @@ importModule(path) -> namespace         // dynamic ES module load
 - **Examples are framework stress-tests.** When an example needs something the
   TUI framework lacks, extend the framework rather than working around it.
 - **Docs layout**: user-facing docs in `docs/` (TUI under `docs/tui/`);
-  `plans/` = design notes; `CLAUDE.md` = roadmap/architecture record.
+  `plans/` = active design notes (executed plans are archived under
+  `plans/done/`); `CLAUDE.md` = roadmap/architecture record.
 
 ## Build
 
@@ -311,431 +312,68 @@ per quirk.
 ## Roadmap
 
 - **v0.1-v0.6**: Complete. See git history.
-- **v0.7**: TUI module — see `plans/tui.md`.
-  Milestones 1-9 complete (Screen, cell buffer + ANSI emitter, Item + Label,
-  Yoga flexbox layout with Hbox/Vbox/attached properties, Input + Focus,
-  Button + Input widgets, diff-based rendering). Milestone 8 complete:
-  `List` (single-select string list with keyboard navigation, scrolling,
-  `model`/`currentIndex`/`currentItem`/`prefix`/`accepted` signal) and
-  `Progress` (horizontal bar, `value` 0–1, `filledChar`/`emptyChar`,
-  `showPercent`). Diff-based rendering: `emitDiff` compares old/new cell
-  buffers, emits only changed cells; `Screen.diffEnabled` property, on
-  by default; falls back to full redraw on dimension mismatch.
-  `Tui.Render.cellAt()` for cell introspection,
-  `Tui.Render.renderDiff()` for JS-level diff output.
-  `Screen.lastOutputString()` exposes the last emitted ANSI frame.
-  Milestone 9: SIGWINCH resize via self-pipe → `scheduleRender()`;
-  `Screen.columns`/`Screen.rows` read-only properties, `resized` signal;
-  full redraw forced on dimension change.
-  `Repeater` type for dynamic delegates. `data`
-  default property accepts non-visual QObjects. Attached properties:
-  `Tui.fillWidth/Height`, `Tui.preferredWidth/Height`,
-  `Tui.minimumWidth/Height`, `Tui.maximumWidth/Height`,
-  `Tui.alignSelf` (string: `"center"`, `"flex-start"`, `"flex-end"`,
-  `"stretch"`, `"baseline"`, `"auto"`), `Tui.flexGrow`, `Tui.flexShrink`,
-  `Tui.margins`, `Tui.leftMargin/topMargin/rightMargin/bottomMargin`.
-  Qt async bindings (Process, TcpSocket, TcpServer, UdpSocket,
-  FileSystemWatcher, NetworkAccessManager, DBusInterface)
-  registered for declarative QML use.
-  Milestone 10: `InlineRegion` — non-fullscreen inline TUI root.
-  `TuiScreenBase` base class shared with `Screen` (focus, key dispatch,
-  Yoga layout, paint, stdin, SIGWINCH). `InlineRegion` owns bottom N
-  rows of the primary screen (`regionHeight` property), no alt-screen.
-  `log(text)` slot scrolls lines into native scrollback above the live
-  region. `console.log`/`warn`/`error` auto-redirected through `log()`
-  (with styled prefix for warn/error). `clearOnExit` property (default
-  false). `RawMode` parameterized for alt-screen vs inline. ANSI emitter
-  `startRow` parameter for region-relative addressing. `logged` signal.
-  Milestone 11: extended widget set + clipping infrastructure.
-  `Spinner` (animated indicator, 4 styles: dots/line/box/star,
-  `running`/`style`/`interval`/`fg`/`bg`).
-  `Table` (multi-column data display, `columns` list of
-  `{header,width,key}`, `model` list of maps, `currentIndex`,
-  scroll, keyboard nav, `accepted` signal, header/selected colors).
-  `Grid` layout (Yoga flex-wrap, `columns` int, items flow
-  left-to-right wrapping; `spacing`/`padding`).
-  `ScrollView` (scrollable container with private `CellBuffer`,
-  `contentWidth`/`contentHeight`/`scrollX`/`scrollY`,
-  `showScrollBar`, keyboard scroll). `Canvas` (isolated render
-  region for TUI-in-TUI, `clipsChildren`, `drawText`/`drawCell`/
-  `clear` for programmatic drawing plus declarative children).
-  Infrastructure: `CellBuffer::blit()` for rectangular copy with
-  wide-char edge handling; `TuiItem::clipsChildren()` virtual
-  checked by `paintTree()`; `applyLayoutResults()` and
-  `insertChild()` made virtual; layout members moved to protected.
-  `TuiItem::acceptsTab()` virtual (default false); when true, Tab
-  is delivered to the focused widget instead of triggering focus
-  navigation. `TextEdit` (multi-line editor, `text`/`lineCount`/
-  `cursorRow`/`cursorCol`/`readOnly`/`overwriteMode`/`fg`/`bg`, Yoga
-  measure func, vertical scroll, Tab inserts 4 spaces, acceptsTab true).
-  Live editor example (`examples/tui/live-editor/`): split-screen
-  QML editor + Canvas preview via `Qt.createQmlObject`, 400ms
-  debounce, Ctrl+S save, file load via `argv[1]`.
-- **v0.8**: TUI polish. `Stack` (content switcher, `currentIndex`/`count`).
-  `Checkbox` (toggle, `text`/`checked`/`toggled` signal; toggles on both
-  Space/Enter and mouse press, emitting `toggled` either way). Border properties
-  on `TuiItem`: `border`, `borderTitle`, `borderFg`, `borderBg` —
-  box-drawing chars with optional centered title, Yoga padding of 1 cell.
-  Mouse support modeled on QtQuick `MouseArea`: `mouseEnabled` on `TuiItem`
-  opts an item into hit-testing; `Screen.mouseEnabled` additionally enables
-  SGR extended mouse tracking (`ESC[?1002h` + `ESC[?1006h`). Separate
-  signals per action: `pressed`/`released`/`positionChanged`/`wheel`, each
-  carrying a `TuiMouseEvent` (`button`, `x`, `y`, `modifiers`, `wheelDelta`,
-  `accepted`). Dispatcher picks the deepest `mouseEnabled` target; on
-  press, sets implicit grab and routes subsequent move/release to grabber
-  until release. `ev.accepted` defaults to true (consume); handlers set it
-  to false to bubble to the next `mouseEnabled` ancestor (Qt-style). Press
-  also click-to-focuses the accepting item if focusable (independent of
-  whether the widget overrides `mousePressEvent`). `MouseAction`
-  enum + `MouseEvent` struct in `key.h` are internal SGR-parser types.
-  Widget-level mouse handlers (override `mousePressEvent`/`wheelEvent`):
-  `Button` (press→`clicked`), `Checkbox` (press→toggle), `List` and
-  `Table` (press→select row, wheel→scroll; Table offsets for its header
-  row), `ScrollView` (wheel→scroll), `Input` and `TextEdit`
-  (press→position cursor at the clicked cell; TextEdit is wide-char aware
-  and wheel-scrolls by moving the cursor).
-  `Input` and `TextEdit` have an `overwriteMode` property (mirrors Qt's
-  `QTextEdit.overwriteMode`): the `Insert` key toggles it; typed chars
-  replace the char under the cursor (up to line end) instead of shifting.
-  Real hardware cursor: the focused text widget drives the actual terminal
-  cursor via CUP + DECSCUSR (`ESC[ q`) appended to each frame —
-  blinking bar (`ESC[5 q`) for insert, blinking block (`ESC[1 q`) for
-  overwrite (native blink, zero CPU). `TuiItem::cursorInfo(col,row,shape)`
-  virtual (default false) reports the 0-based buffer cell + DECSCUSR code;
-  `TuiScreenBase::appendCursorSequence()` emits CUP+shape+`?25h` when the
-  focused item reports a cursor, else `?25l` (hidden — non-text focus, no
-  focus, or scrolled out of view). `Screen.hardwareCursor` (default true)
-  disables it. `TuiItem::hardwareCursorActive()` (screen reachable +
-  `hardwareCursor` on + no `clipsChildren` ancestor) is the single switch:
-  text widgets paint their synthetic cursor cell (`AttrUnderline`/
-  `AttrReverse`) only when it's false. Virtual surfaces (`ScrollView`,
-  `Canvas`) render children into a buffer-local space, so descendants there
-  keep the painted cell, not the hardware cursor. `RawMode` restore resets
-  the shape (`ESC[0 q`) so exit/crash doesn't leak a cursor shape.
-  Arrow-key directional focus navigation (Qt `StrongFocus` / Textual
-  model): `TuiItem::keyEvent` returns `bool` (true = consumed). The
-  focused widget gets the key first, then it bubbles up the parent
-  chain; if it reaches `TuiScreenBase` unhandled AND is an unmodified
-  arrow, `focusInDirection()` moves focus to the nearest focusable
-  neighbour by Yoga geometry (half-plane filter → perpendicular-overlap
-  preference → nearest-edge distance → tree order; no wrap-around).
-  Widgets that consume arrows (Input, TextEdit, List, Table, ScrollView)
-  own them fully — focus does not escape at a boundary; Tab leaves them.
-  Lives on `TuiScreenBase` so `Screen` and `InlineRegion` share it.
-  Example: `examples/tui/tui-arrow-nav.qml`. Viewport clipping: directional
-  navigation maps each focusable item into absolute screen space through its
-  clipping ancestors (`TuiItem::contentScrollX/Y()` report a container's
-  scroll offset) and skips any item clipped out of a `ScrollView`/`Canvas`
-  viewport — `itemScreenRects()` in `tui_screen_base.cpp` returns the
-  visible (clipped) rect, false when fully hidden. Test:
-  `tests/tui/test_tui_arrow_scroll_clip.sh`.
-- **v0.9**: app-wide mouse policy + hierarchical
-  participation. `Screen.mouseMode` enum (`Explicit`/`Implicit`/`None`,
-  default `None`) replaces `Screen.mouseEnabled` as the terminal-tracking
-  switch — tracking is now *coupled* to the mode (SGR `?1002h`/`?1006h`
-  on for `Explicit`/`Implicit`, off for `None`). Default `None` preserves
-  the old "no mouse unless asked" behavior (apps that don't opt in never
-  grab the mouse / lose native selection). `TuiItem::mouseEnabled` is now
-  **tri-state** (`QVariant`: `"inherit"` (default) / `"on"` / `"off"`,
-  with bool `true`/`false` accepted as `"on"`/`"off"` aliases).
-  `effectiveMouseEnabled()` resolves participation: an `"off"` item or any
-  `"off"` ancestor disables the whole subtree (cascades, like Qt's
-  `enabled`); an explicit `"on"` participates regardless of mode but does
-  NOT propagate down to `"inherit"` descendants (so an unmarked `Label`
-  inside an enabled container stays click-through); `"inherit"` defers to
-  `mouseMode` (`Implicit` ⇒ participate, `Explicit`/`None` ⇒ not). The
-  dispatcher/hit-test (`itemAt`, bubble loop, screen fall-through) all use
-  `effectiveMouseEnabled()` instead of the raw flag. `findScreen()` only
-  walks ancestors, so `effectiveMouseEnabled()` self-checks
-  `qobject_cast<TuiScreenBase*>(this)` for the root. Migration: a Screen
-  that set `mouseEnabled: true` now sets `mouseMode: Screen.Explicit`
-  (keep per-widget `mouseEnabled: true`) or `Screen.Implicit` (drop them).
-  Examples: `examples/tui/tui-mouse.qml` (explicit), `examples/tui/tui-gallery.qml`
-  (implicit). Tests: `tests/tui/test_tui_mouse_mode.sh`.
-  Standalone-module extraction (closes out the TUI line): the `src/tui/`
-  widget set became a self-contained, dynamically loadable `Tui` QML
-  plugin (`qt_add_qml_module`, declarative `QML_ELEMENT` macros, zero
-  qorejs-core dependency) importable by ANY QML host. qorejs is now just a
-  host that adds `<exe-dir>/qml` + `$QOREJS_QML_PATH` to the import path
-  and `import Tui 1.0` like everyone else; `qoreml` (`src/qoreml_main.cpp`)
-  is the minimal `Core`+`Qml`-only sibling host. Async/lifecycle bindings
-  (Process, TcpSocket, …) moved out of `Tui` into the qorejs-owned `Qore`
-  URI. See the "Architecture decisions" + "Design principle" sections
-  above for the full shape. Examples/tests relocated under
-  `examples/tui/` and `tests/tui/`. Follow-up fixes: ScrollView viewport
-  sizing (decouple content from flex layout), `Screen.columns/rows`
-  binding (was frozen at 0 until first resize), viewport-clipped focus
-  navigation, test-runner stdin drain. Version bumped to `0.9.0`
-  (`CMakeLists.txt`, `src/main.cpp`, Buildroot package). All
-  milestones 1–13 (`plans/tui.md`) complete; full test suite green.
-- **v0.10**: floating overlays / modal dialogs. `Popup`
-  (`src/tui/tui_popup.{cpp,h}`, QML `Popup`) — a `TuiItem` declared
-  inside a `Screen` that stays out of its parent's flex flow
-  (`YGPositionTypeAbsolute`) and, while `open`, is centered in the
-  terminal and painted last by the screen's overlay pass. Properties:
-  `open`, `modal` (default true), `closeOnEscape` (default true),
-  `closeOnClickOutside` (default false), `dim` (default true); signals
-  `opened`/`closed`; methods `close()`/`toggle()`. Mechanics, all on the
-  shared `TuiScreenBase`: an `isOverlay()` virtual (default false; `Popup`
-  true) makes `paintTree()` skip overlay children so `paintOverlays()`
-  can draw them on top — optional background `applyDim()`, an opaque
-  per-overlay panel fill, then the subtree. `addOverlay`/`removeOverlay`
-  keep a z-ordered stack with saved focus: opening saves the current
-  focus and moves it into the popup, closing restores it. Focus traversal
-  (`focusNext`/`focusPrevious`/`focusInDirection`) is scoped to
-  `activeScopeRoot()` (topmost overlay or the screen). When modal,
-  `topModalOverlay()` confines mouse hit-testing to the popup and swallows
-  background clicks (optionally closing on outside click); `Escape` closes
-  the topmost `closeOnEscape` popup before any widget sees it. Centering
-  uses `TuiItem::translateSubtree()` after layout. Overlays require a
-  fullscreen `Screen` — `InlineRegion::overlaysSupported()` returns false
-  and `Popup` warns + stays closed there. Incidental fix: explicit
-  width/height are now stored separately (`m_explicitWidthValue/Height`)
-  so a `display:none` (closed) render no longer zeroes them; a
-  declaratively-set `border` now reserves its 1-cell padding at
-  `componentComplete` (so a borderless-padding `Popup` insets content).
-  Example: `examples/tui/tui-popup.qml`. Tests:
-  `tests/tui/test_tui_popup.sh` (open/close/focus-scope, inspect-based),
-  `tests/tui/test_tui_popup_escape.sh` (PTY: Escape closes a modal popup).
-  Experiment — pure-QML widgets on a minimal C++ core. Probes "how much of
-  the widget layer can leave C++". `Paintable`
-  (`src/tui/tui_paintable.{cpp,h}`, QML `Paintable`) is a lean `TuiItem` that
-  is the single primitive enabling QML-authored widgets: it emits
-  `paintRequested(TuiPainter* p)` so a leaf draws imperatively (`p.text/cell/
-  fill/width/height`, item-local + auto-clipped to the rect — the lightweight
-  cousin of `Canvas`); exposes `contentWidth`/`contentHeight` feeding a Yoga
-  measure func so text leaves self-size (a node may have a measure func XOR
-  children, so it is installed only for a sized leaf and dropped once children
-  appear); and exposes flex props (`flexDirection`/`spacing`/`padding`/
-  `justifyContent`/`alignItems`) so it doubles as a layout container. Two
-  supporting C++ additions: `Tui.Render.textWidth(s)` (wcwidth column count,
-  for QML self-measuring) and `TuiItem::acceptKey()` — the declarative
-  equivalent of `keyEvent()` returning true: a `keyPressed` handler calls it to
-  consume the key (base `keyEvent` now returns the flag, default false, so all
-  C++ widgets are unchanged). A second, C++-free QML module `TuiQml`
-  (`src/tui_qml/*.qml`, `qt_add_qml_module` with `QML_FILES`, `URI TuiQml`,
-  zero link to `tui_module`) reimplements `Label`/`Hbox`/`Vbox`/`Button`
-  purely in QML on top of `Paintable` — at full behavioral parity with the C++
-  versions (render, Tab/arrow focus nav, mouse click, key-consume). It imports
-  `Tui` like any host; both modules resolve via the same `<exe-dir>/qml` import
-  path. Example: `examples/tui/tui-qml-widgets.qml` (note `mouseMode:
-  Screen.Implicit` + per-button `focus: true` — the toolkit's opt-in
-  conventions for mouse and tab order). Tests: `tests/tui/test_tui_qml_widgets.sh`
-  (QML Label cells === C++ Label cells), `_nav.sh` (Tab + arrow), `_mouse.sh`
-  (SGR click → `clicked`), `_consume.sh` (Enter consumed, no bubble). Remaining
-  C++-only capabilities not yet surfaced to QML (the gap to a *full* widget
-  port): scroll/clip viewports, the hardware text cursor (`cursorInfo`).
-- **v0.11**: theming / skins — see `plans/tui-themes-styles.md`
-  (layered Theme palette / swappable Skin impls / Painter-into-`TuiItem`
-  model). **Tier-1 (the enabling merge) — DONE:** the `TuiPainter` draw
-  surface, `paintRequested(TuiPainter*)` signal, and `beginPaint(buf)` helper
-  were lifted from `Paintable` up into `TuiItem`, so every item is uniformly
-  drawable; the base `paint()` retargets a shared painter and emits
-  `paintRequested` (a QML subclass draws via `onPaintRequested`; a C++ subclass
-  overrides `paint()` and draws through `beginPaint(buf)`). `TuiPainter` lives
-  in `src/tui/tui_painter.{h,cpp}`; its API is `text(col,row,s,fg,bg,attrs)` /
-  `cell(col,row,ch,fg,bg,attrs)` / `fill(ch,fg,bg,attrs)` / `width()` /
-  `height()`, all item-local coords auto-offset to `x()/y()` and clipped to the
-  item rect. Every C++ widget's `paint()` was rolled out onto it (Label first
-  as the reference, then button/checkbox/input/progress/list/spinner/table/
-  textedit; `scrollview` routes only its scrollbar thumb through the painter and
-  keeps its private content buffer; `canvas` unchanged — own buffer, imperative
-  `-1 → ColorDefault` contract preserved). Carve-outs: the synthetic text
-  cursor (Input/TextEdit) stays a direct buffer read-modify-write the painter
-  can't express; `table` gained a `clipToCells()` helper (mirrors `putString`'s
-  codepoint handling: control → `'?'`, combining skipped) to replace
-  `putString`'s per-column clip. This reframes the TuiQml experiment: the base
-  is now paint-capable, so C++ and QML are co-equal ways to author a skin.
-  **Tier 3 (Theme palette) — DONE** (the self-contained, paint-only color
-  layer): `tui_style.h` holds the host-agnostic `tui::Role`
-  (Base/Accent/Focus/Selection/Header/Muted/Border) + `Style` triple
-  (`fg`/`bg` = `0xRRGGBB`, -1 = unset; `attrs` = `CellAttr` bitfield). `Theme`
-  (`tui_theme.{h,cpp}`, QML `Theme`) is an instantiable non-visual `QObject`:
-  one `QVariantMap` prop per role (assigned whole as a JS map — dodges the
-  Q_GADGET quirk), a `name` pre-loading a built-in palette
-  (`dark`/`light`/`nord`/`dracula`/`gruvbox`/`catppuccin`), an `inherit` flag,
-  one `changed()` signal. `TuiItem` gained a `theme` property (connects
-  `changed → scheduleRender`) and the resolver: `roleStyle(role)` walks
-  self→ancestors filling still-unset fg/bg + OR-merging attrs, stopping at an
-  `inherit:false` theme; `themed(role,fg,bg,attrs)` overlays explicit widget
-  props; `focusStyle(s)` overlays the Focus role (fallback `AttrReverse`). Every
-  widget `paint()` resolves its role(s) instead of raw `m_fg/m_bg`
-  (Label/Button/Checkbox/Input/TextEdit/Spinner → Base; Progress →
-  Accent+Muted; List/Table → Base+Selection+Focus, header → Header; ScrollView
-  thumb → Muted; borders → Border). No-theme apps render identically to before.
-  `Tui.Attr` singleton mirrors `tui::CellAttr` for QML (`Tui.Attr.Bold | …`).
-  Example `examples/tui/tui-theme.qml` (live palette swap + scoped subtree).
-  Test `tests/tui/test_tui_theme.sh`.
-  **Glyph layer (Theme extension) — DONE** (the chrome-character sibling of the
-  color palette): `tui::Glyph` (Border/Button/Toggle/Scrollbar/Marker) in
-  `tui_style.h`; preset tables as pure functions in `tui_glyphs.{h,cpp}`
-  (preset name + resolved `unicode` flag → chars, every preset width-preserving
-  so a swap is repaint-only). `tui::BorderGlyphs` (6 box chars) moved to a
-  top-level struct in `cell_buffer.h`; `CellBuffer::drawBorder` takes one
-  (default single-line). `Theme` gained five preset string props
-  (`borderStyle`/`buttonStyle`/`toggleStyle`/`scrollbarStyle`/`markerStyle`, ""
-  = unset) + a tri-state `unicode` (`QVariant`: null = cascade then auto-detect
-  from `$LANG`/`$LC_ALL`; false = ASCII fallback across all roles). `TuiItem`
-  resolvers `glyphPreset(Glyph)`/`unicodeGlyphs()` cascade like `roleStyle`
-  (`inherit:false` cuts off), plus `resolvedBorderGlyphs()`. Wired: border in
-  `paintTree`, toggle in checkbox, delimiters in button, thumb in scrollview,
-  marker in list (only when `prefix` not explicitly set; markers are 1-cell so
-  layout is unchanged). No-glyph-theme renders identically to before. Example
-  `examples/tui/tui-glyphs.qml`, test `tests/tui/test_tui_glyphs.sh`. Spinner
-  frame sets + Progress `filledChar`/`emptyChar` stay per-instance (not glyph
-  roles).
-  **Tier-2 step 2 — fold `Paintable` → `Item` — DONE** (symmetric half of the
-  Tier-1 paint merge: Tier-1 lifted *paint* into `TuiItem`, this lifts *measure
-  + layout-props*). `contentWidth`/`contentHeight` + the self-measure Yoga func
-  and the five flex props (`flexDirection`/`spacing`/`padding`/`justifyContent`/
-  `alignItems`) moved from `TuiPaintable` down into `TuiItem`;
-  `src/tui/tui_paintable.{h,cpp}` deleted. The single concrete QML widget base is
-  now `Item` — `Item { property string text; onPaintRequested: … }` is the
-  QtQuick mental model. Two guard flags keep unstyled items / existing C++
-  widgets byte-identical: `updateMeasureFunc()` no-ops unless
-  `m_usesContentMeasure` (set only when `contentWidth/Height ≥ 0`), so it never
-  clears the measure funcs widgets install in their constructors;
-  `applyFlexStyle()` runs in `componentComplete()` only if `m_flexConfigured`,
-  and *before* the border-padding block so a bordered item's 1-cell ring still
-  wins (the C++ `Hbox`/`Vbox`/`Grid` re-apply their own styles after base
-  `componentComplete()`, unaffected). `src/tui_qml/{Label,Hbox,Vbox,Button}.qml`
-  now subclass `Item`. Suite green; `ldd` clean. The rest of Tier 2 (Skins)
-  remains design-only.
-  **Tier-2 step 4 — theme-aware QML widgets + cursorInfo — DONE.** The C++
-  theme resolvers were exposed to QML via 12 `Q_INVOKABLE` bridge methods on
-  `TuiItem` (`resolveRole`/`resolveThemed`/`resolveFocus`/`resolveSecondary`/
-  `resolveMuted` returning `{fg,bg,attrs}` maps; `resolvedButtonOpen/Close`/
-  `resolvedToggleOn/Off`/`resolvedMarker`/`resolvedScrollbarThumb` for glyphs).
-  All 7 visual QML widgets (`Label`/`Button`/`Checkbox`/`Progress`/`Spinner`/
-  `List`/`Table`) now resolve theme roles and glyph presets instead of using
-  raw `fg`/`bg` and hardcoded attrs — matching the C++ widget pattern exactly.
-  No-theme apps render identically to before (resolvers return defaults).
-  `cursorScreenCol`/`cursorScreenRow`/`cursorShape` Q_PROPERTY on `TuiItem`
-  allow QML widgets to drive the hardware text cursor (the base `cursorInfo()`
-  returns these when explicitly set). C++ widgets that override `cursorInfo()`
-  are unaffected. Tests: `tests/tui/test_tui_qml_themed.sh` (QML widgets pick up
-  theme colors), `tests/tui/test_tui_cursor_info.sh` (declarative cursor drives
-  hardware cursor). `ldd` clean.
-  **Tier-2 step 4 (cont.) — Input/TextEdit ported to QML — DONE.** The last two
-  C++-only visual widgets now have pure-QML twins (`src/tui_qml/Input.qml`,
-  `TextEdit.qml`) at render + behavior parity — every visual widget now exists
-  in both QML (default skin) and C++ (perf skin). Two prerequisite primitives
-  surfaced on `TuiItem` (the established "expose a C++-only mechanism to QML"
-  pattern): a **settable `acceptsTab`** property (base `acceptsTab()` returns
-  `m_acceptsTab`; the C++ `TextEdit` override → `true` still wins) so a QML
-  `TextEdit` claims Tab; and the step-4 hardware-cursor props were **renamed
-  `cursorCol`/`cursorRow` → `cursorScreenCol`/`cursorScreenRow`** (kept
-  `cursorShape`) to free `cursorRow`/`cursorCol` for `TextEdit`'s text-caret API
-  (line/column in characters, ≠ screen cells). The QML ports drive the real
-  terminal cursor via the base props rather than a synthetic painted cell —
-  so a QML text widget inside a `clipsChildren` viewport shows no cursor (the
-  C++ synthetic-cursor buffer read-modify-write can't be expressed by the
-  painter; out of scope). Example `examples/tui/tui-qml-text.qml`. Tests:
-  `test_tui_qml_input.sh` (byte-identical `inspect()` rows vs C++ twins),
-  `test_tui_qml_input_type.sh` (PTY: typing updates `text`, Enter fires
-  `accepted()`, focused widget emits the DECSCUSR cursor). Suite green; `ldd`
-  clean.
-  **Tier-2 step 5 — the `Skin` object — DONE.** The keystone of the Skins tier:
-  a first-class, runtime-resolvable `Skin` = a `widget-name → implementation-
-  Component` map with `base:` skin-on-skin inheritance. Until now the QML
-  default skin and the C++ perf skin were selectable only by which URI a
-  document imported (`Tui` vs `TuiQml`); a `Skin` makes that choice an object
-  both later resolvers consume. `TuiSkin` (`src/tui/tui_skin.{h,cpp}`, QML
-  `Skin`) is an instantiable non-visual `QObject` modeled on `TuiTheme`: `name`,
-  `base` (`TuiSkin*`), `components` (a `QVariantMap` assigned whole as a JS map —
-  values are `QQmlComponent*`, since an inline `Component {}` *is* one), one
-  `changed()` signal, and `Q_INVOKABLE QQmlComponent* resolve(name)` walking the
-  `base` chain (self-reference guarded). `TuiItem` gained a `theme`-parallel
-  `skin` property (`setSkin` connects `changed → scheduleRender`) and
-  `Q_INVOKABLE resolveSkin(name)` — the shared lookup that walks self→ancestors
-  for the nearest skinned item, then delegates to its `resolve()`; `nullptr`
-  when no skin is in scope (so no-skin apps are untouched). The default skin
-  instance is authored in QML in the `TuiQml` module
-  (`src/tui_qml/DefaultSkin.qml`) to keep the dependency direction `TuiQml →
-  Tui` — a `Skin` mapping all 12 widget names to `Component { <TuiQml widget> {}
-  }` (sibling types, resolved implicitly; `Skin` qualified from `Tui` to dodge
-  the C++ widget name clash). No swap mechanism ships here — instantiation /
-  selection is steps 6 (per-document load-time resolver, the live-editor
-  payoff) and 7 (per-subtree proxy), both consumers of `resolveSkin()`. The C++
-  "perf skin" needs no artifact: bare `Tui.*` types, or a `Skin` pointing an
-  entry at a `Component { <Tui widget> {} }`. Test `tests/tui/test_tui_skin.qml`
-  (no PTY — pure resolution: mapped-component createObject identity, base-chain
-  fallback, unmapped → null, tree-walk nearest-wins + no-skin → null, all 12
-  default names resolve). Suite green; `ldd` clean on both modules.
-  **Tier-2 steps 6–7 — Model B rollout — DONE.** Three spikes (full
-  record in `plans/tui-themes-styles.md`) reshaped what a skin *is*:
-  (1) the planned **load-time token-remap** (`Button {}` resolves to the skin's
-  type at load) is **not buildable** without QtQuick's folder-of-QML +
-  `QQmlFileSelector` ceremony — QML binds an element token to a *type* in a
-  compile phase before any object exists, and the only hooks there (file
-  selector / url interceptor / import path) resolve a name to a *file or C++
-  type*, never to the step-5 `Skin`'s in-memory `Component`.
-  (2) the **replacement** model (instantiate the skin Component, transplant the
-  author's props/children, splice it in) works mechanically BUT **cannot be
-  binding-faithful**: a classic QML binding's target object is baked in at
-  creation (`QQmlAnyBinding::installOn` asserts `targetObject == target`), so a
-  bound `text:` cannot move to the replacement object (it came back empty), and
-  author `on<Signal>` handlers are lost too. ⇒ the authored object must stay
-  canonical.
-  (3) **Model B (decided): the authored widget is the ONE canonical object**
-  (state + behavior + bindings + handlers, never replaced); skinning swaps only
-  its **appearance (paint + measure)**, which lives in an internal child item
-  that reads the host. This also makes widgets **composable**
-  (`Button { Spinner {} }`): the measure-func-XOR-children Yoga rule is resolved
-  the QtQuick way — intrinsic content becomes an internal child leaf, so a widget
-  is a paint+container. (Trade-off vs the old design: a skin changes how a widget
-  draws/sizes/arranges, NOT what sub-objects it is recomposed from.)
-  **Rollout strategy: (i) incremental** — keep each C++ `paint()` as the default
-  look and engage the appearance-delegate path only when a widget has children or
-  a skin (childless no-skin widgets keep today's fast path), vs (ii) convergence
-  (every default look becomes a QML delegate, retire C++ paint). Strategy (i)
-  chosen.
-  **Model B incremental rollout — ALL 9 visual widgets DONE (Label/Button/
-  Checkbox/Progress/Spinner/List/Table/Input/TextEdit).** Each widget follows
-  the same pattern: (a) **fast path** — no skin and no author children → inline
-  `paint()` + widget's own Yoga measure func, zero overhead, byte-identical to
-  pre-skin; (b) **delegate path** — skin in scope or author children → the host
-  drops its measure func, becomes a `flexDirection: Row` container, and an
-  internal appearance child is created at `componentComplete()`: the skin's QML
-  Component (injected `host` context property via `beginCreate`) or the C++
-  default (`TuiXxxAppearance` — a no-`Q_OBJECT` `TuiItem` subclass with its own
-  measure func + paint reading `m_host`). The appearance child is marked
-  `setInternal(true)` (hidden from the QML `children` list) and
-  `setMouseEnabled("off")` (clicks fall through to the host).
-  The per-widget orchestration lives ENTIRELY in the `TuiItem` base, driven by
-  two virtuals a skinnable widget overrides: `skinRoleName()` (the Skin
-  component key, "" = not skinnable) and `createDefaultAppearance()` (the C++
-  default look). Base `componentComplete()` calls `appearanceWanted()` (skin
-  resolves OR author children) → `engageContainerLayout()` (drop measure func +
-  `flexDirection: Row`) before `syncYogaChildren()`, then `setupAppearance()` at
-  the end (`instantiateSkinAppearance()` for the QML skin Component, else the C++
-  default) → `markAppearanceDirty()` (guarded by `YGNodeHasMeasureFunc` since a
-  flexGrow appearance like Input has none). A widget thus adds only its
-  `*Appearance` class + the two one-line overrides; no per-widget
-  `componentComplete`/`prepareComplete`/`engageAppearance`/`markAppearanceDirty`
-  (the `prepareComplete()` virtual remains as an extra hook, default no-op).
-  Infrastructure on `TuiItem`: `m_internal` flag, `authorChildCount()`/
-  `authorChildAt()` (filtered accessors), `childCountCb`/`childAtCb` (QML list
-  property callbacks) skip internals while C++ `childCount()`/`childAt()` remain
-  unfiltered (engine needs the full tree).
-  Tests: `tests/tui/test_tui_skin_modelb_spike.sh` (+ fixture
-  `tests/tui/fixtures/spike_modelb_button.qml`) — binding-faithfulness (`text:`
-  tracks live mutation), composability (author `Label` child beside chrome),
-  skin-swap (`<<Hi>>` QML appearance reading `host`), internal-child hiding.
-  `test_tui_skin_modelb_widgets.sh` — every one of the 9 widgets resolves a
-  custom skin appearance (inspect-based). `test_tui_skin_modelb_compose.sh` —
-  author-child composition + internal-child hiding across List/Table/Input/
-  TextEdit. `test_tui_skin_modelb_cursor.sh` (PTY) — a skinned Input/TextEdit
-  still drives the hardware cursor at the right cell and click-positions
-  against the appearance child's geometry. Examples: `examples/tui/tui-skin.qml`
-  (custom skin, screen-wide + scoped subtree), `examples/tui/tui-compose.qml`
-  (`Button { Spinner {} }` composition). Full suite green; `ldd` clean.
-  The `GpioChip`/`GpioLine` bindings and the `libgpiod` build dependency were
-  removed (deprecated): no more `pkg_check_modules(LIBGPIOD ...)`, no
-  `src/qt_bindings/js_gpio_*`, no `examples/gpio-*.js`.
-  User docs: `docs/tui/11-theming.md` (color roles + glyph presets),
-  `docs/tui/12-skins.md` (Model B skins). Backlog: sub-cell precision for
-  Progress / scrollbar (`plans/tui-themes-styles.md`).
+- **v0.7**: TUI module (milestones 1–11). `Screen`, cell buffer + ANSI
+  emitter, `Item`/`Label`, Yoga flexbox (`Hbox`/`Vbox`/`Grid` + attached
+  layout props `Tui.fillWidth/preferred*/min*/max*/alignSelf/flexGrow/
+  flexShrink/margins`), `Input`/`Button`/focus, diff-based rendering
+  (`Screen.diffEnabled`, `Tui.Render.cellAt/renderDiff`,
+  `lastOutputString()`), SIGWINCH resize (`Screen.columns/rows`, `resized`).
+  Widgets: `List`, `Progress`, `Spinner`, `Table`, `ScrollView`, `Canvas`,
+  `TextEdit`, `Repeater`. `InlineRegion` (non-fullscreen root sharing
+  `TuiScreenBase`, scrollback `log()`, console redirect). Qt async bindings
+  (Process/TcpSocket/TcpServer/UdpSocket/FileSystemWatcher/
+  NetworkAccessManager/DBusInterface) for declarative QML. `clipsChildren`
+  + `CellBuffer::blit()` clipping infra; `acceptsTab` virtual.
+- **v0.8**: TUI polish. `Stack`, `Checkbox`, `TuiItem` border props
+  (`border`/`borderTitle`/`borderFg`/`borderBg`). Mouse support modeled on
+  QtQuick `MouseArea` (`mouseEnabled`, `Screen.mouseEnabled` SGR tracking,
+  `pressed`/`released`/`positionChanged`/`wheel` carrying `TuiMouseEvent`,
+  implicit grab, accept/bubble, click-to-focus; widget-level handlers on
+  Button/Checkbox/List/Table/ScrollView/Input/TextEdit). `overwriteMode` on
+  text widgets. Real hardware terminal cursor via CUP+DECSCUSR
+  (`TuiItem::cursorInfo`, `Screen.hardwareCursor`). Arrow-key directional
+  focus navigation (`keyEvent` returns bool, bubble to `TuiScreenBase`,
+  Yoga-geometry nearest-neighbour, viewport-clipped).
+- **v0.9**: app-wide mouse policy. `Screen.mouseMode` enum
+  (`Explicit`/`Implicit`/`None`, default `None`) replaces
+  `Screen.mouseEnabled`; tri-state `TuiItem::mouseEnabled`
+  (`inherit`/`on`/`off`) resolved by `effectiveMouseEnabled()` (cascading).
+  Standalone-module extraction: `src/tui/` became a self-contained
+  dynamically-loadable `Tui` QML plugin (`qt_add_qml_module`, `QML_ELEMENT`,
+  zero qorejs-core dep); qorejs is just a host adding `<exe-dir>/qml` to the
+  import path; `qoreml` minimal sibling host; async bindings moved to the
+  qorejs-owned `Qore` URI. (TUI milestones 1–13 complete.)
+- **v0.10**: floating overlays. `Popup` (absolute-positioned `TuiItem`,
+  centered + painted last via the screen overlay pass; `open`/`modal`/
+  `closeOnEscape`/`closeOnClickOutside`/`dim`; z-ordered overlay stack with
+  saved focus + scoped traversal on `TuiScreenBase`; fullscreen-only).
+  Experiment: pure-QML widgets on a minimal C++ core — `Paintable` primitive
+  (`paintRequested(TuiPainter*)`, content measure func, flex props) +
+  C++-free `TuiQml` module reimplementing Label/Hbox/Vbox/Button in QML at
+  behavioral parity.
+- **v0.11**: theming / skins — see `plans/tui-themes-styles.md`. Painter
+  merge: `TuiPainter` + `paintRequested` + `beginPaint(buf)` lifted into
+  `TuiItem` so every item is uniformly drawable; all C++ widget `paint()`s
+  rolled onto it. `Theme` (instantiable `QObject`, 7 color `Role`s
+  Base/Accent/Focus/Selection/Header/Muted/Border + built-in palettes
+  dark/light/nord/dracula/gruvbox/catppuccin; cascading `roleStyle`
+  resolver, `inherit` flag). Glyph layer: 5 presets (border/button/toggle/
+  scrollbar/marker) + tri-state `unicode` ASCII fallback. `Paintable` folded
+  into `Item` (measure + flex props down to base; `tui_paintable.*` deleted).
+  All visual widgets exist as both QML (default skin) and C++ (perf skin)
+  twins, theme-aware. `Skin` object (instantiable `QObject`, widget-name →
+  `Component` map, `base:` inheritance, `resolveSkin()` tree-walk;
+  `DefaultSkin.qml` in `TuiQml`). **Model B skinning** (final): the authored
+  widget is the one canonical object (state/bindings/handlers never
+  replaced); skinning swaps only its appearance (paint+measure) via an
+  internal child reading the host — also makes widgets composable
+  (`Button { Spinner {} }`). Incremental rollout across all 9 visual widgets:
+  fast path (no skin/no children) keeps inline `paint()`; delegate path
+  engages on skin-or-children, driven by `skinRoleName()` +
+  `createDefaultAppearance()` virtuals on the base. `GpioChip`/`GpioLine`
+  bindings + `libgpiod` dependency removed. User docs:
+  `docs/tui/11-theming.md`, `docs/tui/12-skins.md`. Backlog: sub-cell
+  precision for Progress / scrollbar.
 - **v0.12 (in progress)**: remote QML/TUI — see `plans/tui-remote.md`
   (design exploration; "the import is the seam" — one QML document runs local,
   `--serve` (state only), or `--remote-ui` (renders against a remote device)).
