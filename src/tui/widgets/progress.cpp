@@ -2,8 +2,50 @@
 
 #include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
+#include "tui/tui_glyphs.h"
 
+#include <algorithm>
 #include <cmath>
+
+namespace {
+
+// Shared bar fill for both Progress paint paths (fast + appearance delegate).
+// Draws `value` (0..1) of the w-cell row: full cells use `filledCp`, the rest
+// `emptyCp`.  When `unicode` is true AND block fill is in use (filledCp == █),
+// the boundary cell renders a partial left-block (eighth precision) so the bar
+// advances in 8× finer steps; otherwise it quantizes to whole cells.
+void fillBar(TuiPainter* p, int w, qreal value,
+             uint32_t filledCp, uint32_t emptyCp,
+             int fFg, int fBg, uint8_t fAttrs,
+             int eFg, int eBg, uint8_t eAttrs,
+             bool unicode) {
+    double exact = qBound(0.0, value, 1.0) * w;
+    bool subCell = unicode && filledCp == U'█';
+
+    int full, eighths = 0;
+    if (subCell) {
+        full = static_cast<int>(std::floor(exact));
+        eighths = static_cast<int>(std::round((exact - full) * 8.0));
+        if (eighths >= 8) { ++full; eighths = 0; }
+    } else {
+        // Whole-cell fallback keeps the historical round-to-nearest behaviour.
+        full = static_cast<int>(std::round(exact));
+    }
+    full = std::min(full, w);
+
+    for (int c = 0; c < w; ++c) {
+        if (c < full)
+            p->cell(c, 0, int(filledCp), fFg, fBg, fAttrs);
+        else if (subCell && c == full && eighths > 0)
+            // Foreground block paints the covered fraction; the empty bg shows
+            // through the uncovered remainder.
+            p->cell(c, 0, int(tui::leftBlock(eighths)), fFg, eBg, fAttrs);
+        else
+            p->cell(c, 0, int(emptyCp), eFg, eBg, eAttrs);
+    }
+}
+
+} // namespace
 
 // C++ default appearance for the Model-B delegate path.
 class TuiProgressAppearance : public TuiItem {
@@ -27,8 +69,6 @@ public:
         int w = host->width();
         if (w <= 0) return;
 
-        int filledCols = static_cast<int>(std::round(host->value() * w));
-
         auto cps = tui::ucs4FromQString(host->filledChar());
         uint32_t filledCp = cps.isEmpty() ? U' ' : cps[0];
         cps = tui::ucs4FromQString(host->emptyChar());
@@ -40,14 +80,11 @@ public:
         int fFg = acc.fg;   int fBg = acc.bg;   uint8_t fAttrs = uint8_t(acc.attrs);
         int eFg = mu.fg;    int eBg = mu.bg;    uint8_t eAttrs = uint8_t(mu.attrs);
 
-        for (int c = 0; c < w; ++c) {
-            bool filled = (c < filledCols);
-            p->cell(c, 0, int(filled ? filledCp : emptyCp),
-                    filled ? fFg : eFg, filled ? fBg : eBg,
-                    filled ? fAttrs : eAttrs);
-        }
+        fillBar(p, w, host->value(), filledCp, emptyCp,
+                fFg, fBg, fAttrs, eFg, eBg, eAttrs, host->unicodeGlyphs());
 
         if (host->showPercent()) {
+            int filledCols = static_cast<int>(std::round(host->value() * w));
             int pct = static_cast<int>(std::round(host->value() * 100.0));
             QString pctStr = QString::number(pct) + QStringLiteral("%");
             int pctLen = pctStr.length();
@@ -138,7 +175,6 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (!isVisible() || width() <= 0) return;
 
     int w = width();
-    int filledCols = static_cast<int>(std::round(m_value * w));
 
     auto cps = tui::ucs4FromQString(m_filledChar);
     uint32_t filledCp = cps.isEmpty() ? U' ' : cps[0];
@@ -152,14 +188,11 @@ void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int eFg = mu.fg;    int eBg = mu.bg;    uint8_t eAttrs = uint8_t(mu.attrs);
 
     auto* p = beginPaint(buf);
-    for (int c = 0; c < w; ++c) {
-        bool filled = (c < filledCols);
-        p->cell(c, 0, int(filled ? filledCp : emptyCp),
-                filled ? fFg : eFg, filled ? fBg : eBg,
-                filled ? fAttrs : eAttrs);
-    }
+    fillBar(p, w, m_value, filledCp, emptyCp,
+            fFg, fBg, fAttrs, eFg, eBg, eAttrs, unicodeGlyphs());
 
     if (m_showPercent) {
+        int filledCols = static_cast<int>(std::round(m_value * w));
         int pct = static_cast<int>(std::round(m_value * 100.0));
         QString pctStr = QString::number(pct) + QStringLiteral("%");
         int pctLen = pctStr.length();

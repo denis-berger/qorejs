@@ -58,6 +58,12 @@ uint32_t scrollbarThumb(const QString& preset, bool unicode) {
     return U'▐';  // half-block
 }
 
+uint32_t leftBlock(int eighths) {
+    if (eighths <= 0) return U' ';
+    if (eighths >= 8) return U'█';
+    return 0x2590 - uint32_t(eighths);  // 1→▏(258F) .. 7→▉(2589)
+}
+
 QString marker(const QString& preset, bool unicode) {
     if (unicode && preset == QLatin1String("arrow")) return QStringLiteral("→");
     if (preset == QLatin1String("star")) return QStringLiteral("*");

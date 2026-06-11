@@ -150,6 +150,13 @@ A horizontal bar, `value` in `0..1`.
 Progress { value: 0.42; showPercent: true; Tui.fillWidth: true }
 ```
 
+**Sub-cell precision.** With the default block fill (`█`) on a unicode terminal,
+the bar advances at **eighth-of-a-cell** granularity: the boundary cell renders a
+partial left block (`▏▎▍▌▋▊▉`), so a 10-cell bar shows 80 distinct steps instead
+of 10. This is automatic — it needs no property. It falls back to whole-cell
+rendering when the terminal is non-unicode (`Theme { unicode: false }`, or a
+non-UTF-8 locale) or when `filledChar` is set to a custom glyph.
+
 ## Spinner
 
 An animated activity indicator.

@@ -36,6 +36,11 @@ QString toggleOff(const QString& preset, bool unicode);
 // pipe |.  `unicode == false` falls back to pipe.
 uint32_t scrollbarThumb(const QString& preset, bool unicode);
 
+// Sub-cell horizontal fill: an `eighths`-of-a-cell left-fill block (used by
+// Progress for finer-than-one-cell precision).  0 → space, 1..7 → ▏▎▍▌▋▊▉,
+// 8 → █ (full block).  Out-of-range clamps to the ends.
+uint32_t leftBlock(int eighths);
+
 // List selection marker (1 cell).  Presets: chevron > (default), arrow →,
 // star *.  `unicode == false` falls back to chevron for the non-ascii arrow.
 QString marker(const QString& preset, bool unicode);

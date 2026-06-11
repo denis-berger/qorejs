@@ -47,14 +47,41 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
         // it draws through the painter (unlike the content, which renders into
         // the private content buffer above and is blitted in).  Item-local cols.
         int barCol = inset + vw - 1;
-        int barRow = inset + (m_scrollY * vh) / ch;
-        barRow = qBound(inset, barRow, inset + vh - 1);
         // Scrollbar thumb reads the Muted role (fg/bg/attrs), falling back to
         // the historical dim default.
         tui::Style mu = mutedStyle(themed(tui::Role::Base));
-        uint32_t thumb = tui::scrollbarThumb(glyphPreset(tui::Glyph::Scrollbar),
-                                             unicodeGlyphs());
-        beginPaint(buf)->cell(barCol, barRow, int(thumb), mu.fg, mu.bg, uint8_t(mu.attrs));
+        auto* p = beginPaint(buf);
+
+        QString preset = glyphPreset(tui::Glyph::Scrollbar);
+        bool unicode = unicodeGlyphs();
+        bool smooth = unicode && preset != QLatin1String("pipe")
+                              && preset != QLatin1String("full-block");
+
+        if (!smooth) {
+            // Whole-cell thumb: ASCII (|), explicit "pipe", or "full-block" (█)
+            // are deliberate chunky/ASCII opt-outs.
+            int barRow = inset + (m_scrollY * vh) / ch;
+            barRow = qBound(inset, barRow, inset + vh - 1);
+            uint32_t thumb = tui::scrollbarThumb(preset, unicode);
+            p->cell(barCol, barRow, int(thumb), mu.fg, mu.bg, uint8_t(mu.attrs));
+        } else {
+            // Sub-cell thumb: proportional length, positioned at half-cell (2×)
+            // precision via the symmetric half-blocks ▀▄█.  (Eighth precision is
+            // impossible here — Unicode has no upper-eighth block set, so a
+            // thumb's top edge can't land at eighth granularity.)
+            int trackH = vh * 2;
+            int thumbH = qMax(2, int(qRound(double(trackH) * vh / ch)));
+            int maxScroll = ch - vh;
+            int posH = int(qRound(double(m_scrollY) / maxScroll * (trackH - thumbH)));
+            posH = qBound(0, posH, trackH - thumbH);
+            for (int r = 0; r < vh; ++r) {
+                int top = r * 2, bot = top + 2;
+                int oTop = qMax(posH, top), oBot = qMin(posH + thumbH, bot);
+                if (oBot <= oTop) continue;
+                uint32_t g = (oBot - oTop == 2) ? U'█' : (oTop == top ? U'▀' : U'▄');
+                p->cell(barCol, inset + r, int(g), mu.fg, mu.bg, uint8_t(mu.attrs));
+            }
+        }
     }
 }
 

@@ -815,18 +815,25 @@ downsampling (`Mono`/`Ansi16`/`Ansi256`/`Truecolor`). Independent of color
 tier: you can have truecolor + ASCII glyphs on a capable terminal that lacks
 a Unicode locale.
 
-### Backlog — sub-cell precision (Progress, scrollbar thumb)
+### Sub-cell precision (Progress, scrollbar thumb) — DONE
 
-Rendering is whole-cell only today. `Progress` quantizes its fill to 1/width
-(`filledCols = round(value*w)`); the scrollbar thumb snaps to integer cells.
-Both are the canonical spots where TUIs add sub-cell resolution via
-partial-block glyphs (`▏▎▍▌▋▊▉` for horizontal fill, `▁▂▃▄▅▆▇` for vertical
-thumb position), giving 8× the effective resolution.
+`Progress` fills at eighth-of-a-cell granularity: `full = floor(value*w)`,
+`eighths = round((value*w - full)*8)`, and the boundary cell renders the
+matching left block (`▏▎▍▌▋▊▉` via `tui::leftBlock()`). The scrollbar thumb is
+proportional (length tracks the visible fraction) and positioned at **half-cell**
+precision with the symmetric half-blocks `▀▄█`.
 
-Add as opt-in (e.g. `Progress.subCell`, default off): `full = floor(value*w)`,
-`eighths = round((value*w - full)*8)`, emit the matching partial block in the
-boundary cell. **Must degrade to the current whole-cell path when
-`unicode:false`** — partial blocks have no width-preserving ASCII fallback, so
-this is precisely a case the glyph-tier width-preservation rule above forbids
-substituting; it's a render-mode toggle, not a glyph role. Code TODO is at
-`src/tui/widgets/progress.cpp` (the `filledCols` line).
+Shipped **auto-on** rather than as the originally-planned `subCell` opt-in:
+sub-cell engages whenever `unicodeGlyphs()` is true (and, for Progress, the fill
+char is the default block `█`), degrading to the whole-cell `round()` path
+otherwise — partial blocks have no width-preserving ASCII fallback, so this is a
+render-mode decision, not a glyph role. The scrollbar `full-block`/`pipe` glyph
+presets stay explicit whole-cell opt-outs.
+
+**Key constraint discovered:** Unicode has a full *lower*-eighth block set but
+**no upper-eighth set** (only `▔`). A thumb fills both a top and a bottom cell,
+so eighth precision is unreachable for the top edge — hence the scrollbar lands
+at half-cell (2×), while Progress (fills left→right, one edge) gets full eighth
+(8×) precision. Implementation: `src/tui/widgets/progress.cpp` (shared `fillBar`
+helper, both paint paths) + `src/tui_qml/Progress.qml` twin +
+`src/tui/widgets/scrollview.cpp`. Tests: `tests/tui/test_tui_subcell.sh`.

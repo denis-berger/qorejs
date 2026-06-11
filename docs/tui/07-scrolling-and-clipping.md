@@ -32,6 +32,15 @@ Behavior: arrow keys and the mouse wheel scroll it (it consumes its arrows, so
 focus stays inside until `Tab`); the scroll offset is clamped to the content
 bounds; the scrollbar thumb uses the theme's `muted` role and `scrollbar` glyph.
 
+On a unicode terminal the thumb is **proportional** (its length tracks the
+visible fraction) and glides at **half-cell** precision via the half-blocks
+`▀▄█`, so long content scrolls smoothly instead of snapping row-to-row. (Eighth
+precision isn't possible here: Unicode has lower-eighth blocks but no matching
+upper-eighth set, so a thumb's top edge can only land on a half-cell boundary.)
+The `scrollbar` glyph presets remain explicit opt-outs: `full-block` keeps a
+chunky whole-cell `█` thumb, `pipe` (and any non-unicode terminal) keeps the
+single-cell `|`.
+
 Focus navigation is **viewport-aware**: a focusable widget scrolled out of view
 is skipped by `Tab`/arrow traversal, and scrolling brings focused widgets into
 the visible window.

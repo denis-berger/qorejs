@@ -372,8 +372,11 @@ per quirk.
   engages on skin-or-children, driven by `skinRoleName()` +
   `createDefaultAppearance()` virtuals on the base. `GpioChip`/`GpioLine`
   bindings + `libgpiod` dependency removed. User docs:
-  `docs/tui/11-theming.md`, `docs/tui/12-skins.md`. Backlog: sub-cell
-  precision for Progress / scrollbar.
+  `docs/tui/11-theming.md`, `docs/tui/12-skins.md`. Sub-cell precision DONE:
+  Progress fills at eighth-of-a-cell granularity (left blocks `▏▎▍▌▋▊▉`), the
+  ScrollView thumb is proportional + half-cell-positioned (`▀▄█`); auto-on when
+  unicode, whole-cell fallback otherwise (Unicode has no upper-eighth set, so
+  the thumb tops out at half-cell precision).
 - **v0.12 (in progress)**: remote QML/TUI — see `plans/tui-remote.md`
   (design exploration; "the import is the seam" — one QML document runs local,
   `--serve` (state only), or `--remote-ui` (renders against a remote device)).
