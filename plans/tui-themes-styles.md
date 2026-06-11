@@ -5,11 +5,12 @@ DONE; Tier-2 steps 2–4 (fold `Paintable` → `Item`, QML widget ports incl.
 Input/TextEdit, theme-aware QML widgets + cursor) DONE — every visual widget
 now exists in both QML (default skin) and C++ (perf skin); step 5 (the `Skin`
 object + `resolveSkin()` tree-walk) DONE.** Steps 6–7 (the resolver) were
-investigated and the model **pivoted to "Model B"** (a skin swaps a widget's
-*appearance*, not the whole widget) after three spikes ruled out the original
-replacement/load-time design — **see "Model B pivot" below; it SUPERSEDES the
-replacement-based Tier-2 P1/P2 and the "Glyphs vs Skin boundary" framing further
-down.** Model B **incremental rollout DONE** — all 9 visual leaf widgets
+investigated and the model **pivoted to the appearance-swap design** (a skin
+swaps a widget's *appearance*, not the whole widget) after three spikes ruled
+out the original replacement/load-time design — **see "Appearance-swap pivot"
+below; it SUPERSEDES the replacement-based Tier-2 P1/P2 and the "Glyphs vs Skin
+boundary" framing further down.** The appearance-swap **incremental rollout
+DONE** — all 9 visual leaf widgets
 (Label/Button/Checkbox/Progress/Spinner/List/Table/Input/TextEdit), orchestration
 in the `TuiItem` base. **The theming & skins line is feature-complete**; what
 remains is the v0.11 release wrap (version bump, Buildroot, roadmap flip, tag)
@@ -18,11 +19,11 @@ and the sub-cell-precision backlog item below. User docs:
 Tracks `plans/tui.md` §7.3 ("Theming /
 styling DSL — prototype in real `.qml`, see what feels least bad").
 Terminology: we use **Skin** (not "Style") for swappable widget
-*implementations* (under Model B: swappable widget **appearances**).
+*implementations* (more precisely: swappable widget **appearances**).
 
 ## Implementation progress
 
-- **Model B pivot (Tier-2 steps 6–7) — DECIDED, validated on Button, build
+- **Appearance-swap pivot (Tier-2 steps 6–7) — DECIDED, validated on Button, build
   pending.** Investigating the step-6 resolver collapsed the original
   replacement/load-time design and reshaped what a *skin* is. Three spikes:
 
@@ -46,7 +47,7 @@ Terminology: we use **Skin** (not "Style") for swappable widget
      ⇒ **the authored object must stay canonical** — you cannot replace what
      bindings/handlers target.
 
-  3. **Model B (DECIDED).** The authored widget is the **one canonical object**
+  3. **Appearance-swap (DECIDED).** The authored widget is the **one canonical object**
      (state + behavior + bindings + handlers, never replaced). Skinning swaps
      only its **appearance = paint + measure**, which lives in an **internal
      child item** that reads the host (legal: the appearance binds `host.text`,
@@ -55,14 +56,14 @@ Terminology: we use **Skin** (not "Style") for swappable widget
      *measure-func XOR children* rule is resolved the QtQuick way — intrinsic
      content (the text) becomes an internal child **leaf** carrying the measure,
      so the widget is a paint+container that also holds author children (in flow,
-     or absolute-overlaid via explicit `x`/`y`). **Boundary:** a Model-B skin
+     or absolute-overlaid via explicit `x`/`y`). **Boundary:** an appearance-swap skin
      changes how a widget **draws / sizes / arranges** (and the chrome it paints),
      NOT what **sub-objects it is recomposed from** (recomposition would be the
      replacement model → binding-hostile). The step-5 `Skin` (`name → Component`
      map) is **reused unchanged** — reinterpreted as a map to *appearance*
      Components, not replacement widgets.
 
-  - **SPIKE-3 — Model B validated on Button** (original spike, superseded by
+  - **SPIKE-3 — appearance-swap validated on Button** (original spike, superseded by
     the incremental rollout below). Proved the canonical-host + appearance-delegate
     pattern on Button: binding-faithful (`text:` tracks live mutation), composable
     (`[ Go ]X`), skin-swap (`<<Hi>>`), handler/mouse-faithful. Key rules
@@ -112,7 +113,7 @@ Terminology: we use **Skin** (not "Style") for swappable widget
     - [x] **TextEdit** — multi-line cursor, scroll, overwrite mode; appearance
           measures to widest line × line count and reads `scrollOffset()`.
 
-    **Not applicable (no paint → no Model B needed):**
+    **Not applicable (no paint → no appearance swap needed):**
     Hbox, Vbox, Grid, Stack (layout containers); ScrollView, Canvas (viewport
     containers with private buffers — different pattern).
 
@@ -158,7 +159,7 @@ Terminology: we use **Skin** (not "Style") for swappable widget
     stays a host concern: Input/TextEdit `cursorInfo()` offsets by the appearance
     child's rect, and the synthetic painted-cursor fallback (read-modify-write
     the painter can't express) lives in the C++ default appearance's `paint()`.
-    Clip viewports (ScrollView/Canvas) remain a different, non-Model-B pattern.
+    Clip viewports (ScrollView/Canvas) remain a different, non-appearance-swap pattern.
     **Tests:** `test_tui_skin_modelb_widgets.sh` (all 9 resolve a custom skin),
     `_compose.sh` (author children + internal-child hiding on the state-rich
     four), `_cursor.sh` (PTY: skinned Input/TextEdit hardware cursor).
@@ -465,8 +466,9 @@ Boundary rule: C++ is **mechanism** (route a key to the focused item); QML is
 
 > **SUPERSEDED (P1 + P2 below).** This whole-widget-replacement framing was
 > ruled out by SPIKE-2 (a live binding cannot be moved to a replacement object).
-> The shipping model is **Model B** (a skin swaps a widget's *appearance*, not
-> the widget) — see "Model B pivot" at the top of "Implementation progress". The
+> The shipping model is the **appearance-swap** design (a skin swaps a widget's
+> *appearance*, not the widget) — see "Appearance-swap pivot" at the top of
+> "Implementation progress". The
 > step-5 `Skin` map survives; "replace the type / instantiate the impl" does not.
 > P1/P2 are kept below as the rationale for why we pivoted.
 

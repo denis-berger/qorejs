@@ -16,11 +16,10 @@ only supplies an internal **appearance child** that *reads the host widget* and
 paints the chrome. The same `Button {}` therefore renders differently under
 different skins, with identical behavior.
 
-This is "Model B": a skin swaps a widget's **appearance (paint + measure)**, not
-the widget itself. It does **not** recompose a widget out of different
-sub-objects — that would break the author's bindings and handlers (which target
-the original object). If you need genuinely different structure, write a
-different widget.
+A skin swaps a widget's **appearance (paint + measure)**, not the widget
+itself. It does **not** recompose a widget out of different sub-objects — that
+would break the author's bindings and handlers (which target the original
+object). If you need genuinely different structure, write a different widget.
 
 Widgets with **no skin in scope** keep their built-in C++ look on a zero-overhead
 fast path — output is byte-identical to a skin-less app.

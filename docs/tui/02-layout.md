@@ -1,0 +1,172 @@
+# TUI Layout
+
+`Tui` lays out its widget tree with **Yoga**, Facebook's flexbox engine — the
+same box model as CSS flexbox and QtQuick's `RowLayout`/`ColumnLayout`. You
+arrange widgets with containers (`Vbox`/`Hbox`/`Grid`) and tune each child with
+`Tui.*` attached properties. Coordinates and sizes are in **terminal cells**.
+
+## Containers
+
+| Type | Flow | Key properties |
+|------|------|----------------|
+| `Vbox` | children stacked top→bottom | `spacing`, `padding`, `justifyContent`, `alignItems` |
+| `Hbox` | children left→right | `spacing`, `padding`, `justifyContent`, `alignItems` |
+| `Grid` | left→right, wrapping after `columns` | `columns`, `spacing`, `padding` |
+| `Stack` | exactly one child visible at a time | `currentIndex`, `count` |
+
+```qml
+Vbox {
+    padding: 1          // cells of inset on all sides
+    spacing: 1          // cells between children
+
+    Label  { text: "Name:" }
+    Input  { focus: true }
+    Hbox {
+        spacing: 2
+        Button { text: "OK" }
+        Button { text: "Cancel" }
+    }
+}
+```
+
+`spacing` and `padding` are floats (cell units). Any plain `Item` is also a
+flex container — it carries the same `flexDirection`/`spacing`/`padding`/
+`justifyContent`/`alignItems` properties as the named boxes (`Vbox` is just an
+`Item` pre-set to a column). See [Custom widgets](10-custom-widgets.md).
+
+### `justifyContent` / `alignItems` / `flexDirection` / `flexWrap`
+
+These take **named `Tui.*` enum tokens** (the layout vocabulary lives on the
+`Tui` element, so `import Tui` brings them in). `justifyContent` distributes
+children along the main axis; `alignItems` aligns them on the cross axis;
+`flexDirection` picks the main axis; `flexWrap` lets an overflowing row/column
+wrap.
+
+| `justifyContent` | `alignItems` | `flexDirection` | `flexWrap` |
+|---|---|---|---|
+| `Tui.JustifyFlexStart` (default) | `Tui.AlignAuto` | `Tui.Column` (default) | `Tui.NoWrap` (default) |
+| `Tui.JustifyCenter` | `Tui.AlignFlexStart` | `Tui.Row` | `Tui.Wrap` |
+| `Tui.JustifyFlexEnd` | `Tui.AlignCenter` | `Tui.ColumnReverse` | `Tui.WrapReverse` |
+| `Tui.JustifySpaceBetween` | `Tui.AlignFlexEnd` | `Tui.RowReverse` | |
+| `Tui.JustifySpaceAround` | `Tui.AlignStretch` (default) | | |
+| `Tui.JustifySpaceEvenly` | `Tui.AlignBaseline` | | |
+| | `Tui.AlignSpaceBetween` | | |
+| | `Tui.AlignSpaceAround` | | |
+| | `Tui.AlignSpaceEvenly` | | |
+
+(`Hbox` is a `Vbox` with `flexDirection: Tui.Row` — the named boxes just pre-set
+the direction.) These mirror Yoga's `YGJustify`/`YGAlign`/`YGFlexDirection`/
+`YGWrap` value-for-value; the enum is type-checked, so an out-of-set token is a
+load-time error.
+
+```qml
+Vbox {
+    Tui.fillWidth: true; Tui.fillHeight: true
+    justifyContent: Tui.JustifyCenter   // center on the main (vertical) axis
+    alignItems: Tui.AlignCenter         // center on the cross (horizontal) axis
+    Label { text: "centered" }
+}
+```
+
+### Grid
+
+```qml
+Grid {
+    columns: 3
+    spacing: 1
+    Repeater { model: 9; delegate: Button { text: index } }
+}
+```
+
+Items flow left-to-right and wrap to a new row every `columns` items.
+
+### Stack
+
+A content switcher — only the child at `currentIndex` is visible; the rest are
+`display:none` in Yoga (they take **no** layout space).
+
+```qml
+Stack {
+    id: pages
+    currentIndex: 0
+    Vbox { Label { text: "page 0" } }
+    Vbox { Label { text: "page 1" } }
+}
+// pages.currentIndex = 1
+```
+
+## Sizing a child: `Tui.*` attached properties
+
+Every item can carry `Tui.<prop>` attached properties that feed Yoga. They are
+the per-child knobs (the container properties above are per-parent).
+
+| Property | Type | Effect |
+|----------|------|--------|
+| `Tui.fillWidth` / `fillHeight` | bool | grow to fill the cross/main axis (shorthand for `flexGrow: 1` on that axis) |
+| `Tui.preferredWidth` / `preferredHeight` | float | the item's basis size in cells |
+| `Tui.minimumWidth` / `minimumHeight` | float | lower clamp |
+| `Tui.maximumWidth` / `maximumHeight` | float | upper clamp |
+| `Tui.flexGrow` | float | share of free space to absorb (default 0) |
+| `Tui.flexShrink` | float | share of overflow to give up (default 1) |
+| `Tui.alignSelf` | `Tui.Align*` | override the parent's `alignItems` for this child |
+| `Tui.margins` | float | outer space on all four sides |
+| `Tui.leftMargin` / `topMargin` / `rightMargin` / `bottomMargin` | float | per-side margin |
+
+`Tui.alignSelf` takes the **same `Tui.Align*` tokens** as the container's
+`alignItems` (`Tui.AlignAuto`, `Tui.AlignFlexStart`, `Tui.AlignCenter`,
+`Tui.AlignFlexEnd`, `Tui.AlignStretch`, `Tui.AlignBaseline`, …). `Tui.AlignAuto`
+(the default) means "inherit the parent's `alignItems`".
+
+```qml
+Hbox {
+    Tui.fillWidth: true
+    Label  { text: "left" }
+    Item   { Tui.fillWidth: true }        // spacer pushes the next item right
+    Label  { text: "right"; Tui.alignSelf: Tui.AlignFlexEnd }
+}
+```
+
+### Explicit width/height
+
+Setting `width`/`height` directly fixes a cell size and opts the item out of
+self-measuring. Most of the time prefer the attached properties (they survive a
+resize); use explicit sizes for fixed chrome like a 1-row status bar.
+
+## How sizing resolves
+
+A leaf widget (Label, Button, …) **self-measures**: it reports its natural cell
+size to Yoga via a measure function, so text leaves are as wide as their text.
+A container's size comes from its children plus padding/spacing. `fillWidth`/
+`flexGrow` then redistribute leftover space. On a terminal resize the whole tree
+re-lays-out against the new `Screen.columns`/`Screen.rows`.
+
+> A Yoga node can have a measure function **or** children, never both. A widget
+> that gains author children automatically drops its measure func and becomes a
+> plain container (its intrinsic content moves into an internal child). This is
+> what makes `Button { Spinner {} }` composition work — see
+> [Skins § Composition](12-skins.md#composition).
+
+## Borders and padding
+
+Any item can draw a box border, which reserves a 1-cell ring of padding:
+
+```qml
+Vbox {
+    border: true
+    borderTitle: "Settings"
+    borderFg: 0x888888
+    Label { text: "inside the box" }
+}
+```
+
+Border characters and colors are themable — see
+[Theming § Glyphs](11-theming.md#glyphs) and the `border` color role.
+
+## Notes
+
+- **Cells, not pixels.** All geometry is integer terminal cells; wide
+  (double-width) glyphs occupy two columns and the layout accounts for it.
+- **Re-layout is automatic.** Changing a sizing property, model, or text
+  schedules a relayout + repaint; you don't call anything by hand.
+- See also: `examples/tui/tui-columns.qml`, `tui-grid.qml`, `tui-center.qml`,
+  `tui-stack.qml`, and `tui-dashboard.qml` for a fuller layout.

@@ -1,0 +1,130 @@
+# TUI Focus & Keyboard
+
+`Tui` uses a Qt-style focus model: exactly one widget holds **active focus** and
+receives keys first; unhandled keys bubble up the parent chain to the `Screen`,
+which then drives focus navigation. This page covers focus, `Tab`/arrow
+traversal, and writing key handlers.
+
+## Giving focus
+
+A focusable widget gets initial focus with `focus: true`:
+
+```qml
+Vbox {
+    Input  { focus: true }     // focused at startup
+    Button { text: "OK" }
+}
+```
+
+`focus` is the *request*; `activeFocus` is the read-only truth (only one item in
+the tree has it). The focused widget paints a highlight (reverse-video by
+default, or the theme's `focus` role).
+
+## Traversal
+
+| Key | Action |
+|-----|--------|
+| `Tab` | next focusable widget (tree order) |
+| `Shift+Tab` | previous focusable widget |
+| `↑ ↓ ← →` | focus the nearest focusable neighbour in that direction |
+
+**Tab order** follows the document tree. **Arrow navigation** is geometric: from
+the focused item, the `Screen` picks the nearest focusable widget in the
+pressed direction by Yoga geometry (half-plane filter → perpendicular-overlap
+preference → nearest-edge distance → tree order; no wrap-around).
+
+Arrow nav only triggers when an **unmodified** arrow key reaches the `Screen`
+unhandled. Widgets that consume arrows internally — `Input`, `TextEdit`, `List`,
+`Table`, `ScrollView` — own them fully: focus does not escape them on an arrow
+at a boundary. Leave such a widget with `Tab`.
+
+```qml
+Hbox {
+    Button { text: "Left";  focus: true }
+    Button { text: "Right" }     // press → to focus
+}
+```
+
+Navigation is **viewport-aware**: an item scrolled out of a `ScrollView`/
+`Canvas` viewport is skipped — focus only lands on what's actually visible.
+Under a modal [`Popup`](08-overlays.md), traversal is scoped to the popup.
+
+## Handling keys
+
+Two layers, mirroring QtQuick.
+
+### `onKeyPressed` (any item)
+
+Every `Item` (and the `Screen`) emits `keyPressed(int key, string text)`. On the
+`Screen` it's a convenient global hook:
+
+```qml
+Screen {
+    onKeyPressed: function(key, text) {
+        if (text === "q") Qt.exit(0)
+    }
+}
+```
+
+- `key` — the Qt key code (`Qt.Key_Up`, `Qt.Key_Escape`, …).
+- `text` — the typed character (empty for non-text keys).
+
+### Consuming a key: `acceptKey()`
+
+A `keyPressed` handler that calls `acceptKey()` **consumes** the key — it stops
+bubbling and does not trigger focus navigation:
+
+```qml
+Item {
+    focus: true
+    onKeyPressed: function(key, text) {
+        if (key === Qt.Key_Left) { scrollLeft(); acceptKey() }   // swallow ←
+        // other keys fall through to the parent / focus nav
+    }
+}
+```
+
+This is the declarative equivalent of a C++ widget's `keyEvent()` returning
+`true`. Without `acceptKey()`, the key bubbles up after your handler runs.
+
+### Claiming Tab: `acceptsTab`
+
+Normally `Tab` drives focus traversal and never reaches a widget. Set
+`acceptsTab: true` to deliver `Tab` to the focused widget instead (so it can
+insert a tab, like `TextEdit` does):
+
+```qml
+Item { focus: true; acceptsTab: true
+       onKeyPressed: function(key, text) {
+           if (key === Qt.Key_Tab) { insertTab(); acceptKey() }
+       } }
+```
+
+## Dispatch order, in full
+
+1. The focused widget's `keyEvent`/`onKeyPressed` runs first.
+2. If unconsumed, the key **bubbles** up the parent chain, each ancestor's
+   handler getting a chance.
+3. If it reaches the `Screen` still unconsumed **and** is an unmodified arrow,
+   the `Screen` runs directional focus navigation.
+4. `Tab`/`Shift+Tab` (unless a focused `acceptsTab` widget claimed them) run
+   next/previous traversal.
+
+`Ctrl+C` raises the `Screen`'s `interrupted()` signal (wire it to `Qt.exit`).
+
+## Reading the last key
+
+The `Screen` exposes read-only `lastKey`, `lastModifiers`, and `lastText`
+properties (each with a change signal) — handy for a key-echo debug line:
+
+```qml
+Label { text: "last: " + screen.lastText }
+```
+
+## Notes
+
+- **Focus is shared by both roots.** The model lives on the base shared by
+  `Screen` and `InlineRegion`, so [inline](09-inline-mode.md) regions navigate the
+  same way.
+- See also: `examples/tui/tui-focus.qml`, `tui-arrow-nav.qml`,
+  `tui-keyecho.qml`, `tui-modifier-display.qml`.
