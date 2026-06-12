@@ -351,7 +351,7 @@ per quirk.
   (`paintRequested(TuiPainter*)`, content measure func, flex props) +
   C++-free `TuiQml` module reimplementing Label/Hbox/Vbox/Button in QML at
   behavioral parity.
-- **v0.11**: theming / skins — see `plans/tui-themes-styles.md`. Painter
+- **v0.11**: theming / skins — see `plans/done/tui-themes-styles.md`. Painter
   merge: `TuiPainter` + `paintRequested` + `beginPaint(buf)` lifted into
   `TuiItem` so every item is uniformly drawable; all C++ widget `paint()`s
   rolled onto it. `Theme` (instantiable `QObject`, 7 color `Role`s
@@ -372,11 +372,13 @@ per quirk.
   engages on skin-or-children, driven by `skinRoleName()` +
   `createDefaultAppearance()` virtuals on the base. `GpioChip`/`GpioLine`
   bindings + `libgpiod` dependency removed. User docs:
-  `docs/tui/11-theming.md`, `docs/tui/12-skins.md`. Sub-cell precision DONE:
+  `docs/tui/11-theming.md`, `docs/tui/12-skins.md`. Sub-cell precision:
   Progress fills at eighth-of-a-cell granularity (left blocks `▏▎▍▌▋▊▉`), the
   ScrollView thumb is proportional + half-cell-positioned (`▀▄█`); auto-on when
-  unicode, whole-cell fallback otherwise (Unicode has no upper-eighth set, so
-  the thumb tops out at half-cell precision).
+  unicode, whole-cell fallback otherwise. Synthetic cursor for text widgets
+  inside clipping viewports: `TuiPainter::modifyAttrs()` OR-merges attrs
+  preserving char/fg/bg; both C++ and QML Input/TextEdit paint a fallback
+  cursor when `hardwareCursorActive()` is false.
 - **v0.12 (in progress)**: remote QML/TUI — see `plans/tui-remote.md`
   (design exploration; "the import is the seam" — one QML document runs local,
   `--serve` (state only), or `--remote-ui` (renders against a remote device)).
