@@ -1,7 +1,8 @@
 // Pure-QML reimplementation of Tui.Input, built on the base Item.
 // Single-line text field with a real hardware cursor (driven via the base
-// cursorScreen{Col,Row}/cursorShape properties — no synthetic painted cursor,
-// which the C++ widget only needs inside a clipping viewport).
+// cursorScreen{Col,Row}/cursorShape properties).  Falls back to a synthetic
+// painted cursor (modifyAttrs) inside clipping viewports where the hardware
+// cursor is unavailable.
 // Compare src/tui/widgets/input.cpp — same text/placeholder/maximumLength/
 // cursorPosition/overwriteMode semantics, horizontal scroll, ensureCursorVisible.
 import Tui 1.0
@@ -63,6 +64,14 @@ Item {
             p.text(0, 0, placeholderText, mu.fg, mu.bg, mu.attrs);
         } else {
             p.text(0, 0, text.substring(_scrollOffset), s.fg, s.bg, s.attrs);
+        }
+        // Synthetic cursor inside clipping viewports (where the hardware cursor
+        // is off).  OR-merges Reverse (overwrite) or Underline (insert) into the
+        // cell's attrs, preserving its char/fg/bg.
+        if (activeFocus && !hardwareCursorActive()) {
+            var col = cursorPosition - _scrollOffset;
+            if (col >= 0 && col < width)
+                p.modifyAttrs(col, 0, overwriteMode ? 16 : 8);
         }
     }
 

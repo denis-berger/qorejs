@@ -1,6 +1,8 @@
 // Pure-QML reimplementation of Tui.TextEdit, built on the base Item.
 // Multi-line, wide-char-aware editor with a real hardware cursor (driven via
-// the base cursorScreen{Col,Row}/cursorShape — no synthetic painted cursor).
+// the base cursorScreen{Col,Row}/cursorShape).  Falls back to a synthetic
+// painted cursor (modifyAttrs) inside clipping viewports where the hardware
+// cursor is unavailable.
 // Compare src/tui/widgets/textedit.cpp — same text/lineCount/cursorRow/cursorCol/
 // readOnly/overwriteMode semantics, self-measuring (max line width × line count),
 // vertical scroll, Tab→4 spaces, and Enter/Backspace/Delete line splitting/merging.
@@ -95,6 +97,16 @@ Item {
             var idx = _scrollOffset + r;
             if (idx >= _lines.length) break;
             p.text(0, r, _lines[idx], s.fg, s.bg, s.attrs);
+        }
+        // Synthetic cursor inside clipping viewports (where the hardware cursor
+        // is off).  Wide-char-aware column computation via Render.textWidth.
+        if (activeFocus && !hardwareCursorActive()) {
+            var visRow = cursorRow - _scrollOffset;
+            if (visRow >= 0 && visRow < height) {
+                var col = Render.textWidth(_lines[cursorRow].substring(0, cursorCol));
+                if (col >= 0 && col < width)
+                    p.modifyAttrs(col, visRow, overwriteMode ? 16 : 8);
+            }
         }
     }
 

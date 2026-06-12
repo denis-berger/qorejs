@@ -29,6 +29,9 @@ public:
     Q_INVOKABLE void cell(int col, int row, int ch,
                           int fg = -1, int bg = -1, int attrs = 0);
     Q_INVOKABLE void fill(int ch = ' ', int fg = -1, int bg = -1, int attrs = 0);
+    // Read-modify-write: OR-merges `attrs` into the existing cell's attrs at
+    // (col, row), preserving its char/fg/bg.  Item-local coords, same clip as cell().
+    Q_INVOKABLE void modifyAttrs(int col, int row, int attrs);
     Q_INVOKABLE int width() const { return m_w; }
     Q_INVOKABLE int height() const { return m_h; }
 

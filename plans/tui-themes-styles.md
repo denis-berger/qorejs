@@ -232,12 +232,12 @@ Terminology: we use **Skin** (not "Style") for swappable widget
     QML ports use the base cursor props for the real terminal cursor instead of
     a synthetic painted cell — see the known limitation below. Example:
     `examples/tui/tui-qml-text.qml`.
-    - **Known limitation:** inside a `clipsChildren` viewport
-      (ScrollView/Canvas) `hardwareCursorActive()` is false and the C++ widgets
-      fall back to a synthetic painted-cursor cell (a buffer read-modify-write
-      the painter can't express). The QML ports can't replicate that RMW, so a
-      QML text widget inside a clipping viewport shows no cursor (a genuine fix
-      would need a painter "invert cell" op — out of scope).
+    - **Known limitation resolved:** inside a `clipsChildren` viewport
+      (ScrollView/Canvas) `hardwareCursorActive()` is false and the widgets
+      fall back to a synthetic painted-cursor cell via
+      `TuiPainter::modifyAttrs(col, row, attrs)` — an OR-merge attrs op
+      added to the painter. Both C++ and QML Input/TextEdit use this path;
+      the raw buffer `cellAt()`/`setCell()` RMW was fully migrated.
     - **ScrollView/Canvas** — the viewport/clip surface was extracted into
       `TuiViewport` (commit `b3286b6`); the QML port remains future work.
 

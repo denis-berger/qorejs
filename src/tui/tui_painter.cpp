@@ -24,6 +24,13 @@ void TuiPainter::cell(int col, int row, int ch, int fg, int bg, int attrs) {
                     uint8_t(attrs & 0xff)});
 }
 
+void TuiPainter::modifyAttrs(int col, int row, int attrs) {
+    if (!m_buf || col < 0 || col >= m_w || row < 0 || row >= m_h) return;
+    tui::Cell c = m_buf->cellAt(m_ox + col, m_oy + row);
+    c.attrs |= uint8_t(attrs & 0xff);
+    m_buf->setCell(m_ox + col, m_oy + row, c);
+}
+
 void TuiPainter::fill(int ch, int fg, int bg, int attrs) {
     if (!m_buf) return;
     tui::Cell c{uint32_t(ch), colorOrDefault(fg), colorOrDefault(bg),

@@ -1,6 +1,5 @@
 #include "textedit.h"
 
-#include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
 
@@ -53,19 +52,13 @@ public:
                 p->text(0, r, lines[lineIdx], s.fg, s.bg, s.attrs);
         }
 
-        // Synthetic cursor cell — a read-modify-write (preserve the char, flip
-        // attrs) the painter can't express, so it pokes the buffer directly.
+        // Synthetic cursor cell — OR-merge attrs via the painter.
         if (m_host->hasActiveFocus() && !m_host->hardwareCursorActive()) {
-            int maxCol = x() + width();
             int visRow = m_host->cursorRow() - scrollOffset;
             if (visRow >= 0 && visRow < h) {
-                int cursorScreenCol = x() + cellWidth(lines[m_host->cursorRow()].left(m_host->cursorCol()));
-                if (cursorScreenCol >= x() && cursorScreenCol < maxCol) {
-                    int screenRow = y() + visRow;
-                    tui::Cell cursorCell = buf.cellAt(cursorScreenCol, screenRow);
-                    cursorCell.attrs = m_host->overwriteMode() ? tui::AttrReverse : tui::AttrUnderline;
-                    buf.setCell(cursorScreenCol, screenRow, cursorCell);
-                }
+                int col = cellWidth(lines[m_host->cursorRow()].left(m_host->cursorCol()));
+                if (col >= 0 && col < width())
+                    p->modifyAttrs(col, visRow, m_host->overwriteMode() ? tui::AttrReverse : tui::AttrUnderline);
             }
         }
     }
@@ -256,20 +249,13 @@ void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier) {
             p->text(0, r, m_lines[lineIdx], s.fg, s.bg, s.attrs);
     }
 
-    // Synthetic cursor cell — a read-modify-write (preserve the char, flip
-    // attrs) the painter can't express, so it pokes the buffer directly.
+    // Synthetic cursor cell — OR-merge attrs via the painter.
     if (hasActiveFocus() && !hardwareCursorActive()) {
-        int maxCol = x() + width();
         int visRow = m_cursorRow - m_scrollOffset;
         if (visRow >= 0 && visRow < h) {
-            int cursorScreenCol = x() + cellWidth(m_lines[m_cursorRow].left(m_cursorCol));
-            if (cursorScreenCol >= x() && cursorScreenCol < maxCol) {
-                int screenRow = y() + visRow;
-                tui::Cell cursorCell = buf.cellAt(cursorScreenCol, screenRow);
-                // Reverse-video block for overwrite, underline caret for insert.
-                cursorCell.attrs = m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline;
-                buf.setCell(cursorScreenCol, screenRow, cursorCell);
-            }
+            int col = cellWidth(m_lines[m_cursorRow].left(m_cursorCol));
+            if (col >= 0 && col < width())
+                p->modifyAttrs(col, visRow, m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline);
         }
     }
 }

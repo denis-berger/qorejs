@@ -326,7 +326,7 @@ public:
     // virtual-surface (clipsChildren) ancestor whose buffer-local coordinates
     // would make x()/y() non-screen cells.  Used both by the Screen and by
     // text widgets (to suppress the synthetic painted cursor cell).
-    bool hardwareCursorActive() const;
+    Q_INVOKABLE bool hardwareCursorActive() const;
 
     // Mark the in-flight key as consumed from a QML keyPressed handler, so it
     // stops bubbling to ancestor containers / directional focus nav — the

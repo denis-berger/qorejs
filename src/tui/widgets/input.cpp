@@ -1,6 +1,5 @@
 #include "input.h"
 
-#include "tui/render/cell_buffer.h"
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
 
@@ -28,15 +27,11 @@ public:
             p->text(0, 0, m_host->text().mid(m_host->scrollOffset()), s.fg, s.bg, s.attrs);
         }
 
-        // Synthetic cursor cell — read-modify-write the painter can't express.
+        // Synthetic cursor cell — OR-merge attrs via the painter.
         if (m_host->hasActiveFocus() && !m_host->hardwareCursorActive()) {
-            int maxCol = x() + width();
-            int cursorCol = x() + (m_host->cursorPosition() - m_host->scrollOffset());
-            if (cursorCol >= x() && cursorCol < maxCol) {
-                tui::Cell cursorCell = buf.cellAt(cursorCol, y());
-                cursorCell.attrs = m_host->overwriteMode() ? tui::AttrReverse : tui::AttrUnderline;
-                buf.setCell(cursorCol, y(), cursorCell);
-            }
+            int col = m_host->cursorPosition() - m_host->scrollOffset();
+            if (col >= 0 && col < width())
+                p->modifyAttrs(col, 0, m_host->overwriteMode() ? tui::AttrReverse : tui::AttrUnderline);
         }
     }
 
@@ -130,20 +125,12 @@ void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 
     // Draw synthetic cursor cell — only when the real terminal cursor is not
-    // driving this widget (see hardwareCursorActive / cursorInfo).  This is a
-    // read-modify-write (preserve the char, flip attrs) the painter can't do,
-    // so it pokes the buffer at absolute coords.
+    // driving this widget (see hardwareCursorActive / cursorInfo).  OR-merges
+    // Reverse (overwrite) or Underline (insert) into the cell's attrs.
     if (hasActiveFocus() && !hardwareCursorActive()) {
-        int maxCol = x() + width();
-        int cursorCol = x() + (m_cursorPos - m_scrollOffset);
-        if (cursorCol >= x() && cursorCol < maxCol) {
-            tui::Cell cursorCell = buf.cellAt(cursorCol, y());
-            // Cursor aspect reflects the edit mode: a reverse-video block for
-            // overwrite (it sits on the char it will replace), an underline
-            // caret for insert.
-            cursorCell.attrs = m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline;
-            buf.setCell(cursorCol, y(), cursorCell);
-        }
+        int col = m_cursorPos - m_scrollOffset;
+        if (col >= 0 && col < width())
+            p->modifyAttrs(col, 0, m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline);
     }
 }
 
