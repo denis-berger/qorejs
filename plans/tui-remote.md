@@ -4,9 +4,17 @@
 > are genuinely undecided. This document exists so future-us remembers what we
 > talked through and where the seams are.
 
-A working document for a future where a QoreJS client renders a TUI locally
-while object state lives on a remote device — and the same QML document works
-both locally and remotely with zero code changes.
+A working document for running a QML/TUI app across a network. The central
+realization (§2.1) is that there is **one mechanism, not a family of features**:
+a single **distributed object graph** — every object has a *home* (the side that
+owns its real state), and any cross-home reference becomes a transparent
+streaming **proxy**. Visual objects (`Label`, `Vbox`) home on the renderer;
+non-visual objects (`SystemInfo`, `Gpio`) home on the data owner. The various
+"remote TUI" designs people reach for are not different protocols — they are
+**home-placement policies** over this one graph (§2.2 maps them as a spectrum).
+§3–§8 detail one policy — the **state seam** (client owns the document) — and §9
+its dual, the **scene seam** (server owns the document). The same QML document
+works across all of them with zero code changes.
 
 ## 1. Problem statement
 
@@ -15,7 +23,8 @@ temperature, GPIO, system info. Today, you SSH in and run `qorejs app.qml`
 to get a TUI. But sometimes you want the TUI on your laptop, talking to the
 device over the network, without SSH.
 
-The developer writes **one QML document**. It works three ways:
+The developer writes **one QML document**. For the state-seam cut it works
+three ways:
 
 ```
 $ qorejs app.qml                         # local: TUI + state on this machine
@@ -24,10 +33,187 @@ client$  qorejs --remote-ui device:4242   # client renders TUI, state from devic
 ```
 
 A separate concern (lower priority): MCU-class devices with no QML engine,
-where the protocol talks directly to a nanopb endpoint. Not covered here;
-see §9.
+where the protocol talks directly to a nanopb endpoint. Not covered in depth;
+see §11.
 
-## 2. Core model — "the import is the seam"
+## 2. The unified model — and the spectrum it generates
+
+### 2.1 Homed objects + transparent proxies
+
+There is one primitive. A QML/TUI app is a tree of QObjects. Give the model two
+properties and every "remote TUI" design falls out of it:
+
+1. **Object homing** — every object has a *home*: the side that owns its real
+   state and logic. A visual object homes on the **renderer** (that is where the
+   terminal/pixels are); a non-visual device object homes on the **data owner**
+   (that is where the hardware is).
+2. **Transparent proxies** — when a parent/child link or a binding crosses the
+   home boundary, the far side holds a **proxy**: a same-shaped object that
+   streams property updates, relays signals, and forwards method calls (the §7
+   protocol). The document's JS just reads/writes objects through whatever local
+   handle it has — real or proxy — and never knows the difference.
+
+The partition line is therefore always the **visual / non-visual** seam, and
+each node is **real on its home side, a shadow-proxy on the other**. The *only*
+thing that varies between designs is **where the document (the binding/JS engine)
+runs**, because the engine needs a local handle for every object a binding
+touches — so the document's side holds proxies for whatever it does not home:
+
+| | document runs on | visual nodes | non-visual nodes |
+|---|------------------|--------------|------------------|
+| **state seam (§3–§8)** | client | real on client | **proxy on client** → real on server |
+| **scene seam (§9)** | server | **shadow on server** → real on client | real on server |
+
+"**The import is the seam**" (§3) is exactly this: `import Tui` assigns
+home-on-renderer, `import Device` assigns home-on-data-owner. So the named
+designs are not separate implementations — they are **home-placement +
+document-location policies** over the single graph.
+
+**Two physics-bound effects.** Location transparency breaks under latency and
+missing capability at two spots. They are *not* symmetric scene-seam defects —
+one is spectrum-wide, the other is narrow and usually empty:
+
+- **Remote-logic latency (§9.4)** — *spectrum-wide, not a rung-4 leak.* Any
+  remote logic adds a round-trip between a keystroke and its consequence. It is
+  **worst at rung 2** (cells: even the echo of your own typing round-trips — the
+  problem mosh exists to solve), **mitigable at rung 4** (the widget is real on
+  the client, so it can echo edits/scroll/focus locally and notify the server
+  async, mosh-style), and **absent at rung 5** (logic is local). So rung 4 is the
+  *cure*, not the cause. The real rung-2↔rung-4 question is therefore wire
+  efficiency, not latency (§2.2).
+- **Measurement (§9.7)** — *rung-4-only, and empty under QML-only authoring.*
+  Width-dependent text measure needs the real widget at the rendering home. This
+  can only bite if the client renders a widget it lacks — i.e. a custom **C++**
+  leaf that lives server-side but is not in the client's `Tui` module. If visual
+  widgets are authored as base Tui types or QML compositions over them (the
+  TuiQml twins), the client always has what it needs and the effect never fires.
+  The lone residue (a custom C++ leaf) degrades to a cell-relay island (§9.7).
+
+The rule: transparent by default, **explicit exactly where physics forbids
+transparency** — which, in practice, is the small client-authoritative
+interaction set, not measurement.
+
+### 2.2 The wire-granularity spectrum
+
+The home map also answers "how much crosses the wire." There are **two different
+axes**, easy to conflate:
+
+- The **rendering ladder** — how much work each *layer* does in one process:
+  `TuiAnsiTty` (bytes) → `TuiTerminal` (cells) → `Screen` (scene graph). This is
+  the subject of `plans/tui-terminal-abstraction.md`. It is *vertical* and
+  local.
+- The **wire-granularity axis** — how much *semantic content* crosses a network
+  boundary. This is the axis that matters for "remote." It is *horizontal*.
+
+Order the network cuts by how abstract the transmitted thing is — i.e. how far
+*up* the rendering ladder you slice before sending the rest over the wire:
+
+| Rung | What crosses the wire | Far (client) side does | Analogy |
+|------|-----------------------|------------------------|---------|
+| 1 | **ANSI bytes** | nothing — a dumb terminal | serial console / `ssh` |
+| 2 | **cells** (CellBuffer diff) | emit ANSI for *its* terminal | VNC / framebuffer relay |
+| 3 | display list (paint ops) | composite the ops | Skia picture / PDF page |
+| 4 | **Tui item tree** + mutations | layout + paint + input | DOM / RDP-widgets / Flutter |
+| 5 | **only Device state** | run the *whole* UI locally | **state seam (§3–§8)** |
+
+Each rung in turn:
+
+- **Rung 1 — ANSI bytes.** The server runs everything and emits final, already
+  terminal-specific escape sequences; the wire carries those bytes verbatim and
+  the client is a plain terminal that just paints them. This is what `ssh` to a
+  TUI already is. Simplest possible client (any VT100-ish terminal), but the
+  server must commit to the client's terminal type and color depth up front, and
+  *every* change — including a one-cell update — is whatever bytes the emitter
+  chose. No design needed: it's the status quo.
+- **Rung 2 — cells.** The server lays out and paints into a `CellBuffer`, then
+  ships a *cell diff* (a terminal-agnostic grid of styled glyphs, not yet ANSI);
+  the client's only job is to turn cells into ANSI for *its own* terminal —
+  applying its own color-tier downgrade, its own glyph fallbacks. This is
+  `SocketAnsiTty` in `plans/tui-terminal-abstraction.md`. One terminal-type
+  decision moves to the client, but layout/paint stay on the server, so every
+  change still round-trips and resize re-sends a frame. (≈ VNC for text.)
+- **Rung 3 — display list.** The server ships per-frame *paint operations*
+  ("draw text T at (x,y) with style S," "draw border") rather than the resolved
+  cell grid; the client composites them. It sits between cells and the tree:
+  more abstract than a grid (resolution/positioning intent is preserved) but
+  still post-layout and stateless frame-to-frame. We note it for completeness —
+  it buys little over cells for a character grid (cells *are* nearly a display
+  list at terminal resolution), so there is **no compelling use case yet** and
+  no design.
+- **Rung 4 — Tui item tree.** The server runs the document and ships the
+  *retained widget tree* + mutations; the client holds real Tui widgets, lays
+  them out against its own size, paints, and handles input. The scene seam —
+  designed in full in §9. Heaviest renderer, but interaction and layout become
+  local (cheap, snappy).
+- **Rung 5 — Device state only.** Nothing about the UI crosses; the client owns
+  the QML document and runs the entire UI, and only *data objects* (`SystemInfo`,
+  `Gpio`) are remote proxies. The state seam — detailed in §3–§8. Fattest client
+  (needs the document *and* the Tui module), least UI traffic.
+
+**Rung 2 vs rung 4 — wire efficiency.** Since both can render the same UI
+remotely, the choice between them is bandwidth, and it flips on workload.
+**Rung-2 wire cost scales with the *visual* change; rung-4 with the *semantic*
+change — and interaction or layout that doesn't change state is free in rung 4:**
+
+| Event | Rung 2 (cells) | Rung 4 (tree) |
+|-------|----------------|---------------|
+| data change (clock tick, one label) | small cell diff | one `PropertyUpdate` — comparable |
+| **scroll a long list one line** | near-full-screen cell diff *every step* | **zero** — local re-layout |
+| **resize terminal** | full frame | **zero** — local re-layout |
+| focus move / hover / caret | cell diff | **zero** — local |
+| type a char | keystroke up + cell diff down, +RTT to *see* it | local echo (instant) + one debounced notify |
+| initial paint | one full frame | `NodeInsert` per node — denser, can be heavier |
+
+So rung 4 wins decisively on scroll/resize/navigation-heavy UIs and under
+latency (§9.4); rung 2 is competitive only for the initial paint of dense static
+screens — or as a **per-region fallback** for something rung 4 can't render
+(§9.7). The decision is per-subtree, not global: run rung 4 and drop to rung-2
+**cell-relay islands** where cheaper or necessary.
+
+### 2.3 Rung 4 — the scene-tree cut (the dual of rung 5)
+
+The interesting middle rung is **rung 4: ship the Tui item tree itself.** It is
+the scene seam from §2.1 — the *server* owns the document, the *client* is a
+headless renderer. The server streams *tree mutations*: "add a `Label` child at
+index 2," "`Label.text = 'CPU 47°'`," with input and signals flowing back; the
+client lays the tree out against its *own* terminal size, paints it, and handles
+local input.
+
+The key de-mystifier: **rung 4 is not a higher terminal abstraction.** A client
+that "receives a Tui tree and renders it" runs the *exact* stack from
+`plans/tui-terminal-abstraction.md`: `TuiAnsiTty → TuiTerminal → Screen`. The
+only thing that differs is what *drives* its `Screen` — instead of a local QML
+document instantiating and mutating the item tree, a **remote sync** does. So
+rung 4 adds no new rendering layer; the new artifact is a **scene/tree channel**.
+The full design is §9.
+
+### 2.4 The asymptote — and why you stop short of it
+
+Push rung 4 one notch further: make the transmitted tree
+**renderer-agnostic** — a `Vbox` with `Label`s and a `Button` as *abstract*
+widgets, not terminal-specific ones. Then the far side could be a terminal Tui,
+*or* a Qt Widgets GUI, *or* HTML/DOM. "Terminal" becomes just one backend and
+you've left the terminal world entirely, holding a portable UI description with
+pluggable renderers.
+
+But notice where that lands: **QML already *is* that description.** A
+renderer-agnostic widget tree with properties, bindings and signals is what a
+`.qml` document compiles to. So the "highest abstraction" is not something to
+invent above `TuiTerminal` — it is the QML scene itself, and the only real
+question is *where you cut the QML pipeline to put it on a wire*. §4 shows that
+cut is constrained by `component.setData()` being a hard phase boundary. Every
+rung above is just a different place to make the same cut.
+
+### 2.5 Which policies do we build?
+
+Same engine (§2.1), different home maps. The state seam (rung 5, §3–§8) is the
+primary target. Rung 2 (cells) lives in the terminal-abstraction plan. Rung 4
+(the scene seam) is designed in §9. Rung 3 is noted for completeness but has no
+compelling use case yet. Mixtures (a server-side dashboard mirroring a client's
+tree, two clients sharing one device, nested devices) are *also* just home
+maps — no new mechanism needed.
+
+## 3. Core model — "the import is the seam" (rung 5)
 
 ```qml
 import Tui
@@ -63,7 +249,7 @@ Screen {
 The QML document is identical in all three modes. Local vs remote is a
 deployment choice, not a code change.
 
-## 3. What the engine requires (hard constraints)
+## 4. What the engine requires (hard constraints)
 
 From our investigation of the QML engine pipeline:
 
@@ -85,18 +271,18 @@ register proxy types **before** loading the QML document. Two-phase load:
 connect → fetch interfaces → build proxies → register module → setData() → create()
 ```
 
-## 4. The Device module
+## 5. The Device module
 
 The device-side types that get exposed remotely. Could be authored in C++
 or QML.
 
-### 4.1 C++ types (always works)
+### 5.1 C++ types (always works)
 
 Normal QObjects with `Q_PROPERTY`, `Q_INVOKABLE`, signals. Registered as a
 QML module via `qmlRegisterType` or `QML_ELEMENT`. The QMetaObject is fully
 introspectable — properties, signals, methods, enums, all of it.
 
-### 4.2 QML types (preferred for developer ergonomics)
+### 5.2 QML types (preferred for developer ergonomics)
 
 ```qml
 // device/SystemInfo.qml
@@ -129,24 +315,24 @@ When the QML engine loads this, it creates a real QObject. `cpuTemperature`
 is a real `Q_PROPERTY`. `temperatureAlarm` is a real signal. The QMetaObject
 can be introspected and serialized the same as a C++ type.
 
-**Open question (§8.1):** QML `function` declarations may not reliably appear
+**Open question (§10.1):** QML `function` declarations may not reliably appear
 as `Q_INVOKABLE` in the generated QMetaObject across all Qt compilation paths
 (runtime JIT vs qmltc). If they don't, remote method calls from QML-defined
 types need a workaround (e.g., property-as-command pattern, or a C++ shim).
 
-### 4.3 Module layout
+### 5.3 Module layout
 
 Follows the existing pattern (cf. `TuiQml` module): a directory of `.qml`
 files registered via `qt_add_qml_module` or as file-backed QML types. The
 `--serve` endpoint loads them into a headless engine and exposes them.
 
-**Open question (§8.2):** Is `Device` a fixed module name, or can the
+**Open question (§10.2):** Is `Device` a fixed module name, or can the
 developer define multiple named modules (`import MyRobot`, `import Sensors`)?
 This affects how `--remote-ui` discovers which module to fetch.
 
-## 5. Architecture — the two sides
+## 6. Architecture — the two sides
 
-### 5.1 Device side (`--serve`)
+### 6.1 Device side (`--serve`)
 
 ```
 QQmlEngine (headless — no TuiScreen, no terminal)
@@ -167,19 +353,19 @@ The `--serve` mode does **not** load `app.qml`. It doesn't render. It's a
 headless QoreJS process that owns the device state and talks the wire
 protocol.
 
-**Open question (§8.3):** Does `--serve` also serve the QML source file(s)?
+**Open question (§10.3):** Does `--serve` also serve the QML source file(s)?
 If yes, the client can do `qorejs --remote-ui device:4242` without needing
 the file locally. If no, the client needs `app.qml` on disk.
 
-**Open question (§8.4):** Can the device serve AND run a local TUI
+**Open question (§10.4):** Can the device serve AND run a local TUI
 simultaneously? (e.g., SSH session shows TUI, remote client also connected.)
 This affects whether `--serve` is exclusive with local rendering.
 
-**Open question (§8.5):** Multiple clients connecting to one `--serve`?
+**Open question (§10.5):** Multiple clients connecting to one `--serve`?
 If yes, does each get its own object instances, or shared state with
 broadcast updates?
 
-### 5.2 Client side (`--remote-ui`)
+### 6.2 Client side (`--remote-ui`)
 
 ```
 Phase 1: connect and discover
@@ -198,7 +384,7 @@ Phase 3: load QML
     └─ app runs — TUI renders locally, proxy properties sync over wire
 ```
 
-### 5.3 Proxy QObject behavior
+### 6.3 Proxy QObject behavior
 
 A proxy is a QObject whose QMetaObject mirrors the device type. At runtime:
 
@@ -209,23 +395,23 @@ A proxy is a QObject whose QMetaObject mirrors the device type. At runtime:
 - **Method call**: sends `MethodCall` to device; device invokes on real
   object; returns `MethodReturn`.
 
-**Open question (§8.6):** Initial state — full property dump on connect, or
+**Open question (§10.6):** Initial state — full property dump on connect, or
 lazy per-property? Full dump is simpler; lazy saves bandwidth if the client
 only uses a few properties.
 
-**Open question (§8.7):** Bidirectional property writes. Can the client write
+**Open question (§10.7):** Bidirectional property writes. Can the client write
 to any device property? Some? Read-only? This has security implications.
 
-**Open question (§8.8):** Disconnect behavior. What happens to proxy
+**Open question (§10.8):** Disconnect behavior. What happens to proxy
 properties when the connection drops? Freeze at last value? Error state?
 Break bindings?
 
-## 6. Wire protocol
+## 7. Wire protocol
 
-**Open question (§8.9):** Protobuf/nanopb (compact, binary, shared with MCU
+**Open question (§10.9):** Protobuf/nanopb (compact, binary, shared with MCU
 case) vs JSON (debuggable, no schema compilation) vs something else?
 
-**Open question (§8.10):** Is channel multiplexing in scope for v1, or is a
+**Open question (§10.10):** Is channel multiplexing in scope for v1, or is a
 single TCP connection with sequential frames enough?
 
 Proposed frame structure (subject to all above being undecided):
@@ -241,6 +427,10 @@ message Frame {
         InterfaceDesc   iface = 6;   // QMetaObject serialization
         Hello           hello = 7;   // connection handshake
         Error           error = 8;
+        // scene seam (rung 4, §9) extends with:
+        NodeInsert      ins  = 9;
+        NodeRemove      rem  = 10;
+        NodeReparent    mov  = 11;
     }
 }
 
@@ -291,42 +481,203 @@ message PropertyDesc {
 }
 ```
 
-## 7. What this is NOT
+The **scene seam (§9)** reuses `PropertyUpdate`/`SignalEmission`/`Value`
+verbatim — `object_id` is the node id — and adds the three tree-structure
+frames (`NodeInsert`/`NodeRemove`/`NodeReparent`, §9.5).
 
-- **Not a remote display protocol** (VNC/SPICE for TUI). The client runs a
-  real QML engine with real TUI widgets. Only the data objects are remote.
-- **Not Qt Remote Objects.** Similar model (source/replica), but QtRO is a
+## 8. What this is — and is not
+
+The **state seam (rung 5)** specifically:
+
+- **Is not a remote display protocol** (VNC/SPICE for TUI). The client runs a
+  real QML engine with real TUI widgets; only the *data objects* are remote.
+  (Rungs 2 and 4 in §2 *are* display-ish — they are different cuts. Rung 4 is
+  designed in §9.)
+- **Is not Qt Remote Objects.** Similar model (source/replica), but QtRO is a
   heavy separate module. This is a lightweight protocol purpose-built for
   QoreJS, leveraging the fact that both sides speak QML natively.
-- **Not requiring code changes to existing QML.** Local mode is identical to
+- **Does not require code changes to existing QML.** Local mode is identical to
   today. The `Device` import is the only addition.
-- **Not the MCU case.** That's a different host (nanopb, no QML engine on
-  device). The protocol might converge, but the design is separate.
+- **Is not the MCU case.** That's a different host (nanopb, no QML engine on
+  device). The protocol might converge, but the design is separate (§11).
 
-## 8. Open questions
+## 9. Scene seam (rung 4) — design
 
-Indexed for cross-reference from sections above.
+The dual of the state seam: the **server runs the document**, the **client is a
+headless renderer**. The client's stack is the ordinary
+`TuiAnsiTty → TuiTerminal → Screen` (`plans/tui-terminal-abstraction.md`); its
+`Screen` is driven by a remote tree-sync instead of a local document.
+
+### 9.1 The client has the Tui vocabulary
+
+Rung 4 does **not** ship generic nodes carrying "paint these cells." It ships
+instances of the shared **Tui widget vocabulary** (`Label`, `Vbox`, `Button`,
+`List`, …), and the client has the `Tui` module (`import Tui` is local in every
+mode). A `Label` on the wire becomes a *real* `Label` on the client that
+measures, lays out and paints itself. The wire carries only **authored inputs**,
+never geometry or pixels.
+
+### 9.2 Property buckets
+
+`TuiItem`'s properties split into three buckets with different sync rules — the
+buckets, not a generic diff, are the design:
+
+| Bucket | Examples (real `TuiItem` props) | Crosses? | Authority |
+|--------|----------------------------------|----------|-----------|
+| **Authored inputs** | `text`, `visible`, `border*`, `theme`, `skin`, `flexDirection`, `spacing`, `justifyContent`, `alignItems` | **server → client** | server (the document) |
+| **Layout outputs** | `x`, `y`, `width`, `height` (and `contentW/H` for standard widgets) | **never** | client computes — runs Yoga + measures locally |
+| **Interaction state** | `focus`/`activeFocus`, `Input.text` while typing, scroll offset, `TextEdit` caret | client → server **notify** | client (optimistic) |
+
+The point of rung 4 over rung 2 (cells) is **local re-layout on resize with no
+round-trip** — which works *because* `x/y/w/h` are never shipped. The server
+ships layout *inputs* + tree *structure*; the client's Yoga produces geometry
+against its own terminal size.
+
+### 9.3 Binding results, not expressions (decided)
+
+`text: "CPU: " + sys.cpuTemperature + "°C"` references `sys`, which lives on the
+server (the document runs server-side). The client has no `sys`, no document JS,
+no binding context. So the server **evaluates every binding and ships the
+result**: when `sys.cpuTemperature`'s NOTIFY fires, the server re-evaluates the
+binding and pushes `PropertyUpdate{node, "text", "CPU: 47°C"}`.
+
+Consequences:
+- **Client `TuiItem`s have no bindings.** They are inert objects set imperatively
+  by incoming updates. *All* reactivity lives on the server. (Shipping
+  *expressions* would require the client to hold the referenced objects and run
+  the document's JS — i.e. it would *be* rung 5. So "results vs expressions"
+  collapses: expressions are not rung 4.)
+- **Handlers run server-side.** `onClicked: gpio.toggleLed()` is document JS, so
+  a client click cannot run it locally — the client emits a semantic signal and
+  the server runs the handler (§9.4).
+
+This is the rung-5 proxy mechanism mirrored: rung 5 ships Device values to where
+the binding runs; rung 4 ships the binding's *output* to where it is displayed.
+
+### 9.4 Input / focus authority (decided)
+
+Framing: remote-logic latency is **not a rung-4 defect** — it is inherent to any
+remote logic, *worst* at rung 2 (where even the echo of your own typing
+round-trips, the problem mosh solves) and *absent* at rung 5. Rung 4 is the
+**mitigation**: because the widget is real on the client, it can echo locally and
+notify the server async. The mechanism is just to put authority where the speed
+is. Authority splits on latency tolerance:
+
+- **Discrete semantic actions** (`Button.clicked`, `List` activate, `Checkbox`
+  toggle) trigger document logic → **round-trip**. The client hit-tests locally,
+  maps the input to the focused widget, emits `SignalEmission{node, "clicked"}`;
+  the server runs the handler. A round-trip on a discrete action is fine.
+- **Continuous interaction state** (typing into `Input`, scrolling, caret
+  movement, `List` highlight, focus traversal) is **client-authoritative with
+  optimistic local echo**: the client's real widget handles the keystroke,
+  updates its own property, repaints immediately, then notifies the server
+  (debounced) so server-side bindings update.
+
+Focus traversal (Tab, arrow-nav) is client-local (snappy — the client runs the
+same `Screen` focus logic), but `activeFocus` can drive server bindings, so
+focus changes notify back. The rule: **a property is client-authoritative iff
+local input mutates it faster than RTT tolerates** (text, scroll, caret, focus);
+everything else is server-authoritative. The contention case (server binding
+writes `input.text` while the user types) needs echo-suppression / server-wins
+reconciliation — the "controlled input" problem. Each widget declares its small
+set of input-owned properties.
+
+### 9.5 Identity + change relay — no diff algorithm (decided)
+
+Every server-side `TuiItem` gets a **stable uint id**, the *same id space* as
+rung-5's `object_id`. Structure syncs with three new frames; steady state reuses
+rung-5's frames with `object_id` = node id:
+
+```protobuf
+NodeInsert   { uint32 id; string type; uint32 parent_id; uint32 index;
+               repeated PropertyUpdate initial; }   // type = nearest client-known Tui type
+NodeRemove   { uint32 id; }
+NodeReparent { uint32 id; uint32 new_parent_id; uint32 index; }
+// then: PropertyUpdate{id,...} and SignalEmission{id,...} (client→server)
+```
+
+The elegant part: **the server does not diff.** It runs the real document, so it
+connects to each `TuiItem`'s property **NOTIFY** signals and forwards changes as
+they fire, and hooks `childEvent`/`QChildEvent` (which `TuiItem` already handles
+for its visual tree) to detect inserts/removes. **The QML engine's own change
+notifications *are* the diff.** Granularity follows naturally: per-property for
+steady state, per-subtree for structure. Coalesce all updates from one server
+event-loop turn into a single flush (same batching instinct as `scheduleRender`).
+Reconnect = full re-dump (a tree-hash delta-resync is a later optimization).
+
+### 9.6 Unification + custom-component flattening
+
+> **Rung 4 = rung-5 object-sync + a visual-tree-structure overlay
+> (parent/index/insert/remove) + reversed authority (server owns the objects,
+> client mirrors).**
+
+`theme`/`skin` are object-valued properties → just *more synced objects* in the
+same id graph (a `Theme` is a `NodeInsert` of a non-visual node; properties
+reference it by id). Because they are synced as objects, **client-local
+theming/skinning still works** — the client holds a real `Theme` and resolves
+colors against *its* terminal's color tier.
+
+The payoff: **custom components flatten to the nearest client-known base type.**
+The server already instantiated the document, so `MyButton.qml { Item { Label{}
+} }` exists server-side as a real object tree; the server ships each node typed
+as the nearest type the client's `Tui` module knows (`MyButton → Item`, children
+as themselves). So **the client needs only the base `Tui` vocabulary — never the
+app's `.qml` files** — whereas rung 5 needs the whole document on the client.
+That is rung 4's distinguishing advantage.
+
+### 9.7 Measurement — rung-4-only, and usually empty
+
+This effect is **specific to rung 4** (rung 5's client runs the whole document,
+so it has every widget; rung 2 measures server-side only) and, in practice,
+**empty under QML-only visual authoring**. A **wrapping** text widget's
+`contentHeight` depends on the available width, which the client only knows after
+*its* layout — fine *if* the client has that widget's real measure logic. It does
+for every standard Tui type and every QML composition over them (the TuiQml
+twins), since those flatten to types the client knows and self-measure. So if
+visual widgets are authored in QML, the client always has what it needs and this
+never fires.
+
+The lone trigger is a **custom C++ leaf widget present server-side but absent
+from the client's `Tui` module** — flattened to a base `Item` with no measure
+func. Options, in order: (a) author it in QML instead (then it's not a leaf the
+client lacks); (b) install the C++ widget on the client; (c) ship a
+server-measured fixed `contentW/H` (no reflow); or — the general escape hatch —
+(d) **degrade that subtree to a cell-relay island**: the server renders just that
+node to cells (rung 2) and ships the rectangle, which the client blits into the
+laid-out rect (`CellBuffer::blit()` already exists). (d) means there is no widget
+the system *cannot* handle — only ones that degrade to a framebuffer patch inside
+the otherwise-semantic tree. Tracked as §10.20.
+
+## 10. Open questions
+
+Indexed for cross-reference from sections above. Rung-4 core decisions are
+**resolved in §9** (binding results §9.3, input authority §9.4, identity/diff
+§9.5); only the residual §10.20 remains open for it.
 
 | # | Question | Affects | Notes |
 |---|----------|---------|-------|
-| 8.1 | QML `function` → QMetaObject reliability? | §4.2 | May need workaround for remote methods on QML-defined types |
-| 8.2 | Fixed `Device` module name or configurable? | §4.3 | Developer ergonomics vs implementation simplicity |
-| 8.3 | Does `--serve` serve QML source too? | §5.1 | Client needs file locally or not |
-| 8.4 | Serve + local TUI simultaneously? | §5.1 | Useful for debugging; architecturally possible since state is independent of rendering |
-| 8.5 | Multiple clients per `--serve`? | §5.1 | Shared state + broadcast, or isolated sessions |
-| 8.6 | Initial state: full dump or lazy? | §5.3 | Full dump simpler; lazy saves bandwidth |
-| 8.7 | Bidirectional property writes? | §5.3 | Client → device, device → client, or both? Security implications |
-| 8.8 | Disconnect behavior? | §5.3 | Freeze / error / break bindings |
-| 8.9 | Wire format: protobuf, JSON, or other? | §6 | Protobuf shared with MCU; JSON debuggable |
-| 8.10 | Channel multiplexing in v1? | §6 | Single TCP stream vs multiplexed channels |
-| 8.11 | Transport: TCP only, or serial/USB too? | §6 | MCU case needs serial; QoreJS case is TCP |
-| 8.12 | Method return values in v1, or fire-and-forget? | §5.3 | Async return needs request/response correlation |
-| 8.13 | Authentication / TLS? | §6 | Embedded LAN may not need it; internet-facing would |
-| 8.14 | What happens if device type changes while client connected? | §5.3 | Hot reload? Disconnect + reconnect? Error? |
-| 8.15 | InlineRegion support, or fullscreen Screen only? | — | InlineRegion has no alt-screen; probably works the same |
-| 8.16 | Roadmap placement? | — | After v0.11? MVP subset? |
+| 10.1 | QML `function` → QMetaObject reliability? | §5.2 | May need workaround for remote methods on QML-defined types |
+| 10.2 | Fixed `Device` module name or configurable? | §5.3 | Developer ergonomics vs implementation simplicity |
+| 10.3 | Does `--serve` serve QML source too? | §6.1 | Client needs file locally or not |
+| 10.4 | Serve + local TUI simultaneously? | §6.1 | Useful for debugging; architecturally possible since state is independent of rendering |
+| 10.5 | Multiple clients per `--serve`? | §6.1 | Shared state + broadcast, or isolated sessions |
+| 10.6 | Initial state: full dump or lazy? | §6.3 | Full dump simpler; lazy saves bandwidth |
+| 10.7 | Bidirectional property writes? | §6.3 | Client → device, device → client, or both? Security implications |
+| 10.8 | Disconnect behavior? | §6.3 | Freeze / error / break bindings |
+| 10.9 | Wire format: protobuf, JSON, or other? | §7 | Protobuf shared with MCU; JSON debuggable |
+| 10.10 | Channel multiplexing in v1? | §7 | Single TCP stream vs multiplexed channels |
+| 10.11 | Transport: TCP only, or serial/USB too? | §7 | MCU case needs serial; QoreJS case is TCP |
+| 10.12 | Method return values in v1, or fire-and-forget? | §6.3 | Async return needs request/response correlation |
+| 10.13 | Authentication / TLS? | §7 | Embedded LAN may not need it; internet-facing would |
+| 10.14 | What happens if device type changes while client connected? | §6.3 | Hot reload? Disconnect + reconnect? Error? |
+| 10.15 | InlineRegion support, or fullscreen Screen only? | — | InlineRegion has no alt-screen; probably works the same |
+| 10.16 | Roadmap placement? | — | After v0.11? MVP subset? Which rungs, in what order? |
+| 10.17 | Scene seam: input-owned property set per widget | §9.4 | Each widget must declare which properties local input owns |
+| 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | Server-wins vs last-writer; echo suppression mechanics |
+| 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | Full dump is the v1 answer; delta is an optimization |
+| 10.20 | Scene seam: custom C++ leaf the client lacks (measurement) | §9.7 | Empty under QML-only authoring. General answer exists: cell-relay island (rung-2 patch in the rung-4 tree). Open part is only the policy: author-in-QML / install / fixed-size / relay |
 
-## 9. MCU device case (separate, for reference)
+## 11. MCU device case (separate, for reference)
 
 For devices too small to run QML (bare-metal, RTOS, etc.):
 - Device speaks the same wire protocol (nanopb on serial/USB CDC)
@@ -337,33 +688,76 @@ For devices too small to run QML (bare-metal, RTOS, etc.):
 This is documented separately because the constraints are different. The
 client-side architecture (proxy, module, QML loading) is shared.
 
-## 10. Key insights from the design exploration
+## 12. Key insights from the design exploration
 
 Things that cost time to discover and are worth remembering:
 
-1. **The import IS the remote annotation.** No custom syntax, no pragmas, no
+0. **There is one mechanism: homed objects + transparent proxies (§2.1).** Every
+   object has a home (the side owning its real state); cross-home references
+   become streaming proxies. Visual objects home on the renderer, non-visual on
+   the data owner. Every named "remote TUI" design — state seam, scene seam,
+   their mixtures — is just a *home-placement + document-location policy* over
+   this single distributed object graph. Don't build them as separate features.
+
+1. **"Remote TUI" is a spectrum, not a design.** The axis is *how much semantic
+   content crosses the wire*: bytes → cells → display-list → item-tree →
+   data-only (§2.2). Naming the axis dissolves most of the confusion about "what
+   level should the remote boundary be at." The spectrum is the *consequence* of
+   where the home map puts the boundary.
+
+   **The two transparency effects are asymmetric, not twin leaks.**
+   Remote-logic *latency* (§9.4) is spectrum-wide — worst at rung 2, mitigated at
+   rung 4 (local echo), absent at rung 5; so rung 4 is the cure, and the real
+   rung-2↔rung-4 question is wire efficiency (§2.2). *Measurement* (§9.7) is
+   rung-4-only and empty under QML-only authoring, with the cell-relay island as
+   a general fallback. Transparent by default, explicit only where physics
+   forbids it — in practice the small client-authoritative interaction set.
+
+2. **Rung 4 and rung 5 are duals over document ownership.** Ship the UI tree
+   (server owns the document, client is a headless renderer) vs ship only state
+   (client owns the document, server is headless). Same proxy/streaming
+   machinery, mirrored direction.
+
+3. **The asymptote is QML itself.** A renderer-agnostic widget tree with
+   properties/bindings/signals is what a `.qml` document already is. Don't invent
+   a higher abstraction above `TuiTerminal` — the question is only *where to cut
+   the QML pipeline* for the wire.
+
+4. **The import IS the remote annotation.** No custom syntax, no pragmas, no
    attached properties needed. `import Device` expresses "these types come
    from the device" in idiomatic QML. Local vs remote is import resolution.
 
-2. **The QMetaObject IS the IDL.** No separate interface definition language.
+5. **The QMetaObject IS the IDL.** No separate interface definition language.
    The device reflects on its own QObject types and streams the structure.
-   The client reconstructs it. This works for both C++ and QML-defined types.
+   The client reconstructs it. This works for C++ and QML-defined types — and
+   for `TuiItem`s in the rung-4 cut.
 
-3. **`component.setData()` is the phase boundary.** All proxy types must be
+6. **`component.setData()` is the phase boundary.** All proxy types must be
    registered before this call. The two-phase load (connect → register → load)
    is not optional — it's how QML works.
 
-4. **QML pragmas are closed.** Eight hardcoded pragmas, no extension API.
+7. **QML pragmas are closed.** Eight hardcoded pragmas, no extension API.
    `pragma Remote` is not viable without patching Qt. Don't revisit this.
 
-5. **`remote: true` is unnecessary if the import carries the signal.** A
+8. **`remote: true` is unnecessary if the import carries the signal.** A
    property annotation is redundant when the module name already says it.
    The import is cleaner and more idiomatic.
 
-6. **Device types can be pure QML.** No C++ required for simple cases.
+9. **Device types can be pure QML.** No C++ required for simple cases.
    A QML `QtObject` with properties and signals becomes a real QObject with
    a real QMetaObject. The device can be authored entirely in QML.
 
-7. **Remote rendering (thin client) is a different problem.** If the client
-   doesn't run QML at all, it's a cell-buffer relay. That's simpler but
-   less flexible. Our model is a fat client with local rendering.
+10. **Rung 4 reuses the local rendering stack.** A "scene-tree terminal" is not
+    a higher terminal — it is the ordinary `TuiAnsiTty → TuiTerminal → Screen`
+    stack whose `Screen` is driven by a remote tree-sync instead of a local
+    document. The new artifact is a scene channel, not a new render layer.
+
+11. **In rung 4 the engine's change signals ARE the diff.** The server doesn't
+    run a reconciliation algorithm — it relays `TuiItem` NOTIFY + `childEvent`
+    as wire frames. Property updates are per-property; structure is per-subtree;
+    both are byproducts of the QML engine already tracking changes.
+
+12. **Rung 4 needs only the base Tui vocabulary on the client, not the app.**
+    Custom components flatten to their nearest known base type because the server
+    ships the *instantiated* tree. This is the concrete advantage over rung 5
+    (which needs the whole document client-side).

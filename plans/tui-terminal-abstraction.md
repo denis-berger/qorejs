@@ -1,0 +1,282 @@
+# TUI terminal abstraction — decoupling Screen from fd 0/1
+
+> **Status: design exploration.** Nothing implemented. This captures the design
+> and the seams so future-us remembers the shape and why.
+
+The complement to `plans/tui-remote.md`. That doc designs the *Device/state*
+seam (state remote, UI local). This designs the **rendering seam**: detaching
+`Screen` from the hardcoded controlling terminal so one process can drive many
+terminals — e.g. a `Screen` (a QML document) per incoming TCP connection.
+
+## 1. Problem statement
+
+`TuiScreenBase` is welded to *the one controlling TTY*. Every I/O path hardcodes
+`STDOUT_FILENO`/`STDIN_FILENO`, and a pile of process-global state enforces
+"one Screen per process":
+
+| Resource | Where (approx) | Nature |
+|---|---|---|
+| `s_active` singleton | `tui_screen_base.cpp` | one Screen/process |
+| write rendered frame | `::write(STDOUT_FILENO,…)` `tui_screen.cpp` | in-band bytes |
+| input | `QSocketNotifier(STDIN_FILENO)` → `::read` → `KeyParser` | in-band bytes |
+| raw mode | `RawMode`/termios | **OOB, fd-local** |
+| initial size | `ioctl(TIOCGWINSZ)` | **OOB** |
+| resize | `SIGWINCH` + self-pipe | **OOB** |
+| color caps | `detectColorTier()` (env) | **OOB** |
+| "interactive?" | `isatty(STDOUT_FILENO)` | **OOB** |
+| console redirect | `qInstallMessageHandler` → `s_active->log` | process-global |
+
+That same global state is what forces the *"Tui: cannot be constructed on a
+worker thread"* guard (`tui_screen_base.cpp` `initTerminal`): the guard exists
+because `initTerminal` touches SIGWINCH + the controlling TTY. De-globalize the
+I/O and the guard dissolves with it.
+
+**Key observation:** almost everything written *out* is already in-band ANSI
+(frame, alt-screen enter, cursor hide, mouse SGR). Those just need routing
+through a `write()` instead of fd 1, and they flow to a socket client unchanged.
+The *only* genuinely out-of-band, fd-specific things are **termios raw-mode**,
+**size + size-change**, and **capability detection**. That small OOB set is the
+entire abstraction surface.
+
+## 2. Two-layer abstraction
+
+Each layer models *something* (an endpoint, a display), not a dumb pipe.
+
+```
+   Screen ──cells──▶ TuiTerminal ──ANSI──▶ TuiAnsiTty ──bytes──▶ wire / TTY
+          ◀─events──            ◀─bytes──
+```
+
+### 2.1 `TuiAnsiTty` (low) — the terminal on the other side
+
+An endpoint that eats ANSI and emits keystrokes. Knows nothing about cells,
+key parsing, or rendering.
+
+```cpp
+class TuiAnsiTty : public QObject {
+    Q_OBJECT
+public:
+    virtual bool write(const QByteArray& ansi) = 0;   // queue ANSI toward the terminal
+    virtual QSize size() const = 0;
+    virtual tui::ColorTier colorTier() const = 0;
+    virtual bool isInteractive() const = 0;
+    virtual void setRawMode(bool on) = 0;             // termios (local) / no-op (socket)
+    virtual void setRestoreSequence(const QByteArray& seq) = 0;  // crash-safe teardown — §5.3
+    virtual void start() = 0;
+    virtual void stop()  = 0;
+signals:
+    void dataReceived(const QByteArray& bytes);       // raw keystrokes
+    void sizeChanged(QSize);
+    void closed();
+};
+```
+
+Implementations:
+- **`LocalTtyAnsiTty`** — fds 0/1, `QSocketNotifier` on stdin, `ioctl(TIOCGWINSZ)`,
+  `SIGWINCH` self-pipe, `detectColorTier()`, `isatty()`, owns `RawMode`/termios.
+  **ALL the process-global mess lives here and only here**, and it is naturally
+  a singleton (one controlling TTY).
+- **`SocketAnsiTty`** — wraps `QTcpSocket`. `write()` → `socket->write()` (Qt
+  buffers + drains → free backpressure). `dataReceived` from `readyRead`.
+  size/caps from an in-band handshake (§4). `setRawMode` no-op (client owns its
+  termios). `closed` from `disconnected`. **No statics, no termios, no signals →
+  N instances coexist on one event loop.**
+- **`BufferAnsiTty`** — scripted input, captured output, fixed `size()`. Makes
+  Screen unit-testable headless (today the `isatty` check just bails).
+
+### 2.2 `TuiTerminal` (high) — the cell display we drive
+
+A cell grid you paint into and `present()`. Owns the cell↔ANSI translation.
+
+```cpp
+class TuiTerminal : public QObject {
+    Q_OBJECT
+public:
+    explicit TuiTerminal(TuiAnsiTty* tty, const TuiTerminalConfig& cfg);
+
+    QSize size() const;                  // the cell grid (region) — cols x H
+    tui::CellBuffer& buffer();           // back buffer, sized to size() — paint into this
+    void present(const TuiCursorInfo& cursor);   // diff vs front, emit ANSI, write, swap
+    void setDiffEnabled(bool);
+    void setMouseTracking(bool);         // emits SGR enable/disable through tty (+restore)
+    QByteArray lastOutput() const;
+    void log(const QString& text);       // scrollback log — inline config only (§5.2)
+
+signals:
+    void keyEvent(const tui::KeyEvent&);
+    void mouseEvent(const tui::MouseEvent&);
+    void resized(QSize);
+    void closed();
+};
+```
+
+Owns: front/back `CellBuffer`s, `ColorTier` (from the tty), `KeyParser` + escape
+timer (feeds on `tty.dataReceived`, emits `keyEvent`/`mouseEvent`),
+`emitDiff`/`emitFull`, cursor-sequence (CUP+DECSCUSR) emission, and the
+`forceFull` flag (§5.2).
+
+## 3. What Screen becomes
+
+`TuiScreenBase` drops `m_rawMode`, `m_stdinNotifier`, `m_sigwinchNotifier`, the
+SIGWINCH statics, `m_buffer`/`m_frontBuffer`, `m_tier`, `KeyParser`, and every
+`STDOUT_FILENO`/`STDIN_FILENO`. It gains a `TuiTerminal*` (injected). It keeps
+the **scene graph**: item tree, Yoga layout, focus, overlays, mouse/key
+**dispatch**, `paintTree`/`paintOverlays`.
+
+`doRender()` collapses to:
+
+```cpp
+paintTree(m_terminal->buffer());     // paintTree/paintOverlays take a CellBuffer&
+paintOverlays();
+m_terminal->present(cursorInfoForFocusedItem());
+```
+
+`columns()`/`rows()` forward `m_terminal->size()`; `resized`/`scheduleRender`
+hang off `m_terminal->resized`; `keyEvent`/`mouseEvent`/`closed` wire to dispatch
+/ `interrupted`.
+
+Consequences:
+- **The worker-thread guard disappears.** Only `LocalTtyAnsiTty` keeps
+  thread/singleton constraints; `Screen` is thread-neutral.
+- **`s_active` singleton → registry** (`QSet<TuiScreenBase*>`), needed only for
+  the remaining process-global (console redirect — §6).
+
+## 4. SocketAnsiTty handshake (open — §7.1)
+
+A local TTY answers `size()`/`colorTier()` synchronously (`ioctl`, env). A socket
+**cannot** — those arrive after connect. So the contract is: **`start()` does not
+imply ready; the first frame renders on the first `sizeChanged`.** For
+`LocalTtyAnsiTty`, `start()` emits `sizeChanged` synchronously → behavior
+unchanged. For sockets, the first frame waits for the handshake frame
+(client advertises cols/rows + TERM/colors; resize arrives in-band as NAWS /
+SSH window-change / a custom frame). Aligns with the existing `m_everRendered`
+first-frame logic.
+
+## 5. Screen / InlineRegion unify into TuiTerminal config
+
+Today `TuiScreen::doRender` and `TuiInlineRegion::doRender` are ~90% copy-paste.
+Every delta is a *terminal-presentation* concern; NONE is scene-graph:
+
+| | Fullscreen | Inline |
+|---|---|---|
+| buffer / layout height | full `rows` | `regionHeight` |
+| origin row (`startRow`) | `1` | `termRows - H + 1` (bottom) |
+| alt-screen | yes | no |
+| startup | — | emit `H` newlines (reserve + push prompt up) |
+| teardown | leave alt-screen | cursor-below / clear (`clearOnExit`) |
+| `log()` scrollback | — | yes |
+| overlays | yes | no |
+
+All of these are downstream of ONE bit: do you own the whole screen (alt-screen)
+or a bottom slice of the normal buffer? **Fullscreen is the degenerate case;
+Inline is the more general "region of height H at origin R".** So they become two
+*configs* of one `TuiTerminal`, not two classes:
+
+```cpp
+struct TuiTerminalConfig {
+    enum Placement { Fullscreen, InlineBottom };
+    Placement placement   = Fullscreen;
+    int       regionHeight = 0;       // InlineBottom; reactive (QML-bound)
+    bool      clearOnExit  = false;
+};
+```
+
+Derived (never stored twice — `size()` is the region, the full terminal rows
+come from the tty):
+
+```cpp
+QSize TuiTerminal::size() const {
+    QSize term = m_tty->size();
+    return placement()==Fullscreen ? term
+         : QSize(term.width(), qMin(m_regionHeight, term.height()-1));
+}
+int  originRow()          const;  // 1, or term.rows - size().height() + 1
+bool altScreen()          const { return placement()==Fullscreen; }
+bool supportsLog()        const { return !altScreen(); }  // scrollback exists
+bool supportsOverlays()   const { return altScreen(); }   // room above
+```
+
+The QML elements `Screen`/`InlineRegion` stay as public API but become thin:
+a shared scene-graph base + a configured `TuiTerminal`. `overlaysSupported()`
+and `log()` stop being Screen virtuals — they are terminal capabilities.
+
+### 5.2 `log()` reuses present() via forceFull
+
+`log()` scrolls text into the real scrollback *above* the region, physically
+disturbing the glass so the diff front-buffer is no longer valid. Instead of a
+parallel `emitFull`, reuse the **same `forceFull` flag** that first-frame and
+resize already need:
+
+```cpp
+void TuiTerminal::present(const TuiCursorInfo& cursor) {
+    QByteArray out;
+    if (m_diffEnabled && !m_forceFull) tui::emitDiff(m_front, m_back, m_tier, out, originRow());
+    else                               tui::emitFull(m_back,           m_tier, out, originRow());
+    appendCursorSequence(out, cursor, originRow());
+    m_forceFull = false;
+    m_lastOutput = out; m_lastCursor = cursor;
+    m_tty->write(out);
+    m_front = m_back;
+}
+
+void TuiTerminal::log(const QString& text) {       // supportsLog() only
+    const int top = originRow();
+    int extra = qMax(0, size().height() - (text.count('\n') + 1));
+    QByteArray pre = "\x1b[" + QByteArray::number(top) + ";1H\x1b[J"
+                   + text.toUtf8() + QByteArray(extra + 1, '\n');
+    m_tty->write(pre);          // disturbs the glass
+    m_forceFull = true;
+    present(m_lastCursor);      // redraw region in place at originRow()
+}
+```
+
+`forceFull` thus unifies the three "diff is stale" causes: first frame, resize,
+`log()`.
+
+### 5.3 Crash-safe restore belongs to the fd
+
+Alt-screen/cursor/mouse-off are in-band ANSI, but their restore must run even on
+SIGSEGV. So `TuiTerminal` *computes* its teardown bytes and hands them to the
+tty via `setRestoreSequence()`; `LocalTtyAnsiTty` replays them from
+atexit/signal handlers (+ termios restore); `SocketAnsiTty` just sends on stop
+(a dropped connection self-resets at the client). `setMouseTracking(true)`
+appends the disable pair to the registered restore too — closing the
+"abnormal exit leaks mouse reporting" gap that `RawMode` guards today.
+
+## 6. Console redirect / registry (open — §7.2)
+
+`qInstallMessageHandler` is irreducibly process-global; today it routes
+`console.log` → `s_active->log`. With N terminals, "whose stdout?" is ambiguous.
+Decision needed: disable per-terminal console capture in the multi-terminal
+server case, wiring it only for the single local terminal. **Superseded if the
+`plans/qml-logging.md` framework lands** — there `console` is just a module and
+the terminal scrollback is just a backend, so this stops being special.
+
+## 7. Open questions
+
+| # | Question | Notes |
+|---|----------|-------|
+| 7.1 | SocketAnsiTty handshake format | size + colorTier before first present; "first frame on first sizeChanged" |
+| 7.2 | Console redirect with N terminals | disable in server mode, or fold into qml-logging |
+| 7.3 | Threading model | single event loop (preferred) vs thread-per-connection (only if a screen starves others) |
+| 7.4 | Where do `SocketAnsiTty`/server live? | qorejs-owned `Qore` URI (not host-agnostic `Tui`) — it is a host concern |
+| 7.5 | InlineRegion over a socket? | scrollback semantics over a remote terminal — probably fine, untested |
+| 7.6 | Reconnect / resize race on connect | client may send size before/after the QML loads |
+
+## 8. Key insights
+
+1. **Two real abstractions, not a transport.** `TuiAnsiTty` = the terminal on the
+   other side (ANSI in/out + OOB); `TuiTerminal` = the cell display we drive.
+   Screen stops knowing ANSI exists.
+2. **Out is already in-band; only termios/size/caps are OOB.** That tiny OOB set
+   is the whole abstraction surface.
+3. **All global mess confines to `LocalTtyAnsiTty`.** Which is fine — it is
+   inherently a singleton. Sockets are stateless and multiply freely.
+4. **The thread guard is a symptom, not a rule.** Remove the fd globals and
+   Screen becomes thread-neutral; single-event-loop multi-screen falls out.
+5. **Fullscreen is the degenerate InlineRegion.** Both are "region H at origin R";
+   the Screen/InlineRegion class split collapses into `TuiTerminal` config.
+6. **`forceFull` unifies first-frame / resize / log.** One flag, three stale-diff
+   causes, no parallel emit path.
+7. **Crash-safe restore lives at the fd, declared by the terminal.** In-band
+   bytes, OOB durability — `setRestoreSequence()` bridges the two.
