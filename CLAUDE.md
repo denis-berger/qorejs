@@ -168,8 +168,7 @@ Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
   `project(... VERSION x.y.z)`**, injected as `QOREJS_VERSION`/`QOREML_VERSION`.
   Never hardcode a version string. Release checklist: (1) bump CMake `VERSION`;
   (2) update `buildroot/package/qorejs/qorejs.mk` `QOREJS_VERSION` (manual —
-  Buildroot can't read CMake); (3) flip the Roadmap entry and add the next
-  `(in progress)` entry; (4) `git tag vX.Y <commit>` (lightweight).
+  Buildroot can't read CMake); (3) `git tag vX.Y <commit>` (lightweight).
 
 ## Testing
 
@@ -309,77 +308,31 @@ per quirk.
 - `lastInsertId()` truncates silently above 2^53.
 - `close()` calls `removeDatabase()` — irreversible.
 
-## Roadmap
+## Completed work
 
-- **v0.1-v0.6**: Complete. See git history.
-- **v0.7**: TUI module (milestones 1–11). `Screen`, cell buffer + ANSI
-  emitter, `Item`/`Label`, Yoga flexbox (`Hbox`/`Vbox`/`Grid` + attached
-  layout props `Tui.fillWidth/preferred*/min*/max*/alignSelf/flexGrow/
-  flexShrink/margins`), `Input`/`Button`/focus, diff-based rendering
-  (`Screen.diffEnabled`, `Tui.Render.cellAt/renderDiff`,
-  `lastOutputString()`), SIGWINCH resize (`Screen.columns/rows`, `resized`).
-  Widgets: `List`, `Progress`, `Spinner`, `Table`, `ScrollView`, `Canvas`,
-  `TextEdit`, `Repeater`. `InlineRegion` (non-fullscreen root sharing
-  `TuiScreenBase`, scrollback `log()`, console redirect). Qt async bindings
-  (Process/TcpSocket/TcpServer/UdpSocket/FileSystemWatcher/
-  NetworkAccessManager/DBusInterface) for declarative QML. `clipsChildren`
-  + `CellBuffer::blit()` clipping infra; `acceptsTab` virtual.
-- **v0.8**: TUI polish. `Stack`, `Checkbox`, `TuiItem` border props
-  (`border`/`borderTitle`/`borderFg`/`borderBg`). Mouse support modeled on
-  QtQuick `MouseArea` (`mouseEnabled`, `Screen.mouseEnabled` SGR tracking,
-  `pressed`/`released`/`positionChanged`/`wheel` carrying `TuiMouseEvent`,
-  implicit grab, accept/bubble, click-to-focus; widget-level handlers on
-  Button/Checkbox/List/Table/ScrollView/Input/TextEdit). `overwriteMode` on
-  text widgets. Real hardware terminal cursor via CUP+DECSCUSR
-  (`TuiItem::cursorInfo`, `Screen.hardwareCursor`). Arrow-key directional
-  focus navigation (`keyEvent` returns bool, bubble to `TuiScreenBase`,
-  Yoga-geometry nearest-neighbour, viewport-clipped).
-- **v0.9**: app-wide mouse policy. `Screen.mouseMode` enum
-  (`Explicit`/`Implicit`/`None`, default `None`) replaces
-  `Screen.mouseEnabled`; tri-state `TuiItem::mouseEnabled`
-  (`inherit`/`on`/`off`) resolved by `effectiveMouseEnabled()` (cascading).
-  Standalone-module extraction: `src/tui/` became a self-contained
-  dynamically-loadable `Tui` QML plugin (`qt_add_qml_module`, `QML_ELEMENT`,
-  zero qorejs-core dep); qorejs is just a host adding `<exe-dir>/qml` to the
-  import path; `qoreml` minimal sibling host; async bindings moved to the
-  qorejs-owned `Qore` URI. (TUI milestones 1–13 complete.)
-- **v0.10**: floating overlays. `Popup` (absolute-positioned `TuiItem`,
-  centered + painted last via the screen overlay pass; `open`/`modal`/
-  `closeOnEscape`/`closeOnClickOutside`/`dim`; z-ordered overlay stack with
-  saved focus + scoped traversal on `TuiScreenBase`; fullscreen-only).
-  Experiment: pure-QML widgets on a minimal C++ core — `Paintable` primitive
-  (`paintRequested(TuiPainter*)`, content measure func, flex props) +
-  C++-free `TuiQml` module reimplementing Label/Hbox/Vbox/Button in QML at
-  behavioral parity.
-- **v0.11**: theming / skins — see `plans/done/tui-themes-styles.md`. Painter
-  merge: `TuiPainter` + `paintRequested` + `beginPaint(buf)` lifted into
-  `TuiItem` so every item is uniformly drawable; all C++ widget `paint()`s
-  rolled onto it. `Theme` (instantiable `QObject`, 7 color `Role`s
-  Base/Accent/Focus/Selection/Header/Muted/Border + built-in palettes
-  dark/light/nord/dracula/gruvbox/catppuccin; cascading `roleStyle`
-  resolver, `inherit` flag). Glyph layer: 5 presets (border/button/toggle/
-  scrollbar/marker) + tri-state `unicode` ASCII fallback. `Paintable` folded
-  into `Item` (measure + flex props down to base; `tui_paintable.*` deleted).
-  All visual widgets exist as both QML (default skin) and C++ (perf skin)
-  twins, theme-aware. `Skin` object (instantiable `QObject`, widget-name →
-  `Component` map, `base:` inheritance, `resolveSkin()` tree-walk;
-  `DefaultSkin.qml` in `TuiQml`). **Model B skinning** (final): the authored
-  widget is the one canonical object (state/bindings/handlers never
-  replaced); skinning swaps only its appearance (paint+measure) via an
-  internal child reading the host — also makes widgets composable
-  (`Button { Spinner {} }`). Incremental rollout across all 9 visual widgets:
-  fast path (no skin/no children) keeps inline `paint()`; delegate path
-  engages on skin-or-children, driven by `skinRoleName()` +
-  `createDefaultAppearance()` virtuals on the base. `GpioChip`/`GpioLine`
-  bindings + `libgpiod` dependency removed. User docs:
-  `docs/tui/11-theming.md`, `docs/tui/12-skins.md`. Sub-cell precision:
-  Progress fills at eighth-of-a-cell granularity (left blocks `▏▎▍▌▋▊▉`), the
-  ScrollView thumb is proportional + half-cell-positioned (`▀▄█`); auto-on when
-  unicode, whole-cell fallback otherwise. Synthetic cursor for text widgets
-  inside clipping viewports: `TuiPainter::modifyAttrs()` OR-merges attrs
-  preserving char/fg/bg; both C++ and QML Input/TextEdit paint a fallback
-  cursor when `hardwareCursorActive()` is false.
-- **v0.12 (in progress)**: remote QML/TUI — see `plans/tui-remote.md`
-  (design exploration; "the import is the seam" — one QML document runs local,
-  `--serve` (state only), or `--remote-ui` (renders against a remote device)).
-  Nothing implemented yet.
+See git history. Highlights: TUI module (`Screen`, cell buffer + ANSI
+emitter, `Item`/`Label`, Yoga flexbox, `Input`/`Button`/focus, diff-based
+rendering, SIGWINCH resize, widgets `List`/`Progress`/`Spinner`/`Table`/
+`ScrollView`/`Canvas`/`TextEdit`/`Repeater`, `InlineRegion`). Qt async
+bindings (Process/TcpSocket/TcpServer/UdpSocket/FileSystemWatcher/
+NetworkAccessManager/DBusInterface) for declarative QML. TUI polish
+(`Stack`, `Checkbox`, borders, mouse support, hardware cursor, directional
+focus navigation). Standalone `Tui` QML plugin extraction (`qoreml` host).
+Floating overlays (`Popup`). Theming / skins (Theme roles, glyph presets,
+Model B skinning, sub-cell precision, synthetic cursor).
+
+## Open topics
+
+Ideas and explorations — see `plans/` for details. No version assignment.
+
+- **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
+  one QML document runs local, `--serve` (state only), or `--remote-ui`
+  (renders against a remote device). Nothing implemented yet.
+- **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
+  Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
+  interface).
+- **Scaling** — `plans/tui-scaling.md`.
+- **Additional widgets** — `plans/tui-additional-widgets.md`.
+- **LSP** — `plans/tui-lsp.md`.
+- **Interactive hosting** — `plans/interactive-hosting.md`.
+- **QML logging** — `plans/qml-logging.md`.
