@@ -117,6 +117,7 @@ void TuiSpinner::setBg(int v) {
 
 void TuiSpinner::advance() {
     m_frameIndex = (m_frameIndex + 1) % frameSetFor(m_style).count;
+    emit frameIndexChanged();
     scheduleRender();
 }
 

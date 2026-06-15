@@ -1,10 +1,9 @@
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui
 
-// Parity: a focused Button must CONSUME Enter (acceptKey), so it does not
-// bubble to the enclosing container — same as the C++ Button (keyEvent->true).
-T.Screen {
+// A focused C++ Button must CONSUME Enter (acceptKey), so it does not bubble
+// to the enclosing container (C++ Button keyEvent returns true for Enter).
+Screen {
     id: root
     property string log: ""
     Component.onCompleted: console.log("READY")

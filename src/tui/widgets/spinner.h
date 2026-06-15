@@ -16,6 +16,9 @@ class TuiSpinner : public TuiItem {
     Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
+    // The host owns the frame index; skin appearances read it to paint the
+    // current animation frame without owning a Timer of their own.
+    Q_PROPERTY(int frameIndex READ frameIndex NOTIFY frameIndexChanged)
 
 public:
     // Animated-indicator frame sets.  Values are arbitrary (no Yoga mirror);
@@ -45,6 +48,7 @@ signals:
     void intervalChanged();
     void fgChanged();
     void bgChanged();
+    void frameIndexChanged();
 
 protected:
     QString  skinRoleName() const override { return QStringLiteral("Spinner"); }

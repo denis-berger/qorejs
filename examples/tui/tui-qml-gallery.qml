@@ -1,26 +1,24 @@
-// Showcase of the pure-QML widget set (TuiQml) running on the Tui C++ core.
-// Checkbox / Progress / Spinner / List / Table / Stack / Input / TextEdit here
-// are 100% QML (src/tui_qml/*.qml), built on the base Tui Item — no per-widget
-// C++.  Input/TextEdit drive the real terminal cursor (bar in insert mode).
+// Widget gallery on the Tui C++ core. Checkbox / Progress / Spinner / List /
+// Table / Stack / Input / TextEdit are the C++ Tui.* types, built on the base
+// Item. Input/TextEdit drive the real terminal cursor (bar in insert mode).
 //
 //   qorejs examples/tui/tui-qml-gallery.qml
 //
 // Tab moves between the focusables (List, Checkbox, Buttons); arrows navigate
 // within the List; Space/Enter toggles the Checkbox and clicks Buttons; mouse
 // works too (mouseMode: Implicit). Ctrl-C quits.
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui
 
-T.Screen {
+Screen {
     id: root
-    mouseMode: T.Screen.Implicit
+    mouseMode: Screen.Implicit
 
     Vbox {
         padding: 1
         spacing: 1
 
-        Label { text: "TuiQml gallery — pure-QML widgets on the Tui core"; fg: 0x00FF00 }
+        Label { text: "Widget gallery — C++ Tui widgets"; fg: 0x00FF00 }
         Label { id: status; text: "Tab to navigate · arrows in the list · Space toggles · Ctrl-C quits" }
 
         Hbox {

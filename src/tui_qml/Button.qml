@@ -1,29 +1,31 @@
-// Pure-QML Button — matches the C++ Tui.Button look: draws "[ text ]" via the
-// paint hook, reverse-video when focused. Activates on Enter/Space (via the
-// focused item's keyPressed) or mouse press, emitting clicked(). Set
-// `focus: true` to make it reachable by Tab, like the C++ examples.
-import Tui 1.0
+// Default-skin APPEARANCE for Tui.Button — reads the host widget through the
+// injected `host` context property and paints "[ text ]" (resolved bracket
+// glyphs), reverse-video when the host has active focus. The canonical C++
+// TuiButton keeps all state/behavior (text/fg/bg, Enter/Space->clicked,
+// mouse-press->clicked). Focus is read as host.activeFocus — the appearance
+// child itself is not focusable. Compare src/tui/widgets/button.cpp.
+import Tui
 
 Item {
     id: root
 
-    property string text: ""
-    property int fg: -1
-    property int bg: -1
-    signal clicked()
+    // Live view of the host's state (re-evaluates on the host's NOTIFY signals).
+    readonly property string hText:  host ? host.text : ""
+    readonly property int    hFg:    host ? host.fg : -1
+    readonly property int    hBg:    host ? host.bg : -1
+    readonly property bool   hFocus: host ? host.activeFocus : false
 
     contentHeight: 1
-    contentWidth: Render.textWidth(text) + 4   // "[ " + text + " ]"
+    contentWidth: Render.textWidth(hText) + 4   // "[ " + text + " ]"
+
+    onHFocusChanged: requestRender()
+    onHFgChanged: requestRender()
+    onHBgChanged: requestRender()
 
     onPaintRequested: function(p) {
-        var s = resolveThemed("base", root.fg, root.bg, 0);
-        if (root.activeFocus) s = resolveFocus(s);
+        var s = resolveThemed("base", hFg, hBg, 0);
+        if (hFocus) s = resolveFocus(s);
         var open = resolvedButtonOpen(), close = resolvedButtonClose();
-        p.text(0, 0, open + " " + root.text + " " + close, s.fg, s.bg, s.attrs);
+        p.text(0, 0, open + " " + hText + " " + close, s.fg, s.bg, s.attrs);
     }
-
-    onKeyPressed: function(key, text) {
-        if (key === Key.Enter || key === 32) { root.clicked(); root.acceptKey(); }
-    }
-    onPressed: function(ev) { root.clicked(); }
 }

@@ -1,27 +1,25 @@
-// Experimental pure-QML widget set (TuiQml) running on the Tui C++ core.
-// Label / Vbox / Hbox / Button here are 100% QML (src/tui_qml/*.qml), built on
-// the base Tui Item (self-size via contentWidth/Height, draw via
-// onPaintRequested) — no per-widget C++.
+// C++ widgets rendered through the TuiQml DefaultSkin. The leaf skins (Label/
+// Button here) read the host widget through `host` and paint its chrome — the
+// appearance-delegate model that is the TuiQml module's role now (it is the
+// default skin, not a parallel standalone widget set).
 //
 //   qorejs examples/tui/tui-qml-widgets.qml
 //
 // Tab to move between buttons, Enter/Space (or click) to activate, Ctrl-C quit.
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui
+import TuiQml as Q
 
-T.Screen {
+Screen {
     id: root
-
-    // Enable mouse app-wide (default is None). Implicit = every widget
-    // participates, so the QML Buttons' onPressed fires on click.
-    mouseMode: T.Screen.Implicit
+    skin: Q.DefaultSkin {}
+    mouseMode: Screen.Implicit
 
     Vbox {
         padding: 1
         spacing: 1
 
-        Label { text: "Pure-QML widgets (TuiQml) on the Tui core"; fg: 0x00FF00 }
+        Label { text: "C++ widgets via the TuiQml default skin"; fg: 0x00FF00 }
         Label { id: status; text: "Tab to navigate, Enter/Space to click" }
 
         Hbox {

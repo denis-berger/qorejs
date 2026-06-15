@@ -1,47 +1,76 @@
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui
+import TuiQml as Q
 
-// Proves the pure-QML widget set (TuiQml) renders correctly on top of the
-// Tui C++ core, and that a QML Label produces byte-identical cells to the
-// C++ Label. Results go to stderr so the alt-screen frame is not corrupted.
-T.Screen {
+// Skin-vs-fast-path parity for the host-only leaf twins. Each leaf is rendered
+// twice with identical props: once through the TuiQml DefaultSkin (the C++ host
+// delegates paint to the host-reading appearance) and once on the C++ fast path
+// (no skin in scope). The two rendered rows must match byte-for-byte — proving
+// the skin appearance reproduces the C++ paint exactly (the no-skin-parity
+// guarantee for Label/Button/Checkbox/Progress/Spinner). Spinner is held at
+// frame 0 (running: false) so both render the same cell deterministically.
+// Button/Checkbox are left unfocused (their focus highlight is exercised by
+// skin_hostread and tui_qml_nav). Results go to stderr.
+Screen {
     id: root
 
-    Vbox {                                   // QML Vbox
-        Label { text: "QMLLABEL" }           // QML Label   -> row 0
-        T.Label { text: "QMLLABEL" }         // C++ Label   -> row 1
-        Hbox {                               // QML Hbox
-            spacing: 1
-            Button { text: "OK"; focus: true }   // QML Button (bordered)
-            Button { text: "NO" }
+    Vbox {
+        // Label — skin row 0, fast row 1
+        Vbox {
+            skin: Q.DefaultSkin {}
+            Label { text: "QMLLABEL" }
         }
+        Label { text: "QMLLABEL" }
+
+        // Button (unfocused) — skin row 2, fast row 3
+        Vbox {
+            skin: Q.DefaultSkin {}
+            Button { text: "OK" }
+        }
+        Button { text: "OK" }
+
+        // Checkbox (unchecked) — skin row 4, fast row 5
+        Vbox {
+            skin: Q.DefaultSkin {}
+            Checkbox { text: "Ready" }
+        }
+        Checkbox { text: "Ready" }
+
+        // Progress — skin row 6, fast row 7. Width is pinned on both so the
+        // comparison is about paint (the shared fillBar), not layout: the
+        // appearance-delegate path and the fast path size a stretchy widget
+        // differently, but paint identically at a fixed width.
+        Vbox {
+            skin: Q.DefaultSkin {}
+            Progress { value: 0.4; showPercent: true; Tui.preferredWidth: 10 }
+        }
+        Progress { value: 0.4; showPercent: true; Tui.preferredWidth: 10 }
+
+        // Spinner (frame 0) — skin row 8, fast row 9
+        Vbox {
+            skin: Q.DefaultSkin {}
+            Spinner { running: false }
+        }
+        Spinner { running: false }
     }
 
     Component.onCompleted: {
-        var lines = root.inspect().split("\n");
+        var L = root.inspect().split("\n");
 
-        if (lines[0] !== "QMLLABEL") {
-            console.error("FAIL qml-label row0: " + JSON.stringify(lines[0]));
-            exit(1);
-        }
-        if (lines[1] !== "QMLLABEL") {
-            console.error("FAIL cpp-label row1: " + JSON.stringify(lines[1]));
-            exit(1);
-        }
-        // Equivalence: QML Label cells === C++ Label cells.
-        if (lines[0] !== lines[1]) {
-            console.error("FAIL equivalence: " + JSON.stringify(lines[0]) +
-                          " != " + JSON.stringify(lines[1]));
-            exit(1);
+        function eq(label, a, b) {
+            if (a !== b) {
+                console.error("FAIL " + label + ": " + JSON.stringify(a) + " != " + JSON.stringify(b));
+                console.error("--- frame ---");
+                console.error(root.inspect());
+                exit(1);
+            }
         }
 
-        // The two bordered QML Buttons must appear somewhere below.
-        var snap = root.inspect();
-        if (snap.indexOf("OK") < 0 || snap.indexOf("NO") < 0) {
-            console.error("FAIL buttons missing:\n" + snap);
-            exit(1);
-        }
+        eq("label",    L[0], L[1]);
+        eq("button",   L[2], L[3]);
+        eq("checkbox", L[4], L[5]);
+        eq("progress", L[6], L[7]);
+        eq("spinner",  L[8], L[9]);
 
         console.error("QMLWIDGETS_OK");
         exit(0);

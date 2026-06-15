@@ -1,22 +1,23 @@
-// Pure-QML reimplementation of Tui.Label, built on the base Item.
-// A leaf: self-sizes to its text via contentWidth/Height and draws imperatively
-// in onPaintRequested. Compare src/tui/widgets/label.cpp — same behavior, no C++.
-import Tui 1.0
+// Default-skin APPEARANCE for Tui.Label — reads the host widget through the
+// injected `host` context property and paints its text; the canonical C++
+// TuiLabel keeps all state (text/fg/bg). Single-line; compare
+// src/tui/widgets/label.cpp.
+import Tui
 
 Item {
     id: root
 
-    property string text: ""
-    property int fg: -1   // -1 = terminal default
-    property int bg: -1
+    // Live view of the host's state (re-evaluates on the host's NOTIFY signals).
+    readonly property string hText: host ? host.text : ""
+    readonly property int hFg:    host ? host.fg : -1
+    readonly property int hBg:    host ? host.bg : -1
 
     contentHeight: 1
-    contentWidth: Render.textWidth(text)
+    contentWidth: Render.textWidth(hText)
 
-    // `p` is the painter parameter of paintRequested(TuiPainter* p).
     onPaintRequested: function(p) {
-        if (text.length === 0) return;
-        var s = resolveThemed("base", root.fg, root.bg, 0);
-        p.text(0, 0, text, s.fg, s.bg, s.attrs);
+        if (hText.length === 0) return;
+        var s = resolveThemed("base", hFg, hBg, 0);
+        p.text(0, 0, hText, s.fg, s.bg, s.attrs);
     }
 }

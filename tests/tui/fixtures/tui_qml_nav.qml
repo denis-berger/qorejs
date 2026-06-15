@@ -1,9 +1,8 @@
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui
 
-// Verify Tab and arrow navigation move focus across pure-QML Buttons.
-T.Screen {
+// Verify Tab and arrow navigation move focus across C++ Buttons.
+Screen {
     id: root
     property string log: ""
     Component.onCompleted: console.log("READY")

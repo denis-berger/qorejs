@@ -1,34 +1,25 @@
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui as T
+import TuiQml
 
-// Parity proof for the v0.11 step-3 QML widget port: each pure-QML widget
-// (TuiQml) is placed directly above its C++ twin (Tui) with identical props,
-// and their rendered cells must match byte-for-byte. Stack is checked
-// behaviorally. Assertions run one event-loop tick after construction (a
-// Timer) so the layout/render — and Stack's cross-document onCompleted —
-// have settled. Results go to stderr so the alt-screen frame is not corrupted.
+// Parity proof for the deferred TuiQml twins still standing as standalone
+// widgets: each pure-QML widget (TuiQml) is placed directly above its C++ twin
+// (Tui) with identical props, and their rendered cells must match byte-for-byte.
+// Stack is checked behaviorally. (The leaf twins — Label/Button/Checkbox/
+// Progress/Spinner — are now host-only skin appearances; their parity against
+// the C++ fast path is covered by tui_qml_widgets.qml. List/Table remain
+// standalone twins pending their own host-only pass.) Assertions run one
+// event-loop tick after construction (a Timer) so layout/render — and Stack's
+// cross-document onCompleted — have settled. Results go to stderr.
 T.Screen {
     id: root
 
-    Vbox {
-        // line 0 / 1 — Checkbox
-        Checkbox   { text: "Ready"; checked: true }
-        T.Checkbox { text: "Ready"; checked: true }
-
-        // line 2 / 3 — Progress
-        Progress   { value: 0.4; showPercent: true }
-        T.Progress { value: 0.4; showPercent: true }
-
-        // line 4 / 5 — Spinner (both at frame 0 before the event loop runs)
-        Spinner   { }
-        T.Spinner { }
-
-        // lines 6-8 / 9-11 — List
+    T.Vbox {
+        // lines 0-2 / 3-5 — List
         List   { model: ["alpha", "beta", "gamma"] }
         T.List { model: ["alpha", "beta", "gamma"] }
 
-        // lines 12-14 / 15-17 — Table (header + 2 rows)
+        // lines 6-8 / 9-11 — Table (header + 2 rows)
         Table {
             columns: [{ header: "Name", width: 6, key: "n" }, { header: "Age", width: 3, key: "a" }]
             model: [{ n: "Bob", a: "30" }, { n: "Sue", a: "25" }]
@@ -38,12 +29,13 @@ T.Screen {
             model: [{ n: "Bob", a: "30" }, { n: "Sue", a: "25" }]
         }
 
-        // Stack — behavioral check only; shows child 1.
+        // Stack — behavioral check only; shows child 1. (Label is host-only, so
+        // its children are the C++ twin here.)
         Stack {
             id: stk
             currentIndex: 1
-            Label { text: "S0" }
-            Label { text: "S1" }
+            T.Label { text: "S0" }
+            T.Label { text: "S1" }
         }
     }
 
@@ -54,21 +46,16 @@ T.Screen {
     function check() {
         var L = root.inspect().split("\n");
 
-        eq("checkbox", L[0], L[1]);
-        eq("progress", L[2], L[3]);
-        eq("spinner",  L[4], L[5]);
-        eq("list-0", L[6], L[9]);
-        eq("list-1", L[7], L[10]);
-        eq("list-2", L[8], L[11]);
-        eq("table-h", L[12], L[15]);
-        eq("table-0", L[13], L[16]);
-        eq("table-1", L[14], L[17]);
+        eq("list-0", L[0], L[3]);
+        eq("list-1", L[1], L[4]);
+        eq("list-2", L[2], L[5]);
+        eq("table-h", L[6], L[9]);
+        eq("table-0", L[7], L[10]);
+        eq("table-1", L[8], L[11]);
 
         // Sanity: the rendered content actually contains the expected glyphs.
-        ck(L[0].indexOf("[✓] Ready") >= 0, "checkbox glyph: " + JSON.stringify(L[0]));
-        ck(L[2].indexOf("40%") >= 0,       "progress percent: " + JSON.stringify(L[2]));
-        ck(L[6].indexOf("> alpha") >= 0,   "list marker: " + JSON.stringify(L[6]));
-        ck(L[12].indexOf("Name") >= 0 && L[12].indexOf("Age") >= 0, "table header: " + JSON.stringify(L[12]));
+        ck(L[0].indexOf("> alpha") >= 0, "list marker: " + JSON.stringify(L[0]));
+        ck(L[6].indexOf("Name") >= 0 && L[6].indexOf("Age") >= 0, "table header: " + JSON.stringify(L[6]));
 
         // Stack: behavioral parity (count + which child is visible), then a swap.
         ck(stk.count === 2, "stack count: " + stk.count);

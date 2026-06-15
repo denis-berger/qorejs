@@ -334,11 +334,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Scaling** — `plans/tui-scaling.md`.
 - **Additional widgets** — `plans/tui-additional-widgets.md`. Milestone 1
   (wrapping `Label`, `RadioButton`/`RadioSet`, `SelectionList`) + `Tree` DONE.
-- **Host-blind default-skin twins** — the legacy `TuiQml` twins (`Label`,
-  `Button`, `Checkbox`, `Input`, `TextEdit`, `Progress`, `Spinner`, `List`,
-  `Table`) don't read `host`, so applying `DefaultSkin` paints empty chrome.
-  The newer twins (`RadioButton`/`SelectionList`/`Tree`) are correct; rework the
-  rest to match. See the maintenance note in `docs/tui/12-skins.md`.
+- **Host-reading default-skin twins — 8/12 done.** The `TuiQml` twins are
+  host-only skin appearances (read `host`, own no state/behavior). `Label`,
+  `Button`, `Checkbox`, `Progress`, `Spinner` now match `RadioButton`/
+  `SelectionList`/`Tree`; covered by `tests/tui/test_tui_skin_hostread.sh` +
+  byte-parity in `tests/tui/fixtures/tui_qml_widgets.qml`. Remaining (deferred):
+  `Input`, `TextEdit`, `List`, `Table` — need their C++ hosts to expose
+  cursor/scroll/selection/model state read-only. See the maintenance note in
+  `docs/tui/12-skins.md`.
 - **LSP** — `plans/tui-lsp.md`.
 - **Interactive hosting** — `plans/interactive-hosting.md`.
 - **QML logging** — `plans/qml-logging.md`.

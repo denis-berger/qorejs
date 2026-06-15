@@ -1,11 +1,10 @@
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui
 
-// A click on a pure-QML Button must fire clicked() when mouse is enabled.
-T.Screen {
+// A click on a C++ Button must fire clicked() when mouse is enabled.
+Screen {
     id: root
-    mouseMode: T.Screen.Implicit
+    mouseMode: Screen.Implicit
     Component.onCompleted: console.log("READY")
 
     Button {

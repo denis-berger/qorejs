@@ -136,19 +136,19 @@ its pure-QML implementation. The plain C++ `Tui.*` types are the **perf skin**:
 to opt one widget back to the fast C++ look inside an otherwise-skinned tree,
 point its entry at a `Component { <Tui C++ widget> {} }`.
 
-> **Maintenance note — host-blind legacy twins.** The `TuiQml` twins were
-> originally authored as *standalone* QML widgets (usable directly as
-> `import TuiQml; Q.Button {}`) and double as the default skin's appearances.
-> As standalone widgets they are correct, but as **skin appearances they do not
-> read `host`** — they paint their own (empty) defaults, so applying
-> `DefaultSkin` to a populated C++ widget renders blank chrome. The newer twins
-> — `RadioButton.qml`, `SelectionList.qml`, `Tree.qml` — are written the correct
-> way (read `host.*`, appearance-only) and are covered by
-> `tests/tui/test_tui_skin_hostread.sh`. **Still needing rework to read `host`:**
-> `Label`, `Button`, `Checkbox`, `Input`, `TextEdit`, `Progress`, `Spinner`,
-> `List`, `Table` (the container twins `Hbox`/`Vbox`/`Stack` carry no host state
-> to read). Until then, `DefaultSkin` is only fully faithful for the three new
-> widgets; the others are fine used standalone.
+> **Maintenance note — host-reading default-skin twins.** The `TuiQml` twins are
+> host-only skin appearances: pure paint/measure `Item`s that read the canonical
+> C++ widget through the injected `host` context property and own no state or
+> behavior of their own. Eight now do this correctly — `RadioButton`,
+> `SelectionList`, `Tree` and the leaves `Label`, `Button`, `Checkbox`,
+> `Progress`, `Spinner` — all covered by `tests/tui/test_tui_skin_hostread.sh`,
+> with byte-for-byte skin≡fast-path parity for the leaves locked in
+> `tests/tui/fixtures/tui_qml_widgets.qml`. **Still standalone (not yet
+> host-only), so `DefaultSkin` paints empty chrome for them:** `Input`,
+> `TextEdit`, `List`, `Table` — their C++ hosts must first expose
+> cursor/scroll/selection/model state read-only for an appearance to read it.
+> (The container twins `Hbox`/`Vbox`/`Stack` carry no host state and stay as
+> they are.) Until then, use those four on the C++ fast path, not under a skin.
 
 ## Skins vs themes
 

@@ -1,9 +1,8 @@
-// Pure-QML Input + TextEdit (the TuiQml default skin) on a Tui Screen.
-// Tab moves between the fields; the TextEdit keeps Tab (inserts 4 spaces).
-// The focused widget drives the real terminal cursor (bar in insert mode,
-// block in overwrite — toggle with the Insert key). Ctrl+C / Qt.exit to quit.
+// C++ Input + TextEdit on a Tui Screen. Tab moves between the fields; the
+// TextEdit keeps Tab (inserts 4 spaces). The focused widget drives the real
+// terminal cursor (bar in insert mode, block in overwrite — toggle with the
+// Insert key). Ctrl+C / Qt.exit to quit.
 import Tui
-import TuiQml
 
 Screen {
     id: root

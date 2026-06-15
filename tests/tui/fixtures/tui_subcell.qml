@@ -1,6 +1,5 @@
 import QtQml
 import Tui
-import TuiQml as Q
 
 // Sub-cell precision (v0.12): Progress fills at eighth-of-a-cell granularity
 // via left blocks (▏▎▍▌▋▊▉); the ScrollView thumb glides at half-cell (▀▄█)
@@ -19,10 +18,9 @@ Screen {
         // Exercises a different eighth glyph than p1, guarding the codepoint map.
         Progress { id: p3; value: 0.32; Tui.preferredWidth: 10; Tui.preferredHeight: 1 }
 
-        // The pure-QML twin (TuiQml.Progress) must compute the same eighths.
         // value 0.375, width 10 → 3 full █ + a ▊ (6/8) boundary — a glyph no
-        // other widget here produces, so its presence proves the twin's path.
-        Q.Progress { id: pq; value: 0.375; Tui.preferredWidth: 10; Tui.preferredHeight: 1 }
+        // other widget here produces, so its presence guards the codepoint map.
+        Progress { id: pq; value: 0.375; Tui.preferredWidth: 10; Tui.preferredHeight: 1 }
 
         // Custom fill char ⇒ whole-cell fallback: round(5.5)=6 cells "======----".
         Progress {
@@ -81,9 +79,9 @@ Screen {
             check(snap.indexOf("███▎") >= 0,
                   "Progress sub-cell boundary block (███▎)", snap);
 
-            // TuiQml.Progress twin renders sub-cell too (6/8 glyph, unique here).
+            // Progress at 0.375 renders a distinct 6/8 boundary glyph.
             check(snap.indexOf("███▊") >= 0,
-                  "TuiQml.Progress twin sub-cell block (███▊)", snap);
+                  "Progress sub-cell boundary block (███▊)", snap);
 
             // Custom-char Progress: whole-cell round-to-nearest, no partial block.
             check(snap.indexOf("======") >= 0,
