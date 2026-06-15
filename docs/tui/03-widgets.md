@@ -10,16 +10,27 @@ the `Tui.*` [layout](02-layout.md) attached properties, and `theme`/`skin`.
 
 ## Label
 
-Static (or bound) text. Self-sizes to its content.
+Static (or bound) text. Self-sizes to its content. With `wrap`, it word-wraps
+to its laid-out width and grows vertically instead.
 
 | Property | Type | |
 |----------|------|---|
-| `text` | string | the displayed text |
+| `text` | string | the displayed text (honors embedded `\n`) |
 | `fg` / `bg` | int | colors |
+| `wrap` | bool | word-wrap to the laid-out width (default `false`) |
+| `lineCount` | int | read-only; rows occupied after wrapping |
 
 ```qml
 Label { text: "Ready"; fg: 0x00ff00 }
+
+// Word-wrapped paragraph constrained to 32 cells:
+Label { width: 32; wrap: true; text: longParagraph }
 ```
+
+When `wrap` is `true`, give the label a bounded width (an explicit `width`, or a
+`Tui.fillWidth: true` inside a sized container); an unbounded label has nothing
+to wrap against and stays on one line. A word longer than the width is
+hard-broken across cells.
 
 ## Button
 
@@ -49,6 +60,49 @@ either way.
 
 ```qml
 Checkbox { text: "Enable logging"; checked: true; onToggled: apply(checked) }
+```
+
+## RadioButton / RadioSet
+
+A `RadioSet` groups mutually-exclusive `RadioButton` children: exactly one is
+checked at a time. The **set** is the focusable control (like `SelectionList` —
+set `focus: true` on the `RadioSet`, not on each button), so it is a single
+`Tab` stop. `Up`/`Down` (and `Home`/`End`) move the selection between options —
+a radio group selects on move — and `Space`/`Enter` or a mouse press selects a
+button directly. Selecting is one-way: the set unchecks the previous choice but
+a button is never deselected. The checked button shows the focus highlight while
+the set holds focus.
+
+`RadioButton`:
+
+| Member | Type | |
+|--------|------|---|
+| `text` | string | label beside the `(•)` indicator |
+| `checked` | bool | state (normally driven by the enclosing set) |
+| `fg` / `bg` | int | colors |
+| `selected()` | signal | user activated this button |
+
+`RadioSet`:
+
+| Member | Type | |
+|--------|------|---|
+| `currentIndex` | int | index of the selected radio (writable) |
+| `currentValue` | string | read-only; `text` of the selected radio |
+| `spacing` | float | rows between options |
+| `changed()` | signal | selection changed by the user |
+
+On startup the set selects the first pre-`checked` child, or the first child
+otherwise. The `(•)`/`( )` indicator falls back to `(*)`/`( )` when unicode is
+off.
+
+```qml
+RadioSet {
+    focus: true
+    onChanged: console.log("picked " + currentValue)
+    RadioButton { text: "Red" }
+    RadioButton { text: "Green" }
+    RadioButton { text: "Blue" }
+}
 ```
 
 ## Input
@@ -107,6 +161,75 @@ List {
     model: ["one", "two", "three"]
     focus: true
     onAccepted: console.log(currentItem)
+}
+```
+
+## SelectionList
+
+Multi-select list. A **cursor** (`currentIndex`) moves with the arrows
+independently of the selection; `Space` toggles the cursor row's checkbox
+(`[x]`/`[ ]`), and a mouse press toggles the clicked row. `Enter` emits
+`accepted`.
+
+| Member | Type | |
+|--------|------|---|
+| `model` | string[] | the rows |
+| `currentIndex` | int | the cursor row (not the selection) |
+| `count` | int | read-only |
+| `selectedIndexes` | int[] | read-only; checked rows, ascending |
+| `selectedItems` | string[] | read-only; checked rows' text |
+| `fg` / `bg` / `selectedFg` / `selectedBg` | int | colors (`selected*` = cursor row) |
+| `toggle(i)` / `selectAll()` / `clearSelection()` | method | mutate the selection |
+| `isSelected(i)` | method | bool |
+| `selectionChanged()` | signal | the set of checked rows changed |
+| `accepted()` | signal | `Enter` on the cursor row |
+
+> `selectedIndexes` / `selectedItems` are `QList`/`QStringList`, **not** JS
+> arrays (`Array.isArray()` is `false`). Use `.length` and indexing, not
+> `Array.prototype` methods like `.join`/`.map`.
+
+```qml
+SelectionList {
+    model: ["Cheese", "Mushroom", "Onion"]
+    focus: true
+    onSelectionChanged: console.log(selectedIndexes.length + " chosen")
+}
+```
+
+## Tree
+
+Hierarchical, collapsible list. A node is a plain map
+`{ label, children?, expanded?, data? }`; `model` is the array of root nodes.
+Expanded nodes are flattened into a visible list, so scrolling and cursor
+movement work like `List`. `Up`/`Down` move the cursor; `Right` expands (or
+descends into the first child); `Left` collapses (or ascends to the parent);
+`Enter` activates a leaf. A mouse click selects a row; clicking the
+expand/collapse glyph toggles it.
+
+| Member | Type | |
+|--------|------|---|
+| `model` | object[] | root nodes (`{label, children?, expanded?, data?}`) |
+| `currentIndex` | int | cursor into the visible (flattened) rows |
+| `currentNode` | object | read-only; the map at the cursor |
+| `count` | int | read-only; number of visible rows |
+| `indent` | int | cells per depth level (default 2) |
+| `fg` / `bg` / `selectedFg` / `selectedBg` | int | colors (`selected*` = cursor row) |
+| `expand(i)` / `collapse(i)` / `toggle(i)` | method | by visible index |
+| `expandAll()` / `collapseAll()` | method | |
+| `activated()` | signal | `Enter` on a leaf |
+| `expandedChanged()` | signal | a node expanded/collapsed |
+
+Glyphs are `▾`/`▸` (expanded/collapsed), falling back to `-`/`+` when unicode is
+off. Set `expanded: true` on a node to have it open on load.
+
+```qml
+Tree {
+    focus: true
+    model: [
+        { label: "src", expanded: true, children: [ { label: "main.cpp" } ] },
+        { label: "docs", children: [ { label: "README.md" } ] }
+    ]
+    onActivated: console.log("open " + currentNode.label)
 }
 ```
 

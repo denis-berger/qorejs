@@ -20,11 +20,14 @@ T.Skin {
         "TextEdit": textEditComp,
         "Progress": progressComp,
         "Spinner":  spinnerComp,
-        "List":     listComp,
-        "Table":    tableComp,
-        "Hbox":     hboxComp,
-        "Vbox":     vboxComp,
-        "Stack":    stackComp
+        "List":          listComp,
+        "SelectionList": selectionListComp,
+        "Tree":          treeComp,
+        "RadioButton":   radioButtonComp,
+        "Table":         tableComp,
+        "Hbox":          hboxComp,
+        "Vbox":          vboxComp,
+        "Stack":         stackComp
     })
 
     property Component labelComp:    Component { Label {} }
@@ -35,6 +38,9 @@ T.Skin {
     property Component progressComp: Component { Progress {} }
     property Component spinnerComp:  Component { Spinner {} }
     property Component listComp:     Component { List {} }
+    property Component selectionListComp: Component { SelectionList {} }
+    property Component treeComp:     Component { Tree {} }
+    property Component radioButtonComp:   Component { RadioButton {} }
     property Component tableComp:    Component { Table {} }
     property Component hboxComp:     Component { Hbox {} }
     property Component vboxComp:     Component { Vbox {} }

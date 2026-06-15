@@ -82,7 +82,7 @@ uninstalled module, point `QML_IMPORT_PATH` at the directory containing the
 |------|-------|-----|
 | Root | `Screen`, `InlineRegion` | [Inline mode](09-inline-mode.md) |
 | Layout | `Hbox`, `Vbox`, `Grid`, `Stack`, `Tui.*` attached props | [Layout](02-layout.md) |
-| Widgets | `Label`, `Button`, `Checkbox`, `Input`, `TextEdit`, `List`, `Table`, `Progress`, `Spinner` | [Widgets](03-widgets.md) |
+| Widgets | `Label`, `Button`, `Checkbox`, `RadioButton`/`RadioSet`, `Input`, `TextEdit`, `List`, `SelectionList`, `Tree`, `Table`, `Progress`, `Spinner` | [Widgets](03-widgets.md) |
 | Containers | `ScrollView`, `Canvas`, `Viewport` | [Scrolling & clipping](07-scrolling-and-clipping.md) |
 | Overlays | `Popup` | [Overlays](08-overlays.md) |
 | Dynamic | `Repeater` | [Widgets](03-widgets.md#repeater) |

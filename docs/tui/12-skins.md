@@ -80,9 +80,10 @@ before — `onClicked` still fires, focus/Tab/arrow navigation still work.
 
 ### Skinnable widgets
 
-The map keys are widget names: `Label`, `Button`, `Checkbox`, `Input`,
-`TextEdit`, `Progress`, `Spinner`, `List`, `Table`. A skin need only map the
-widgets it restyles; everything else keeps its default look.
+The map keys are widget names: `Label`, `Button`, `Checkbox`, `RadioButton`,
+`Input`, `TextEdit`, `Progress`, `Spinner`, `List`, `SelectionList`, `Tree`,
+`Table`. A skin need only map the widgets it restyles; everything else keeps its
+default look.
 
 ## Scoping and inheritance
 
@@ -134,6 +135,20 @@ The `TuiQml` module ships `DefaultSkin` — a `Skin` mapping every widget name t
 its pure-QML implementation. The plain C++ `Tui.*` types are the **perf skin**:
 to opt one widget back to the fast C++ look inside an otherwise-skinned tree,
 point its entry at a `Component { <Tui C++ widget> {} }`.
+
+> **Maintenance note — host-blind legacy twins.** The `TuiQml` twins were
+> originally authored as *standalone* QML widgets (usable directly as
+> `import TuiQml; Q.Button {}`) and double as the default skin's appearances.
+> As standalone widgets they are correct, but as **skin appearances they do not
+> read `host`** — they paint their own (empty) defaults, so applying
+> `DefaultSkin` to a populated C++ widget renders blank chrome. The newer twins
+> — `RadioButton.qml`, `SelectionList.qml`, `Tree.qml` — are written the correct
+> way (read `host.*`, appearance-only) and are covered by
+> `tests/tui/test_tui_skin_hostread.sh`. **Still needing rework to read `host`:**
+> `Label`, `Button`, `Checkbox`, `Input`, `TextEdit`, `Progress`, `Spinner`,
+> `List`, `Table` (the container twins `Hbox`/`Vbox`/`Stack` carry no host state
+> to read). Until then, `DefaultSkin` is only fully faithful for the three new
+> widgets; the others are fine used standalone.
 
 ## Skins vs themes
 

@@ -51,7 +51,17 @@ is the richest reference; `checkbox.{h,cpp}` the simplest interactive one).
 
 ## 1. Ordering — read before picking a widget
 
-There is **one hard sequencing constraint**, and it ties this plan to
+> **RESOLVED (2026-06).** The Tier-1 Painter→TuiItem merge, Theme Tier-3, and
+> the glyph layer have all shipped. The old "hard sequencing constraint" below
+> (don't build widgets before the merge, or you rewrite every `paint()`) no
+> longer applies: widgets now draw through `TuiPainter` via `beginPaint()`,
+> resolve colors with `themed(Role, fg, bg)` / `focusStyle()`, and pick glyphs
+> with `glyphPreset()` / `unicodeGlyphs()`. Build new widgets directly on this
+> base — there is **no rework tax**. Strategy A/B below is kept for history.
+
+<details><summary>Historical: the original sequencing constraint (obsolete)</summary>
+
+There was **one hard sequencing constraint**, tying this plan to
 `tui-themes-styles.md`:
 
 > **The Tier-1 Painter→TuiItem merge (themes plan) rewrites every widget's
@@ -68,6 +78,15 @@ Two coherent strategies:
   gaps (wrapping `Label`, multi-select `List`) now; they're self-contained
   and don't depend on theming. Accept that their `paint()` gets rewritten
   at merge time (mechanical).
+
+</details>
+
+**Status:** the first milestone (§8) — wrapping `Label`, `RadioButton`/
+`RadioSet`, multi-select `SelectionList` — plus `Tree` (§4.1) are **DONE**
+(`src/tui/widgets/{label,radio,selectionlist,tree}.*`, tests under
+`tests/tui/test_tui_{label_wrap,radio,selectionlist,tree}.sh`, examples under
+`examples/tui/tui-{label-wrap,radio,selectionlist,tree}.qml`). `Switch`,
+`Select`/`OptionList`, `DirectoryTree`, and Tiers 3–4 remain.
 
 Within this plan, the dependency order between widgets:
 

@@ -84,6 +84,9 @@ qt_add_qml_module(tui_module
         src/tui/widgets/canvas.cpp          src/tui/widgets/canvas.h
         src/tui/widgets/checkbox.cpp        src/tui/widgets/checkbox.h
         src/tui/widgets/textedit.cpp        src/tui/widgets/textedit.h
+        src/tui/widgets/radio.cpp           src/tui/widgets/radio.h
+        src/tui/widgets/selectionlist.cpp   src/tui/widgets/selectionlist.h
+        src/tui/widgets/tree.cpp            src/tui/widgets/tree.h
 )
 # `src` resolves the inter-header "tui/..." includes; the per-directory entries
 # let the generated qmltyperegistrations.cpp resolve its bare-basename
@@ -106,12 +109,13 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
         PATTERN "*.qrc" EXCLUDE)
 
 # ----------------------------------------------------------------------------
-# TuiQml — experimental, pure-QML widget set built ON TOP of the Tui module.
-# Zero C++: it ships only .qml files that `import Tui 1.0` and reimplement
-# widgets (Label/Button/Checkbox/Progress/Spinner/Stack/List/Table + Hbox/Vbox)
-# on the base Item (self-sizing via contentWidth/Height + drawing via
-# onPaintRequested). The seed of the v0.11 "QML = default skin" line. Loadable
-# by any QML host.
+# TuiQml — the DEFAULT SKIN: pure-QML widget appearances built ON TOP of the Tui
+# module. Zero C++: it ships only .qml files that `import Tui` and supply a
+# widget's appearance (paint + measure via onPaintRequested, self-sizing via
+# contentWidth/Height). DefaultSkin.qml is a `Tui.Skin` mapping each widget name
+# to its QML appearance; the C++ types in `Tui` are the perf skin. Coverage is
+# partial by design — widgets without a twin (Canvas/ScrollView/Tree/…) keep
+# their built-in C++ appearance. Loadable by any QML host.
 # ----------------------------------------------------------------------------
 qt_add_library(tuiqml_module SHARED)
 qt_add_qml_module(tuiqml_module
@@ -132,6 +136,9 @@ qt_add_qml_module(tuiqml_module
         src/tui_qml/Table.qml
         src/tui_qml/Input.qml
         src/tui_qml/TextEdit.qml
+        src/tui_qml/RadioButton.qml
+        src/tui_qml/SelectionList.qml
+        src/tui_qml/Tree.qml
         src/tui_qml/DefaultSkin.qml
 )
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"

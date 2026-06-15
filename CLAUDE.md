@@ -332,7 +332,13 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface).
 - **Scaling** — `plans/tui-scaling.md`.
-- **Additional widgets** — `plans/tui-additional-widgets.md`.
+- **Additional widgets** — `plans/tui-additional-widgets.md`. Milestone 1
+  (wrapping `Label`, `RadioButton`/`RadioSet`, `SelectionList`) + `Tree` DONE.
+- **Host-blind default-skin twins** — the legacy `TuiQml` twins (`Label`,
+  `Button`, `Checkbox`, `Input`, `TextEdit`, `Progress`, `Spinner`, `List`,
+  `Table`) don't read `host`, so applying `DefaultSkin` paints empty chrome.
+  The newer twins (`RadioButton`/`SelectionList`/`Tree`) are correct; rework the
+  rest to match. See the maintenance note in `docs/tui/12-skins.md`.
 - **LSP** — `plans/tui-lsp.md`.
 - **Interactive hosting** — `plans/interactive-hosting.md`.
 - **QML logging** — `plans/qml-logging.md`.
