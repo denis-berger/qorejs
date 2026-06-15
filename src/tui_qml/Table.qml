@@ -1,53 +1,50 @@
-// Pure-QML reimplementation of Tui.Table, built on the base Item.
-// Multi-column data display with an optional header row, scrolling, and
-// keyboard/mouse navigation. Compare src/tui/widgets/table.cpp — same
-// columns/model/currentIndex semantics, per-column clip, header offset.
-import Tui 1.0
+// Default-skin APPEARANCE for Tui.Table — reads the host through the injected
+// `host` context property and paints; the canonical C++ TuiTable keeps all
+// state/behavior (columns/model/currentIndex, keyboard/mouse nav, scrolling,
+// separator). Header uses the Header role (explicit headerFg/Bg > role > base,
+// Bold fallback); the current row uses Selection + Focus attrs when focused.
+// Per-column clip mirrors table.cpp clipToCells. Compare src/tui/widgets/table.cpp.
+import QtQml
+import Tui
 
 Item {
     id: root
 
-    property var columns: []          // [{ header, width, key }]
-    property var model: []            // [{ key: value, ... }]
-    property int currentIndex: 0
-    readonly property var currentItem:
-        (currentIndex >= 0 && currentIndex < model.length) ? model[currentIndex] : ({})
-    readonly property int count: model.length
-    property bool showHeader: true
-    property string separator: " "
-    property int fg: -1
-    property int bg: -1
-    property int selectedFg: -1
-    property int selectedBg: -1
-    property int headerFg: -1
-    property int headerBg: -1
-    signal accepted()
+    readonly property var    hModel:   host ? host.model : []
+    readonly property int    hCurrent: host ? host.currentIndex : 0
+    readonly property int    hCount:   host ? host.count : 0
+    readonly property bool   hShowHdr: host ? host.showHeader : true
+    readonly property var    hColumns: host ? host.columns : []
+    readonly property string hSep:     host ? host.separator : " "
+    readonly property int    hFg:      host ? host.fg : -1
+    readonly property int    hBg:      host ? host.bg : -1
+    readonly property int    hSelFg:   host ? host.selectedFg : -1
+    readonly property int    hSelBg:   host ? host.selectedBg : -1
+    readonly property int    hHeadFg:  host ? host.headerFg : -1
+    readonly property int    hHeadBg:  host ? host.headerBg : -1
+    readonly property bool   hFocus:   host ? host.activeFocus : false
 
-    property int _scroll: 0
-    readonly property int _sepW: Render.textWidth(separator)
+    // totalWidth()/count() come from Q_INVOKABLE; the size bindings also read
+    // the NOTIFY-backed columns/separator/count/showHeader so they recompute.
+    contentWidth:  { var _a = hColumns; var _b = hSep; return host ? host.totalWidth() : 0; }
+    contentHeight: hCount + (hShowHdr ? 1 : 0)
 
-    readonly property int _totalWidth: {
-        if (columns.length === 0) return 0;
-        var w = 0;
-        for (var c = 0; c < columns.length; ++c) w += (columns[c].width || 10);
-        return w + (columns.length - 1) * _sepW;
+    onHCurrentChanged: requestRender()
+    onHFgChanged:      requestRender()
+    onHBgChanged:      requestRender()
+    onHSelFgChanged:   requestRender()
+    onHSelBgChanged:   requestRender()
+    onHHeadFgChanged:  requestRender()
+    onHHeadBgChanged:  requestRender()
+    onHFocusChanged:   requestRender()
+    Connections {
+        target: host
+        function onColumnsChanged() { root.requestLayout(); }
+        function onModelChanged()   { root.requestLayout(); }
+        function onSeparatorChanged() { root.requestLayout(); }
+        function onShowHeaderChanged() { root.requestLayout(); }
     }
-    contentWidth: _totalWidth
-    contentHeight: model.length + (showHeader ? 1 : 0)
 
-    onCurrentIndexChanged: { _clamp(); _ensureVisible(); requestRender(); }
-    onModelChanged: { _clamp(); _ensureVisible(); requestLayout(); }
-
-    function _clamp() {
-        var v = model.length === 0 ? 0 : Math.max(0, Math.min(currentIndex, model.length - 1));
-        if (v !== currentIndex) currentIndex = v;
-    }
-    function _ensureVisible() {
-        var rows = height - (showHeader ? 1 : 0);
-        if (rows <= 0) return;
-        if (currentIndex < _scroll) _scroll = currentIndex;
-        else if (currentIndex >= _scroll + rows) _scroll = currentIndex - rows + 1;
-    }
     // Truncate to at most `max` terminal columns (drops a wide char straddling
     // the edge), mirroring table.cpp clipToCells for parity.
     function _clip(s, max) {
@@ -64,70 +61,53 @@ Item {
     }
 
     onPaintRequested: function(p) {
-        if (columns.length === 0) return;
+        var numCols = host.colDefCount();
+        if (numCols === 0) return;
 
-        // Four-role resolution (mirrors table.cpp exactly).
-        var base = resolveThemed("base", root.fg, root.bg, 0);
+        var base = resolveThemed("base", hFg, hBg, 0);
 
-        // Header: 3-tier fallback (explicit prop > Header role > base).
+        // Header: 3-tier fallback (explicit prop > Header role > base); attrs
+        // from the role, falling back to Bold (matches table.cpp).
         var hd = resolveRole("header");
-        var hFg = root.headerFg >= 0 ? root.headerFg : (hd.fg >= 0 ? hd.fg : base.fg);
-        var hBg = root.headerBg >= 0 ? root.headerBg : (hd.bg >= 0 ? hd.bg : base.bg);
-        var hAttrs = hd.attrs ? hd.attrs : 8; // AttrBold fallback
+        var hdrFg = hHeadFg >= 0 ? hHeadFg : (hd.fg >= 0 ? hd.fg : base.fg);
+        var hdrBg = hHeadBg >= 0 ? hHeadBg : (hd.bg >= 0 ? hd.bg : base.bg);
+        var hdrAttrs = hd.attrs ? hd.attrs : 1;   // AttrBold
 
         // Selection + Focus (same pattern as List).
-        var sel = resolveThemed("selection", root.selectedFg, root.selectedBg, 0);
+        var sel = resolveThemed("selection", hSelFg, hSelBg, 0);
         var f   = resolveRole("focus");
         var focusAttrs = (f.fg >= 0 || f.bg >= 0 || f.attrs) ? f.attrs : 16;
 
+        var sepW = host.separatorWidth();
+        var scroll = host.scrollOffset();
+
         var dataStart = 0;
-        if (showHeader) {
+        if (hShowHdr) {
             var col = 0;
-            for (var c = 0; c < columns.length; ++c) {
-                if (c > 0) { p.text(col, 0, separator, hFg, hBg, hAttrs); col += _sepW; }
-                p.text(col, 0, _clip(columns[c].header, columns[c].width || 10), hFg, hBg, hAttrs);
-                col += (columns[c].width || 10);
+            for (var c = 0; c < numCols; ++c) {
+                var cw = host.colDefWidth(c);
+                if (c > 0) { p.text(col, 0, hSep, hdrFg, hdrBg, hdrAttrs); col += sepW; }
+                p.text(col, 0, _clip(host.colDefHeader(c), cw), hdrFg, hdrBg, hdrAttrs);
+                col += cw;
             }
             dataStart = 1;
         }
         var visibleRows = p.height() - dataStart;
         for (var r = 0; r < visibleRows; ++r) {
-            var idx = _scroll + r;
-            if (idx >= model.length) break;
-            var isSel = (idx === currentIndex);
+            var idx = scroll + r;
+            if (idx >= hModel.length) break;
+            var isSel = (idx === hCurrent);
             var s = isSel ? sel : base;
             var attrs = s.attrs;
-            if (isSel && root.activeFocus) attrs |= focusAttrs;
-            var row = model[idx] || {};
+            if (isSel && hFocus) attrs |= focusAttrs;
+            var row = hModel[idx] || {};
             var cc = 0, rowRow = dataStart + r;
-            for (var k = 0; k < columns.length; ++k) {
-                if (k > 0) { p.text(cc, rowRow, separator, s.fg, s.bg, attrs); cc += _sepW; }
-                p.text(cc, rowRow, _clip(row[columns[k].key], columns[k].width || 10), s.fg, s.bg, attrs);
-                cc += (columns[k].width || 10);
+            for (var k = 0; k < numCols; ++k) {
+                var kw = host.colDefWidth(k);
+                if (k > 0) { p.text(cc, rowRow, hSep, s.fg, s.bg, attrs); cc += sepW; }
+                p.text(cc, rowRow, _clip(row[host.colDefKey(k)], kw), s.fg, s.bg, attrs);
+                cc += kw;
             }
         }
-    }
-
-    onKeyPressed: function(key, text) {
-        var pg = Math.max(1, height - (showHeader ? 1 : 0));
-        switch (key) {
-        case Key.Up:       currentIndex = currentIndex - 1; root.acceptKey(); break;
-        case Key.Down:     currentIndex = currentIndex + 1; root.acceptKey(); break;
-        case Key.Home:     currentIndex = 0; root.acceptKey(); break;
-        case Key.End:      currentIndex = model.length - 1; root.acceptKey(); break;
-        case Key.PageUp:   currentIndex = currentIndex - pg; root.acceptKey(); break;
-        case Key.PageDown: currentIndex = currentIndex + pg; root.acceptKey(); break;
-        case Key.Enter:    root.accepted(); root.acceptKey(); break;
-        }
-    }
-
-    onPressed: function(ev) {
-        var relRow = ev.y - root.y - (showHeader ? 1 : 0);
-        var idx = _scroll + relRow;
-        if (relRow >= 0 && idx >= 0 && idx < model.length) currentIndex = idx;
-    }
-    onWheel: function(ev) {
-        if (ev.wheelDelta > 0) currentIndex = currentIndex - 3;
-        else if (ev.wheelDelta < 0) currentIndex = currentIndex + 3;
     }
 }

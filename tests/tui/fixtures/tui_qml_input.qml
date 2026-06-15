@@ -1,21 +1,30 @@
-import QtQml 2.15
-import Tui 1.0 as T
-import TuiQml 1.0
+import QtQml
+import Tui as T
+import TuiQml as Q
 
-// Parity proof for the v0.11 step-4 QML port of Input/TextEdit: each pure-QML
-// widget (TuiQml) sits directly above its C++ twin (Tui) with identical props,
-// and the rendered cells must match byte-for-byte. Neither is focused, so no
-// cursor differences leak into the cell comparison. Results go to stderr.
+// Skin-vs-fast-path parity for the host-only Input/TextEdit twins. Each C++
+// widget is rendered twice with identical props: once under the TuiQml
+// DefaultSkin (the C++ host delegates paint to the host-reading appearance) and
+// once on the C++ fast path (no skin in scope). Neither is focused, so no
+// cursor differences leak into the cell comparison. The rendered rows must match
+// byte-for-byte — proving the skin appearance reproduces the C++ paint exactly.
+// Results go to stderr.
 T.Screen {
     id: root
 
-    Vbox {
-        // line 0 / 1 — Input (single row each)
-        Input   { text: "hi" }
+    T.Vbox {
+        // Input (unfocused, fixed text) — skin row 0, fast row 1
+        T.Vbox {
+            skin: Q.DefaultSkin {}
+            T.Input { text: "hi" }
+        }
         T.Input { text: "hi" }
 
-        // lines 2-3 / 4-5 — TextEdit (two lines each)
-        TextEdit   { text: "hello\nworld" }
+        // TextEdit (unfocused, two lines) — skin rows 2-3, fast rows 4-5
+        T.Vbox {
+            skin: Q.DefaultSkin {}
+            T.TextEdit { text: "hello\nworld" }
+        }
         T.TextEdit { text: "hello\nworld" }
     }
 
@@ -36,6 +45,8 @@ T.Screen {
 
         if (fails.length > 0) {
             for (var i = 0; i < fails.length; ++i) console.error("FAIL " + fails[i]);
+            console.error("--- frame ---");
+            console.error(root.inspect());
             exit(1);
         } else {
             console.error("QMLINPUT_OK");

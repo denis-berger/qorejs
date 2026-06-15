@@ -35,7 +35,7 @@ public:
     void    setCursorPosition(int v);
     bool    overwriteMode() const;
     void    setOverwriteMode(bool v);
-    int     scrollOffset() const { return m_scrollOffset; }
+    Q_INVOKABLE int scrollOffset() const { return m_scrollOffset; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;

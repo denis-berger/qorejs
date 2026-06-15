@@ -39,8 +39,8 @@ public:
     int  bg() const;
     void setBg(int v);
 
-    const QStringList& lines() const;
-    int  scrollOffset() const { return m_scrollOffset; }
+    Q_INVOKABLE QStringList lines() const;
+    Q_INVOKABLE int scrollOffset() const { return m_scrollOffset; }
 
     bool acceptsTab() const override;
 

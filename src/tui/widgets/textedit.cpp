@@ -147,7 +147,7 @@ void TuiTextEdit::setBg(int v) {
     scheduleRender();
 }
 
-const QStringList& TuiTextEdit::lines() const { return m_lines; }
+QStringList TuiTextEdit::lines() const { return m_lines; }
 
 bool TuiTextEdit::acceptsTab() const { return true; }
 

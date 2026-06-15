@@ -29,6 +29,13 @@ Screen {
         Checkbox { text: "leaf-chk"; checked: true }
         Progress { value: 0.5; showPercent: true }
         Spinner  { running: false }   // frame 0 (Dots[0]) — deterministic
+
+        // --- host-only data/text widgets: each must paint the host's state ---
+        Input    { text: "leaf-input" }                         // unfocused: no cursor
+        TextEdit { text: "leaf-te-1\nleaf-te-2" }                // unfocused: no cursor
+        List     { model: ["leaf-list-a", "leaf-list-b"] }
+        Table    { columns: [{ header: "Col", width: 8, key: "k" }]
+                   model: [{ k: "leaf-tbl" }] }
     }
 
     function has(s) { return root.inspect().indexOf(s) >= 0; }
@@ -70,6 +77,24 @@ Screen {
         // Spinner held at frame 0 renders the first Dots frame.
         if (!has("⠋")) {
             console.error("FAIL: Spinner twin not host-reading\n" + root.inspect());
+            Qt.exit(1);
+        }
+
+        // Data/text twins reflect host state (not empty defaults).
+        if (!has("leaf-input")) {
+            console.error("FAIL: Input twin not host-reading\n" + root.inspect());
+            Qt.exit(1);
+        }
+        if (!has("leaf-te-1") || !has("leaf-te-2")) {
+            console.error("FAIL: TextEdit twin not host-reading\n" + root.inspect());
+            Qt.exit(1);
+        }
+        if (!has("leaf-list-a") || !has("leaf-list-b")) {
+            console.error("FAIL: List twin not host-reading\n" + root.inspect());
+            Qt.exit(1);
+        }
+        if (!has("Col") || !has("leaf-tbl")) {
+            console.error("FAIL: Table twin not host-reading\n" + root.inspect());
             Qt.exit(1);
         }
 

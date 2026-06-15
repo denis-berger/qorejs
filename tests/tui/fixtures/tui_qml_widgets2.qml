@@ -1,41 +1,37 @@
 import QtQml
 import Tui as T
-import TuiQml
+import TuiQml as Q
 
-// Parity proof for the deferred TuiQml twins still standing as standalone
-// widgets: each pure-QML widget (TuiQml) is placed directly above its C++ twin
-// (Tui) with identical props, and their rendered cells must match byte-for-byte.
-// Stack is checked behaviorally. (The leaf twins — Label/Button/Checkbox/
-// Progress/Spinner — are now host-only skin appearances; their parity against
-// the C++ fast path is covered by tui_qml_widgets.qml. List/Table remain
-// standalone twins pending their own host-only pass.) Assertions run one
-// event-loop tick after construction (a Timer) so layout/render — and Stack's
-// cross-document onCompleted — have settled. Results go to stderr.
+// Skin-vs-fast-path parity for the host-only List/Table twins. Each C++ widget
+// is rendered twice with identical props: once under the TuiQml DefaultSkin
+// (the C++ host delegates paint to the host-reading appearance) and once on the
+// C++ fast path (no skin in scope). The rendered rows must match byte-for-byte —
+// proving the skin appearance reproduces the C++ paint exactly. (The leaf twins
+// — Label/Button/Checkbox/Progress/Spinner — are covered by tui_qml_widgets.qml;
+// Stack behavior by test_tui_stack.sh.) Assertions run one event-loop tick after
+// construction (a Timer) so layout/render settle. Results go to stderr.
 T.Screen {
     id: root
 
     T.Vbox {
-        // lines 0-2 / 3-5 — List
-        List   { model: ["alpha", "beta", "gamma"] }
+        // List (3 rows each) — skin rows 0-2, fast rows 3-5
+        T.Vbox {
+            skin: Q.DefaultSkin {}
+            T.List { model: ["alpha", "beta", "gamma"] }
+        }
         T.List { model: ["alpha", "beta", "gamma"] }
 
-        // lines 6-8 / 9-11 — Table (header + 2 rows)
-        Table {
-            columns: [{ header: "Name", width: 6, key: "n" }, { header: "Age", width: 3, key: "a" }]
-            model: [{ n: "Bob", a: "30" }, { n: "Sue", a: "25" }]
+        // Table (header + 2 rows each) — skin rows 6-8, fast rows 9-11
+        T.Vbox {
+            skin: Q.DefaultSkin {}
+            T.Table {
+                columns: [{ header: "Name", width: 6, key: "n" }, { header: "Age", width: 3, key: "a" }]
+                model: [{ n: "Bob", a: "30" }, { n: "Sue", a: "25" }]
+            }
         }
         T.Table {
             columns: [{ header: "Name", width: 6, key: "n" }, { header: "Age", width: 3, key: "a" }]
             model: [{ n: "Bob", a: "30" }, { n: "Sue", a: "25" }]
-        }
-
-        // Stack — behavioral check only; shows child 1. (Label is host-only, so
-        // its children are the C++ twin here.)
-        Stack {
-            id: stk
-            currentIndex: 1
-            T.Label { text: "S0" }
-            T.Label { text: "S1" }
         }
     }
 
@@ -57,15 +53,10 @@ T.Screen {
         ck(L[0].indexOf("> alpha") >= 0, "list marker: " + JSON.stringify(L[0]));
         ck(L[6].indexOf("Name") >= 0 && L[6].indexOf("Age") >= 0, "table header: " + JSON.stringify(L[6]));
 
-        // Stack: behavioral parity (count + which child is visible), then a swap.
-        ck(stk.count === 2, "stack count: " + stk.count);
-        ck(!stk.children[0].visible, "stack child0 should be hidden");
-        ck(stk.children[1].visible, "stack child1 should be visible");
-        stk.currentIndex = 0;
-        ck(stk.children[0].visible && !stk.children[1].visible, "stack swap");
-
         if (fails.length > 0) {
             for (var i = 0; i < fails.length; ++i) console.error("FAIL " + fails[i]);
+            console.error("--- frame ---");
+            console.error(root.inspect());
             exit(1);
         } else {
             console.error("QMLWIDGETS2_OK");

@@ -136,20 +136,6 @@ its pure-QML implementation. The plain C++ `Tui.*` types are the **perf skin**:
 to opt one widget back to the fast C++ look inside an otherwise-skinned tree,
 point its entry at a `Component { <Tui C++ widget> {} }`.
 
-> **Maintenance note — host-reading default-skin twins.** The `TuiQml` twins are
-> host-only skin appearances: pure paint/measure `Item`s that read the canonical
-> C++ widget through the injected `host` context property and own no state or
-> behavior of their own. Eight now do this correctly — `RadioButton`,
-> `SelectionList`, `Tree` and the leaves `Label`, `Button`, `Checkbox`,
-> `Progress`, `Spinner` — all covered by `tests/tui/test_tui_skin_hostread.sh`,
-> with byte-for-byte skin≡fast-path parity for the leaves locked in
-> `tests/tui/fixtures/tui_qml_widgets.qml`. **Still standalone (not yet
-> host-only), so `DefaultSkin` paints empty chrome for them:** `Input`,
-> `TextEdit`, `List`, `Table` — their C++ hosts must first expose
-> cursor/scroll/selection/model state read-only for an appearance to read it.
-> (The container twins `Hbox`/`Vbox`/`Stack` carry no host state and stay as
-> they are.) Until then, use those four on the C++ fast path, not under a skin.
-
 ## Skins vs themes
 
 | Want to… | Use |

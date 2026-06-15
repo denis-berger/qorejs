@@ -52,13 +52,13 @@ public:
     int  headerBg() const;
     void setHeaderBg(int v);
 
-    int          totalWidth() const;
-    int          scrollOffset() const { return m_scrollOffset; }
-    int          colDefCount() const { return m_colDefs.size(); }
-    QString      colDefHeader(int i) const { return m_colDefs.value(i).header; }
-    int          colDefWidth(int i) const { return m_colDefs.value(i).width; }
-    QString      colDefKey(int i) const { return m_colDefs.value(i).key; }
-    int          separatorWidth() const { return m_separatorWidth; }
+    Q_INVOKABLE int     totalWidth() const;
+    Q_INVOKABLE int     scrollOffset() const { return m_scrollOffset; }
+    Q_INVOKABLE int     colDefCount() const { return m_colDefs.size(); }
+    Q_INVOKABLE QString colDefHeader(int i) const { return m_colDefs.value(i).header; }
+    Q_INVOKABLE int     colDefWidth(int i) const { return m_colDefs.value(i).width; }
+    Q_INVOKABLE QString colDefKey(int i) const { return m_colDefs.value(i).key; }
+    Q_INVOKABLE int     separatorWidth() const { return m_separatorWidth; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(int key, const QString& text) override;
