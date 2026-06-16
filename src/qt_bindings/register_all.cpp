@@ -52,15 +52,21 @@
 // to sidestep V4 quirk #10 (Array.isArray returns false on QStringList).
 class SqlStaticHelper : public QObject {
     Q_OBJECT
+
 public:
-    explicit SqlStaticHelper(QObject* parent = nullptr) : QObject(parent) {}
+    explicit SqlStaticHelper(QObject* parent = nullptr)
+        : QObject(parent) {}
+
     Q_INVOKABLE QStringList driverList() const { return QSqlDatabase::drivers(); }
     Q_INVOKABLE bool isDriverAvailable(const QString& name) const {
         return QSqlDatabase::isDriverAvailable(name);
     }
 };
 
-static void copyEnumsToJsValue(QJSValue& obj, const QMetaObject* mo) {
+// -----------------------------------------------------------------------------
+
+static void copyEnumsToJsValue(QJSValue& obj, const QMetaObject* mo)
+{
     for (int i = 0; i < mo->enumeratorCount(); ++i) {
         QMetaEnum e = mo->enumerator(i);
         for (int k = 0; k < e.keyCount(); ++k)
@@ -68,7 +74,10 @@ static void copyEnumsToJsValue(QJSValue& obj, const QMetaObject* mo) {
     }
 }
 
-void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
+// -----------------------------------------------------------------------------
+
+void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
+{
     // Wire wrappers that hold async lifecycle to the tracker so a script
     // using `new QTimer()` or `new QFileSystemWatcher()` doesn't auto-quit
     // before the work completes.
@@ -89,8 +98,10 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QDir",                engine.newQMetaObject(&JsDir::staticMetaObject));
     g.setProperty("QFileInfo",           engine.newQMetaObject(&JsFileInfo::staticMetaObject));
     g.setProperty("QFileSystemWatcher",  engine.newQMetaObject(&JsFileSystemWatcher::staticMetaObject));
+
     auto* sysInfo = new JsSysInfo(&engine);
     QQmlEngine::setObjectOwnership(sysInfo, QQmlEngine::CppOwnership);
+
     g.setProperty("QSysInfo",            engine.newQObject(sysInfo));
     g.setProperty("QTimer",              engine.newQMetaObject(&JsTimer::staticMetaObject));
     g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
@@ -106,7 +117,6 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QDBusInterface",
                   engine.newQMetaObject(&JsDBusInterface::staticMetaObject));
 
-    // v0.4 bindings
     g.setProperty("QSettings",          engine.newQMetaObject(&JsSettings::staticMetaObject));
     g.setProperty("QTextStream",        engine.newQMetaObject(&JsTextStream::staticMetaObject));
     g.setProperty("QCryptographicHash", engine.newQMetaObject(&JsCryptographicHash::staticMetaObject));
@@ -115,7 +125,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     g.setProperty("QStorageInfo",       engine.newQMetaObject(&JsStorageInfo::staticMetaObject));
     g.setProperty("QSaveFile",          engine.newQMetaObject(&JsSaveFile::staticMetaObject));
 
-    // v0.5: Worker — needs the engine's tracker so it can keep the host
+    // Worker — needs the engine's tracker so it can keep the host
     // event loop alive while running.
     JsWorker::s_tracker = &tracker;
     g.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
@@ -130,6 +140,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
     // newQObject() doesn't surface Q_ENUMs automatically like newQMetaObject()).
     auto* sp = new JsStandardPaths(&engine);
     QQmlEngine::setObjectOwnership(sp, QQmlEngine::CppOwnership);
+
     QJSValue spVal = engine.newQObject(sp);
     copyEnumsToJsValue(spVal, &JsStandardPaths::staticMetaObject);
     g.setProperty("QStandardPaths", spVal);
@@ -149,7 +160,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker) {
         "};"
     );
 
-    // QtSql bindings (v0.6).
+    // QtSql bindings.
     g.setProperty("QSqlDatabase", engine.newQMetaObject(&JsSqlDatabase::staticMetaObject));
     g.setProperty("QSqlQuery",    engine.newQMetaObject(&JsSqlQuery::staticMetaObject));
 

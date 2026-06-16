@@ -30,7 +30,9 @@ class QThread;
 
 class JsWorker : public QObject {
     Q_OBJECT
+
     Q_PROPERTY(QJSValue onmessage READ onmessage WRITE setOnmessage)
+
 public:
     Q_INVOKABLE explicit JsWorker(const QString& scriptPath);
     ~JsWorker() override;

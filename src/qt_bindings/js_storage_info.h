@@ -13,6 +13,7 @@
 // as a JsStorageInfo* (V4 takes ownership of the returned object).
 class JsStorageInfo : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsStorageInfo() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsStorageInfo(const QString& path)

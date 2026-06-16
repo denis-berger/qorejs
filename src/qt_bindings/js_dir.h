@@ -10,7 +10,7 @@
 // mirrored here so they surface through newQMetaObject().
 class JsDir : public QObject {
     Q_OBJECT
-    QDir m_dir;
+
 public:
     enum Filter {
         Dirs           = QDir::Dirs,
@@ -89,4 +89,7 @@ public:
     Q_INVOKABLE bool isAbsolute() const { return m_dir.isAbsolute(); }
     Q_INVOKABLE bool isRelative() const { return m_dir.isRelative(); }
     Q_INVOKABLE bool makeAbsolute()     { return m_dir.makeAbsolute(); }
+
+private:
+    QDir m_dir;
 };

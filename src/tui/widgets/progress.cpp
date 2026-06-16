@@ -7,18 +7,19 @@
 #include <algorithm>
 #include <cmath>
 
-namespace {
+// -----------------------------------------------------------------------------
 
 // Shared bar fill for both Progress paint paths (fast + appearance delegate).
 // Draws `value` (0..1) of the w-cell row: full cells use `filledCp`, the rest
 // `emptyCp`.  When `unicode` is true AND block fill is in use (filledCp == █),
 // the boundary cell renders a partial left-block (eighth precision) so the bar
 // advances in 8× finer steps; otherwise it quantizes to whole cells.
-void fillBar(TuiPainter* p, int w, qreal value,
-             uint32_t filledCp, uint32_t emptyCp,
-             int fFg, int fBg, uint8_t fAttrs,
-             int eFg, int eBg, uint8_t eAttrs,
-             bool unicode) {
+static void fillBar(TuiPainter* p, int w, qreal value,
+                    uint32_t filledCp, uint32_t emptyCp,
+                    int fFg, int fBg, uint8_t fAttrs,
+                    int eFg, int eBg, uint8_t eAttrs,
+                    bool unicode)
+{
     double exact = qBound(0.0, value, 1.0) * w;
     bool subCell = unicode && filledCp == U'█';
 
@@ -26,7 +27,10 @@ void fillBar(TuiPainter* p, int w, qreal value,
     if (subCell) {
         full = static_cast<int>(std::floor(exact));
         eighths = static_cast<int>(std::round((exact - full) * 8.0));
-        if (eighths >= 8) { ++full; eighths = 0; }
+        if (eighths >= 8) {
+            ++full;
+            eighths = 0;
+        }
     } else {
         // Whole-cell fallback keeps the historical round-to-nearest behaviour.
         full = static_cast<int>(std::round(exact));
@@ -45,7 +49,7 @@ void fillBar(TuiPainter* p, int w, qreal value,
     }
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
 class TuiProgressAppearance : public TuiItem {
@@ -104,75 +108,147 @@ public:
     TuiProgress* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize progressMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
-                           float, YGMeasureMode) {
+static YGSize progressMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
+                                  float, YGMeasureMode)
+{
     return {10.0f, 1.0f};
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiProgress::TuiProgress(QObject* parent) : TuiItem(parent) {
+TuiProgress::TuiProgress(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), progressMeasureFunc);
 }
 
-qreal TuiProgress::value() const { return m_value; }
-void TuiProgress::setValue(qreal v) {
+// -----------------------------------------------------------------------------
+
+qreal TuiProgress::value() const
+{
+    return m_value;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::setValue(qreal v)
+{
     v = qBound(0.0, v, 1.0);
-    if (qFuzzyCompare(m_value, v)) return;
+    if (qFuzzyCompare(m_value, v))
+        return;
     m_value = v;
     emit valueChanged();
     scheduleRender();
 }
 
-int TuiProgress::fg() const { return m_fg; }
-void TuiProgress::setFg(int v) {
-    if (m_fg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiProgress::fg() const
+{
+    return m_fg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::setFg(int v)
+{
+    if (m_fg == v)
+        return;
     m_fg = v;
     emit fgChanged();
     scheduleRender();
 }
 
-int TuiProgress::bg() const { return m_bg; }
-void TuiProgress::setBg(int v) {
-    if (m_bg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiProgress::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::setBg(int v)
+{
+    if (m_bg == v)
+        return;
     m_bg = v;
     emit bgChanged();
     scheduleRender();
 }
 
-QString TuiProgress::filledChar() const { return m_filledChar; }
-void TuiProgress::setFilledChar(const QString& v) {
-    if (m_filledChar == v) return;
+// -----------------------------------------------------------------------------
+
+QString TuiProgress::filledChar() const
+{
+    return m_filledChar;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::setFilledChar(const QString& v)
+{
+    if (m_filledChar == v)
+        return;
     m_filledChar = v;
     emit filledCharChanged();
     scheduleRender();
 }
 
-QString TuiProgress::emptyChar() const { return m_emptyChar; }
-void TuiProgress::setEmptyChar(const QString& v) {
-    if (m_emptyChar == v) return;
+// -----------------------------------------------------------------------------
+
+QString TuiProgress::emptyChar() const
+{
+    return m_emptyChar;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::setEmptyChar(const QString& v)
+{
+    if (m_emptyChar == v)
+        return;
     m_emptyChar = v;
     emit emptyCharChanged();
     scheduleRender();
 }
 
-bool TuiProgress::showPercent() const { return m_showPercent; }
-void TuiProgress::setShowPercent(bool v) {
-    if (m_showPercent == v) return;
+// -----------------------------------------------------------------------------
+
+bool TuiProgress::showPercent() const
+{
+    return m_showPercent;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::setShowPercent(bool v)
+{
+    if (m_showPercent == v)
+        return;
     m_showPercent = v;
     emit showPercentChanged();
     scheduleRender();
 }
 
-TuiItem* TuiProgress::createDefaultAppearance() { return new TuiProgressAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible() || width() <= 0) return;
+TuiItem* TuiProgress::createDefaultAppearance()
+{
+    return new TuiProgressAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible() || width() <= 0)
+        return;
 
     int w = width();
 

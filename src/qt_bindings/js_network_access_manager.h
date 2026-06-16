@@ -16,6 +16,7 @@ class QQmlEngine;
 // alive even for scripts using raw .connect() instead of signalToPromise.
 class JsNetworkAccessManager : public QNetworkAccessManager {
     Q_OBJECT
+
 public:
     enum Operation {
         HeadOperation    = QNetworkAccessManager::HeadOperation,

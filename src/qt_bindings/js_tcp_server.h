@@ -12,6 +12,7 @@ class JsTcpSocket;
 // so accepted connections get the full wrapper surface.
 class JsTcpServer : public QTcpServer {
     Q_OBJECT
+
 public:
     enum SocketError {
         ConnectionRefusedError      = QAbstractSocket::ConnectionRefusedError,

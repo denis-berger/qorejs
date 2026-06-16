@@ -1,14 +1,27 @@
 #include "promise.h"
-
 #include "event_tracker.h"
 
 #include <QJSValue>
 #include <QQmlEngine>
 
-void TrackerBridge::retain()  { m_t.retain(); }
-void TrackerBridge::release() { m_t.release(); }
+// -----------------------------------------------------------------------------
 
-void installPromise(QQmlEngine& engine, EventTracker& tracker) {
+void TrackerBridge::retain()
+{
+    m_t.retain();
+}
+
+// -----------------------------------------------------------------------------
+
+void TrackerBridge::release()
+{
+    m_t.release();
+}
+
+// -----------------------------------------------------------------------------
+
+void installPromise(QQmlEngine& engine, EventTracker& tracker)
+{
     auto* bridge = new TrackerBridge(tracker, &engine);
     QJSValue bridgeJs = engine.newQObject(bridge);
 

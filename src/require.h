@@ -14,6 +14,7 @@ class QQmlEngine;
 // Supports .js (evaluated as CJS module) and .json. Cached by realpath.
 class RequireHost : public QObject {
     Q_OBJECT
+
 public:
     RequireHost(QQmlEngine& engine, QObject* parent = nullptr);
 

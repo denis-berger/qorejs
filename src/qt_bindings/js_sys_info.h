@@ -9,6 +9,7 @@
 // itself isn't a QObject, so it has no staticMetaObject of its own.
 class JsSysInfo : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsSysInfo(QObject* parent = nullptr) : QObject(parent) {}
 

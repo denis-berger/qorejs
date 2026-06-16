@@ -6,24 +6,31 @@
 
 #include <functional>
 
-namespace {
+// -----------------------------------------------------------------------------
 
-int cellWidth(const QString& s) {
+static int cellWidth(const QString& s)
+{
     int w = 0;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return w;
 }
 
+// -----------------------------------------------------------------------------
+
 // Full display string for a row: indent + expand/collapse glyph (or 2 blanks
 // for a leaf) + label. Glyphs: ▾/▸ (unicode) or -/+ (ASCII).
-QString treeRowText(const TuiTree::Row& row, int indent, bool uni) {
+static QString treeRowText(const TuiTree::Row& row, int indent, bool uni)
+{
     QString s(row.depth * indent, QLatin1Char(' '));
     if (row.hasChildren) {
-        if (row.expanded) s += uni ? QStringLiteral("▾") : QStringLiteral("-");
-        else              s += uni ? QStringLiteral("▸") : QStringLiteral("+");
+        if (row.expanded)
+            s += uni ? QStringLiteral("▾") : QStringLiteral("-");
+        else
+            s += uni ? QStringLiteral("▸") : QStringLiteral("+");
         s += QLatin1Char(' ');
     } else {
         s += QStringLiteral("  ");
@@ -32,8 +39,12 @@ QString treeRowText(const TuiTree::Row& row, int indent, bool uni) {
     return s;
 }
 
-YGSize treeMeasure(TuiTree* host) {
-    if (!host) return {0, 0};
+// -----------------------------------------------------------------------------
+
+static YGSize treeMeasure(TuiTree* host)
+{
+    if (!host)
+        return {0, 0};
     bool uni = true;  // measure on the wider (unicode) glyph; footprint is 1 cell either way
     float maxW = 0;
     for (const TuiTree::Row& r : host->rows())
@@ -41,12 +52,15 @@ YGSize treeMeasure(TuiTree* host) {
     return {maxW, float(host->rows().size())};
 }
 
-QString parentKey(const QString& key) {
+// -----------------------------------------------------------------------------
+
+static QString parentKey(const QString& key)
+{
     int dot = key.lastIndexOf(QLatin1Char('.'));
     return dot < 0 ? QString() : key.left(dot);
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
 class TuiTreeAppearance : public TuiItem {
@@ -97,23 +111,34 @@ public:
     TuiTree* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize treeMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                       float, YGMeasureMode) {
+static YGSize treeMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                              float, YGMeasureMode)
+{
     return treeMeasure(static_cast<TuiTree*>(YGNodeGetContext(node)));
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiTree::TuiTree(QObject* parent) : TuiItem(parent) {
+TuiTree::TuiTree(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), treeMeasureFunc);
 }
 
-QVariantList TuiTree::model() const { return m_model; }
-void TuiTree::setModel(const QVariantList& v) {
+// -----------------------------------------------------------------------------
+
+QVariantList TuiTree::model() const
+{
+    return m_model;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setModel(const QVariantList& v)
+{
     m_model = v;
     seedExpanded();
     rebuild();
@@ -131,68 +156,183 @@ void TuiTree::setModel(const QVariantList& v) {
     }
 }
 
-int TuiTree::currentIndex() const { return m_currentIndex; }
-void TuiTree::setCurrentIndex(int v) {
+// -----------------------------------------------------------------------------
+
+int TuiTree::currentIndex() const
+{
+    return m_currentIndex;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setCurrentIndex(int v)
+{
     v = m_rows.isEmpty() ? 0 : qBound(0, v, m_rows.size() - 1);
-    if (m_currentIndex == v) return;
+    if (m_currentIndex == v)
+        return;
     m_currentIndex = v;
     ensureVisible();
     emit currentIndexChanged();
     scheduleRender();
 }
 
-QVariant TuiTree::currentNode() const {
+// -----------------------------------------------------------------------------
+
+QVariant TuiTree::currentNode() const
+{
     if (m_currentIndex >= 0 && m_currentIndex < m_rows.size())
         return m_rows[m_currentIndex].node;
     return {};
 }
 
-int TuiTree::count() const { return m_rows.size(); }
+// -----------------------------------------------------------------------------
 
-int TuiTree::indent() const { return m_indent; }
-void TuiTree::setIndent(int v) {
-    if (v < 0) v = 0;
-    if (m_indent == v) return;
-    m_indent = v;
-    emit indentChanged();
-    if (m_appearance) markAppearanceDirty();
-    else { YGNodeMarkDirty(yogaNode()); scheduleLayout(); }
+int TuiTree::count() const
+{
+    return m_rows.size();
 }
 
-int TuiTree::fg() const { return m_fg; }
-void TuiTree::setFg(int v) { if (m_fg==v) return; m_fg=v; emit fgChanged(); scheduleRender(); }
-int TuiTree::bg() const { return m_bg; }
-void TuiTree::setBg(int v) { if (m_bg==v) return; m_bg=v; emit bgChanged(); scheduleRender(); }
-int TuiTree::selectedFg() const { return m_selectedFg; }
-void TuiTree::setSelectedFg(int v) { if (m_selectedFg==v) return; m_selectedFg=v; emit selectedFgChanged(); scheduleRender(); }
-int TuiTree::selectedBg() const { return m_selectedBg; }
-void TuiTree::setSelectedBg(int v) { if (m_selectedBg==v) return; m_selectedBg=v; emit selectedBgChanged(); scheduleRender(); }
+// -----------------------------------------------------------------------------
 
-void TuiTree::expand(int index) {
-    if (index < 0 || index >= m_rows.size()) return;
+int TuiTree::indent() const
+{
+    return m_indent;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setIndent(int v)
+{
+    if (v < 0)
+        v = 0;
+    if (m_indent == v)
+        return;
+    m_indent = v;
+    emit indentChanged();
+    if (m_appearance)
+        markAppearanceDirty();
+    else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTree::fg() const
+{
+    return m_fg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setFg(int v)
+{
+    if (m_fg == v)
+        return;
+    m_fg = v;
+    emit fgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTree::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setBg(int v)
+{
+    if (m_bg == v)
+        return;
+    m_bg = v;
+    emit bgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTree::selectedFg() const
+{
+    return m_selectedFg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setSelectedFg(int v)
+{
+    if (m_selectedFg == v)
+        return;
+    m_selectedFg = v;
+    emit selectedFgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTree::selectedBg() const
+{
+    return m_selectedBg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::setSelectedBg(int v)
+{
+    if (m_selectedBg == v)
+        return;
+    m_selectedBg = v;
+    emit selectedBgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::expand(int index)
+{
+    if (index < 0 || index >= m_rows.size())
+        return;
     const Row& row = m_rows[index];
-    if (!row.hasChildren || m_expanded.contains(row.key)) return;
+    if (!row.hasChildren || m_expanded.contains(row.key))
+        return;
     m_expanded.insert(row.key);
     afterStructureChange();
     emit expandedChanged();
 }
 
-void TuiTree::collapse(int index) {
-    if (index < 0 || index >= m_rows.size()) return;
+// -----------------------------------------------------------------------------
+
+void TuiTree::collapse(int index)
+{
+    if (index < 0 || index >= m_rows.size())
+        return;
     const Row& row = m_rows[index];
-    if (!m_expanded.contains(row.key)) return;
+    if (!m_expanded.contains(row.key))
+        return;
     m_expanded.remove(row.key);
     afterStructureChange();
     emit expandedChanged();
 }
 
-void TuiTree::toggle(int index) {
-    if (index < 0 || index >= m_rows.size()) return;
-    if (m_expanded.contains(m_rows[index].key)) collapse(index);
-    else expand(index);
+// -----------------------------------------------------------------------------
+
+void TuiTree::toggle(int index)
+{
+    if (index < 0 || index >= m_rows.size())
+        return;
+    if (m_expanded.contains(m_rows[index].key))
+        collapse(index);
+    else
+        expand(index);
 }
 
-void TuiTree::expandAll() {
+// -----------------------------------------------------------------------------
+
+void TuiTree::expandAll()
+{
     std::function<void(const QVariantList&, const QString&)> walk =
         [&](const QVariantList& nodes, const QString& prefix) {
             for (int i = 0; i < nodes.size(); ++i) {
@@ -200,7 +340,10 @@ void TuiTree::expandAll() {
                 QString key = prefix.isEmpty() ? QString::number(i)
                                                : prefix + QLatin1Char('.') + QString::number(i);
                 QVariantList kids = m.value(QStringLiteral("children")).toList();
-                if (!kids.isEmpty()) { m_expanded.insert(key); walk(kids, key); }
+                if (!kids.isEmpty()) {
+                    m_expanded.insert(key);
+                    walk(kids, key);
+                }
             }
         };
     walk(m_model, QString());
@@ -208,25 +351,42 @@ void TuiTree::expandAll() {
     emit expandedChanged();
 }
 
-void TuiTree::collapseAll() {
-    if (m_expanded.isEmpty()) return;
+// -----------------------------------------------------------------------------
+
+void TuiTree::collapseAll()
+{
+    if (m_expanded.isEmpty())
+        return;
     m_expanded.clear();
     afterStructureChange();
     emit expandedChanged();
 }
 
-void TuiTree::componentComplete() {
+// -----------------------------------------------------------------------------
+
+void TuiTree::componentComplete()
+{
     TuiItem::componentComplete();
     seedExpanded();
     rebuild();
     ensureVisible();
 }
 
-TuiItem* TuiTree::createDefaultAppearance() { return new TuiTreeAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiTree::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible() || m_rows.isEmpty()) return;
+TuiItem* TuiTree::createDefaultAppearance()
+{
+    return new TuiTreeAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTree::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible() || m_rows.isEmpty())
+        return;
 
     int h = height();
     bool uni = unicodeGlyphs();
@@ -235,14 +395,17 @@ void TuiTree::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
     for (int r = 0; r < h; ++r) {
         int idx = m_scrollOffset + r;
-        if (idx >= m_rows.size()) break;
+        if (idx >= m_rows.size())
+            break;
 
         int rowFg = base.fg, rowBg = base.bg;
         uint8_t attrs = uint8_t(base.attrs);
         if (idx == m_currentIndex) {
             tui::Style sel = themed(tui::Role::Selection, m_selectedFg, m_selectedBg);
-            if (sel.fg >= 0) rowFg = sel.fg;
-            if (sel.bg >= 0) rowBg = sel.bg;
+            if (sel.fg >= 0)
+                rowFg = sel.fg;
+            if (sel.bg >= 0)
+                rowBg = sel.bg;
             attrs |= uint8_t(sel.attrs);
             if (hasActiveFocus()) {
                 tui::Style f = roleStyle(tui::Role::Focus);
@@ -254,7 +417,10 @@ void TuiTree::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-bool TuiTree::keyEvent(int key, const QString& text) {
+// -----------------------------------------------------------------------------
+
+bool TuiTree::keyEvent(int key, const QString& text)
+{
     switch (key) {
     case tui::Up:       setCurrentIndex(m_currentIndex - 1); return true;
     case tui::Down:     setCurrentIndex(m_currentIndex + 1); return true;
@@ -263,14 +429,18 @@ bool TuiTree::keyEvent(int key, const QString& text) {
     case tui::PageUp:   setCurrentIndex(m_currentIndex - qMax(1, height())); return true;
     case tui::PageDown: setCurrentIndex(m_currentIndex + qMax(1, height())); return true;
     case tui::Right: {
-        if (m_currentIndex < 0 || m_currentIndex >= m_rows.size()) return true;
+        if (m_currentIndex < 0 || m_currentIndex >= m_rows.size())
+            return true;
         const Row& row = m_rows[m_currentIndex];
-        if (row.hasChildren && !row.expanded) expand(m_currentIndex);
-        else if (row.hasChildren && row.expanded) setCurrentIndex(m_currentIndex + 1);
+        if (row.hasChildren && !row.expanded)
+            expand(m_currentIndex);
+        else if (row.hasChildren && row.expanded)
+            setCurrentIndex(m_currentIndex + 1);
         return true;
     }
     case tui::Left: {
-        if (m_currentIndex < 0 || m_currentIndex >= m_rows.size()) return true;
+        if (m_currentIndex < 0 || m_currentIndex >= m_rows.size())
+            return true;
         const Row& row = m_rows[m_currentIndex];
         if (row.hasChildren && row.expanded) {
             collapse(m_currentIndex);
@@ -278,7 +448,10 @@ bool TuiTree::keyEvent(int key, const QString& text) {
             QString pk = parentKey(row.key);
             if (!pk.isEmpty()) {
                 for (int i = 0; i < m_rows.size(); ++i)
-                    if (m_rows[i].key == pk) { setCurrentIndex(i); break; }
+                    if (m_rows[i].key == pk) {
+                        setCurrentIndex(i);
+                        break;
+                    }
             }
         }
         return true;
@@ -288,12 +461,16 @@ bool TuiTree::keyEvent(int key, const QString& text) {
             && !m_rows[m_currentIndex].hasChildren)
             emit activated();
         return true;
-    default: break;
+    default:
+        break;
     }
     return TuiItem::keyEvent(key, text);
 }
 
-void TuiTree::mousePressEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiTree::mousePressEvent(TuiMouseEvent* ev)
+{
     int idx = m_scrollOffset + (ev->y() - y());
     if (idx >= 0 && idx < m_rows.size()) {
         setCurrentIndex(idx);
@@ -306,13 +483,21 @@ void TuiTree::mousePressEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
-void TuiTree::wheelEvent(TuiMouseEvent* ev) {
-    if (ev->wheelDelta() > 0)      setCurrentIndex(m_currentIndex - 3);
-    else if (ev->wheelDelta() < 0) setCurrentIndex(m_currentIndex + 3);
+// -----------------------------------------------------------------------------
+
+void TuiTree::wheelEvent(TuiMouseEvent* ev)
+{
+    if (ev->wheelDelta() > 0)
+        setCurrentIndex(m_currentIndex - 3);
+    else if (ev->wheelDelta() < 0)
+        setCurrentIndex(m_currentIndex + 3);
     ev->setAccepted(true);
 }
 
-QVariantList TuiTree::visibleRows() const {
+// -----------------------------------------------------------------------------
+
+QVariantList TuiTree::visibleRows() const
+{
     QVariantList out;
     out.reserve(m_rows.size());
     for (const Row& r : m_rows) {
@@ -326,11 +511,15 @@ QVariantList TuiTree::visibleRows() const {
     return out;
 }
 
-void TuiTree::rebuild() {
+// -----------------------------------------------------------------------------
+
+void TuiTree::rebuild()
+{
     m_rows.clear();
     std::function<void(const QVariantList&, int, const QString&)> walk =
         [&](const QVariantList& nodes, int depth, const QString& prefix) {
-            if (depth > 100) return;  // guard deep/cyclic models
+            if (depth > 100)
+                return;  // guard deep/cyclic models
             for (int i = 0; i < nodes.size(); ++i) {
                 QVariantMap m = nodes[i].toMap();
                 QString key = prefix.isEmpty() ? QString::number(i)
@@ -340,13 +529,17 @@ void TuiTree::rebuild() {
                 bool exp = m_expanded.contains(key);
                 m_rows.append(Row{ m.value(QStringLiteral("label")).toString(),
                                    depth, hasKids, exp, key, m });
-                if (hasKids && exp) walk(kids, depth + 1, key);
+                if (hasKids && exp)
+                    walk(kids, depth + 1, key);
             }
         };
     walk(m_model, 0, QString());
 }
 
-void TuiTree::seedExpanded() {
+// -----------------------------------------------------------------------------
+
+void TuiTree::seedExpanded()
+{
     m_expanded.clear();
     std::function<void(const QVariantList&, const QString&)> walk =
         [&](const QVariantList& nodes, const QString& prefix) {
@@ -354,27 +547,41 @@ void TuiTree::seedExpanded() {
                 QVariantMap m = nodes[i].toMap();
                 QString key = prefix.isEmpty() ? QString::number(i)
                                                : prefix + QLatin1Char('.') + QString::number(i);
-                if (m.value(QStringLiteral("expanded")).toBool()) m_expanded.insert(key);
+                if (m.value(QStringLiteral("expanded")).toBool())
+                    m_expanded.insert(key);
                 walk(m.value(QStringLiteral("children")).toList(), key);
             }
         };
     walk(m_model, QString());
 }
 
-void TuiTree::afterStructureChange() {
+// -----------------------------------------------------------------------------
+
+void TuiTree::afterStructureChange()
+{
     int oldCount = m_rows.size();
     int oldCurrent = m_currentIndex;
     rebuild();
     m_currentIndex = m_rows.isEmpty() ? 0 : qBound(0, m_currentIndex, m_rows.size() - 1);
     ensureVisible();
-    if (m_rows.size() != oldCount) emit countChanged();
-    if (m_currentIndex != oldCurrent) emit currentIndexChanged();
-    if (m_appearance) markAppearanceDirty();
-    else { YGNodeMarkDirty(yogaNode()); scheduleLayout(); }
+    if (m_rows.size() != oldCount)
+        emit countChanged();
+    if (m_currentIndex != oldCurrent)
+        emit currentIndexChanged();
+    if (m_appearance)
+        markAppearanceDirty();
+    else {
+        YGNodeMarkDirty(yogaNode());
+        scheduleLayout();
+    }
 }
 
-void TuiTree::ensureVisible() {
-    if (height() <= 0) return;
+// -----------------------------------------------------------------------------
+
+void TuiTree::ensureVisible()
+{
+    if (height() <= 0)
+        return;
     if (m_currentIndex < m_scrollOffset)
         m_scrollOffset = m_currentIndex;
     else if (m_currentIndex >= m_scrollOffset + height())

@@ -8,6 +8,7 @@
 // forwards all calls.
 class JsTemporaryDir : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsTemporaryDir() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsTemporaryDir(const QString& templatePath)

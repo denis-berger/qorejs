@@ -9,6 +9,7 @@ class TuiTableAppearance;  // C++ default appearance (defined in table.cpp)
 class TuiTable : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Table)
+
     Q_PROPERTY(QVariantList columns READ columns WRITE setColumns NOTIFY columnsChanged)
     Q_PROPERTY(QVariantList model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)

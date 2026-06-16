@@ -31,12 +31,14 @@ class TuiScreenBase;
 class TuiMouseEvent : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
+
     Q_PROPERTY(int button READ button CONSTANT)
     Q_PROPERTY(int x READ x CONSTANT)
     Q_PROPERTY(int y READ y CONSTANT)
     Q_PROPERTY(int modifiers READ modifiers CONSTANT)
     Q_PROPERTY(int wheelDelta READ wheelDelta CONSTANT)
     Q_PROPERTY(bool accepted READ accepted WRITE setAccepted)
+
 public:
     explicit TuiMouseEvent(QObject* parent = nullptr) : QObject(parent) {}
     int  button() const     { return m_button; }
@@ -61,6 +63,7 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_OBJECT
     QML_NAMED_ELEMENT(Item)
     Q_INTERFACES(QQmlParserStatus)
+
     Q_PROPERTY(int x READ x WRITE setX NOTIFY xChanged)
     Q_PROPERTY(int y READ y WRITE setY NOTIFY yChanged)
     Q_PROPERTY(int width READ width WRITE setWidth NOTIFY widthChanged)

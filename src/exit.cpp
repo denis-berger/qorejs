@@ -1,5 +1,4 @@
 #include "exit.h"
-
 #include "event_tracker.h"
 
 #include <QCoreApplication>
@@ -7,23 +6,31 @@
 #include <QQmlEngine>
 #include <QTimer>
 
-void ExitHelper::exit(int code) {
+// -----------------------------------------------------------------------------
+
+void ExitHelper::exit(int code)
+{
     // First call wins. Otherwise a later exit(0) from a stray async chain
     // could downgrade an earlier exit(1) — Qt's QCoreApplication::exit()
     // honors the most recent call within an iteration.
-    if (m_exitRequested) return;
+    if (m_exitRequested)
+        return;
     m_exitRequested = true;
 
     // Inhibit auto-quit so a racing maybeQuit() can't clobber our exit code
     // with QCoreApplication::quit() (which is exit(0)).
-    if (m_tracker) m_tracker->disableAutoQuit();
+    if (m_tracker)
+        m_tracker->disableAutoQuit();
     // Queue the actual exit so it runs once the event loop is active.
     // Calling QCoreApplication::exit() before app.exec() (e.g. from a QML
     // Component.onCompleted handler during component.create()) is a no-op.
     QTimer::singleShot(0, qApp, [code]{ QCoreApplication::exit(code); });
 }
 
-void installExit(QQmlEngine& engine, EventTracker& tracker) {
+// -----------------------------------------------------------------------------
+
+void installExit(QQmlEngine& engine, EventTracker& tracker)
+{
     auto* helper = new ExitHelper(&tracker, &engine);
     QJSValue helperJs = engine.newQObject(helper);
     auto global = engine.globalObject();

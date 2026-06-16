@@ -12,6 +12,7 @@ class EventTracker;
 // parameters. Use separate accessors if needed.
 class JsUdpSocket : public QUdpSocket {
     Q_OBJECT
+
 public:
     enum SocketState {
         UnconnectedState = QAbstractSocket::UnconnectedState,

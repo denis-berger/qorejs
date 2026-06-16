@@ -5,6 +5,7 @@
 class TuiInlineRegion : public TuiScreenBase {
     Q_OBJECT
     QML_NAMED_ELEMENT(InlineRegion)
+
     Q_PROPERTY(int regionHeight READ regionHeight WRITE setRegionHeight NOTIFY regionHeightChanged)
     Q_PROPERTY(bool clearOnExit READ clearOnExit WRITE setClearOnExit NOTIFY clearOnExitChanged)
 

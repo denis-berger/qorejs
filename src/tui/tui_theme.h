@@ -23,6 +23,7 @@
 class TuiTheme : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Theme)
+
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed)
     Q_PROPERTY(QVariantMap base      READ base      WRITE setBase      NOTIFY changed)
     Q_PROPERTY(QVariantMap accent    READ accent    WRITE setAccent    NOTIFY changed)

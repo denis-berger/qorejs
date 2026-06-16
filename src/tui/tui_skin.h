@@ -27,6 +27,7 @@ QT_END_NAMESPACE
 class TuiSkin : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Skin)
+
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed)
     // Skin-on-skin inheritance: a name absent from `components` falls back to
     // `base` (which may itself chain).  A partial skin overrides only a few

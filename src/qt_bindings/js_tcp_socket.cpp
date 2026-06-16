@@ -1,57 +1,100 @@
 #include "js_tcp_socket.h"
-
 #include "event_tracker.h"
+
+// -----------------------------------------------------------------------------
 
 thread_local EventTracker* JsTcpSocket::s_tracker = nullptr;
 
-JsTcpSocket::JsTcpSocket() : QTcpSocket() {
+// -----------------------------------------------------------------------------
+
+JsTcpSocket::JsTcpSocket()
+    : QTcpSocket()
+{
     connect(this, &QAbstractSocket::disconnected,
             this, &JsTcpSocket::onDisconnected);
 }
 
-JsTcpSocket::~JsTcpSocket() {
-    if (m_retained) releaseTracker();
+// -----------------------------------------------------------------------------
+
+JsTcpSocket::~JsTcpSocket()
+{
+    if (m_retained)
+        releaseTracker();
 }
 
-void JsTcpSocket::connectToHost(const QString& host, int port) {
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::connectToHost(const QString& host, int port)
+{
     retainTracker();
     QTcpSocket::connectToHost(host, quint16(port));
 }
 
-void JsTcpSocket::connectToHost(const QString& host, int port, int openMode) {
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::connectToHost(const QString& host, int port, int openMode)
+{
     retainTracker();
     QTcpSocket::connectToHost(host, quint16(port), QIODevice::OpenMode(openMode));
 }
 
-void JsTcpSocket::disconnectFromHost() {
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::disconnectFromHost()
+{
     QTcpSocket::disconnectFromHost();
 }
 
-bool JsTcpSocket::waitForConnected(int msecs) {
+// -----------------------------------------------------------------------------
+
+bool JsTcpSocket::waitForConnected(int msecs)
+{
     return QTcpSocket::waitForConnected(msecs);
 }
-bool JsTcpSocket::waitForReadyRead(int msecs) {
+
+// -----------------------------------------------------------------------------
+
+bool JsTcpSocket::waitForReadyRead(int msecs)
+{
     return QTcpSocket::waitForReadyRead(msecs);
 }
-bool JsTcpSocket::waitForDisconnected(int msecs) {
+
+// -----------------------------------------------------------------------------
+
+bool JsTcpSocket::waitForDisconnected(int msecs)
+{
     return QTcpSocket::waitForDisconnected(msecs);
 }
-bool JsTcpSocket::waitForBytesWritten(int msecs) {
+
+// -----------------------------------------------------------------------------
+
+bool JsTcpSocket::waitForBytesWritten(int msecs)
+{
     return QTcpSocket::waitForBytesWritten(msecs);
 }
 
-void JsTcpSocket::onDisconnected() {
-    if (m_retained) releaseTracker();
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::onDisconnected()
+{
+    if (m_retained)
+        releaseTracker();
 }
 
-void JsTcpSocket::retainTracker() {
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::retainTracker()
+{
     if (!m_retained && s_tracker) {
         s_tracker->retain();
         m_retained = true;
     }
 }
 
-void JsTcpSocket::releaseTracker() {
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::releaseTracker()
+{
     if (m_retained && s_tracker) {
         s_tracker->release();
         m_retained = false;

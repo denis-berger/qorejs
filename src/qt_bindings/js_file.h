@@ -12,6 +12,7 @@
 //     new QFile(path).open(QIODevice.ReadOnly | QIODevice.Text)
 class JsFile : public QFile {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsFile() = default;
     Q_INVOKABLE explicit JsFile(const QString& path) : QFile(path) {}

@@ -27,24 +27,29 @@
 #define QOREML_VERSION "0.0.0"
 #endif
 
-namespace {
+// -----------------------------------------------------------------------------
 
 // Qt routes console.log to stderr by default; route debug/info to stdout and
 // warn/error to stderr so scripts behave like a normal CLI (matches qorejs).
-void messageHandler(QtMsgType type, const QMessageLogContext&,
-                    const QString& msg) {
+static void messageHandler(QtMsgType type, const QMessageLogContext&,
+                           const QString& msg)
+{
     switch (type) {
     case QtDebugMsg:
     case QtInfoMsg:
         QTextStream(stdout) << msg << "\n";
         break;
+
     default:
         QTextStream(stderr) << msg << "\n";
         break;
     }
 }
 
-void printUsage(QTextStream& out) {
+// -----------------------------------------------------------------------------
+
+static void printUsage(QTextStream& out)
+{
     out << "qoreml " QOREML_VERSION " — headless QtQml runtime (no QtQuick/QtGui)\n"
            "\n"
            "Usage:\n"
@@ -58,15 +63,17 @@ void printUsage(QTextStream& out) {
            "Exits via Qt.quit() / Qt.exit(code) from the loaded QML.\n";
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv)
+{
     QCoreApplication app(argc, argv);
     qInstallMessageHandler(messageHandler);
 
     QStringList importPaths;
     QString file;
     const QStringList args = QCoreApplication::arguments();
+
     for (int i = 1; i < args.size(); ++i) {
         const QString& a = args.at(i);
         if (a == QStringLiteral("--help") || a == QStringLiteral("-h")) {
@@ -74,18 +81,22 @@ int main(int argc, char** argv) {
             printUsage(out);
             return 0;
         }
+
         if (a == QStringLiteral("--version")) {
             QTextStream(stdout) << "qoreml " QOREML_VERSION "\n";
             return 0;
         }
+
         if (a == QStringLiteral("-I")) {
             if (i + 1 >= args.size()) {
                 QTextStream(stderr) << "qoreml: -I requires a directory\n";
                 return 2;
             }
+
             importPaths << args.at(++i);
             continue;
         }
+
         if (file.isEmpty()) {
             file = a;
         } else {
@@ -113,9 +124,12 @@ int main(int argc, char** argv) {
         QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
     if (!envPaths.isEmpty()) {
         const auto paths = envPaths.split(QLatin1Char(':'), Qt::SkipEmptyParts);
-        for (const QString& p : paths) engine.addImportPath(p);
+        for (const QString& p : paths)
+            engine.addImportPath(p);
     }
-    for (const QString& p : std::as_const(importPaths)) engine.addImportPath(p);
+
+    for (const QString& p : std::as_const(importPaths))
+        engine.addImportPath(p);
 
     QFile f(file);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -148,6 +162,7 @@ int main(int argc, char** argv) {
             QTextStream(stderr) << "qoreml: " << e.toString() << "\n";
         return 1;
     }
+
     root->setParent(&engine);
 
     return app.exec();

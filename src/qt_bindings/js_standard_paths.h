@@ -11,6 +11,7 @@
 // automatically the way newQMetaObject() does.
 class JsStandardPaths : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsStandardPaths(QObject* parent = nullptr) : QObject(parent) {}
 

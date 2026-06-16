@@ -8,23 +8,43 @@
 #include <QQmlEngine>
 #include <QStringList>
 
-RequireHost::RequireHost(QQmlEngine& engine, QObject* parent)
-    : QObject(parent), m_engine(engine) {}
+// -----------------------------------------------------------------------------
 
-void RequireHost::setRootDir(const QString& dir) {
+RequireHost::RequireHost(QQmlEngine& engine, QObject* parent)
+    : QObject(parent)
+    , m_engine(engine)
+{
+}
+
+// -----------------------------------------------------------------------------
+
+void RequireHost::setRootDir(const QString& dir)
+{
     m_rootDir = dir;
 }
 
-static bool tryWithExtensions(QString& path) {
-    if (QFile::exists(path)) return true;
+// -----------------------------------------------------------------------------
+
+static bool tryWithExtensions(QString& path)
+{
+    if (QFile::exists(path))
+        return true;
+
     for (const auto& ext : { ".js", ".json" }) {
         QString withExt = path + ext;
-        if (QFile::exists(withExt)) { path = withExt; return true; }
+        if (QFile::exists(withExt)) {
+            path = withExt;
+            return true;
+        }
     }
+
     return false;
 }
 
-QString RequireHost::resolve(const QString& request, const QString& fromDir) const {
+// -----------------------------------------------------------------------------
+
+QString RequireHost::resolve(const QString& request, const QString& fromDir) const
+{
     QString base = fromDir.isEmpty() ? m_rootDir : fromDir;
 
     auto tryDir = [&](const QString& dir) -> QString {
@@ -38,22 +58,28 @@ QString RequireHost::resolve(const QString& request, const QString& fromDir) con
     if (request.startsWith("./") || request.startsWith("../") ||
         request.startsWith('/')) {
         QString r = tryDir(base);
-        if (!r.isEmpty()) return r;
+        if (!r.isEmpty())
+            return r;
         return {};
     }
 
     const QByteArray env = qgetenv("QOREJS_PATH");
     for (const auto& dir : QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts)) {
         QString r = tryDir(dir);
-        if (!r.isEmpty()) return r;
+        if (!r.isEmpty())
+            return r;
     }
     QString r = tryDir(QStringLiteral("/usr/lib/qorejs/js"));
     return r;
 }
 
-QJSValue RequireHost::loadFile(const QString& absPath) {
+// -----------------------------------------------------------------------------
+
+QJSValue RequireHost::loadFile(const QString& absPath)
+{
     auto cached = m_cache.constFind(absPath);
-    if (cached != m_cache.constEnd()) return cached.value();
+    if (cached != m_cache.constEnd())
+        return cached.value();
 
     QFile f(absPath);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -115,7 +141,10 @@ QJSValue RequireHost::loadFile(const QString& absPath) {
     return finalExports;
 }
 
-QJSValue RequireHost::require(const QString& request, const QString& fromDir) {
+// -----------------------------------------------------------------------------
+
+QJSValue RequireHost::require(const QString& request, const QString& fromDir)
+{
     QString abs = resolve(request, fromDir);
     if (abs.isEmpty()) {
         m_engine.throwError(QJSValue::URIError,
@@ -126,7 +155,10 @@ QJSValue RequireHost::require(const QString& request, const QString& fromDir) {
     return loadFile(abs);
 }
 
-void installRequire(QQmlEngine& engine, RequireHost& host, const QString& rootDir) {
+// -----------------------------------------------------------------------------
+
+void installRequire(QQmlEngine& engine, RequireHost& host, const QString& rootDir)
+{
     host.setRootDir(rootDir);
     QJSValue hostJs = engine.newQObject(&host);
     // Top-level require uses the rootDir as the base.

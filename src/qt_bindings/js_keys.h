@@ -14,6 +14,7 @@
 // the plain `tui` enums — so the values are pulled in explicitly here.
 class JsKeys : public QObject {
     Q_OBJECT
+
 public:
     enum Key {
         Null      = tui::Null,

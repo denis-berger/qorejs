@@ -4,19 +4,37 @@
 #include "tui/input/key.h"
 #include "tui/tui_glyphs.h"
 
-TuiScrollView::TuiScrollView(QObject* parent) : TuiViewport(parent) {}
+// -----------------------------------------------------------------------------
+
+TuiScrollView::TuiScrollView(QObject* parent)
+    : TuiViewport(parent) {}
+
+// -----------------------------------------------------------------------------
 
 TuiScrollView::~TuiScrollView() {}
 
-bool TuiScrollView::showScrollBar() const { return m_showScrollBar; }
-void TuiScrollView::setShowScrollBar(bool v) {
-    if (m_showScrollBar == v) return;
+// -----------------------------------------------------------------------------
+
+bool TuiScrollView::showScrollBar() const
+{
+    return m_showScrollBar;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiScrollView::setShowScrollBar(bool v)
+{
+    if (m_showScrollBar == v)
+        return;
     m_showScrollBar = v;
     emit showScrollBarChanged();
     scheduleRender();
 }
 
-void TuiScrollView::applyAttachedProps() {
+// -----------------------------------------------------------------------------
+
+void TuiScrollView::applyAttachedProps()
+{
     TuiItem::applyAttachedProps();
     // A scroll container is a viewport: with no size or flex hint at all it
     // should fill its parent (like ScrollView in a real toolkit), not collapse
@@ -35,7 +53,10 @@ void TuiScrollView::applyAttachedProps() {
     }
 }
 
-void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
+// -----------------------------------------------------------------------------
+
+void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier)
+{
     TuiViewport::paint(buf, tier);
 
     int inset = borderInset();
@@ -77,7 +98,8 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
             for (int r = 0; r < vh; ++r) {
                 int top = r * 2, bot = top + 2;
                 int oTop = qMax(posH, top), oBot = qMin(posH + thumbH, bot);
-                if (oBot <= oTop) continue;
+                if (oBot <= oTop)
+                    continue;
                 uint32_t g = (oBot - oTop == 2) ? U'█' : (oTop == top ? U'▀' : U'▄');
                 p->cell(barCol, inset + r, int(g), mu.fg, mu.bg, uint8_t(mu.attrs));
             }
@@ -85,7 +107,10 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
     }
 }
 
-bool TuiScrollView::keyEvent(int key, const QString& text) {
+// -----------------------------------------------------------------------------
+
+bool TuiScrollView::keyEvent(int key, const QString& text)
+{
     int ch = effContentHeight();
     switch (key) {
     case tui::Up:
@@ -112,7 +137,10 @@ bool TuiScrollView::keyEvent(int key, const QString& text) {
     return TuiItem::keyEvent(key, text);
 }
 
-void TuiScrollView::wheelEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiScrollView::wheelEvent(TuiMouseEvent* ev)
+{
     if (ev->wheelDelta() > 0)
         setScrollY(m_scrollY - 3);
     else if (ev->wheelDelta() < 0)

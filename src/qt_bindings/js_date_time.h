@@ -5,7 +5,7 @@
 
 class JsDateTime : public QObject {
     Q_OBJECT
-    QDateTime m_dt;
+
 public:
     Q_INVOKABLE JsDateTime() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsDateTime(const QString& iso)
@@ -38,4 +38,7 @@ public:
     Q_INVOKABLE qint64 secsTo(qint64 epoch) const {
         return m_dt.secsTo(QDateTime::fromSecsSinceEpoch(epoch));
     }
+
+private:
+    QDateTime m_dt;
 };

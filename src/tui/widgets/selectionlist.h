@@ -12,6 +12,7 @@ class TuiSelectionListAppearance;  // C++ default appearance (defined in .cpp)
 class TuiSelectionList : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(SelectionList)
+
     Q_PROPERTY(QStringList model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)

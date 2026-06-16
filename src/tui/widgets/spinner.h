@@ -11,6 +11,7 @@ class TuiSpinnerAppearance;  // C++ default appearance (defined in spinner.cpp)
 class TuiSpinner : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Spinner)
+
     Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
     Q_PROPERTY(SpinnerStyle style READ style WRITE setStyle NOTIFY styleChanged)
     Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)

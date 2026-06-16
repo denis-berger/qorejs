@@ -7,42 +7,46 @@
 #include <termios.h>
 #include <unistd.h>
 
-namespace {
+// -----------------------------------------------------------------------------
 
 // Alt-screen mode: enter alt screen + hide cursor.  Restore resets the
 // DECSCUSR cursor shape to the terminal default (ESC[0 q) before showing it,
 // so a crash/exit mid-edit doesn't leave a bar/block cursor in the shell.
-constexpr char     kEnterAlt[]      = "\x1b[?1049h\x1b[?25l";
-constexpr unsigned kEnterAltLen     = sizeof(kEnterAlt) - 1;
-constexpr char     kRestoreAlt[]    = "\x1b[0 q\x1b[?25h\x1b[?1049l";
-constexpr unsigned kRestoreAltLen   = sizeof(kRestoreAlt) - 1;
+static constexpr char     kEnterAlt[]      = "\x1b[?1049h\x1b[?25l";
+static constexpr unsigned kEnterAltLen     = sizeof(kEnterAlt) - 1;
+static constexpr char     kRestoreAlt[]    = "\x1b[0 q\x1b[?25h\x1b[?1049l";
+static constexpr unsigned kRestoreAltLen   = sizeof(kRestoreAlt) - 1;
 
 // Inline mode: hide/show cursor only (no alt-screen switch).
-constexpr char     kEnterInline[]      = "\x1b[?25l";
-constexpr unsigned kEnterInlineLen     = sizeof(kEnterInline) - 1;
-constexpr char     kRestoreInline[]    = "\x1b[0 q\x1b[?25h";
-constexpr unsigned kRestoreInlineLen   = sizeof(kRestoreInline) - 1;
+static constexpr char     kEnterInline[]      = "\x1b[?25l";
+static constexpr unsigned kEnterInlineLen     = sizeof(kEnterInline) - 1;
+static constexpr char     kRestoreInline[]    = "\x1b[0 q\x1b[?25h";
+static constexpr unsigned kRestoreInlineLen   = sizeof(kRestoreInline) - 1;
 
-bool g_altScreen = true;
+static bool g_altScreen = true;
 
 // SGR extended mouse tracking enable/disable sequences (?1002 button+drag,
 // ?1006 SGR coordinates). Disabled in the restore path when active.
-constexpr char     kDisableMouse[]    = "\x1b[?1006l\x1b[?1002l";
-constexpr unsigned kDisableMouseLen   = sizeof(kDisableMouse) - 1;
-bool               g_mouseTracking     = false;
+static constexpr char     kDisableMouse[]    = "\x1b[?1006l\x1b[?1002l";
+static constexpr unsigned kDisableMouseLen   = sizeof(kDisableMouse) - 1;
+static bool               g_mouseTracking     = false;
 
 // TU-private state for the restore path. Stashed here (not on the RawMode
 // instance) so the atexit / signal handlers can reach it without chasing
 // pointers through possibly-already-destroyed objects.
-struct termios g_origTermios{};
-bool           g_termiosSaved = false;
+static struct termios g_origTermios{};
+static bool           g_termiosSaved = false;
 // false = restore needs to run; true = already restored / nothing to do.
-std::atomic<bool> g_restored{true};
-bool g_hooksInstalled = false;
+static std::atomic<bool> g_restored{true};
+static bool g_hooksInstalled = false;
 
-void doRestore() noexcept {
+// -----------------------------------------------------------------------------
+
+static void doRestore() noexcept
+{
     bool expected = false;
-    if (!g_restored.compare_exchange_strong(expected, true)) return;
+    if (!g_restored.compare_exchange_strong(expected, true))
+        return;
     if (g_mouseTracking) {
         ssize_t m = ::write(STDOUT_FILENO, kDisableMouse, kDisableMouseLen);
         (void)m;
@@ -56,7 +60,10 @@ void doRestore() noexcept {
     (void)r;
 }
 
-void signalRestoreHandler(int sig) noexcept {
+// -----------------------------------------------------------------------------
+
+static void signalRestoreHandler(int sig) noexcept
+{
     doRestore();
     // Re-raise with the default handler so the kernel produces the right
     // exit code / core dump.
@@ -64,10 +71,19 @@ void signalRestoreHandler(int sig) noexcept {
     std::raise(sig);
 }
 
-void atexitHandler() noexcept { doRestore(); }
+// -----------------------------------------------------------------------------
 
-void installHooksOnce() {
-    if (g_hooksInstalled) return;
+static void atexitHandler() noexcept
+{
+    doRestore();
+}
+
+// -----------------------------------------------------------------------------
+
+static void installHooksOnce()
+{
+    if (g_hooksInstalled)
+        return;
     g_hooksInstalled = true;
     std::atexit(atexitHandler);
     for (int s : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL,
@@ -76,9 +92,10 @@ void installHooksOnce() {
     }
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-RawMode::RawMode(bool altScreen) {
+RawMode::RawMode(bool altScreen)
+{
     installHooksOnce();
     g_altScreen = altScreen;
     if (tcgetattr(STDIN_FILENO, &m_orig) == 0) {
@@ -97,10 +114,17 @@ RawMode::RawMode(bool altScreen) {
     m_active = true;
 }
 
-RawMode::~RawMode() {
-    if (m_active) doRestore();
+// -----------------------------------------------------------------------------
+
+RawMode::~RawMode()
+{
+    if (m_active)
+        doRestore();
 }
 
-void setMouseTracking(bool enabled) {
+// -----------------------------------------------------------------------------
+
+void setMouseTracking(bool enabled)
+{
     g_mouseTracking = enabled;
 }

@@ -1,5 +1,4 @@
 #include "tui_screen_base.h"
-
 #include "tui_popup.h"
 #include "tui/terminal/raw_mode.h"
 #include "tui/render/unicode_width.h"
@@ -15,22 +14,35 @@
 #include <csignal>
 #include <cstdlib>
 
+// -----------------------------------------------------------------------------
+
 TuiScreenBase* TuiScreenBase::s_active = nullptr;
 int TuiScreenBase::s_sigwinchPipe[2] = { -1, -1 };
 QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
 
-void TuiScreenBase::sigwinchHandler(int) {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::sigwinchHandler(int)
+{
     char c = 1;
     ::write(s_sigwinchPipe[1], &c, 1);
 }
 
-TuiScreenBase::TuiScreenBase(QObject* parent) : TuiItem(parent) {
+// -----------------------------------------------------------------------------
+
+TuiScreenBase::TuiScreenBase(QObject* parent)
+    : TuiItem(parent)
+{
     // Terminal mouse tracking is driven by mouseMode (see setMouseMode),
     // not by the per-item mouseEnabled policy.
 }
 
-void TuiScreenBase::setMouseMode(MouseMode m) {
-    if (m_mouseMode == m) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::setMouseMode(MouseMode m)
+{
+    if (m_mouseMode == m)
+        return;
     const bool wasTracking = (m_mouseMode != None);
     const bool nowTracking = (m != None);
     m_mouseMode = m;
@@ -48,15 +60,24 @@ void TuiScreenBase::setMouseMode(MouseMode m) {
     emit mouseModeChanged();
 }
 
-TuiScreenBase::~TuiScreenBase() {
+// -----------------------------------------------------------------------------
+
+TuiScreenBase::~TuiScreenBase()
+{
     if (s_active == this) {
         if (m_mouseMode != None) {
             ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
             ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
         }
         std::signal(SIGWINCH, SIG_DFL);
-        if (s_sigwinchPipe[0] >= 0) { ::close(s_sigwinchPipe[0]); s_sigwinchPipe[0] = -1; }
-        if (s_sigwinchPipe[1] >= 0) { ::close(s_sigwinchPipe[1]); s_sigwinchPipe[1] = -1; }
+        if (s_sigwinchPipe[0] >= 0) {
+            ::close(s_sigwinchPipe[0]);
+            s_sigwinchPipe[0] = -1;
+        }
+        if (s_sigwinchPipe[1] >= 0) {
+            ::close(s_sigwinchPipe[1]);
+            s_sigwinchPipe[1] = -1;
+        }
         if (s_previousHandler) {
             qInstallMessageHandler(s_previousHandler);
             s_previousHandler = nullptr;
@@ -65,12 +86,16 @@ TuiScreenBase::~TuiScreenBase() {
     }
 }
 
-void TuiScreenBase::initTerminal(bool altScreen) {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::initTerminal(bool altScreen)
+{
     TuiItem::componentComplete();
 
     QQmlEngine* eng = qmlEngine(this);
     auto fail = [&](const char* msg) {
-        if (eng) eng->throwError(QString::fromLatin1(msg));
+        if (eng)
+            eng->throwError(QString::fromLatin1(msg));
     };
 
     if (s_active) {
@@ -93,8 +118,10 @@ void TuiScreenBase::initTerminal(bool altScreen) {
 
     struct winsize ws;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0) m_columns = ws.ws_col;
-        if (ws.ws_row > 0) m_rows = ws.ws_row;
+        if (ws.ws_col > 0)
+            m_columns = ws.ws_col;
+        if (ws.ws_row > 0)
+            m_rows = ws.ws_row;
     }
 
     m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
@@ -113,22 +140,34 @@ void TuiScreenBase::initTerminal(bool altScreen) {
     }
 }
 
-void TuiScreenBase::scheduleRender() {
-    if (m_renderPending) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::scheduleRender()
+{
+    if (m_renderPending)
+        return;
     m_renderPending = true;
     QTimer::singleShot(0, this, [this]() {
-        if (m_renderPending) doRender();
+        if (m_renderPending)
+            doRender();
     });
 }
 
-void TuiScreenBase::onSigwinch() {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::onSigwinch()
+{
     char buf[16];
     ::read(s_sigwinchPipe[0], buf, sizeof(buf));
     scheduleRender();
 }
 
-void TuiScreenBase::paintTree(TuiItem* item) {
-    if (!item->isVisible()) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::paintTree(TuiItem* item)
+{
+    if (!item->isVisible())
+        return;
     item->paint(m_buffer, m_tier);
     if (item->border() && item->width() >= 2 && item->height() >= 2) {
         // Border style: explicit borderFg/Bg win, else the Border theme role,
@@ -145,13 +184,18 @@ void TuiScreenBase::paintTree(TuiItem* item) {
     if (!item->clipsChildren())
         for (int i = 0; i < item->childCount(); ++i) {
             TuiItem* child = item->childAt(i);
-            if (child->isOverlay()) continue;  // painted by paintOverlays()
+            if (child->isOverlay())
+                continue;  // painted by paintOverlays()
             paintTree(child);
         }
 }
 
-void TuiScreenBase::paintOverlays() {
-    if (m_overlays.isEmpty()) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::paintOverlays()
+{
+    if (m_overlays.isEmpty())
+        return;
 
     bool anyDim = false;
     for (TuiItem* ov : m_overlays)
@@ -159,10 +203,12 @@ void TuiScreenBase::paintOverlays() {
             anyDim = true;
             break;
         }
-    if (anyDim) m_buffer.applyDim();
+    if (anyDim)
+        m_buffer.applyDim();
 
     for (TuiItem* ov : m_overlays) {
-        if (!ov->isVisible()) continue;
+        if (!ov->isVisible())
+            continue;
         // Opaque panel: reset the overlay's rect to blank cells so the
         // (possibly dimmed) background never shows through gaps between widgets.
         for (int r = ov->y(); r < ov->y() + ov->height(); ++r)
@@ -172,20 +218,31 @@ void TuiScreenBase::paintOverlays() {
     }
 }
 
-TuiItem* TuiScreenBase::activeScopeRoot() const {
+// -----------------------------------------------------------------------------
+
+TuiItem* TuiScreenBase::activeScopeRoot() const
+{
     return m_overlays.isEmpty() ? const_cast<TuiScreenBase*>(this)
                                 : m_overlays.last();
 }
 
-TuiItem* TuiScreenBase::topModalOverlay() const {
-    if (m_overlays.isEmpty()) return nullptr;
+// -----------------------------------------------------------------------------
+
+TuiItem* TuiScreenBase::topModalOverlay() const
+{
+    if (m_overlays.isEmpty())
+        return nullptr;
     TuiItem* top = m_overlays.last();
     auto* p = qobject_cast<TuiPopup*>(top);
     return (p && p->modal()) ? top : nullptr;
 }
 
-void TuiScreenBase::addOverlay(TuiItem* overlay) {
-    if (m_overlays.contains(overlay)) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::addOverlay(TuiItem* overlay)
+{
+    if (m_overlays.contains(overlay))
+        return;
     m_overlaySavedFocus.append(QPointer<TuiItem>(m_focusedItem));
     m_overlays.append(overlay);
     // Move focus into the overlay (first focusable descendant, if any).
@@ -195,9 +252,13 @@ void TuiScreenBase::addOverlay(TuiItem* overlay) {
     scheduleRender();
 }
 
-void TuiScreenBase::removeOverlay(TuiItem* overlay) {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::removeOverlay(TuiItem* overlay)
+{
     int idx = m_overlays.indexOf(overlay);
-    if (idx < 0) return;
+    if (idx < 0)
+        return;
     TuiItem* restore = m_overlaySavedFocus.value(idx).data();
     m_overlays.removeAt(idx);
     m_overlaySavedFocus.removeAt(idx);
@@ -206,19 +267,26 @@ void TuiScreenBase::removeOverlay(TuiItem* overlay) {
     scheduleRender();
 }
 
-void TuiScreenBase::applyAttachedPropsTree(TuiItem* item) {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::applyAttachedPropsTree(TuiItem* item)
+{
     item->applyAttachedProps();
     for (int i = 0; i < item->childCount(); ++i)
         applyAttachedPropsTree(item->childAt(i));
 }
 
-QString TuiScreenBase::inspect() const {
+// -----------------------------------------------------------------------------
+
+QString TuiScreenBase::inspect() const
+{
     QString result;
     for (int r = 0; r < m_buffer.rows(); ++r) {
         QString line;
         for (int c = 0; c < m_buffer.cols(); ++c) {
             const tui::Cell& cell = m_buffer.cellAt(c, r);
-            if (cell.ch == tui::kWideContinuation) continue;
+            if (cell.ch == tui::kWideContinuation)
+                continue;
             if (cell.ch < 0x20) {
                 line += QLatin1Char(' ');
             } else {
@@ -228,32 +296,48 @@ QString TuiScreenBase::inspect() const {
             }
         }
         int end = line.size();
-        while (end > 0 && line.at(end - 1) == QLatin1Char(' ')) --end;
+        while (end > 0 && line.at(end - 1) == QLatin1Char(' '))
+            --end;
         line.truncate(end);
-        if (r > 0) result += QLatin1Char('\n');
+        if (r > 0)
+            result += QLatin1Char('\n');
         result += line;
     }
     return result;
 }
 
-QString TuiScreenBase::lastOutputString() const {
+// -----------------------------------------------------------------------------
+
+QString TuiScreenBase::lastOutputString() const
+{
     return QString::fromUtf8(m_lastOutput);
 }
 
-void TuiScreenBase::setDiffEnabled(bool v) {
-    if (m_diffEnabled == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::setDiffEnabled(bool v)
+{
+    if (m_diffEnabled == v)
+        return;
     m_diffEnabled = v;
     emit diffEnabledChanged();
 }
 
-void TuiScreenBase::setHardwareCursor(bool v) {
-    if (m_hardwareCursor == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::setHardwareCursor(bool v)
+{
+    if (m_hardwareCursor == v)
+        return;
     m_hardwareCursor = v;
     emit hardwareCursorChanged();
     scheduleRender();
 }
 
-void TuiScreenBase::appendCursorSequence(QByteArray& out, int startRow) const {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::appendCursorSequence(QByteArray& out, int startRow) const
+{
     int col = 0, row = 0, shape = 0;
     if (m_focusedItem && m_focusedItem->hardwareCursorActive() &&
         m_focusedItem->cursorInfo(col, row, shape)) {
@@ -274,10 +358,14 @@ void TuiScreenBase::appendCursorSequence(QByteArray& out, int startRow) const {
     }
 }
 
-void TuiScreenBase::onStdinReady() {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::onStdinReady()
+{
     char buf[64];
     ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
-    if (n <= 0) return;
+    if (n <= 0)
+        return;
 
     m_keyParser.feed(buf, static_cast<size_t>(n));
 
@@ -303,7 +391,10 @@ void TuiScreenBase::onStdinReady() {
     }
 }
 
-void TuiScreenBase::onEscapeTimeout() {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::onEscapeTimeout()
+{
     m_keyParser.flushEscape();
     while (m_keyParser.hasEvent()) {
         tui::KeyEvent ev = m_keyParser.nextEvent();
@@ -320,8 +411,12 @@ void TuiScreenBase::onEscapeTimeout() {
     }
 }
 
-void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
-    if (m_dispatching) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev)
+{
+    if (m_dispatching)
+        return;
     m_dispatching = true;
 
     if (m_lastKey != int(ev.key)) {
@@ -367,10 +462,16 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
         TuiItem* before = m_focusedItem;
         TuiItem* target = m_focusedItem;
         while (target && target != this) {
-            if (target->keyEvent(int(ev.key), ev.text)) { handled = true; break; }
+            if (target->keyEvent(int(ev.key), ev.text)) {
+                handled = true;
+                break;
+            }
             // A handler that moved focus (without returning true) also counts
             // as consuming the key.
-            if (m_focusedItem != before) { handled = true; break; }
+            if (m_focusedItem != before) {
+                handled = true;
+                break;
+            }
             target = qobject_cast<TuiItem*>(target->parent());
         }
     }
@@ -382,7 +483,8 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
         case tui::Down:  focusInDirection(Direction::Down);  break;
         case tui::Left:  focusInDirection(Direction::Left);  break;
         case tui::Right: focusInDirection(Direction::Right); break;
-        default: break;
+        default:
+            break;
         }
     }
 
@@ -391,50 +493,70 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev) {
     m_dispatching = false;
 }
 
-// --- Focus management ---
+// -----------------------------------------------------------------------------
+// Focus management
 
-void TuiScreenBase::requestFocus(TuiItem* item) {
+void TuiScreenBase::requestFocus(TuiItem* item)
+{
     setFocusedItem(item);
 }
 
-void TuiScreenBase::focusNext() {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::focusNext()
+{
     QVector<TuiItem*> items;
     collectFocusableItems(activeScopeRoot(), items);
-    if (items.isEmpty()) return;
+    if (items.isEmpty())
+        return;
 
     int idx = items.indexOf(m_focusedItem);
     int next = (idx + 1) % items.size();
     setFocusedItem(items[next]);
 }
 
-void TuiScreenBase::focusPrevious() {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::focusPrevious()
+{
     QVector<TuiItem*> items;
     collectFocusableItems(activeScopeRoot(), items);
-    if (items.isEmpty()) return;
+    if (items.isEmpty())
+        return;
 
     int idx = items.indexOf(m_focusedItem);
     int prev = (idx <= 0) ? items.size() - 1 : idx - 1;
     setFocusedItem(items[prev]);
 }
 
-void TuiScreenBase::collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out) {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out)
+{
     for (int i = 0; i < root->childCount(); ++i) {
         TuiItem* child = root->childAt(i);
-        if (!child->isVisible()) continue;
+        if (!child->isVisible())
+            continue;
         if (child->focus())
             out.append(child);
         collectFocusableItems(child, out);
     }
 }
 
-void TuiScreenBase::setFocusedItem(TuiItem* item) {
-    if (m_focusedItem == item) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::setFocusedItem(TuiItem* item)
+{
+    if (m_focusedItem == item)
+        return;
     if (m_focusedItem)
         m_focusedItem->setActiveFocusInternal(false);
     m_focusedItem = item;
     if (m_focusedItem)
         m_focusedItem->setActiveFocusInternal(true);
 }
+
+// -----------------------------------------------------------------------------
 
 // Compute an item's absolute screen rect (`screen`) and its viewport-clipped
 // visible rect (`visible`).  Items inside a clipsChildren container live in
@@ -443,14 +565,18 @@ void TuiScreenBase::setFocusedItem(TuiItem* item) {
 // its scroll offset and intersecting with the container's visible viewport.
 // Returns false when the item is scrolled/clipped entirely out of view, so
 // directional focus navigation can skip targets the user can't see.
-static bool itemScreenRects(TuiItem* item, QRect& screen, QRect& visible) {
+static bool itemScreenRects(TuiItem* item, QRect& screen, QRect& visible)
+{
     const QRect local(item->x(), item->y(), item->width(), item->height());
     for (QObject* p = item->parent(); p; p = p->parent()) {
         auto* anc = qobject_cast<TuiItem*>(p);
-        if (!anc) break;
-        if (!anc->clipsChildren()) continue;
+        if (!anc)
+            break;
+        if (!anc->clipsChildren())
+            continue;
         QRect ancScreen, ancVisible;
-        if (!itemScreenRects(anc, ancScreen, ancVisible)) return false;
+        if (!itemScreenRects(anc, ancScreen, ancVisible))
+            return false;
         // Content origin (0,0) maps to the container's true top-left, plus any
         // inset stolen by a border, offset by how far its content has scrolled.
         const int ox = anc->contentOriginX(), oy = anc->contentOriginY();
@@ -468,16 +594,22 @@ static bool itemScreenRects(TuiItem* item, QRect& screen, QRect& visible) {
     return true;
 }
 
-void TuiScreenBase::focusInDirection(Direction dir) {
-    if (!m_focusedItem) return;
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::focusInDirection(Direction dir)
+{
+    if (!m_focusedItem)
+        return;
 
     QVector<TuiItem*> items;
     collectFocusableItems(activeScopeRoot(), items);
-    if (items.size() < 2) return;
+    if (items.size() < 2)
+        return;
 
     // Focused item's visible rectangle edges (in absolute screen coords).
     QRect fScreen, fVisible;
-    if (!itemScreenRects(m_focusedItem, fScreen, fVisible)) return;
+    if (!itemScreenRects(m_focusedItem, fScreen, fVisible))
+        return;
     const int fl = fVisible.left();
     const int ft = fVisible.top();
     const int fr = fVisible.left() + fVisible.width();
@@ -489,11 +621,13 @@ void TuiScreenBase::focusInDirection(Direction dir) {
     int       bestPerp    = 0;   // perpendicular centre distance
 
     for (TuiItem* cand : items) {
-        if (cand == m_focusedItem) continue;
+        if (cand == m_focusedItem)
+            continue;
 
         // Skip candidates scrolled/clipped out of their container's viewport.
         QRect cScreen, cVisible;
-        if (!itemScreenRects(cand, cScreen, cVisible)) continue;
+        if (!itemScreenRects(cand, cScreen, cVisible))
+            continue;
         const int cl = cVisible.left();
         const int ct = cVisible.top();
         const int cr = cVisible.left() + cVisible.width();
@@ -503,23 +637,27 @@ void TuiScreenBase::focusInDirection(Direction dir) {
         bool overlap;
         switch (dir) {
         case Direction::Right:
-            if (cl < fr) continue;                 // must be to the right
+            if (cl < fr)
+                continue;                 // must be to the right
             primary = cl - fr;
             overlap = ct < fb && cb > ft;           // vertical span overlaps
             break;
         case Direction::Left:
-            if (cr > fl) continue;
+            if (cr > fl)
+                continue;
             primary = fl - cr;
             overlap = ct < fb && cb > ft;
             break;
         case Direction::Down:
-            if (ct < fb) continue;                  // must be below
+            if (ct < fb)
+                continue;                  // must be below
             primary = ct - fb;
             overlap = cl < fr && cr > fl;           // horizontal span overlaps
             break;
         case Direction::Up:
         default:
-            if (cb > ft) continue;
+            if (cb > ft)
+                continue;
             primary = ft - cb;
             overlap = cl < fr && cr > fl;
             break;
@@ -555,18 +693,23 @@ void TuiScreenBase::focusInDirection(Direction dir) {
         setFocusedItem(best);
 }
 
-void TuiScreenBase::grantInitialFocus() {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::grantInitialFocus()
+{
     QVector<TuiItem*> items;
     collectFocusableItems(this, items);
     if (!items.isEmpty())
         setFocusedItem(items.first());
 }
 
-// --- Console redirect ---
+// -----------------------------------------------------------------------------
+// Console redirect
 
 void TuiScreenBase::tuiMessageHandler(QtMsgType type,
-                                       const QMessageLogContext& ctx,
-                                       const QString& msg) {
+                                      const QMessageLogContext& ctx,
+                                      const QString& msg)
+{
     static bool s_inHandler = false;
     if (s_inHandler || !s_active) {
         if (s_previousHandler)
@@ -595,25 +738,33 @@ void TuiScreenBase::tuiMessageHandler(QtMsgType type,
     s_inHandler = false;
 }
 
-// --- Mouse dispatch ---
+// -----------------------------------------------------------------------------
+// Mouse dispatch
 
-TuiItem* TuiScreenBase::itemAt(int col, int row, TuiItem* root) {
+TuiItem* TuiScreenBase::itemAt(int col, int row, TuiItem* root)
+{
     // Find the deepest mouseEnabled item whose rect contains (col, row).
     for (int i = root->childCount() - 1; i >= 0; --i) {
         TuiItem* child = root->childAt(i);
-        if (!child->isVisible()) continue;
+        if (!child->isVisible())
+            continue;
         if (col >= child->x() && col < child->x() + child->width() &&
             row >= child->y() && row < child->y() + child->height()) {
             TuiItem* deeper = itemAt(col, row, child);
-            if (deeper) return deeper;
-            if (child->effectiveMouseEnabled()) return child;
+            if (deeper)
+                return deeper;
+            if (child->effectiveMouseEnabled())
+                return child;
         }
     }
     return nullptr;
 }
 
+// -----------------------------------------------------------------------------
+
 static void dispatchByAction(TuiItem* item, TuiMouseEvent* ev,
-                              tui::MouseAction action) {
+                             tui::MouseAction action)
+{
     switch (action) {
     case tui::MousePress:       item->mousePressEvent(ev); break;
     case tui::MouseRelease:     item->mouseReleaseEvent(ev); break;
@@ -623,7 +774,10 @@ static void dispatchByAction(TuiItem* item, TuiMouseEvent* ev,
     }
 }
 
-void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev) {
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev)
+{
     if (!m_mouseEvent)
         m_mouseEvent = new TuiMouseEvent(this);
     TuiMouseEvent* ev = m_mouseEvent;
@@ -688,7 +842,10 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev) {
         TuiItem* parent = qobject_cast<TuiItem*>(cur->parent());
         cur = nullptr;
         while (parent) {
-            if (parent->effectiveMouseEnabled()) { cur = parent; break; }
+            if (parent->effectiveMouseEnabled()) {
+                cur = parent;
+                break;
+            }
             parent = qobject_cast<TuiItem*>(parent->parent());
         }
     }

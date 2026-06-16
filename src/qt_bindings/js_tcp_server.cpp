@@ -1,72 +1,118 @@
 #include "js_tcp_server.h"
 #include "js_tcp_socket.h"
-
 #include "event_tracker.h"
 
 #include <QHostAddress>
 
+// -----------------------------------------------------------------------------
+
 thread_local EventTracker* JsTcpServer::s_tracker = nullptr;
 
-JsTcpServer::JsTcpServer() : QTcpServer() {}
+// -----------------------------------------------------------------------------
 
-JsTcpServer::~JsTcpServer() {
-    if (m_retained) releaseTracker();
+JsTcpServer::JsTcpServer()
+    : QTcpServer() {}
+
+// -----------------------------------------------------------------------------
+
+JsTcpServer::~JsTcpServer()
+{
+    if (m_retained)
+        releaseTracker();
 }
 
-bool JsTcpServer::listen(const QString& host, int port) {
+// -----------------------------------------------------------------------------
+
+bool JsTcpServer::listen(const QString& host, int port)
+{
     QHostAddress addr = host.isEmpty() ? QHostAddress::Any : QHostAddress(host);
     bool ok = QTcpServer::listen(addr, quint16(port));
-    if (ok) retainTracker();
+    if (ok)
+        retainTracker();
     return ok;
 }
 
-void JsTcpServer::close() {
+// -----------------------------------------------------------------------------
+
+void JsTcpServer::close()
+{
     QTcpServer::close();
-    if (m_retained) releaseTracker();
+    if (m_retained)
+        releaseTracker();
 }
 
-bool JsTcpServer::isListening() const {
+// -----------------------------------------------------------------------------
+
+bool JsTcpServer::isListening() const
+{
     return QTcpServer::isListening();
 }
 
-int JsTcpServer::serverPort() const {
+// -----------------------------------------------------------------------------
+
+int JsTcpServer::serverPort() const
+{
     return QTcpServer::serverPort();
 }
 
-QString JsTcpServer::serverAddress() const {
+// -----------------------------------------------------------------------------
+
+QString JsTcpServer::serverAddress() const
+{
     return QTcpServer::serverAddress().toString();
 }
 
-bool JsTcpServer::hasPendingConnections() const {
+// -----------------------------------------------------------------------------
+
+bool JsTcpServer::hasPendingConnections() const
+{
     return QTcpServer::hasPendingConnections();
 }
 
-int JsTcpServer::maxPendingConnections() const {
+// -----------------------------------------------------------------------------
+
+int JsTcpServer::maxPendingConnections() const
+{
     return QTcpServer::maxPendingConnections();
 }
 
-void JsTcpServer::setMaxPendingConnections(int n) {
+// -----------------------------------------------------------------------------
+
+void JsTcpServer::setMaxPendingConnections(int n)
+{
     QTcpServer::setMaxPendingConnections(n);
 }
 
-QTcpSocket* JsTcpServer::nextPendingConnection() {
+// -----------------------------------------------------------------------------
+
+QTcpSocket* JsTcpServer::nextPendingConnection()
+{
     return QTcpServer::nextPendingConnection();
 }
 
-void JsTcpServer::incomingConnection(qintptr socketDescriptor) {
+// -----------------------------------------------------------------------------
+
+void JsTcpServer::incomingConnection(qintptr socketDescriptor)
+{
     auto* sock = new JsTcpSocket();
     sock->setSocketDescriptor(socketDescriptor);
     addPendingConnection(sock);
 }
 
-void JsTcpServer::retainTracker() {
+// -----------------------------------------------------------------------------
+
+void JsTcpServer::retainTracker()
+{
     if (!m_retained && s_tracker) {
         s_tracker->retain();
         m_retained = true;
     }
 }
 
-void JsTcpServer::releaseTracker() {
+// -----------------------------------------------------------------------------
+
+void JsTcpServer::releaseTracker()
+{
     if (m_retained && s_tracker) {
         s_tracker->release();
         m_retained = false;

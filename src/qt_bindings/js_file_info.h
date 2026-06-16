@@ -13,7 +13,7 @@
 // automatically (a value-type registered with the meta system).
 class JsFileInfo : public QObject {
     Q_OBJECT
-    QFileInfo m_fi;
+
 public:
     Q_INVOKABLE JsFileInfo() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsFileInfo(const QString& path) : QObject(nullptr), m_fi(path) {}
@@ -58,4 +58,7 @@ public:
 
     // Permission bits — int matches QFile::Permissions QFlag layout.
     Q_INVOKABLE int permissions() const { return int(m_fi.permissions()); }
+
+private:
+    QFileInfo m_fi;
 };

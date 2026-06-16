@@ -3,27 +3,45 @@
 #include <QCoreApplication>
 #include <QTimer>
 
-EventTracker::EventTracker(QObject* parent) : QObject(parent) {}
+// -----------------------------------------------------------------------------
 
-void EventTracker::retain() {
+EventTracker::EventTracker(QObject* parent)
+    : QObject(parent) {}
+
+// -----------------------------------------------------------------------------
+
+void EventTracker::retain()
+{
     ++m_count;
 }
 
-void EventTracker::release() {
+// -----------------------------------------------------------------------------
+
+void EventTracker::release()
+{
     --m_count;
     Q_ASSERT(m_count >= 0);
     maybeQuit();
 }
 
-void EventTracker::topLevelFinished() {
+// -----------------------------------------------------------------------------
+
+void EventTracker::topLevelFinished()
+{
     m_topLevelFinished = true;
     maybeQuit();
 }
 
-void EventTracker::maybeQuit() {
-    if (m_disabled) return;
-    if (!m_topLevelFinished || m_count != 0) return;
-    if (m_checkPending) return;
+// -----------------------------------------------------------------------------
+
+void EventTracker::maybeQuit()
+{
+    if (m_disabled)
+        return;
+    if (!m_topLevelFinished || m_count != 0)
+        return;
+    if (m_checkPending)
+        return;
     m_checkPending = true;
 
     // Defer with a small wall-clock delay. V4 in Qt 6.8 interleaves Qt
@@ -38,12 +56,18 @@ void EventTracker::maybeQuit() {
     QTimer::singleShot(5, this, [this]{ checkQuit(); });
 }
 
-void EventTracker::checkQuit() {
+// -----------------------------------------------------------------------------
+
+void EventTracker::checkQuit()
+{
     m_checkPending = false;
-    if (m_disabled) return;
+    if (m_disabled)
+        return;
     if (m_topLevelFinished && m_count == 0) {
-        if (m_quitFn) m_quitFn();
-        else QCoreApplication::quit();
+        if (m_quitFn)
+            m_quitFn();
+        else
+            QCoreApplication::quit();
     }
     // If count went back up, a future release() that drops it to 0 will
     // re-arm via maybeQuit().

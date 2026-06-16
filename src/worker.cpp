@@ -19,25 +19,32 @@
 #include <QQmlEngine>
 #include <QThread>
 
+// -----------------------------------------------------------------------------
+
 // Invoke JSON.parse in the engine's context. Returns undefined on parse error
 // (callers should treat that as "no payload" — we never feed JSON.parse a
 // string that didn't come from JSON.stringify, so errors are unexpected).
-static QJSValue parseJsonInEngine(QQmlEngine& engine, const QString& json) {
+static QJSValue parseJsonInEngine(QQmlEngine& engine, const QString& json)
+{
     QJSValue jsonGlobal = engine.globalObject().property(QStringLiteral("JSON"));
     QJSValue parseFn    = jsonGlobal.property(QStringLiteral("parse"));
     return parseFn.callWithInstance(jsonGlobal, { QJSValue(json) });
 }
 
+// -----------------------------------------------------------------------------
+
 // Stringify a JS value using the engine's own JSON.stringify. Returns
 // QString() (null) for non-serializable inputs (functions, undefined,
 // cycles → V4 throws inside stringify). Caller decides how to surface this.
 static QString stringifyInEngine(QJSEngine& engine, const QJSValue& data,
-                                 QJSValue* errorOut) {
+                                 QJSValue* errorOut)
+{
     QJSValue jsonGlobal = engine.globalObject().property(QStringLiteral("JSON"));
     QJSValue stringify  = jsonGlobal.property(QStringLiteral("stringify"));
     QJSValue result     = stringify.callWithInstance(jsonGlobal, { data });
     if (result.isError()) {
-        if (errorOut) *errorOut = result;
+        if (errorOut)
+            *errorOut = result;
         return {};
     }
     if (result.isUndefined()) {
@@ -46,13 +53,15 @@ static QString stringifyInEngine(QJSEngine& engine, const QJSValue& data,
     return result.toString();
 }
 
-// ── WorkerInbox ───────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// WorkerInbox
 // Lives in the worker thread. Main thread posts messages via
 // QMetaObject::invokeMethod(inbox, "deliver", QueuedConnection, ...), which
 // wakes the worker's event loop and dispatches into the worker's engine.
 
 class WorkerInbox : public QObject {
     Q_OBJECT
+
 public:
     explicit WorkerInbox(QQmlEngine* engine, QObject* parent = nullptr)
         : QObject(parent), m_engine(engine) {}
@@ -70,12 +79,14 @@ private:
     QQmlEngine* m_engine;
 };
 
-// ── WorkerBridge ──────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// WorkerBridge
 // Lives in the worker thread. The worker script calls bridge.send() which
 // delivers a JSON string to the main thread via QMetaObject::invokeMethod.
 
 class WorkerBridge : public QObject {
     Q_OBJECT
+
 public:
     explicit WorkerBridge(JsWorker* parentWorker, QObject* parent = nullptr)
         : QObject(parent), m_parent(parentWorker) {}
@@ -90,12 +101,16 @@ private:
     JsWorker* m_parent;
 };
 
-// ── JsWorker ──────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// JsWorker
 
 thread_local EventTracker* JsWorker::s_tracker = nullptr;
 
+// -----------------------------------------------------------------------------
+
 JsWorker::JsWorker(const QString& scriptPath)
-    : QObject(nullptr), m_scriptPath(scriptPath)
+    : QObject(nullptr)
+    , m_scriptPath(scriptPath)
 {
     if (s_tracker) {
         s_tracker->retain();
@@ -182,7 +197,10 @@ JsWorker::JsWorker(const QString& scriptPath)
     m_thread->start();
 }
 
-JsWorker::~JsWorker() {
+// -----------------------------------------------------------------------------
+
+JsWorker::~JsWorker()
+{
     if (m_thread) {
         if (m_thread->isRunning()) {
             terminate();
@@ -195,21 +213,40 @@ JsWorker::~JsWorker() {
     releaseTrackerOnce();
 }
 
-void JsWorker::releaseTrackerOnce() {
+// -----------------------------------------------------------------------------
+
+void JsWorker::releaseTrackerOnce()
+{
     if (m_retainedTracker && s_tracker) {
         s_tracker->release();
         m_retainedTracker = false;
     }
 }
 
-QJSValue JsWorker::onmessage() const { return m_onmessage; }
-void JsWorker::setOnmessage(const QJSValue& fn) { m_onmessage = fn; }
+// -----------------------------------------------------------------------------
 
-void JsWorker::postMessage(const QJSValue& data) {
-    if (m_terminated) return;
+QJSValue JsWorker::onmessage() const
+{
+    return m_onmessage;
+}
+
+// -----------------------------------------------------------------------------
+
+void JsWorker::setOnmessage(const QJSValue& fn)
+{
+    m_onmessage = fn;
+}
+
+// -----------------------------------------------------------------------------
+
+void JsWorker::postMessage(const QJSValue& data)
+{
+    if (m_terminated)
+        return;
 
     QJSEngine* engine = qjsEngine(this);
-    if (!engine) return;
+    if (!engine)
+        return;
 
     QJSValue err;
     QString json = stringifyInEngine(*engine, data, &err);
@@ -235,7 +272,10 @@ void JsWorker::postMessage(const QJSValue& data) {
     }
 }
 
-void JsWorker::terminate() {
+// -----------------------------------------------------------------------------
+
+void JsWorker::terminate()
+{
     m_terminated = true;
     {
         QMutexLocker lock(&m_mutex);
@@ -249,7 +289,10 @@ void JsWorker::terminate() {
     releaseTrackerOnce();
 }
 
-void JsWorker::setWorkerHandles(QObject* inbox, QEventLoop* loop) {
+// -----------------------------------------------------------------------------
+
+void JsWorker::setWorkerHandles(QObject* inbox, QEventLoop* loop)
+{
     QMutexLocker lock(&m_mutex);
     m_inbox = inbox;
     m_loop  = loop;
@@ -263,12 +306,18 @@ void JsWorker::setWorkerHandles(QObject* inbox, QEventLoop* loop) {
     }
 }
 
-void JsWorker::deliverToMain(const QString& json) {
-    if (m_terminated) return;
-    if (!m_onmessage.isCallable()) return;
+// -----------------------------------------------------------------------------
+
+void JsWorker::deliverToMain(const QString& json)
+{
+    if (m_terminated)
+        return;
+    if (!m_onmessage.isCallable())
+        return;
 
     QJSEngine* engine = qjsEngine(this);
-    if (!engine) return;
+    if (!engine)
+        return;
 
     QJSValue jsonGlobal = engine->globalObject().property(QStringLiteral("JSON"));
     QJSValue parseFn    = jsonGlobal.property(QStringLiteral("parse"));

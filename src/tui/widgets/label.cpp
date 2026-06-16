@@ -2,26 +2,34 @@
 
 #include "tui/render/unicode_width.h"
 
-namespace {
+// -----------------------------------------------------------------------------
 
-int cellWidth(const QString& s) {
+static int cellWidth(const QString& s)
+{
     int w = 0;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return w;
 }
+
+// -----------------------------------------------------------------------------
 
 // Greedy word-wrap of `text` into lines that each fit within `maxW` cells.
 // Honors explicit '\n' breaks. A word longer than `maxW` is hard-broken across
 // cells (never splitting a double-width cell). `maxW <= 0` ⇒ the text is
 // returned unwrapped (one line per '\n'-delimited segment).
-QStringList wrapLines(const QString& text, int maxW) {
+static QStringList wrapLines(const QString& text, int maxW)
+{
     QStringList lines;
     const QStringList paragraphs = text.split(QLatin1Char('\n'));
     for (const QString& para : paragraphs) {
-        if (maxW <= 0) { lines.append(para); continue; }
+        if (maxW <= 0) {
+            lines.append(para);
+            continue;
+        }
 
         QString line;
         int lineW = 0;
@@ -40,12 +48,17 @@ QStringList wrapLines(const QString& text, int maxW) {
 
             // A single word too wide for the line: hard-break it by cells.
             if (wordW > maxW) {
-                if (!line.isEmpty()) { lines.append(line); line.clear(); lineW = 0; }
+                if (!line.isEmpty()) {
+                    lines.append(line);
+                    line.clear();
+                    lineW = 0;
+                }
                 QString chunk;
                 int chunkW = 0;
                 for (uint32_t cp : tui::ucs4FromQString(word)) {
                     int cw = tui::charWidth(cp);
-                    if (cw < 0) continue;
+                    if (cw < 0)
+                        continue;
                     if (chunkW + cw > maxW && !chunk.isEmpty()) {
                         lines.append(chunk);
                         chunk.clear();
@@ -60,21 +73,29 @@ QStringList wrapLines(const QString& text, int maxW) {
                 continue;
             }
 
-            if (sepW) { line += QLatin1Char(' '); lineW += 1; }
+            if (sepW) {
+                line += QLatin1Char(' ');
+                lineW += 1;
+            }
             line += word;
             lineW += wordW;
         }
         lines.append(line);  // trailing (possibly empty) line of the paragraph
     }
-    if (lines.isEmpty()) lines.append(QString());
+    if (lines.isEmpty())
+        lines.append(QString());
     return lines;
 }
 
+// -----------------------------------------------------------------------------
+
 // Width-aware sizing shared by the fast path and the appearance. Returns the
 // laid-out {usedWidth, lineCount} and stores lineCount back on the host.
-YGSize sizeLabel(TuiLabel* host, float availW, YGMeasureMode wMode) {
+static YGSize sizeLabel(TuiLabel* host, float availW, YGMeasureMode wMode)
+{
     if (!host || host->text().isEmpty()) {
-        if (host) host->setLineCount(1);
+        if (host)
+            host->setLineCount(1);
         return {0, 1};
     }
     if (!host->wrap()) {
@@ -84,12 +105,13 @@ YGSize sizeLabel(TuiLabel* host, float availW, YGMeasureMode wMode) {
     int maxW = (wMode == YGMeasureModeUndefined) ? 0 : static_cast<int>(availW);
     QStringList lines = wrapLines(host->text(), maxW);
     int usedW = 0;
-    for (const QString& l : lines) usedW = qMax(usedW, cellWidth(l));
+    for (const QString& l : lines)
+        usedW = qMax(usedW, cellWidth(l));
     host->setLineCount(lines.size());
     return {static_cast<float>(usedW), static_cast<float>(lines.size())};
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
 class TuiLabelAppearance : public TuiItem {
@@ -122,25 +144,37 @@ public:
     TuiLabel* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize labelMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
-                        float, YGMeasureMode) {
+static YGSize labelMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                               float, YGMeasureMode)
+{
     auto* label = static_cast<TuiLabel*>(YGNodeGetContext(node));
     return sizeLabel(label, availW, wMode);
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiLabel::TuiLabel(QObject* parent) : TuiItem(parent) {
+TuiLabel::TuiLabel(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), labelMeasureFunc);
 }
 
-QString TuiLabel::text() const { return m_text; }
-void TuiLabel::setText(const QString& v) {
-    if (m_text == v) return;
+// -----------------------------------------------------------------------------
+
+QString TuiLabel::text() const
+{
+    return m_text;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setText(const QString& v)
+{
+    if (m_text == v)
+        return;
     m_text = v;
     if (m_appearance) {
         markAppearanceDirty();
@@ -151,25 +185,55 @@ void TuiLabel::setText(const QString& v) {
     emit textChanged();
 }
 
-int TuiLabel::fg() const { return m_fg; }
-void TuiLabel::setFg(int v) {
-    if (m_fg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiLabel::fg() const
+{
+    return m_fg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setFg(int v)
+{
+    if (m_fg == v)
+        return;
     m_fg = v;
     emit fgChanged();
     scheduleRender();
 }
 
-int TuiLabel::bg() const { return m_bg; }
-void TuiLabel::setBg(int v) {
-    if (m_bg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiLabel::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setBg(int v)
+{
+    if (m_bg == v)
+        return;
     m_bg = v;
     emit bgChanged();
     scheduleRender();
 }
 
-bool TuiLabel::wrap() const { return m_wrap; }
-void TuiLabel::setWrap(bool v) {
-    if (m_wrap == v) return;
+// -----------------------------------------------------------------------------
+
+bool TuiLabel::wrap() const
+{
+    return m_wrap;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setWrap(bool v)
+{
+    if (m_wrap == v)
+        return;
     m_wrap = v;
     if (m_appearance) {
         markAppearanceDirty();
@@ -180,18 +244,38 @@ void TuiLabel::setWrap(bool v) {
     emit wrapChanged();
 }
 
-int TuiLabel::lineCount() const { return m_lineCount; }
-void TuiLabel::setLineCount(int v) {
-    if (m_lineCount == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiLabel::lineCount() const
+{
+    return m_lineCount;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setLineCount(int v)
+{
+    if (m_lineCount == v)
+        return;
     m_lineCount = v;
     emit lineCountChanged();
 }
 
-TuiItem* TuiLabel::createDefaultAppearance() { return new TuiLabelAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiLabel::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible() || m_text.isEmpty()) return;
+TuiItem* TuiLabel::createDefaultAppearance()
+{
+    return new TuiLabelAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible() || m_text.isEmpty())
+        return;
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     auto* p = beginPaint(buf);
     if (!m_wrap) {

@@ -9,43 +9,66 @@ namespace tui {
 
 namespace {
 
-QByteArray envOr(const char* name, QByteArray fallback = {}) {
+// -----------------------------------------------------------------------------
+
+QByteArray envOr(const char* name, QByteArray fallback = {})
+{
     const char* v = std::getenv(name);
     return v ? QByteArray(v) : fallback;
 }
 
+// -----------------------------------------------------------------------------
+
 // xterm-style 6×6×6 cube + 24-step grayscale, total 240 of the 256-color
 // palette (the first 16 are the regular ANSI colors and we don't touch
 // them here). Matches the quantization xterm itself uses.
-int quantize256(uint8_t r, uint8_t g, uint8_t b) {
+int quantize256(uint8_t r, uint8_t g, uint8_t b)
+{
     if (r == g && g == b) {
-        if (r < 8)   return 16;
-        if (r > 247) return 231;   // 232+(248-8)/10=256 is out-of-range; cap at 247
+        if (r < 8)
+            return 16;
+        if (r > 247)
+            return 231;   // 232+(248-8)/10=256 is out-of-range; cap at 247
         return 232 + (r - 8) / 10;
     }
     auto step = [](uint8_t v) {
-        if (v < 48)  return 0;
-        if (v < 115) return 1;
+        if (v < 48)
+            return 0;
+        if (v < 115)
+            return 1;
         return (v - 35) / 40;
     };
     return 16 + 36 * step(r) + 6 * step(g) + step(b);
 }
 
+// -----------------------------------------------------------------------------
+
 // Trivial 4-bit pick: bit 0=R, 1=G, 2=B, 3=bright (any channel > 192).
-int quantize16(uint8_t r, uint8_t g, uint8_t b) {
+int quantize16(uint8_t r, uint8_t g, uint8_t b)
+{
     int idx = 0;
-    if (r > 127) idx |= 1;
-    if (g > 127) idx |= 2;
-    if (b > 127) idx |= 4;
-    if (r > 192 || g > 192 || b > 192) idx |= 8;
+    if (r > 127)
+        idx |= 1;
+    if (g > 127)
+        idx |= 2;
+    if (b > 127)
+        idx |= 4;
+    if (r > 192 || g > 192 || b > 192)
+        idx |= 8;
     return idx;
 }
 
-void appendDecimal(QByteArray& out, int n) {
+// -----------------------------------------------------------------------------
+
+void appendDecimal(QByteArray& out, int n)
+{
     out += QByteArray::number(n);
 }
 
-void appendColorParams(QByteArray& out, uint32_t color, bool isBg, ColorTier tier) {
+// -----------------------------------------------------------------------------
+
+void appendColorParams(QByteArray& out, uint32_t color, bool isBg, ColorTier tier)
+{
     const uint8_t r = (color >> 16) & 0xFF;
     const uint8_t g = (color >>  8) & 0xFF;
     const uint8_t b =  color        & 0xFF;
@@ -79,20 +102,32 @@ void appendColorParams(QByteArray& out, uint32_t color, bool isBg, ColorTier tie
     }
 }
 
-QByteArray sgrFor(uint32_t fg, uint32_t bg, uint8_t attrs, ColorTier tier) {
+// -----------------------------------------------------------------------------
+
+QByteArray sgrFor(uint32_t fg, uint32_t bg, uint8_t attrs, ColorTier tier)
+{
     QByteArray out = "\x1b[0";
-    if (attrs & AttrBold)      out += ";1";
-    if (attrs & AttrDim)       out += ";2";
-    if (attrs & AttrItalic)    out += ";3";
-    if (attrs & AttrUnderline) out += ";4";
-    if (attrs & AttrReverse)   out += ";7";
+    if (attrs & AttrBold)
+        out += ";1";
+    if (attrs & AttrDim)
+        out += ";2";
+    if (attrs & AttrItalic)
+        out += ";3";
+    if (attrs & AttrUnderline)
+        out += ";4";
+    if (attrs & AttrReverse)
+        out += ";7";
     if (tier != ColorTier::Mono) {
-        if (fg != ColorDefault) appendColorParams(out, fg, /*isBg*/false, tier);
-        if (bg != ColorDefault) appendColorParams(out, bg, /*isBg*/true,  tier);
+        if (fg != ColorDefault)
+            appendColorParams(out, fg, /*isBg*/false, tier);
+        if (bg != ColorDefault)
+            appendColorParams(out, bg, /*isBg*/true,  tier);
     }
     out += 'm';
     return out;
 }
+
+// -----------------------------------------------------------------------------
 
 // Normalize style fields not relevant at the active tier so coalescing
 // doesn't emit redundant SGRs.
@@ -102,24 +137,38 @@ struct Style {
     uint8_t  attrs;
     bool operator==(const Style&) const = default;
 };
-Style styleOf(const Cell& c, ColorTier tier) {
-    if (tier == ColorTier::Mono) return {ColorDefault, ColorDefault, c.attrs};
+
+// -----------------------------------------------------------------------------
+
+Style styleOf(const Cell& c, ColorTier tier)
+{
+    if (tier == ColorTier::Mono)
+        return {ColorDefault, ColorDefault, c.attrs};
     return {c.fg, c.bg, c.attrs};
 }
 
 } // namespace
 
-ColorTier detectColorTier() {
-    if (!envOr("NO_COLOR").isEmpty()) return ColorTier::Mono;
+// -----------------------------------------------------------------------------
+
+ColorTier detectColorTier()
+{
+    if (!envOr("NO_COLOR").isEmpty())
+        return ColorTier::Mono;
     const QByteArray ct = envOr("COLORTERM").toLower();
-    if (ct == "truecolor" || ct == "24bit") return ColorTier::Truecolor;
+    if (ct == "truecolor" || ct == "24bit")
+        return ColorTier::Truecolor;
     const QByteArray term = envOr("TERM");
-    if (term.contains("256color"))          return ColorTier::Ansi256;
+    if (term.contains("256color"))
+        return ColorTier::Ansi256;
     return ColorTier::Ansi16;
 }
 
+// -----------------------------------------------------------------------------
+
 void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
-              int startRow) {
+              int startRow)
+{
     const int rows = buf.rows();
     const int cols = buf.cols();
 
@@ -132,7 +181,8 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
         out += ";1H";
         for (int c = 0; c < cols; ++c) {
             const Cell& cell = buf.cellAt(c, r);
-            if (cell.ch == kWideContinuation) continue;
+            if (cell.ch == kWideContinuation)
+                continue;
             Style s = styleOf(cell, tier);
             if (!havePrev || !(s == prev)) {
                 out += sgrFor(s.fg, s.bg, s.attrs, tier);
@@ -145,8 +195,11 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
     out += "\x1b[0m";
 }
 
+// -----------------------------------------------------------------------------
+
 void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
-              ColorTier tier, QByteArray& out, int startRow) {
+              ColorTier tier, QByteArray& out, int startRow)
+{
     const int rows = newBuf.rows();
     const int cols = newBuf.cols();
 
@@ -165,7 +218,8 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
             // Skip identical cells.
             while (c < cols && oldBuf.cellAt(c, r) == newBuf.cellAt(c, r))
                 ++c;
-            if (c >= cols) break;
+            if (c >= cols)
+                break;
 
             // Found a dirty cell. Find the end of the dirty run.
             const int startCol = c;
@@ -182,7 +236,8 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
             // Emit styled chars for the dirty run.
             for (int dc = startCol; dc < c; ++dc) {
                 const Cell& cell = newBuf.cellAt(dc, r);
-                if (cell.ch == kWideContinuation) continue;
+                if (cell.ch == kWideContinuation)
+                    continue;
                 Style s = styleOf(cell, tier);
                 if (!havePrev || !(s == prev)) {
                     out += sgrFor(s.fg, s.bg, s.attrs, tier);

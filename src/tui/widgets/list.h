@@ -9,6 +9,7 @@ class TuiListAppearance;  // C++ default appearance (defined in list.cpp)
 class TuiList : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(List)
+
     Q_PROPERTY(QStringList model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(QString currentItem READ currentItem NOTIFY currentItemChanged)

@@ -10,6 +10,7 @@
 // Q_INVOKABLE. Uses QIODevice.WriteOnly from js_io_device.h for open mode.
 class JsSaveFile : public QSaveFile {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsSaveFile() = default;
     Q_INVOKABLE explicit JsSaveFile(const QString& name) : QSaveFile(name) {}

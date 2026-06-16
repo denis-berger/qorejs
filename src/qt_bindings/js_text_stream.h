@@ -13,6 +13,7 @@
 // while the stream holds a raw pointer through m_ts.
 class JsTextStream : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE explicit JsTextStream(QObject* device) : QObject(nullptr) {
         auto* io = qobject_cast<QIODevice*>(device);

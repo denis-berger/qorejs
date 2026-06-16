@@ -7,17 +7,25 @@
 #include <QByteArray>
 #include <QJSEngine>
 
-namespace {
+// -----------------------------------------------------------------------------
 
-tui::ColorTier parseTier(const QString& s) {
-    if (s == QLatin1String("mono"))      return tui::ColorTier::Mono;
-    if (s == QLatin1String("16"))        return tui::ColorTier::Ansi16;
-    if (s == QLatin1String("256"))       return tui::ColorTier::Ansi256;
-    if (s == QLatin1String("truecolor")) return tui::ColorTier::Truecolor;
+static tui::ColorTier parseTier(const QString& s)
+{
+    if (s == QLatin1String("mono"))
+        return tui::ColorTier::Mono;
+    if (s == QLatin1String("16"))
+        return tui::ColorTier::Ansi16;
+    if (s == QLatin1String("256"))
+        return tui::ColorTier::Ansi256;
+    if (s == QLatin1String("truecolor"))
+        return tui::ColorTier::Truecolor;
     return tui::detectColorTier();
 }
 
-QString tierName(tui::ColorTier t) {
+// -----------------------------------------------------------------------------
+
+static QString tierName(tui::ColorTier t)
+{
     switch (t) {
     case tui::ColorTier::Mono:      return QStringLiteral("mono");
     case tui::ColorTier::Ansi16:    return QStringLiteral("16");
@@ -27,24 +35,40 @@ QString tierName(tui::ColorTier t) {
     return QStringLiteral("truecolor");
 }
 
-uint32_t colorFromJs(const QJSValue& v) {
-    if (!v.isNumber()) return tui::ColorDefault;
+// -----------------------------------------------------------------------------
+
+static uint32_t colorFromJs(const QJSValue& v)
+{
+    if (!v.isNumber())
+        return tui::ColorDefault;
     return uint32_t(v.toUInt()) & 0xFFFFFFu;
 }
 
-uint8_t attrsFromJs(const QJSValue& v) {
-    if (!v.isNumber()) return 0;
+// -----------------------------------------------------------------------------
+
+static uint8_t attrsFromJs(const QJSValue& v)
+{
+    if (!v.isNumber())
+        return 0;
     return uint8_t(v.toInt() & 0xff);
 }
 
-tui::ColorTier tierFromSpec(const QJSValue& spec) {
+// -----------------------------------------------------------------------------
+
+static tui::ColorTier tierFromSpec(const QJSValue& spec)
+{
     const QJSValue tierVal = spec.property(QStringLiteral("tier"));
-    if (tierVal.isString()) return parseTier(tierVal.toString());
+    if (tierVal.isString())
+        return parseTier(tierVal.toString());
     return tui::detectColorTier();
 }
 
-void applyPuts(const QJSValue& puts, tui::CellBuffer& buf) {
-    if (!puts.isArray()) return;
+// -----------------------------------------------------------------------------
+
+static void applyPuts(const QJSValue& puts, tui::CellBuffer& buf)
+{
+    if (!puts.isArray())
+        return;
     const int n = puts.property(QStringLiteral("length")).toInt();
     for (int i = 0; i < n; ++i) {
         const QJSValue p = puts.property(i);
@@ -58,12 +82,14 @@ void applyPuts(const QJSValue& puts, tui::CellBuffer& buf) {
     }
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-QString TuiRender::render(const QJSValue& spec) {
+QString TuiRender::render(const QJSValue& spec)
+{
     const int cols = spec.property(QStringLiteral("cols")).toInt();
     const int rows = spec.property(QStringLiteral("rows")).toInt();
-    if (cols <= 0 || rows <= 0) return QString();
+    if (cols <= 0 || rows <= 0)
+        return QString();
 
     tui::ColorTier tier = tierFromSpec(spec);
     tui::CellBuffer buf(cols, rows);
@@ -74,10 +100,14 @@ QString TuiRender::render(const QJSValue& spec) {
     return QString::fromUtf8(out);
 }
 
-QJSValue TuiRender::cellAt(const QJSValue& spec) {
+// -----------------------------------------------------------------------------
+
+QJSValue TuiRender::cellAt(const QJSValue& spec)
+{
     const int cols = spec.property(QStringLiteral("cols")).toInt();
     const int rows = spec.property(QStringLiteral("rows")).toInt();
-    if (cols <= 0 || rows <= 0) return QJSValue();
+    if (cols <= 0 || rows <= 0)
+        return QJSValue();
 
     tui::CellBuffer buf(cols, rows);
     applyPuts(spec.property(QStringLiteral("puts")), buf);
@@ -88,7 +118,8 @@ QJSValue TuiRender::cellAt(const QJSValue& spec) {
     const tui::Cell& cell = buf.cellAt(col, row);
 
     QJSEngine* eng = qjsEngine(this);
-    if (!eng) return QJSValue();
+    if (!eng)
+        return QJSValue();
 
     QJSValue obj = eng->newObject();
     obj.setProperty(QStringLiteral("ch"), int(cell.ch));
@@ -107,7 +138,10 @@ QJSValue TuiRender::cellAt(const QJSValue& spec) {
     return obj;
 }
 
-QString TuiRender::renderDiff(const QJSValue& spec) {
+// -----------------------------------------------------------------------------
+
+QString TuiRender::renderDiff(const QJSValue& spec)
+{
     const QJSValue oldSpec = spec.property(QStringLiteral("old"));
     const QJSValue newSpec = spec.property(QStringLiteral("new"));
 
@@ -131,15 +165,22 @@ QString TuiRender::renderDiff(const QJSValue& spec) {
     return QString::fromUtf8(out);
 }
 
-QString TuiRender::detectPalette() const {
+// -----------------------------------------------------------------------------
+
+QString TuiRender::detectPalette() const
+{
     return tierName(tui::detectColorTier());
 }
 
-int TuiRender::textWidth(const QString& s) const {
+// -----------------------------------------------------------------------------
+
+int TuiRender::textWidth(const QString& s) const
+{
     int w = 0;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return w;
 }

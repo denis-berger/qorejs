@@ -6,7 +6,11 @@
 
 #include <QtGlobal>
 
-TuiPopup::TuiPopup(QObject* parent) : TuiItem(parent) {
+// -----------------------------------------------------------------------------
+
+TuiPopup::TuiPopup(QObject* parent)
+    : TuiItem(parent)
+{
     // Take the popup out of its parent's flex flow — its size is its own and
     // its position is computed (centered) in applyLayoutResults().
     YGNodeStyleSetPositionType(yogaNode(), YGPositionTypeAbsolute);
@@ -14,7 +18,10 @@ TuiPopup::TuiPopup(QObject* parent) : TuiItem(parent) {
     YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionColumn);
 }
 
-void TuiPopup::componentComplete() {
+// -----------------------------------------------------------------------------
+
+void TuiPopup::componentComplete()
+{
     TuiItem::componentComplete();
     // componentComplete may have reset position type from explicit x/y; keep
     // it absolute so the popup never disturbs sibling layout.
@@ -27,17 +34,28 @@ void TuiPopup::componentComplete() {
         QMetaObject::invokeMethod(this, &TuiPopup::doOpen, Qt::QueuedConnection);
 }
 
-void TuiPopup::setOpen(bool v) {
-    if (m_open == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiPopup::setOpen(bool v)
+{
+    if (m_open == v)
+        return;
     m_open = v;
     emit openChanged();
-    if (!m_ready) return;  // componentComplete will apply the initial state
-    if (v) doOpen();
-    else   doClose();
+    if (!m_ready)
+        return;  // componentComplete will apply the initial state
+    if (v)
+        doOpen();
+    else
+        doClose();
 }
 
-void TuiPopup::doOpen() {
-    if (!m_open) return;  // closed again before the deferred open ran
+// -----------------------------------------------------------------------------
+
+void TuiPopup::doOpen()
+{
+    if (!m_open)
+        return;  // closed again before the deferred open ran
     TuiScreenBase* s = findScreen();
     if (s && !s->overlaysSupported()) {
         qWarning("Tui.Popup: overlays require a fullscreen Screen "
@@ -48,12 +66,16 @@ void TuiPopup::doOpen() {
         return;
     }
     setVisible(true);
-    if (s) s->addOverlay(this);
+    if (s)
+        s->addOverlay(this);
     emit opened();
     scheduleRender();
 }
 
-void TuiPopup::doClose() {
+// -----------------------------------------------------------------------------
+
+void TuiPopup::doClose()
+{
     if (TuiScreenBase* s = findScreen())
         s->removeOverlay(this);  // restores background focus before we hide
     setVisible(false);
@@ -61,40 +83,64 @@ void TuiPopup::doClose() {
     scheduleRender();
 }
 
-void TuiPopup::applyLayoutResults() {
+// -----------------------------------------------------------------------------
+
+void TuiPopup::applyLayoutResults()
+{
     TuiItem::applyLayoutResults();
-    if (!m_open) return;
+    if (!m_open)
+        return;
     TuiScreenBase* s = findScreen();
-    if (!s) return;
+    if (!s)
+        return;
     int cx = (s->columns() - width()) / 2;
     int cy = (s->rows() - height()) / 2;
-    if (cx < 0) cx = 0;
-    if (cy < 0) cy = 0;
+    if (cx < 0)
+        cx = 0;
+    if (cy < 0)
+        cy = 0;
     int dx = cx - x();
     int dy = cy - y();
-    if (dx || dy) translateSubtree(dx, dy);
+    if (dx || dy)
+        translateSubtree(dx, dy);
 }
 
-void TuiPopup::setModal(bool v) {
-    if (m_modal == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiPopup::setModal(bool v)
+{
+    if (m_modal == v)
+        return;
     m_modal = v;
     emit modalChanged();
 }
 
-void TuiPopup::setCloseOnEscape(bool v) {
-    if (m_closeOnEscape == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiPopup::setCloseOnEscape(bool v)
+{
+    if (m_closeOnEscape == v)
+        return;
     m_closeOnEscape = v;
     emit closeOnEscapeChanged();
 }
 
-void TuiPopup::setCloseOnClickOutside(bool v) {
-    if (m_closeOnClickOutside == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiPopup::setCloseOnClickOutside(bool v)
+{
+    if (m_closeOnClickOutside == v)
+        return;
     m_closeOnClickOutside = v;
     emit closeOnClickOutsideChanged();
 }
 
-void TuiPopup::setDim(bool v) {
-    if (m_dim == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiPopup::setDim(bool v)
+{
+    if (m_dim == v)
+        return;
     m_dim = v;
     emit dimChanged();
     scheduleRender();

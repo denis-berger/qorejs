@@ -12,6 +12,7 @@
 // Q_INVOKABLE static methods through newQMetaObject().
 class JsCryptographicHash : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE explicit JsCryptographicHash(int algo)
         : QObject(nullptr), m_hash(QCryptographicHash::Algorithm(algo)) {}

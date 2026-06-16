@@ -15,7 +15,7 @@
 // cleans up the reply.
 class JsNetworkReplyWrapper : public QObject {
     Q_OBJECT
-    QNetworkReply* m_reply;
+
 public:
     explicit JsNetworkReplyWrapper(QNetworkReply* reply, QObject* parent = nullptr);
 
@@ -39,4 +39,7 @@ signals:
     void errorOccurred(int error);
     void readyRead();
     void downloadProgress(qint64 received, qint64 total);
+
+private:
+    QNetworkReply* m_reply;
 };

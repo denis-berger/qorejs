@@ -6,7 +6,7 @@
 
 class JsRegularExpression : public QObject {
     Q_OBJECT
-    QRegularExpression m_re;
+
 public:
     Q_INVOKABLE JsRegularExpression() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsRegularExpression(const QString& pattern)
@@ -93,4 +93,7 @@ public:
         ExtendedPatternSyntaxOption    = QRegularExpression::ExtendedPatternSyntaxOption,
     };
     Q_ENUM(PatternOption)
+
+private:
+    QRegularExpression m_re;
 };

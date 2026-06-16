@@ -7,7 +7,7 @@
 // QObject-with-member pattern, same as JsUrl / JsDir).
 class JsNetworkRequest : public QObject {
     Q_OBJECT
-    QNetworkRequest m_req;
+
 public:
     Q_INVOKABLE JsNetworkRequest() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsNetworkRequest(const QString& url)
@@ -52,4 +52,7 @@ public:
 
     // Allow JsNetworkAccessManager to extract the inner request.
     const QNetworkRequest& rawRequest() const { return m_req; }
+
+private:
+    QNetworkRequest m_req;
 };

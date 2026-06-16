@@ -10,6 +10,7 @@ class TuiAttached : public QObject {
     QML_NAMED_ELEMENT(Tui)
     QML_UNCREATABLE("Tui is an attached property provider")
     QML_ATTACHED(TuiAttached)
+
     Q_PROPERTY(bool fillWidth READ fillWidth WRITE setFillWidth NOTIFY fillWidthChanged)
     Q_PROPERTY(bool fillHeight READ fillHeight WRITE setFillHeight NOTIFY fillHeightChanged)
     Q_PROPERTY(float preferredWidth READ preferredWidth WRITE setPreferredWidth NOTIFY preferredWidthChanged)

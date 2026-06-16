@@ -1,31 +1,57 @@
 #include "timers.h"
-
 #include "event_tracker.h"
 
 #include <QQmlEngine>
 #include <QTimer>
 
-Timers::Timers(QQmlEngine& engine, EventTracker& tracker, QObject* parent)
-    : QObject(parent), m_engine(engine), m_tracker(tracker) {}
+// -----------------------------------------------------------------------------
 
-int Timers::setTimeout(QJSValue fn, int ms) {
+Timers::Timers(QQmlEngine& engine, EventTracker& tracker, QObject* parent)
+    : QObject(parent)
+    , m_engine(engine)
+    , m_tracker(tracker)
+{
+}
+
+// -----------------------------------------------------------------------------
+
+int Timers::setTimeout(QJSValue fn, int ms)
+{
     return schedule(fn, ms, /*repeating=*/false);
 }
 
-int Timers::setInterval(QJSValue fn, int ms) {
+// -----------------------------------------------------------------------------
+
+int Timers::setInterval(QJSValue fn, int ms)
+{
     return schedule(fn, ms, /*repeating=*/true);
 }
 
-void Timers::clearTimeout(int handle)  { cancel(handle); }
-void Timers::clearInterval(int handle) { cancel(handle); }
+// -----------------------------------------------------------------------------
 
-int Timers::schedule(QJSValue fn, int ms, bool repeating) {
+void Timers::clearTimeout(int handle)
+{
+    cancel(handle);
+}
+
+// -----------------------------------------------------------------------------
+
+void Timers::clearInterval(int handle)
+{
+    cancel(handle);
+}
+
+// -----------------------------------------------------------------------------
+
+int Timers::schedule(QJSValue fn, int ms, bool repeating)
+{
     if (!fn.isCallable()) {
         m_engine.throwError(QJSValue::TypeError,
                             QStringLiteral("timer callback is not callable"));
         return 0;
     }
-    if (ms < 0) ms = 0;
+    if (ms < 0)
+        ms = 0;
 
     int handle = m_nextHandle++;
     auto* t = new QTimer(this);
@@ -40,18 +66,26 @@ int Timers::schedule(QJSValue fn, int ms, bool repeating) {
     return handle;
 }
 
-void Timers::cancel(int handle) {
+// -----------------------------------------------------------------------------
+
+void Timers::cancel(int handle)
+{
     auto it = m_entries.find(handle);
-    if (it == m_entries.end()) return;
+    if (it == m_entries.end())
+        return;
     it->timer->stop();
     it->timer->deleteLater();
     m_entries.erase(it);
     m_tracker.release();
 }
 
-void Timers::fire(int handle) {
+// -----------------------------------------------------------------------------
+
+void Timers::fire(int handle)
+{
     auto it = m_entries.find(handle);
-    if (it == m_entries.end()) return;
+    if (it == m_entries.end())
+        return;
 
     QJSValue fn = it->fn;
     bool repeating = it->repeating;
@@ -69,7 +103,10 @@ void Timers::fire(int handle) {
     }
 }
 
-void installTimers(QQmlEngine& engine, EventTracker& tracker) {
+// -----------------------------------------------------------------------------
+
+void installTimers(QQmlEngine& engine, EventTracker& tracker)
+{
     auto* timers = new Timers(engine, tracker, &engine);
     QJSValue timersJs = engine.newQObject(timers);
     auto global = engine.globalObject();

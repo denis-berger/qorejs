@@ -11,6 +11,7 @@
 // registered metaobject — inherited ones don't propagate.
 class JsIoDevice : public QObject {
     Q_OBJECT
+
 public:
     enum OpenModeFlag {
         NotOpen     = QIODevice::NotOpen,

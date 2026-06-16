@@ -3,25 +3,37 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-TuiScreen::TuiScreen(QObject* parent) : TuiScreenBase(parent) {}
+// -----------------------------------------------------------------------------
 
-void TuiScreen::componentComplete() {
+TuiScreen::TuiScreen(QObject* parent)
+    : TuiScreenBase(parent) {}
+
+// -----------------------------------------------------------------------------
+
+void TuiScreen::componentComplete()
+{
     initTerminal(/*altScreen=*/true);
-    if (!s_active) return;  // initTerminal failed
+    if (!s_active)
+        return;  // initTerminal failed
 
     doRender();
     grantInitialFocus();
 }
 
-void TuiScreen::doRender() {
+// -----------------------------------------------------------------------------
+
+void TuiScreen::doRender()
+{
     m_renderPending = false;
 
     struct winsize ws;
     int cols = 80;
     int rows = 24;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0) cols = ws.ws_col;
-        if (ws.ws_row > 0) rows = ws.ws_row;
+        if (ws.ws_col > 0)
+            cols = ws.ws_col;
+        if (ws.ws_row > 0)
+            rows = ws.ws_row;
     }
 
     bool firstRender = !m_everRendered;
@@ -64,7 +76,10 @@ void TuiScreen::doRender() {
     // so colsChanged/rowsChanged are false here — but the columns/rows bindings
     // were evaluated at their initial 0 and need a notify to pick up the real
     // size.  resized() is reserved for genuine post-launch size changes.
-    if (firstRender || colsDiff) emit columnsChanged();
-    if (firstRender || rowsDiff) emit rowsChanged();
-    if (sizeChanged && !firstRender) emit resized();
+    if (firstRender || colsDiff)
+        emit columnsChanged();
+    if (firstRender || rowsDiff)
+        emit rowsChanged();
+    if (sizeChanged && !firstRender)
+        emit resized();
 }

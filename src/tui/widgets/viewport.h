@@ -6,6 +6,7 @@
 class TuiViewport : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Viewport)
+
     // contentWidth / contentHeight are inherited from TuiItem (folded in from
     // the former Paintable).  Here they mean the fixed content-area size for
     // the separate content-layout pass (0 / unset => natural / viewport size).

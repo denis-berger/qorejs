@@ -16,6 +16,7 @@ class EventTracker;
 // Supported signals: SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2.
 class SignalHandler : public QObject {
     Q_OBJECT
+
 public:
     SignalHandler(QQmlEngine& engine, EventTracker& tracker,
                   QObject* parent = nullptr);

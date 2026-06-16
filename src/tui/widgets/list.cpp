@@ -5,18 +5,20 @@
 #include "tui/input/key.h"
 #include "tui/tui_glyphs.h"
 
-namespace {
+// -----------------------------------------------------------------------------
 
-int cellWidth(const QString& s) {
+static int cellWidth(const QString& s)
+{
     int w = 0;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return w;
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
 class TuiListAppearance : public TuiItem {
@@ -87,33 +89,47 @@ public:
     TuiList* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize listMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                       float, YGMeasureMode) {
+static YGSize listMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                              float, YGMeasureMode)
+{
     auto* list = static_cast<TuiList*>(YGNodeGetContext(node));
-    if (!list) return {0, 0};
+    if (!list)
+        return {0, 0};
 
     int prefixW = list->prefixCellWidth();
     float maxW = 0;
     for (const QString& item : list->model()) {
         float w = prefixW + cellWidth(item);
-        if (w > maxW) maxW = w;
+        if (w > maxW)
+            maxW = w;
     }
     return {maxW, static_cast<float>(list->model().size())};
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiList::TuiList(QObject* parent) : TuiItem(parent) {
+TuiList::TuiList(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), listMeasureFunc);
 }
 
-QStringList TuiList::model() const { return m_model; }
-void TuiList::setModel(const QStringList& v) {
-    if (m_model == v) return;
+// -----------------------------------------------------------------------------
+
+QStringList TuiList::model() const
+{
+    return m_model;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setModel(const QStringList& v)
+{
+    if (m_model == v)
+        return;
     int oldCount = m_model.size();
     m_model = v;
 
@@ -125,7 +141,8 @@ void TuiList::setModel(const QStringList& v) {
     ensureVisible();
 
     emit modelChanged();
-    if (m_model.size() != oldCount) emit countChanged();
+    if (m_model.size() != oldCount)
+        emit countChanged();
     emit currentItemChanged();
 
     if (m_appearance) {
@@ -136,10 +153,20 @@ void TuiList::setModel(const QStringList& v) {
     }
 }
 
-int TuiList::currentIndex() const { return m_currentIndex; }
-void TuiList::setCurrentIndex(int v) {
+// -----------------------------------------------------------------------------
+
+int TuiList::currentIndex() const
+{
+    return m_currentIndex;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setCurrentIndex(int v)
+{
     v = m_model.isEmpty() ? 0 : qBound(0, v, m_model.size() - 1);
-    if (m_currentIndex == v) return;
+    if (m_currentIndex == v)
+        return;
     m_currentIndex = v;
     ensureVisible();
     emit currentIndexChanged();
@@ -147,50 +174,108 @@ void TuiList::setCurrentIndex(int v) {
     scheduleRender();
 }
 
-QString TuiList::currentItem() const {
+// -----------------------------------------------------------------------------
+
+QString TuiList::currentItem() const
+{
     if (m_currentIndex >= 0 && m_currentIndex < m_model.size())
         return m_model[m_currentIndex];
     return {};
 }
 
-int TuiList::count() const { return m_model.size(); }
+// -----------------------------------------------------------------------------
 
-int TuiList::fg() const { return m_fg; }
-void TuiList::setFg(int v) {
-    if (m_fg == v) return;
+int TuiList::count() const
+{
+    return m_model.size();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiList::fg() const
+{
+    return m_fg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setFg(int v)
+{
+    if (m_fg == v)
+        return;
     m_fg = v;
     emit fgChanged();
     scheduleRender();
 }
 
-int TuiList::bg() const { return m_bg; }
-void TuiList::setBg(int v) {
-    if (m_bg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiList::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setBg(int v)
+{
+    if (m_bg == v)
+        return;
     m_bg = v;
     emit bgChanged();
     scheduleRender();
 }
 
-int TuiList::selectedFg() const { return m_selectedFg; }
-void TuiList::setSelectedFg(int v) {
-    if (m_selectedFg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiList::selectedFg() const
+{
+    return m_selectedFg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setSelectedFg(int v)
+{
+    if (m_selectedFg == v)
+        return;
     m_selectedFg = v;
     emit selectedFgChanged();
     scheduleRender();
 }
 
-int TuiList::selectedBg() const { return m_selectedBg; }
-void TuiList::setSelectedBg(int v) {
-    if (m_selectedBg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiList::selectedBg() const
+{
+    return m_selectedBg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setSelectedBg(int v)
+{
+    if (m_selectedBg == v)
+        return;
     m_selectedBg = v;
     emit selectedBgChanged();
     scheduleRender();
 }
 
-QString TuiList::prefix() const { return m_prefix; }
-void TuiList::setPrefix(const QString& v) {
+// -----------------------------------------------------------------------------
+
+QString TuiList::prefix() const
+{
+    return m_prefix;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::setPrefix(const QString& v)
+{
     m_prefixExplicit = true;
-    if (m_prefix == v) return;
+    if (m_prefix == v)
+        return;
     m_prefix = v;
     if (m_appearance) {
         markAppearanceDirty();
@@ -203,11 +288,21 @@ void TuiList::setPrefix(const QString& v) {
     emit prefixChanged();
 }
 
-TuiItem* TuiList::createDefaultAppearance() { return new TuiListAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible() || m_model.isEmpty()) return;
+TuiItem* TuiList::createDefaultAppearance()
+{
+    return new TuiListAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible() || m_model.isEmpty())
+        return;
 
     int h = height();
     int prefW = prefixCellWidth();
@@ -226,7 +321,8 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     auto* p = beginPaint(buf);
     for (int r = 0; r < h; ++r) {
         int idx = m_scrollOffset + r;
-        if (idx >= m_model.size()) break;
+        if (idx >= m_model.size())
+            break;
 
         bool selected = (idx == m_currentIndex);
         int rowFg = base.fg;
@@ -235,8 +331,10 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
         if (selected) {
             tui::Style sel = themed(tui::Role::Selection, m_selectedFg, m_selectedBg);
-            if (sel.fg >= 0) rowFg = sel.fg;
-            if (sel.bg >= 0) rowBg = sel.bg;
+            if (sel.fg >= 0)
+                rowFg = sel.fg;
+            if (sel.bg >= 0)
+                rowBg = sel.bg;
             attrs |= uint8_t(sel.attrs);
             // For a selected row, Focus only contributes attrs (e.g. reverse
             // or underline) — the Selection role already provides fg/bg.
@@ -254,7 +352,10 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-bool TuiList::keyEvent(int key, const QString& text) {
+// -----------------------------------------------------------------------------
+
+bool TuiList::keyEvent(int key, const QString& text)
+{
     switch (key) {
     case tui::Up:
         setCurrentIndex(m_currentIndex - 1);
@@ -283,7 +384,10 @@ bool TuiList::keyEvent(int key, const QString& text) {
     return TuiItem::keyEvent(key, text);
 }
 
-void TuiList::mousePressEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiList::mousePressEvent(TuiMouseEvent* ev)
+{
     int relRow = ev->y() - y();
     int idx = m_scrollOffset + relRow;
     if (idx >= 0 && idx < m_model.size())
@@ -291,7 +395,10 @@ void TuiList::mousePressEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
-void TuiList::wheelEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiList::wheelEvent(TuiMouseEvent* ev)
+{
     if (ev->wheelDelta() > 0)
         setCurrentIndex(m_currentIndex - 3);
     else if (ev->wheelDelta() < 0)
@@ -299,14 +406,21 @@ void TuiList::wheelEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
-void TuiList::ensureVisible() {
-    if (height() <= 0) return;
+// -----------------------------------------------------------------------------
+
+void TuiList::ensureVisible()
+{
+    if (height() <= 0)
+        return;
     if (m_currentIndex < m_scrollOffset)
         m_scrollOffset = m_currentIndex;
     else if (m_currentIndex >= m_scrollOffset + height())
         m_scrollOffset = m_currentIndex - height() + 1;
 }
 
-int TuiList::prefixCellWidth() const {
+// -----------------------------------------------------------------------------
+
+int TuiList::prefixCellWidth() const
+{
     return cellWidth(m_prefix);
 }

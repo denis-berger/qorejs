@@ -14,8 +14,10 @@ class EventTracker;
 // quirk #13.
 class JsTimer : public QTimer {
     Q_OBJECT
+
     Q_PROPERTY(int interval READ interval WRITE setIntervalProp NOTIFY intervalChanged)
     Q_PROPERTY(bool singleShot READ isSingleShot WRITE setSingleShot)
+
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
 

@@ -9,11 +9,13 @@ class EventTracker;
 // event loop alive while a promise is pending.
 class TrackerBridge : public QObject {
     Q_OBJECT
+
 public:
     TrackerBridge(EventTracker& t, QObject* parent = nullptr)
         : QObject(parent), m_t(t) {}
     Q_INVOKABLE void retain();
     Q_INVOKABLE void release();
+
 private:
     EventTracker& m_t;
 };

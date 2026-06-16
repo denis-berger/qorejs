@@ -6,6 +6,7 @@
 class TuiScrollView : public TuiViewport {
     Q_OBJECT
     QML_NAMED_ELEMENT(ScrollView)
+
     Q_PROPERTY(bool showScrollBar READ showScrollBar WRITE setShowScrollBar NOTIFY showScrollBarChanged)
 
 public:

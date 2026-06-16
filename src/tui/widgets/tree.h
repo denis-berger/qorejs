@@ -15,6 +15,7 @@ class TuiTreeAppearance;  // C++ default appearance (defined in tree.cpp)
 class TuiTree : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Tree)
+
     Q_PROPERTY(QVariantList model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(QVariant currentNode READ currentNode NOTIFY currentIndexChanged)

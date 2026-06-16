@@ -13,6 +13,7 @@
 // inherited Q_ENUMs don't propagate that way.
 class JsProcess : public QProcess {
     Q_OBJECT
+
 public:
     enum ProcessState {
         NotRunning = QProcess::NotRunning,

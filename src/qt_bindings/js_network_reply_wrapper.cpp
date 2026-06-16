@@ -1,7 +1,10 @@
 #include "js_network_reply_wrapper.h"
 
+// -----------------------------------------------------------------------------
+
 JsNetworkReplyWrapper::JsNetworkReplyWrapper(QNetworkReply* reply, QObject* parent)
-    : QObject(parent), m_reply(reply)
+    : QObject(parent)
+    , m_reply(reply)
 {
     connect(reply, &QNetworkReply::finished,
             this, &JsNetworkReplyWrapper::finished);

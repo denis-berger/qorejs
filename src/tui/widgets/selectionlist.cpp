@@ -7,28 +7,36 @@
 
 #include <algorithm>
 
-namespace {
+// -----------------------------------------------------------------------------
 
-int cellWidth(const QString& s) {
+static int cellWidth(const QString& s)
+{
     int w = 0;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return w;
 }
 
-const int kGlyphCols = 4;  // "[x] "
+// -----------------------------------------------------------------------------
 
-YGSize selectionListMeasure(TuiSelectionList* host) {
-    if (!host) return {0, 0};
+static const int kGlyphCols = 4;  // "[x] "
+
+// -----------------------------------------------------------------------------
+
+static YGSize selectionListMeasure(TuiSelectionList* host)
+{
+    if (!host)
+        return {0, 0};
     float maxW = 0;
     for (const QString& item : host->model())
         maxW = qMax(maxW, float(kGlyphCols + cellWidth(item)));
     return {maxW, float(host->model().size())};
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
 class TuiSelectionListAppearance : public TuiItem {
@@ -87,30 +95,44 @@ public:
     TuiSelectionList* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize selectionListMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                                float, YGMeasureMode) {
+static YGSize selectionListMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                                       float, YGMeasureMode)
+{
     return selectionListMeasure(static_cast<TuiSelectionList*>(YGNodeGetContext(node)));
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiSelectionList::TuiSelectionList(QObject* parent) : TuiItem(parent) {
+TuiSelectionList::TuiSelectionList(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), selectionListMeasureFunc);
 }
 
-QStringList TuiSelectionList::model() const { return m_model; }
-void TuiSelectionList::setModel(const QStringList& v) {
-    if (m_model == v) return;
+// -----------------------------------------------------------------------------
+
+QStringList TuiSelectionList::model() const
+{
+    return m_model;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::setModel(const QStringList& v)
+{
+    if (m_model == v)
+        return;
     int oldCount = m_model.size();
     m_model = v;
 
     // Selection indices no longer valid past the new size are dropped.
     QSet<int> kept;
-    for (int i : m_selected) if (i < m_model.size()) kept.insert(i);
+    for (int i : m_selected)
+        if (i < m_model.size())
+            kept.insert(i);
     bool selChanged = (kept.size() != m_selected.size());
     m_selected = kept;
 
@@ -121,9 +143,12 @@ void TuiSelectionList::setModel(const QStringList& v) {
     ensureVisible();
 
     emit modelChanged();
-    if (m_model.size() != oldCount) emit countChanged();
-    if (selChanged) emit selectionChanged();
-    if (m_currentIndex != oldCurrent) emit currentIndexChanged();
+    if (m_model.size() != oldCount)
+        emit countChanged();
+    if (selChanged)
+        emit selectionChanged();
+    if (m_currentIndex != oldCurrent)
+        emit currentIndexChanged();
 
     if (m_appearance) {
         markAppearanceDirty();
@@ -133,81 +158,184 @@ void TuiSelectionList::setModel(const QStringList& v) {
     }
 }
 
-int TuiSelectionList::currentIndex() const { return m_currentIndex; }
-void TuiSelectionList::setCurrentIndex(int v) {
+// -----------------------------------------------------------------------------
+
+int TuiSelectionList::currentIndex() const
+{
+    return m_currentIndex;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::setCurrentIndex(int v)
+{
     v = m_model.isEmpty() ? 0 : qBound(0, v, m_model.size() - 1);
-    if (m_currentIndex == v) return;
+    if (m_currentIndex == v)
+        return;
     m_currentIndex = v;
     ensureVisible();
     emit currentIndexChanged();
     scheduleRender();
 }
 
-int TuiSelectionList::count() const { return m_model.size(); }
+// -----------------------------------------------------------------------------
 
-QList<int> TuiSelectionList::selectedIndexes() const {
+int TuiSelectionList::count() const
+{
+    return m_model.size();
+}
+
+// -----------------------------------------------------------------------------
+
+QList<int> TuiSelectionList::selectedIndexes() const
+{
     QList<int> out(m_selected.begin(), m_selected.end());
     std::sort(out.begin(), out.end());
     return out;
 }
 
-QStringList TuiSelectionList::selectedItems() const {
+// -----------------------------------------------------------------------------
+
+QStringList TuiSelectionList::selectedItems() const
+{
     QStringList out;
-    for (int i : selectedIndexes()) out << m_model[i];
+    for (int i : selectedIndexes())
+        out << m_model[i];
     return out;
 }
 
-int TuiSelectionList::fg() const { return m_fg; }
-void TuiSelectionList::setFg(int v) {
-    if (m_fg == v) return;
-    m_fg = v; emit fgChanged(); scheduleRender();
-}
-int TuiSelectionList::bg() const { return m_bg; }
-void TuiSelectionList::setBg(int v) {
-    if (m_bg == v) return;
-    m_bg = v; emit bgChanged(); scheduleRender();
-}
-int TuiSelectionList::selectedFg() const { return m_selectedFg; }
-void TuiSelectionList::setSelectedFg(int v) {
-    if (m_selectedFg == v) return;
-    m_selectedFg = v; emit selectedFgChanged(); scheduleRender();
-}
-int TuiSelectionList::selectedBg() const { return m_selectedBg; }
-void TuiSelectionList::setSelectedBg(int v) {
-    if (m_selectedBg == v) return;
-    m_selectedBg = v; emit selectedBgChanged(); scheduleRender();
+// -----------------------------------------------------------------------------
+
+int TuiSelectionList::fg() const
+{
+    return m_fg;
 }
 
-bool TuiSelectionList::isSelected(int index) const { return m_selected.contains(index); }
+// -----------------------------------------------------------------------------
 
-void TuiSelectionList::toggle(int index) {
-    if (index < 0 || index >= m_model.size()) return;
-    if (m_selected.contains(index)) m_selected.remove(index);
-    else m_selected.insert(index);
+void TuiSelectionList::setFg(int v)
+{
+    if (m_fg == v)
+        return;
+    m_fg = v;
+    emit fgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiSelectionList::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::setBg(int v)
+{
+    if (m_bg == v)
+        return;
+    m_bg = v;
+    emit bgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiSelectionList::selectedFg() const
+{
+    return m_selectedFg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::setSelectedFg(int v)
+{
+    if (m_selectedFg == v)
+        return;
+    m_selectedFg = v;
+    emit selectedFgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiSelectionList::selectedBg() const
+{
+    return m_selectedBg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::setSelectedBg(int v)
+{
+    if (m_selectedBg == v)
+        return;
+    m_selectedBg = v;
+    emit selectedBgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+bool TuiSelectionList::isSelected(int index) const
+{
+    return m_selected.contains(index);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::toggle(int index)
+{
+    if (index < 0 || index >= m_model.size())
+        return;
+    if (m_selected.contains(index))
+        m_selected.remove(index);
+    else
+        m_selected.insert(index);
     emit selectionChanged();
     scheduleRender();
 }
 
-void TuiSelectionList::selectAll() {
-    if (m_selected.size() == m_model.size()) return;
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::selectAll()
+{
+    if (m_selected.size() == m_model.size())
+        return;
     m_selected.clear();
-    for (int i = 0; i < m_model.size(); ++i) m_selected.insert(i);
+    for (int i = 0; i < m_model.size(); ++i)
+        m_selected.insert(i);
     emit selectionChanged();
     scheduleRender();
 }
 
-void TuiSelectionList::clearSelection() {
-    if (m_selected.isEmpty()) return;
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::clearSelection()
+{
+    if (m_selected.isEmpty())
+        return;
     m_selected.clear();
     emit selectionChanged();
     scheduleRender();
 }
 
-TuiItem* TuiSelectionList::createDefaultAppearance() { return new TuiSelectionListAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiSelectionList::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible() || m_model.isEmpty()) return;
+TuiItem* TuiSelectionList::createDefaultAppearance()
+{
+    return new TuiSelectionListAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible() || m_model.isEmpty())
+        return;
 
     int h = height();
     bool uni = unicodeGlyphs();
@@ -217,7 +345,8 @@ void TuiSelectionList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     auto* p = beginPaint(buf);
     for (int r = 0; r < h; ++r) {
         int idx = m_scrollOffset + r;
-        if (idx >= m_model.size()) break;
+        if (idx >= m_model.size())
+            break;
 
         QString glyph = (m_selected.contains(idx) ? tui::toggleOn(preset, uni)
                                                   : tui::toggleOff(preset, uni))
@@ -227,8 +356,10 @@ void TuiSelectionList::paint(tui::CellBuffer& buf, tui::ColorTier) {
         uint8_t attrs = uint8_t(base.attrs);
         if (idx == m_currentIndex) {
             tui::Style sel = themed(tui::Role::Selection, m_selectedFg, m_selectedBg);
-            if (sel.fg >= 0) rowFg = sel.fg;
-            if (sel.bg >= 0) rowBg = sel.bg;
+            if (sel.fg >= 0)
+                rowFg = sel.fg;
+            if (sel.bg >= 0)
+                rowBg = sel.bg;
             attrs |= uint8_t(sel.attrs);
             if (hasActiveFocus()) {
                 tui::Style f = roleStyle(tui::Role::Focus);
@@ -242,7 +373,10 @@ void TuiSelectionList::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-bool TuiSelectionList::keyEvent(int key, const QString& text) {
+// -----------------------------------------------------------------------------
+
+bool TuiSelectionList::keyEvent(int key, const QString& text)
+{
     switch (key) {
     case tui::Up:       setCurrentIndex(m_currentIndex - 1); return true;
     case tui::Down:     setCurrentIndex(m_currentIndex + 1); return true;
@@ -252,12 +386,16 @@ bool TuiSelectionList::keyEvent(int key, const QString& text) {
     case tui::PageDown: setCurrentIndex(m_currentIndex + qMax(1, height())); return true;
     case 0x20:          toggle(m_currentIndex); return true;   // Space
     case tui::Enter:    emit accepted(); return true;
-    default: break;
+    default:
+        break;
     }
     return TuiItem::keyEvent(key, text);
 }
 
-void TuiSelectionList::mousePressEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::mousePressEvent(TuiMouseEvent* ev)
+{
     int idx = m_scrollOffset + (ev->y() - y());
     if (idx >= 0 && idx < m_model.size()) {
         setCurrentIndex(idx);
@@ -266,14 +404,23 @@ void TuiSelectionList::mousePressEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
-void TuiSelectionList::wheelEvent(TuiMouseEvent* ev) {
-    if (ev->wheelDelta() > 0)      setCurrentIndex(m_currentIndex - 3);
-    else if (ev->wheelDelta() < 0) setCurrentIndex(m_currentIndex + 3);
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::wheelEvent(TuiMouseEvent* ev)
+{
+    if (ev->wheelDelta() > 0)
+        setCurrentIndex(m_currentIndex - 3);
+    else if (ev->wheelDelta() < 0)
+        setCurrentIndex(m_currentIndex + 3);
     ev->setAccepted(true);
 }
 
-void TuiSelectionList::ensureVisible() {
-    if (height() <= 0) return;
+// -----------------------------------------------------------------------------
+
+void TuiSelectionList::ensureVisible()
+{
+    if (height() <= 0)
+        return;
     if (m_currentIndex < m_scrollOffset)
         m_scrollOffset = m_currentIndex;
     else if (m_currentIndex >= m_scrollOffset + height())

@@ -14,6 +14,7 @@
 // See plans/database.md §3.
 class JsSqlDatabase : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsSqlDatabase();
     Q_INVOKABLE explicit JsSqlDatabase(const QString& driver);

@@ -11,6 +11,7 @@ class TuiRadioSet;
 class TuiRadioButton : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(RadioButton)
+
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(bool checked READ checked WRITE setChecked NOTIFY checkedChanged)
     // True when this button should draw its focus highlight: inside a RadioSet,
@@ -66,6 +67,7 @@ private:
 class TuiRadioSet : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(RadioSet)
+
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(QString currentValue READ currentValue NOTIFY currentValueChanged)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)

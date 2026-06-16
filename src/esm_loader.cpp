@@ -10,22 +10,35 @@
 #include <QQmlEngine>
 #include <QStringList>
 
-// ── ModuleLoader ──────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// ModuleLoader
 
 ModuleLoader::ModuleLoader(QQmlEngine& engine, QObject* parent)
-    : QObject(parent), m_engine(engine) {}
+    : QObject(parent)
+    , m_engine(engine)
+{
+}
 
-static bool tryWithExtensions(QString& path) {
-    if (QFile::exists(path)) return true;
+// -----------------------------------------------------------------------------
+
+static bool tryWithExtensions(QString& path)
+{
+    if (QFile::exists(path))
+        return true;
+
     for (const auto& ext : { ".mjs", ".js" }) {
         QString withExt = path + ext;
         if (QFile::exists(withExt)) { path = withExt; return true; }
     }
+
     return false;
 }
 
+// -----------------------------------------------------------------------------
+
 QString ModuleLoader::resolve(const QString& request,
-                              const QString& fromDir) const {
+                              const QString& fromDir) const
+{
     if (request.startsWith('/')) {
         QString candidate = request;
         if (tryWithExtensions(candidate))
@@ -48,13 +61,18 @@ QString ModuleLoader::resolve(const QString& request,
         if (tryWithExtensions(candidate))
             return QFileInfo(candidate).canonicalFilePath();
     }
+
     QString candidate = QDir("/usr/lib/qorejs/js").filePath(request);
     if (tryWithExtensions(candidate))
         return QFileInfo(candidate).canonicalFilePath();
+
     return {};
 }
 
-QJSValue ModuleLoader::load(const QString& path, const QString& fromDir) {
+// -----------------------------------------------------------------------------
+
+QJSValue ModuleLoader::load(const QString& path, const QString& fromDir)
+{
     QString abs = resolve(path, fromDir);
     if (abs.isEmpty()) {
         m_engine.throwError(QJSValue::URIError,
@@ -64,7 +82,8 @@ QJSValue ModuleLoader::load(const QString& path, const QString& fromDir) {
     }
 
     auto cached = m_cache.constFind(abs);
-    if (cached != m_cache.constEnd()) return cached.value();
+    if (cached != m_cache.constEnd())
+        return cached.value();
 
     QJSValue ns = m_engine.importModule(abs);
     if (ns.isError()) {
@@ -76,10 +95,11 @@ QJSValue ModuleLoader::load(const QString& path, const QString& fromDir) {
     return ns;
 }
 
-// ── installEsmLoader ──────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 void installEsmLoader(QQmlEngine& engine, ModuleLoader& loader,
-                      const QString& rootDir) {
+                      const QString& rootDir)
+{
     QJSValue loaderJs = engine.newQObject(&loader);
     QJSValue factory = engine.evaluate(QStringLiteral(R"JS(
         (function(h, dir){
@@ -89,17 +109,21 @@ void installEsmLoader(QQmlEngine& engine, ModuleLoader& loader,
             };
         })
     )JS"));
+
     QJSValue fn = factory.call({ loaderJs, rootDir });
+
     engine.globalObject().setProperty(QStringLiteral("importModule"), fn);
     QQmlEngine::setObjectOwnership(&loader, QQmlEngine::CppOwnership);
 }
 
-// ── runEsmFile ────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 int runEsmFile(QQmlEngine& engine, EventTracker& tracker,
-               const QString& path) {
+               const QString& path)
+{
     QString absPath = QFileInfo(path).absoluteFilePath();
     QJSValue ns = engine.importModule(absPath);
+
     if (ns.isError()) {
         // V4 returns the error object; extract message and stack.
         QString msg   = ns.property("message").toString();
@@ -118,10 +142,12 @@ int runEsmFile(QQmlEngine& engine, EventTracker& tracker,
             // Non-Error rejection or empty error — print whatever V4 gave us.
             out = QStringLiteral("Uncaught ") + ns.toString();
         }
+
         fprintf(stderr, "%s\n", out.toUtf8().constData());
         fflush(stderr);
         return 1;
     }
+
     tracker.topLevelFinished();
     return -1;
 }

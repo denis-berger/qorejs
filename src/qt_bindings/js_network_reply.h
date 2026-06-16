@@ -10,6 +10,7 @@
 // signals are all accessible).
 class JsNetworkReply : public QObject {
     Q_OBJECT
+
 public:
     enum NetworkError {
         NoError                      = QNetworkReply::NoError,

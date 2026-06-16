@@ -22,6 +22,7 @@ class EventTracker;
 
 class ModuleLoader : public QObject {
     Q_OBJECT
+
 public:
     explicit ModuleLoader(QQmlEngine& engine, QObject* parent = nullptr);
 

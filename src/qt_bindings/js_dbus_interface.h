@@ -27,6 +27,7 @@ class EventTracker;
 //   signal arguments. Returns true on success.
 class JsDBusInterface : public QObject {
     Q_OBJECT
+
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
     static void setEngine(QQmlEngine* e)    { s_engine = e; }

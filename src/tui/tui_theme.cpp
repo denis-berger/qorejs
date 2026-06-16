@@ -2,6 +2,8 @@
 
 #include "tui/render/cell_buffer.h"  // tui::AttrBold / AttrDim
 
+// -----------------------------------------------------------------------------
+
 namespace {
 
 using tui::Role;
@@ -75,8 +77,12 @@ const Palette kPalettes[] = {
     }},
 };
 
-Style builtinStyle(const QString& name, Role role) {
-    if (name.isEmpty()) return {};
+// -----------------------------------------------------------------------------
+
+Style builtinStyle(const QString& name, Role role)
+{
+    if (name.isEmpty())
+        return {};
     for (const Palette& p : kPalettes)
         if (name == QLatin1String(p.name))
             return p.roles[int(role)];
@@ -85,40 +91,63 @@ Style builtinStyle(const QString& name, Role role) {
 
 } // namespace
 
-void TuiTheme::setName(const QString& v) {
-    if (m_name == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiTheme::setName(const QString& v)
+{
+    if (m_name == v)
+        return;
     m_name = v;
     emit changed();
 }
 
-void TuiTheme::setInherit(bool v) {
-    if (m_inherit == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiTheme::setInherit(bool v)
+{
+    if (m_inherit == v)
+        return;
     m_inherit = v;
     emit changed();
 }
 
-void TuiTheme::setGlyph(tui::Glyph g, const QString& v) {
+// -----------------------------------------------------------------------------
+
+void TuiTheme::setGlyph(tui::Glyph g, const QString& v)
+{
     int i = int(g);
-    if (m_glyphs[i] == v) return;
+    if (m_glyphs[i] == v)
+        return;
     m_glyphs[i] = v;
     emit changed();
 }
 
-void TuiTheme::setUnicode(const QVariant& v) {
-    if (m_unicode == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiTheme::setUnicode(const QVariant& v)
+{
+    if (m_unicode == v)
+        return;
     m_unicode = v;
     emit changed();
 }
 
-void TuiTheme::setRole(tui::Role role, const QVariantMap& v) {
+// -----------------------------------------------------------------------------
+
+void TuiTheme::setRole(tui::Role role, const QVariantMap& v)
+{
     int i = int(role);
-    if (m_maps[i] == v) return;
+    if (m_maps[i] == v)
+        return;
     m_maps[i] = v;
     m_explicit[i] = parseMap(v);
     emit changed();
 }
 
-tui::Style TuiTheme::parseMap(const QVariantMap& m) {
+// -----------------------------------------------------------------------------
+
+tui::Style TuiTheme::parseMap(const QVariantMap& m)
+{
     tui::Style s;
     // Only read keys that carry a real number.  A QML `null` or `undefined`
     // produces QVariant(nullptr) where toInt() returns 0 (black) instead of
@@ -126,20 +155,26 @@ tui::Style TuiTheme::parseMap(const QVariantMap& m) {
     // stay at the Style default (-1 for fg/bg, 0 for attrs).
     if (m.contains(QStringLiteral("fg"))) {
         QVariant v = m.value(QStringLiteral("fg"));
-        if (v.canConvert<int>() && !v.isNull()) s.fg = v.toInt();
+        if (v.canConvert<int>() && !v.isNull())
+            s.fg = v.toInt();
     }
     if (m.contains(QStringLiteral("bg"))) {
         QVariant v = m.value(QStringLiteral("bg"));
-        if (v.canConvert<int>() && !v.isNull()) s.bg = v.toInt();
+        if (v.canConvert<int>() && !v.isNull())
+            s.bg = v.toInt();
     }
     if (m.contains(QStringLiteral("attrs"))) {
         QVariant v = m.value(QStringLiteral("attrs"));
-        if (v.canConvert<int>() && !v.isNull()) s.attrs = v.toInt();
+        if (v.canConvert<int>() && !v.isNull())
+            s.attrs = v.toInt();
     }
     return s;
 }
 
-tui::Style TuiTheme::resolved(tui::Role role) const {
+// -----------------------------------------------------------------------------
+
+tui::Style TuiTheme::resolved(tui::Role role) const
+{
     const tui::Style& ex = m_explicit[int(role)];
     tui::Style bi = builtinStyle(m_name, role);
     tui::Style out;

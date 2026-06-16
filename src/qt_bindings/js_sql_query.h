@@ -12,6 +12,7 @@ class JsSqlDatabase;
 // destroys the query before the parent database (see plans/database.md §3).
 class JsSqlQuery : public QObject {
     Q_OBJECT
+
 public:
     Q_INVOKABLE explicit JsSqlQuery(JsSqlDatabase* db);
 

@@ -11,6 +11,7 @@ class TuiRender : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Render)
     QML_SINGLETON
+
 public:
     explicit TuiRender(QObject* parent = nullptr) : QObject(parent) {}
 

@@ -4,16 +4,20 @@
 #include "tui/render/unicode_width.h"
 #include "tui/input/key.h"
 
-namespace {
+// -----------------------------------------------------------------------------
 
-int cellWidth(const QString& s) {
+static int cellWidth(const QString& s)
+{
     int w = 0;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return w;
 }
+
+// -----------------------------------------------------------------------------
 
 // Truncate to at most maxCells terminal columns (wide chars straddling the
 // boundary are dropped whole).  Replaces putString's per-column colClip now
@@ -22,22 +26,29 @@ int cellWidth(const QString& s) {
 // cell-identical to what putString would have rendered for the same prefix:
 // control codepoints (charWidth < 0) become a 1-cell '?', combining marks
 // (charWidth == 0) are skipped.
-QString clipToCells(const QString& s, int maxCells) {
-    if (maxCells <= 0) return {};
+static QString clipToCells(const QString& s, int maxCells)
+{
+    if (maxCells <= 0)
+        return {};
     int w = 0;
     QString out;
     for (uint32_t cp : tui::ucs4FromQString(s)) {
         int cw = tui::charWidth(cp);
-        if (cw < 0) { cw = 1; cp = uint32_t('?'); }  // control -> '?'
-        else if (cw == 0) continue;                  // combining: skip
-        if (w + cw > maxCells) break;
+        if (cw < 0) {  // control -> '?'
+            cw = 1;
+            cp = uint32_t('?');
+        } else if (cw == 0) {
+            continue;  // combining: skip
+        }
+        if (w + cw > maxCells)
+            break;
         w += cw;
         out += QString::fromUcs4(reinterpret_cast<const char32_t*>(&cp), 1);
     }
     return out;
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
 class TuiTableAppearance : public TuiItem {
@@ -126,28 +137,41 @@ public:
     TuiTable* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize tableMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                        float, YGMeasureMode) {
+static YGSize tableMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                               float, YGMeasureMode)
+{
     auto* table = static_cast<TuiTable*>(YGNodeGetContext(node));
-    if (!table) return {0, 0};
+    if (!table)
+        return {0, 0};
     float w = float(table->totalWidth());
     float h = float(table->count() + (table->showHeader() ? 1 : 0));
     return {w, h};
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiTable::TuiTable(QObject* parent) : TuiItem(parent) {
+TuiTable::TuiTable(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), tableMeasureFunc);
 }
 
-QVariantList TuiTable::columns() const { return m_columns; }
-void TuiTable::setColumns(const QVariantList& v) {
-    if (m_columns == v) return;
+// -----------------------------------------------------------------------------
+
+QVariantList TuiTable::columns() const
+{
+    return m_columns;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setColumns(const QVariantList& v)
+{
+    if (m_columns == v)
+        return;
     m_columns = v;
     parseColumns();
     emit columnsChanged();
@@ -159,9 +183,19 @@ void TuiTable::setColumns(const QVariantList& v) {
     }
 }
 
-QVariantList TuiTable::model() const { return m_model; }
-void TuiTable::setModel(const QVariantList& v) {
-    if (m_model == v) return;
+// -----------------------------------------------------------------------------
+
+QVariantList TuiTable::model() const
+{
+    return m_model;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setModel(const QVariantList& v)
+{
+    if (m_model == v)
+        return;
     int oldCount = m_model.size();
     m_model = v;
 
@@ -173,7 +207,8 @@ void TuiTable::setModel(const QVariantList& v) {
     ensureVisible();
 
     emit modelChanged();
-    if (m_model.size() != oldCount) emit countChanged();
+    if (m_model.size() != oldCount)
+        emit countChanged();
     emit currentItemChanged();
 
     if (m_appearance) {
@@ -184,10 +219,20 @@ void TuiTable::setModel(const QVariantList& v) {
     }
 }
 
-int TuiTable::currentIndex() const { return m_currentIndex; }
-void TuiTable::setCurrentIndex(int v) {
+// -----------------------------------------------------------------------------
+
+int TuiTable::currentIndex() const
+{
+    return m_currentIndex;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setCurrentIndex(int v)
+{
     v = m_model.isEmpty() ? 0 : qBound(0, v, m_model.size() - 1);
-    if (m_currentIndex == v) return;
+    if (m_currentIndex == v)
+        return;
     m_currentIndex = v;
     ensureVisible();
     emit currentIndexChanged();
@@ -195,17 +240,35 @@ void TuiTable::setCurrentIndex(int v) {
     scheduleRender();
 }
 
-QVariantMap TuiTable::currentItem() const {
+// -----------------------------------------------------------------------------
+
+QVariantMap TuiTable::currentItem() const
+{
     if (m_currentIndex >= 0 && m_currentIndex < m_model.size())
         return m_model[m_currentIndex].toMap();
     return {};
 }
 
-int TuiTable::count() const { return m_model.size(); }
+// -----------------------------------------------------------------------------
 
-bool TuiTable::showHeader() const { return m_showHeader; }
-void TuiTable::setShowHeader(bool v) {
-    if (m_showHeader == v) return;
+int TuiTable::count() const
+{
+    return m_model.size();
+}
+
+// -----------------------------------------------------------------------------
+
+bool TuiTable::showHeader() const
+{
+    return m_showHeader;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setShowHeader(bool v)
+{
+    if (m_showHeader == v)
+        return;
     m_showHeader = v;
     emit showHeaderChanged();
     if (m_appearance) {
@@ -216,9 +279,19 @@ void TuiTable::setShowHeader(bool v) {
     }
 }
 
-QString TuiTable::separator() const { return m_separator; }
-void TuiTable::setSeparator(const QString& v) {
-    if (m_separator == v) return;
+// -----------------------------------------------------------------------------
+
+QString TuiTable::separator() const
+{
+    return m_separator;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setSeparator(const QString& v)
+{
+    if (m_separator == v)
+        return;
     m_separator = v;
     m_separatorWidth = cellWidth(v);
     emit separatorChanged();
@@ -230,20 +303,118 @@ void TuiTable::setSeparator(const QString& v) {
     }
 }
 
-int TuiTable::fg() const { return m_fg; }
-void TuiTable::setFg(int v) { if (m_fg == v) return; m_fg = v; emit fgChanged(); scheduleRender(); }
-int TuiTable::bg() const { return m_bg; }
-void TuiTable::setBg(int v) { if (m_bg == v) return; m_bg = v; emit bgChanged(); scheduleRender(); }
-int TuiTable::selectedFg() const { return m_selectedFg; }
-void TuiTable::setSelectedFg(int v) { if (m_selectedFg == v) return; m_selectedFg = v; emit selectedFgChanged(); scheduleRender(); }
-int TuiTable::selectedBg() const { return m_selectedBg; }
-void TuiTable::setSelectedBg(int v) { if (m_selectedBg == v) return; m_selectedBg = v; emit selectedBgChanged(); scheduleRender(); }
-int TuiTable::headerFg() const { return m_headerFg; }
-void TuiTable::setHeaderFg(int v) { if (m_headerFg == v) return; m_headerFg = v; emit headerFgChanged(); scheduleRender(); }
-int TuiTable::headerBg() const { return m_headerBg; }
-void TuiTable::setHeaderBg(int v) { if (m_headerBg == v) return; m_headerBg = v; emit headerBgChanged(); scheduleRender(); }
+// -----------------------------------------------------------------------------
 
-void TuiTable::parseColumns() {
+int TuiTable::fg() const
+{
+    return m_fg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setFg(int v)
+{
+    if (m_fg == v)
+        return;
+    m_fg = v;
+    emit fgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTable::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setBg(int v)
+{
+    if (m_bg == v)
+        return;
+    m_bg = v;
+    emit bgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTable::selectedFg() const
+{
+    return m_selectedFg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setSelectedFg(int v)
+{
+    if (m_selectedFg == v)
+        return;
+    m_selectedFg = v;
+    emit selectedFgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTable::selectedBg() const
+{
+    return m_selectedBg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setSelectedBg(int v)
+{
+    if (m_selectedBg == v)
+        return;
+    m_selectedBg = v;
+    emit selectedBgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTable::headerFg() const
+{
+    return m_headerFg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setHeaderFg(int v)
+{
+    if (m_headerFg == v)
+        return;
+    m_headerFg = v;
+    emit headerFgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiTable::headerBg() const
+{
+    return m_headerBg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::setHeaderBg(int v)
+{
+    if (m_headerBg == v)
+        return;
+    m_headerBg = v;
+    emit headerBgChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::parseColumns()
+{
     m_colDefs.clear();
     for (const QVariant& col : m_columns) {
         QVariantMap map = col.toMap();
@@ -255,8 +426,12 @@ void TuiTable::parseColumns() {
     }
 }
 
-int TuiTable::totalWidth() const {
-    if (m_colDefs.isEmpty()) return 0;
+// -----------------------------------------------------------------------------
+
+int TuiTable::totalWidth() const
+{
+    if (m_colDefs.isEmpty())
+        return 0;
     int w = 0;
     for (const auto& col : m_colDefs)
         w += col.width;
@@ -264,11 +439,21 @@ int TuiTable::totalWidth() const {
     return w;
 }
 
-TuiItem* TuiTable::createDefaultAppearance() { return new TuiTableAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible() || m_colDefs.isEmpty()) return;
+TuiItem* TuiTable::createDefaultAppearance()
+{
+    return new TuiTableAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible() || m_colDefs.isEmpty())
+        return;
 
     tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
 
@@ -285,7 +470,10 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     if (m_showHeader) {
         int col = 0;
         for (int c = 0; c < m_colDefs.size(); ++c) {
-            if (c > 0) { p->text(col, 0, m_separator, hFg, hBg, hAttrs); col += m_separatorWidth; }
+            if (c > 0) {
+                p->text(col, 0, m_separator, hFg, hBg, hAttrs);
+                col += m_separatorWidth;
+            }
             p->text(col, 0, clipToCells(m_colDefs[c].header, m_colDefs[c].width),
                     hFg, hBg, hAttrs);
             col += m_colDefs[c].width;
@@ -296,7 +484,8 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     int visibleRows = height() - dataStartRow;
     for (int r = 0; r < visibleRows; ++r) {
         int idx = m_scrollOffset + r;
-        if (idx >= m_model.size()) break;
+        if (idx >= m_model.size())
+            break;
 
         bool selected = (idx == m_currentIndex);
         int rowFg = base.fg;
@@ -305,8 +494,10 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
 
         if (selected) {
             tui::Style sel = themed(tui::Role::Selection, m_selectedFg, m_selectedBg);
-            if (sel.fg >= 0) rowFg = sel.fg;
-            if (sel.bg >= 0) rowBg = sel.bg;
+            if (sel.fg >= 0)
+                rowFg = sel.fg;
+            if (sel.bg >= 0)
+                rowBg = sel.bg;
             attrs |= uint8_t(sel.attrs);
             // For a selected row, Focus only contributes attrs (e.g. reverse
             // or underline) — the Selection role already provides fg/bg.
@@ -322,7 +513,10 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
         int rowRow = dataStartRow + r;
 
         for (int c = 0; c < m_colDefs.size(); ++c) {
-            if (c > 0) { p->text(col, rowRow, m_separator, rowFg, rowBg, attrs); col += m_separatorWidth; }
+            if (c > 0) {
+                p->text(col, rowRow, m_separator, rowFg, rowBg, attrs);
+                col += m_separatorWidth;
+            }
             QString val = row.value(m_colDefs[c].key).toString();
             p->text(col, rowRow, clipToCells(val, m_colDefs[c].width), rowFg, rowBg, attrs);
             col += m_colDefs[c].width;
@@ -330,7 +524,10 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier) {
     }
 }
 
-bool TuiTable::keyEvent(int key, const QString& text) {
+// -----------------------------------------------------------------------------
+
+bool TuiTable::keyEvent(int key, const QString& text)
+{
     int headerRows = m_showHeader ? 1 : 0;
     switch (key) {
     case tui::Up:
@@ -360,7 +557,10 @@ bool TuiTable::keyEvent(int key, const QString& text) {
     return TuiItem::keyEvent(key, text);
 }
 
-void TuiTable::mousePressEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiTable::mousePressEvent(TuiMouseEvent* ev)
+{
     int headerRows = m_showHeader ? 1 : 0;
     int relRow = ev->y() - y() - headerRows;
     int idx = m_scrollOffset + relRow;
@@ -369,7 +569,10 @@ void TuiTable::mousePressEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
-void TuiTable::wheelEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiTable::wheelEvent(TuiMouseEvent* ev)
+{
     if (ev->wheelDelta() > 0)
         setCurrentIndex(m_currentIndex - 3);
     else if (ev->wheelDelta() < 0)
@@ -377,9 +580,13 @@ void TuiTable::wheelEvent(TuiMouseEvent* ev) {
     ev->setAccepted(true);
 }
 
-void TuiTable::ensureVisible() {
+// -----------------------------------------------------------------------------
+
+void TuiTable::ensureVisible()
+{
     int visibleRows = height() - (m_showHeader ? 1 : 0);
-    if (visibleRows <= 0) return;
+    if (visibleRows <= 0)
+        return;
     if (m_currentIndex < m_scrollOffset)
         m_scrollOffset = m_currentIndex;
     else if (m_currentIndex >= m_scrollOffset + visibleRows)

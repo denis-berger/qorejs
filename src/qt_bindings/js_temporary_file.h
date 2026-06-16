@@ -9,6 +9,7 @@
 // Q_INVOKABLE. Uses QIODevice.ReadOnly etc. from js_io_device.h for modes.
 class JsTemporaryFile : public QTemporaryFile {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsTemporaryFile() = default;
     Q_INVOKABLE explicit JsTemporaryFile(const QString& templateName)

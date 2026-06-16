@@ -12,6 +12,7 @@ class TuiKeys : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Key)
     QML_SINGLETON
+
 public:
     enum Key {
         Null      = 0x0000,
@@ -56,6 +57,8 @@ public:
     explicit TuiKeys(QObject* parent = nullptr) : QObject(parent) {}
 };
 
+// -----------------------------------------------------------------------------
+
 // `Tui.Mod` singleton. A QML element carries a single name, so the modifier
 // enum is surfaced through this trivial alias of TuiKeys (which already
 // mirrors tui::Modifier as the Modifier Q_ENUM).
@@ -66,6 +69,8 @@ class TuiMods : public TuiKeys {
 public:
     explicit TuiMods(QObject* parent = nullptr) : TuiKeys(parent) {}
 };
+
+// -----------------------------------------------------------------------------
 
 // `Tui.Attr` singleton. Mirrors tui::CellAttr (render/cell_buffer.h) so a
 // Theme's `attrs` fields can be written as `Tui.Attr.Bold | Tui.Attr.Underline`

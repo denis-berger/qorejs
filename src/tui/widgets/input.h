@@ -10,6 +10,7 @@ class TuiInputAppearance;  // C++ default appearance (defined in input.cpp)
 class TuiInput : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Input)
+
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(QString placeholderText READ placeholderText WRITE setPlaceholderText NOTIFY placeholderTextChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)

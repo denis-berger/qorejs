@@ -1,6 +1,10 @@
 #include "viewport.h"
 
-TuiViewport::TuiViewport(QObject* parent) : TuiItem(parent) {
+// -----------------------------------------------------------------------------
+
+TuiViewport::TuiViewport(QObject* parent)
+    : TuiItem(parent)
+{
     // The viewport node (yogaNode()) must be sized purely by its flex parent
     // (grow/shrink/explicit size), NOT by its content — otherwise an
     // overflowing content inflates the viewport and inflates every ancestor,
@@ -13,7 +17,10 @@ TuiViewport::TuiViewport(QObject* parent) : TuiItem(parent) {
     m_contentRoot = YGNodeNew();
 }
 
-TuiViewport::~TuiViewport() {
+// -----------------------------------------------------------------------------
+
+TuiViewport::~TuiViewport()
+{
     if (m_contentRoot) {
         // Detach children first so their (still-alive) TuiItem destructors
         // don't try to remove themselves from a freed owner.
@@ -23,18 +30,35 @@ TuiViewport::~TuiViewport() {
     }
 }
 
+// -----------------------------------------------------------------------------
+
 // contentWidth/contentHeight are inherited from TuiItem; here their >0 value
 // is the fixed content-area size, else fall back to the measured natural size.
-int TuiViewport::effContentWidth() const {
+int TuiViewport::effContentWidth() const
+{
     return contentWidth() > 0 ? contentWidth() : m_measuredContentWidth;
 }
-int TuiViewport::effContentHeight() const {
+
+// -----------------------------------------------------------------------------
+
+int TuiViewport::effContentHeight() const
+{
     return contentHeight() > 0 ? contentHeight() : m_measuredContentHeight;
 }
 
-int TuiViewport::scrollX() const { return m_scrollX; }
-void TuiViewport::setScrollX(int v) {
-    if (m_scrollX == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiViewport::scrollX() const
+{
+    return m_scrollX;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiViewport::setScrollX(int v)
+{
+    if (m_scrollX == v)
+        return;
     m_scrollX = v;
     // Defer clamping until after componentComplete — QML may set
     // contentWidth/Height after scrollX/Y, so the content extent isn't known
@@ -45,9 +69,19 @@ void TuiViewport::setScrollX(int v) {
     scheduleRender();
 }
 
-int TuiViewport::scrollY() const { return m_scrollY; }
-void TuiViewport::setScrollY(int v) {
-    if (m_scrollY == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiViewport::scrollY() const
+{
+    return m_scrollY;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiViewport::setScrollY(int v)
+{
+    if (m_scrollY == v)
+        return;
     m_scrollY = v;
     if (m_completed)
         clampScroll();
@@ -55,9 +89,17 @@ void TuiViewport::setScrollY(int v) {
     scheduleRender();
 }
 
-bool TuiViewport::clipsChildren() const { return true; }
+// -----------------------------------------------------------------------------
 
-void TuiViewport::componentComplete() {
+bool TuiViewport::clipsChildren() const
+{
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiViewport::componentComplete()
+{
     TuiItem::componentComplete();
     m_completed = true;
     // Clamp now that all properties (contentWidth/Height, height, etc.) are
@@ -66,7 +108,10 @@ void TuiViewport::componentComplete() {
     clampScroll();
 }
 
-void TuiViewport::applyLayoutResults() {
+// -----------------------------------------------------------------------------
+
+void TuiViewport::applyLayoutResults()
+{
     int parentAbsX = 0, parentAbsY = 0;
     if (auto* pi = qobject_cast<TuiItem*>(parent())) {
         parentAbsX = pi->x();
@@ -103,8 +148,12 @@ void TuiViewport::applyLayoutResults() {
     m_y = savedY;
 }
 
-void TuiViewport::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
-    if (!isVisible() || width() <= 0 || height() <= 0) return;
+// -----------------------------------------------------------------------------
+
+void TuiViewport::paint(tui::CellBuffer& buf, tui::ColorTier tier)
+{
+    if (!isVisible() || width() <= 0 || height() <= 0)
+        return;
 
     int ox = contentOriginX(), oy = contentOriginY();
     int vw = viewportWidth(), vh = viewportHeight();
@@ -125,16 +174,23 @@ void TuiViewport::paint(tui::CellBuffer& buf, tui::ColorTier tier) {
     buf.blit(m_contentBuffer, m_scrollX, m_scrollY, x() + ox, y() + oy, vw, vh);
 }
 
+// -----------------------------------------------------------------------------
+
 void TuiViewport::paintSubTree(TuiItem* item, tui::CellBuffer& buf,
-                                tui::ColorTier tier) {
-    if (!item->isVisible()) return;
+                               tui::ColorTier tier)
+{
+    if (!item->isVisible())
+        return;
     item->paint(buf, tier);
     if (!item->clipsChildren())
         for (int i = 0; i < item->childCount(); ++i)
             paintSubTree(item->childAt(i), buf, tier);
 }
 
-void TuiViewport::clampScroll() {
+// -----------------------------------------------------------------------------
+
+void TuiViewport::clampScroll()
+{
     int cw = effContentWidth();
     int ch = effContentHeight();
     m_scrollX = qBound(0, m_scrollX, qMax(0, cw - viewportWidth()));

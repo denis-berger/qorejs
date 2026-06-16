@@ -2,39 +2,63 @@
 
 namespace tui {
 
-void KeyParser::feed(const char* data, size_t len) {
+// -----------------------------------------------------------------------------
+
+void KeyParser::feed(const char* data, size_t len)
+{
     for (size_t i = 0; i < len; ++i)
         handleByte(static_cast<uint8_t>(data[i]));
 }
 
-bool KeyParser::hasEvent() const {
+// -----------------------------------------------------------------------------
+
+bool KeyParser::hasEvent() const
+{
     return !m_events.isEmpty();
 }
 
-KeyEvent KeyParser::nextEvent() {
+// -----------------------------------------------------------------------------
+
+KeyEvent KeyParser::nextEvent()
+{
     return m_events.takeFirst();
 }
 
-void KeyParser::emitEvent(const KeyEvent& ev) {
+// -----------------------------------------------------------------------------
+
+void KeyParser::emitEvent(const KeyEvent& ev)
+{
     m_events.append(ev);
 }
 
-bool KeyParser::hasMouseEvent() const {
+// -----------------------------------------------------------------------------
+
+bool KeyParser::hasMouseEvent() const
+{
     return !m_mouseEvents.isEmpty();
 }
 
-MouseEvent KeyParser::nextMouseEvent() {
+// -----------------------------------------------------------------------------
+
+MouseEvent KeyParser::nextMouseEvent()
+{
     return m_mouseEvents.takeFirst();
 }
 
-void KeyParser::flushEscape() {
+// -----------------------------------------------------------------------------
+
+void KeyParser::flushEscape()
+{
     if (m_state == StEscape) {
         emitEvent(KeyEvent(Escape, NoMod, {}));
         m_state = StIdle;
     }
 }
 
-void KeyParser::handleByte(uint8_t b) {
+// -----------------------------------------------------------------------------
+
+void KeyParser::handleByte(uint8_t b)
+{
     switch (m_state) {
     case StIdle:
         if (b == 0x1B) {
@@ -161,7 +185,10 @@ void KeyParser::handleByte(uint8_t b) {
     }
 }
 
-void KeyParser::dispatchCsi(uint8_t finalByte) {
+// -----------------------------------------------------------------------------
+
+void KeyParser::dispatchCsi(uint8_t finalByte)
+{
     int params[4] = {};
     int paramCount = 0;
     int current = -1;
@@ -172,7 +199,8 @@ void KeyParser::dispatchCsi(uint8_t finalByte) {
                 params[paramCount++] = (current < 0) ? 0 : current;
             current = -1;
         } else if (c >= '0' && c <= '9') {
-            if (current < 0) current = 0;
+            if (current < 0)
+                current = 0;
             current = current * 10 + (c - '0');
         }
     }
@@ -243,7 +271,10 @@ void KeyParser::dispatchCsi(uint8_t finalByte) {
     }
 }
 
-void KeyParser::handleSs3(uint8_t finalByte) {
+// -----------------------------------------------------------------------------
+
+void KeyParser::handleSs3(uint8_t finalByte)
+{
     switch (finalByte) {
     case 'P': emitEvent(KeyEvent(F1, NoMod, {})); break;
     case 'Q': emitEvent(KeyEvent(F2, NoMod, {})); break;
@@ -254,7 +285,10 @@ void KeyParser::handleSs3(uint8_t finalByte) {
     }
 }
 
-void KeyParser::dispatchMouse(bool press) {
+// -----------------------------------------------------------------------------
+
+void KeyParser::dispatchMouse(bool press)
+{
     // SGR mouse: ESC[<Cb;Cx;CyM or ESC[<Cb;Cx;Cym
     // Cb encodes: bits 0-1 = button (0=left,1=middle,2=right),
     //             bit 2 = shift, bit 3 = meta, bit 4 = ctrl,
@@ -270,14 +304,16 @@ void KeyParser::dispatchMouse(bool press) {
                 params[paramCount++] = (current < 0) ? 0 : current;
             current = -1;
         } else if (c >= '0' && c <= '9') {
-            if (current < 0) current = 0;
+            if (current < 0)
+                current = 0;
             current = current * 10 + (c - '0');
         }
     }
     if (paramCount < 4)
         params[paramCount++] = (current < 0) ? 0 : current;
 
-    if (paramCount < 3) return;
+    if (paramCount < 3)
+        return;
 
     int cb = params[0];
     int col = params[1] - 1; // SGR is 1-based
@@ -287,9 +323,12 @@ void KeyParser::dispatchMouse(bool press) {
     ev.col = col;
     ev.row = row;
     ev.modifiers = NoMod;
-    if (cb & 4)  ev.modifiers |= Shift;
-    if (cb & 8)  ev.modifiers |= Alt;
-    if (cb & 16) ev.modifiers |= Ctrl;
+    if (cb & 4)
+        ev.modifiers |= Shift;
+    if (cb & 8)
+        ev.modifiers |= Alt;
+    if (cb & 16)
+        ev.modifiers |= Ctrl;
 
     int buttonBits = cb & 3;
     bool isScroll  = (cb & 64) != 0;

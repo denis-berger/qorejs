@@ -5,6 +5,8 @@
 #include "tui/input/key.h"
 #include "tui/tui_glyphs.h"
 
+// -----------------------------------------------------------------------------
+
 // C++ default appearance for the Model-B delegate path.
 class TuiCheckboxAppearance : public TuiItem {
 public:
@@ -43,32 +45,46 @@ public:
     TuiCheckbox* m_host;
 };
 
-// --- Fast-path (inline) measure + paint -------------------------------------
+// -----------------------------------------------------------------------------
+// Fast-path (inline) measure + paint
 
-namespace {
-
-YGSize checkboxMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                           float, YGMeasureMode) {
+static YGSize checkboxMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
+                                  float, YGMeasureMode)
+{
     auto* cb = static_cast<TuiCheckbox*>(YGNodeGetContext(node));
-    if (!cb) return {5, 1};
+    if (!cb)
+        return {5, 1};
 
     float w = 5; // "[✓] " = 4 chars + 1 space
     for (uint32_t cp : tui::ucs4FromQString(cb->text())) {
         int cw = tui::charWidth(cp);
-        if (cw > 0) w += cw;
+        if (cw > 0)
+            w += cw;
     }
     return {w, 1.0f};
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-TuiCheckbox::TuiCheckbox(QObject* parent) : TuiItem(parent) {
+TuiCheckbox::TuiCheckbox(QObject* parent)
+    : TuiItem(parent)
+{
     YGNodeSetMeasureFunc(yogaNode(), checkboxMeasureFunc);
 }
 
-QString TuiCheckbox::text() const { return m_text; }
-void TuiCheckbox::setText(const QString& v) {
-    if (m_text == v) return;
+// -----------------------------------------------------------------------------
+
+QString TuiCheckbox::text() const
+{
+    return m_text;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::setText(const QString& v)
+{
+    if (m_text == v)
+        return;
     m_text = v;
     if (m_appearance) {
         markAppearanceDirty();
@@ -79,38 +95,79 @@ void TuiCheckbox::setText(const QString& v) {
     emit textChanged();
 }
 
-bool TuiCheckbox::checked() const { return m_checked; }
-void TuiCheckbox::setChecked(bool v) {
-    if (m_checked == v) return;
+// -----------------------------------------------------------------------------
+
+bool TuiCheckbox::checked() const
+{
+    return m_checked;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::setChecked(bool v)
+{
+    if (m_checked == v)
+        return;
     m_checked = v;
     emit checkedChanged();
     scheduleRender();
 }
 
-int TuiCheckbox::fg() const { return m_fg; }
-void TuiCheckbox::setFg(int v) {
-    if (m_fg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiCheckbox::fg() const
+{
+    return m_fg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::setFg(int v)
+{
+    if (m_fg == v)
+        return;
     m_fg = v;
     emit fgChanged();
     scheduleRender();
 }
 
-int TuiCheckbox::bg() const { return m_bg; }
-void TuiCheckbox::setBg(int v) {
-    if (m_bg == v) return;
+// -----------------------------------------------------------------------------
+
+int TuiCheckbox::bg() const
+{
+    return m_bg;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::setBg(int v)
+{
+    if (m_bg == v)
+        return;
     m_bg = v;
     emit bgChanged();
     scheduleRender();
 }
 
-TuiItem* TuiCheckbox::createDefaultAppearance() { return new TuiCheckboxAppearance(this); }
+// -----------------------------------------------------------------------------
 
-void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
-    if (m_appearance) return;
-    if (!isVisible()) return;
+TuiItem* TuiCheckbox::createDefaultAppearance()
+{
+    return new TuiCheckboxAppearance(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier)
+{
+    if (m_appearance)
+        return;
+    if (!isVisible())
+        return;
 
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
-    if (hasActiveFocus()) s = focusStyle(s);
+    if (hasActiveFocus())
+        s = focusStyle(s);
 
     bool uni = unicodeGlyphs();
     QString preset = glyphPreset(tui::Glyph::Toggle);
@@ -121,7 +178,10 @@ void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier) {
     p->text(4, 0, m_text, s.fg, s.bg, s.attrs);
 }
 
-bool TuiCheckbox::keyEvent(int key, const QString& text) {
+// -----------------------------------------------------------------------------
+
+bool TuiCheckbox::keyEvent(int key, const QString& text)
+{
     if (key == tui::Enter || key == 0x20) {
         toggle();
         return true;
@@ -129,12 +189,18 @@ bool TuiCheckbox::keyEvent(int key, const QString& text) {
     return TuiItem::keyEvent(key, text);
 }
 
-void TuiCheckbox::mousePressEvent(TuiMouseEvent* ev) {
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::mousePressEvent(TuiMouseEvent* ev)
+{
     toggle();
     ev->setAccepted(true);
 }
 
-void TuiCheckbox::toggle() {
+// -----------------------------------------------------------------------------
+
+void TuiCheckbox::toggle()
+{
     m_checked = !m_checked;
     emit checkedChanged();
     emit toggled();

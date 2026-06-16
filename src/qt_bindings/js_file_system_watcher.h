@@ -16,6 +16,7 @@ class EventTracker;
 // doesn't immediately auto-quit after top-level returns.
 class JsFileSystemWatcher : public QFileSystemWatcher {
     Q_OBJECT
+
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
 

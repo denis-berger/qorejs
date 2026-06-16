@@ -11,6 +11,7 @@
 class TuiPopup : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Popup)
+
     Q_PROPERTY(bool open READ isOpen WRITE setOpen NOTIFY openChanged)
     Q_PROPERTY(bool modal READ modal WRITE setModal NOTIFY modalChanged)
     Q_PROPERTY(bool closeOnEscape READ closeOnEscape WRITE setCloseOnEscape NOTIFY closeOnEscapeChanged)

@@ -5,7 +5,7 @@
 
 class JsUrl : public QObject {
     Q_OBJECT
-    QUrl m_url;
+
 public:
     Q_INVOKABLE JsUrl() : QObject(nullptr) {}
     Q_INVOKABLE explicit JsUrl(const QString& url) : QObject(nullptr), m_url(url) {}
@@ -64,4 +64,7 @@ public:
         StripTrailingSlash = QUrl::StripTrailingSlash,
     };
     Q_ENUM(UrlFormattingOption)
+
+private:
+    QUrl m_url;
 };

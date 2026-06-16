@@ -1,5 +1,4 @@
 #include "qml_runner.h"
-
 #include "event_tracker.h"
 
 #include <QByteArray>
@@ -10,8 +9,11 @@
 #include <QTextStream>
 #include <QUrl>
 
+// -----------------------------------------------------------------------------
+
 int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
-               const QString& path) {
+               const QString& path)
+{
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
         QTextStream(stderr) << "qorejs: cannot open " << path << ": "
@@ -24,7 +26,8 @@ int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
     // Strip shebang if present (QML parser doesn't understand `#!`).
     if (src.startsWith("#!")) {
         int nl = src.indexOf('\n');
-        if (nl >= 0) src.replace(0, nl, QByteArray("//"));
+        if (nl >= 0)
+            src.replace(0, nl, QByteArray("//"));
     }
 
     QQmlComponent component(&engine);

@@ -12,6 +12,7 @@
 // AND top-level has finished, we ask the event loop to quit.
 class EventTracker : public QObject {
     Q_OBJECT
+
 public:
     explicit EventTracker(QObject* parent = nullptr);
 

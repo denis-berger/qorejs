@@ -10,7 +10,8 @@
 
 #include <QtQml>
 
-void registerQmlBindings() {
+void registerQmlBindings()
+{
     // QML naming drops the Q prefix (TcpSocket, not QTcpSocket), matching the
     // JS-global wrapper names and QtQuick's convention.
     qmlRegisterType<JsProcess>("Qore", 1, 0, "Process");

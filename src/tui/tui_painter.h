@@ -15,6 +15,7 @@ namespace tui { class CellBuffer; }
 class TuiPainter : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
+
 public:
     explicit TuiPainter(QObject* parent = nullptr) : QObject(parent) {}
 

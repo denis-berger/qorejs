@@ -17,8 +17,11 @@
 #include <QProcessEnvironment>
 #include <QQmlEngine>
 
+// -----------------------------------------------------------------------------
+
 Runtime makeRuntime(const QString& scriptPath,
-                    const QStringList& scriptArgs) {
+                    const QStringList& scriptArgs)
+{
     auto* engine  = new QQmlEngine();
     auto* tracker = new EventTracker(engine);
 
@@ -28,6 +31,7 @@ Runtime makeRuntime(const QString& scriptPath,
     for (int i = 0; i < scriptArgs.size(); ++i) {
         argv.setProperty(quint32(i + 1), scriptArgs.at(i));
     }
+
     auto global = engine->globalObject();
     global.setProperty(QStringLiteral("argv"), argv);
 
@@ -68,6 +72,7 @@ Runtime makeRuntime(const QString& scriptPath,
     // the stock `qml` tool use, so module overrides are portable across hosts).
     engine->addImportPath(QCoreApplication::applicationDirPath() +
                           QStringLiteral("/qml"));
+
     const QString qmlPath =
         QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
     if (!qmlPath.isEmpty()) {
@@ -76,5 +81,5 @@ Runtime makeRuntime(const QString& scriptPath,
             engine->addImportPath(p);
     }
 
-    return Runtime{ engine, tracker, requireHost, esmLoader };
+    return Runtime { engine, tracker, requireHost, esmLoader };
 }

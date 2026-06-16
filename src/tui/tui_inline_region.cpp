@@ -3,10 +3,17 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-TuiInlineRegion::TuiInlineRegion(QObject* parent) : TuiScreenBase(parent) {}
+// -----------------------------------------------------------------------------
 
-TuiInlineRegion::~TuiInlineRegion() {
-    if (s_active != this) return;
+TuiInlineRegion::TuiInlineRegion(QObject* parent)
+    : TuiScreenBase(parent) {}
+
+// -----------------------------------------------------------------------------
+
+TuiInlineRegion::~TuiInlineRegion()
+{
+    if (s_active != this)
+        return;
 
     struct winsize ws;
     int termRows = 24;
@@ -29,21 +36,33 @@ TuiInlineRegion::~TuiInlineRegion() {
     ::write(STDOUT_FILENO, seq.constData(), seq.size());
 }
 
-void TuiInlineRegion::setRegionHeight(int v) {
-    if (m_regionHeight == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::setRegionHeight(int v)
+{
+    if (m_regionHeight == v)
+        return;
     m_regionHeight = v;
     emit regionHeightChanged();
 }
 
-void TuiInlineRegion::setClearOnExit(bool v) {
-    if (m_clearOnExit == v) return;
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::setClearOnExit(bool v)
+{
+    if (m_clearOnExit == v)
+        return;
     m_clearOnExit = v;
     emit clearOnExitChanged();
 }
 
-void TuiInlineRegion::componentComplete() {
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::componentComplete()
+{
     initTerminal(/*altScreen=*/false);
-    if (!s_active) return;
+    if (!s_active)
+        return;
 
     if (m_regionHeight <= 0) {
         qWarning("Tui.InlineRegion: regionHeight must be > 0");
@@ -71,15 +90,20 @@ void TuiInlineRegion::componentComplete() {
     grantInitialFocus();
 }
 
-void TuiInlineRegion::doRender() {
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::doRender()
+{
     m_renderPending = false;
 
     struct winsize ws;
     int cols = 80;
     int termRows = 24;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0) cols = ws.ws_col;
-        if (ws.ws_row > 0) termRows = ws.ws_row;
+        if (ws.ws_col > 0)
+            cols = ws.ws_col;
+        if (ws.ws_row > 0)
+            termRows = ws.ws_row;
     }
 
     bool firstRender = !m_everRendered;
@@ -133,23 +157,30 @@ void TuiInlineRegion::doRender() {
     // See TuiScreen::doRender: notify the columns/rows bindings on the first
     // frame (size pre-seeded by initTerminal) and on genuine changes; reserve
     // resized() for genuine post-launch size changes.
-    if (firstRender || colsDiff) emit columnsChanged();
-    if (firstRender || rowsDiff) emit rowsChanged();
+    if (firstRender || colsDiff)
+        emit columnsChanged();
+    if (firstRender || rowsDiff)
+        emit rowsChanged();
     if (sizeChanged && !firstRender)
         emit resized();
 }
 
-void TuiInlineRegion::log(const QString& text) {
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::log(const QString& text)
+{
     struct winsize ws;
     int termRows = m_rows;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_row > 0) termRows = ws.ws_row;
+        if (ws.ws_row > 0)
+            termRows = ws.ws_row;
     }
 
     int regionTop = termRows - m_regionHeight + 1;
     int lineCount = text.count(QLatin1Char('\n')) + 1;
     int extraNewlines = m_regionHeight - lineCount;
-    if (extraNewlines < 0) extraNewlines = 0;
+    if (extraNewlines < 0)
+        extraNewlines = 0;
 
     QByteArray out;
 
@@ -175,13 +206,17 @@ void TuiInlineRegion::log(const QString& text) {
     emit logged(text);
 }
 
-void TuiInlineRegion::onSigwinch() {
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::onSigwinch()
+{
     char buf[16];
     ::read(s_sigwinchPipe[0], buf, sizeof(buf));
 
     struct winsize ws;
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0) m_columns = ws.ws_col;
+        if (ws.ws_col > 0)
+            m_columns = ws.ws_col;
         if (ws.ws_row > 0) {
             m_rows = ws.ws_row;
             if (m_regionHeight >= m_rows) {

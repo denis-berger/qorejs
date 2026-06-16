@@ -8,6 +8,7 @@
 // Slots (setValue, remove, clear, sync) are inherited and callable from V4.
 class JsSettings : public QSettings {
     Q_OBJECT
+
 public:
     Q_INVOKABLE JsSettings() : QSettings() {}
     Q_INVOKABLE JsSettings(const QString& fileName, int format)

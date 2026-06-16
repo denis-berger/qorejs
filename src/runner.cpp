@@ -1,5 +1,4 @@
 #include "runner.h"
-
 #include "event_tracker.h"
 
 #include <QByteArray>
@@ -9,7 +8,10 @@
 #include <QQmlEngine>
 #include <QTextStream>
 
-static QString readScript(const QString& path) {
+// -----------------------------------------------------------------------------
+
+static QString readScript(const QString& path)
+{
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QTextStream(stderr) << "qorejs: cannot open " << path << ": "
@@ -30,8 +32,12 @@ static QString readScript(const QString& path) {
     return QString::fromUtf8(src);
 }
 
-static int reportIfError(const QJSValue& result) {
-    if (!result.isError()) return -1;
+// -----------------------------------------------------------------------------
+
+static int reportIfError(const QJSValue& result)
+{
+    if (!result.isError())
+        return -1;
     QTextStream(stderr)
         << "Uncaught " << result.property("name").toString() << ": "
         << result.property("message").toString() << "\n"
@@ -39,10 +45,14 @@ static int reportIfError(const QJSValue& result) {
     return 1;
 }
 
+// -----------------------------------------------------------------------------
+
 int runJsFile(QQmlEngine& engine, EventTracker& tracker,
-              const QString& path) {
+              const QString& path)
+{
     QString src = readScript(path);
-    if (src.isNull()) return 1;
+    if (src.isNull())
+        return 1;
 
     QString absPath = QFileInfo(path).absoluteFilePath();
     QJSValue result = engine.evaluate(src, absPath);
@@ -50,8 +60,11 @@ int runJsFile(QQmlEngine& engine, EventTracker& tracker,
     return reportIfError(result);
 }
 
+// -----------------------------------------------------------------------------
+
 int runJsEval(QQmlEngine& engine, EventTracker& tracker,
-              const QString& source) {
+              const QString& source)
+{
     QJSValue result = engine.evaluate(source, QStringLiteral("<eval>"));
     tracker.topLevelFinished();
     return reportIfError(result);

@@ -9,6 +9,7 @@ class TuiTextEditAppearance;  // C++ default appearance (defined in textedit.cpp
 class TuiTextEdit : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(TextEdit)
+
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(int lineCount READ lineCount NOTIFY lineCountChanged)
     Q_PROPERTY(int cursorRow READ cursorRow NOTIFY cursorRowChanged)

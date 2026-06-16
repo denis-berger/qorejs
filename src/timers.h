@@ -13,6 +13,7 @@ class QTimer;
 // integers.
 class Timers : public QObject {
     Q_OBJECT
+
 public:
     Timers(QQmlEngine& engine, EventTracker& tracker, QObject* parent = nullptr);
 

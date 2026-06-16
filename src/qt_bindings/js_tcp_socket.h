@@ -12,6 +12,7 @@ class EventTracker;
 // propagate through newQMetaObject().
 class JsTcpSocket : public QTcpSocket {
     Q_OBJECT
+
 public:
     enum SocketState {
         UnconnectedState = QAbstractSocket::UnconnectedState,

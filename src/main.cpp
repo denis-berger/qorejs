@@ -11,25 +11,31 @@
 #include <QTextStream>
 #include <cstdio>
 
-namespace {
+// -----------------------------------------------------------------------------
 
 // Single source of truth: PROJECT_VERSION from CMakeLists, injected via
 // QOREJS_VERSION. Bump the version in CMakeLists.txt only.
 constexpr const char* kVersion = "qorejs " QOREJS_VERSION;
 
+// -----------------------------------------------------------------------------
+
 // Route console.log / console.info / console.debug to stdout, console.warn
 // / console.error and Qt's internal warnings to stderr. Without this, all
 // of Qt's qDebug() output (including console.log) goes to stderr — wrong
 // for a scripting interpreter where stdout is the script's primary output.
-void scriptMessageHandler(QtMsgType type, const QMessageLogContext&,
-                          const QString& msg) {
+static void scriptMessageHandler(QtMsgType type, const QMessageLogContext&,
+                                 const QString& msg)
+{
     FILE* out = (type == QtDebugMsg || type == QtInfoMsg) ? stdout : stderr;
     fputs(qPrintable(msg), out);
     fputc('\n', out);
     fflush(out);
 }
 
-void printHelp() {
+// -----------------------------------------------------------------------------
+
+static void printHelp()
+{
     QTextStream out(stdout);
     out << "Usage:\n"
         << "  qorejs <script.js> [args...]   Run a JavaScript file\n"
@@ -40,9 +46,10 @@ void printHelp() {
         << "  qorejs --help\n";
 }
 
-} // namespace
+// -----------------------------------------------------------------------------
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv)
+{
     // Plain console output — strip QtQml's default "qml: " / category prefix
     // and route info/debug to stdout, warn/error to stderr.
     qSetMessagePattern(QStringLiteral("%{message}"));
@@ -66,6 +73,7 @@ int main(int argc, char** argv) {
         printHelp();
         return 0;
     }
+
     if (first == "--version" || first == "-v") {
         QTextStream(stdout) << kVersion << "\n";
         return 0;
@@ -81,7 +89,8 @@ int main(int argc, char** argv) {
 
         Runtime rt = makeRuntime(QStringLiteral("<eval>"), scriptArgs);
         int immediate = runJsEval(*rt.engine, *rt.tracker, source);
-        if (immediate >= 0) return immediate;
+        if (immediate >= 0)
+            return immediate;
         return app.exec();
     }
 
@@ -99,6 +108,7 @@ int main(int argc, char** argv) {
     else
         immediate = runJsFile(*rt.engine, *rt.tracker, path);
 
-    if (immediate >= 0) return immediate;
+    if (immediate >= 0)
+        return immediate;
     return app.exec();
 }

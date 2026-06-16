@@ -4,15 +4,24 @@
 
 namespace tui {
 
-int charWidth(uint32_t codepoint) {
-    if (codepoint == 0) return 0;
-    if (codepoint < 0x20 || codepoint == 0x7f) return -1;
+// -----------------------------------------------------------------------------
+
+int charWidth(uint32_t codepoint)
+{
+    if (codepoint == 0)
+        return 0;
+    if (codepoint < 0x20 || codepoint == 0x7f)
+        return -1;
     int w = wcwidth(static_cast<wchar_t>(codepoint));
-    if (w < 0) return -1;
+    if (w < 0)
+        return -1;
     return w;
 }
 
-QVector<uint32_t> ucs4FromQString(const QString& s) {
+// -----------------------------------------------------------------------------
+
+QVector<uint32_t> ucs4FromQString(const QString& s)
+{
     QVector<uint32_t> out;
     out.reserve(s.size());
     for (int i = 0; i < s.size(); ) {
@@ -28,7 +37,10 @@ QVector<uint32_t> ucs4FromQString(const QString& s) {
     return out;
 }
 
-void appendUtf8(QByteArray& out, uint32_t cp) {
+// -----------------------------------------------------------------------------
+
+void appendUtf8(QByteArray& out, uint32_t cp)
+{
     if (cp < 0x80) {
         out.append(char(cp));
     } else if (cp < 0x800) {
