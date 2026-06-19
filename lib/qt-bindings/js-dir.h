@@ -23,7 +23,6 @@ public:
         Writable       = QDir::Writable,
         Executable     = QDir::Executable,
         PermissionMask = QDir::PermissionMask,
-        Modified       = QDir::Modified,
         Hidden         = QDir::Hidden,
         System         = QDir::System,
         AccessMask     = QDir::AccessMask,
