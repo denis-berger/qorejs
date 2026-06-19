@@ -37,163 +37,25 @@ if(NOT DEFINED QML_INSTALL_DIR)
     endif()
 endif()
 
-# ----------------------------------------------------------------------------
-# Tui — standalone QML module (terminal widget set + Yoga layout).
-# Self-contained: zero dependency on qorejs core. Built as a dynamically
-# loadable QML plugin so ANY QML host (`qml`, `qmlscene`, qorejs) can
-# `import Tui 1.0`. NOT linked into the qorejs binary.
-# ----------------------------------------------------------------------------
-# SHARED + PLUGIN_TARGET == backing target → one self-contained, dynamically
-# loadable plugin (libtui_module.so), so external hosts (qml/qmlscene) can
-# dlopen it from the import path.
-qt_add_library(tui_module SHARED)
-qt_add_qml_module(tui_module
-    URI Tui
-    VERSION 1.0
-    PLUGIN_TARGET tui_module
-    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Tui
-    SOURCES
-        src/tui/tui-item.cpp                src/tui/tui-item.h
-        src/tui/tui-screen-base.cpp         src/tui/tui-screen-base.h
-        src/tui/tui-screen.cpp              src/tui/tui-screen.h
-        src/tui/tui-inline-region.cpp       src/tui/tui-inline-region.h
-        src/tui/tui-render.cpp              src/tui/tui-render.h
-        src/tui/tui-painter.cpp             src/tui/tui-painter.h
-        src/tui/tui-theme.cpp               src/tui/tui-theme.h
-        src/tui/tui-skin.cpp                src/tui/tui-skin.h
-        src/tui/tui-glyphs.cpp              src/tui/tui-glyphs.h
-        src/tui/tui-layout.cpp              src/tui/tui-layout.h
-        src/tui/tui-popup.cpp               src/tui/tui-popup.h
-        src/tui/tui-attached.cpp            src/tui/tui-attached.h
-        src/tui/tui-repeater.cpp            src/tui/tui-repeater.h
-        src/tui/input/key-parser.cpp        src/tui/input/key-parser.h
-        src/tui/input/tui-keys.cpp          src/tui/input/tui-keys.h
-        src/tui/terminal/raw-mode.cpp       src/tui/terminal/raw-mode.h
-        src/tui/render/unicode-width.cpp    src/tui/render/unicode-width.h
-        src/tui/render/cell-buffer.cpp      src/tui/render/cell-buffer.h
-        src/tui/render/ansi-emitter.cpp     src/tui/render/ansi-emitter.h
-        src/tui/widgets/label.cpp           src/tui/widgets/label.h
-        src/tui/widgets/button.cpp          src/tui/widgets/button.h
-        src/tui/widgets/input.cpp           src/tui/widgets/input.h
-        src/tui/widgets/progress.cpp        src/tui/widgets/progress.h
-        src/tui/widgets/list.cpp            src/tui/widgets/list.h
-        src/tui/widgets/spinner.cpp         src/tui/widgets/spinner.h
-        src/tui/widgets/table.cpp           src/tui/widgets/table.h
-        src/tui/widgets/viewport.cpp        src/tui/widgets/viewport.h
-        src/tui/widgets/scrollview.cpp      src/tui/widgets/scrollview.h
-        src/tui/widgets/canvas.cpp          src/tui/widgets/canvas.h
-        src/tui/widgets/checkbox.cpp        src/tui/widgets/checkbox.h
-        src/tui/widgets/textedit.cpp        src/tui/widgets/textedit.h
-        src/tui/widgets/radio.cpp           src/tui/widgets/radio.h
-        src/tui/widgets/selectionlist.cpp   src/tui/widgets/selectionlist.h
-        src/tui/widgets/tree.cpp            src/tui/widgets/tree.h
-)
-# `src` resolves the inter-header "tui/..." includes; the per-directory entries
-# let the generated qmltyperegistrations.cpp resolve its bare-basename
-# `#include <button.h>` / `<tui-layout.h>` guards (moc records only basenames).
-target_include_directories(tui_module PRIVATE
-    src
-    src/tui
-    src/tui/input
-    src/tui/render
-    src/tui/terminal
-    src/tui/widgets
-    ${YOGA_INCLUDE_DIR})
-target_link_libraries(tui_module PRIVATE Qt6::Core Qt6::Qml ${YOGA_LIBRARY})
-target_compile_options(tui_module PRIVATE -Wall -Wextra -Wpedantic)
-
-# Install the loadable plugin + qmldir + .qmltypes into the QML import path.
-# The .qrc is a build-time artifact; not needed at runtime.
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
-        DESTINATION "${QML_INSTALL_DIR}/Tui"
-        PATTERN "*.qrc" EXCLUDE)
-
-# ----------------------------------------------------------------------------
-# TuiQml — the DEFAULT SKIN: pure-QML widget appearances built ON TOP of the Tui
-# module. Zero C++: it ships only .qml files that `import Tui` and supply a
-# widget's appearance (paint + measure via onPaintRequested, self-sizing via
-# contentWidth/Height). DefaultSkin.qml is a `Tui.Skin` mapping each widget name
-# to its QML appearance; the C++ types in `Tui` are the perf skin. Coverage is
-# partial by design — widgets without a twin (Canvas/ScrollView/Tree/…) keep
-# their built-in C++ appearance. Loadable by any QML host.
-# ----------------------------------------------------------------------------
-qt_add_library(tuiqml_module SHARED)
-qt_add_qml_module(tuiqml_module
-    URI TuiQml
-    VERSION 1.0
-    PLUGIN_TARGET tuiqml_module
-    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/TuiQml
-    QML_FILES
-        src/tui-qml/Label.qml
-        src/tui-qml/Hbox.qml
-        src/tui-qml/Vbox.qml
-        src/tui-qml/Button.qml
-        src/tui-qml/Checkbox.qml
-        src/tui-qml/Progress.qml
-        src/tui-qml/Spinner.qml
-        src/tui-qml/Stack.qml
-        src/tui-qml/List.qml
-        src/tui-qml/Table.qml
-        src/tui-qml/Input.qml
-        src/tui-qml/TextEdit.qml
-        src/tui-qml/RadioButton.qml
-        src/tui-qml/SelectionList.qml
-        src/tui-qml/Tree.qml
-        src/tui-qml/DefaultSkin.qml
-)
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
-        DESTINATION "${QML_INSTALL_DIR}/TuiQml"
-        PATTERN "*.qrc" EXCLUDE)
+# Tui (terminal widget set) and TuiQml (default-skin QML) plugins each own their
+# build description. See src/tui/CMakeLists.txt and src/tui-qml/CMakeLists.txt.
+add_subdirectory(src/tui)
+add_subdirectory(src/tui-qml)
 
 # ----------------------------------------------------------------------------
 # qorejs — the interpreter binary. Imports the Tui plugin at runtime.
+# Sources are globbed: every `src/*.cpp` (minus qoreml's own main) plus the
+# qt-bindings. Headers are globbed alongside so they surface in IDE indexes.
 # ----------------------------------------------------------------------------
-add_executable(qorejs
-    src/main.cpp
-    src/runner.cpp
-    src/qml-runner.cpp
-    src/engine-setup.cpp
-    src/event-tracker.cpp
-    src/promise.cpp
-    src/require.cpp
-    src/esm-loader.cpp
-    src/worker.cpp
-    src/timers.cpp
-    src/exit.cpp
-    src/signal-handler.cpp
-    src/qt-bindings/register-all.cpp
-    src/qt-bindings/register-qml-bindings.cpp
-    src/qt-bindings/js-keys.h
-    src/qt-bindings/js-file.cpp
-    src/qt-bindings/js-file-info.cpp
-    src/qt-bindings/js-io-device.cpp
-    src/qt-bindings/js-process.cpp
-    src/qt-bindings/js-dir.cpp
-    src/qt-bindings/js-file-system-watcher.cpp
-    src/qt-bindings/js-sys-info.cpp
-    src/qt-bindings/js-timer.cpp
-    src/qt-bindings/js-url.cpp
-    src/qt-bindings/js-date-time.cpp
-    src/qt-bindings/js-regular-expression.cpp
-    src/qt-bindings/js-tcp-server.cpp
-    src/qt-bindings/js-tcp-socket.cpp
-    src/qt-bindings/js-udp-socket.cpp
-    src/qt-bindings/js-network-access-manager.cpp
-    src/qt-bindings/js-network-request.cpp
-    src/qt-bindings/js-network-reply.cpp
-    src/qt-bindings/js-network-reply-wrapper.cpp
-    src/qt-bindings/js-dbus-interface.cpp
-    src/qt-bindings/js-settings.cpp
-    src/qt-bindings/js-standard-paths.cpp
-    src/qt-bindings/js-text-stream.cpp
-    src/qt-bindings/js-cryptographic-hash.cpp
-    src/qt-bindings/js-temporary-file.cpp
-    src/qt-bindings/js-temporary-dir.cpp
-    src/qt-bindings/js-storage-info.cpp
-    src/qt-bindings/js-save-file.cpp
-    src/qt-bindings/js-sql-database.cpp
-    src/qt-bindings/js-sql-query.cpp
-)
+file(GLOB QOREJS_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
+list(REMOVE_ITEM QOREJS_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/qoreml-main.cpp")
+file(GLOB QOREJS_BINDING_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/qt-bindings/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/qt-bindings/*.h")
+add_executable(qorejs ${QOREJS_SOURCES} ${QOREJS_BINDING_SOURCES})
 
 target_include_directories(qorejs PRIVATE src)
 target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
