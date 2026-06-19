@@ -20,11 +20,12 @@ qt_add_qml_module(tui-module
     SOURCES ${TUI_SOURCES}
 )
 
-# `src` resolves the inter-header "tui/..." includes; the per-directory entries
-# let the generated qmltyperegistrations.cpp resolve its bare-basename
-# `#include <button.h>` / `<tui-layout.h>` guards (moc records only basenames).
+# `lib` (parent of this `tui/` dir) resolves the inter-header "tui/..." includes;
+# the per-directory entries let the generated qmltyperegistrations.cpp resolve
+# its bare-basename `#include <button.h>` / `<tui-layout.h>` guards (moc records
+# only basenames).
 target_include_directories(tui-module PRIVATE
-    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/lib
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/input
     ${CMAKE_CURRENT_SOURCE_DIR}/render

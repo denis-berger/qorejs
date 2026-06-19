@@ -7,8 +7,9 @@
 #include "require.h"
 #include "signal-handler.h"
 #include "timers.h"
-#include "qt-bindings/register-all.h"
-#include "qt-bindings/register-qml-bindings.h"
+#include "worker.h"
+#include "register-all.h"
+#include "register-qml-bindings.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -63,6 +64,10 @@ Runtime makeRuntime(const QString& scriptPath,
 
     registerQtBindings(*engine, *tracker);
     registerQmlBindings();
+
+    // Inject the binding registrar so Worker threads register the same Qt
+    // bindings on their own engines (keeps qore-core free of a qt-bindings dep).
+    JsWorker::s_registrar = registerQtBindings;
 
     // The TUI widgets now live in a standalone `Tui` QML plugin (importable by
     // any QML host: `qml`, `qmlscene`, ...). qorejs imports it like everyone

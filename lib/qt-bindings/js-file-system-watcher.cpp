@@ -1,5 +1,5 @@
 #include "js-file-system-watcher.h"
-#include "../event-tracker.h"
+#include "event-tracker.h"
 
 // -----------------------------------------------------------------------------
 

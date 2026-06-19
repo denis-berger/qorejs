@@ -32,9 +32,19 @@ QtQuick).
 - **Class exposure**: `engine.globalObject().setProperty("QFoo",
   engine.newQMetaObject(&JsFoo::staticMetaObject))` for every exposed Qt
   class. Wrappers add `Q_INVOKABLE` constructors that stock Qt classes
-  lack. One wrapper per pair of files under `src/qt-bindings/`.
-- **TUI is a standalone QML module.** The `src/tui/` widget set is built by
-  `qt_add_qml_module` (CMakeLists.txt) into a self-contained, dynamically
+  lack. One wrapper per pair of files under `lib/qt-bindings/`.
+- **Source layout: `lib/` (libraries) + `app/` (executables).** Each is a
+  self-contained CMake target owning its own `CMakeLists.txt`, wired by
+  `add_subdirectory` from a thin top-level file; sources are globbed
+  (`CONFIGURE_DEPENDS`). Dependencies form a DAG: `app/qorejs` links the
+  `qore-core` (runtime primitives: event-tracker, promise, timers, require,
+  worker, runners) and `qt-bindings` static libs; `qt-bindings → qore-core`;
+  `app/qoreml` links Qt only; `lib/tui` + `lib/tui-qml` are standalone QML
+  plugins. The core↔bindings cycle is broken by `JsWorker::s_registrar` — the
+  host injects `registerQtBindings` so a Worker thread registers bindings
+  without `qore-core` depending on `qt-bindings`.
+- **TUI is a standalone QML module.** The `lib/tui/` widget set is built by
+  `qt_add_qml_module` (`lib/tui/CMakeLists.txt`) into a self-contained, dynamically
   loadable `Tui` plugin (`build/qml/Tui/`), installed to the Qt QML import
   path. Types use declarative `QML_ELEMENT`/`QML_NAMED_ELEMENT` macros (not
   imperative `qmlRegisterType`). It has ZERO dependency on qorejs core, so ANY
@@ -42,7 +52,7 @@ QtQuick).
   host: it adds `<exe-dir>/qml` (and Qt's standard `$QML_IMPORT_PATH`) to the
   engine's import path and imports the plugin like everyone else — it does NOT
   link it.
-  `qoreml` (`src/qoreml-main.cpp`) is the minimal sibling host: a bare
+  `qoreml` (`app/qoreml/qoreml-main.cpp`) is the minimal sibling host: a bare
   `QCoreApplication` + `QQmlEngine` runner linking only `Core`+`Qml` (no
   QtGui/QtQuick, no system bindings, no JS globals) — the leanest way to run a
   `Tui` (or any non-QtQuick) `.qml`. Same engine as qorejs, minus the batteries.
@@ -51,7 +61,7 @@ QtQuick).
   forces a window, unsuitable for a terminal root).
 - **Declarative Qt bindings** (async-lifecycle: Process, TcpSocket, TcpServer,
   etc.) are qorejs-specific, so they live in a separate `Qore` URI registered by
-  qorejs (`src/qt-bindings/register-qml-bindings.cpp`), NOT in the host-agnostic
+  qorejs (`lib/qt-bindings/register-qml-bindings.cpp`), NOT in the host-agnostic
   `Tui` module. They are dual-exposed: `new QTcpSocket()` in JS (via
   `register-all.cpp`), `TcpSocket {}` in QML after `import Qore 1.0` (Q-dropped
   names, like QtQuick's `Rectangle` not `QRectangle`).
@@ -131,7 +141,7 @@ importModule(path) -> namespace         // dynamic ES module load
   No exceptions — surface failures via `engine.throwError` or rejected promises.
 - **Wrappers stay thin**: `Q_INVOKABLE` constructors + re-exposure of
   non-invokable methods. Wrapper > ~30 lines means something is off.
-- **One Qt class per pair of files** under `src/qt-bindings/`.
+- **One Qt class per pair of files** under `lib/qt-bindings/`.
 - **`register-all.cpp` is the single source of truth** for what's exposed.
 - **Don't shadow `Qt.*`** or **`console`** — free from QQmlEngine.
 - **No QtQuick** — verify with `ldd`.
@@ -197,13 +207,13 @@ per quirk.
 
 4. **`signalToPromise` releases its tracker via `inner.then(release)`,
    not inside the signal handler.** V4 doesn't drain microtasks before
-   the next Qt event. Don't undo this in `src/promise.cpp`.
+   the next Qt event. Don't undo this in `lib/qore-core/promise.cpp`.
 
 5. **Auto-quit uses a 5 ms `QTimer::singleShot`, not 0 ms.** A zero-shot
    fires between `.then` steps and kills promise chains. Don't drop the
-   delay. See `src/event-tracker.cpp::maybeQuit`.
+   delay. See `lib/qore-core/event-tracker.cpp::maybeQuit`.
 
-6. **`exit()` is sticky.** First call wins. See `src/exit.cpp`.
+6. **`exit()` is sticky.** First call wins. See `lib/qore-core/exit.cpp`.
 
 7. **`QCoreApplication::exit()` is a no-op if the event loop isn't
    running yet.** Our `exit()` defers via `QTimer::singleShot(0, ...)`.

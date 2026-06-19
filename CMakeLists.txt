@@ -37,43 +37,14 @@ if(NOT DEFINED QML_INSTALL_DIR)
     endif()
 endif()
 
-# Tui (terminal widget set) and TuiQml (default-skin QML) plugins each own their
-# build description. See src/tui/CMakeLists.txt and src/tui-qml/CMakeLists.txt.
-add_subdirectory(src/tui)
-add_subdirectory(src/tui-qml)
-
-# ----------------------------------------------------------------------------
-# qorejs — the interpreter binary. Imports the Tui plugin at runtime.
-# Sources are globbed: every `src/*.cpp` (minus qoreml's own main) plus the
-# qt-bindings. Headers are globbed alongside so they surface in IDE indexes.
-# ----------------------------------------------------------------------------
-file(GLOB QOREJS_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
-list(REMOVE_ITEM QOREJS_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/qoreml-main.cpp")
-file(GLOB QOREJS_BINDING_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/qt-bindings/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/qt-bindings/*.h")
-add_executable(qorejs ${QOREJS_SOURCES} ${QOREJS_BINDING_SOURCES})
-
-target_include_directories(qorejs PRIVATE src)
-target_link_libraries(qorejs PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
-
-target_compile_definitions(qorejs PRIVATE QOREJS_VERSION="${PROJECT_VERSION}")
-target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
-
-install(TARGETS qorejs RUNTIME DESTINATION bin)
-
-# ----------------------------------------------------------------------------
-# qoreml — minimal headless QtQml runtime (Qt core + QML only; no QtQuick/Gui).
-# A bare QML host: loads a .qml and runs the loop. Knows nothing about TUI —
-# `import Tui 1.0` (or any other non-QtQuick module) resolves via the standard
-# QML import path / -I / $QML_IMPORT_PATH, same as the stock `qml` tool but
-# without the GUI stack.
-# ----------------------------------------------------------------------------
-add_executable(qoreml src/qoreml-main.cpp)
-target_compile_definitions(qoreml PRIVATE QOREML_VERSION="${PROJECT_VERSION}")
-target_link_libraries(qoreml PRIVATE Qt6::Core Qt6::Qml)
-target_compile_options(qoreml PRIVATE -Wall -Wextra -Wpedantic)
-install(TARGETS qoreml RUNTIME DESTINATION bin)
+# Source tree is split into libraries (lib/) and executables (app/), each a
+# self-contained target owning its own CMakeLists. Dependencies form a DAG:
+#   app/qorejs -> { qore-core, qt-bindings },  qt-bindings -> qore-core
+#   app/qoreml -> Qt only;  lib/tui, lib/tui-qml are standalone QML plugins.
+# Libraries are listed before the apps that consume them.
+add_subdirectory(lib/qore-core)
+add_subdirectory(lib/qt-bindings)
+add_subdirectory(lib/tui)
+add_subdirectory(lib/tui-qml)
+add_subdirectory(app/qorejs)
+add_subdirectory(app/qoreml)

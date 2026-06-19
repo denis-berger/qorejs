@@ -5,6 +5,8 @@
 #include <QObject>
 #include <QStringList>
 
+#include <functional>
+
 class QEventLoop;
 class QQmlEngine;
 class EventTracker;
@@ -54,6 +56,11 @@ public:
     // Set once by registerQtBindings — the host engine's tracker that this
     // Worker should retain while running.
     static thread_local EventTracker* s_tracker;
+
+    // Injected by the host app at startup so a Worker thread can register the
+    // same Qt bindings on its own engine. Keeps qore-core free of any
+    // dependency on the qt-bindings layer (which depends back on qore-core).
+    static std::function<void(QQmlEngine&, EventTracker&)> s_registrar;
 
 private:
     void releaseTrackerOnce();

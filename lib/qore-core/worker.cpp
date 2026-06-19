@@ -6,7 +6,6 @@
 #include "promise.h"
 #include "require.h"
 #include "timers.h"
-#include "qt-bindings/register-all.h"
 
 #include <QCoreApplication>
 #include <QEventLoop>
@@ -105,6 +104,7 @@ private:
 // JsWorker
 
 thread_local EventTracker* JsWorker::s_tracker = nullptr;
+std::function<void(QQmlEngine&, EventTracker&)> JsWorker::s_registrar;
 
 // -----------------------------------------------------------------------------
 
@@ -147,7 +147,8 @@ JsWorker::JsWorker(const QString& scriptPath)
         auto* esmLoader = new ModuleLoader(engine, &engine);
         installEsmLoader(engine, *esmLoader, fi.absolutePath());
 
-        registerQtBindings(engine, tracker);
+        if (s_registrar)
+            s_registrar(engine, tracker);
 
         // Worker-side postMessage: bridge to main thread.
         auto* bridge = new WorkerBridge(self, &engine);
