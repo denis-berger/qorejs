@@ -9,6 +9,15 @@ project(qorejs
 set(QOREJS_VENDOR "Den's Designs (DD)")
 set(CPACK_PACKAGE_VENDOR "${QOREJS_VENDOR}")
 
+# IDE QML tooling: let Qt Creator's QML language server (qmlls) and the legacy
+# QmlJS code model resolve `import Tui` / `import TuiQml` against the built
+# plugins under <build>/qml. QT_QML_GENERATE_QMLLS_INI emits .qmlls.ini files
+# (Qt 6.8+); QML_IMPORT_PATH is the cache var the editor reads for extra paths.
+# (`import Qore` is registered imperatively at runtime — no qmldir — so it
+# still won't resolve statically.)
+set(QT_QML_GENERATE_QMLLS_INI ON)
+set(QML_IMPORT_PATH "${CMAKE_BINARY_DIR}/qml" CACHE STRING "Extra QML import paths for the IDE" FORCE)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -48,3 +57,16 @@ add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(app/qorejs)
 add_subdirectory(app/qoreml)
+
+# Non-compiled files surfaced in the IDE project tree only (Qt Creator shows
+# anything listed as a target's SOURCES). This target builds nothing.
+file(GLOB_RECURSE QOREJS_TEST_FILES    CONFIGURE_DEPENDS tests/*.js tests/*.qml tests/*.mjs tests/*.sh)
+file(GLOB_RECURSE QOREJS_EXAMPLE_FILES CONFIGURE_DEPENDS examples/*.js examples/*.qml examples/*.mjs)
+file(GLOB_RECURSE QOREJS_DOC_FILES     CONFIGURE_DEPENDS docs/*.md plans/*.md)
+file(GLOB          QOREJS_ROOT_DOCS    CONFIGURE_DEPENDS *.md)
+
+add_custom_target(qorejs-aux-files SOURCES
+    ${QOREJS_TEST_FILES}
+    ${QOREJS_EXAMPLE_FILES}
+    ${QOREJS_DOC_FILES}
+    ${QOREJS_ROOT_DOCS})
