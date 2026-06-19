@@ -32,7 +32,7 @@ QtQuick).
 - **Class exposure**: `engine.globalObject().setProperty("QFoo",
   engine.newQMetaObject(&JsFoo::staticMetaObject))` for every exposed Qt
   class. Wrappers add `Q_INVOKABLE` constructors that stock Qt classes
-  lack. One wrapper per pair of files under `src/qt_bindings/`.
+  lack. One wrapper per pair of files under `src/qt-bindings/`.
 - **TUI is a standalone QML module.** The `src/tui/` widget set is built by
   `qt_add_qml_module` (CMakeLists.txt) into a self-contained, dynamically
   loadable `Tui` plugin (`build/qml/Tui/`), installed to the Qt QML import
@@ -42,7 +42,7 @@ QtQuick).
   host: it adds `<exe-dir>/qml` (and Qt's standard `$QML_IMPORT_PATH`) to the
   engine's import path and imports the plugin like everyone else — it does NOT
   link it.
-  `qoreml` (`src/qoreml_main.cpp`) is the minimal sibling host: a bare
+  `qoreml` (`src/qoreml-main.cpp`) is the minimal sibling host: a bare
   `QCoreApplication` + `QQmlEngine` runner linking only `Core`+`Qml` (no
   QtGui/QtQuick, no system bindings, no JS globals) — the leanest way to run a
   `Tui` (or any non-QtQuick) `.qml`. Same engine as qorejs, minus the batteries.
@@ -51,9 +51,9 @@ QtQuick).
   forces a window, unsuitable for a terminal root).
 - **Declarative Qt bindings** (async-lifecycle: Process, TcpSocket, TcpServer,
   etc.) are qorejs-specific, so they live in a separate `Qore` URI registered by
-  qorejs (`src/qt_bindings/register_qml_bindings.cpp`), NOT in the host-agnostic
+  qorejs (`src/qt-bindings/register-qml-bindings.cpp`), NOT in the host-agnostic
   `Tui` module. They are dual-exposed: `new QTcpSocket()` in JS (via
-  `register_all.cpp`), `TcpSocket {}` in QML after `import Qore 1.0` (Q-dropped
+  `register-all.cpp`), `TcpSocket {}` in QML after `import Qore 1.0` (Q-dropped
   names, like QtQuick's `Rectangle` not `QRectangle`).
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
@@ -106,7 +106,7 @@ wrapper forwarding statics as `Q_INVOKABLE`, registered via
 For **enum-only wrappers** (`QIODevice`, `QNetworkReply`): just the enum
 mirror, not instantiable.
 
-Registration lives in `register_all.cpp` (single source of truth).
+Registration lives in `register-all.cpp` (single source of truth).
 
 ## Runtime globals
 
@@ -131,8 +131,8 @@ importModule(path) -> namespace         // dynamic ES module load
   No exceptions — surface failures via `engine.throwError` or rejected promises.
 - **Wrappers stay thin**: `Q_INVOKABLE` constructors + re-exposure of
   non-invokable methods. Wrapper > ~30 lines means something is off.
-- **One Qt class per pair of files** under `src/qt_bindings/`.
-- **`register_all.cpp` is the single source of truth** for what's exposed.
+- **One Qt class per pair of files** under `src/qt-bindings/`.
+- **`register-all.cpp` is the single source of truth** for what's exposed.
 - **Don't shadow `Qt.*`** or **`console`** — free from QQmlEngine.
 - **No QtQuick** — verify with `ldd`.
 - **QML imports: no version number — ever.** Write `import Tui`, `import QtQml`,
@@ -187,7 +187,7 @@ per quirk.
 
 1. **Inherited `Q_ENUM`s don't propagate through `newQMetaObject()`.**
    MIRROR the enum on the wrapper with a fresh `Q_ENUM` and pass-through
-   values. See `js_io_device.h` and `js_process.h`.
+   values. See `js-io-device.h` and `js-process.h`.
 
 2. **V4 in Qt 6.8 does NOT accept `async`/`await` syntax.** Use
    `.then()` chains. Promise itself works fine.
@@ -201,7 +201,7 @@ per quirk.
 
 5. **Auto-quit uses a 5 ms `QTimer::singleShot`, not 0 ms.** A zero-shot
    fires between `.then` steps and kills promise chains. Don't drop the
-   delay. See `src/event_tracker.cpp::maybeQuit`.
+   delay. See `src/event-tracker.cpp::maybeQuit`.
 
 6. **`exit()` is sticky.** First call wins. See `src/exit.cpp`.
 
@@ -246,16 +246,16 @@ per quirk.
 
 18. **`QDBusArgument::operator>>(QVariant&)` only works for D-Bus variant
     type ('v').** For plain elements use typed `operator>>`. See
-    `convertDbusArgument()` in `js_dbus_interface.cpp`.
+    `convertDbusArgument()` in `js-dbus-interface.cpp`.
 
 19. **Don't subclass `QDBusInterface` — its dynamic meta-object crashes V4.**
-    Use composition. See `js_dbus_interface.h`.
+    Use composition. See `js-dbus-interface.h`.
 
 20. **Inherited slots from QObject base classes are not always surfaced
     through `newQMetaObject()`.** Re-expose as `Q_INVOKABLE` forwarders.
 
 21. **`Q_ENUM`s on singletons registered via `newQObject()` are not
-    auto-surfaced.** Use `copyEnumsToJsValue()` from `register_all.cpp`.
+    auto-surfaced.** Use `copyEnumsToJsValue()` from `register-all.cpp`.
 
 22. **Bindings that retain `EventTracker` must store the pointer as
     `thread_local`** (Worker threads run their own engine + tracker).

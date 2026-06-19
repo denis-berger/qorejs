@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../tui_item.h"
+#include "../tui-item.h"
 
 class TuiProgressAppearance;  // C++ default appearance (defined in progress.cpp)
 

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../tui_item.h"
-#include "tui/render/cell_buffer.h"
+#include "../tui-item.h"
+#include "tui/render/cell-buffer.h"
 
 class TuiViewport : public TuiItem {
     Q_OBJECT

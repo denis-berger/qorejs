@@ -53,25 +53,25 @@ qt_add_qml_module(tui_module
     PLUGIN_TARGET tui_module
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Tui
     SOURCES
-        src/tui/tui_item.cpp                src/tui/tui_item.h
-        src/tui/tui_screen_base.cpp         src/tui/tui_screen_base.h
-        src/tui/tui_screen.cpp              src/tui/tui_screen.h
-        src/tui/tui_inline_region.cpp       src/tui/tui_inline_region.h
-        src/tui/tui_render.cpp              src/tui/tui_render.h
-        src/tui/tui_painter.cpp             src/tui/tui_painter.h
-        src/tui/tui_theme.cpp               src/tui/tui_theme.h
-        src/tui/tui_skin.cpp                src/tui/tui_skin.h
-        src/tui/tui_glyphs.cpp              src/tui/tui_glyphs.h
-        src/tui/tui_layout.cpp              src/tui/tui_layout.h
-        src/tui/tui_popup.cpp               src/tui/tui_popup.h
-        src/tui/tui_attached.cpp            src/tui/tui_attached.h
-        src/tui/tui_repeater.cpp            src/tui/tui_repeater.h
-        src/tui/input/key_parser.cpp        src/tui/input/key_parser.h
-        src/tui/input/tui_keys.cpp          src/tui/input/tui_keys.h
-        src/tui/terminal/raw_mode.cpp       src/tui/terminal/raw_mode.h
-        src/tui/render/unicode_width.cpp    src/tui/render/unicode_width.h
-        src/tui/render/cell_buffer.cpp      src/tui/render/cell_buffer.h
-        src/tui/render/ansi_emitter.cpp     src/tui/render/ansi_emitter.h
+        src/tui/tui-item.cpp                src/tui/tui-item.h
+        src/tui/tui-screen-base.cpp         src/tui/tui-screen-base.h
+        src/tui/tui-screen.cpp              src/tui/tui-screen.h
+        src/tui/tui-inline-region.cpp       src/tui/tui-inline-region.h
+        src/tui/tui-render.cpp              src/tui/tui-render.h
+        src/tui/tui-painter.cpp             src/tui/tui-painter.h
+        src/tui/tui-theme.cpp               src/tui/tui-theme.h
+        src/tui/tui-skin.cpp                src/tui/tui-skin.h
+        src/tui/tui-glyphs.cpp              src/tui/tui-glyphs.h
+        src/tui/tui-layout.cpp              src/tui/tui-layout.h
+        src/tui/tui-popup.cpp               src/tui/tui-popup.h
+        src/tui/tui-attached.cpp            src/tui/tui-attached.h
+        src/tui/tui-repeater.cpp            src/tui/tui-repeater.h
+        src/tui/input/key-parser.cpp        src/tui/input/key-parser.h
+        src/tui/input/tui-keys.cpp          src/tui/input/tui-keys.h
+        src/tui/terminal/raw-mode.cpp       src/tui/terminal/raw-mode.h
+        src/tui/render/unicode-width.cpp    src/tui/render/unicode-width.h
+        src/tui/render/cell-buffer.cpp      src/tui/render/cell-buffer.h
+        src/tui/render/ansi-emitter.cpp     src/tui/render/ansi-emitter.h
         src/tui/widgets/label.cpp           src/tui/widgets/label.h
         src/tui/widgets/button.cpp          src/tui/widgets/button.h
         src/tui/widgets/input.cpp           src/tui/widgets/input.h
@@ -90,7 +90,7 @@ qt_add_qml_module(tui_module
 )
 # `src` resolves the inter-header "tui/..." includes; the per-directory entries
 # let the generated qmltyperegistrations.cpp resolve its bare-basename
-# `#include <button.h>` / `<tui_layout.h>` guards (moc records only basenames).
+# `#include <button.h>` / `<tui-layout.h>` guards (moc records only basenames).
 target_include_directories(tui_module PRIVATE
     src
     src/tui
@@ -124,22 +124,22 @@ qt_add_qml_module(tuiqml_module
     PLUGIN_TARGET tuiqml_module
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/TuiQml
     QML_FILES
-        src/tui_qml/Label.qml
-        src/tui_qml/Hbox.qml
-        src/tui_qml/Vbox.qml
-        src/tui_qml/Button.qml
-        src/tui_qml/Checkbox.qml
-        src/tui_qml/Progress.qml
-        src/tui_qml/Spinner.qml
-        src/tui_qml/Stack.qml
-        src/tui_qml/List.qml
-        src/tui_qml/Table.qml
-        src/tui_qml/Input.qml
-        src/tui_qml/TextEdit.qml
-        src/tui_qml/RadioButton.qml
-        src/tui_qml/SelectionList.qml
-        src/tui_qml/Tree.qml
-        src/tui_qml/DefaultSkin.qml
+        src/tui-qml/Label.qml
+        src/tui-qml/Hbox.qml
+        src/tui-qml/Vbox.qml
+        src/tui-qml/Button.qml
+        src/tui-qml/Checkbox.qml
+        src/tui-qml/Progress.qml
+        src/tui-qml/Spinner.qml
+        src/tui-qml/Stack.qml
+        src/tui-qml/List.qml
+        src/tui-qml/Table.qml
+        src/tui-qml/Input.qml
+        src/tui-qml/TextEdit.qml
+        src/tui-qml/RadioButton.qml
+        src/tui-qml/SelectionList.qml
+        src/tui-qml/Tree.qml
+        src/tui-qml/DefaultSkin.qml
 )
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
         DESTINATION "${QML_INSTALL_DIR}/TuiQml"
@@ -151,48 +151,48 @@ install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
 add_executable(qorejs
     src/main.cpp
     src/runner.cpp
-    src/qml_runner.cpp
-    src/engine_setup.cpp
-    src/event_tracker.cpp
+    src/qml-runner.cpp
+    src/engine-setup.cpp
+    src/event-tracker.cpp
     src/promise.cpp
     src/require.cpp
-    src/esm_loader.cpp
+    src/esm-loader.cpp
     src/worker.cpp
     src/timers.cpp
     src/exit.cpp
-    src/signal_handler.cpp
-    src/qt_bindings/register_all.cpp
-    src/qt_bindings/register_qml_bindings.cpp
-    src/qt_bindings/js_keys.h
-    src/qt_bindings/js_file.cpp
-    src/qt_bindings/js_file_info.cpp
-    src/qt_bindings/js_io_device.cpp
-    src/qt_bindings/js_process.cpp
-    src/qt_bindings/js_dir.cpp
-    src/qt_bindings/js_file_system_watcher.cpp
-    src/qt_bindings/js_sys_info.cpp
-    src/qt_bindings/js_timer.cpp
-    src/qt_bindings/js_url.cpp
-    src/qt_bindings/js_date_time.cpp
-    src/qt_bindings/js_regular_expression.cpp
-    src/qt_bindings/js_tcp_server.cpp
-    src/qt_bindings/js_tcp_socket.cpp
-    src/qt_bindings/js_udp_socket.cpp
-    src/qt_bindings/js_network_access_manager.cpp
-    src/qt_bindings/js_network_request.cpp
-    src/qt_bindings/js_network_reply.cpp
-    src/qt_bindings/js_network_reply_wrapper.cpp
-    src/qt_bindings/js_dbus_interface.cpp
-    src/qt_bindings/js_settings.cpp
-    src/qt_bindings/js_standard_paths.cpp
-    src/qt_bindings/js_text_stream.cpp
-    src/qt_bindings/js_cryptographic_hash.cpp
-    src/qt_bindings/js_temporary_file.cpp
-    src/qt_bindings/js_temporary_dir.cpp
-    src/qt_bindings/js_storage_info.cpp
-    src/qt_bindings/js_save_file.cpp
-    src/qt_bindings/js_sql_database.cpp
-    src/qt_bindings/js_sql_query.cpp
+    src/signal-handler.cpp
+    src/qt-bindings/register-all.cpp
+    src/qt-bindings/register-qml-bindings.cpp
+    src/qt-bindings/js-keys.h
+    src/qt-bindings/js-file.cpp
+    src/qt-bindings/js-file-info.cpp
+    src/qt-bindings/js-io-device.cpp
+    src/qt-bindings/js-process.cpp
+    src/qt-bindings/js-dir.cpp
+    src/qt-bindings/js-file-system-watcher.cpp
+    src/qt-bindings/js-sys-info.cpp
+    src/qt-bindings/js-timer.cpp
+    src/qt-bindings/js-url.cpp
+    src/qt-bindings/js-date-time.cpp
+    src/qt-bindings/js-regular-expression.cpp
+    src/qt-bindings/js-tcp-server.cpp
+    src/qt-bindings/js-tcp-socket.cpp
+    src/qt-bindings/js-udp-socket.cpp
+    src/qt-bindings/js-network-access-manager.cpp
+    src/qt-bindings/js-network-request.cpp
+    src/qt-bindings/js-network-reply.cpp
+    src/qt-bindings/js-network-reply-wrapper.cpp
+    src/qt-bindings/js-dbus-interface.cpp
+    src/qt-bindings/js-settings.cpp
+    src/qt-bindings/js-standard-paths.cpp
+    src/qt-bindings/js-text-stream.cpp
+    src/qt-bindings/js-cryptographic-hash.cpp
+    src/qt-bindings/js-temporary-file.cpp
+    src/qt-bindings/js-temporary-dir.cpp
+    src/qt-bindings/js-storage-info.cpp
+    src/qt-bindings/js-save-file.cpp
+    src/qt-bindings/js-sql-database.cpp
+    src/qt-bindings/js-sql-query.cpp
 )
 
 target_include_directories(qorejs PRIVATE src)
@@ -210,7 +210,7 @@ install(TARGETS qorejs RUNTIME DESTINATION bin)
 # QML import path / -I / $QML_IMPORT_PATH, same as the stock `qml` tool but
 # without the GUI stack.
 # ----------------------------------------------------------------------------
-add_executable(qoreml src/qoreml_main.cpp)
+add_executable(qoreml src/qoreml-main.cpp)
 target_compile_definitions(qoreml PRIVATE QOREML_VERSION="${PROJECT_VERSION}")
 target_link_libraries(qoreml PRIVATE Qt6::Core Qt6::Qml)
 target_compile_options(qoreml PRIVATE -Wall -Wextra -Wpedantic)

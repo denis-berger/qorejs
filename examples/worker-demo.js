@@ -1,6 +1,6 @@
 // Worker demo — spawn a worker, send it data, receive results.
 // Run: qorejs examples/worker-demo.js
-var w = new Worker(__dirname + "/worker_task.js");
+var w = new Worker(__dirname + "/worker-task.js");
 w.onmessage = function(args) {
     var data = args[0];
     console.log("Worker replied:", JSON.stringify(data));

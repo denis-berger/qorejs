@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../tui_item.h"
+#include "../tui-item.h"
 
 class TuiCheckboxAppearance;  // C++ default appearance (defined in checkbox.cpp)
 

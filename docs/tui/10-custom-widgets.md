@@ -113,7 +113,7 @@ onPaintRequested: function(p) {
 Other bridges: `resolveThemed(role, fg, bg, attrs)` (overlay explicit props),
 `resolveSecondary`, `resolveMuted`, and glyph resolvers (`resolvedButtonOpen()`,
 `resolvedToggleOn()`, `resolvedMarker()`, …). This is exactly how the pure-QML
-default skin widgets are written — see `src/tui_qml/*.qml`.
+default skin widgets are written — see `src/tui-qml/*.qml`.
 
 ## QML vs C++
 
@@ -131,5 +131,5 @@ A `Skin` lets one document mix both — see [Skins](12-skins.md).
   measures as empty — adding the paint layer to the base changed nothing for
   existing widgets.
 - See also: `examples/tui/tui-qml-widgets.qml`, `tui-qml-gallery.qml`, the
-  `src/tui_qml/` reference widgets, and the design notes in
+  `src/tui-qml/` reference widgets, and the design notes in
   `plans/tui-themes-styles.md`.

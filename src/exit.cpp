@@ -1,5 +1,5 @@
 #include "exit.h"
-#include "event_tracker.h"
+#include "event-tracker.h"
 
 #include <QCoreApplication>
 #include <QJSValue>

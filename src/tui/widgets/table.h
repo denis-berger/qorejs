@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../tui_item.h"
+#include "../tui-item.h"
 #include <QVariantList>
 
 class TuiTableAppearance;  // C++ default appearance (defined in table.cpp)

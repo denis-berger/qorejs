@@ -1,5 +1,5 @@
 #include "timers.h"
-#include "event_tracker.h"
+#include "event-tracker.h"
 
 #include <QQmlEngine>
 #include <QTimer>

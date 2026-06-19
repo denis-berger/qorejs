@@ -1,8 +1,8 @@
 #include "scrollview.h"
 
-#include "tui/render/unicode_width.h"
+#include "tui/render/unicode-width.h"
 #include "tui/input/key.h"
-#include "tui/tui_glyphs.h"
+#include "tui/tui-glyphs.h"
 
 // -----------------------------------------------------------------------------
 

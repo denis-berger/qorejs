@@ -19,7 +19,7 @@ idea actually requires, and the difficulty gradient — so we can decide which
 ## What the codebase already gives us
 
 - **The runtime is not tied to a global engine.** `makeRuntime(scriptPath, args)`
-  (`src/engine_setup.cpp`) builds a `QQmlEngine` + `EventTracker` and calls
+  (`src/engine-setup.cpp`) builds a `QQmlEngine` + `EventTracker` and calls
   `registerQtBindings(engine, tracker)` / `installTimers/Promise/Exit(...)`
   — all take the engine **by reference**. Any host can construct an engine and
   register the bindings onto it.
@@ -36,7 +36,7 @@ idea actually requires, and the difficulty gradient — so we can decide which
   `js_tcp_socket.*`, registered in the `Qore` URI) with `listen`,
   `nextPendingConnection`, `readAll`/`readLine`/`write`, and tracker-aware
   lifecycle (`retainTracker`/`releaseTracker`).
-- **`qoreml` (`src/qoreml_main.cpp`) is the minimal-host template** — a bare
+- **`qoreml` (`src/qoreml-main.cpp`) is the minimal-host template** — a bare
   `QCoreApplication` + `QQmlEngine` + import-path wiring. The pattern for
   embedding into a third-party Qt app.
 
@@ -45,10 +45,10 @@ idea actually requires, and the difficulty gradient — so we can decide which
 **Terminal I/O is hardwired and single-instance.**
 
 - `TuiScreenBase` enforces `static TuiScreenBase* s_active` →
-  "only one Screen or InlineRegion allowed per process" (`tui_screen_base.cpp`).
+  "only one Screen or InlineRegion allowed per process" (`tui-screen-base.cpp`).
 - It reads input via `QSocketNotifier(STDIN_FILENO, ...)`, queries size via
   `ioctl(STDOUT_FILENO, TIOCGWINSZ, ...)`, and `RawMode` saves/restores the
-  local TTY `termios` in process-global statics (`raw_mode.cpp` anon namespace).
+  local TTY `termios` in process-global statics (`raw-mode.cpp` anon namespace).
 
 So: **multiple engines = fine. Multiple *terminals* = not, as written.** Core
 (non-TUI) qorejs reads no stdin at all, so a plain REPL or a socket console

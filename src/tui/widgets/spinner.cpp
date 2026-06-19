@@ -1,7 +1,7 @@
 #include "spinner.h"
 
-#include "tui/render/cell_buffer.h"
-#include "tui/render/unicode_width.h"
+#include "tui/render/cell-buffer.h"
+#include "tui/render/unicode-width.h"
 
 // -----------------------------------------------------------------------------
 

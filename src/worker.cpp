@@ -1,12 +1,12 @@
 #include "worker.h"
 
-#include "esm_loader.h"
-#include "event_tracker.h"
+#include "esm-loader.h"
+#include "event-tracker.h"
 #include "exit.h"
 #include "promise.h"
 #include "require.h"
 #include "timers.h"
-#include "qt_bindings/register_all.h"
+#include "qt-bindings/register-all.h"
 
 #include <QCoreApplication>
 #include <QEventLoop>

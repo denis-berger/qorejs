@@ -120,7 +120,7 @@ BigText {
 ## What "sub-cell block" means
 
 A single terminal cell carries one glyph + an **fg** and a **bg** color
-(see `src/tui/render/cell_buffer.h`: `Cell{ch, fg, bg, attrs}`,
+(see `src/tui/render/cell-buffer.h`: `Cell{ch, fg, bg, attrs}`,
 `ColorDefault = 0xFF000000`). We exploit that by choosing a Unicode glyph
 whose dot pattern represents a small bitmap *inside* the cell, gaining
 resolution at the cost of color fidelity. The families, densest-useful-first:

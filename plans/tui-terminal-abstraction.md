@@ -16,8 +16,8 @@ terminals — e.g. a `Screen` (a QML document) per incoming TCP connection.
 
 | Resource | Where (approx) | Nature |
 |---|---|---|
-| `s_active` singleton | `tui_screen_base.cpp` | one Screen/process |
-| write rendered frame | `::write(STDOUT_FILENO,…)` `tui_screen.cpp` | in-band bytes |
+| `s_active` singleton | `tui-screen-base.cpp` | one Screen/process |
+| write rendered frame | `::write(STDOUT_FILENO,…)` `tui-screen.cpp` | in-band bytes |
 | input | `QSocketNotifier(STDIN_FILENO)` → `::read` → `KeyParser` | in-band bytes |
 | raw mode | `RawMode`/termios | **OOB, fd-local** |
 | initial size | `ioctl(TIOCGWINSZ)` | **OOB** |
@@ -27,7 +27,7 @@ terminals — e.g. a `Screen` (a QML document) per incoming TCP connection.
 | console redirect | `qInstallMessageHandler` → `s_active->log` | process-global |
 
 That same global state is what forces the *"Tui: cannot be constructed on a
-worker thread"* guard (`tui_screen_base.cpp` `initTerminal`): the guard exists
+worker thread"* guard (`tui-screen-base.cpp` `initTerminal`): the guard exists
 because `initTerminal` touches SIGWINCH + the controlling TTY. De-globalize the
 I/O and the guard dissolves with it.
 

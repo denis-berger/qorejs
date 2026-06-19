@@ -6,7 +6,7 @@
 var POOL_SIZE = 3;
 var TASKS = [ 2, 3, 5, 7, 11, 13, 17, 19, 23 ];
 
-var taskPath = __dirname + "/worker_pool_task.js";
+var taskPath = __dirname + "/worker-pool-task.js";
 var pool = [];
 for (var i = 0; i < POOL_SIZE; i++) pool.push(new Worker(taskPath));
 

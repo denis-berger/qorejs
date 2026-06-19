@@ -1,7 +1,7 @@
-#include "engine_setup.h"
-#include "esm_loader.h"
-#include "event_tracker.h"
-#include "qml_runner.h"
+#include "engine-setup.h"
+#include "esm-loader.h"
+#include "event-tracker.h"
+#include "qml-runner.h"
 #include "runner.h"
 
 #include <QCoreApplication>

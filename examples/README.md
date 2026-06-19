@@ -103,12 +103,12 @@ boundary as JSON via `postMessage` / `onmessage`.
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `worker-demo.js` + `worker_task.js` | `qorejs worker-demo.js` | Single worker, request/response round-trip. |
-| `worker-pool.js` + `worker_pool_task.js` | `qorejs worker-pool.js` | Pool of three workers; round-robin a batch of tasks and collect results. |
+| `worker-demo.js` + `worker-task.js` | `qorejs worker-demo.js` | Single worker, request/response round-trip. |
+| `worker-pool.js` + `worker-pool-task.js` | `qorejs worker-pool.js` | Pool of three workers; round-robin a batch of tasks and collect results. |
 
 ```js
 // Main thread
-var w = new Worker(__dirname + "/worker_task.js");
+var w = new Worker(__dirname + "/worker-task.js");
 w.onmessage = function (args) {
     console.log("got:", args[0]);
     w.terminate();
@@ -147,7 +147,7 @@ DATETIME columns from SQLite come back as ISO strings (re-hydrate with
 | `http-cache.js` | `qorejs http-cache.js <url> [cache.db]` | SQLite-backed HTTP cache — BLOB column stores the body; second run serves on 304. |
 | `journal.js` | `qorejs journal.js {add MSG\|list\|since 1h\|clear}` | Timestamped journal — date arithmetic against ISO strings. |
 | `proc-snapshot.js` | `qorejs proc-snapshot.js [output.db]` | Walk `/proc/*/status`, insert one row per PID, query top-RSS and state counts. |
-| `sqlite-worker.js` + `sqlite-worker_task.js` | `qorejs sqlite-worker.js` | Main thread enqueues work in SQLite; a `Worker` processes rows with its own connection. |
+| `sqlite-worker.js` + `sqlite-worker-task.js` | `qorejs sqlite-worker.js` | Main thread enqueues work in SQLite; a `Worker` processes rows with its own connection. |
 | `sqlite-repl.js` | `qorejs sqlite-repl.js [db] < script.sql` | 50-line `sqlite3`-style REPL — read SQL from stdin, print rows as TSV. |
 
 ```js

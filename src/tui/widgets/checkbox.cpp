@@ -1,9 +1,9 @@
 #include "checkbox.h"
 
-#include "tui/render/cell_buffer.h"
-#include "tui/render/unicode_width.h"
+#include "tui/render/cell-buffer.h"
+#include "tui/render/unicode-width.h"
 #include "tui/input/key.h"
-#include "tui/tui_glyphs.h"
+#include "tui/tui-glyphs.h"
 
 // -----------------------------------------------------------------------------
 

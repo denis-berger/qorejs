@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../tui_item.h"
+#include "../tui-item.h"
 #include <QStringList>
 
 class TuiListAppearance;  // C++ default appearance (defined in list.cpp)

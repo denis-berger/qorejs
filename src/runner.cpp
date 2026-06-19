@@ -1,5 +1,5 @@
 #include "runner.h"
-#include "event_tracker.h"
+#include "event-tracker.h"
 
 #include <QByteArray>
 #include <QFile>

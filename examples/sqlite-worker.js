@@ -25,7 +25,7 @@ items.forEach(function (s, i) {
 console.log("enqueued", items.length, "items");
 
 // Worker processes each row, updates `result`.
-var w = new Worker(__dirname + "/sqlite-worker_task.js");
+var w = new Worker(__dirname + "/sqlite-worker-task.js");
 var processed = 0;
 w.onmessage = function (args) {
     var msg = args[0];

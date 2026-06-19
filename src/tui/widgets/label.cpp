@@ -1,6 +1,6 @@
 #include "label.h"
 
-#include "tui/render/unicode_width.h"
+#include "tui/render/unicode-width.h"
 
 // -----------------------------------------------------------------------------
 
