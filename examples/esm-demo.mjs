@@ -1,6 +1,6 @@
 // ES module demo — demonstrates import/export syntax.
 // Run: qorejs examples/esm-demo.mjs
-import { name, greet } from "../tests/fixtures/esm_mod.mjs";
+import { name, greet } from "../tests/fixtures/esm-mod.mjs";
 
 console.log("ES module loaded:", name);
 console.log(greet("qorejs"));

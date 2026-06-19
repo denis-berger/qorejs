@@ -375,7 +375,7 @@ is its own milestone given its size.
 
 ## 9. Verification (per widget)
 - `cmake --build build -j`; `ldd build/qml/Tui/*.so` shows no QtQuick/Gui.
-- `tests/run_tests.sh` green (existing suite unregressed).
+- `tests/run-tests.sh` green (existing suite unregressed).
 - New `tests/tui/test_tui_<name>.sh` passes (inspect for layout/paint,
   PTY for key/mouse).
 - New `examples/tui/tui-<name>.qml` runs under both `qorejs` and `qoreml`.

@@ -106,7 +106,7 @@ The `Render` singleton adds cell-level introspection for unit tests:
 The repository's own suite (`tests/tui/*.sh`) mixes both styles: `inspect()`-based
 golden comparisons for layout/paint, and PTY-driven scripts (typing keys,
 asserting `accepted()` fired, checking the emitted DECSCUSR cursor) for
-interaction. See `tests/run_tests.sh`.
+interaction. See `tests/run-tests.sh`.
 
 ## Notes
 

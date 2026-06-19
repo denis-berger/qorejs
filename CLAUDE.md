@@ -172,13 +172,13 @@ Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
 
 ## Testing
 
-`tests/run_tests.sh` iterates `test_*.{js,qml,sh}`, runs each via
+`tests/run-tests.sh` iterates `test_*.{js,qml,sh}`, runs each via
 `./build/qorejs`, expects exit 0. Supports a `// args: ...` directive.
 
 `lib/test.js` — CommonJS test framework (`ok`/`equal`/`notEqual`/
 `deepEqual`/`throws`/`match`/`run`/`summary`). Synchronous only.
 
-`tests/test_examples.js` — runs all examples as subprocesses via QProcess.
+`tests/test-examples.js` — runs all examples as subprocesses via QProcess.
 
 ## V4 quirks worth knowing before adding bindings
 
