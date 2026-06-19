@@ -347,3 +347,9 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **LSP** — `plans/tui-lsp.md`.
 - **Interactive hosting** — `plans/interactive-hosting.md`.
 - **QML logging** — `plans/qml-logging.md`.
+- **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
+  roadmap of Qt classes to expose as JS globals (env/process, QUuid,
+  QRandomGenerator, QDirIterator, DNS, …), ranked for embedded sysadmin scripting.
+- **Modular bindings** — `plans/qt-bindings-modular.md`: split Network/Sql/DBus
+  into dlopen'd `Qore.*` plugins (`require('qore:network')` / `import Qore.Network`)
+  so an image ships only the Qt libs it uses. Reverses the no-dlopen-modules rule.

@@ -1,0 +1,200 @@
+# Additional JS bindings — prioritized roadmap
+
+Status: design note. No version assignment. Feeds incremental binding work.
+
+## Why this exists
+
+qorejs is a **Python-replacement for system scripting on Buildroot/RPi embedded
+targets**, under the rule "the JS API surface is Qt's API surface." The current
+binding set (`lib/qt-bindings/`, wired in `register-all.cpp`) already covers file
+I/O, `QProcess`, TCP/UDP/HTTP/D-Bus networking, SQL, crypto-hash, settings,
+dates, regex, and concurrency (`QTimer`/`Worker`). This note answers: **what to
+bind next, and in what order.**
+
+## Method
+
+Corpus = the modules a Python stdlib / Node core *system script* reaches for most
+often, ranked for the **embedded-sysadmin** use case (not raw stdlib parity).
+A candidate survives only if it is **not already native to JS** and **not already
+covered** by an existing binding, and it maps onto a **concrete Qt class**.
+
+Excluded as **native JS** (pure-JS, out of scope): `json`, `math`,
+`collections`, `itertools`, `functools`, `argparse`, `csv`, `textwrap`,
+`string`, `copy`, `base85`.
+
+Excluded as **already covered**: `datetime`→`QDateTime`, `re`→`QRegularExpression`,
+`subprocess`→`QProcess`, `sqlite3`→`QSqlDatabase`/`QSqlQuery`,
+`hashlib`→`QCryptographicHash`, `configparser`/`ini`→`QSettings`,
+socket streams→`QTcpSocket`/`QUdpSocket`, HTTP client→`QNetworkAccessManager`,
+`signal`→`onSignal`, `threading`/`multiprocessing`→`Worker`,
+`platform`→`QSysInfo`, `tempfile`→`QTemporaryFile`/`QTemporaryDir`,
+`pathlib`/`os.path`→`QFileInfo`/`QDir`, `urllib.parse`→`QUrl`.
+
+Each surviving need is sorted by **value × low binding effort**. New Qt-module
+dependencies are allowed but flagged (Tier 3), because `QtSerialPort` is a
+top-tier embedded need despite not being in today's linked set
+(`Core`+`Qml`+`Network`+`DBus`+`Sql`).
+
+Effort key: **S** ≈ one small wrapper pair / shim; **M** ≈ wrapper with state or
+async; **L** ≈ multi-class or streaming API.
+
+---
+
+## Tier 1 — high value, clean mapping, small wrappers (build first)
+
+| # | Replaces (py / node) | Qt class | Wrapper kind | Effort |
+|---|---|---|---|---|
+| 1 | `os.environ`, `os.getcwd`/`chdir`, `os.getpid`, `process.env`/`cwd`/`pid` | `QProcessEnvironment` + `QDir::current`/`setCurrent` + `QCoreApplication::applicationPid` | `process`-like global / `QProcessEnvironment` wrapper | S |
+| 2 | `uuid`, `crypto.randomUUID` | `QUuid` | value-type (member) + static `createUuid` shim | S |
+| 3 | `random`, `secrets`, `crypto.randomBytes` | `QRandomGenerator` | static-utility QObject | S |
+| 4 | `glob.glob`, `os.walk`, `fs.readdir({recursive})` | `QDirIterator` | QObject wrapper → returns array | M |
+| 5 | `base64`, hex, `Buffer.toString('base64')`, `zlib` | `QByteArray` ops (`toBase64`/`fromBase64`/`toHex`/`qCompress`) | static helper singleton | S |
+| 6 | `socket.gethostbyname` (DNS), `os.networkInterfaces` | `QHostInfo` + `QNetworkInterface` | static-utility QObject(s); DNS async → tracker + promise | M |
+| 7 | `shutil.which` | `QStandardPaths::findExecutable` | extend existing `js-standard-paths` | S |
+
+### Detail
+
+**1. Environment / process info.** The single biggest gap. Almost every system
+script reads `os.environ` / `process.env`, the cwd, or the pid. Qt has no
+`process` global today (grep-confirmed: only `argv`/`__filename`/`__dirname`
+exist). Bind a small `process`-shaped object: `process.env` (snapshot of
+`QProcessEnvironment::systemEnvironment().toStringList()` into a JS object, plus
+`getenv`/`setenv` via `qputenv`), `process.cwd()`/`chdir()`
+(`QDir::currentPath`/`setCurrent`), `process.pid`
+(`QCoreApplication::applicationPid`), `process.platform`/`arch` (defer to
+`QSysInfo`). Keep it thin; do not reimplement Node's full `process`. *Risk:* the
+name `process` must not collide with QML host globals — confirm at registration.
+
+**2. UUID.** `uuid4()` / `randomUUID()` are everywhere (ids, temp names, idempotency
+keys). `QUuid` is a value type → wrap as QObject-with-member (CLAUDE.md value-type
+pattern), expose `toString()`, plus a static shim `QUuid.createUuid()` /
+`createUuidV5(ns, name)` on the constructor object (same JS-shim trick as
+`QCryptographicHash.hash`, V4 quirk #21).
+
+**3. Secure random.** `secrets.token_bytes`, `random.randint`,
+`crypto.randomBytes`. V4 has `Math.random` only (not crypto-grade, no bytes).
+`QRandomGenerator` as a static-utility QObject: `global()`/`securelySeeded()`,
+`bounded(lo,hi)`, `generateUint64()`, and a `randomBytes(n)` returning an
+`ArrayBuffer` (auto-converts from `QByteArray`).
+
+**4. Glob / directory walk.** `glob.glob`, `os.walk`, recursive `readdir`. `QDir`
++ `nameFilters` covers single-level; `QDirIterator` (with
+`QDirIterator::Subdirectories`) covers recursive walk and is the missing piece.
+Wrap as a QObject that takes (path, filters, recursive flag) and returns a JS
+array of paths — avoid exposing the stateful C++ iterator across the V4 boundary;
+materialize eagerly. *Risk:* very large trees — document that it returns a full
+array, not a generator.
+
+**5. base64 / hex / compress.** `base64`, hex dumps, `zlib`. JS `atob`/`btoa` are
+string-only and absent/unreliable in V4; binary needs `QByteArray::toBase64`,
+`fromBase64`, `toHex`, `fromHex`, plus `qCompress`/`qUncompress`. Expose as a
+static helper singleton (e.g. `QByteArrayUtil` or fold onto a `Buffer`-ish
+object). **Note:** `qCompress` uses Qt's own length-prefixed zlib framing — it is
+**not** gzip/`zlib`-stream compatible across tools; document this clearly so
+scripts don't expect interop.
+
+**6. DNS + interfaces.** `socket.gethostbyname`, `os.networkInterfaces`.
+`QHostInfo::lookupHost` (async — wire to `EventTracker` and return a Promise, like
+the NAM binding) plus `QHostInfo::fromName` (sync). `QNetworkInterface::allInterfaces`
+enumerates addresses/MACs/flags — a static-utility QObject returning plain JS
+objects. High value for any network-config script.
+
+**7. which / executable lookup.** `shutil.which`. One line:
+`QStandardPaths::findExecutable` — add a `Q_INVOKABLE` forwarder to the existing
+`js-standard-paths.*` wrapper. Cheapest win on the board.
+
+---
+
+## Tier 2 — medium value, good mapping
+
+| # | Replaces | Qt class | Kind | Effort |
+|---|---|---|---|---|
+| 8 | `shutil.copy`/`move`/`rmtree` (high-level) | `QFile::copy`/`rename` + recursive `QDir` | extend `js-file`/`js-dir` | M |
+| 9 | `locale` (number/date formatting) | `QLocale` | value-type (member) | M |
+| 10 | `mimetypes` | `QMimeDatabase` | static-utility QObject | S |
+| 11 | `xml.etree`, streaming parse | `QXmlStreamReader`/`QXmlStreamWriter` | QObject subclass | L |
+| 12 | `time.monotonic`, perf timing | `QElapsedTimer` | value-type (member) | S |
+| 13 | `struct`, `Buffer` typed pack | `QDataStream` (over `QByteArray`) | QObject wrapper | M |
+| 14 | `ssl`/`tls` raw socket | `QSslSocket` | QObject subclass (mirror `js-tcp-socket`) | L |
+
+### Detail
+
+**8. High-level fs ops.** `QFile::copy`/`rename`/`remove` exist on the base but a
+recursive copy-tree / remove-tree convenience is missing. Extend `js-dir.*`
+(`removeRecursively()` already exists on `QDir`; expose it) and add a copy-tree
+helper. Keeps the common `shutil` ergonomics without scripts hand-rolling
+recursion.
+
+**9. Locale.** `QLocale` for locale-aware number/date/currency formatting and
+parsing — relevant once scripts emit human-facing output. Value type → member
+wrapper.
+
+**10. MIME types.** `QMimeDatabase::mimeTypeForFile`/`ForData` — useful when a
+script serves files or branches on content type. Static-utility QObject, trivial.
+
+**11. XML streaming.** `QXmlStreamReader`/`Writer` for config and data interchange
+where JSON isn't the format. Larger (pull-parser state machine across the V4
+boundary) — defer unless a concrete need appears.
+
+**12. Monotonic clock.** `QElapsedTimer` for benchmarking / timeouts independent of
+wall clock. Small value-type wrapper; pairs naturally with the timer globals.
+
+**13. Binary pack/unpack.** `struct`/`Buffer` typed reads. `ArrayBuffer`↔`QByteArray`
+already auto-converts; `QDataStream` adds typed, endian-aware
+`readInt32`/`writeDouble`/etc. Wrap over a `QByteArray`. *Risk:* `QDataStream`'s
+default serialization format is Qt-specific — expose the primitive typed ops, not
+`operator<<` on Qt containers.
+
+**14. TLS sockets.** `QSslSocket` for raw TLS client/server (HTTPS *client* is
+already covered by NAM). Mirror the `js-tcp-socket.*` async + `EventTracker`
+pattern; larger because of the cert/error surface. Lower priority than Tier 1.
+
+---
+
+## Tier 3 — high embedded value, **requires a new Qt module dependency**
+
+These need `find_package(Qt6 ...)` + `target_link_libraries` additions in
+`lib/qt-bindings/CMakeLists.txt` (and the Buildroot package). Flagged for an
+explicit go/no-go because they expand the footprint guarantee.
+
+| # | Replaces | Qt class (module) | Notes |
+|---|---|---|---|
+| 15 | `pyserial` | `QSerialPort` / `QSerialPortInfo` (**Qt SerialPort**) | **Strong recommend.** The killer embedded feature — UART/RS-232/RS-485 is the daily reason to script an RPi. Async → `EventTracker`; ~one wrapper pair + an info enumerator. |
+| 16 | `http.server`, Node `http` server | `QHttpServer` (**Qt HttpServer**, 6.4+) | Declarative route handlers; pairs with the existing NAM *client* binding to make qorejs a full HTTP endpoint. |
+| 17 | Modbus / CAN field buses | `QModbusClient` / `QCanBus` (**Qt SerialBus**) | Industrial/automation embedded. Lower frequency than serial; list as opt-in. |
+
+---
+
+## Out of scope (no clean Qt mapping)
+
+- `tarfile` / `zipfile` — Qt Core has no archive support (KArchive is KDE, not a
+  dependency we take). Shell out to `tar`/`unzip` via `QProcess` instead.
+- `smtplib` / `email`, `ftplib` — no Qt Core equivalent.
+- GPIO / I2C / SPI (`RPi.GPIO`, `gpiozero`, `smbus`) — no Qt class. **But**
+  sysfs/chardev access is already possible today via the existing `QFile`
+  binding (`/sys/class/gpio/...`, `/dev/i2c-*`); document the pattern rather than
+  add a binding.
+- Pure-JS-replaceable utilities (see Method) — `json`, `math`, `collections`,
+  `itertools`, `functools`, `argparse`, `csv`, `textwrap`.
+
+---
+
+## Suggested build order
+
+1. **#1 environment/process**, **#7 which**, **#2 uuid**, **#3 random**,
+   **#5 base64/hex** — all S-effort, immediately unblock everyday scripts.
+2. **#4 glob/walk**, **#6 DNS/interfaces** — M-effort Tier-1 completion.
+3. **#15 QSerialPort** — pending the new-module go-ahead; highest embedded payoff.
+4. Tier 2 as concrete needs surface; **#8**, **#10**, **#12** are the cheap ones.
+
+**Cross-reference:** if the modular split in `plans/qt-bindings-modular.md` lands,
+each new binding here should be authored directly into its target plugin group
+(Network bindings #6/#14 → `qore-network`; the rest are QtCore → base) rather than
+the monolithic lib — so new Network/Sql/DBus surface ships as optional `.so`s from
+day one.
+
+Every entry lands its registration in `lib/qt-bindings/register-all.cpp` (single
+source of truth) and follows the wrapper patterns in CLAUDE.md. Existing
+exemplars to copy: `js-standard-paths.*` (static-utility + `copyEnumsToJsValue`),
+`js-cryptographic-hash.*` (static JS shims), `js-file-info.*`/`js-url.*`
+(value-type-as-member), `js-tcp-socket.*` (async + `EventTracker`).
