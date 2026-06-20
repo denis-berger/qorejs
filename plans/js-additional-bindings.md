@@ -198,3 +198,57 @@ source of truth) and follows the wrapper patterns in CLAUDE.md. Existing
 exemplars to copy: `js-standard-paths.*` (static-utility + `copyEnumsToJsValue`),
 `js-cryptographic-hash.*` (static JS shims), `js-file-info.*`/`js-url.*`
 (value-type-as-member), `js-tcp-socket.*` (async + `EventTracker`).
+
+---
+
+## Addendum — host portability: expose as `Qore` types first, JS-global second
+
+This roadmap implicitly assumed the **JS-global** exposure path
+(`engine.globalObject().setProperty("QUuid", …)` in `register-all.cpp`). That
+path only exists when the **qorejs host** runs its startup registration. It is
+invisible to any other QML host — stock QtQuick `qml`, `qmlscene`, even our own
+`qoreml` — because those never call qorejs's registration code.
+
+There are two distinct name-resolution mechanisms, and they do not overlap:
+
+| Reach a binding via… | Resolves through | Available in |
+|---|---|---|
+| `import Qore` → `Process {}`, `Sys.foo()` | QML document import → declarative type / `QML_SINGLETON` | **any** QML host on the import path (`import` is QML-only syntax) |
+| bare global `QUuid` / `process` | engine global object (host-injected) | qorejs `.js` **and** qorejs-hosted QML only — **not** stock QtQuick/`qoreml` |
+| `require('qore:…')` | CommonJS loader | qorejs `.js` only |
+
+Today `Qore` is registered **imperatively by qorejs**
+(`register-qml-bindings.cpp` → `qmlRegisterType(...)`), so `import Qore` does NOT
+work from a non-qorejs host. Contrast `Tui`, which is a self-contained
+`qt_add_qml_module` plugin with declarative `QML_ELEMENT`/`QML_SINGLETON` and so
+loads in any host. The asymmetry is the gap to close.
+
+**Authoring rule for every new binding below — host-portable form:**
+
+1. **Declarative first.** Author the wrapper into a real `qt_add_qml_module`
+   `Qore` plugin (promote `Qore` off imperative `qmlRegisterType`, matching
+   `Tui`). Async-lifecycle classes → `QML_NAMED_ELEMENT` (`Process`,
+   `SerialPort`, …); stateless utilities (#1 process/env, #2 uuid, #3 random,
+   #5 base64/hex, #7 which) → `QML_SINGLETON` namespace objects
+   (`Sys`, `Crypto`, …), reachable by bare name after `import Qore`.
+2. **JS global is an alias, not a second registration.** qorejs's
+   `register-all.cpp` should inject *the same backing object* under *the same
+   name* into the engine global — `globalObject().setProperty("Sys", <same
+   singleton>)` — instead of a separate `newQMetaObject`/`newQObject`. One
+   implementation, two seams onto it.
+3. **Result: portable snippet bodies.** Code that only touches singleton
+   namespaces present in both worlds (`Sys.readFile(p)`, `Crypto.randomUUID()`)
+   runs identically in a `.js` script and a `.qml` document. The per-host glue —
+   the `import Qore` line in QML vs. qorejs's injection for `.js` — stays
+   *outside* the shared snippet. ("The import is the seam," per
+   `plans/tui-remote.md`.)
+
+**Keep out of any cross-host snippet** (no portable form): `import`/`require`,
+the qorejs `exit()` global (use `Qt.exit(code)`), `argv`/`__filename`/
+`setTimeout`/`signalToPromise`, and `async`/`await` (V4 quirk #2). If a snippet
+needs a qorejs-only global, pass it in as a parameter rather than referencing it
+free.
+
+This dovetails with `plans/qt-bindings-modular.md`: if `Qore` is going to become
+dlopen'd `Qore.*` plugins anyway, make it a declarative plugin **now** so the
+host-portable exposure and the modular split are the same refactor, not two.
