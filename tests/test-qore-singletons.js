@@ -16,6 +16,8 @@ t.run("Sys: environment", function () {
     Sys.setenv("QOREJS_TEST_VAR", "value42");
     t.equal(Sys.getenv("QOREJS_TEST_VAR"), "value42", "getenv reads what setenv wrote");
     t.equal(Sys.getenv("QOREJS_NO_SUCH_VAR", "fallback"), "fallback", "default on missing");
+    Sys.setenv("QOREJS_EMPTY_VAR", "");
+    t.equal(Sys.getenv("QOREJS_EMPTY_VAR", "fallback"), "", "set-but-empty beats default");
     t.ok(Sys.unsetenv("QOREJS_TEST_VAR"), "unsetenv returns true");
     t.equal(Sys.getenv("QOREJS_TEST_VAR", "gone"), "gone", "var cleared after unsetenv");
     var env = Sys.env();

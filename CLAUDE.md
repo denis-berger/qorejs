@@ -237,10 +237,19 @@ per quirk.
 10. **`QStringList` from `Q_INVOKABLE` is NOT a standard JS Array.**
     `Array.isArray()` returns `false`. Check `.length` instead.
 
-11. **V4 can't resolve same-name overloads differing only by extra params.**
-    Different-arity overloads work. Same-name + extra param: V4 always
-    calls the shorter one. Give them different names (e.g. `format(fmt)`
-    instead of `toString(fmt)`).
+11. **Same-name overload resolution is mostly fine on 6.8.2, but verify.**
+    Empirically (probe over `Sys`, Qt 6.8.2): different-arity overloads
+    dispatch correctly by argument count — `0/1/2/3` args, including
+    `0-vs-1` and `1-vs-2`, and same-arity overloads disambiguated by param
+    type (`int` vs `QString`) also resolve right. Passing more args than
+    any overload picks the longest and warns ("Too many arguments").
+    The historical failure ("V4 always calls the shorter one") motivated
+    renaming `QDateTime`'s `toString(fmt)` to `format(fmt)` (`js-date-time.h`);
+    that simple `toString()`-vs-`toString(QString)` shape does NOT reproduce
+    on 6.8.2, so the trigger was narrower (likely the three-way C++ overload
+    set with the `Qt::DateFormat` enum variant) or a now-fixed patch-level
+    bug. Bottom line: prefer distinct arities/types and add a test exercising
+    each overload; only rename (`format(fmt)`) if a test shows misdispatch.
 
 12. **V4 can't pass wrapper objects as typed C++ reference parameters.**
     `const JsFoo&` won't convert. Use `QObject*`, `QString`, or primitives.

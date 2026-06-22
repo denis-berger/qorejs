@@ -23,7 +23,12 @@ QVariantMap QoreSys::env() const
 
 QString QoreSys::getenv(const QString& key, const QString& def) const
 {
-    return qEnvironmentVariable(key.toLocal8Bit().constData(), def);
+    // qEnvironmentVariable() folds set-but-empty into the default; split them
+    // so an explicit "" survives and only a genuinely unset var falls back.
+    const QByteArray name = key.toLocal8Bit();
+    if (!qEnvironmentVariableIsSet(name.constData()))
+        return def;
+    return qEnvironmentVariable(name.constData());
 }
 
 bool QoreSys::setenv(const QString& key, const QString& value) const

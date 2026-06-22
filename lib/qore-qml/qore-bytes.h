@@ -24,8 +24,13 @@ public:
     explicit QoreBytes(QObject* parent = nullptr) : QObject(parent) {}
 
     Q_INVOKABLE QString    toBase64(const QByteArray& data) const;
-    Q_INVOKABLE QByteArray fromBase64(const QString& b64) const;
     Q_INVOKABLE QString    toHex(const QByteArray& data) const;
+
+    // Decoders are LENIENT (Qt default): invalid base64/hex characters are
+    // skipped rather than rejected, so a malformed input yields a best-effort
+    // (possibly empty) buffer, not an error. Don't use the result to validate
+    // input integrity.
+    Q_INVOKABLE QByteArray fromBase64(const QString& b64) const;
     Q_INVOKABLE QByteArray fromHex(const QString& hex) const;
 
     // Qt-framed zlib (see class note). level: 0-9, or -1 for the zlib default.

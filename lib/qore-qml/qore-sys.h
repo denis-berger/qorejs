@@ -28,7 +28,9 @@ public:
 
     // Snapshot of the process environment as a plain JS object {KEY: "value"}.
     Q_INVOKABLE QVariantMap env() const;
-    // Single-variable read with optional default (qEnvironmentVariable).
+    // Single-variable read with optional default. The default is returned only
+    // when the variable is UNSET; a set-but-empty variable yields "" (Python
+    // os.environ.get / Node process.env semantics), not the default.
     Q_INVOKABLE QString getenv(const QString& key, const QString& def = QString()) const;
     // Set / unset a variable in this process (qputenv / qunsetenv).
     Q_INVOKABLE bool setenv(const QString& key, const QString& value) const;
