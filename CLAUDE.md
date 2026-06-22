@@ -201,7 +201,10 @@ Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
 ## V4 quirks worth knowing before adding bindings
 
 These cost real time to discover; reading them first saves a build cycle
-per quirk.
+per quirk. **Caveat: some may be stale or over-broad** — observed once and
+generalized, or fixed in a later Qt. Before letting a quirk constrain a design,
+consider verifying its exact scope (see `plans/v4-quirks.md` for the audit
+method; #11 was rewritten this way on Qt 6.8.2).
 
 1. **Inherited `Q_ENUM`s don't propagate through `newQMetaObject()`.**
    MIRROR the enum on the wrapper with a fresh `Q_ENUM` and pass-through
@@ -372,3 +375,6 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Modular bindings** — `plans/qt-bindings-modular.md`: split Network/Sql/DBus
   into dlopen'd `Qore.*` plugins (`require('qore:network')` / `import Qore.Network`)
   so an image ships only the Qt libs it uses. Reverses the no-dlopen-modules rule.
+- **V4 quirks audit** — `plans/v4-quirks.md`: standing pass to re-verify the
+  exact scope of each "V4 quirks" entry above; some are stale/over-broad and
+  cost us needless workarounds. #11 done (verified on 6.8.2).
