@@ -369,9 +369,10 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
-  LANDED as the host-portable `Sys`/`Crypto`/`Bytes` singletons (env/process,
-  which, UUID, random, base64/hex/compress) in `lib/qore-qml`. Next: #4 glob/walk
-  (`QDirIterator`), #6 DNS/interfaces, #15 `QSerialPort`.
+  LANDED as the host-portable `Sys`/`Crypto`/`Bytes`/`Fs` singletons (env/process,
+  which, UUID, random, base64/hex/compress, plus #4 glob/walk — `Fs.list`/`walk`/
+  `glob` over `QDirIterator`) in `lib/qore-qml`. Next: #6 DNS/interfaces,
+  #15 `QSerialPort`.
 - **Modular bindings** — `plans/qt-bindings-modular.md`: split Network/Sql/DBus
   into dlopen'd `Qore.*` plugins (`require('qore:network')` / `import Qore.Network`)
   so an image ships only the Qt libs it uses. Reverses the no-dlopen-modules rule.

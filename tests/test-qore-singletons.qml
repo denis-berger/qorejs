@@ -20,6 +20,17 @@ QtObject {
         if (Bytes.toBase64("hi") !== "aGk=") fail("Bytes.toBase64");
         if (Bytes.toHex("AB") !== "4142") fail("Bytes.toHex");
 
+        // Anchor to this .qml file's own directory (cwd-independent): strip the
+        // file:// scheme and trailing slash off the resolved component URL.
+        var dir = Qt.resolvedUrl(".").toString()
+                    .replace(/^file:\/\//, "").replace(/\/$/, "");
+        if (Fs.list(dir, ["*.qml"]).indexOf("test-qore-singletons.qml") < 0)
+            fail("Fs.list");
+        if (!Fs.walk(dir, ["*.sh"]).some(function (p) { return p.indexOf("/tui/") >= 0; }))
+            fail("Fs.walk recursion");
+        if (Fs.glob(dir + "/test-qore-singletons.*").length !== 2)
+            fail("Fs.glob");
+
         console.log("Qore singletons via import Qore: OK");
         Qt.exit(0);
     }

@@ -13,6 +13,10 @@ object, two seams — see Addendum). Delivered as `QML_SINGLETON`s:
   `hostname`) + #7 (`which`).
 - **`Crypto`** — #2 (`randomUUID`) + #3 (`randomBytes`/`randomInt`/`randomDouble`).
 - **`Bytes`** — #5 (`toBase64`/`fromBase64`/`toHex`/`fromHex`/`compress`/`uncompress`).
+- **`Fs`** — #4 glob/walk (`list`/`walk`/`glob` over `QDir`/`QDirIterator`):
+  single-level listing, recursive file walk, glob-pattern matching. Materializes
+  to a JS array; missing dirs yield `[]`; hidden entries included; symlinks not
+  followed during `walk`.
 
 Reachable as `Sys.*` etc. in `.js` (qorejs global) and via `import Qore` in any
 QML host (`qorejs` QML mode, `qoreml`, `qml`). Tests: `tests/test-qore-singletons.{js,qml}`.
@@ -208,7 +212,7 @@ explicit go/no-go because they expand the footprint guarantee.
 
 1. ~~**#1 environment/process**, **#7 which**, **#2 uuid**, **#3 random**,
    **#5 base64/hex**~~ — DONE (2026-06; see "Landed" above).
-2. **#4 glob/walk**, **#6 DNS/interfaces** — M-effort Tier-1 completion.
+2. ~~**#4 glob/walk**~~ (DONE 2026-06; `Fs` singleton), **#6 DNS/interfaces** — M-effort Tier-1 completion.
 3. **#15 QSerialPort** — pending the new-module go-ahead; highest embedded payoff.
 4. Tier 2 as concrete needs surface; **#8**, **#10**, **#12** are the cheap ones.
 

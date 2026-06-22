@@ -66,4 +66,36 @@ t.run("Bytes: compress round-trip", function () {
     t.equal(Bytes.uncompress(packed).toString(), data, "uncompress round-trips");
 });
 
+t.run("Fs: list / walk / glob", function () {
+    // Anchor to this test file's own directory so the result is independent of
+    // cwd (the runner chdirs into tests/). __dirname is the tests/ dir.
+    var dir = __dirname;
+
+    var names = Fs.list(dir);
+    t.ok(names.length > 0, "list returns entries");
+    t.notEqual(names.indexOf("test-qore-singletons.js"), -1, "list finds this test by name");
+    t.equal(names.indexOf("."), -1, "list excludes .");
+    t.equal(names.indexOf(".."), -1, "list excludes ..");
+
+    var js = Fs.list(dir, ["*.js"]);
+    t.ok(js.length >= 1, "list with filter returns .js files");
+    t.notEqual(js.indexOf("test-qore-singletons.js"), -1, "filtered list has this test");
+    t.equal(js.indexOf("test-qore-singletons.qml"), -1, "filtered list excludes .qml");
+
+    t.equal(Fs.list("/no/such/dir").length, 0, "list of missing dir is empty");
+
+    // tests/ has subdirs (tui/, fixtures/) — walk must recurse into them.
+    var sh = Fs.walk(dir, ["*.sh"]);
+    t.ok(sh.length > 0, "walk recurses into subdirs to find .sh files");
+    t.match(sh[0], /\.sh$/, "walk returns full paths");
+    t.ok(sh.some(function (p) { return p.indexOf("/tui/") !== -1; }),
+         "walk descended into tui/ subdir");
+    t.equal(Fs.walk("/no/such/dir").length, 0, "walk of missing dir is empty");
+
+    var globbed = Fs.glob(dir + "/test-qore-singletons.*");
+    t.equal(globbed.length, 2, "glob matches both .js and .qml siblings");
+    t.match(globbed[0], /test-qore-singletons\.(js|qml)$/, "glob returns full paths");
+    t.equal(Fs.glob("/no/such/dir/*").length, 0, "glob of missing dir is empty");
+});
+
 t.summary();

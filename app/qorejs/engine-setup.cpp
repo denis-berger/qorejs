@@ -41,6 +41,7 @@ static void aliasQoreSingletons(QQmlEngine* engine)
         "  property var sys: Sys\n"
         "  property var crypto: Crypto\n"
         "  property var bytes: Bytes\n"
+        "  property var fs: Fs\n"
         "}\n",
         QUrl());
     QObject* holder = comp.isError() ? nullptr : comp.create();
@@ -52,7 +53,8 @@ static void aliasQoreSingletons(QQmlEngine* engine)
 
     auto g = engine->globalObject();
     const std::pair<const char*, const char*> pairs[] = {
-        { "Sys", "sys" }, { "Crypto", "crypto" }, { "Bytes", "bytes" }
+        { "Sys", "sys" }, { "Crypto", "crypto" }, { "Bytes", "bytes" },
+        { "Fs", "fs" }
     };
     for (const auto& [global, prop] : pairs) {
         if (QObject* obj = holder->property(prop).value<QObject*>())
