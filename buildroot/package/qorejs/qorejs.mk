@@ -13,4 +13,33 @@ QOREJS_LICENSE_FILES = LICENSE
 
 QOREJS_DEPENDENCIES = qt6base qt6declarative
 
+# Optional Qore.* binding plugins. Each maps a Kconfig option to the matching
+# CMake -DQOREJS_BUILD_* switch (which gates building/installing the plugin and
+# requiring its Qt module) and adds the Qt dependency only when enabled. A
+# minimal image leaves these off and ships just the Core+Qml binary.
+ifeq ($(BR2_PACKAGE_QOREJS_NETWORK),y)
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_NETWORK=ON
+else
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_NETWORK=OFF
+endif
+
+ifeq ($(BR2_PACKAGE_QOREJS_SQL),y)
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_SQL=ON
+else
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_SQL=OFF
+endif
+
+ifeq ($(BR2_PACKAGE_QOREJS_DBUS),y)
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_DBUS=ON
+else
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_DBUS=OFF
+endif
+
+ifeq ($(BR2_PACKAGE_QOREJS_SERIAL),y)
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_SERIAL=ON
+QOREJS_DEPENDENCIES += qt6serialport
+else
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_SERIAL=OFF
+endif
+
 $(eval $(cmake-package))

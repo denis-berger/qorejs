@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: sql
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // End-to-end SQLite test: transactions, prepared statements, iteration.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 

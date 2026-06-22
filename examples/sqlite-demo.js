@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // SQLite demo: CRUD on an in-memory database.
 
 var db = new QSqlDatabase("QSQLITE");

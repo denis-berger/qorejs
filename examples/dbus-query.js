@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QDBusInterface } = require('qore:dbus');
 // Query the D-Bus session bus for all registered well-known names.
 // Also fetches the bus ID and the name owner of org.freedesktop.DBus.
 //

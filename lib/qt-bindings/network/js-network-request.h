@@ -1,12 +1,14 @@
 #pragma once
 
 #include <QNetworkRequest>
+#include <QtQmlIntegration>
 #include <QObject>
 
 // Value-type wrapper for QNetworkRequest (not a QObject — use
 // QObject-with-member pattern, same as JsUrl / JsDir).
 class JsNetworkRequest : public QObject {
     Q_OBJECT
+    QML_NAMED_ELEMENT(NetworkRequest)
 
 public:
     Q_INVOKABLE JsNetworkRequest() : QObject(nullptr) {}

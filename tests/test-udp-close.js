@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QUdpSocket } = require('qore:network');
 // Test that QUdpSocket.close() releases the EventTracker so the process
 // auto-quits without an explicit exit() call.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

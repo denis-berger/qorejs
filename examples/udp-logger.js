@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QUdpSocket } = require('qore:network');
 // UDP log receiver — bind a port and print all incoming datagrams.
 // Usage: qorejs examples/udp-logger.js [port]
 // Send logs with: echo "hello" | nc -u 127.0.0.1 9000

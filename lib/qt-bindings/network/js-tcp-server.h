@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QTcpServer>
+#include <QtQmlIntegration>
 
 class EventTracker;
 class JsTcpSocket;
@@ -12,6 +13,7 @@ class JsTcpSocket;
 // so accepted connections get the full wrapper surface.
 class JsTcpServer : public QTcpServer {
     Q_OBJECT
+    QML_NAMED_ELEMENT(TcpServer)
 
 public:
     enum SocketError {

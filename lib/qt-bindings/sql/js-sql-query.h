@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJSValue>
+#include <QtQmlIntegration>
 #include <QObject>
 #include <QSqlQuery>
 #include <QString>
@@ -12,6 +13,8 @@ class JsSqlDatabase;
 // destroys the query before the parent database (see plans/database.md §3).
 class JsSqlQuery : public QObject {
     Q_OBJECT
+    QML_NAMED_ELEMENT(SqlQuery)
+    QML_UNCREATABLE("SqlQuery is created via new QSqlQuery(db) in JS")
 
 public:
     Q_INVOKABLE explicit JsSqlQuery(JsSqlDatabase* db);

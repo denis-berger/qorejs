@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJSValue>
+#include <QtQmlIntegration>
 #include <QObject>
 #include <QString>
 
@@ -14,6 +15,7 @@
 // See plans/database.md §3.
 class JsSqlDatabase : public QObject {
     Q_OBJECT
+    QML_NAMED_ELEMENT(SqlDatabase)
 
 public:
     Q_INVOKABLE JsSqlDatabase();

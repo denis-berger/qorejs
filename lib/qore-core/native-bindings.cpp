@@ -1,8 +1,10 @@
 #include "native-bindings.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QLibrary>
+#include <QProcessEnvironment>
 #include <QQmlEngine>
 #include <QRegularExpression>
 #include <QTextStream>
@@ -10,17 +12,21 @@
 // Plugin entrypoint contract (see native-bindings.h).
 using RegisterFn = QJSValue (*)(QQmlEngine*, EventTracker*);
 
-namespace {
-
-// 'serial' -> 'Serial'. The QML URI segment and on-disk dir are capitalized
-// (Qore/Serial), matching the qt_add_qml_module URI `Qore.Serial`.
-QString moduleSegment(const QString& name)
+void addHostImportPaths(QQmlEngine& engine)
 {
-    QString s = name;
-    if (!s.isEmpty())
-        s[0] = s[0].toUpper();
-    return s;
+    engine.addImportPath(QCoreApplication::applicationDirPath() +
+                         QStringLiteral("/qml"));
+
+    const QString qmlPath =
+        QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
+    if (!qmlPath.isEmpty()) {
+        const auto paths = qmlPath.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        for (const QString& p : paths)
+            engine.addImportPath(p);
+    }
 }
+
+namespace {
 
 // Parse the `plugin <name>` line out of a qmldir so we don't hard-code the
 // library file name (qt_add_qml_module derives it from PLUGIN_TARGET).
@@ -56,14 +62,28 @@ QJSValue NativeBindings::load(const QString& request)
     if (m_cache.contains(name))
         return m_cache.value(name);
 
-    const QString seg = moduleSegment(name);
-
     // Resolve Qore/<Seg>/ under the engine's QML import paths (the same dirs
-    // `import Qore.<Seg>` uses; the host already adds <exe-dir>/qml).
+    // `import Qore.<Seg>` uses; the host already adds <exe-dir>/qml). The on-disk
+    // segment matches the QML URI capitalization (Qore/Network, Qore/Sql,
+    // Qore/DBus), which isn't derivable from the lowercase require name (DBus is
+    // an acronym), so we match the subdirectory case-insensitively.
     QString soPath;
     const auto importPaths = m_engine.importPathList();
     for (const QString& base : importPaths) {
-        const QString dir = QDir(base).filePath(QStringLiteral("Qore/") + seg);
+        const QDir qoreDir(QDir(base).filePath(QStringLiteral("Qore")));
+        if (!qoreDir.exists())
+            continue;
+        QString seg;
+        const auto subdirs = qoreDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const QString& sub : subdirs) {
+            if (sub.compare(name, Qt::CaseInsensitive) == 0) {
+                seg = sub;
+                break;
+            }
+        }
+        if (seg.isEmpty())
+            continue;
+        const QString dir = qoreDir.filePath(seg);
         const QString qmldir = QDir(dir).filePath(QStringLiteral("qmldir"));
         if (!QFile::exists(qmldir))
             continue;

@@ -2,7 +2,6 @@ config BR2_PACKAGE_QOREJS
 	bool "qorejs"
 	depends on BR2_PACKAGE_QT6
 	select BR2_PACKAGE_QT6BASE
-	select BR2_PACKAGE_QT6BASE_SQLITE
 	select BR2_PACKAGE_QT6DECLARATIVE
 	depends on BR2_INSTALL_LIBSTDCPP
 	help
@@ -11,7 +10,51 @@ config BR2_PACKAGE_QOREJS
 	  as a Python-replacement for system scripting on Buildroot-based
 	  embedded targets. Runs both .js and .qml files.
 
+	  The core binary depends only on Qt6 Core + Qml. The optional
+	  Network / Sql / DBus / SerialPort bindings below are built as
+	  separable dlopen'd Qore.* plugins (reached from scripts via
+	  require('qore:<name>') / import Qore.<Name>); disable one and
+	  neither the plugin nor its Qt module is pulled into the image.
+
 	  https://github.com/denis-berger/qorejs
+
+if BR2_PACKAGE_QOREJS
+
+config BR2_PACKAGE_QOREJS_NETWORK
+	bool "Qore.Network plugin"
+	default y
+	select BR2_PACKAGE_QT6BASE_NETWORK
+	help
+	  TCP/UDP sockets, QNetworkAccessManager (HTTP), QHostInfo (DNS)
+	  and QNetworkInterface, as require('qore:network') / import
+	  Qore.Network. Pulls in Qt6 Network.
+
+config BR2_PACKAGE_QOREJS_SQL
+	bool "Qore.Sql plugin"
+	default y
+	select BR2_PACKAGE_QT6BASE_SQL
+	select BR2_PACKAGE_QT6BASE_SQLITE
+	help
+	  QSqlDatabase / QSqlQuery (SQLite), as require('qore:sql') /
+	  import Qore.Sql. Pulls in Qt6 Sql with the SQLite driver.
+
+config BR2_PACKAGE_QOREJS_DBUS
+	bool "Qore.DBus plugin"
+	default y
+	select BR2_PACKAGE_QT6BASE_DBUS
+	help
+	  QDBusInterface (session/system bus), as require('qore:dbus') /
+	  import Qore.DBus. Pulls in Qt6 DBus.
+
+config BR2_PACKAGE_QOREJS_SERIAL
+	bool "Qore.Serial plugin"
+	default y
+	select BR2_PACKAGE_QT6SERIALPORT
+	help
+	  QSerialPort / QSerialPortInfo (UART), as require('qore:serial') /
+	  import Qore.Serial. Pulls in Qt6 SerialPort.
+
+endif
 
 comment "qorejs needs a toolchain w/ C++ and Qt6"
 	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_PACKAGE_QT6

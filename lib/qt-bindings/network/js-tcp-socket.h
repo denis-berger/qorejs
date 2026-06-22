@@ -1,17 +1,19 @@
 #pragma once
 
-#include <QUdpSocket>
+#include <QTcpSocket>
+#include <QtQmlIntegration>
 
 class EventTracker;
 
-// JS-facing QUdpSocket wrapper. Retains the auto-quit tracker while
-// bound so datagram receive scripts don't auto-quit.
+// JS-facing QTcpSocket wrapper. Retains the auto-quit tracker while
+// connected so scripts using .connect() or signalToPromise on socket
+// signals don't auto-quit prematurely.
 //
-// readDatagram() returns only the data (QByteArray → ArrayBuffer).
-// Sender address/port are not returned — V4 can't handle output
-// parameters. Use separate accessors if needed.
-class JsUdpSocket : public QUdpSocket {
+// QAbstractSocket enums are mirrored here — inherited Q_ENUMs don't
+// propagate through newQMetaObject().
+class JsTcpSocket : public QTcpSocket {
     Q_OBJECT
+    QML_NAMED_ELEMENT(TcpSocket)
 
 public:
     enum SocketState {
@@ -37,6 +39,8 @@ public:
         AddressInUseError           = QAbstractSocket::AddressInUseError,
         SocketAddressNotAvailableError = QAbstractSocket::SocketAddressNotAvailableError,
         UnsupportedSocketOperationError = QAbstractSocket::UnsupportedSocketOperationError,
+        ProxyAuthenticationRequiredError = QAbstractSocket::ProxyAuthenticationRequiredError,
+        SslHandshakeFailedError     = QAbstractSocket::SslHandshakeFailedError,
         UnknownSocketError          = QAbstractSocket::UnknownSocketError,
         OperationError              = QAbstractSocket::OperationError,
         TemporaryError              = QAbstractSocket::TemporaryError,
@@ -61,30 +65,53 @@ public:
 
     static void setTracker(EventTracker* t) { s_tracker = t; }
 
-    Q_INVOKABLE JsUdpSocket();
-    ~JsUdpSocket() override;
+    Q_INVOKABLE JsTcpSocket();
+    ~JsTcpSocket() override;
 
-    Q_INVOKABLE bool bind(int port, int mode = int(QAbstractSocket::DefaultForPlatform));
-    Q_INVOKABLE bool bindAddress(const QString& address, int port,
-                                  int mode = int(QAbstractSocket::DefaultForPlatform));
+    Q_INVOKABLE void connectToHost(const QString& host, int port);
+    Q_INVOKABLE void connectToHost(const QString& host, int port, int openMode);
+    Q_INVOKABLE void disconnectFromHost();
 
-    Q_INVOKABLE qint64 writeDatagram(const QByteArray& data,
-                                      const QString& host, int port);
-    Q_INVOKABLE QByteArray readDatagram();
-
-    Q_INVOKABLE bool hasPendingDatagrams() const;
-    Q_INVOKABLE qint64 pendingDatagramSize() const;
+    Q_INVOKABLE bool waitForConnected(int msecs = 30000);
+    Q_INVOKABLE bool waitForReadyRead(int msecs = 30000);
+    Q_INVOKABLE bool waitForDisconnected(int msecs = 30000);
+    Q_INVOKABLE bool waitForBytesWritten(int msecs = 30000);
 
     Q_INVOKABLE int     state() const       { return QAbstractSocket::state(); }
     Q_INVOKABLE int     error() const       { return QAbstractSocket::error(); }
     Q_INVOKABLE QString errorString() const { return QAbstractSocket::errorString(); }
 
     Q_INVOKABLE qint64 bytesAvailable() const  { return QIODevice::bytesAvailable(); }
+    Q_INVOKABLE qint64 bytesToWrite() const    { return QAbstractSocket::bytesToWrite(); }
+
     Q_INVOKABLE QString localAddress() const   { return QAbstractSocket::localAddress().toString(); }
     Q_INVOKABLE int     localPort() const      { return QAbstractSocket::localPort(); }
+    Q_INVOKABLE QString peerAddress() const    { return QAbstractSocket::peerAddress().toString(); }
+    Q_INVOKABLE QString peerName() const       { return QAbstractSocket::peerName(); }
+    Q_INVOKABLE int     peerPort() const       { return QAbstractSocket::peerPort(); }
 
-    Q_INVOKABLE void close() { releaseTracker(); QUdpSocket::close(); }
-    Q_INVOKABLE void abort() { releaseTracker(); QAbstractSocket::abort(); }
+    Q_INVOKABLE bool isValid() const           { return QAbstractSocket::isValid(); }
+    Q_INVOKABLE qintptr socketDescriptor() const  { return QAbstractSocket::socketDescriptor(); }
+
+    Q_INVOKABLE void setSocketOption(int option, const QVariant& value) {
+        QAbstractSocket::setSocketOption(QAbstractSocket::SocketOption(option), value);
+    }
+    Q_INVOKABLE QVariant socketOption(int option) {
+        return QAbstractSocket::socketOption(QAbstractSocket::SocketOption(option));
+    }
+
+    Q_INVOKABLE void abort() { QAbstractSocket::abort(); }
+
+    // QIODevice methods re-exposed as Q_INVOKABLE — V4 can't call plain
+    // public methods, only Q_INVOKABLE, slots, and properties.
+    Q_INVOKABLE QByteArray readAll()          { return QIODevice::readAll(); }
+    Q_INVOKABLE QByteArray readLine()         { return QIODevice::readLine(); }
+    Q_INVOKABLE qint64     write(const QByteArray& d) { return QIODevice::write(d); }
+    Q_INVOKABLE void       close()            { QTcpSocket::close(); }
+    Q_INVOKABLE bool       atEnd() const      { return QIODevice::atEnd(); }
+
+private slots:
+    void onDisconnected();
 
 private:
     void retainTracker();

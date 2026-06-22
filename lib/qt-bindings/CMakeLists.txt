@@ -1,7 +1,9 @@
 # ----------------------------------------------------------------------------
-# qt-bindings — the JS-facing Qt class wrappers (QFile, QProcess, sockets, SQL,
-# D-Bus, ...) plus register-all.cpp, the single source of truth for what's
-# exposed as JS globals, and register-qml-bindings.cpp (the Qore QML URI).
+# qt-bindings — the in-binary, Core+Qml-only JS-facing Qt class wrappers (QFile,
+# QProcess, QTimer, QDir, ...) plus register-all.cpp (the base globals) and
+# register-qml-bindings.cpp (the QtCore async types on the Qore QML URI). The
+# optional Network/Sql/DBus bindings moved into dlopen'd Qore.* plugins
+# (lib/qt-bindings/{network,sql,dbus}), so this no longer links those Qt modules.
 #
 # Depends on qore-core (event-tracker, worker). The host app links this in;
 # Worker threads reach it via the injected registrar hook.
@@ -17,5 +19,5 @@ add_library(qt-bindings STATIC ${QT_BINDINGS_SOURCES})
 target_include_directories(qt-bindings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
     PRIVATE ${CMAKE_SOURCE_DIR}/lib)
 target_link_libraries(qt-bindings PUBLIC
-    qore-core qt-bindings-base Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
+    qore-core qt-bindings-base Qt6::Core Qt6::Qml)
 target_compile_options(qt-bindings PRIVATE -Wall -Wextra -Wpedantic)

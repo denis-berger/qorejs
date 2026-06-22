@@ -24,7 +24,33 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus Sql SerialPort)
+# Optional Qore.* binding plugins. Each is a self-contained dlopen'd `.so`
+# (QML door + `require('qore:<name>')` JS door); the qorejs binary never links
+# them. The option gates whether the plugin is BUILT/INSTALLED (and whether its
+# Qt module is even required) — not whether the binary links it (it doesn't).
+# A minimal image can switch these OFF and ship only Core+Qml.
+option(QOREJS_BUILD_NETWORK "Build the Qore.Network binding plugin (Qt6::Network)" ON)
+option(QOREJS_BUILD_SQL     "Build the Qore.Sql binding plugin (Qt6::Sql)"         ON)
+option(QOREJS_BUILD_DBUS    "Build the Qore.DBus binding plugin (Qt6::DBus)"       ON)
+option(QOREJS_BUILD_SERIAL  "Build the Qore.Serial binding plugin (Qt6::SerialPort)" ON)
+
+# Core+Qml are always required; optional Qt modules are pulled in only for the
+# plugins that are enabled, so a lean build needn't have them installed.
+set(QOREJS_QT_COMPONENTS Core Qml)
+if(QOREJS_BUILD_NETWORK)
+    list(APPEND QOREJS_QT_COMPONENTS Network)
+endif()
+if(QOREJS_BUILD_SQL)
+    list(APPEND QOREJS_QT_COMPONENTS Sql)
+endif()
+if(QOREJS_BUILD_DBUS)
+    list(APPEND QOREJS_QT_COMPONENTS DBus)
+endif()
+if(QOREJS_BUILD_SERIAL)
+    list(APPEND QOREJS_QT_COMPONENTS SerialPort)
+endif()
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS ${QOREJS_QT_COMPONENTS})
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -57,7 +83,18 @@ add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings-base)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-qml)
-add_subdirectory(lib/qt-bindings/serial)
+if(QOREJS_BUILD_NETWORK)
+    add_subdirectory(lib/qt-bindings/network)
+endif()
+if(QOREJS_BUILD_SQL)
+    add_subdirectory(lib/qt-bindings/sql)
+endif()
+if(QOREJS_BUILD_DBUS)
+    add_subdirectory(lib/qt-bindings/dbus)
+endif()
+if(QOREJS_BUILD_SERIAL)
+    add_subdirectory(lib/qt-bindings/serial)
+endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(app/qorejs)

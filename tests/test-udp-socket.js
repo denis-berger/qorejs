@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QUdpSocket } = require('qore:network');
 // Test QUdpSocket — bind, sendto, recvfrom on localhost.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 

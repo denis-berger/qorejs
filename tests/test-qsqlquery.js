@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: sql
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 var t = require("../lib/test");
 
 function openDb() {

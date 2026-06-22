@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
 // Fetch a URL via HTTP GET and print the response body.
 // Usage: qorejs examples/http-get.js <url>
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: sql
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Worker thread owns its own QSqlDatabase connection. Verifies that
 // thread_local EventTracker plumbing extends to SQL bindings (i.e. nothing
 // in the SQL wrapper grabs the main thread's tracker) and that two

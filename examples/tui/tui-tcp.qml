@@ -1,8 +1,8 @@
 #!/usr/bin/env qorejs
 // Declarative TcpServer + TcpSocket — embedded echo server + client round-trip.
-import QtQml 2.15
-import Tui 1.0
-import Qore 1.0 // TcpServer {} / TcpSocket {} — qorejs's async Qt bindings
+import QtQml
+import Tui
+import Qore.Network // TcpServer {} / TcpSocket {} — host-portable network plugin
 
 Screen {
     id: root

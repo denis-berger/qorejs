@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QTcpSocket } = require('qore:network');
 // Connect to a TCP echo server, send a line, print the response.
 // Usage: qorejs examples/tcp-echo-client.js [host] [port]
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QTcpServer, QTcpSocket } = require('qore:network');
 // QTcpServer echo round-trip: listen, accept, echo, verify reply.
 var server = new QTcpServer();
 var pass = 0;

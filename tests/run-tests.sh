@@ -22,14 +22,26 @@ run_script() {
     local t="$1"
     echo "== $t"
     # `// requires: serial network` — skip (don't fail) when an optional binding
-    # plugin isn't present in this build. Module name maps to Qore/<Name> with a
-    # capitalized first letter (serial -> Serial).
+    # plugin isn't present in this build. The lowercase require name maps to the
+    # on-disk Qore/<Name> dir case-insensitively (matched in the loop below), so
+    # acronyms like dbus -> DBus resolve without a hard-coded mapping.
     local reqs
     reqs=$(head -5 "$t" | sed -n 's|^[[:space:]]*//[[:space:]]*requires:[[:space:]]*||p' | head -1)
     local r
     for r in $reqs; do
-        local seg="${r^}"
-        if [[ ! -f "$PLUGIN_DIR/$seg/qmldir" ]]; then
+        # The on-disk plugin dir matches the QML URI capitalization (Network,
+        # Sql, DBus, Serial), which isn't a simple first-letter upcase of the
+        # lowercase require name (DBus is an acronym), so match case-insensitively.
+        local found=""
+        local d b
+        for d in "$PLUGIN_DIR"/*/; do
+            b=$(basename "$d")
+            if [[ "${b,,}" == "${r,,}" && -f "$d/qmldir" ]]; then
+                found=1
+                break
+            fi
+        done
+        if [[ -z "$found" ]]; then
             echo "SKIP: $t (binding '$r' not built)"
             return
         fi

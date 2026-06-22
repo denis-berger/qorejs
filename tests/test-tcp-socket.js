@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QTcpSocket } = require('qore:network');
 // Test QTcpSocket — connect to a local echo server, send/receive, verify.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 

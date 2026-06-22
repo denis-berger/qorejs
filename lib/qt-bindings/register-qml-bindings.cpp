@@ -1,24 +1,19 @@
 #include "register-qml-bindings.h"
 
-#include "js-dbus-interface.h"
 #include "js-file-system-watcher.h"
-#include "js-network-access-manager.h"
 #include "js-process.h"
-#include "js-tcp-server.h"
-#include "js-tcp-socket.h"
-#include "js-udp-socket.h"
 
 #include <QtQml>
 
 void registerQmlBindings()
 {
-    // QML naming drops the Q prefix (TcpSocket, not QTcpSocket), matching the
+    // QML naming drops the Q prefix (Process, not QProcess), matching the
     // JS-global wrapper names and QtQuick's convention.
+    //
+    // Only the QtCore async types stay host-registered here. The Network / Sql
+    // / DBus declarative types (TcpSocket, NetworkAccessManager, DBusInterface,
+    // ...) moved into dlopen'd Qore.* QML plugins (`import Qore.Network`, etc.)
+    // built by qt_add_qml_module under lib/qt-bindings/{network,sql,dbus}.
     qmlRegisterType<JsProcess>("Qore", 1, 0, "Process");
-    qmlRegisterType<JsTcpServer>("Qore", 1, 0, "TcpServer");
-    qmlRegisterType<JsTcpSocket>("Qore", 1, 0, "TcpSocket");
-    qmlRegisterType<JsUdpSocket>("Qore", 1, 0, "UdpSocket");
     qmlRegisterType<JsFileSystemWatcher>("Qore", 1, 0, "FileSystemWatcher");
-    qmlRegisterType<JsNetworkAccessManager>("Qore", 1, 0, "NetworkAccessManager");
-    qmlRegisterType<JsDBusInterface>("Qore", 1, 0, "DBusInterface");
 }

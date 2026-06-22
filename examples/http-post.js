@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
 // POST a JSON body to a URL and print the response.
 // Usage: qorejs examples/http-post.js <url> [json-body]
 

@@ -1,3 +1,4 @@
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Worker for sqlite-worker.js. Maintains its own SQLite connection on the
 // worker thread (Qt requires per-thread DB connections).
 var db = null;

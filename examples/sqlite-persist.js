@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Persistent SQLite: opens a real file, creates schema on first run, then
 // appends one row per invocation. Run multiple times to see persistence.
 

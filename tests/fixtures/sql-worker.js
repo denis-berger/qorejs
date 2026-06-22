@@ -1,3 +1,4 @@
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Worker for test-sql-worker.js. Opens its own SQLite connection and
 // reports inserted rowid back to the main thread.
 var db = null;

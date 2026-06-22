@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Stream a CSV file into a SQLite table using QFile + QTextStream + QSqlQuery.
 // Usage: qorejs csv-to-sqlite.js input.csv output.db [tableName]
 //

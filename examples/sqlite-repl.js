@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Tiny sqlite3-like REPL. Read SQL from stdin (one statement per line,
 // terminated by ';' or EOL), exec, print rows as TSV.
 //

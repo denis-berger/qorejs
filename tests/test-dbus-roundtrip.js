@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: dbus
+var { QDBusInterface } = require('qore:dbus');
 // Roundtrip D-Bus test: starts a Python server, exercises all QDBusInterface
 // methods and type conversions, then kills the server.
 //

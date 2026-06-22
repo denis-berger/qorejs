@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJSValue>
+#include <QtQmlIntegration>
 #include <QObject>
 
 class QDBusInterface;
@@ -27,6 +28,7 @@ class EventTracker;
 //   signal arguments. Returns true on success.
 class JsDBusInterface : public QObject {
     Q_OBJECT
+    QML_NAMED_ELEMENT(DBusInterface)
 
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }

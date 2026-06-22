@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
 // Test QNetworkAccessManager — HTTP GET to a local python HTTP server.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // SQLite-backed HTTP cache. Stores body + etag + last-modified per URL.
 // On subsequent runs, sends If-None-Match / If-Modified-Since; on 304 the
 // cached body is reused. Showcases QNAM + BLOB column.

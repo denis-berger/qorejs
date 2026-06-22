@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: sql
+var { QSqlDatabase } = require('qore:sql');
 var t = require("../lib/test");
 
 t.run("drivers() returns a real Array containing QSQLITE", function () {

@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QTcpSocket } = require('qore:network');
 // Test QTcpSocket error path — connection refused fires errorOccurred with
 // the correct error code.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

@@ -3,6 +3,7 @@
 #include "esm-loader.h"
 #include "event-tracker.h"
 #include "exit.h"
+#include "native-bindings.h"
 #include "promise.h"
 #include "require.h"
 #include "timers.h"
@@ -141,7 +142,16 @@ JsWorker::JsWorker(const QString& scriptPath)
         installTimers(engine, tracker);
         installPromise(engine, tracker);
 
+        // Mirror the host's QML import paths onto the worker engine so the
+        // `qore:` require loader (and `import Qore.*`) resolves the dlopen'd
+        // binding plugins in this thread too — registration is per-engine, but
+        // the .so is already mapped, so the second load is a cheap refcount
+        // bump. Without this a worker's `require('qore:sql')` couldn't find the
+        // plugin (the worker engine starts with no extra import paths).
+        addHostImportPaths(engine);
+
         auto* requireHost = new RequireHost(engine, &engine);
+        requireHost->setTracker(&tracker);
         installRequire(engine, *requireHost, fi.absolutePath());
 
         auto* esmLoader = new ModuleLoader(engine, &engine);

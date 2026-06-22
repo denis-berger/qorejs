@@ -4,6 +4,7 @@
 #include "event-tracker.h"
 #include "exit.h"
 #include "promise.h"
+#include "native-bindings.h"
 #include "require.h"
 #include "signal-handler.h"
 #include "timers.h"
@@ -11,11 +12,9 @@
 #include "register-all.h"
 #include "register-qml-bindings.h"
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJSValue>
-#include <QProcessEnvironment>
 #include <QQmlEngine>
 #include <QtQml>
 
@@ -121,16 +120,7 @@ Runtime makeRuntime(const QString& scriptPath,
     // dev/build trees, look beside the executable (<build>/qml) and honour
     // Qt's standard colon-separated $QML_IMPORT_PATH (the same var qoreml and
     // the stock `qml` tool use, so module overrides are portable across hosts).
-    engine->addImportPath(QCoreApplication::applicationDirPath() +
-                          QStringLiteral("/qml"));
-
-    const QString qmlPath =
-        QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
-    if (!qmlPath.isEmpty()) {
-        const auto paths = qmlPath.split(QLatin1Char(':'), Qt::SkipEmptyParts);
-        for (const QString& p : paths)
-            engine->addImportPath(p);
-    }
+    addHostImportPaths(*engine);
 
     // Bare-global aliases for the host-portable Qore singletons (needs the
     // import path set above).

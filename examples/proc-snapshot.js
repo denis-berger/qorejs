@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Walk /proc/<pid>/status, insert one row per process into SQLite, then run
 // a few sample queries. Pairs QDir + QFile with the SQL module.
 //

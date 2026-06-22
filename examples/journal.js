@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Tiny SQLite-backed journal. Append timestamped entries; query them.
 //
 // Usage:

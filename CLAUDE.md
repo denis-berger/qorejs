@@ -15,16 +15,23 @@ re-naming layer. The runtime adds only what JS/QML genuinely lacks
 
 ## Scope
 
-**Out**: sandboxing, plugin/dlopen-based modules, JIT tuning, npm interop,
-TypeScript, `QQmlApplicationEngine` (deliberate — keep startup minimal, no
-QtQuick).
+**Out**: sandboxing, JIT tuning, npm interop, TypeScript,
+`QQmlApplicationEngine` (deliberate — keep startup minimal, no QtQuick), and
+arbitrary user-authored native/dlopen modules. **Exception (settled, see
+`plans/done/qt-bindings-modular.md`): dlopen IS allowed for the in-tree first-party
+`Qore.*` binding plugins** shipped beside the binary (Network/Sql/DBus/Serial) —
+they let an image ship only the Qt libs it uses. This reverses the original
+blanket "no plugin/dlopen modules" rule for first-party plugins only.
 
 ## Architecture decisions (fixed)
 
 - **Language**: C++20.
 - **Build**: CMake >= 3.21.
-- **Qt**: 6.5+ (`Core` + `Qml` + `Network` + `DBus` + `Sql`). NOT `QtQuick`.
-  Developed against 6.8 — V4 quirks below were observed on that build.
+- **Qt**: 6.5+. The qorejs **binary links only `Core` + `Qml`** (NOT
+  `QtQuick`); `Network` / `DBus` / `Sql` / `SerialPort` are linked only by the
+  optional dlopen'd `Qore.*` plugins (gated by `QOREJS_BUILD_*` CMake options,
+  default ON), not by the binary. Developed against 6.8 — V4 quirks below were
+  observed on that build.
 - **License**: MIT.
 - **Engine**: `QQmlEngine` (NOT `QJSEngine` — for free `Qt` namespace,
   `qmlRegisterType` for declarative types, property bindings; NOT
@@ -59,20 +66,28 @@ QtQuick).
   Caveat: the stock `qml`/`qmlscene` tools link QtGui; on a headless box set
   `QT_QPA_PLATFORM=offscreen`, and prefer `qml` over `qmlscene` (the latter
   forces a window, unsuitable for a terminal root).
-- **The `Qore` URI has two halves.** (a) Async-lifecycle bindings (Process,
-  TcpSocket, TcpServer, etc.) retain qore-core's `EventTracker`, so they're
-  registered **imperatively by qorejs**
-  (`lib/qt-bindings/register-qml-bindings.cpp`) and are effectively qorejs-only.
-  Dual-exposed: `new QTcpSocket()` in JS (via `register-all.cpp`),
-  `TcpSocket {}` in QML after `import Qore` (Q-dropped names). (b) Stateless
-  system-scripting **singletons** (`Sys`, `Crypto`, `Bytes`) live in the
+- **The `Qore` URI has two halves, and `Qore.*` are separate plugins.** (a)
+  The remaining QtCore async-lifecycle bindings (`Process`, `FileSystemWatcher`)
+  retain qore-core's `EventTracker`, so they're registered **imperatively by
+  qorejs** (`lib/qt-bindings/register-qml-bindings.cpp`) and are effectively
+  qorejs-only. Dual-exposed: `new QProcess()` in JS (via `register-all.cpp`),
+  `Process {}` in QML after `import Qore` (Q-dropped names). (b) Stateless
+  system-scripting **singletons** (`Sys`, `Crypto`, `Bytes`, `Fs`) live in the
   host-agnostic `lib/qore-qml` plugin (`qt_add_qml_module`, pure QtCore+Qml,
   zero qore-core — loads in any host like `Tui`). qorejs aliases the *same*
   singleton instances to bare JS globals via a throwaway `import Qore` component
   in `engine-setup.cpp` (`aliasQoreSingletons`): one backing object, two seams.
-  The two halves coexist on the same `Qore` URI without conflict. Migrating the
-  async types into the declarative plugin is deferred (tracker portability) —
-  see `plans/js-additional-bindings.md`.
+  The two halves coexist on the same `Qore` URI without conflict. (c) The
+  **optional Qt modules now live in dlopen'd `Qore.*` plugins** —
+  `Qore.Network` (Tcp/Udp sockets, NAM/HTTP, QHostInfo, QNetworkInterface),
+  `Qore.Sql` (QSqlDatabase/QSqlQuery), `Qore.DBus` (QDBusInterface),
+  `Qore.Serial` (QSerialPort). Each is one `.so`, two doors: declarative
+  `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
+  bare `qoreml`) AND an `extern "C" qorejs_register_module(engine, tracker)`
+  entrypoint the qorejs `require('qore:network')` loader dlopens
+  (`lib/qore-core/native-bindings.*`). The async-type tracker IS portable across
+  this boundary (the entrypoint receives the tracker pointer), closing the
+  migration that `plans/js-additional-bindings.md` had deferred.
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
   `EventTracker`'s async refcount is zero. Each binding wrapper increments
@@ -82,7 +97,12 @@ QtQuick).
   exceptions print stack to stderr and exit 1.
 - **Module loader**: CommonJS `require(path)`. Resolution: relative to
   caller, then `QOREJS_PATH` (colon-separated), then `/usr/lib/qorejs/js`.
-  `.js` and `.json` only. Cache by realpath.
+  `.js` and `.json` only. Cache by realpath. The `qore:<name>` scheme
+  (`require('qore:network'|'sql'|'dbus'|'serial')`) bypasses file resolution and
+  dlopens the first-party `Qore.*` binding plugin under the engine's QML import
+  paths, returning a namespace of Q-prefixed constructors and installing no
+  globals; a missing plugin throws at the `require` site. See
+  `lib/qore-core/native-bindings.*`.
 - **Binary data**: `QByteArray` auto-converts to JS `ArrayBuffer`.
   `ArrayBuffer.prototype.toString()` is overridden by V4 to return UTF-8.
   Writing accepts `ArrayBuffer` (auto-converts back to `QByteArray`).
@@ -124,7 +144,11 @@ wrapper forwarding statics as `Q_INVOKABLE`, registered via
 For **enum-only wrappers** (`QIODevice`, `QNetworkReply`): just the enum
 mirror, not instantiable.
 
-Registration lives in `register-all.cpp` (single source of truth).
+Registration of the **eager Core+Qml globals** lives in `register-all.cpp`.
+Each optional `Qore.*` plugin instead self-registers in its own
+`*-entrypoint.cpp` (building a namespace) plus its declarative
+`QML_NAMED_ELEMENT` types — so `register-all.cpp` is the source of truth for the
+base globals, not for the whole surface.
 
 ## Runtime globals
 
@@ -150,7 +174,11 @@ importModule(path) -> namespace         // dynamic ES module load
 - **Wrappers stay thin**: `Q_INVOKABLE` constructors + re-exposure of
   non-invokable methods. Wrapper > ~30 lines means something is off.
 - **One Qt class per pair of files** under `lib/qt-bindings/`.
-- **`register-all.cpp` is the single source of truth** for what's exposed.
+- **`register-all.cpp` is the source of truth for the eager Core+Qml globals.**
+  Optional Qt-module bindings live in dlopen'd `Qore.*` plugins
+  (`lib/qt-bindings/{network,sql,dbus,serial}`), each self-registering in its
+  own `*-entrypoint.cpp` (`require('qore:<name>')`) + `QML_NAMED_ELEMENT` types
+  (`import Qore.<Name>`); they are NOT added to `register-all.cpp`.
 - **Don't shadow `Qt.*`** or **`console`** — free from QQmlEngine.
 - **No QtQuick** — verify with `ldd`.
 - **QML imports: no version number — ever.** Write `import Tui`, `import QtQml`,
@@ -344,6 +372,11 @@ method; #11 was rewritten this way on Qt 6.8.2).
     directly via `m_loop->quit()`. Fire-and-forget workers (no handler) still
     auto-quit when their work drains. See `lib/qore-core/worker.cpp`.
 
+32. **V4 (Qt 6.8) has no `globalThis`.** Reach the engine global object from
+    JS via `(function(){return this})()` — the same object
+    `engine.globalObject()` writes to. Used by `test-binding-load.js` to assert
+    the `require('qore:<name>')` loader installs no globals.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
@@ -386,19 +419,16 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
   LANDED as the host-portable `Sys`/`Crypto`/`Bytes`/`Fs` singletons (env/process,
   which, UUID, random, base64/hex/compress, plus #4 glob/walk — `Fs.list`/`walk`/
-  `glob` over `QDirIterator`) in `lib/qore-qml`. #6 DNS/interfaces landed as
-  qorejs JS globals (`QHostInfo` async lookup/reverse + `QNetworkInterface`) in
-  `lib/qt-bindings`. #15 `QSerialPort` LANDED as the **`Qore.Serial`** plugin
-  (`lib/qt-bindings/serial/`) — the first binding in the modular `Qore.*` shape:
-  one `.so`, two doors (declarative `SerialPort`/`SerialPortInfo` host-portable via
-  `import Qore.Serial`, plus `require('qore:serial')` through the new `qore:` loader,
-  `lib/qore-core/native-bindings.*`). This also added the modular scaffolding (PIC
-  `qore-core`, `lib/qt-bindings-base`); the full Network/Sql/DBus split
-  (`plans/qt-bindings-modular.md`) remains deferred. Next Tier-2: #10 `QMimeDatabase`,
-  #12 `QElapsedTimer`, #8 high-level fs.
-- **Modular bindings** — `plans/qt-bindings-modular.md`: split Network/Sql/DBus
-  into dlopen'd `Qore.*` plugins (`require('qore:network')` / `import Qore.Network`)
-  so an image ships only the Qt libs it uses. Reverses the no-dlopen-modules rule.
+  `glob` over `QDirIterator`) in `lib/qore-qml`. #6 DNS/interfaces (`QHostInfo`
+  async lookup/reverse + `QNetworkInterface`) and #15 `QSerialPort` both ship in
+  the modular `Qore.*` plugins (now `Qore.Network` / `Qore.Serial`). Next Tier-2:
+  #10 `QMimeDatabase`, #12 `QElapsedTimer`, #8 high-level fs.
+- **Modular bindings** — `plans/done/qt-bindings-modular.md`: **DONE.** Network/Sql/
+  DBus (joining Serial) are dlopen'd `Qore.*` plugins
+  (`require('qore:network')` / `import Qore.Network`), so the binary links only
+  Core+Qml and an image ships only the Qt libs it uses (`QOREJS_BUILD_*` /
+  `BR2_PACKAGE_QOREJS_*` gate each). Reverses the no-dlopen-modules rule for
+  first-party plugins.
 - **V4 quirks audit** — `plans/v4-quirks.md`: standing pass to re-verify the
   exact scope of each "V4 quirks" entry above; some are stale/over-broad and
   cost us needless workarounds. #11 done (verified on 6.8.2).

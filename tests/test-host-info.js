@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QHostInfo, QNetworkInterface } = require('qore:network');
 // QNetworkInterface (sync, local) + QHostInfo (async DNS) bindings. Kept
 // offline-safe: only resolves names/addresses backed by /etc/hosts (localhost,
 // 127.0.0.1), never the public internet, so it passes in a sandboxed runner.

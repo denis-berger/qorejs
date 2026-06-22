@@ -7,6 +7,13 @@
 class QQmlEngine;
 class EventTracker;
 
+// Add the host's QML import paths to `engine`: the <exe-dir>/qml dir beside the
+// binary (dev/build trees) plus Qt's standard colon-separated $QML_IMPORT_PATH.
+// These are the dirs `import Qore.<Name>`/`import Tui` and the `qore:` require
+// loader resolve plugins under. Called for both the host engine and each Worker
+// engine so workers can `require('qore:<name>')` too.
+void addHostImportPaths(QQmlEngine& engine);
+
 // Loader for first-party `Qore.*` binding plugins reached from JS via
 // `require('qore:<name>')` (e.g. 'qore:serial', 'qore:network'). Each plugin is
 // the same `.so` the QML engine dlopens for `import Qore.<Name>`, but exporting

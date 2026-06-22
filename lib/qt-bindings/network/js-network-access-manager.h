@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QNetworkAccessManager>
+#include <QtQmlIntegration>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
@@ -16,6 +17,7 @@ class QQmlEngine;
 // alive even for scripts using raw .connect() instead of signalToPromise.
 class JsNetworkAccessManager : public QNetworkAccessManager {
     Q_OBJECT
+    QML_NAMED_ELEMENT(NetworkAccessManager)
 
 public:
     enum Operation {

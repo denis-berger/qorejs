@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: network
+var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
 // Test QNetworkAccessManager: POST with body, error handling (connection
 // refused), and bad-argument rejection.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

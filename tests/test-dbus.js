@@ -1,4 +1,6 @@
 #!/usr/bin/env qorejs
+// requires: dbus
+var { QDBusInterface } = require('qore:dbus');
 // Test QDBusInterface against org.freedesktop.DBus which is always available
 // on the session bus. Tests: synchronous call, async call, lastError on bad call.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Main thread queues work in a SQLite table; a Worker processes each row
 // using its own connection. Demonstrates per-thread DB connections.
 //
