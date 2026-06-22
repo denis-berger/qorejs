@@ -21,6 +21,20 @@ object, two seams — see Addendum). Delivered as `QML_SINGLETON`s:
 Reachable as `Sys.*` etc. in `.js` (qorejs global) and via `import Qore` in any
 QML host (`qorejs` QML mode, `qoreml`, `qml`). Tests: `tests/test-qore-singletons.{js,qml}`.
 
+**#6 DNS + interfaces** landed separately as **qorejs JS globals** (NOT in the
+host-portable plugin — they need QtNetwork, and DNS retains the `EventTracker`).
+They live in `lib/qt-bindings/` (`register-all.cpp`) as Q-prefixed utilities like
+`QSysInfo`/`QStandardPaths`:
+
+- **`QNetworkInterface`** — `allInterfaces()` (array of `{name, hardwareAddress,
+  index, mtu, flags{…}, addresses[{ip,netmask,broadcast,prefixLength}]}`) +
+  `allAddresses()`. Synchronous, local-only.
+- **`QHostInfo`** — async `lookup(name)` / `reverse(addr)` returning Promises
+  (tracker-retained; Promise wrap via JS shim, V4 static-dispatch quirk) + sync
+  `localHostName()` / `localDomainName()`.
+
+Tests: `tests/test-host-info.js` (offline-safe — only `/etc/hosts` names).
+
 **Deferred — async-type migration.** The 6 existing imperative `Qore` types
 (`Process`/`TcpSocket`/`TcpServer`/`UdpSocket`/`FileSystemWatcher`/
 `NetworkAccessManager`/`DBusInterface`) retain qore-core's `EventTracker`, so
@@ -212,7 +226,8 @@ explicit go/no-go because they expand the footprint guarantee.
 
 1. ~~**#1 environment/process**, **#7 which**, **#2 uuid**, **#3 random**,
    **#5 base64/hex**~~ — DONE (2026-06; see "Landed" above).
-2. ~~**#4 glob/walk**~~ (DONE 2026-06; `Fs` singleton), **#6 DNS/interfaces** — M-effort Tier-1 completion.
+2. ~~**#4 glob/walk**~~ (DONE 2026-06; `Fs` singleton), ~~**#6 DNS/interfaces**~~
+   (DONE 2026-06; `QHostInfo` + `QNetworkInterface` JS globals) — Tier-1 complete.
 3. **#15 QSerialPort** — pending the new-module go-ahead; highest embedded payoff.
 4. Tier 2 as concrete needs surface; **#8**, **#10**, **#12** are the cheap ones.
 

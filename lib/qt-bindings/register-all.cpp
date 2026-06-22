@@ -7,9 +7,11 @@
 #include "js-file.h"
 #include "js-file-info.h"
 #include "js-file-system-watcher.h"
+#include "js-host-info.h"
 #include "js-io-device.h"
 #include "js-keys.h"
 #include "js-network-access-manager.h"
+#include "js-network-interface.h"
 #include "js-network-reply.h"
 #include "js-network-request.h"
 #include "js-process.h"
@@ -90,6 +92,8 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     JsNetworkAccessManager::setEngine(&engine);
     JsDBusInterface::setTracker(&tracker);
     JsDBusInterface::setEngine(&engine);
+    JsHostInfo::setTracker(&tracker);
+    JsHostInfo::setEngine(&engine);
 
     auto g = engine.globalObject();
     g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
@@ -157,6 +161,39 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
         "  var h = new QCryptographicHash(algo);"
         "  h.addData(data);"
         "  return h.resultHex();"
+        "};"
+    );
+
+    // QNetworkInterface: static-utility singleton (sync, local-only).
+    auto* netIface = new JsNetworkInterface(&engine);
+    QQmlEngine::setObjectOwnership(netIface, QQmlEngine::CppOwnership);
+    g.setProperty("QNetworkInterface", engine.newQObject(netIface));
+
+    // QHostInfo: async DNS. Register the C++ helper under a hidden name, then
+    // expose QHostInfo as a plain object whose lookup/reverse return real
+    // Promises (V4 won't dispatch static Q_INVOKABLEs via newQMetaObject; same
+    // shim pattern as QCryptographicHash.hash / QSqlDatabase.addDatabase). The
+    // sync name lookups forward straight through.
+    auto* hostInfo = new JsHostInfo(&engine);
+    QQmlEngine::setObjectOwnership(hostInfo, QQmlEngine::CppOwnership);
+    g.setProperty("QHostInfo", engine.newObject());
+    g.setProperty("__qorejs_hostinfo", engine.newQObject(hostInfo));
+    engine.evaluate(
+        "QHostInfo.lookup = function(name) {"
+        "  return new Promise(function(res, rej) {"
+        "    __qorejs_hostinfo.lookup(name, res, rej);"
+        "  });"
+        "};"
+        "QHostInfo.reverse = function(addr) {"
+        "  return new Promise(function(res, rej) {"
+        "    __qorejs_hostinfo.reverse(addr, res, rej);"
+        "  });"
+        "};"
+        "QHostInfo.localHostName = function() {"
+        "  return __qorejs_hostinfo.localHostName();"
+        "};"
+        "QHostInfo.localDomainName = function() {"
+        "  return __qorejs_hostinfo.localDomainName();"
         "};"
     );
 
