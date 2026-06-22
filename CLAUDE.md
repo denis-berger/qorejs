@@ -388,7 +388,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   which, UUID, random, base64/hex/compress, plus #4 glob/walk — `Fs.list`/`walk`/
   `glob` over `QDirIterator`) in `lib/qore-qml`. #6 DNS/interfaces landed as
   qorejs JS globals (`QHostInfo` async lookup/reverse + `QNetworkInterface`) in
-  `lib/qt-bindings`. Next: #15 `QSerialPort` (needs Qt SerialPort module — go/no-go).
+  `lib/qt-bindings`. #15 `QSerialPort` LANDED as the **`Qore.Serial`** plugin
+  (`lib/qt-bindings/serial/`) — the first binding in the modular `Qore.*` shape:
+  one `.so`, two doors (declarative `SerialPort`/`SerialPortInfo` host-portable via
+  `import Qore.Serial`, plus `require('qore:serial')` through the new `qore:` loader,
+  `lib/qore-core/native-bindings.*`). This also added the modular scaffolding (PIC
+  `qore-core`, `lib/qt-bindings-base`); the full Network/Sql/DBus split
+  (`plans/qt-bindings-modular.md`) remains deferred. Next Tier-2: #10 `QMimeDatabase`,
+  #12 `QElapsedTimer`, #8 high-level fs.
 - **Modular bindings** — `plans/qt-bindings-modular.md`: split Network/Sql/DBus
   into dlopen'd `Qore.*` plugins (`require('qore:network')` / `import Qore.Network`)
   so an image ships only the Qt libs it uses. Reverses the no-dlopen-modules rule.

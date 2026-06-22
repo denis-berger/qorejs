@@ -228,7 +228,22 @@ explicit go/no-go because they expand the footprint guarantee.
    **#5 base64/hex**~~ — DONE (2026-06; see "Landed" above).
 2. ~~**#4 glob/walk**~~ (DONE 2026-06; `Fs` singleton), ~~**#6 DNS/interfaces**~~
    (DONE 2026-06; `QHostInfo` + `QNetworkInterface` JS globals) — Tier-1 complete.
-3. **#15 QSerialPort** — pending the new-module go-ahead; highest embedded payoff.
+3. ~~**#15 QSerialPort**~~ — DONE (2026-06). Landed as the **`Qore.Serial`** plugin
+   (`lib/qt-bindings/serial/`), the first binding authored in the modular `Qore.*`
+   shape (see `plans/qt-bindings-modular.md`): one `.so`, two doors — declarative
+   `SerialPort` / `SerialPortInfo` (`QML_NAMED_ELEMENT`, host-portable: runs under
+   bare `qoreml`) and a `qorejs_register_module` entrypoint reached by
+   `require('qore:serial')`. `QSerialPort` wrapper (mirrored Baud/DataBits/Parity/
+   StopBits/FlowControl/Error enums, tracker-retain while open) + `QSerialPortInfo`
+   singleton (`availablePorts`/`availablePortNames`). Tests: `tests/test-serial-port.js`
+   (socat PTY loopback, gated by `// requires: serial`); example `examples/serial-loopback.js`.
+   This pass also landed the **modular loader scaffolding** the rest of the split
+   needs: PIC `qore-core`, the `qt-bindings-base` shared-helper lib, and the
+   `qore:<name>` require scheme (`lib/qore-core/native-bindings.{h,cpp}`).
+   **Deferred:** migrating the existing Network/Sql/DBus bindings into their own
+   plugins + dropping those Qt libs from the binary (the bulk of
+   `plans/qt-bindings-modular.md`) — scaffolding is in place, but those types stay
+   in-binary for now.
 4. Tier 2 as concrete needs surface; **#8**, **#10**, **#12** are the cheap ones.
 
 **Cross-reference:** if the modular split in `plans/qt-bindings-modular.md` lands,

@@ -17,5 +17,5 @@ add_library(qt-bindings STATIC ${QT_BINDINGS_SOURCES})
 target_include_directories(qt-bindings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
     PRIVATE ${CMAKE_SOURCE_DIR}/lib)
 target_link_libraries(qt-bindings PUBLIC
-    qore-core Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
+    qore-core qt-bindings-base Qt6::Core Qt6::Qml Qt6::Network Qt6::DBus Qt6::Sql)
 target_compile_options(qt-bindings PRIVATE -Wall -Wextra -Wpedantic)

@@ -15,4 +15,9 @@ file(GLOB QORE_CORE_SOURCES CONFIGURE_DEPENDS
 add_library(qore-core STATIC ${QORE_CORE_SOURCES})
 target_include_directories(qore-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(qore-core PUBLIC Qt6::Core Qt6::Qml)
+# Statically linked into both the qorejs executable AND each dlopen'd Qore.*
+# binding plugin (.so), so the objects must be position-independent. Only
+# EventTracker is used across the plugin boundary; the duplicate code is benign
+# (non-virtual, identical layout — ELF symbol interposition picks one copy).
+set_target_properties(qore-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(qore-core PRIVATE -Wall -Wextra -Wpedantic)

@@ -102,6 +102,7 @@ Runtime makeRuntime(const QString& scriptPath,
     installSignalHandler(*engine, *tracker);
 
     auto* requireHost = new RequireHost(*engine, engine);
+    requireHost->setTracker(tracker);
     installRequire(*engine, *requireHost, absDir);
 
     auto* esmLoader = new ModuleLoader(*engine, engine);

@@ -24,7 +24,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus Sql)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network DBus Sql SerialPort)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -54,8 +54,10 @@ endif()
 #   QML plugins (pure QtCore+Qml, importable by any host).
 # Libraries are listed before the apps that consume them.
 add_subdirectory(lib/qore-core)
+add_subdirectory(lib/qt-bindings-base)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-qml)
+add_subdirectory(lib/qt-bindings/serial)
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(app/qorejs)

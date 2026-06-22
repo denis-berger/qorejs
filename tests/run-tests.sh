@@ -15,9 +15,25 @@ fail=0
 # Run a script test. If its first 5 lines contain a `// args: ...`
 # directive (JS) or `// args: ...` in a QML comment, pass those as
 # additional argv. Each test must exit 0.
+# Directory holding the dlopen'd Qore.* binding plugins (build/qml/Qore/<Name>).
+PLUGIN_DIR="$(cd "$(dirname "$BIN")" && pwd)/qml/Qore"
+
 run_script() {
     local t="$1"
     echo "== $t"
+    # `// requires: serial network` — skip (don't fail) when an optional binding
+    # plugin isn't present in this build. Module name maps to Qore/<Name> with a
+    # capitalized first letter (serial -> Serial).
+    local reqs
+    reqs=$(head -5 "$t" | sed -n 's|^[[:space:]]*//[[:space:]]*requires:[[:space:]]*||p' | head -1)
+    local r
+    for r in $reqs; do
+        local seg="${r^}"
+        if [[ ! -f "$PLUGIN_DIR/$seg/qmldir" ]]; then
+            echo "SKIP: $t (binding '$r' not built)"
+            return
+        fi
+    done
     local extra
     extra=$(head -5 "$t" | sed -n 's|^[[:space:]]*//[[:space:]]*args:[[:space:]]*||p' | head -1)
     # shellcheck disable=SC2086 # word-split intentional

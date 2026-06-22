@@ -13,6 +13,7 @@
 RequireHost::RequireHost(QQmlEngine& engine, QObject* parent)
     : QObject(parent)
     , m_engine(engine)
+    , m_native(engine)
 {
 }
 
@@ -21,6 +22,14 @@ RequireHost::RequireHost(QQmlEngine& engine, QObject* parent)
 void RequireHost::setRootDir(const QString& dir)
 {
     m_rootDir = dir;
+}
+
+// -----------------------------------------------------------------------------
+
+void RequireHost::setTracker(EventTracker* tracker)
+{
+    m_tracker = tracker;
+    m_native.setTracker(tracker);
 }
 
 // -----------------------------------------------------------------------------
@@ -145,6 +154,10 @@ QJSValue RequireHost::loadFile(const QString& absPath)
 
 QJSValue RequireHost::require(const QString& request, const QString& fromDir)
 {
+    // `qore:<name>` resolves to a first-party binding plugin, not a file.
+    if (NativeBindings::isNativeScheme(request))
+        return m_native.load(request);
+
     QString abs = resolve(request, fromDir);
     if (abs.isEmpty()) {
         m_engine.throwError(QJSValue::URIError,
