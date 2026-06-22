@@ -188,6 +188,18 @@ JsWorker::JsWorker(const QString& scriptPath)
             }
         }
 
+        // A worker that registered an onmessage handler is a long-lived
+        // message actor (Web Worker semantics): it must stay alive for inbound
+        // messages until terminate(), NOT idle-quit when its top level
+        // finishes. Model the handler as an implicit async consumer by
+        // retaining the tracker, so the idle auto-quit can't fire mid-
+        // conversation (a race that dropped messages under load — the worker's
+        // 5 ms idle-quit firing before the next deliver was processed). Fire-
+        // and-forget workers (no handler) still auto-quit once their async
+        // work drains; terminate() ends the loop directly via m_loop->quit().
+        if (global.property(QStringLiteral("onmessage")).isCallable())
+            tracker.retain();
+
         tracker.topLevelFinished();
         loop.exec();
 

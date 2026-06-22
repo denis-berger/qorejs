@@ -329,6 +329,21 @@ method; #11 was rewritten this way on Qt 6.8.2).
     scheduled render. Without the guard, the scheduled render overwrites
     `m_lastOutput` with a no-op diff frame.
 
+31. **A Worker with an `onmessage` handler must NOT use the idle auto-quit.**
+    The worker's `EventTracker` idle-quit (`topLevelFinished()` → 5 ms
+    `loop.quit()`, quirk #5) fires once the worker's top level finishes and
+    its async refcount is 0 — but a message handler holds no refcount, so the
+    loop self-destructs ~5 ms after start. When idle this is invisible (all
+    round-trips finish first); **under CPU load the loop quits mid-conversation
+    and later cross-thread `deliver` events hit a dead loop**, stalling the main
+    script forever (it never reaches `exit(0)`). Surfaced as a flaky
+    `test-sql-worker.js` hang (~45% under parallel load; pipe-vs-file stdout was
+    a red herring — both hang). Fix: a worker that registered `onmessage`
+    `tracker.retain()`s (long-lived actor, Web Worker semantics —
+    `worker-idle.js`: "sits until terminated"); `terminate()` ends the loop
+    directly via `m_loop->quit()`. Fire-and-forget workers (no handler) still
+    auto-quit when their work drains. See `lib/qore-core/worker.cpp`.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
