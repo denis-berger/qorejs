@@ -41,4 +41,15 @@ public:
     // `pattern` at the last "/" into a base dir and a name pattern (`*`, `?`,
     // `[...]`), then returns matching full PATHS. Use walk() for recursion.
     Q_INVOKABLE QStringList glob(const QString& pattern) const;
+
+    // High-level file ops (shutil / os.makedirs). All return a bool success and
+    // never throw — false on failure, matching the "missing dir yields [], not
+    // error" philosophy above. Scripts that want detail use the QFile/QDir
+    // bindings directly.
+    Q_INVOKABLE bool copy(const QString& src, const QString& dst) const;       // QFile::copy (single file)
+    Q_INVOKABLE bool move(const QString& src, const QString& dst) const;       // QFile::rename (file or dir)
+    Q_INVOKABLE bool remove(const QString& path) const;                        // QFile::remove (single file)
+    Q_INVOKABLE bool removeTree(const QString& dir) const;                     // shutil.rmtree
+    Q_INVOKABLE bool copyTree(const QString& src, const QString& dst) const;   // recursive copy
+    Q_INVOKABLE bool mkpath(const QString& dir) const;                         // os.makedirs
 };

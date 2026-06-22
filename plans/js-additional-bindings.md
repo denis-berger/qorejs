@@ -35,6 +35,26 @@ They live in `lib/qt-bindings/` (`register-all.cpp`) as Q-prefixed utilities lik
 
 Tests: `tests/test-host-info.js` (offline-safe — only `/etc/hosts` names).
 
+**Tier-2 cheap trio (#8, #10, #12)** landed (2026-06):
+
+- **#8 high-level fs** — extended the host-portable **`Fs`** singleton
+  (`lib/qore-qml/qore-fs.*`) with `copy`/`move`/`remove`/`removeTree`/`copyTree`/
+  `mkpath` (shutil/os.makedirs ergonomics; bool-returning, no throw). `copyTree`
+  is a small recursive helper (QtCore has no copy-tree).
+- **#10 MIME** — new host-portable **`Mime`** singleton (`lib/qore-qml/qore-mime.*`,
+  `QMimeDatabase`, pure QtCore): `mimeTypeForFile`/`mimeTypeForName`/
+  `mimeTypeForData`/`suffixForType`, returning a JS object
+  `{name,comment,*IconName,suffixes,preferredSuffix,parentMimeTypes,valid}`.
+  Aliased to the `Mime` JS global alongside `Sys`/`Crypto`/`Bytes`/`Fs`.
+- **#12 monotonic clock** — **`QElapsedTimer`** JS global
+  (`lib/qt-bindings/js-elapsed-timer.h`, value-type-as-member,
+  `start`/`restart`/`elapsed`/`nsecsElapsed`/`isValid`/`invalidate`/`hasExpired`).
+  JS-global-only (like the other instantiable Core value-types); the
+  singleton-alias seam doesn't cover `new`-able declarative types.
+
+Tests: extended `tests/test-qore-singletons.{js,qml}` (Fs high-level + Mime,
+incl. host-portable `import Qore` proof) + new `tests/test-elapsed-timer.js`.
+
 **Deferred — async-type migration.** The 6 existing imperative `Qore` types
 (`Process`/`TcpSocket`/`TcpServer`/`UdpSocket`/`FileSystemWatcher`/
 `NetworkAccessManager`/`DBusInterface`) retain qore-core's `EventTracker`, so
@@ -150,13 +170,13 @@ objects. High value for any network-config script.
 
 ## Tier 2 — medium value, good mapping
 
-| # | Replaces | Qt class | Kind | Effort |
-|---|---|---|---|---|
-| 8 | `shutil.copy`/`move`/`rmtree` (high-level) | `QFile::copy`/`rename` + recursive `QDir` | extend `js-file`/`js-dir` | M |
-| 9 | `locale` (number/date formatting) | `QLocale` | value-type (member) | M |
-| 10 | `mimetypes` | `QMimeDatabase` | static-utility QObject | S |
-| 11 | `xml.etree`, streaming parse | `QXmlStreamReader`/`QXmlStreamWriter` | QObject subclass | L |
-| 12 | `time.monotonic`, perf timing | `QElapsedTimer` | value-type (member) | S |
+| # | Replaces | Qt class | Kind | Effort | Status |
+|---|---|---|---|---|---|
+| 8 | `shutil.copy`/`move`/`rmtree` (high-level) | `QFile::copy`/`rename` + recursive `QDir` | extend `Fs` singleton | S | **DONE** |
+| 9 | `locale` (number/date formatting) | `QLocale` | value-type (member) | M | |
+| 10 | `mimetypes` | `QMimeDatabase` | `Mime` singleton | S | **DONE** |
+| 11 | `xml.etree`, streaming parse | `QXmlStreamReader`/`QXmlStreamWriter` | QObject subclass | L | |
+| 12 | `time.monotonic`, perf timing | `QElapsedTimer` | value-type (member) | S | **DONE** |
 | 13 | `struct`, `Buffer` typed pack | `QDataStream` (over `QByteArray`) | QObject wrapper | M |
 | 14 | `ssl`/`tls` raw socket | `QSslSocket` | QObject subclass (mirror `js-tcp-socket`) | L |
 
@@ -244,7 +264,9 @@ explicit go/no-go because they expand the footprint guarantee.
    plugins + dropping those Qt libs from the binary (the bulk of
    `plans/qt-bindings-modular.md`) — scaffolding is in place, but those types stay
    in-binary for now.
-4. Tier 2 as concrete needs surface; **#8**, **#10**, **#12** are the cheap ones.
+4. ~~**#8** high-level fs, **#10** MIME, **#12** monotonic clock~~ — DONE
+   (2026-06; see "Landed" above). Remaining Tier-2 (#9 locale, #11 XML, #13
+   pack/unpack, #14 TLS) as concrete needs surface.
 
 **Cross-reference:** if the modular split in `plans/qt-bindings-modular.md` lands,
 each new binding here should be authored directly into its target plugin group

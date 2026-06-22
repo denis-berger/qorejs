@@ -98,4 +98,62 @@ t.run("Fs: list / walk / glob", function () {
     t.equal(Fs.glob("/no/such/dir/*").length, 0, "glob of missing dir is empty");
 });
 
+t.run("Fs: high-level copy / move / remove / trees", function () {
+    var root = Sys.getenv("TMPDIR", "/tmp") + "/qorejs-fs-" + Crypto.randomUUID();
+    t.ok(Fs.mkpath(root + "/sub"), "mkpath creates nested dirs");
+    t.notEqual(Fs.list(root).indexOf("sub"), -1, "mkpath made sub/");
+
+    // Seed a file via the QFile binding.
+    var src = root + "/a.txt";
+    var f = new QFile(src);
+    t.ok(f.open(QIODevice.WriteOnly), "open seed file");
+    f.write("payload");
+    f.close();
+
+    t.ok(Fs.copy(src, root + "/b.txt"), "copy file");
+    t.notEqual(Fs.list(root).indexOf("b.txt"), -1, "copied file present");
+    t.equal(Fs.copy(src, root + "/b.txt"), false, "copy over existing fails (no overwrite)");
+
+    t.ok(Fs.move(root + "/b.txt", root + "/c.txt"), "move (rename) file");
+    t.equal(Fs.list(root).indexOf("b.txt"), -1, "moved-from gone");
+    t.notEqual(Fs.list(root).indexOf("c.txt"), -1, "moved-to present");
+
+    t.ok(Fs.remove(root + "/c.txt"), "remove file");
+    t.equal(Fs.list(root).indexOf("c.txt"), -1, "removed file gone");
+    t.equal(Fs.remove(root + "/c.txt"), false, "remove missing file fails");
+
+    // Put a file in sub/ then copy the whole tree.
+    var sf = new QFile(root + "/sub/nested.txt");
+    sf.open(QIODevice.WriteOnly); sf.write("x"); sf.close();
+    var dst = root + "-copy";
+    t.ok(Fs.copyTree(root, dst), "copyTree recurses");
+    t.notEqual(Fs.walk(dst).join("\n").indexOf("/sub/nested.txt"), -1,
+               "copyTree preserved nested file");
+    t.equal(Fs.copyTree("/no/such/src", dst + "2"), false, "copyTree missing src fails");
+
+    t.ok(Fs.removeTree(root), "removeTree removes populated dir");
+    t.ok(Fs.removeTree(dst), "removeTree removes the copy");
+    t.equal(Fs.list(root).length, 0, "tree gone after removeTree");
+});
+
+t.run("Mime: lookup by name / file / data", function () {
+    var txt = Mime.mimeTypeForName("text/plain");
+    t.equal(txt.name, "text/plain", "mimeTypeForName resolves name");
+    t.equal(txt.valid, true, "known type is valid");
+    t.notEqual(txt.suffixes.indexOf("txt"), -1, "text/plain suffixes include txt");
+    t.equal(txt.preferredSuffix, "txt", "preferred suffix is txt");
+
+    t.equal(Mime.suffixForType("application/json"), "json", "suffixForType(json)");
+
+    var bogus = Mime.mimeTypeForName("application/x-not-a-real-type-xyz");
+    t.equal(bogus.valid, false, "unknown name is invalid");
+
+    // This very test file should sniff as a text type.
+    var self = Mime.mimeTypeForFile(__filename);
+    t.match(self.name, /^text\//, "this .js file sniffs as text/*");
+
+    var data = Mime.mimeTypeForData(Bytes.fromHex("89504e470d0a1a0a"));
+    t.equal(data.name, "image/png", "PNG magic bytes sniff as image/png");
+});
+
 t.summary();

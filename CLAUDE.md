@@ -421,8 +421,11 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   which, UUID, random, base64/hex/compress, plus #4 glob/walk — `Fs.list`/`walk`/
   `glob` over `QDirIterator`) in `lib/qore-qml`. #6 DNS/interfaces (`QHostInfo`
   async lookup/reverse + `QNetworkInterface`) and #15 `QSerialPort` both ship in
-  the modular `Qore.*` plugins (now `Qore.Network` / `Qore.Serial`). Next Tier-2:
-  #10 `QMimeDatabase`, #12 `QElapsedTimer`, #8 high-level fs.
+  the modular `Qore.*` plugins (now `Qore.Network` / `Qore.Serial`). Tier-2
+  cheap trio LANDED: #8 high-level fs (`Fs.copy`/`move`/`remove`/`removeTree`/
+  `copyTree`/`mkpath`), #10 `QMimeDatabase` (host-portable `Mime` singleton),
+  #12 `QElapsedTimer` (JS global). Remaining Tier-2: #9 `QLocale`, #11
+  `QXmlStream*`, #13 `QDataStream` pack/unpack, #14 `QSslSocket`.
 - **Modular bindings** — `plans/done/qt-bindings-modular.md`: **DONE.** Network/Sql/
   DBus (joining Serial) are dlopen'd `Qore.*` plugins
   (`require('qore:network')` / `import Qore.Network`), so the binary links only

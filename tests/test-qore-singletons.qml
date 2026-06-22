@@ -31,6 +31,19 @@ QtObject {
         if (Fs.glob(dir + "/test-qore-singletons.*").length !== 2)
             fail("Fs.glob");
 
+        // High-level fs round-trip in a scratch dir.
+        var scratch = (Sys.getenv("TMPDIR", "/tmp")) + "/qorejs-qml-" + Crypto.randomUUID();
+        if (!Fs.mkpath(scratch)) fail("Fs.mkpath");
+        if (!Fs.copyTree(scratch, scratch + "-c")) fail("Fs.copyTree");
+        if (!Fs.removeTree(scratch) || !Fs.removeTree(scratch + "-c")) fail("Fs.removeTree");
+
+        if (Mime.mimeTypeForName("text/plain").preferredSuffix !== "txt")
+            fail("Mime.mimeTypeForName");
+        if (Mime.suffixForType("application/json") !== "json")
+            fail("Mime.suffixForType");
+        if (Mime.mimeTypeForData(Bytes.fromHex("89504e470d0a1a0a")).name !== "image/png")
+            fail("Mime.mimeTypeForData");
+
         console.log("Qore singletons via import Qore: OK");
         Qt.exit(0);
     }

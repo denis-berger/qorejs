@@ -3,6 +3,7 @@
 #include "js-cryptographic-hash.h"
 #include "js-date-time.h"
 #include "js-dir.h"
+#include "js-elapsed-timer.h"
 #include "js-file.h"
 #include "js-file-info.h"
 #include "js-file-system-watcher.h"
@@ -62,6 +63,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     g.setProperty("QTimer",              engine.newQMetaObject(&JsTimer::staticMetaObject));
     g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
     g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));
+    g.setProperty("QElapsedTimer",      engine.newQMetaObject(&JsElapsedTimer::staticMetaObject));
     g.setProperty("QRegularExpression", engine.newQMetaObject(&JsRegularExpression::staticMetaObject));
 
     g.setProperty("QSettings",          engine.newQMetaObject(&JsSettings::staticMetaObject));

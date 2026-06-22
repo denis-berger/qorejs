@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 
 namespace {
@@ -68,4 +69,53 @@ QStringList QoreFs::glob(const QString& pattern) const
     for (const QString& n : names)
         out.append(d.filePath(n));
     return out;
+}
+
+bool QoreFs::copy(const QString& src, const QString& dst) const
+{
+    return QFile::copy(src, dst);
+}
+
+bool QoreFs::move(const QString& src, const QString& dst) const
+{
+    return QFile::rename(src, dst);
+}
+
+bool QoreFs::remove(const QString& path) const
+{
+    return QFile::remove(path);
+}
+
+bool QoreFs::removeTree(const QString& dir) const
+{
+    return QDir(dir).removeRecursively();
+}
+
+bool QoreFs::copyTree(const QString& src, const QString& dst) const
+{
+    QDir srcDir(src);
+    if (!srcDir.exists())
+        return false;
+    if (!QDir().mkpath(dst))
+        return false;
+
+    // Recurse real entries (hidden included, no "."/".."); follow the same
+    // entry-filter contract as list()/walk(). Symlinks are copied as files.
+    const QFileInfoList entries =
+        srcDir.entryInfoList(kEntryFilters, QDir::Name);
+    for (const QFileInfo& fi : entries) {
+        const QString to = dst + QLatin1Char('/') + fi.fileName();
+        if (fi.isDir()) {
+            if (!copyTree(fi.absoluteFilePath(), to))
+                return false;
+        } else if (!QFile::copy(fi.absoluteFilePath(), to)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool QoreFs::mkpath(const QString& dir) const
+{
+    return QDir().mkpath(dir);
 }
