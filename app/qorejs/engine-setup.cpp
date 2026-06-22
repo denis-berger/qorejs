@@ -17,6 +17,49 @@
 #include <QJSValue>
 #include <QProcessEnvironment>
 #include <QQmlEngine>
+#include <QtQml>
+
+// -----------------------------------------------------------------------------
+
+// The host-portable `Qore` plugin (lib/qore-qml) exposes stateless system
+// singletons (Sys/Crypto/Bytes) declaratively, so any QML host can
+// `import Qore`. For plain `.js` scripts we alias the SAME singleton instances
+// to bare globals — one backing object, two seams (per the host-portability
+// rule in plans/js-additional-bindings.md). Types are resolved off the import
+// path, so this must run AFTER addImportPath() below.
+static void aliasQoreSingletons(QQmlEngine* engine)
+{
+    // Loading a throwaway `import Qore` component both triggers plugin
+    // registration off the import path (qmlTypeId alone does not) and hands us
+    // the singleton instances; the holder is discarded, the engine-owned
+    // singletons live on.
+    QQmlComponent comp(engine);
+    comp.setData(
+        "import QtQml\n"
+        "import Qore\n"
+        "QtObject {\n"
+        "  property var sys: Sys\n"
+        "  property var crypto: Crypto\n"
+        "  property var bytes: Bytes\n"
+        "}\n",
+        QUrl());
+    QObject* holder = comp.isError() ? nullptr : comp.create();
+    if (!holder) {
+        qWarning("qorejs: could not load Qore module for JS globals: %s",
+                 qPrintable(comp.errorString()));
+        return;
+    }
+
+    auto g = engine->globalObject();
+    const std::pair<const char*, const char*> pairs[] = {
+        { "Sys", "sys" }, { "Crypto", "crypto" }, { "Bytes", "bytes" }
+    };
+    for (const auto& [global, prop] : pairs) {
+        if (QObject* obj = holder->property(prop).value<QObject*>())
+            g.setProperty(QString::fromLatin1(global), engine->newQObject(obj));
+    }
+    holder->deleteLater();
+}
 
 // -----------------------------------------------------------------------------
 
@@ -85,6 +128,10 @@ Runtime makeRuntime(const QString& scriptPath,
         for (const QString& p : paths)
             engine->addImportPath(p);
     }
+
+    // Bare-global aliases for the host-portable Qore singletons (needs the
+    // import path set above).
+    aliasQoreSingletons(engine);
 
     return Runtime { engine, tracker, requireHost, esmLoader };
 }

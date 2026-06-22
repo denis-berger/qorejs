@@ -2,6 +2,31 @@
 
 Status: design note. No version assignment. Feeds incremental binding work.
 
+## Landed (2026-06)
+
+The first host-portable batch shipped as the **`lib/qore-qml` plugin** (pure
+QtCore+Qml, zero qore-core — loads in any QML host like `Tui`), with the qorejs
+host aliasing the same singleton instances to bare JS globals (one backing
+object, two seams — see Addendum). Delivered as `QML_SINGLETON`s:
+
+- **`Sys`** — #1 (`env`/`getenv`/`setenv`/`unsetenv`, `cwd`/`chdir`, `pid`,
+  `hostname`) + #7 (`which`).
+- **`Crypto`** — #2 (`randomUUID`) + #3 (`randomBytes`/`randomInt`/`randomDouble`).
+- **`Bytes`** — #5 (`toBase64`/`fromBase64`/`toHex`/`fromHex`/`compress`/`uncompress`).
+
+Reachable as `Sys.*` etc. in `.js` (qorejs global) and via `import Qore` in any
+QML host (`qorejs` QML mode, `qoreml`, `qml`). Tests: `tests/test-qore-singletons.{js,qml}`.
+
+**Deferred — async-type migration.** The 6 existing imperative `Qore` types
+(`Process`/`TcpSocket`/`TcpServer`/`UdpSocket`/`FileSystemWatcher`/
+`NetworkAccessManager`/`DBusInterface`) retain qore-core's `EventTracker`, so
+moving them into the declarative plugin means solving tracker ownership for
+non-qorejs hosts. They stay in `register-qml-bindings.cpp` for now; the new
+singleton plugin coexists with that imperative registration on the same `Qore`
+URI without conflict (verified). The legacy Q-prefixed globals (`QSysInfo`,
+`QStandardPaths`, `QCryptographicHash`) are left untouched alongside the new
+namespaces.
+
 ## Why this exists
 
 qorejs is a **Python-replacement for system scripting on Buildroot/RPi embedded
@@ -181,8 +206,8 @@ explicit go/no-go because they expand the footprint guarantee.
 
 ## Suggested build order
 
-1. **#1 environment/process**, **#7 which**, **#2 uuid**, **#3 random**,
-   **#5 base64/hex** — all S-effort, immediately unblock everyday scripts.
+1. ~~**#1 environment/process**, **#7 which**, **#2 uuid**, **#3 random**,
+   **#5 base64/hex**~~ — DONE (2026-06; see "Landed" above).
 2. **#4 glob/walk**, **#6 DNS/interfaces** — M-effort Tier-1 completion.
 3. **#15 QSerialPort** — pending the new-module go-ahead; highest embedded payoff.
 4. Tier 2 as concrete needs surface; **#8**, **#10**, **#12** are the cheap ones.

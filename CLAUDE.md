@@ -59,12 +59,20 @@ QtQuick).
   Caveat: the stock `qml`/`qmlscene` tools link QtGui; on a headless box set
   `QT_QPA_PLATFORM=offscreen`, and prefer `qml` over `qmlscene` (the latter
   forces a window, unsuitable for a terminal root).
-- **Declarative Qt bindings** (async-lifecycle: Process, TcpSocket, TcpServer,
-  etc.) are qorejs-specific, so they live in a separate `Qore` URI registered by
-  qorejs (`lib/qt-bindings/register-qml-bindings.cpp`), NOT in the host-agnostic
-  `Tui` module. They are dual-exposed: `new QTcpSocket()` in JS (via
-  `register-all.cpp`), `TcpSocket {}` in QML after `import Qore 1.0` (Q-dropped
-  names, like QtQuick's `Rectangle` not `QRectangle`).
+- **The `Qore` URI has two halves.** (a) Async-lifecycle bindings (Process,
+  TcpSocket, TcpServer, etc.) retain qore-core's `EventTracker`, so they're
+  registered **imperatively by qorejs**
+  (`lib/qt-bindings/register-qml-bindings.cpp`) and are effectively qorejs-only.
+  Dual-exposed: `new QTcpSocket()` in JS (via `register-all.cpp`),
+  `TcpSocket {}` in QML after `import Qore` (Q-dropped names). (b) Stateless
+  system-scripting **singletons** (`Sys`, `Crypto`, `Bytes`) live in the
+  host-agnostic `lib/qore-qml` plugin (`qt_add_qml_module`, pure QtCore+Qml,
+  zero qore-core — loads in any host like `Tui`). qorejs aliases the *same*
+  singleton instances to bare JS globals via a throwaway `import Qore` component
+  in `engine-setup.cpp` (`aliasQoreSingletons`): one backing object, two seams.
+  The two halves coexist on the same `Qore` URI without conflict. Migrating the
+  async types into the declarative plugin is deferred (tracker portability) —
+  see `plans/js-additional-bindings.md`.
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
   `EventTracker`'s async refcount is zero. Each binding wrapper increments
@@ -348,8 +356,10 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Interactive hosting** — `plans/interactive-hosting.md`.
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
-  roadmap of Qt classes to expose as JS globals (env/process, QUuid,
-  QRandomGenerator, QDirIterator, DNS, …), ranked for embedded sysadmin scripting.
+  roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
+  LANDED as the host-portable `Sys`/`Crypto`/`Bytes` singletons (env/process,
+  which, UUID, random, base64/hex/compress) in `lib/qore-qml`. Next: #4 glob/walk
+  (`QDirIterator`), #6 DNS/interfaces, #15 `QSerialPort`.
 - **Modular bindings** — `plans/qt-bindings-modular.md`: split Network/Sql/DBus
   into dlopen'd `Qore.*` plugins (`require('qore:network')` / `import Qore.Network`)
   so an image ships only the Qt libs it uses. Reverses the no-dlopen-modules rule.

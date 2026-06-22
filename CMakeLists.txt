@@ -13,8 +13,9 @@ set(CPACK_PACKAGE_VENDOR "${QOREJS_VENDOR}")
 # QmlJS code model resolve `import Tui` / `import TuiQml` against the built
 # plugins under <build>/qml. QT_QML_GENERATE_QMLLS_INI emits .qmlls.ini files
 # (Qt 6.8+); QML_IMPORT_PATH is the cache var the editor reads for extra paths.
-# (`import Qore` is registered imperatively at runtime — no qmldir — so it
-# still won't resolve statically.)
+# (The Qore singletons — Sys/Crypto/Bytes — now ship in the lib/qore-qml plugin
+# with a qmldir, so `import Qore` resolves them statically; the imperative
+# async Qore types (Process, TcpSocket, ...) still don't.)
 set(QT_QML_GENERATE_QMLLS_INI ON)
 set(QML_IMPORT_PATH "${CMAKE_BINARY_DIR}/qml" CACHE STRING "Extra QML import paths for the IDE" FORCE)
 
@@ -49,10 +50,12 @@ endif()
 # Source tree is split into libraries (lib/) and executables (app/), each a
 # self-contained target owning its own CMakeLists. Dependencies form a DAG:
 #   app/qorejs -> { qore-core, qt-bindings },  qt-bindings -> qore-core
-#   app/qoreml -> Qt only;  lib/tui, lib/tui-qml are standalone QML plugins.
+#   app/qoreml -> Qt only;  lib/qore-qml, lib/tui, lib/tui-qml are standalone
+#   QML plugins (pure QtCore+Qml, importable by any host).
 # Libraries are listed before the apps that consume them.
 add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings)
+add_subdirectory(lib/qore-qml)
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(app/qorejs)

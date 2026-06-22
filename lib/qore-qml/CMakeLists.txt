@@ -1,0 +1,33 @@
+# ----------------------------------------------------------------------------
+# qore-qml — host-portable `Qore` QML module (stateless system-scripting
+# singletons: Sys, Crypto, Bytes). Self-contained, pure QtCore+Qml — ZERO
+# qore-core dependency — so ANY QML host (`qml`, `qmlscene`, qoreml, qorejs)
+# can `import Qore` and reach `Sys.*` / `Crypto.*` / `Bytes.*`, exactly like
+# the Tui plugin. NOT linked into the qorejs binary; qorejs aliases these
+# singletons to bare JS globals via qmlTypeId + singletonInstance.
+#
+# The async-lifecycle Qore types (Process, TcpSocket, ...) are registered
+# imperatively by the qorejs host (lib/qt-bindings/register-qml-bindings.cpp)
+# because they retain qore-core's EventTracker; migrating them here is deferred
+# (see plans/js-additional-bindings.md).
+# ----------------------------------------------------------------------------
+file(GLOB QORE_QML_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+
+qt_add_library(qore-qml-module SHARED)
+qt_add_qml_module(qore-qml-module
+    URI Qore
+    VERSION 1.0
+    PLUGIN_TARGET qore-qml-module
+    OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Qore
+    SOURCES ${QORE_QML_SOURCES}
+)
+target_link_libraries(qore-qml-module PRIVATE Qt6::Core Qt6::Qml)
+target_compile_options(qore-qml-module PRIVATE -Wall -Wextra -Wpedantic)
+
+# Install the loadable plugin + qmldir + .qmltypes into the QML import path so
+# external hosts (qml/qmlscene/qoreml) can dlopen it.
+install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/"
+        DESTINATION "${QML_INSTALL_DIR}/Qore"
+        PATTERN "*.qrc" EXCLUDE)

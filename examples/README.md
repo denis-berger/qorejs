@@ -59,6 +59,7 @@ and invoke it directly via the `#!/usr/bin/env qorejs` shebang.
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `sysinfo.js` | `qorejs sysinfo.js` | Full `QSysInfo` surface — hostname, kernel, product, CPU arch. |
+| `sysenv.js` | `qorejs sysenv.js` | Host-portable `Sys`/`Crypto`/`Bytes` singletons — pid/env/cwd/which, UUID + secure random, base64/hex (also via `import Qore`). |
 | `argv.js` | `qorejs argv.js [args…]` | `argv` global, `__filename`, `__dirname`. |
 
 ---

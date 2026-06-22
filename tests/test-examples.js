@@ -12,6 +12,8 @@ var examples = [
       stdoutHas: ["hello, qorejs (QML mode)"] },
     { file: "examples/sysinfo.js",
       stdoutHas: ["host:", "kernel:", "arch:"] },
+    { file: "examples/sysenv.js",
+      stdoutHas: ["pid:", "run id:", "token:", "payload:"] },
     { file: "examples/sysinfo.qml",
       stdoutHas: ["host:", "kernel:", "tmp exists:"] },
     { file: "examples/cpuinfo.js",
