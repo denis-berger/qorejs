@@ -56,7 +56,17 @@ sidesteps this entirely; only a *TUI over a transport* runs into it.
 
 ## The difficulty gradient
 
-### A. Plain stdin REPL — small, self-contained
+### A. Plain stdin REPL — **DONE** (2026-06)
+- Landed as `qorejs -i` / `--interactive` (`app/qorejs/repl-mode.*` + the shared
+  `Repl` core in `lib/qore-runtime/repl.*`). Fork resolved: **cooked-mode line
+  input over a `QSocketNotifier`**, event-loop-native — async output interleaves
+  and `exit()` works, no linenoise (blocking → fights the event loop) and no
+  GNU readline (GPL). Editing is cooked-mode only (no arrows/history); the
+  editing upgrade is deferred to **D** (the Tui backend reuses the same `Repl`
+  core via its `Q_INVOKABLE evaluate`). Multi-line via brace balancing; EOF
+  (Ctrl-D / closed pipe) abandons pending async like Node. Covered by
+  `tests/test-repl.sh`. New V4 quirk #33 (promise reactions must be attached
+  inside an `evaluate`, not via a post-evaluate C++ `.then` call).
 - New mode in `main.cpp`: no script arg (or `-i`) → REPL.
 - New `src/repl.cpp`: `QSocketNotifier` on `STDIN_FILENO`, read a line,
   `engine.evaluate(line, "<repl>")`, print `result.toString()`.
@@ -118,6 +128,32 @@ zero-Tui-dependency interactive binary is wanted.
   (offscreen QPA).
 
 ### C. Console (REPL) over a TCP socket — medium; this is where "multiple" lives
+- **JS socket-REPL sample — DONE (2026-06).** `examples/telnet-repl.js` is a
+  line-oriented REPL reachable via telnet/nc, built entirely in JS on the
+  `require('qore:network')` `QTcpServer`/`QTcpSocket` bindings + the runtime's
+  shared `repl` global (`Repl::evaluate`, exposed in `installRuntimeOn` — the
+  same core `qorejs -i` uses). Per connection it reads lines, calls
+  `repl.evaluate(line)`, writes the formatted result back. Binds `127.0.0.1`
+  (RCE by design; loopback only). One shared engine → state is shared across
+  connections (a feature for poking at a box, a caveat for isolation). Sync
+  results AND synchronous `console.log`/`print` output echo over the socket —
+  `repl.evaluateLogged()` captures Qt messages emitted during each eval into a
+  thread_local sink (the handler is swapped once, on first use) and returns
+  `{result, log}`, so a connection's own console output is forwarded to it
+  rather than the host stdout. Only output from LATER async settlement
+  (Promise/timer callbacks that fire after the line returns) still hits host
+  stdout, since it can't be attributed to a connection. Covered by
+  `tests/test-telnet-repl.js` (spawns the example on a reserved port,
+  round-trips a `QTcpSocket` client, asserts cross-line state + console
+  capture).
+- A **C++ embed variant** landed alongside it: `examples/embed/console-server.cpp`
+  is the same REPL behind a plain C++ `QTcpServer` in a `QCoreApplication`, via
+  `installRuntimeOn` + the shared `Repl` core called directly from C++. Same
+  protocol, same per-connection console capture — proof the core is front-end-
+  agnostic across both JS and C++ hosts. Built when Qt6::Network is found
+  (`build/qore-console-server`); covered by `tests/test-console-server.js`
+  (self-skips if the binary isn't built). Only this example links Qt6::Network;
+  the qorejs binary and qore-runtime lib stay Core+Qml.
 - A "console server": `TcpServer.listen()`, and **per connection** a worker
   thread with its own `QQmlEngine` + `EventTracker` + `QEventLoop` (reuse the
   `worker.cpp` pattern). Socket `readyRead` → accumulate command → `evaluate`

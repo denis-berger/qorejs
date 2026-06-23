@@ -11,6 +11,7 @@
 #include "worker.h"
 #include "register-all.h"
 #include "register-qml-bindings.h"
+#include "repl.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -130,6 +131,13 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     // Bare-global aliases for the host-portable Qore singletons (needs the
     // import path set above).
     aliasQoreSingletons(&engine);
+
+    // Shared REPL evaluation core — the seam for interactive front-ends.
+    // `qorejs -i` calls Repl directly in C++; a telnet/Tui front-end reaches
+    // the same logic via this global. One stateless method, exposed for every
+    // mode — and it's the binding the future Tui backend needs anyway.
+    global.setProperty(QStringLiteral("repl"),
+                       engine.newQObject(new Repl(engine, &engine)));
 
     return Runtime { &engine, &tracker, requireHost, esmLoader };
 }

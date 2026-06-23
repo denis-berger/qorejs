@@ -119,10 +119,22 @@ qorejs <script.js> [script-args...]   # JS mode: evaluate script in engine
 qorejs <script.qml> [script-args...]  # QML mode: QQmlComponent load + run
 qorejs <script.mjs> [script-args...]  # ESM mode: engine.importModule()
 qorejs -e '<code>'                    # eval one-liner (JS)
+qorejs -i, --interactive              # REPL (cooked-mode, event-loop-native)
 qorejs --version / --help
 ```
 
 All modes share the same engine instance and binding globals.
+
+The `-i` REPL reads cooked-mode lines through a `QSocketNotifier`, so it is
+event-loop-native: async output (timers/promises/signals) interleaves with the
+prompt and `exit()`/`Qt.quit()` work. EOF (Ctrl-D, or a closed pipe) ends the
+session and abandons pending async (like Node's REPL). Editing is cooked-mode
+only (backspace/Ctrl-W/Ctrl-U/Ctrl-D — no arrows/history; those arrive with a
+future Tui-based backend). Multi-line blocks continue under a `... ` prompt via
+brace/paren/bracket balancing. Dot-commands: `.exit`, `.help`. Evaluation lives
+in a shared `Repl` core (`lib/qore-runtime/repl.*` — a `QObject` with
+`Q_INVOKABLE evaluate`) so a future Tui-based REPL reuses the same logic over an
+`evaluate` binding; the cooked stdin front-end is `app/qorejs/repl-mode.*`.
 
 ## Wrapper class pattern
 
@@ -168,6 +180,7 @@ clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) -> Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler
 importModule(path) -> namespace         // dynamic ES module load
+repl                                    // shared REPL eval core; repl.evaluate(src) -> display string
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).
@@ -391,6 +404,18 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `engine.globalObject()` writes to. Used by `test-binding-load.js` to assert
     the `require('qore:<name>')` loader installs no globals.
 
+33. **V4 only registers a *firing* Promise reaction when `.then` is called from
+    inside a JS script (`engine.evaluate`).** A post-evaluate C++ call
+    `r.property("then").call({...})` on a held `QJSValue` promise registers
+    nothing that ever fires — the resolve/reject handler is silently dropped,
+    even for an already-resolved promise, and even if you retain the promise +
+    handler `QJSValue`s so GC isn't the cause. Promise microtask drain is tied
+    to `evaluate` boundaries (cf. #4), so `.then` must execute within one. To
+    attach a handler from C++, route the promise through a temp global and
+    `.then` it inside a fresh `evaluate` (mirrors the user's own inline
+    `.then(...)`, which works for both immediate and delayed settlement). See
+    `Repl::evaluate` in `lib/qore-runtime/repl.cpp`.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
@@ -427,7 +452,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Additional widgets** — `plans/tui-additional-widgets.md`. Milestone 1
   (wrapping `Label`, `RadioButton`/`RadioSet`, `SelectionList`) + `Tree` DONE.
 - **LSP** — `plans/tui-lsp.md`.
-- **Interactive hosting** — `plans/interactive-hosting.md`.
+- **Interactive hosting** — `plans/interactive-hosting.md`: A (CLI REPL) and
+  B (embed `installRuntimeOn` + shared-tracker multi-engine) both LANDED; the
+  REPL is `qorejs -i` over the shared `Repl` core (exposed to JS as the global
+  `repl`, so a telnet/Tui front-end reuses the same `evaluate`/`evaluateLogged`).
+  C's **socket-REPL sample** landed as two interchangeable front-ends over that
+  core: `examples/telnet-repl.js` (JS, via the `QTcpServer` binding) and
+  `examples/embed/console-server.cpp` (C++, plain `QTcpServer` +
+  `installRuntimeOn`). Both echo synchronous results AND console.log/print over
+  the socket via `repl.evaluateLogged` (captures Qt messages per eval; only
+  later async settlement still hits host stdout). Covered by
+  `tests/test-telnet-repl.js` + `tests/test-console-server.js`. Remaining: C's
+  production version (per-connection engine/thread), D (TUI-over-transport
+  refactor — also the editing/history upgrade path for the REPL via the `Repl`
+  core's `evaluate` binding).
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch

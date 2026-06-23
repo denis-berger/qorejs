@@ -2,6 +2,7 @@
 #include "esm-loader.h"
 #include "event-tracker.h"
 #include "qml-runner.h"
+#include "repl-mode.h"
 #include "runner.h"
 
 #include <QCoreApplication>
@@ -42,6 +43,7 @@ static void printHelp()
         << "  qorejs <script.qml> [args...]  Run a QML file\n"
         << "  qorejs <script.mjs> [args...]  Run an ES module file\n"
         << "  qorejs -e '<code>'             Evaluate one-liner (JS)\n"
+        << "  qorejs -i, --interactive       Interactive REPL\n"
         << "  qorejs --version\n"
         << "  qorejs --help\n";
 }
@@ -77,6 +79,14 @@ int main(int argc, char** argv)
     if (first == "--version" || first == "-v") {
         QTextStream(stdout) << kVersion << "\n";
         return 0;
+    }
+
+    if (first == "-i" || first == "--interactive") {
+        Runtime rt = makeRuntime(QStringLiteral("<repl>"), args.mid(1));
+        int immediate = runRepl(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
     }
 
     if (first == "-e") {

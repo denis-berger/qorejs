@@ -10,6 +10,21 @@ set_target_properties(qore-embed-demo PROPERTIES
 target_link_libraries(qore-embed-demo PRIVATE qore-runtime)
 target_compile_options(qore-embed-demo PRIVATE -Wall -Wextra -Wpedantic)
 
+# TCP console demo (QCoreApplication): embed the runtime behind a QTcpServer
+# REPL — the C++ analog of examples/telnet-repl.js. Opt-in: Qt6 Network is NOT
+# a qorejs dependency, so probe and skip if absent (like the Widgets GUI demo).
+find_package(Qt6 COMPONENTS Network QUIET)
+if(Qt6Network_FOUND)
+    add_executable(qore-console-server console-server.cpp)
+    set_target_properties(qore-console-server PROPERTIES
+        AUTOMOC ON
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    target_link_libraries(qore-console-server PRIVATE qore-runtime Qt6::Network)
+    target_compile_options(qore-console-server PRIVATE -Wall -Wextra -Wpedantic)
+else()
+    message(STATUS "qorejs: Qt6 Network not found — skipping qore-console-server example")
+endif()
+
 # GUI demo (QApplication + QWidgets): a JS REPL window embedding the runtime.
 # Opt-in only — Qt Widgets is NOT a qorejs dependency, so we probe for it and
 # skip the example (rather than fail the build) when it's absent. The qorejs
