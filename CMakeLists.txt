@@ -33,6 +33,7 @@ option(QOREJS_BUILD_NETWORK "Build the Qore.Network binding plugin (Qt6::Network
 option(QOREJS_BUILD_SQL     "Build the Qore.Sql binding plugin (Qt6::Sql)"         ON)
 option(QOREJS_BUILD_DBUS    "Build the Qore.DBus binding plugin (Qt6::DBus)"       ON)
 option(QOREJS_BUILD_SERIAL  "Build the Qore.Serial binding plugin (Qt6::SerialPort)" ON)
+option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
 # Core+Qml are always required; optional Qt modules are pulled in only for the
 # plugins that are enabled, so a lean build needn't have them installed.
@@ -82,6 +83,7 @@ endif()
 add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings-base)
 add_subdirectory(lib/qt-bindings)
+add_subdirectory(lib/qore-runtime)
 add_subdirectory(lib/qore-qml)
 if(QOREJS_BUILD_NETWORK)
     add_subdirectory(lib/qt-bindings/network)
@@ -99,6 +101,9 @@ add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(app/qorejs)
 add_subdirectory(app/qoreml)
+if(QOREJS_BUILD_EXAMPLES)
+    add_subdirectory(examples/embed)
+endif()
 
 # Non-compiled files surfaced in the IDE project tree only (Qt Creator shows
 # anything listed as a target's SOURCES). This target builds nothing.

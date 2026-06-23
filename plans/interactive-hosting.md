@@ -93,13 +93,29 @@ function the Input's `accepted` handler calls **in the same engine** (expose an
 than a second stdin reader. A pure-C++ linenoise REPL stays an option if a
 zero-Tui-dependency interactive binary is wanted.
 
-### B. Embed engine in an existing Qt app — already supported
-- In the host app: `QQmlEngine engine; EventTracker tracker(&engine);
-  registerQtBindings(engine, tracker); tracker.setQuitFn([]{});` then feed it
-  code. No core changes needed — this is what `qoreml`/`worker.cpp` already do.
-- Mostly a **packaging** question: expose `registerQtBindings` + the global
-  installers (`installTimers/Promise/Exit/require`) as a small embeddable
-  library target (today they're compiled into the `qorejs` executable).
+### B. Embed engine in an existing Qt app — **DONE** (2026-06)
+- Landed as the `qore-runtime` static library (`lib/qore-runtime/`), which
+  exposes `installRuntimeOn(QQmlEngine&, EventTracker&, RuntimeOptions)` (wire
+  all globals + Qt bindings onto an existing engine against an existing tracker)
+  plus the `makeRuntime` CLI convenience wrapper. The wiring glue moved out of
+  the `qorejs` executable into this linkable lib. `RuntimeOptions` toggles
+  `installExitGlobal` / `installPosixSignals` so an embed doesn't let scripts
+  kill the host loop or hijack its signal handlers; the host owns auto-quit via
+  the existing `EventTracker::setQuitFn`/`disableAutoQuit`.
+- **Multiple engines on one (main) thread, shared tracker** also landed here:
+  the host constructs ONE `EventTracker` and calls `installRuntimeOn` per engine
+  with it (the `thread_local` binding writes are idempotent for the same
+  pointer; `registerQtBindings` now warns if two *different* trackers are bound
+  on a thread, and `registerQmlBindings` is call-once). Demonstrated by
+  `examples/embed/shared-tracker.cpp` (two engines, one tracker, one shared host
+  `QObject`) and covered by `tests/test-shared-tracker.sh`. See CLAUDE.md
+  quirk #22.
+- A GUI variant — `examples/embed/repl-window.cpp` (a QApplication + QWidgets
+  REPL window embedding one engine, the window exposed to JS as `ui`) — shows the
+  same wiring under a GUI event loop and doubles as a minimal shape-A REPL.
+  Widgets is opt-in (probed in CMake, skipped if absent); the qorejs binary and
+  `qore-runtime` lib never link it. Covered by `tests/test-embed-gui.sh`
+  (offscreen QPA).
 
 ### C. Console (REPL) over a TCP socket — medium; this is where "multiple" lives
 - A "console server": `TcpServer.listen()`, and **per connection** a worker
@@ -107,10 +123,14 @@ zero-Tui-dependency interactive binary is wanted.
   `worker.cpp` pattern). Socket `readyRead` → accumulate command → `evaluate`
   → `write` result back. Telnet/nc just sees a line-oriented eval loop.
 - **Multiple instances answer: one engine per connection, one thread each.**
-  Same-thread multi-engine is *not* safe because the async bindings store the
-  tracker in `thread_local s_tracker` (quirk #22) — a second
-  `registerQtBindings` on the same thread overwrites the first engine's tracker.
-  Per-thread isolation is the supported model and Workers already prove it.
+  This gives each connection its own event loop + tracker (Workers already prove
+  the model). Note same-thread multi-engine is *also* supported now (shape B) as
+  long as the engines **share one tracker** — the async bindings read a
+  `thread_local` tracker live (quirk #22), so the per-thread tracker must be one
+  object; `installRuntimeOn` makes this the easy path. Per-connection threads are
+  still preferred here for state isolation and a per-connection blocking eval
+  loop, but "same thread is unsafe" is too strong — it's unsafe only if you bind
+  *different* trackers.
 - Could even be prototyped largely in JS using the existing `QTcpServer`/
   `QTcpSocket` bindings + an exposed `eval`, before committing C++.
 - **Security: this is remote code execution by design.** Plaintext telnet, no

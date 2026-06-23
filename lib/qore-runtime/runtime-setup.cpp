@@ -1,4 +1,4 @@
-#include "engine-setup.h"
+#include "runtime-setup.h"
 
 #include "esm-loader.h"
 #include "event-tracker.h"
@@ -25,7 +25,7 @@
 // `import Qore`. For plain `.js` scripts we alias the SAME singleton instances
 // to bare globals — one backing object, two seams (per the host-portability
 // rule in plans/js-additional-bindings.md). Types are resolved off the import
-// path, so this must run AFTER addImportPath() below.
+// path, so this must run AFTER addHostImportPaths() below.
 static void aliasQoreSingletons(QQmlEngine* engine)
 {
     // Loading a throwaway `import Qore` component both triggers plugin
@@ -65,50 +65,54 @@ static void aliasQoreSingletons(QQmlEngine* engine)
 
 // -----------------------------------------------------------------------------
 
-Runtime makeRuntime(const QString& scriptPath,
-                    const QStringList& scriptArgs)
+Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
+                         const RuntimeOptions& opts)
 {
-    auto* engine  = new QQmlEngine();
-    auto* tracker = new EventTracker(engine);
+    auto global = engine.globalObject();
 
-    // argv: argv[0] is the script path (Node convention; differs from C).
-    QJSValue argv = engine->newArray(scriptArgs.size() + 1);
-    argv.setProperty(0, scriptPath);
-    for (int i = 0; i < scriptArgs.size(); ++i) {
-        argv.setProperty(quint32(i + 1), scriptArgs.at(i));
+    // Script identity globals (argv / __filename / __dirname). Skipped for
+    // embedding hosts that wire an engine without a backing script file.
+    QString absDir = QDir::currentPath();
+    if (!opts.scriptPath.isEmpty()) {
+        // argv: argv[0] is the script path (Node convention; differs from C).
+        QJSValue argv = engine.newArray(opts.scriptArgs.size() + 1);
+        argv.setProperty(0, opts.scriptPath);
+        for (int i = 0; i < opts.scriptArgs.size(); ++i) {
+            argv.setProperty(quint32(i + 1), opts.scriptArgs.at(i));
+        }
+        global.setProperty(QStringLiteral("argv"), argv);
+
+        // __filename / __dirname for the top-level script. `-e` mode uses
+        // "<eval>" as the script path; don't join it with cwd — keep the
+        // bracketed sentinel intact and report cwd as __dirname directly.
+        QString absFile;
+        if (opts.scriptPath == QStringLiteral("<eval>")) {
+            absFile = opts.scriptPath;
+            absDir  = QDir::currentPath();
+        } else {
+            QFileInfo fi(opts.scriptPath);
+            absFile = fi.absoluteFilePath();
+            absDir  = fi.absolutePath();
+        }
+        global.setProperty(QStringLiteral("__filename"), absFile);
+        global.setProperty(QStringLiteral("__dirname"),  absDir);
     }
 
-    auto global = engine->globalObject();
-    global.setProperty(QStringLiteral("argv"), argv);
+    if (opts.installExitGlobal)
+        installExit(engine, tracker);
+    installTimers(engine, tracker);
+    installPromise(engine, tracker);
+    if (opts.installPosixSignals)
+        installSignalHandler(engine, tracker);
 
-    // __filename / __dirname for the top-level script. `-e` mode uses
-    // "<eval>" as the script path; don't join it with cwd — keep the
-    // bracketed sentinel intact and report cwd as __dirname directly.
-    QString absFile, absDir;
-    if (scriptPath == QStringLiteral("<eval>")) {
-        absFile = scriptPath;
-        absDir  = QDir::currentPath();
-    } else {
-        QFileInfo fi(scriptPath);
-        absFile = fi.absoluteFilePath();
-        absDir  = fi.absolutePath();
-    }
-    global.setProperty(QStringLiteral("__filename"), absFile);
-    global.setProperty(QStringLiteral("__dirname"),  absDir);
+    auto* requireHost = new RequireHost(engine, &engine);
+    requireHost->setTracker(&tracker);
+    installRequire(engine, *requireHost, absDir);
 
-    installExit(*engine, *tracker);
-    installTimers(*engine, *tracker);
-    installPromise(*engine, *tracker);
-    installSignalHandler(*engine, *tracker);
+    auto* esmLoader = new ModuleLoader(engine, &engine);
+    installEsmLoader(engine, *esmLoader, absDir);
 
-    auto* requireHost = new RequireHost(*engine, engine);
-    requireHost->setTracker(tracker);
-    installRequire(*engine, *requireHost, absDir);
-
-    auto* esmLoader = new ModuleLoader(*engine, engine);
-    installEsmLoader(*engine, *esmLoader, absDir);
-
-    registerQtBindings(*engine, *tracker);
+    registerQtBindings(engine, tracker);
     registerQmlBindings();
 
     // Inject the binding registrar so Worker threads register the same Qt
@@ -121,11 +125,19 @@ Runtime makeRuntime(const QString& scriptPath,
     // dev/build trees, look beside the executable (<build>/qml) and honour
     // Qt's standard colon-separated $QML_IMPORT_PATH (the same var qoreml and
     // the stock `qml` tool use, so module overrides are portable across hosts).
-    addHostImportPaths(*engine);
+    addHostImportPaths(engine);
 
     // Bare-global aliases for the host-portable Qore singletons (needs the
     // import path set above).
-    aliasQoreSingletons(engine);
+    aliasQoreSingletons(&engine);
 
-    return Runtime { engine, tracker, requireHost, esmLoader };
+    return Runtime { &engine, &tracker, requireHost, esmLoader };
+}
+
+Runtime makeRuntime(const QString& scriptPath,
+                    const QStringList& scriptArgs)
+{
+    auto* engine  = new QQmlEngine();
+    auto* tracker = new EventTracker(engine);
+    return installRuntimeOn(*engine, *tracker, { scriptPath, scriptArgs });
 }

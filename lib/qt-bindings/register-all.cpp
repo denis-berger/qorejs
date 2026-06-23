@@ -42,6 +42,18 @@
 
 void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
 {
+    // The EventTracker is a per-thread resource (bindings store it as a
+    // thread_local, read live at retain-time). Multiple engines on one thread
+    // MUST share one tracker; binding two different trackers silently
+    // mis-accounts async ops. Surface the misuse as a warning (see CLAUDE.md
+    // quirk #22 and installRuntimeOn in lib/qore-runtime).
+    static thread_local EventTracker* s_boundTracker = nullptr;
+    if (s_boundTracker && s_boundTracker != &tracker)
+        qWarning("registerQtBindings: a different EventTracker is already bound on "
+                 "this thread; all engines on a thread must share one tracker "
+                 "(CLAUDE.md quirk #22)");
+    s_boundTracker = &tracker;
+
     // Wire wrappers that hold async lifecycle to the tracker so a script
     // using `new QTimer()` or `new QFileSystemWatcher()` doesn't auto-quit
     // before the work completes.

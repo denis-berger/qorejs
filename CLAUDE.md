@@ -44,12 +44,17 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   self-contained CMake target owning its own `CMakeLists.txt`, wired by
   `add_subdirectory` from a thin top-level file; sources are globbed
   (`CONFIGURE_DEPENDS`). Dependencies form a DAG: `app/qorejs` links the
+  `qore-runtime` lib, which is the embeddable host-wiring layer
+  (`installRuntimeOn`/`makeRuntime`) — the one target that knows BOTH
   `qore-core` (runtime primitives: event-tracker, promise, timers, require,
-  worker, runners) and `qt-bindings` static libs; `qt-bindings → qore-core`;
+  worker, runners) and `qt-bindings`, and ties them onto a `QQmlEngine`. So
+  `qore-runtime → { qt-bindings → qore-core }`; `app/qorejs → qore-runtime`;
   `app/qoreml` links Qt only; `lib/tui` + `lib/tui-qml` are standalone QML
   plugins. The core↔bindings cycle is broken by `JsWorker::s_registrar` — the
   host injects `registerQtBindings` so a Worker thread registers bindings
-  without `qore-core` depending on `qt-bindings`.
+  without `qore-core` depending on `qt-bindings`. A third-party Qt app embeds
+  the runtime by linking `qore-runtime` and calling `installRuntimeOn` (see
+  `examples/embed/`), without pulling in `app/qorejs`'s `main()`.
 - **TUI is a standalone QML module.** The `lib/tui/` widget set is built by
   `qt_add_qml_module` (`lib/tui/CMakeLists.txt`) into a self-contained, dynamically
   loadable `Tui` plugin (`build/qml/Tui/`), installed to the Qt QML import
@@ -207,8 +212,9 @@ Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
 
 ## Git & releases
 
-- **Commit on `master`** (no feature branch), but **always ask before
-  committing** — finishing a feature is not an implicit request to commit.
+- **Commit on whatever the current branch is** — no branch-before-commit
+  reflex. But **always ask before committing** — finishing a feature is not an
+  implicit request to commit.
 - **Omit the `Co-Authored-By` trailer** from commit messages and PR bodies.
 - **Binary version: single source of truth is `CMakeLists.txt`
   `project(... VERSION x.y.z)`**, injected as `QOREJS_VERSION`/`QOREML_VERSION`.
@@ -316,7 +322,15 @@ method; #11 was rewritten this way on Qt 6.8.2).
     auto-surfaced.** Use `copyEnumsToJsValue()` from `register-all.cpp`.
 
 22. **Bindings that retain `EventTracker` must store the pointer as
-    `thread_local`** (Worker threads run their own engine + tracker).
+    `thread_local`** (Worker threads run their own engine + tracker). The
+    tracker is therefore a **per-thread**, not per-engine, resource: to run
+    several `QQmlEngine`s on one thread (e.g. an embedded REPL beside a host
+    engine), construct **one** `EventTracker` and pass it to every engine —
+    binding two different trackers on a thread silently mis-accounts async ops
+    (`registerQtBindings` warns on this). The embedding entry point is
+    `installRuntimeOn(engine, tracker, opts)` in `lib/qore-runtime`
+    (`makeRuntime` is the single-engine CLI wrapper); see
+    `examples/embed/shared-tracker.cpp` and `plans/interactive-hosting.md`.
 
 23. **`QJSEngine::importModule()` is the only way to run ES module code.**
     `engine.evaluate()` rejects `import`/`export` as syntax errors.
