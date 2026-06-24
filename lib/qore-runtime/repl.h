@@ -45,6 +45,20 @@ public:
     // continuation prompt. Shared by the cooked-mode and Tui front-ends.
     Q_INVOKABLE bool isComplete(const QString& src) const;
 
+    // Tab completion at `cursor` in `text`. Returns a JS object:
+    //   { start, prefix, common, candidates }
+    //   start       — index in `text` where the completed token begins
+    //   prefix      — text[start:cursor], the partial identifier typed
+    //   common      — longest prefix shared by all candidates (>= prefix)
+    //   candidates  — sorted unique names beginning with `prefix`
+    // Completion targets the global object, or — when a dotted-identifier base
+    // precedes the cursor (e.g. "JSON.pa|") — the evaluated base object's own
+    // members. Arbitrary base expressions are not evaluated (only a chain of
+    // identifiers separated by dots), and no candidates are returned for an
+    // empty prefix against the global object (would list ~everything). Pure
+    // query: no side effects on the engine's global state.
+    Q_INVOKABLE QJSValue complete(const QString& text, int cursor);
+
 private:
     QQmlEngine& m_engine;
 };

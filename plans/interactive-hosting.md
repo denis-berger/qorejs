@@ -89,8 +89,16 @@ sidesteps this entirely; only a *TUI over a transport* runs into it.
     newline) now runs on `QCoreApplication::aboutToQuit` (the engine is leaked at
     exit so the destructor never fired), and `doRender` clears the region before
     a full redraw so a width-shrink doesn't leave a stale wider frame.
-  - **Remaining:** TAB completion (needs `Input` to retain Tab, which currently
-    yields to focus-nav).
+  - **TAB completion — DONE (2026-06).** `Input` emits a generic `tabPressed`
+    signal (delivered only when the host sets `acceptsTab: true`, the same opt-in
+    the Screen already used for `TextEdit`), and the Tui front-end drives
+    `repl.complete(text, cursor)` — a front-end-agnostic `Repl` core method
+    returning `{start, prefix, common, candidates}` that completes against the
+    global object or a dotted base's members, extending the common prefix inline
+    and listing candidates in the transcript when ambiguous. The `Tui` plugin
+    stays REPL-unaware (the signal is generic, like `upPressed`/`downPressed`).
+    Deferred: deep Qt meta-object method walk (`QFile.<TAB>` → `open`/`close`),
+    wiring `complete` into the telnet sample, and a `Popup` candidate menu.
 - New mode in `main.cpp`: no script arg (or `-i`) → REPL.
 - New `src/repl.cpp`: `QSocketNotifier` on `STDIN_FILENO`, read a line,
   `engine.evaluate(line, "<repl>")`, print `result.toString()`.

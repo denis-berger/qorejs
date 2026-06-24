@@ -98,6 +98,7 @@ InlineRegion {
         Input {
             id: inp
             focus: true
+            acceptsTab: true   // receive Tab for completion instead of focus-nav
             Tui.fillWidth: true
             placeholderText: ".help for commands, .exit to quit"
 
@@ -129,7 +130,7 @@ InlineRegion {
                 if (src === ".help") {
                     root.log(".exit / .quit    quit the REPL (Ctrl-C / Ctrl-D too)");
                     root.log(".help            this message");
-                    root.log("Up/Down recall history; expressions print their value.");
+                    root.log("Up/Down recall history; Tab completes; expressions print.");
                     root.log("Editing: Ctrl-A/E start/end, Ctrl-B/F char, Ctrl-W word,");
                     root.log("         Ctrl-U/K kill to start/end.");
                     root.log("No async/await (V4): Promise results auto-print on resolve.");
@@ -165,6 +166,26 @@ InlineRegion {
                     root.histIdx = -1;
                     root.recall(root.draft);
                 }
+            }
+
+            // Tab completion: complete the identifier at the cursor against
+            // global scope or the dotted base's members. Extends the common
+            // prefix inline; lists candidates in the transcript when ambiguous.
+            onTabPressed: {
+                var c = repl.complete(inp.text, inp.cursorPosition);
+                if (c.candidates.length === 0)
+                    return;
+                if (c.common.length > c.prefix.length) {
+                    inp.text = inp.text.slice(0, c.start) + c.common
+                             + inp.text.slice(inp.cursorPosition);
+                    inp.cursorPosition = c.start + c.common.length;
+                }
+                if (c.candidates.length === 1)
+                    return;                          // uniquely completed
+                if (c.candidates.length > 40)        // flood guard
+                    root.log("[" + c.candidates.length + " completions]");
+                else
+                    root.log(c.candidates.join("   "));
             }
         }
     }

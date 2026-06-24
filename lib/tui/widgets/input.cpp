@@ -345,6 +345,11 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
     case tui::Down:
         emit downPressed();
         return true;
+    case tui::Tab:
+        // Only delivered when the host opted in via `acceptsTab` (the Screen
+        // otherwise uses Tab for focus-nav). Offer it as a signal like Up/Down.
+        emit tabPressed();
+        return true;
     default:
         break;
     }

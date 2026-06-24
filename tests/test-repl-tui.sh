@@ -29,9 +29,13 @@ if pid == 0:
 
 # 1+1; a multi-line block (continuation echo); then a readline-chord line —
 # type "111", Ctrl-U (0x15) kills it, type "333+333" -> 666 (proves modifier-
-# carrying chords reach the Input); finally Ctrl-D (0x04) quits.
+# carrying chords reach the Input); Tab-complete "cons" -> "console" and submit
+# it (proves Tab is delivered to the Input via acceptsTab and Repl::complete
+# extends the prefix); finally Ctrl-D (0x04) quits.
 script = [b"1+1\r", b"function f(){\r", b"return 42\r", b"}\r", b"f()\r",
-          b"111", b"\x15", b"333+333\r", b"\x04"]
+          b"111", b"\x15", b"333+333\r",
+          b"cons", b"\t", b"\r",
+          b"\x04"]
 out = bytearray()
 i = 0
 deadline = time.time() + 10
@@ -61,7 +65,10 @@ hascont = "... " in visible   # multi-line continuation lines echoed to transcri
 # "111333" to be ABSENT is what actually proves the chord fired — "666" alone is
 # ambiguous, since 111333+333 == 111666 also contains "666".
 has666 = "666" in visible and "111333" not in visible
-print("CODE=%d HAS42=%d CONT=%d CHORD=%d" % (code, has42, hascont, has666))
+# Tab must extend "cons" -> "console" and the completed line gets submitted, so
+# the transcript echoes "> console" (the Input's text after completion).
+hascomp = "> console" in visible
+print("CODE=%d HAS42=%d CONT=%d CHORD=%d COMP=%d" % (code, has42, hascont, has666, hascomp))
 PY
 )"
 
@@ -69,7 +76,8 @@ PY
 # input is echoed line-by-line; CHORD proves Ctrl-U reached the Input (modifier
 # forwarding) — "111" was killed so "333+333" -> 666 with no "111333" leftover
 # (111333+333 == 111666 also contains "666", so the absence check is essential).
-echo "$OUT" | grep -q "CODE=0 HAS42=1 CONT=1 CHORD=1" || {
+# COMP proves Tab completion: "cons" was extended to "console" and submitted.
+echo "$OUT" | grep -q "CODE=0 HAS42=1 CONT=1 CHORD=1 COMP=1" || {
     echo "FAIL: Tui REPL smoke ($OUT)"; exit 1; }
 
 # History should have been persisted (JSON-encoded, one entry per line).

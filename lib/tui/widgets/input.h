@@ -57,6 +57,10 @@ signals:
     // key-dispatch order (directional focus-nav would otherwise swallow them).
     void upPressed();
     void downPressed();
+    // Emitted when Tab is delivered to the Input — i.e. only when the host has
+    // opted in via `acceptsTab: true` (otherwise the Screen moves focus). Lets a
+    // host drive Tab completion without depending on Screen key-dispatch order.
+    void tabPressed();
 
 protected:
     QString  skinRoleName() const override { return QStringLiteral("Input"); }

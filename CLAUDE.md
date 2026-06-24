@@ -150,7 +150,14 @@ act on chords (the `Input` readline keys) and the struct can grow new fields
 without re-churning every override; QML still reads modifiers from the Screen's
 `lastModifiers` property + `Mod.*`.
 Tests: `tests/test-repl.sh` (cooked-mode) + `tests/test-repl-tui.sh` (pty-driven
-Tui). Remaining: TAB completion (needs `Input` to retain Tab vs focus-nav).
+Tui). TAB completion LANDED: the `Input` emits a generic `tabPressed` signal
+(delivered only when the host sets `acceptsTab: true`, mirroring `upPressed`/
+`downPressed`), and the Tui front-end drives `repl.complete(text, cursor)` — a
+front-end-agnostic `Repl` core method returning `{start, prefix, common,
+candidates}` that completes against the global object or a dotted base's members,
+extending the common prefix inline and listing candidates in the transcript when
+ambiguous. Deep Qt meta-object method walk (`QFile.<TAB>` → `open`/`close`) and
+wiring `complete` into the telnet sample are deferred.
 
 ## Wrapper class pattern
 
@@ -485,7 +492,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   cooked-mode remains the piped/non-TTY fallback (see the REPL section above).
   Remaining: C's production version (per-connection engine/thread); D's
   remote/multiplexed transport half (terminal-I/O abstraction, telnet IAC,
-  relax `s_active`); TAB completion in the Tui REPL.
+  relax `s_active`).
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch

@@ -1,8 +1,13 @@
 #include "repl.h"
 
 #include <QJSValue>
+#include <QJSValueIterator>
+#include <QList>
 #include <QQmlEngine>
+#include <QStringList>
 #include <QtGlobal>
+
+#include <algorithm>
 
 // --- synchronous console capture -----------------------------------------
 // `console.log()`/`print()` in QML route through Qt's process-global message
@@ -147,4 +152,97 @@ bool Repl::isComplete(const QString& s) const
     }
     // Incomplete if braces are unmatched or a string/block-comment is still open.
     return depth <= 0 && state != String && state != BlockComment;
+}
+
+QJSValue Repl::complete(const QString& text, int cursor)
+{
+    // Clamp cursor into range.
+    if (cursor < 0)
+        cursor = 0;
+    if (cursor > text.size())
+        cursor = text.size();
+
+    // Walk back over identifier chars [A-Za-z0-9_$] to find the token's start.
+    auto isIdent = [](QChar c) {
+        return c.isLetterOrNumber() || c == u'_' || c == u'$';
+    };
+    int start = cursor;
+    while (start > 0 && isIdent(text.at(start - 1)))
+        --start;
+    const QString prefix = text.mid(start, cursor - start);
+
+    // Resolve the object whose members to enumerate. When a '.' precedes the
+    // token the user wants MEMBER completion: collect the dotted-identifier base
+    // ending at that '.', evaluate it, and enumerate its members. Only a plain
+    // identifier.chain is evaluated — anything else (brackets, operators,
+    // spaces, a leading dot) bails to no candidates rather than risk evaluating
+    // an arbitrary expression or falling back to (wrong) global completion.
+    QJSValue base;
+    bool scoped = false;   // member completion intended (a '.' precedes token)
+    if (start > 0 && text.at(start - 1) == u'.') {
+        scoped = true;
+        int i = start - 1;              // index of the '.' before the token
+        QStringList segs;
+        while (true) {
+            --i;                        // skip the '.', sit on the segment's last char
+            const int segEnd = i + 1;
+            while (i >= 0 && isIdent(text.at(i)))
+                --i;
+            if (i + 1 == segEnd)        // empty segment (leading/double dot) → bail
+                break;
+            segs.prepend(text.mid(i + 1, segEnd - (i + 1)));
+            if (i < 0 || text.at(i) != u'.')
+                break;                  // base chain ends (no further dot)
+        }
+        if (!segs.isEmpty()) {
+            QJSValue v = m_engine.evaluate(segs.join(u'.'));
+            if (!v.isError() && v.isObject())
+                base = v;
+        }
+    } else {
+        base = m_engine.globalObject();
+    }
+
+    // Enumerate matching names. An empty prefix against the global object would
+    // list ~every global, so suppress that case; empty-prefix member completion
+    // (obj.|) is allowed. A scoped base that didn't resolve leaves base invalid
+    // (isObject() false) → no candidates.
+    QList<QString> names;
+    if (base.isObject() && !(prefix.isEmpty() && !scoped)) {
+        QJSValueIterator it(base);
+        while (it.hasNext()) {
+            it.next();
+            const QString name = it.name();
+            if (name.startsWith(prefix))
+                names.append(name);
+        }
+    }
+
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+
+    // Longest common prefix shared by all candidates (>= prefix).
+    QString common = prefix;
+    if (!names.isEmpty()) {
+        common = names.first();
+        for (const QString& n : names) {
+            const int m = qMin(common.length(), n.length());
+            int len = 0;
+            while (len < m && common.at(len) == n.at(len))
+                ++len;
+            common = common.left(len);
+            if (common.isEmpty())
+                break;
+        }
+    }
+
+    QJSValue obj = m_engine.newObject();
+    obj.setProperty(QStringLiteral("start"), start);
+    obj.setProperty(QStringLiteral("prefix"), prefix);
+    obj.setProperty(QStringLiteral("common"), common);
+    QJSValue arr = m_engine.newArray(names.size());
+    for (int k = 0; k < names.size(); ++k)
+        arr.setProperty(k, names[k]);
+    obj.setProperty(QStringLiteral("candidates"), arr);
+    return obj;
 }
