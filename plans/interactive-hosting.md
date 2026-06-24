@@ -61,12 +61,36 @@ sidesteps this entirely; only a *TUI over a transport* runs into it.
   `Repl` core in `lib/qore-runtime/repl.*`). Fork resolved: **cooked-mode line
   input over a `QSocketNotifier`**, event-loop-native — async output interleaves
   and `exit()` works, no linenoise (blocking → fights the event loop) and no
-  GNU readline (GPL). Editing is cooked-mode only (no arrows/history); the
-  editing upgrade is deferred to **D** (the Tui backend reuses the same `Repl`
-  core via its `Q_INVOKABLE evaluate`). Multi-line via brace balancing; EOF
+  GNU readline (GPL). Multi-line via brace balancing; EOF
   (Ctrl-D / closed pipe) abandons pending async like Node. Covered by
   `tests/test-repl.sh`. New V4 quirk #33 (promise reactions must be attached
   inside an `evaluate`, not via a post-evaluate C++ `.then` call).
+- **Editing + history upgrade — DONE (2026-06).** The cooked-mode reader is now
+  the *fallback* path (piped stdin / non-TTY). On an interactive TTY, `qorejs -i`
+  loads a **Tui front-end** (`app/qorejs/repl-tui.qml`, an
+  `InlineRegion { Input {} }` embedded as `qrc:/qorejs/repl-tui.qml`, launched by
+  `runReplTui`) that adds real line editing (cursor/Home/End/Backspace), **Up/Down
+  history** persisted JSON-per-line to `$HOME/.config/qorejs/history`, and
+  multi-line continuation — all over the *same* shared `repl` core via
+  `repl.evaluateLogged` + the new `repl.isComplete` (the brace-balancer lifted out
+  of the cooked-mode front-end so both share one implementation). History recall
+  rides two new generic `Input` signals (`upPressed`/`downPressed`), keeping the
+  host-agnostic `Tui` plugin free of any REPL concept. Covered by
+  `tests/test-repl-tui.sh` (drives a real pty). This is the *local* slice of D;
+  the transport/remote half (below) is still open.
+  - **Editing chords + modifier forwarding (2026-06).** The TUI `keyEvent`
+    virtual now takes a `const tui::KeyEvent&` (`{ key, modifiers, text }`,
+    threaded through all widget overrides + dispatch), so the `Input`
+    widget implements Emacs/readline keys (Ctrl-A/E start/end, Ctrl-B/F char,
+    Ctrl-W word, Ctrl-U/K kill). Ctrl-D is left to the host (REPL EOF/quit). QML
+    handlers still read modifiers from the Screen's `lastModifiers` property
+    (unchanged), so no `onKeyPressed` signatures broke. Also fixed two latent
+    `InlineRegion` framework bugs the REPL surfaced: teardown (cursor-below +
+    newline) now runs on `QCoreApplication::aboutToQuit` (the engine is leaked at
+    exit so the destructor never fired), and `doRender` clears the region before
+    a full redraw so a width-shrink doesn't leave a stale wider frame.
+  - **Remaining:** TAB completion (needs `Input` to retain Tab, which currently
+    yields to focus-nav).
 - New mode in `main.cpp`: no script arg (or `-i`) → REPL.
 - New `src/repl.cpp`: `QSocketNotifier` on `STDIN_FILENO`, read a line,
   `engine.evaluate(line, "<repl>")`, print `result.toString()`.
@@ -175,6 +199,9 @@ zero-Tui-dependency interactive binary is wanted.
   / SSH tunnel. Worth stating explicitly in the design.
 
 ### D. TUI over a transport (and multiple concurrent TUIs) — the big one
+> Note: the *local* Tui-REPL slice of D (line editing + history for `qorejs -i`)
+> LANDED — see section A. What remains below is the **remote/multiplexed**
+> transport refactor, which is independent of that and still open.
 - Requires **abstracting the terminal transport** out of `TuiScreenBase` /
   `RawMode` / the ANSI emitter: replace the baked-in `STDIN_FILENO` /
   `STDOUT_FILENO` with an injectable byte source/sink, and replace local

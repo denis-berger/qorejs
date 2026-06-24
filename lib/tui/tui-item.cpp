@@ -4,6 +4,7 @@
 #include "tui-glyphs.h"
 #include "tui-screen-base.h"
 #include "tui-theme.h"
+#include "tui/input/key.h"
 #include "tui/render/ansi-emitter.h"
 #include "tui/render/cell-buffer.h"
 
@@ -241,10 +242,12 @@ bool TuiItem::hasActiveFocus() const
 
 // -----------------------------------------------------------------------------
 
-bool TuiItem::keyEvent(int key, const QString& text)
+bool TuiItem::keyEvent(const tui::KeyEvent& e)
 {
+    // The item-level keyPressed signal stays (key, text); QML reads modifiers
+    // from the Screen's lastModifiers property (see tui-modifier-display.qml).
     m_keyAccepted = false;
-    emit keyPressed(key, text);
+    emit keyPressed(int(e.key), e.text);
     return m_keyAccepted;
 }
 

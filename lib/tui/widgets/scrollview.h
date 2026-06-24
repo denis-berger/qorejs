@@ -20,7 +20,7 @@ public:
     int  contentOriginX() const override { return borderInset(); }
     int  contentOriginY() const override { return borderInset(); }
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
     void wheelEvent(TuiMouseEvent* event) override;
 
 signals:

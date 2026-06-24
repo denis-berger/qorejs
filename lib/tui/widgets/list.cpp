@@ -354,8 +354,9 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiList::keyEvent(int key, const QString& text)
+bool TuiList::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     switch (key) {
     case tui::Up:
         setCurrentIndex(m_currentIndex - 1);
@@ -381,7 +382,7 @@ bool TuiList::keyEvent(int key, const QString& text)
     default:
         break;
     }
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------

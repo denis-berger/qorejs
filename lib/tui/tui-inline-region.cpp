@@ -1,5 +1,7 @@
 #include "tui-inline-region.h"
 
+#include <QCoreApplication>
+
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -12,8 +14,16 @@ TuiInlineRegion::TuiInlineRegion(QObject* parent)
 
 TuiInlineRegion::~TuiInlineRegion()
 {
-    if (s_active != this)
+    emitExitSequence();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::emitExitSequence()
+{
+    if (m_exited || s_active != this)
         return;
+    m_exited = true;
 
     struct winsize ws;
     int termRows = 24;
@@ -63,6 +73,14 @@ void TuiInlineRegion::componentComplete()
     initTerminal(/*altScreen=*/false);
     if (!s_active)
         return;
+
+    // The engine (and this object) is normally leaked at process exit, so the
+    // destructor's restore never runs — finalize the region on app shutdown
+    // instead, which covers exit()/Qt.quit() and the raw-mode Ctrl-C path
+    // (QCoreApplication::exit(0) from TuiScreenBase::onStdinReady).
+    if (auto* app = QCoreApplication::instance())
+        connect(app, &QCoreApplication::aboutToQuit,
+                this, [this] { emitExitSequence(); });
 
     if (m_regionHeight <= 0) {
         qWarning("Tui.InlineRegion: regionHeight must be > 0");
@@ -145,10 +163,18 @@ void TuiInlineRegion::doRender()
     int startRow = termRows - m_regionHeight + 1;
 
     QByteArray out;
-    if (m_diffEnabled && !sizeChanged)
+    if (m_diffEnabled && !sizeChanged) {
         tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out, startRow);
-    else
+    } else {
+        // Full redraw (first frame or a size change). emitFull writes exactly
+        // `cols` cells per row with no erase, so a width shrink would leave the
+        // previous, wider frame's tail on screen. Clear from the region top to
+        // end of screen first (ED, mode 0 — leaves the scrollback above intact).
+        out += "\x1b[";
+        out += QByteArray::number(startRow);
+        out += ";1H\x1b[J";
         tui::emitFull(m_buffer, m_tier, out, startRow);
+    }
     appendCursorSequence(out, startRow);
     m_lastOutput = out;
     ::write(STDOUT_FILENO, out.constData(), out.size());

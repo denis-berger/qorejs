@@ -462,7 +462,7 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev)
         TuiItem* before = m_focusedItem;
         TuiItem* target = m_focusedItem;
         while (target && target != this) {
-            if (target->keyEvent(int(ev.key), ev.text)) {
+            if (target->keyEvent(ev)) {
                 handled = true;
                 break;
             }

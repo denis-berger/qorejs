@@ -419,8 +419,9 @@ void TuiTree::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiTree::keyEvent(int key, const QString& text)
+bool TuiTree::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     switch (key) {
     case tui::Up:       setCurrentIndex(m_currentIndex - 1); return true;
     case tui::Down:     setCurrentIndex(m_currentIndex + 1); return true;
@@ -464,7 +465,7 @@ bool TuiTree::keyEvent(int key, const QString& text)
     default:
         break;
     }
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------

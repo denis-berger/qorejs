@@ -62,7 +62,7 @@ public:
     Q_INVOKABLE int     separatorWidth() const { return m_separatorWidth; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
     void wheelEvent(TuiMouseEvent* event) override;
 

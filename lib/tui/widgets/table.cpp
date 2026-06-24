@@ -526,8 +526,9 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiTable::keyEvent(int key, const QString& text)
+bool TuiTable::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     int headerRows = m_showHeader ? 1 : 0;
     switch (key) {
     case tui::Up:
@@ -554,7 +555,7 @@ bool TuiTable::keyEvent(int key, const QString& text)
     default:
         break;
     }
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------

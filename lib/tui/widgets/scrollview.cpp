@@ -109,8 +109,9 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiScrollView::keyEvent(int key, const QString& text)
+bool TuiScrollView::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     int ch = effContentHeight();
     switch (key) {
     case tui::Up:
@@ -134,7 +135,7 @@ bool TuiScrollView::keyEvent(int key, const QString& text)
     default:
         break;
     }
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------

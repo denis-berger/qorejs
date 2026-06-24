@@ -221,11 +221,18 @@ void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiInput::keyEvent(int key, const QString& text)
+bool TuiInput::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
+    const int modifiers = e.modifiers;
+    const QString& text = e.text;
     // Printable character input.  Owned by the widget even when rejected at
-    // maximumLength.
-    if (key < tui::Escape && !text.isEmpty()) {
+    // maximumLength.  Guard out control-byte combos: the key parser delivers
+    // Ctrl+<letter> as a control key code (0x01..0x1A) with a non-empty letter
+    // text (e.g. Ctrl-D → key 0x04, text "D"); requiring a printable key code
+    // (>= 0x20) stops those from being typed as literal characters, leaving the
+    // host free to act on them (Ctrl-D = EOF, etc.).
+    if (key >= 0x20 && key < tui::Escape && !text.isEmpty()) {
         // In overwrite mode, typed chars replace those under the cursor
         // (up to end of text) rather than shifting them right.
         int overwritten = m_overwriteMode
@@ -240,6 +247,60 @@ bool TuiInput::keyEvent(int key, const QString& text)
         emit cursorPositionChanged();
         scheduleRender();
         return true;
+    }
+
+    // Emacs/readline editing chords (Ctrl+letter). The parser reports these as a
+    // control key code (Ctrl-A = 0x01 … Ctrl-Z = 0x1A) carrying the Ctrl
+    // modifier. Ctrl-D (0x04) and any chord not handled here deliberately bubble
+    // to the host (e.g. the REPL treats Ctrl-D as EOF).
+    if ((modifiers & tui::Ctrl) && key >= 0x01 && key <= 0x1A) {
+        switch (key) {
+        case 0x01: // Ctrl-A → start of line
+            setCursorPosition(0);
+            return true;
+        case 0x05: // Ctrl-E → end of line
+            setCursorPosition(m_text.length());
+            return true;
+        case 0x02: // Ctrl-B → back one char
+            setCursorPosition(m_cursorPos - 1);
+            return true;
+        case 0x06: // Ctrl-F → forward one char
+            setCursorPosition(m_cursorPos + 1);
+            return true;
+        case 0x15: // Ctrl-U → kill to start of line
+            if (m_cursorPos > 0) {
+                m_text.remove(0, m_cursorPos);
+                m_cursorPos = 0;
+                emit textChanged();
+                ensureCursorVisible();
+                emit cursorPositionChanged();
+                scheduleRender();
+            }
+            return true;
+        case 0x0B: // Ctrl-K → kill to end of line
+            if (m_cursorPos < m_text.length()) {
+                m_text.truncate(m_cursorPos);
+                emit textChanged();
+                scheduleRender();
+            }
+            return true;
+        case 0x17: { // Ctrl-W → delete previous word
+            int p = m_cursorPos;
+            while (p > 0 && m_text.at(p - 1).isSpace()) --p;
+            while (p > 0 && !m_text.at(p - 1).isSpace()) --p;
+            if (p < m_cursorPos) {
+                m_text.remove(p, m_cursorPos - p);
+                m_cursorPos = p;
+                emit textChanged();
+                ensureCursorVisible();
+                emit cursorPositionChanged();
+                scheduleRender();
+            }
+            return true;
+        }
+        default:
+            break;   // unhandled Ctrl chords bubble to the host
+        }
     }
 
     switch (key) {
@@ -278,11 +339,17 @@ bool TuiInput::keyEvent(int key, const QString& text)
     case tui::Enter:
         emit accepted();
         return true;
+    case tui::Up:
+        emit upPressed();
+        return true;
+    case tui::Down:
+        emit downPressed();
+        return true;
     default:
         break;
     }
 
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------

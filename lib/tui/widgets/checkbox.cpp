@@ -180,13 +180,14 @@ void TuiCheckbox::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiCheckbox::keyEvent(int key, const QString& text)
+bool TuiCheckbox::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     if (key == tui::Enter || key == 0x20) {
         toggle();
         return true;
     }
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------

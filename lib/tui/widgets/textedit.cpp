@@ -376,8 +376,10 @@ void TuiTextEdit::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiTextEdit::keyEvent(int key, const QString& text)
+bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
+    const QString& text = e.text;
     // Navigation keys work in both normal and readOnly mode.  They are owned
     // by the widget even at a boundary (no directional-focus escape).
     switch (key) {
@@ -450,7 +452,7 @@ bool TuiTextEdit::keyEvent(int key, const QString& text)
     }
 
     if (m_readOnly)
-        return TuiItem::keyEvent(key, text);
+        return TuiItem::keyEvent(e);
 
     // Toggle insert/overwrite mode.
     if (key == tui::Insert) {
@@ -570,5 +572,5 @@ bool TuiTextEdit::keyEvent(int key, const QString& text)
         break;
     }
 
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }

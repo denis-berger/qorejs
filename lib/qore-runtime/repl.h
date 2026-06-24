@@ -38,6 +38,13 @@ public:
     // Returns a JS object { result: "<display string>", log: "<captured text>" }.
     Q_INVOKABLE QJSValue evaluateLogged(const QString& src);
 
+    // True if `src` is a complete, evaluable snippet — i.e. all braces/parens/
+    // brackets are balanced and no string/block-comment is left open. V4 exposes
+    // no incomplete-parse signal, so this cheap delimiter scan is how a front-end
+    // decides whether to evaluate or keep reading a multi-line block under a
+    // continuation prompt. Shared by the cooked-mode and Tui front-ends.
+    Q_INVOKABLE bool isComplete(const QString& src) const;
+
 private:
     QQmlEngine& m_engine;
 };

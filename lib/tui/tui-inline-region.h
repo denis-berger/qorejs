@@ -36,7 +36,14 @@ protected:
     void onSigwinch() override;
 
 private:
+    // Move the cursor out of the live region (or erase it) so the shell prompt
+    // resumes on a clean line. Idempotent — runs on QCoreApplication::aboutToQuit
+    // (the engine, and thus this object, is typically leaked at exit so the
+    // destructor never fires) and again from the destructor as a fallback.
+    void emitExitSequence();
+
     int  m_regionHeight = 0;
     bool m_clearOnExit = false;
     bool m_shrinkWarned = false;
+    bool m_exited = false;
 };

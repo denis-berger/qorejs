@@ -195,13 +195,14 @@ void TuiRadioButton::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
-bool TuiRadioButton::keyEvent(int key, const QString& text)
+bool TuiRadioButton::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     if (key == tui::Enter || key == 0x20) {
         activate();
         return true;
     }
-    return TuiItem::keyEvent(key, text);
+    return TuiItem::keyEvent(e);
 }
 
 // -----------------------------------------------------------------------------
@@ -372,11 +373,12 @@ void TuiRadioSet::selectButton(TuiRadioButton* rb, bool userInitiated)
 
 // -----------------------------------------------------------------------------
 
-bool TuiRadioSet::keyEvent(int key, const QString& text)
+bool TuiRadioSet::keyEvent(const tui::KeyEvent& e)
 {
+    const int key = e.key;
     QVector<TuiRadioButton*> rs = radios();
     if (rs.isEmpty())
-        return TuiItem::keyEvent(key, text);
+        return TuiItem::keyEvent(e);
     int cur = qBound(0, m_currentIndex, rs.size() - 1);
 
     switch (key) {
@@ -402,5 +404,5 @@ bool TuiRadioSet::keyEvent(int key, const QString& text)
     default:
         break;
     }
-    return TuiItem::keyEvent(key, text);   // Left/Right/Tab bubble up
+    return TuiItem::keyEvent(e);   // Left/Right/Tab bubble up
 }

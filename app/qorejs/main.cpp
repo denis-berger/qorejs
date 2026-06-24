@@ -11,6 +11,7 @@
 #include <QStringList>
 #include <QTextStream>
 #include <cstdio>
+#include <unistd.h>
 
 // -----------------------------------------------------------------------------
 
@@ -43,7 +44,8 @@ static void printHelp()
         << "  qorejs <script.qml> [args...]  Run a QML file\n"
         << "  qorejs <script.mjs> [args...]  Run an ES module file\n"
         << "  qorejs -e '<code>'             Evaluate one-liner (JS)\n"
-        << "  qorejs -i, --interactive       Interactive REPL\n"
+        << "  qorejs -i, --interactive       Interactive REPL (Tui editing +\n"
+        << "                                 history on a TTY; line-mode if piped)\n"
         << "  qorejs --version\n"
         << "  qorejs --help\n";
 }
@@ -83,7 +85,14 @@ int main(int argc, char** argv)
 
     if (first == "-i" || first == "--interactive") {
         Runtime rt = makeRuntime(QStringLiteral("<repl>"), args.mid(1));
-        int immediate = runRepl(*rt.engine, *rt.tracker);
+        // On an interactive terminal use the rich Tui front-end (line editing,
+        // history, multi-line); when input or output is redirected (pipes,
+        // tests) fall back to the cooked-mode line reader. Both drive the same
+        // shared `repl` core.
+        const bool interactiveTty =
+            ::isatty(STDIN_FILENO) && ::isatty(STDOUT_FILENO);
+        int immediate = interactiveTty ? runReplTui(*rt.engine, *rt.tracker)
+                                       : runRepl(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

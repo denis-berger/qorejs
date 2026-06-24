@@ -46,7 +46,7 @@ public:
     bool acceptsTab() const override;
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
     void wheelEvent(TuiMouseEvent* event) override;
     bool cursorInfo(int& col, int& row, int& shapeCode) const override;

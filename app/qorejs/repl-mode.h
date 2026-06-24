@@ -42,3 +42,10 @@ private:
 // survives idle evals), construct the session, and return -1 ("enter the event
 // loop"). The caller then `return app.exec();` from main.
 int runRepl(QQmlEngine& engine, EventTracker& tracker);
+
+// Rich Tui front-end for an interactive TTY: loads the embedded
+// qrc:/qorejs/repl-tui.qml (InlineRegion + Input over the same shared `repl`
+// core), adding line editing, history, and multi-line continuation. Returns -1
+// to enter the event loop, or a positive code if the UI fails to load. Falls to
+// the caller to use runRepl() instead when stdin/stdout is not a TTY.
+int runReplTui(QQmlEngine& engine, EventTracker& tracker);

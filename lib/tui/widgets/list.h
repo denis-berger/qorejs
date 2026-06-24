@@ -45,7 +45,7 @@ public:
     Q_INVOKABLE bool prefixIsExplicit() const { return m_prefixExplicit; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
     void wheelEvent(TuiMouseEvent* event) override;
 

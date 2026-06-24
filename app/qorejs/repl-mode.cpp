@@ -4,8 +4,11 @@
 #include "event-tracker.h"
 
 #include <QCoreApplication>
+#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QSocketNotifier>
+#include <QTextStream>
+#include <QUrl>
 
 #include <cstdio>
 #include <unistd.h>
@@ -104,36 +107,9 @@ void ReplSession::ingestLine(const QString& line)
 
 bool ReplSession::isBalanced(const QString& s) const
 {
-    int depth = 0;
-    enum { Code, LineComment, BlockComment, String } state = Code;
-    QChar quote;
-    bool escape = false;
-    for (int i = 0; i < s.size(); ++i) {
-        const QChar c = s.at(i);
-        const QChar n = (i + 1 < s.size()) ? s.at(i + 1) : QChar();
-        switch (state) {
-        case String:
-            if (escape)            escape = false;
-            else if (c == u'\\')   escape = true;
-            else if (c == quote)   state = Code;
-            break;
-        case LineComment:
-            if (c == u'\n')        state = Code;
-            break;
-        case BlockComment:
-            if (c == u'*' && n == u'/') { state = Code; ++i; }
-            break;
-        default: // Code
-            if (c == u'\'' || c == u'"' || c == u'`') { state = String; quote = c; }
-            else if (c == u'/' && n == u'/') { state = LineComment; ++i; }
-            else if (c == u'/' && n == u'*') { state = BlockComment; ++i; }
-            else if (c == u'{' || c == u'(' || c == u'[') ++depth;
-            else if (c == u'}' || c == u')' || c == u']') --depth;
-            break;
-        }
-    }
-    // Open if braces are unmatched or a string/block-comment is still open.
-    return depth <= 0 && state != String && state != BlockComment;
+    // The delimiter-balance heuristic lives in the shared Repl core, so the
+    // cooked-mode and Tui front-ends agree on what counts as a complete block.
+    return m_repl->isComplete(s);
 }
 
 int runRepl(QQmlEngine& engine, EventTracker& tracker)
@@ -144,4 +120,25 @@ int runRepl(QQmlEngine& engine, EventTracker& tracker)
     tracker.disableAutoQuit();
     new ReplSession(engine, &engine);
     return -1;   // caller does `return app.exec();`
+}
+
+int runReplTui(QQmlEngine& engine, EventTracker& tracker)
+{
+    // Same lifetime contract as runRepl: keep the loop alive (the InlineRegion
+    // owns stdin in raw mode and quits via Qt.quit()/Ctrl-C, not the tracker).
+    tracker.disableAutoQuit();
+
+    QQmlComponent comp(&engine, QUrl(QStringLiteral("qrc:/qorejs/repl-tui.qml")));
+    if (comp.isError()) {
+        QTextStream(stderr) << "qorejs: REPL UI load error:\n"
+                            << comp.errorString();
+        return 1;
+    }
+    QObject* root = comp.create();
+    if (!root) {
+        QTextStream(stderr) << "qorejs: REPL UI failed to instantiate\n";
+        return 1;
+    }
+    root->setParent(&engine);   // live across app.exec()
+    return -1;
 }

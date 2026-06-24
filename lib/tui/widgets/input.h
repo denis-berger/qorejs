@@ -39,7 +39,7 @@ public:
     Q_INVOKABLE int scrollOffset() const { return m_scrollOffset; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
     bool cursorInfo(int& col, int& row, int& shapeCode) const override;
 
@@ -52,6 +52,11 @@ signals:
     void cursorPositionChanged();
     void overwriteModeChanged();
     void accepted();
+    // Emitted when Up/Down arrive and the Input has no use for them. Lets a
+    // host drive history recall or suggestions without depending on Screen
+    // key-dispatch order (directional focus-nav would otherwise swallow them).
+    void upPressed();
+    void downPressed();
 
 protected:
     QString  skinRoleName() const override { return QStringLiteral("Input"); }

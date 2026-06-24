@@ -114,3 +114,37 @@ QJSValue Repl::evaluateLogged(const QString& src)
     obj.setProperty(QStringLiteral("log"), captured);
     return obj;
 }
+
+bool Repl::isComplete(const QString& s) const
+{
+    int depth = 0;
+    enum { Code, LineComment, BlockComment, String } state = Code;
+    QChar quote;
+    bool escape = false;
+    for (int i = 0; i < s.size(); ++i) {
+        const QChar c = s.at(i);
+        const QChar n = (i + 1 < s.size()) ? s.at(i + 1) : QChar();
+        switch (state) {
+        case String:
+            if (escape)            escape = false;
+            else if (c == u'\\')   escape = true;
+            else if (c == quote)   state = Code;
+            break;
+        case LineComment:
+            if (c == u'\n')        state = Code;
+            break;
+        case BlockComment:
+            if (c == u'*' && n == u'/') { state = Code; ++i; }
+            break;
+        default: // Code
+            if (c == u'\'' || c == u'"' || c == u'`') { state = String; quote = c; }
+            else if (c == u'/' && n == u'/') { state = LineComment; ++i; }
+            else if (c == u'/' && n == u'*') { state = BlockComment; ++i; }
+            else if (c == u'{' || c == u'(' || c == u'[') ++depth;
+            else if (c == u'}' || c == u')' || c == u']') --depth;
+            break;
+        }
+    }
+    // Incomplete if braces are unmatched or a string/block-comment is still open.
+    return depth <= 0 && state != String && state != BlockComment;
+}

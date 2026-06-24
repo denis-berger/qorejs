@@ -119,22 +119,38 @@ qorejs <script.js> [script-args...]   # JS mode: evaluate script in engine
 qorejs <script.qml> [script-args...]  # QML mode: QQmlComponent load + run
 qorejs <script.mjs> [script-args...]  # ESM mode: engine.importModule()
 qorejs -e '<code>'                    # eval one-liner (JS)
-qorejs -i, --interactive              # REPL (cooked-mode, event-loop-native)
+qorejs -i, --interactive              # REPL (Tui editing+history on a TTY; cooked-mode if piped)
 qorejs --version / --help
 ```
 
 All modes share the same engine instance and binding globals.
 
-The `-i` REPL reads cooked-mode lines through a `QSocketNotifier`, so it is
-event-loop-native: async output (timers/promises/signals) interleaves with the
-prompt and `exit()`/`Qt.quit()` work. EOF (Ctrl-D, or a closed pipe) ends the
-session and abandons pending async (like Node's REPL). Editing is cooked-mode
-only (backspace/Ctrl-W/Ctrl-U/Ctrl-D — no arrows/history; those arrive with a
-future Tui-based backend). Multi-line blocks continue under a `... ` prompt via
-brace/paren/bracket balancing. Dot-commands: `.exit`, `.help`. Evaluation lives
-in a shared `Repl` core (`lib/qore-runtime/repl.*` — a `QObject` with
-`Q_INVOKABLE evaluate`) so a future Tui-based REPL reuses the same logic over an
-`evaluate` binding; the cooked stdin front-end is `app/qorejs/repl-mode.*`.
+The `-i` REPL has **two front-ends over one shared `Repl` core**, chosen by
+whether stdin AND stdout are a TTY. **Interactive TTY → Tui front-end**
+(`app/qorejs/repl-tui.qml`, an `InlineRegion { Input {} }` embedded as
+`qrc:/qorejs/repl-tui.qml`, launched by `runReplTui`): real line editing
+(cursor/Home/End/Backspace plus Emacs/readline chords — Ctrl-A/E/B/F/U/K/W —
+implemented in the `Input` widget), **Up/Down history** persisted JSON-per-line
+to `$HOME/.config/qorejs/history`, multi-line continuation, scrollback
+transcript.
+**Piped/non-TTY → cooked-mode reader** (`app/qorejs/repl-mode.*`): lines through
+a `QSocketNotifier`, terminal line-discipline editing only (no arrows/history),
+the fallback that keeps tests pipe-friendly. Both are event-loop-native: async
+output (timers/promises/signals) interleaves and `exit()`/`Qt.quit()` work; EOF
+(Ctrl-D / closed pipe) abandons pending async like Node. Multi-line blocks
+continue under a `... ` prompt via brace/paren/bracket balancing. Dot-commands:
+`.exit`, `.help`. Evaluation lives in the shared `Repl` core
+(`lib/qore-runtime/repl.*` — a `QObject` with `Q_INVOKABLE evaluate`,
+`evaluateLogged`, and `isComplete` so both front-ends share the balancer). The
+Tui front-end drives history off two generic `Input` signals
+(`upPressed`/`downPressed`) and quits on Ctrl-D via the Screen's `keyPressed`,
+keeping the host-agnostic `Tui` plugin REPL-unaware. The TUI `keyEvent` virtual
+takes a `const tui::KeyEvent&` (`{ key, modifiers, text }`) — so C++ widgets can
+act on chords (the `Input` readline keys) and the struct can grow new fields
+without re-churning every override; QML still reads modifiers from the Screen's
+`lastModifiers` property + `Mod.*`.
+Tests: `tests/test-repl.sh` (cooked-mode) + `tests/test-repl-tui.sh` (pty-driven
+Tui). Remaining: TAB completion (needs `Input` to retain Tab vs focus-nav).
 
 ## Wrapper class pattern
 
@@ -180,7 +196,7 @@ clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) -> Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler
 importModule(path) -> namespace         // dynamic ES module load
-repl                                    // shared REPL eval core; repl.evaluate(src) -> display string
+repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).
@@ -462,10 +478,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `installRuntimeOn`). Both echo synchronous results AND console.log/print over
   the socket via `repl.evaluateLogged` (captures Qt messages per eval; only
   later async settlement still hits host stdout). Covered by
-  `tests/test-telnet-repl.js` + `tests/test-console-server.js`. Remaining: C's
-  production version (per-connection engine/thread), D (TUI-over-transport
-  refactor — also the editing/history upgrade path for the REPL via the `Repl`
-  core's `evaluate` binding).
+  `tests/test-telnet-repl.js` + `tests/test-console-server.js`. **D's local
+  slice LANDED (2026-06):** `qorejs -i` on an interactive TTY now loads a Tui
+  front-end (`app/qorejs/repl-tui.qml`) for line editing + Up/Down history +
+  multi-line, over the same `repl` core (`repl.isComplete` shares the balancer);
+  cooked-mode remains the piped/non-TTY fallback (see the REPL section above).
+  Remaining: C's production version (per-connection engine/thread); D's
+  remote/multiplexed transport half (terminal-I/O abstraction, telnet IAC,
+  relax `s_active`); TAB completion in the Tui REPL.
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch

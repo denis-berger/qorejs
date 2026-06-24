@@ -35,7 +35,7 @@ public:
     void    setBg(int v);
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
 
 signals:
@@ -86,7 +86,7 @@ public:
     // The set is the single focus stop: Up/Down/Home/End move+select among the
     // radios (radio groups select on move); Space/Enter re-activate the current
     // one.  Left/Right bubble for inter-control directional navigation.
-    bool keyEvent(int key, const QString& text) override;
+    bool keyEvent(const tui::KeyEvent& e) override;
 
 signals:
     void currentIndexChanged();

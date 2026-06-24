@@ -21,6 +21,7 @@
 namespace tui {
 class CellBuffer;
 enum class ColorTier;
+struct KeyEvent;   // input/key.h — passed by const-ref to keyEvent()
 }
 
 class TuiScreenBase;
@@ -432,7 +433,7 @@ protected:
     // override to handle keys internally and return true when they consume
     // the key; an unhandled (false) arrow key bubbles to the Screen, which
     // may use it for directional focus navigation.
-    virtual bool keyEvent(int key, const QString& text);
+    virtual bool keyEvent(const tui::KeyEvent& e);
     void childEvent(QChildEvent* event) override;
 
     QVector<TuiItem*> m_children;

@@ -9,6 +9,14 @@ file(GLOB QOREJS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
 add_executable(qorejs ${QOREJS_SOURCES})
+
+# Embed the Tui REPL document so `qorejs -i` on an interactive TTY can load it
+# from qrc:/qorejs/repl-tui.qml (no install-path lookup). `import Tui` still
+# resolves via the engine's runtime import paths regardless of the qrc URL.
+qt_add_resources(qorejs "qorejs_assets"
+    PREFIX "/qorejs"
+    FILES repl-tui.qml)
+
 # Emit to the build root (build/qorejs) — tests, examples and docs reference it.
 set_target_properties(qorejs PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 target_link_libraries(qorejs PRIVATE qore-runtime)
