@@ -2,6 +2,24 @@
 
 Status: design note. No version assignment. Feeds incremental binding work.
 
+## Landed (2026-06) — CLI arg parsing (off the numbered list)
+
+`QCommandLineParser` + `QCommandLineOption` landed in `lib/qt-bindings/`
+(`js-command-line-option.{h,cpp}`, `js-command-line-parser.{h,cpp}`),
+registered as eager Core+Qml globals in `register-all.cpp`. Value-type
+wrappers (QObject-with-member, like `js-dir`/`js-elapsed-timer`). `process(argv)`
+is auto-help: `--help`/`--version` → stdout + exit 0, parse error → stderr +
+exit 1, routed through the sticky `exit()` global so a trailing `exit(0)` can't
+override the code. Built on `parse()` + the public `helpText()` — NOT Qt's
+`process()`/`showHelp()` (both `Q_NORETURN`, both call `QCoreApplication::exit`,
+a no-op pre-exec per quirk #7). `QCommandLineOption` needs an explicit 3-arg
+ctor (V4 ignores C++ default args, quirk #15). Same-arity (string-vs-array)
+ctor overloads dispatch fine on 6.8.2 (quirk #11). `QCommandLineParser::isSet()`
+`qWarning`s on unregistered names, so `process()` tracks whether help/version
+were added before consulting them. Reachable from QML under qorejs (`argv`
+resolves — `examples/hello.qml`); `process()` with no args falls back to
+`QCoreApplication::arguments()`. Tests: `tests/test-command-line-parser.{js,sh}`.
+
 ## Landed (2026-06)
 
 The first host-portable batch shipped as the **`lib/qore-qml` plugin** (pure

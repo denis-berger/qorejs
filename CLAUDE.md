@@ -504,7 +504,17 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   cheap trio LANDED: #8 high-level fs (`Fs.copy`/`move`/`remove`/`removeTree`/
   `copyTree`/`mkpath`), #10 `QMimeDatabase` (host-portable `Mime` singleton),
   #12 `QElapsedTimer` (JS global). Remaining Tier-2: #9 `QLocale`, #11
-  `QXmlStream*`, #13 `QDataStream` pack/unpack, #14 `QSslSocket`.
+  `QXmlStream*`, #13 `QDataStream` pack/unpack, #14 `QSslSocket`. **CLI arg
+  parsing LANDED** (off the numbered list): `QCommandLineParser` +
+  `QCommandLineOption` (`lib/qt-bindings/js-command-line-*`, registered in
+  `register-all.cpp`). `process(argv)` is auto-help — `--help`/`--version`
+  print to stdout + exit 0, a parse error prints to stderr + exit 1, routed
+  through the sticky `exit()` global so the code can't be clobbered. Built on
+  `parse()` + the public `helpText()` rather than Qt's `process()`/`showHelp()`
+  (which are `Q_NORETURN` and call `QCoreApplication::exit` — a no-op pre-exec,
+  quirk #7). Reachable from JS and QML under qorejs (`argv` resolves in QML —
+  see `examples/hello.qml`); `process()` with no args falls back to
+  `QCoreApplication::arguments()`.
 - **Modular bindings** — `plans/done/qt-bindings-modular.md`: **DONE.** Network/Sql/
   DBus (joining Serial) are dlopen'd `Qore.*` plugins
   (`require('qore:network')` / `import Qore.Network`), so the binary links only
@@ -514,3 +524,8 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **V4 quirks audit** — `plans/v4-quirks.md`: standing pass to re-verify the
   exact scope of each "V4 quirks" entry above; some are stale/over-broad and
   cost us needless workarounds. #11 done (verified on 6.8.2).
+- **Hard exit** — `plans/hard-exit.md`: qorejs `exit()` is deferred (quirk #7),
+  so code after `exit()`/`QCommandLineParser.process()` still runs — `--help`
+  prints help then leaks the script body. A sentinel-throw recognized at the
+  `engine.evaluate` boundary would make `process()` terminal (JS mode; QML
+  swallows `onCompleted` throws, so out of scope). Design only; not built.

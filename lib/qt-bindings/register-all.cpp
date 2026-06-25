@@ -1,5 +1,7 @@
 #include "register-all.h"
 
+#include "js-command-line-option.h"
+#include "js-command-line-parser.h"
 #include "js-cryptographic-hash.h"
 #include "js-date-time.h"
 #include "js-dir.h"
@@ -77,6 +79,9 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));
     g.setProperty("QElapsedTimer",      engine.newQMetaObject(&JsElapsedTimer::staticMetaObject));
     g.setProperty("QRegularExpression", engine.newQMetaObject(&JsRegularExpression::staticMetaObject));
+
+    g.setProperty("QCommandLineParser", engine.newQMetaObject(&JsCommandLineParser::staticMetaObject));
+    g.setProperty("QCommandLineOption", engine.newQMetaObject(&JsCommandLineOption::staticMetaObject));
 
     g.setProperty("QSettings",          engine.newQMetaObject(&JsSettings::staticMetaObject));
     g.setProperty("QTextStream",        engine.newQMetaObject(&JsTextStream::staticMetaObject));
