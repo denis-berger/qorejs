@@ -1,5 +1,6 @@
 #include "runner.h"
 #include "event-tracker.h"
+#include "hard-exit.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -38,6 +39,15 @@ static int reportIfError(const QJSValue& result)
 {
     if (!result.isError())
         return -1;
+
+    // Hard-exit sentinel (QCommandLineParser::process() --help/--version/error):
+    // the throw already aborted the script body synchronously; return the
+    // carried code silently so main() exits with it without entering the event
+    // loop (no "Uncaught ..." noise). See plans/hard-exit.md.
+    if (int code = qorejs::hardExitCode(result.property("message").toString());
+        code >= 0)
+        return code;
+
     QTextStream(stderr)
         << "Uncaught " << result.property("name").toString() << ": "
         << result.property("message").toString() << "\n"

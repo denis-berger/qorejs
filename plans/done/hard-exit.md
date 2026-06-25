@@ -1,8 +1,11 @@
 # Hard exit — synchronous script abort with a clean exit code
 
-> **Status: design exploration.** Nothing implemented. Captures the gap exposed
-> by `QCommandLineParser.process()` (auto-help) so future-us remembers the shape
-> and why it's JS-mode-scoped.
+> **Status: DONE** (Approach A, v1 internal-only). `QCommandLineParser::process()`
+> /`showHelp()`/`showVersion()` throw a hard-exit sentinel (`lib/qore-core/hard-exit.h`)
+> recognized by `reportIfError` (`lib/qore-core/runner.cpp`), so they're terminal in
+> JS mode — the script body no longer leaks, and `main()` returns the carried code
+> without entering the event loop. `exit()` itself stays deferred. The notes below
+> capture the gap exposed
 
 ## Context — why this exists
 

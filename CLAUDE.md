@@ -508,8 +508,13 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   parsing LANDED** (off the numbered list): `QCommandLineParser` +
   `QCommandLineOption` (`lib/qt-bindings/js-command-line-*`, registered in
   `register-all.cpp`). `process(argv)` is auto-help — `--help`/`--version`
-  print to stdout + exit 0, a parse error prints to stderr + exit 1, routed
-  through the sticky `exit()` global so the code can't be clobbered. Built on
+  print to stdout + exit 0, a parse error prints to stderr + exit 1. It is
+  genuinely terminal in JS mode: `process()` throws a hard-exit sentinel
+  (`lib/qore-core/hard-exit.h`) that unwinds the rest of the current
+  `engine.evaluate()` immediately, so code after it does NOT run (unlike the
+  deferred `exit()` global, quirk #7). `reportIfError` recognizes the sentinel
+  and returns the code silently; `main()` exits without entering the event
+  loop. Built on
   `parse()` + the public `helpText()` rather than Qt's `process()`/`showHelp()`
   (which are `Q_NORETURN` and call `QCoreApplication::exit` — a no-op pre-exec,
   quirk #7). Reachable from JS and QML under qorejs (`argv` resolves in QML —
@@ -524,8 +529,13 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **V4 quirks audit** — `plans/v4-quirks.md`: standing pass to re-verify the
   exact scope of each "V4 quirks" entry above; some are stale/over-broad and
   cost us needless workarounds. #11 done (verified on 6.8.2).
-- **Hard exit** — `plans/hard-exit.md`: qorejs `exit()` is deferred (quirk #7),
-  so code after `exit()`/`QCommandLineParser.process()` still runs — `--help`
-  prints help then leaks the script body. A sentinel-throw recognized at the
-  `engine.evaluate` boundary would make `process()` terminal (JS mode; QML
-  swallows `onCompleted` throws, so out of scope). Design only; not built.
+- **Hard exit** — `plans/done/hard-exit.md`: **DONE.** qorejs `exit()` is
+  deferred (quirk #7), so code after `exit()`/`QCommandLineParser.process()`
+  used to leak (`--help` printed help then ran the script body). `process()`
+  (and `showHelp`/`showVersion`) now throw a sentinel error recognized at the
+  `engine.evaluate` boundary (`reportIfError`, `lib/qore-core/runner.cpp`),
+  making them terminal in JS mode — `main()` returns the carried code without
+  entering the event loop. JS-mode-only (QML swallows `onCompleted` throws, out
+  of scope); `exit()` itself stays deferred (timer/signal/REPL callers expect a
+  request, not an abort). A user-facing `exit.hard(code)` is deferred until a
+  script asks for it.

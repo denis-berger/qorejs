@@ -10,11 +10,14 @@ case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN"
 fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
-# Minimal fixture: process(argv) then exit(0), nothing else. qorejs exits are
-# deferred (quirk #7), so any code after process() still runs before the loop
-# spins down — keeping the fixture minimal keeps --help output clean.
+# Fixture: process(argv) then exit(0). process() is now terminal (hard-exit —
+# plans/hard-exit.md), so on --help/--version/a parse error it aborts the
+# script body before exit(0) runs; on a clean parse exit(0) still runs. A
+# separate fixture below (the "leakfix") asserts code AFTER process() no longer
+# leaks.
 fix=$(mktemp --suffix=.js)
-trap 'rm -f "$fix"' EXIT
+leakfix=$(mktemp --suffix=.js)
+trap 'rm -f "$fix" "$leakfix"' EXIT
 cat >"$fix" <<'JS'
 #!/usr/bin/env qorejs
 var p = new QCommandLineParser();
@@ -50,6 +53,40 @@ grep -qi "bogus" /tmp/clp-err.err || { echo "FAIL: bad flag stderr missing the o
 "$BIN" "$fix" --name Alice input.txt >/dev/null 2>/tmp/clp-ok.err; rc=$?
 check "$rc" "0" "normal run exit code"
 [[ ! -s /tmp/clp-ok.err ]] || { echo "FAIL: normal run wrote to stderr:"; cat /tmp/clp-ok.err; fails=$((fails+1)); }
+
+# --- hard-exit (plans/hard-exit.md): process() is terminal — code AFTER it
+#     must NOT run on --help/--version/a parse error. Previously the deferred
+#     exit() leaked the script body. ---
+cat >"$leakfix" <<'JS'
+var p = new QCommandLineParser();
+p.addHelpOption();
+p.addVersionOption();
+p.process(argv);
+// MUST NOT print: a hard exit aborts the script body synchronously.
+console.log("LEAKED-AFTER-PROCESS");
+JS
+
+# --help: terminal — Usage on stdout, no leaked body, exit 0.
+"$BIN" "$leakfix" --help >/tmp/clp-leak-help.out 2>/tmp/clp-leak-help.err; rc=$?
+check "$rc" "0" "hard-exit --help exit code"
+grep -q "^Usage:" /tmp/clp-leak-help.out || { echo "FAIL: hard-exit --help missing Usage"; fails=$((fails+1)); }
+if grep -q "LEAKED-AFTER-PROCESS" /tmp/clp-leak-help.out /tmp/clp-leak-help.err; then
+    echo "FAIL: hard-exit --help leaked the script body"; fails=$((fails+1));
+fi
+
+# parse error: terminal — error on stderr, no leaked body, exit 1.
+"$BIN" "$leakfix" --bogus >/tmp/clp-leak-err.out 2>/tmp/clp-leak-err.err; rc=$?
+check "$rc" "1" "hard-exit bad flag exit code"
+if grep -q "LEAKED-AFTER-PROCESS" /tmp/clp-leak-err.out /tmp/clp-leak-err.err; then
+    echo "FAIL: hard-exit bad flag leaked the script body"; fails=$((fails+1));
+fi
+
+# --version: terminal too — version on stdout, no leaked body, exit 0.
+"$BIN" "$leakfix" --version >/tmp/clp-leak-ver.out 2>/tmp/clp-leak-ver.err; rc=$?
+check "$rc" "0" "hard-exit --version exit code"
+if grep -q "LEAKED-AFTER-PROCESS" /tmp/clp-leak-ver.out /tmp/clp-leak-ver.err; then
+    echo "FAIL: hard-exit --version leaked the script body"; fails=$((fails+1));
+fi
 
 if (( fails > 0 )); then
     echo "$fails command-line-parser check(s) failed."

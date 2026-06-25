@@ -1,5 +1,7 @@
 #include "repl.h"
 
+#include "hard-exit.h"
+
 #include <QJSValue>
 #include <QJSValueIterator>
 #include <QList>
@@ -54,6 +56,13 @@ QString Repl::evaluate(const QString& src)
     QJSValue r = m_engine.evaluate(src, QStringLiteral("<repl>"));
 
     if (r.isError()) {
+        // A hard-exit sentinel (QCommandLineParser::process() in JS mode —
+        // plans/hard-exit.md) is not a real error; render it cleanly instead
+        // of dumping the raw sentinel message. The REPL session continues: a
+        // hard exit can't unwind out of a single eval here.
+        if (int code = qorejs::hardExitCode(r.property("message").toString()); code >= 0)
+            return QStringLiteral("[process() requested exit(%1) — session continues]")
+                .arg(code);
         // REPL errors print but do not set the exit code — the session
         // continues. We show name + message only: the V4 stack for an inline
         // eval is just a noisy, URL-encoded `%entry@file:%3Crepl%3E:1` line.

@@ -80,6 +80,12 @@ rc=$?
 "$BIN" -e 'exit(1); exit(0)' ; rc=$?
 check "$rc" "1" "exit sticky: first call wins"
 
+# --- exit() stays DEFERRED (only QCommandLineParser.process() hard-exits):
+#     code after exit() still runs. Locks the distinction from hard-exit
+#     (plans/hard-exit.md). ---
+out=$("$BIN" -e 'exit(0); console.log("after-exit")')
+check "$out" "after-exit" "exit() is deferred (body still runs)"
+
 # --- Qt.* namespace live in -e mode (AC #5) ---
 out=$("$BIN" -e 'console.log(Qt.formatDateTime(new Date(2024,0,15), "yyyy-MM-dd"))')
 check "$out" "2024-01-15" "Qt.formatDateTime"
