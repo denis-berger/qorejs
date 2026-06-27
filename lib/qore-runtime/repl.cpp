@@ -5,6 +5,7 @@
 #include <QJSValue>
 #include <QJSValueIterator>
 #include <QList>
+#include <QMetaObject>
 #include <QQmlEngine>
 #include <QStringList>
 #include <QtGlobal>
@@ -225,6 +226,39 @@ QJSValue Repl::complete(const QString& text, int cursor)
             if (name.startsWith(prefix))
                 names.append(name);
         }
+
+        // Wrapped Qt objects expose their API through the meta-object system,
+        // not as enumerable JS props, so QJSValueIterator misses them (e.g.
+        // `f.<TAB>` on a QFile instance, or `QFile.<TAB>` on the class). Recover
+        // the QMetaObject for either an instance (newQObject) or the class
+        // (newQMetaObject) and walk it. Read-only — keeps complete() pure.
+        const QMetaObject* mo = nullptr;
+        if (QObject* qo = base.isQObject() ? base.toQObject() : nullptr)
+            mo = qo->metaObject();
+        else if (base.isQMetaObject())
+            mo = base.toQMetaObject();
+        if (mo) {
+            // Mirror the iterator loop's prefix filter — meta names are only
+            // candidates if they begin with the typed prefix.
+            const auto addIf = [&](const QByteArray& n) {
+                const QString name = QString::fromLatin1(n);
+                if (name.startsWith(prefix))
+                    names.append(name);
+            };
+            for (int i = 0; i < mo->methodCount(); ++i) {
+                const QMetaMethod m = mo->method(i);
+                if (m.access() == QMetaMethod::Public
+                    && m.methodType() != QMetaMethod::Constructor)
+                    addIf(m.name());
+            }
+            for (int i = 0; i < mo->propertyCount(); ++i) {
+                const QMetaProperty p = mo->property(i);
+                if (p.isReadable())
+                    addIf(p.name());
+            }
+            for (int i = 0; i < mo->enumeratorCount(); ++i)   // enum type names
+                addIf(mo->enumerator(i).name());
+        }
     }
 
     std::sort(names.begin(), names.end());
@@ -254,4 +288,111 @@ QJSValue Repl::complete(const QString& text, int cursor)
         arr.setProperty(k, names[k]);
     obj.setProperty(QStringLiteral("candidates"), arr);
     return obj;
+}
+
+QJSValue Repl::signature(const QString& text, int cursor)
+{
+    QJSValue result = m_engine.newObject();
+    result.setProperty(QStringLiteral("signatures"), m_engine.newArray(0));
+
+    if (cursor < 0)
+        cursor = 0;
+    if (cursor > text.size())
+        cursor = text.size();
+
+    // Find the enclosing call: scan back from the cursor tracking paren depth.
+    // The '(' that takes depth below 0 opens the call we're inside. Balanced
+    // parens (a closed call) and text outside any call never go negative, so
+    // openParen stays -1 → no signature. Parens inside string literals can
+    // mislead this cheap scan (same limitation the isComplete balancer accepts).
+    int depth = 0;
+    int openParen = -1;
+    for (int i = cursor - 1; i >= 0; --i) {
+        const QChar c = text.at(i);
+        if (c == u')')
+            ++depth;
+        else if (c == u'(') {
+            if (depth == 0) {
+                openParen = i;
+                break;
+            }
+            --depth;
+        }
+    }
+    if (openParen < 0)
+        return result;
+
+    // The callee is the dotted-identifier chain ending right before '('.
+    auto isIdent = [](QChar c) {
+        return c.isLetterOrNumber() || c == u'_' || c == u'$';
+    };
+    int i = openParen - 1;
+    while (i >= 0 && text.at(i).isSpace())   // tolerate "foo ("
+        --i;
+    const int nameEnd = i + 1;
+    while (i >= 0 && isIdent(text.at(i)))
+        --i;
+    const QString name = text.mid(i + 1, nameEnd - (i + 1));
+    if (name.isEmpty())
+        return result;   // '(' with no preceding identifier — not a call
+
+    // Collect the dotted base before the name ("f.open" -> base "f").
+    QStringList segs;
+    if (i >= 0 && text.at(i) == u'.') {
+        while (true) {
+            --i;                        // skip the '.', sit on the segment's last char
+            const int segEnd = i + 1;
+            while (i >= 0 && isIdent(text.at(i)))
+                --i;
+            if (i + 1 == segEnd)        // empty segment (leading/double dot) → bail
+                break;
+            segs.prepend(text.mid(i + 1, segEnd - (i + 1)));
+            if (i < 0 || text.at(i) != u'.')
+                break;                  // base chain ends (no further dot)
+        }
+    }
+
+    // Resolve the base object and recover its QMetaObject (instance or class).
+    QJSValue base;
+    if (segs.isEmpty())
+        base = m_engine.globalObject();
+    else {
+        const QJSValue v = m_engine.evaluate(segs.join(u'.'));
+        if (v.isError() || !v.isObject())
+            return result;
+        base = v;
+    }
+    const QMetaObject* mo = nullptr;
+    if (QObject* qo = base.isQObject() ? base.toQObject() : nullptr)
+        mo = qo->metaObject();
+    else if (base.isQMetaObject())
+        mo = base.toQMetaObject();
+    if (!mo)
+        return result;   // not a Qt-wrapped callable (plain JS fn, etc.)
+
+    // Every public, callable (Method/Slot — not Constructor/Signal) overload
+    // whose name matches. typeName() + methodSignature() -> "bool open(int)".
+    const QByteArray needle = name.toLatin1();
+    QList<QString> out;
+    for (int k = 0; k < mo->methodCount(); ++k) {
+        const QMetaMethod m = mo->method(k);
+        if (m.name() != needle)
+            continue;
+        const auto t = m.methodType();
+        if (m.access() != QMetaMethod::Public
+            || t == QMetaMethod::Constructor || t == QMetaMethod::Signal)
+            continue;
+        const QByteArray tn = m.typeName();
+        const QByteArray sig = m.methodSignature();   // "open(int)"
+        out.append(QString::fromLatin1(tn.isEmpty() ? sig : tn + ' ' + sig));
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+
+    result.setProperty(QStringLiteral("callee"), name);
+    QJSValue arr = m_engine.newArray(out.size());
+    for (int k = 0; k < out.size(); ++k)
+        arr.setProperty(k, out[k]);
+    result.setProperty(QStringLiteral("signatures"), arr);
+    return result;
 }

@@ -72,4 +72,67 @@ t.run("cursor out of range is clamped", function () {
     t.ok(has(c.candidates, "console"));
 });
 
+// Wrapped Qt classes/instances expose their API via the meta-object system, not
+// as enumerable JS props — complete() recovers the QMetaObject and walks it.
+
+var fileInst = new QFile("/tmp/qorejs-complete-probe");   // top-level var → global
+
+t.run("Qt class: QFile.<TAB> walks the meta-object", function () {
+    var c = repl.complete("QFile.clo", 9);   // QFile.close()
+    t.ok(has(c.candidates, "close"), "close completes 'clo'");
+    t.equal(c.common, "close");
+});
+
+t.run("Qt class: QFile.exi -> exists", function () {
+    var c = repl.complete("QFile.exi", 9);   // unique prefix → exactly one candidate
+    t.equal(c.candidates.length, 1);
+    t.equal(c.candidates[0], "exists");
+    t.equal(c.common, "exists");
+});
+
+t.run("Qt instance: walks metaObject of a new QFile", function () {
+    var c = repl.complete("fileInst.flu", 12);   // QFile.flush()
+    t.ok(has(c.candidates, "flush"), "flush completes 'flu'");
+    t.equal(c.common, "flush");
+});
+
+// Signature help — Repl::signature inspects a call site (cursor inside "()")
+// and returns { callee, signatures } of matching Qt method overloads.
+
+t.run("signature: fileInst.open(| -> bool open(int)", function () {
+    var s = repl.signature("fileInst.open(", 14);
+    t.equal(s.callee, "open");
+    t.equal(s.signatures.length, 1);
+    t.equal(s.signatures[0], "bool open(int)");
+});
+
+t.run("signature: innermost call wins when nested", function () {
+    // cursor inside read()'s args, which itself sits inside console.log(...)
+    var s = repl.signature("console.log(fileInst.read(1", 27);
+    t.equal(s.callee, "read");
+    t.ok(has(s.signatures, "QByteArray read(qlonglong)"));   // moc: qint64→qlonglong
+});
+
+t.run("signature: still inside the call after an arg", function () {
+    var s = repl.signature("fileInst.read(123, ", 19);
+    t.equal(s.callee, "read");
+    t.ok(has(s.signatures, "QByteArray read(qlonglong)"));
+});
+
+t.run("signature: class meta-object also resolves", function () {
+    t.ok(has(repl.signature("QFile.open(", 11).signatures, "bool open(int)"));
+});
+
+t.run("signature: void return type", function () {
+    var s = repl.signature("fileInst.close(", 15);
+    t.equal(s.callee, "close");
+    t.equal(s.signatures.length, 1);
+    t.ok(s.signatures[0].indexOf("close()") >= 0);   // "close()" or "void close()"
+});
+
+t.run("signature: empty when not inside a call", function () {
+    t.equal(repl.signature("fileInst", 8).signatures.length, 0);
+    t.equal(repl.signature("fileInst.open()", 15).signatures.length, 0);  // closed
+});
+
 t.summary();

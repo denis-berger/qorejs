@@ -59,6 +59,21 @@ public:
     // query: no side effects on the engine's global state.
     Q_INVOKABLE QJSValue complete(const QString& text, int cursor);
 
+    // Signature help at `cursor` in `text`, for when the cursor sits inside a
+    // call's argument list (e.g. "f.open(|" or "f.open(a,|"). Returns a JS
+    // object:
+    //   { callee, signatures }
+    //   callee      — the last identifier of the called name (e.g. "open")
+    //   signatures  — sorted unique "type name(args)" strings for every
+    //                 matching public method (e.g. "bool open(int)")
+    // Locates the enclosing call by scanning back for the nearest unmatched '('
+    // (paren-depth), parses the dotted-identifier callee right before it, and —
+    // only for a Qt-wrapped base (instance or class) — walks its QMetaObject.
+    // Plain JS functions have no typed signature in V4, so `signatures` is empty
+    // for them (and whenever the cursor isn't inside a call). moc drops
+    // parameter names, so signatures show types only ("open(int)"). Pure query.
+    Q_INVOKABLE QJSValue signature(const QString& text, int cursor);
+
 private:
     QQmlEngine& m_engine;
 };

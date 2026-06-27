@@ -83,6 +83,61 @@ InlineRegion {
             root.log(r.result);
     }
 
+    // Column-format a candidate list for the transcript, `ls`-style: each column
+    // is only as wide as its own widest entry (2-space gap), and the column count
+    // is maximized to fit the terminal width. So one long name widens only its
+    // column instead of inflating the whole grid, and more columns pack in.
+    function fmtColumns(cands) {
+        var n = cands.length;
+        if (n === 0)
+            return "";
+        var width = root.columns > 0 ? root.columns : 80;
+        var gap = 2;
+
+        // Pick the most columns that fit. Row-major layout: column `col` holds
+        // indices col, nCols+col, 2*nCols+col, … so its width is the max over those.
+        var nCols = 0, colw = [];
+        var maxCols = Math.min(n, Math.floor((width + gap) / (1 + gap)));
+        for (var c = maxCols; c >= 1; --c) {
+            var w = [], total = 0, ok = true;
+            for (var col = 0; col < c; ++col) {
+                var mx = 0;
+                for (var idx = col; idx < n; idx += c)
+                    if (cands[idx].length > mx)
+                        mx = cands[idx].length;
+                w.push(mx);
+                total += mx + (col < c - 1 ? gap : 0);
+                if (total > width) { ok = false; break; }
+            }
+            if (ok) { nCols = c; colw = w; break; }
+        }
+        if (nCols === 0) {                       // a single name is wider than the terminal
+            nCols = 1;
+            var m0 = 0;
+            for (var i0 = 0; i0 < n; ++i0)
+                if (cands[i0].length > m0)
+                    m0 = cands[i0].length;
+            colw = [m0];
+        }
+
+        var rows = Math.ceil(n / nCols);
+        var lines = [];
+        for (var r = 0; r < rows; ++r) {
+            var row = "";
+            for (var col = 0; col < nCols; ++col) {
+                var idx = r * nCols + col;
+                if (idx >= n)
+                    break;
+                row += cands[idx];
+                if (col < nCols - 1)            // pad to this column's width + gap
+                    for (var pad = colw[col] + gap - cands[idx].length; pad > 0; --pad)
+                        row += " ";
+            }
+            lines.push(row);
+        }
+        return lines.join("\n");
+    }
+
     Component.onCompleted: loadHistory()
 
     onInterrupted: Qt.quit()   // Ctrl-C
@@ -173,8 +228,15 @@ InlineRegion {
             // prefix inline; lists candidates in the transcript when ambiguous.
             onTabPressed: {
                 var c = repl.complete(inp.text, inp.cursorPosition);
-                if (c.candidates.length === 0)
+                if (c.candidates.length === 0) {
+                    // No identifier to complete — maybe the cursor sits inside a
+                    // call. Offer signature help for Qt methods
+                    // (e.g. "f.open(|" -> "bool open(int)").
+                    var s = repl.signature(inp.text, inp.cursorPosition);
+                    if (s.signatures.length > 0)
+                        root.log(s.signatures.join("\n"));
                     return;
+                }
                 if (c.common.length > c.prefix.length) {
                     inp.text = inp.text.slice(0, c.start) + c.common
                              + inp.text.slice(inp.cursorPosition);
@@ -185,7 +247,7 @@ InlineRegion {
                 if (c.candidates.length > 40)        // flood guard
                     root.log("[" + c.candidates.length + " completions]");
                 else
-                    root.log(c.candidates.join("   "));
+                    root.log(root.fmtColumns(c.candidates));
             }
         }
     }

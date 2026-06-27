@@ -156,8 +156,25 @@ Tui). TAB completion LANDED: the `Input` emits a generic `tabPressed` signal
 front-end-agnostic `Repl` core method returning `{start, prefix, common,
 candidates}` that completes against the global object or a dotted base's members,
 extending the common prefix inline and listing candidates in the transcript when
-ambiguous. Deep Qt meta-object method walk (`QFile.<TAB>` → `open`/`close`) and
-wiring `complete` into the telnet sample are deferred.
+ambiguous. Deep Qt meta-object method walk LANDED: `complete()` recovers the
+`QMetaObject` for a wrapped class (`isQMetaObject()`/`toQMetaObject()`) or
+instance (`isQObject()`/`toQObject()`→`metaObject()`) and surfaces public
+non-constructor methods, readable properties, and enum type names — so
+`QFile.<TAB>` → `open`/`close` and `f.<TAB>` on a `new QFile` instance both
+work. Inherited `QObject` members are intentionally included (the prefix filter
+handles the common case). Only wiring `complete` into the telnet sample remains
+deferred. **Signature help LANDED:** `Repl::signature(text, cursor)` — when the
+Tui front-end's TAB yields no identifier completion (the cursor is inside a
+call), it scans back for the enclosing unmatched `(` (paren-depth), parses the
+dotted callee before it, resolves the base's `QMetaObject`, and lists matching
+public `Method`/`Slot` overloads as `typeName methodSignature()` (e.g.
+`f.open(` → `bool open(int)`; the innermost call wins when nested). moc
+normalizes types (`qint64`→`qlonglong`, `const QByteArray&`→`QByteArray`) and
+drops parameter *names*, so signatures are type-only. Plain JS functions have no
+typed signature in V4 → empty (TAB stays silent, as before). Candidate listings
+are `ls`-style column-formatted (`fmtColumns` in `repl-tui.qml`): each column is
+only as wide as its own widest entry (2-space gap) and the column count maximizes
+to fit `InlineRegion.columns`, so one long name widens only its column.
 
 ## Wrapper class pattern
 
@@ -203,7 +220,7 @@ clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) -> Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler
 importModule(path) -> namespace         // dynamic ES module load
-repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool
+repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).
