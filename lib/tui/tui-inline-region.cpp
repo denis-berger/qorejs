@@ -215,8 +215,13 @@ void TuiInlineRegion::log(const QString& text)
     out += QByteArray::number(regionTop);
     out += ";1H\x1b[J";
 
-    // Print the log text + newlines to scroll it into scrollback.
-    out += text.toUtf8();
+    // Print the log text + newlines to scroll it into scrollback. The tty is in
+    // raw mode (OPOST off) for key reading, so a bare LF keeps its column and
+    // multi-line text staircases — emit CR+LF for embedded newlines. (Harmless
+    // if ONLCR happens to be on: the terminal just sees a redundant CR.)
+    QString scrolled = text;
+    scrolled.replace(QLatin1Char('\n'), QStringLiteral("\r\n"));
+    out += scrolled.toUtf8();
     out += '\n';
     for (int i = 0; i < extraNewlines; ++i)
         out += '\n';
