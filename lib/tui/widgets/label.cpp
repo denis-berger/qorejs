@@ -2,6 +2,30 @@
 
 #include "tui/render/unicode-width.h"
 
+#include <QVariantMap>
+
+// -----------------------------------------------------------------------------
+
+// Parse a `spans` QVariantList ({ start, length, fg?, bg?, attrs? } maps) into
+// resolved StyleSpans.  Missing fg/bg default to -1 (no override), attrs to 0.
+static QList<TuiPainter::StyleSpan> parseSpans(const QVariantList& list)
+{
+    QList<TuiPainter::StyleSpan> out;
+    out.reserve(list.size());
+    for (const QVariant& v : list) {
+        const QVariantMap m = v.toMap();
+        TuiPainter::StyleSpan sp;
+        sp.start  = m.value(QStringLiteral("start")).toInt();
+        sp.length = m.value(QStringLiteral("length")).toInt();
+        sp.fg     = m.contains(QStringLiteral("fg"))    ? m.value(QStringLiteral("fg")).toInt()    : -1;
+        sp.bg     = m.contains(QStringLiteral("bg"))    ? m.value(QStringLiteral("bg")).toInt()    : -1;
+        sp.attrs  = m.value(QStringLiteral("attrs")).toInt();
+        if (sp.length > 0)
+            out.append(sp);
+    }
+    return out;
+}
+
 // -----------------------------------------------------------------------------
 
 static int cellWidth(const QString& s)
@@ -133,7 +157,7 @@ public:
         tui::Style s = themed(tui::Role::Base, m_host->fg(), m_host->bg());
         auto* p = beginPaint(buf);
         if (!m_host->wrap()) {
-            p->text(0, 0, m_host->text(), s.fg, s.bg, s.attrs);
+            p->styledText(0, 0, m_host->text(), s, m_host->resolvedSpans());
             return;
         }
         const QStringList lines = wrapLines(m_host->text(), width());
@@ -235,6 +259,11 @@ void TuiLabel::setWrap(bool v)
     if (m_wrap == v)
         return;
     m_wrap = v;
+    // Symmetric to setSpans: enabling wrap on a Label that already has spans
+    // silently drops them (wrap-aware offsets are unimplemented) — warn here too.
+    if (m_wrap && !m_spans.isEmpty())
+        qWarning("Tui.Label: `spans` are ignored while `wrap` is true "
+                 "(wrap-aware span offsets are unimplemented)");
     if (m_appearance) {
         markAppearanceDirty();
     } else {
@@ -263,6 +292,34 @@ void TuiLabel::setLineCount(int v)
 
 // -----------------------------------------------------------------------------
 
+QVariantList TuiLabel::spans() const
+{
+    return m_spansRaw;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setSpans(const QVariantList& v)
+{
+    if (m_spansRaw == v)
+        return;
+    m_spansRaw = v;
+    m_spans = parseSpans(v);   // parse once on assignment; paint stays cheap
+    // spans only apply to the single-line (non-wrap) paint path; with wrap,
+    // offsets across wrapped lines are unimplemented, so warn rather than
+    // silently drop the emphasis (a wrap + spans Label would otherwise show none).
+    if (!m_spans.isEmpty() && m_wrap)
+        qWarning("Tui.Label: `spans` are ignored while `wrap` is true "
+                 "(wrap-aware span offsets are unimplemented)");
+    emit spansChanged();
+    if (m_appearance)
+        markAppearanceDirty();
+    else
+        scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
 TuiItem* TuiLabel::createDefaultAppearance()
 {
     return new TuiLabelAppearance(this);
@@ -279,7 +336,7 @@ void TuiLabel::paint(tui::CellBuffer& buf, tui::ColorTier)
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     auto* p = beginPaint(buf);
     if (!m_wrap) {
-        p->text(0, 0, m_text, s.fg, s.bg, s.attrs);
+        p->styledText(0, 0, m_text, s, m_spans);   // m_spans empty ⇒ plain path
         return;
     }
     const QStringList lines = wrapLines(m_text, width());

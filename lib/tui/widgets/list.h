@@ -2,6 +2,7 @@
 
 #include "../tui-item.h"
 #include <QStringList>
+#include <QVariantList>
 
 class TuiListAppearance;  // C++ default appearance (defined in list.cpp)
 
@@ -19,6 +20,13 @@ class TuiList : public TuiItem {
     Q_PROPERTY(int selectedFg READ selectedFg WRITE setSelectedFg NOTIFY selectedFgChanged)
     Q_PROPERTY(int selectedBg READ selectedBg WRITE setSelectedBg NOTIFY selectedBgChanged)
     Q_PROPERTY(QString prefix READ prefix WRITE setPrefix NOTIFY prefixChanged)
+    // Per-row matched-character positions (index-aligned to `model`): an array
+    // whose element i is an array of UTF-16 indices to emphasize in row i.
+    // Drawn with highlightFg/Bg/Attrs over each row's base style.
+    Q_PROPERTY(QVariantList highlightRanges READ highlightRanges WRITE setHighlightRanges NOTIFY highlightRangesChanged)
+    Q_PROPERTY(int highlightFg READ highlightFg WRITE setHighlightFg NOTIFY highlightFgChanged)
+    Q_PROPERTY(int highlightBg READ highlightBg WRITE setHighlightBg NOTIFY highlightBgChanged)
+    Q_PROPERTY(int highlightAttrs READ highlightAttrs WRITE setHighlightAttrs NOTIFY highlightAttrsChanged)
 
 public:
     explicit TuiList(QObject* parent = nullptr);
@@ -39,6 +47,14 @@ public:
     void        setSelectedBg(int v);
     QString     prefix() const;
     void        setPrefix(const QString& v);
+    QVariantList highlightRanges() const;
+    void        setHighlightRanges(const QVariantList& v);
+    int         highlightFg() const;
+    void        setHighlightFg(int v);
+    int         highlightBg() const;
+    void        setHighlightBg(int v);
+    int         highlightAttrs() const;
+    void        setHighlightAttrs(int v);
 
     int     prefixCellWidth() const;
     Q_INVOKABLE int  scrollOffset() const { return m_scrollOffset; }
@@ -59,6 +75,10 @@ signals:
     void selectedFgChanged();
     void selectedBgChanged();
     void prefixChanged();
+    void highlightRangesChanged();
+    void highlightFgChanged();
+    void highlightBgChanged();
+    void highlightAttrsChanged();
     void accepted();
 
 protected:
@@ -77,4 +97,8 @@ private:
     QString     m_prefix = QStringLiteral("> ");
     bool        m_prefixExplicit = false;  // set true once `prefix` is assigned
     int         m_scrollOffset = 0;
+    QVariantList m_highlightRanges;
+    int         m_highlightFg = -1;
+    int         m_highlightBg = -1;
+    int         m_highlightAttrs = 0;
 };

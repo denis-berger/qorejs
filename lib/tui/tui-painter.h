@@ -2,7 +2,10 @@
 
 #include <QObject>
 #include <QString>
+#include <QList>
 #include <QtQmlIntegration>
+
+#include "tui-style.h"
 
 namespace tui { class CellBuffer; }
 
@@ -27,6 +30,23 @@ public:
     // CellAttr bitfield (1=bold, 2=dim, 4=italic, 8=underline, 16=reverse).
     Q_INVOKABLE void text(int col, int row, const QString& s,
                           int fg = -1, int bg = -1, int attrs = 0);
+
+    // A per-character style override over the half-open UTF-16 range
+    // [start, start+length).  fg/bg apply when >= 0; attrs is OR-merged.
+    struct StyleSpan {
+        int start  = 0;
+        int length = 0;
+        int fg     = -1;
+        int bg     = -1;
+        int attrs  = 0;
+    };
+
+    // Draw `s` at (col,row) with `base` as the per-character starting style,
+    // then overlay `spans`.  Emits maximal runs of identical style, advancing
+    // the cell column by display width so wide glyphs stay aligned and
+    // surrogate pairs are never split.  C++-only (paint path); not Q_INVOKABLE.
+    void styledText(int col, int row, const QString& s,
+                    const tui::Style& base, const QList<StyleSpan>& spans);
     Q_INVOKABLE void cell(int col, int row, int ch,
                           int fg = -1, int bg = -1, int attrs = 0);
     Q_INVOKABLE void fill(int ch = ' ', int fg = -1, int bg = -1, int attrs = 0);

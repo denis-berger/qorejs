@@ -1,6 +1,9 @@
 #pragma once
 
 #include "../tui-item.h"
+#include "../tui-painter.h"
+
+#include <QVariantList>
 
 class TuiLabelAppearance;  // C++ default appearance (defined in label.cpp)
 
@@ -15,6 +18,9 @@ class TuiLabel : public TuiItem {
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged)
     Q_PROPERTY(int lineCount READ lineCount NOTIFY lineCountChanged)
+    // Per-character style overrides: array of { start, length, fg?, bg?, attrs? }
+    // in UTF-16 index space.  Honored in the non-wrap path (ignored with wrap).
+    Q_PROPERTY(QVariantList spans READ spans WRITE setSpans NOTIFY spansChanged)
 
 public:
     explicit TuiLabel(QObject* parent = nullptr);
@@ -29,6 +35,11 @@ public:
     void    setWrap(bool v);
     int     lineCount() const;
     void    setLineCount(int v);   // internal: updated from measure/paint
+    QVariantList spans() const;
+    void    setSpans(const QVariantList& v);
+
+    // Resolved spans (parsed from the `spans` property), for the paint path.
+    const QList<TuiPainter::StyleSpan>& resolvedSpans() const { return m_spans; }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
 
@@ -38,6 +49,7 @@ signals:
     void bgChanged();
     void wrapChanged();
     void lineCountChanged();
+    void spansChanged();
 
 protected:
     QString  skinRoleName() const override { return QStringLiteral("Label"); }
@@ -49,4 +61,6 @@ private:
     int      m_bg = -1;
     bool     m_wrap = false;
     int      m_lineCount = 1;
+    QVariantList                 m_spansRaw;   // as assigned (for the getter)
+    QList<TuiPainter::StyleSpan>  m_spans;     // parsed (for paint)
 };

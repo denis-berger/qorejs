@@ -69,9 +69,12 @@ public:
     // Locates the enclosing call by scanning back for the nearest unmatched '('
     // (paren-depth), parses the dotted-identifier callee right before it, and —
     // only for a Qt-wrapped base (instance or class) — walks its QMetaObject.
-    // Plain JS functions have no typed signature in V4, so `signatures` is empty
-    // for them (and whenever the cursor isn't inside a call). moc drops
-    // parameter names, so signatures show types only ("open(int)"). Pure query.
+    // A bare global callee that is itself a wrapped class is a constructor call
+    // ("new QFile(|"), so `signatures` lists its public constructors instead
+    // (e.g. "QFile()", "QFile(QString)"), rebranded with the typed name. Plain
+    // JS functions have no typed signature in V4, so `signatures` is empty for
+    // them (and whenever the cursor isn't inside a call). moc drops parameter
+    // names, so signatures show types only ("open(int)"). Pure query.
     Q_INVOKABLE QJSValue signature(const QString& text, int cursor);
 
 private:

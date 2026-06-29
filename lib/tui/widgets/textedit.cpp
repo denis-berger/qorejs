@@ -26,8 +26,8 @@ public:
         YGNodeSetMeasureFunc(yogaNode(), measure);
     }
 
-    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
-                           float, YGMeasureMode) {
+    static YGSize measure(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                           float availH, YGMeasureMode hMode) {
         auto* a = static_cast<TuiTextEditAppearance*>(YGNodeGetContext(node));
         if (!a || !a->m_host) return {0, 0};
         float maxW = 0;
@@ -35,7 +35,8 @@ public:
             float w = cellWidth(line);
             if (w > maxW) maxW = w;
         }
-        return {maxW, static_cast<float>(a->m_host->lineCount())};
+        return tui::clampMeasureSize(maxW, float(a->m_host->lineCount()),
+                                     {availW, wMode, availH, hMode});
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -71,8 +72,8 @@ public:
 // -----------------------------------------------------------------------------
 // Fast-path (inline) measure + paint
 
-static YGSize textEditMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                                  float, YGMeasureMode)
+static YGSize textEditMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                                  float availH, YGMeasureMode hMode)
 {
     auto* te = static_cast<TuiTextEdit*>(YGNodeGetContext(node));
     if (!te)
@@ -83,7 +84,9 @@ static YGSize textEditMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
         if (w > maxW)
             maxW = w;
     }
-    return {maxW, static_cast<float>(te->lineCount())};
+    // Clamp both axes to the offered space so the editor fits its viewport.
+    return tui::clampMeasureSize(maxW, float(te->lineCount()),
+                                 {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

@@ -38,13 +38,20 @@ function finish(ok, msg) {
 sock.connected.connect(function () {
     // 5+5 → 10 ; var x = 40 (undefined → quiet) ; x + 2 → 42 (state persists) ;
     // console.log + print → captured to the socket (not server stdout).
-    sock.write("5+5\nvar x = 40\nx + 2\nconsole.log(\"LOGOK\")\nprint(\"PRINOK\")\n");
+    // Then TAB completion over the socket: inline-complete a class method, and
+    // pull a signature inside a call (both resolve via the QFile global, so no
+    // prior state is needed — the TAB handler runs before the line evals).
+    sock.write("5+5\nvar x = 40\nx + 2\nconsole.log(\"LOGOK\")\nprint(\"PRINOK\")\n"
+               + "QFile.clo\t\n"        // TAB → inline-complete to QFile.close
+               + "QFile.open(\t");      // TAB inside a call → signature bool open(int)
 });
 sock.readyRead.connect(function () {
     replies += sock.readAll().toString();
-    // All four are unambiguous tokens absent from the banner/prompt text.
+    // All are unambiguous tokens absent from the banner/prompt text; the two
+    // completion echoes prove complete()/signature() are wired over the socket.
     if (replies.indexOf("10") !== -1 && replies.indexOf("42") !== -1 &&
-        replies.indexOf("LOGOK") !== -1 && replies.indexOf("PRINOK") !== -1)
+        replies.indexOf("LOGOK") !== -1 && replies.indexOf("PRINOK") !== -1 &&
+        replies.indexOf("QFile.close") !== -1 && replies.indexOf("bool open(int)") !== -1)
         finish(true);
 });
 sock.errorOccurred.connect(function () {

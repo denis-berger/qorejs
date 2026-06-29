@@ -35,6 +35,11 @@ if pid == 0:
 script = [b"1+1\r", b"function f(){\r", b"return 42\r", b"}\r", b"f()\r",
           b"111", b"\x15", b"333+333\r",
           b"cons", b"\t", b"\r",
+          b"zeta = 1\r",          # a distinctive history entry
+          b"\x12",                # Ctrl-R → enter reverse search
+          b"zeta",                # query: matches "zeta = 1", logged to transcript
+          b"\r",                  # Enter → recall the match into the input
+          b"\r",                  # Enter → submit the recalled line
           b"\x04"]
 out = bytearray()
 i = 0
@@ -68,7 +73,12 @@ has666 = "666" in visible and "111333" not in visible
 # Tab must extend "cons" -> "console" and the completed line gets submitted, so
 # the transcript echoes "> console" (the Input's text after completion).
 hascomp = "> console" in visible
-print("CODE=%d HAS42=%d CONT=%d CHORD=%d COMP=%d" % (code, has42, hascont, has666, hascomp))
+# Ctrl-R reverse-search: "zeta = 1" was submitted once (echo), then the search
+# logs the match, then the recall re-submits it (echo) → ≥2 occurrences. Without
+# Ctrl-R, "zeta" would be typed+submitted as a bad token, so only the original
+# echo (1 occurrence) would appear.
+hasrch = visible.count("zeta = 1") >= 2
+print("CODE=%d HAS42=%d CONT=%d CHORD=%d COMP=%d RCH=%d" % (code, has42, hascont, has666, hascomp, hasrch))
 PY
 )"
 
@@ -77,7 +87,7 @@ PY
 # forwarding) — "111" was killed so "333+333" -> 666 with no "111333" leftover
 # (111333+333 == 111666 also contains "666", so the absence check is essential).
 # COMP proves Tab completion: "cons" was extended to "console" and submitted.
-echo "$OUT" | grep -q "CODE=0 HAS42=1 CONT=1 CHORD=1 COMP=1" || {
+echo "$OUT" | grep -q "CODE=0 HAS42=1 CONT=1 CHORD=1 COMP=1 RCH=1" || {
     echo "FAIL: Tui REPL smoke ($OUT)"; exit 1; }
 
 # History should have been persisted (JSON-encoded, one entry per line).

@@ -58,13 +58,13 @@ public:
         YGNodeSetMeasureFunc(yogaNode(), measure);
     }
 
-    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
-                          float, YGMeasureMode) {
+    static YGSize measure(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                          float availH, YGMeasureMode hMode) {
         auto* a = static_cast<TuiTableAppearance*>(YGNodeGetContext(node));
         if (!a || !a->m_host) return {0, 0};
         float w = float(a->m_host->totalWidth());
         float h = float(a->m_host->count() + (a->m_host->showHeader() ? 1 : 0));
-        return {w, h};
+        return tui::clampMeasureSize(w, h, {availW, wMode, availH, hMode});
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -140,15 +140,17 @@ public:
 // -----------------------------------------------------------------------------
 // Fast-path (inline) measure + paint
 
-static YGSize tableMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                               float, YGMeasureMode)
+static YGSize tableMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                               float availH, YGMeasureMode hMode)
 {
     auto* table = static_cast<TuiTable*>(YGNodeGetContext(node));
     if (!table)
         return {0, 0};
     float w = float(table->totalWidth());
     float h = float(table->count() + (table->showHeader() ? 1 : 0));
-    return {w, h};
+    // Clamp both axes so the table scrolls vertically / clips wide columns
+    // rather than overflowing its box.
+    return tui::clampMeasureSize(w, h, {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

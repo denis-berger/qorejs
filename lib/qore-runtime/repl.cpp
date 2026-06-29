@@ -353,10 +353,21 @@ QJSValue Repl::signature(const QString& text, int cursor)
     }
 
     // Resolve the base object and recover its QMetaObject (instance or class).
+    // A bare global callee (no dotted base) that is itself a wrapped class means
+    // a constructor call — `new QFile(` — so we surface the class's constructors
+    // rather than a named method: moc names ctors after the C++ class (e.g.
+    // "JsFile(QString)"), so name-matching against the JS callee would miss them.
     QJSValue base;
-    if (segs.isEmpty())
-        base = m_engine.globalObject();
-    else {
+    bool ctorCall = false;
+    if (segs.isEmpty()) {
+        const QJSValue v = m_engine.evaluate(name);
+        if (!v.isError() && v.isQMetaObject()) {
+            base = v;
+            ctorCall = true;
+        } else {
+            base = m_engine.globalObject();
+        }
+    } else {
         const QJSValue v = m_engine.evaluate(segs.join(u'.'));
         if (v.isError() || !v.isObject())
             return result;
@@ -370,21 +381,34 @@ QJSValue Repl::signature(const QString& text, int cursor)
     if (!mo)
         return result;   // not a Qt-wrapped callable (plain JS fn, etc.)
 
-    // Every public, callable (Method/Slot — not Constructor/Signal) overload
-    // whose name matches. typeName() + methodSignature() -> "bool open(int)".
     const QByteArray needle = name.toLatin1();
     QList<QString> out;
-    for (int k = 0; k < mo->methodCount(); ++k) {
-        const QMetaMethod m = mo->method(k);
-        if (m.name() != needle)
-            continue;
-        const auto t = m.methodType();
-        if (m.access() != QMetaMethod::Public
-            || t == QMetaMethod::Constructor || t == QMetaMethod::Signal)
-            continue;
-        const QByteArray tn = m.typeName();
-        const QByteArray sig = m.methodSignature();   // "open(int)"
-        out.append(QString::fromLatin1(tn.isEmpty() ? sig : tn + ' ' + sig));
+    if (ctorCall) {
+        // Constructors live in their own meta-object table (constructorCount/
+        // constructor), separate from methodCount/method. Rebrand each with the
+        // typed callee: moc's "JsFile(QString)" -> "QFile(QString)".
+        for (int k = 0; k < mo->constructorCount(); ++k) {
+            const QMetaMethod m = mo->constructor(k);
+            if (m.access() != QMetaMethod::Public)
+                continue;
+            const QByteArray sig = m.methodSignature();
+            const int p = sig.indexOf('(');
+            out.append(name + QString::fromLatin1(p >= 0 ? sig.mid(p) : "()"));
+        }
+    } else {
+        // Regular call: public Method/Slot (not Signal) whose name matches.
+        // typeName() + methodSignature() -> "bool open(int)".
+        for (int k = 0; k < mo->methodCount(); ++k) {
+            const QMetaMethod m = mo->method(k);
+            if (m.access() != QMetaMethod::Public)
+                continue;
+            const auto t = m.methodType();
+            if (m.name() != needle || t == QMetaMethod::Signal)
+                continue;
+            const QByteArray tn = m.typeName();
+            const QByteArray sig = m.methodSignature();
+            out.append(QString::fromLatin1(tn.isEmpty() ? sig : tn + ' ' + sig));
+        }
     }
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());

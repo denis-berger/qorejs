@@ -22,6 +22,50 @@ namespace tui {
 class CellBuffer;
 enum class ColorTier;
 struct KeyEvent;   // input/key.h — passed by const-ref to keyEvent()
+
+// Clamp a content-derived measure extent to the space the layout offers, on
+// either axis — a measure func must honor Yoga's AtMost/Exactly mode, not
+// report full content size unconditionally.  This bounds a scroll/clip widget
+// (List/SelectionList/Table/Tree/TextEdit) to its viewport so it scrolls/clips
+// internally (via its own scrollOffset) instead of overflowing the screen.
+// When the parent is unbounded (Undefined mode) the natural extent is kept, so
+// content still sizes to exactly its rows/width.
+//
+// The cap is one-directional: it only ever *reduces* the reported extent (when
+// natural > avail), never forces it up to `avail`. That is correct for AtMost
+// (a bounded viewport) and harmless for Exactly — Yoga re-bounds an Exactly
+// result to `avail` itself. Forcing growth on a filling axis so the widget can
+// *shrink* to share space with a sibling is a separate, still-open fix (see
+// plans/tui-scroll-fill.md), not something this cap should do.
+inline float clampMeasure(float natural, float avail, YGMeasureMode mode)
+{
+    if (mode != YGMeasureModeUndefined && avail >= 0 && natural > avail)
+        return avail;
+    return natural;
+}
+
+// The layout's offered space on both axes, exactly as Yoga hands it to a
+// measure func. Bundled so the per-widget measure callbacks (List/
+// SelectionList/Table/Tree/TextEdit) forward one value and share
+// clampMeasureSize() below instead of repeating the two-axis clamp dance.
+// The registered YGMeasureFunc signature itself is fixed by Yoga (positional),
+// so this struct lives on the internal/delegation side only.
+struct MeasureConstraint {
+    float availW;
+    YGMeasureMode wMode;
+    float availH;
+    YGMeasureMode hMode;
+};
+
+// Clamp a natural (width, height) to the offered space on both axes and return
+// a YGSize. Every measure func ends with this; one home means a future clamp
+// change is a single edit instead of a sweep across five widgets.
+inline YGSize clampMeasureSize(float naturalW, float naturalH,
+                               const MeasureConstraint& c)
+{
+    return {clampMeasure(naturalW, c.availW, c.wMode),
+            clampMeasure(naturalH, c.availH, c.hMode)};
+}
 }
 
 class TuiScreenBase;

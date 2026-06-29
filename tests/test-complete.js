@@ -135,4 +135,22 @@ t.run("signature: empty when not inside a call", function () {
     t.equal(repl.signature("fileInst.open()", 15).signatures.length, 0);  // closed
 });
 
+t.run("signature: new QFile( -> constructor overloads", function () {
+    var s = repl.signature("new QFile(", 10);
+    t.equal(s.callee, "QFile");
+    t.ok(has(s.signatures, "QFile()"), "default ctor");
+    t.ok(has(s.signatures, "QFile(QString)"), "string ctor");
+});
+
+t.run("signature: bare class name yields ctors even without new", function () {
+    t.ok(has(repl.signature("QFile(", 6).signatures, "QFile(QString)"));
+});
+
+t.run("signature: single-ctor class -> one signature", function () {
+    var s = repl.signature("new QProcess(", 13);
+    t.equal(s.callee, "QProcess");
+    t.equal(s.signatures.length, 1);
+    t.equal(s.signatures[0], "QProcess()");
+});
+
 t.summary();

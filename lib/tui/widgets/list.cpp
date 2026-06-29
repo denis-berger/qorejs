@@ -1,5 +1,6 @@
 #include "list.h"
 
+#include "tui/tui-painter.h"
 #include "tui/render/cell-buffer.h"
 #include "tui/render/unicode-width.h"
 #include "tui/input/key.h"
@@ -28,8 +29,8 @@ public:
         YGNodeSetMeasureFunc(yogaNode(), measure);
     }
 
-    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
-                          float, YGMeasureMode) {
+    static YGSize measure(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                          float availH, YGMeasureMode hMode) {
         auto* a = static_cast<TuiListAppearance*>(YGNodeGetContext(node));
         if (!a || !a->m_host) return {0, 0};
         int prefixW = a->m_host->prefixCellWidth();
@@ -38,7 +39,8 @@ public:
             float w = prefixW + cellWidth(item);
             if (w > maxW) maxW = w;
         }
-        return {maxW, static_cast<float>(a->m_host->model().size())};
+        return tui::clampMeasureSize(maxW, float(a->m_host->model().size()),
+                                     {availW, wMode, availH, hMode});
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -92,8 +94,8 @@ public:
 // -----------------------------------------------------------------------------
 // Fast-path (inline) measure + paint
 
-static YGSize listMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                              float, YGMeasureMode)
+static YGSize listMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                              float availH, YGMeasureMode hMode)
 {
     auto* list = static_cast<TuiList*>(YGNodeGetContext(node));
     if (!list)
@@ -106,7 +108,12 @@ static YGSize listMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
         if (w > maxW)
             maxW = w;
     }
-    return {maxW, static_cast<float>(list->model().size())};
+
+    // Clamp the offered height so the List is bounded to its viewport and
+    // ensureVisible() can scroll, rather than reporting all rows and overflowing
+    // the screen. Width clamps too so an over-long row clips to the box.
+    return tui::clampMeasureSize(maxW, float(list->model().size()),
+                                 {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------
@@ -290,6 +297,46 @@ void TuiList::setPrefix(const QString& v)
 
 // -----------------------------------------------------------------------------
 
+QVariantList TuiList::highlightRanges() const { return m_highlightRanges; }
+
+void TuiList::setHighlightRanges(const QVariantList& v)
+{
+    if (m_highlightRanges == v)
+        return;
+    m_highlightRanges = v;
+    emit highlightRangesChanged();
+    if (m_appearance) markAppearanceDirty(); else scheduleRender();
+}
+
+int  TuiList::highlightFg() const { return m_highlightFg; }
+void TuiList::setHighlightFg(int v)
+{
+    if (m_highlightFg == v) return;
+    m_highlightFg = v;
+    emit highlightFgChanged();
+    if (m_appearance) markAppearanceDirty(); else scheduleRender();
+}
+
+int  TuiList::highlightBg() const { return m_highlightBg; }
+void TuiList::setHighlightBg(int v)
+{
+    if (m_highlightBg == v) return;
+    m_highlightBg = v;
+    emit highlightBgChanged();
+    if (m_appearance) markAppearanceDirty(); else scheduleRender();
+}
+
+int  TuiList::highlightAttrs() const { return m_highlightAttrs; }
+void TuiList::setHighlightAttrs(int v)
+{
+    if (m_highlightAttrs == v) return;
+    m_highlightAttrs = v;
+    emit highlightAttrsChanged();
+    if (m_appearance) markAppearanceDirty(); else scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
 TuiItem* TuiList::createDefaultAppearance()
 {
     return new TuiListAppearance(this);
@@ -348,7 +395,19 @@ void TuiList::paint(tui::CellBuffer& buf, tui::ColorTier)
         // prefix and spaces both occupy prefW cells, so the item text always
         // starts at the same column.
         p->text(0, r, selected ? marker : spaces, rowFg, rowBg, attrs);
-        p->text(prefW, r, m_model[idx], rowFg, rowBg, attrs);
+
+        // Matched-character highlight for this row (positions index-aligned to
+        // model). Each position becomes a length-1 span over the row's base.
+        QList<TuiPainter::StyleSpan> spans;
+        if (idx < m_highlightRanges.size()) {
+            const QVariantList pos = m_highlightRanges.at(idx).toList();
+            spans.reserve(pos.size());
+            for (const QVariant& pv : pos)
+                spans.append({ pv.toInt(), 1, m_highlightFg, m_highlightBg,
+                               m_highlightAttrs });
+        }
+        tui::Style rowBase{ rowFg, rowBg, attrs };
+        p->styledText(prefW, r, m_model[idx], rowBase, spans);
     }
 }
 

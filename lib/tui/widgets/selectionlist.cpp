@@ -26,14 +26,17 @@ static const int kGlyphCols = 4;  // "[x] "
 
 // -----------------------------------------------------------------------------
 
-static YGSize selectionListMeasure(TuiSelectionList* host)
+static YGSize selectionListMeasure(TuiSelectionList* host,
+                                   const tui::MeasureConstraint& c)
 {
     if (!host)
         return {0, 0};
     float maxW = 0;
     for (const QString& item : host->model())
         maxW = qMax(maxW, float(kGlyphCols + cellWidth(item)));
-    return {maxW, float(host->model().size())};
+    // Clamp both axes to the offered space so the list scrolls / clips instead
+    // of overflowing its box.
+    return tui::clampMeasureSize(maxW, float(host->model().size()), c);
 }
 
 // -----------------------------------------------------------------------------
@@ -46,10 +49,11 @@ public:
         YGNodeSetMeasureFunc(yogaNode(), measure);
     }
 
-    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
-                          float, YGMeasureMode) {
+    static YGSize measure(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                          float availH, YGMeasureMode hMode) {
         auto* a = static_cast<TuiSelectionListAppearance*>(YGNodeGetContext(node));
-        return a ? selectionListMeasure(a->m_host) : YGSize{0, 0};
+        return a ? selectionListMeasure(a->m_host, {availW, wMode, availH, hMode})
+                 : YGSize{0, 0};
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -98,10 +102,12 @@ public:
 // -----------------------------------------------------------------------------
 // Fast-path (inline) measure + paint
 
-static YGSize selectionListMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                                       float, YGMeasureMode)
+static YGSize selectionListMeasureFunc(YGNodeConstRef node,
+                                       float availW, YGMeasureMode wMode,
+                                       float availH, YGMeasureMode hMode)
 {
-    return selectionListMeasure(static_cast<TuiSelectionList*>(YGNodeGetContext(node)));
+    return selectionListMeasure(static_cast<TuiSelectionList*>(YGNodeGetContext(node)),
+                                {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

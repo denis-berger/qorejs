@@ -131,7 +131,10 @@ whether stdin AND stdout are a TTY. **Interactive TTY → Tui front-end**
 `qrc:/qorejs/repl-tui.qml`, launched by `runReplTui`): real line editing
 (cursor/Home/End/Backspace plus Emacs/readline chords — Ctrl-A/E/B/F/U/K/W —
 implemented in the `Input` widget), **Up/Down history** persisted JSON-per-line
-to `$HOME/.config/qorejs/history`, multi-line continuation, scrollback
+to `$HOME/.config/qorejs/history`, **Ctrl-R reverse-incremental search** (host-
+owned in `repl-tui.qml` — the `Input` stays REPL-unaware; the query is typed in
+the Input, each distinct match echoes to the transcript, Ctrl-R cycles older,
+Enter recalls, Esc/Ctrl-G aborts), multi-line continuation, scrollback
 transcript.
 **Piped/non-TTY → cooked-mode reader** (`app/qorejs/repl-mode.*`): lines through
 a `QSocketNotifier`, terminal line-discipline editing only (no arrows/history),
@@ -162,13 +165,16 @@ instance (`isQObject()`/`toQObject()`→`metaObject()`) and surfaces public
 non-constructor methods, readable properties, and enum type names — so
 `QFile.<TAB>` → `open`/`close` and `f.<TAB>` on a `new QFile` instance both
 work. Inherited `QObject` members are intentionally included (the prefix filter
-handles the common case). Only wiring `complete` into the telnet sample remains
-deferred. **Signature help LANDED:** `Repl::signature(text, cursor)` — when the
+handles the common case). **Signature help LANDED:** `Repl::signature(text, cursor)` — when the
 Tui front-end's TAB yields no identifier completion (the cursor is inside a
 call), it scans back for the enclosing unmatched `(` (paren-depth), parses the
 dotted callee before it, resolves the base's `QMetaObject`, and lists matching
 public `Method`/`Slot` overloads as `typeName methodSignature()` (e.g.
-`f.open(` → `bool open(int)`; the innermost call wins when nested). moc
+`f.open(` → `bool open(int)`; the innermost call wins when nested). A bare global
+class callee (`new QFile(`) instead lists the class's public constructors
+(`QFile()`, `QFile(QString)`), rebranded with the typed name — constructors live
+in a separate meta-object table (`constructorCount`/`constructor`), and moc names
+them after the C++ class. moc
 normalizes types (`qint64`→`qlonglong`, `const QByteArray&`→`QByteArray`) and
 drops parameter *names*, so signatures are type-only. Plain JS functions have no
 typed signature in V4 → empty (TAB stays silent, as before). Candidate listings
@@ -489,6 +495,15 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface).
 - **Scaling** — `plans/tui-scaling.md`.
+- **Styled text** — `plans/tui-styled-text.md`: per-character style runs.
+  Layer 1 LANDED (`Label.spans`, `List.highlightRanges`, `TuiPainter::styledText`
+  — `examples/tui/tui-fuzzy-finder.qml` highlights matched chars). Layer 2
+  (BBCode markup string compiling to spans) is later work.
+- **Scroll widgets sharing a bounded axis** — `plans/tui-scroll-fill.md`: a
+  measured scroll widget (`List`/`Table`/…) with `fillHeight` can't shrink to
+  leave room for a sibling below it (header/body/footer clips the footer).
+  Scrolling itself is fixed (measure clamp); the share-the-axis case needs the
+  `ScrollView` (measure-less, flex-driven) model + initial-layout-timing fix.
 - **Additional widgets** — `plans/tui-additional-widgets.md`. Milestone 1
   (wrapping `Label`, `RadioButton`/`RadioSet`, `SelectionList`) + `Tree` DONE.
 - **LSP** — `plans/tui-lsp.md`.

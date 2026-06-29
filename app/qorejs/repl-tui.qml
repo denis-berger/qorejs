@@ -20,6 +20,19 @@ InlineRegion {
     property var    history: []
     property int    histIdx: -1
     property string draft: ""
+    // Tab-completion de-dup: the input line + display text shown by the last
+    // TAB, so a repeated TAB on an unchanged line doesn't flood the transcript
+    // (e.g. f.open( + TAB×N would otherwise print "bool open(int)" N times).
+    property string lastTabLine: ""
+    property string lastTabShown: ""
+    // Ctrl-R reverse-incremental search. Host-owned (the Input stays REPL-
+    // unaware): the query is typed in the Input, each distinct match is echoed
+    // to the transcript, Enter recalls the current match, Esc/Ctrl-G aborts.
+    property bool   searching: false
+    property string searchQuery: ""
+    property int    searchIdx: -1          // current match index into history, -1 none
+    property string preSearchText: ""      // line being edited when search began
+    property string lastSearchLog: ""      // de-dup: don't re-log the same match
 
     function histPath() {
         var home = Sys.getenv("HOME");
@@ -138,6 +151,60 @@ InlineRegion {
         return lines.join("\n");
     }
 
+    // --- Ctrl-R reverse-incremental history search ---------------------------
+    // Newest history is at the high end. findMatch scans from fromIdx-1 toward 0
+    // (older) for the first entry containing the query (case-insensitive); an
+    // empty query matches the newest entry below fromIdx.
+    function findMatch(query, fromIdx) {
+        var q = query.toLowerCase();
+        for (var i = fromIdx - 1; i >= 0; --i)
+            if (root.history[i].toLowerCase().indexOf(q) >= 0)
+                return i;
+        return -1;
+    }
+    function showSearchMatch(idx) {
+        root.searchIdx = idx;
+        var line = idx >= 0 ? root.history[idx] : "(no matching history)";
+        if (line !== root.lastSearchLog) {     // skip re-logging an unchanged match
+            root.log(line);
+            root.lastSearchLog = line;
+        }
+    }
+    function enterSearch() {
+        root.preSearchText = inp.text;
+        root.searchQuery = "";
+        root.searchIdx = -1;
+        root.lastSearchLog = "";
+        inp.text = "";                         // the Input now holds the query
+        root.searching = true;
+        promptLabel.text = "(i-search) ";
+        root.showSearchMatch(root.findMatch("", root.history.length));
+    }
+    function runSearch() {
+        if (!root.searching)
+            return;
+        root.searchQuery = inp.text;
+        root.showSearchMatch(root.findMatch(root.searchQuery, root.history.length));
+    }
+    function nextSearchMatch() {
+        root.showSearchMatch(root.findMatch(root.searchQuery, root.searchIdx));
+    }
+    function exitSearch() {
+        root.searching = false;
+        promptLabel.text = "> ";
+    }
+    function acceptSearch() {
+        var line = root.searchIdx >= 0 ? root.history[root.searchIdx] : root.searchQuery;
+        root.exitSearch();                     // clears `searching` before we touch inp.text
+        inp.text = line;
+        inp.cursorPosition = line.length;
+    }
+    function abortSearch() {
+        root.exitSearch();
+        inp.text = root.preSearchText;
+        inp.cursorPosition = root.preSearchText.length;
+    }
+
     Component.onCompleted: loadHistory()
 
     onInterrupted: Qt.quit()   // Ctrl-C
@@ -145,7 +212,16 @@ InlineRegion {
     // Ctrl-D (EOT, byte 0x04) ends the session like Node's REPL. The framework
     // delivers it as a control key code; modifiers aren't forwarded to QML, but
     // the code itself is unambiguous.
-    onKeyPressed: (key, text) => { if (key === 0x04) Qt.quit(); }
+    onKeyPressed: (key, text) => {
+        if (key === 0x04) { Qt.quit(); return; }             // Ctrl-D → EOF
+        if (key === 0x12) {                                   // Ctrl-R → reverse search
+            if (root.searching) root.nextSearchMatch();
+            else root.enterSearch();
+            return;
+        }
+        if (root.searching && (key === 0x07 || key === 0x1b))  // Ctrl-G / Esc → abort
+            root.abortSearch();
+    }
 
     Hbox {
         Tui.fillWidth: true
@@ -156,8 +232,10 @@ InlineRegion {
             acceptsTab: true   // receive Tab for completion instead of focus-nav
             Tui.fillWidth: true
             placeholderText: ".help for commands, .exit to quit"
+            onTextChanged: { if (root.searching) root.runSearch(); }   // Ctrl-R query
 
             onAccepted: {
+                if (root.searching) { root.acceptSearch(); return; }   // recall match, don't eval
                 var line = inp.text;
                 inp.text = "";
                 root.histIdx = -1;
@@ -185,7 +263,7 @@ InlineRegion {
                 if (src === ".help") {
                     root.log(".exit / .quit    quit the REPL (Ctrl-C / Ctrl-D too)");
                     root.log(".help            this message");
-                    root.log("Up/Down recall history; Tab completes; expressions print.");
+                    root.log("Up/Down recall history; Ctrl-R reverse-search; Tab completes.");
                     root.log("Editing: Ctrl-A/E start/end, Ctrl-B/F char, Ctrl-W word,");
                     root.log("         Ctrl-U/K kill to start/end.");
                     root.log("No async/await (V4): Promise results auto-print on resolve.");
@@ -203,6 +281,7 @@ InlineRegion {
 
             // History recall — only on a fresh (non-continuation) line.
             onUpPressed: {
+                if (root.searching) return;          // Ctrl-R owns history during search
                 if (root.buffer !== "" || root.history.length === 0) return;
                 if (root.histIdx === -1) {
                     root.draft = inp.text;
@@ -213,6 +292,7 @@ InlineRegion {
                 root.recall(root.history[root.histIdx]);
             }
             onDownPressed: {
+                if (root.searching) return;          // Ctrl-R owns history during search
                 if (root.histIdx === -1) return;
                 if (root.histIdx < root.history.length - 1) {
                     root.histIdx++;
@@ -227,27 +307,52 @@ InlineRegion {
             // global scope or the dotted base's members. Extends the common
             // prefix inline; lists candidates in the transcript when ambiguous.
             onTabPressed: {
+                // Repeated TAB on an unchanged line would re-print the same
+                // candidate list or signature (f.open( + TAB×N → "bool open(int)"
+                // ×N). Remember what we last showed for this line and skip an
+                // identical re-display.
+                if (inp.text !== root.lastTabLine) {
+                    root.lastTabLine = inp.text;
+                    root.lastTabShown = "";
+                }
                 var c = repl.complete(inp.text, inp.cursorPosition);
                 if (c.candidates.length === 0) {
                     // No identifier to complete — maybe the cursor sits inside a
                     // call. Offer signature help for Qt methods
                     // (e.g. "f.open(|" -> "bool open(int)").
                     var s = repl.signature(inp.text, inp.cursorPosition);
-                    if (s.signatures.length > 0)
-                        root.log(s.signatures.join("\n"));
+                    if (s.signatures.length > 0) {
+                        var sig = s.signatures.join("\n");
+                        if (sig !== root.lastTabShown) {
+                            root.log(sig);
+                            root.lastTabShown = sig;
+                        }
+                    }
                     return;
                 }
                 if (c.common.length > c.prefix.length) {
                     inp.text = inp.text.slice(0, c.start) + c.common
                              + inp.text.slice(inp.cursorPosition);
                     inp.cursorPosition = c.start + c.common.length;
+                    root.lastTabLine = inp.text;   // line changed by the completion
+                    root.lastTabShown = "";
+                    return;
                 }
                 if (c.candidates.length === 1)
                     return;                          // uniquely completed
-                if (c.candidates.length > 40)        // flood guard
-                    root.log("[" + c.candidates.length + " completions]");
-                else
-                    root.log(root.fmtColumns(c.candidates));
+                if (c.candidates.length > 40) {      // flood guard
+                    var many = "[" + c.candidates.length + " completions]";
+                    if (many !== root.lastTabShown) {
+                        root.log(many);
+                        root.lastTabShown = many;
+                    }
+                } else {
+                    var cols = root.fmtColumns(c.candidates);
+                    if (cols !== root.lastTabShown) {
+                        root.log(cols);
+                        root.lastTabShown = cols;
+                    }
+                }
             }
         }
     }

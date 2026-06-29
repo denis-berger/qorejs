@@ -41,7 +41,7 @@ static QString treeRowText(const TuiTree::Row& row, int indent, bool uni)
 
 // -----------------------------------------------------------------------------
 
-static YGSize treeMeasure(TuiTree* host)
+static YGSize treeMeasure(TuiTree* host, const tui::MeasureConstraint& c)
 {
     if (!host)
         return {0, 0};
@@ -49,7 +49,9 @@ static YGSize treeMeasure(TuiTree* host)
     float maxW = 0;
     for (const TuiTree::Row& r : host->rows())
         maxW = qMax(maxW, float(cellWidth(treeRowText(r, host->indent(), uni))));
-    return {maxW, float(host->rows().size())};
+    // Clamp both axes to the offered space so the tree scrolls / clips instead
+    // of overflowing its box.
+    return tui::clampMeasureSize(maxW, float(host->rows().size()), c);
 }
 
 // -----------------------------------------------------------------------------
@@ -70,10 +72,11 @@ public:
         YGNodeSetMeasureFunc(yogaNode(), measure);
     }
 
-    static YGSize measure(YGNodeConstRef node, float, YGMeasureMode,
-                          float, YGMeasureMode) {
+    static YGSize measure(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                          float availH, YGMeasureMode hMode) {
         auto* a = static_cast<TuiTreeAppearance*>(YGNodeGetContext(node));
-        return a ? treeMeasure(a->m_host) : YGSize{0, 0};
+        return a ? treeMeasure(a->m_host, {availW, wMode, availH, hMode})
+                 : YGSize{0, 0};
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -114,10 +117,11 @@ public:
 // -----------------------------------------------------------------------------
 // Fast-path (inline) measure + paint
 
-static YGSize treeMeasureFunc(YGNodeConstRef node, float, YGMeasureMode,
-                              float, YGMeasureMode)
+static YGSize treeMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                              float availH, YGMeasureMode hMode)
 {
-    return treeMeasure(static_cast<TuiTree*>(YGNodeGetContext(node)));
+    return treeMeasure(static_cast<TuiTree*>(YGNodeGetContext(node)),
+                       {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

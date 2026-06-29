@@ -19,7 +19,10 @@
 // a connection. For interactively poking at a box this is usually fine.
 //
 // Line-at-a-time (no multi-line brace balancing) — a deliberate minimal demo,
-// matching examples/sqlite-repl.js's stance.
+// matching examples/sqlite-repl.js's stance. TAB completes: it extends the
+// common prefix inline (re-echoing the line) or lists candidates / call-site
+// signatures below it, over the same `repl.complete`/`repl.signature` core as
+// `qorejs -i`'s Tui front-end.
 
 var { QTcpServer } = require('qore:network');
 
@@ -32,6 +35,39 @@ server.newConnection.connect(function () {
     var pending = "";
     client.readyRead.connect(function () {
         pending += client.readAll().toString();
+
+        // TAB completion — handle before newline splitting so '\t' never becomes
+        // part of a line. Same shared `repl` core (complete/signature) as the
+        // Tui front-end; telnet gives no line-editing seam, so we re-echo the
+        // line after extending the common prefix, or list candidates/signatures
+        // below it when ambiguous. Cursor is always at the line end (no editing).
+        var tabAt;
+        while ((tabAt = pending.indexOf("\t")) >= 0) {
+            var nlBefore = pending.lastIndexOf("\n", tabAt - 1);
+            var lineStart = nlBefore + 1;
+            var line = pending.slice(lineStart, tabAt);
+            pending = pending.slice(0, tabAt) + pending.slice(tabAt + 1);   // drop '\t'
+
+            var c = repl.complete(line, line.length);
+            if (c.candidates.length === 0) {
+                var s = repl.signature(line, line.length);
+                if (s.signatures.length > 0)
+                    client.write("\r\n" + s.signatures.join("\r\n") + "\r\n> " + line);
+            } else if (c.common.length > c.prefix.length) {
+                // Unique, or a shared prefix longer than typed → complete inline
+                // (update the buffer so Enter evaluates the completed form).
+                var done = line.slice(0, c.start) + c.common;
+                pending = pending.slice(0, lineStart) + done + pending.slice(tabAt);
+                // \r rewrites the line from col 0; \x1b[K clears to EOL so no
+                // stale cells remain when the client local-echoed the TAB (many
+                // terminals expand it to the next tab stop, past the completed
+                // text) or when a completion ever shortens the line.
+                client.write("\r> " + done + "\x1b[K");
+            } else {
+                client.write("\r\n" + c.candidates.join("   ") + "\r\n> " + line);
+            }
+        }
+
         var nl;
         while ((nl = pending.indexOf("\n")) >= 0) {
             var line = pending.slice(0, nl).replace(/\r$/, "");   // strip telnet CR
