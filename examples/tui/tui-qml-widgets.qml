@@ -3,6 +3,9 @@
 // Table) — has a host-only skin appearance: the C++ widget stays canonical (owns
 // state + behavior), and the skin reads it through `host` and paints the chrome.
 // Apply DefaultSkin and the whole UI restyles with zero behavior change.
+// Also exercises styled text through the skin: Label.spans (a bold-red token)
+// and List.highlightRanges (matched chars per row) render via the QML twin
+// appearances — the same primitive the C++ perf skin uses (tui-fuzzy-finder.qml).
 //
 //   qorejs examples/tui/tui-qml-widgets.qml
 //
@@ -26,6 +29,15 @@ Screen {
         Label { text: "C++ widgets via the TuiQml default skin"; fg: 0x00FF00 }
         Label { id: status; text: "Tab between fields, Enter to accept" }
 
+        // Styled text through the skin appearance: "ERROR" is a bold-red span
+        // (Label.spans), and the List below bolds the 'a' in each row
+        // (List.highlightRanges) — both painted by the QML twin, not the C++
+        // fast path.
+        Label {
+            text: "ERROR: styled text renders under the skin"
+            spans: [ { start: 0, length: 5, fg: 0xFF5555, attrs: Attr.Bold } ]   // "ERROR"
+        }
+
         Hbox {
             spacing: 2
             Button { text: "OK";     focus: true; onClicked: status.text = "OK clicked" }
@@ -48,6 +60,11 @@ Screen {
                 id: lst
                 focus: true
                 model: ["alpha", "beta", "gamma", "delta"]
+                // Bold the 'a' in each row through the skin's styled-text path
+                // (alpha→[0,4], beta→[3], gamma→[1,4], delta→[4]).
+                highlightFg: 0xFFD75F
+                highlightAttrs: Attr.Bold
+                highlightRanges: [ [0, 4], [3], [1, 4], [4] ]
                 onAccepted: status.text = "picked: " + lst.currentItem
             }
             Table {
