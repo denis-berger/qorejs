@@ -498,7 +498,9 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Styled text** — `plans/tui-styled-text.md`: per-character style runs.
   Layer 1 LANDED (`Label.spans`, `List.highlightRanges`, `TuiPainter::styledText`
   — `examples/tui/tui-fuzzy-finder.qml` highlights matched chars). Layer 2
-  (BBCode markup string compiling to spans) is later work.
+  LANDED: `Label.markup` compiles a BBCode string (`[b][dim][i][u][rev]`,
+  `[fg=#RRGGBB]`, `[/]`) to `text`+`spans` on assignment; the TuiQml default
+  skin reads those host props so it renders markup with no changes of its own.
 - **Scroll widgets sharing a bounded axis** — `plans/tui-scroll-fill.md`: a
   measured scroll widget (`List`/`Table`/…) with `fillHeight` can't shrink to
   leave room for a sibling below it (header/body/footer clips the footer).

@@ -21,6 +21,14 @@ class TuiLabel : public TuiItem {
     // Per-character style overrides: array of { start, length, fg?, bg?, attrs? }
     // in UTF-16 index space.  Honored in the non-wrap path (ignored with wrap).
     Q_PROPERTY(QVariantList spans READ spans WRITE setSpans NOTIFY spansChanged)
+    // BBCode markup that compiles (once, on assignment) into `text` (tags
+    // stripped) + `spans` (compiled).  Tags: [b][dim][i][u][rev] (attrs),
+    // [fg=#RRGGBB][bg=#RRGGBB] (color), [/x] or [/] to close (lenient pop).
+    // `[[` is a literal `[`; unknown tags pass through verbatim.  Setting it
+    // writes through `text` and `spans`, so this is high-level sugar over those
+    // two — last-write-wins if you mix them, and hand-setting `text` afterward
+    // leaves the compiled spans in place (same footgun `spans` already has).
+    Q_PROPERTY(QString markup READ markup WRITE setMarkup NOTIFY markupChanged)
 
 public:
     explicit TuiLabel(QObject* parent = nullptr);
@@ -37,6 +45,8 @@ public:
     void    setLineCount(int v);   // internal: updated from measure/paint
     QVariantList spans() const;
     void    setSpans(const QVariantList& v);
+    QString markup() const;
+    void    setMarkup(const QString& v);
 
     // Resolved spans (parsed from the `spans` property), for the paint path.
     const QList<TuiPainter::StyleSpan>& resolvedSpans() const { return m_spans; }
@@ -50,6 +60,7 @@ signals:
     void wrapChanged();
     void lineCountChanged();
     void spansChanged();
+    void markupChanged();
 
 protected:
     QString  skinRoleName() const override { return QStringLiteral("Label"); }
@@ -63,4 +74,5 @@ private:
     int      m_lineCount = 1;
     QVariantList                 m_spansRaw;   // as assigned (for the getter)
     QList<TuiPainter::StyleSpan>  m_spans;     // parsed (for paint)
+    QString  m_markup;   // BBCode source (the `markup` getter returns this)
 };

@@ -1,5 +1,6 @@
 #include "label.h"
 
+#include "tui/render/cell-buffer.h"   // tui::AttrBold / AttrDim / …
 #include "tui/render/unicode-width.h"
 
 #include <QVariantMap>
@@ -24,6 +25,102 @@ static QList<TuiPainter::StyleSpan> parseSpans(const QVariantList& list)
             out.append(sp);
     }
     return out;
+}
+
+// -----------------------------------------------------------------------------
+
+// Parse a BBCode-style markup string into the stripped display text and a
+// `spans` QVariantList (same shape as the `spans` property: {start,length,
+// fg?,bg?,attrs?} in UTF-16 index space). Tags: [b][dim][i][u][rev] (attrs,
+// OR-merged), [fg=#RRGGBB][bg=#RRGGBB] (color override). [/x] or [/] closes —
+// lenient pop of the innermost open tag (no name match required, so crossed
+// tags still resolve sensibly). `[[` is a literal `[`; any unknown tag (or a
+// color tag with bad hex) passes through verbatim. Pure QString; host-agnostic.
+//
+// The compiled spans are non-overlapping runs of the *effective* style (open
+// tags compose onto the current frame, close restores the prior one), so
+// nesting works: "[b][fg=#FF0000]hi[/b][/fg]" ⇒ one span {0,2, fg=red, Bold}.
+// Runs equal to the base style are omitted, so all-plain markup yields an empty
+// span list (byte-identical to plain text on the paint path).
+static void parseMarkup(const QString& in, QString& outText, QVariantList& outSpans)
+{
+    struct Eff { int fg = -1, bg = -1, attrs = 0; };  // effective run style
+    QList<Eff> stack;                                  // frame to restore on close
+    Eff cur;
+    QString text;
+    text.reserve(in.size());
+    int runStart = 0;                                  // text index the run began at
+
+    // Emit [runStart,pos) if it carries a non-base style, then start a new run.
+    auto flush = [&](int pos) {
+        if (pos > runStart && (cur.fg >= 0 || cur.bg >= 0 || cur.attrs)) {
+            QVariantMap sp;
+            sp.insert(QStringLiteral("start"),  runStart);
+            sp.insert(QStringLiteral("length"), pos - runStart);
+            if (cur.fg >= 0) sp.insert(QStringLiteral("fg"),    cur.fg);
+            if (cur.bg >= 0) sp.insert(QStringLiteral("bg"),    cur.bg);
+            if (cur.attrs)   sp.insert(QStringLiteral("attrs"), cur.attrs);
+            outSpans.append(sp);
+        }
+        runStart = pos;
+    };
+    auto open = [&](const Eff& next) {
+        flush(text.length());
+        stack.append(cur);
+        cur = next;
+        runStart = text.length();
+    };
+
+    const int n = in.size();
+    int i = 0;
+    while (i < n) {
+        if (in[i] != QLatin1Char('[')) { text += in[i]; ++i; continue; }
+        if (i + 1 < n && in[i + 1] == QLatin1Char('[')) {   // `[[` → literal `[`
+            text += QLatin1Char('[');
+            i += 2;
+            continue;
+        }
+        const int close = in.indexOf(QLatin1Char(']'), i + 1);
+        if (close < 0) {                                     // no `]` → literal `[`
+            text += in[i];
+            ++i;
+            continue;
+        }
+        const QString body = in.mid(i + 1, close - i - 1).trimmed();
+
+        if (body.startsWith(QLatin1Char('/'))) {             // close — lenient pop
+            if (!stack.isEmpty()) {
+                flush(text.length());
+                cur = stack.takeLast();
+                runStart = text.length();
+            } else {
+                text += in.mid(i, close - i + 1);            // nothing open → verbatim
+            }
+        } else if (body == QLatin1String("b")) {
+            Eff e = cur; e.attrs |= int(tui::AttrBold);      open(e);
+        } else if (body == QLatin1String("dim")) {
+            Eff e = cur; e.attrs |= int(tui::AttrDim);       open(e);
+        } else if (body == QLatin1String("i")) {
+            Eff e = cur; e.attrs |= int(tui::AttrItalic);    open(e);
+        } else if (body == QLatin1String("u")) {
+            Eff e = cur; e.attrs |= int(tui::AttrUnderline); open(e);
+        } else if (body == QLatin1String("rev")) {
+            Eff e = cur; e.attrs |= int(tui::AttrReverse);   open(e);
+        } else if (body.startsWith(QLatin1String("fg=")) ||
+                   body.startsWith(QLatin1String("bg="))) {
+            const bool isFg = body.startsWith(QLatin1String("fg="));
+            QString hex = body.mid(3).trimmed();
+            if (hex.startsWith(QLatin1Char('#'))) hex = hex.mid(1);
+            bool ok = false; const int rgb = hex.toInt(&ok, 16);
+            if (ok) { Eff e = cur; (isFg ? e.fg : e.bg) = rgb; open(e); }
+            else { text += in.mid(i, close - i + 1); }       // bad hex → verbatim
+        } else {
+            text += in.mid(i, close - i + 1);                // unknown tag → verbatim
+        }
+        i = close + 1;
+    }
+    flush(text.length());
+    outText = text;
 }
 
 // -----------------------------------------------------------------------------
@@ -316,6 +413,33 @@ void TuiLabel::setSpans(const QVariantList& v)
         markAppearanceDirty();
     else
         scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+QString TuiLabel::markup() const
+{
+    return m_markup;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiLabel::setMarkup(const QString& v)
+{
+    if (m_markup == v)
+        return;
+    m_markup = v;
+    // Compile once on assignment, then write through the two low-level props —
+    // paint/measure stay untouched (they read m_text + m_spans). setText handles
+    // layout invalidation + textChanged; setSpans handles the wrap-warn, render,
+    // and spansChanged. Each early-returns if its value is unchanged, which is
+    // correct (a markup change that leaves text/spans identical re-skins nothing).
+    QString stripped;
+    QVariantList raw;
+    parseMarkup(v, stripped, raw);
+    setText(stripped);
+    setSpans(raw);
+    emit markupChanged();
 }
 
 // -----------------------------------------------------------------------------
