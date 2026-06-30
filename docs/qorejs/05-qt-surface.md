@@ -1,0 +1,117 @@
+# The Qt surface
+
+The bulk of qorejs's API is just Qt — exposed as JS globals. This page is an
+**index of what's exposed**, plus the places where the qorejs wrapper differs
+from stock Qt (an added constructor, a renamed method, an enum mirror). For the
+methods themselves, read the Qt documentation for the class.
+
+> Every class below is a JS global: `new QFile(path)`, `QSysInfo.kernelVersion()`,
+> `QIODevice.ReadOnly`, etc.
+
+## How classes are wrapped
+
+Most QObject-derived Qt classes are subclassed directly (`class JsFile : public
+QFile`) and given the `Q_INVOKABLE` constructor(s) stock Qt lacks, so you can
+`new` them from JS. **Value types** (`QDir`, `QUrl`, `QDateTime`, …) are wrapped
+as a `QObject` holding the value as a member (not a `Q_GADGET` — gadget value
+semantics wouldn't persist mutations back to the JS object). **Static-utility**
+classes (`QSysInfo`, `QStandardPaths`) are exposed as non-instantiable
+singletons. A couple are **enum-only** mirrors (`QIODevice`).
+
+The practical effect: a wrapped instance behaves like the Qt object, but only
+`Q_INVOKABLE` / `Q_PROPERTY` / slot members are visible to JS — so some methods
+are re-exposed as `Q_INVOKABLE` forwarders.
+
+## Files & filesystem
+
+| Global | Notes |
+|--------|-------|
+| `QFile` | added ctors `QFile()` / `QFile(path)`; file methods re-exposed (`open`, `readAll`, `readLine`, `write`, `seek`, …). |
+| `QSaveFile` | atomic write — `open(mode)`, `write`, then `commit()` (or `cancelWriting()`). |
+| `QTemporaryFile` | `open()` returns an auto-named temp file; `autoRemove` defaults on. |
+| `QTemporaryDir` | `path()`, `autoRemove`, `remove()`. |
+| `QDir` | added ctors; `entryList`, `mkdir` / `mkpath`, `removeRecursively`, `exists`, …; `Filter` / `SortFlag` enums mirrored. |
+| `QFileInfo` | stat-like: `size`, `isFile()` / `isDir()`, `lastModified()`, `permissions`, … |
+| `QStorageInfo` | mounted volumes via an index API (V4 can't marshal `QList<QStorageInfo>`): `mountedVolumesCount()` + `mountedVolume(i)`, plus `root()`. |
+| `QFileSystemWatcher` | async — watch paths, get `fileChanged` / `directoryChanged` signals. Keeps the loop alive while watching. |
+| `QTextStream` | construct on a device: `new QTextStream(fileObj)`; `readLine`, `readAll`, `write`, `seek`, `atEnd`. |
+| `QIODevice` | **enum-only** (not instantiable) — `QIODevice.ReadOnly`, `.WriteOnly`, `.Text`, etc. for `open()` modes. |
+
+```js
+const f = new QFile(path)
+if (!f.open(QIODevice.ReadOnly | QIODevice.Text)) exit(1)
+const ts = new QTextStream(f)
+while (!ts.atEnd()) print(ts.readLine())
+f.close()
+```
+
+> `QFile.atEnd()` returns `true` immediately on `/proc` files — loop on
+> `readLine()` with a length check instead.
+
+## Processes
+
+| Global | Notes |
+|--------|-------|
+| `QProcess` | `start(prog, args)`, `waitForFinished()`, `readAllStandardOutput()` / `readAllStandardError()`, `write`, `exitCode`, `state`; enums `ProcessState`, `ExitStatus`, `ProcessError`, `ProcessChannelMode` mirrored. Also declarative as `Process {}` in QML (`import Qore`). |
+
+## System
+
+| Global | Notes |
+|--------|-------|
+| `QSysInfo` | singleton — `machineHostName()`, `kernelVersion()`, `kernelType()`, `productType()` / `productVersion()`, `currentCpuArchitecture()`, `machineUniqueId()` (→ ArrayBuffer). |
+| `QStandardPaths` | singleton — `writableLocation(type)`, `standardLocations(type)`, `findExecutable(name)`, `locate(type, file)`; `StandardLocation` enum (e.g. `AppLocalDataLocation`, `ConfigLocation`). |
+| `QSettings` | persistent config — `setValue` / `value` / `remove`, `beginGroup`, arrays; `Format` (`NativeFormat`, `IniFormat`), `Status` enums. |
+
+## Time
+
+| Global | Notes |
+|--------|-------|
+| `QDateTime` | ctors incl. `QDateTime(isoString)`. **`format(fmt)`** — renamed from `toString(fmt)` (the `toString()`-vs-`toString(fmt)` overload shape mis-dispatched in V4). Bare `toString()` still returns ISO. |
+| `QElapsedTimer` | monotonic — `start()`, `restart()`, `elapsed()` (ms), `nsecsElapsed()`, `hasExpired(ms)`. |
+| `QTimer` | `new QTimer()`; `start(ms)` / `start()` / `stop`, `isActive`, `singleShot` / `interval`; `timeout` signal. Keeps the loop alive while running. |
+
+## Strings & parsing
+
+| Global | Notes |
+|--------|-------|
+| `QRegularExpression` | ctors incl. `(pattern, options)`; `match(s)` → bool, `capture(s)` → `QStringList` (index 0 = whole match), `allCaptures`, `split`, `replace`; `PatternOption` enum. |
+| `QUrl` | `new QUrl(str)`; `scheme` / `host` / `path` / `query`, `toLocalFile`, `isValid`; `ParsingMode`, `UrlFormattingOption` enums. |
+
+## Crypto
+
+| Global | Notes |
+|--------|-------|
+| `QCryptographicHash` | streaming: `new QCryptographicHash(algo)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QCryptographicHash.hash(data, algo)` / `.hashHex(...)`; `Algorithm` enum (`Sha256`, `Md5`, `Sha512`, …). |
+
+`QByteArray` results come back as `ArrayBuffer` — see
+[Binary data](10-binary-data.md).
+
+## CLI arguments
+
+`QCommandLineParser` and `QCommandLineOption` are exposed for argument parsing,
+with `process()` providing auto-help / `--version` and a terminal hard-exit. See
+[CLI arguments](09-cli-args.md).
+
+## Concurrency
+
+`Worker` runs a script on a background thread (its own engine), communicating by
+JSON-serialized messages. See
+[Async & the event loop → Worker](07-async.md#worker).
+
+## Enum singletons: `Key` and `Mod`
+
+`Key` and `Mod` mirror the key/modifier codes used by the `Tui` input widgets
+and key handlers — e.g. `Key.Return`, `Key.Escape`, `Key.F1`, and
+`Mod.Ctrl` / `Mod.Shift` / `Mod.Alt` / `Mod.Meta`. OR them as bit flags.
+
+## Notes
+
+- Optional Qt modules (Network / Sql / DBus / SerialPort) are **not** eager
+  globals — they live behind the `qore:<name>` plugins. See
+  [The Qore namespace](06-qore-namespace.md).
+- Inherited `Q_ENUM`s don't propagate through the wrapper, so enums are
+  re-mirrored on each class (with the same names Qt uses).
+- See also: `examples/hash-file.js`, `examples/atomic-write.js`,
+  `examples/settings.js`, `examples/sysinfo.js`, `examples/stat.js`,
+  `examples/ls.js`, `examples/run.js`, `examples/timestamp.js`,
+  `examples/url-parse.js`, `examples/with-tempdir.js`.

@@ -1,0 +1,96 @@
+# Modules
+
+qorejs has two module systems over one resolution path: **CommonJS** (`require`,
+the default in `.js`) and **ES modules** (`import` / `export`, in `.mjs` or via
+`importModule`). Plus a `qore:<name>` scheme that loads the optional Qt-module
+plugins.
+
+## `require(path)`
+
+CommonJS, Node-style. `require` returns a module's `module.exports`. Each module
+gets its own `__filename`, `__dirname`, and a `require` bound to its own
+directory.
+
+### Resolution order
+
+For a bare or relative `path`, qorejs searches in this order:
+
+1. **Relative / absolute** — `./`, `../`, or `/`-absolute, resolved against the
+   *calling module's* directory.
+2. **`QOREJS_PATH`** — colon-separated directories from the environment.
+3. **Built-in default** — `/usr/lib/qorejs/js`.
+
+For each candidate it tries the path as-is, then with `.js`, then `.json`
+appended. Modules are cached by **realpath** (so two paths to the same file
+share one module instance).
+
+`.json` files are `JSON.parse`'d and returned directly; `.js` files are wrapped
+in the usual CommonJS factory:
+
+```js
+(function (exports, module, __filename, __dirname, require) {
+    /* your script */
+})
+```
+
+```js
+// lib/greet.js
+module.exports = function (name) { return "hi " + name }
+
+// app.js (in the same dir)
+const greet = require("./greet")
+print(greet("world"))
+```
+
+## The `qore:<name>` scheme
+
+`require('qore:<name>')` loads a first-party Qt-module **plugin** — the optional
+`Qore.Network` / `Sql` / `DBus` / `Serial` bindings. It bypasses file resolution
+entirely: qorejs dlopens the plugin under its QML import paths and returns a
+namespace of `Q`-prefixed constructors, installing **no globals**.
+
+```js
+const Net = require("qore:network")
+const sock = new Net.QTcpSocket()
+// ...or Sql, DBus, Serial
+```
+
+| `require(...)` | Plugin | Needs |
+|----------------|--------|-------|
+| `'qore:network'` | `Qore.Network` | Qt Network |
+| `'qore:sql'`     | `Qore.Sql`     | Qt Sql |
+| `'qore:dbus'`    | `Qore.DBus`    | Qt DBus |
+| `'qore:serial'`  | `Qore.Serial`  | Qt SerialPort |
+
+If a plugin isn't shipped in the build (its `QOREJS_BUILD_*` was `OFF`),
+`require` throws at the call site. The same bindings are also available
+declaratively in QML as `import Qore.Network` etc. — see
+[The Qore namespace](06-qore-namespace.md).
+
+## ES modules
+
+`engine.evaluate()` (JS mode) rejects `import` / `export` as a syntax error.
+ES module code runs only via `engine.importModule()`, which is what `.mjs` mode
+and the [`importModule`](03-globals.md) global use.
+
+```js
+// loaded at runtime from a .js script:
+const mod = importModule("./lib/util.mjs")
+print(mod.default)        // the default export
+print(mod.helper)         // a named export
+```
+
+```sh
+qorejs app.mjs            # run an ES module directly
+```
+
+## Notes
+
+- `.json` modules are parsed, not executed; a parse error throws and is not
+  cached.
+- Cycles: a `require`'d module's `module.exports` is cached *before* its body
+  runs (so a circular require gets the partially-built exports), then replaced
+  with the final value afterwards — the standard CommonJS behavior.
+- See also: `examples/require-demo.js`, `examples/esm-demo.mjs`,
+  `examples/esm-app.mjs`, `examples/csv-to-sqlite.js` (`qore:sql`),
+  `examples/http-get.js` (`qore:network`).
