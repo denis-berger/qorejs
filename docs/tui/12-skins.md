@@ -153,6 +153,11 @@ Themes and skins compose: a skinned appearance can still resolve theme roles
   paint on the fast path — byte-identical to a pre-skin app, zero overhead.
 - The internal appearance child is mouse-transparent (clicks fall through to the
   host) and hidden from the QML `children` list.
+- **Styled text.** The default skin renders [`Label.spans`](03-widgets.md#styled-text)/`markup`
+  and `List.highlightRanges` (with `highlightFg/Bg/Attrs`). A custom `Label`/`List`
+  appearance should read `host.spans` / `host.highlightRanges` and emit per-style
+  runs (the C++ path uses `TuiPainter::styledText`) — otherwise styled text
+  renders plain under your skin.
 - See also: `examples/tui/tui-skin.qml` (app-wide + scoped skin),
   `examples/tui/tui-compose.qml` (composition), and the design record in
-  `plans/tui-themes-styles.md`.
+  `plans/done/tui-themes-styles.md`.

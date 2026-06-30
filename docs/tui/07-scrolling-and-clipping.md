@@ -93,6 +93,28 @@ Two consequences worth knowing:
 `ScrollView` builds on. You rarely instantiate it directly — reach for
 `ScrollView` for a scrollable box or `Canvas` for an imperative surface.
 
+## Internal scrolling in list & table widgets
+
+`List`, `SelectionList`, `Table`, `Tree`, and `TextEdit` scroll and clip
+**internally** when you give them a bounded size (`Tui.fillWidth`/`fillHeight`,
+or an explicit width/height). Instead of overflowing their container, a filling
+widget is measured against its viewport and scrolls its content inside itself —
+a `ScrollView` with no separate wrapper:
+
+```qml
+Vbox {
+    Label { text: "Header" }                                   // stays put
+    List { model: many; Tui.fillHeight: true; focus: true }    // scrolls inside
+    Label { text: "Footer" }                                   // not crushed
+}
+```
+
+A filling scroll widget also **shares** the bounded axis with siblings: it takes
+a flex basis of 0 on the axis it fills and grows only into the leftover space,
+so a header/body/footer layout keeps the footer visible instead of the body
+claiming the whole column. (Cross-axis fill works the usual way.) This is why
+the body above doesn't crowd out the footer.
+
 ## Notes
 
 - **Sizing.** Give a `ScrollView` a bounded size (`Tui.fillHeight: true` or an

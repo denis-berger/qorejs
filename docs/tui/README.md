@@ -9,7 +9,9 @@ the [Overview](01-overview.md), then dive into a topic.
 - **[Layout](02-layout.md)** — flexbox containers (`Vbox`/`Hbox`/`Grid`/`Stack`)
   and the `Tui.*` sizing properties.
 - **[Widgets](03-widgets.md)** — reference for `Label`, `Button`, `Checkbox`,
-  `Input`, `TextEdit`, `List`, `Table`, `Progress`, `Spinner`, `Repeater`.
+  `RadioButton`/`RadioSet`, `Input`, `TextEdit`, `List`, `SelectionList`,
+  `Tree`, `Table`, `Progress`, `Spinner`, `Repeater`, plus
+  [styled text](03-widgets.md#styled-text).
 
 ### Interaction
 - **[Focus & keyboard](04-focus-and-keyboard.md)** — focus model, Tab/arrow

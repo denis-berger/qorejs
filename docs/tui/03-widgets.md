@@ -19,6 +19,8 @@ to its laid-out width and grows vertically instead.
 | `fg` / `bg` | int | colors |
 | `wrap` | bool | word-wrap to the laid-out width (default `false`) |
 | `lineCount` | int | read-only; rows occupied after wrapping |
+| `spans` | list | per-character style overrides — see [Styled text](#styled-text) |
+| `markup` | string | BBCode that compiles to `text` + `spans` — see [Styled text](#styled-text) |
 
 ```qml
 Label { text: "Ready"; fg: 0x00ff00 }
@@ -31,6 +33,49 @@ When `wrap` is `true`, give the label a bounded width (an explicit `width`, or a
 `Tui.fillWidth: true` inside a sized container); an unbounded label has nothing
 to wrap against and stays on one line. A word longer than the width is
 hard-broken across cells.
+
+### Styled text
+
+Beyond a single `fg`/`bg`, a `Label` can style individual character ranges.
+There are two ways in, both resolving to the same data — a list of
+`{ start, length, fg?, bg?, attrs? }` spans in **UTF-16 index space** (which
+matches JS string indexing).
+
+**`markup`** — a BBCode string compiled once, on assignment, into `text` (tags
+stripped) plus a matching `spans` list. Use it for authored text with a few
+styled runs — a help line, a colored log token:
+
+```qml
+Label { markup: "[b]ERROR[/b]: [fg=#ff5555]disk full[/]  ([dim]retry?[/])" }
+```
+
+| Tag | |
+|-----|---|
+| `[b]` `[dim]` `[i]` `[u]` `[rev]` | attribute — bold / dim / italic / underline / reverse |
+| `[fg=#RRGGBB]` `[bg=#RRGGBB]` | color override |
+| `[/x]` or `[/]` | close (lenient pop; restores the prior style) |
+
+Tags nest onto the current style (`[b][fg=#FF0000]hi[/b][/fg]` → "hi" is red
+**and** bold). `[[` is a literal `[`; an unknown tag or bad hex passes through
+verbatim, so a stray `[/note]` in a log line won't silently vanish. Setting
+`markup` writes through `text` and `spans`, so don't mix it with hand-set
+`text`/`spans` on the same label — last write wins.
+
+**`spans`** — the data form, for *computed* styling (a fuzzy match's hit
+indices, syntax highlighting). Each span overrides `fg`/`bg` when `>= 0` and
+OR-merges `attrs` onto the label's base style:
+
+```qml
+Label {
+    text: "disk full"
+    spans: [ { start: 5, length: 4, fg: 0xff5555, attrs: Tui.Attr.Bold } ]   // "full"
+}
+```
+
+`spans` is honored on the single-line path; with `wrap: true` it is currently
+ignored (offsets across wrapped lines aren't tracked).
+[`List.highlightRanges`](#highlighting-matched-characters) builds on the same
+span model.
 
 ## Button
 
@@ -154,6 +199,9 @@ Single-select string list with keyboard navigation and scrolling.
 | `count` | int | read-only |
 | `prefix` | string | marker drawn before the current row (else the theme's marker glyph) |
 | `fg` / `bg` / `selectedFg` / `selectedBg` | int | colors |
+| `highlightRanges` | int[][] | per-row matched char positions, index-aligned to `model` (see [below](#highlighting-matched-characters)) |
+| `highlightFg` / `highlightBg` | int | highlight color (`-1` = unset) |
+| `highlightAttrs` | int | [`Tui.Attr`](11-theming.md#tuiattr) bits applied to highlighted cells |
 | `accepted()` | signal | `Enter` on the current row |
 
 ```qml
@@ -163,6 +211,27 @@ List {
     onAccepted: console.log(currentItem)
 }
 ```
+
+### Highlighting matched characters
+
+To highlight individual characters in each row — fuzzy-search hits, a filtered
+token — set `highlightRanges` to one int-array per row (indexed to `model`),
+listing the matched character positions. Those positions render with
+`highlightFg`/`highlightBg`/`highlightAttrs` overlaid on the row's base style
+(and on the selected row too). This is the same span model as
+[`Label.spans`](#styled-text): each position becomes a length-1 span.
+
+```qml
+List {
+    model: files
+    highlightRanges: matched        // [[0,3], [1], [], …] — one int[] per row
+    highlightFg: 0xffd75f
+    highlightAttrs: Tui.Attr.Bold
+    focus: true
+}
+```
+
+See `examples/tui/tui-fuzzy-finder.qml` for a working fuzzy finder.
 
 ## SelectionList
 

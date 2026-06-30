@@ -229,4 +229,4 @@ Screen {
   colors and chrome chars — see [Skins](12-skins.md).
 - See also: `examples/tui/tui-theme.qml` (live palette swap + scoped subtree),
   `examples/tui/tui-glyphs.qml` (glyph presets + ASCII fallback), and the design
-  notes in `plans/tui-themes-styles.md`.
+  notes in `plans/done/tui-themes-styles.md`.

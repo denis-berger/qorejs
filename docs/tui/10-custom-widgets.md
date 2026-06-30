@@ -113,15 +113,20 @@ onPaintRequested: function(p) {
 Other bridges: `resolveThemed(role, fg, bg, attrs)` (overlay explicit props),
 `resolveSecondary`, `resolveMuted`, and glyph resolvers (`resolvedButtonOpen()`,
 `resolvedToggleOn()`, `resolvedMarker()`, …). This is exactly how the pure-QML
-default skin widgets are written — see `src/tui-qml/*.qml`.
+default skin widgets are written — see `lib/tui-qml/*.qml`.
 
 ## QML vs C++
 
 A QML widget overrides `onPaintRequested`; a C++ widget overrides
 `paint(buf, tier)` and draws through `beginPaint(buf)` — **the same painter**.
-The two are co-equal ways to author appearance. Author in QML by default (it's
-the default skin); drop to a C++ widget only for a hot path (the "perf skin").
-A `Skin` lets one document mix both — see [Skins](12-skins.md).
+From C++ that painter also offers `styledText(col, row, s, base, spans)` — the
+shared run-emitter for per-character styling that advances by display width (so
+wide glyphs stay aligned); it's what `Label`/`List` use for their
+[styled text](03-widgets.md#styled-text). It isn't `Q_INVOKABLE`, so the QML
+painter can't call it — hand-emit styled runs from QML instead. The two are
+co-equal ways to author appearance. Author in QML by default (it's the default
+skin); drop to a C++ widget only for a hot path (the "perf skin"). A `Skin`
+lets one document mix both — see [Skins](12-skins.md).
 
 ## Notes
 
@@ -131,5 +136,5 @@ A `Skin` lets one document mix both — see [Skins](12-skins.md).
   measures as empty — adding the paint layer to the base changed nothing for
   existing widgets.
 - See also: `examples/tui/tui-qml-widgets.qml`, `tui-qml-gallery.qml`, the
-  `src/tui-qml/` reference widgets, and the design notes in
-  `plans/tui-themes-styles.md`.
+  `lib/tui-qml/` reference widgets, and the design notes in
+  `plans/done/tui-themes-styles.md`.
