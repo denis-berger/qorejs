@@ -1405,6 +1405,11 @@ void TuiItem::applyAttachedProps()
             YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
         if (m_explicitHeight)
             YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
+        if (m_scrollFillWidth || m_scrollFillHeight) {
+            m_scrollFillWidth = m_scrollFillHeight = false;
+            if (YGNodeHasMeasureFunc(m_ygNode))
+                YGNodeMarkDirty(m_ygNode);
+        }
         return;
     }
 
@@ -1435,6 +1440,19 @@ void TuiItem::applyAttachedProps()
         } else {
             YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
         }
+    }
+
+    // Record which axis is the parent's MAIN axis and filled, so a scroll
+    // widget's measure func can defer that axis to flex and share the bounded
+    // space with siblings (see tui::scrollMeasureSize).  Cross-axis fill above
+    // uses alignSelf Stretch and stays measured, so it must not set the flag.
+    bool fillW = isRowParent && att->fillWidth();
+    bool fillH = !isRowParent && att->fillHeight();
+    if (fillW != m_scrollFillWidth || fillH != m_scrollFillHeight) {
+        m_scrollFillWidth = fillW;
+        m_scrollFillHeight = fillH;
+        if (YGNodeHasMeasureFunc(m_ygNode))
+            YGNodeMarkDirty(m_ygNode);
     }
 
     // Explicit flexGrow / flexShrink override fill defaults.

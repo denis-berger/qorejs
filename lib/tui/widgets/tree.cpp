@@ -49,9 +49,12 @@ static YGSize treeMeasure(TuiTree* host, const tui::MeasureConstraint& c)
     float maxW = 0;
     for (const TuiTree::Row& r : host->rows())
         maxW = qMax(maxW, float(cellWidth(treeRowText(r, host->indent(), uni))));
-    // Clamp both axes to the offered space so the tree scrolls / clips instead
-    // of overflowing its box.
-    return tui::clampMeasureSize(maxW, float(host->rows().size()), c);
+    // Defer a flex-filled axis to Yoga (scrollMeasureSize reports 0 there) so
+    // the tree can share the bounded axis with siblings; clamp the other axis so
+    // it scrolls / clips instead of overflowing its box.
+    return tui::scrollMeasureSize(maxW, float(host->rows().size()),
+                                  host->scrollFillWidth(),
+                                  host->scrollFillHeight(), c);
 }
 
 // -----------------------------------------------------------------------------

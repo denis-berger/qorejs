@@ -34,9 +34,12 @@ static YGSize selectionListMeasure(TuiSelectionList* host,
     float maxW = 0;
     for (const QString& item : host->model())
         maxW = qMax(maxW, float(kGlyphCols + cellWidth(item)));
-    // Clamp both axes to the offered space so the list scrolls / clips instead
-    // of overflowing its box.
-    return tui::clampMeasureSize(maxW, float(host->model().size()), c);
+    // Defer a flex-filled axis to Yoga (scrollMeasureSize reports 0 there) so
+    // the list can share the bounded axis with siblings; clamp the other axis so
+    // it scrolls / clips instead of overflowing its box.
+    return tui::scrollMeasureSize(maxW, float(host->model().size()),
+                                  host->scrollFillWidth(),
+                                  host->scrollFillHeight(), c);
 }
 
 // -----------------------------------------------------------------------------

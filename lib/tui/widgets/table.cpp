@@ -64,7 +64,9 @@ public:
         if (!a || !a->m_host) return {0, 0};
         float w = float(a->m_host->totalWidth());
         float h = float(a->m_host->count() + (a->m_host->showHeader() ? 1 : 0));
-        return tui::clampMeasureSize(w, h, {availW, wMode, availH, hMode});
+        return tui::scrollMeasureSize(w, h, a->m_host->scrollFillWidth(),
+                                      a->m_host->scrollFillHeight(),
+                                      {availW, wMode, availH, hMode});
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -148,9 +150,12 @@ static YGSize tableMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode 
         return {0, 0};
     float w = float(table->totalWidth());
     float h = float(table->count() + (table->showHeader() ? 1 : 0));
-    // Clamp both axes so the table scrolls vertically / clips wide columns
-    // rather than overflowing its box.
-    return tui::clampMeasureSize(w, h, {availW, wMode, availH, hMode});
+    // Defer a flex-filled axis to Yoga (scrollMeasureSize reports 0 there) so
+    // the table can share the bounded axis with siblings; clamp the other so it
+    // scrolls vertically / clips wide columns rather than overflowing.
+    return tui::scrollMeasureSize(w, h, table->scrollFillWidth(),
+                                  table->scrollFillHeight(),
+                                  {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

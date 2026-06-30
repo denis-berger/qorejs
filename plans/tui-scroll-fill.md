@@ -1,5 +1,22 @@
 # Scroll widgets sharing a bounded axis with siblings (header/body/footer)
 
+> **RESOLVED (2026-06-30).** The "drop the measure func" direction below turned
+> out to be the wrong shape: a measure-less filling leaf reintroduces the
+> 0-size-first-frame trap (part 2) for no benefit. The fix that landed is
+> **axis-aware measure** (`tui::scrollMeasureSize` in `tui-item.h`): a scroll
+> widget's measure func reports **0 on the axis it flex-fills** (set from
+> `Tui.fillWidth/Height` on the parent's main axis in `applyAttachedProps`) and
+> the natural clamped size on the other axis. Reporting 0 (not the full offered
+> height) makes the widget's flex basis 0, so `flexGrow` distributes the free
+> space and the widget yields room to siblings — and because the measure func is
+> *kept*, the node is never measure-less, so there is no 0-size first frame (the
+> textedit synchronous-`inspect()` sentinel stays green). The make-or-break
+> proof that `flexGrow` overrides a measured-0 basis in this Yoga build is
+> `tests/tui/test-tui-fill-share.sh` (header + footer both visible, list still
+> scrolls). `examples/tui/tui-fuzzy-finder.qml`'s help line now renders.
+>
+> The investigation notes below are retained for the record.
+
 ## The issue
 
 A content-measuring scroll/clip widget (`List`, `SelectionList`, `Table`,
@@ -9,8 +26,9 @@ This is the ubiquitous **header + scrollable body + footer** (status bar)
 layout. Example: `examples/tui/tui-fuzzy-finder.qml` — the body scrolls, but the
 "↑/↓ select · Enter accept · Esc quit" help line beneath the `List` is clipped.
 
-Status: **scrolling itself is fixed** (see below); only the
-share-the-axis-with-a-sibling case remains. Not blocking; has workarounds.
+Status: **DONE (2026-06-30)** — see the RESOLVED note at the top. Scrolling was
+already fixed (see below); the share-the-axis-with-a-sibling case is now fixed
+via axis-aware measure (`scrollMeasureSize`).
 
 ## What is already done (commit context)
 

@@ -501,11 +501,18 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   LANDED: `Label.markup` compiles a BBCode string (`[b][dim][i][u][rev]`,
   `[fg=#RRGGBB]`, `[/]`) to `text`+`spans` on assignment; the TuiQml default
   skin reads those host props so it renders markup with no changes of its own.
-- **Scroll widgets sharing a bounded axis** — `plans/tui-scroll-fill.md`: a
-  measured scroll widget (`List`/`Table`/…) with `fillHeight` can't shrink to
-  leave room for a sibling below it (header/body/footer clips the footer).
-  Scrolling itself is fixed (measure clamp); the share-the-axis case needs the
-  `ScrollView` (measure-less, flex-driven) model + initial-layout-timing fix.
+- **Scroll widgets sharing a bounded axis** — `plans/tui-scroll-fill.md`:
+  **DONE (2026-06-30).** A measured scroll widget (`List`/`SelectionList`/`Table`/
+  `Tree`/`TextEdit`) with `fillHeight` couldn't shrink to leave room for a
+  sibling below it (header/body/footer clips the footer). Fixed NOT by dropping
+  the measure func (that reintroduces a 0-size first frame) but by **axis-aware
+  measure** (`tui::scrollMeasureSize` in `tui-item.h`): the measure func reports
+  0 on the axis it flex-fills (flags set in `applyAttachedProps` from
+  `Tui.fillWidth/Height` on the parent's main axis) and the natural clamped size
+  on the other — so the flex basis is 0 and `flexGrow` shares the bounded axis
+  with siblings, while the kept measure func avoids any first-frame regression.
+  Covered by `tests/tui/test-tui-fill-share*.sh` (vertical, horizontal, and table
+  cases); the fuzzy-finder's help line now renders.
 - **Additional widgets** — `plans/tui-additional-widgets.md`. Milestone 1
   (wrapping `Label`, `RadioButton`/`RadioSet`, `SelectionList`) + `Tree` DONE.
 - **LSP** — `plans/tui-lsp.md`.

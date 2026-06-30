@@ -35,8 +35,10 @@ public:
             float w = cellWidth(line);
             if (w > maxW) maxW = w;
         }
-        return tui::clampMeasureSize(maxW, float(a->m_host->lineCount()),
-                                     {availW, wMode, availH, hMode});
+        return tui::scrollMeasureSize(maxW, float(a->m_host->lineCount()),
+                                      a->m_host->scrollFillWidth(),
+                                      a->m_host->scrollFillHeight(),
+                                      {availW, wMode, availH, hMode});
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -84,9 +86,12 @@ static YGSize textEditMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMo
         if (w > maxW)
             maxW = w;
     }
-    // Clamp both axes to the offered space so the editor fits its viewport.
-    return tui::clampMeasureSize(maxW, float(te->lineCount()),
-                                 {availW, wMode, availH, hMode});
+    // Defer a flex-filled axis to Yoga (scrollMeasureSize reports 0 there) so
+    // the editor can share the bounded axis with siblings; clamp the other axis
+    // so it fits its viewport instead of overflowing.
+    return tui::scrollMeasureSize(maxW, float(te->lineCount()),
+                                  te->scrollFillWidth(), te->scrollFillHeight(),
+                                  {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

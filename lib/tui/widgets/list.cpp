@@ -39,8 +39,10 @@ public:
             float w = prefixW + cellWidth(item);
             if (w > maxW) maxW = w;
         }
-        return tui::clampMeasureSize(maxW, float(a->m_host->model().size()),
-                                     {availW, wMode, availH, hMode});
+        return tui::scrollMeasureSize(maxW, float(a->m_host->model().size()),
+                                      a->m_host->scrollFillWidth(),
+                                      a->m_host->scrollFillHeight(),
+                                      {availW, wMode, availH, hMode});
     }
 
     void paint(tui::CellBuffer& buf, tui::ColorTier) override {
@@ -109,11 +111,13 @@ static YGSize listMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode w
             maxW = w;
     }
 
-    // Clamp the offered height so the List is bounded to its viewport and
-    // ensureVisible() can scroll, rather than reporting all rows and overflowing
-    // the screen. Width clamps too so an over-long row clips to the box.
-    return tui::clampMeasureSize(maxW, float(list->model().size()),
-                                 {availW, wMode, availH, hMode});
+    // Defer a flex-filled axis to Yoga (scrollMeasureSize reports 0 there) so
+    // the List can share the bounded axis with siblings; clamp the other axis so
+    // it is bounded to its viewport and ensureVisible() can scroll instead of
+    // overflowing the screen. Width clamps too so an over-long row clips.
+    return tui::scrollMeasureSize(maxW, float(list->model().size()),
+                                  list->scrollFillWidth(), list->scrollFillHeight(),
+                                  {availW, wMode, availH, hMode});
 }
 
 // -----------------------------------------------------------------------------

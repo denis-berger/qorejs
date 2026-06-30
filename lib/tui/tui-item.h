@@ -34,9 +34,9 @@ struct KeyEvent;   // input/key.h — passed by const-ref to keyEvent()
 // The cap is one-directional: it only ever *reduces* the reported extent (when
 // natural > avail), never forces it up to `avail`. That is correct for AtMost
 // (a bounded viewport) and harmless for Exactly — Yoga re-bounds an Exactly
-// result to `avail` itself. Forcing growth on a filling axis so the widget can
-// *shrink* to share space with a sibling is a separate, still-open fix (see
-// plans/tui-scroll-fill.md), not something this cap should do.
+// result to `avail` itself. Letting a filling widget *shrink* to share space
+// with a sibling is scrollMeasureSize()'s job (it reports 0 on a flex-filled
+// axis so flex owns it), not this cap's — clampMeasure only bounds, never grows.
 inline float clampMeasure(float natural, float avail, YGMeasureMode mode)
 {
     if (mode != YGMeasureModeUndefined && avail >= 0 && natural > avail)
@@ -58,13 +58,35 @@ struct MeasureConstraint {
 };
 
 // Clamp a natural (width, height) to the offered space on both axes and return
-// a YGSize. Every measure func ends with this; one home means a future clamp
-// change is a single edit instead of a sweep across five widgets.
+// a YGSize. Content-measuring scroll/clip widgets use scrollMeasureSize() below
+// instead (it defers a flex-filled axis to Yoga); other measure funcs (Label,
+// Button, ...) end with this. One home means a future clamp change is a single
+// edit instead of a sweep across every widget.
 inline YGSize clampMeasureSize(float naturalW, float naturalH,
                                const MeasureConstraint& c)
 {
     return {clampMeasure(naturalW, c.availW, c.wMode),
             clampMeasure(naturalH, c.availH, c.hMode)};
+}
+
+// A content-measuring scroll/clip widget (List/SelectionList/Table/Tree/
+// TextEdit) that flex-fills its main axis must NOT let its content measure act
+// as an unshrinkable floor there: Yoga measures a flex child against the
+// parent's FULL inner extent, so clampMeasure would report the whole offered
+// height as the basis and the widget would greedily claim it, crushing any
+// non-fill sibling (header/body/footer clips the footer). Reporting 0 on a
+// flex-filled axis makes Yoga's grow/shrink own that axis — the basis is 0, grow
+// distributes the free space, and the widget yields room to siblings — exactly
+// how a measure-less ScrollView behaves, WITHOUT dropping the measure func (so
+// the cross axis still sizes naturally and there is no 0-size first frame).
+// fillW/fillH come from TuiItem::scrollFillWidth/Height(), which the base sets
+// from Tui.fillWidth/Height on the parent's *main* axis (cross-axis fill uses
+// alignSelf Stretch and stays measured).
+inline YGSize scrollMeasureSize(float natW, float natH, bool fillW, bool fillH,
+                                const MeasureConstraint& c)
+{
+    return {fillW ? 0.0f : clampMeasure(natW, c.availW, c.wMode),
+            fillH ? 0.0f : clampMeasure(natH, c.availH, c.hMode)};
 }
 }
 
@@ -391,6 +413,14 @@ public:
     Q_INVOKABLE void requestRender() { scheduleRender(); }
     Q_INVOKABLE void requestLayout() { scheduleLayout(); }
 
+    // True on an axis the base has marked as flex-filled — the parent's MAIN
+    // axis with Tui.fillWidth/Height set (set in applyAttachedProps).  A scroll
+    // widget's measure func reads these to report 0 on a filled axis (see
+    // tui::scrollMeasureSize) so Yoga's grow/shrink owns it and the widget can
+    // share the bounded axis with siblings instead of claiming it all.
+    bool scrollFillWidth() const  { return m_scrollFillWidth; }
+    bool scrollFillHeight() const { return m_scrollFillHeight; }
+
     // Mouse event handlers — default impls emit the corresponding signal
     // (pressed/released/positionChanged/wheel) with the event object.
     // Override in widgets to consume.  ev->accepted defaults to true on
@@ -562,4 +592,8 @@ private:
     bool m_cursorInfoExplicit = false;
     bool m_acceptsTab = false;
     bool m_internal = false;  // hidden from the QML-facing children list
+    // Axis flex-filled by an attached Tui.fill* (parent's main axis).  Read by a
+    // scroll widget's measure func via scrollFillWidth/Height(); see scrollMeasureSize.
+    bool m_scrollFillWidth = false;
+    bool m_scrollFillHeight = false;
 };
