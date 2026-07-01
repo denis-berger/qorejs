@@ -761,3 +761,25 @@ Things that cost time to discover and are worth remembering:
     Custom components flatten to their nearest known base type because the server
     ships the *instantiated* tree. This is the concrete advantage over rung 5
     (which needs the whole document client-side).
+
+## 13. Related — the rendering-stack family
+
+This doc is one of two consumers of `tui-terminal-abstraction.md`, the rendering
+enabler. They split the "what drives the `Screen`?" question along two
+orthogonal axes:
+
+- **This doc — the spatial axis (local↔remote).** Consumes terminal-abstraction's
+  *transport* half: `SocketAnsiTty` is rung 2 (§2.2), and rung 4's scene-tree
+  sync drives a `Screen` (terminal-abstraction §3) remotely. §2.2 names the
+  split: terminal-abstraction is the *vertical/local* rendering ladder; this
+  doc is the *horizontal/wire* axis.
+- **`tui-from-repl.md` — the temporal axis (prompt↔modal, one process).**
+  Consumes only terminal-abstraction's *placement* half (Inline↔Fullscreen
+  `Placement`, its §5) — purely local, no wire, not on this doc's spectrum at
+  all. The two axes are independent and compose: a modal launched from the REPL
+  can itself be a rung-5 view of this doc (`tui.open("dash.qml")` +
+  `import Device` against a served device).
+
+`interactive-hosting.md` item **D** ("TUI over a transport") is the join: its
+remote half is this doc, its local half is `tui-from-repl`. The family diagram
+lives in `tui-from-repl.md`'s Related section.

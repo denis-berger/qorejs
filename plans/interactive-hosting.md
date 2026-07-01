@@ -209,7 +209,12 @@ zero-Tui-dependency interactive binary is wanted.
 ### D. TUI over a transport (and multiple concurrent TUIs) — the big one
 > Note: the *local* Tui-REPL slice of D (line editing + history for `qorejs -i`)
 > LANDED — see section A. What remains below is the **remote/multiplexed**
-> transport refactor, which is independent of that and still open.
+> transport refactor, which is independent of that and still open. That remote
+> half is designed in `plans/tui-remote.md`; D's local half — launching a TUI /
+> custom command interface *from inside* the REPL — is captured in
+> `plans/tui-from-repl.md`. Both consume `plans/tui-terminal-abstraction.md`
+> (the rendering enabler); see `tui-from-repl.md`'s Related section for the
+> family diagram.
 - Requires **abstracting the terminal transport** out of `TuiScreenBase` /
   `RawMode` / the ANSI emitter: replace the baked-in `STDIN_FILENO` /
   `STDOUT_FILENO` with an injectable byte source/sink, and replace local

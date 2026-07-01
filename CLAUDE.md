@@ -534,6 +534,15 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   Remaining: C's production version (per-connection engine/thread); D's
   remote/multiplexed transport half (terminal-I/O abstraction, telnet IAC,
   relax `s_active`).
+- **TUI from the REPL** — `plans/tui-from-repl.md`: launching a TUI / custom
+  command interface *from inside* `qorejs -i` as a front-end modal (not fd
+  seizure) — the local half of interactive-hosting D, complementing `tui-remote`
+  (the spatial axis). Design only; all three consume `tui-terminal-abstraction`.
+- **Hierarchical CLI framework** — `plans/hierarchical-cli.md`: a RouterOS-style
+  modal command interface (navigate the command tree like a filesystem; context
+  `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable
+  array/SQL/QObject backends) as a pure-JS module — a front-end-agnostic peer to
+  the `repl` core, hostable by the same line/TUI front-ends. Design only.
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch

@@ -280,3 +280,24 @@ the terminal scrollback is just a backend, so this stops being special.
    causes, no parallel emit path.
 7. **Crash-safe restore lives at the fd, declared by the terminal.** In-band
    bytes, OOB durability — `setRestoreSequence()` bridges the two.
+
+## 9. Related — the rendering-stack family
+
+This doc is the rendering *enabler* that two other plans consume, each on a
+different axis of "what drives the `Screen`." Its two halves are independent:
+
+- **`tui-remote.md`** — the **spatial** axis (local↔remote). Consumes this
+  doc's *transport* half: `SocketAnsiTty` (§2.1) *is* its rung-2 cell relay,
+  and rung 4's scene-tree sync drives a `Screen` (§3) over a network. Its §2.2
+  names the split explicitly — this doc is the *vertical/local* rendering
+  ladder; remote is the *horizontal/wire* axis.
+- **`tui-from-repl.md`** — the **temporal** axis (prompt↔modal, one process).
+  Consumes only this doc's *placement* half: the Inline↔Fullscreen `Placement`
+  flip (§5) is what makes a clean fullscreen modal, and §5.3 (crash-safe
+  restore) covers modal teardown. It does **not** need the transport half.
+
+So `tui-from-repl` ships without `SocketAnsiTty`; `tui-remote` ships without
+the Placement work (InlineRegion "probably works" — its §10.15). The two
+consumers compose — a REPL-launched modal can be a remote rung-5 view — and
+`interactive-hosting.md` item **D** ("TUI over a transport") is the join of
+them. The family diagram lives in `tui-from-repl.md`'s Related section.
