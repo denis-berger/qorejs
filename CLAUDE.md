@@ -539,6 +539,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable
   array/SQL/QObject backends) as a pure-JS module — a front-end-agnostic peer to
   the `repl` core, hostable by the same line/TUI front-ends. Design only.
+- **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
+  (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
+  Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +
+  `Repeater`/`Router`/`Fetch`/`Viewport`. Chosen architecture: server-side
+  qorejs document + WebSocket tree-sync + thin framework-free JS DOM patcher
+  (LiveView/Blazor-Server model) — structurally tui-remote's rung-4 scene seam
+  with a second vocabulary (no layout engine needed: Yoga ≡ CSS flexbox).
+  TodoMVC sketch as vocabulary test. Design only.
 - **QML logging** — `plans/qml-logging.md`.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
