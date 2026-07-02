@@ -34,6 +34,9 @@ zero marginal footprint on systems already shipping Qt6. Start with the
   model.
 - **[The REPL](08-repl.md)** — `qorejs -i`: editing, history, search, completion,
   signature help.
+- **[Gotchas (V4 quirks)](13-gotchas.md)** — the platform differences from
+  Node/browsers a scripter hits: no `async`/`await`, first-arg-only signals,
+  `QStringList` isn't an `Array`, renamed overloads.
 
 ### Reference
 - **[CLI arguments](09-cli-args.md)** — `QCommandLineParser` /

@@ -120,12 +120,89 @@ Sockets, HTTP, host/network info.
 
 `QNetworkReply` is enum-access only (instances come from a `NetworkAccessManager`).
 
+#### HTTP walkthrough
+
+A `QNetworkAccessManager` (NAM) issues requests; each returns a `QNetworkReply`
+you wire signals to. The reply is **async** — connect `finished` / `errorOccurred`
+rather than blocking. Because a `QNetworkReply*` only surfaces slots and
+`Q_PROPERTY` to V4 (quirk #16), the reply is a thin re-exposed wrapper: read the
+body with `readAll()` and the HTTP status with `statusCode()`.
+
+```js
+const { QNetworkAccessManager, QNetworkRequest } = require("qore:network")
+
+const nam = new QNetworkAccessManager()
+const req = new QNetworkRequest("https://example.com/api")
+req.setHeader(QNetworkRequest.UserAgentHeader, "qorejs")
+
+const reply = nam.get(req)                    // .get / .post / .put / .deleteResource
+reply.errorOccurred.connect(function () {
+    console.error("HTTP error:", reply.errorString())
+    exit(1)
+})
+reply.finished.connect(function () {          // fires on success AND after error
+    console.log("status:", reply.statusCode())
+    console.log(reply.readAll().toString())   // body: ArrayBuffer → UTF-8
+    exit(0)
+})
+// belt-and-braces: a NAM can hang on a dead host — cap it
+setTimeout(function () { console.error("timeout"); exit(1) }, 15000)
+```
+
+A **POST** adds a body (and usually a content-type header):
+
+```js
+req.setHeader(QNetworkRequest.ContentTypeHeader, "application/json")
+const reply = nam.post(req, JSON.stringify({ hi: "there" }))
+```
+
+Notes: the NAM keeps the loop alive while a request is in flight, so you don't
+need to hold a reference to keep the script running — but **do** keep the `nam`
+and `reply` in scope until `finished` (a GC'd NAM aborts its replies). Both
+`errorOccurred` and `finished` fire on failure; guard with `reply.error()` if you
+share one handler. See `examples/http-get.js`.
+
 ### `Qore.Sql`
 
 | JS (`require('qore:sql')`) | QML (`import Qore.Sql`) |
 |-----------------------------|-------------------------|
 | `QSqlDatabase` (statics `addDatabase(driver)`, `drivers()`, `isDriverAvailable(name)`) | `SqlDatabase` |
 | `QSqlQuery` (`prepare`, `exec`, `next`, `value`, …) | `SqlQuery` |
+
+```js
+const { QSqlDatabase, QSqlQuery } = require("qore:sql")
+const db = new QSqlDatabase("QSQLITE")
+db.setDatabaseName(":memory:")
+if (!db.open()) { console.error(db.lastError().text); exit(1) }
+
+const q = new QSqlQuery(db)
+q.exec("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, age INTEGER)")
+q.prepare("INSERT INTO people (name, age) VALUES (:n, :a)")
+q.bindValue(":n", "alice"); q.bindValue(":a", 30); q.exec()
+
+q.exec("SELECT name, age FROM people ORDER BY name")
+while (q.next()) console.log(q.value(0), q.value(1))
+```
+
+#### SQLite gotchas
+
+The QSQLITE driver has sharp edges worth knowing before they surprise a script:
+
+- **DATETIME columns come back as strings, not `QDateTime`.** Wrap with
+  `new Date(str)`, or store epoch integers and read them as numbers.
+- **Duplicate column names collapse.** `q.record()` keyed by name keeps only the
+  **last** column of a given name — alias them in the SELECT (`a.id AS a_id`).
+- **`q.size()` is `-1` for SELECTs.** SQLite doesn't report a forward-only row
+  count; iterate with `next()`. For writes use `numRowsAffected()`.
+- **`lastInsertId()` truncates silently above 2⁵³** (JS number precision) — use a
+  TEXT or explicit key if you mint ids past that.
+- **`close()` calls `removeDatabase()` — irreversible.** The connection can't be
+  reopened; construct a fresh `QSqlDatabase` instead.
+
+For CPU-bound or long-running queries, run the database on a
+[`Worker`](07-async.md#worker) so it doesn't block the loop — see
+`examples/sqlite-worker.js` (and note quirk #31: a handler-worker must be
+`terminate()`d).
 
 ### `Qore.DBus`
 

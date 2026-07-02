@@ -45,7 +45,8 @@ as an array (see [Runtime globals](03-globals.md)).
 
 ## V4 quirks
 
-These shape every async script. (V4 = the JS engine inside `QQmlEngine`.)
+These shape every async script. (V4 = the JS engine inside `QQmlEngine`.) For
+the non-async ones too, see [Gotchas](13-gotchas.md).
 
 - **No `async` / `await` syntax.** Use `.then()` chains. `Promise` itself works
   fine.
@@ -75,8 +76,9 @@ Use it to offload CPU-bound or blocking work without freezing the loop.
 ```js
 // main script
 const w = new Worker("./worker-task.js")
-w.onmessage = function (msg) {
-    print("result:", msg)
+w.onmessage = function (args) {
+    print("result:", JSON.stringify(args[0]))   // the payload is args[0]
+    w.terminate()
     exit(0)
 }
 w.postMessage({ file: "/big/data.csv" })
@@ -84,11 +86,17 @@ w.postMessage({ file: "/big/data.csv" })
 
 ```js
 // worker-task.js (runs on the worker thread)
-onmessage = function (job) {
+onmessage = function (args) {
+    const job = args[0]                          // unwrap the payload
     // …do the heavy work…
     postMessage({ rows: 12345 })
 }
 ```
+
+> **`onmessage` receives an *array*, not the payload.** The handler is called
+> with a one-element array; read the message you sent as `args[0]`. (It mirrors
+> Qt's signal-args convention.) `postMessage(x)` on the other side sends `x`,
+> which arrives as `args[0]` here.
 
 API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
 `w.onmessage = fn`, `w.terminate()`.
@@ -100,6 +108,13 @@ API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
   semantics) until you `terminate()` it; the idle auto-quit is suppressed so a
   later message can't hit a dead loop. A fire-and-forget worker (no handler)
   auto-quits when its work drains.
+
+> **Always `terminate()` a handler-worker when you're done with it.** Because it
+> holds itself alive, a worker you stop messaging but never terminate keeps the
+> process from exiting — the main script never reaches its own clean auto-quit.
+> Call `w.terminate()` (from either side of the last exchange) to release it. The
+> `sqlite-worker.js` example sends a final `bye` and terminates; `worker-pool.js`
+> terminates the whole pool once the last result lands.
 
 ## Error model
 

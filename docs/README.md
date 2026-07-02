@@ -1,0 +1,51 @@
+# qorejs documentation
+
+qorejs is a standalone `#!/usr/bin/env qorejs` interpreter built on Qt6's
+`QQmlEngine` (the V4 engine) — a JavaScript/QML runtime for system scripting on
+embedded Linux, with **zero marginal footprint** on systems already shipping Qt6.
+It also carries `Tui`, a host-agnostic terminal-UI toolkit.
+
+> **The JS API surface is Qt's API surface.** Scripts use `new QFile(path)`,
+> `new QProcess()`, `QSysInfo.kernelVersion()`, signals via `.connect()`. Qt's
+> documentation IS the scripting manual; these docs cover only what Qt + JS/QML
+> don't already give you.
+
+The docs come in two suites:
+
+## [The qorejs runtime →](qorejs/README.md)
+
+The interpreter, the runtime globals, the module loader, the Qt/​`Qore` API
+surface, and the event/error model.
+
+- **[Overview](qorejs/01-overview.md)** — what qorejs is, the three script modes.
+- **[Running](qorejs/02-running.md)** · **[Globals](qorejs/03-globals.md)** ·
+  **[Modules](qorejs/04-modules.md)**
+- **[The Qt surface](qorejs/05-qt-surface.md)** · **[The `Qore` namespace](qorejs/06-qore-namespace.md)**
+  (`Sys`/`Crypto`/`Bytes`/`Fs`/`Mime` + the `Qore.Network`/`Sql`/`DBus`/`Serial` plugins)
+- **[Async & the event loop](qorejs/07-async.md)** · **[The REPL](qorejs/08-repl.md)**
+  · **[Gotchas (V4 quirks)](qorejs/13-gotchas.md)**
+- **[CLI args](qorejs/09-cli-args.md)** · **[Binary data](qorejs/10-binary-data.md)**
+  · **[Embedding](qorejs/11-embedding.md)** · **[Packaging](qorejs/12-buildroot.md)**
+
+## [The `Tui` toolkit →](tui/README.md)
+
+A terminal-UI toolkit shipped as a self-contained QML module — describe a screen
+declaratively (`Screen { Vbox { Label {} Button {} } }`), and it lays out
+(flexbox), draws as ANSI cells, and dispatches keyboard/mouse. **Zero** dependency
+on qorejs core, so any QML host can `import Tui`.
+
+- **[Overview](tui/01-overview.md)** · **[Layout](tui/02-layout.md)** ·
+  **[Widgets](tui/03-widgets.md)**
+- **[Focus & keyboard](tui/04-focus-and-keyboard.md)** · **[Mouse](tui/05-mouse.md)**
+  · **[Text input](tui/06-text-input.md)**
+- **[Scrolling & clipping](tui/07-scrolling-and-clipping.md)** ·
+  **[Overlays](tui/08-overlays.md)** · **[Inline mode](tui/09-inline-mode.md)**
+- **[Custom widgets](tui/10-custom-widgets.md)** · **[Theming](tui/11-theming.md)**
+  · **[Skins](tui/12-skins.md)** · **[Running & testing](tui/13-running-and-testing.md)**
+
+## Beyond the docs
+
+- **Runnable examples** — [`examples/`](../examples/) (scripts) and
+  [`examples/tui/`](../examples/tui/) (40+ TUI documents).
+- **Design notes** — [`plans/`](../plans/) (active) and `plans/done/` (archived).
+- **Architecture & roadmap** — the top-level `CLAUDE.md`.

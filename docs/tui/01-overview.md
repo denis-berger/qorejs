@@ -40,7 +40,7 @@ on the Qt QML import path. It is **host-agnostic** — anything that can run a
 
 | Host | What it is | Links |
 |------|-----------|-------|
-| **`qorejs`** | the full JS/QML runtime — system bindings, `require`, timers, all the JS globals. Use it when your TUI also scripts the system. | Core + Qml + Network + DBus + Sql |
+| **`qorejs`** | the full JS/QML runtime — system bindings, `require`, timers, all the JS globals. Use it when your TUI also scripts the system. | Core + Qml only (Network/Sql/DBus load on demand as `Qore.*` plugins) |
 | **`qoreml`** | the minimal sibling: a bare `QCoreApplication` + `QQmlEngine`. The leanest way to run a pure `Tui` document — no JS globals, no system bindings. | Core + Qml only |
 | **`qml` / `qmlscene`** | Qt's stock tools. They link QtGui; on a headless box set `QT_QPA_PLATFORM=offscreen`, and prefer `qml` (qmlscene forces a window). | Core + Gui + Qml + Quick |
 
