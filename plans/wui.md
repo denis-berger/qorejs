@@ -126,9 +126,9 @@ There is no QML engine in a browser, so three options:
 
 | | Engine location | Client weight | qorejs role | Verdict |
 |---|---|---|---|---|
-| **A** | Qt for WebAssembly (emscripten; WUI items hold DOM nodes via `emscripten::val`) | tens of MB, slow start | none | technically purest; wrong for the embedded niche. Documented alternative for offline/client-side-logic needs. (Canonical's QML-in-browser effort is in this family.) |
-| **B** | reimplement QML in JS (qmlweb) | light | none | dead end — chasing the language spec with a second engine |
-| **C** | **server-side qorejs; browser is the renderer** | ~tens of KB of hand-written JS | **the host** | **chosen focus** |
+| **A** | Qt for WebAssembly (emscripten; WUI items hold DOM nodes via `emscripten::val`) | multi-MB compressed, slow first paint | wasm-qorejs *is* the client | **second host, not rival** (§3.1) — same `Wui` vocabulary with the engine shipped to the other end; deferred, not rejected. (Canonical's QML-in-browser effort is in this family.) |
+| **B** | reimplement QML in JS (qmlweb) | light | none | split verdict (§3.2): runtime interpreter = dead end (qmlweb); **B′ compile-to-JS = credible deferred alternative to A** |
+| **C** | **server-side qorejs; browser is the renderer** | ~tens of KB of hand-written JS | **the host** | **chosen focus — the starting home (§4.1)** |
 
 **Option C** is the Phoenix LiveView / Blazor Server architecture: the
 document runs in a headless qorejs process; WUI elements are plain
@@ -143,6 +143,91 @@ talking to a CM4 (the qorejs niche); felt over the internet. Discrete
 actions (click, submit) tolerate an RTT; continuous interaction (typing,
 scroll, hover, animation) must be browser-local — same authority split as
 `tui-remote.md` §9.4.
+
+### 3.1 Option A revisited — a second host for the same module
+
+"Execute the QML in the browser" is not a different framework, it's the
+same `Wui` module under a different host. Concretely: compile a trimmed
+qorejs host — QtCore + QtQml + `Wui`, nothing else — to WebAssembly with
+emscripten. Because qorejs deliberately links only Core+Qml, this is the
+cheapest possible Qt WASM build: no QtGui, no QtQuick, no platform
+plugin, since painting is the DOM's job. Each Layer-1 item then holds a
+real DOM node directly via `emscripten::val` (emscripten's C++ handle to
+a JS object — `QJSValue` pointed at the browser's world); property
+setters write the DOM in-process, DOM events call back as signal
+emissions. The sync layer collapses to nothing. Structurally identical
+to `Tui`: item tree + in-process render target.
+
+What flips relative to C: the whole §9.1a race apparatus evaporates
+(no wire → no echo, no epochs; continuous interaction and even QML-timer
+animation are fine); bucket 4 inverts pleasantly (geolocation/clipboard/
+Canvas become local calls — §9.11's hard case becomes trivial); but
+bucket 3 flips back *against* you (no `Fs`/`Sql`/`Process`/raw TCP —
+back to `fetch`+CORS+IndexedDB, so device-touching apps need a server
+half anyway); and the costs are real (multi-MB payload, pthreads/
+SharedArrayBuffer for Worker, static linking — no dlopen'd `Qore.*`).
+
+Sweet spot: the complement of C's — genuinely client-side logic, offline
+tools, canvas-heavy visualization, latency-intolerant interaction.
+The design obligation it imposes *today* is cheap and singular: keep
+Layer-1 items' render side behind a small backend interface (property
+bag → wire relay under C; `emscripten::val` → DOM under A), so the WASM
+host later slots in under the same module — the same seam
+`tui-terminal-abstraction` proposes for Screen. A class-design decision,
+not an implementation effort; everything else about A is deferred.
+
+### 3.2 Option B split — compile-to-JS is not qmlweb
+
+The table's "B is a dead end" conflates two flavors. What died (qmlweb)
+was the *maximal* one: a runtime QML interpreter in JS chasing the whole
+language spec plus QtQuick, forever behind Qt. There is a narrower
+flavor, **B′: compile QML to plain JS** (ahead of time or at load),
+targeting a small hand-written runtime — the Svelte model (Svelte is a
+web framework that is really a compiler emitting plain JS with
+reactivity baked in; B′ is that with QML as the input language).
+
+The insight making B′ plausible: the JS *inside* a QML document
+(`page.count++`, binding expressions) needs no engine at all — the
+browser's own JS engine runs it. What must be reimplemented is only the
+QML runtime around it, three parts of very unequal difficulty:
+
+1. **parser** — `Button { text: "+1" }` → instantiations; mechanical;
+2. **property system** — typed properties + change notification;
+   fakeable in JS via getter/setter interception (how Vue works);
+3. **binding machinery** — evaluate with instrumented getters, record
+   which properties were *read*, subscribe, re-run on change. Vue/MobX
+   already reimplemented exactly this trick in JS; proven feasible.
+
+Scoped to Wui's small owned vocabulary (no QtQuick to chase), that's a
+bounded artifact weighing tens of KB — two orders of magnitude lighter
+than A's WASM engine.
+
+The cost that remains, merely shrunk: **a second implementation of QML
+semantics**, where every divergence is the worst kind of bug — same
+document, different behavior per home. Concretely: scope/`id`
+resolution rules must match V4 exactly; the two JS dialects differ (V4
+on 6.8 rejects `async`/`await`, quirk #2, while the browser accepts it —
+a document could work in the browser home and fail on the device, poison
+for "same QML, pick your home"; the compiler must enforce the
+V4-compatible subset); each QtQml convenience allowed in documents
+(`Component.onCompleted` ordering, attached properties, `Connections`,
+`Timer`) is another corner to replicate faithfully.
+
+Verdict: B′ is the credible *eventual* browser-local home — it likely
+beats A on payload where load time matters, while A beats it on fidelity
+(A ships the real V4; B′ owns every semantic corner) — but it changes
+the §4.1 sequencing not at all: like A it builds no sync protocol, gives
+nothing to tui-remote, and can't touch the device. Quiet corollary for
+today: keeping the Wui document language small, boring, and
+compiler-enforceable is what keeps B′ open.
+
+The browser-home flavors, side by side:
+
+| | Ships to the browser | Weight | Fidelity risk |
+|---|---|---|---|
+| **A** (WASM) | the real V4 engine | multi-MB | zero — same engine |
+| **B′** (compile to JS) | compiled JS + small runtime | tens of KB | every semantic corner owned |
+| **C** (server home) | dumb patcher | tens of KB | zero — engine never leaves the device |
 
 ## 4. Relation to tui-remote.md — same subsystem
 
@@ -175,6 +260,52 @@ Two deltas vs the Tui scene seam:
 
 If the sync layer is built once, vocabulary-neutral, both Tui-remote and
 WUI get it — and having two renderers is what keeps the protocol honest.
+
+### 4.1 The home axis — and which home to start with (decided)
+
+Options A and C are the two ends of tui-remote's object-location axis,
+transplanted to a browser peer:
+
+- **local QML** = option A: engine and render target in one process
+  (wasm-qorejs touching the DOM) — the analogue of `qorejs app.qml` on
+  a TTY;
+- **remote QML** = option C: document on the device, browser as dumb
+  renderer — the analogue of `--serve` / the rung-4 scene seam;
+- **a mix** = tui-remote's homed objects: some objects live where the
+  data is (device — `Sql`, `Process`, sensors), some where the
+  interaction is (browser — `Geolocation`, Canvas, latency-critical
+  input). §2.6 bucket 4 is already this, arrow reversed.
+
+One honest asymmetry vs Tui: there, local is primary and remote an
+add-on; a browser is always physically another process, so for WUI
+remote (C) is the natural default and local (A) is the exotic mode you
+buy with a WASM download. The mix reframes homed objects from a bucket-4
+afterthought into the general model — **every object has a home; pure-
+local and pure-remote are the degenerate cases where all homes
+coincide** — and lets one app *migrate* along the axis: start pure C,
+then home a canvas-heavy or typing-heavy subtree on the browser when RTT
+hurts, without rewriting the document. Consequence: design the sync core
+around per-object home from day one, not bolted on.
+
+**Decided: start with the server home (option C).** Three reasons, in
+order of weight:
+
+1. **C is the degenerate case that still builds the general machinery.**
+   "Everything homed on the server" exercises the whole sync core — ids,
+   NOTIFY relay, frames, the §9.1a input races — with exactly one home;
+   the mix later means *adding homes* to an existing protocol. A builds
+   no protocol at all, so it's a dead end on the path to the mix, while
+   C is a prefix of it.
+2. **C is where the niche lives.** CM4 dashboards and config UIs need
+   the device side regardless; under C that's the whole app, under A
+   you'd hand-roll per-app the wire protocol you refused to build.
+3. **Toolchain cost.** C is QObjects + a `Qore.*`-pattern WebSocket
+   plugin + one JS file; A is a second platform port (emscripten,
+   Qt-for-WASM, static linking, payload tuning) before the first pixel.
+
+And tui-remote gets a vote: C forces the vocabulary-neutral rung-4 layer
+into existence, which the Tui scene seam inherits; A gives nothing back
+to the rest of the roadmap.
 
 ## 5. Vocabulary — what a web developer should find
 
@@ -495,6 +626,13 @@ claude.ai/code/artifact/242e3292-aa4c-4d78-8196-8b0e65194323.
    lesson, and tui-remote §9.4's authority split verbatim.
 8. **The immutable-update idiom falls out of QML's NOTIFY semantics** —
    accidentally identical to React's, i.e. familiar to the audience.
+9. **Engine location is a per-app home axis, not a framework fork**
+   (§3.1/§3.2/§4.1): option A is the same `Wui` module under a WASM host
+   (with B′ compile-to-JS as its lighter-weight rival, §3.2),
+   pure-local and pure-remote are degenerate cases of per-object homes,
+   and C is the prefix of the mix — hence start with C, keep the item
+   render side behind a backend seam, design the sync core around
+   per-object home from day one.
 
 ## 11. Related
 
