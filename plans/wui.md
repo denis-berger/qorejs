@@ -213,6 +213,22 @@ V4-compatible subset); each QtQml convenience allowed in documents
 (`Component.onCompleted` ordering, attached properties, `Connections`,
 `Timer`) is another corner to replicate faithfully.
 
+B′ is not hypothetical — **PureQML/qmlcore**
+(github.com/pureqml/qmlcore, MIT) built exactly this shape years ago: a
+Python AOT compiler turning a QML dialect into a single plain-JS file
+over a small hand-written runtime (bindings, signals, model-view,
+minimal controls; DOM/HTML5 plus TV/mobile targets). It proves the
+three-part runtime above is a bounded artifact — and simultaneously
+embodies the fidelity cost: qmlcore is openly "not 100% compatible and
+improved in some aspects" (mandatory semicolons, its own focus model,
+its own element set). It could afford to be a dialect because it has
+*one* home; for us the same drift is poison, since the whole point is
+one document running against the device's real V4 or the browser
+interchangeably. Also a maintenance datum: last release 2021 — owning a
+QML compiler is a standing cost even for a team that shipped one. If B′
+is ever built, qmlcore's compiler front half (parser, dependency-
+recording binding evaluation) is the thing to study first.
+
 Verdict: B′ is the credible *eventual* browser-local home — it likely
 beats A on payload where load time matters, while A beats it on fidelity
 (A ships the real V4; B′ owns every semantic corner) — but it changes
@@ -647,5 +663,7 @@ claude.ai/code/artifact/242e3292-aa4c-4d78-8196-8b0e65194323.
 - TuiQml experiment — the widgets-as-QML-over-primitives precedent for
   Layer 2.
 - Prior art: Phoenix LiveView / Blazor Server (option C's architecture),
-  qmlweb (option B's cautionary tale), Qt for WebAssembly + Canonical's
-  QML-in-browser effort (option A family), TodoMVC (the comparison rig).
+  qmlweb (option B's cautionary tale), PureQML/qmlcore (B′'s existence
+  proof — AOT QML-dialect→JS compiler, §3.2), Qt for WebAssembly +
+  Canonical's QML-in-browser effort (option A family), TodoMVC (the
+  comparison rig).
