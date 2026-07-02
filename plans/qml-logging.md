@@ -139,9 +139,9 @@ console.info(cat, "started")
 console.warn(cat, "low battery")
 ```
 
-The **attached `LOG` type** from the original sketch survives as optional
-sugar in the `Log` QML module — same call-site ergonomics, now compiling down
-to a category:
+The **attached `LOG` type** from the original sketch was meant to survive as
+optional sugar — `LOG.module: "sensors"` on an item, then `LOG.INF("started")`
+in imperative JS, module inferred from the attachment:
 
 ```qml
 Item {
@@ -153,16 +153,68 @@ Item {
 }
 ```
 
-Each call: resolve module (own `module` → nearest parent attachment → `.qml`
-filename from the source URL) → look up / create a runtime
+**Spike #1 (§8) killed the `LOG.INF(...)` call form on V4/Qt 6.8.** Verified
+with a bare `QQmlEngine` + attached-type spike: V4's attached-type wrapper
+(`QQmlTypeWrapper`) forwards only value/`QObject*`-typed Q_PROPERTY *reads* to
+the attached object — **never methods, slots, or function-valued (`QJSValue`)
+properties.** So `LOG.module` reads/writes fine but `LOG.INF` resolves to
+`undefined` (as `Q_INVOKABLE` *and* as a `slot` *and* as a `QJSValue`
+property). The methods themselves are callable — reached through a
+`QObject*`-valued property (`LOG.self.INF(...)`), the slot runs and even sees
+the module set declaratively (Qt caches one attached instance per attachee, so
+the same-instance module-inference premise holds). But `LOG.self.INF(...)` is
+two hops and exposes plumbing — not the sugar we wanted.
+
+What *does* survive: the **`LOG.module:` attached property** (cascade/module
+inference works), just not attached-method calls. So the QML front-end is stock
+`console.info(cat, …)` for the call, optionally with `LOG.module:` declaring the
+subtree's category and a helper resolving it — the ergonomic win is gone but the
+model is intact (insight #6). Re-verify with a local attached-type probe under
+a proper `qt_add_qml_module` registration if re-checking (the forwarding lives in
+`QQmlTypeWrapper::virtualGet`, so declarative vs imperative registration is not
+expected to change it).
+
+Had it worked, each call would: resolve module (own `module` → nearest parent
+attachment → `.qml` filename from the source URL) → look up / create a runtime
 `QLoggingCategory("sensors")` in a name→category registry
 (`Q_LOGGING_CATEGORY` is only the compile-time convenience; the class
-constructs fine dynamically) → gate → emit through the normal Qt path. Beneath
-the sugar it is indistinguishable from `console.info(cat, …)`.
+constructs fine dynamically) → gate → emit through the normal Qt path.
 
 Cascade walk: **QObject parent**, settled — TuiItem's `data` default property
 already QObject-parents both visual children and non-visual resources (V4
 quirk #27), so the visual and QObject trees coincide for this purpose.
+
+#### Shortening the call (the JS `L = Log.get(...)` idiom in QML)
+
+`console.info(…)` is verbose; the JS `const L = Log.get('net'); L.inf(…)`
+brevity ports to QML by holding the logger in a `readonly property var`:
+
+```qml
+import Log
+
+QtObject {
+    readonly property var L: Log.get("net")   // bind once; explicit category
+    Component.onCompleted: { L.inf("started"); L.wrn("low battery", v) }
+}
+```
+
+`Log.get("net")` returns the registry-cached logger (spike #3); its methods are
+callable from QML — singletons are not attached-type wrappers, so the spike-#1
+bug does not apply. This is the **explicit-category** path: you named `"net"`,
+so no file-inference is involved. Pick per file:
+
+| Approach | Call | Boilerplate | Module from |
+|---|---|---|---|
+| bare stock | `console.info("msg")` | none | inferred from the `.qml` (spike #2) |
+| JS-style alias | `L.inf("msg")` | one `property var` | explicit `"net"` |
+| local wrappers | `inf("msg")` | ~4 one-liners | inferred from the `.qml` |
+
+The local-wrapper option (`function inf(){ console.info.apply(console, arguments) }`)
+preserves file-inference because the `console.info` call stays lexically in your
+`.qml`. Caveat: single-arg wrappers are definitely safe; varargs-via-`.apply`
+touching the V4 frame tracker is not spike-#2-confirmed — quick check before
+relying on it. **Recommended:** `Log.get()` + `property var` for any module
+logged to repeatedly; bare `console.*` for one-offs.
 
 ### 3.3 JS mode — a logger factory (new; the flagship mode needs a front-end)
 
@@ -171,7 +223,7 @@ QML objects). The `Log` singleton exposes a factory:
 
 ```js
 const log = Log.get('net');       // returns/creates the "net" category logger
-log.info('connected to', host);
+log.inf('connected to', host);
 log.dbg(() => `state ${expensive()}`);   // lazy form, see §6.1
 log.hexdump('frame', buf);
 ```
@@ -185,7 +237,7 @@ the InlineRegion scrollback becomes just one backend).
 
 | Zephyr | Here |
 |---|---|
-| `LOG_ERR/WRN/INF/DBG` | `qCCritical/qCWarning/qCInfo/qCDebug` (C++), `console.error/warn/info/debug(cat,…)` or `LOG.ERR/WRN/INF/DBG` (QML), `log.err/wrn/inf/dbg` (JS) |
+| `LOG_ERR/WRN/INF/DBG` | `qCCritical/qCWarning/qCInfo/qCDebug` (C++), `console.error/warn/info/debug(cat,…)` or `L.inf/wrn/dbg/err` via `Log.get` (QML, §3.2), `log.inf/wrn/dbg/err` (JS) |
 | `LOG_MODULE_REGISTER(name, lvl)` | `Q_LOGGING_CATEGORY(name, "str", lvl)` (C++); `LOG.module` attached or `.qml` filename (QML); `Log.get(name)` (JS) |
 | `CONFIG_<MOD>_LOG_LEVEL` (compile) | category default level + `QT_NO_DEBUG_OUTPUT` |
 | runtime level set | `QLoggingCategory::setFilterRules` / `QT_LOGGING_RULES` env / `Log.setRules("net.debug=false")` sugar |
@@ -200,6 +252,17 @@ the InlineRegion scrollback becomes just one backend).
 Critical`) rather than Zephyr's five — no OFF-vs-ERR distinction beyond
 `Fatal`. Zephyr muscle memory survives at the call sites (`LOG.ERR/WRN/INF/
 DBG` naming is a skin); the wire type is `QtMsgType`.
+
+**Naming convention (proposed skin — flippable; the wire is `QtMsgType`):**
+- **What you type** — `dbg/inf/wrn/err` (3-letter, camelCase) for the JS/QML
+  logger methods; C++ keeps stock `qCDebug/qCInfo/qCWarning/qCCritical`.
+  Uppercase `DBG/INF/WRN/ERR` aliases are possible if Zephyr fidelity matters,
+  but camelCase is the JS/QML convention (uppercase reads as a constant/ctor).
+- **What you read** — uppercase tokens `[DBG]/[INF]/[WRN]/[ERR]` in backend
+  output (Zephyr-style), chosen per-backend formatter (§9.2); today qorejs
+  prints no level token at all, so casing is introduced by the `Log` plugin.
+- The only non-renameable thing is `QtMsgType` itself, and it is never
+  user-visible.
 
 ## 5. Dispatch plane — LogCore, backends, and where it lives
 
@@ -295,16 +358,91 @@ terminal. Whoever constructs the `TuiTerminal`
 
 ## 8. Spike before committing (verify-first, per project practice)
 
-- **Bare attached call `LOG.INF(...)` in imperative JS on V4.**
-  `QQmlTypeWrapper` resolving enums first, then the scope object's attachment,
-  *should* make `LOG.INF(…)` and `LOG.module:` coexist — but this exact shape
-  is untested on V4 (6.8).
-- **`console.info(LoggingCategory, …)` under V4** in all three hosts
-  (qorejs QML mode, `qoreml`, JS mode via a constructed category).
+- **Bare attached call `LOG.INF(...)` in imperative JS on V4.** ❌ **DONE —
+  disproven (2026-07-02, Qt 6.8.2).** V4's attached-type wrapper forwards only
+  value/`QObject*` Q_PROPERTY reads to the attached object, not methods/slots/
+  `QJSValue` props: `LOG.module` works, `LOG.INF` is `undefined`. Attached
+  *property* survives; attached *method call* does not. See §3.2 and quirk #34.
+- **QML front-end mechanism under V4/6.8.x.** ✅ **DONE — verified 2026-07-02,
+  Qt 6.8.x, GCC 14.2 (local probe).** The load-bearing
+  unknown is settled in favor of file-inference:
+  1. **`QMessageLogContext.file` IS populated for every QML `console.*` call** —
+     it carries the emitting `.qml` source URL (`file:///…/spike.qml`), with a
+     correct `line` and `func="expression for onCompleted"`. Verified in both
+     Debug and Release builds. → **file→category inference is viable.**
+  2. **Killer detail: QML populates context *independent of
+     `QT_MESSAGELOGCONTEXT`.** In a Release build *without* the flag, the C++
+     `qCInfo` *control* showed `file="<null>" line=0` (macro-captured context,
+     stripped in release), but **every QML console line still showed full
+     `file`/`line`/`func`**. The QML engine fills `QMessageLogContext` from its
+     own V4 frame tracking, bypassing the macro-gated path — so file-inference
+     works under **stock qorejs/qoreml binaries (Release/RelWithDebInfo, no
+     flag, no rebuild)**. (Quirk #35, recorded in CLAUDE.md.) C++ records don't
+     need it: they carry
+     the category name explicitly via `Q_LOGGING_CATEGORY`; the two planes
+     complement (C++ = explicit category, QML = file-inferred or explicit).
+  3. **`context.category`**: bare `console.log`/`console.info` → **`"qml"`**
+     (the QML default category — resolves §9.3); category-qualified
+     `console.info(cat,…)` → the `LoggingCategory`'s `name` (e.g. `"sensors"`).
+  4. **`console.info(cat, msg, a, b, …)` works** — routes via the category, and
+     **varargs survive and stringify** (`"… 42 true [1,2,3] [object Object]"`).
+     This moots §6.2's varargs concern for the QML/console path (the concern was
+     really about the now-dead `LOG.INF` method form); stock `console` handles
+     varargs natively.
+  5. **Category gate fires at the call site, pre-handler** —
+     `console.debug(sensors,…)` with `defaultLogLevel: Info` never reached the
+     handler. And **`QT_LOGGING_RULES` runtime gating works host-agnostically**:
+     `sensors.info=false` dropped the Info lines (warn stayed);
+     `sensors.debug=true` re-enabled the gated debug line.
+  6. **Host cross-check**: identical routing/gate/varargs under qorejs **and**
+     qoreml (both print only `msg`, confirming routing; context is present
+     regardless per #2). (Side note: qoreml hangs on `Qt.exit()` issued from
+     `Component.onCompleted` — pre-`exec` `QCoreApplication::exit` is a no-op,
+     quirk #7; qorejs defers it, qoreml connects it directly. Pre-existing,
+     unrelated to logging.)
+
+  **Resolution of §9.6:** the QML front-end is **bare `console.info("msg")`**
+  (module inferred in the dispatcher from `context.file`) as the default, with
+  explicit `console.info(cat,…)` as the per-call override when one file needs
+  >1 category. No `this`, no attached type, no method, **no per-file `cat`
+  boilerplate** — the Spike-#1 ergonomic loss is fully recovered via a
+  per-file (Zephyr-`LOG_MODULE`-faithful) mechanism. `Log.inf(this,…)` /
+  base-item paths are demoted (unnecessary if file-inference covers QML).
+  **§9.7:** `LOG.module:` becomes dead weight for QML (file-inference covers
+  declaration too, via a file→category registry) — lean toward dropping it.
+  **Still open (dispatcher-side, not V4):** how the file→category registry is
+  populated (convention filename→category, or a one-line declaration in the
+  file read at load) — pure `LogCore` design, no spike needed. Spike #3
+  (runtime `QLoggingCategory` lifetime for the **JS-mode** `Log.get()` factory)
+  remains, since JS mode has no `.qml` URL to infer from.
 - **Runtime-constructed `QLoggingCategory` lifetime** (registry owns them;
   categories must outlive all call sites) and `setFilterRules` affecting
-  runtime categories.
-- **Varargs signature** (§6.2): defaults-overload-set dispatch test.
+  runtime categories. ✅ **DONE — verified 2026-07-02, Qt 6.8.x, GCC 14.2
+  (local runtime-category probe; 13/13 assertions pass).**
+  The JS-mode `Log.get('net')` factory is viable:
+  1. **`QLoggingCategory("name")` constructs at runtime**, registers in Qt's
+     global category list, `categoryName()` is correct. The factory's registry
+     owns them for **process lifetime** (never `delete` — a category referenced
+     by Qt's global list or a pending emit is UAF if freed).
+  2. **`qCInfo(*cat)` emits through Qt's normal path** — the handler saw
+     `context.category = "js.net"`, so the dispatcher receives uniform records
+     (same shape as C++/QML), and `context.category` is populated independent
+     of `QT_MESSAGELOGCONTEXT` (quirk #35) → JS mode works under stock
+     qorejs/qoreml with no rebuild.
+  3. **`setFilterRules` affects runtime categories created *before* AND *after*
+     the rule** (verified both directions) — they're re-evaluated, not frozen
+     at construction. **Wildcard rules apply too** (`js.*.debug=false`).
+  4. **Gating is real** — a `js.net.info=false` rule made `qCInfo` on that
+     category silent (handler counter confirmed zero leak); warn still passed.
+  5. **`setFilterRules` REPLACES the rule set, it is not additive** — a later
+     single-rule call erased the earlier rules (categories reverted to
+     defaults). **Design implication:** the dispatcher's `Log.setRules(...)`
+     must merge/accumulate rules itself before calling `setFilterRules`; it
+     cannot rely on Qt stacking them. (`QT_LOGGING_RULES` env / `qtlogging.ini`
+     are merged by Qt separately and remain a read-only input.)
+  The JS `.info(msg,…)`/`.dbg(thunk)` method shapes (§6.1/§6.2) remain a
+  known V4-constrained impl detail (varargs via trailing `QJSValue` defaults,
+  per quirk #11), not a spike-blocking unknown.
 
 ## 9. Open questions
 
@@ -312,9 +450,11 @@ terminal. Whoever constructs the `TuiTerminal`
 |---|----------|-------|
 | 9.1 | Structured/key-value fields, or message+args only? | Zephyr is printf-style; JS could pass objects; `QMessageLogContext` carries no payload — would need encoding in msg or a side channel |
 | 9.2 | Per-backend formatting, or format once? | Network backend may want raw records; `qFormatLogMessage` gives the pattern-formatted string cheaply per backend |
-| 9.3 | Default module for JS mode with no `Log.get`? | Plain `console.log` lands in Qt's default category — name it "console" in backends? |
+| 9.3 | Default module for JS mode with no `Log.get`? | Plain `console.log` lands in Qt's default category — **verified (spike #2): the QML default category is literally `"qml"`**; JS-mode default is Qt's `"default"`. Name them in backends accordingly |
 | 9.4 | Category naming convention? | Dotted hierarchy (`tui.render`, `qore.net`) to exploit `QT_LOGGING_RULES` wildcards |
 | 9.5 | Roadmap placement? | Independent of TUI remote; C++/stock-QML emission works today, so the `Log` plugin can land standalone whenever a consumer (LogView, scrollback backend) motivates it |
+| 9.6 | QML call-form: `console.info(cat,…)` vs `Log.inf(this,…)` singleton vs base-item `TuiItem::inf` vs **file-inference** | **RESOLVED by spike #2** → file-inference wins: bare `console.info("msg")`, module from `QMessageLogContext.file` (populated for QML independent of `QT_MESSAGELOGCONTEXT`); `console.info(cat,…)` is the per-call override for >1 category/file. `Log.inf(this,…)` / base-item demoted. Base-item note still stands for any TUI-only sugar: TUI-only, emission-only / dep-free ONLY if it reads its own `Q_PROPERTY` (`logModule`), not `LOG.module:` |
+| 9.7 | Keep the `LOG.module:` attached property at all? | **RESOLVED by spike #2** → drop for QML. File-inference (from `context.file`) covers declaration too via a file→category registry; no reader needs `LOG.module:`. (Could survive only for rare per-subtree-within-one-file granularity — not worth the machinery) |
 
 (Resolved from draft 1: module URI → standalone `Log` plugin (§5.1); attached
 cascade walk → QObject parent (§3.2); compile-time filtering → Qt category
@@ -340,6 +480,9 @@ default levels; console integration → free, no redirect (§3.3).)
    and pending queue in one structure, with an explicit flush cursor
    separating the pending and history lifetimes.
 6. **The attached `LOG` is sugar, not a front-end.** It compiles down to a
-   runtime category; everything below the gate is stock Qt. If the V4 spike
-   (§8) kills it, the stock `LoggingCategory` + `console.info(cat,…)` path
-   loses nothing but ergonomics.
+   runtime category; everything below the gate is stock Qt. The V4 spike (§8)
+   **did kill the `LOG.INF(...)` call form** — attached-type wrappers forward
+   only property reads on V4 6.8, not methods — so the QML front-end falls back
+   to stock `LoggingCategory` + `console.info(cat,…)`, losing the ergonomics
+   but nothing in the model. The `LOG.module:` attached property (for
+   module/cascade inference) still works and can stay.

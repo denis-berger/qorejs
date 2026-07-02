@@ -462,6 +462,31 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `.then(...)`, which works for both immediate and delayed settlement). See
     `Repl::evaluate` in `lib/qore-runtime/repl.cpp`.
 
+34. **V4 attached-type wrappers forward only property reads, not methods.**
+    Accessing an attached type by name in JS (`Foo.bar` where `Foo` is a
+    `QML_ATTACHED` type) resolves `bar` only if it's a value/`QObject*`-typed
+    `Q_PROPERTY` on the attached object — methods, slots, and function-valued
+    (`QJSValue`) properties all read back `undefined`. So `LOG.module` (a
+    property) works but `LOG.INF(...)` (a method/slot) cannot; reach the same
+    object through a `QObject*`-valued property (`LOG.self.INF(...)`) and the
+    slot is callable. The forwarding lives in `QQmlTypeWrapper::virtualGet`, so
+    declarative vs imperative registration does not change it (verified Qt
+    6.8.2). Killed the attached-`LOG.INF` sugar in `plans/qml-logging.md` §3.2.
+35. **QML `console.*` fills `QMessageLogContext` independent of
+    `QT_MESSAGELOGCONTEXT` — C++ `qC*` does not.** A `qInstallMessageHandler`
+    callback receives `file`/`line`/`function` for every QML `console.log`/
+    `info`/`warn`/`error` call — `file` is the emitting `.qml` source URL,
+    `function` is `"expression for <handler>"` — and this survives a
+    Release/RelWithDebInfo build with **no** `QT_MESSAGELOGCONTEXT` define.
+    C++ `qCInfo(cat) << …` is the opposite: its context is macro-captured
+    (`__FILE__`/`__LINE__`/`Q_FUNC_INFO`) and strips to `<null>`/`0` in
+    non-debug builds unless `QT_MESSAGELOGCONTEXT` is defined. The QML engine
+    sets the context from its own V4 frame tracking, bypassing the macro path.
+    `context.category` is `"qml"` for bare console calls, or the
+    `LoggingCategory` name when passed as the first arg (`console.info(cat,…)`).
+    Load-bearing for `plans/qml-logging.md`: file→category inference works under
+    stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe).
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
