@@ -244,9 +244,10 @@ prompts, §2.4).
    Answer: a markup-in-string property (Tui `Label.markup` precedent), or
    sanitized `html:`. Prose is data, not tree structure.
 2. **Two-way binding / forms.** `Input.value` wants to flow both ways;
-   QML bindings are one-way. Needs a deliberate idiom; overlaps
-   tui-remote §9.4's controlled-input reconciliation (client-authoritative
-   while typing, server-wins on programmatic set + echo suppression).
+   QML bindings are one-way. **Resolved** (§9.1a): onChanged-writes-back
+   convention + three sync-core mechanisms (provenance-suppressed relay,
+   epoch-tagged server-wins sets, payload-carried event values) — the
+   tui-remote §9.4 controlled-input reconciliation, decided.
 3. **Animation.** Never run animation timers in QML under option C
    (60 updates/s over the wire). Map to **CSS transitions**:
    `transition: "background 0.2s"` as a property; QML sets endpoint
@@ -388,11 +389,11 @@ item C's production socket REPL. Same infrastructure when it lands.
 
 | # | Question | Notes |
 |---|----------|-------|
-| 9.1 | Two-way input idiom | `bind:`-style sugar vs onChanged-writes-back convention; echo suppression (tui-remote §10.18 twin) |
+| 9.1 | Two-way input idiom | **DECIDED** → §9.1a: onChanged-writes-back convention, no sugar; the real work is three wire mechanisms in the sync core (tui-remote §10.18 twin) |
 | 9.2 | Inline content | `markup` (BBCode, Tui precedent) vs sanitized `html:` vs both |
 | 9.3 | Array state ergonomics | document the reassignment idiom vs provide a `ListModel`-ish element with granular sync |
 | 9.4 | Attribute coverage | full per-element typed attrs vs common core + `attrs: {}` map |
-| 9.5 | Event payloads | which DOM event fields cross the wire (target value, key, mouse pos) — each is bandwidth |
+| 9.5 | Event payloads | which DOM event fields cross the wire (target value, key, mouse pos) — each is bandwidth; partially forced by §9.1a: input-owned discrete events carry the current value |
 | 9.6 | Sessions | engine per connection? thread pool? shared-state broadcast mode (dashboards)? |
 | 9.7 | SSR / first paint | ship initial tree as rendered HTML for instant paint, then hydrate — or accept a blank-until-connected page |
 | 9.8 | Client-side JS escape hatch | can a delegate carry a snippet that runs in the browser (LiveView "hooks")? Punting is fine for v1 |
@@ -400,6 +401,69 @@ item C's production socket REPL. Same infrastructure when it lands.
 | 9.10 | Module naming | `Wui` vs `Web` vs `Dom`; element casing (`Ul` vs `UnorderedList`) |
 | 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt |
 | 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3 |
+
+### 9.1a Two-way input idiom (decided)
+
+**The idiom is the boring one: the onChanged-writes-back convention, no
+`bind:`-style sugar.**
+
+```qml
+Input {
+    value: page.draft                       // down: property binding
+    onValueChanged: page.draft = value      // up: handler writes back
+}
+```
+
+Web frameworks collapse this pair into one token (Svelte `bind:value`,
+Vue `v-model`) because they own their compilers. We don't own QML's
+parser, so "sugar" could only be a helper element or a string-named
+magic property — both clunkier than the two lines they replace, and the
+string variants lose qmllint. The two-liner is already the native
+QtQuick idiom (`text:` + `onTextChanged:`); nothing WUI-specific to
+learn. Sugar can be layered later if real apps show the pattern grating;
+an idiom can't be retracted. The write-back loop terminates via the
+standard equality guard in `Input`'s C++ setter (`if (m_value == v)
+return`).
+
+The idiom choice is the cheap half of the question. The genuine design
+work is **three wire mechanisms**, all vocabulary-neutral and owned by
+the rung-4 sync core (co-owned with tui-remote — this section answers
+its §10.18):
+
+1. **Provenance-suppressed relay.** "The NOTIFY signals ARE the diff"
+   (tui-remote §9.5) gains its one exception: when the server applies a
+   client notify to an input-owned property, the resulting NOTIFY must
+   NOT be relayed back to the connection it came from — the echo carries
+   a value one RTT stale and clobbers everything typed since (per-
+   connection suppression flag around the apply path).
+2. **Epoch-tagged deliberate sets, server-wins.** A deliberate server
+   write (`input.value = ""` after submit) MUST cross, even into a
+   focused input, and must be distinguishable from an echo: it bumps a
+   per-property epoch counter; the client discards its own pending state
+   for older epochs. The browser patcher never touches a focused input's
+   value except on an epoch bump. (The DOM helps: programmatic
+   `el.value = x` fires no `input` event — free client-side echo
+   suppression — but resets the caret to the end, hence the hard rule:
+   **never transform-as-you-type server-side**; formatting-while-typing
+   is client-side or nothing.)
+3. **Value-carrying payloads on discrete events.** The server's mirror
+   of an input-owned property is only eventually consistent (debounced
+   notify races the Enter key), so a handler must never read
+   `input.value` — the owning discrete events carry the value as a
+   signal argument: `onSubmitted: page.add(text)`. This partially
+   forces 9.5: for input-owned properties, their discrete events ship
+   the current value.
+
+Two residuals, accepted: a client-originated write must be applied
+binding-preservingly (an imperative assignment would destroy a
+`value: page.draft` binding — the apply path writes the property without
+killing bindings, or the docs state the controlled-input rule); and
+server bindings over input values (`Button.enabled:
+input.value !== ""`) lag by debounce + RTT — inherent mushiness,
+mitigated by per-input debounce tuning, not fixable.
+
+Demo of all three races (simulated wire, adjustable RTT):
+claude.ai/code/artifact/242e3292-aa4c-4d78-8196-8b0e65194323.
 
 ## 10. Key insights
 
@@ -435,8 +499,8 @@ item C's production socket REPL. Same infrastructure when it lands.
 ## 11. Related
 
 - `plans/tui-remote.md` — §2.4 (the asymptote this plan takes seriously),
-  §9 (the scene seam WUI reuses), §10.7/10.17/10.18 (shared open
-  questions on write authority and echo reconciliation), §6.3 (whose
+  §9 (the scene seam WUI reuses), §10.7/10.17 (shared open questions on
+  write authority; §10.18 echo reconciliation is decided by §9.1a), §6.3 (whose
   proxy design §9.12 mirrors with reversed home).
 - `plans/tui-terminal-abstraction.md` — orthogonal (rendering ladder for
   terminals); WUI shares nothing below the sync layer.

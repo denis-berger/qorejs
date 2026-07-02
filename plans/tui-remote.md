@@ -673,7 +673,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.15 | InlineRegion support, or fullscreen Screen only? | — | InlineRegion has no alt-screen; probably works the same |
 | 10.16 | Roadmap placement? | — | After v0.11? MVP subset? Which rungs, in what order? |
 | 10.17 | Scene seam: input-owned property set per widget | §9.4 | Each widget must declare which properties local input owns |
-| 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | Server-wins vs last-writer; echo suppression mechanics |
+| 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | **DECIDED in wui.md §9.1a** (vocabulary-neutral, sync-core-owned): provenance-suppressed relay (client-originated applies not echoed back), epoch-tagged deliberate sets (server-wins; client drops pending state for older epochs), discrete events carry input-owned values in their payload |
 | 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | Full dump is the v1 answer; delta is an optimization |
 | 10.20 | Scene seam: custom C++ leaf the client lacks (measurement) | §9.7 | Empty under QML-only authoring. General answer exists: cell-relay island (rung-2 patch in the rung-4 tree). Open part is only the policy: author-in-QML / install / fixed-size / relay |
 
