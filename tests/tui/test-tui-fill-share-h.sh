@@ -2,7 +2,7 @@
 # Fill-share on a ROW's main axis (isRowParent branch): a fillWidth scroll widget
 # in a horizontal stack must share the bounded width with a sibling, leaving room
 # for a sidebar instead of claiming the whole row. Companion to the vertical
-# test-tui-fill-share.sh. See plans/tui-scroll-fill.md.
+# test-tui-fill-share.sh. See plans/done/tui-scroll-fill.md.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

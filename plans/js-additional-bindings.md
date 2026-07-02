@@ -73,15 +73,17 @@ Tests: `tests/test-host-info.js` (offline-safe — only `/etc/hosts` names).
 Tests: extended `tests/test-qore-singletons.{js,qml}` (Fs high-level + Mime,
 incl. host-portable `import Qore` proof) + new `tests/test-elapsed-timer.js`.
 
-**Deferred — async-type migration.** The 6 existing imperative `Qore` types
-(`Process`/`TcpSocket`/`TcpServer`/`UdpSocket`/`FileSystemWatcher`/
-`NetworkAccessManager`/`DBusInterface`) retain qore-core's `EventTracker`, so
-moving them into the declarative plugin means solving tracker ownership for
-non-qorejs hosts. They stay in `register-qml-bindings.cpp` for now; the new
-singleton plugin coexists with that imperative registration on the same `Qore`
-URI without conflict (verified). The legacy Q-prefixed globals (`QSysInfo`,
-`QStandardPaths`, `QCryptographicHash`) are left untouched alongside the new
-namespaces.
+**Async-type migration — RESOLVED** (was deferred here; closed by
+`plans/done/qt-bindings-modular.md`). The optional-Qt-module types
+(`TcpSocket`/`TcpServer`/`UdpSocket`/`NetworkAccessManager`/`DBusInterface`,
+joining `SerialPort`) now live in dlopen'd `Qore.*` plugins — the
+`qorejs_register_module(engine, tracker)` entrypoint receives the tracker
+pointer, so the async-type tracker IS portable across the plugin boundary.
+Only the QtCore async types (`Process`, `FileSystemWatcher`) remain
+imperatively registered by qorejs (`register-qml-bindings.cpp`), coexisting
+with the singleton plugin on the same `Qore` URI. The legacy Q-prefixed
+globals (`QSysInfo`, `QStandardPaths`, `QCryptographicHash`) are untouched
+alongside the new namespaces.
 
 ## Why this exists
 
@@ -268,7 +270,7 @@ explicit go/no-go because they expand the footprint guarantee.
    (DONE 2026-06; `QHostInfo` + `QNetworkInterface` JS globals) — Tier-1 complete.
 3. ~~**#15 QSerialPort**~~ — DONE (2026-06). Landed as the **`Qore.Serial`** plugin
    (`lib/qt-bindings/serial/`), the first binding authored in the modular `Qore.*`
-   shape (see `plans/qt-bindings-modular.md`): one `.so`, two doors — declarative
+   shape (see `plans/done/qt-bindings-modular.md`): one `.so`, two doors — declarative
    `SerialPort` / `SerialPortInfo` (`QML_NAMED_ELEMENT`, host-portable: runs under
    bare `qoreml`) and a `qorejs_register_module` entrypoint reached by
    `require('qore:serial')`. `QSerialPort` wrapper (mirrored Baud/DataBits/Parity/
@@ -278,22 +280,25 @@ explicit go/no-go because they expand the footprint guarantee.
    This pass also landed the **modular loader scaffolding** the rest of the split
    needs: PIC `qore-core`, the `qt-bindings-base` shared-helper lib, and the
    `qore:<name>` require scheme (`lib/qore-core/native-bindings.{h,cpp}`).
-   **Deferred:** migrating the existing Network/Sql/DBus bindings into their own
-   plugins + dropping those Qt libs from the binary (the bulk of
-   `plans/qt-bindings-modular.md`) — scaffolding is in place, but those types stay
-   in-binary for now.
+   The Network/Sql/DBus migration deferred here has since LANDED
+   (`plans/done/qt-bindings-modular.md`): those bindings are now the
+   `Qore.Network`/`Qore.Sql`/`Qore.DBus` plugins and the binary links only
+   Core+Qml.
 4. ~~**#8** high-level fs, **#10** MIME, **#12** monotonic clock~~ — DONE
    (2026-06; see "Landed" above). Remaining Tier-2 (#9 locale, #11 XML, #13
    pack/unpack, #14 TLS) as concrete needs surface.
 
-**Cross-reference:** if the modular split in `plans/qt-bindings-modular.md` lands,
-each new binding here should be authored directly into its target plugin group
-(Network bindings #6/#14 → `qore-network`; the rest are QtCore → base) rather than
-the monolithic lib — so new Network/Sql/DBus surface ships as optional `.so`s from
+**Cross-reference:** the modular split (`plans/done/qt-bindings-modular.md`)
+LANDED — author each new binding directly into its target plugin (#14 TLS and
+#16 `QHttpServer` → `Qore.Network`; #17 SerialBus → a new `Qore.SerialBus`;
+QtCore-only entries #9/#11/#13 → eager globals or the `lib/qore-qml`
+singletons), so new optional-Qt-module surface ships as optional `.so`s from
 day one.
 
-Every entry lands its registration in `lib/qt-bindings/register-all.cpp` (single
-source of truth) and follows the wrapper patterns in CLAUDE.md. Existing
+QtCore entries land their registration in `lib/qt-bindings/register-all.cpp`
+(the source of truth for the eager Core+Qml globals — NOT for plugin surface,
+which self-registers in its `*-entrypoint.cpp`) and follow the wrapper
+patterns in CLAUDE.md. Existing
 exemplars to copy: `js-standard-paths.*` (static-utility + `copyEnumsToJsValue`),
 `js-cryptographic-hash.*` (static JS shims), `js-file-info.*`/`js-url.*`
 (value-type-as-member), `js-tcp-socket.*` (async + `EventTracker`).
@@ -316,11 +321,12 @@ There are two distinct name-resolution mechanisms, and they do not overlap:
 | bare global `QUuid` / `process` | engine global object (host-injected) | qorejs `.js` **and** qorejs-hosted QML only — **not** stock QtQuick/`qoreml` |
 | `require('qore:…')` | CommonJS loader | qorejs `.js` only |
 
-Today `Qore` is registered **imperatively by qorejs**
-(`register-qml-bindings.cpp` → `qmlRegisterType(...)`), so `import Qore` does NOT
-work from a non-qorejs host. Contrast `Tui`, which is a self-contained
-`qt_add_qml_module` plugin with declarative `QML_ELEMENT`/`QML_SINGLETON` and so
-loads in any host. The asymmetry is the gap to close.
+This gap is now MOSTLY CLOSED: the `lib/qore-qml` singletons
+(`Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`) and the `Qore.*` plugins are declarative
+`qt_add_qml_module`s that load in any host, like `Tui`. Only the QtCore
+async-lifecycle pair (`Process`, `FileSystemWatcher`) remains imperatively
+registered by qorejs (`register-qml-bindings.cpp`) — they retain qore-core's
+`EventTracker`, so they're effectively qorejs-only.
 
 **Authoring rule for every new binding below — host-portable form:**
 
@@ -348,6 +354,6 @@ the qorejs `exit()` global (use `Qt.exit(code)`), `argv`/`__filename`/
 needs a qorejs-only global, pass it in as a parameter rather than referencing it
 free.
 
-This dovetails with `plans/qt-bindings-modular.md`: if `Qore` is going to become
-dlopen'd `Qore.*` plugins anyway, make it a declarative plugin **now** so the
-host-portable exposure and the modular split are the same refactor, not two.
+This dovetailed with `plans/done/qt-bindings-modular.md` as hoped: the
+host-portable exposure and the modular split landed as one refactor — the
+`Qore.*` plugins are declarative modules AND `require('qore:<name>')` targets.

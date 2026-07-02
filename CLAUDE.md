@@ -495,24 +495,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface).
 - **Scaling** — `plans/tui-scaling.md`.
-- **Styled text** — `plans/tui-styled-text.md`: per-character style runs.
-  Layer 1 LANDED (`Label.spans`, `List.highlightRanges`, `TuiPainter::styledText`
-  — `examples/tui/tui-fuzzy-finder.qml` highlights matched chars). Layer 2
-  LANDED: `Label.markup` compiles a BBCode string (`[b][dim][i][u][rev]`,
-  `[fg=#RRGGBB]`, `[/]`) to `text`+`spans` on assignment; the TuiQml default
-  skin reads those host props so it renders markup with no changes of its own.
-- **Scroll widgets sharing a bounded axis** — `plans/tui-scroll-fill.md`:
-  **DONE (2026-06-30).** A measured scroll widget (`List`/`SelectionList`/`Table`/
-  `Tree`/`TextEdit`) with `fillHeight` couldn't shrink to leave room for a
-  sibling below it (header/body/footer clips the footer). Fixed NOT by dropping
-  the measure func (that reintroduces a 0-size first frame) but by **axis-aware
-  measure** (`tui::scrollMeasureSize` in `tui-item.h`): the measure func reports
-  0 on the axis it flex-fills (flags set in `applyAttachedProps` from
-  `Tui.fillWidth/Height` on the parent's main axis) and the natural clamped size
-  on the other — so the flex basis is 0 and `flexGrow` shares the bounded axis
-  with siblings, while the kept measure func avoids any first-frame regression.
-  Covered by `tests/tui/test-tui-fill-share*.sh` (vertical, horizontal, and table
-  cases); the fuzzy-finder's help line now renders.
+- **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
+  style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,
+  `TuiPainter::styledText`) + Layer 2 (`Label.markup` compiles BBCode
+  `[b][dim][i][u][rev]`/`[fg=#RRGGBB]`/`[/]` to `text`+`spans` on assignment;
+  the TuiQml default skin reads those host props unchanged). Known limitation:
+  spans are ignored when `wrap: true` (offsets across wrapped lines is a TODO —
+  see `plans/tui-additional-widgets.md` §7).
+- **Scroll widgets sharing a bounded axis** — `plans/done/tui-scroll-fill.md`:
+  **DONE (2026-06-30).** `fillHeight`/`fillWidth` scroll widgets share the
+  bounded axis with siblings (header/body/footer) via **axis-aware measure**
+  (`tui::scrollMeasureSize` in `tui-item.h`: report 0 on the flex-fill axis,
+  natural clamped size on the other) — NOT by dropping the measure func, which
+  would reintroduce the 0-size first frame. Covered by
+  `tests/tui/test-tui-fill-share*.sh`.
 - **Additional widgets** — `plans/tui-additional-widgets.md`. Milestone 1
   (wrapping `Label`, `RadioButton`/`RadioSet`, `SelectionList`) + `Tree` DONE.
 - **LSP** — `plans/tui-lsp.md`.

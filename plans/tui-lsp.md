@@ -15,4 +15,4 @@ support to the TUI live editor. Decision: **defer to a separate future plan**.
 - **LSP**: Significant effort (JSON-RPC transport, message parsing, UI
   integration). Only worthwhile if `qmlls` is available on target.
 
-No action items for the current live editor plan (`plans/tui-live-editor.md`).
+No action items for the current live editor plan (`plans/done/tui-live-editor.md`).

@@ -169,8 +169,7 @@ no longer a hardcoded `console.log` target — it is just one backend, and
 ## 7. Mode-aware default backends (dependency inversion)
 
 A backend cannot write wherever it likes — it depends on the active terminal,
-which is the `TuiTerminal` abstraction (see `plans/tui-remote.md` rendering
-seam / memory `project_tui_screen_io_layering`):
+which is the `TuiTerminal` abstraction (see `plans/tui-terminal-abstraction.md`):
 
 - **InlineRegion** (non-alt-screen): real scrollback exists → scrollback
   backend works.

@@ -19,9 +19,9 @@ This plan covers what's missing.
 These mirror the existing widgets — read one before coding (`list.{h,cpp}`
 is the richest reference; `checkbox.{h,cpp}` the simplest interactive one).
 
-- **One widget = one `.{h,cpp}` pair** under `src/tui/widgets/`, added to the
-  `tui_module` source list in `CMakeLists.txt` (the `qt_add_qml_module`
-  block, currently lines 74–84). The generated `qmltyperegistrations.cpp`
+- **One widget = one `.{h,cpp}` pair** under `lib/tui/widgets/`. Sources are
+  globbed (`file(GLOB_RECURSE … CONFIGURE_DEPENDS)` in `lib/tui/CMakeLists.txt`),
+  so no source-list edit is needed. The generated `qmltyperegistrations.cpp`
   resolves bare-basename includes, so keep the basename unique.
 - **Type exposure** is declarative: subclass `TuiItem`, add
   `QML_NAMED_ELEMENT(Name)` (Q-dropped, QtQuick-style). NO `qmlRegisterType`
@@ -34,17 +34,18 @@ is the richest reference; `checkbox.{h,cpp}` the simplest interactive one).
   `YGNodeMarkDirty(yogaNode())` + `scheduleLayout()` when the measured
   content changes, `scheduleRender()` for paint-only changes.
 - **Focus + keys**: set the `focus` property to participate; override
-  `bool keyEvent(int key, const QString& text)` returning `true` when
+  `bool keyEvent(const tui::KeyEvent& e)` (`{ key, modifiers, text }` —
+  the struct form landed with the REPL editing chords) returning `true` when
   consumed (arrow-consuming widgets own their arrows so directional nav
   can't escape — see `tui.md` §7.11 / the v0.8 focus model). Mouse:
   override `mousePressEvent`/`wheelEvent` (see `list.cpp`).
-- **Colors are per-instance ints today** (`fg`/`bg`/… , `-1` = terminal
-  default). **Do not invent a parallel color story** — once Theme
-  (`tui-themes-styles.md` Tier 3) lands, these widgets read theme roles.
-  Keep the per-instance int props (explicit override always wins).
-- **Tests**: one `tests/tui/test_tui_<name>.sh` per widget (inspect-based;
+- **Colors resolve through Theme roles** (`tui-themes-styles.md` Tier 3,
+  landed): use `themed(Role, fg, bg)` / `focusStyle()`; keep per-instance int
+  props (`fg`/`bg`/…, `-1` = terminal default) as the explicit override that
+  always wins. **Do not invent a parallel color story.**
+- **Tests**: one `tests/tui/test-tui-<name>.sh` per widget (inspect-based;
   PTY-driven for interactive key/mouse paths — see existing
-  `test_tui_popup*.sh`). **Examples**: one `examples/tui/tui-<name>.qml`.
+  `test-tui-popup*.sh`). **Examples**: one `examples/tui/tui-<name>.qml`.
 - **No QtQuick** — verify `ldd build/qml/Tui/*.so` after each addition.
 
 ---
@@ -83,8 +84,8 @@ Two coherent strategies:
 
 **Status:** the first milestone (§8) — wrapping `Label`, `RadioButton`/
 `RadioSet`, multi-select `SelectionList` — plus `Tree` (§4.1) are **DONE**
-(`src/tui/widgets/{label,radio,selectionlist,tree}.*`, tests under
-`tests/tui/test_tui_{label_wrap,radio,selectionlist,tree}.sh`, examples under
+(`lib/tui/widgets/{label,radio,selectionlist,tree}.*`, tests under
+`tests/tui/test-tui-{label-wrap,radio,selectionlist,tree}.sh`, examples under
 `examples/tui/tui-{label-wrap,radio,selectionlist,tree}.qml`). `Switch`,
 `Select`/`OptionList`, `DirectoryTree`, and Tiers 3–4 remain.
 
@@ -350,8 +351,10 @@ field survey (`tui.md:183–191`).
   and roles to that inventory** so the theme work stays a single source of
   truth. New glyphs (radio `(•)`, tree `▸`, switch `●`) need ASCII
   fallbacks for `unicode:false`.
-- **Tier-1 merge interaction:** see §1. If building before the merge, write
-  `paint()` in the current `CellBuffer&` style; expect a mechanical rewrite.
+- **Styled-text wrap TODO** (inherited from `plans/done/tui-styled-text.md`):
+  `Label.spans` are ignored when `wrap: true` — mapping span offsets across
+  wrapped lines is unimplemented. Whoever touches `Label` wrapping next should
+  consider closing this.
 - **InlineRegion:** widgets that open overlays (`Select`) inherit `Popup`'s
   fullscreen-only constraint — degrade gracefully, don't `throwError` in
   `componentComplete` (quirk #28).
@@ -376,7 +379,7 @@ is its own milestone given its size.
 ## 9. Verification (per widget)
 - `cmake --build build -j`; `ldd build/qml/Tui/*.so` shows no QtQuick/Gui.
 - `tests/run-tests.sh` green (existing suite unregressed).
-- New `tests/tui/test_tui_<name>.sh` passes (inspect for layout/paint,
+- New `tests/tui/test-tui-<name>.sh` passes (inspect for layout/paint,
   PTY for key/mouse).
 - New `examples/tui/tui-<name>.qml` runs under both `qorejs` and `qoreml`.
 - Default props chosen so a widget with no config renders sanely and the

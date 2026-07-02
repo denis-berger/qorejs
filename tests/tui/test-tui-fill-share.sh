@@ -3,7 +3,7 @@
 # TextEdit) given fillHeight in a vertical stack must share the bounded axis
 # with siblings — keeping a trailing footer visible (header/body/footer) instead
 # of claiming the whole offered height via their content measure and clipping
-# the footer. See plans/tui-scroll-fill.md.
+# the footer. See plans/done/tui-scroll-fill.md.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
