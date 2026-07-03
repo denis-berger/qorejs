@@ -43,18 +43,24 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
 - **Source layout: `lib/` (libraries) + `app/` (executables).** Each is a
   self-contained CMake target owning its own `CMakeLists.txt`, wired by
   `add_subdirectory` from a thin top-level file; sources are globbed
-  (`CONFIGURE_DEPENDS`). Dependencies form a DAG: `app/qorejs` links the
-  `qore-runtime` lib, which is the embeddable host-wiring layer
-  (`installRuntimeOn`/`makeRuntime`) — the one target that knows BOTH
-  `qore-core` (runtime primitives: event-tracker, promise, timers, require,
-  worker, runners) and `qt-bindings`, and ties them onto a `QQmlEngine`. So
-  `qore-runtime → { qt-bindings → qore-core }`; `app/qorejs → qore-runtime`;
-  `app/qoreml` links Qt only; `lib/tui` + `lib/tui-qml` are standalone QML
-  plugins. The core↔bindings cycle is broken by `JsWorker::s_registrar` — the
-  host injects `registerQtBindings` so a Worker thread registers bindings
-  without `qore-core` depending on `qt-bindings`. A third-party Qt app embeds
-  the runtime by linking `qore-runtime` and calling `installRuntimeOn` (see
-  `examples/embed/`), without pulling in `app/qorejs`'s `main()`.
+  (`CONFIGURE_DEPENDS`). Dependencies form a DAG. **`libqore-core.so`** is a
+  SHARED "plugin contract" — the ONE qorejs core surface a dlopen'd `Qore.*`
+  plugin may touch: `event-tracker`, `promise`, `hard-exit` (header-only), plus
+  the helpers formerly in `qt-bindings-base` (`js-io-device`, `register-util`,
+  now absorbed here). Qt-only deps → loads in any host; plugins LINK it instead
+  of embedding the objects (one copy, shared state). `app/qorejs` links
+  `qore-runtime`, the STATIC host layer that holds the host machinery (timers,
+  require/ESM loaders, worker, runners, exit, signal-handler, the native dlopen
+  loader) AND is the one target that knows BOTH `libqore-core.so` and
+  `qt-bindings`, tying them onto a `QQmlEngine` via
+  `installRuntimeOn`/`makeRuntime`. So `qore-runtime → { qt-bindings →
+  libqore-core.so }`; `app/qorejs → qore-runtime`; `app/qoreml` links Qt only;
+  `lib/tui` + `lib/tui-qml` are standalone QML plugins. (Moving `worker` into
+  `qore-runtime` — which already links `qt-bindings` — makes the
+  `JsWorker::s_registrar` cycle-breaker redundant; it is kept for now but no
+  longer load-bearing.) A third-party Qt app embeds the runtime by linking
+  `qore-runtime` and calling `installRuntimeOn` (see `examples/embed/`), without
+  pulling in `app/qorejs`'s `main()`.
 - **TUI is a standalone QML module.** The `lib/tui/` widget set is built by
   `qt_add_qml_module` (`lib/tui/CMakeLists.txt`) into a self-contained, dynamically
   loadable `Tui` plugin (`build/qml/Tui/`), installed to the Qt QML import
@@ -90,7 +96,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
   bare `qoreml`) AND an `extern "C" qorejs_register_module(engine, tracker)`
   entrypoint the qorejs `require('qore:network')` loader dlopens
-  (`lib/qore-core/native-bindings.*`). The async-type tracker IS portable across
+  (`lib/qore-runtime/native-bindings.*`). The async-type tracker IS portable across
   this boundary (the entrypoint receives the tracker pointer), closing the
   migration that `plans/js-additional-bindings.md` had deferred.
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
@@ -107,7 +113,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   dlopens the first-party `Qore.*` binding plugin under the engine's QML import
   paths, returning a namespace of Q-prefixed constructors and installing no
   globals; a missing plugin throws at the `require` site. See
-  `lib/qore-core/native-bindings.*`.
+  `lib/qore-runtime/native-bindings.*`.
 - **Binary data**: `QByteArray` auto-converts to JS `ArrayBuffer`.
   `ArrayBuffer.prototype.toString()` is overridden by V4 to return UTF-8.
   Writing accepts `ArrayBuffer` (auto-converts back to `QByteArray`).
@@ -317,7 +323,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
    fires between `.then` steps and kills promise chains. Don't drop the
    delay. See `lib/qore-core/event-tracker.cpp::maybeQuit`.
 
-6. **`exit()` is sticky.** First call wins. See `lib/qore-core/exit.cpp`.
+6. **`exit()` is sticky.** First call wins. See `lib/qore-runtime/exit.cpp`.
 
 7. **`QCoreApplication::exit()` is a no-op if the event loop isn't
    running yet.** Our `exit()` defers via `QTimer::singleShot(0, ...)`.
@@ -443,7 +449,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `tracker.retain()`s (long-lived actor, Web Worker semantics —
     `worker-idle.js`: "sits until terminated"); `terminate()` ends the loop
     directly via `m_loop->quit()`. Fire-and-forget workers (no handler) still
-    auto-quit when their work drains. See `lib/qore-core/worker.cpp`.
+    auto-quit when their work drains. See `lib/qore-runtime/worker.cpp`.
 
 32. **V4 (Qt 6.8) has no `globalThis`.** Reach the engine global object from
     JS via `(function(){return this})()` — the same object
@@ -612,7 +618,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   deferred (quirk #7), so code after `exit()`/`QCommandLineParser.process()`
   used to leak (`--help` printed help then ran the script body). `process()`
   (and `showHelp`/`showVersion`) now throw a sentinel error recognized at the
-  `engine.evaluate` boundary (`reportIfError`, `lib/qore-core/runner.cpp`),
+  `engine.evaluate` boundary (`reportIfError`, `lib/qore-runtime/runner.cpp`),
   making them terminal in JS mode — `main()` returns the carried code without
   entering the event loop. JS-mode-only (QML swallows `onCompleted` throws, out
   of scope); `exit()` itself stays deferred (timer/signal/REPL callers expect a

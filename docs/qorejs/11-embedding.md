@@ -2,9 +2,11 @@
 
 A third-party Qt6 app can embed the qorejs runtime by linking the `qore-runtime`
 library and calling `installRuntimeOn(engine, tracker, opts)` — without pulling
-in the `qorejs` binary's `main()`. `qore-runtime` is the one target that knows
-both the runtime primitives (`qore-core`) and the Qt bindings (`qt-bindings`);
-it wires them onto a `QQmlEngine` you provide.
+in the `qorejs` binary's `main()`. `qore-runtime` is the static host layer that
+holds the host machinery (require/ESM loaders, worker, runners, timers, exit,
+signal-handler, the native dlopen loader) AND is the one target that knows both
+the shared plugin contract (`libqore-core.so`) and the Qt bindings
+(`qt-bindings`); it wires them onto a `QQmlEngine` you provide.
 
 ```cpp
 #include "runtime-setup.h"          // from lib/qore-runtime
@@ -91,10 +93,13 @@ only):
 
 ## Notes
 
-- Dependency DAG: `app/qorejs → qore-runtime → { qt-bindings → qore-core }`. The
-  `qore-core ↔ qt-bindings` cycle is broken by a registrar the host injects, so
-  a `Worker` thread registers the same bindings on its own engine without
-  `qore-core` depending on `qt-bindings`.
+- Dependency DAG: `app/qorejs → qore-runtime (static) → { qt-bindings →
+  libqore-core.so (shared) }`. `libqore-core.so` is the plugin contract
+  (`event-tracker`, `promise`, plus the helpers formerly in `qt-bindings-base`)
+  — the ONE core surface a dlopen'd `Qore.*` plugin may link. `Worker` now lives
+  in `qore-runtime` (which already links `qt-bindings`), so the old
+  `qore-core ↔ qt-bindings` cycle-breaker registrar is no longer load-bearing
+  (kept for now).
 - `installRuntimeOn` wires `JsWorker::s_registrar` (so `Worker` threads get the
   full binding surface) and adds `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the
   engine's import path (so `import Tui` / `import Qore.*` resolve).

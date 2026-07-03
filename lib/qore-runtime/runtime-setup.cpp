@@ -116,6 +116,12 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     registerQtBindings(engine, tracker);
     registerQmlBindings();
 
+    // Worker is a host primitive (worker.cpp lives in qore-runtime, not in
+    // qt-bindings), so it is registered here for the main engine — and in
+    // worker.cpp for each worker engine — rather than by registerQtBindings.
+    JsWorker::s_tracker = &tracker;
+    global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
+
     // Inject the binding registrar so Worker threads register the same Qt
     // bindings on their own engines (keeps qore-core free of a qt-bindings dep).
     JsWorker::s_registrar = registerQtBindings;

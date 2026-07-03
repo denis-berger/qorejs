@@ -14,8 +14,20 @@ using RegisterFn = QJSValue (*)(QQmlEngine*, EventTracker*);
 
 void addHostImportPaths(QQmlEngine& engine)
 {
+    // Build-tree layout: <build>/qorejs finds <build>/qml.
     engine.addImportPath(QCoreApplication::applicationDirPath() +
                          QStringLiteral("/qml"));
+
+    // Installed layout: <prefix>/bin/qorejs + <prefix>/<libdir>/qt6/qml. Discover
+    // the latter relative to the exe so a self-contained `cmake --install
+    // --prefix` runs without QML_IMPORT_PATH. QOREJS_QML_RELDIR is the
+    // configure-time CMAKE_INSTALL_LIBDIR + "/qt6/qml" (e.g. "lib/qt6/qml" or
+    // "lib/x86_64-linux-gnu/qt6/qml"). Under /usr this resolves to Qt's own qml
+    // dir (already on the import path) — a no-op there.
+#ifdef QOREJS_QML_RELDIR
+    engine.addImportPath(QCoreApplication::applicationDirPath() +
+                         QStringLiteral("/../") + QStringLiteral(QOREJS_QML_RELDIR));
+#endif
 
     const QString qmlPath =
         QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));

@@ -19,7 +19,7 @@ class JsCommandLineOption;
 // runs (quirk #7) and falling off a [[noreturn]] is UB. The public helpText()
 // (Qt 6.8) lets us build the same behavior safely; the exit itself is deferred
 // via QTimer::singleShot(0, …) so it lands once the loop spins, mirroring
-// lib/qore-core/exit.cpp. process() with no argv uses
+// lib/qore-runtime/exit.cpp. process() with no argv uses
 // QCoreApplication::arguments() (host-portable — works under qoreml/embed,
 // which define no JS `argv`).
 class JsCommandLineParser : public QObject {

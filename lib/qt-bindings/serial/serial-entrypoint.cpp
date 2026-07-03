@@ -13,7 +13,7 @@ class EventTracker;
 // wires the auto-quit tracker so an open port keeps the host loop alive.
 //
 // extern "C" + default visibility so the require loader can resolve it by name
-// (see lib/qore-core/native-bindings.cpp).
+// (see lib/qore-runtime/native-bindings.cpp).
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {

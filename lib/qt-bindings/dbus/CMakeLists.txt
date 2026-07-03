@@ -4,8 +4,9 @@
 #     engine dlopens on `import Qore.DBus`.
 #   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
 #     resolves for `require('qore:dbus')`.
-# Links qt-bindings-base + qore-core (statically) + Qt6::DBus. The qorejs binary
-# does NOT link this — it dlopens it via the QML import path.
+# Links libqore-core.so (the shared plugin contract: EventTracker + the helpers
+# that were qt-bindings-base) + Qt6::DBus. The qorejs binary does NOT link this
+# — it dlopens it via the QML import path.
 # ----------------------------------------------------------------------------
 file(GLOB QORE_DBUS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
@@ -20,7 +21,7 @@ qt_add_qml_module(qore-dbus-module
     SOURCES ${QORE_DBUS_SOURCES}
 )
 target_link_libraries(qore-dbus-module PRIVATE
-    qt-bindings-base qore-core Qt6::Core Qt6::Qml Qt6::DBus)
+    qore-core Qt6::Core Qt6::Qml Qt6::DBus)
 target_compile_options(qore-dbus-module PRIVATE -Wall -Wextra -Wpedantic)
 
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/DBus/"

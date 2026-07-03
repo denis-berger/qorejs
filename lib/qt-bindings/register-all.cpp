@@ -24,7 +24,6 @@
 #include "js-timer.h"
 #include "js-url.h"
 #include "register-util.h"
-#include "worker.h"
 
 #include <QQmlEngine>
 
@@ -90,11 +89,6 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     g.setProperty("QTemporaryDir",      engine.newQMetaObject(&JsTemporaryDir::staticMetaObject));
     g.setProperty("QStorageInfo",       engine.newQMetaObject(&JsStorageInfo::staticMetaObject));
     g.setProperty("QSaveFile",          engine.newQMetaObject(&JsSaveFile::staticMetaObject));
-
-    // Worker — needs the engine's tracker so it can keep the host
-    // event loop alive while running.
-    JsWorker::s_tracker = &tracker;
-    g.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
 
     // TUI key/modifier enums — exposed as global Key.* and Mod.* so they're
     // available in both JS and QML modes (V4 doesn't surface Q_ENUMs through

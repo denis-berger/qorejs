@@ -1,23 +1,34 @@
 # ----------------------------------------------------------------------------
-# qore-core — the runtime primitives shared by the qorejs host and the
-# qt-bindings layer: event tracker, promise glue, timers, exit, require/ESM
-# loaders, signal handler, the script runners, and Worker threads.
+# qore-core (SHARED → libqore-core.so) — the plugin contract: the ONE qorejs
+# core surface a dlopen'd Qore.* binding plugin is allowed to depend on.
 #
-# Depends only on Qt (Core + Qml). It knows NOTHING about qt-bindings — a
-# Worker thread registers bindings through the injected `JsWorker::s_registrar`
-# hook (set by the host app), which keeps the dependency edge one-directional
-# (qt-bindings -> qore-core, never back).
+# Contents:
+#   - event-tracker : async refcount / auto-quit (EventTracker, passed by ptr)
+#   - promise       : signalToPromise / promise construction wired to tracker
+#   - hard-exit.h   : header-only sentinel shared by qt-bindings (throws) and
+#                     runner (catches) — no object code
+#   - js-io-device, register-util : (absorbed from the former qt-bindings-base)
+#                     the enum-mirror base + enum-copy helper reused by both the
+#                     in-binary bindings and every plugin entrypoint.
+#
+# Qt-only deps → loads in any host (qorejs, qoreml, stock qml). Plugins link this
+# instead of embedding the objects; the qorejs binary links it via qore-runtime.
+# Host machinery (require/worker/runner/...) deliberately does NOT live here —
+# it is host-only and lives in qore-runtime.
 # ----------------------------------------------------------------------------
 file(GLOB QORE_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-add_library(qore-core STATIC ${QORE_CORE_SOURCES})
+qt_add_library(qore-core SHARED ${QORE_CORE_SOURCES})
 target_include_directories(qore-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(qore-core PUBLIC Qt6::Core Qt6::Qml)
-# Statically linked into both the qorejs executable AND each dlopen'd Qore.*
-# binding plugin (.so), so the objects must be position-independent. Only
-# EventTracker is used across the plugin boundary; the duplicate code is benign
-# (non-virtual, identical layout — ELF symbol interposition picks one copy).
-set_target_properties(qore-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(qore-core PRIVATE -Wall -Wextra -Wpedantic)
+
+# Installed to the standard lib dir so both the qorejs binary (in bin) and the
+# Qore.* plugins (under the QML import dir) resolve it via the loader search
+# path — same mechanism by which Qt's own libs are found.
+install(TARGETS qore-core
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

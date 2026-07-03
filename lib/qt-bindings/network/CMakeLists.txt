@@ -5,9 +5,10 @@
 #     `import Qore.Network` — works in any host (qoreml, qml), like Tui.
 #   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
 #     resolves for `require('qore:network')`.
-# Links qt-bindings-base (shared helpers) + qore-core (EventTracker, statically)
-# + Qt6::Network. The qorejs binary does NOT link this — it dlopens it via the
-# QML import path.
+# Links libqore-core.so (the shared plugin contract: EventTracker + the shared
+# helpers that were qt-bindings-base; only the tracker pointer crosses the
+# boundary) + Qt6::Network. The qorejs binary does NOT link this — it dlopens
+# it via the QML import path.
 # ----------------------------------------------------------------------------
 file(GLOB QORE_NETWORK_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
@@ -22,7 +23,7 @@ qt_add_qml_module(qore-network-module
     SOURCES ${QORE_NETWORK_SOURCES}
 )
 target_link_libraries(qore-network-module PRIVATE
-    qt-bindings-base qore-core Qt6::Core Qt6::Qml Qt6::Network)
+    qore-core Qt6::Core Qt6::Qml Qt6::Network)
 target_compile_options(qore-network-module PRIVATE -Wall -Wextra -Wpedantic)
 
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/Network/"

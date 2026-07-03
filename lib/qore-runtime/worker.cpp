@@ -160,6 +160,11 @@ JsWorker::JsWorker(const QString& scriptPath)
         if (s_registrar)
             s_registrar(engine, tracker);
 
+        // Worker is a host primitive registered by the host (qore-runtime), not
+        // by registerQtBindings; mirror that here so this worker engine has it.
+        JsWorker::s_tracker = &tracker;
+        global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
+
         // Worker-side postMessage: bridge to main thread.
         auto* bridge = new WorkerBridge(self, &engine);
         QQmlEngine::setObjectOwnership(bridge, QQmlEngine::CppOwnership);

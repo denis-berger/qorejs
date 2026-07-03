@@ -23,6 +23,16 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
+include(GNUInstallDirs)
+
+# libqore-core.so is a runtime dependency (NEEDED entry) of the qorejs binary,
+# the embed examples, and any Qore.* plugin that references an out-of-line
+# qore-core symbol (e.g. Qore.Network; Sql/DBus don't, dropped by --as-needed).
+# Under a /usr prefix it's already on the default ld.so search path; this RPATH
+# lets a non-/usr / non-ldconfig'd install prefix resolve it without
+# LD_LIBRARY_PATH too. Absolute (prefix-fixed) — matches the fixed-prefix
+# Buildroot deploy model; not relocatable.
+list(APPEND CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
 
 # Optional Qore.* binding plugins. Each is a self-contained dlopen'd `.so`
 # (QML door + `require('qore:<name>')` JS door); the qorejs binary never links
@@ -60,28 +70,37 @@ qt_standard_project_setup(REQUIRES 6.5)
 find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h)
 find_library(YOGA_LIBRARY NAMES yogacore)
 
-# Where the Tui QML plugin is installed so external hosts (qml/qmlscene) and
-# qorejs find it via the default QML import path. Defaults to Qt's QML dir.
-if(NOT DEFINED QML_INSTALL_DIR)
-    find_program(QTPATHS6_EXECUTABLE NAMES qtpaths6 qtpaths)
-    if(QTPATHS6_EXECUTABLE)
-        execute_process(COMMAND ${QTPATHS6_EXECUTABLE} --query QT_INSTALL_QML
-                        OUTPUT_VARIABLE QML_INSTALL_DIR
-                        OUTPUT_STRIP_TRAILING_WHITESPACE)
-    endif()
-    if(NOT QML_INSTALL_DIR)
-        set(QML_INSTALL_DIR "${CMAKE_INSTALL_PREFIX}/lib/qml")
-    endif()
-endif()
+# Where the QML modules (Tui, Qore, Qore.*) install. RELATIVE so a
+# `cmake --install --prefix X` is self-contained — an absolute default (Qt's own
+# qml dir, as the old qtpaths6 query returned) ignores --prefix and needs root to
+# write into. Under a /usr prefix `<prefix>/<libdir>/qt6/qml` == Qt's
+# QT_INSTALL_QML, so the engine's default import path still finds them: no
+# behavioral change for the system/Buildroot target. qorejs additionally adds
+# <exe-dir>/../<libdir>/qt6/qml at runtime (QOREJS_QML_RELDIR below), so a
+# non-/usr prefix is discovered without QML_IMPORT_PATH. Overridable by packagers
+# whose Qt layout differs.
+set(QML_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml" CACHE PATH
+    "Install dir for QML modules (relative to prefix -> relocatable).")
+
+# Path from the installed binary's dir to the QML modules, compiled into
+# qore-runtime so qorejs adds it as an import path for self-contained prefix
+# installs (see addHostImportPaths). Tied to CMAKE_INSTALL_LIBDIR, not the
+# overridable QML_INSTALL_DIR — if you point QML_INSTALL_DIR at an absolute path,
+# set QML_IMPORT_PATH at runtime instead.
+set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 
 # Source tree is split into libraries (lib/) and executables (app/), each a
 # self-contained target owning its own CMakeLists. Dependencies form a DAG:
-#   app/qorejs -> { qore-core, qt-bindings },  qt-bindings -> qore-core
-#   app/qoreml -> Qt only;  lib/qore-qml, lib/tui, lib/tui-qml are standalone
-#   QML plugins (pure QtCore+Qml, importable by any host).
+#   libqore-core.so (SHARED, the plugin contract: event-tracker + promise +
+#     the former qt-bindings-base) is the ONE core surface a dlopen'd Qore.*
+#     plugin may touch — Qt-only deps, so it loads in any host.
+#   app/qorejs -> qore-runtime (STATIC: host machinery + wiring) -> qt-bindings
+#     -> libqore-core.so.  Host machinery (require/worker/runner/...) lives in
+#     qore-runtime, never linked by plugins (absent under qoreml/stock qml).
+#   app/qoreml -> Qt only; lib/qore-qml, lib/tui, lib/tui-qml are standalone
+#     QML plugins (pure QtCore+Qml, importable by any host).
 # Libraries are listed before the apps that consume them.
 add_subdirectory(lib/qore-core)
-add_subdirectory(lib/qt-bindings-base)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-runtime)
 add_subdirectory(lib/qore-qml)

@@ -35,7 +35,7 @@ a box", wrong for isolation). The production shape:
 
 - `TcpServer.listen()`, and **per connection** a worker thread with its own
   `QQmlEngine` + `EventTracker` + `QEventLoop` — reuse the
-  `lib/qore-core/worker.cpp` pattern (engine constructed *inside* the thread's
+  `lib/qore-runtime/worker.cpp` pattern (engine constructed *inside* the thread's
   started-lambda, quirk #24; tracker is `thread_local`, quirk #22). Socket
   `readyRead` → accumulate → `evaluate` → write result back.
 - Same-thread multi-engine is also supported (shape B) as long as engines

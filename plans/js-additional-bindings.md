@@ -278,8 +278,9 @@ explicit go/no-go because they expand the footprint guarantee.
    singleton (`availablePorts`/`availablePortNames`). Tests: `tests/test-serial-port.js`
    (socat PTY loopback, gated by `// requires: serial`); example `examples/serial-loopback.js`.
    This pass also landed the **modular loader scaffolding** the rest of the split
-   needs: PIC `qore-core`, the `qt-bindings-base` shared-helper lib, and the
-   `qore:<name>` require scheme (`lib/qore-core/native-bindings.{h,cpp}`).
+   needs: the shared `libqore-core.so` plugin contract (event-tracker + the
+   `qt-bindings-base` helpers, now absorbed into it) and the `qore:<name>`
+   require scheme (`lib/qore-runtime/native-bindings.{h,cpp}`).
    The Network/Sql/DBus migration deferred here has since LANDED
    (`plans/done/qt-bindings-modular.md`): those bindings are now the
    `Qore.Network`/`Qore.Sql`/`Qore.DBus` plugins and the binary links only
