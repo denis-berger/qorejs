@@ -1,0 +1,34 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QtQmlIntegration>
+
+// `Log` — the QML singleton face over LogCore (the dispatch state lives in the
+// plugin .so, reached via this object). Constructing the singleton (which Qt
+// does on first access — when qorejs aliases it to a bare JS global, or when any
+// host writes `import Log`) installs the message handler once as a side effect.
+//
+// Host-portable: pure QtCore+Qml, zero qore-core, so any QML host (qml, qoreml,
+// qorejs) can `import Log`. In JS mode qorejs additionally exposes the SAME
+// instance as the bare `Log` global (one backing object, two seams — same
+// pattern as the Qore singletons).
+class LogCore;
+
+class LogSingleton : public QObject {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Log)
+    QML_SINGLETON
+
+public:
+    // Constructing installs LogCore's message handler (chains to the host's
+    // current handler). Defined out-of-line: the body calls LogCore::installOnce
+    // and so needs log-core.h, which moc/qmltyperegistration TUs don't include.
+    explicit LogSingleton(QObject* parent = nullptr);
+
+    // Returns (creating + caching) a per-category logger: `Log.get("net").inf(...)`.
+    Q_INVOKABLE QObject* get(const QString& name);
+
+    // Merge filter rules: `Log.setRules("net.info=false;db.debug=true")`.
+    Q_INVOKABLE void setRules(const QString& line);
+};

@@ -97,13 +97,14 @@ set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 #   app/qorejs -> qore-runtime (STATIC: host machinery + wiring) -> qt-bindings
 #     -> libqore-core.so.  Host machinery (require/worker/runner/...) lives in
 #     qore-runtime, never linked by plugins (absent under qoreml/stock qml).
-#   app/qoreml -> Qt only; lib/qore-qml, lib/tui, lib/tui-qml are standalone
-#     QML plugins (pure QtCore+Qml, importable by any host).
+#   app/qoreml -> Qt only; lib/qore-qml, lib/log, lib/tui, lib/tui-qml are
+#     standalone QML plugins (pure QtCore+Qml, importable by any host).
 # Libraries are listed before the apps that consume them.
 add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-runtime)
 add_subdirectory(lib/qore-qml)
+add_subdirectory(lib/log)   # host-portable Log plugin (pure Core+Qml, like qore-qml)
 if(QOREJS_BUILD_NETWORK)
     add_subdirectory(lib/qt-bindings/network)
 endif()

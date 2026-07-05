@@ -64,6 +64,37 @@ static void aliasQoreSingletons(QQmlEngine* engine)
     holder->deleteLater();
 }
 
+// The host-portable `Log` plugin (lib/log) exposes the `Log` singleton
+// declaratively, so any QML host can `import Log`. For plain `.js` scripts we
+// alias the SAME singleton instance to a bare `Log` global — one backing
+// object, two seams (same pattern as aliasQoreSingletons above). Constructing
+// the singleton here is also what installs LogCore's message handler eagerly
+// in qorejs: the handler chains to scriptMessageHandler, so existing scripts
+// are byte-identical. Under qoreml (no installRuntimeOn) the handler installs
+// lazily on first `import Log`. Runs after addHostImportPaths().
+static void aliasLogSingleton(QQmlEngine* engine)
+{
+    QQmlComponent comp(engine);
+    comp.setData(
+        "import QtQml\n"
+        "import Log\n"
+        "QtObject {\n"
+        "  property var log: Log\n"
+        "}\n",
+        QUrl());
+    QObject* holder = comp.isError() ? nullptr : comp.create();
+    if (!holder) {
+        qWarning("qorejs: could not load Log module for JS global: %s",
+                 qPrintable(comp.errorString()));
+        return;
+    }
+
+    if (QObject* obj = holder->property("log").value<QObject*>())
+        engine->globalObject().setProperty(QStringLiteral("Log"),
+                                           engine->newQObject(obj));
+    holder->deleteLater();
+}
+
 // -----------------------------------------------------------------------------
 
 Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
@@ -137,6 +168,10 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     // Bare-global aliases for the host-portable Qore singletons (needs the
     // import path set above).
     aliasQoreSingletons(&engine);
+
+    // Bare-global alias for the Log singleton (also installs the dispatch
+    // handler eagerly — see aliasLogSingleton).
+    aliasLogSingleton(&engine);
 
     // Shared REPL evaluation core — the seam for interactive front-ends.
     // `qorejs -i` calls Repl directly in C++; a telnet/Tui front-end reaches
