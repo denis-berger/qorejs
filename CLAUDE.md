@@ -131,6 +131,35 @@ qorejs --version / --help
 
 All modes share the same engine instance and binding globals.
 
+**Cross-mode composition works because there is ONE `QQmlEngine`.** Two
+consequences, each with an example + test:
+- **A `.qml` document can `import "file.js" as Alias`** (native QML JS-resource
+  import). qorejs loads `.qml` from a real `file://` URL
+  (`qml-runner.cpp`: `setData(src, QUrl::fromLocalFile(abs))`), so relative JS
+  resolution behaves as in any QML host — no qorejs machinery involved. See
+  `examples/qml-import-js.qml` + `examples/lib/qml-helpers.js`
+  (a `.pragma library`), `tests/test-qml-import-js.qml`. (Host-portable caveat:
+  drive the terminating `Qt.exit(0)` from a zero-interval `Timer`, not
+  `Component.onCompleted` — under bare `qoreml` an exit issued during component
+  creation is a no-op, quirk #7, and the process hangs.)
+- **A plain JS script can launch a modal QML/TUI and resume** — the "modal, then
+  resume" pattern. Qt's own loader builtins are reachable from JS unchanged
+  (`Qt.createComponent(url)` / `component.createObject(null, props)` /
+  `obj.destroy()`); no binding needed. A dialog is a fullscreen `Tui` `Screen`
+  with a modal `Popup`; the host awaits its result via `signalToPromise(dlg,
+  "done")` (resolves with the signal's **arg list** — unwrap `[0]`, and the
+  signal must be single-arg per quirk #3), then `dlg.destroy()`s it. Destroying a
+  `Screen` runs `~TuiScreenBase`, which restores the terminal AND clears the
+  one-Screen-per-process guard `s_active` (`tui-screen-base.cpp`), so a **second**
+  popup opens afterward. Two rules for such a dialog: (1) it must **never call
+  `Qt.quit()`** (that ends the host process, not just the dialog) — signal
+  completion instead and let the host tear it down; (2) funnel every close path
+  (OK/Cancel/Esc/click-outside) through one `Popup.onClosed` so the host always
+  gets exactly one `done`. Resolve the `.qml` path via `__dirname` (not
+  `Qt.resolvedUrl`, which anchors on the CWD). Uses `.then()` chains, not
+  `async`/`await` (quirk #2). See `examples/tui-dialog.js` + `examples/dialog.qml`,
+  `tests/test-tui-dialog.sh` (pty-driven).
+
 The `-i` REPL has **two front-ends over one shared `Repl` core**, chosen by
 whether stdin AND stdout are a TTY. **Interactive TTY → Tui front-end**
 (`app/qorejs/repl-tui.qml`, an `InlineRegion { Input {} }` embedded as

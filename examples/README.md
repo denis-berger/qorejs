@@ -248,6 +248,15 @@ bus.subscribe("NameOwnerChanged", function (sigArgs) {
 | `hello.qml` | `qorejs hello.qml` | Minimal QML — `QtObject`, `Component.onCompleted`, property access. |
 | `clock.qml` | `qorejs clock.qml` | Property bindings + `QtQml.Timer` element — `display` recomputes on every tick. |
 | `sysinfo.qml` | `qorejs sysinfo.qml` | Qt bindings (`QSysInfo`, `QFile`, `QDir`, `QFileInfo`) called from QML. |
+| `qml-import-js.qml` | `qorejs qml-import-js.qml` | QML `import "lib/qml-helpers.js" as H` — native JS-resource import (host-portable, also runs under `qoreml`). |
+
+---
+
+## Cross-mode composition
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `tui-dialog.js` | `qorejs tui-dialog.js` | A plain JS script pops up a modal Tui dialog (`dialog.qml`) via `Qt.createComponent` + `signalToPromise`, gets the answer, then pops up a **second** — "modal, then resume". Needs a real terminal. |
 
 ---
 
