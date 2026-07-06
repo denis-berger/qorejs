@@ -34,7 +34,19 @@ public:
     Q_INVOKABLE void setRules(const QString& line);
 
     // Snapshot of the history ring: `Log.history()` → [{level,category,file,
-    // line,msg}, …]. The data source for the future LogView and a testable probe
-    // for file-inference.
+    // line,time,msg}, …]. The data source for the future LogView and a testable
+    // probe for file-inference.
     Q_INVOKABLE QVariantList history();
+
+    // Factory for a FileBackend bound to `path` (append mode). Returns a
+    // LogBackend* (QObject* to JS) the caller configures then registers:
+    //   const fb = Log.fileBackend("/var/log/app.log")
+    //   fb.setFilter("net", "wrn")     // net category: warnings+ only
+    //   Log.addBackend(fb)
+    Q_INVOKABLE QObject* fileBackend(const QString& path);
+
+    // Register an additional backend (plan §5.2). The implicit stderr sink is
+    // the chained host handler; this adds an extra sink (file, future LogView).
+    // Takes ownership (process lifetime). Accepts any LogBackend instance.
+    Q_INVOKABLE void addBackend(QObject* backend);
 };

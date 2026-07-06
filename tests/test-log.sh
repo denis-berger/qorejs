@@ -72,6 +72,28 @@ check "$out" "$(printf 'ab\n00000000  58 59 5a                                  
 out=$("$BIN" -e 'Log.setRules("m.info=false"); Log.get("m").hexdump("x", [1], "inf")' 2>/dev/null)
 check "$out" "" "hexdump inf-level honors the info gate"
 
+# --- 8. FileBackend: writes decorated lines; per-backend filter independent of source gate ---
+#   The stderr chain still writes every record that passed the source gate
+#   (redirected away with 2>/dev/null); the FILE gets only what the backend's
+#   own filter accepts — demonstrating the per-backend filter is a second gate.
+logf=$(mktemp) || { echo "FAIL: mktemp"; exit 1; }
+"$BIN" -e "const fb=Log.fileBackend('$logf'); Log.addBackend(fb); Log.get('net').inf('hello'); Log.get('net').wrn('careful')" >/dev/null 2>&1
+fc=$(cat "$logf" 2>/dev/null)
+echo "$fc" | grep -q '\[INF\] \[net\] hello'   || { echo "FAIL: file backend writes inf line"; fails=$((fails+1)); }
+echo "$fc" | grep -q '\[WRN\] \[net\] careful' || { echo "FAIL: file backend writes wrn line"; fails=$((fails+1)); }
+#   per-category filter: net min=wrn → inf suppressed IN THE FILE (still on stderr),
+#   wrn kept.
+"$BIN" -e "const fb=Log.fileBackend('$logf'); fb.setFilter('net','wrn'); Log.addBackend(fb); Log.get('net').inf('DROPPED'); Log.get('net').wrn('KEPT')" >/dev/null 2>&1
+fc=$(cat "$logf" 2>/dev/null)
+echo "$fc" | grep -q 'DROPPED'                 && { echo "FAIL: file backend filter should suppress inf"; fails=$((fails+1)); }
+echo "$fc" | grep -q '\[WRN\] \[net\] KEPT'    || { echo "FAIL: file backend filter keeps wrn"; fails=$((fails+1)); }
+#   default-level filter: categories with no explicit rule use setDefaultLevel.
+"$BIN" -e "const fb=Log.fileBackend('$logf'); fb.setDefaultLevel('wrn'); Log.addBackend(fb); Log.get('a').inf('drop'); Log.get('b').wrn('keep')" >/dev/null 2>&1
+fc=$(cat "$logf" 2>/dev/null)
+echo "$fc" | grep -q 'drop'                    && { echo "FAIL: default filter should suppress inf"; fails=$((fails+1)); }
+echo "$fc" | grep -q '\[WRN\] \[b\] keep'      || { echo "FAIL: default filter keeps wrn"; fails=$((fails+1)); }
+rm -f "$logf"
+
 if [[ "$fails" -eq 0 ]]; then echo "ok: test-log"; exit 0; fi
 echo "FAIL: test-log ($fails assertion(s))"
 exit 1

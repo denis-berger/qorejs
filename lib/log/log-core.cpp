@@ -1,6 +1,9 @@
 #include "log-core.h"
+#include "log-backend.h"
+#include "log-file-backend.h"
 #include "log-logger.h"
 
+#include <QDateTime>
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QMessageLogger>
@@ -50,13 +53,21 @@ void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
     auto* core = instance();
     const QString file = QString::fromLatin1(ctx.file);
     const QString cat  = QString::fromLatin1(ctx.category);
-    core->append({ type, core->inferCategory(cat, file), file, ctx.line, msg });
+    LogRecord rec{ type, core->inferCategory(cat, file), file, ctx.line, msg,
+                   QDateTime::currentMSecsSinceEpoch() };
+    core->append(rec);
 
     // Synchronous chain → the previous handler does the real stdout/stderr
     // write (qorejs: scriptMessageHandler; qoreml: its own). This is what keeps
     // existing scripts byte-identical and removes any exit-drain dependency.
     if (s_prev && s_prev != &LogCore::handler)
         s_prev(type, ctx, msg);
+
+    // Fan out to additional backends (file, future LogView/network) AFTER the
+    // implicit stderr chain. Each backend applies its own filter. Synchronous
+    // (see log-backend.h) — FileBackend serializes its writes; the deferred
+    // main-thread flush returns when a frame-sensitive backend needs it.
+    core->fanOut(rec);
 }
 
 void LogCore::append(const LogRecord& r)
@@ -117,10 +128,47 @@ QVariantList LogCore::history()
         m.insert(QStringLiteral("category"), r.category);
         m.insert(QStringLiteral("file"),     r.file);
         m.insert(QStringLiteral("line"),     r.line);
+        m.insert(QStringLiteral("time"),     r.timestampMs);
         m.insert(QStringLiteral("msg"),      r.msg);
         out.append(m);
     }
     return out;
+}
+
+// -----------------------------------------------------------------------------
+// Additional backends (plan §5.2)
+
+void LogCore::addBackend(LogBackend* b)
+{
+    if (!b)
+        return;
+    QMutexLocker lock(&m_backendMutex);
+    if (!m_backends.contains(b))
+        m_backends.append(b);
+}
+
+LogBackend* LogCore::fileBackend(const QString& path)
+{
+    // Parented to m_backendOwner → process lifetime, independent of the JS ref.
+    return new FileBackend(path, &m_backendOwner);
+}
+
+void LogCore::fanOut(const LogRecord& r)
+{
+    // Snapshot under the lock so an addBackend() during iteration (another
+    // thread registering a backend) is safe; emitRecord runs unlocked (a
+    // backend that logs would otherwise recurse on m_backendMutex).
+    QVector<LogBackend*> snap;
+    {
+        QMutexLocker lock(&m_backendMutex);
+        snap = m_backends;
+    }
+    if (snap.isEmpty())
+        return;
+    for (LogBackend* b : std::as_const(snap)) {
+        if (b->accepts(r))
+            b->emitRecord(r);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -131,9 +179,16 @@ QLoggingCategory* LogCore::acquireCategory(const QString& name)
     auto it = m_categories.constFind(name);
     if (it != m_categories.constEnd())
         return *it;
-    // QLoggingCategory("name") registers in Qt's global category list at
-    // runtime; the registry owns it for process lifetime (spike #3 #1).
-    auto* cat = new QLoggingCategory(name.toUtf8().constData());
+    // QLoggingCategory stores the `const char*` name VERBATIM (no copy — Qt's
+    // design assumes Q_LOGGING_CATEGORY's string-literal storage). Passing
+    // name.toUtf8().constData() would dangle (temporary QByteArray freed at the
+    // ';'), corrupting categoryName() and the handler's ctx.category. So the
+    // UTF-8 is owned here for process lifetime: append to the QList, then take
+    // constData() — the shared data buffer is stable even as the list reallocates
+    // and moves the QByteArray handles (implicitly-shared, refcounted buffer).
+    m_ownedCategoryNames.append(name.toUtf8());
+    const char* namePtr = m_ownedCategoryNames.last().constData();
+    auto* cat = new QLoggingCategory(namePtr);
     m_categories.insert(name, cat);
     return cat;
 }

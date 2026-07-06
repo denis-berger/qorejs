@@ -2,11 +2,12 @@
 
 > **Status: under construction.** Slice 1 (dispatch spine + JS-mode logger
 > factory), slice 2 (file→category inference + `Log.history()` ring probe),
-> and `log.hexdump()` (canonical byte dump, level-gated, deferred formatting)
-> are **implemented** in `lib/log/` (commits `9d7a6ec`, `e0c0f33`, + hexdump),
-> covered by `tests/test-log.sh` + `tests/test-log-inference.qml`. The remaining
-> slices (explicit `LogBackend` interface + `FileBackend`, the deferred flush +
-> exit-drain, `LogView`, per-backend level tokens) are design-only below.
+> `log.hexdump()`, and slice 3 (`LogBackend` interface + `FileBackend` +
+> per-backend filtering + `timestampMs` on records) are **implemented** in
+> `lib/log/` (commits `9d7a6ec`, `e0c0f33`, `078776a`, + slice 3), covered by
+> `tests/test-log.sh` + `tests/test-log-inference.qml`. The remaining slices
+> (the deferred flush + exit-drain for frame-sensitive backends, `LogView`,
+> wildcard per-backend filters, network backend) are design-only below.
 >
 > First draft specified a from-scratch `LogCore` (own level enum, own module
 > table, own C++ macro front-end). Review found that Qt's logging-category
@@ -352,22 +353,50 @@ reach, not a link edge — `Tui` stays a self-contained plugin. Before anything
 imports `Log`, the plain handler routes debug/info→stdout, warn/error→stderr
 exactly as `main.cpp` does today: non-logging scripts see zero change.
 
-### 5.2 Backend interface
+### 5.2 Backend interface (IMPLEMENTED)
 
 ```cpp
 class LogBackend : public QObject {
     Q_OBJECT
 public:
-    virtual void emitRecord(const LogRecord& r) = 0;  // already level-passed
-    void setFilter(const QString& module, QtMsgType min);
+    virtual void emitRecord(const LogRecord& r) = 0;   // already accepts()-passed
+    Q_INVOKABLE void setFilter(const QString& category, const QString& minLevel);
+    Q_INVOKABLE void setDefaultLevel(const QString& minLevel);
+    bool accepts(const LogRecord& r) const;            // LogCore calls before emitRecord
 };
 ```
 
-Built-in (in `Log`): `StderrBackend` (default, reproduces current routing),
-`FileBackend`, the ring buffer itself. TUI-side: a scrollback backend (writes
-via the InlineRegion `log()` path) registered by the host, and `LogView` — a
-dumb widget **bound to the singleton's ring-buffer model** (level-colored,
-module-filterable `ScrollView`), not itself a backend.
+The implicit stderr sink is the **chained host handler** (qorejs's
+`scriptMessageHandler` / qoreml's), unchanged — it is `StderrBackend` in
+spirit, but kept as the chain so routing stays host-owned and byte-identical
+(no re-deriving qorejs's debug/info→stdout split inside `Log`). `LogBackend`
+is therefore only for **additional** sinks. `Log.addBackend(fb)` (after
+`Log.fileBackend(path)`) registers one; `LogCore::fanOut()` runs synchronously
+in the handler, after the chain, calling each backend's `accepts()` (its own
+per-category/default minimum, severity-ranked — `QtMsgType` ints are NOT in
+severity order, `QtInfoMsg == 4`) before `emitRecord`.
+
+Built-in (in `Log`): `FileBackend` (append-mode, one decorated line per record
+— `[HH:mm:ss.zzz] [INF] [net] msg @ file:line` — flush-per-record for crash
+durability, mutex-guarded writes since the handler runs on the emitting
+thread). The ring buffer itself backs `history()`. TUI-side: a scrollback
+backend (writes via the InlineRegion `log()` path) registered by the host, and
+`LogView` — a dumb widget **bound to the singleton's ring-buffer model**
+(level-colored, module-filterable `ScrollView`), not itself a backend.
+
+**Synchronous fan-out is a deliberate slice-3 simplification.** It makes
+`FileBackend` correct with zero event-loop/exit-drain machinery (writes land
+at the call site; per-record flush + the static-dtor close cover the no-loop
+exit paths). The deferred main-thread flush (§2.2/§6.5) returns only when a
+backend that can't be touched mid-frame exists — `LogView` (terminal writes
+during `paint()`/bindings) and a network sink. Until then `FileBackend` is the
+motive and it needs neither.
+
+**Per-backend filter = a second gate, independent of the source.** A record
+the source category gate let through (and the chain wrote to stderr) can still
+be suppressed by a backend (`fb.setFilter("net","wrn")` drops `net` infos from
+the file while they still hit stderr). Exact-category match; wildcards are a
+later addition (the SOURCE side already has them via `setFilterRules`).
 
 ### 5.3 Ring buffer — history *and* pending queue, with a flush cursor
 

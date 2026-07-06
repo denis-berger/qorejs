@@ -522,6 +522,20 @@ method; #11 was rewritten this way on Qt 6.8.2).
     Load-bearing for `plans/qml-logging.md`: file→category inference works under
     stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe).
 
+36. **`QLoggingCategory(const char*)` does NOT copy the name — it stores the
+    pointer verbatim.** Qt's design assumes the `Q_LOGGING_CATEGORY` macro's
+    string-literal storage (static duration). Constructing a runtime category
+    from a temporary (`new QLoggingCategory(name.toUtf8().constData())`) leaves
+    a **dangling name pointer**: `categoryName()` and the handler's
+    `context.category` read freed memory. A 1-char name (`"n"`) survives by
+    luck (the freed byte isn't reused yet); a 3-char one (`"net"`) corrupts.
+    Own the UTF-8 for process lifetime and pass a stable pointer —
+    `LogCore::acquireCategory` keeps a `QList<QByteArray>` of names and passes
+    `last().constData()` (the implicitly-shared buffer is stable even as the
+    list reallocates and moves the QByteArray handles). Cost real time to find
+    (the "n" test hid it); verify any future runtime `QLoggingCategory` the
+    same way. Verified Qt 6.8.x.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
