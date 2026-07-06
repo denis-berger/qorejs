@@ -47,6 +47,14 @@ check "$out" "only-msg" "1-arg inf"
 out=$("$BIN" -e 'Log.get("n").inf("a", "b", "c", "d")' 2>/dev/null)
 check "$out" "a b c d" "4-arg inf"
 
+# --- 6. Log.history() ring snapshot (the future LogView data source) ---
+#   Plain indexed loop, not .filter/.map: a QVariantList from Q_INVOKABLE is a
+#   Qt sequence, not a true JS Array (quirk #10 family) — length + indexing work,
+#   Array methods are not guaranteed. grep out the result line: the inf("hi")
+#   record itself is also written to stdout by the chained handler.
+res=$("$BIN" -e 'Log.get("n").inf("hi"); const h=Log.history(); let n=0,c="?"; for(let i=0;i<h.length;i++){ if(h[i].msg==="hi"){n++;c=h[i].category;} } console.log("N="+n+" C="+c)' 2>/dev/null | grep '^N=')
+check "$res" "N=1 C=n" "history() captures the JS logger record with its category"
+
 if [[ "$fails" -eq 0 ]]; then echo "ok: test-log"; exit 0; fi
 echo "FAIL: test-log ($fails assertion(s))"
 exit 1

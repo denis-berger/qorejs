@@ -16,3 +16,8 @@ void LogSingleton::setRules(const QString& line)
 {
     LogCore::instance()->setRules(line);
 }
+
+QVariantList LogSingleton::history()
+{
+    return LogCore::instance()->history();
+}

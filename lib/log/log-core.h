@@ -5,6 +5,7 @@
 #include <QMutex>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 #include <QVector>
 
 class QLoggingCategory;
@@ -59,6 +60,12 @@ public:
     // value. Affects categories created before AND after the rule (spike #3 #3).
     void setRules(const QString& line);
 
+    // Snapshot of the history ring as a list of {level,category,file,line,msg}
+    // objects — the data source for the future LogView, the on-exit dump, and a
+    // testable probe for file-inference. A snapshot, not a live model: there is
+    // no change notification yet (that comes with the backend/LogView slice).
+    QVariantList history();
+
 private:
     LogCore();
 
@@ -66,6 +73,17 @@ private:
                         const QString& msg);
     void append(const LogRecord& r);   // mutex-guarded ring append (called from handler)
     QLoggingCategory* acquireCategory(const QString& name);  // call with m_registryMutex held
+
+    // File→category inference (plan §3.2): when a record arrives in Qt's QML
+    // default category ("qml") with a local file:// URL, relabel it to the
+    // file's basename (net.qml → "net"). Memoized per file. This is a DISPLAY
+    // relabel only — the level gate already fired pre-handler on "qml", so this
+    // gives organization, not per-file gating (declare a LoggingCategory for
+    // that). C++ qC* and explicit LoggingCategory calls carry their real
+    // category and pass through unchanged; JS-mode console.* ("default") has no
+    // usable file (quirk #35 — only QML populates context.file) and is left
+    // alone. qrc:/http URLs carry no filesystem name → stay "qml".
+    QString inferCategory(const QString& cat, const QString& file);
 
     // The registry/rule state is process-global (LogCore is one static). The
     // hot path (handler → append) runs on the emitting thread, but the cold
@@ -81,6 +99,7 @@ private:
 
     QMutex m_ringMutex;
     QVector<LogRecord> m_ring;
+    QHash<QString, QString> m_fileCategory;  // file-URL → inferred category (m_ringMutex)
     static constexpr int kRingCapacity = 4096;
 
     QStringList m_rules;                         // accumulated "key=value" entries (m_registryMutex)

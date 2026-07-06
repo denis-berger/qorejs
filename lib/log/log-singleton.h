@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <QtQmlIntegration>
 
 // `Log` — the QML singleton face over LogCore (the dispatch state lives in the
@@ -31,4 +32,9 @@ public:
 
     // Merge filter rules: `Log.setRules("net.info=false;db.debug=true")`.
     Q_INVOKABLE void setRules(const QString& line);
+
+    // Snapshot of the history ring: `Log.history()` → [{level,category,file,
+    // line,msg}, …]. The data source for the future LogView and a testable probe
+    // for file-inference.
+    Q_INVOKABLE QVariantList history();
 };

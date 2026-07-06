@@ -1,9 +1,16 @@
 # QML logging framework — Zephyr-style logging over QLoggingCategory
 
-> **Status: design exploration, revised.** Nothing implemented. First draft
-> specified a from-scratch `LogCore` (own level enum, own module table, own
-> C++ macro front-end). Review found that Qt's logging-category system
-> already provides the emission half — and dissolves this repo's worst
+> **Status: under construction.** Slice 1 (dispatch spine + JS-mode logger
+> factory) and slice 2 (file→category inference + `Log.history()` ring probe)
+> are **implemented** in `lib/log/` (commit `9d7a6ec` + follow-on), covered by
+> `tests/test-log.sh` + `tests/test-log-inference.qml`. The remaining slices
+> (explicit `LogBackend` interface + `StderrBackend`/`FileBackend`, the
+> deferred flush + exit-drain, `LogView`, hexdump, per-backend level tokens)
+> are design-only below.
+>
+> First draft specified a from-scratch `LogCore` (own level enum, own module
+> table, own C++ macro front-end). Review found that Qt's logging-category
+> system already provides the emission half — and dissolves this repo's worst
 > deployment problem for it (see §2.1). This revision builds on
 > `QLoggingCategory` and keeps only what Qt genuinely lacks as new code.
 
@@ -173,6 +180,46 @@ model is intact (insight #6). Re-verify with a local attached-type probe under
 a proper `qt_add_qml_module` registration if re-checking (the forwarding lives in
 `QQmlTypeWrapper::virtualGet`, so declarative vs imperative registration is not
 expected to change it).
+
+#### Slice 2 (IMPLEMENTED): basename file-inference
+
+The Zephyr-`LOG_MODULE`-faithful per-file mechanism is now **basename
+inference**: a bare `console.info("msg")` in QML arrives in Qt's `"qml"`
+category, and `LogCore::inferCategory()` relabels it to the emitting file's
+basename (`net.qml` → `"net"`), memoized per file. **Design A from the
+shaping conversation** — zero file I/O cost beyond a hash lookup after the
+first emit, zero new syntax, fully predictable. The inference function is a
+single seam (`file → category`), so the opt-in header-declaration override
+(design B, `// log: net`) slots in later without churn if basename proves too
+coarse (`main.qml` → `"main"` is a useless-but-harmless bucket; explicit
+`console.info(cat,…)` overrides per-call as today).
+
+**The load-bearing constraint — relabel, NOT re-gate.** The category level
+gate (`setFilterRules` / `QT_LOGGING_RULES`) fires **pre-handler**, on the
+literal `context.category` (`"qml"` for bare QML). By the time `handler()`
+infers `"net"`, that gate has already passed. So:
+
+- Inference relabels the record for the **dispatch plane only** — the ring
+  buffer, `Log.history()`, the future `LogView` / on-exit dump / per-backend
+  filters. That is its job and its value.
+- It **cannot** give per-file *level gating*. `Log.setRules("net.info=false")`
+  will not silence `console.info` from `net.qml` — the `qml` gate already
+  passed it. Re-gating in the handler was considered (check the inferred
+  level, suppress on fail) but rejected: it can only ever make things
+  *quieter* than the `qml` gate, never louder, which is an asymmetric footgun.
+
+**Two-tier contract (documented):** inference = display organization;
+`LoggingCategory` = level control. `qrc:`/`http` URLs carry no filesystem name
+and stay `"qml"`; C++ `qC*` and explicit `LoggingCategory` calls carry their
+real category and pass through; JS-mode `console.*` (`"default"`) has no usable
+file (quirk #35 — only QML populates `context.file`) and is left alone.
+
+`Log.history()` exposes the ring as a list of `{level, category, file, line,
+msg}` objects — the future `LogView` data source and the testable probe for
+inference. It is a **snapshot**, not a live model (no change notification);
+that arrives with the backend/`LogView` slice. Plain indexed loops only from
+JS — a `QVariantList` from `Q_INVOKABLE` is a Qt sequence, not a true JS Array
+(quirk #10 family).
 
 Had it worked, each call would: resolve module (own `module` → nearest parent
 attachment → `.qml` filename from the source URL) → look up / create a runtime
@@ -453,8 +500,8 @@ terminal. Whoever constructs the `TuiTerminal`
 | 9.3 | Default module for JS mode with no `Log.get`? | Plain `console.log` lands in Qt's default category — **verified (spike #2): the QML default category is literally `"qml"`**; JS-mode default is Qt's `"default"`. Name them in backends accordingly |
 | 9.4 | Category naming convention? | Dotted hierarchy (`tui.render`, `qore.net`) to exploit `QT_LOGGING_RULES` wildcards |
 | 9.5 | Roadmap placement? | Independent of TUI remote; C++/stock-QML emission works today, so the `Log` plugin can land standalone whenever a consumer (LogView, scrollback backend) motivates it |
-| 9.6 | QML call-form: `console.info(cat,…)` vs `Log.inf(this,…)` singleton vs base-item `TuiItem::inf` vs **file-inference** | **RESOLVED by spike #2** → file-inference wins: bare `console.info("msg")`, module from `QMessageLogContext.file` (populated for QML independent of `QT_MESSAGELOGCONTEXT`); `console.info(cat,…)` is the per-call override for >1 category/file. `Log.inf(this,…)` / base-item demoted. Base-item note still stands for any TUI-only sugar: TUI-only, emission-only / dep-free ONLY if it reads its own `Q_PROPERTY` (`logModule`), not `LOG.module:` |
-| 9.7 | Keep the `LOG.module:` attached property at all? | **RESOLVED by spike #2** → drop for QML. File-inference (from `context.file`) covers declaration too via a file→category registry; no reader needs `LOG.module:`. (Could survive only for rare per-subtree-within-one-file granularity — not worth the machinery) |
+| 9.6 | QML call-form: `console.info(cat,…)` vs `Log.inf(this,…)` singleton vs base-item `TuiItem::inf` vs **file-inference** | **RESOLVED + IMPLEMENTED (slice 2)** → file-inference wins: bare `console.info("msg")`, module from `QMessageLogContext.file` (populated for QML independent of `QT_MESSAGELOGCONTEXT`); `console.info(cat,…)` is the per-call override. **Mechanism = basename (design A)**, memoized in `LogCore`. Relabel-only — see the load-bearing re-gate constraint in §3.2. |
+| 9.7 | Keep the `LOG.module:` attached property at all? | **RESOLVED + IMPLEMENTED (slice 2)** → dropped for QML. Basename file-inference covers declaration via a file→category map; no reader needs `LOG.module:`. |
 
 (Resolved from draft 1: module URI → standalone `Log` plugin (§5.1); attached
 cascade walk → QObject parent (§3.2); compile-time filtering → Qt category
