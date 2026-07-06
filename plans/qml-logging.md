@@ -1,12 +1,12 @@
 # QML logging framework — Zephyr-style logging over QLoggingCategory
 
 > **Status: under construction.** Slice 1 (dispatch spine + JS-mode logger
-> factory) and slice 2 (file→category inference + `Log.history()` ring probe)
-> are **implemented** in `lib/log/` (commit `9d7a6ec` + follow-on), covered by
-> `tests/test-log.sh` + `tests/test-log-inference.qml`. The remaining slices
-> (explicit `LogBackend` interface + `StderrBackend`/`FileBackend`, the
-> deferred flush + exit-drain, `LogView`, hexdump, per-backend level tokens)
-> are design-only below.
+> factory), slice 2 (file→category inference + `Log.history()` ring probe),
+> and `log.hexdump()` (canonical byte dump, level-gated, deferred formatting)
+> are **implemented** in `lib/log/` (commits `9d7a6ec`, `e0c0f33`, + hexdump),
+> covered by `tests/test-log.sh` + `tests/test-log-inference.qml`. The remaining
+> slices (explicit `LogBackend` interface + `FileBackend`, the deferred flush +
+> exit-drain, `LogView`, per-backend level tokens) are design-only below.
 >
 > First draft specified a from-scratch `LogCore` (own level enum, own module
 > table, own C++ macro front-end). Review found that Qt's logging-category
@@ -272,8 +272,24 @@ QML objects). The `Log` singleton exposes a factory:
 const log = Log.get('net');       // returns/creates the "net" category logger
 log.inf('connected to', host);
 log.dbg(() => `state ${expensive()}`);   // lazy form, see §6.1
-log.hexdump('frame', buf);
+log.hexdump('frame', buf);               // IMPLEMENTED — §3.3a below
 ```
+
+#### §3.3a hexdump (IMPLEMENTED)
+
+`log.hexdump(label, buf, level?)` emits a canonical 16-byte/line dump
+(`hexdump -C` style: 8-hex offset | two 8-byte hex groups | ASCII gutter,
+`.` for non-printables). Like the level methods it is **gated before
+formatting** — when the category is below `level` the buffer is not even read
+(the §6.1 deferred-formatting win, applied to a possibly-large buffer). `level`
+is `"dbg"` (default — a byte dump is diagnostic) / `"inf"` / `"wrn"` / `"err"`,
+each honoring its own gate. `buf` accepts a JS `Array`, a typed array
+(`Uint8Array`), a raw `ArrayBuffer` (qorejs's `QByteArray` type — bridges back
+via `QJSValue::toVariant()` on Qt 6.8, so `file.readAll()` feeds it directly),
+or a string (UTF-8 bytes). Capped at 4096 bytes per dump with a `... (N more
+bytes truncated)` note so a runaway buffer can't flood the ring/output. The
+dump is a single multi-line `msg`; the chained stderr handler writes it raw
+(its trailing `\n` is stripped so the handler's added newline lands once).
 
 `console.log`/`warn`/`error` keep working and need **no redirect**: they
 already arrive at the handler under the default category — "console is just a

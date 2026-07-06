@@ -55,6 +55,23 @@ check "$out" "a b c d" "4-arg inf"
 res=$("$BIN" -e 'Log.get("n").inf("hi"); const h=Log.history(); let n=0,c="?"; for(let i=0;i<h.length;i++){ if(h[i].msg==="hi"){n++;c=h[i].category;} } console.log("N="+n+" C="+c)' 2>/dev/null | grep '^N=')
 check "$res" "N=1 C=n" "history() captures the JS logger record with its category"
 
+# --- 7. hexdump: deferred formatting + canonical layout ---
+#   Default level dbg; debug OFF → buffer never read, nothing emitted.
+out=$("$BIN" -e 'Log.setRules("m.debug=false"); Log.get("m").hexdump("f", new Uint8Array([72,105]))' 2>/dev/null)
+check "$out" "" "hexdump not emitted when debug gated off (deferred formatting)"
+#   debug ON → label line + offset/hex/ASCII for "Hi".
+out=$("$BIN" -e 'Log.setRules("m.debug=true"); Log.get("m").hexdump("f", new Uint8Array([72,105]))' 2>/dev/null)
+check "$out" "$(printf 'f\n00000000  48 69                                            |Hi|')" "hexdump layout (label + offset + hex + ASCII)"
+#   Plain Array of ints, incl. non-printables (0x00/0xff/0x09 → '.').
+out=$("$BIN" -e 'Log.get("m").hexdump(null, [65,66,67,0,255,9])' 2>/dev/null)
+check "$out" "00000000  41 42 43 00 ff 09                                |ABC...|" "hexdump accepts a plain Array; non-printables render as '.'"
+#   Raw ArrayBuffer (qorejs's QByteArray type) bridges back via toVariant.
+out=$("$BIN" -e 'const ab=new ArrayBuffer(3); const v=new Uint8Array(ab); v[0]=88;v[1]=89;v[2]=90; Log.get("m").hexdump("ab", ab)' 2>/dev/null)
+check "$out" "$(printf 'ab\n00000000  58 59 5a                                         |XYZ|')" "hexdump accepts a raw ArrayBuffer"
+#   Level override: inf gated off → silent; a non-dbg level honors its own gate.
+out=$("$BIN" -e 'Log.setRules("m.info=false"); Log.get("m").hexdump("x", [1], "inf")' 2>/dev/null)
+check "$out" "" "hexdump inf-level honors the info gate"
+
 if [[ "$fails" -eq 0 ]]; then echo "ok: test-log"; exit 0; fi
 echo "FAIL: test-log ($fails assertion(s))"
 exit 1

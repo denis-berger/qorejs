@@ -38,6 +38,18 @@ public:
     Q_INVOKABLE void err(const QJSValue& a, const QJSValue& b = {},
                          const QJSValue& c = {}, const QJSValue& d = {});
 
+    // Hexdump a byte buffer at a chosen level (Zephyr `LOG_HEXDUMP_*` analog):
+    // `log.hexdump("frame", buf, "dbg")` → a canonical 16-byte/line dump
+    // (offset | hex | ASCII gutter). Gated like the level methods: when the
+    // category is below `level`, NOTHING is formatted — the buffer is not even
+    // read (the deferred-formatting win, §6.1). `level` is "dbg"/"inf"/"wrn"/
+    // "err" (default "dbg" — a byte dump is diagnostic). `buf` accepts a JS
+    // Array / Uint8Array (numeric length + index), an ArrayBuffer (qorejs's
+    // QByteArray type — bridged back via toVariant when Qt cooperates), or a
+    // string (UTF-8 bytes).
+    Q_INVOKABLE void hexdump(const QString& label, const QJSValue& buf,
+                             const QString& level = {});
+
 private:
     // Gate then emit at `type`; `enabled` is the category's level predicate
     // (checked here so the lazy thunk in joinArgs() is skipped when gated).
