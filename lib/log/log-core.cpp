@@ -142,15 +142,27 @@ void LogCore::addBackend(LogBackend* b)
 {
     if (!b)
         return;
+    // Take ownership HERE (not at the factory): a backend the caller creates
+    // but never registers stays owned by JS and is GC'd, closing its file —
+    // registration is what promotes it to process lifetime. Reparent only once
+    // (a re-add is a no-op). setParent from another thread requires the target
+    // have no thread affinity conflict; backends are created on the main/JS
+    // thread and m_backendOwner lives there too.
     QMutexLocker lock(&m_backendMutex);
-    if (!m_backends.contains(b))
-        m_backends.append(b);
+    if (m_backends.contains(b))
+        return;
+    if (b->parent() != &m_backendOwner)
+        b->setParent(&m_backendOwner);
+    m_backends.append(b);
 }
 
 LogBackend* LogCore::fileBackend(const QString& path)
 {
-    // Parented to m_backendOwner → process lifetime, independent of the JS ref.
-    return new FileBackend(path, &m_backendOwner);
+    // NOT parented — the JS caller owns the returned object until addBackend()
+    // promotes it to process lifetime. An unregistered FileBackend is thus
+    // collectable (its QFile closes on destruction) rather than leaking an open
+    // fd for the process lifetime.
+    return new FileBackend(path);
 }
 
 void LogCore::fanOut(const LogRecord& r)

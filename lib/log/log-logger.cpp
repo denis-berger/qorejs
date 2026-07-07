@@ -66,54 +66,74 @@ void Logger::wrn(const QJSValue& a, const QJSValue& b, const QJSValue& c, const 
 void Logger::err(const QJSValue& a, const QJSValue& b, const QJSValue& c, const QJSValue& d)
 { emitAt(QtCriticalMsg, m_cat->isCriticalEnabled(), a, b, c, d); }
 
-// Pull raw bytes out of whatever JS shape the caller passed. Order:
-//  1. ArrayBuffer round-trip — qorejs hands a QByteArray back to JS as an
-//     ArrayBuffer; toVariant() bridges it back to a QByteArray variant on Qt
-//     builds where the V4↔QVariant bridge handles ArrayBuffer (not all do —
-//     see the Uint8Array fallback).
-//  2. String → UTF-8 bytes.
-//  3. Indexable byte sequence — a JS Array or a typed array (Uint8Array, …):
-//     numeric `length` + integer index 0..255. The first out-of-range value
-//     aborts (treats it as "not a byte sequence" rather than emitting garbage).
-//     This is the universally-reliable path; a caller with a raw ArrayBuffer on
-//     a Qt that doesn't bridge it should wrap `new Uint8Array(buf)`.
-static QByteArray extractBytes(const QJSValue& v)
+// Hexdump byte cap — a runaway buffer neither fully materializes here nor
+// floods the ring/output. Shared by extractBytes (limits the read) and
+// formatHexdump (limits the render); the cap only bites after the level gate.
+static constexpr int kHexdumpCap = 4096;
+
+// Pull up to `cap` raw bytes out of whatever JS shape the caller passed, and
+// report the TRUE byte count in `totalOut` (so formatHexdump can note how many
+// were truncated). Order — cheapest/most-specific first so the expensive
+// QVariant bridge only runs for an actual ArrayBuffer:
+//  1. String → UTF-8 bytes.
+//  2. Indexable byte sequence — a JS Array or typed array (Uint8Array, …):
+//     numeric `length` + integer index 0..255. `length` IS the true total, so
+//     only the first `cap` bytes are read even for a multi-MB array. The first
+//     out-of-range value aborts (treats it as "not a byte sequence" rather than
+//     emitting garbage). The universally-reliable path.
+//  3. ArrayBuffer round-trip — qorejs hands a QByteArray back to JS as an
+//     ArrayBuffer (no `length` property, so it falls here); toVariant() bridges
+//     it back to a QByteArray on Qt builds where the V4↔QVariant bridge handles
+//     ArrayBuffer (not all do — a caller on such a Qt should wrap
+//     `new Uint8Array(buf)` to take path 2). left(cap) copies only the shown
+//     prefix (QByteArray is implicitly shared, so the true total is free).
+static QByteArray extractBytes(const QJSValue& v, int cap, int& totalOut)
 {
+    totalOut = 0;
     if (v.isUndefined() || v.isNull())
         return {};
 
-    const QVariant var = v.toVariant();
-    if (var.userType() == QMetaType::QByteArray)
-        return var.toByteArray();
-
-    if (v.isString())
-        return v.toString().toUtf8();
+    if (v.isString()) {
+        const QByteArray utf8 = v.toString().toUtf8();
+        totalOut = utf8.size();
+        return utf8.left(cap);
+    }
 
     const QJSValue lenV = v.property(QStringLiteral("length"));
     if (lenV.isNumber()) {
         const quint32 n = lenV.toUInt();
+        const quint32 read = qMin(n, quint32(cap));
         QByteArray out;
-        out.reserve(int(n));
-        for (quint32 i = 0; i < n; ++i) {
+        out.reserve(int(read));
+        for (quint32 i = 0; i < read; ++i) {
             const int b = v.property(i).toInt();
-            if (b < 0 || b > 255)
-                return out;   // not a byte sequence → keep what we have, stop
+            if (b < 0 || b > 255) {
+                totalOut = out.size();   // not a byte sequence → keep what we have, stop
+                return out;
+            }
             out.append(char(b));
         }
+        totalOut = int(n);
         return out;
+    }
+
+    const QVariant var = v.toVariant();
+    if (var.userType() == QMetaType::QByteArray) {
+        const QByteArray ba = var.toByteArray();
+        totalOut = ba.size();
+        return ba.left(cap);
     }
     return {};
 }
 
 // Canonical 16-byte/line hexdump (`hexdump -C` style): 8-hex offset, two
-// 8-byte hex groups, ASCII gutter with `.` for non-printables. Capped at
-// `kCap` bytes with a truncation note so a runaway buffer doesn't flood the
-// ring/output; the cap only applies once the level gate already passed.
-static QString formatHexdump(const QString& label, const QByteArray& data)
+// 8-byte hex groups, ASCII gutter with `.` for non-printables. `data` is the
+// already-capped prefix (extractBytes read at most kHexdumpCap bytes); `total`
+// is the TRUE byte count, so the truncation note reports how many the cap hid.
+static QString formatHexdump(const QString& label, const QByteArray& data, int total)
 {
     static const char hexd[] = "0123456789abcdef";
     static constexpr int kBytesPerLine = 16;
-    static constexpr int kCap = 4096;
 
     QString out;
     if (!label.isEmpty()) {
@@ -121,13 +141,12 @@ static QString formatHexdump(const QString& label, const QByteArray& data)
         out += u'\n';
     }
 
-    const int total = data.size();
     if (total == 0) {
         out += QStringLiteral("(0 bytes)");
         return out;
     }
 
-    const int shown = qMin(total, kCap);
+    const int shown = data.size();   // == qMin(total, kHexdumpCap)
     const char* const d = data.constData();
 
     auto appendLine = [&](int off, int len) {
@@ -162,8 +181,8 @@ static QString formatHexdump(const QString& label, const QByteArray& data)
     if (off < shown)
         appendLine(off, shown - off);
 
-    if (total > kCap)
-        out += QStringLiteral("... (%1 more bytes truncated)").arg(total - kCap);
+    if (total > shown)
+        out += QStringLiteral("... (%1 more bytes truncated)").arg(total - shown);
     else if (!out.isEmpty() && out.back() == u'\n')
         out.chop(1);   // drop the trailing newline — the handler adds one
     return out;
@@ -185,7 +204,9 @@ void Logger::hexdump(const QString& label, const QJSValue& buf, const QString& l
     }
     if (!enabled)
         return;   // gate BEFORE extract/format — the buffer is never read when gated off
-    emitCategorized(type, *m_cat, formatHexdump(label, extractBytes(buf)));
+    int total = 0;
+    const QByteArray bytes = extractBytes(buf, kHexdumpCap, total);
+    emitCategorized(type, *m_cat, formatHexdump(label, bytes, total));
 }
 
 QString Logger::joinArgs(const QJSValue& a, const QJSValue& b,
