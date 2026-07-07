@@ -55,7 +55,9 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   `qt-bindings`, tying them onto a `QQmlEngine` via
   `installRuntimeOn`/`makeRuntime`. So `qore-runtime → { qt-bindings →
   libqore-core.so }`; `app/qorejs → qore-runtime`; `app/qoreml` links Qt only;
-  `lib/tui` + `lib/tui-qml` are standalone QML plugins. (Moving `worker` into
+  `lib/tui` + `lib/tui-qml` + `lib/log-view` are standalone QML plugins
+  (`lib/log-view` is pure-QML — `import LogView` — composing `Tui` + `Log`, no
+  C++). (Moving `worker` into
   `qore-runtime` — which already links `qt-bindings` — makes the
   `JsWorker::s_registrar` cycle-breaker redundant; it is kept for now but no
   longer load-bearing.) A third-party Qt app embeds the runtime by linking
@@ -621,7 +623,22 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (LiveView/Blazor-Server model) — structurally tui-remote's rung-4 scene seam
   with a second vocabulary (no layout engine needed: Yoga ≡ CSS flexbox).
   TodoMVC sketch as vocabulary test. Design only.
-- **QML logging** — `plans/qml-logging.md`.
+- **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
+  (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
+  handler slot as the dispatch plane over `QLoggingCategory` (the emission
+  plane). LANDED: dispatch spine + JS `Log.get("net").inf(...)` factory,
+  file→category inference, `Log.history()` ring, `log.hexdump()`, `LogBackend` +
+  `FileBackend` + per-backend filters + `timestampMs`, and slice 4 — the
+  **deferred flush** (coalesced main-thread `flushDeferred` per loop turn drains
+  `deferred()` backends + fires a `logged()` change signal; synchronous backends
+  still fire inline in the handler; `aboutToQuit` drains on exit) plus
+  **`LogView`** (`lib/log-view/`, a **pure-QML** plugin — `import LogView` —
+  composing `Tui.ScrollView` bound to `Log.history()` via `Log.onLogged`, NOT a
+  C++ Tui subclass, so no cross-plugin C++ linkage; level-colored, category/
+  level-filterable, auto-tailing). Fullscreen apps call **`Log.muteChain(true)`**
+  so the stderr chain doesn't corrupt the alt-screen (records still reach the
+  ring/backends/LogView); making that swap automatic is the §7 terminal-
+  abstraction work. Remaining: wildcard per-backend filters, network backend.
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
   LANDED as the host-portable `Sys`/`Crypto`/`Bytes`/`Fs` singletons (env/process,

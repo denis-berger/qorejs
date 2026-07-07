@@ -2,12 +2,27 @@
 
 > **Status: under construction.** Slice 1 (dispatch spine + JS-mode logger
 > factory), slice 2 (file→category inference + `Log.history()` ring probe),
-> `log.hexdump()`, and slice 3 (`LogBackend` interface + `FileBackend` +
-> per-backend filtering + `timestampMs` on records) are **implemented** in
-> `lib/log/` (commits `9d7a6ec`, `e0c0f33`, `078776a`, + slice 3), covered by
-> `tests/test-log.sh` + `tests/test-log-inference.qml`. The remaining slices
-> (the deferred flush + exit-drain for frame-sensitive backends, `LogView`,
-> wildcard per-backend filters, network backend) are design-only below.
+> `log.hexdump()`, slice 3 (`LogBackend` interface + `FileBackend` +
+> per-backend filtering + `timestampMs` on records), and slice 4 (**deferred
+> flush + `LogView`**) are **implemented** in `lib/log/` + `lib/log-view/`
+> (commits `9d7a6ec`, `e0c0f33`, `078776a`, `5800583`, + slice 4), covered by
+> `tests/test-log.sh` + `tests/test-log-inference.qml` +
+> `tests/tui/test-tui-logview.sh`. **Slice 4 detail:** the handler now posts a
+> coalesced main-thread `flushDeferred` (one queued invoke per loop turn, any
+> emitting thread) that drains DEFERRED backends (`LogBackend::deferred()==true`)
+> and fires a `logged()` change signal; `fanOut` fires only SYNCHRONOUS backends
+> (FileBackend) inline as before; `aboutToQuit` drains on exit. `LogView`
+> (`lib/log-view/LogView.qml`) is a **pure-QML** viewer composed over
+> `Tui.ScrollView` + bound to `Log.history()` via `Log.onLogged` — NOT a C++ Tui
+> subclass (that would need cross-plugin C++ linkage against the Tui plugin
+> `.so`; a QML composition needs none — Tui renders it, Log feeds it). It filters
+> by category + min level and auto-tails. Under a fullscreen `Screen` the
+> implicit stderr chain would interleave raw records into the alt-screen frame,
+> so slice 4 adds **`Log.muteChain(true)`** — the app owning the terminal mutes
+> the chain (records still reach the ring / backends / LogView, just not stderr);
+> the fixtures + demo call it. Making the swap **automatic** when a LogView Screen
+> is up remains the §7 terminal-abstraction work. The remaining slices (wildcard
+> per-backend filters, network backend) are design-only below.
 >
 > First draft specified a from-scratch `LogCore` (own level enum, own module
 > table, own C++ macro front-end). Review found that Qt's logging-category
