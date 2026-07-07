@@ -21,8 +21,10 @@
 > so slice 4 adds **`Log.muteChain(true)`** — the app owning the terminal mutes
 > the chain (records still reach the ring / backends / LogView, just not stderr);
 > the fixtures + demo call it. Making the swap **automatic** when a LogView Screen
-> is up remains the §7 terminal-abstraction work. The remaining slices (wildcard
-> per-backend filters, network backend) are design-only below.
+> is up remains the §7 terminal-abstraction work. **Wildcard per-backend filters
+> are implemented** (`setFilter` accepts a glob key like `js.*` or `*`; `*`
+> matches any run incl. dots, exact keys beat globs, most-specific glob wins —
+> plan §5.2). The network backend remains design-only (blocked on remote-ui).
 >
 > First draft specified a from-scratch `LogCore` (own level enum, own module
 > table, own C++ macro front-end). Review found that Qt's logging-category
@@ -410,8 +412,12 @@ motive and it needs neither.
 **Per-backend filter = a second gate, independent of the source.** A record
 the source category gate let through (and the chain wrote to stderr) can still
 be suppressed by a backend (`fb.setFilter("net","wrn")` drops `net` infos from
-the file while they still hit stderr). Exact-category match; wildcards are a
-later addition (the SOURCE side already has them via `setFilterRules`).
+the file while they still hit stderr). A key may be exact OR a glob
+(`fb.setFilter("js.*","err")`, `fb.setFilter("*","wrn")`): `*` matches any run
+incl. dots (Qt `QT_LOGGING_RULES` intuition — spike §8 #3), exact keys always
+beat globs, and among globs the most specific (longest literal) wins, equal
+specificity → last set wins (the SOURCE side has its own wildcards via
+`setFilterRules`).
 
 ### 5.3 Ring buffer — history *and* pending queue, with a flush cursor
 

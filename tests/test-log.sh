@@ -92,6 +92,17 @@ echo "$fc" | grep -q '\[WRN\] \[net\] KEPT'    || { echo "FAIL: file backend fil
 fc=$(cat "$logf" 2>/dev/null)
 echo "$fc" | grep -q 'drop'                    && { echo "FAIL: default filter should suppress inf"; fails=$((fails+1)); }
 echo "$fc" | grep -q '\[WRN\] \[b\] keep'      || { echo "FAIL: default filter keeps wrn"; fails=$((fails+1)); }
+#   wildcard filter: 'js.*' matches 'js.net' → inf suppressed, err kept.
+"$BIN" -e "const fb=Log.fileBackend('$logf'); fb.setFilter('js.*','err'); Log.addBackend(fb); Log.get('js.net').inf('WDROP'); Log.get('js.net').err('WKEEP')" >/dev/null 2>&1
+fc=$(cat "$logf" 2>/dev/null)
+echo "$fc" | grep -q 'WDROP'                  && { echo "FAIL: wildcard filter should suppress inf"; fails=$((fails+1)); }
+echo "$fc" | grep -q '\[ERR\] \[js.net\] WKEEP' || { echo "FAIL: wildcard filter keeps err"; fails=$((fails+1)); }
+#   specificity: exact 'js.net' overrides glob 'js.*' for that category only
+#   (js.net.inf passes despite js.* = err; js.other.inf still suppressed).
+"$BIN" -e "const fb=Log.fileBackend('$logf'); fb.setFilter('js.*','err'); fb.setFilter('js.net','dbg'); Log.addBackend(fb); Log.get('js.net').inf('OVERRIDE'); Log.get('js.other').inf('STILLDROP')" >/dev/null 2>&1
+fc=$(cat "$logf" 2>/dev/null)
+echo "$fc" | grep -q '\[INF\] \[js.net\] OVERRIDE' || { echo "FAIL: exact filter should override glob"; fails=$((fails+1)); }
+echo "$fc" | grep -q 'STILLDROP'              && { echo "FAIL: glob js.* still suppresses non-exact category"; fails=$((fails+1)); }
 rm -f "$logf"
 
 # --- 9. Log.logged() — main-thread change signal, coalesced per loop turn ---

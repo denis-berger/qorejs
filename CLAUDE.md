@@ -638,7 +638,9 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   level-filterable, auto-tailing). Fullscreen apps call **`Log.muteChain(true)`**
   so the stderr chain doesn't corrupt the alt-screen (records still reach the
   ring/backends/LogView); making that swap automatic is the §7 terminal-
-  abstraction work. Remaining: wildcard per-backend filters, network backend.
+  abstraction work. Wildcard per-backend filters LANDED (`setFilter` takes a
+  glob key like `js.*`/`*`; exact beats glob, most-specific glob wins).
+  Remaining: network backend (blocked on remote-ui).
 - **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
   roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
   LANDED as the host-portable `Sys`/`Crypto`/`Bytes`/`Fs` singletons (env/process,

@@ -3,7 +3,9 @@
 #include <QHash>
 #include <QObject>
 #include <QReadWriteLock>
+#include <QRegularExpression>
 #include <QString>
+#include <QVector>
 #include <QtGlobal>
 
 #include "log-core.h"   // LogRecord full definition (emitRecord takes it by ref)
@@ -45,7 +47,14 @@ inline int logSeverityRank(QtMsgType t)
 // checked by `accepts()` (LogCore calls it before emitRecord). This is
 // INDEPENDENT of the source gate — a record the host let through to stderr can
 // still be suppressed by a backend's filter (e.g. a file backend that only
-// wants warnings+). Exact-category match; wildcards are a later addition.
+// wants warnings+). A filter key may be an exact category ("net") OR a glob
+// ("js.*", "*") — mirroring Qt's QT_LOGGING_RULES category wildcard intuition
+// (spike §8 #3): `*` matches any run of characters including dots, so `js.*`
+// matches `js.net` and `js.net.sub`. On a match lookup accepts() prefers the
+// MOST SPECIFIC rule (exact always beats a glob; among globs the one with the
+// longest literal — most non-`*` chars — wins; equal specificity → last set
+// wins), then falls back to the default level. This is the per-backend second
+// gate; the SOURCE side already has its own wildcards via setFilterRules.
 class LogBackend : public QObject {
     Q_OBJECT
 
@@ -80,7 +89,16 @@ public:
     bool accepts(const LogRecord& r) const;
 
 private:
+    // A compiled glob filter key ("js.*" → anchored regex + specificity = count
+    // of non-`*` chars, for most-specific-match precedence in accepts()).
+    struct GlobFilter {
+        QRegularExpression re;
+        int specificity = 0;
+        int rank = 0;
+    };
+
     mutable QReadWriteLock m_filterLock;   // setFilter (main thread) vs accepts (emitting thread)
-    QHash<QString, int> m_filters;         // category → severity rank (m_filterLock, write)
+    QHash<QString, int> m_filters;         // exact category → severity rank (m_filterLock, write)
+    QVector<GlobFilter> m_globs;           // glob patterns, insertion-ordered (m_filterLock, write)
     int m_defaultRank = 0;                 // accept all by default (m_filterLock, write)
 };
