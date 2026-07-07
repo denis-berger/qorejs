@@ -3,6 +3,7 @@
 #include "log-file-backend.h"
 #include "log-logger.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QLoggingCategory>
@@ -12,13 +13,16 @@
 #include <QUrl>
 #include <QVariantMap>
 
-LogCore::LogCore() = default;
+LogCore::LogCore(QObject* parent) : QObject(parent) {}
 
 LogCore* LogCore::instance()
 {
     // Function-local static: one LogCore per process, living in this plugin .so.
     // Its members (registry, ring) are the single shared copies — not duplicated
-    // into every static lib that touches logging (§2.1).
+    // into every static lib that touches logging (§2.1). As a QObject its thread
+    // affinity is the first-constructing thread (the host/main thread — first
+    // access is `import Log` during engine setup), which is where flushDeferred
+    // and `logged()` must run.
     static LogCore core;
     return &core;
 }
@@ -38,6 +42,15 @@ void LogCore::installOnce()
     // captureHandler does: never chain back to ourselves.
     s_prev = qInstallMessageHandler(&LogCore::handler);
     s_installed = true;
+
+    // Drain deferred backends on the way out (plan constraint §6.5): the queued
+    // flushDeferred never fires if the loop stops before its turn. qApp exists
+    // by now — installOnce runs from the singleton ctor, i.e. after the host
+    // built its QCoreApplication. Direct connection: aboutToQuit is emitted on
+    // the main thread, where instance() lives, so flushNow runs there.
+    if (auto* app = QCoreApplication::instance())
+        QObject::connect(app, &QCoreApplication::aboutToQuit,
+                         instance(), &LogCore::flushNow);
 }
 
 void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
@@ -60,14 +73,26 @@ void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
     // Synchronous chain → the previous handler does the real stdout/stderr
     // write (qorejs: scriptMessageHandler; qoreml: its own). This is what keeps
     // existing scripts byte-identical and removes any exit-drain dependency.
-    if (s_prev && s_prev != &LogCore::handler)
+    // Muted while a fullscreen consumer (a LogView Screen) owns the terminal:
+    // a raw stderr write mid-frame corrupts the alt-screen (plan §7), so an app
+    // showing a LogView calls Log.muteChain(true) and the records reach only the
+    // ring / backends / LogView, not the terminal.
+    if (s_prev && s_prev != &LogCore::handler && !core->m_muteChain.loadRelaxed())
         s_prev(type, ctx, msg);
 
-    // Fan out to additional backends (file, future LogView/network) AFTER the
-    // implicit stderr chain. Each backend applies its own filter. Synchronous
-    // (see log-backend.h) — FileBackend serializes its writes; the deferred
-    // main-thread flush returns when a frame-sensitive backend needs it.
+    // Fan out to SYNCHRONOUS backends (FileBackend) AFTER the implicit stderr
+    // chain — each applies its own filter and writes on this (emitting) thread.
     core->fanOut(rec);
+
+    // Deferred backends (LogView/network) + the `logged()` change signal are
+    // drained on the MAIN thread. Post one coalesced flushDeferred per turn:
+    // testAndSet wins only if no flush is already queued, so a burst of logs
+    // (or a Worker flood) collapses to a single main-thread event. flushDeferred
+    // clears the flag before reading, so records arriving during a drain
+    // re-arm it.
+    if (core->m_flushScheduled.testAndSetOrdered(0, 1))
+        QMetaObject::invokeMethod(core, &LogCore::flushDeferred,
+                                  Qt::QueuedConnection);
 }
 
 void LogCore::append(const LogRecord& r)
@@ -76,6 +101,7 @@ void LogCore::append(const LogRecord& r)
     if (m_ring.size() == kRingCapacity)
         m_ring.removeFirst();      // O(n) but cold path; revisit as a ring index if hot
     m_ring.append(r);
+    ++m_totalAppended;             // absolute count for the deferred-flush cursor
 }
 
 QString LogCore::inferCategory(const QString& cat, const QString& file)
@@ -178,9 +204,61 @@ void LogCore::fanOut(const LogRecord& r)
     if (snap.isEmpty())
         return;
     for (LogBackend* b : std::as_const(snap)) {
+        if (b->deferred())
+            continue;              // drained on the main thread by flushNow()
         if (b->accepts(r))
             b->emitRecord(r);
     }
+}
+
+QVector<LogRecord> LogCore::snapshot()
+{
+    QMutexLocker lock(&m_ringMutex);
+    return m_ring;
+}
+
+void LogCore::flushDeferred()
+{
+    // Release the coalescing slot BEFORE draining so a log arriving mid-drain
+    // re-arms and posts a fresh flush (rather than being silently deferred to
+    // the next unrelated log).
+    m_flushScheduled.storeRelease(0);
+    flushNow();
+}
+
+void LogCore::flushNow()
+{
+    // Gather the pending tail under the ring lock and advance the cursor. The
+    // pending records are the newest m_ring entries (never evicted before a
+    // drain, which runs every loop turn); clamp defensively in case a Worker
+    // flood outran the drain past a full ring.
+    QVector<LogRecord> pending;
+    {
+        QMutexLocker lock(&m_ringMutex);
+        qint64 n = m_totalAppended - m_flushedTotal;
+        if (n <= 0)
+            return;
+        if (n > m_ring.size())
+            n = m_ring.size();
+        pending = m_ring.mid(m_ring.size() - int(n));
+        m_flushedTotal = m_totalAppended;
+    }
+
+    // Deferred backends, snapshotted like fanOut (unlocked emitRecord). Runs on
+    // the main thread, so their emitRecord need not be thread-safe.
+    QVector<LogBackend*> snap;
+    {
+        QMutexLocker lock(&m_backendMutex);
+        snap = m_backends;
+    }
+    for (const LogRecord& r : std::as_const(pending)) {
+        for (LogBackend* b : std::as_const(snap)) {
+            if (b->deferred() && b->accepts(r))
+                b->emitRecord(r);
+        }
+    }
+
+    emit logged();
 }
 
 // -----------------------------------------------------------------------------

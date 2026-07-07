@@ -94,6 +94,28 @@ echo "$fc" | grep -q 'drop'                    && { echo "FAIL: default filter s
 echo "$fc" | grep -q '\[WRN\] \[b\] keep'      || { echo "FAIL: default filter keeps wrn"; fails=$((fails+1)); }
 rm -f "$logf"
 
+# --- 9. Log.logged() — main-thread change signal, coalesced per loop turn ---
+#   Two logs in one turn collapse to a SINGLE deferred-flush emit (the LogView
+#   change signal). A third log after the first flush yields a second emit.
+out=$("$BIN" -e '
+let n = 0;
+Log.logged.connect(() => { n++; });
+Log.get("net").inf("a"); Log.get("net").inf("b");   // coalesce → 1 emit
+setTimeout(() => {
+  Log.get("net").inf("c");                          // next turn → 2nd emit
+  setTimeout(() => { console.log("N="+n); exit(0); }, 10);
+}, 10);
+' 2>/dev/null | grep '^N=')
+check "$out" "N=2" "Log.logged coalesces per turn (2 bursts → 2 emits)"
+
+# --- 10. Log.muteChain(): suppress the stderr chain, keep the ring ---
+#   A fullscreen LogView app mutes so records don't corrupt the alt-screen (§7).
+#   Muted err() must NOT reach stderr, but MUST still land in history().
+err=$("$BIN" -e 'Log.muteChain(true); Log.get("net").err("SILENT_LINE")' 2>&1 1>/dev/null)
+echo "$err" | grep -q 'SILENT_LINE' && { echo "FAIL: muteChain should suppress the stderr chain"; fails=$((fails+1)); }
+out=$("$BIN" -e 'Log.muteChain(true); Log.get("net").err("X"); Log.muteChain(false); console.log("H="+Log.history().some(r=>r.msg==="X"))' 2>/dev/null | grep '^H=')
+check "$out" "H=true" "muteChain still records to the ring (only the chain is muted)"
+
 if [[ "$fails" -eq 0 ]]; then echo "ok: test-log"; exit 0; fi
 echo "FAIL: test-log ($fails assertion(s))"
 exit 1

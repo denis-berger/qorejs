@@ -49,4 +49,17 @@ public:
     // the chained host handler; this adds an extra sink (file, future LogView).
     // Takes ownership (process lifetime). Accepts any LogBackend instance.
     Q_INVOKABLE void addBackend(QObject* backend);
+
+    // Mute/unmute the implicit stderr chain. Off by default. An app showing a
+    // fullscreen LogView calls `Log.muteChain(true)` so records reach the ring /
+    // backends / LogView but not the terminal (a raw stderr write would corrupt
+    // the alt-screen — plan §7). Unmute on teardown to restore normal output.
+    Q_INVOKABLE void muteChain(bool m);
+
+signals:
+    // Relays LogCore::logged — fired on the main thread after a deferred-flush
+    // drain moved the cursor. A QML consumer (LogView, or a plain script)
+    // connects `Log.onLogged` to react to new records; coalesced to one emit
+    // per event-loop turn. See LogCore::flushNow.
+    void logged();
 };

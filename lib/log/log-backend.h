@@ -56,6 +56,16 @@ public:
     // accepts() first). Implementations must be thread-safe.
     virtual void emitRecord(const LogRecord& r) = 0;
 
+    // Frame-sensitivity: false (default) → the backend is written SYNCHRONOUSLY
+    // in the handler on the emitting thread (FileBackend — a plain file write is
+    // safe anywhere and wants no event loop). true → the backend touches shared
+    // main-thread state that a mid-frame / cross-thread write would corrupt (a
+    // LogView's terminal cells, a network sink's socket), so LogCore drains it
+    // on the MAIN thread via the deferred flush (plan §2.2/§6.5) instead of
+    // inline. A deferred backend's emitRecord therefore always runs on the main
+    // thread and need not be thread-safe.
+    virtual bool deferred() const { return false; }
+
     // Per-category minimum level: records in `category` below `minLevel` are
     // suppressed by accepts(). JS-friendly level strings: "dbg"/"inf"/"wrn"/
     // "err" (also the long forms). Unknown → no rule installed.

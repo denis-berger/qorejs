@@ -6,6 +6,11 @@
 LogSingleton::LogSingleton(QObject* parent) : QObject(parent)
 {
     LogCore::installOnce();   // chains to the host's current handler
+    // Relay the core's main-thread change signal out to QML/JS. Both the core
+    // and this singleton live on the main thread, so a direct connection keeps
+    // the emit on the main thread.
+    QObject::connect(LogCore::instance(), &LogCore::logged,
+                     this, &LogSingleton::logged);
 }
 
 QObject* LogSingleton::get(const QString& name)
@@ -35,4 +40,9 @@ void LogSingleton::addBackend(QObject* backend)
     auto* b = qobject_cast<LogBackend*>(backend);
     if (b)
         LogCore::instance()->addBackend(b);
+}
+
+void LogSingleton::muteChain(bool m)
+{
+    LogCore::instance()->setMuteChain(m);
 }

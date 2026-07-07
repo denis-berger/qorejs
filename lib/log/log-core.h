@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QAtomicInt>
 #include <QHash>
 #include <QMutex>
 #include <QString>
@@ -37,13 +38,22 @@ struct LogRecord {
 // qorejs aliases it to a JS global, or when any host does `import Log`) calls
 // installOnce() in its ctor.
 //
-// Slice 1 scope: the handler appends every record to a history ring (the
-// future LogView / on-exit-dump hub) and chains SYNCHRONOUSLY to the previous
-// handler, which does the real stdout/stderr write. Because the chain writes
-// synchronously, output correctness does not depend on the event loop — so
-// this slice needs neither the deferred-flush machinery nor exit-drain hooks
-// (plan §6.5). Those return once a non-synchronous backend (LogView) exists.
-class LogCore {
+// The handler appends every record to a history ring (the LogView / on-exit-
+// dump hub) and chains SYNCHRONOUSLY to the previous handler, which does the
+// real stdout/stderr write. NON-deferred backends (FileBackend) also fire
+// synchronously in the handler. DEFERRED backends (LogView, network — plan
+// §6.5) instead drain on the MAIN thread via flushDeferred, marshaled by a
+// coalesced queued invoke so a mid-frame or cross-thread (Worker) log never
+// touches the terminal. `logged()` fires after each main-thread drain — the
+// change signal a LogView binds to. Exit paths drain synchronously via
+// aboutToQuit (Critical is already on stderr through the chain, so a hard-exit
+// loses at most deferred UI/network records — plan constraint §6.5).
+//
+// LogCore is a QObject so it can own the `logged()` signal and be the target of
+// the queued flush invoke; it lives on the thread that first constructs it
+// (the host/main thread — `import Log` runs during engine setup).
+class LogCore : public QObject {
+    Q_OBJECT
 public:
     static LogCore* instance();
 
@@ -85,8 +95,37 @@ public:
     // addBackend. Exposed to JS/QML as Log.fileBackend(path).
     LogBackend* fileBackend(const QString& path);
 
+    // Snapshot of the ring as records (a C++ consumer — LogView — pulls this on
+    // `logged()`; JS/QML use the QVariantList history()). Copied under the ring
+    // mutex; safe to read on the main thread.
+    QVector<LogRecord> snapshot();
+
+    // Mute/unmute the implicit stderr chain (the previously-installed handler).
+    // When muted, records still reach the ring / backends / LogView but NOT the
+    // terminal — an app showing a fullscreen LogView mutes so raw stderr writes
+    // don't corrupt the alt-screen (plan §7). Off by default (byte-identical
+    // host output). Read on the emitting thread, set on the main thread → atomic.
+    void setMuteChain(bool m) { m_muteChain.storeRelease(m ? 1 : 0); }
+    bool chainMuted() const { return m_muteChain.loadRelaxed() != 0; }
+
+    // Synchronous drain of all pending records to deferred backends + `logged()`
+    // emit. Runs on the main thread (aboutToQuit, or invoked by flushDeferred).
+    // Public so the host can force a drain on an exit path Qt's aboutToQuit
+    // doesn't cover (the hard-exit sentinel).
+    void flushNow();
+
+signals:
+    // Emitted on the MAIN thread after a drain moved the flush cursor — the
+    // change notification a LogView (or any QML consumer) binds to. Coalesced:
+    // one emit per event-loop turn regardless of how many records arrived.
+    void logged();
+
 private:
-    LogCore();
+    explicit LogCore(QObject* parent = nullptr);
+
+    // Main-thread slot: the target of the coalesced queued invoke posted from
+    // append(). Clears the coalescing flag, then flushNow().
+    Q_INVOKABLE void flushDeferred();
 
     static void handler(QtMsgType type, const QMessageLogContext& ctx,
                         const QString& msg);
@@ -122,6 +161,15 @@ private:
     QVector<LogRecord> m_ring;
     QHash<QString, QString> m_fileCategory;  // file-URL → inferred category (m_ringMutex)
     static constexpr int kRingCapacity = 4096;
+
+    // Deferred-flush cursor. Both are ABSOLUTE monotonic counts (not ring
+    // indices — the ring evicts from the front at capacity, shifting indices).
+    // Pending = m_totalAppended - m_flushedTotal; the pending records are the
+    // tail of m_ring (never evicted before a drain, which runs every loop turn).
+    qint64 m_totalAppended = 0;              // records ever appended (m_ringMutex)
+    qint64 m_flushedTotal  = 0;              // records drained to deferred backends (m_ringMutex)
+    QAtomicInt m_flushScheduled{0};          // coalesces the queued flush invoke (any thread)
+    QAtomicInt m_muteChain{0};               // suppress the stderr chain (fullscreen LogView, §7)
 
     QObject m_backendOwner;                  // parents LogBackend instances (process lifetime)
     QMutex m_backendMutex;                   // guards m_backends (addBackend vs handler fan-out)
