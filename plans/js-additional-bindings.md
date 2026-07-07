@@ -193,12 +193,12 @@ objects. High value for any network-config script.
 | # | Replaces | Qt class | Kind | Effort | Status |
 |---|---|---|---|---|---|
 | 8 | `shutil.copy`/`move`/`rmtree` (high-level) | `QFile::copy`/`rename` + recursive `QDir` | extend `Fs` singleton | S | **DONE** |
-| 9 | `locale` (number/date formatting) | `QLocale` | value-type (member) | M | |
+| 9 | `locale` (number/date formatting) | `QLocale` | value-type (member) | M | **DONE** |
 | 10 | `mimetypes` | `QMimeDatabase` | `Mime` singleton | S | **DONE** |
-| 11 | `xml.etree`, streaming parse | `QXmlStreamReader`/`QXmlStreamWriter` | QObject subclass | L | |
+| 11 | `xml.etree`, streaming parse | `QXmlStreamReader`/`QXmlStreamWriter` | QObject subclass | L | **DONE** |
 | 12 | `time.monotonic`, perf timing | `QElapsedTimer` | value-type (member) | S | **DONE** |
-| 13 | `struct`, `Buffer` typed pack | `QDataStream` (over `QByteArray`) | QObject wrapper | M |
-| 14 | `ssl`/`tls` raw socket | `QSslSocket` | QObject subclass (mirror `js-tcp-socket`) | L |
+| 13 | `struct`, `Buffer` typed pack | `QDataStream` (over `QByteArray`) | QObject wrapper | M | **DONE** |
+| 14 | `ssl`/`tls` raw socket | `QSslSocket` | QObject subclass (mirror `js-tcp-socket`) | L | **DONE** |
 
 ### Detail
 
@@ -286,8 +286,9 @@ explicit go/no-go because they expand the footprint guarantee.
    `Qore.Network`/`Qore.Sql`/`Qore.DBus` plugins and the binary links only
    Core+Qml.
 4. ~~**#8** high-level fs, **#10** MIME, **#12** monotonic clock~~ — DONE
-   (2026-06; see "Landed" above). Remaining Tier-2 (#9 locale, #11 XML, #13
-   pack/unpack, #14 TLS) as concrete needs surface.
+   (2026-06; see "Landed" above).
+5. **#9 locale, #11 XML, #13 pack/unpack, #14 TLS** — DONE (2026-07; see
+   "Landed" table). **Tier-2 is now complete.**
 
 **Cross-reference:** the modular split (`plans/done/qt-bindings-modular.md`)
 LANDED — author each new binding directly into its target plugin (#14 TLS and

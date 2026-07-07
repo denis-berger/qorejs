@@ -92,7 +92,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   in `engine-setup.cpp` (`aliasQoreSingletons`): one backing object, two seams.
   The two halves coexist on the same `Qore` URI without conflict. (c) The
   **optional Qt modules now live in dlopen'd `Qore.*` plugins** —
-  `Qore.Network` (Tcp/Udp sockets, NAM/HTTP, QHostInfo, QNetworkInterface),
+  `Qore.Network` (Tcp/Udp sockets, TLS/`QSslSocket`, NAM/HTTP, QHostInfo, QNetworkInterface),
   `Qore.Sql` (QSqlDatabase/QSqlQuery), `Qore.DBus` (QDBusInterface),
   `Qore.Serial` (QSerialPort). Each is one `.so`, two doors: declarative
   `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
@@ -383,6 +383,15 @@ method; #11 was rewritten this way on Qt 6.8.2).
     set with the `Qt::DateFormat` enum variant) or a now-fixed patch-level
     bug. Bottom line: prefer distinct arities/types and add a test exercising
     each overload; only rename (`format(fmt)`) if a test shows misdispatch.
+    **Corollary (verified, `JsLocale`, Qt 6.8):** a `qint64`-vs-`double`
+    overload pair at arity 1 is NOT disambiguable from JS — V4 has no integer
+    type, so every JS number is a double and the `double` overload always wins
+    (integer `1234567` → double → `'g'` scientific). Don't expose a qint64
+    number overload; route integer-valued doubles to the qint64 formatter
+    inside the one double overload (`js-locale.h::formatNumber`). Also: V4
+    resolves `Object.prototype.toString` over a same-named Q_INVOKABLE, so
+    don't name a wrapper method `toString` — call it `format`/`formatNumber`
+    (the `JsDateTime::toString→format` rename above is the same clash).
 
 12. **V4 can't pass wrapper objects as typed C++ reference parameters.**
     `const JsFoo&` won't convert. Use `QObject*`, `QString`, or primitives.
@@ -650,8 +659,23 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   the modular `Qore.*` plugins (now `Qore.Network` / `Qore.Serial`). Tier-2
   cheap trio LANDED: #8 high-level fs (`Fs.copy`/`move`/`remove`/`removeTree`/
   `copyTree`/`mkpath`), #10 `QMimeDatabase` (host-portable `Mime` singleton),
-  #12 `QElapsedTimer` (JS global). Remaining Tier-2: #9 `QLocale`, #11
-  `QXmlStream*`, #13 `QDataStream` pack/unpack, #14 `QSslSocket`. **CLI arg
+  #12 `QElapsedTimer` (JS global). **#9 `QLocale` LANDED** (value-type global
+  `QLocale`, `lib/qt-bindings/js-locale.h` — number/currency/date formatting +
+  `toInt`/`toDouble` parsing; double-only overloads per quirk #11 corollary).
+  **#13 `QDataStream` LANDED** (value-type global `QDataStream`,
+  `lib/qt-bindings/js-data-stream.h` — typed endian-aware pack/unpack over a
+  backing `QByteArray`; primitive ops only — no Qt-framed `<<` on
+  containers/strings; `ByteOrder`/`Status` enums mirrored). **#11
+  `QXmlStreamReader`/`Writer` LANDED** (value-type globals,
+  `lib/qt-bindings/js-xml-stream.h` — pull-cursor reader + backing-buffer writer;
+  `TokenType`/`Error` enums mirrored — Qt6's actual values are non-contiguous
+  `NoToken=0,StartDocument=2,StartElement=4`, the mirror copies them verbatim).
+  **#14 `QSslSocket` LANDED** (raw TLS, in the `Qore.Network` dlopen plugin —
+  `lib/qt-bindings/network/js-ssl-socket.*`, mirrors `js-tcp-socket`'s tracker
+  lifecycle; `connectToHostEncrypted`/`waitForEncrypted`/`isEncrypted`,
+  `protocol`/`peerVerifyMode` setters, `ignoreSslErrors`, `sslErrors()`→list,
+  `peerCertificate()`→info map; file-based PEM cert/key loaders avoid a full
+  `QSslCertificate`/`QSslKey` wrapper). **Tier-2 is now COMPLETE.** **CLI arg
   parsing LANDED** (off the numbered list): `QCommandLineParser` +
   `QCommandLineOption` (`lib/qt-bindings/js-command-line-*`, registered in
   `register-all.cpp`). `process(argv)` is auto-help — `--help`/`--version`

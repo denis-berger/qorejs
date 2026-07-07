@@ -1,0 +1,132 @@
+#include "js-ssl-socket.h"
+#include "event-tracker.h"
+
+#include <QFile>
+#include <QSslCertificate>
+#include <QSslKey>
+
+// -----------------------------------------------------------------------------
+
+thread_local EventTracker* JsSslSocket::s_tracker = nullptr;
+
+// -----------------------------------------------------------------------------
+
+JsSslSocket::JsSslSocket()
+    : QSslSocket()
+{
+    connect(this, &QAbstractSocket::disconnected,
+            this, &JsSslSocket::onDisconnected);
+}
+
+JsSslSocket::~JsSslSocket()
+{
+    if (m_retained)
+        releaseTracker();
+}
+
+// --- connection -------------------------------------------------------------
+
+void JsSslSocket::connectToHostEncrypted(const QString& host, int port)
+{
+    retainTracker();
+    QSslSocket::connectToHostEncrypted(host, quint16(port));
+}
+
+void JsSslSocket::connectToHost(const QString& host, int port)
+{
+    retainTracker();
+    QSslSocket::connectToHost(host, quint16(port));
+}
+
+void JsSslSocket::disconnectFromHost()
+{
+    QSslSocket::disconnectFromHost();
+}
+
+bool JsSslSocket::waitForConnected(int msecs)       { return QSslSocket::waitForConnected(msecs); }
+bool JsSslSocket::waitForEncrypted(int msecs)       { return QSslSocket::waitForEncrypted(msecs); }
+bool JsSslSocket::waitForReadyRead(int msecs)       { return QSslSocket::waitForReadyRead(msecs); }
+bool JsSslSocket::waitForDisconnected(int msecs)    { return QSslSocket::waitForDisconnected(msecs); }
+bool JsSslSocket::waitForBytesWritten(int msecs)    { return QSslSocket::waitForBytesWritten(msecs); }
+
+// --- SSL state / config ------------------------------------------------------
+
+QVariantMap JsSslSocket::peerCertificate() const
+{
+    QVariantMap m;
+    const QSslCertificate c = QSslSocket::peerCertificate();
+    if (c.isNull())
+        return m;
+    // subjectInfo/issuerInfo return QStringList; .value(0) is "" if absent.
+    m.insert(QStringLiteral("serialNumber"),  c.serialNumber());
+    m.insert(QStringLiteral("subjectCN"),     c.subjectInfo(QSslCertificate::CommonName).value(0));
+    m.insert(QStringLiteral("issuerCN"),      c.issuerInfo(QSslCertificate::CommonName).value(0));
+    m.insert(QStringLiteral("subjectOrg"),    c.subjectInfo(QSslCertificate::Organization).value(0));
+    m.insert(QStringLiteral("issuerOrg"),     c.issuerInfo(QSslCertificate::Organization).value(0));
+    m.insert(QStringLiteral("effectiveDate"), c.effectiveDate().toString(Qt::ISODate));
+    m.insert(QStringLiteral("expiryDate"),    c.expiryDate().toString(Qt::ISODate));
+    m.insert(QStringLiteral("isSelfSigned"),  c.isSelfSigned());
+    return m;
+}
+
+QVariantList JsSslSocket::sslErrors() const
+{
+    QVariantList out;
+    for (const QSslError& e : QSslSocket::sslHandshakeErrors()) {
+        QVariantMap m;
+        m.insert(QStringLiteral("error"), static_cast<int>(e.error()));
+        m.insert(QStringLiteral("errorString"), e.errorString());
+        out.append(m);
+    }
+    return out;
+}
+
+bool JsSslSocket::setLocalCertificateFromFile(const QString& path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    const QSslCertificate cert(&f, QSsl::Pem);
+    if (cert.isNull())
+        return false;
+    QSslSocket::setLocalCertificate(cert);
+    return true;
+}
+
+bool JsSslSocket::setPrivateKeyFromFile(const QString& path, const QString& algorithm)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    const QSsl::KeyAlgorithm algo = (algorithm.compare(QStringLiteral("ec"), Qt::CaseInsensitive) == 0)
+        ? QSsl::Ec : QSsl::Rsa;
+    const QSslKey key(&f, algo, QSsl::Pem);
+    if (key.isNull())
+        return false;
+    QSslSocket::setPrivateKey(key);
+    return true;
+}
+
+// --- tracker lifecycle (mirrors JsTcpSocket) --------------------------------
+
+void JsSslSocket::onDisconnected()
+{
+    if (m_retained)
+        releaseTracker();
+}
+
+void JsSslSocket::retainTracker()
+{
+    if (!m_retained && s_tracker) {
+        s_tracker->retain();
+        m_retained = true;
+    }
+}
+
+void JsSslSocket::releaseTracker()
+{
+    if (m_retained && s_tracker) {
+        s_tracker->release();
+        m_retained = false;
+    }
+}

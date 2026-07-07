@@ -3,10 +3,12 @@
 #include "js-command-line-option.h"
 #include "js-command-line-parser.h"
 #include "js-cryptographic-hash.h"
+#include "js-data-stream.h"
 #include "js-date-time.h"
 #include "js-dir.h"
 #include "js-elapsed-timer.h"
 #include "js-file.h"
+#include "js-locale.h"
 #include "js-file-info.h"
 #include "js-file-system-watcher.h"
 #include "js-io-device.h"
@@ -22,6 +24,7 @@
 #include "js-temporary-file.h"
 #include "js-text-stream.h"
 #include "js-timer.h"
+#include "js-xml-stream.h"
 #include "js-url.h"
 #include "register-util.h"
 
@@ -77,6 +80,10 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     g.setProperty("QUrl",               engine.newQMetaObject(&JsUrl::staticMetaObject));
     g.setProperty("QDateTime",          engine.newQMetaObject(&JsDateTime::staticMetaObject));
     g.setProperty("QElapsedTimer",      engine.newQMetaObject(&JsElapsedTimer::staticMetaObject));
+    g.setProperty("QLocale",            engine.newQMetaObject(&JsLocale::staticMetaObject));
+    g.setProperty("QDataStream",        engine.newQMetaObject(&JsDataStream::staticMetaObject));
+    g.setProperty("QXmlStreamReader",   engine.newQMetaObject(&JsXmlStreamReader::staticMetaObject));
+    g.setProperty("QXmlStreamWriter",   engine.newQMetaObject(&JsXmlStreamWriter::staticMetaObject));
     g.setProperty("QRegularExpression", engine.newQMetaObject(&JsRegularExpression::staticMetaObject));
 
     g.setProperty("QCommandLineParser", engine.newQMetaObject(&JsCommandLineParser::staticMetaObject));

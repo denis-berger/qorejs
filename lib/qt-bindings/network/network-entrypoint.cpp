@@ -6,6 +6,7 @@
 #include "js-tcp-server.h"
 #include "js-tcp-socket.h"
 #include "js-udp-socket.h"
+#include "js-ssl-socket.h"
 #include "register-util.h"
 
 #include <QJSValue>
@@ -26,6 +27,7 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {
     JsTcpServer::setTracker(tracker);
     JsTcpSocket::setTracker(tracker);
+    JsSslSocket::setTracker(tracker);
     JsUdpSocket::setTracker(tracker);
     JsNetworkAccessManager::setTracker(tracker);
     JsNetworkAccessManager::setEngine(engine);
@@ -38,6 +40,8 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
                    engine->newQMetaObject(&JsTcpServer::staticMetaObject));
     ns.setProperty(QStringLiteral("QTcpSocket"),
                    engine->newQMetaObject(&JsTcpSocket::staticMetaObject));
+    ns.setProperty(QStringLiteral("QSslSocket"),
+                   engine->newQMetaObject(&JsSslSocket::staticMetaObject));
     ns.setProperty(QStringLiteral("QUdpSocket"),
                    engine->newQMetaObject(&JsUdpSocket::staticMetaObject));
     ns.setProperty(QStringLiteral("QNetworkRequest"),
