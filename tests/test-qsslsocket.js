@@ -16,7 +16,7 @@ t.run("QSslSocket: surface + enum mirror", function () {
     var s = new QSslSocket();
     t.equal(s.state(), QSslSocket.UnconnectedState, "initial unconnected");
     t.equal(s.isEncrypted(), false, "not encrypted initially");
-    t.equal(s.sslErrors().length, 0, "no ssl errors before connect");
+    t.equal(s.sslErrorsList().length, 0, "no ssl errors before connect");
     t.equal(Object.keys(s.peerCertificate()).length, 0, "empty peer cert before connect");
 });
 

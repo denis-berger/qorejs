@@ -69,7 +69,7 @@ QVariantMap JsSslSocket::peerCertificate() const
     return m;
 }
 
-QVariantList JsSslSocket::sslErrors() const
+QVariantList JsSslSocket::sslErrorsList() const
 {
     QVariantList out;
     for (const QSslError& e : QSslSocket::sslHandshakeErrors()) {

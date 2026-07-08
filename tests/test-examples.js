@@ -88,6 +88,13 @@ var examples = [
       stdoutHas: ["added entry"] },
     { file: "examples/proc-snapshot.js",
       stdoutHas: ["snapshot:", "top 5 by RSS:", "state counts:"] },
+    { file: "examples/locale-table.js",
+      stdoutHas: ["locale", "de_DE decimalPoint"] },
+    { file: "examples/xml-config.js",
+      stdoutHas: ["parsed 4 elements", "device name=\"rpi-cm4\"",
+                  "interval=\"60\"", "level=\"dbg\""] },
+    { file: "examples/elf-header.js",
+      stdoutHas: ["class:", "machine:", "entry:", "data:"] },
 ];
 
 function runExample(spec) {

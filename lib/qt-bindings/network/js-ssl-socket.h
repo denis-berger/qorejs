@@ -105,8 +105,11 @@ public:
     // Peer cert as a plain info map (empty until encrypted). Avoids exposing
     // a QSslCertificate wrapper.
     Q_INVOKABLE QVariantMap peerCertificate() const;
-    // sslErrors() as [{error, errorString}, ...].
-    Q_INVOKABLE QVariantList sslErrors() const;
+    // Handshake errors as [{error, errorString}, ...]. Named `sslErrorsList`,
+    // not `sslErrors` — that would shadow the QSslSocket::sslErrors SIGNAL
+    // (quirk #13: same-name Q_INVOKABLE shadows the signal, making it
+    // un-connectable from JS).
+    Q_INVOKABLE QVariantList sslErrorsList() const;
 
     // File-based cert/key loaders (PEM) — enough for client-cert auth / server
     // mode without a QSslCertificate/QSslKey wrapper class. Return false on a

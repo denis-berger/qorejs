@@ -673,7 +673,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   **#14 `QSslSocket` LANDED** (raw TLS, in the `Qore.Network` dlopen plugin —
   `lib/qt-bindings/network/js-ssl-socket.*`, mirrors `js-tcp-socket`'s tracker
   lifecycle; `connectToHostEncrypted`/`waitForEncrypted`/`isEncrypted`,
-  `protocol`/`peerVerifyMode` setters, `ignoreSslErrors`, `sslErrors()`→list,
+  `protocol`/`peerVerifyMode` setters, `ignoreSslErrors`, `sslErrorsList()`→list,
   `peerCertificate()`→info map; file-based PEM cert/key loaders avoid a full
   `QSslCertificate`/`QSslKey` wrapper). **Tier-2 is now COMPLETE.** **CLI arg
   parsing LANDED** (off the numbered list): `QCommandLineParser` +
