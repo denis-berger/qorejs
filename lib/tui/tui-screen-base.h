@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tui-item.h"
+#include "tui/terminal/ansi-tty.h"
 #include "tui/input/key-parser.h"
 #include "tui/render/ansi-emitter.h"
 #include "tui/render/cell-buffer.h"
@@ -8,10 +9,7 @@
 #include <memory>
 
 #include <QPointer>
-#include <QSocketNotifier>
 #include <QTimer>
-
-class RawMode;
 
 class TuiScreenBase : public TuiItem {
     Q_OBJECT
@@ -118,7 +116,7 @@ protected:
     void dispatchMouseEvent(const tui::MouseEvent& ev);
     TuiItem* itemAt(int col, int row, TuiItem* root);
 
-    std::unique_ptr<RawMode>     m_rawMode;
+    std::unique_ptr<TuiAnsiTty>  m_tty;   // the terminal endpoint (Slice A: LocalTtyAnsiTty)
     tui::CellBuffer              m_buffer;
     tui::CellBuffer              m_frontBuffer;
     tui::ColorTier               m_tier = tui::ColorTier::Ansi16;
@@ -130,10 +128,8 @@ protected:
     // resized() unconditionally so data bindings to columns/rows (whose
     // NOTIFY is resized) update from their initial 0 to the real size.
     bool                         m_everRendered = false;
-    QSocketNotifier*             m_stdinNotifier = nullptr;
     int                          m_columns = 0;
     int                          m_rows = 0;
-    QSocketNotifier*             m_sigwinchNotifier = nullptr;
     tui::KeyParser               m_keyParser;
     QByteArray                   m_lastOutput;
     QTimer*                      m_escapeTimer = nullptr;
@@ -148,8 +144,6 @@ protected:
     QVector<QPointer<TuiItem>>   m_overlaySavedFocus;  // focus to restore on close
 
     static TuiScreenBase*        s_active;
-    static int                   s_sigwinchPipe[2];
-    static void                  sigwinchHandler(int);
 
     static QtMessageHandler      s_previousHandler;
 
@@ -160,7 +154,7 @@ protected:
 private:
     enum class Direction { Up, Down, Left, Right };
 
-    void onStdinReady();
+    void onTtyData(const QByteArray& bytes);
     void onEscapeTimeout();
     void dispatchKeyEvent(const tui::KeyEvent& ev);
     void collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out);

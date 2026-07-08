@@ -1,7 +1,37 @@
 # TUI terminal abstraction — decoupling Screen from fd 0/1
 
-> **Status: design exploration.** Nothing implemented. This captures the design
-> and the seams so future-us remembers the shape and why.
+> **Status: Slice A LANDED (2026-07-08).** The `TuiAnsiTty` interface +
+> `LocalTtyAnsiTty` impl are in (`lib/tui/terminal/ansi-tty.h`,
+> `local-ansi-tty.{h,cpp}`); `TuiScreenBase`/`Screen`/`InlineRegion` route all
+> fd/signal I/O through `m_tty`. Behavior-identical (198/198 tests). The
+> `TuiTerminal` cell layer, `SocketAnsiTty`/`BufferAnsiTty`, the `s_active`
+> →registry + worker-guard dissolution (gated on §6), and the Screen/InlineRegion
+> `Placement` unification (§5) remain. The design/seams below are still
+> accurate; the two gotchas below cost real time and must hold for any
+> follow-on slice.
+
+## Slice A gotchas (discovered in implementation)
+
+1. **`m_tty` must be constructed in the `TuiScreenBase` ctor, not `initTerminal`.**
+   `setMouseMode` is a `Q_PROPERTY` setter fired by QML bindings *before*
+   `componentComplete`/`initTerminal` — so a tty constructed in `initTerminal`
+   is null at first `setMouseMode` → SIGSEGV across every mouse/dialog test.
+   `LocalTtyAnsiTty`'s ctor touches no globals, so constructing it in the base
+   ctor is safe and the worker-thread guard in `initTerminal` still gates all
+   the real fd/signal setup (which lives in `start()`). `altScreen` is therefore
+   a `setAltScreen()` setter (called from `initTerminal`, which knows it), not a
+   ctor param.
+
+2. **`doRender()` has no `s_active`/`isatty` guard — headless renders still write.**
+   When `initTerminal` bails on `!isatty` (piped/file stdout), child reactivity
+   still calls `scheduleRender`→`doRender`, which writes ANSI frames to fd 1 at
+   default 80×24. So `tty->write()` is unconditional (not gated on
+   `isInteractive()`) and `tty->size()` does a **fresh ioctl every call** (never
+   cached at construction) returning {80,24} on failure — caching breaks the
+   piped-Screen layout tests (`test-tui-fill-share*.sh`, `test-tui-measure-clamp.sh`).
+
+---
+
 
 The complement to `plans/tui-remote.md`. That doc designs the *Device/state*
 seam (state remote, UI local). This designs the **rendering seam**: detaching

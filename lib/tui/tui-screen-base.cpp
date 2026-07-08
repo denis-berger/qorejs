@@ -1,5 +1,6 @@
 #include "tui-screen-base.h"
 #include "tui-popup.h"
+#include "tui/terminal/local-ansi-tty.h"
 #include "tui/terminal/raw-mode.h"
 #include "tui/render/unicode-width.h"
 
@@ -8,33 +9,25 @@
 #include <QThread>
 #include <QRect>
 
-#include <sys/ioctl.h>
-#include <unistd.h>
-
-#include <csignal>
 #include <cstdlib>
 
 // -----------------------------------------------------------------------------
 
 TuiScreenBase* TuiScreenBase::s_active = nullptr;
-int TuiScreenBase::s_sigwinchPipe[2] = { -1, -1 };
 QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
-
-// -----------------------------------------------------------------------------
-
-void TuiScreenBase::sigwinchHandler(int)
-{
-    char c = 1;
-    ::write(s_sigwinchPipe[1], &c, 1);
-}
 
 // -----------------------------------------------------------------------------
 
 TuiScreenBase::TuiScreenBase(QObject* parent)
     : TuiItem(parent)
+    , m_tty(std::make_unique<LocalTtyAnsiTty>())
 {
-    // Terminal mouse tracking is driven by mouseMode (see setMouseMode),
-    // not by the per-item mouseEnabled policy.
+    // m_tty is constructed here (not in initTerminal) so QML property setters
+    // — e.g. setMouseMode, fired by bindings before componentComplete — see a
+    // valid endpoint, and a headless render (piped stdout) can still write
+    // frames via it even when start() is never called. LocalTtyAnsiTty's ctor
+    // touches no globals, so the worker-thread guard in initTerminal still
+    // gates all the real fd/signal setup.
 }
 
 // -----------------------------------------------------------------------------
@@ -48,12 +41,12 @@ void TuiScreenBase::setMouseMode(MouseMode m)
     m_mouseMode = m;
     if (nowTracking != wasTracking) {
         if (nowTracking) {
-            ::write(STDOUT_FILENO, "\x1b[?1002h", 8);
-            ::write(STDOUT_FILENO, "\x1b[?1006h", 8);
+            m_tty->write("\x1b[?1002h");
+            m_tty->write("\x1b[?1006h");
             setMouseTracking(true);
         } else {
-            ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
-            ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
+            m_tty->write("\x1b[?1006l");
+            m_tty->write("\x1b[?1002l");
             setMouseTracking(false);
         }
     }
@@ -66,17 +59,8 @@ TuiScreenBase::~TuiScreenBase()
 {
     if (s_active == this) {
         if (m_mouseMode != None) {
-            ::write(STDOUT_FILENO, "\x1b[?1006l", 8);
-            ::write(STDOUT_FILENO, "\x1b[?1002l", 8);
-        }
-        std::signal(SIGWINCH, SIG_DFL);
-        if (s_sigwinchPipe[0] >= 0) {
-            ::close(s_sigwinchPipe[0]);
-            s_sigwinchPipe[0] = -1;
-        }
-        if (s_sigwinchPipe[1] >= 0) {
-            ::close(s_sigwinchPipe[1]);
-            s_sigwinchPipe[1] = -1;
+            m_tty->write("\x1b[?1006l");
+            m_tty->write("\x1b[?1002l");
         }
         if (s_previousHandler) {
             qInstallMessageHandler(s_previousHandler);
@@ -107,37 +91,36 @@ void TuiScreenBase::initTerminal(bool altScreen)
         fail("Tui: cannot be constructed on a worker thread");
         return;
     }
-    if (!isatty(STDOUT_FILENO)) {
+    if (!m_tty->isInteractive()) {
         qWarning("Tui: stdout is not a terminal");
         return;
     }
 
     s_active   = this;
-    m_rawMode  = std::make_unique<RawMode>(altScreen);
-    m_tier     = tui::detectColorTier();
+    m_tier     = m_tty->colorTier();
 
-    struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0)
-            m_columns = ws.ws_col;
-        if (ws.ws_row > 0)
-            m_rows = ws.ws_row;
-    }
+    const QSize sz = m_tty->size();
+    if (sz.width() > 0)
+        m_columns = sz.width();
+    if (sz.height() > 0)
+        m_rows = sz.height();
 
-    m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
-    connect(m_stdinNotifier, &QSocketNotifier::activated, this, &TuiScreenBase::onStdinReady);
+    // stdin + SIGWINCH are owned by the tty: it reads raw keystroke bytes
+    // (dataReceived) and reports resizes (sizeChanged). dataReceived feeds the
+    // KeyParser; sizeChanged → the virtual onSigwinch slot (InlineRegion
+    // overrides it to re-clamp its region before the re-render).
+    connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiScreenBase::onTtyData);
+    connect(m_tty.get(), &TuiAnsiTty::sizeChanged, this, &TuiScreenBase::onSigwinch);
+    // altScreen is a LocalTty concern (TuiScreen=true, InlineRegion=false); the
+    // tty consumes it in start() to enter the right RawMode. Slice A hardcodes
+    // LocalTtyAnsiTty — a later slice that injects the tty sets it via the
+    // factory instead.
+    static_cast<LocalTtyAnsiTty*>(m_tty.get())->setAltScreen(altScreen);
+    m_tty->start();
 
     m_escapeTimer = new QTimer(this);
     m_escapeTimer->setSingleShot(true);
     connect(m_escapeTimer, &QTimer::timeout, this, &TuiScreenBase::onEscapeTimeout);
-
-    if (::pipe(s_sigwinchPipe) == 0) {
-        m_sigwinchNotifier = new QSocketNotifier(s_sigwinchPipe[0],
-                                                  QSocketNotifier::Read, this);
-        connect(m_sigwinchNotifier, &QSocketNotifier::activated,
-                this, &TuiScreenBase::onSigwinch);
-        std::signal(SIGWINCH, sigwinchHandler);
-    }
 }
 
 // -----------------------------------------------------------------------------
@@ -157,8 +140,8 @@ void TuiScreenBase::scheduleRender()
 
 void TuiScreenBase::onSigwinch()
 {
-    char buf[16];
-    ::read(s_sigwinchPipe[0], buf, sizeof(buf));
+    // The tty drained the SIGWINCH self-pipe; just re-render. (InlineRegion
+    // overrides this to re-clamp regionHeight from m_tty->size() first.)
     scheduleRender();
 }
 
@@ -360,14 +343,12 @@ void TuiScreenBase::appendCursorSequence(QByteArray& out, int startRow) const
 
 // -----------------------------------------------------------------------------
 
-void TuiScreenBase::onStdinReady()
+void TuiScreenBase::onTtyData(const QByteArray& bytes)
 {
-    char buf[64];
-    ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
-    if (n <= 0)
+    if (bytes.isEmpty())
         return;
 
-    m_keyParser.feed(buf, static_cast<size_t>(n));
+    m_keyParser.feed(bytes.constData(), static_cast<size_t>(bytes.size()));
 
     if (m_keyParser.state() == tui::KeyParser::StEscape &&
         !m_escapeTimer->isActive())

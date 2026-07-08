@@ -578,7 +578,12 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (renders against a remote device). Nothing implemented yet.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
-  interface).
+  interface). **Slice A LANDED** (`lib/tui/terminal/ansi-tty.h` +
+  `local-ansi-tty.{h,cpp}`): `TuiAnsiTty` interface + `LocalTtyAnsiTty` impl own
+  all fd/signal I/O; `TuiScreenBase`/`Screen`/`InlineRegion` route through
+  `m_tty` (behavior-identical, 198/198 tests). Remaining: `TuiTerminal` cell
+  layer, `SocketAnsiTty`/`BufferAnsiTty`, `s_active`→registry + worker-guard
+  dissolution (§6), Screen/InlineRegion `Placement` unification (§5).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,

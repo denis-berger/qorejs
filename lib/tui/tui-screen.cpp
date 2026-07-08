@@ -1,8 +1,5 @@
 #include "tui-screen.h"
 
-#include <sys/ioctl.h>
-#include <unistd.h>
-
 // -----------------------------------------------------------------------------
 
 TuiScreen::TuiScreen(QObject* parent)
@@ -26,15 +23,9 @@ void TuiScreen::doRender()
 {
     m_renderPending = false;
 
-    struct winsize ws;
-    int cols = 80;
-    int rows = 24;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0)
-            cols = ws.ws_col;
-        if (ws.ws_row > 0)
-            rows = ws.ws_row;
-    }
+    const QSize sz = m_tty->size();   // fresh ioctl; {80,24} default on failure
+    const int cols = sz.width();
+    const int rows = sz.height();
 
     bool firstRender = !m_everRendered;
     m_everRendered = true;
@@ -69,7 +60,7 @@ void TuiScreen::doRender()
         tui::emitFull(m_buffer, m_tier, out);
     appendCursorSequence(out, /*startRow=*/1);
     m_lastOutput = out;
-    ::write(STDOUT_FILENO, out.constData(), out.size());
+    m_tty->write(out);
     m_frontBuffer = m_buffer;
 
     // On the first frame, m_columns/m_rows were pre-seeded by initTerminal(),

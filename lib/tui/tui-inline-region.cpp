@@ -2,9 +2,6 @@
 
 #include <QCoreApplication>
 
-#include <sys/ioctl.h>
-#include <unistd.h>
-
 // -----------------------------------------------------------------------------
 
 TuiInlineRegion::TuiInlineRegion(QObject* parent)
@@ -25,10 +22,7 @@ void TuiInlineRegion::emitExitSequence()
         return;
     m_exited = true;
 
-    struct winsize ws;
-    int termRows = 24;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0)
-        termRows = ws.ws_row;
+    const int termRows = m_tty->size().height();
 
     QByteArray seq;
     if (m_clearOnExit) {
@@ -43,7 +37,7 @@ void TuiInlineRegion::emitExitSequence()
         seq += QByteArray::number(termRows);
         seq += ";1H\n";
     }
-    ::write(STDOUT_FILENO, seq.constData(), seq.size());
+    m_tty->write(seq);
 }
 
 // -----------------------------------------------------------------------------
@@ -97,7 +91,7 @@ void TuiInlineRegion::componentComplete()
     QByteArray alloc;
     for (int i = 0; i < m_regionHeight; ++i)
         alloc += '\n';
-    ::write(STDOUT_FILENO, alloc.constData(), alloc.size());
+    m_tty->write(alloc);
 
     m_buffer.resize(m_columns, m_regionHeight);
     m_frontBuffer.resize(m_columns, m_regionHeight);
@@ -114,15 +108,9 @@ void TuiInlineRegion::doRender()
 {
     m_renderPending = false;
 
-    struct winsize ws;
-    int cols = 80;
-    int termRows = 24;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0)
-            cols = ws.ws_col;
-        if (ws.ws_row > 0)
-            termRows = ws.ws_row;
-    }
+    const QSize sz = m_tty->size();   // fresh ioctl; {80,24} default on failure
+    const int cols = sz.width();
+    const int termRows = sz.height();
 
     bool firstRender = !m_everRendered;
     m_everRendered = true;
@@ -177,7 +165,7 @@ void TuiInlineRegion::doRender()
     }
     appendCursorSequence(out, startRow);
     m_lastOutput = out;
-    ::write(STDOUT_FILENO, out.constData(), out.size());
+    m_tty->write(out);
     m_frontBuffer = m_buffer;
 
     // See TuiScreen::doRender: notify the columns/rows bindings on the first
@@ -195,12 +183,10 @@ void TuiInlineRegion::doRender()
 
 void TuiInlineRegion::log(const QString& text)
 {
-    struct winsize ws;
     int termRows = m_rows;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_row > 0)
-            termRows = ws.ws_row;
-    }
+    const int ttyRows = m_tty->size().height();
+    if (ttyRows > 0)
+        termRows = ttyRows;
 
     int regionTop = termRows - m_regionHeight + 1;
     int lineCount = text.count(QLatin1Char('\n')) + 1;
@@ -232,7 +218,7 @@ void TuiInlineRegion::log(const QString& text)
     out += "\x1b[0m";
     out += "\x1b[?25l";  // keep cursor hidden until the next render
 
-    ::write(STDOUT_FILENO, out.constData(), out.size());
+    m_tty->write(out);
 
     emit logged(text);
 }
@@ -241,21 +227,16 @@ void TuiInlineRegion::log(const QString& text)
 
 void TuiInlineRegion::onSigwinch()
 {
-    char buf[16];
-    ::read(s_sigwinchPipe[0], buf, sizeof(buf));
-
-    struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
-        if (ws.ws_col > 0)
-            m_columns = ws.ws_col;
-        if (ws.ws_row > 0) {
-            m_rows = ws.ws_row;
-            if (m_regionHeight >= m_rows) {
-                m_regionHeight = m_rows - 1;
-                if (!m_shrinkWarned) {
-                    m_shrinkWarned = true;
-                    qWarning("Tui.InlineRegion: regionHeight shrunk to %d", m_regionHeight);
-                }
+    const QSize sz = m_tty->size();
+    if (sz.width() > 0)
+        m_columns = sz.width();
+    if (sz.height() > 0) {
+        m_rows = sz.height();
+        if (m_regionHeight >= m_rows) {
+            m_regionHeight = m_rows - 1;
+            if (!m_shrinkWarned) {
+                m_shrinkWarned = true;
+                qWarning("Tui.InlineRegion: regionHeight shrunk to %d", m_regionHeight);
             }
         }
     }
