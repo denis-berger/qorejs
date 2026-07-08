@@ -95,6 +95,8 @@ var examples = [
                   "interval=\"60\"", "level=\"dbg\""] },
     { file: "examples/elf-header.js",
       stdoutHas: ["class:", "machine:", "entry:", "data:"] },
+    { file: "examples/tui-replay.js",
+      stdoutHas: ["after typing 'qore'", "qorejs!"] },
 ];
 
 function runExample(spec) {
