@@ -1,5 +1,6 @@
 #include "tui-screen-base.h"
 #include "tui-popup.h"
+#include "tui/terminal/buffer-ansi-tty.h"
 #include "tui/terminal/headless-ansi-tty.h"
 #include "tui/terminal/local-ansi-tty.h"
 #include "tui/terminal/raw-mode.h"
@@ -24,15 +25,18 @@ QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
 TuiScreenBase::TuiScreenBase(QObject* parent)
     : TuiItem(parent)
 {
-    // Select the endpoint from isatty(stdout) up front: LocalTtyAnsiTty when
-    // interactive, HeadlessTty (fixed 80x24, discard writes, no fd/signal
-    // setup) when piped/non-tty. m_tty must exist in the ctor (not
-    // initTerminal) so QML property setters — e.g. setMouseMode, fired by
-    // bindings before componentComplete — see a valid endpoint. isatty() is a
-    // read-only syscall, safe on any thread; both ctors touch no globals, so
-    // the worker-thread guard in initTerminal still gates all the real
-    // fd/signal setup (which lives in LocalTtyAnsiTty::start()).
-    if (::isatty(STDOUT_FILENO))
+    // Select the endpoint up front: QOREJS_TTY=buffer forces the in-process
+    // test double (BufferAnsiTty) so a QML fixture can script keys/resizes
+    // headless; otherwise isatty(stdout) picks LocalTtyAnsiTty (interactive) or
+    // HeadlessTty (fixed 80x24, fd-1 pass-through, no fd/signal setup). m_tty
+    // must exist in the ctor (not initTerminal) so QML property setters — e.g.
+    // setMouseMode, fired by bindings before componentComplete — see a valid
+    // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
+    // ctors touch no globals, so the worker-thread guard in initTerminal still
+    // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
+    if (qgetenv("QOREJS_TTY") == "buffer")
+        m_tty = std::make_unique<BufferAnsiTty>();
+    else if (::isatty(STDOUT_FILENO))
         m_tty = std::make_unique<LocalTtyAnsiTty>();
     else
         m_tty = std::make_unique<HeadlessTty>();
@@ -302,6 +306,23 @@ QString TuiScreenBase::inspect() const
 QString TuiScreenBase::lastOutputString() const
 {
     return QString::fromUtf8(m_lastOutput);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::ttySendInput(const QString& text)
+{
+    m_tty->sendInput(text.toUtf8());
+}
+
+void TuiScreenBase::ttyResize(int cols, int rows)
+{
+    m_tty->sendResize(cols, rows);
+}
+
+QString TuiScreenBase::ttyCapturedOutput() const
+{
+    return QString::fromUtf8(m_tty->capturedOutput());
 }
 
 // -----------------------------------------------------------------------------

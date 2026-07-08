@@ -14,9 +14,10 @@
 // input + captured output) against this same interface.
 //
 // Note: write()/size() semantics are impl-specific. LocalTtyAnsiTty does a
-// fresh ioctl per size() call; HeadlessTty returns a fixed 80x24 and discards
-// writes. The TuiScreenBase ctor selects the impl from isatty(stdout), so
-// LocalTtyAnsiTty only ever runs interactively.
+// fresh ioctl per size() call; HeadlessTty returns a fixed 80x24 and passes
+// writes to fd 1; BufferAnsiTty captures writes + scripts input/resize. The
+// TuiScreenBase ctor selects the impl from isatty(stdout) (or QOREJS_TTY=buffer
+// for the test double), so LocalTtyAnsiTty only ever runs interactively.
 class TuiAnsiTty : public QObject {
     Q_OBJECT
 public:
@@ -33,6 +34,14 @@ public:
     virtual void setAltScreen(bool /*on*/) {} // alt-screen buffer vs inline (LocalTty concern)
     virtual void start() = 0;                 // enter raw + install notifiers/signal
     virtual void stop()  = 0;                 // idempotent teardown
+
+    // Reverse-direction surface — drive the tty instead of just talking to it.
+    // Defaults are no-ops so Local/Headless are unaffected; BufferAnsiTty
+    // overrides them (sendInput→dataReceived, sendResize→sizeChanged,
+    // capturedOutput→accumulated writes).
+    virtual void sendInput(const QByteArray& /*bytes*/) {}
+    virtual void sendResize(int /*cols*/, int /*rows*/) {}
+    virtual QByteArray capturedOutput() const { return {}; }
 
 signals:
     void dataReceived(const QByteArray& bytes);   // raw keystrokes

@@ -1,15 +1,21 @@
 # TUI terminal abstraction — decoupling Screen from fd 0/1
 
-> **Status: Slice A LANDED (2026-07-08); Slice A.1 (HeadlessTty) LANDED.** The
-> `TuiAnsiTty` interface + two impls are in (`lib/tui/terminal/ansi-tty.h`,
-> `local-ansi-tty.{h,cpp}`, `headless-ansi-tty.h`); `TuiScreenBase` ctor picks
+> **Status: Slices A, A.1, A.2 LANDED.** The `TuiAnsiTty` interface + three
+> impls are in (`lib/tui/terminal/ansi-tty.h`, `local-ansi-tty.{h,cpp}`,
+> `headless-ansi-tty.h`, `buffer-ansi-tty.h`); `TuiScreenBase` ctor picks
 > `LocalTtyAnsiTty` (interactive) or `HeadlessTty` (piped/non-tty) on
-> `isatty(stdout)`, and `Screen`/`InlineRegion` route all fd/signal I/O through
-> `m_tty`. Behavior-identical (198/198 tests). The `TuiTerminal` cell layer,
-> `SocketAnsiTty`/`BufferAnsiTty`, the `s_active`→registry + worker-guard
-> dissolution (gated on §6), and the Screen/InlineRegion `Placement`
-> unification (§5) remain. The design/seams below are still accurate; the two
-> gotchas below cost real time and must hold for any follow-on slice.
+> `isatty(stdout)`, or `BufferAnsiTty` (test double) under `QOREJS_TTY=buffer`,
+> and `Screen`/`InlineRegion` route all fd/signal I/O through `m_tty`.
+> `BufferAnsiTty` (A.2) is the §2.1 in-process test double: captures writes,
+> scripts `sendInput`/`sendResize` (emit `dataReceived`/`sizeChanged`), and
+> `isInteractive()==true` so `initTerminal` runs the full input pipeline — letting
+> a QML fixture or JS driver pilot a TUI headless via `Q_INVOKABLE`
+> `ttySendInput`/`ttyResize`/`ttyCapturedOutput` forwarders on Screen, no PTY.
+> Behavior-identical (tests green). The `TuiTerminal` cell layer, `SocketAnsiTty`
+> (remote), the `s_active`→registry + worker-guard dissolution (gated on §6),
+> and the Screen/InlineRegion `Placement` unification (§5) remain. The
+> design/seams below are still accurate; the two gotchas below cost real time and
+> must hold for any follow-on slice.
 
 ## Slice A gotchas (discovered in implementation)
 
@@ -120,8 +126,13 @@ Implementations:
   size/caps from an in-band handshake (§4). `setRawMode` no-op (client owns its
   termios). `closed` from `disconnected`. **No statics, no termios, no signals →
   N instances coexist on one event loop.**
-- **`BufferAnsiTty`** — scripted input, captured output, fixed `size()`. Makes
-  Screen unit-testable headless (today the `isatty` check just bails).
+- **`BufferAnsiTty`** (LANDED, A.2) — scripted input, captured output, fixed
+  `size()`. The in-process test double: `isInteractive()==true` so
+  `initTerminal` runs the full pipeline, `start()`/`setRawMode` no-op; selected
+  by `QOREJS_TTY=buffer`. Driven via Screen's `Q_INVOKABLE`
+  `ttySendInput`/`ttyResize`/`ttyCapturedOutput` forwarders (the interface's
+  default-no-op `sendInput`/`sendResize`/`capturedOutput`). Makes Screen
+  unit-testable headless without a PTY.
 
 ### 2.2 `TuiTerminal` (high) — the cell display we drive
 

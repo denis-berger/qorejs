@@ -578,18 +578,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (renders against a remote device). Nothing implemented yet.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
-  interface). **Slice A + A.1 LANDED** (`lib/tui/terminal/ansi-tty.h` +
-  `local-ansi-tty.{h,cpp}` + header-only `headless-ansi-tty.h`): `TuiAnsiTty`
-  interface + two impls; the `TuiScreenBase` ctor picks `LocalTtyAnsiTty`
-  (interactive) or `HeadlessTty` (piped/non-tty: fixed 80×24, fd-1 pass-through,
-  no raw/signal/stdin) on `isatty(stdout)`, and `Screen`/`InlineRegion` route
-  all fd/signal I/O through `m_tty` (behavior-identical, 198/198 tests). The
-  headless split means `LocalTtyAnsiTty` is interactive-only; the deterministic
-  80×24 + no-signal-setup for the piped path lives in `HeadlessTty`. Remaining:
-  `TuiTerminal`
-  cell layer, `SocketAnsiTty`/`BufferAnsiTty` (scripted input), `s_active`
-  →registry + worker-guard dissolution (§6), Screen/InlineRegion `Placement`
-  unification (§5).
+  interface). **Slices A, A.1, A.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
+  `local-ansi-tty.{h,cpp}` + header-only `headless-ansi-tty.h` +
+  `buffer-ansi-tty.h`): `TuiAnsiTty` interface + three impls; the
+  `TuiScreenBase` ctor picks `LocalTtyAnsiTty` (interactive) or `HeadlessTty`
+  (piped/non-tty: fixed 80×24, fd-1 pass-through, no raw/signal/stdin) on
+  `isatty(stdout)`, or `BufferAnsiTty` (test double: captures writes, scripts
+  `sendInput`/`sendResize`, `isInteractive()==true` so the input pipeline runs)
+  under `QOREJS_TTY=buffer`, and `Screen`/`InlineRegion` route all fd/signal I/O
+  through `m_tty` (behavior-identical, tests green). `Screen` exposes
+  `Q_INVOKABLE ttySendInput`/`ttyResize`/`ttyCapturedOutput` forwarders so a QML
+  fixture or JS driver can pilot a TUI headless — no PTY. The headless split
+  means `LocalTtyAnsiTty` is interactive-only. Remaining: `TuiTerminal` cell
+  layer, `SocketAnsiTty` (remote), `s_active`→registry + worker-guard
+  dissolution (§6), Screen/InlineRegion `Placement` unification (§5).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,

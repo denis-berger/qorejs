@@ -41,6 +41,14 @@ public:
     Q_INVOKABLE QString inspect() const;
     Q_INVOKABLE QString lastOutputString() const;
 
+    // Test hooks forwarding to the tty's reverse-direction surface
+    // (ansi-tty.h sendInput/sendResize/capturedOutput). No-ops unless the ctor
+    // selected BufferAnsiTty (QOREJS_TTY=buffer); let a QML fixture script
+    // keystrokes/resizes and read captured frames headless, no PTY.
+    Q_INVOKABLE void ttySendInput(const QString& text);
+    Q_INVOKABLE void ttyResize(int cols, int rows);
+    Q_INVOKABLE QString ttyCapturedOutput() const;
+
     int  lastKey() const { return m_lastKey; }
     int  lastModifiers() const { return m_lastModifiers; }
     QString lastText() const { return m_lastText; }
