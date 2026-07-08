@@ -31,11 +31,10 @@ public:
     void start() override;                      // idempotent: RawMode + stdin + SIGWINCH
     void stop() override;                       // idempotent teardown
 
-    // altScreen is a LocalTty-specific concern (alt-screen buffer vs not); the
-    // screen sets it from its subclass (TuiScreen=true, InlineRegion=false)
-    // before start() so RawMode enters the right mode. Slice A hardcodes
-    // LocalTtyAnsiTty, so this is concrete rather than on the interface.
-    void setAltScreen(bool a) { m_altScreen = a; }
+    // altScreen selects the alt-screen buffer vs inline; the screen sets it
+    // from its subclass (TuiScreen=true, InlineRegion=false) before start()
+    // so RawMode enters the right mode. No-op on the base/HeadlessTty.
+    void setAltScreen(bool a) override { m_altScreen = a; }
 
 private:
     void onStdinReady();           // ::read → emit dataReceived

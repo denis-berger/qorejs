@@ -1,14 +1,15 @@
 # TUI terminal abstraction — decoupling Screen from fd 0/1
 
-> **Status: Slice A LANDED (2026-07-08).** The `TuiAnsiTty` interface +
-> `LocalTtyAnsiTty` impl are in (`lib/tui/terminal/ansi-tty.h`,
-> `local-ansi-tty.{h,cpp}`); `TuiScreenBase`/`Screen`/`InlineRegion` route all
-> fd/signal I/O through `m_tty`. Behavior-identical (198/198 tests). The
-> `TuiTerminal` cell layer, `SocketAnsiTty`/`BufferAnsiTty`, the `s_active`
-> →registry + worker-guard dissolution (gated on §6), and the Screen/InlineRegion
-> `Placement` unification (§5) remain. The design/seams below are still
-> accurate; the two gotchas below cost real time and must hold for any
-> follow-on slice.
+> **Status: Slice A LANDED (2026-07-08); Slice A.1 (HeadlessTty) LANDED.** The
+> `TuiAnsiTty` interface + two impls are in (`lib/tui/terminal/ansi-tty.h`,
+> `local-ansi-tty.{h,cpp}`, `headless-ansi-tty.h`); `TuiScreenBase` ctor picks
+> `LocalTtyAnsiTty` (interactive) or `HeadlessTty` (piped/non-tty) on
+> `isatty(stdout)`, and `Screen`/`InlineRegion` route all fd/signal I/O through
+> `m_tty`. Behavior-identical (198/198 tests). The `TuiTerminal` cell layer,
+> `SocketAnsiTty`/`BufferAnsiTty`, the `s_active`→registry + worker-guard
+> dissolution (gated on §6), and the Screen/InlineRegion `Placement`
+> unification (§5) remain. The design/seams below are still accurate; the two
+> gotchas below cost real time and must hold for any follow-on slice.
 
 ## Slice A gotchas (discovered in implementation)
 
@@ -22,13 +23,21 @@
    a `setAltScreen()` setter (called from `initTerminal`, which knows it), not a
    ctor param.
 
-2. **`doRender()` has no `s_active`/`isatty` guard — headless renders still write.**
+2. **`doRender()` has no `s_active`/`isatty` guard — headless renders still run.**
    When `initTerminal` bails on `!isatty` (piped/file stdout), child reactivity
-   still calls `scheduleRender`→`doRender`, which writes ANSI frames to fd 1 at
-   default 80×24. So `tty->write()` is unconditional (not gated on
-   `isInteractive()`) and `tty->size()` does a **fresh ioctl every call** (never
-   cached at construction) returning {80,24} on failure — caching breaks the
-   piped-Screen layout tests (`test-tui-fill-share*.sh`, `test-tui-measure-clamp.sh`).
+   still calls `scheduleRender`→`doRender`, which renders into `m_buffer` and
+   writes a frame to fd 1 at a default 80×24. **Slice A.1 (HeadlessTty) retired
+   the LocalTtyAnsiTty constraint this used to impose:** the ctor now routes the
+   piped path to `HeadlessTty` (fixed 80×24, fd-1 pass-through, no
+   raw/signal/stdin), so `LocalTtyAnsiTty` is interactive-only and the
+   "never-cache size / unconditional write" wording no longer constrains it.
+   Two reader shapes both stay green: (a) the layout tests
+   (`test-tui-fill-share*.sh`, `test-tui-measure-clamp.sh`) assert in-process via
+   `TuiScreenBase::inspect()` / `lastOutputString()` and print an `*_OK` marker
+   to fd 2; (b) `test-tui-qoreml.sh` greps a rendered label straight off stdout
+   (after ANSI-stripping) — which is why `HeadlessTty::write()` passes through to
+   fd 1 rather than discarding. `BufferAnsiTty` (scripted input + captured
+   output) remains deferred.
 
 ---
 

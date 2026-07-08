@@ -26,8 +26,9 @@ LocalTtyAnsiTty::~LocalTtyAnsiTty()
 
 bool LocalTtyAnsiTty::write(const QByteArray& ansi)
 {
-    // Unconditional ::write to fd 1 — NOT gated on isInteractive(). A headless
-    // (piped) render still writes; see ansi-tty.h invariant.
+    // Direct ::write to fd 1. LocalTtyAnsiTty is interactive-only (the
+    // TuiScreenBase ctor selects HeadlessTty for the piped path), so this is
+    // only reached on a real terminal.
     return ::write(STDOUT_FILENO, ansi.constData(), size_t(ansi.size())) >= 0;
 }
 
@@ -36,7 +37,7 @@ bool LocalTtyAnsiTty::write(const QByteArray& ansi)
 QSize LocalTtyAnsiTty::size() const
 {
     // Fresh ioctl every call (never cached): doRender re-reads each frame, and
-    // the headless path relies on the 80x24 default when ioctl fails.
+    // a resize (SIGWINCH) only changes what the next ioctl returns.
     struct winsize ws;
     int cols = 80, rows = 24;
     if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {

@@ -1,5 +1,6 @@
 #include "tui-screen-base.h"
 #include "tui-popup.h"
+#include "tui/terminal/headless-ansi-tty.h"
 #include "tui/terminal/local-ansi-tty.h"
 #include "tui/terminal/raw-mode.h"
 #include "tui/render/unicode-width.h"
@@ -8,6 +9,8 @@
 #include <QCoreApplication>
 #include <QThread>
 #include <QRect>
+
+#include <unistd.h>
 
 #include <cstdlib>
 
@@ -20,14 +23,19 @@ QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
 
 TuiScreenBase::TuiScreenBase(QObject* parent)
     : TuiItem(parent)
-    , m_tty(std::make_unique<LocalTtyAnsiTty>())
 {
-    // m_tty is constructed here (not in initTerminal) so QML property setters
-    // — e.g. setMouseMode, fired by bindings before componentComplete — see a
-    // valid endpoint, and a headless render (piped stdout) can still write
-    // frames via it even when start() is never called. LocalTtyAnsiTty's ctor
-    // touches no globals, so the worker-thread guard in initTerminal still
-    // gates all the real fd/signal setup.
+    // Select the endpoint from isatty(stdout) up front: LocalTtyAnsiTty when
+    // interactive, HeadlessTty (fixed 80x24, discard writes, no fd/signal
+    // setup) when piped/non-tty. m_tty must exist in the ctor (not
+    // initTerminal) so QML property setters — e.g. setMouseMode, fired by
+    // bindings before componentComplete — see a valid endpoint. isatty() is a
+    // read-only syscall, safe on any thread; both ctors touch no globals, so
+    // the worker-thread guard in initTerminal still gates all the real
+    // fd/signal setup (which lives in LocalTtyAnsiTty::start()).
+    if (::isatty(STDOUT_FILENO))
+        m_tty = std::make_unique<LocalTtyAnsiTty>();
+    else
+        m_tty = std::make_unique<HeadlessTty>();
 }
 
 // -----------------------------------------------------------------------------
@@ -112,10 +120,10 @@ void TuiScreenBase::initTerminal(bool altScreen)
     connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiScreenBase::onTtyData);
     connect(m_tty.get(), &TuiAnsiTty::sizeChanged, this, &TuiScreenBase::onSigwinch);
     // altScreen is a LocalTty concern (TuiScreen=true, InlineRegion=false); the
-    // tty consumes it in start() to enter the right RawMode. Slice A hardcodes
-    // LocalTtyAnsiTty — a later slice that injects the tty sets it via the
-    // factory instead.
-    static_cast<LocalTtyAnsiTty*>(m_tty.get())->setAltScreen(altScreen);
+    // tty consumes it in start() to enter the right RawMode. No-op on
+    // HeadlessTty, but this path is unreachable there (initTerminal bailed on
+    // !isInteractive above) — polymorphic regardless.
+    m_tty->setAltScreen(altScreen);
     m_tty->start();
 
     m_escapeTimer = new QTimer(this);
