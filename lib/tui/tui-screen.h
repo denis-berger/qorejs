@@ -10,7 +10,4 @@ public:
     explicit TuiScreen(QObject* parent = nullptr);
 
     void componentComplete() override;
-
-protected:
-    void doRender() override;
 };

@@ -32,7 +32,7 @@ signals:
     void clearOnExitChanged();
 
 protected:
-    void doRender() override;
+    void prepareRegion(int termRows) override;
     void onSigwinch() override;
 
 private:

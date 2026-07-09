@@ -594,9 +594,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `KeyParser` + escape timer + diff/force; `TuiScreenBase` parses bytes→events
   and renders cells→ANSI via `present()`. **§5.2 LANDED:** `log()` routes its
   post-scroll redraw through `present()` via `m_forceFull` (visually-identical,
-  not byte-identical) — one flag unifies first-frame/resize/log. Remaining:
+  not byte-identical) — one flag unifies first-frame/resize/log. **§5 LANDED:**
+  the two ~90% copy-paste `doRender` bodies collapsed into one concrete
+  `TuiScreenBase::doRender()`; placement hooks are `overlaysSupported()` (gates
+  `paintOverlays`) + `prepareRegion(termRows)` (inline clamp); `resized()` fires
+  on the back/region dimension mismatch. Behavior-identical, tests green. Remaining:
   `SocketAnsiTty` (remote), `s_active`→registry + worker-guard dissolution (§6),
-  Screen/InlineRegion `Placement` unification (§5).
+  and §5's deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,
+  `overlaysSupported()` → terminal capability — no dedup gain).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,

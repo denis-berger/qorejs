@@ -118,7 +118,14 @@ protected:
     // The topmost open overlay if it is modal, else nullptr.
     TuiItem* topModalOverlay() const;
 
-    virtual void doRender() = 0;
+    // The single render path for both placements. Subclasses no longer
+    // override it; placement variation is via prepareRegion() (InlineRegion
+    // clamps regionHeight) and overlaysSupported() (Fullscreen paints overlays).
+    void doRender();
+    // Let a placement adjust its region from the fresh term size before the back
+    // buffer is sized. Fullscreen no-op (region == term); InlineRegion clamps
+    // regionHeight to termRows-1 and pushes it to the terminal.
+    virtual void prepareRegion(int termRows);
     virtual void onSigwinch();
 
     void dispatchMouseEvent(const tui::MouseEvent& ev);

@@ -170,6 +170,80 @@ void TuiScreenBase::onSigwinch()
 
 // -----------------------------------------------------------------------------
 
+void TuiScreenBase::doRender()
+{
+    m_renderPending = false;
+
+    const QSize term = m_terminal->termSize();
+    const int cols     = term.width();
+    const int termRows = term.height();
+
+    const bool firstRender = !m_everRendered;
+    m_everRendered = true;
+    const bool colsDiff = (cols != m_columns);
+    const bool rowsDiff = (termRows != m_rows);
+    m_columns = cols;
+    m_rows    = termRows;
+
+    // Placement-specific region prep: InlineRegion clamps regionHeight to
+    // termRows-1 and pushes it to the terminal; Fullscreen is a no-op (its
+    // region == the full terminal).
+    prepareRegion(termRows);
+
+    // Size the back buffer to the (placement-aware) region before painting. A
+    // back/region dimension mismatch also records that the region changed size
+    // since last frame — the unified trigger for resized() below.
+    const QSize region = m_terminal->size();
+    tui::CellBuffer& buf = m_terminal->buffer();
+    bool regionChanged = false;
+    if (buf.cols() != region.width() || buf.rows() != region.height()) {
+        buf.resize(region.width(), region.height());
+        regionChanged = true;
+    }
+
+    YGNodeStyleSetWidth(yogaNode(), float(region.width()));
+    YGNodeStyleSetHeight(yogaNode(), float(region.height()));
+
+    for (int i = 0; i < childCount(); ++i)
+        applyAttachedPropsTree(childAt(i));
+
+    YGNodeCalculateLayout(yogaNode(), float(region.width()), float(region.height()), YGDirectionLTR);
+    applyLayoutResults();
+
+    buf.clear();
+
+    const tui::ColorTier tier = m_terminal->colorTier();
+    for (int i = 0; i < childCount(); ++i)
+        paintTree(childAt(i), buf, tier);
+    if (overlaysSupported())   // Fullscreen only; InlineRegion has no room above
+        paintOverlays(buf, tier);
+
+    m_terminal->present(cursorInfoForFocused());
+
+    // On the first frame m_columns/m_rows were pre-seeded by initTerminal(), so
+    // colsDiff/rowsDiff are false — but the columns/rows bindings were evaluated
+    // at their initial 0 and need a notify to pick up the real size. resized()
+    // is reserved for genuine post-launch REGION size changes: Fullscreen's
+    // region == term, so any term-size change counts; InlineRegion's region is
+    // (cols, clamped regionHeight), so a term-row-only change that doesn't trip
+    // the clamp leaves it steady. Both surface as regionChanged above.
+    if (firstRender || colsDiff)
+        emit columnsChanged();
+    if (firstRender || rowsDiff)
+        emit rowsChanged();
+    if (regionChanged && !firstRender)
+        emit resized();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::prepareRegion(int /*termRows*/)
+{
+    // Fullscreen: region == term, nothing to adjust. InlineRegion overrides.
+}
+
+// -----------------------------------------------------------------------------
+
 void TuiScreenBase::paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier)
 {
     if (!item->isVisible())

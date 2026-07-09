@@ -1,6 +1,6 @@
 # TUI terminal abstraction — decoupling Screen from fd 0/1
 
-> **Status: Slices A, A.1, A.2, B, §5.2 LANDED.** The `TuiAnsiTty` interface + three
+> **Status: Slices A, A.1, A.2, B, §5.2, §5 LANDED.** The `TuiAnsiTty` interface + three
 > impls are in (`lib/tui/terminal/ansi-tty.h`, `local-ansi-tty.{h,cpp}`,
 > `headless-ansi-tty.h`, `buffer-ansi-tty.h`); `TuiScreenBase` ctor picks
 > `LocalTtyAnsiTty` (interactive) or `HeadlessTty` (piped/non-tty) on
@@ -22,14 +22,19 @@
 > Terminal from `TuiItem`. `present()`'s force rule — `!everRendered || forceFull
 > || back.size≠front.size` — is proven equivalent to both old `doRender` emit
 > blocks (first-frame, cols/rows change, Inline region-clamp/buffer-resize all
-> surface as a back/front size mismatch). `log()` reproduced verbatim (§5.2
-> forceFull rewrite LANDED (§5.2): `log()` keeps its scrollback pre-amble, then
-> sets `m_forceFull` + calls `present()` for the post-scroll redraw — one flag
-> unifies first-frame/resize/log. Visually-identical, not byte-identical: +a
-> redundant leading `CUP+ED` (emitFull repaints every cell anyway) and one fewer
-> trailing SGR reset; the substring byte-pin test stays green). Behavior-identical, tests green.
+> surface as a back/front size mismatch). **§5.2 LANDED:** `log()` keeps its
+> scrollback pre-amble, then sets `m_forceFull` + calls `present()` for the
+> post-scroll redraw — one flag unifies first-frame/resize/log. Visually-identical,
+> not byte-identical (+a redundant leading `CUP+ED`; one fewer trailing SGR reset);
+> the substring byte-pin test stays green. **§5 LANDED:** the two ~90% copy-paste
+> `doRender` bodies collapsed into one concrete `TuiScreenBase::doRender()`;
+> placement variation is `overlaysSupported()` (gates `paintOverlays`) + a new
+> `prepareRegion(termRows)` virtual (inline clamp). `resized()` fires on the
+> back/region dimension mismatch — equivalent to both old per-placement
+> `sizeChanged` rules. Behavior-identical, tests green.
 > Remaining: `SocketAnsiTty` (remote), `s_active`→registry + worker-guard
-> dissolution (gated on §6), Screen/InlineRegion `Placement` unification (§5).
+> dissolution (gated on §6); §5 deferred sub-parts (regionHeight/clearOnExit →
+> `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
 > The design/seams below are still accurate; the two gotchas below cost real time
 > and must hold for any follow-on slice.
 
@@ -219,6 +224,17 @@ SSH window-change / a custom frame). Aligns with the existing `m_everRendered`
 first-frame logic.
 
 ## 5. Screen / InlineRegion unify into TuiTerminal config
+
+> **CORE LANDED:** the two `doRender` bodies collapsed into one concrete
+> `TuiScreenBase::doRender()` (`lib/tui/tui-screen-base.cpp`); placement hooks are
+> `overlaysSupported()` (gates `paintOverlays`, fullscreen only) and a new
+> `prepareRegion(termRows)` virtual (inline `regionHeight` clamp + `setRegionHeight`).
+> `resized()` fires on the back/region dimension mismatch, equivalent to both old
+> `sizeChanged` rules. The subclasses dropped their `doRender` overrides.
+> **Deferred sub-parts (no dedup gain, churn stable QML API):** moving
+> `regionHeight`/`clearOnExit` into `TuiTerminalConfig`, and making
+> `overlaysSupported()` a `TuiTerminal` capability — they stay as `InlineRegion`
+> Q_PROPERTY / `TuiScreenBase` virtual. The table/design below is the full vision.
 
 Today `TuiScreen::doRender` and `TuiInlineRegion::doRender` are ~90% copy-paste.
 Every delta is a *terminal-presentation* concern; NONE is scene-graph:
