@@ -1,0 +1,125 @@
+#pragma once
+
+#include "tui/input/key-parser.h"      // KeyParser
+#include "tui/input/key.h"             // KeyEvent / MouseEvent
+#include "tui/render/ansi-emitter.h"   // ColorTier
+#include "tui/render/cell-buffer.h"    // CellBuffer
+#include "tui/terminal/ansi-tty.h"     // TuiAnsiTty
+
+#include <QByteArray>
+#include <QObject>
+#include <QSize>
+#include <QTimer>
+
+#include <memory>
+
+// Resolved hardware-cursor state for one frame. Built by the Screen from its
+// focused TuiItem (cursorInfoForFocused) and passed to present(); decouples the
+// Terminal from the scene graph (it never sees a TuiItem). {visible=false}
+// => present() emits "\x1b[?25l" (hide) for the frame.
+struct TuiCursorInfo {
+    bool visible = false;
+    int  col = 0;     // buffer-local column, 0-based
+    int  row = 0;     // buffer-local row, 0-based
+    int  shape = 0;   // DECSCUSR shape code
+};
+
+struct TuiTerminalConfig {
+    enum Placement { Fullscreen, InlineBottom };
+    Placement placement = Fullscreen;
+};
+
+// TuiTerminal — the cell-display layer of the terminal abstraction
+// (plans/tui-terminal-abstraction.md §2.2). Owns the front/back CellBuffers,
+// the ColorTier, the KeyParser + escape timer, lastOutput/everRendered/diff
+// flags, and the diff/full-emit + cursor + tty-write pipeline. Slice A moved
+// the byte I/O into TuiAnsiTty; this layer sits above it: bytes->events
+// (parses keystrokes, emits keyEvent/mouseEvent/interrupted) and cells->ANSI
+// (present/log). The Screen paints into buffer(), then calls present() once
+// per frame. It does NOT include tui-item.h — the scene hands it a
+// TuiCursorInfo rather than a focused item.
+class TuiTerminal : public QObject {
+    Q_OBJECT
+public:
+    // Takes ownership of the tty (the TuiScreenBase ctor builds the impl via
+    // its 3-way isatty/QOREJS_TTY branch, then moves it in).
+    TuiTerminal(std::unique_ptr<TuiAnsiTty> tty, TuiTerminalConfig cfg,
+                QObject* parent = nullptr);
+    ~TuiTerminal() override;
+
+    // --- lifecycle (called from TuiScreenBase::initTerminal, after its guards) ---
+    void start(bool altScreen);   // tty->setAltScreen + tty->start
+    void stop();                  // tty->stop (idempotent)
+
+    // --- size surface ---
+    QSize termSize() const;       // raw tty size (m_tty->size())
+    QSize size() const;           // the REGION: Fullscreen == termSize;
+                                  //   InlineBottom == (termW, min(regionHeight, termH-1))
+    int   originRow() const;      // 1 (Fullscreen) | termH - size().height() + 1 (Inline)
+    bool  altScreen() const { return m_cfg.placement == TuiTerminalConfig::Fullscreen; }
+
+    // --- painting surface ---
+    tui::CellBuffer& buffer() { return m_back; }   // back buffer; doRender sizes+clears+paints into it
+    tui::ColorTier   colorTier() const { return m_tier; }
+
+    // --- frame output ---
+    // Emits diff-vs-front (or full when forced), cursor sequence, writes to the
+    // tty, swaps front=back, updates lastOutput. Forced when: first frame,
+    // m_forceFull set, or the region changed size since last frame (detected as
+    // a back/front dimension mismatch, since doRender sizes back to size()
+    // before painting). Equivalent to the two old doRender emit blocks.
+    void present(const TuiCursorInfo& cursor);
+
+    // --- configuration (reactive) ---
+    bool diffEnabled() const { return m_diffEnabled; }
+    void setDiffEnabled(bool e);
+    void setRegionHeight(int h);   // InlineBottom effective region (post-clamp)
+
+    // --- inline scrollback (InlineBottom only) ---
+    // Verbatim reproduction of the old InlineRegion::log byte stream. Does NOT
+    // route through present() and does NOT touch m_front/m_lastOutput (matching
+    // the original). The §5.2 forceFull rewrite is deferred (not byte-identical).
+    void log(const QString& text);
+
+    // --- test seams ---
+    QByteArray lastOutput() const { return m_lastOutput; }
+
+    // --- reverse-direction forwarders (BufferAnsiTty test double path) ---
+    void sendInput(const QByteArray& b) { m_tty->sendInput(b); }
+    void sendResize(int cols, int rows) { m_tty->sendResize(cols, rows); }
+    QByteArray capturedOutput() const { return m_tty->capturedOutput(); }
+
+    // Raw endpoint — for the few writes that bypass present() (mouse SGR,
+    // inline exit-sequence, inline region allocation). All other output goes
+    // through present().
+    TuiAnsiTty* tty() const { return m_tty.get(); }
+
+signals:
+    void keyEvent(const tui::KeyEvent& ev);
+    void mouseEvent(const tui::MouseEvent& ev);
+    void interrupted();    // Ctrl-C (0x03) seen — Terminal stops the drain here
+    void termResized(QSize newSize);   // tty sizeChanged relay -> Screen::onSigwinch
+    void closed();
+
+private:
+    void onTtyData(const QByteArray& bytes);   // feed KeyParser, start escape timer, drain
+    void onEscapeTimeout();                    // flushEscape + drain
+    void onTtySizeChanged();                   // emit termResized (clamp is the Screen's job)
+    void drainKeys();                          // KeyParser -> keyEvent; 0x03 -> interrupted + return
+    void drainMouse();                         // KeyParser mouse -> mouseEvent
+    void appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,
+                              int startRow) const;
+
+    std::unique_ptr<TuiAnsiTty> m_tty;
+    TuiTerminalConfig           m_cfg;
+    tui::CellBuffer             m_back;
+    tui::CellBuffer             m_front;
+    tui::ColorTier              m_tier = tui::ColorTier::Ansi16;
+    tui::KeyParser              m_keyParser;
+    QTimer*                     m_escapeTimer = nullptr;
+    QByteArray                  m_lastOutput;
+    bool                        m_everRendered = false;
+    bool                        m_diffEnabled  = true;
+    bool                        m_forceFull    = false;
+    int                         m_regionHeight = 0;   // InlineBottom effective region
+};

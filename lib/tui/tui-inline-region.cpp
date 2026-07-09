@@ -5,7 +5,7 @@
 // -----------------------------------------------------------------------------
 
 TuiInlineRegion::TuiInlineRegion(QObject* parent)
-    : TuiScreenBase(parent) {}
+    : TuiScreenBase(TuiTerminalConfig::InlineBottom, parent) {}
 
 // -----------------------------------------------------------------------------
 
@@ -22,7 +22,7 @@ void TuiInlineRegion::emitExitSequence()
         return;
     m_exited = true;
 
-    const int termRows = m_tty->size().height();
+    const int termRows = m_terminal->termSize().height();
 
     QByteArray seq;
     if (m_clearOnExit) {
@@ -37,7 +37,7 @@ void TuiInlineRegion::emitExitSequence()
         seq += QByteArray::number(termRows);
         seq += ";1H\n";
     }
-    m_tty->write(seq);
+    m_terminal->tty()->write(seq);
 }
 
 // -----------------------------------------------------------------------------
@@ -71,7 +71,7 @@ void TuiInlineRegion::componentComplete()
     // The engine (and this object) is normally leaked at process exit, so the
     // destructor's restore never runs — finalize the region on app shutdown
     // instead, which covers exit()/Qt.quit() and the raw-mode Ctrl-C path
-    // (QCoreApplication::exit(0) from TuiScreenBase::onStdinReady).
+    // (QCoreApplication::exit(0) from the terminal's interrupted signal).
     if (auto* app = QCoreApplication::instance())
         connect(app, &QCoreApplication::aboutToQuit,
                 this, [this] { emitExitSequence(); });
@@ -91,10 +91,10 @@ void TuiInlineRegion::componentComplete()
     QByteArray alloc;
     for (int i = 0; i < m_regionHeight; ++i)
         alloc += '\n';
-    m_tty->write(alloc);
+    m_terminal->tty()->write(alloc);
 
-    m_buffer.resize(m_columns, m_regionHeight);
-    m_frontBuffer.resize(m_columns, m_regionHeight);
+    // The back/front cell buffers are sized by the first doRender (via the
+    // terminal) — present()'s first-frame force covers the initial frame.
 
     s_previousHandler = qInstallMessageHandler(tuiMessageHandler);
 
@@ -108,9 +108,9 @@ void TuiInlineRegion::doRender()
 {
     m_renderPending = false;
 
-    const QSize sz = m_tty->size();   // fresh ioctl; {80,24} default on failure
-    const int cols = sz.width();
-    const int termRows = sz.height();
+    const QSize term = m_terminal->termSize();
+    const int cols = term.width();
+    const int termRows = term.height();
 
     bool firstRender = !m_everRendered;
     m_everRendered = true;
@@ -120,6 +120,9 @@ void TuiInlineRegion::doRender()
     m_columns = cols;
     m_rows = termRows;
 
+    // Clamp the region to leave at least the prompt's own line visible. (No
+    // regionHeightChanged here — the Q_PROPERTY NOTIFY only fires from the
+    // setter; the clamp is an internal adjustment, matching the original.)
     if (termRows > 0 && m_regionHeight >= termRows) {
         m_regionHeight = termRows - 1;
         if (!m_shrinkWarned) {
@@ -128,45 +131,34 @@ void TuiInlineRegion::doRender()
         }
         sizeChanged = true;
     }
+    m_terminal->setRegionHeight(m_regionHeight);
 
-    if (m_buffer.cols() != cols || m_buffer.rows() != m_regionHeight) {
-        m_buffer.resize(cols, m_regionHeight);
+    const QSize region = m_terminal->size();   // (cols, min(regionHeight, termRows-1))
+    tui::CellBuffer& buf = m_terminal->buffer();
+    if (buf.cols() != region.width() || buf.rows() != region.height()) {
+        buf.resize(region.width(), region.height());
         sizeChanged = true;
     }
 
-    YGNodeStyleSetWidth(yogaNode(), float(cols));
-    YGNodeStyleSetHeight(yogaNode(), float(m_regionHeight));
+    YGNodeStyleSetWidth(yogaNode(), float(region.width()));
+    YGNodeStyleSetHeight(yogaNode(), float(region.height()));
 
     for (int i = 0; i < childCount(); ++i)
         applyAttachedPropsTree(childAt(i));
 
-    YGNodeCalculateLayout(yogaNode(), float(cols), float(m_regionHeight), YGDirectionLTR);
+    YGNodeCalculateLayout(yogaNode(), float(region.width()), float(region.height()), YGDirectionLTR);
     applyLayoutResults();
 
-    m_buffer.clear();
+    buf.clear();
 
+    const tui::ColorTier tier = m_terminal->colorTier();
     for (int i = 0; i < childCount(); ++i)
-        paintTree(childAt(i));
+        paintTree(childAt(i), buf, tier);
+    // No paintOverlays — InlineRegion has no room above the live region.
 
-    int startRow = termRows - m_regionHeight + 1;
-
-    QByteArray out;
-    if (m_diffEnabled && !sizeChanged) {
-        tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out, startRow);
-    } else {
-        // Full redraw (first frame or a size change). emitFull writes exactly
-        // `cols` cells per row with no erase, so a width shrink would leave the
-        // previous, wider frame's tail on screen. Clear from the region top to
-        // end of screen first (ED, mode 0 — leaves the scrollback above intact).
-        out += "\x1b[";
-        out += QByteArray::number(startRow);
-        out += ";1H\x1b[J";
-        tui::emitFull(m_buffer, m_tier, out, startRow);
-    }
-    appendCursorSequence(out, startRow);
-    m_lastOutput = out;
-    m_tty->write(out);
-    m_frontBuffer = m_buffer;
+    m_terminal->present(cursorInfoForFocused());
+    // present() emits diff vs front, or full (with the inline region-top erase
+    // prefix) when forced by first-frame / region-change, at originRow().
 
     // See TuiScreen::doRender: notify the columns/rows bindings on the first
     // frame (size pre-seeded by initTerminal) and on genuine changes; reserve
@@ -183,43 +175,7 @@ void TuiInlineRegion::doRender()
 
 void TuiInlineRegion::log(const QString& text)
 {
-    int termRows = m_rows;
-    const int ttyRows = m_tty->size().height();
-    if (ttyRows > 0)
-        termRows = ttyRows;
-
-    int regionTop = termRows - m_regionHeight + 1;
-    int lineCount = text.count(QLatin1Char('\n')) + 1;
-    int extraNewlines = m_regionHeight - lineCount;
-    if (extraNewlines < 0)
-        extraNewlines = 0;
-
-    QByteArray out;
-
-    // Cursor to region top, clear to end of screen.
-    out += "\x1b[";
-    out += QByteArray::number(regionTop);
-    out += ";1H\x1b[J";
-
-    // Print the log text + newlines to scroll it into scrollback. The tty is in
-    // raw mode (OPOST off) for key reading, so a bare LF keeps its column and
-    // multi-line text staircases — emit CR+LF for embedded newlines. (Harmless
-    // if ONLCR happens to be on: the terminal just sees a redundant CR.)
-    QString scrolled = text;
-    scrolled.replace(QLatin1Char('\n'), QStringLiteral("\r\n"));
-    out += scrolled.toUtf8();
-    out += '\n';
-    for (int i = 0; i < extraNewlines; ++i)
-        out += '\n';
-
-    // Redraw the region at the bottom (same absolute position).
-    int startRow = termRows - m_regionHeight + 1;
-    tui::emitFull(m_buffer, m_tier, out, startRow);
-    out += "\x1b[0m";
-    out += "\x1b[?25l";  // keep cursor hidden until the next render
-
-    m_tty->write(out);
-
+    m_terminal->log(text);
     emit logged(text);
 }
 
@@ -227,7 +183,7 @@ void TuiInlineRegion::log(const QString& text)
 
 void TuiInlineRegion::onSigwinch()
 {
-    const QSize sz = m_tty->size();
+    const QSize sz = m_terminal->termSize();
     if (sz.width() > 0)
         m_columns = sz.width();
     if (sz.height() > 0) {

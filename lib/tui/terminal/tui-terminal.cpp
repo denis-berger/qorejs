@@ -1,0 +1,240 @@
+#include "tui-terminal.h"
+
+#include <QtGlobal>
+#include <QLatin1Char>
+#include <QString>
+
+// -----------------------------------------------------------------------------
+
+TuiTerminal::TuiTerminal(std::unique_ptr<TuiAnsiTty> tty, TuiTerminalConfig cfg,
+                         QObject* parent)
+    : QObject(parent)
+    , m_tty(std::move(tty))
+    , m_cfg(cfg)
+    , m_tier(m_tty ? m_tty->colorTier() : tui::ColorTier::Ansi16)
+{
+    // The escape timer fires when the KeyParser has sat in StEscape long
+    // enough to rule out a multi-byte sequence, flushing a bare ESC. Owned
+    // here (was created in TuiScreenBase::initTerminal); never started unless
+    // onTtyData runs, which requires start() -> the interactive path.
+    m_escapeTimer = new QTimer(this);
+    m_escapeTimer->setSingleShot(true);
+    connect(m_escapeTimer, &QTimer::timeout, this, &TuiTerminal::onEscapeTimeout);
+
+    if (m_tty) {
+        connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiTerminal::onTtyData);
+        connect(m_tty.get(), &TuiAnsiTty::sizeChanged,  this, &TuiTerminal::onTtySizeChanged);
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+TuiTerminal::~TuiTerminal()
+{
+    if (m_tty)
+        m_tty->stop();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::start(bool altScreen)
+{
+    if (!m_tty)
+        return;
+    m_tty->setAltScreen(altScreen);
+    m_tty->start();
+}
+
+void TuiTerminal::stop()
+{
+    if (m_tty)
+        m_tty->stop();
+}
+
+// -----------------------------------------------------------------------------
+
+QSize TuiTerminal::termSize() const
+{
+    return m_tty ? m_tty->size() : QSize(80, 24);
+}
+
+QSize TuiTerminal::size() const
+{
+    const QSize t = termSize();
+    if (m_cfg.placement == TuiTerminalConfig::Fullscreen)
+        return t;
+    // InlineBottom: the region sits at the bottom of the normal buffer; never
+    // taller than termRows-1 (leave at least the prompt's own line visible).
+    const int h = (t.height() > 1) ? qMin(m_regionHeight, t.height() - 1)
+                                   : m_regionHeight;
+    return QSize(t.width(), h);
+}
+
+int TuiTerminal::originRow() const
+{
+    if (m_cfg.placement == TuiTerminalConfig::Fullscreen)
+        return 1;
+    return termSize().height() - size().height() + 1;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::setDiffEnabled(bool e)
+{
+    m_diffEnabled = e;
+}
+
+void TuiTerminal::setRegionHeight(int h)
+{
+    m_regionHeight = h;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::present(const TuiCursorInfo& cursor)
+{
+    const int startRow = originRow();
+    // Unified stale-diff rule. Equivalent to both old doRender emit blocks:
+    //   Fullscreen gate: m_diffEnabled && !sizeChanged && !firstRender
+    //   Inline gate:     m_diffEnabled && !sizeChanged   (firstRender folded in)
+    // firstFrame covers the first-render term; the back/front dimension
+    // mismatch covers every cols/rows/clamp/buffer-resize change (doRender
+    // sizes m_back to size() before painting, and m_front is last frame's back).
+    const bool regionChanged = (m_back.cols() != m_front.cols() ||
+                                m_back.rows() != m_front.rows());
+    const bool force = !m_everRendered || m_forceFull || regionChanged;
+
+    QByteArray out;
+    if (m_diffEnabled && !force) {
+        tui::emitDiff(m_front, m_back, m_tier, out, startRow);
+    } else {
+        // Inline full path: emitFull writes exactly `cols` cells per row with
+        // no erase, so a width shrink would leave the previous wider frame's
+        // tail on screen. Clear from the region top to end of screen first
+        // (ED, mode 0 — leaves the scrollback above intact). Fullscreen uses
+        // the alt-screen so there is no tail to clear.
+        if (!altScreen())
+            out += "\x1b[" + QByteArray::number(startRow) + ";1H\x1b[J";
+        tui::emitFull(m_back, m_tier, out, startRow);
+    }
+
+    appendCursorSequence(out, cursor, startRow);
+
+    m_lastOutput   = out;
+    m_tty->write(out);
+
+    m_forceFull    = false;
+    m_everRendered = true;
+    m_front        = m_back;   // copy: sizes m_front, matches the old per-frame assignment
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,
+                                       int startRow) const
+{
+    if (ci.visible) {
+        // CUP (1-based) to the cursor cell, set DECSCUSR shape, show cursor.
+        out += "\x1b[" + QByteArray::number(startRow + ci.row) + ';'
+             + QByteArray::number(ci.col + 1) + 'H';
+        out += "\x1b[" + QByteArray::number(ci.shape) + " q";
+        out += "\x1b[?25h";
+    } else {
+        // No hardware cursor this frame — keep it hidden.
+        out += "\x1b[?25l";
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::log(const QString& text)
+{
+    // Verbatim reproduction of the old InlineRegion::log byte stream. InlineBottom
+    // only (caller guards). Does NOT go through present() and does NOT touch
+    // m_front/m_lastOutput — matching the original.
+    const int regionTop = originRow();
+    const int H         = size().height();
+    const int lineCount = text.count(QLatin1Char('\n')) + 1;
+    int extra = H - lineCount;
+    if (extra < 0)
+        extra = 0;
+
+    QByteArray out;
+    // Cursor to region top, clear to end of screen.
+    out += "\x1b[" + QByteArray::number(regionTop) + ";1H\x1b[J";
+
+    // Print the log text + newlines to scroll it into scrollback. The tty is in
+    // raw mode (OPOST off) for key reading, so a bare LF keeps its column and
+    // multi-line text staircases — emit CR+LF for embedded newlines.
+    QString scrolled = text;
+    scrolled.replace(QLatin1Char('\n'), QStringLiteral("\r\n"));
+    out += scrolled.toUtf8();
+    out += '\n';
+    for (int i = 0; i < extra; ++i)
+        out += '\n';
+
+    // Redraw the region at the bottom (same absolute position).
+    tui::emitFull(m_back, m_tier, out, regionTop);
+    out += "\x1b[0m";
+    out += "\x1b[?25l";   // keep cursor hidden until the next render
+
+    m_tty->write(out);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::onTtyData(const QByteArray& bytes)
+{
+    if (bytes.isEmpty())
+        return;
+
+    m_keyParser.feed(bytes.constData(), static_cast<size_t>(bytes.size()));
+
+    if (m_keyParser.state() == tui::KeyParser::StEscape &&
+        !m_escapeTimer->isActive())
+        m_escapeTimer->start(50);
+
+    drainKeys();
+    drainMouse();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::onEscapeTimeout()
+{
+    m_keyParser.flushEscape();
+    drainKeys();
+    drainMouse();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::onTtySizeChanged()
+{
+    // The Screen (onSigwinch) re-clamps its regionHeight and schedules a
+    // re-render; present()'s region-change detection then forces a full frame.
+    emit termResized(termSize());
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::drainKeys()
+{
+    while (m_keyParser.hasEvent()) {
+        tui::KeyEvent ev = m_keyParser.nextEvent();
+
+        // Ctrl-C: stop the drain (no mouse events after) and let the host exit.
+        if (ev.key == tui::Key(0x03)) {
+            emit interrupted();
+            return;
+        }
+
+        emit keyEvent(ev);
+    }
+}
+
+void TuiTerminal::drainMouse()
+{
+    while (m_keyParser.hasMouseEvent())
+        emit mouseEvent(m_keyParser.nextMouseEvent());
+}

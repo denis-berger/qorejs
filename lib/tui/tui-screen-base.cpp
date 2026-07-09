@@ -22,24 +22,30 @@ QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
 
 // -----------------------------------------------------------------------------
 
-TuiScreenBase::TuiScreenBase(QObject* parent)
+TuiScreenBase::TuiScreenBase(TuiTerminalConfig::Placement placement, QObject* parent)
     : TuiItem(parent)
 {
     // Select the endpoint up front: QOREJS_TTY=buffer forces the in-process
     // test double (BufferAnsiTty) so a QML fixture can script keys/resizes
     // headless; otherwise isatty(stdout) picks LocalTtyAnsiTty (interactive) or
-    // HeadlessTty (fixed 80x24, fd-1 pass-through, no fd/signal setup). m_tty
+    // HeadlessTty (fixed 80x24, fd-1 pass-through, no fd/signal setup). The tty
     // must exist in the ctor (not initTerminal) so QML property setters — e.g.
     // setMouseMode, fired by bindings before componentComplete — see a valid
     // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
     // ctors touch no globals, so the worker-thread guard in initTerminal still
     // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
+    // The terminal owns the tty (moved in) plus the cell buffers + parser.
+    std::unique_ptr<TuiAnsiTty> tty;
     if (qgetenv("QOREJS_TTY") == "buffer")
-        m_tty = std::make_unique<BufferAnsiTty>();
+        tty = std::make_unique<BufferAnsiTty>();
     else if (::isatty(STDOUT_FILENO))
-        m_tty = std::make_unique<LocalTtyAnsiTty>();
+        tty = std::make_unique<LocalTtyAnsiTty>();
     else
-        m_tty = std::make_unique<HeadlessTty>();
+        tty = std::make_unique<HeadlessTty>();
+
+    TuiTerminalConfig cfg;
+    cfg.placement = placement;
+    m_terminal = new TuiTerminal(std::move(tty), cfg, this);
 }
 
 // -----------------------------------------------------------------------------
@@ -52,13 +58,14 @@ void TuiScreenBase::setMouseMode(MouseMode m)
     const bool nowTracking = (m != None);
     m_mouseMode = m;
     if (nowTracking != wasTracking) {
+        TuiAnsiTty* tty = m_terminal->tty();
         if (nowTracking) {
-            m_tty->write("\x1b[?1002h");
-            m_tty->write("\x1b[?1006h");
+            tty->write("\x1b[?1002h");
+            tty->write("\x1b[?1006h");
             setMouseTracking(true);
         } else {
-            m_tty->write("\x1b[?1006l");
-            m_tty->write("\x1b[?1002l");
+            tty->write("\x1b[?1006l");
+            tty->write("\x1b[?1002l");
             setMouseTracking(false);
         }
     }
@@ -71,8 +78,9 @@ TuiScreenBase::~TuiScreenBase()
 {
     if (s_active == this) {
         if (m_mouseMode != None) {
-            m_tty->write("\x1b[?1006l");
-            m_tty->write("\x1b[?1002l");
+            TuiAnsiTty* tty = m_terminal->tty();
+            tty->write("\x1b[?1006l");
+            tty->write("\x1b[?1002l");
         }
         if (s_previousHandler) {
             qInstallMessageHandler(s_previousHandler);
@@ -103,36 +111,39 @@ void TuiScreenBase::initTerminal(bool altScreen)
         fail("Tui: cannot be constructed on a worker thread");
         return;
     }
-    if (!m_tty->isInteractive()) {
+    if (!m_terminal->tty()->isInteractive()) {
         qWarning("Tui: stdout is not a terminal");
         return;
     }
 
-    s_active   = this;
-    m_tier     = m_tty->colorTier();
+    s_active = this;
 
-    const QSize sz = m_tty->size();
+    // Pre-seed the cached size so componentComplete (InlineRegion's region
+    // clamp + region allocation) sees the real terminal dimensions before the
+    // first doRender.
+    const QSize sz = m_terminal->termSize();
     if (sz.width() > 0)
         m_columns = sz.width();
     if (sz.height() > 0)
         m_rows = sz.height();
 
-    // stdin + SIGWINCH are owned by the tty: it reads raw keystroke bytes
-    // (dataReceived) and reports resizes (sizeChanged). dataReceived feeds the
-    // KeyParser; sizeChanged → the virtual onSigwinch slot (InlineRegion
-    // overrides it to re-clamp its region before the re-render).
-    connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiScreenBase::onTtyData);
-    connect(m_tty.get(), &TuiAnsiTty::sizeChanged, this, &TuiScreenBase::onSigwinch);
+    // The terminal parses raw keystroke bytes (dataReceived) into key/mouse
+    // events and relays resizes (termResized). Wire its signals to the scene's
+    // dispatch + the onSigwinch virtual (InlineRegion overrides it to re-clamp
+    // regionHeight before the re-render).
+    connect(m_terminal, &TuiTerminal::keyEvent,    this, &TuiScreenBase::dispatchKeyEvent);
+    connect(m_terminal, &TuiTerminal::mouseEvent,  this, &TuiScreenBase::dispatchMouseEvent);
+    connect(m_terminal, &TuiTerminal::interrupted, this, [this] {
+        emit interrupted();
+        QCoreApplication::exit(0);
+    });
+    connect(m_terminal, &TuiTerminal::termResized, this, &TuiScreenBase::onSigwinch);
+
     // altScreen is a LocalTty concern (TuiScreen=true, InlineRegion=false); the
     // tty consumes it in start() to enter the right RawMode. No-op on
     // HeadlessTty, but this path is unreachable there (initTerminal bailed on
     // !isInteractive above) — polymorphic regardless.
-    m_tty->setAltScreen(altScreen);
-    m_tty->start();
-
-    m_escapeTimer = new QTimer(this);
-    m_escapeTimer->setSingleShot(true);
-    connect(m_escapeTimer, &QTimer::timeout, this, &TuiScreenBase::onEscapeTimeout);
+    m_terminal->start(altScreen);
 }
 
 // -----------------------------------------------------------------------------
@@ -159,11 +170,11 @@ void TuiScreenBase::onSigwinch()
 
 // -----------------------------------------------------------------------------
 
-void TuiScreenBase::paintTree(TuiItem* item)
+void TuiScreenBase::paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier)
 {
     if (!item->isVisible())
         return;
-    item->paint(m_buffer, m_tier);
+    item->paint(buf, tier);
     if (item->border() && item->width() >= 2 && item->height() >= 2) {
         // Border style: explicit borderFg/Bg win, else the Border theme role,
         // else terminal default.  Attrs from the role are OR-merged (e.g.
@@ -172,22 +183,22 @@ void TuiScreenBase::paintTree(TuiItem* item)
                                      item->borderBg());
         uint32_t bfg = (bs.fg >= 0) ? (uint32_t(bs.fg) & 0xFFFFFFu) : tui::ColorDefault;
         uint32_t bbg = (bs.bg >= 0) ? (uint32_t(bs.bg) & 0xFFFFFFu) : tui::ColorDefault;
-        m_buffer.drawBorder(item->x(), item->y(), item->width(), item->height(),
-                            bfg, bbg, item->borderTitle(), uint8_t(bs.attrs),
-                            item->resolvedBorderGlyphs());
+        buf.drawBorder(item->x(), item->y(), item->width(), item->height(),
+                       bfg, bbg, item->borderTitle(), uint8_t(bs.attrs),
+                       item->resolvedBorderGlyphs());
     }
     if (!item->clipsChildren())
         for (int i = 0; i < item->childCount(); ++i) {
             TuiItem* child = item->childAt(i);
             if (child->isOverlay())
                 continue;  // painted by paintOverlays()
-            paintTree(child);
+            paintTree(child, buf, tier);
         }
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiScreenBase::paintOverlays()
+void TuiScreenBase::paintOverlays(tui::CellBuffer& buf, tui::ColorTier tier)
 {
     if (m_overlays.isEmpty())
         return;
@@ -199,7 +210,7 @@ void TuiScreenBase::paintOverlays()
             break;
         }
     if (anyDim)
-        m_buffer.applyDim();
+        buf.applyDim();
 
     for (TuiItem* ov : m_overlays) {
         if (!ov->isVisible())
@@ -208,8 +219,8 @@ void TuiScreenBase::paintOverlays()
         // (possibly dimmed) background never shows through gaps between widgets.
         for (int r = ov->y(); r < ov->y() + ov->height(); ++r)
             for (int c = ov->x(); c < ov->x() + ov->width(); ++c)
-                m_buffer.setCell(c, r, tui::Cell{});
-        paintTree(ov);
+                buf.setCell(c, r, tui::Cell{});
+        paintTree(ov, buf, tier);
     }
 }
 
@@ -276,10 +287,11 @@ void TuiScreenBase::applyAttachedPropsTree(TuiItem* item)
 QString TuiScreenBase::inspect() const
 {
     QString result;
-    for (int r = 0; r < m_buffer.rows(); ++r) {
+    const tui::CellBuffer& buf = m_terminal->buffer();
+    for (int r = 0; r < buf.rows(); ++r) {
         QString line;
-        for (int c = 0; c < m_buffer.cols(); ++c) {
-            const tui::Cell& cell = m_buffer.cellAt(c, r);
+        for (int c = 0; c < buf.cols(); ++c) {
+            const tui::Cell& cell = buf.cellAt(c, r);
             if (cell.ch == tui::kWideContinuation)
                 continue;
             if (cell.ch < 0x20) {
@@ -305,33 +317,38 @@ QString TuiScreenBase::inspect() const
 
 QString TuiScreenBase::lastOutputString() const
 {
-    return QString::fromUtf8(m_lastOutput);
+    return QString::fromUtf8(m_terminal->lastOutput());
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiScreenBase::ttySendInput(const QString& text)
 {
-    m_tty->sendInput(text.toUtf8());
+    m_terminal->sendInput(text.toUtf8());
 }
 
 void TuiScreenBase::ttyResize(int cols, int rows)
 {
-    m_tty->sendResize(cols, rows);
+    m_terminal->sendResize(cols, rows);
 }
 
 QString TuiScreenBase::ttyCapturedOutput() const
 {
-    return QString::fromUtf8(m_tty->capturedOutput());
+    return QString::fromUtf8(m_terminal->capturedOutput());
 }
 
 // -----------------------------------------------------------------------------
 
+bool TuiScreenBase::diffEnabled() const
+{
+    return m_terminal->diffEnabled();
+}
+
 void TuiScreenBase::setDiffEnabled(bool v)
 {
-    if (m_diffEnabled == v)
+    if (m_terminal->diffEnabled() == v)
         return;
-    m_diffEnabled = v;
+    m_terminal->setDiffEnabled(v);
     emit diffEnabledChanged();
 }
 
@@ -348,77 +365,18 @@ void TuiScreenBase::setHardwareCursor(bool v)
 
 // -----------------------------------------------------------------------------
 
-void TuiScreenBase::appendCursorSequence(QByteArray& out, int startRow) const
+TuiCursorInfo TuiScreenBase::cursorInfoForFocused() const
 {
+    TuiCursorInfo ci;   // visible == false
     int col = 0, row = 0, shape = 0;
     if (m_focusedItem && m_focusedItem->hardwareCursorActive() &&
         m_focusedItem->cursorInfo(col, row, shape)) {
-        // CUP (1-based) to the cursor cell, set DECSCUSR shape, show cursor.
-        out += "\x1b[";
-        out += QByteArray::number(startRow + row);
-        out += ';';
-        out += QByteArray::number(col + 1);
-        out += 'H';
-        out += "\x1b[";
-        out += QByteArray::number(shape);
-        out += " q";
-        out += "\x1b[?25h";
-    } else {
-        // No hardware cursor this frame (non-text focus, none, scrolled out,
-        // virtual surface, or feature off) — keep it hidden.
-        out += "\x1b[?25l";
+        ci.visible = true;
+        ci.col     = col;
+        ci.row     = row;
+        ci.shape   = shape;
     }
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiScreenBase::onTtyData(const QByteArray& bytes)
-{
-    if (bytes.isEmpty())
-        return;
-
-    m_keyParser.feed(bytes.constData(), static_cast<size_t>(bytes.size()));
-
-    if (m_keyParser.state() == tui::KeyParser::StEscape &&
-        !m_escapeTimer->isActive())
-        m_escapeTimer->start(50);
-
-    while (m_keyParser.hasEvent()) {
-        tui::KeyEvent ev = m_keyParser.nextEvent();
-
-        if (ev.key == tui::Key(0x03)) {
-            emit interrupted();
-            QCoreApplication::exit(0);
-            return;
-        }
-
-        dispatchKeyEvent(ev);
-    }
-
-    while (m_keyParser.hasMouseEvent()) {
-        tui::MouseEvent mev = m_keyParser.nextMouseEvent();
-        dispatchMouseEvent(mev);
-    }
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiScreenBase::onEscapeTimeout()
-{
-    m_keyParser.flushEscape();
-    while (m_keyParser.hasEvent()) {
-        tui::KeyEvent ev = m_keyParser.nextEvent();
-        if (ev.key == tui::Key(0x03)) {
-            emit interrupted();
-            QCoreApplication::exit(0);
-            return;
-        }
-        dispatchKeyEvent(ev);
-    }
-    while (m_keyParser.hasMouseEvent()) {
-        tui::MouseEvent mev = m_keyParser.nextMouseEvent();
-        dispatchMouseEvent(mev);
-    }
+    return ci;
 }
 
 // -----------------------------------------------------------------------------

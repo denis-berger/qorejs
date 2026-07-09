@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 
 TuiScreen::TuiScreen(QObject* parent)
-    : TuiScreenBase(parent) {}
+    : TuiScreenBase(TuiTerminalConfig::Fullscreen, parent) {}
 
 // -----------------------------------------------------------------------------
 
@@ -23,9 +23,9 @@ void TuiScreen::doRender()
 {
     m_renderPending = false;
 
-    const QSize sz = m_tty->size();   // fresh ioctl; {80,24} default on failure
-    const int cols = sz.width();
-    const int rows = sz.height();
+    const QSize term = m_terminal->termSize();
+    const int cols = term.width();
+    const int rows = term.height();
 
     bool firstRender = !m_everRendered;
     m_everRendered = true;
@@ -35,33 +35,31 @@ void TuiScreen::doRender()
     m_columns = cols;
     m_rows = rows;
 
-    if (m_buffer.cols() != cols || m_buffer.rows() != rows)
-        m_buffer.resize(cols, rows);
+    // The terminal's region == full terminal for Fullscreen. Size the back
+    // buffer to it before painting (present() detects the region change as a
+    // back/front dimension mismatch and forces a full frame).
+    const QSize region = m_terminal->size();
+    tui::CellBuffer& buf = m_terminal->buffer();
+    if (buf.cols() != region.width() || buf.rows() != region.height())
+        buf.resize(region.width(), region.height());
 
-    YGNodeStyleSetWidth(yogaNode(), float(cols));
-    YGNodeStyleSetHeight(yogaNode(), float(rows));
+    YGNodeStyleSetWidth(yogaNode(), float(region.width()));
+    YGNodeStyleSetHeight(yogaNode(), float(region.height()));
 
     for (int i = 0; i < childCount(); ++i)
         applyAttachedPropsTree(childAt(i));
 
-    YGNodeCalculateLayout(yogaNode(), float(cols), float(rows), YGDirectionLTR);
+    YGNodeCalculateLayout(yogaNode(), float(region.width()), float(region.height()), YGDirectionLTR);
     applyLayoutResults();
 
-    m_buffer.clear();
+    buf.clear();
 
+    const tui::ColorTier tier = m_terminal->colorTier();
     for (int i = 0; i < childCount(); ++i)
-        paintTree(childAt(i));
-    paintOverlays();
+        paintTree(childAt(i), buf, tier);
+    paintOverlays(buf, tier);
 
-    QByteArray out;
-    if (m_diffEnabled && !sizeChanged && !firstRender)
-        tui::emitDiff(m_frontBuffer, m_buffer, m_tier, out);
-    else
-        tui::emitFull(m_buffer, m_tier, out);
-    appendCursorSequence(out, /*startRow=*/1);
-    m_lastOutput = out;
-    m_tty->write(out);
-    m_frontBuffer = m_buffer;
+    m_terminal->present(cursorInfoForFocused());
 
     // On the first frame, m_columns/m_rows were pre-seeded by initTerminal(),
     // so colsChanged/rowsChanged are false here — but the columns/rows bindings

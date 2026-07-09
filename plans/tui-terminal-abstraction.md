@@ -1,6 +1,6 @@
 # TUI terminal abstraction — decoupling Screen from fd 0/1
 
-> **Status: Slices A, A.1, A.2 LANDED.** The `TuiAnsiTty` interface + three
+> **Status: Slices A, A.1, A.2, B LANDED.** The `TuiAnsiTty` interface + three
 > impls are in (`lib/tui/terminal/ansi-tty.h`, `local-ansi-tty.{h,cpp}`,
 > `headless-ansi-tty.h`, `buffer-ansi-tty.h`); `TuiScreenBase` ctor picks
 > `LocalTtyAnsiTty` (interactive) or `HeadlessTty` (piped/non-tty) on
@@ -11,11 +11,23 @@
 > `isInteractive()==true` so `initTerminal` runs the full input pipeline — letting
 > a QML fixture or JS driver pilot a TUI headless via `Q_INVOKABLE`
 > `ttySendInput`/`ttyResize`/`ttyCapturedOutput` forwarders on Screen, no PTY.
-> Behavior-identical (tests green). The `TuiTerminal` cell layer, `SocketAnsiTty`
-> (remote), the `s_active`→registry + worker-guard dissolution (gated on §6),
-> and the Screen/InlineRegion `Placement` unification (§5) remain. The
-> design/seams below are still accurate; the two gotchas below cost real time and
-> must hold for any follow-on slice.
+> **Slice B (the `TuiTerminal` cell layer) LANDED:** `lib/tui/terminal/tui-terminal.{h,cpp}`
+> owns the tty + front/back `CellBuffer`s + `ColorTier` + `KeyParser` + escape
+> timer + lastOutput/everRendered/diff/force. `TuiScreenBase` holds a `TuiTerminal*`
+> (built in the ctor); it parses bytes→`keyEvent`/`mouseEvent`/`interrupted`
+> signals (Ctrl-C stops the mouse drain) and renders cells→ANSI via `present()`.
+> `doRender` collapsed to paint→`present()` in both `Screen`/`InlineRegion`;
+> `paintTree`/`paintOverlays` take explicit `CellBuffer&`+`ColorTier`; cursor info
+> flows through a `TuiCursorInfo` struct (`cursorInfoForFocused()`), decoupling
+> Terminal from `TuiItem`. `present()`'s force rule — `!everRendered || forceFull
+> || back.size≠front.size` — is proven equivalent to both old `doRender` emit
+> blocks (first-frame, cols/rows change, Inline region-clamp/buffer-resize all
+> surface as a back/front size mismatch). `log()` reproduced verbatim (§5.2
+> forceFull rewrite deferred — not byte-identical). Behavior-identical, tests green.
+> Remaining: `SocketAnsiTty` (remote), `s_active`→registry + worker-guard
+> dissolution (gated on §6), Screen/InlineRegion `Placement` unification (§5).
+> The design/seams below are still accurate; the two gotchas below cost real time
+> and must hold for any follow-on slice.
 
 ## Slice A gotchas (discovered in implementation)
 

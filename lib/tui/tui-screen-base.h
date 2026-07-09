@@ -1,12 +1,7 @@
 #pragma once
 
 #include "tui-item.h"
-#include "tui/terminal/ansi-tty.h"
-#include "tui/input/key-parser.h"
-#include "tui/render/ansi-emitter.h"
-#include "tui/render/cell-buffer.h"
-
-#include <memory>
+#include "tui/terminal/tui-terminal.h"   // TuiTerminal, TuiCursorInfo, TuiTerminalConfig
 
 #include <QPointer>
 #include <QTimer>
@@ -33,7 +28,11 @@ public:
     enum MouseMode { Explicit, Implicit, None };
     Q_ENUM(MouseMode)
 
-    explicit TuiScreenBase(QObject* parent = nullptr);
+    // `placement` selects the TuiTerminal config (Fullscreen for TuiScreen,
+    // InlineBottom for TuiInlineRegion). Only the two QML-exposed subclasses
+    // are constructed; they pass their placement up. Base is QML_ANONYMOUS.
+    explicit TuiScreenBase(TuiTerminalConfig::Placement placement,
+                            QObject* parent = nullptr);
     ~TuiScreenBase() override;
 
     void scheduleRender();
@@ -41,10 +40,10 @@ public:
     Q_INVOKABLE QString inspect() const;
     Q_INVOKABLE QString lastOutputString() const;
 
-    // Test hooks forwarding to the tty's reverse-direction surface
-    // (ansi-tty.h sendInput/sendResize/capturedOutput). No-ops unless the ctor
-    // selected BufferAnsiTty (QOREJS_TTY=buffer); let a QML fixture script
-    // keystrokes/resizes and read captured frames headless, no PTY.
+    // Test hooks forwarding to the terminal's reverse-direction surface
+    // (BufferAnsiTty: sendInput/sendResize/capturedOutput). No-ops unless the
+    // ctor selected BufferAnsiTty (QOREJS_TTY=buffer); let a QML fixture
+    // script keystrokes/resizes and read captured frames headless, no PTY.
     Q_INVOKABLE void ttySendInput(const QString& text);
     Q_INVOKABLE void ttyResize(int cols, int rows);
     Q_INVOKABLE QString ttyCapturedOutput() const;
@@ -53,7 +52,7 @@ public:
     int  lastModifiers() const { return m_lastModifiers; }
     QString lastText() const { return m_lastText; }
 
-    bool diffEnabled() const { return m_diffEnabled; }
+    bool diffEnabled() const;
     void setDiffEnabled(bool v);
 
     int columns() const { return m_columns; }
@@ -84,6 +83,10 @@ public:
 
     static TuiScreenBase* active() { return s_active; }
 
+    // Resolve the focused item's hardware-cursor state into the struct the
+    // terminal consumes. {visible=false} when no text widget holds focus.
+    TuiCursorInfo cursorInfoForFocused() const;
+
 signals:
     void keyPressed(int key, const QString& text);
     void interrupted();
@@ -100,10 +103,13 @@ signals:
 protected:
     void initTerminal(bool altScreen);
     void grantInitialFocus();
-    void paintTree(TuiItem* item);
+    // Paint the item subtree into `buf`. (The buffer + tier live in the
+    // terminal now; passed explicitly so paintTree has no implicit member
+    // dependency and the recursive call threads them down.)
+    void paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier);
     // Paint the open overlays on top of the already-rendered tree: optional
     // background dim, an opaque panel fill per overlay, then its subtree.
-    void paintOverlays();
+    void paintOverlays(tui::CellBuffer& buf, tui::ColorTier tier);
     void applyAttachedPropsTree(TuiItem* item);
 
     // The subtree that focus traversal and (when modal) input dispatch are
@@ -115,32 +121,26 @@ protected:
     virtual void doRender() = 0;
     virtual void onSigwinch();
 
-    // Append this frame's cursor-control sequence to `out`: either CUP +
-    // DECSCUSR shape + show for the focused text widget, or hide.  `startRow`
-    // is the emitter's 1-based row of buffer row 0 (1 fullscreen; computed for
-    // inline).  Always appends exactly one branch so stale cursors don't linger.
-    void appendCursorSequence(QByteArray& out, int startRow) const;
-
     void dispatchMouseEvent(const tui::MouseEvent& ev);
     TuiItem* itemAt(int col, int row, TuiItem* root);
 
-    std::unique_ptr<TuiAnsiTty>  m_tty;   // the terminal endpoint (Slice A: LocalTtyAnsiTty)
-    tui::CellBuffer              m_buffer;
-    tui::CellBuffer              m_frontBuffer;
-    tui::ColorTier               m_tier = tui::ColorTier::Ansi16;
-    bool                         m_diffEnabled = true;
+    // The cell-display layer: owns the tty, front/back cell buffers, the
+    // KeyParser + escape timer, and the cells->ANSI pipeline. Built in the
+    // ctor (the tty is selected up front so QML property setters like
+    // setMouseMode, fired before componentComplete, see a valid endpoint).
+    TuiTerminal*                 m_terminal = nullptr;
+
     bool                         m_hardwareCursor = true;
     MouseMode                    m_mouseMode = None;
     bool                         m_renderPending = false;
     // False until the first doRender() completes.  The first frame emits
-    // resized() unconditionally so data bindings to columns/rows (whose
-    // NOTIFY is resized) update from their initial 0 to the real size.
+    // resized()/columnsChanged()/rowsChanged() unconditionally so bindings
+    // update from their initial 0 to the real size.  (The terminal keeps its
+    // own everRendered that gates present()'s force flag; this one drives the
+    // notify logic — a different concern, kept separate deliberately.)
     bool                         m_everRendered = false;
     int                          m_columns = 0;
     int                          m_rows = 0;
-    tui::KeyParser               m_keyParser;
-    QByteArray                   m_lastOutput;
-    QTimer*                      m_escapeTimer = nullptr;
     TuiItem*                     m_focusedItem = nullptr;
     int                          m_lastKey = 0;
     int                          m_lastModifiers = 0;
@@ -162,8 +162,6 @@ protected:
 private:
     enum class Direction { Up, Down, Left, Right };
 
-    void onTtyData(const QByteArray& bytes);
-    void onEscapeTimeout();
     void dispatchKeyEvent(const tui::KeyEvent& ev);
     void collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out);
     void setFocusedItem(TuiItem* item);
