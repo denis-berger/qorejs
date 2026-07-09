@@ -76,9 +76,13 @@ public:
     void setRegionHeight(int h);   // InlineBottom effective region (post-clamp)
 
     // --- inline scrollback (InlineBottom only) ---
-    // Verbatim reproduction of the old InlineRegion::log byte stream. Does NOT
-    // route through present() and does NOT touch m_front/m_lastOutput (matching
-    // the original). The §5.2 forceFull rewrite is deferred (not byte-identical).
+    // Scrolls `text` into the real scrollback above the region (its own direct
+    // write — present() emits no user text), then redraws the region in place by
+    // setting m_forceFull and calling present(). The redraw is visually-identical
+    // to the old parallel emitFull+tail, not byte-identical: present's forced
+    // path emits a leading CUP+ED (redundant — emitFull repaints every cell) and
+    // one trailing SGR reset instead of two. See plans/tui-terminal-abstraction.md
+    // §5.2 / §8.6.
     void log(const QString& text);
 
     // --- test seams ---

@@ -578,7 +578,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (renders against a remote device). Nothing implemented yet.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
-  interface). **Slices A, A.1, A.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
+  interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
   `local-ansi-tty.{h,cpp}` + header-only `headless-ansi-tty.h` +
   `buffer-ansi-tty.h`): `TuiAnsiTty` interface + three impls; the
   `TuiScreenBase` ctor picks `LocalTtyAnsiTty` (interactive) or `HeadlessTty`
@@ -589,9 +589,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   through `m_tty` (behavior-identical, tests green). `Screen` exposes
   `Q_INVOKABLE ttySendInput`/`ttyResize`/`ttyCapturedOutput` forwarders so a QML
   fixture or JS driver can pilot a TUI headless — no PTY. The headless split
-  means `LocalTtyAnsiTty` is interactive-only. Remaining: `TuiTerminal` cell
-  layer, `SocketAnsiTty` (remote), `s_active`→registry + worker-guard
-  dissolution (§6), Screen/InlineRegion `Placement` unification (§5).
+  means `LocalTtyAnsiTty` is interactive-only. **Slice B (the `TuiTerminal`
+  cell layer) LANDED:** owns the tty + front/back `CellBuffer`s + `ColorTier` +
+  `KeyParser` + escape timer + diff/force; `TuiScreenBase` parses bytes→events
+  and renders cells→ANSI via `present()`. **§5.2 LANDED:** `log()` routes its
+  post-scroll redraw through `present()` via `m_forceFull` (visually-identical,
+  not byte-identical) — one flag unifies first-frame/resize/log. Remaining:
+  `SocketAnsiTty` (remote), `s_active`→registry + worker-guard dissolution (§6),
+  Screen/InlineRegion `Placement` unification (§5).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,

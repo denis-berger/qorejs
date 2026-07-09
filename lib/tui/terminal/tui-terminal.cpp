@@ -149,9 +149,12 @@ void TuiTerminal::appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,
 
 void TuiTerminal::log(const QString& text)
 {
-    // Verbatim reproduction of the old InlineRegion::log byte stream. InlineBottom
-    // only (caller guards). Does NOT go through present() and does NOT touch
-    // m_front/m_lastOutput — matching the original.
+    // InlineBottom only (sole caller: TuiInlineRegion::log). Scroll the text
+    // into the real scrollback ABOVE the region, then force a full present() to
+    // redraw the region in place at originRow(). §5.2: the same m_forceFull flag
+    // covers first-frame / resize / log — the three stale-diff causes — so log
+    // no longer needs its own emitFull+tail path (the pre-amble below is the
+    // only part that writes user text; present() redraws from m_back).
     const int regionTop = originRow();
     const int H         = size().height();
     const int lineCount = text.count(QLatin1Char('\n')) + 1;
@@ -159,26 +162,26 @@ void TuiTerminal::log(const QString& text)
     if (extra < 0)
         extra = 0;
 
-    QByteArray out;
+    QByteArray pre;
     // Cursor to region top, clear to end of screen.
-    out += "\x1b[" + QByteArray::number(regionTop) + ";1H\x1b[J";
+    pre += "\x1b[" + QByteArray::number(regionTop) + ";1H\x1b[J";
 
     // Print the log text + newlines to scroll it into scrollback. The tty is in
     // raw mode (OPOST off) for key reading, so a bare LF keeps its column and
     // multi-line text staircases — emit CR+LF for embedded newlines.
     QString scrolled = text;
     scrolled.replace(QLatin1Char('\n'), QStringLiteral("\r\n"));
-    out += scrolled.toUtf8();
-    out += '\n';
+    pre += scrolled.toUtf8();
+    pre += '\n';
     for (int i = 0; i < extra; ++i)
-        out += '\n';
+        pre += '\n';
 
-    // Redraw the region at the bottom (same absolute position).
-    tui::emitFull(m_back, m_tier, out, regionTop);
-    out += "\x1b[0m";
-    out += "\x1b[?25l";   // keep cursor hidden until the next render
+    m_tty->write(pre);          // disturbs the glass (scrolls the region up)
 
-    m_tty->write(out);
+    // Redraw the region in place. A hidden cursor matches the original tail
+    // ("\x1b[?25l"); the next real render re-asserts the focused item's cursor.
+    m_forceFull = true;
+    present(TuiCursorInfo{});
 }
 
 // -----------------------------------------------------------------------------

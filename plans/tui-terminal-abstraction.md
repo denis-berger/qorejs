@@ -1,6 +1,6 @@
 # TUI terminal abstraction — decoupling Screen from fd 0/1
 
-> **Status: Slices A, A.1, A.2, B LANDED.** The `TuiAnsiTty` interface + three
+> **Status: Slices A, A.1, A.2, B, §5.2 LANDED.** The `TuiAnsiTty` interface + three
 > impls are in (`lib/tui/terminal/ansi-tty.h`, `local-ansi-tty.{h,cpp}`,
 > `headless-ansi-tty.h`, `buffer-ansi-tty.h`); `TuiScreenBase` ctor picks
 > `LocalTtyAnsiTty` (interactive) or `HeadlessTty` (piped/non-tty) on
@@ -23,7 +23,11 @@
 > || back.size≠front.size` — is proven equivalent to both old `doRender` emit
 > blocks (first-frame, cols/rows change, Inline region-clamp/buffer-resize all
 > surface as a back/front size mismatch). `log()` reproduced verbatim (§5.2
-> forceFull rewrite deferred — not byte-identical). Behavior-identical, tests green.
+> forceFull rewrite LANDED (§5.2): `log()` keeps its scrollback pre-amble, then
+> sets `m_forceFull` + calls `present()` for the post-scroll redraw — one flag
+> unifies first-frame/resize/log. Visually-identical, not byte-identical: +a
+> redundant leading `CUP+ED` (emitFull repaints every cell anyway) and one fewer
+> trailing SGR reset; the substring byte-pin test stays green). Behavior-identical, tests green.
 > Remaining: `SocketAnsiTty` (remote), `s_active`→registry + worker-guard
 > dissolution (gated on §6), Screen/InlineRegion `Placement` unification (§5).
 > The design/seams below are still accurate; the two gotchas below cost real time
@@ -262,7 +266,16 @@ The QML elements `Screen`/`InlineRegion` stay as public API but become thin:
 a shared scene-graph base + a configured `TuiTerminal`. `overlaysSupported()`
 and `log()` stop being Screen virtuals — they are terminal capabilities.
 
-### 5.2 `log()` reuses present() via forceFull
+### 5.2 `log()` reuses present() via forceFull  — LANDED
+
+> Implemented in `TuiTerminal::log()` (`lib/tui/terminal/tui-terminal.cpp`).
+> Divergence from the pseudo-code below: the impl **keeps the `\n`→`\r\n`
+> substitution** in the pre-amble (raw-mode/OPOST-off staircase fix, commit
+> `17b3617`) — the pseudo-code's `text.toUtf8()` would drop it and break both
+> the staircase behavior and the `a\r\nb` byte-pin. It also passes a hidden
+> `TuiCursorInfo{}` (no `m_lastCursor` member) to match the original always-hide
+> tail. `present()` now also updates `m_front`/`m_lastOutput`/`m_everRendered`
+> (safe and correct, since the region on glass once again matches `m_back`).
 
 `log()` scrolls text into the real scrollback *above* the region, physically
 disturbing the glass so the diff front-buffer is no longer valid. Instead of a
