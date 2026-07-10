@@ -57,6 +57,25 @@
 > embedder-that-links-Tui path; the `ttyDevice` property is the qorejs/QML path).
 > The design/seams below are still accurate; the two gotchas below cost real time
 > and must hold for any follow-on slice.
+>
+> **§5.3 exit-restore delivery (follow-up fix).** The restore seq only leaves via
+> `TuiAnsiTty::stop()`, whose sole graceful caller was `~TuiTerminal` — but the
+> engine + Screen are leaked at process exit (`~TuiTerminal` never runs), so a
+> `StreamTty` client was stranded in alt-screen/hidden-cursor after a normal
+> `exit()`. Fixed by wiring `QCoreApplication::aboutToQuit → TuiTerminal::stop()`
+> in `initTerminal` for any tty whose new `selfRestoresOnExit()` is false;
+> `LocalTty` returns true (its byte-pinned atexit/signal path stays authoritative
+> and untouched). `StreamTty::stop()` blocks on `waitForBytesWritten` because it
+> runs as the loop unwinds — otherwise the bytes die in the socket buffer.
+> Covered by `tests/tui/test-tui-streamtty-restore.sh` (two-process: a collector
+> "client terminal" asserts it receives the restore markers after the host's
+> normal exit). Example: `examples/remote-screen.js` serves a Screen over a
+> loopback socket via `ttyDevice`.
+>
+> **Known gap (deferred to §7.1):** `StreamTty::start()` is a no-op, so it never
+> sends the alt-screen ENTER (`?1049h`) to the client — only the restore's
+> `?1049l` flows. And it renders at a fixed 80×24 (no client-size handshake yet).
+> Both are §7.1 (client handshake) work; the restore fix above is independent.
 
 ## Slice A gotchas (discovered in implementation)
 

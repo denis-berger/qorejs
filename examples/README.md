@@ -257,6 +257,7 @@ bus.subscribe("NameOwnerChanged", function (sigArgs) {
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `tui-dialog.js` | `qorejs tui-dialog.js` | A plain JS script pops up a modal Tui dialog (`dialog.qml`) via `Qt.createComponent` + `signalToPromise`, gets the answer, then pops up a **second** — "modal, then resume". Needs a real terminal. |
+| `remote-screen.js` | `qorejs remote-screen.js` | Serves a Tui `Screen` (`remote-screen.qml`) over a TCP socket instead of the local terminal, via the `ttyDevice` property (StreamTty seam). Self-contained loopback, so it runs unattended. Renders fixed 80×24 and sends no alt-screen enter yet (client-size handshake pending). |
 
 ---
 

@@ -42,6 +42,16 @@ public:
     // non-local tty (StreamTty) stores it and writes it in stop(). Default no-op.
     virtual void setRestoreSequence(const QByteArray& /*seq*/) {}
 
+    // Does this tty restore the client terminal on its own at process exit
+    // (async-signal-safe atexit/signal handler), independent of a graceful
+    // stop() call? LocalTty does (its RawMode arms atexit + signal doRestore),
+    // so the host must NOT also drive stop() at aboutToQuit — the fixed-array
+    // signal path is authoritative and byte-pinned. A non-local tty (StreamTty)
+    // does NOT: its restore bytes only leave via stop(), and the owning objects
+    // are leaked at process exit (~TuiTerminal never runs), so the host wires
+    // aboutToQuit -> stop() for it. Default false (host drives the exit stop).
+    virtual bool selfRestoresOnExit() const { return false; }
+
     // Reverse-direction surface — drive the tty instead of just talking to it.
     // Defaults are no-ops so Local/Headless are unaffected; BufferAnsiTty
     // overrides them (sendInput→dataReceived, sendResize→sizeChanged,

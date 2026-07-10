@@ -79,8 +79,13 @@ public:
     {
         // Send the registered teardown bytes once (§5.3) so a still-open client
         // is restored; a dropped connection self-resets at the client. Idempotent.
+        // stop() runs at aboutToQuit (host hook) with the event loop unwinding,
+        // so block until the bytes actually leave the socket — otherwise they
+        // sit in the write buffer and die with the process. waitForBytesWritten
+        // is a QIODevice virtual (QAbstractSocket overrides it); QtCore-safe.
         if (m_device && !m_restore.isEmpty()) {
             m_device->write(m_restore);
+            m_device->waitForBytesWritten(200);
             m_restore.clear();
         }
     }

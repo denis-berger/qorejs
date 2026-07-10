@@ -97,6 +97,9 @@ var examples = [
       stdoutHas: ["class:", "machine:", "entry:", "data:"] },
     { file: "examples/tui-replay.js",
       stdoutHas: ["after typing 'qore'", "qorejs!"] },
+    { file: "examples/remote-screen.js",
+      stdoutHas: ["serving a Tui Screen", "client received frame",
+                  "host resumes"] },
 ];
 
 function runExample(spec) {

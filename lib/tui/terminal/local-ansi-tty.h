@@ -30,6 +30,7 @@ public:
     void setRawMode(bool /*on*/) override {}   // RawMode owns termios via start/stop
     void start() override;                      // idempotent: RawMode + stdin + SIGWINCH
     void stop() override;                       // idempotent teardown
+    bool selfRestoresOnExit() const override { return true; }  // RawMode atexit/signal path
 
     // altScreen selects the alt-screen buffer vs inline; the screen sets it
     // from its subclass (TuiScreen=true, InlineRegion=false) before start()

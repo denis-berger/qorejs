@@ -36,15 +36,6 @@ TuiScreenBase::TuiScreenBase(TuiTerminalConfig::Placement placement, QObject* pa
     // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
     // ctors touch no globals, so the worker-thread guard in initTerminal still
     // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
-    // Select the endpoint up front: QOREJS_TTY=buffer forces the in-process
-    // test double (BufferAnsiTty) so a QML fixture can script keys/resizes
-    // headless; otherwise isatty(stdout) picks LocalTtyAnsiTty (interactive) or
-    // HeadlessTty (fixed 80x24, fd-1 pass-through, no fd/signal setup). The tty
-    // must exist in the ctor (not initTerminal) so QML property setters — e.g.
-    // setMouseMode, fired by bindings before componentComplete — see a valid
-    // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
-    // ctors touch no globals, so the worker-thread guard in initTerminal still
-    // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
     // The terminal owns the tty (moved in) plus the cell buffers + parser.
     // (A host may instead drive a Screen over a socket via the ttyDevice
     // property — the stand-in tty selected here is swapped in initTerminal.)
@@ -197,6 +188,19 @@ void TuiScreenBase::initTerminal(bool altScreen)
         TuiAnsiTty* tty = m_terminal->tty();
         tty->write("\x1b[?1002h");
         tty->write("\x1b[?1006h");
+    }
+
+    // Exit restore for a non-self-restoring tty (§5.3). The owning objects are
+    // leaked at process exit, so ~TuiTerminal (which calls stop()) never runs;
+    // and a StreamTty has no atexit/signal path of its own. Drive stop() at
+    // aboutToQuit so the restore sequence reaches the client (leave alt-screen,
+    // show cursor, disable mouse). LocalTty opts out (selfRestoresOnExit) — its
+    // byte-pinned signal path stays authoritative. stop() is idempotent; for
+    // InlineRegion its restore runs before that subclass's emitExitSequence.
+    if (!m_terminal->tty()->selfRestoresOnExit()) {
+        if (auto* app = QCoreApplication::instance())
+            connect(app, &QCoreApplication::aboutToQuit,
+                    this, [this] { m_terminal->stop(); });
     }
     m_initDone = true;
 }
