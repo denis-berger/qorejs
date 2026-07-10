@@ -4,10 +4,12 @@
 #include "tui/terminal/headless-ansi-tty.h"
 #include "tui/terminal/local-ansi-tty.h"
 #include "tui/terminal/raw-mode.h"
+#include "tui/terminal/stream-ansi-tty.h"
 #include "tui/render/unicode-width.h"
 
 #include <QQmlEngine>
 #include <QCoreApplication>
+#include <QIODevice>
 #include <QThread>
 #include <QRect>
 
@@ -34,7 +36,18 @@ TuiScreenBase::TuiScreenBase(TuiTerminalConfig::Placement placement, QObject* pa
     // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
     // ctors touch no globals, so the worker-thread guard in initTerminal still
     // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
+    // Select the endpoint up front: QOREJS_TTY=buffer forces the in-process
+    // test double (BufferAnsiTty) so a QML fixture can script keys/resizes
+    // headless; otherwise isatty(stdout) picks LocalTtyAnsiTty (interactive) or
+    // HeadlessTty (fixed 80x24, fd-1 pass-through, no fd/signal setup). The tty
+    // must exist in the ctor (not initTerminal) so QML property setters — e.g.
+    // setMouseMode, fired by bindings before componentComplete — see a valid
+    // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
+    // ctors touch no globals, so the worker-thread guard in initTerminal still
+    // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
     // The terminal owns the tty (moved in) plus the cell buffers + parser.
+    // (A host may instead drive a Screen over a socket via the ttyDevice
+    // property — the stand-in tty selected here is swapped in initTerminal.)
     std::unique_ptr<TuiAnsiTty> tty;
     if (qgetenv("QOREJS_TTY") == "buffer")
         tty = std::make_unique<BufferAnsiTty>();
@@ -46,6 +59,25 @@ TuiScreenBase::TuiScreenBase(TuiTerminalConfig::Placement placement, QObject* pa
     TuiTerminalConfig cfg;
     cfg.placement = placement;
     m_terminal = new TuiTerminal(std::move(tty), cfg, this);
+    // Relay an endpoint drop (StreamTty readChannelFinished) so the host can
+    // tear down / exit when the remote side disconnects.
+    connect(m_terminal, &TuiTerminal::closed, this, &TuiScreenBase::closed);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::setTtyDevice(QObject* d)
+{
+    if (m_ttyDevice == d)
+        return;
+    if (m_initDone) {
+        // The tty is already live; swapping now would race the render/input
+        // pipeline. ttyDevice is a construction-time property.
+        qWarning("Tui: ttyDevice cannot be changed after the Screen has started");
+        return;
+    }
+    m_ttyDevice = d;
+    emit ttyDeviceChanged();
 }
 
 // -----------------------------------------------------------------------------
@@ -68,6 +100,9 @@ void TuiScreenBase::setMouseMode(MouseMode m)
             tty->write("\x1b[?1002l");
             setMouseTracking(false);
         }
+        // Mirror into the terminal so the restore-seq seam reflects mouse state
+        // (LocalTty's signal-safe path still reads g_mouseTracking above).
+        m_terminal->noteMouseTracking(nowTracking);
     }
     emit mouseModeChanged();
 }
@@ -111,6 +146,16 @@ void TuiScreenBase::initTerminal(bool altScreen)
         fail("Tui: cannot be constructed on a worker thread");
         return;
     }
+    // Host-supplied transport (§7.4): swap the ctor's stand-in tty for a
+    // StreamTty over the device BEFORE the isInteractive() guard, so the check
+    // sees the real endpoint. No-op unless ttyDevice was set; the Local/Headless/
+    // Buffer auto-select paths are unchanged.
+    if (m_ttyDevice) {
+        if (auto* dev = qobject_cast<QIODevice*>(m_ttyDevice))
+            m_terminal->replaceTty(std::make_unique<StreamTty>(dev));
+        else
+            qWarning("Tui: ttyDevice is not a QIODevice; ignoring");
+    }
     if (!m_terminal->tty()->isInteractive()) {
         qWarning("Tui: stdout is not a terminal");
         return;
@@ -144,6 +189,16 @@ void TuiScreenBase::initTerminal(bool altScreen)
     // HeadlessTty, but this path is unreachable there (initTerminal bailed on
     // !isInteractive above) — polymorphic regardless.
     m_terminal->start(altScreen);
+
+    // If mouse tracking was enabled before a tty swap, its SGR enable landed on
+    // the stand-in; re-emit to the live tty. (The restore seq was pushed in
+    // start() from the terminal's tracked mouse state.)
+    if (m_mouseMode != None) {
+        TuiAnsiTty* tty = m_terminal->tty();
+        tty->write("\x1b[?1002h");
+        tty->write("\x1b[?1006h");
+    }
+    m_initDone = true;
 }
 
 // -----------------------------------------------------------------------------

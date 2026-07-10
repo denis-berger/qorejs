@@ -19,6 +19,14 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(bool hardwareCursor READ hardwareCursor WRITE setHardwareCursor NOTIFY hardwareCursorChanged)
     Q_PROPERTY(MouseMode mouseMode READ mouseMode WRITE setMouseMode NOTIFY mouseModeChanged)
 
+    // Host-supplied transport (§7.4): a connected QIODevice (a Qore.Network
+    // QTcpSocket/QSslSocket) the Screen wraps in a StreamTty at completion. Set
+    // via QML before the Screen completes; the ctor's stand-in tty is swapped
+    // out in initTerminal so all rendering + input flows over the device. Lets a
+    // host drive a Screen over a socket without the QML element knowing
+    // transports exist. Null = the normal Local/Headless/Buffer auto-select.
+    Q_PROPERTY(QObject* ttyDevice READ ttyDevice WRITE setTtyDevice NOTIFY ttyDeviceChanged)
+
 public:
     // App-wide mouse policy.  Drives terminal tracking (coupled: on for
     // Explicit/Implicit, off for None) and the default for items whose
@@ -64,6 +72,9 @@ public:
     MouseMode mouseMode() const { return m_mouseMode; }
     void setMouseMode(MouseMode m);
 
+    QObject* ttyDevice() const { return m_ttyDevice; }
+    void setTtyDevice(QObject* d);
+
     void requestFocus(TuiItem* item);
     void focusNext();
     void focusPrevious();
@@ -91,6 +102,7 @@ signals:
     void keyPressed(int key, const QString& text);
     void interrupted();
     void resized();
+    void closed();            // tty endpoint dropped (StreamTty readChannelFinished)
     void columnsChanged();
     void rowsChanged();
     void lastKeyChanged();
@@ -99,6 +111,7 @@ signals:
     void diffEnabledChanged();
     void hardwareCursorChanged();
     void mouseModeChanged();
+    void ttyDeviceChanged();
 
 protected:
     void initTerminal(bool altScreen);
@@ -139,6 +152,8 @@ protected:
 
     bool                         m_hardwareCursor = true;
     MouseMode                    m_mouseMode = None;
+    QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
+    bool                         m_initDone = false; // initTerminal finished (tty is live)
     bool                         m_renderPending = false;
     // False until the first doRender() completes.  The first frame emits
     // resized()/columnsChanged()/rowsChanged() unconditionally so bindings

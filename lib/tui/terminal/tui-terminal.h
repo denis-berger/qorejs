@@ -51,6 +51,13 @@ public:
     void start(bool altScreen);   // tty->setAltScreen + tty->start
     void stop();                  // tty->stop (idempotent)
 
+    // Swap the tty post-construction. Used when a host supplies a device via the
+    // Screen's ttyDevice property after the ctor's stand-in tty: destroys the
+    // stand-in (Qt auto-disconnects its signals on destruction), reconnects the
+    // new tty's dataReceived/sizeChanged/closed, and refreshes the cached tier.
+    // No-op if null. Call before start() so start()/pushRestore hit the new tty.
+    void replaceTty(std::unique_ptr<TuiAnsiTty> tty);
+
     // --- size surface ---
     QSize termSize() const;       // raw tty size (m_tty->size())
     QSize size() const;           // the REGION: Fullscreen == termSize;
@@ -74,6 +81,11 @@ public:
     bool diffEnabled() const { return m_diffEnabled; }
     void setDiffEnabled(bool e);
     void setRegionHeight(int h);   // InlineBottom effective region (post-clamp)
+
+    // SGR mouse tracking toggled (the Screen owns the MouseMode Q_PROPERTY and
+    // emits the enable/disable bytes itself; this just records the state so the
+    // restore-seq seam reflects it). Rebuilds + pushes the restore sequence.
+    void noteMouseTracking(bool tracked);
 
     // --- inline scrollback (InlineBottom only) ---
     // Scrolls `text` into the real scrollback above the region (its own direct
@@ -113,6 +125,12 @@ private:
     void drainMouse();                         // KeyParser mouse -> mouseEvent
     void appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,
                               int startRow) const;
+    // Build the teardown bytes (tui::restoreSequence) from placement + mouse
+    // state and hand them to the tty via setRestoreSequence (§5.3). LocalTty
+    // ignores them (its signal-safe doRestore is the authority); a non-local
+    // tty (StreamTty) stores + sends them on stop(). Called on start() and on
+    // every mouse-tracking toggle.
+    void pushRestore();
 
     std::unique_ptr<TuiAnsiTty> m_tty;
     TuiTerminalConfig           m_cfg;
@@ -125,5 +143,6 @@ private:
     bool                        m_everRendered = false;
     bool                        m_diffEnabled  = true;
     bool                        m_forceFull    = false;
+    bool                        m_mouseTracked = false;   // for the restore-seq seam
     int                         m_regionHeight = 0;   // InlineBottom effective region
 };

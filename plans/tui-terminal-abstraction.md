@@ -32,9 +32,29 @@
 > `prepareRegion(termRows)` virtual (inline clamp). `resized()` fires on the
 > back/region dimension mismatch — equivalent to both old per-placement
 > `sizeChanged` rules. Behavior-identical, tests green.
-> Remaining: `SocketAnsiTty` (remote), `s_active`→registry + worker-guard
-> dissolution (gated on §6); §5 deferred sub-parts (regionHeight/clearOnExit →
+> Remaining: `s_active`→registry + worker-guard dissolution + console→Log fold
+> (gated on §6, multi-terminal); resize handshake (§7.1 — host setSize hook);
+> qorejs `--remote-ui`/`--serve` host plumbing (currently JS/QML-driven via
+> `ttyDevice`); §5 deferred sub-parts (regionHeight/clearOnExit →
 > `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
+>
+> **§5.3 + SocketAnsiTty LANDED (as `StreamTty`).** The restore-seq seam is in:
+> `restore-sequences.h` (shared enter/restore/mouse constants + `tui::restoreSequence`
+> builder), `TuiAnsiTty::setRestoreSequence` (no-op default), `TuiTerminal` tracks
+> mouse state (`noteMouseTracking`) + pushes restore bytes on `start()`/toggle;
+> `raw-mode.cpp` sources the shared constants (byte-identical, local signal path
+> unchanged). `StreamTty` (`lib/tui/terminal/stream-ansi-tty.h`, header-only) wraps
+> an open **`QIODevice`** (QtCore — so the Tui module stays QtNetwork-API-free; the
+> `QTcpSocket` is owned by the host). A host injects it via the Screen's new
+> `ttyDevice` Q_PROPERTY: the ctor's stand-in tty is swapped in `initTerminal`
+> (`TuiTerminal::replaceTty`) before the isInteractive guard, mouse SGR re-emitted
+> if enabled pre-swap, and `closed()` relayed (tty→terminal→screen). Covered by
+> `tests/tui/test-tui-streamtty.sh` (loopback: Screen renders ANSI to a TcpServer,
+> reads it back, keystroke round-trips). **Note:** `SocketAnsiTty` was renamed
+> `StreamTty` because it wraps a `QIODevice`, not a `QTcpSocket` — the QIODevice cut
+> is what keeps Tui QtNetwork-free (Network is only a transitive runtime dep via
+> Qt6Qml). `TuiScreenBase::injectTty` static seam also added (lower-level,
+> embedder-that-links-Tui path; the `ttyDevice` property is the qorejs/QML path).
 > The design/seams below are still accurate; the two gotchas below cost real time
 > and must hold for any follow-on slice.
 

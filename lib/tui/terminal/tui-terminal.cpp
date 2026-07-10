@@ -1,5 +1,7 @@
 #include "tui-terminal.h"
 
+#include "tui/terminal/restore-sequences.h"
+
 #include <QtGlobal>
 #include <QLatin1Char>
 #include <QString>
@@ -24,6 +26,7 @@ TuiTerminal::TuiTerminal(std::unique_ptr<TuiAnsiTty> tty, TuiTerminalConfig cfg,
     if (m_tty) {
         connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiTerminal::onTtyData);
         connect(m_tty.get(), &TuiAnsiTty::sizeChanged,  this, &TuiTerminal::onTtySizeChanged);
+        connect(m_tty.get(), &TuiAnsiTty::closed,       this, &TuiTerminal::closed);
     }
 }
 
@@ -43,12 +46,33 @@ void TuiTerminal::start(bool altScreen)
         return;
     m_tty->setAltScreen(altScreen);
     m_tty->start();
+    // Placement is now known — hand the tty its teardown bytes (§5.3). LocalTty
+    // ignores them (its signal-safe doRestore is authoritative); a non-local
+    // tty stores + replays them on stop().
+    pushRestore();
 }
 
 void TuiTerminal::stop()
 {
     if (m_tty)
         m_tty->stop();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::replaceTty(std::unique_ptr<TuiAnsiTty> tty)
+{
+    if (!tty)
+        return;
+    // Reassigning m_tty destroys the stand-in; Qt auto-disconnects its signals
+    // when the sender QObject is destroyed, so only the new tty needs wiring.
+    m_tty = std::move(tty);
+    if (m_tty) {
+        m_tier = m_tty->colorTier();
+        connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiTerminal::onTtyData);
+        connect(m_tty.get(), &TuiAnsiTty::sizeChanged,  this, &TuiTerminal::onTtySizeChanged);
+        connect(m_tty.get(), &TuiAnsiTty::closed,       this, &TuiTerminal::closed);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -87,6 +111,24 @@ void TuiTerminal::setDiffEnabled(bool e)
 void TuiTerminal::setRegionHeight(int h)
 {
     m_regionHeight = h;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::noteMouseTracking(bool tracked)
+{
+    if (m_mouseTracked == tracked)
+        return;
+    m_mouseTracked = tracked;
+    pushRestore();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::pushRestore()
+{
+    if (m_tty)
+        m_tty->setRestoreSequence(tui::restoreSequence(altScreen(), m_mouseTracked));
 }
 
 // -----------------------------------------------------------------------------

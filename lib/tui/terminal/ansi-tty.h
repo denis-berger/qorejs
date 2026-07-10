@@ -35,6 +35,13 @@ public:
     virtual void start() = 0;                 // enter raw + install notifiers/signal
     virtual void stop()  = 0;                 // idempotent teardown
 
+    // Declare the teardown bytes this tty should emit on graceful stop (§5.3).
+    // Built by TuiTerminal from placement + mouse state (tui::restoreSequence)
+    // and pushed once placement is known, re-pushed when mouse tracking toggles.
+    // LocalTty ignores it (its signal-safe doRestore replays fixed arrays); a
+    // non-local tty (StreamTty) stores it and writes it in stop(). Default no-op.
+    virtual void setRestoreSequence(const QByteArray& /*seq*/) {}
+
     // Reverse-direction surface — drive the tty instead of just talking to it.
     // Defaults are no-ops so Local/Headless are unaffected; BufferAnsiTty
     // overrides them (sendInput→dataReceived, sendResize→sizeChanged,

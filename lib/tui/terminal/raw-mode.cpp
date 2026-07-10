@@ -1,4 +1,5 @@
 #include "raw-mode.h"
+#include "tui/terminal/restore-sequences.h"
 
 #include <atomic>
 #include <csignal>
@@ -7,29 +8,24 @@
 #include <termios.h>
 #include <unistd.h>
 
-// -----------------------------------------------------------------------------
+// Enter/restore/mouse-disable bytes live in tui:: (restore-sequences.h), shared
+// with the tty-agnostic restore-seq seam (§5.3) so the local signal path and
+// TuiTerminal::pushRestore emit identical bytes. Brought in unqualified so the
+// existing signal-path references read unchanged.
+using tui::kDisableMouse;
+using tui::kEnterAlt;
+using tui::kEnterInline;
+using tui::kRestoreAlt;
+using tui::kRestoreInline;
 
-// Alt-screen mode: enter alt screen + hide cursor.  Restore resets the
-// DECSCUSR cursor shape to the terminal default (ESC[0 q) before showing it,
-// so a crash/exit mid-edit doesn't leave a bar/block cursor in the shell.
-static constexpr char     kEnterAlt[]      = "\x1b[?1049h\x1b[?25l";
-static constexpr unsigned kEnterAltLen     = sizeof(kEnterAlt) - 1;
-static constexpr char     kRestoreAlt[]    = "\x1b[0 q\x1b[?25h\x1b[?1049l";
-static constexpr unsigned kRestoreAltLen   = sizeof(kRestoreAlt) - 1;
+static constexpr unsigned kEnterAltLen      = sizeof(kEnterAlt) - 1;
+static constexpr unsigned kRestoreAltLen    = sizeof(kRestoreAlt) - 1;
+static constexpr unsigned kEnterInlineLen   = sizeof(kEnterInline) - 1;
+static constexpr unsigned kRestoreInlineLen = sizeof(kRestoreInline) - 1;
+static constexpr unsigned kDisableMouseLen  = sizeof(kDisableMouse) - 1;
 
-// Inline mode: hide/show cursor only (no alt-screen switch).
-static constexpr char     kEnterInline[]      = "\x1b[?25l";
-static constexpr unsigned kEnterInlineLen     = sizeof(kEnterInline) - 1;
-static constexpr char     kRestoreInline[]    = "\x1b[0 q\x1b[?25h";
-static constexpr unsigned kRestoreInlineLen   = sizeof(kRestoreInline) - 1;
-
-static bool g_altScreen = true;
-
-// SGR extended mouse tracking enable/disable sequences (?1002 button+drag,
-// ?1006 SGR coordinates). Disabled in the restore path when active.
-static constexpr char     kDisableMouse[]    = "\x1b[?1006l\x1b[?1002l";
-static constexpr unsigned kDisableMouseLen   = sizeof(kDisableMouse) - 1;
-static bool               g_mouseTracking     = false;
+static bool g_altScreen    = true;
+static bool g_mouseTracking = false;
 
 // TU-private state for the restore path. Stashed here (not on the RawMode
 // instance) so the atexit / signal handlers can reach it without chasing
