@@ -8,45 +8,14 @@
 #include <QVariantMap>
 
 // JS-facing wrapper for QProcess. Constructor + re-exposed slots/getters.
-// Enums (ProcessState, ExitStatus, ProcessError, ProcessChannelMode) are
-// mirrored from the base class so they surface through newQMetaObject —
-// inherited Q_ENUMs don't propagate that way.
+// QProcess's Q_ENUMs (ProcessState, ExitStatus, ProcessError,
+// ProcessChannelMode) surface through newQMetaObject unmirrored — inherited
+// Q_ENUMs DO propagate on Qt 6.8.2 (verified, CLAUDE.md quirk #1). Mirroring
+// them here is redundant; it was left over from the old blanket rule.
 class JsProcess : public QProcess {
     Q_OBJECT
 
 public:
-    enum ProcessState {
-        NotRunning = QProcess::NotRunning,
-        Starting   = QProcess::Starting,
-        Running    = QProcess::Running,
-    };
-    Q_ENUM(ProcessState)
-
-    enum ExitStatus {
-        NormalExit = QProcess::NormalExit,
-        CrashExit  = QProcess::CrashExit,
-    };
-    Q_ENUM(ExitStatus)
-
-    enum ProcessError {
-        FailedToStart = QProcess::FailedToStart,
-        Crashed       = QProcess::Crashed,
-        Timedout      = QProcess::Timedout,
-        WriteError    = QProcess::WriteError,
-        ReadError     = QProcess::ReadError,
-        UnknownError  = QProcess::UnknownError,
-    };
-    Q_ENUM(ProcessError)
-
-    enum ProcessChannelMode {
-        SeparateChannels       = QProcess::SeparateChannels,
-        MergedChannels         = QProcess::MergedChannels,
-        ForwardedChannels      = QProcess::ForwardedChannels,
-        ForwardedOutputChannel = QProcess::ForwardedOutputChannel,
-        ForwardedErrorChannel  = QProcess::ForwardedErrorChannel,
-    };
-    Q_ENUM(ProcessChannelMode)
-
     Q_INVOKABLE JsProcess() = default;
 
     Q_INVOKABLE void start(const QString& program, const QStringList& args) {

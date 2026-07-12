@@ -10,8 +10,11 @@
 // in JS/QML modes via newQMetaObject in register-all.cpp. qorejs registers
 // these itself so it needs no link dependency on the Tui module.
 //
-// V4 quirk #1: Q_ENUM values must live on this QObject, not be inherited from
-// the plain `tui` enums — so the values are pulled in explicitly here.
+// V4 quirk #1 (narrowed): the `tui::Key`/`tui::Modifier` enums are plain
+// namespace enums owned by no QObject, so there is nothing to inherit — the
+// values must be pulled into a Q_ENUM on this QObject to surface via
+// newQMetaObject. (Inherited Q_ENUMs DO propagate when the owner is a QObject
+// base — that path doesn't apply here.)
 class JsKeys : public QObject {
     Q_OBJECT
 
