@@ -91,6 +91,21 @@ QtObject {
 }
 ```
 
+## Cross-mode composition
+
+Because there is **one** `QQmlEngine` behind all three modes, the modes compose:
+
+- **A `.qml` document can `import "file.js" as Alias`** — native QML JS-resource
+  import. qorejs loads `.qml` from a real `file://` URL, so relative JS
+  resolution works as in any QML host. See `examples/qml-import-js.qml`.
+- **A plain JS script can launch a modal QML/TUI and resume** — the *modal, then
+  resume* pattern. Qt's loader builtins are reachable from JS unchanged
+  (`Qt.createComponent(url)` → `component.createObject(null, props)` →
+  `obj.destroy()`); the host awaits the dialog's result with
+  `signalToPromise(dlg, "done")`, then destroys it. The dialog signals completion
+  (it must **never** call `Qt.quit()`, which ends the host) and funnels every
+  close path through one signal. See `examples/tui-dialog.js` + `examples/dialog.qml`.
+
 ## Where to next
 
 - [Running the interpreter](02-running.md) — the full CLI.

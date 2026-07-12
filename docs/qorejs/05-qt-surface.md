@@ -77,6 +77,23 @@ f.close()
 | `QRegularExpression` | ctors incl. `(pattern, options)`; `match(s)` → bool, `capture(s)` → `QStringList` (index 0 = whole match), `allCaptures`, `split`, `replace`; `PatternOption` enum. |
 | `QUrl` | `new QUrl(str)`; `scheme` / `host` / `path` / `query`, `toLocalFile`, `isValid`; `ParsingMode`, `UrlFormattingOption` enums. |
 
+## Locale & formatting
+
+| Global | Notes |
+|--------|-------|
+| `QLocale` | value type — `new QLocale()` (system) or `new QLocale("de_DE")`. `formatNumber(n[, precision])`, `toCurrencyString(n)`, `formatDateTime(msSinceEpoch[, fmt])`; `toInt(s)` / `toDouble(s)` parse; `decimalPoint`, `groupSeparator`, `currencySymbol`, `name`, `bcp47Name`, `language`, `country`. **Number overloads are `double`-only** — V4 has no integer type, so a `qint64`-vs-`double` pair can't disambiguate (quirk #11 corollary); pass numbers, integer-valued ones route internally. |
+
+## Serialization & streams
+
+Value-type globals for binary and XML (de)serialization — each holds a backing
+`QByteArray` you read out at the end.
+
+| Global | Notes |
+|--------|-------|
+| `QDataStream` | typed, endian-aware pack/unpack. `new QDataStream()` (write) or `new QDataStream(arrayBuffer)` (read). `writeInt8/16/32/64`, `writeUInt*`, `writeFloat` / `writeDouble`, `writeBytes(buf)`; matching `readInt*` / `readUInt*` / `readFloat` / `readDouble` / `readBytes(len)`; `atEnd`, `pos`, `size`, `skip(n)`, `status()` / `resetStatus()`, `bytes()` → `ArrayBuffer`; `ByteOrder` (`BigEndian` / `LittleEndian`) + `Status` enums. **Primitive ops only** — no Qt-framed `<<` on containers/strings. 64-bit and `uint32` values pass as JS `double` (precision caveat above 2⁵³). |
+| `QXmlStreamReader` | pull cursor. `new QXmlStreamReader(str)` (or `ArrayBuffer`); `readNext()` / `readNextStartElement()` / `readElementText()`, `tokenType()`, `name()`, `text()`, `attributes()` → object, `isStartElement()` / `isEndElement()` / …, `atEnd()`, `hasError()` / `error()` / `errorString()`, `lineNumber` / `columnNumber`; `TokenType` / `Error` enums (Qt6's non-contiguous values are mirrored verbatim — `StartDocument=2`, `StartElement=4`, …). |
+| `QXmlStreamWriter` | `new QXmlStreamWriter()`; `writeStartDocument()`, `writeStartElement(name)` / `writeEndElement()`, `writeAttribute(k, v)`, `writeCharacters(t)`, `writeTextElement(name, t)`, `writeCDATA`, `writeComment`, `setAutoFormatting(bool)`; read the result with `asString()` or `bytes()` → `ArrayBuffer`. |
+
 ## Crypto
 
 | Global | Notes |
@@ -114,4 +131,5 @@ and key handlers — e.g. `Key.Return`, `Key.Escape`, `Key.F1`, and
 - See also: `examples/hash-file.js`, `examples/atomic-write.js`,
   `examples/settings.js`, `examples/sysinfo.js`, `examples/stat.js`,
   `examples/ls.js`, `examples/run.js`, `examples/timestamp.js`,
-  `examples/url-parse.js`, `examples/with-tempdir.js`.
+  `examples/url-parse.js`, `examples/with-tempdir.js`,
+  `examples/locale-table.js`, `examples/xml-config.js`.

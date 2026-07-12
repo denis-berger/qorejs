@@ -117,8 +117,15 @@ Sockets, HTTP, host/network info.
 | `QNetworkAccessManager`, `QNetworkRequest` | `NetworkAccessManager`, `NetworkRequest` |
 | `QNetworkInterface` (singleton: `allInterfaces()`, `allAddresses()`) | — |
 | `QHostInfo` (async `lookup(name)` / `reverse(addr)` → Promise) | — |
+| `QSslSocket` (raw TLS client) | `SslSocket` |
 
 `QNetworkReply` is enum-access only (instances come from a `NetworkAccessManager`).
+
+`QSslSocket` is a raw TLS client (below the NAM/HTTP layer): `connectToHostEncrypted(host, port)`,
+`waitForEncrypted()`, `isEncrypted()`, `setProtocol()` / `setPeerVerifyMode()`,
+`ignoreSslErrors()`, `sslErrorsList()`, `peerCertificate()` → info map, plus
+file-based PEM loaders (`setLocalCertificateFromFile` / `setPrivateKeyFromFile`).
+Same tracker lifecycle as `QTcpSocket`.
 
 #### HTTP walkthrough
 
@@ -226,4 +233,5 @@ For CPU-bound or long-running queries, run the database on a
   etc. after `import Qore`.
 - See also: `examples/sysenv.js`, `examples/cpuinfo.js`,
   `examples/sqlite-demo.js`, `examples/csv-to-sqlite.js`, `examples/http-get.js`,
-  `examples/udp-logger.js`, `examples/dbus-query.js`, `examples/serial-loopback.js`.
+  `examples/udp-logger.js`, `examples/dbus-query.js`, `examples/serial-loopback.js`,
+  `examples/tls-https-get.js`.

@@ -108,6 +108,35 @@ golden comparisons for layout/paint, and PTY-driven scripts (typing keys,
 asserting `accepted()` fired, checking the emitted DECSCUSR cursor) for
 interaction. See `tests/run-tests.sh`.
 
+### Headless input — no PTY
+
+Interaction tests don't need a real PTY. Set `QOREJS_TTY=buffer` and the `Screen`
+selects an in-process terminal double that captures all output and lets you feed
+keystrokes and resizes from the script — the full input pipeline (key parser →
+focus → widgets) runs, but nothing touches fd 0/1. The root exposes three
+forwarders:
+
+| Method | Effect |
+|--------|--------|
+| `ttySendInput(text)` | inject raw bytes as if typed (escape sequences included) |
+| `ttyResize(cols, rows)` | drive a resize (fires the same path as `SIGWINCH`) |
+| `ttyCapturedOutput()` | all ANSI bytes written so far (the buffer double's capture) |
+
+```bash
+QOREJS_TTY=buffer qorejs test-input.qml
+```
+
+```qml
+Screen {
+    Input { id: in; focus: true; onAccepted: { console.error(text); Qt.exit(0) } }
+    Component.onCompleted: { ttySendInput("hi\r") }   // types "hi" + Enter, headless
+}
+```
+
+The suite's `tests/tui/test-tui-buffer-*.sh` (focus / input / tty) drive
+interaction this way — faster and more portable than a PTY. `isInteractive()` is
+`true` under the buffer double, so the code paths match a real terminal.
+
 ## Notes
 
 - **No QtQuick.** Verify a host stays GUI-free with `ldd` — `Tui` pulls in only
