@@ -43,6 +43,17 @@ on qorejs core, so any QML host can `import Tui`.
 - **[Custom widgets](tui/10-custom-widgets.md)** · **[Theming](tui/11-theming.md)**
   · **[Skins](tui/12-skins.md)** · **[Running & testing](tui/13-running-and-testing.md)**
 
+## [Internals (contributors) →](internals/README.md)
+
+For hacking on qorejs **itself** — architecture, adding a Qt binding, the
+`Qore.*` plugin model, the runtime/event layer, TUI internals, the V4 quirks, and
+the build/test harness. The readable companion to `CLAUDE.md`.
+
+- **[Architecture](internals/01-architecture.md)** · **[Adding a binding](internals/02-adding-a-binding.md)**
+  · **[The `Qore.*` plugins](internals/03-plugins.md)**
+- **[Runtime & events](internals/04-runtime-and-events.md)** · **[TUI internals](internals/05-tui-internals.md)**
+  · **[Working with V4](internals/06-v4-quirks.md)** · **[Build, test & release](internals/07-build-test-release.md)**
+
 ## Beyond the docs
 
 - **Runnable examples** — [`examples/`](../examples/) (scripts) and
