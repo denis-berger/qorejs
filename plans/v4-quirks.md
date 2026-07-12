@@ -57,6 +57,13 @@ assume — this list is a starting hypothesis, not a verdict):
   documented idiom).
 - **#29** duplicate `Binding` on one property — DONE (2026-07): **confirmed**
   (runtime rejects the analogous duplicate property declaration).
+- **#5** auto-quit 5 ms (not 0) — DONE (2026-07): **decisively reconfirmed** —
+  0 ms kills a 50-hop microtask chain mid-flight; 5 ms completes it.
+- **#28** `throwError` during `componentComplete` blocks dispatch — DONE
+  (2026-07): C++ path mitigated (tui-screen-base uses `qWarning`); JS
+  `Component.onCompleted` throw is a different, non-blocking path.
+- **#35** QML `console.*` fills context without `QT_MESSAGELOGCONTEXT` — DONE
+  (2026-07): **reconfirmed**, regression `tests/test-log-inference.qml`.
 - **#1** inherited `Q_ENUM`s don't propagate through `newQMetaObject()` — DONE
   (2026-07): **refuted for the inheritance case.** They DO propagate.
 - **#3** JS signal handlers receive only the FIRST arg of a multi-arg signal —
@@ -231,3 +238,30 @@ assume — this list is a starting hypothesis, not a verdict):
     `Item`); the QML-engine limitation stands.
   - **Regression:** none added — #6/#7 are covered by existing exit/event-loop
     tests; #29 is a QML-engine parse-time rejection.
+- **#5, #28, #35 — batch-verified 2026-07 (Qt 6.8.2)** via flip-and-test +
+  `.qml` probes:
+  - **#5 DECISIVELY RECONFIRMED.** Temporarily set `maybeQuit`'s
+    `singleShot(5,…)` → `singleShot(0,…)` and ran a 50-hop pure-microtask
+    chain (`p.then(v=>Promise.resolve(v+1))`, no `exit()`, auto-quit the only
+    terminator): "FINAL v=50" NEVER printed in 5/5 trials — the 0-shot quit
+    fired before the chain drained. Reverted to 5 ms: "FINAL v=50" every
+    trial. Short (≤5-hop) chains drain within one tick and DON'T reproduce
+    the race — the break needs enough hops that the 0-shot timer event
+    interleaves. The 5 ms wall-clock delay is load-bearing; reverted before
+    commit.
+  - **#28 SCOPE-CLARIFIED.** The blocking path is C++
+    `eng->throwError()`-during-`componentComplete` specifically (already
+    mitigated: `tui-screen-base.cpp` uses `qWarning` for non-fatal init
+    failures). A JS `throw` inside `Component.onCompleted` is a DIFFERENT
+    path — probe (`throw new Error` in onCompleted) showed the engine
+    reports it and a later `Timer` still fired (`rc=0`). Not re-probed the
+    C++ path (re-introducing `throwError` is invasive; the fix is in place).
+  - **#35 RECONFIRMED.** QML `console.*` fills `QMessageLogContext`
+    (`file`/`line`/`function`) without `QT_MESSAGELOGCONTEXT`, surviving
+    RelWithDebInfo — load-bearing for the `Log` plugin's file→category
+    inference. qorejs's own `scriptMessageHandler` (`main.cpp`) ignores the
+    context and prints `msg` only; #35 matters for the `Log` plugin handler.
+    Regression: `tests/test-log-inference.qml` (suite-green).
+  - **Regression:** none added — #5 would need the constant flipped (can't
+    ship a 0 ms build); #28's C++ path is mitigated; #35 is covered by
+    `test-log-inference.qml`.

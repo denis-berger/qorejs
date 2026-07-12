@@ -379,9 +379,15 @@ method; #11 was rewritten this way on Qt 6.8.2).
    not inside the signal handler.** V4 doesn't drain microtasks before
    the next Qt event. Don't undo this in `lib/qore-core/promise.cpp`.
 
-5. **Auto-quit uses a 5 ms `QTimer::singleShot`, not 0 ms.** A zero-shot
-   fires between `.then` steps and kills promise chains. Don't drop the
-   delay. See `lib/qore-core/event-tracker.cpp::maybeQuit`.
+5. **Auto-quit uses a 5 ms `QTimer::singleShot`, not 0 ms (decisively
+   reverified 6.8.2).** Flipping the constant to 0 and running a 50-hop pure-
+   microtask chain (`p.then(v=>Promise.resolve(v+1))` with no `exit()`,
+   auto-quit the only terminator) killed the loop mid-chain — "FINAL" never
+   printed in 5/5 trials; with 5 ms it printed `FINAL v=50` every trial. Short
+   chains (≤5 hops) drain within the same tick and don't reproduce it; the
+   race needs enough microtask hops that the 0-shot timer event interleaves
+   before the chain drains. Don't drop the delay. See
+   `lib/qore-core/event-tracker.cpp::maybeQuit`.
 
 6. **`exit()` is sticky — first call wins (verified 6.8.2).** `exit(7);
    exit(0)` exits with code 7. See `lib/qore-runtime/exit.cpp`.
@@ -556,7 +562,12 @@ method; #11 was rewritten this way on Qt 6.8.2).
     JS exception that blocks V4 timer/signal dispatch.** Use `qWarning()`
     for non-fatal Screen init failures (non-TTY stdout, etc.) instead of
     `throwError()`. Only `throwError()` for genuine programmer errors
-    (double Screen, wrong thread).
+    (double Screen, wrong thread). (Scope note, 6.8.2: this is the C++
+    `eng->throwError()`-during-`componentComplete` path specifically — a JS
+    `throw` inside `Component.onCompleted` is the OTHER path and does NOT
+    block dispatch: the engine reports it and a later `Timer` still fires.
+    The C++ blocking path is already mitigated in `tui-screen-base.cpp` via
+    `qWarning`; not re-probed — re-introducing the `throwError` is invasive.)
 
 29. **Multiple `Binding {}` elements on the same property is unsupported
     by the QML engine** (not V4-specific — `qmllint` flags it as
@@ -630,7 +641,11 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `context.category` is `"qml"` for bare console calls, or the
     `LoggingCategory` name when passed as the first arg (`console.info(cat,…)`).
     Load-bearing for `plans/qml-logging.md`: file→category inference works under
-    stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe).
+    stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe);
+    regression: `tests/test-log-inference.qml`. (Note: qorejs's own
+    `scriptMessageHandler` in `main.cpp` ignores the context and prints `msg`
+    only — #35 matters for the `Log` plugin's handler, which DOES use
+    `context.file` for inference.)
 
 36. **`QLoggingCategory(const char*)` does NOT copy the name — it stores the
     pointer verbatim.** Qt's design assumes the `Q_LOGGING_CATEGORY` macro's
