@@ -9,6 +9,18 @@ project(qorejs
 set(QOREJS_VENDOR "Den's Designs (DD)")
 set(CPACK_PACKAGE_VENDOR "${QOREJS_VENDOR}")
 
+# ccache — wrap the compile when available. find_program guards absence (a
+# lean cross toolchain may ship none); QOREJS_CCACHE=OFF disables explicitly
+# (e.g. when Buildroot already wraps its own ccache, to avoid double-nesting).
+option(QOREJS_CCACHE "Use ccache as the C++ compiler launcher when found" ON)
+if(QOREJS_CCACHE)
+    find_program(CCACHE_PROGRAM ccache)
+    if(CCACHE_PROGRAM)
+        set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+        message(STATUS "ccache enabled: ${CCACHE_PROGRAM}")
+    endif()
+endif()
+
 # IDE QML tooling: let Qt Creator's QML language server (qmlls) and the legacy
 # QmlJS code model resolve `import Tui` / `import TuiQml` against the built
 # plugins under <build>/qml. QT_QML_GENERATE_QMLLS_INI emits .qmlls.ini files
