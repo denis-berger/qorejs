@@ -242,7 +242,7 @@ explicit go/no-go because they expand the footprint guarantee.
 
 | # | Replaces | Qt class (module) | Notes |
 |---|---|---|---|
-| 15 | `pyserial` | `QSerialPort` / `QSerialPortInfo` (**Qt SerialPort**) | **Strong recommend.** The killer embedded feature — UART/RS-232/RS-485 is the daily reason to script an RPi. Async → `EventTracker`; ~one wrapper pair + an info enumerator. |
+| 15 | `pyserial` | `QSerialPort` / `QSerialPortInfo` (**Qt SerialPort**) | **DONE** — ships in the dlopen'd `Qore.Serial` plugin (`lib/qt-bindings/serial/`, `require('qore:serial')` / `import Qore.Serial`); the original "strong recommend" rationale stood up — UART/RS-232/RS-485 is the daily reason to script an RPi. Async → `EventTracker`; one wrapper pair + info enumerator. |
 | 16 | `http.server`, Node `http` server | `QHttpServer` (**Qt HttpServer**, 6.4+) | Declarative route handlers; pairs with the existing NAM *client* binding to make qorejs a full HTTP endpoint. |
 | 17 | Modbus / CAN field buses | `QModbusClient` / `QCanBus` (**Qt SerialBus**) | Industrial/automation embedded. Lower frequency than serial; list as opt-in. |
 
