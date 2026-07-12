@@ -265,3 +265,38 @@ assume — this list is a starting hypothesis, not a verdict):
   - **Regression:** none added — #5 would need the constant flipped (can't
     ship a 0 ms build); #28's C++ path is mitigated; #35 is covered by
     `test-log-inference.qml`.
+- **Coverage-mapped the remaining qorejs-invariant quirks (2026-07, 6.8.2).**
+  These are not V4/Qt behaviors to refute — they are qorejs's own implemented
+  workarounds, each exercised by an existing green test. No probe needed; the
+  mapping pins which test re-checks each on a future Qt bump:
+  - **#4** (signalToPromise tracker release via `inner.then`) → every
+    `signalToPromise` test (`test-qprocess.js`, `test-udp-socket.js`,
+    `test-qfilesystemwatcher.js`, …) — a mis-release would hang/auto-quit early.
+  - **#18/#19** (DBus typed `operator>>`; don't subclass `QDBusInterface`) →
+    `test-dbus.js` + `test-dbus-roundtrip.js` (PASS 5/0 on a session bus here;
+    `test-dbus.js` requires `dbus` — skips if absent).
+  - **#22** (`EventTracker` stored `thread_local`) → `test-shared-tracker.sh`
+    (multi-engine, one tracker) + the worker tests.
+  - **#24** (worker `QQmlEngine` built inside the started-lambda) →
+    `test-worker.js` (a `moveToThread` regression segfaults).
+  - **#25** (`Worker::terminate()` must not chain `finished→deleteLater`) →
+    `test-worker-terminate.js` (races/segfaults if chained).
+  - **#27** (`TuiItem` default property is `data`, not `children`) →
+    `test-tui-data.sh` (routes TuiItem* to children, QObject* to resources).
+  - **#30** (`m_renderPending` guards spurious scheduled render during
+    `componentComplete`) → `test-tui-render.qml` / `test-tui-render-diff.qml`.
+  - **#31** (worker with `onmessage` must `retain()`) → `test-worker-idle-cpu.sh`
+    (the flaky-under-load hang this fixed).
+  - **#33** (`.then` must execute inside an `evaluate` to register a firing
+    reaction) → `test-repl.sh` / `test-repl-tui.sh` (C++-attached `.then` via
+    `Repl::evaluate`'s temp-global reroute) + `test-console-server.js`.
+  - **#36** (`QLoggingCategory(const char*)` doesn't copy the name) →
+    `test-log.sh` / `test-log-inference.qml` (runtime categories; a dangling
+    name corrupts output).
+  - **#34** (attached-type wrappers forward properties, not methods) — SKIPPED:
+    the motivating `LOG.INF` sugar was killed; no shipped code exercises a
+    `QML_ATTACHED` method call. Re-probing needs a throwaway attached-type
+    plugin (high effort, verified at discovery 6.8.2).
+
+  **Audit status:** all 36 quirks now addressed — 24 reprobed/verified above,
+  11 coverage-mapped here, 1 skipped (#34).
