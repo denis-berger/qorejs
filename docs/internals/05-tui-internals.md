@@ -61,7 +61,12 @@ interface (`terminal/ansi-tty.h`) with several implementations, selected in the
 | `LocalTtyAnsiTty` (`local-ansi-tty.*`) | `isatty(stdout)` | interactive terminal — raw mode, SIGWINCH, stdin. |
 | `HeadlessTty` (`headless-ansi-tty.h`) | stdout not a TTY | piped/CI — fixed 80×24, fd-1 pass-through, no raw/stdin. |
 | `BufferAnsiTty` (`buffer-ansi-tty.h`) | `QOREJS_TTY=buffer` | **test double** — captures writes, scripts `sendInput`/`sendResize`, `isInteractive()==true` so the input pipeline runs. |
-| `StreamAnsiTty` (`stream-ansi-tty.h`) | remote/stream transports | a stream endpoint (terminal-abstraction §5.3). |
+| `StreamTty` (`stream-ansi-tty.h`) | host sets `ttyDevice` | a `QIODevice` endpoint — socket/pipe (terminal-abstraction §5.3). |
+
+`LocalTtyAnsiTty` alone returns `ownsControllingTerminal() == true`: there is one
+controlling terminal per process, so at most one such `Screen` may exist. Every
+other impl returns `false` and multiplies freely — one `Screen` per socket, N on
+one event loop.
 
 Above the tty sits `TuiTerminal` (`tui-terminal.*`) — the cell layer that owns the
 tty + front/back `CellBuffer`s + `ColorTier` + `KeyParser` + the escape timer +
@@ -71,8 +76,15 @@ cells → ANSI through it. Terminal restore sequences live in
 
 This is a **partially-landed** effort — see
 [`plans/tui-terminal-abstraction.md`](../../plans/tui-terminal-abstraction.md)
-for what's done (Slices A/A.1/A.2/B, §5/§5.2/§5.3) and what remains (`s_active`
-registry, remote socket tty).
+for what's done (Slices A/A.1/A.2/B, §5/§5.2/§5.3, §6 registry) and what remains
+(client-size handshake §7.1, console→Log fold §7.2, worker-guard dissolution §7.3).
+
+The `s_active` singleton is now a `QSet<TuiScreenBase*>` registry (§6): the
+one-per-process guard relaxed to **one-controlling-terminal-per-process** (keyed
+on `ownsControllingTerminal()` above), init-success is read per-instance via
+`m_initDone`, and the `console.log` redirect targets a dedicated `s_consoleScreen`
+installed only by the local terminal. The worker-thread guard stays (a single
+event loop runs on the main thread, so it never fires there).
 
 ## The skin split
 

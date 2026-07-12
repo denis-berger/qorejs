@@ -4,6 +4,7 @@
 #include "tui/terminal/tui-terminal.h"   // TuiTerminal, TuiCursorInfo, TuiTerminalConfig
 
 #include <QPointer>
+#include <QSet>
 #include <QTimer>
 
 class TuiScreenBase : public TuiItem {
@@ -92,8 +93,6 @@ public:
     // InlineRegion: no (there is no room above the live region to draw into).
     virtual bool overlaysSupported() const { return true; }
 
-    static TuiScreenBase* active() { return s_active; }
-
     // Resolve the focused item's hardware-cursor state into the struct the
     // terminal consumes. {visible=false} when no text widget holds focus.
     TuiCursorInfo cursorInfoForFocused() const;
@@ -173,7 +172,17 @@ protected:
     QVector<TuiItem*>            m_overlays;            // open overlays, z-order
     QVector<QPointer<TuiItem>>   m_overlaySavedFocus;  // focus to restore on close
 
-    static TuiScreenBase*        s_active;
+    // The set of successfully-initialized live screens (was a single s_active
+    // pointer — §6). N screens coexist on one event loop; at most one owns the
+    // controlling terminal (the relaxed guard in initTerminal). Membership ==
+    // initTerminal succeeded; used only by the guard now (init-success is read
+    // per-instance via m_initDone; console redirect targets s_consoleScreen).
+    static QSet<TuiScreenBase*>  s_screens;
+
+    // The one screen capturing qInstallMessageHandler (console.log -> log()).
+    // Only the local controlling-terminal InlineRegion installs it; remote/
+    // StreamTty screens do not seize the process-global handler (§6).
+    static TuiScreenBase*        s_consoleScreen;
 
     static QtMessageHandler      s_previousHandler;
 

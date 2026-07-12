@@ -52,6 +52,14 @@ public:
     // aboutToQuit -> stop() for it. Default false (host drives the exit stop).
     virtual bool selfRestoresOnExit() const { return false; }
 
+    // Does this tty own THE one controlling terminal (fds 0/1, SIGWINCH, termios)?
+    // True only for LocalTtyAnsiTty — there is exactly one controlling terminal
+    // per process, so at most one such Screen may exist. StreamTty/Headless/Buffer
+    // return false and multiply freely (one Screen per socket, N on one loop).
+    // Drives the relaxed one-controlling-terminal-per-process guard (§6) and the
+    // console-redirect gate (only the local screen captures qInstallMessageHandler).
+    virtual bool ownsControllingTerminal() const { return false; }
+
     // Reverse-direction surface — drive the tty instead of just talking to it.
     // Defaults are no-ops so Local/Headless are unaffected; BufferAnsiTty
     // overrides them (sendInput→dataReceived, sendResize→sizeChanged,

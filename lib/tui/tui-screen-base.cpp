@@ -19,7 +19,8 @@
 
 // -----------------------------------------------------------------------------
 
-TuiScreenBase* TuiScreenBase::s_active = nullptr;
+QSet<TuiScreenBase*> TuiScreenBase::s_screens;
+TuiScreenBase* TuiScreenBase::s_consoleScreen = nullptr;
 QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
 
 // -----------------------------------------------------------------------------
@@ -102,18 +103,21 @@ void TuiScreenBase::setMouseMode(MouseMode m)
 
 TuiScreenBase::~TuiScreenBase()
 {
-    if (s_active == this) {
-        if (m_mouseMode != None) {
-            TuiAnsiTty* tty = m_terminal->tty();
-            tty->write("\x1b[?1006l");
-            tty->write("\x1b[?1002l");
-        }
+    // Each screen disables its own (per-instance) mouse tracking.
+    if (m_initDone && m_mouseMode != None) {
+        TuiAnsiTty* tty = m_terminal->tty();
+        tty->write("\x1b[?1006l");
+        tty->write("\x1b[?1002l");
+    }
+    // Only the console-capturing screen restores the process-global handler.
+    if (s_consoleScreen == this) {
         if (s_previousHandler) {
             qInstallMessageHandler(s_previousHandler);
             s_previousHandler = nullptr;
         }
-        s_active = nullptr;
+        s_consoleScreen = nullptr;
     }
+    s_screens.remove(this);
 }
 
 // -----------------------------------------------------------------------------
@@ -128,31 +132,39 @@ void TuiScreenBase::initTerminal(bool altScreen)
             eng->throwError(QString::fromLatin1(msg));
     };
 
-    if (s_active) {
-        fail("Tui: only one Screen or InlineRegion allowed per process");
-        return;
-    }
-    if (QCoreApplication::instance() &&
-        QThread::currentThread() != QCoreApplication::instance()->thread()) {
-        fail("Tui: cannot be constructed on a worker thread");
-        return;
-    }
     // Host-supplied transport (§7.4): swap the ctor's stand-in tty for a
-    // StreamTty over the device BEFORE the isInteractive() guard, so the check
-    // sees the real endpoint. No-op unless ttyDevice was set; the Local/Headless/
-    // Buffer auto-select paths are unchanged.
+    // StreamTty over the device BEFORE the guards, so both the one-controlling-
+    // terminal check and isInteractive() see the real endpoint (a host-injected
+    // StreamTty must not be rejected as a "second controlling terminal"). No-op
+    // unless ttyDevice was set; the Local/Headless/Buffer auto-select paths are
+    // unchanged.
     if (m_ttyDevice) {
         if (auto* dev = qobject_cast<QIODevice*>(m_ttyDevice))
             m_terminal->replaceTty(std::make_unique<StreamTty>(dev));
         else
             qWarning("Tui: ttyDevice is not a QIODevice; ignoring");
     }
+    // Relaxed one-per-process guard (§6): only the controlling terminal is a
+    // singleton (one set of fds 0/1 + SIGWINCH + termios). StreamTty/Buffer
+    // screens own no controlling terminal and multiply freely — N on one loop.
+    if (m_terminal->tty()->ownsControllingTerminal()) {
+        for (TuiScreenBase* s : s_screens)
+            if (s->m_terminal->tty()->ownsControllingTerminal()) {
+                fail("Tui: only one controlling-terminal Screen or InlineRegion per process");
+                return;
+            }
+    }
+    if (QCoreApplication::instance() &&
+        QThread::currentThread() != QCoreApplication::instance()->thread()) {
+        fail("Tui: cannot be constructed on a worker thread");
+        return;
+    }
     if (!m_terminal->tty()->isInteractive()) {
         qWarning("Tui: stdout is not a terminal");
         return;
     }
 
-    s_active = this;
+    s_screens.insert(this);
 
     // Pre-seed the cached size so componentComplete (InlineRegion's region
     // clamp + region allocation) sees the real terminal dimensions before the
@@ -812,7 +824,7 @@ void TuiScreenBase::tuiMessageHandler(QtMsgType type,
                                       const QString& msg)
 {
     static bool s_inHandler = false;
-    if (s_inHandler || !s_active) {
+    if (s_inHandler || !s_consoleScreen) {
         if (s_previousHandler)
             s_previousHandler(type, ctx, msg);
         return;
@@ -822,13 +834,13 @@ void TuiScreenBase::tuiMessageHandler(QtMsgType type,
     // Forward-declared in tui-inline-region.h; checked at runtime via
     // QMetaObject::invokeMethod to avoid a hard dependency from the base.
     bool handled = false;
-    if (s_active->metaObject()->indexOfMethod("log(QString)") >= 0) {
+    if (s_consoleScreen->metaObject()->indexOfMethod("log(QString)") >= 0) {
         QString routed = msg;
         if (type == QtWarningMsg)
             routed = QStringLiteral("warn: ") + msg;
         else if (type == QtCriticalMsg || type == QtFatalMsg)
             routed = QStringLiteral("error: ") + msg;
-        handled = QMetaObject::invokeMethod(s_active, "log",
+        handled = QMetaObject::invokeMethod(s_consoleScreen, "log",
                                             Q_ARG(QString, routed));
     }
 

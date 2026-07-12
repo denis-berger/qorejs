@@ -258,6 +258,7 @@ bus.subscribe("NameOwnerChanged", function (sigArgs) {
 |------|-------|--------------|
 | `tui-dialog.js` | `qorejs tui-dialog.js` | A plain JS script pops up a modal Tui dialog (`dialog.qml`) via `Qt.createComponent` + `signalToPromise`, gets the answer, then pops up a **second** — "modal, then resume". Needs a real terminal. |
 | `remote-screen.js` | `qorejs remote-screen.js` | Serves a Tui `Screen` (`remote-screen.qml`) over a TCP socket instead of the local terminal, via the `ttyDevice` property (StreamTty seam). Self-contained loopback, so it runs unattended. Renders fixed 80×24 and sends no alt-screen enter yet (client-size handshake pending). |
+| `tui/multi-remote-screen.js` | `qorejs tui/multi-remote-screen.js` | Serves **N** independent Tui `Screen`s from one process — one per TCP connection (`multi-remote-screen.qml`), each carrying a distinct session id. The keystone of the §6 registry work: with `s_active` replaced by a registry, StreamTty screens (which own no controlling terminal) coexist on one event loop. Self-contained loopback (3 clients). |
 
 ---
 

@@ -10,7 +10,7 @@ TuiScreen::TuiScreen(QObject* parent)
 void TuiScreen::componentComplete()
 {
     initTerminal(/*altScreen=*/true);
-    if (!s_active)
+    if (!m_initDone)
         return;  // initTerminal failed
 
     doRender();

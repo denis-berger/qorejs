@@ -100,6 +100,9 @@ var examples = [
     { file: "examples/remote-screen.js",
       stdoutHas: ["serving a Tui Screen", "client received frame",
                   "host resumes"] },
+    { file: "examples/tui/multi-remote-screen.js",
+      stdoutHas: ["serving 3 Tui Screens", "session #1 up", "3/3 served",
+                  "all sessions served by one process"] },
 ];
 
 function runExample(spec) {

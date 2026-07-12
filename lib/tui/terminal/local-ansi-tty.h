@@ -31,6 +31,7 @@ public:
     void start() override;                      // idempotent: RawMode + stdin + SIGWINCH
     void stop() override;                       // idempotent teardown
     bool selfRestoresOnExit() const override { return true; }  // RawMode atexit/signal path
+    bool ownsControllingTerminal() const override { return true; }  // THE one controlling TTY (§6)
 
     // altScreen selects the alt-screen buffer vs inline; the screen sets it
     // from its subclass (TuiScreen=true, InlineRegion=false) before start()

@@ -9,8 +9,8 @@
 // raw-mode/SIGWINCH/stdin/termios — start()/setRawMode() are no-ops.
 //
 // isInteractive() deliberately returns TRUE so TuiScreenBase::initTerminal()
-// runs the full input pipeline (connects dataReceived→onTtyData, sets s_active,
-// builds the escape timer) instead of bailing — that is what makes a scripted
+// runs the full input pipeline (connects dataReceived→onTtyData, registers in
+// s_screens, builds the escape timer) instead of bailing — that is what makes a scripted
 // keystroke reach the KeyParser and the scene. Selected by the QOREJS_TTY=buffer
 // env-var seam in the TuiScreenBase ctor (test-only).
 //

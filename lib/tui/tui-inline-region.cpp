@@ -18,7 +18,7 @@ TuiInlineRegion::~TuiInlineRegion()
 
 void TuiInlineRegion::emitExitSequence()
 {
-    if (m_exited || s_active != this)
+    if (m_exited || !m_initDone)
         return;
     m_exited = true;
 
@@ -65,7 +65,7 @@ void TuiInlineRegion::setClearOnExit(bool v)
 void TuiInlineRegion::componentComplete()
 {
     initTerminal(/*altScreen=*/false);
-    if (!s_active)
+    if (!m_initDone)
         return;
 
     // The engine (and this object) is normally leaked at process exit, so the
@@ -96,7 +96,12 @@ void TuiInlineRegion::componentComplete()
     // The back/front cell buffers are sized by the first doRender (via the
     // terminal) — present()'s first-frame force covers the initial frame.
 
-    s_previousHandler = qInstallMessageHandler(tuiMessageHandler);
+    // Only the local controlling-terminal screen captures console.log; a remote
+    // (StreamTty) InlineRegion must not seize the process-global handler (§6).
+    if (m_terminal->tty()->ownsControllingTerminal()) {
+        s_previousHandler = qInstallMessageHandler(tuiMessageHandler);
+        s_consoleScreen = this;
+    }
 
     doRender();
     grantInitialFocus();

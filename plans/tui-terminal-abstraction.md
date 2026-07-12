@@ -32,8 +32,23 @@
 > `prepareRegion(termRows)` virtual (inline clamp). `resized()` fires on the
 > back/region dimension mismatch — equivalent to both old per-placement
 > `sizeChanged` rules. Behavior-identical, tests green.
-> Remaining: `s_active`→registry + worker-guard dissolution + console→Log fold
-> (gated on §6, multi-terminal); resize handshake (§7.1 — host setSize hook);
+> **§6 (registry) LANDED (partial).** `s_active` (single pointer) split into a
+> `QSet<TuiScreenBase*> s_screens` registry + a dedicated `s_consoleScreen`
+> target; its three overloaded jobs are decoupled — the one-per-process guard
+> relaxed to **one-controlling-terminal-per-process** (new
+> `TuiAnsiTty::ownsControllingTerminal()`, true only for `LocalTtyAnsiTty`; so
+> StreamTty/Buffer/Headless screens multiply — N on one event loop), init-success
+> read per-instance via `m_initDone` (subclasses stopped reading `s_active`), and
+> console redirect routes to `s_consoleScreen` — installed **only** by the local
+> controlling-terminal InlineRegion (remote screens never seize the process
+> handler). The `ttyDevice`→StreamTty swap moved above the guards so they see the
+> real tty type. Covered by `tests/tui/test-tui-multi-screen.sh` (two headless
+> Buffer screens coexist, independent input/render) +
+> `test-tui-multi-screen-reject.sh` (pty: second controlling-terminal Screen still
+> rejected). Deferred: **worker-guard dissolution** (kept — single event loop is
+> main-thread so it never fires; thread-per-connection is §7.3's fallback) and the
+> **console→Log fold** (§7.2, superseded by qml-logging).
+> Remaining: resize handshake (§7.1 — host setSize hook);
 > qorejs `--remote-ui`/`--serve` host plumbing (currently JS/QML-driven via
 > `ttyDevice`); §5 deferred sub-parts (regionHeight/clearOnExit →
 > `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
@@ -373,7 +388,12 @@ atexit/signal handlers (+ termios restore); `SocketAnsiTty` just sends on stop
 appends the disable pair to the registered restore too — closing the
 "abnormal exit leaks mouse reporting" gap that `RawMode` guards today.
 
-## 6. Console redirect / registry (open — §7.2)
+## 6. Console redirect / registry
+
+> **Registry LANDED.** `s_active`→`s_screens` (QSet); guard relaxed to
+> one-controlling-terminal-per-process via `TuiAnsiTty::ownsControllingTerminal()`;
+> `m_initDone` replaced the init-success sentinel; console→`s_consoleScreen`
+> (local screen only). The console→Log fold below stays open (§7.2).
 
 `qInstallMessageHandler` is irreducibly process-global; today it routes
 `console.log` → `s_active->log`. With N terminals, "whose stdout?" is ambiguous.

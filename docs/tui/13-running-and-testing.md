@@ -35,6 +35,15 @@ live UI. To render off a real terminal:
 A `Screen` constructed on a worker thread throws (`Tui: cannot be constructed on
 a worker thread`) — the root must live on the main thread.
 
+**Multiple roots per process.** Only the *interactive local terminal* is a
+singleton: at most one `Screen`/`InlineRegion` may drive the controlling terminal
+(a second throws `Tui: only one controlling-terminal Screen or InlineRegion per
+process`). Roots bound to another endpoint — a socket/pipe via the `ttyDevice`
+property, or `QOREJS_TTY=buffer` in tests — own no controlling terminal and
+coexist freely, so one process can serve many screens on one event loop (e.g. a
+`Screen` per TCP connection). `console.log` capture still routes to the local
+terminal only.
+
 ## Terminal restore
 
 On a clean exit (`Qt.exit()`, top-level completion) the root restores the
