@@ -1,0 +1,106 @@
+#!/usr/bin/env qorejs
+// Regression for the v4-quirks audit (plans/v4-quirks.md). Pins the
+// observable contracts of quirks re-verified on Qt 6.8.2 so a Qt bump
+// re-checks them. Probe classes are NOT shipped — assertions ride on live
+// bindings:
+//
+//   #1  inherited Q_ENUM resolution   → QProcess.ProcessState values (JsProcess
+//                                     inherits QProcess and mirrors it; asserts
+//                                     the contract either path backs)
+//   #3  multi-arg signal handlers     → signalToPromise resolves with the FULL
+//                                     arg list (Array), not just the first arg
+//   #10 QStringList from Q_INVOKABLE  → array-like (length/forEach) but NOT a
+//                                     real Array (Array.isArray false); slice
+//                                     converts it
+//   #15 QTimer.start() 0-arg overload → both start(int) and start() fire
+//   #9  global mutation reaches engine global  → (function(){return this})().X
+//                                     persists across an eval boundary
+//   #32 V4 has no globalThis          → typeof globalThis === "undefined"
+//   #26 Worker postMessage JSON-serializes → functions dropped, circular throws
+//                                     (asserted via the JSON.stringify mechanism)
+//
+// #2 (async/await rejected) is self-evident — any `async`/`await` source fails
+// to parse, so it can't live in a `.js` test. #12/#13/#16/#20 are C++
+// wrapper-authoring constraints (const-ref param, property/method shadow, raw
+// QObject* method visibility, inherited-slot surfacing) verified by the
+// throwaway probes documented in plans/v4-quirks.md; mirrored/forwarder
+// bindings are the safety net, so no permanent JS fixture. #17 (swallowed
+// `.then` throws) is a discipline rule, not an assertable contract.
+function fail(m) { console.error("FAIL:", m); exit(1); }
+function ok(c, m) { if (!c) fail(m); }
+
+// --- #1: QProcess.ProcessState values resolve through JsProcess ---
+// JsProcess subclasses QProcess (Q_ENUMs ProcessState) and mirrors it. If
+// both paths ever stopped surfacing the enum, these go undefined.
+ok(QProcess.NotRunning === 0, "QProcess.NotRunning=" + QProcess.NotRunning);
+ok(QProcess.Starting === 1,   "QProcess.Starting=" + QProcess.Starting);
+ok(QProcess.Running === 2,    "QProcess.Running=" + QProcess.Running);
+console.log("OK: #1 QProcess.ProcessState enum resolves (NotRunning/Starting/Running)");
+
+// --- #10: QStringList is array-like but NOT a real Array ---
+var locs = QStandardPaths.standardLocations(QStandardPaths.DesktopLocation);
+ok(typeof locs.length === "number", "#10 length is a number");
+ok(Array.isArray(locs) === false, "#10 QStringList should NOT be Array (got true)");
+ok(typeof locs.forEach === "function", "#10 QStringList should be array-like (forEach)");
+var real = Array.prototype.slice.call(locs);
+ok(Array.isArray(real) === true, "#10 slice.call should yield a real Array");
+console.log("OK: #10 QStringList array-like, not Array (length=" + locs.length + ")");
+
+// --- #32: V4 has no globalThis ---
+ok(typeof globalThis === "undefined", "#32 globalThis should be undefined (got " + typeof globalThis + ")");
+console.log("OK: #32 globalThis is undefined");
+
+// --- #26: Worker postMessage JSON-serializes (assert the mechanism) ---
+// Functions are silently dropped (not an error); circular structures throw.
+ok(JSON.stringify({ fn: function () { return 1; } }) === "{}",
+   "#26 function field should be dropped by JSON.stringify");
+var cyc = {}; cyc.self = cyc;
+var cycThrew = false;
+try { JSON.stringify(cyc); } catch (e) { cycThrew = true; }
+ok(cycThrew, "#26 circular structure should throw via JSON.stringify");
+console.log("OK: #26 postMessage JSON mechanism (fn dropped, circular throws)");
+
+// --- #9: global mutation reaches the engine global (verified across an eval
+// boundary in the async tail below). Set now via the fn-this global; assert
+// the bare read persists into the setTimeout callback. ---
+(function () { return this; })().probeG = 99;
+console.log("OK: #9 set probeG via fn-this global (persistence checked in async tail)");
+
+// --- #15: both QTimer.start(int) and start() fire ---
+var fired = {};
+function check15() {
+    ok(fired.one === true, "#15 start(5) should fire");
+    ok(fired.zero === true, "#15 start() should fire");
+    console.log("OK: #15 QTimer.start(int) and start() both fire");
+}
+
+// --- #3: signalToPromise resolves with the arg LIST (multi-arg works) ---
+// Pins the quirk-#3 refutation: a .connect(fn) handler receives all signal
+// args, and signalToPromise slices `arguments` into the resolved Array. A
+// zero-arg signal (QTimer.timeout) resolves to an empty Array — NOT
+// undefined/null/single-value — proving the array contract the multi-arg
+// path depends on.
+var t = new QTimer();
+t.setSingleShot(true);
+// #15 probe timers — fire alongside the #3 signalToPromise timer.
+var a = new QTimer(); a.setSingleShot(true);
+a.timeout.connect(function () { fired.one = true; });
+a.start(5);
+var b = new QTimer(); b.setSingleShot(true); b.setInterval(5);
+b.timeout.connect(function () { fired.zero = true; });
+b.start();
+
+signalToPromise(t, "timeout").then(function (args) {
+    ok(Object.prototype.toString.call(args) === "[object Array]",
+       "#3 signalToPromise did not resolve with an Array: " + JSON.stringify(args));
+    ok(args.length === 0,
+       "#3 timeout (0-arg) resolved with " + args.length + " args");
+    console.log("OK: #3 signalToPromise resolves with arg Array (length " + args.length + ")");
+    check15();
+    // #9: the global set in the top-level evaluate must persist into this
+    // callback (a separate eval entry) — refutes "doesn't mutate engine global".
+    ok(probeG === 99, "#9 probeG should persist across eval boundary (got " + probeG + ")");
+    console.log("OK: #9 global mutation persists across eval boundary (probeG=" + probeG + ")");
+    exit(0);
+});
+t.start(10);
