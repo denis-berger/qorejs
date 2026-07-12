@@ -19,7 +19,7 @@ re-naming layer. The runtime adds only what JS/QML genuinely lacks
 `QQmlApplicationEngine` (deliberate — keep startup minimal, no QtQuick), and
 arbitrary user-authored native/dlopen modules. **Exception (settled, see
 `plans/done/qt-bindings-modular.md`): dlopen IS allowed for the in-tree first-party
-`Qore.*` binding plugins** shipped beside the binary (Network/Sql/DBus/Serial) —
+`Qore.*` binding plugins** shipped beside the binary (Network/Sql/DBus/Serial/HttpServer) —
 they let an image ship only the Qt libs it uses. This reverses the original
 blanket "no plugin/dlopen modules" rule for first-party plugins only.
 
@@ -28,7 +28,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
 - **Language**: C++20.
 - **Build**: CMake >= 3.21.
 - **Qt**: 6.5+. The qorejs **binary links only `Core` + `Qml`** (NOT
-  `QtQuick`); `Network` / `DBus` / `Sql` / `SerialPort` are linked only by the
+  `QtQuick`); `Network` / `DBus` / `Sql` / `SerialPort` / `HttpServer` are linked only by the
   optional dlopen'd `Qore.*` plugins (gated by `QOREJS_BUILD_*` CMake options,
   default ON), not by the binary. Developed against 6.8 — V4 quirks below were
   observed on that build.
@@ -94,7 +94,9 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   **optional Qt modules now live in dlopen'd `Qore.*` plugins** —
   `Qore.Network` (Tcp/Udp sockets, TLS/`QSslSocket`, NAM/HTTP, QHostInfo, QNetworkInterface),
   `Qore.Sql` (QSqlDatabase/QSqlQuery), `Qore.DBus` (QDBusInterface),
-  `Qore.Serial` (QSerialPort). Each is one `.so`, two doors: declarative
+  `Qore.Serial` (QSerialPort), `Qore.HttpServer` (QHttpServer — HTTP endpoint:
+  route handlers over `get`/`post`/`put`/`del`/`patch`/`head`/`options`; sync
+  handlers only in v1). Each is one `.so`, two doors: declarative
   `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
   bare `qoreml`) AND an `extern "C" qorejs_register_module(engine, tracker)`
   entrypoint the qorejs `require('qore:network')` loader dlopens
@@ -111,7 +113,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
 - **Module loader**: CommonJS `require(path)`. Resolution: relative to
   caller, then `QOREJS_PATH` (colon-separated), then `/usr/lib/qorejs/js`.
   `.js` and `.json` only. Cache by realpath. The `qore:<name>` scheme
-  (`require('qore:network'|'sql'|'dbus'|'serial')`) bypasses file resolution and
+  (`require('qore:network'|'sql'|'dbus'|'serial'|'httpserver')`) bypasses file resolution and
   dlopens the first-party `Qore.*` binding plugin under the engine's QML import
   paths, returning a namespace of Q-prefixed constructors and installing no
   globals; a missing plugin throws at the `require` site. See

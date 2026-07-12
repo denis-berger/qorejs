@@ -243,7 +243,7 @@ explicit go/no-go because they expand the footprint guarantee.
 | # | Replaces | Qt class (module) | Notes |
 |---|---|---|---|
 | 15 | `pyserial` | `QSerialPort` / `QSerialPortInfo` (**Qt SerialPort**) | **DONE** — ships in the dlopen'd `Qore.Serial` plugin (`lib/qt-bindings/serial/`, `require('qore:serial')` / `import Qore.Serial`); the original "strong recommend" rationale stood up — UART/RS-232/RS-485 is the daily reason to script an RPi. Async → `EventTracker`; one wrapper pair + info enumerator. |
-| 16 | `http.server`, Node `http` server | `QHttpServer` (**Qt HttpServer**, 6.4+) | Declarative route handlers; pairs with the existing NAM *client* binding to make qorejs a full HTTP endpoint. |
+| 16 | `http.server`, Node `http` server | `QHttpServer` (**Qt HttpServer**, 6.4+) | **DONE** — ships in the dlopen'd `Qore.HttpServer` plugin (`lib/qt-bindings/httpserver/`, `require('qore:httpserver')` / `import Qore.HttpServer`). `JsHttpServer` (composition — `QHttpServer` is `final`) wraps `get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route(method,path,fn)`; sync handlers only (handler runs on the server's owner thread = engine thread); Qt 6.8 has no `QHttpServer::listen()` so it binds a `QTcpServer`. Pairs with the NAM client for round-trip tests (`tests/test-http-server.js`). |
 | 17 | Modbus / CAN field buses | `QModbusClient` / `QCanBus` (**Qt SerialBus**) | Industrial/automation embedded. Lower frequency than serial; list as opt-in. |
 
 ---

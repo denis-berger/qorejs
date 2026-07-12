@@ -11,7 +11,7 @@ config BR2_PACKAGE_QOREJS
 	  embedded targets. Runs both .js and .qml files.
 
 	  The core binary depends only on Qt6 Core + Qml. The optional
-	  Network / Sql / DBus / SerialPort bindings below are built as
+	  Network / Sql / DBus / SerialPort / HttpServer bindings below are built as
 	  separable dlopen'd Qore.* plugins (reached from scripts via
 	  require('qore:<name>') / import Qore.<Name>); disable one and
 	  neither the plugin nor its Qt module is pulled into the image.
@@ -53,6 +53,16 @@ config BR2_PACKAGE_QOREJS_SERIAL
 	help
 	  QSerialPort / QSerialPortInfo (UART), as require('qore:serial') /
 	  import Qore.Serial. Pulls in Qt6 SerialPort.
+
+config BR2_PACKAGE_QOREJS_HTTPSERVER
+	bool "Qore.HttpServer plugin"
+	default y
+	select BR2_PACKAGE_QT6HTTPSERVER
+	help
+	  QHttpServer (HTTP server endpoint: routes, request/response), as
+	  require('qore:httpserver') / import Qore.HttpServer. Pairs with the
+	  Network plugin's HTTP client (QNetworkAccessManager). Pulls in Qt6
+	  HttpServer (which itself depends on Qt6 WebSockets).
 
 endif
 
