@@ -50,9 +50,9 @@ the non-async ones too, see [Gotchas](13-gotchas.md).
 
 - **No `async` / `await` syntax.** Use `.then()` chains. `Promise` itself works
   fine.
-- **A JS signal handler receives only the FIRST argument** of a multi-arg Qt
-  signal. Read the other fields off the QObject itself (`p.exitCode()`, not a
-  second handler arg). (`signalToPromise` sidesteps this — it collects all args.)
+- **A JS signal handler receives ALL arguments** of a multi-arg Qt signal —
+  `.connect(function(a, b, c) { … })` gets every arg. (`signalToPromise`
+  resolves with all of them as an array.)
 - **Uncaught exceptions inside `.then()` are silently swallowed.** The promise
   rejects but V4 never reports it. Always end a chain with an explicit
   `exit(0)` so you can tell it actually completed.
@@ -102,8 +102,11 @@ API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
 `w.onmessage = fn`, `w.terminate()`.
 
 - **Messages are JSON-serialized** across threads (`JSON.stringify` /
-  `JSON.parse` in each engine). Functions, `undefined`, and cycles aren't
-  serializable — `postMessage` throws `TypeError`.
+  `JSON.parse` in each engine). Only JSON types survive: **cycles throw
+  `TypeError`** from `postMessage`, but **functions / `undefined` / `Symbol`
+  values are silently dropped** (a `{fn: …}` field arrives as `{}`, no error),
+  and `Date`/`Map`/`Set`/`QObject` stringify to `{}`/arrays. Don't assume a
+  missing field is a worker bug.
 - **A worker with an `onmessage` handler stays alive** (Web-Worker actor
   semantics) until you `terminate()` it; the idle auto-quit is suppressed so a
   later message can't hit a dead loop. A fire-and-forget worker (no handler)

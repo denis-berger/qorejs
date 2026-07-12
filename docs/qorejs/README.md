@@ -37,8 +37,8 @@ zero marginal footprint on systems already shipping Qt6. Start with the
 - **[Logging](14-logging.md)** — the `Log` plugin: per-category leveled logging,
   runtime gating, file/viewer sinks, `Log.history()`, `hexdump`, `LogView`.
 - **[Gotchas (V4 quirks)](13-gotchas.md)** — the platform differences from
-  Node/browsers a scripter hits: no `async`/`await`, first-arg-only signals,
-  `QStringList` isn't an `Array`, renamed overloads.
+  Node/browsers a scripter hits: no `async`/`await`, swallowed `.then` errors,
+  `QStringList` not being `Array.isArray`, renamed overloads.
 
 ### Reference
 - **[CLI arguments](09-cli-args.md)** — `QCommandLineParser` /

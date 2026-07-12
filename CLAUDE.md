@@ -418,11 +418,13 @@ method; #11 was rewritten this way on Qt 6.8.2).
    `engine.globalObject().setProperty(...)` for explicit control; from JS
    use `(function(){return this})()` or a plain assignment.
 
-10. **`QStringList` from `Q_INVOKABLE` is NOT a standard JS Array
-    (verified Qt 6.8.2).** `Array.isArray()` returns `false`, but it IS
-    array-like — `.length` and `.forEach` work. Missing the full `Array.*`
-    API, so convert with `Array.prototype.slice.call(list)` when you need
-    `.map`/`.filter`/`.reduce`/`.isArray`. (e.g. `QStandardPaths.
+10. **`QStringList` from `Q_INVOKABLE` is NOT `Array.isArray` — but it carries
+    the full `Array.prototype` API (verified Qt 6.8.2).** `Array.isArray()`
+    returns `false`, yet `.length`, `.forEach`, `.map`, `.filter`, `.join`,
+    `.indexOf` all work, and `.map()`/`.filter()` return a real `Array`. So
+    you can iterate/transform directly; only reach for
+    `Array.prototype.slice.call(list)` (or `Array.from`) when something
+    strictly checks `Array.isArray`. (e.g. `QStandardPaths.
     standardLocations(...)` returns one.) Regression: `tests/test-v4-quirks.js`.
 
 11. **Same-name overload resolution is mostly fine on 6.8.2, but verify.**

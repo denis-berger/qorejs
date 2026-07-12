@@ -78,9 +78,10 @@ parentMimeTypes[], valid }`; an unknown type has `valid: false`.
 | `Mime.mimeTypeForData(bytes)` | from bytes (`ArrayBuffer`) |
 | `Mime.suffixForType(name)` | preferred suffix, or `""` |
 
-> Return caveat: methods returning `QStringList` (e.g. `Fs.walk`) are **not** JS
-> arrays — `Array.isArray()` is `false`. Use `.length` and indexing, not
-> `.map` / `.join`. See [Binary data](10-binary-data.md).
+> Return caveat: methods returning `QStringList` (e.g. `Fs.walk`) are **not**
+> `Array.isArray`, but they carry the full `Array.prototype` API (`.map`,
+> `.filter`, `.join`, `.forEach`, …) — iterate directly. See
+> [Binary data](10-binary-data.md).
 
 ## qorejs-only async types
 

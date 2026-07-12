@@ -253,9 +253,9 @@ independently of the selection; `Space` toggles the cursor row's checkbox
 | `selectionChanged()` | signal | the set of checked rows changed |
 | `accepted()` | signal | `Enter` on the cursor row |
 
-> `selectedIndexes` / `selectedItems` are `QList`/`QStringList`, **not** JS
-> arrays (`Array.isArray()` is `false`). Use `.length` and indexing, not
-> `Array.prototype` methods like `.join`/`.map`.
+> `selectedIndexes` / `selectedItems` are `QList`/`QStringList` — not
+> `Array.isArray`, but they carry the full `Array.prototype` API (`.length`,
+> `.map`, `.filter`, `.join`, …), so iterate directly.
 
 ```qml
 SelectionList {

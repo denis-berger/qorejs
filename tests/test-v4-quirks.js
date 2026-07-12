@@ -37,14 +37,18 @@ ok(QProcess.Starting === 1,   "QProcess.Starting=" + QProcess.Starting);
 ok(QProcess.Running === 2,    "QProcess.Running=" + QProcess.Running);
 console.log("OK: #1 QProcess.ProcessState enum resolves (NotRunning/Starting/Running)");
 
-// --- #10: QStringList is array-like but NOT a real Array ---
+// --- #10: QStringList is NOT Array.isArray, but has the full Array API ---
 var locs = QStandardPaths.standardLocations(QStandardPaths.DesktopLocation);
 ok(typeof locs.length === "number", "#10 length is a number");
 ok(Array.isArray(locs) === false, "#10 QStringList should NOT be Array (got true)");
-ok(typeof locs.forEach === "function", "#10 QStringList should be array-like (forEach)");
-var real = Array.prototype.slice.call(locs);
-ok(Array.isArray(real) === true, "#10 slice.call should yield a real Array");
-console.log("OK: #10 QStringList array-like, not Array (length=" + locs.length + ")");
+ok(typeof locs.forEach === "function", "#10 QStringList should have forEach");
+ok(typeof locs.map === "function" && typeof locs.filter === "function",
+   "#10 QStringList should have map/filter");
+ok(typeof locs.join === "function" && typeof locs.indexOf === "function",
+   "#10 QStringList should have join/indexOf");
+var mapped = locs.map(function (s) { return s.length; });
+ok(Array.isArray(mapped) === true, "#10 .map() should return a real Array");
+console.log("OK: #10 QStringList has full Array API (not Array.isArray, length=" + locs.length + ")");
 
 // --- #32: V4 has no globalThis ---
 ok(typeof globalThis === "undefined", "#32 globalThis should be undefined (got " + typeof globalThis + ")");

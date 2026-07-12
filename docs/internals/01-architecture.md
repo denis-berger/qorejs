@@ -19,7 +19,7 @@ the rest of the codebase is built to satisfy. `CLAUDE.md § Architecture decisio
 surface.* There is no Python/Node-style renaming layer. A binding's job is only to
 make an existing Qt class **reachable and constructable** from V4 — add the
 `Q_INVOKABLE` constructor Qt lacks, re-expose the methods V4 can't see, mirror the
-enums that don't propagate. Anything beyond that (a nicer name, a convenience
+enums that have no inheritance path to the wrapper. Anything beyond that (a nicer name, a convenience
 method) is out of scope; Qt's own documentation is the manual. See
 [Adding a binding](02-adding-a-binding.md).
 

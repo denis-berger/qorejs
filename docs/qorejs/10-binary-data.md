@@ -44,15 +44,18 @@ round-trip with each other, but **not** with gzip or raw zlib streams.
 ## The `QStringList` caveat
 
 Methods that return `QStringList` (`QDir.entryList`, `Fs.walk`, …) are **not**
-real JS arrays — `Array.isArray()` returns `false`. Use `.length` and index
-access; don't call `Array.prototype` methods like `.map` / `.join` / `.filter`
-on them. Copy first if you need to:
+`Array.isArray` — but they carry the full `Array.prototype` API. `.length`,
+`.forEach`, `.map`, `.filter`, `.join`, `.indexOf` all work, and `.map()` /
+`.filter()` return a real `Array`. So you can iterate/transform directly:
 
 ```js
 const files = Fs.walk("/etc")
-const js = Array.prototype.slice.call(files)   // now a real array
-print(js.filter(function (f) { return f.endsWith(".conf") }).join("\n"))
+print(files.filter(function (f) { return f.endsWith(".conf") }).join("\n"))
 ```
+
+Only reach for `Array.prototype.slice.call(list)` / `Array.from` when something
+strictly checks `Array.isArray(list)` — the list itself is array-like, not an
+`Array` instance.
 
 ## Notes
 

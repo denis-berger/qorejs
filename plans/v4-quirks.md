@@ -74,7 +74,11 @@ assume — this list is a starting hypothesis, not a verdict):
   **refuted/merged into #32.** `globalThis` is undefined; the fn-this global IS
   engine.globalObject() and mutations persist across eval boundaries.
 - **#10** `QStringList` from `Q_INVOKABLE` is NOT a JS Array — DONE (2026-07):
-  **confirmed**, but clarified array-like (length + forEach work).
+  **confirmed and sharpened twice.** Not `Array.isArray`, but it carries the
+  FULL `Array.prototype` API (`map`/`filter`/`join`/`forEach`/`indexOf`/…),
+  and `.map()`/`.filter()` return a real `Array`. (Batch-2 probe only checked
+  `forEach` and wrongly concluded "missing the full Array API"; the doc sweep
+  caught it.)
 - **#11** same-name overloads — DONE (rewritten 2026-06), use as the template.
 - **#12** can't pass wrapper objects as typed C++ `const Foo&` params — DONE
   (2026-07): **confirmed**, mechanism pinned (QVariant copy-construct).
@@ -161,7 +165,10 @@ assume — this list is a starting hypothesis, not a verdict):
   - **#10 CONFIRMED + clarified.** `QStandardPaths.standardLocations(...)`
     returns a value with `Array.isArray() === false` but `.length` and
     `.forEach` present — array-like, not a full `Array`. Convert with
-    `Array.prototype.slice.call` for the rest of the `Array.*` API.
+    `Array.prototype.slice.call` for the rest of the `Array.*` API. **(Later
+    sharpened — see doc-sweep entry below: it in fact carries the full
+    `Array.prototype` API; `.map()`/`.filter()` return a real `Array`. Batch-2
+    only probed `forEach` and under-reported.)**
   - **#13 CONFIRMED.** `Q_PROPERTY(QString foo READ foo)` + `Q_INVOKABLE
     foo(int)` on the same class: `obj.foo` reads the property ("prop-value"),
     `obj.foo(5)` throws `TypeError: ... is not a function`. Property shadows.
@@ -300,3 +307,24 @@ assume — this list is a starting hypothesis, not a verdict):
 
   **Audit status:** all 36 quirks now addressed — 24 reprobed/verified above,
   11 coverage-mapped here, 1 skipped (#34).
+- **Doc sweep (2026-07).** The refuted/sharpened quirks had stale restatements
+  in `docs/`. Corrected every user- and contributor-facing mention to match the
+  rewritten `CLAUDE.md` notes:
+  - **#3** (signal args): `13-gotchas.md`, `07-async.md`, `internals/06-v4-quirks.md`
+    said "handler gets only the FIRST arg" — now "receives ALL args via `.connect`".
+  - **#9** (globalThis): same three said "`globalThis.X` doesn't mutate/stick" —
+    now "JS-side mutation reaches the engine global; `globalThis` is just undefined (#32)".
+  - **#1** (inherited Q_ENUM): `13-gotchas.md`, `05-qt-surface.md`,
+    `internals/01-architecture.md`, `internals/02-adding-a-binding.md`,
+    `internals/06-v4-quirks.md` said "inherited don't propagate" — now "they DO
+    propagate; mirror only when no inheritance".
+  - **#10** (QStringList): `13-gotchas.md`, `10-binary-data.md`,
+    `06-qore-namespace.md`, `tui/03-widgets.md`, `internals/06-v4-quirks.md`,
+    `README.md` said `.map`/`.join`/`.filter` are absent — **wrong**: QStringList
+    carries the full `Array.prototype` API and `.map()` returns a real `Array`.
+    (Batch-2 only probed `forEach` and under-reported; the sweep's deeper probe
+    caught it. CLAUDE.md #10 + `tests/test-v4-quirks.js` updated to assert
+    `map`/`filter`/`join`/`indexOf` + real-Array `.map()`.)
+  - **#26** (postMessage): `07-async.md` said functions/undefined/cycles "aren't
+    serializable — throws TypeError" — refined: cycles throw, functions/
+    undefined/symbols are silently dropped.

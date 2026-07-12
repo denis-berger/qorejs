@@ -126,8 +126,9 @@ and key handlers — e.g. `Key.Return`, `Key.Escape`, `Key.F1`, and
 - Optional Qt modules (Network / Sql / DBus / SerialPort) are **not** eager
   globals — they live behind the `qore:<name>` plugins. See
   [The Qore namespace](06-qore-namespace.md).
-- Inherited `Q_ENUM`s don't propagate through the wrapper, so enums are
-  re-mirrored on each class (with the same names Qt uses).
+- Enums: a wrapper that *subclasses* the enum-owning Qt class inherits its
+  `Q_ENUM`s directly; a wrapper with no inheritance path to the owner mirrors
+  them with a fresh `Q_ENUM` (same names Qt uses).
 - See also: `examples/hash-file.js`, `examples/atomic-write.js`,
   `examples/settings.js`, `examples/sysinfo.js`, `examples/stat.js`,
   `examples/ls.js`, `examples/run.js`, `examples/timestamp.js`,

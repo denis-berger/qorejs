@@ -14,9 +14,11 @@ wrapper:
    they must be re-declared as `Q_INVOKABLE` forwarders.
 2. **Stock Qt classes have no invokable constructor.** You can't `new QFile(path)`
    until a wrapper adds `Q_INVOKABLE JsFile(const QString&)`.
-3. **Inherited `Q_ENUM`s don't propagate through `newQMetaObject()`.** Enums that
-   live on a *base* class (`QIODevice::OpenModeFlag`, `QAbstractSocket::SocketState`)
-   must be **mirrored** with a fresh `Q_ENUM` on the wrapper.
+3. **Inherited `Q_ENUM`s DO propagate through `newQMetaObject()`** on Qt 6.8.2 —
+   if your wrapper *subclasses* the enum-owning Qt class, its `Q_ENUM`s surface
+   unmirrored. **Mirror with a fresh `Q_ENUM` only when there's no inheritance
+   path** to the owner: an enum-only stub (the `QIODevice` wrapper, which doesn't
+   subclass `QIODevice`), or a plain namespace enum (`tui::Key`).
 
 Keep wrappers **thin**: `Q_INVOKABLE` constructors + method re-exposure + enum
 mirrors, nothing more. A wrapper past ~30 lines usually means logic is leaking in

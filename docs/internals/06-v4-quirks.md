@@ -20,13 +20,17 @@ The biggest category — how C++ types cross into JS.
 - **Only `Q_INVOKABLE`/slots/`Q_PROPERTY` are callable** (#16). Plain public
   methods are invisible; re-expose them as `Q_INVOKABLE` forwarders. On a raw
   `QObject*` returned from a call, this is especially sharp — wrap it.
-- **Inherited `Q_ENUM`s don't propagate** through `newQMetaObject()` (#1), and
-  inherited slots aren't always surfaced either (#20). Mirror base-class enums with
-  a fresh `Q_ENUM` on the wrapper; re-expose inherited slots as `Q_INVOKABLE`.
+- **Inherited `Q_ENUM`s DO propagate** through `newQMetaObject()` (#1, refuted
+  on 6.8.2) — a wrapper subclassing the enum-owning Qt class surfaces its
+  `Q_ENUM`s unmirrored. Mirror only when there's no inheritance (the
+  `QIODevice` enum-only stub; namespace enums like `tui::Key`). Inherited slots
+  still aren't surfaced (#20) — re-expose those as `Q_INVOKABLE` forwarders.
 - **Singletons via `newQObject()` don't surface enums** (#21) — patch them on with
   `copyEnumsToJsValue()` ([`register-util.h`](../../lib/qore-core/register-util.h)).
-- **`QStringList` is not a JS `Array`** (#10). `Array.isArray()` returns `false`;
-  use `.length` + indexing, not `.map`/`.join`.
+- **`QStringList` is not `Array.isArray`** (#10), but it carries the full
+  `Array.prototype` API — `.length`, `.forEach`, `.map`, `.filter`, `.join`,
+  `.indexOf` all work and `.map()`/`.filter()` return a real `Array`. Only reach
+  for `slice.call`/`Array.from` when something strictly checks `Array.isArray`.
 - **Wrapper objects can't be passed as typed C++ reference params** (#12). `const
   JsFoo&` won't convert — take `QObject*`, `QString`, or primitives.
 - **`Q_GADGET` value types lose mutations** on the JS side — wrap value types as a
@@ -42,8 +46,10 @@ The biggest category — how C++ types cross into JS.
 ## Async & promises
 
 - **No `async`/`await` syntax** (#2). Use `.then()` chains; `Promise` itself works.
-- **A JS signal handler receives only the FIRST arg** of a multi-arg signal (#3).
-  Read the rest off the QObject (`p.exitCode()`). `signalToPromise` sidesteps this.
+- **A JS signal handler receives ALL args** of a multi-arg signal (#3, refuted
+  on 6.8.2 for the `.connect(fn)` path). The old "only the first arg" was the
+  deprecated QML implicit-injection form. `signalToPromise` resolves with the
+  full arg list.
 - **Uncaught exceptions inside `.then()` are silently swallowed** (#17). The
   promise rejects but V4 never reports it — end chains with an explicit `exit(0)`.
 - **Microtask/quit timing** — V4 interleaves Qt events with Promise microtasks, so
@@ -71,8 +77,10 @@ The biggest category — how C++ types cross into JS.
 
 - **No `globalThis`** (#32). Reach the engine global from JS via
   `(function(){return this})()`.
-- **`globalThis.X = …` inside `evaluate()` doesn't mutate the engine global** (#9).
-  Use `engine.globalObject().setProperty(...)` from C++.
+- **JS-side global mutation DOES reach the engine global** (#9, refuted on
+  6.8.2). `(function(){return this})()` is `engine.globalObject()`; assignments
+  via it, implicit `x=`, or top-level `var` persist across `evaluate` boundaries.
+  From C++ use `engine.globalObject().setProperty(...)`.
 - **`importModule()` is the only way to run ESM** (#23). `evaluate()` rejects
   `import`/`export` as syntax errors, and ESM errors come back as a value
   (`ns.isError()`), not thrown.

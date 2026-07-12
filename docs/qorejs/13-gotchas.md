@@ -14,16 +14,19 @@ code — they're the shape of the platform.
   signal into a promise you can `.then`.
 - **No `globalThis`.** Reach the engine global object from JS with
   `(function(){return this})()` — the same object `exit`, `argv`, etc. live on.
-- **`globalThis.X = …` inside an `eval`'d string doesn't stick.** Assigning a new
-  global from evaluated code doesn't mutate the engine's real global object.
-  (Rarely relevant unless you `eval`.)
+  Plain assignments (`foo = 1`), top-level `var`, and setting on that global
+  object all persist across the script (and across `evaluate` boundaries, e.g.
+  into a later `setTimeout`/REPL line). The old "`globalThis.X` doesn't stick"
+  note was just this same gap — `globalThis` doesn't exist, so that literal
+  form throws `ReferenceError`.
 
 ## Async & promises
 
-- **A JS signal handler gets only the FIRST argument** of a multi-argument Qt
-  signal. Read the rest off the object itself: `p.finished.connect(function () {
-  … p.exitCode() … })`, not a second handler parameter. `signalToPromise`
-  sidesteps this — it resolves with **all** the args as an array.
+- **A JS signal handler receives ALL arguments** of a multi-argument Qt signal
+  (the `(a, b, c) => …` form works). The old "only the first arg" applied to
+  the *deprecated QML implicit-injection* form (`onSig: f(a, b)` with no formal
+  params), not to `.connect(fn)`. `signalToPromise(sig)` resolves with **all**
+  the args as an array, for any arity.
 - **Uncaught exceptions inside `.then()` are silently swallowed.** The promise
   rejects but V4 never prints it. End a chain with an explicit `exit(0)` so you
   can tell it actually ran to completion.
@@ -36,11 +39,14 @@ code — they're the shape of the platform.
 
 ## Values & types
 
-- **`QStringList` is not a JS `Array`.** Methods returning `QStringList`
-  (`QDir.entryList`, `Fs.walk`, a `SelectionList.selectedItems`, …) give you an
-  array-*like* object: `Array.isArray()` is `false`, and `.map` / `.join` /
-  `.filter` are absent. Use `.length` + indexing, or copy first:
-  `Array.prototype.slice.call(list)`. See [Binary data](10-binary-data.md#the-qstringlist-caveat).
+- **`QStringList` isn't `Array.isArray`, but it has the full `Array` API.**
+  Methods returning `QStringList` (`QDir.entryList`, `Fs.walk`, a
+  `SelectionList.selectedItems`, …) give an array-like whose
+  `Array.isArray()` is `false`, yet `.length`, `.forEach`, `.map`, `.filter`,
+  `.join`, `.indexOf` all work and `.map()`/`.filter()` return a real `Array`.
+  Iterate/transform directly; only `Array.prototype.slice.call(list)` (or
+  `Array.from`) if something strictly checks `Array.isArray`. See
+  [Binary data](10-binary-data.md#the-qstringlist-caveat).
 - **`QByteArray` ↔ `ArrayBuffer`.** Byte-returning APIs give an `ArrayBuffer`;
   `.toString()` decodes it as **UTF-8**. Writing accepts an `ArrayBuffer` back.
   See [Binary data](10-binary-data.md).
@@ -57,9 +63,12 @@ code — they're the shape of the platform.
   methods on a raw `QObject*` (e.g. a `QNetworkReply`) aren't callable from JS
   unless the wrapper re-exposes them. That's why replies expose `readAll()` /
   `statusCode()` explicitly.
-- **Enums are re-mirrored per class.** Inherited `Q_ENUM`s don't propagate
-  through the wrapper, so each class carries its own copy with the same names Qt
-  uses (`QIODevice.ReadOnly`, `QProcess.NormalExit`, …).
+- **Enums are inherited, not always re-mirrored.** A wrapper that *subclasses*
+  the enum-owning Qt class surfaces that class's `Q_ENUM`s directly
+  (`QProcess.NotRunning`, `QProcess.NormalExit`, …) — inherited `Q_ENUM`s DO
+  propagate through `newQMetaObject()`. A class mirrors its own copy only when
+  it doesn't inherit the owner (the `QIODevice` enum-only stub, the `Key`/
+  `Mod` namespace enums).
 
 ## Modes
 
