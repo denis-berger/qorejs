@@ -1,8 +1,11 @@
 #include "js-http-server.h"
 #include "event-tracker.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QHostAddress>
 #include <QHttpHeaders>
+#include <QHttpServerResponder>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValueIterator>
@@ -319,6 +322,65 @@ QHttpServerResponse JsHttpServer::buildResponse(const QJSValue& result)
 
     // number / boolean -> text
     return QHttpServerResponse(result.toString().toUtf8(), SC::Ok);
+}
+
+// -----------------------------------------------------------------------------
+
+void JsHttpServer::serveStatic(const QString& rootDir, const QString& urlPrefix)
+{
+    const QString root = QFileInfo(rootDir).absoluteFilePath();
+    QString prefix = urlPrefix.isEmpty() ? QStringLiteral("/") : urlPrefix;
+    if (!prefix.startsWith(u'/'))
+        prefix.prepend(u'/');
+    m_staticMounts.prepend({prefix, root});   // newest first
+    installMissingHandler();
+}
+
+void JsHttpServer::installMissingHandler()
+{
+    if (m_missingHandlerInstalled)
+        return;
+    m_missingHandlerInstalled = true;
+
+    // Fires only for paths no explicit route matched. Serves the first mount
+    // whose prefix the path is under; otherwise 404 (the default behavior).
+    m_server->setMissingHandler(this,
+        [this](const QHttpServerRequest& req, QHttpServerResponder& responder) {
+            using SC = QHttpServerResponse::StatusCode;
+            const QString path = req.url().path();
+
+            for (const auto& mount : std::as_const(m_staticMounts)) {
+                const QString& prefix = mount.first;
+                const QString& root   = mount.second;
+                if (!path.startsWith(prefix))
+                    continue;
+
+                QString rel = path.mid(prefix.size());
+                while (rel.startsWith(u'/'))
+                    rel.remove(0, 1);
+                QString full = QDir(root).filePath(rel);
+
+                QFileInfo fi(full);
+                if (fi.isDir()) {
+                    fi.setFile(QDir(full).filePath(QStringLiteral("index.html")));
+                    full = fi.filePath();
+                }
+                if (!fi.exists() || !fi.isFile())
+                    continue;
+
+                // Traversal guard: the canonical target must live under root.
+                const QString canon = fi.canonicalFilePath();
+                if (canon.isEmpty()
+                    || !(canon == root || canon.startsWith(root + u'/'))) {
+                    responder.sendResponse(QHttpServerResponse(SC::Forbidden));
+                    return;
+                }
+
+                responder.sendResponse(QHttpServerResponse::fromFile(canon));
+                return;
+            }
+            responder.sendResponse(QHttpServerResponse(SC::NotFound));
+        });
 }
 
 // -----------------------------------------------------------------------------

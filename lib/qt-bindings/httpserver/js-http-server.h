@@ -69,6 +69,15 @@ public:
     Q_INVOKABLE bool head(const QString& path, const QJSValue& handler);
     Q_INVOKABLE bool options(const QString& path, const QJSValue& handler);
 
+    // Serves files under `rootDir` for any request path beginning with
+    // `urlPrefix` (default "/") that no explicit route claimed. Auto-mime via
+    // QHttpServerResponse::fromFile; a directory request serves index.html.
+    // Path-traversal outside rootDir is refused (canonical-prefix check).
+    // Registered as the server's missing-handler, so explicit routes win;
+    // multiple mounts stack (checked most-recent first).
+    Q_INVOKABLE void serveStatic(const QString& rootDir,
+                                 const QString& urlPrefix = QStringLiteral("/"));
+
     // Binds a fresh QTcpServer on host:port (0 = any available) and returns the
     // bound port. Retains the auto-quit tracker while listening.
     Q_INVOKABLE quint16 listen(const QString& host = QStringLiteral("0.0.0.0"),
@@ -114,6 +123,12 @@ private:
 
     static thread_local EventTracker* s_tracker;
     static thread_local QQmlEngine*   s_engine;
+
+    // (urlPrefix, rootDir) static mounts, newest first; served by the
+    // missing-handler once serveStatic() installs it.
+    void installMissingHandler();
+    QList<QPair<QString, QString>> m_staticMounts;
+    bool m_missingHandlerInstalled = false;
 
     QHttpServer* m_server;   // heap, parented to this (Qt owns it)
     QTcpServer*  m_tcp = nullptr;

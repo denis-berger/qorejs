@@ -72,6 +72,23 @@ var bad = false;
 try { server.get('/bad', 'not a fn'); } catch (e) { bad = true; }
 assert(bad, 'non-function handler rejected');
 
+// Static file serving via serveStatic() (missing-handler fallback).
+var root = '/tmp/qorejs-http-static-' + Date.now();
+function writeFile(p, content) {
+    var f = new QFile(p);
+    assert(f.open(QIODevice.WriteOnly), 'open ' + p);
+    f.write(content);
+    f.close();
+}
+assert(Fs.mkpath(root + '/sub'), 'mkpath');
+writeFile(root + '/index.html', '<h1>home</h1>');
+writeFile(root + '/app.css', 'body{}');
+writeFile(root + '/sub/page.html', 'nested');
+server.serveStatic(root, '/static');
+// Explicit route under the same prefix must win over a same-named file.
+writeFile(root + '/override', 'FILE');
+server.get('/static/override', function (req) { return 'ROUTE'; });
+
 var port = server.listen('127.0.0.1', 0);
 assert(port > 0, 'listen returned a port');
 
@@ -79,10 +96,10 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 10;
+var total = 15;
 function finish(label) {
     console.log('  ok:', label);
-    if (++done === total) { console.log('OK: http_server'); exit(0); }
+    if (++done === total) { Fs.removeTree(root); console.log('OK: http_server'); exit(0); }
 }
 
 function onReply(cb) {
@@ -183,6 +200,49 @@ function onReply(cb) {
         assert(p.pair === 'one-two', '/a/b pair: ' + p.pair);
         assert(p.params[0] === 'one' && p.params[1] === 'two', '/a/b params');
         finish('GET 2-capture');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/static/app.css'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/static/app.css 200: ' + reply.statusCode());
+        assert(reply.readAll().toString() === 'body{}', '/static/app.css body');
+        finish('static file');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/static/sub/page.html'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/static nested 200');
+        assert(reply.readAll().toString() === 'nested', '/static nested body');
+        finish('static nested');
+    });
+})();
+
+(function () {  // directory -> index.html
+    var reply = nam.get(new QNetworkRequest(base + '/static/'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/static/ index 200');
+        assert(reply.readAll().toString() === '<h1>home</h1>', '/static/ index body');
+        finish('static index');
+    });
+})();
+
+(function () {  // missing static file -> 404
+    var reply = nam.get(new QNetworkRequest(base + '/static/nope.txt'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 404, '/static missing 404: ' + reply.statusCode());
+        finish('static 404');
+    });
+})();
+
+(function () {  // explicit route wins over a same-named static file
+    var reply = nam.get(new QNetworkRequest(base + '/static/override'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.readAll().toString() === 'ROUTE', '/static/override route wins');
+        finish('static route precedence');
     });
 })();
 

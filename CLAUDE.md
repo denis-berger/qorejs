@@ -95,8 +95,13 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   `Qore.Network` (Tcp/Udp sockets, TLS/`QSslSocket`, NAM/HTTP, QHostInfo, QNetworkInterface),
   `Qore.Sql` (QSqlDatabase/QSqlQuery), `Qore.DBus` (QDBusInterface),
   `Qore.Serial` (QSerialPort), `Qore.HttpServer` (QHttpServer — HTTP endpoint:
-  route handlers over `get`/`post`/`put`/`del`/`patch`/`head`/`options`; sync
-  handlers only in v1). Each is one `.so`, two doors: declarative
+  route handlers over `get`/`post`/`put`/`del`/`patch`/`head`/`options`;
+  handlers may be sync OR return a Promise (async — the connection stays open
+  until it settles, a rejected Promise → 500, via a functor that always returns
+  `QFuture<QHttpServerResponse>`); `<arg>` path captures arrive as extra handler
+  args + `req.params`; `serveStatic(dir, urlPrefix)` serves files for unmatched
+  paths via a missing-handler, so explicit routes win). Each is one `.so`, two
+  doors: declarative
   `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
   bare `qoreml`) AND an `extern "C" qorejs_register_module(engine, tracker)`
   entrypoint the qorejs `require('qore:network')` loader dlopens

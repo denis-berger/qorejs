@@ -14,6 +14,9 @@
 // Paths may contain <arg> captures; each arrives as an extra handler arg and on
 // req.params (e.g. GET /users/<arg> -> function (req, id) {...}).
 //
+// server.serveStatic(dir, urlPrefix) serves files for unmatched paths under the
+// prefix (explicit routes win; a directory request serves index.html).
+//
 // Requires the httpserver + network plugins (both default ON).
 
 var { HttpServer } = require('qore:httpserver');
@@ -52,6 +55,16 @@ server.get('/users/<arg>', function (req, id) {
     return { id: id, name: 'user-' + id };
 });
 
+// Static file serving: any unmatched path under /static is served from a
+// directory (auto-mime; a directory serves index.html). Here we seed a temp dir.
+var staticRoot = '/tmp/qorejs-example-static';
+Fs.mkpath(staticRoot);
+(function () {
+    var f = new QFile(staticRoot + '/hello.txt');
+    f.open(QIODevice.WriteOnly); f.write('static hello'); f.close();
+})();
+server.serveStatic(staticRoot, '/static');
+
 var port = server.listen('127.0.0.1', 0);
 if (!port) { console.error('failed to listen'); exit(1); }
 console.log('HttpServer listening on http://127.0.0.1:' + port);
@@ -70,8 +83,10 @@ function fetch(method, path, body) {
     });
 }
 
-var pending = 6;
-function step() { if (--pending === 0) { server.close(); exit(0); } }
+var pending = 7;
+function step() {
+    if (--pending === 0) { Fs.removeTree(staticRoot); server.close(); exit(0); }
+}
 
 fetch('GET', '/hello').then(function (r) {
     console.log('GET /hello   ->', r.code, r.body);
@@ -100,5 +115,10 @@ fetch('GET', '/hello').then(function (r) {
     return fetch('GET', '/users/7');
 }).then(function (r) {
     console.log('GET /users/7 ->', r.code, r.body);
+    step();
+}).then(function () {
+    return fetch('GET', '/static/hello.txt');
+}).then(function (r) {
+    console.log('GET /static/hello.txt ->', r.code, r.body);
     step();
 });
