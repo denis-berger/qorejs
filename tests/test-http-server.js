@@ -39,6 +39,23 @@ server.get('/missing', function (req) {
     return { status: 404, body: 'nope', type: 'text/plain' };
 });
 
+// Async handler: returns a Promise that settles after a timer. Resolves to a
+// status descriptor to prove the async path reuses the sync conversion.
+server.get('/slow', function (req) {
+    return new Promise(function (resolve) {
+        setTimeout(function () {
+            resolve({ status: 202, body: 'later', type: 'text/plain' });
+        }, 50);
+    });
+});
+
+// Async handler whose Promise rejects -> 500 (never silent, quirk #17).
+server.get('/fail', function (req) {
+    return new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error('boom')); }, 20);
+    });
+});
+
 // route() rejects a non-function handler.
 var bad = false;
 try { server.get('/bad', 'not a fn'); } catch (e) { bad = true; }
@@ -51,7 +68,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 6;
+var total = 8;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { console.log('OK: http_server'); exit(0); }
@@ -118,6 +135,23 @@ function onReply(cb) {
         assert(reply.statusCode() === 404, '/missing status 404: ' + reply.statusCode());
         assert(reply.readAll().toString() === 'nope', '/missing body');
         finish('GET 404');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/slow'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 202, '/slow status 202: ' + reply.statusCode());
+        assert(reply.readAll().toString() === 'later', '/slow body');
+        finish('GET async');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/fail'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 500, '/fail status 500: ' + reply.statusCode());
+        finish('GET async reject');
     });
 })();
 

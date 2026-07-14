@@ -8,6 +8,8 @@
 //   - {status, body, headers, type}-> explicit response
 //   - plain object                 -> 200 application/json
 //   - undefined/null               -> 204
+//   - Promise<any-of-the-above>    -> async: connection stays open until it
+//                                     settles (a rejected Promise -> 500)
 //
 // Requires the httpserver + network plugins (both default ON).
 
@@ -33,6 +35,14 @@ server.get('/teapot', function (req) {
     return { status: 418, body: "I'm a teapot" };
 });
 
+// Async handler: return a Promise, and the response is sent when it resolves —
+// e.g. awaiting a DB query, an outbound fetch, or (here) a timer.
+server.get('/delayed', function (req) {
+    return new Promise(function (resolve) {
+        setTimeout(function () { resolve('waited 100ms'); }, 100);
+    });
+});
+
 var port = server.listen('127.0.0.1', 0);
 if (!port) { console.error('failed to listen'); exit(1); }
 console.log('HttpServer listening on http://127.0.0.1:' + port);
@@ -51,7 +61,7 @@ function fetch(method, path, body) {
     });
 }
 
-var pending = 4;
+var pending = 5;
 function step() { if (--pending === 0) { server.close(); exit(0); } }
 
 fetch('GET', '/hello').then(function (r) {
@@ -71,5 +81,10 @@ fetch('GET', '/hello').then(function (r) {
     return fetch('GET', '/teapot');
 }).then(function (r) {
     console.log('GET /teapot  ->', r.code, r.body);
+    step();
+}).then(function () {
+    return fetch('GET', '/delayed');
+}).then(function (r) {
+    console.log('GET /delayed ->', r.code, r.body);
     step();
 });

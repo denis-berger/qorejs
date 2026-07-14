@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValueIterator>
+#include <QPromise>
 #include <QQmlEngine>
 #include <QUrlQuery>
 
@@ -65,8 +66,11 @@ bool JsHttpServer::addRoute(QHttpServerRequest::Method method,
     // The captured QJSValue holds a strong ref for the route's lifetime. The
     // functor signature (const QHttpServerRequest&) -> QHttpServerResponse is
     // the no-capture plain-pattern case; path captures are a v2 concern.
+    // The functor always returns QFuture<QHttpServerResponse> so one route type
+    // covers both sync (ready future) and async (pending future) handlers — the
+    // return type is fixed at compile time and cannot vary per request.
     auto* rule = m_server->route(pathPattern, method,
-        [this, handler](const QHttpServerRequest& req) -> QHttpServerResponse {
+        [this, handler](const QHttpServerRequest& req) -> QFuture<QHttpServerResponse> {
             return dispatch(handler, req);
         });
     return rule != nullptr;
@@ -74,20 +78,105 @@ bool JsHttpServer::addRoute(QHttpServerRequest::Method method,
 
 // -----------------------------------------------------------------------------
 
-QHttpServerResponse JsHttpServer::dispatch(const QJSValue& handler,
-                                           const QHttpServerRequest& req)
+namespace {
+
+// Wraps a ready value in an already-finished future (the sync-handler path).
+QFuture<QHttpServerResponse> readyFuture(QHttpServerResponse&& resp)
+{
+    QPromise<QHttpServerResponse> p;
+    p.start();
+    p.addResult(std::move(resp));
+    p.finish();
+    return p.future();
+}
+
+} // namespace
+
+// One per pending async request. Holds the QPromise whose future the route
+// returned; the JS handler's Promise settles it (from inside an evaluate, so the
+// .then reaction actually fires — quirk #33). Mirrors DbusSignalRelay
+// (lib/qt-bindings/dbus/js-dbus-interface.cpp): a QObject holding a QJSValue-
+// reachable callback surface, invoked from an external event.
+class HttpAsyncResolver : public QObject {
+    Q_OBJECT
+public:
+    HttpAsyncResolver(JsHttpServer* server, QObject* parent)
+        : QObject(parent), m_server(server)
+    {
+        m_promise.start();   // future() is pending until resolve/reject
+    }
+
+    QFuture<QHttpServerResponse> future() { return m_promise.future(); }
+
+    // JS handler's Promise fulfilled -> convert the value like a sync return.
+    Q_INVOKABLE void resolve(const QJSValue& value)
+    {
+        m_promise.addResult(m_server->buildResponse(value));
+        m_promise.finish();
+        deleteLater();
+    }
+
+    // JS handler's Promise rejected -> 500, never silent (cf. quirk #17).
+    Q_INVOKABLE void reject(const QJSValue& err)
+    {
+        qWarning("HttpServer: async route handler rejected: %s",
+                 qPrintable(err.toString()));
+        m_promise.addResult(
+            QHttpServerResponse(QHttpServerResponse::StatusCode::InternalServerError));
+        m_promise.finish();
+        deleteLater();
+    }
+
+private:
+    JsHttpServer* m_server;
+    QPromise<QHttpServerResponse> m_promise;
+};
+
+// -----------------------------------------------------------------------------
+
+QFuture<QHttpServerResponse> JsHttpServer::dispatch(const QJSValue& handler,
+                                                    const QHttpServerRequest& req)
 {
     using SC = QHttpServerResponse::StatusCode;
     if (!s_engine || !handler.isCallable())
-        return QHttpServerResponse(SC::InternalServerError);
+        return readyFuture(QHttpServerResponse(SC::InternalServerError));
 
     const QJSValue result = handler.call(QJSValueList{buildRequestObject(req)});
     if (result.isError()) {
-        // JS handler threw — surface as 500, never silent (cf. quirk #17).
+        // JS handler threw synchronously — surface as 500, never silent (#17).
         qWarning("HttpServer: route handler threw: %s", qPrintable(result.toString()));
-        return QHttpServerResponse(SC::InternalServerError);
+        return readyFuture(QHttpServerResponse(SC::InternalServerError));
     }
-    return buildResponse(result);
+
+    // Async handler: a thenable return keeps the connection open until it
+    // settles. Attach .then INSIDE an evaluate — a post-evaluate C++ .then call
+    // never fires (quirk #33) — routing the promise + resolver through uniquely
+    // named temp globals (per-request counter, collision-safe under concurrency).
+    if (result.property(QStringLiteral("then")).isCallable()) {
+        auto* resolver = new HttpAsyncResolver(this, this);
+        QFuture<QHttpServerResponse> fut = resolver->future();
+
+        QJSValue resolverJs = s_engine->newQObject(resolver);
+        // Pin C++ ownership so V4 GC can't reap the resolver before it settles.
+        QQmlEngine::setObjectOwnership(resolver, QQmlEngine::CppOwnership);
+
+        const quint64 n = m_reqSeq++;
+        const QString pKey = QStringLiteral("__http_p_%1").arg(n);
+        const QString rKey = QStringLiteral("__http_r_%1").arg(n);
+        s_engine->globalObject().setProperty(pKey, result);
+        s_engine->globalObject().setProperty(rKey, resolverJs);
+
+        s_engine->evaluate(QStringLiteral(
+            "(function(p, r){"
+            "  p.then(function(v){ r.resolve(v); },"
+            "         function(e){ r.reject(e); });"
+            "}).call(null, this.%1, this.%2);"
+            "delete this.%1; delete this.%2;").arg(pKey, rKey));
+        return fut;
+    }
+
+    // Synchronous value: convert now, respond immediately.
+    return readyFuture(buildResponse(result));
 }
 
 // -----------------------------------------------------------------------------
@@ -274,3 +363,5 @@ void JsHttpServer::releaseTracker()
         m_retained = false;
     }
 }
+
+#include "js-http-server.moc"

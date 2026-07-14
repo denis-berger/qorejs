@@ -3,6 +3,7 @@
 #include <QHttpServer>
 #include <QHttpServerRequest>
 #include <QHttpServerResponse>
+#include <QFuture>
 #include <QObject>
 #include <QTcpServer>
 #include <QJSValue>
@@ -26,9 +27,12 @@ class QQmlEngine;
 // holding a QJSValue callback + the engine pointer, invoked from an external
 // event.
 //
-// Synchronous handlers only in v1: a route functor runs on the server's owner
-// thread, which is the engine (main) thread — safe to touch V4. Async handlers
-// (returning a Promise -> QFuture<QHttpServerResponse>) are a later slice.
+// A route functor runs on the server's owner thread, which is the engine (main)
+// thread — safe to touch V4. Handlers may be synchronous (return a value that
+// converts to a response) OR asynchronous: a handler returning a JS Promise
+// keeps the connection open, its route functor returns a pending
+// QFuture<QHttpServerResponse> that settles when the Promise does (see
+// dispatch()/HttpAsyncResolver in the .cpp).
 //
 // Qt 6.8 dropped the convenience `QHttpServer::listen()`; the only transport
 // path is `QAbstractHttpServer::bind(QTcpServer*)`. So listen() owns a
@@ -36,6 +40,8 @@ class QQmlEngine;
 class JsHttpServer : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(HttpServer)
+
+    friend class HttpAsyncResolver;
 
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
@@ -75,8 +81,10 @@ private:
 
     // Builds a plain JS request object and calls the handler; converts the
     // return value into an HTTP response. Runs on the server's owner thread.
-    QHttpServerResponse dispatch(const QJSValue& handler,
-                                 const QHttpServerRequest& req);
+    // Always returns a QFuture: sync handlers yield an already-finished future,
+    // a Promise-returning handler yields a pending one (async bridge).
+    QFuture<QHttpServerResponse> dispatch(const QJSValue& handler,
+                                          const QHttpServerRequest& req);
 
     QJSValue buildRequestObject(const QHttpServerRequest& req);
     QHttpServerResponse buildResponse(const QJSValue& result);
@@ -93,4 +101,5 @@ private:
     QHttpServer* m_server;   // heap, parented to this (Qt owns it)
     QTcpServer*  m_tcp = nullptr;
     bool m_retained = false;
+    quint64 m_reqSeq = 0;    // monotonic, names per-request async temp globals
 };
