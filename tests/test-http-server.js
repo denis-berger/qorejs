@@ -82,6 +82,13 @@ server.stream('GET', '/stream-quick', function (req, res) {
     res.end('quick');
 });
 
+// Streaming route with <arg> captures: extra args after res + req.params.
+server.stream('GET', '/feed/<arg>', function (req, res, id) {
+    assert(id === 'x9', 'stream capture id is x9: ' + id);
+    assert(req.params[0] === 'x9', 'stream req.params[0] is x9: ' + req.params[0]);
+    res.end('feed ' + id);
+});
+
 // route() rejects a non-function handler.
 var bad = false;
 try { server.get('/bad', 'not a fn'); } catch (e) { bad = true; }
@@ -111,7 +118,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 17;
+var total = 18;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { Fs.removeTree(root); console.log('OK: http_server'); exit(0); }
@@ -277,6 +284,15 @@ function onReply(cb) {
         assert(reply.statusCode() === 200, '/stream-quick 200');
         assert(reply.readAll().toString() === 'quick', '/stream-quick body');
         finish('stream quick');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/feed/x9'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/feed/x9 200: ' + reply.statusCode());
+        assert(reply.readAll().toString() === 'feed x9', '/feed body');
+        finish('stream capture');
     });
 })();
 

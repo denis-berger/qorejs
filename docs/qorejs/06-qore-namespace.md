@@ -293,8 +293,10 @@ server.serveStatic("/var/www", "/static")   // GET /static/app.css -> /var/www/a
 ```
 
 **Streaming** (chunked transfer). `stream(method, path, handler)` hands the
-handler a responder — `handler(req, res)` — for writing a response incrementally,
-including across event-loop turns (timers). `Transfer-Encoding: chunked`.
+handler a responder — `handler(req, res, ...captures)` — for writing a response
+incrementally, including across event-loop turns (timers).
+`Transfer-Encoding: chunked`. `<arg>` path captures work as in `route()` (extra
+args after `res`, plus `req.params`).
 
 ```js
 server.stream("GET", "/events", (req, res) => {
@@ -307,9 +309,9 @@ server.stream("GET", "/events", (req, res) => {
 })
 ```
 
-`res.write`/`res.end` auto-begin the response if `writeHead` was skipped. v1
-streaming is static-path only (no `<arg>` captures). Handlers run on the main
-thread — safe to touch any binding. See `examples/http-server.js`.
+`res.write`/`res.end` auto-begin the response if `writeHead` was skipped.
+Handlers run on the main thread — safe to touch any binding. See
+`examples/http-server.js`.
 
 ## Notes
 

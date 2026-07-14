@@ -280,10 +280,43 @@ bool JsHttpServer::addStreamRoute(QHttpServerRequest::Method method,
                                   const QString& path,
                                   const QJSValue& handler)
 {
-    // Responder-based route: void functor, Qt injects a QHttpServerResponder we
-    // move into a keep-alive wrapper so the handler can stream over time.
+    // Same `<arg>` arity switch as addRoute(): each placeholder binds to a
+    // leading QString functor param, so dispatch per compile-time count.
+    const int n = int(path.count(u'<'));
+    if (n > kMaxCaptures) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::RangeError,
+                QStringLiteral("HttpServer.stream: too many path captures (max %1)")
+                    .arg(kMaxCaptures));
+        return false;
+    }
+
+    switch (n) {
+    case 0: return streamRouteN(method, path, handler, std::make_index_sequence<0>{});
+    case 1: return streamRouteN(method, path, handler, std::make_index_sequence<1>{});
+    case 2: return streamRouteN(method, path, handler, std::make_index_sequence<2>{});
+    case 3: return streamRouteN(method, path, handler, std::make_index_sequence<3>{});
+    case 4: return streamRouteN(method, path, handler, std::make_index_sequence<4>{});
+    case 5: return streamRouteN(method, path, handler, std::make_index_sequence<5>{});
+    case 6: return streamRouteN(method, path, handler, std::make_index_sequence<6>{});
+    case 7: return streamRouteN(method, path, handler, std::make_index_sequence<7>{});
+    default: return streamRouteN(method, path, handler, std::make_index_sequence<8>{});
+    }
+}
+
+template <std::size_t... I>
+bool JsHttpServer::streamRouteN(QHttpServerRequest::Method method,
+                                const QString& path,
+                                const QJSValue& handler,
+                                std::index_sequence<I...>)
+{
+    // Responder-based route: void functor, Qt injects the leading `<arg>`
+    // captures + a QHttpServerResponder we move into a keep-alive wrapper so
+    // the handler can stream over time. Captures flow to the handler as extra
+    // args after `res` and onto `req.params`.
     auto* rule = m_server->route(path, method,
-        [this, handler](const QHttpServerRequest& req,
+        [this, handler](CaptureParam<I>... caps,
+                        const QHttpServerRequest& req,
                         QHttpServerResponder& responder) {
             if (!s_engine)
                 return;   // responder destructs -> connection closed
@@ -292,8 +325,12 @@ bool JsHttpServer::addStreamRoute(QHttpServerRequest::Method method,
             // Pin C++ ownership so V4 GC can't reap it while timers hold `res`.
             QQmlEngine::setObjectOwnership(res, QQmlEngine::CppOwnership);
 
-            const QJSValue result =
-                handler.call(QJSValueList{buildRequestObject(req, {}), resJs});
+            const QStringList params{caps...};
+            QJSValueList args{buildRequestObject(req, params), resJs};
+            for (const QString& p : params)
+                args.append(s_engine->toScriptValue(p));
+
+            const QJSValue result = handler.call(args);
             if (result.isError()) {
                 qWarning("HttpServer: stream handler threw: %s",
                          qPrintable(result.toString()));

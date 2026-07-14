@@ -72,8 +72,9 @@ public:
     // Streaming route: the handler is called handler(req, res) where `res` is a
     // chunked-transfer responder — res.writeHead(status, type|headers),
     // res.write(chunk), res.end(chunk?). Chunks may be written across event-loop
-    // turns (e.g. from timers), so the connection streams incrementally. v1:
-    // static paths only (no <arg> captures). `method` as in route().
+    // turns (e.g. from timers), so the connection streams incrementally. `<arg>`
+    // path captures arrive as extra handler args after res + on req.params, as in
+    // route(). `method` as in route().
     Q_INVOKABLE bool stream(const QString& method,
                             const QString& path,
                             const QJSValue& handler);
@@ -114,6 +115,14 @@ private:
     bool addStreamRoute(QHttpServerRequest::Method method,
                         const QString& path,
                         const QJSValue& handler);
+
+    // Streaming analog of routeN: captures `sizeof...(I)` leading QString
+    // segments before the injected request + responder.
+    template <std::size_t... I>
+    bool streamRouteN(QHttpServerRequest::Method method,
+                      const QString& path,
+                      const QJSValue& handler,
+                      std::index_sequence<I...>);
 
     // Builds a plain JS request object and calls the handler; converts the
     // return value into an HTTP response. Runs on the server's owner thread.
