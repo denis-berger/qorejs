@@ -101,6 +101,17 @@ public:
     // bound port. Retains the auto-quit tracker while listening.
     Q_INVOKABLE quint16 listen(const QString& host = QStringLiteral("0.0.0.0"),
                                int port = 0);
+
+    // Like listen(), but over TLS: binds a QSslServer configured with the PEM
+    // certificate + private key at the given paths. `keyAlgo` is one of
+    // rsa|ec|dsa (default rsa); `passphrase` decrypts an encrypted key.
+    // Returns 0 on any load/listen failure (a warning names the cause).
+    Q_INVOKABLE quint16 listenTls(const QString& certFile,
+                                  const QString& keyFile,
+                                  const QString& host = QStringLiteral("0.0.0.0"),
+                                  int port = 0,
+                                  const QString& keyAlgo = QStringLiteral("rsa"),
+                                  const QString& passphrase = QString());
     Q_INVOKABLE void close();
     Q_INVOKABLE bool isListening() const;
     Q_INVOKABLE quint16 serverPort() const;

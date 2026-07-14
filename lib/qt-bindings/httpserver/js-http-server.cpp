@@ -15,6 +15,12 @@
 #include <QUrlQuery>
 #include <QWebSocket>
 
+#include <QFile>
+#include <QSslCertificate>
+#include <QSslConfiguration>
+#include <QSslKey>
+#include <QSslServer>
+
 #include <memory>
 
 // -----------------------------------------------------------------------------
@@ -276,8 +282,10 @@ public:
                 this, &JsWebSocket::message);
         connect(m_sock, &QWebSocket::binaryMessageReceived,
                 this, &JsWebSocket::binaryMessage);
+        connect(m_sock, &QWebSocket::pong, this,
+                [this](quint64 elapsed, const QByteArray&) { emit pong(double(elapsed)); });
         connect(m_sock, &QWebSocket::disconnected, this, [this] {
-            emit closed();
+            emit closed(int(m_sock->closeCode()), m_sock->closeReason());
             deleteLater();
         });
     }
@@ -296,7 +304,19 @@ public:
             m_sock->sendTextMessage(msg.toString());
     }
 
-    Q_INVOKABLE void close() { m_sock->close(); }
+    // Sends a ping frame; the peer's reply arrives as the `pong` signal (round-
+    // trip ms). Optional payload echoed back by the peer.
+    Q_INVOKABLE void ping(const QJSValue& payload = QJSValue())
+    {
+        m_sock->ping(payload.isString() ? payload.toString().toUtf8() : QByteArray());
+    }
+
+    // Closes with an optional WebSocket close code (default 1000 normal) + reason.
+    Q_INVOKABLE void close(int code = 1000, const QString& reason = QString())
+    {
+        m_sock->close(QWebSocketProtocol::CloseCode(code), reason);
+    }
+
     Q_INVOKABLE QString path() const { return m_sock->requestUrl().path(); }
     Q_INVOKABLE QString url() const { return m_sock->requestUrl().toString(); }
     Q_INVOKABLE QString peerAddress() const { return m_sock->peerAddress().toString(); }
@@ -304,7 +324,8 @@ public:
 signals:
     void message(const QString& text);
     void binaryMessage(const QByteArray& data);
-    void closed();
+    void pong(double elapsedMs);
+    void closed(int code, const QString& reason);
 
 private:
     QWebSocket* m_sock;
@@ -689,6 +710,66 @@ quint16 JsHttpServer::listen(const QString& host, int port)
     }
     retainTracker();
     return m_tcp->serverPort();
+}
+
+quint16 JsHttpServer::listenTls(const QString& certFile,
+                                const QString& keyFile,
+                                const QString& host,
+                                int port,
+                                const QString& keyAlgo,
+                                const QString& passphrase)
+{
+    if (m_tcp)
+        return m_tcp->serverPort();
+
+    // Load the PEM certificate.
+    QFile certf(certFile);
+    if (!certf.open(QIODevice::ReadOnly)) {
+        qWarning("HttpServer: cannot open certificate '%s'", qPrintable(certFile));
+        return 0;
+    }
+    const QSslCertificate cert(&certf, QSsl::Pem);
+    if (cert.isNull()) {
+        qWarning("HttpServer: invalid PEM certificate '%s'", qPrintable(certFile));
+        return 0;
+    }
+
+    // Load the PEM private key (algorithm-selected).
+    QSsl::KeyAlgorithm algo = QSsl::Rsa;
+    const QString a = keyAlgo.trimmed().toLower();
+    if (a == QStringLiteral("ec"))       algo = QSsl::Ec;
+    else if (a == QStringLiteral("dsa")) algo = QSsl::Dsa;
+
+    QFile keyf(keyFile);
+    if (!keyf.open(QIODevice::ReadOnly)) {
+        qWarning("HttpServer: cannot open private key '%s'", qPrintable(keyFile));
+        return 0;
+    }
+    const QSslKey key(&keyf, algo, QSsl::Pem, QSsl::PrivateKey, passphrase.toUtf8());
+    if (key.isNull()) {
+        qWarning("HttpServer: invalid PEM private key '%s'", qPrintable(keyFile));
+        return 0;
+    }
+
+    QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
+    cfg.setLocalCertificate(cert);
+    cfg.setPrivateKey(key);
+
+    // QSslServer IS a QTcpServer, so bind()/m_tcp handle it uniformly; the TLS
+    // handshake is transparent to the wrapped QHttpServer.
+    auto* ssl = new QSslServer(this);
+    ssl->setSslConfiguration(cfg);
+    m_tcp = ssl;
+
+    const QHostAddress addr = host.isEmpty() ? QHostAddress::Any : QHostAddress(host);
+    if (!ssl->listen(addr, quint16(port)) || !m_server->bind(ssl)) {
+        qWarning("HttpServer: failed to listen (TLS) on %s:%d", qPrintable(host), port);
+        delete ssl;
+        m_tcp = nullptr;
+        return 0;
+    }
+    retainTracker();
+    return ssl->serverPort();
 }
 
 void JsHttpServer::close()

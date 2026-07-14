@@ -232,7 +232,7 @@ An HTTP endpoint (`QHttpServer`). Register route handlers per method, then
 
 | JS (`require('qore:httpserver')`) | QML (`import Qore.HttpServer`) |
 |-----------------------------------|-------------------------------|
-| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `listen`/`close`/`isListening`/`serverPort`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
+| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `listen`/`listenTls`/`close`/`isListening`/`serverPort`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
 
 ```js
 const { HttpServer } = require("qore:httpserver")
@@ -327,8 +327,13 @@ server.ws("/echo", socket => {
 })
 ```
 
+Both sockets also expose `ping(payload?)` (the peer's reply arrives as the
+`pong` signal with the round-trip in ms) and `close(code = 1000, reason)` for a
+custom WebSocket close code; the `closed` signal carries `(code, reason)`.
+
 The same plugin ships the outbound client, `WebSocket`: `open(url)`, `send(...)`,
-`close()`, plus `connected`/`message`/`binaryMessage`/`closed`/`error` signals.
+`ping(...)`, `close(...)`, plus `connected`/`message`/`binaryMessage`/`pong`/
+`closed`/`error` signals.
 
 ```js
 const { WebSocket } = require("qore:httpserver")
@@ -339,6 +344,17 @@ c.open("ws://127.0.0.1:8080/echo")
 ```
 
 See `examples/http-websocket.js`.
+
+**HTTPS.** `listenTls(certFile, keyFile, host = "0.0.0.0", port = 0, keyAlgo =
+"rsa", passphrase = "")` binds over TLS instead of `listen()`: it loads the PEM
+certificate + private key and serves through a `QSslServer`. `keyAlgo` is
+`rsa`/`ec`/`dsa`. Returns 0 on any load/listen failure (a warning names the
+cause). Routes, static, streaming, and `ws` (→ `wss://`) all work unchanged over
+the encrypted transport.
+
+```js
+const port = server.listenTls("cert.pem", "key.pem", "0.0.0.0", 8443)
+```
 
 ## Notes
 

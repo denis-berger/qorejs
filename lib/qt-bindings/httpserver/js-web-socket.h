@@ -38,14 +38,19 @@ public:
     // Sends text for a string, binary for an ArrayBuffer/QByteArray.
     Q_INVOKABLE void send(const QJSValue& msg);
 
-    Q_INVOKABLE void close();
+    // Sends a ping; the reply arrives as the `pong` signal (round-trip ms).
+    Q_INVOKABLE void ping(const QJSValue& payload = QJSValue());
+
+    // Closes with an optional close code (default 1000 normal) + reason.
+    Q_INVOKABLE void close(int code = 1000, const QString& reason = QString());
     Q_INVOKABLE QString url() const;
 
 signals:
     void connected();
     void message(const QString& text);
     void binaryMessage(const QByteArray& data);
-    void closed();
+    void pong(double elapsedMs);
+    void closed(int code, const QString& reason);
     void error(const QString& reason);
 
 private:

@@ -13,8 +13,10 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
     connect(m_sock, &QWebSocket::connected, this, &JsWebSocketClient::connected);
     connect(m_sock, &QWebSocket::textMessageReceived, this, &JsWebSocketClient::message);
     connect(m_sock, &QWebSocket::binaryMessageReceived, this, &JsWebSocketClient::binaryMessage);
+    connect(m_sock, &QWebSocket::pong, this,
+            [this](quint64 elapsed, const QByteArray&) { emit pong(double(elapsed)); });
     connect(m_sock, &QWebSocket::disconnected, this, [this] {
-        emit closed();
+        emit closed(int(m_sock->closeCode()), m_sock->closeReason());
         releaseTracker();
     });
     connect(m_sock, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
@@ -48,9 +50,14 @@ void JsWebSocketClient::send(const QJSValue& msg)
         m_sock->sendTextMessage(msg.toString());
 }
 
-void JsWebSocketClient::close()
+void JsWebSocketClient::ping(const QJSValue& payload)
 {
-    m_sock->close();
+    m_sock->ping(payload.isString() ? payload.toString().toUtf8() : QByteArray());
+}
+
+void JsWebSocketClient::close(int code, const QString& reason)
+{
+    m_sock->close(QWebSocketProtocol::CloseCode(code), reason);
 }
 
 QString JsWebSocketClient::url() const

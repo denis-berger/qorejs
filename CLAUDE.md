@@ -105,10 +105,13 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   — for incremental streaming, `<arg>` captures like `route`; `ws(path, handler)`
   registers a WebSocket endpoint (QWebSocket via `addWebSocketUpgradeVerifier` +
   `newWebSocketConnection` — only registered paths upgrade), `handler(socket)`
-  gets a wrapper with `send`/`close` + `message`/`binaryMessage`/`closed` signals;
-  the plugin also ships the outbound client `WebSocket` — `open`/`send`/`close` +
-  `connected`/`message`/`binaryMessage`/`closed`/`error`, so the plugin links
-  `Qt6::WebSockets`). Each is one `.so`, two
+  gets a wrapper with `send`/`ping`/`close(code,reason)` +
+  `message`/`binaryMessage`/`pong`/`closed(code,reason)` signals; the plugin also
+  ships the outbound client `WebSocket` — `open`/`send`/`ping`/`close` +
+  `connected`/`message`/`binaryMessage`/`pong`/`closed`/`error`, so the plugin
+  links `Qt6::WebSockets`; `listenTls(certFile, keyFile, host, port, keyAlgo,
+  passphrase)` binds a `QSslServer` from PEM cert+key for HTTPS/wss, linking
+  `Qt6::WebSockets`+SSL). Each is one `.so`, two
   doors: declarative
   `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
   bare `qoreml`) AND an `extern "C" qorejs_register_module(engine, tracker)`
