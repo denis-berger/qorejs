@@ -172,6 +172,139 @@ private:
 
 // -----------------------------------------------------------------------------
 
+// JS-facing wrapper over a moved QHttpServerResponder for chunked streaming. The
+// responder is move-only and holds the connection; keeping it alive here lets
+// the JS handler write chunks across event-loop turns, then end() flushes the
+// terminating chunk and self-destructs.
+class HttpStreamResponder : public QObject {
+    Q_OBJECT
+public:
+    HttpStreamResponder(QHttpServerResponder&& responder, QObject* parent)
+        : QObject(parent), m_responder(std::move(responder)) {}
+
+    // Begins the chunked response. `typeOrHeaders`: a string mime type, or an
+    // object of header name->value; omitted -> text/plain. Idempotent.
+    Q_INVOKABLE void writeHead(int status, const QJSValue& typeOrHeaders = QJSValue())
+    {
+        if (m_begun || m_ended)
+            return;
+        const auto sc = QHttpServerResponder::StatusCode(status > 0 ? status : 200);
+        if (typeOrHeaders.isObject() && !typeOrHeaders.isNull()) {
+            QHttpHeaders h;
+            QJSValueIterator it(typeOrHeaders);
+            while (it.hasNext()) {
+                it.next();
+                h.append(it.name().toUtf8(), it.value().toString().toUtf8());
+            }
+            m_responder.writeBeginChunked(h, sc);
+        } else {
+            QByteArray mime = "text/plain";
+            if (typeOrHeaders.isString())
+                mime = typeOrHeaders.toString().toUtf8();
+            m_responder.writeBeginChunked(mime, sc);
+        }
+        m_begun = true;
+    }
+
+    Q_INVOKABLE void write(const QJSValue& chunk)
+    {
+        if (m_ended)
+            return;
+        if (!m_begun)
+            writeHead(200);
+        m_responder.writeChunk(toBytes(chunk));
+    }
+
+    Q_INVOKABLE void end(const QJSValue& chunk = QJSValue())
+    {
+        if (m_ended)
+            return;
+        if (!m_begun)
+            writeHead(200);
+        m_responder.writeEndChunked(chunk.isUndefined() || chunk.isNull()
+                                        ? QByteArray() : toBytes(chunk));
+        m_ended = true;
+        deleteLater();
+    }
+
+    // Non-chunked error path for a handler that threw before writing anything.
+    void sendError(int status)
+    {
+        if (m_begun || m_ended)
+            return;
+        m_responder.write(QHttpServerResponder::StatusCode(status));
+        m_ended = true;
+        deleteLater();
+    }
+
+private:
+    static QByteArray toBytes(const QJSValue& v)
+    {
+        if (v.isString())
+            return v.toString().toUtf8();
+        const QVariant var = v.toVariant();
+        if (var.metaType().id() == QMetaType::QByteArray)
+            return var.toByteArray();
+        return v.toString().toUtf8();
+    }
+
+    QHttpServerResponder m_responder;
+    bool m_begun = false;
+    bool m_ended = false;
+};
+
+// -----------------------------------------------------------------------------
+
+bool JsHttpServer::stream(const QString& method,
+                          const QString& path,
+                          const QJSValue& handler)
+{
+    if (!handler.isCallable()) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::TypeError,
+                QStringLiteral("HttpServer.stream: handler must be a function"));
+        return false;
+    }
+    bool ok = false;
+    const auto m = methodFromString(method, ok);
+    if (!ok) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::TypeError,
+                QStringLiteral("HttpServer.stream: unknown method '%1'").arg(method));
+        return false;
+    }
+    return addStreamRoute(m, path, handler);
+}
+
+bool JsHttpServer::addStreamRoute(QHttpServerRequest::Method method,
+                                  const QString& path,
+                                  const QJSValue& handler)
+{
+    // Responder-based route: void functor, Qt injects a QHttpServerResponder we
+    // move into a keep-alive wrapper so the handler can stream over time.
+    auto* rule = m_server->route(path, method,
+        [this, handler](const QHttpServerRequest& req,
+                        QHttpServerResponder& responder) {
+            if (!s_engine)
+                return;   // responder destructs -> connection closed
+            auto* res = new HttpStreamResponder(std::move(responder), this);
+            QJSValue resJs = s_engine->newQObject(res);
+            // Pin C++ ownership so V4 GC can't reap it while timers hold `res`.
+            QQmlEngine::setObjectOwnership(res, QQmlEngine::CppOwnership);
+
+            const QJSValue result =
+                handler.call(QJSValueList{buildRequestObject(req, {}), resJs});
+            if (result.isError()) {
+                qWarning("HttpServer: stream handler threw: %s",
+                         qPrintable(result.toString()));
+                res->sendError(int(QHttpServerResponder::StatusCode::InternalServerError));
+            }
+        });
+    return rule != nullptr;
+}
+
+// -----------------------------------------------------------------------------
+
 QFuture<QHttpServerResponse> JsHttpServer::dispatch(const QJSValue& handler,
                                                     const QHttpServerRequest& req,
                                                     const QStringList& params)

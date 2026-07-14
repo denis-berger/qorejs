@@ -100,7 +100,9 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   until it settles, a rejected Promise → 500, via a functor that always returns
   `QFuture<QHttpServerResponse>`); `<arg>` path captures arrive as extra handler
   args + `req.params`; `serveStatic(dir, urlPrefix)` serves files for unmatched
-  paths via a missing-handler, so explicit routes win). Each is one `.so`, two
+  paths via a missing-handler, so explicit routes win; `stream(method, path,
+  handler)` gives the handler a chunked responder — `res.writeHead`/`write`/`end`
+  — for incremental streaming, static paths only in v1). Each is one `.so`, two
   doors: declarative
   `QML_NAMED_ELEMENT` types for `import Qore.Network` (host-portable, runs under
   bare `qoreml`) AND an `extern "C" qorejs_register_module(engine, tracker)`

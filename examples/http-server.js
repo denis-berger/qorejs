@@ -17,6 +17,9 @@
 // server.serveStatic(dir, urlPrefix) serves files for unmatched paths under the
 // prefix (explicit routes win; a directory request serves index.html).
 //
+// server.stream(method, path, handler) gives the handler a chunked responder
+// (res.writeHead / res.write / res.end) for incremental streaming responses.
+//
 // Requires the httpserver + network plugins (both default ON).
 
 var { HttpServer } = require('qore:httpserver');
@@ -65,6 +68,16 @@ Fs.mkpath(staticRoot);
 })();
 server.serveStatic(staticRoot, '/static');
 
+// Streaming route: handler(req, res) writes chunks over time (chunked transfer).
+server.stream('GET', '/stream', function (req, res) {
+    res.writeHead(200, 'text/plain');
+    var n = 0;
+    var iv = setInterval(function () {
+        res.write('tick ' + n + '\n');
+        if (++n === 3) { clearInterval(iv); res.end('bye\n'); }
+    }, 50);
+});
+
 var port = server.listen('127.0.0.1', 0);
 if (!port) { console.error('failed to listen'); exit(1); }
 console.log('HttpServer listening on http://127.0.0.1:' + port);
@@ -83,7 +96,7 @@ function fetch(method, path, body) {
     });
 }
 
-var pending = 7;
+var pending = 8;
 function step() {
     if (--pending === 0) { Fs.removeTree(staticRoot); server.close(); exit(0); }
 }
@@ -120,5 +133,10 @@ fetch('GET', '/hello').then(function (r) {
     return fetch('GET', '/static/hello.txt');
 }).then(function (r) {
     console.log('GET /static/hello.txt ->', r.code, r.body);
+    step();
+}).then(function () {
+    return fetch('GET', '/stream');
+}).then(function (r) {
+    console.log('GET /stream  ->', r.code, JSON.stringify(r.body));
     step();
 });

@@ -69,6 +69,15 @@ public:
     Q_INVOKABLE bool head(const QString& path, const QJSValue& handler);
     Q_INVOKABLE bool options(const QString& path, const QJSValue& handler);
 
+    // Streaming route: the handler is called handler(req, res) where `res` is a
+    // chunked-transfer responder — res.writeHead(status, type|headers),
+    // res.write(chunk), res.end(chunk?). Chunks may be written across event-loop
+    // turns (e.g. from timers), so the connection streams incrementally. v1:
+    // static paths only (no <arg> captures). `method` as in route().
+    Q_INVOKABLE bool stream(const QString& method,
+                            const QString& path,
+                            const QJSValue& handler);
+
     // Serves files under `rootDir` for any request path beginning with
     // `urlPrefix` (default "/") that no explicit route claimed. Auto-mime via
     // QHttpServerResponse::fromFile; a directory request serves index.html.
@@ -101,6 +110,10 @@ private:
                 const QString& pathPattern,
                 const QJSValue& handler,
                 std::index_sequence<I...>);
+
+    bool addStreamRoute(QHttpServerRequest::Method method,
+                        const QString& path,
+                        const QJSValue& handler);
 
     // Builds a plain JS request object and calls the handler; converts the
     // return value into an HTTP response. Runs on the server's owner thread.

@@ -67,6 +67,21 @@ server.get('/a/<arg>/b/<arg>', function (req, x, y) {
     return { pair: x + '-' + y, params: [req.params[0], req.params[1]] };
 });
 
+// Streaming route: writes chunks across event-loop turns via setInterval.
+server.stream('GET', '/stream', function (req, res) {
+    res.writeHead(200, 'text/plain');
+    var n = 0;
+    var iv = setInterval(function () {
+        res.write('chunk' + n + '\n');
+        if (++n === 3) { clearInterval(iv); res.end('done\n'); }
+    }, 10);
+});
+
+// Streaming route that ends immediately (auto-begin on end).
+server.stream('GET', '/stream-quick', function (req, res) {
+    res.end('quick');
+});
+
 // route() rejects a non-function handler.
 var bad = false;
 try { server.get('/bad', 'not a fn'); } catch (e) { bad = true; }
@@ -96,7 +111,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 15;
+var total = 17;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { Fs.removeTree(root); console.log('OK: http_server'); exit(0); }
@@ -243,6 +258,25 @@ function onReply(cb) {
     signalToPromise(reply, 'finished').then(function () {
         assert(reply.readAll().toString() === 'ROUTE', '/static/override route wins');
         finish('static route precedence');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/stream'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/stream 200: ' + reply.statusCode());
+        assert(reply.readAll().toString() === 'chunk0\nchunk1\nchunk2\ndone\n',
+               '/stream body');
+        finish('stream chunks');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/stream-quick'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/stream-quick 200');
+        assert(reply.readAll().toString() === 'quick', '/stream-quick body');
+        finish('stream quick');
     });
 })();
 
