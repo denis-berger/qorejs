@@ -22,7 +22,7 @@ qt_add_qml_module(qore-httpserver-module
     SOURCES ${QORE_HTTPSERVER_SOURCES}
 )
 target_link_libraries(qore-httpserver-module PRIVATE
-    qore-core Qt6::Core Qt6::Qml Qt6::Network Qt6::HttpServer)
+    qore-core Qt6::Core Qt6::Qml Qt6::Network Qt6::HttpServer Qt6::WebSockets)
 target_compile_options(qore-httpserver-module PRIVATE -Wall -Wextra -Wpedantic)
 
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/HttpServer/"

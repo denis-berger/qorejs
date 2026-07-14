@@ -1,4 +1,5 @@
 #include "js-http-server.h"
+#include "js-web-socket.h"
 
 #include <QJSValue>
 #include <QQmlEngine>
@@ -18,9 +19,13 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {
     JsHttpServer::setTracker(tracker);
     JsHttpServer::setEngine(engine);
+    JsWebSocketClient::setTracker(tracker);
+    JsWebSocketClient::setEngine(engine);
 
     QJSValue ns = engine->newObject();
     ns.setProperty(QStringLiteral("HttpServer"),
                    engine->newQMetaObject(&JsHttpServer::staticMetaObject));
+    ns.setProperty(QStringLiteral("WebSocket"),
+                   engine->newQMetaObject(&JsWebSocketClient::staticMetaObject));
     return ns;
 }

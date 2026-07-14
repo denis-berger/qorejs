@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QTcpServer>
 #include <QJSValue>
+#include <QHash>
 #include <QStringList>
 #include <QtQmlIntegration>
 
@@ -78,6 +79,14 @@ public:
     Q_INVOKABLE bool stream(const QString& method,
                             const QString& path,
                             const QJSValue& handler);
+
+    // Registers a WebSocket endpoint at `path` (exact match, no captures). When
+    // a client upgrades on that path, `handler(socket)` is called with a JS
+    // socket wrapper exposing send()/close() and message/binaryMessage/closed
+    // signals (connect via Qt's `.connect`). Returns false if `handler` isn't a
+    // function. The first ws() call installs the upgrade verifier + connection
+    // dispatch on the wrapped QHttpServer.
+    Q_INVOKABLE bool ws(const QString& path, const QJSValue& handler);
 
     // Serves files under `rootDir` for any request path beginning with
     // `urlPrefix` (default "/") that no explicit route claimed. Auto-mime via
@@ -151,6 +160,13 @@ private:
     void installMissingHandler();
     QList<QPair<QString, QString>> m_staticMounts;
     bool m_missingHandlerInstalled = false;
+
+    // WebSocket endpoints, keyed by exact request path. Installed lazily on the
+    // first ws() call (verifier + newWebSocketConnection dispatch).
+    void installWebSocketDispatch();
+    void dispatchWebSocket();
+    QHash<QString, QJSValue> m_wsHandlers;
+    bool m_wsInstalled = false;
 
     QHttpServer* m_server;   // heap, parented to this (Qt owns it)
     QTcpServer*  m_tcp = nullptr;

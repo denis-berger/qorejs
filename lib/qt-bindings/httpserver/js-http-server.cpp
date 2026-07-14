@@ -6,12 +6,16 @@
 #include <QHostAddress>
 #include <QHttpHeaders>
 #include <QHttpServerResponder>
+#include <QHttpServerWebSocketUpgradeResponse>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValueIterator>
 #include <QPromise>
 #include <QQmlEngine>
 #include <QUrlQuery>
+#include <QWebSocket>
+
+#include <memory>
 
 // -----------------------------------------------------------------------------
 
@@ -252,6 +256,119 @@ private:
     bool m_begun = false;
     bool m_ended = false;
 };
+
+// -----------------------------------------------------------------------------
+
+// JS-facing wrapper over an accepted QWebSocket. Owns the socket (parented to
+// this), re-exposes send()/close() as Q_INVOKABLE (quirk #16: raw public methods
+// on a returned QObject* are invisible), and forwards the socket's signals as
+// message/binaryMessage/closed for JS `.connect`. Binary payloads convert
+// QByteArray -> ArrayBuffer via the standard binding rule. Self-destructs on
+// disconnect.
+class JsWebSocket : public QObject {
+    Q_OBJECT
+public:
+    JsWebSocket(std::unique_ptr<QWebSocket> sock, QObject* parent)
+        : QObject(parent), m_sock(sock.release())
+    {
+        m_sock->setParent(this);
+        connect(m_sock, &QWebSocket::textMessageReceived,
+                this, &JsWebSocket::message);
+        connect(m_sock, &QWebSocket::binaryMessageReceived,
+                this, &JsWebSocket::binaryMessage);
+        connect(m_sock, &QWebSocket::disconnected, this, [this] {
+            emit closed();
+            deleteLater();
+        });
+    }
+
+    // Sends text for a string, binary for an ArrayBuffer/QByteArray.
+    Q_INVOKABLE void send(const QJSValue& msg)
+    {
+        if (msg.isString()) {
+            m_sock->sendTextMessage(msg.toString());
+            return;
+        }
+        const QVariant v = msg.toVariant();
+        if (v.metaType().id() == QMetaType::QByteArray)
+            m_sock->sendBinaryMessage(v.toByteArray());
+        else
+            m_sock->sendTextMessage(msg.toString());
+    }
+
+    Q_INVOKABLE void close() { m_sock->close(); }
+    Q_INVOKABLE QString path() const { return m_sock->requestUrl().path(); }
+    Q_INVOKABLE QString url() const { return m_sock->requestUrl().toString(); }
+    Q_INVOKABLE QString peerAddress() const { return m_sock->peerAddress().toString(); }
+
+signals:
+    void message(const QString& text);
+    void binaryMessage(const QByteArray& data);
+    void closed();
+
+private:
+    QWebSocket* m_sock;
+};
+
+// -----------------------------------------------------------------------------
+
+bool JsHttpServer::ws(const QString& path, const QJSValue& handler)
+{
+    if (!handler.isCallable()) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::TypeError,
+                QStringLiteral("HttpServer.ws: handler must be a function"));
+        return false;
+    }
+    m_wsHandlers.insert(path, handler);
+    installWebSocketDispatch();
+    return true;
+}
+
+void JsHttpServer::installWebSocketDispatch()
+{
+    if (m_wsInstalled)
+        return;
+    m_wsInstalled = true;
+
+    using UpgradeResponse = QHttpServerWebSocketUpgradeResponse;
+
+    // Accept the upgrade only for a path some ws() call registered; otherwise
+    // defer to any other verifier (default = deny). The verifier runs on the
+    // main thread, so reading m_wsHandlers is safe.
+    m_server->addWebSocketUpgradeVerifier(this,
+        [this](const QHttpServerRequest& req) -> UpgradeResponse {
+            return m_wsHandlers.contains(req.url().path())
+                       ? UpgradeResponse::accept()
+                       : UpgradeResponse::passToNext();
+        });
+
+    connect(m_server, &QHttpServer::newWebSocketConnection,
+            this, &JsHttpServer::dispatchWebSocket);
+}
+
+void JsHttpServer::dispatchWebSocket()
+{
+    while (m_server->hasPendingWebSocketConnections()) {
+        std::unique_ptr<QWebSocket> sock = m_server->nextPendingWebSocketConnection();
+        if (!s_engine || !sock)
+            continue;   // socket destructs -> connection closed
+
+        const QString path = sock->requestUrl().path();
+        auto it = m_wsHandlers.constFind(path);
+        if (it == m_wsHandlers.constEnd())
+            continue;   // no handler (raced with a removal) -> drop
+
+        auto* ws = new JsWebSocket(std::move(sock), this);
+        QJSValue wsJs = s_engine->newQObject(ws);
+        // Pin C++ ownership so V4 GC can't reap it while the connection lives.
+        QQmlEngine::setObjectOwnership(ws, QQmlEngine::CppOwnership);
+
+        const QJSValue result = it.value().call(QJSValueList{wsJs});
+        if (result.isError())
+            qWarning("HttpServer: ws handler threw: %s", qPrintable(result.toString()));
+    }
+}
 
 // -----------------------------------------------------------------------------
 

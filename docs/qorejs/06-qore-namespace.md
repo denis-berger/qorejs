@@ -232,7 +232,7 @@ An HTTP endpoint (`QHttpServer`). Register route handlers per method, then
 
 | JS (`require('qore:httpserver')`) | QML (`import Qore.HttpServer`) |
 |-----------------------------------|-------------------------------|
-| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `serveStatic`, `listen`/`close`/`isListening`/`serverPort`) | `HttpServer` |
+| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `listen`/`close`/`isListening`/`serverPort`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
 
 ```js
 const { HttpServer } = require("qore:httpserver")
@@ -312,6 +312,33 @@ server.stream("GET", "/events", (req, res) => {
 `res.write`/`res.end` auto-begin the response if `writeHead` was skipped.
 Handlers run on the main thread — safe to touch any binding. See
 `examples/http-server.js`.
+
+**WebSocket.** `ws(path, handler)` registers a WebSocket endpoint (exact path,
+no captures). Only registered paths upgrade; every other path stays plain HTTP.
+On upgrade, `handler(socket)` runs with a socket exposing `send(text |
+ArrayBuffer)`, `close()`, `path()`/`url()`/`peerAddress()`, and the signals
+`message` (text), `binaryMessage` (ArrayBuffer), `closed` — connect them with
+Qt's `.connect`.
+
+```js
+server.ws("/echo", socket => {
+    socket.message.connect(text => socket.send(text.toUpperCase()))
+    socket.closed.connect(() => console.log("bye"))
+})
+```
+
+The same plugin ships the outbound client, `WebSocket`: `open(url)`, `send(...)`,
+`close()`, plus `connected`/`message`/`binaryMessage`/`closed`/`error` signals.
+
+```js
+const { WebSocket } = require("qore:httpserver")
+const c = new WebSocket()
+c.connected.connect(() => c.send("hello"))
+c.message.connect(text => console.log("echo:", text))
+c.open("ws://127.0.0.1:8080/echo")
+```
+
+See `examples/http-websocket.js`.
 
 ## Notes
 
