@@ -7,7 +7,10 @@
 #include <QObject>
 #include <QTcpServer>
 #include <QJSValue>
+#include <QStringList>
 #include <QtQmlIntegration>
+
+#include <utility>
 
 class EventTracker;
 class QQmlEngine;
@@ -79,14 +82,28 @@ private:
                   const QString& pathPattern,
                   const QJSValue& handler);
 
+    // Registers a route whose functor captures `sizeof...(I)` leading QString
+    // path segments (Qt binds `<arg>` placeholders to the functor's leading
+    // params, before the request). The captures flow to dispatch() as a list.
+    // Instantiated per placeholder count by addRoute()'s arity switch.
+    static constexpr int kMaxCaptures = 8;
+    template <std::size_t... I>
+    bool routeN(QHttpServerRequest::Method method,
+                const QString& pathPattern,
+                const QJSValue& handler,
+                std::index_sequence<I...>);
+
     // Builds a plain JS request object and calls the handler; converts the
     // return value into an HTTP response. Runs on the server's owner thread.
     // Always returns a QFuture: sync handlers yield an already-finished future,
     // a Promise-returning handler yields a pending one (async bridge).
+    // `params` are the captured path segments (empty for a static path).
     QFuture<QHttpServerResponse> dispatch(const QJSValue& handler,
-                                          const QHttpServerRequest& req);
+                                          const QHttpServerRequest& req,
+                                          const QStringList& params = {});
 
-    QJSValue buildRequestObject(const QHttpServerRequest& req);
+    QJSValue buildRequestObject(const QHttpServerRequest& req,
+                                const QStringList& params);
     QHttpServerResponse buildResponse(const QJSValue& result);
 
     static QHttpServerRequest::Method methodFromString(const QString& method, bool& ok);

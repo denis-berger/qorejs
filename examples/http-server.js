@@ -11,6 +11,9 @@
 //   - Promise<any-of-the-above>    -> async: connection stays open until it
 //                                     settles (a rejected Promise -> 500)
 //
+// Paths may contain <arg> captures; each arrives as an extra handler arg and on
+// req.params (e.g. GET /users/<arg> -> function (req, id) {...}).
+//
 // Requires the httpserver + network plugins (both default ON).
 
 var { HttpServer } = require('qore:httpserver');
@@ -43,6 +46,12 @@ server.get('/delayed', function (req) {
     });
 });
 
+// Path captures: each <arg> placeholder arrives as an extra handler argument
+// (and on req.params). Captures are strings.
+server.get('/users/<arg>', function (req, id) {
+    return { id: id, name: 'user-' + id };
+});
+
 var port = server.listen('127.0.0.1', 0);
 if (!port) { console.error('failed to listen'); exit(1); }
 console.log('HttpServer listening on http://127.0.0.1:' + port);
@@ -61,7 +70,7 @@ function fetch(method, path, body) {
     });
 }
 
-var pending = 5;
+var pending = 6;
 function step() { if (--pending === 0) { server.close(); exit(0); } }
 
 fetch('GET', '/hello').then(function (r) {
@@ -86,5 +95,10 @@ fetch('GET', '/hello').then(function (r) {
     return fetch('GET', '/delayed');
 }).then(function (r) {
     console.log('GET /delayed ->', r.code, r.body);
+    step();
+}).then(function () {
+    return fetch('GET', '/users/7');
+}).then(function (r) {
+    console.log('GET /users/7 ->', r.code, r.body);
     step();
 });

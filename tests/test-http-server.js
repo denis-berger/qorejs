@@ -56,6 +56,17 @@ server.get('/fail', function (req) {
     });
 });
 
+// Path captures: <arg> placeholders arrive as extra handler args AND req.params.
+server.get('/user/<arg>', function (req, id) {
+    assert(id === '42', 'capture arg id is 42: ' + id);
+    assert(req.params[0] === '42', 'req.params[0] is 42: ' + req.params[0]);
+    return 'user ' + id;
+});
+
+server.get('/a/<arg>/b/<arg>', function (req, x, y) {
+    return { pair: x + '-' + y, params: [req.params[0], req.params[1]] };
+});
+
 // route() rejects a non-function handler.
 var bad = false;
 try { server.get('/bad', 'not a fn'); } catch (e) { bad = true; }
@@ -68,7 +79,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 8;
+var total = 10;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { console.log('OK: http_server'); exit(0); }
@@ -152,6 +163,26 @@ function onReply(cb) {
     signalToPromise(reply, 'finished').then(function () {
         assert(reply.statusCode() === 500, '/fail status 500: ' + reply.statusCode());
         finish('GET async reject');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/user/42'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/user status 200');
+        assert(reply.readAll().toString() === 'user 42', '/user body');
+        finish('GET capture');
+    });
+})();
+
+(function () {
+    var reply = nam.get(new QNetworkRequest(base + '/a/one/b/two'));
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/a/b status 200');
+        var p = JSON.parse(reply.readAll().toString());
+        assert(p.pair === 'one-two', '/a/b pair: ' + p.pair);
+        assert(p.params[0] === 'one' && p.params[1] === 'two', '/a/b params');
+        finish('GET 2-capture');
     });
 })();
 

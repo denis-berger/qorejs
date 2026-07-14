@@ -63,15 +63,50 @@ bool JsHttpServer::addRoute(QHttpServerRequest::Method method,
                             const QString& pathPattern,
                             const QJSValue& handler)
 {
+    // Count `<arg>` placeholders and register a functor of matching arity: Qt
+    // binds each placeholder to a leading functor param, and the arity is fixed
+    // at compile time, so a per-count switch is the bridge to a runtime pattern.
+    // Captures are QString (V4 has no int type anyway — quirk #11); they reach
+    // the JS handler as extra args and `req.params`.
+    const int n = int(pathPattern.count(u'<'));
+    if (n > kMaxCaptures) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::RangeError,
+                QStringLiteral("HttpServer.route: too many path captures (max %1)")
+                    .arg(kMaxCaptures));
+        return false;
+    }
+
+    switch (n) {
+    case 0: return routeN(method, pathPattern, handler, std::make_index_sequence<0>{});
+    case 1: return routeN(method, pathPattern, handler, std::make_index_sequence<1>{});
+    case 2: return routeN(method, pathPattern, handler, std::make_index_sequence<2>{});
+    case 3: return routeN(method, pathPattern, handler, std::make_index_sequence<3>{});
+    case 4: return routeN(method, pathPattern, handler, std::make_index_sequence<4>{});
+    case 5: return routeN(method, pathPattern, handler, std::make_index_sequence<5>{});
+    case 6: return routeN(method, pathPattern, handler, std::make_index_sequence<6>{});
+    case 7: return routeN(method, pathPattern, handler, std::make_index_sequence<7>{});
+    default: return routeN(method, pathPattern, handler, std::make_index_sequence<8>{});
+    }
+}
+
+// Maps an index-sequence element to a QString functor param type.
+template <std::size_t>
+using CaptureParam = QString;
+
+template <std::size_t... I>
+bool JsHttpServer::routeN(QHttpServerRequest::Method method,
+                          const QString& pathPattern,
+                          const QJSValue& handler,
+                          std::index_sequence<I...>)
+{
     // The captured QJSValue holds a strong ref for the route's lifetime. The
-    // functor signature (const QHttpServerRequest&) -> QHttpServerResponse is
-    // the no-capture plain-pattern case; path captures are a v2 concern.
-    // The functor always returns QFuture<QHttpServerResponse> so one route type
-    // covers both sync (ready future) and async (pending future) handlers — the
-    // return type is fixed at compile time and cannot vary per request.
+    // functor always returns QFuture<QHttpServerResponse> so one route type
+    // covers both sync (ready future) and async (pending future) handlers.
     auto* rule = m_server->route(pathPattern, method,
-        [this, handler](const QHttpServerRequest& req) -> QFuture<QHttpServerResponse> {
-            return dispatch(handler, req);
+        [this, handler](CaptureParam<I>... caps, const QHttpServerRequest& req)
+                -> QFuture<QHttpServerResponse> {
+            return dispatch(handler, req, QStringList{caps...});
         });
     return rule != nullptr;
 }
@@ -135,13 +170,19 @@ private:
 // -----------------------------------------------------------------------------
 
 QFuture<QHttpServerResponse> JsHttpServer::dispatch(const QJSValue& handler,
-                                                    const QHttpServerRequest& req)
+                                                    const QHttpServerRequest& req,
+                                                    const QStringList& params)
 {
     using SC = QHttpServerResponse::StatusCode;
     if (!s_engine || !handler.isCallable())
         return readyFuture(QHttpServerResponse(SC::InternalServerError));
 
-    const QJSValue result = handler.call(QJSValueList{buildRequestObject(req)});
+    // Handler is called as handler(req, ...captures) — the captures are also on
+    // req.params, so both `function(req)` and `function(req, id)` styles work.
+    QJSValueList args{buildRequestObject(req, params)};
+    for (const QString& p : params)
+        args.append(s_engine->toScriptValue(p));
+    const QJSValue result = handler.call(args);
     if (result.isError()) {
         // JS handler threw synchronously — surface as 500, never silent (#17).
         qWarning("HttpServer: route handler threw: %s", qPrintable(result.toString()));
@@ -181,12 +222,19 @@ QFuture<QHttpServerResponse> JsHttpServer::dispatch(const QJSValue& handler,
 
 // -----------------------------------------------------------------------------
 
-QJSValue JsHttpServer::buildRequestObject(const QHttpServerRequest& req)
+QJSValue JsHttpServer::buildRequestObject(const QHttpServerRequest& req,
+                                          const QStringList& params)
 {
     QJSValue obj = s_engine->newObject();
     obj.setProperty(QStringLiteral("method"), methodToString(req.method()));
     obj.setProperty(QStringLiteral("path"), req.url().path());
     obj.setProperty(QStringLiteral("url"), req.url().toString());
+
+    // captured `<arg>` path segments, positional
+    QJSValue paramsArr = s_engine->newArray(quint32(params.size()));
+    for (qsizetype i = 0; i < params.size(); ++i)
+        paramsArr.setProperty(quint32(i), s_engine->toScriptValue(params[i]));
+    obj.setProperty(QStringLiteral("params"), paramsArr);
 
     // query string -> { key: value }
     QJSValue query = s_engine->newObject();
