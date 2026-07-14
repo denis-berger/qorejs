@@ -25,7 +25,7 @@ zero marginal footprint on systems already shipping Qt6. Start with the
 - **[The Qt surface](05-qt-surface.md)** — which Qt classes are exposed, and the
   wrapper deltas (added constructors, renamed methods, enums).
 - **[The `Qore` namespace](06-qore-namespace.md)** — `Sys` / `Crypto` / `Bytes` /
-  `Fs` / `Mime`, and the optional `Qore.Network` / `Sql` / `DBus` / `Serial`
+  `Fs` / `Mime`, and the optional `Qore.Network` / `Sql` / `DBus` / `Serial` / `HttpServer`
   plugins.
 
 ### Behaviour

@@ -10,7 +10,7 @@ plugin modules:
 2. **qorejs-only async types** — `Qore.Process` and `Qore.FileSystemWatcher`,
    the declarative QML forms of `QProcess` / `QFileSystemWatcher` (qorejs-only,
    because they keep the event loop alive).
-3. **Optional plugin modules** — `Qore.Network` / `Sql` / `DBus` / `Serial`,
+3. **Optional plugin modules** — `Qore.Network` / `Sql` / `DBus` / `Serial` / `HttpServer`,
    each a dlopen'd plugin with two doors: `require('qore:<name>')` in JS and
    `import Qore.<Name>` in QML.
 
@@ -225,6 +225,92 @@ For CPU-bound or long-running queries, run the database on a
 | `QSerialPort` (baud/parity/stop bits, `QSerialPort.*` enum values) | `SerialPort` |
 | `QSerialPortInfo` (singleton: `availablePorts()`, `availablePortNames()`) | `SerialPortInfo` |
 
+### `Qore.HttpServer`
+
+An HTTP endpoint (`QHttpServer`). Register route handlers per method, then
+`listen`.
+
+| JS (`require('qore:httpserver')`) | QML (`import Qore.HttpServer`) |
+|-----------------------------------|-------------------------------|
+| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `serveStatic`, `listen`/`close`/`isListening`/`serverPort`) | `HttpServer` |
+
+```js
+const { HttpServer } = require("qore:httpserver")
+const server = new HttpServer()
+
+server.get("/hello", (req) => "hi")                 // string  -> 200 text/plain
+server.get("/api",   (req) => ({ ok: true }))       // object  -> 200 application/json
+server.post("/echo", (req) => ({                    // descriptor -> explicit
+    status: 201, body: "got: " + req.body.toString(), type: "text/plain",
+    headers: { "X-Note": "hi" },
+}))
+
+const port = server.listen("127.0.0.1", 0)          // 0 -> ephemeral; returns the port
+```
+
+**The handler** is called `handler(req, ...captures)`. `req` carries `method`,
+`path`, `url`, `query` (object), `headers` (object), `body` (an `ArrayBuffer` —
+`.toString()` for UTF-8), and `params` (captured path segments, below).
+
+**Return-value contract** (also applies to a resolved Promise / streamed value):
+
+| return | response |
+|--------|----------|
+| string | 200 `text/plain` |
+| plain object | 200 `application/json` |
+| `ArrayBuffer` | 200 `application/octet-stream` |
+| `{ status, body, type, headers }` | explicit (any key present ⇒ descriptor) |
+| `undefined` / `null` | 204 No Content |
+| `Promise<any-of-the-above>` | async (below) |
+
+**Async handlers.** Return a Promise and the connection stays open until it
+settles — await a DB query, an outbound fetch, a timer. A rejected Promise (or a
+handler that throws) becomes 500 (never silent — quirk #17). End `.then` chains
+with a terminal value; don't leave a throw unhandled.
+
+```js
+server.get("/slow", (req) => new Promise((resolve) => {
+    setTimeout(() => resolve({ status: 202, body: "later" }), 50)
+}))
+```
+
+**Path captures.** `<arg>` placeholders in the path arrive as extra handler
+arguments *and* on `req.params` (positional, strings — V4 has no integer type,
+quirk #11). Up to 8 captures.
+
+```js
+server.get("/users/<arg>",        (req, id)   => ({ id }))
+server.get("/a/<arg>/b/<arg>",    (req, x, y) => `${x}-${y}`)   // also req.params[0/1]
+```
+
+**Static files.** `serveStatic(dir, urlPrefix = "/")` serves files under `dir`
+for any request path beginning with `urlPrefix` that no explicit route claimed
+(explicit routes always win — it's a fallback). Auto-mime; a directory request
+serves `index.html`; traversal outside `dir` is refused. Mounts stack.
+
+```js
+server.serveStatic("/var/www", "/static")   // GET /static/app.css -> /var/www/app.css
+```
+
+**Streaming** (chunked transfer). `stream(method, path, handler)` hands the
+handler a responder — `handler(req, res)` — for writing a response incrementally,
+including across event-loop turns (timers). `Transfer-Encoding: chunked`.
+
+```js
+server.stream("GET", "/events", (req, res) => {
+    res.writeHead(200, "text/plain")          // status + mime (or a headers object)
+    let n = 0
+    const iv = setInterval(() => {
+        res.write("tick " + n + "\n")         // string or ArrayBuffer
+        if (++n === 3) { clearInterval(iv); res.end("bye\n") }
+    }, 50)
+})
+```
+
+`res.write`/`res.end` auto-begin the response if `writeHead` was skipped. v1
+streaming is static-path only (no `<arg>` captures). Handlers run on the main
+thread — safe to touch any binding. See `examples/http-server.js`.
+
 ## Notes
 
 - The singletons (`Sys` / `Crypto` / `Bytes` / `Fs` / `Mime`) are **stateless**
@@ -235,4 +321,4 @@ For CPU-bound or long-running queries, run the database on a
 - See also: `examples/sysenv.js`, `examples/cpuinfo.js`,
   `examples/sqlite-demo.js`, `examples/csv-to-sqlite.js`, `examples/http-get.js`,
   `examples/udp-logger.js`, `examples/dbus-query.js`, `examples/serial-loopback.js`,
-  `examples/tls-https-get.js`.
+  `examples/tls-https-get.js`, `examples/http-server.js`.

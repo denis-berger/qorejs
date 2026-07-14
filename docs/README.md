@@ -21,7 +21,7 @@ surface, and the event/error model.
 - **[Running](qorejs/02-running.md)** · **[Globals](qorejs/03-globals.md)** ·
   **[Modules](qorejs/04-modules.md)**
 - **[The Qt surface](qorejs/05-qt-surface.md)** · **[The `Qore` namespace](qorejs/06-qore-namespace.md)**
-  (`Sys`/`Crypto`/`Bytes`/`Fs`/`Mime` + the `Qore.Network`/`Sql`/`DBus`/`Serial` plugins)
+  (`Sys`/`Crypto`/`Bytes`/`Fs`/`Mime` + the `Qore.Network`/`Sql`/`DBus`/`Serial`/`HttpServer` plugins)
 - **[Async & the event loop](qorejs/07-async.md)** · **[The REPL](qorejs/08-repl.md)**
   · **[Logging (`Log`)](qorejs/14-logging.md)** · **[Gotchas (V4 quirks)](qorejs/13-gotchas.md)**
 - **[CLI args](qorejs/09-cli-args.md)** · **[Binary data](qorejs/10-binary-data.md)**
