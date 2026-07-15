@@ -1,11 +1,13 @@
 # WUI — web apps written in QML
 
-> **Status: design exploration.** Nothing implemented. Captures the
-> 2026-07 discussion: why a browser-targeted QML widget set is the same
-> move as `Tui`, which architecture makes it real, and what the vocabulary
-> should be. The TodoMVC sketch (§7) is the working vocabulary test.
-> Written to be readable by a non-web engineer — §2 is a primer on what
-> the browser platform actually is.
+> **Status: designed, not implemented.** The 2026-07 review pass decided
+> most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
+> decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
+> parked until real apps force them). Keyed Repeater reconciliation is
+> specified (§6.5); the transport layer (§8 step 1) already exists in
+> `Qore.HttpServer`. The TodoMVC sketch (§7) is the working vocabulary
+> test, V4-probed. Written to be readable by a non-web engineer — §2 is
+> a primer on what the browser platform actually is.
 
 The idea: a **third QML widget world** — `import Wui` — whose render target
 is the browser DOM, the way `Tui`'s target is a terminal cell grid and
@@ -349,7 +351,13 @@ abstraction; CSS is the theming abstraction (§2.2).
 
 1. **Typed first-class properties** for the common set: `color`,
    `background`, `padding`, `margin`, the flexbox group — where bindings
-   shine: `background: hovered ? "#eee" : "white"`.
+   shine: `background: selected ? "#eef" : "white"` (bound to *app
+   state*). **Hard rule: hover/focus/active pseudo-states are CSS-only**
+   (`:hover` via tier 2/3) — never a QML binding. Under option C a
+   `hovered` property would cross the wire per mousemove and paint one
+   RTT late, violating §6.3/insight 7 (continuous interaction stays
+   browser-local); an earlier draft's `background: hovered ? …` example
+   was exactly this bug.
 2. **`css: {}` map** — full escape hatch.
 3. **`classes: [...]`** + `Page.stylesheets` — external stylesheets,
    design systems, Tailwind-style utility CSS. A web dev walks away
@@ -403,7 +411,68 @@ prompts, §2.4).
    on in-place mutation — state updates must reassign
    (`todos = todos.concat(...)`), which is precisely React's immutability
    idiom. Familiar to the target audience, but must be documented, or
-   mitigated with a `ListModel`-style element.
+   mitigated with a `ListModel`-style element. **V4 dialect caveat
+   (probed 6.8.2): object spread `{...t, done: !t.done}` is a
+   `SyntaxError`** — the React idiom must be written
+   `Object.assign({}, t, {done: !t.done})`. Array spread `[...a, x]`,
+   arrows, template literals, `?.`, `??` all work. The Wui docs must
+   state the supported dialect; this is also B′'s compiler-enforced
+   subset (§3.2).
+5. **Repeater delegate identity — a design requirement, not ergonomics.**
+   The reassignment idiom means every state change hands `Repeater` a
+   *fresh array*. A naive Repeater re-instantiates all delegates: a
+   NodeRemove/NodeInsert flood over the wire for one toggled checkbox,
+   and — worse — the browser DOM nodes are destroyed, losing focus,
+   caret, scroll position, and any running CSS transition on the rows.
+   React solves this with keyed diffing (`key=`); Repeater needs the
+   same: a `keyField` (e.g. `"id"`) so re-evaluation reconciles by key —
+   moved rows reparent, changed rows get PropertyUpdates, only true
+   insertions/removals touch the node set. Without this, the omitted
+   edit-in-place TodoMVC feature (§7) is impossible (the row being
+   edited would be destroyed by any other row's update). Supersedes the
+   old framing of §9.3 as mere array ergonomics.
+
+   Note on today's baseline: `TuiRepeater` (`lib/tui/tui-repeater.*`) is
+   *below* naive — `model` is an `int` count and any change runs a full
+   `regenerate()`. Tolerable locally (the cell-buffer diff hides the
+   flicker; cost is CPU + focus loss), fatal over a wire. Wui's is a new
+   class under the same QML name (`QML_NAMED_ELEMENT(Repeater)` per
+   import world, like `Label`/`Button`); a keyed reconciler could later
+   backport to Tui.
+
+   Decision list (leans marked; §6.5.7 is the one co-owned with the
+   sync core / tui-remote §9):
+
+   1. **Model surface** — `var` array + int count v1; no `ListModel`-ish
+      element until an app hurts (decides §9.3's residual).
+   2. **Key spec** — `keyField: "id"` string only; a `keyOf` function
+      variant is deferred (qmllint-friendly, covers 95%).
+   3. **No keyField** — index-keying fallback (React default: right for
+      append/truncate, silently wrong on reorder/mid-insert); document
+      the trap, no runtime detection (unreliable).
+   4. **Duplicate keys** — `qWarning` once + last-wins (React behavior;
+      non-fatal on an unattended dashboard).
+   5. **`modelData` update** — whole-var reassign on surviving
+      delegates; row bindings re-run but target-setter equality guards
+      keep the wire quiet. Granular per-field NOTIFY only if measured.
+   6. **Reorder algorithm** — v1: simple walk of the new order, move
+      mismatches (correct, O(n), moves non-minimal); LIS minimal-move
+      (Vue's) later if traffic shows.
+   7. **Reorder frame — no new frame needed.** tui-remote §9.5's
+      `NodeReparent { id; new_parent_id; index }` already covers it:
+      same-parent + new index = in-parent move (client applies
+      sequentially; index maps to `insertBefore(node,
+      children[index])`). Decision is just to bless that reading in
+      the shared frame list — vocabulary-neutral, Tui scene seam
+      inherits it.
+   8. **`index` in delegates** — expose it; reorder then costs one
+      PropertyUpdate per moved row (zebra striping etc.) — accepted.
+   9. **Reconciler home** — private to WuiRepeater but written as a
+      pure function (old keys + new array → keep/create/destroy/move
+      lists) so a TuiRepeater backport is an extraction, not a rewrite.
+
+   Acceptance test: edit-in-place TodoMVC row — typing in one row must
+   survive another row's toggle/remove/reorder.
 
 ## 7. Vocabulary test — TodoMVC sketch
 
@@ -433,7 +502,7 @@ Page {
         if (!text.trim()) return
         todos = todos.concat({ id: nextId++, text: text.trim(), done: false })
     }
-    function toggle(id)      { todos = todos.map(t => t.id === id ? ({...t, done: !t.done}) : t) }
+    function toggle(id)      { todos = todos.map(t => t.id === id ? Object.assign({}, t, {done: !t.done}) : t) }  // no object spread in V4 (§6.4)
     function remove(id)      { todos = todos.filter(t => t.id !== id) }
     function clearCompleted(){ todos = todos.filter(t => !t.done) }
 
@@ -463,7 +532,7 @@ Page {
                 delegate: Li {
                     classes: modelData.done ? ["completed"] : []
                     Input {
-                        type: "checkbox"; classes: ["toggle"]
+                        type: Input.Checkbox; classes: ["toggle"]   // enum, not string (§9.4a)
                         checked: modelData.done
                         onChanged: page.toggle(modelData.id)
                     }
@@ -504,18 +573,29 @@ First reading of the test:
   property` bindings (`visible`, `remaining` — no selectors/memoization),
   `Repeater` over a filtered array, filter links as bound `classes`,
   visibility as a bound `visible`.
-- **Fights**: immutability reassignment (§6.4); `Input.value` two-way flow
+- **Fights**: immutability reassignment (§6.4) — and V4 has no object
+  spread (probed 6.8.2, §6.4), so the update helper is `Object.assign`,
+  one notch uglier than the React original; `Input.value` two-way flow
   and its clear-after-submit (§6.2); the edit-on-double-click TodoMVC
-  feature (omitted — needs per-row edit state, a good second test);
-  `markup` vs real inline HTML (§6.1).
+  feature (omitted — needs per-row edit state AND keyed delegate identity
+  §6.5, a good second test); `markup` vs real inline HTML (§6.1).
+- **Probed against real V4 (6.8.2)**: the sketch's JS bodies were run
+  through `qorejs -e`. Arrows, `filter`/`map`/`concat`, template
+  literals, `?.`, `??`, array spread: all fine. Object spread: rejected
+  (fixed above). Moral: every vocabulary sketch gets a V4 probe before
+  the vocabulary hardens.
 
 ## 8. Beyond the QML (the option-C stack)
 
 Layered build order:
 
-1. **`Qore.WebSocket`** plugin (QtWebSockets) following the modular
-   `Qore.*` pattern — browsers can't speak raw TCP (§2.4). Plus a tiny
-   HTTP bootstrap serving `index.html` + the client runtime.
+1. **~~`Qore.WebSocket`~~ — ALREADY LANDED (2026-07) as part of
+   `Qore.HttpServer`.** The plugin now ships `ws(path, handler)` server
+   endpoints (QWebSocket upgrade), the outbound `WebSocket` client,
+   `serveStatic(dir)` for `index.html` + the client runtime, and
+   `listenTls` for wss. Step 1 is therefore "use `Qore.HttpServer`",
+   zero new toolchain — which strengthens §4.1's cost argument for C
+   further.
 2. **Vocabulary-neutral tree-sync layer** — the rung-4 core from
    `tui-remote.md` §9 (ids, NOTIFY relay, frames). Shared with the future
    Tui scene seam.
@@ -537,17 +617,18 @@ item C's production socket REPL. Same infrastructure when it lands.
 | # | Question | Notes |
 |---|----------|-------|
 | 9.1 | Two-way input idiom | **DECIDED** → §9.1a: onChanged-writes-back convention, no sugar; the real work is three wire mechanisms in the sync core (tui-remote §10.18 twin) |
-| 9.2 | Inline content | `markup` (BBCode, Tui precedent) vs sanitized `html:` vs both |
-| 9.3 | Array state ergonomics | document the reassignment idiom vs provide a `ListModel`-ish element with granular sync |
-| 9.4 | Attribute coverage | full per-element typed attrs vs common core + `attrs: {}` map |
-| 9.5 | Event payloads | which DOM event fields cross the wire (target value, key, mouse pos) — each is bandwidth; partially forced by §9.1a: input-owned discrete events carry the current value |
-| 9.6 | Sessions | engine per connection? thread pool? shared-state broadcast mode (dashboards)? |
-| 9.7 | SSR / first paint | ship initial tree as rendered HTML for instant paint, then hydrate — or accept a blank-until-connected page |
-| 9.8 | Client-side JS escape hatch | can a delegate carry a snippet that runs in the browser (LiveView "hooks")? Punting is fine for v1 |
-| 9.9 | Security | client can emit any signal on any node id; writes must be whitelisted to declared input-owned props (tui-remote §10.7 twin) |
-| 9.10 | Module naming | `Wui` vs `Web` vs `Dom`; element casing (`Ul` vs `UnorderedList`) |
-| 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt |
-| 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3 |
+| 9.2 | Inline content | `markup` (BBCode, Tui precedent) vs sanitized `html:` vs both. Lean: sanitized `html:` — the target audience writes HTML natively, and BBCode fights insight 2 (embrace-HTML frameworks win); `markup` only if Tui-sharing ever matters |
+| 9.3 | Array state ergonomics | **superseded by §6.5**: keyed Repeater reconciliation (`keyField`) is required regardless; the residual question is only whether a `ListModel`-ish element is *also* offered for granular sync |
+| 9.4 | Attribute coverage | **DECIDED** → §9.4a: three bands — global attrs typed once, per-element typed set (interactive attrs mandatory), `attrs: {}` map for the tail; enums for enum-valued attrs; codegen table decided before element #3 |
+| 9.5 | Event payloads | **DECIDED** → §9.5a: subscription-driven listeners, minimal typed payloads from the §9.4a codegen table, typed positional signal params, continuous events client-local, handler-implies-preventDefault |
+| 9.6 | Sessions | **DECIDED** → §9.6a: two instance modes (per-connection default + broadcast), v1 all-on-main-thread over one shared `EventTracker` (`installRuntimeOn`, quirk #22); thread-per-connection deferred, shared with interactive-hosting C |
+| 9.7 | SSR / first paint | **DECIDED** → §9.13a: v1 blank-until-connected (LAN handshake+dump = tens of ms, imperceptible in the niche); SSR-hydrate later, sharing §9.13a's adopt-and-patch path |
+| 9.8 | Client-side JS escape hatch | **DECIDED** → §9.8a: named hooks shipped statically (LiveView model), code-over-wire rejected; post-v1 feature, but the `hook` property + patcher lifecycle points are reserved now |
+| 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
+| 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
+| 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt. Lean (§9.8a): a hook handing the `<canvas>` to a JS chart library is the practical v1 answer; a draw-op protocol only if a real app needs server-driven drawing |
+| 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
+| 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + dumb full re-dump + client-side form recovery; adopt-and-patch (shared with SSR-hydrate) deferred as one combined later feature |
 
 ### 9.1a Two-way input idiom (decided)
 
@@ -612,6 +693,367 @@ mitigated by per-input debounce tuning, not fixable.
 Demo of all three races (simulated wire, adjustable RTT):
 claude.ai/code/artifact/242e3292-aa4c-4d78-8196-8b0e65194323.
 
+### 9.4a Attribute coverage (decided: three bands + enums + codegen table)
+
+HTML's attribute surface is hundreds of names, plus two open-ended
+families (`data-*`, `aria-*`) that are untypeable by construction — so
+an `attrs: {}` escape hatch must exist regardless; the question is only
+how much typed coverage rides on top. Three bands:
+
+1. **Global attributes, typed once** on the base `WuiElement` every
+   element inherits: `classes`, `title`, `tabindex`, `hidden`, plus the
+   §5.2 styling tiers.
+2. **Per-element typed set.** Part of it is *mandatory*, not
+   ergonomics: the DOM distinguishes attributes from properties —
+   `setAttribute("value", …)` sets the initial value; the live value is
+   the `el.value` DOM *property*, likewise `checked`/`selected`/
+   `disabled`/`open`. The patcher must know which route to take, and
+   for `value`/`checked` also the §9.1a input-owned rules (epochs,
+   never touch focused) — knowledge that only exists for typed
+   properties. So interactive attributes MUST be typed. On top: the
+   high-frequency conveniences (`href`, `src`, `alt`, `placeholder`,
+   `type`, `name`, `for`, `min`/`max`/`step`) — qmllint, autocomplete,
+   typed PropertyUpdate frames. ~5–15 per element.
+3. **`attrs: {}` for the tail** + `data-*`/`aria-*`. Patcher semantics:
+   `setAttribute`/`removeAttribute`. Reactivity: `var` map, whole-map
+   reassign (§6.4 idiom); the patcher diffs old-vs-new map client-side
+   and touches only changed attributes — no server-side granular
+   machinery.
+
+**Enum-valued attributes are QML enums, not strings** (decided):
+`type: Input.Checkbox`, `method: Form.Post`, not `"checkbox"`.
+Rationale: typo safety at qmllint/completion level, and consistency
+with the Qt surface everywhere else in qorejs. Consequences owned:
+each enum-valued attr carries a `Q_ENUM` mirror of its HTML value set
+(maintained in the codegen table below, so drift is a table edit); the
+serializer maps enum → the HTML string on the wire (the patcher only
+ever sees DOM strings); declarative `QML_NAMED_ELEMENT` types surface
+their `Q_ENUM`s fine (quirk #1 family — subclass/own enums, no
+`newQObject` singleton trap #21). An `attrs: {}` entry stays a raw
+string — the map is the untyped door by design.
+
+**Codegen table, decided before element #3 is written by hand.**
+Element classes are near-empty property bags — mechanical shape. One
+table (element → attr, type, attribute-vs-property route, input-owned
+flag, enum value set) generates the C++ element classes (or feeds one
+generic class + metadata) AND the browser patcher's type→behavior
+table — one source of truth, two artifacts. Retrofitting codegen over
+40 hand-written classes is churn; over 2, free.
+
+### 9.5a Event payloads (decided)
+
+Which DOM events become `SignalEmission` frames, carrying which fields.
+The raw DOM event object never crosses (MouseEvent alone is ~25 fields,
+mostly meaningless server-side). Five rules:
+
+1. **Subscription-driven listeners.** The server knows which signals
+   have QML handlers; `NodeInsert` metadata tells the patcher which DOM
+   listeners to add per node. No handler = no listener = zero traffic —
+   `mousemove` over a `Div` costs nothing unless `onMouseMove` is
+   declared.
+2. **Minimal typed payload per event type**, owned by the §9.4a codegen
+   table (new column: element → events → payload fields), feeding both
+   the C++ signal signatures and the patcher's event encoder:
+   `clicked(button, modifiers)`; `keyPressed(key, modifiers)` (string
+   key `"Enter"`/`"a"`, modifier flags — Tui `Mod.*` precedent);
+   input-owned discrete events (`changed`/`submitted`/`enterPressed`)
+   **carry the current value** (forced by §9.1a rule 3 — a handler must
+   never read the server's eventually-consistent mirror);
+   `focused`/`blurred` carry nothing; mouse coordinates only where they
+   mean something (`Canvas`), element-relative.
+3. **Typed positional signal parameters, not an event object.**
+   `onKeyPressed: (key, mods) => …` — quirk-#3-verified, qmllint-checked.
+   A `var` event-object arg would lose typing and invite expecting the
+   full DOM surface.
+4. **Continuous events are client-local** (§6.3's rule applied to
+   events): `scroll`, `mousemove`, per-keystroke `input` are never
+   relayed as events — input text reaches the server only as the
+   debounced input-owned property notify (§9.1a); scroll position is
+   client-authoritative interaction state (tui-remote §9.2 bucket).
+   Genuine subscriptions (`onMouseMove` for drag) relay throttled
+   (~50 ms) with a docs warning.
+5. **Handler-implies-preventDefault.** The browser decides default
+   actions (form submit navigates, `A` click navigates)
+   *synchronously*; the server is an RTT away, so the decision is
+   static and client-side: subscribing a handler makes the patcher
+   `preventDefault()` before relaying — `Form { onSubmitted: … }` must
+   not navigate away and kill the session; `A { href: … }` with no
+   handler keeps native navigation (Router catches it). Escape hatch
+   for handler-AND-default: a band-2 bool prop (`defaultAction: true`).
+   LiveView's answer too (`phx-submit` implies prevent).
+
+Security (ties to 9.9's whitelist): payload fields are client-supplied —
+the server decoder validates types against the same table, drops unknown
+fields, and rejects a value payload aimed at a non-input-owned property.
+
+### 9.6a Sessions and threading (decided)
+
+Two independent axes.
+
+**Instance model (per-app choice, both modes v1):**
+
+- **Per-connection engine** (default; the LiveView model): each
+  connection gets its own document instance and state — two operators
+  on different forms don't collide. Few MB per engine; cap + reject
+  beyond N (1 GB CM3+ bound). The cap counts *live engines*, not live
+  sockets — a disconnected engine holds its slot through the §9.13a
+  grace timeout.
+- **Broadcast** (dashboard mode): ONE document; the sync layer fans
+  frames out to N connections; any viewer's click runs on the shared
+  document. §9.1a's provenance suppression already does the right
+  multi-viewer thing: the originating connection is not echoed, all
+  *other* viewers see the update. Nearly free once per-connection
+  works.
+
+**Threading (v1: everything on the main thread):**
+
+All engines on the main thread sharing ONE `EventTracker` — exactly
+the quirk-#22 multi-engine shape `installRuntimeOn(engine, tracker)`
+was built for (`examples/embed/shared-tracker.cpp`). QHttpServer +
+QWebSocket live there too: zero cross-thread marshaling.
+
+The hazard, documented not engineered-around: one session's
+*synchronous* work stalls all sessions. `Process`/NAM are async (fine);
+**`Sql` queries are synchronous** — a 2 s query in session A freezes
+session B. v1 answer: docs + push heavy queries to a `Worker` (the
+medicine any Qt GUI app takes). Thread-per-connection (engine
+constructed inside its thread, quirk #24; frames cross to the socket
+as queued JSON, quirk #26 precedent) is deferred until a real app's
+handlers measurably stall the loop — and should then be built ONCE as
+the session infrastructure shared with `interactive-hosting.md` item
+C's production socket REPL (same per-connection engine/thread
+question; whichever lands first owns it).
+
+Lifecycle: the server process must not idle-exit — the listening
+server object retains the tracker (quirk #31's long-lived-actor
+reasoning). Already the case: `JsHttpServer` retains the auto-quit
+tracker while listening (`lib/qt-bindings/httpserver/js-http-server.h`),
+so a WUI server built on it inherits the behavior.
+
+### 9.8a Client-side JS hooks (decided: named hooks, post-v1, shape reserved now)
+
+Some jobs are constitutionally browser-side and no tree-sync expresses
+them: imperative DOM calls ("focus this input", "scroll log to
+bottom", "select the inserted text"), handing a node to a third-party
+JS library (charts, maps, rich-text editors), Canvas drawing (§9.11),
+micro-interactions too latency-sensitive for the wire. Every
+server-rendered framework hits this wall; LiveView's hooks are the
+proven answer.
+
+**The fork — where does the client code come from:**
+
+- **Named hooks, shipped statically (CHOSEN).** Element carries a name
+  reference (`hook: "chart"`); the app author writes a `hooks.js`
+  served via `serveStatic` beside the patcher, registering objects
+  keyed by name. The patcher calls `mounted(el, ctx)` on NodeInsert of
+  a hooked node, `updated()` after applying PropertyUpdates,
+  `destroyed()` on NodeRemove. LiveView's `phx-hook` verbatim.
+  CSP-clean (no eval).
+- **Code over the wire (REJECTED).** A JS string in the tree that the
+  client `eval()`s: breaks CSP; the snippet runs in the *browser's*
+  dialect while the document runs V4 — the §3.2 two-dialect poison
+  inside a single app; server-supplied executable strings are a
+  security smell. Inline-snippet-at-NodeInsert is the same minus
+  dynamism.
+
+**Post-v1, but the shape costs one reservation now:** a `hook` string
+property in `WuiElement`'s band-1 set (§9.4a), and the patcher's
+node-lifecycle points are where the three callbacks slot in later. No
+machinery today.
+
+**Contract sketch (when it lands):** `mounted(el, ctx)` / `updated()` /
+`destroyed()`; `ctx.emit(name, payload)` becomes a SignalEmission on
+the hook's own node, validated server-side like any §9.5a event; **no
+direct property writes from hooks** — inbound data flows only through
+declared signals, keeping 9.9's whitelist story intact.
+
+**Tie-ins:** §9.11 Canvas — "hand the `<canvas>` to a chart library
+via a hook" likely IS the v1 answer, beating a draw-op wire protocol;
+§9.12 client-homed elements — a `Geolocation {}` proxy is structurally
+a *framework-authored* hook (client module, lifecycle-bound to a node,
+emitting state inward), so the patcher can run both through one
+behavior-module mechanism keyed by type name or hook name.
+
+### 9.9a Authentication (decided: framework ships the seam, app ships the policy)
+
+Threat model: every client frame is a signal emission or property write
+into a live engine next to `Fs`/`Sql`/`Process` — whoever reaches the
+port drives privileged handlers. Authentication (who may connect) is a
+separate layer from 9.9's whitelist (what a connected client may do);
+the whitelist is defense-in-depth after auth, not a substitute.
+
+Layers, bottom up:
+
+1. **Network posture** (deployment, docs only): bind the LAN interface,
+   not `0.0.0.0`; firewall. Hygiene, not auth — any LAN device still
+   connects.
+2. **Transport**: `listenTls` exists, so wss works today. Embedded
+   wrinkle: no public CA issues certs for `192.168.x.x` — options are
+   self-signed + click-through, a device-generated CA installed once on
+   operator machines, or plain HTTP on a physically trusted LAN.
+   Deployment decision; docs push wss wherever the UI carries secrets.
+   TLS is privacy, not identity.
+3. **Authentication tiers** (app picks one):
+   - **none** — legitimate for kiosk/trusted-LAN, but must be an
+     explicit choice, never a silent default;
+   - **shared secret** — bootstrap page presents login (or HTTP
+     Basic); success sets a session **cookie**; the WebSocket upgrade
+     is verified against it. One secret per device — fits a config UI;
+   - **per-user accounts** — app territory; the framework ships no
+     user database.
+
+Mechanics that must be right:
+
+- **Cookie at upgrade, not headers or query.** Browsers cannot set
+  custom headers on a WebSocket handshake; a query-param token leaks
+  into logs; a first-message auth frame leaves the socket open
+  pre-auth. The cookie (set by the same-origin bootstrap page) arrives
+  in the upgrade request, and `Qore.HttpServer`'s
+  `addWebSocketUpgradeVerifier` is exactly the seam — refuse before any
+  engine/session exists.
+- **Origin check, mandatory.** Cross-site WebSocket hijacking: any page
+  in the operator's browser can open a WebSocket to the device and the
+  browser attaches the session cookie. The upgrade verifier must match
+  the `Origin` header against the device's own origin. Cheap; the
+  classic mistake to skip.
+- **Resume token ≠ credential.** §9.13a's session token proves
+  *continuity* (which engine to reattach), never identity — otherwise a
+  leaked reconnect token is a login. Resume requires BOTH the valid
+  auth cookie AND the matching session token.
+
+Framework deliverable (small): an optional `authenticate(request)`
+callback on the WUI server object, wired into the upgrade verifier
+(default policy: Origin must match, else reject), plus a helper for the
+login-page/cookie dance. Everything else already exists (`listenTls`,
+upgrade verifier, `serveStatic` for the login page).
+
+### 9.9b Authorization — the inbound whitelist (decided)
+
+After §9.9a auth, a connection may send exactly two frame kinds:
+`SignalEmission{node_id, signal, payload}` and input-owned property
+notifies (§9.1a). A malicious or buggy client can forge any node id,
+signal name, property name, or payload — every inbound frame is
+treated as hostile; the patcher's good behavior is convention, not a
+control.
+
+**Key insight: the whitelist already exists — it is §9.5a's
+subscription set.** The server already computes which signals have
+handlers per node (to tell the patcher which DOM listeners to add);
+checked inbound, that same metadata is the emission whitelist. Nothing
+new to author; enforce what's already computed.
+
+Rules, in checking order:
+
+1. **Node exists and belongs to this connection's tree** — ids from
+   another session or stale post-NodeRemove ids are rejected
+   (per-connection id table, already in the sync core).
+2. **Signal is handler-declared on that node** (the subscription set).
+   Forged `clicked` on a node with no `onClicked`: rejected.
+3. **Interaction-disabled state enforced server-side.** A real browser
+   fires no click on a `disabled` button and nothing in a
+   `visible: false` subtree — a forged frame can. Emissions and
+   input-writes against a currently-disabled or hidden node are
+   rejected; the server owns those properties, so it's a property read
+   at dispatch time. Without this, "disabled until confirmed" is a lie.
+4. **Property writes only to declared input-owned properties** of the
+   element type (§9.4a table flag: `value`, `checked`, …). Any other
+   property name: rejected regardless of payload.
+5. **Payload validation against the table**: §9.5a field types, unknown
+   fields dropped, size caps on strings/arrays (a 100 MB `value` is a
+   memory DoS, not a form submission), §9.1a epoch fields sane.
+6. **Rate limit + violation policy.** Per-connection frame-rate cap (a
+   frame flood is a CPU DoS on a CM4); rule 1–5 failures are logged and
+   counted, repeated violations close the connection. A well-behaved
+   patcher never trips these.
+7. **Hook signals (§9.8a) ride the same path** — `ctx.emit` names must
+   be declared signals on the hook's element; rule 2 covers it, no
+   separate mechanism.
+
+**One choke point:** the sync core's inbound decoder, driven by data it
+already holds (per-node handler metadata, codegen table,
+per-connection id map, live property state). Zero per-app security
+code — writing `onClicked` buys the whole stack implicitly.
+Vocabulary-neutral, so the Tui scene seam inherits it; this is the
+answer to tui-remote §10.7.
+
+**Not enforced by the framework:** application semantics (double
+submits, racing valid clicks). The contract stops at "only interactions
+the rendered UI genuinely offers can occur."
+
+### 9.10a Naming (decided)
+
+Four small decisions:
+
+1. **Module URI: `Wui`.** Symmetric with `Tui` (terminal UI / web UI) —
+   the three-worlds story tells itself; unique grep token; already the
+   de-facto name throughout this plan and the C++ sketches
+   (`WuiElement`, `WuiRepeater` — the C++ prefix follows the module).
+   Rejected: `Web` (generic; muddles with Qt's `QtWeb*` family;
+   ungreppable), `Dom`/`Html` (accurate for Layer 1 only —
+   `Router`/`Fetch`/`Viewport` and Layer 2 aren't DOM).
+2. **Element casing: capitalize the tag verbatim.** `<ul>`→`Ul`,
+   `<a>`→`A`, `<h1>`→`H1`, `<textarea>`→`Textarea` (no camelCase
+   invention inside one-word tags). Web devs think in tags
+   (insight 2: embrace HTML, don't rename it); the rule is mechanical
+   and codegen-friendly. Collisions with Tui names (`Input`, `Table`,
+   `Label`) are a non-issue — different import; qualify on dual import.
+   `Element { tag: "dialog" }` stays as the unmirrored-tag escape hatch.
+3. **Attributes: named after the DOM property, not the HTML
+   attribute.** `tabIndex`, `colSpan`, `maxLength` — simultaneously QML
+   camelCase convention and what web devs type in JS daily; the §9.4a
+   table's attribute-vs-property routing column already thinks in
+   DOM-property terms.
+4. **Signals: Qt past-tense.** `clicked`/`changed`/`submitted`
+   (`onClicked`), not web `onClick` — consistency with Tui/QtQuick
+   muscle memory across qorejs; the patcher's event encoder maps DOM
+   `click`→`clicked` in its §9.5a table anyway. A web dev adapts in a
+   minute; two signal conventions in one ecosystem grate forever.
+
+### 9.13a Reconnect, session lifetime, first paint (decided)
+
+9.7 and 9.13 are one mechanism underneath: "hydrate a server-known tree
+into existing DOM" (adopt-and-patch) serves both SSR first paint (adopt
+DOM that came from HTML) and reconnect resync (adopt DOM from the
+previous session). Hence decided together.
+
+**v1 (all dumb on purpose):**
+
+1. **First paint: blank-until-connected.** No SSR. On the LAN-to-CM4
+   niche, WebSocket handshake + full NodeInsert dump is tens of ms —
+   imperceptible. SSR needs an HTML serializer + `data-wid` id stamping
+   + the adopt path; deferred as one combined feature with
+   adopt-and-patch resync.
+2. **Grace timeout.** The engine survives disconnect for a configurable
+   grace period (~30–60 s default), then tears down. Covers wifi blips
+   and page reloads; laptop-overnight gets a fresh session. Session
+   token issued at first connect; patcher auto-reconnects with backoff
+   presenting it — token valid + engine alive → resume, else new
+   instance.
+3. **Resume = full re-dump.** tui-remote §9.5's rule verbatim
+   ("Reconnect = full re-dump"): server resends the whole tree, patcher
+   discards DOM and rebuilds. Dumb resync doubles as gap catch-up — no
+   frame sequence numbers, no missed-update detection needed. Cost:
+   client-local state (focus, scroll, caret) lost; mitigated by:
+4. **Client-side form recovery** (LiveView's trick): the patcher
+   snapshots input-owned property values before discarding the DOM and
+   re-applies them after rebuild, honoring §9.1a epochs (a deliberate
+   server write during the outage — higher epoch — wins over the
+   recovered draft).
+5. **Outage UX: veil + drop.** On disconnect the patcher overlays a
+   "disconnected" veil and drops interaction; queued-and-replayed
+   clicks against moved-on server state are the double-submit factory.
+   Nothing is queued.
+
+**Design posture inherited from LiveView:** session UI state is
+disposable; durable state belongs in `Sql`/`Fs` (the server home makes
+this natural — §2.6 bucket 3); form drafts are recovered client-side.
+That is what lets the grace timeout stay short and resume stay dumb.
+
+**Deferred (one combined feature):** adopt-and-patch — patcher keeps
+the DOM, diffs the re-dump against existing nodes by id, touches only
+mismatches (preserves focus/scroll/caret through resync) — plus SSR
+first paint, which is the same adopt path fed from serialized HTML.
+
 ## 10. Key insights
 
 1. **Reuse the language, not QtQuick.** qmlweb died reproducing the widget
@@ -642,7 +1084,16 @@ claude.ai/code/artifact/242e3292-aa4c-4d78-8196-8b0e65194323.
    lesson, and tui-remote §9.4's authority split verbatim.
 8. **The immutable-update idiom falls out of QML's NOTIFY semantics** —
    accidentally identical to React's, i.e. familiar to the audience.
-9. **Engine location is a per-app home axis, not a framework fork**
+   Two riders: V4 lacks object spread, so the update helper is
+   `Object.assign` (quirk #37, §6.4); and fresh-array-per-change makes
+   **keyed Repeater reconciliation a hard requirement** (§6.5), else
+   every change floods the wire and destroys live DOM rows.
+9. **First paint and reconnect are one mechanism** (§9.13a):
+   adopt-and-patch hydration serves both; v1 ships the dumb halves
+   (blank-until-connected, full re-dump + client-side form recovery)
+   and the smart halves land later as one combined feature. Session UI
+   state is disposable — durable state lives in `Sql`/`Fs`.
+10. **Engine location is a per-app home axis, not a framework fork**
    (§3.1/§3.2/§4.1): option A is the same `Wui` module under a WASM host
    (with B′ compile-to-JS as its lighter-weight rival, §3.2),
    pure-local and pure-remote are degenerate cases of per-object homes,

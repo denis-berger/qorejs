@@ -681,6 +681,15 @@ method; #11 was rewritten this way on Qt 6.8.2).
     (the "n" test hid it); verify any future runtime `QLoggingCategory` the
     same way. Verified Qt 6.8.x.
 
+37. **V4 (Qt 6.8.2) rejects object spread (`{...t, x: 1}`) —
+    `SyntaxError: Unexpected token '...'` — while ARRAY spread
+    (`[...a, x]`) works.** Also verified working: arrows, template
+    literals, optional chaining `?.`, nullish coalescing `??`,
+    `Object.assign`. Write immutable-update code as
+    `Object.assign({}, t, {x: 1})`. Sibling of quirk #2 (no
+    `async`/`await`); re-probe on Qt bumps. Bites the React-style
+    state idiom in `plans/wui.md` §6.4.
+
 ## SQLite-specific behavior
 
 - QSQLITE returns DATETIME columns as strings, not `QDateTime`. Scripts
@@ -788,7 +797,16 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   qorejs document + WebSocket tree-sync + thin framework-free JS DOM patcher
   (LiveView/Blazor-Server model) — structurally tui-remote's rung-4 scene seam
   with a second vocabulary (no layout engine needed: Yoga ≡ CSS flexbox).
-  TodoMVC sketch as vocabulary test. Design only.
+  TodoMVC sketch as vocabulary test (V4-probed — no object spread, quirk #37).
+  **Designed, not implemented** (2026-07): most §9 questions decided — keyed
+  Repeater reconciliation (reusing tui-remote's `NodeReparent` for reorder),
+  attribute/event codegen table + enums, sessions (per-connection default +
+  broadcast, main-thread engines over one shared tracker), auth (cookie at
+  upgrade via the existing `addWebSocketUpgradeVerifier` + Origin check) +
+  seven-rule inbound whitelist, reconnect (grace timeout + dumb re-dump +
+  client-side form recovery), named client hooks (LiveView-style), naming
+  (`Wui`, tag-verbatim elements, DOM-property attrs, Qt past-tense signals).
+  Transport already exists (`Qore.HttpServer` ws/serveStatic/listenTls).
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

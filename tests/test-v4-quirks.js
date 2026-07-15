@@ -50,6 +50,17 @@ var mapped = locs.map(function (s) { return s.length; });
 ok(Array.isArray(mapped) === true, "#10 .map() should return a real Array");
 console.log("OK: #10 QStringList has full Array API (not Array.isArray, length=" + locs.length + ")");
 
+// --- #37: object spread is a SyntaxError; array spread works ---
+// Probed via eval so the parse failure is catchable. If a Qt bump makes
+// object spread parse, the quirk (and plans/wui.md §6.4) can be retired.
+var objSpreadThrew = false;
+try { eval("var z = {...({a:1}), b:2}"); } catch (e) { objSpreadThrew = (e instanceof SyntaxError); }
+ok(objSpreadThrew, "#37 object spread should be a SyntaxError on V4");
+var arr = eval("[...[1,2], 3]");
+ok(arr.length === 3 && arr[2] === 3, "#37 array spread should work (got " + JSON.stringify(arr) + ")");
+ok(Object.assign({}, {a:1}, {a:2}).a === 2, "#37 Object.assign fallback should work");
+console.log("OK: #37 object spread rejected, array spread + Object.assign work");
+
 // --- #32: V4 has no globalThis ---
 ok(typeof globalThis === "undefined", "#32 globalThis should be undefined (got " + typeof globalThis + ")");
 console.log("OK: #32 globalThis is undefined");

@@ -611,6 +611,9 @@ NodeInsert   { uint32 id; string type; uint32 parent_id; uint32 index;
                repeated PropertyUpdate initial; }   // type = nearest client-known Tui type
 NodeRemove   { uint32 id; }
 NodeReparent { uint32 id; uint32 new_parent_id; uint32 index; }
+// NodeReparent with new_parent_id == current parent = in-parent reorder
+// (applied sequentially; DOM client: insertBefore(node, children[index])).
+// Load-bearing for keyed Repeater reconciliation — wui.md §6.5.7.
 // then: PropertyUpdate{id,...} and SignalEmission{id,...} (client→server)
 ```
 
@@ -680,7 +683,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.4 | Serve + local TUI simultaneously? | §6.1 | Useful for debugging; architecturally possible since state is independent of rendering |
 | 10.5 | Multiple clients per `--serve`? | §6.1 | Shared state + broadcast, or isolated sessions |
 | 10.6 | Initial state: full dump or lazy? | §6.3 | Full dump simpler; lazy saves bandwidth |
-| 10.7 | Bidirectional property writes? | §6.3 | Client → device, device → client, or both? Security implications |
+| 10.7 | Bidirectional property writes? | §6.3 | Client → device, device → client, or both? Security implications. Answered for the scene seam by wui.md §9.9b: seven-rule inbound whitelist (subscription-set emissions, input-owned-only writes, server-side disabled/hidden enforcement) at the sync-core decoder — vocabulary-neutral, Tui inherits |
 | 10.8 | Disconnect behavior? | §6.3 | Freeze / error / break bindings |
 | 10.9 | Wire format: protobuf, JSON, or other? | §7 | Protobuf shared with MCU; JSON debuggable |
 | 10.10 | Channel multiplexing in v1? | §7 | Single TCP stream vs multiplexed channels |
