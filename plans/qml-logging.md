@@ -24,7 +24,12 @@
 > is up remains the §7 terminal-abstraction work. **Wildcard per-backend filters
 > are implemented** (`setFilter` accepts a glob key like `js.*` or `*`; `*`
 > matches any run incl. dots, exact keys beat globs, most-specific glob wins —
-> plan §5.2). The network backend remains design-only (blocked on remote-ui).
+> plan §5.2). **Network backend — decoupled from remote-ui:** a standalone
+`NetworkBackend` (Zephyr `CONFIG_LOG_BACKEND_NET`-style — serialize a record,
+push over UDP/TCP to a collector/syslog; depends on `Qore.Network` sockets only,
+NOT terminal-aware, usable on a headless box with no TUI) is now near-term and
+no longer blocked. The `--remote-ui` mode that *selects* a session backend is a
+remote-ui deliverable — see `plans/tui-remote.md` §6.4.
 >
 > First draft specified a from-scratch `LogCore` (own level enum, own module
 > table, own C++ macro front-end). Review found that Qt's logging-category
@@ -467,7 +472,17 @@ terminal. Whoever constructs the `TuiTerminal`
 - **Fullscreen** (alt-screen): raw writes corrupt the frame → `LogView`,
   file, or ring buffer drained on exit.
 - **`--serve` / headless**: stderr or file.
-- **`--remote-ui`**: a network backend — logs stream to the client.
+- **`--remote-ui`**: selects the network backend over the session channel (implementation in `plans/tui-remote.md` §6.4).
+
+> **The network backend is a standalone sink, not a remote-ui feature.** Like
+> Zephyr's `CONFIG_LOG_BACKEND_NET` (UDP to a collector, a peer of the UART/RTT/
+> fs backends) or `FileBackend` opening a file, a `NetworkBackend` serializes a
+> record and pushes it over a `QUdpSocket`/`QTcpSocket` (`Qore.Network`) to a
+> configured host:port — usable on a headless box with no TUI at all (dev-laptop
+> `netcat`, a syslog collector, a log aggregator). It depends on `Qore.Network`
+> sockets only and is no longer blocked; `--remote-ui` is merely one *mode that
+> selects it*. The mode itself stays parked on `SocketAnsiTty`/`--remote-ui`
+> (`tui-remote.md`); the backend does not.
 
 ## 8. Spike before committing (verify-first, per project practice)
 

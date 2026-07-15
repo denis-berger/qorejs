@@ -344,6 +344,7 @@ QQmlEngine (headless — no TuiScreen, no terminal)
     └─ State server
          ├─ Stream property changes (Q_PROPERTY notify signals)
          ├─ Relay signal emissions
+         ├─ Stream Log records (Log NetworkBackend → session channel)
          ├─ Accept method calls → invoke on real object → return result
          ├─ Accept property writes → setProperty on real object
          └─ Serve interface descriptions on request
@@ -405,6 +406,23 @@ to any device property? Some? Read-only? This has security implications.
 **Open question (§10.8):** Disconnect behavior. What happens to proxy
 properties when the connection drops? Freeze at last value? Error state?
 Break bindings?
+
+### 6.4 Logging over the session
+
+In `--serve` / `--remote-ui` mode, the device's `Log` records stream to the
+client over a session channel; the client surfaces them (console, a `LogView`,
+etc.).
+
+This is a **remote-ui deliverable, not a logging-framework one.** qorejs's `Log`
+defines the backend *interface* (a session/network backend; see
+`plans/qml-logging.md` §7); remote-ui provides the *transport* and selects the
+backend by mode. Note the split: a **standalone** `NetworkBackend` (UDP/TCP/
+syslog to an arbitrary collector) ships independently in `qml-logging` — the
+remote-ui case is the special one where the sink *is* the session channel.
+
+**Open wire question:** do log records ride one of the §7 `channel` streams (the
+`1+ = object streams (TBD)` slots) as a new payload type, or get their own
+channel? Undecided — same family as §10.10 (channel multiplexing in v1).
 
 ## 7. Wire protocol
 

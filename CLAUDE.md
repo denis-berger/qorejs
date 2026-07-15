@@ -118,7 +118,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   entrypoint the qorejs `require('qore:network')` loader dlopens
   (`lib/qore-runtime/native-bindings.*`). The async-type tracker IS portable across
   this boundary (the entrypoint receives the tracker pointer), closing the
-  migration that `plans/js-additional-bindings.md` had deferred.
+  migration that `plans/done/js-additional-bindings.md` had deferred.
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
   `EventTracker`'s async refcount is zero. Each binding wrapper increments
@@ -806,48 +806,17 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   ring/backends/LogView); making that swap automatic is the §7 terminal-
   abstraction work. Wildcard per-backend filters LANDED (`setFilter` takes a
   glob key like `js.*`/`*`; exact beats glob, most-specific glob wins).
-  Remaining: network backend (blocked on remote-ui).
-- **Additional JS bindings** — `plans/js-additional-bindings.md`: prioritized
-  roadmap of Qt classes to expose for embedded sysadmin scripting. First batch
-  LANDED as the host-portable `Sys`/`Crypto`/`Bytes`/`Fs` singletons (env/process,
-  which, UUID, random, base64/hex/compress, plus #4 glob/walk — `Fs.list`/`walk`/
-  `glob` over `QDirIterator`) in `lib/qore-qml`. #6 DNS/interfaces (`QHostInfo`
-  async lookup/reverse + `QNetworkInterface`) and #15 `QSerialPort` both ship in
-  the modular `Qore.*` plugins (now `Qore.Network` / `Qore.Serial`). Tier-2
-  cheap trio LANDED: #8 high-level fs (`Fs.copy`/`move`/`remove`/`removeTree`/
-  `copyTree`/`mkpath`), #10 `QMimeDatabase` (host-portable `Mime` singleton),
-  #12 `QElapsedTimer` (JS global). **#9 `QLocale` LANDED** (value-type global
-  `QLocale`, `lib/qt-bindings/js-locale.h` — number/currency/date formatting +
-  `toInt`/`toDouble` parsing; double-only overloads per quirk #11 corollary).
-  **#13 `QDataStream` LANDED** (value-type global `QDataStream`,
-  `lib/qt-bindings/js-data-stream.h` — typed endian-aware pack/unpack over a
-  backing `QByteArray`; primitive ops only — no Qt-framed `<<` on
-  containers/strings; `ByteOrder`/`Status` enums mirrored). **#11
-  `QXmlStreamReader`/`Writer` LANDED** (value-type globals,
-  `lib/qt-bindings/js-xml-stream.h` — pull-cursor reader + backing-buffer writer;
-  `TokenType`/`Error` enums mirrored — Qt6's actual values are non-contiguous
-  `NoToken=0,StartDocument=2,StartElement=4`, the mirror copies them verbatim).
-  **#14 `QSslSocket` LANDED** (raw TLS, in the `Qore.Network` dlopen plugin —
-  `lib/qt-bindings/network/js-ssl-socket.*`, mirrors `js-tcp-socket`'s tracker
-  lifecycle; `connectToHostEncrypted`/`waitForEncrypted`/`isEncrypted`,
-  `protocol`/`peerVerifyMode` setters, `ignoreSslErrors`, `sslErrorsList()`→list,
-  `peerCertificate()`→info map; file-based PEM cert/key loaders avoid a full
-  `QSslCertificate`/`QSslKey` wrapper). **Tier-2 is now COMPLETE.** **CLI arg
-  parsing LANDED** (off the numbered list): `QCommandLineParser` +
-  `QCommandLineOption` (`lib/qt-bindings/js-command-line-*`, registered in
-  `register-all.cpp`). `process(argv)` is auto-help — `--help`/`--version`
-  print to stdout + exit 0, a parse error prints to stderr + exit 1. It is
-  genuinely terminal in JS mode: `process()` throws a hard-exit sentinel
-  (`lib/qore-core/hard-exit.h`) that unwinds the rest of the current
-  `engine.evaluate()` immediately, so code after it does NOT run (unlike the
-  deferred `exit()` global, quirk #7). `reportIfError` recognizes the sentinel
-  and returns the code silently; `main()` exits without entering the event
-  loop. Built on
-  `parse()` + the public `helpText()` rather than Qt's `process()`/`showHelp()`
-  (which are `Q_NORETURN` and call `QCoreApplication::exit` — a no-op pre-exec,
-  quirk #7). Reachable from JS and QML under qorejs (`argv` resolves in QML —
-  see `examples/hello.qml`); `process()` with no args falls back to
-  `QCoreApplication::arguments()`.
+  Remaining: network backend — (a) standalone UDP/TCP/syslog `NetworkBackend`
+  (Zephyr-style, `Qore.Network` sockets only, NOT terminal-aware) now near-term,
+  decoupled from remote-ui; (b) streaming over the `--remote-ui` session channel
+  still parked on `SocketAnsiTty`/`--remote-ui` — remote-ui plan
+  (`plans/tui-remote.md` §6.4).
+- **Additional JS bindings** — `plans/done/js-additional-bindings.md`: **DONE.**
+  Roadmap delivered: host-portable `Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`/`QLocale`/
+  `QDataStream`/`QXmlStream`/`QElapsedTimer` singletons + globals; DNS/interfaces
+  + `QSerialPort` + TLS (#14) in the modular `Qore.*` plugins; `QCommandLineParser`
+  CLI parsing (off the numbered list). Only **#17 Modbus/CAN (Qt SerialBus)**
+  remains — explicitly opt-in, deferred (industrial/automation, lower frequency).
 - **Modular bindings** — `plans/done/qt-bindings-modular.md`: **DONE.** Network/Sql/
   DBus (joining Serial) are dlopen'd `Qore.*` plugins
   (`require('qore:network')` / `import Qore.Network`), so the binary links only
