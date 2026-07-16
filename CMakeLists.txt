@@ -56,12 +56,13 @@ option(QOREJS_BUILD_SQL     "Build the Qore.Sql binding plugin (Qt6::Sql)"      
 option(QOREJS_BUILD_DBUS    "Build the Qore.DBus binding plugin (Qt6::DBus)"       ON)
 option(QOREJS_BUILD_SERIAL  "Build the Qore.Serial binding plugin (Qt6::SerialPort)" ON)
 option(QOREJS_BUILD_HTTPSERVER "Build the Qore.HttpServer binding plugin (Qt6::HttpServer)" ON)
+option(QOREJS_BUILD_LOGNET  "Build the Qore.LogNet log-sink plugin (Qt6::Network + Log)" ON)
 option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
 # Core+Qml are always required; optional Qt modules are pulled in only for the
 # plugins that are enabled, so a lean build needn't have them installed.
 set(QOREJS_QT_COMPONENTS Core Qml)
-if(QOREJS_BUILD_NETWORK)
+if(QOREJS_BUILD_NETWORK OR QOREJS_BUILD_LOGNET)
     list(APPEND QOREJS_QT_COMPONENTS Network)
 endif()
 if(QOREJS_BUILD_SQL)
@@ -135,6 +136,9 @@ if(QOREJS_BUILD_SERIAL)
 endif()
 if(QOREJS_BUILD_HTTPSERVER)
     add_subdirectory(lib/qt-bindings/httpserver)
+endif()
+if(QOREJS_BUILD_LOGNET)
+    add_subdirectory(lib/qt-bindings/lognet)   # after lib/log — links log-module
 endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)

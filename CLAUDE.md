@@ -824,11 +824,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   ring/backends/LogView); making that swap automatic is the §7 terminal-
   abstraction work. Wildcard per-backend filters LANDED (`setFilter` takes a
   glob key like `js.*`/`*`; exact beats glob, most-specific glob wins).
-  Remaining: network backend — (a) standalone UDP/TCP/syslog `NetworkBackend`
-  (Zephyr-style, `Qore.Network` sockets only, NOT terminal-aware) now near-term,
-  decoupled from remote-ui; (b) streaming over the `--remote-ui` session channel
-  still parked on `SocketAnsiTty`/`--remote-ui` — remote-ui plan
-  (`plans/tui-remote.md` §6.4).
+  Network backend (a) LANDED as the dlopen'd **`Qore.LogNet`** plugin
+  (`lib/qt-bindings/lognet/`, `import Qore.LogNet` / `require('qore:lognet')`) —
+  a `NetworkBackend : LogBackend` (`deferred()`), three axes: transport ROLE
+  (`connect` dials a collector / `listen` binds + broadcasts to `nc`-style
+  tailers), wire FORMAT (`line`/`json`; `syslog` TODO), FILTER (static
+  per-backend + per-connection dynamic — a listen client sends a newline-framed
+  JSON control line `{"default":"off","filters":{...}}` driving its own
+  `LogFilter`, two-stage broadcast). Links `log-module` cross-`.so` for the
+  `LogBackend` base (`$ORIGIN/../../Log` rpath), NOT `qore-core` — passive sink,
+  host-portable (loads under qoreml). The filter matcher was extracted to a
+  reusable `LogFilter` value (`lib/log/log-filter.*`, gained an `off`/`none`
+  level). Tests: `tests/test-lognet{,-listen,-filter}.js`. Remaining: `syslog`
+  RFC-5424 format; (b) streaming over the `--remote-ui` session channel still
+  parked on `SocketAnsiTty`/`--remote-ui` (`plans/tui-remote.md` §6.4).
 - **Additional JS bindings** — `plans/done/js-additional-bindings.md`: **DONE.**
   Roadmap delivered: host-portable `Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`/`QLocale`/
   `QDataStream`/`QXmlStream`/`QElapsedTimer` singletons + globals; DNS/interfaces

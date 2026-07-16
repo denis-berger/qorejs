@@ -484,6 +484,109 @@ terminal. Whoever constructs the `TuiTerminal`
 > selects it*. The mode itself stays parked on `SocketAnsiTty`/`--remote-ui`
 > (`tui-remote.md`); the backend does not.
 
+### 7.1 `NetworkBackend` design — three orthogonal axes
+
+`NetworkBackend` is a SINK (a `LogBackend`, `deferred() == true` — a socket is
+main-thread-only, so it drains via the §2.2/§6.5 main-thread flush, never inline
+on the emitting thread). It is NOT a source: no record ever flows *in*. Its
+shape is three independent axes.
+
+**Axis 1 — transport role.**
+- `connect` (client): `QTcpSocket.connectToHost(host, port)` (or
+  `QUdpSocket.writeDatagram` to host:port). Device dials OUT to a collector
+  (`netcat`, `rsyslog`, an aggregator). Reconnect-on-drop is the backend's job.
+- `listen` (server): `QTcpServer.listen(port)`. Device IS the server; a
+  dev-laptop `nc device 9000` dials in to tail. `emitRecord` **broadcasts** the
+  serialized record to every connected client; hold `QList<QTcpSocket*>`, drop
+  on `disconnected`. Records emitted while no client is connected are DROPPED
+  (the ring buffer already holds history; a late client sees records from
+  connect-time forward — Zephyr net-backend semantics). Bytes a client SENDS
+  are control only (Axis 3), never log data. UDP has no clean `listen` analog →
+  `listen` is TCP-only.
+
+Both roles push the SAME record traffic in the SAME direction (out). Only the
+connection setup differs.
+
+**Axis 2 — wire format** (per-backend formatter, §9.2):
+- `line` — the `FileBackend` decorated line (`[HH:mm:ss.zzz] [INF] [net] msg @
+  file:line`), `\n`-terminated. Human/`tail`-friendly. Default. Lossy (not
+  machine-decodable) — fine because nothing decodes it (no source).
+- `json` — JSONL, one object per line: `{"ts":…,"level":"INF","cat":"net",
+  "msg":…,"loc":"file:line","thread":…}`. For aggregators (Loki/ELK).
+- `syslog` — RFC 5424 (`<PRI>1 timestamp host app procid - - msg`), PRI =
+  facility·8 + severity (map `QtMsgType`→severity via `logSeverityRank`
+  inverse; facility configurable, default `local0`=16). For real syslog
+  collectors. UDP framing = one datagram per record; TCP = newline-delimited
+  (or RFC 6587 octet-counting — deferred).
+
+**Axis 3 — filtering (the reusable `LogFilter`, see §7.2).** Two independent
+gates before a record reaches a socket:
+- **Static per-backend filter** (both roles): the existing `setFilter` /
+  `setDefaultLevel` surface, unchanged.
+- **Per-connection dynamic filter** (`listen` role only): each accepted client
+  MAY narrow what it receives by sending a newline-framed control line:
+  `{"level":"inf","cat":["net.*","js.*"]}` (JSON, one verb — set-filter). No
+  control line → pass-through (a dumb `nc` gets everything the static filter
+  let through). This is why the client's inbound bytes need parsing, but the
+  grammar is a bounded FILTER SPEC, not a record decoder — the client can
+  narrow its subscription, never inject a record (no ingress path, no loop
+  hazard). `emitRecord` broadcast is then two-stage per client:
+  `backend.staticFilter.accepts(r)` (already gated by LogCore) **then**
+  `clientFilter.accepts(r)` before writing to that socket. Per-connection
+  filters live main-thread-only (set on the control-line slot, read on the
+  deferred flush) → lock-free.
+
+### 7.2 `LogFilter` — extract the matcher into a reusable value type
+
+The category→min-level matcher currently lives inline in `LogBackend`
+(`m_filters` exact hash + `m_globs` glob vector + `m_defaultRank`, with
+`setFilter`/`setDefaultLevel`/`accepts` and the `compileCategoryGlob`/
+`globSpecificity`/`parseLevelRank` helpers). Lift it into a standalone
+**`LogFilter`** — a plain copyable value (NOT a `QObject`, NO internal lock;
+the OWNER provides locking). Then one matcher, three owners:
+- static per-backend filter (today) — `LogBackend` holds one `LogFilter` behind
+  its existing `m_filterLock`, delegating `setFilter`/`accepts`. API and the
+  §5.2 semantics (exact beats glob, longest-literal glob wins, last-set breaks
+  ties) unchanged — `tests/test-log.sh` §8 is the green safety net.
+- per-connection filter (`NetworkBackend` listen role) — one `LogFilter` per
+  client, main-thread-only, lock-free.
+- any future client-facing backend reuses the same object.
+
+This extraction is step 1 (pure refactor, no behavior change); the network
+backend builds on top.
+
+### 7.3 Build order (each ships standalone)
+
+1. ✅ **`LogFilter` extraction** — DONE. Matcher lifted to `lib/log/log-filter.{h,cpp}`
+   (plain copyable value, no lock; `LogBackend` holds one behind `m_filterLock`
+   and delegates). Pure refactor, `test-log.sh` green.
+2. ✅ **`NetworkBackend` connect-role**, `line` + `json` format, static filter —
+   DONE. New `Qore.LogNet` plugin (`lib/qt-bindings/lognet/`): subclasses
+   `LogBackend` across the `.so` boundary (links `log-module` + `Qt6::Network`,
+   `$ORIGIN/../../Log` rpath), `deferred() == true`, lazy `connectToHost` +
+   `write` (Qt buffers pre-handshake writes), TCP + UDP. Two doors:
+   `import Qore.LogNet` (element) and `require('qore:lognet')`. Verified against
+   `nc` (TCP + UDP) and in-process (`tests/test-lognet.js`). `syslog` format
+   still TODO. NOT in `lib/log` (keeps that plugin pure Core+Qml).
+3. ✅ **listen-role** + broadcast — DONE. `mode` property ("connect"/"listen");
+   listen binds a `QTcpServer` (TCP only — udp+listen warns), accepts clients
+   into a `QList<QTcpSocket*>`, `emitRecord` broadcasts to all (no client →
+   dropped), drops on `disconnected`. `Q_INVOKABLE start()` binds eagerly so a
+   client can connect before the first record. Verified with two `nc` clients
+   (late-join sees post-connect records only) + `tests/test-lognet-listen.js`.
+4. ✅ **per-connection control protocol** + dynamic `LogFilter` — DONE. Each
+   listen-mode client owns a `ClientConn` (socket + read buffer + `LogFilter` +
+   `hasFilter`). A newline-framed JSON control line
+   (`{"default":"off","filters":{"net":"inf","sys.*":"wrn"}}`) drives that
+   connection's filter (`default`→`setDefaultLevel`, `filters` entries→
+   `setFilter`), REPLACING it each time; malformed/non-object lines ignored (a
+   client narrows its subscription, never injects). Broadcast is two-stage:
+   static per-backend filter (LogCore) THEN the per-connection `LogFilter`. No
+   control line → pass-through. `LogFilter` gained an `"off"`/`"none"` level
+   (rank 100) so a drop-all default + explicit categories expresses a whitelist.
+   Verified: `tests/test-lognet-filter.js` (client subscribes to only `net`;
+   `sys` records dropped for it).
+
 ## 8. Spike before committing (verify-first, per project practice)
 
 - **Bare attached call `LOG.INF(...)` in imperative JS on V4.** ❌ **DONE —
