@@ -4,6 +4,14 @@
 > and the seams so future-us can build it in one direction rather than
 > re-deriving it. The concrete realization of "a custom command interface" — the
 > thing `tui-from-repl.md` gestures at abstractly.
+> (2026-07-16 pass: model/grammar/renderer layer split, structured verb
+> results, backend change notification, §Projections — the tree also drives a
+> TUI/Wui, not just a line CLI. Same date: open questions 1 (backend seam),
+> 2 (sync v1, thenable-ready contract), 3 (schema DSL: terse-with-
+> normalization), 4 (module home: `lib/cli.js`, deployed `qorejs/cli`),
+> 11 (result envelope) and 13 (error contract: envelope for user errors,
+> throw only at tree-build) DECIDED — see table. All pre-code blockers
+> resolved; #5 (selector grammar) is the next decision, due at step 2.)
 
 ## Context — the paradigm
 
@@ -29,8 +37,19 @@ sysadmin — so a reusable **framework** for building these is squarely on-missi
 
 The framework is a pure-JS module you `require` (peer to `lib/test.js`, the
 existing in-repo JS framework module — no C++/dlopen needed; it composes the
-QSql/QObject/syscall bindings that already exist). Its public surface mirrors
-the `repl` core 1:1, so the *same* front-ends drive it:
+QSql/QObject/syscall bindings that already exist). Internally it is **three
+layers** (the split is load-bearing — see §Projections):
+
+1. **Model** — the tree + schemas + backends. Verbs execute here and return
+   **structured results** (`{items, schema, ...}`), never formatted text.
+   UI-agnostic; a TUI/Wui front-end calls this layer directly.
+2. **Grammar** — line parsing: paths, verbs, selectors, `param=value`,
+   completion, `?`-help. Turns a line into a model call.
+3. **Renderer** — turns a structured result into output. The *line renderer*
+   (text tables / detail views) is just the first one.
+
+The grammar+line-renderer surface mirrors the `repl` core 1:1, so the *same*
+front-ends drive it:
 
 | `repl` core | `cli` framework |
 |---|---|
@@ -42,7 +61,8 @@ the `repl` core 1:1, so the *same* front-ends drive it:
 That parallel is the load-bearing insight: **any front-end that can host the
 REPL can host the CLI** by swapping those four calls. The cooked-mode reader,
 the Tui line front-end, and (later) a full-screen TUI modal are all
-pre-existing hosts — see `tui-from-repl.md`.
+pre-existing hosts — see `tui-from-repl.md`. But the line grammar is only one
+projection of the model — see §Projections.
 
 ## The command tree
 
@@ -105,6 +125,11 @@ From the tree + per-node schema + backend, with zero per-node code:
 Nodes opt out / extend: custom verbs, hidden params, read-only schema (drops
 `add`/`set`), custom validators/completers.
 
+All synthesized verbs execute at the **model layer** and return structured
+results; the line renderer formats them. So a verb written once is reusable
+unchanged by the TUI/Wui projections (§Projections) — never format inside a
+verb.
+
 ## Backends — the pluggable seam (the central design question)
 
 A Resource's items don't live in the framework; a **backend** does:
@@ -117,7 +142,16 @@ backend = {
   update(id, patch) →            // set
   remove(id)        →            // remove
   schema()          → [...]      // (or declared on the node)
-}
+  onChanged(cb)?    →            // OPTIONAL: items changed out-of-band —
+}                                //   live TUI/Wui views subscribe to
+                                 //   refresh; the line renderer never does
+
+Contract fine print (decided — see open question #1): validation happens in
+the **framework** before `add`/`update` (backends stay dumb); `id` is opaque
+and backend-chosen (index / rowid / name — the framework never interprets it);
+`filter` is a plain `{field: value}` equality map in v1 (pushdown optional —
+`find`/`where` default to a framework-side filter over `list()`); items are
+plain JS objects, extra fields tolerated. All sync in v1 (see #2).
 ```
 
 Built-in backends:
@@ -149,31 +183,93 @@ tree/schema/verbs are generic; the data shape is pluggable.
    `lib/test.js`**. `export` and the programmatic API are the same tree, so
    config-as-script and config-as-code are one object.
 
+## Projections — one model, CLI/TUI/Wui front-end families
+
+RouterOS again shows the shape: **WinBox** (its GUI) is generated from the
+same command tree + schema as the CLI. The tree/schema/backend model is
+UI-agnostic; the line grammar is only one projection of it. qorejs has three
+natural projection targets, and the widgets for the second already exist:
+
+| Model concept | Line CLI | TUI (`import Tui`) | Wui (`plans/wui.md`) |
+|---|---|---|---|
+| Container | path navigation / `cd` | `Tree` / `List` menu | nav sidebar / `Router` |
+| Resource + `print` | text table | `Table` (rows = `list()`) | `<table>` |
+| `add`/`set` + schema | `param=value` line | form — widget per field type | HTML form |
+| Singleton | `print` / `set` | property form | property form |
+| Selector | `0,2,5` / `find ...` | `Table` row selection | row selection |
+| `?` help | help text | status bar / help pane | tooltips |
+
+The TUI projection is a QML document that *walks the tree*: containers become
+menus, a Resource's `schema()` decides each field's widget (enum →
+`RadioSet`/`SelectionList`, bool → `Checkbox`, string → `Input`), `print`
+results fill a `Table`. Hostable standalone (a `Screen`) or as the
+`tui-from-repl` modal. The Wui projection is the same walk with the Wui
+vocabulary — an embedded box declares its tree **once** and gets CLI + TUI +
+web admin.
+
+What the projections demand of the core — the reason for the layer split:
+
+- **Structured results.** A TUI can't parse a formatted table. Model verbs
+  return data; renderers format it. Sketch:
+
+  ```js
+  node.exec('print', { where: ... })    // → { items: [...], schema: [...] }
+  node.exec('set', { selector, patch }) // → { ok, errors: [{field, msg}]? }
+  ```
+
+  The line renderer turns `{items, schema}` into a text table; `Table` binds
+  it directly. Retrofitting this under a string-returning `dispatch` is the
+  expensive path — decide the envelope before code (open question #11).
+- **Change notification.** The line CLI is request/response; a live TUI table
+  wants "items changed → refresh". Hence the optional `onChanged` in the
+  backend seam. Views subscribe; `dispatch` never does.
+- **Non-blocking.** A TUI shares the event loop, so a slow backend must not
+  block. Raises the stakes on open question #2 (sync vs promise results) —
+  and V4 has no `async`/`await` (quirk #2), so any async contract is `.then`
+  chains end-to-end.
+- **UI hints** (labels, column order/width, grouping) — deferred. Keep schema
+  v1 minimal but make each field an extensible bag (`{ type, ... }`) so hints
+  attach later without reshaping (open question #12).
+
+Explicit v1 scope: the framework ships the **model contract** the projections
+consume, plus the grammar + line renderer. The TUI/Wui documents themselves
+are follow-up work (`wui.md` is designed, not implemented) — but the contract
+must be projection-ready first.
+
 ## Sequencing — explorer first
 
 1. **Explorer** — tree, navigation, path-aware prompt, `print` (table), context
    `?`/Tab completion, Array backend. Already a usable config browser, and it
-   de-risks the tree + completion engine before any mutation.
+   de-risks the tree + completion engine before any mutation. Lay the
+   model/grammar/renderer split here from day one — `print` returns
+   `{items, schema}`, the line renderer formats.
 2. **CRUD** — `add`/`set`/`remove`/`enable`/`disable`/`find`, schema validation.
 3. **Backends** — SQL, then QObject (meta-object), then live-system.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate`.
 5. **Full-screen TUI host** (the `tui-from-repl` modal) — colored `print`,
-   candidate menus, detail panes. The line front-end covers 1–4.
+   candidate menus, detail panes. Still the *line* CLI, hosted in a TUI.
+   The line front-end covers 1–4.
+6. **Schema-driven TUI projection** — menus/forms/tables generated from the
+   model layer, no line grammar involved (§Projections). Wui projection once
+   `wui.md` is implemented.
 
 ## Open questions
 
 | # | Question | Notes |
 |---|----------|-------|
-| 1 | Backend seam shape | The `list/get/add/update/remove` interface above; sync vs async — SQL/array are sync, a network/filesystem provider may not be. |
-| 2 | Async completion | `complete` may need `backend.list()` to finish item-name values; the Tui front-end's `complete` contract is currently synchronous. Sync-only v1, or extend the contract? |
-| 3 | Schema declaration DSL | Terse (`{ ssid: 'string', band: ['2g','5g'] }`) vs verbose object literals; how custom completers/validators/`find`-indexable flags attach. |
-| 4 | Module home | Pure-JS module, no C++/dlopen — peer to `lib/test.js` (`require('qorejs/cli')`), start in `examples/` and promote. Confirm the load path. |
+| 1 | Backend seam shape | **DECIDED (2026-07-16):** the `list/get/add/update/remove/schema` interface + optional `onChanged` (§Projections), sync v1 per #2. Validation lives in the *framework* (schema-checked before `add`/`update`), so backends stay dumb; `find`/`where` = framework-side filter over `list()`, backend `filter` pushdown optional. `schema()` may come from the backend (QObject reflection) or the node declaration — node wins. Sub-decisions: **id is opaque** (backend-chosen — index/rowid/name; framework never interprets, selectors resolve via `list()`+match); **`filter` v1 is a plain `{field: value}` equality map** (expression pushdown later); **items are plain JS objects** — extra fields tolerated, renderers show schema'd ones. Rejected: per-verb backend methods (leaks verb semantics, kills synthesis) and a mandatory query-language contract. |
+| 2 | Async completion / dispatch | **DECIDED (2026-07-16): sync v1, thenable-ready contract.** Everything implemented sync (Array/SQL/QObject backends all are), but the front-end contract is documented as "`dispatch` returns display value **or thenable**" — hosts check `typeof result.then === 'function'` and await if so (~5 lines each), so a future remote/async backend returns Promises without breaking hosts. `complete` stays sync-only: an async backend simply offers no item-name value completion (graceful degrade; the Tui `complete` contract is sync). Rationale: all-async would tax every renderer/test with `.then` chains (no `async`/`await` — quirk #2; swallowed throws — quirk #17) for zero v1 backend needing it; all-sync would lock out remote backends without a breaking change. |
+| 3 | Schema declaration DSL | **DECIDED (2026-07-16): terse-with-normalization.** Author writes either form per field — `'string'` / `['2g','5g']` (array = enum shorthand, kept) or a canonical bag — and the framework normalizes at tree-build time (`'string'` → `{type:'string'}`, `['2g','5g']` → `{type:'enum', values:[...]}`). Everything downstream (validation, completion, renderers, TUI form generation) sees only canonical bags — one code path. Bag is extensible (unknown keys tolerated — the #12 UI-hint seam). v1 bag fields: `type` (`string\|int\|float\|bool\|enum`), `values`, `required`, `default`, `min`/`max`, `readOnly` (printed, rejected by `set` — maps QObject read-only props), `validate?` (returns `true` or error string, feeds #13's `{field, msg}`), `complete?` (returns candidate strings, sync per #2). Rejected: terse-only (no extras seam), string mini-language, builder classes. |
+| 4 | Module home | **DECIDED (2026-07-16):** (a) start as single-file `lib/cli.js` beside `lib/test.js` (no examples/-then-promote detour); split into `lib/cli/*.js` behind a hand-written `lib/cli.js` facade when it hurts — the loader has no `index.js`/package resolution (checked `require.cpp`: request verbatim + `.js`/`.json` per dir), but explicit subpaths work. (b) Deployed require string is **namespaced `require('qorejs/cli')`** (install as `<searchpath>/qorejs/cli.js`) — bare `require('cli')` would squat a generic name in the shared path. In-repo tests/examples use relative `require('../lib/cli')` like `test.js`. (c) Install wiring (CMake install rule + `qorejs.mk` for `/usr/lib/qorejs/js/qorejs/`) deferred to packaging — not a v1 blocker (`QOREJS_PATH`/relative covers dev). Adjacent, out of scope: installing `test.js` as `qorejs/test` the same way. |
 | 5 | Selector grammar | Number/name/list/range/`find`/wildcard — full RouterOS set v1, or index+name first? `find` expression syntax (and/or, comparisons). |
 | 6 | REPL interop shape | `/js` verb delegating to `repl.evaluate` (CLI hosts REPL), the CLI as a REPL dot-command/modal (REPL hosts CLI), or both? §`tui-from-repl`. |
 | 7 | `export` format | Emit qorejs that rebuilds the tree, or the CLI's own command syntax? Round-trip fidelity for each backend. |
-| 8 | Coloring / formatting | `print` tables + detail views via the existing styled-text/painter, or plain ANSI? (TUI host only; line host is plain.) |
+| 8 | Coloring / formatting | A renderer concern, never the model's. Line renderer: plain text vs styled-text markup when the host is a Tui front-end. |
 | 9 | Referential integrity | `set interface=foo` where `foo` must exist — validate cross-node refs; ordering of operations. |
 | 10 | Permissions / levels | RouterOS has user levels; out of scope v1? Worth a seam even if unused. |
+| 11 | Structured result envelope | **DECIDED (2026-07-16): one uniform envelope for every verb** — `{ok, items?, schema?, errors?, text?}`. `ok` always present; `items`+`schema` for data verbs; `errors: [{field?, msg}]` on failure; `text` the escape hatch for prose-output custom verbs. Renderers are generic over it (line → table/print, TUI → `Table`/field-highlight) and never know which verb ran; per-verb shapes rejected (would push verb knowledge into every renderer). |
+| 12 | Schema UI hints | Per-field extensible bag reserved (`{ type, ... }`); what (if anything) ships in v1 — labels? column order? Who consumes: line renderer widths vs TUI form layout. |
+| 13 | Error/output contract | **DECIDED (2026-07-16): two error classes, two mechanisms.** (1) **User errors → envelope, never throw**: validation failures, empty selector resolution, unknown path/verb/param (grammar errors too — `dispatch` never throws at a user), backend refusals — all return `{ok:false, errors:[{field?, msg}]}`. `field` present when attributable to one param (TUI form highlights it; line renderer prints `failure: <field> — <msg>`); errors **accumulate** (validate all fields before returning — one round-trip fixes a whole bad `add`). On the thenable path (#2), failure = *resolved* envelope with `ok:false`, NOT a rejected promise (rejection reserved for transport/bug-level failure; also quirk #17 — V4 swallows throws in `.then`). (2) **Programmer errors → throw at tree-build time**: malformed schema, backend missing a contract method — bugs in the embedding script, fail fast before any prompt; never throw from `dispatch` at runtime. Later, not v1: `hint` key ("did you mean") in the extensible error bag; script-mode exit codes stay the caller's job (framework never touches process exit). |
 
 ## Key insights
 
@@ -193,6 +289,11 @@ tree/schema/verbs are generic; the data shape is pluggable.
    CRUD; the hard part (the context engine) lands before mutation semantics.
 7. **Composes with `tui-from-repl`.** Hosted as dot-commands (approach #2) or a
    modal TUI (approach #3); the framework is agnostic to which.
+8. **The tree is a UI-agnostic model; front-ends are projections.** Line CLI,
+   schema-driven TUI menus/forms/tables, Wui admin pages — one declaration,
+   three surfaces (RouterOS CLI ↔ WinBox precedent). This forces the
+   model/grammar/renderer split and structured verb results — cheap to decide
+   now, expensive to retrofit under a string-returning `dispatch`.
 
 ## Related
 
@@ -207,3 +308,10 @@ tree/schema/verbs are generic; the data shape is pluggable.
 - **The `repl` core** (`lib/qore-runtime/repl.*`) — the API this framework
   mirrors and (via `/js`) delegates into; its meta-object walk is the basis for
   QObject-backed nodes.
+- **`wui.md`** — the third projection target (§Projections): the same tree
+  walk with the Wui vocabulary yields a web admin page. Designed, not
+  implemented; the CLI framework only needs its model contract to be
+  projection-ready, not Wui itself.
+- **The `Tui` widget set** — `Tree`/`List`/`Table`/`Input`/`Checkbox`/
+  `RadioSet`/`SelectionList` already cover the TUI projection's widget needs;
+  no new widgets required for a first schema-driven TUI.
