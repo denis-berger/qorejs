@@ -335,9 +335,11 @@ Follows the existing pattern (cf. `TuiQml` module): a directory of `.qml`
 files registered via `qt_add_qml_module` or as file-backed QML types. The
 `--serve` endpoint loads them into a headless engine and exposes them.
 
-**Open question (§10.2):** Is `Device` a fixed module name, or can the
-developer define multiple named modules (`import MyRobot`, `import Sensors`)?
-This affects how `--remote-ui` discovers which module to fetch.
+**DECIDED (§10.2): fixed `Device` name in v1.** One name, zero discovery;
+`--remote-ui` fetches "the" module. Named modules (`import MyRobot`,
+`import Sensors`) wait until a real project needs two devices in one
+document — nothing in the wire protocol forecloses them (`InterfaceDesc`
+could grow a `module` field).
 
 ## 6. Architecture — the two sides
 
@@ -363,17 +365,24 @@ The `--serve` mode does **not** load `app.qml`. It doesn't render. It's a
 headless QoreJS process that owns the device state and talks the wire
 protocol.
 
-**Open question (§10.3):** Does `--serve` also serve the QML source file(s)?
-If yes, the client can do `qorejs --remote-ui device:4242` without needing
-the file locally. If no, the client needs `app.qml` on disk.
+**DECIDED (§10.3): v1 does not serve QML source** — the client needs
+`app.qml` on disk. Source-serving is a natural later add (the `--serve`
+process already runs an http server; a static route is one `serveStatic`
+call), enabling `qorejs --remote-ui device:4242` with no local file.
 
-**Open question (§10.4):** Can the device serve AND run a local TUI
-simultaneously? (e.g., SSH session shows TUI, remote client also connected.)
-This affects whether `--serve` is exclusive with local rendering.
+**DECIDED (§10.4): v1 headless only.** `--serve` never renders. The
+simultaneous case falls out of the homed-objects model later, for free: a
+local TUI on the device is just **client zero** — an in-process document over
+the *real* objects (no proxies, no wire), while remote clients hold proxies.
+That requires the multi-consumer NOTIFY fan-out deferred with §10.5, so both
+land together; nothing in v1 forecloses it.
 
-**Open question (§10.5):** Multiple clients connecting to one `--serve`?
-If yes, does each get its own object instances, or shared state with
-broadcast updates?
+**DECIDED (§10.5): v1 is single-client** — a second connect is refused with
+an `Error` frame. Multi-client later has two shapes, both already templated
+by wui's session design: shared state + broadcast (the dashboard case — one
+object graph, NOTIFY fan-out to N connections, provenance suppression per
+client) or isolated sessions (per-connection instances). Shared-broadcast is
+the likelier fit for device state; it also unlocks §10.4's local client zero.
 
 ### 6.2 Client side (`--remote-ui`)
 
@@ -440,8 +449,23 @@ verbatim and lives in the same sync core.
 objects are small (tens of properties); lazy subscription is machinery with no
 measured win. Revisit only if a real device proves fat.
 
-**Open question (§10.7):** Bidirectional property writes. Can the client write
-to any device property? Some? Read-only? This has security implications.
+**DECIDED (§10.7): the metaobject IS the ACL.** Rung 5's trust model differs
+from the scene seam's: here the *client owns the document* and is the
+authenticated operator (it runs arbitrary JS regardless), so per-frame
+filtering buys nothing — the trust boundary is the **device's declared API
+surface**, gated at connection level by §10.13 auth. Concretely:
+
+- A property is remotely writable iff it is writable in the QMetaObject —
+  `readonly property` / no-`WRITE` refuses with an `Error` frame. The device
+  author marks read-only state `readonly`, same as for any local consumer.
+- Writes apply through the real setter, so device-side
+  validation/clamping/rejection lives in the device type itself (where it
+  must live anyway — the device can't trust any client).
+- Any metaobject-exposed method is callable; don't declare what remote
+  callers shouldn't touch — the exposed type IS the contract.
+- wui §9.9b's seven-rule inbound whitelist stays **scene-seam-only**: there
+  the client is an *untrusted renderer* mutating a server-owned document;
+  input-owned-property filtering is meaningful. Here it has no analog.
 
 **DECIDED (§10.8):** on disconnect, proxy properties **freeze at last value**;
 `Device.Remote.connected` flips false and `disconnected()` fires so a document
@@ -797,10 +821,10 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.1 | QML `function` → QMetaObject reliability? | §5.2 | **RESOLVED (probed 6.8.x, see §5.2):** functions/signals/properties/NOTIFY all surface in the runtime metaobject; QML function params/returns are `QVariant`-typed, so wire values must be self-describing |
 | 10.2 | Fixed `Device` module name or configurable? | §5.3 | **DECIDED v1: fixed `Device`** (MVP slice); named modules when a real project needs two devices |
 | 10.3 | Does `--serve` serve QML source too? | §6.1 | **DECIDED v1: no** — client has `app.qml` locally; source-serving later atop the same http server |
-| 10.4 | Serve + local TUI simultaneously? | §6.1 | Useful for debugging; architecturally possible since state is independent of rendering |
+| 10.4 | Serve + local TUI simultaneously? | §6.1 | **DECIDED: v1 headless only**; later = local "client zero" document over the real objects, lands with 10.5's multi-client fan-out |
 | 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED v1: single client**, second connect refused; wui's session model is the multi-client template (MVP slice) |
 | 10.6 | Initial state: full dump or lazy? | §6.3 | **DECIDED: full dump on connect** — device state objects are small; lazy is machinery with no measured win |
-| 10.7 | Bidirectional property writes? | §6.3 | Client → device, device → client, or both? Security implications. Answered for the scene seam by wui.md §9.9b: seven-rule inbound whitelist (subscription-set emissions, input-owned-only writes, server-side disabled/hidden enforcement) at the sync-core decoder — vocabulary-neutral, Tui inherits |
+| 10.7 | Bidirectional property writes? | §6.3 | **DECIDED (rung 5): the metaobject IS the ACL** — writable iff QMetaObject-writable (`readonly` refuses w/ Error frame), validation in the real setter, gate is connection auth (10.13). Scene seam keeps wui §9.9b's seven-rule inbound whitelist (untrusted-renderer model — no rung-5 analog) |
 | 10.8 | Disconnect behavior? | §6.3 | **DECIDED: freeze at last value** + `Device.Remote.connected` flag + `disconnected()` signal; never break bindings |
 | 10.9 | Wire format: protobuf, JSON, or other? | §7 | **DECIDED: JSON v1** (self-describing — required by QVariant-typed QML methods; worker precedent, quirk #26); protobuf deferred to MCU §11 |
 | 10.10 | Channel multiplexing in v1? | §7 | **DECIDED: one WebSocket connection, logical `channel` field per frame**; log records = own channel (§6.4) |
@@ -808,11 +832,11 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.12 | Method return values in v1, or fire-and-forget? | §6.3 | **DECIDED: always a Promise**, resolved by correlated `MethodReturn`, rejected on `error`; `.then()` chains (quirk #2) |
 | 10.13 | Authentication / TLS? | §7 | **DECIDED: inherit wui §9.9** — `addWebSocketUpgradeVerifier` token/cookie + Origin check, `listenTls` for wss; v1 token optional on LAN |
 | 10.14 | What happens if device type changes while client connected? | §6.3 | **DECIDED v1:** `Hello` carries `InterfaceDesc`-set hash; mismatch → clean disconnect error, no hot reload |
-| 10.15 | InlineRegion support, or fullscreen Screen only? | — | InlineRegion has no alt-screen; probably works the same |
+| 10.15 | InlineRegion support, or fullscreen Screen only? | — | **DECIDED for rung 5: works by construction** — client renders with the ordinary local stack, nothing remote touches placement. Rung 4: defer with the scene seam |
 | 10.16 | Roadmap placement? | — | **DECIDED: rung-5 MVP first** — see "The MVP slice" above; no version pinned |
 | 10.17 | Scene seam: input-owned property set per widget | §9.4 | Each widget must declare which properties local input owns |
 | 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | **DECIDED in wui.md §9.1a** (vocabulary-neutral, sync-core-owned): provenance-suppressed relay (client-originated applies not echoed back), epoch-tagged deliberate sets (server-wins; client drops pending state for older epochs), discrete events carry input-owned values in their payload |
-| 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | Full dump is the v1 answer; delta is an optimization |
+| 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | **DECIDED: full dump v1** (matches 10.6 and wui's reconnect answer — grace timeout + dumb re-dump); delta is a later optimization |
 | 10.20 | Scene seam: custom C++ leaf the client lacks (measurement) | §9.7 | Empty under QML-only authoring. General answer exists: cell-relay island (rung-2 patch in the rung-4 tree). Open part is only the policy: author-in-QML / install / fixed-size / relay |
 
 ## 11. MCU device case (separate, for reference)
@@ -865,10 +889,12 @@ Things that cost time to discover and are worth remembering:
    attached properties needed. `import Device` expresses "these types come
    from the device" in idiomatic QML. Local vs remote is import resolution.
 
-5. **The QMetaObject IS the IDL.** No separate interface definition language.
-   The device reflects on its own QObject types and streams the structure.
-   The client reconstructs it. This works for C++ and QML-defined types — and
-   for `TuiItem`s in the rung-4 cut.
+5. **The QMetaObject IS the IDL — and, on rung 5, the ACL.** No separate
+   interface definition language. The device reflects on its own QObject types
+   and streams the structure. The client reconstructs it. This works for C++
+   and QML-defined types — and for `TuiItem`s in the rung-4 cut. The same
+   reflection decides write access (§10.7): metaobject-writable = remotely
+   writable, `readonly` = refused; the exposed type is the whole contract.
 
 6. **`component.setData()` is the phase boundary.** All proxy types must be
    registered before this call. The two-phase load (connect → register → load)
