@@ -1,8 +1,9 @@
 # Remote QML/TUI — distributed architecture design
 
-> **Status: design exploration.** Nothing implemented. All open questions below
-> are genuinely undecided. This document exists so future-us remembers what we
-> talked through and where the seams are.
+> **Status: design exploration.** Nothing implemented. Rung-4 core decisions
+> live in §9; the rung-5 core decisions (proxy synthesis §6.3, transport/wire
+> §7, MVP slice §10) were decided 2026-07-16, backed by two probes (§5.2,
+> §6.3). Remaining open questions are marked in the §10 table.
 
 A working document for running a QML/TUI app across a network. The central
 realization (§2.1) is that there is **one mechanism, not a family of features**:
@@ -315,10 +316,18 @@ When the QML engine loads this, it creates a real QObject. `cpuTemperature`
 is a real `Q_PROPERTY`. `temperatureAlarm` is a real signal. The QMetaObject
 can be introspected and serialized the same as a C++ type.
 
-**Open question (§10.1):** QML `function` declarations may not reliably appear
-as `Q_INVOKABLE` in the generated QMetaObject across all Qt compilation paths
-(runtime JIT vs qmltc). If they don't, remote method calls from QML-defined
-types need a workaround (e.g., property-as-command pattern, or a C++ shim).
+**RESOLVED (§10.1, probed Qt 6.8.x):** QML `function` declarations DO appear
+as methods in the runtime-generated QMetaObject. Probe (a runtime-loaded
+`QtObject` with two functions, a signal, two properties, introspected via the
+repl meta-object walk): `toggleLed`/`addNums` are listed as callable methods
+with signatures `QVariant toggleLed()` / `QVariant addNums(QVariant,QVariant)`;
+the declared signal, the properties, and their auto-generated NOTIFY signals
+(`cpuTemperatureChanged`) are all present. So remote method calls on
+QML-defined types need no workaround. One consequence: QML `function`
+parameters/returns are metaobject-typed as `QVariant` — `InterfaceDesc` method
+arg types are opaque for QML-authored types (property types stay concrete), so
+wire values must be self-describing. qmltc path unverified — irrelevant, qorejs
+loads QML at runtime.
 
 ### 5.3 Module layout
 
@@ -370,12 +379,15 @@ broadcast updates?
 
 ```
 Phase 1: connect and discover
-    ├─ TCP connect to device
+    ├─ WebSocket connect to device (§7)
     ├─ Fetch interface descriptions
-    └─ Build proxy QObjects (dynamic QMetaObject per type)
+    └─ Synthesize proxy QML source per type (§6.3 — codegen, no dynamic
+       QMetaObject)
 
 Phase 2: register module
-    └─ qmlRegisterType for each proxy → "Device" QML module
+    ├─ Write generated .qml + qmldir under a private import dir and
+    │  addImportPath (or qmlRegisterType(QUrl,…) each) → "Device" QML module
+    └─ qmlRegisterSingletonInstance the relay/channel object into the module
 
 Phase 3: load QML
     ├─ component.setData(qmlSource)
@@ -394,18 +406,47 @@ A proxy is a QObject whose QMetaObject mirrors the device type. At runtime:
 - **Signal emission**: device sends `SignalEmission`; proxy fires the signal
   locally so QML `onXyz` handlers fire.
 - **Method call**: sends `MethodCall` to device; device invokes on real
-  object; returns `MethodReturn`.
+  object; returns `MethodReturn` → the proxy method returns a **Promise**
+  (§10.12 decided: always a promise, resolved by the correlated
+  `MethodReturn`, rejected when `error` is non-empty; V4 has no
+  `async`/`await` — quirk #2 — so callers use `.then()` chains).
 
-**Open question (§10.6):** Initial state — full property dump on connect, or
-lazy per-property? Full dump is simpler; lazy saves bandwidth if the client
-only uses a few properties.
+**Proxy construction — synthesized QML, NOT a dynamic QMetaObject (decided,
+probed Qt 6.8.x).** The only stock way to build a `QMetaObject` at runtime is
+`QMetaObjectBuilder` — a *private* Qt API (`qmetaobjectbuilder_p.h`), which
+qorejs does not touch. Instead the client **codegens a `.qml` file per
+`InterfaceDesc`**: property/signal/`function` declarations, method bodies
+forwarding to a relay singleton, `Component.onCompleted` self-registering the
+instance. That loops through the engine's front door — and works because
+QML-declared members land in the runtime metaobject (§5.2 probe). Second probe
+(scratchpad `proxy-probe.js`, all green): a synthesized proxy self-registers
+via the relay, external property writes (the `PropertyUpdate` apply path) drive
+document bindings, externally-fired declared signals (the `SignalEmission`
+path) reach `onXyz` handlers, and document-side method calls forward through
+the relay with return values. The relay/channel object enters the module via
+`qmlRegisterSingletonInstance` (public API); it also carries the connection
+surface: `connected` property + `disconnected()` signal (exposed as e.g.
+`Device.Remote`).
+
+**Echo suppression — rung 5 inherits §10.18.** A client property write loops:
+proxy set → `PropertyUpdate` up → device applies → NOTIFY → streamed back →
+proxy `setProperty` → client NOTIFY → binding churn. Same shape as the scene
+seam's controlled-input problem; the wui §9.1a answer (provenance-suppressed
+relay: a client-originated apply is not echoed back to that client) applies
+verbatim and lives in the same sync core.
+
+**DECIDED (§10.6):** initial state is a **full property dump on connect**
+(per-type snapshot rides `Hello`/`InterfaceDesc` exchange). Device state
+objects are small (tens of properties); lazy subscription is machinery with no
+measured win. Revisit only if a real device proves fat.
 
 **Open question (§10.7):** Bidirectional property writes. Can the client write
 to any device property? Some? Read-only? This has security implications.
 
-**Open question (§10.8):** Disconnect behavior. What happens to proxy
-properties when the connection drops? Freeze at last value? Error state?
-Break bindings?
+**DECIDED (§10.8):** on disconnect, proxy properties **freeze at last value**;
+`Device.Remote.connected` flips false and `disconnected()` fires so a document
+can opt into UI (banner, retry). Breaking bindings or erroring reads would
+crash documents that never opted into connection-awareness.
 
 ### 6.4 Logging over the session
 
@@ -420,19 +461,39 @@ backend by mode. Note the split: a **standalone** `NetworkBackend` (UDP/TCP/
 syslog to an arbitrary collector) ships independently in `qml-logging` — the
 remote-ui case is the special one where the sink *is* the session channel.
 
-**Open wire question:** do log records ride one of the §7 `channel` streams (the
-`1+ = object streams (TBD)` slots) as a new payload type, or get their own
-channel? Undecided — same family as §10.10 (channel multiplexing in v1).
+**DECIDED (with §10.10):** log records ride the same single WebSocket
+connection as a distinct payload type on their own logical `channel` number —
+no separate socket. The client-side sink is just another `LogBackend`
+(qml-logging §7) fed by the session decoder.
 
 ## 7. Wire protocol
 
-**Open question (§10.9):** Protobuf/nanopb (compact, binary, shared with MCU
-case) vs JSON (debuggable, no schema compilation) vs something else?
+**DECIDED (§10.9, §10.10, §10.13): JSON frames over ONE `Qore.HttpServer`
+WebSocket connection.** The transport answer was already in the repo:
 
-**Open question (§10.10):** Is channel multiplexing in scope for v1, or is a
-single TCP connection with sequential frames enough?
+- **Framing free** — one ws text message = one frame (ws does length
+  delimiting; no hand-rolled TCP framing).
+- **TLS free** — `listenTls` (already landed) gives wss.
+- **Auth free** — the `addWebSocketUpgradeVerifier` cookie/Origin check is
+  wui's *decided* §9.9 auth answer; this is the same door. v1: token optional
+  (embedded LAN), TLS + token available day one for anything routable.
+- **Same transport as wui's scene sync** — one sync core, two vocabularies;
+  the `--serve` process is a `Qore.HttpServer` with a `ws(path, handler)`
+  endpoint. Rung-2 (`SocketAnsiTty`) can later ride another path on the same
+  server.
+- **JSON, not protobuf, for v1** — in-tree precedent (worker `postMessage` is
+  JSON-serialized, quirk #26), debuggable on the wire, no schema toolchain.
+  QML-authored device methods are `QVariant`-typed anyway (§5.2 probe), so
+  values must be self-describing — which JSON is. Protobuf/nanopb is deferred
+  to the MCU case (§11), which may share the frame *shape* below but not the
+  encoding.
+- **Muxing (§10.10)**: single connection, logical `channel` field per frame.
+  Channel 0 = control + object sync; log records (§6.4) get their own channel
+  number as a `log` payload.
 
-Proposed frame structure (subject to all above being undecided):
+The message shapes below are therefore the **contract, not the encoding** —
+read them as field layouts; v1 concretely sends
+`{"channel":0,"prop":{"object_id":3,"property":"cpuTemperature","value":55.5}}`.
 
 ```protobuf
 message Frame {
@@ -455,14 +516,28 @@ message Frame {
 message PropertyUpdate {
     uint32 object_id = 1;
     string property  = 2;
-    oneof value {
-        string s    = 3;
-        int64  i    = 4;
-        double d    = 5;
-        bool   b    = 6;
-        bytes  raw  = 7;
+    Value  value     = 3;
+}
+
+// Value is deliberately wider than scalar-only: real device types carry
+// `property var` / lists / maps, and OBJECT-VALUED properties must join the
+// same id graph rung 4 uses for theme/skin (§9.6).
+message Value {
+    oneof kind {
+        string s          = 1;
+        int64  i          = 2;
+        double d          = 3;
+        bool   b          = 4;
+        bytes  raw        = 5;
+        bool   null_v     = 6;   // null/undefined
+        ValueList list    = 7;   // recursive
+        ValueMap  map     = 8;   // recursive, string keys
+        uint32 object_ref = 9;   // id of another synced object (§9.6 id graph)
     }
 }
+// Dates: ISO-8601 string in v1 (matches the worker JSON precedent, quirk #26).
+// In JSON encoding, list/map are native arrays/objects; object_ref and raw
+// need a tagged wrapper ({"$ref":3}, {"$bytes":"<base64>"}).
 
 message SignalEmission {
     uint32 object_id = 1;
@@ -496,7 +571,16 @@ message PropertyDesc {
     string type     = 2;    // "QString", "double", "bool", etc.
     bool   writable = 3;
     string notify   = 4;    // notify signal name, if any
+    bool   constant = 5;    // no NOTIFY: snapshot at connect, never streams
 }
+```
+
+**NOTIFY-less properties (decided):** a property with no NOTIFY signal cannot
+stream — it is marked `constant`, sent once in the initial dump, and never
+updated. The `--serve` introspector warns on non-CONSTANT NOTIFY-less
+properties so the device author knows the client will see a stale value.
+
+```protobuf
 ```
 
 The **scene seam (§9)** reuses `PropertyUpdate`/`SignalEmission`/`Value`
@@ -671,28 +755,61 @@ the otherwise-semantic tree. Tracked as §10.20.
 
 ## 10. Open questions
 
+### The MVP slice (answers §10.16 — decided 2026-07-16)
+
+**Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
+needs **zero terminal-abstraction work**: the client renders with the ordinary
+local stack; only data objects are proxies. Buildable now. Slice 1:
+
+- `qorejs --serve app-dir/` — headless engine, loads the `Device` module,
+  introspects, runs a `Qore.HttpServer` ws endpoint (§7).
+- `qorejs --remote-ui host:port app.qml` — connect, fetch `InterfaceDesc`s,
+  codegen proxy QML (§6.3), register `Device` + relay singleton, load the
+  local `app.qml`.
+- **Fixed `Device` module name** (§10.2 v1) — one name, zero discovery; named
+  modules later if a real project needs two devices in one document.
+- **Client has `app.qml` locally** (§10.3 v1) — `--serve` does not serve QML
+  source. Source-serving is a nice-to-have on top of the same http server.
+- **Single client** (§10.5 v1) — second connect refused. Multi-client later;
+  wui's decided session model (per-connection engines over a shared tracker)
+  is the template for the isolated-sessions variant, broadcast-shared is the
+  template for the dashboard variant.
+- **Full dump on connect** (§10.6), **freeze + `Device.Remote.connected`** on
+  disconnect (§10.8), **promise-returning methods** (§10.12).
+- **Version guard** (§10.14 v1): `Hello` carries a hash of the serialized
+  `InterfaceDesc` set; a reconnecting client with a stale hash gets a clean
+  "interface changed, restart" error instead of undefined behavior.
+- Log channel (§6.4) rides along early — it is one payload type and gives the
+  slice immediate debugging value.
+
+Deferred past slice 1: multi-client, source serving, named modules, lazy
+subscription, reconnect delta-resync, rung 4 (waits for tui-remote + wui sync
+core convergence), rung 2, MCU (§11).
+
+### Index
+
 Indexed for cross-reference from sections above. Rung-4 core decisions are
 **resolved in §9** (binding results §9.3, input authority §9.4, identity/diff
-§9.5); only the residual §10.20 remains open for it.
+§9.5); rung-5 core decisions in §6.3/§7 and the MVP slice above.
 
 | # | Question | Affects | Notes |
 |---|----------|---------|-------|
-| 10.1 | QML `function` → QMetaObject reliability? | §5.2 | May need workaround for remote methods on QML-defined types |
-| 10.2 | Fixed `Device` module name or configurable? | §5.3 | Developer ergonomics vs implementation simplicity |
-| 10.3 | Does `--serve` serve QML source too? | §6.1 | Client needs file locally or not |
+| 10.1 | QML `function` → QMetaObject reliability? | §5.2 | **RESOLVED (probed 6.8.x, see §5.2):** functions/signals/properties/NOTIFY all surface in the runtime metaobject; QML function params/returns are `QVariant`-typed, so wire values must be self-describing |
+| 10.2 | Fixed `Device` module name or configurable? | §5.3 | **DECIDED v1: fixed `Device`** (MVP slice); named modules when a real project needs two devices |
+| 10.3 | Does `--serve` serve QML source too? | §6.1 | **DECIDED v1: no** — client has `app.qml` locally; source-serving later atop the same http server |
 | 10.4 | Serve + local TUI simultaneously? | §6.1 | Useful for debugging; architecturally possible since state is independent of rendering |
-| 10.5 | Multiple clients per `--serve`? | §6.1 | Shared state + broadcast, or isolated sessions |
-| 10.6 | Initial state: full dump or lazy? | §6.3 | Full dump simpler; lazy saves bandwidth |
+| 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED v1: single client**, second connect refused; wui's session model is the multi-client template (MVP slice) |
+| 10.6 | Initial state: full dump or lazy? | §6.3 | **DECIDED: full dump on connect** — device state objects are small; lazy is machinery with no measured win |
 | 10.7 | Bidirectional property writes? | §6.3 | Client → device, device → client, or both? Security implications. Answered for the scene seam by wui.md §9.9b: seven-rule inbound whitelist (subscription-set emissions, input-owned-only writes, server-side disabled/hidden enforcement) at the sync-core decoder — vocabulary-neutral, Tui inherits |
-| 10.8 | Disconnect behavior? | §6.3 | Freeze / error / break bindings |
-| 10.9 | Wire format: protobuf, JSON, or other? | §7 | Protobuf shared with MCU; JSON debuggable |
-| 10.10 | Channel multiplexing in v1? | §7 | Single TCP stream vs multiplexed channels |
-| 10.11 | Transport: TCP only, or serial/USB too? | §7 | MCU case needs serial; QoreJS case is TCP |
-| 10.12 | Method return values in v1, or fire-and-forget? | §6.3 | Async return needs request/response correlation |
-| 10.13 | Authentication / TLS? | §7 | Embedded LAN may not need it; internet-facing would |
-| 10.14 | What happens if device type changes while client connected? | §6.3 | Hot reload? Disconnect + reconnect? Error? |
+| 10.8 | Disconnect behavior? | §6.3 | **DECIDED: freeze at last value** + `Device.Remote.connected` flag + `disconnected()` signal; never break bindings |
+| 10.9 | Wire format: protobuf, JSON, or other? | §7 | **DECIDED: JSON v1** (self-describing — required by QVariant-typed QML methods; worker precedent, quirk #26); protobuf deferred to MCU §11 |
+| 10.10 | Channel multiplexing in v1? | §7 | **DECIDED: one WebSocket connection, logical `channel` field per frame**; log records = own channel (§6.4) |
+| 10.11 | Transport: TCP only, or serial/USB too? | §7 | **DECIDED v1: `Qore.HttpServer` WebSocket** (framing/TLS/auth free, shared with wui); serial/USB is MCU-case territory (§11) |
+| 10.12 | Method return values in v1, or fire-and-forget? | §6.3 | **DECIDED: always a Promise**, resolved by correlated `MethodReturn`, rejected on `error`; `.then()` chains (quirk #2) |
+| 10.13 | Authentication / TLS? | §7 | **DECIDED: inherit wui §9.9** — `addWebSocketUpgradeVerifier` token/cookie + Origin check, `listenTls` for wss; v1 token optional on LAN |
+| 10.14 | What happens if device type changes while client connected? | §6.3 | **DECIDED v1:** `Hello` carries `InterfaceDesc`-set hash; mismatch → clean disconnect error, no hot reload |
 | 10.15 | InlineRegion support, or fullscreen Screen only? | — | InlineRegion has no alt-screen; probably works the same |
-| 10.16 | Roadmap placement? | — | After v0.11? MVP subset? Which rungs, in what order? |
+| 10.16 | Roadmap placement? | — | **DECIDED: rung-5 MVP first** — see "The MVP slice" above; no version pinned |
 | 10.17 | Scene seam: input-owned property set per widget | §9.4 | Each widget must declare which properties local input owns |
 | 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | **DECIDED in wui.md §9.1a** (vocabulary-neutral, sync-core-owned): provenance-suppressed relay (client-originated applies not echoed back), epoch-tagged deliberate sets (server-wins; client drops pending state for older epochs), discrete events carry input-owned values in their payload |
 | 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | Full dump is the v1 answer; delta is an optimization |
@@ -782,6 +899,21 @@ Things that cost time to discover and are worth remembering:
     Custom components flatten to their nearest known base type because the server
     ships the *instantiated* tree. This is the concrete advantage over rung 5
     (which needs the whole document client-side).
+
+13. **The engine's front door is the proxy factory (probed 6.8.x).** Don't
+    build dynamic QMetaObjects — `QMetaObjectBuilder` is private API. Codegen
+    a `.qml` proxy per `InterfaceDesc` instead: QML-declared
+    functions/signals/properties all land in the runtime metaobject (§5.2
+    probe), and the synthesized proxy binds, applies external writes, fires
+    external signals, and forwards method calls through a relay singleton
+    (§6.3 probe). "The QMetaObject IS the IDL" closes into a loop: metaobject
+    → wire description → generated QML → metaobject.
+
+14. **The transport was already in the repo.** `Qore.HttpServer` WebSocket
+    gives framing, TLS (`listenTls`), and auth (`addWebSocketUpgradeVerifier`
+    — wui's decided answer) for free, and makes tui-remote and wui share one
+    sync channel. JSON v1 is forced anyway: QML-authored device methods are
+    `QVariant`-typed, so wire values must be self-describing.
 
 ## 13. Related — the rendering-stack family
 

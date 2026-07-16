@@ -718,7 +718,16 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 
 - **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
   one QML document runs local, `--serve` (state only), or `--remote-ui`
-  (renders against a remote device). Nothing implemented yet.
+  (renders against a remote device). Nothing implemented yet, but the rung-5
+  core design is **decided** (2026-07-16, two probes on 6.8.x): client proxies
+  are **synthesized QML** codegen'd from `InterfaceDesc` (no private
+  `QMetaObjectBuilder`; QML `function`s DO land in the runtime metaobject,
+  `QVariant`-typed), relay singleton via `qmlRegisterSingletonInstance`;
+  transport is **JSON frames over one `Qore.HttpServer` WebSocket** (framing/
+  TLS/auth free, shared with wui's sync channel; protobuf deferred to MCU);
+  MVP slice = `--serve`+`--remote-ui`, fixed `Device` module, single client,
+  full dump, freeze-on-disconnect + `Device.Remote.connected`,
+  promise-returning methods, `InterfaceDesc`-hash version guard.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
