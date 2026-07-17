@@ -53,9 +53,13 @@ class NetworkBackend : public LogBackend {
     // sees the final values.
     Q_PROPERTY(QString host MEMBER m_host)
     Q_PROPERTY(int port MEMBER m_port)
-    // Wire format: "line" (decorated text, default — nc/tail friendly) or
-    // "json" (JSONL, one object per line — for aggregators).
+    // Wire format: "line" (decorated text, default — nc/tail friendly),
+    // "json" (JSONL, one object per line — for aggregators), or "syslog"
+    // (RFC 5424 — for real syslog collectors).
     Q_PROPERTY(QString format MEMBER m_format)
+    // RFC 5424 facility token (syslog format only): kern/user/.../local0..7.
+    // Ignored by `line`/`json`. Default "local0" (=16).
+    Q_PROPERTY(QString facility MEMBER m_facility)
     // Transport: "tcp" (default) or "udp". In "connect" mode both dial connected
     // (connectToHost), so a UDP hostname resolves the same way. "listen" mode is
     // TCP-only (udp+listen is ignored with a warning).
@@ -98,6 +102,7 @@ private:
     QString m_host;
     int m_port = 0;
     QString m_format = QStringLiteral("line");
+    QString m_facility = QStringLiteral("local0");
     QString m_transport = QStringLiteral("tcp");
     QString m_mode = QStringLiteral("connect");
 

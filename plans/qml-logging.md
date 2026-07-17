@@ -1,10 +1,12 @@
 # QML logging framework — Zephyr-style logging over QLoggingCategory
 
-> **Status: under construction.** Slice 1 (dispatch spine + JS-mode logger
+> **Status: implemented.** Slice 1 (dispatch spine + JS-mode logger
 > factory), slice 2 (file→category inference + `Log.history()` ring probe),
 > `log.hexdump()`, slice 3 (`LogBackend` interface + `FileBackend` +
-> per-backend filtering + `timestampMs` on records), and slice 4 (**deferred
-> flush + `LogView`**) are **implemented** in `lib/log/` + `lib/log-view/`
+> per-backend filtering + `timestampMs` on records), slice 4 (**deferred
+> flush + `LogView`**), and slice 5 (**`NetworkBackend`** — connect/listen,
+> `line`/`json`/`syslog` RFC 5424 formats, per-connection filters) are all
+> **implemented** in `lib/log/` + `lib/log-view/` + `lib/qt-bindings/lognet/`
 > (commits `9d7a6ec`, `e0c0f33`, `078776a`, `5800583`, + slice 4), covered by
 > `tests/test-log.sh` + `tests/test-log-inference.qml` +
 > `tests/tui/test-tui-logview.sh`. **Slice 4 detail:** the handler now posts a
@@ -24,12 +26,18 @@
 > is up remains the §7 terminal-abstraction work. **Wildcard per-backend filters
 > are implemented** (`setFilter` accepts a glob key like `js.*` or `*`; `*`
 > matches any run incl. dots, exact keys beat globs, most-specific glob wins —
-> plan §5.2). **Network backend — decoupled from remote-ui:** a standalone
-`NetworkBackend` (Zephyr `CONFIG_LOG_BACKEND_NET`-style — serialize a record,
-push over UDP/TCP to a collector/syslog; depends on `Qore.Network` sockets only,
-NOT terminal-aware, usable on a headless box with no TUI) is now near-term and
-no longer blocked. The `--remote-ui` mode that *selects* a session backend is a
-remote-ui deliverable — see `plans/tui-remote.md` §6.4.
+> plan §5.2). **Network backend — DONE, decoupled from remote-ui:** the
+> standalone `NetworkBackend` (Zephyr `CONFIG_LOG_BACKEND_NET`-style — serialize
+> a record, push over UDP/TCP to a collector/syslog; depends on `Qore.Network`
+> sockets only, NOT terminal-aware, usable on a headless box with no TUI) ships
+> in the dlopen'd `Qore.LogNet` plugin (`lib/qt-bindings/lognet/`) with all
+> three wire formats — `line`, `json`, `syslog` (RFC 5424) — connect + listen
+> roles, and per-connection subscription filters (§7.3, all five steps ✅).
+> The `--remote-ui` mode that *selects* a session backend is the one remaining
+> item, and it is a remote-ui deliverable (not Log work) — see
+> `plans/tui-remote.md` §6.4. Other deferred nibbles: auto-`muteChain` on a
+> fullscreen LogView (terminal-abstraction §6), RFC 6587 octet-counting, and
+> the §9.1/9.2/9.4 design questions (no consumer asking).
 >
 > First draft specified a from-scratch `LogCore` (own level enum, own module
 > table, own C++ macro front-end). Review found that Qt's logging-category
@@ -513,11 +521,30 @@ connection setup differs.
   machine-decodable) — fine because nothing decodes it (no source).
 - `json` — JSONL, one object per line: `{"ts":…,"level":"INF","cat":"net",
   "msg":…,"loc":"file:line","thread":…}`. For aggregators (Loki/ELK).
-- `syslog` — RFC 5424 (`<PRI>1 timestamp host app procid - - msg`), PRI =
-  facility·8 + severity (map `QtMsgType`→severity via `logSeverityRank`
-  inverse; facility configurable, default `local0`=16). For real syslog
-  collectors. UDP framing = one datagram per record; TCP = newline-delimited
-  (or RFC 6587 octet-counting — deferred).
+- `syslog` — RFC 5424 (`<PRI>1 timestamp host app procid msgid sd msg`), PRI =
+  facility·8 + severity. Implemented (2026-07-17) as a `syslog` branch in
+  `NetworkBackend::serialize`:
+  - **facility** — configurable `facility` property (string token
+    kern/user/.../local0-7), default `local0`=16; unknown → warn + local0.
+  - **severity** — a DIRECT `QtMsgType`→RFC-5424 table, NOT `logSeverityRank`
+    inverse (the rank 0..4 doesn't map onto syslog 0..7): Debug→7, Info→6,
+    Warning→4, Critical→3 (Error — qorejs `err()` is Critical and `levelToken`
+    renders it "ERR"), Fatal→0. `QtCriticalMsg`=Error(3), not Critical(2).
+  - **host/app/procid derived** (lean API — no tag-override props):
+    `QSysInfo::machineHostName()` (→"localhost" if empty) / argv[0] basename
+    (→"qorejs") / `applicationPid()`. MSGID fixed `-`.
+  - **category** rides in STRUCTURED-DATA `[meta category="<esc>"]` (→`-` when
+    empty); SD-PARAM VALUE escapes `"` `\` `]` (an unescaped `]` closes the
+    SD-ELEMENT and corrupts TCP framing).
+  - **timestamp** UTC, `yyyy-MM-ddTHH:mm:ss.zzzZ` (the `line` path's local time
+    is for humans; a collector wants UTC).
+  - **MSG** CR/LF collapsed to space unconditionally (transport-agnostic; an
+    embedded LF would break TCP newline framing). `json` is unaffected
+    (`QJsonDocument` escapes `\n`). The `line` format has the same latent issue
+    and is deliberately unchanged here.
+  - UDP framing = one datagram per record (connected-UDP `write`); TCP =
+  newline-delimited (RFC 6587 non-transparent). Octet-counting deferred.
+  Regression: `tests/test-lognet-syslog.js` (TCP) + `tests/test-lognet-syslog-udp.js`.
 
 **Axis 3 — filtering (the reusable `LogFilter`, see §7.2).** Two independent
 gates before a record reaches a socket:
@@ -566,8 +593,17 @@ backend builds on top.
    `$ORIGIN/../../Log` rpath), `deferred() == true`, lazy `connectToHost` +
    `write` (Qt buffers pre-handshake writes), TCP + UDP. Two doors:
    `import Qore.LogNet` (element) and `require('qore:lognet')`. Verified against
-   `nc` (TCP + UDP) and in-process (`tests/test-lognet.js`). `syslog` format
-   still TODO. NOT in `lib/log` (keeps that plugin pure Core+Qml).
+   `nc` (TCP + UDP) and in-process (`tests/test-lognet.js`). NOT in `lib/log`
+   (keeps that plugin pure Core+Qml).
+5. ✅ **`syslog` RFC 5424 format** — DONE (2026-07-17). Third `serialize()`
+   branch; `facility` string property (default local0); direct severity table
+   (Critical→Error=3); host/app/procid derived; category in STRUCTURED-DATA
+   (`[meta category="…"]`, `]"`/`\` escaped); UTC timestamp; CR/LF sanitized in
+   MSG. Verified in-process (`tests/test-lognet-syslog.js` — full severity
+   table, case-insensitive + unknown facility, SD `]`-escape, CR/LF sanitize,
+   filter) and over UDP (`tests/test-lognet-syslog-udp.js` — one datagram per
+   record), + eyeballed against the TCP collector
+   (`examples/log-syslog-forward.js`).
 3. ✅ **listen-role** + broadcast — DONE. `mode` property ("connect"/"listen");
    listen binds a `QTcpServer` (TCP only — udp+listen warns), accepts clients
    into a `QList<QTcpSocket*>`, `emitRecord` broadcasts to all (no client →

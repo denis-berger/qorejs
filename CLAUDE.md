@@ -837,15 +837,18 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (`lib/qt-bindings/lognet/`, `import Qore.LogNet` / `require('qore:lognet')`) —
   a `NetworkBackend : LogBackend` (`deferred()`), three axes: transport ROLE
   (`connect` dials a collector / `listen` binds + broadcasts to `nc`-style
-  tailers), wire FORMAT (`line`/`json`; `syslog` TODO), FILTER (static
+  tailers), wire FORMAT (`line`/`json`/`syslog` RFC 5424 — `facility` prop,
+  direct severity table, derived host/app/procid, category in STRUCTURED-DATA),
+  FILTER (static
   per-backend + per-connection dynamic — a listen client sends a newline-framed
   JSON control line `{"default":"off","filters":{...}}` driving its own
   `LogFilter`, two-stage broadcast). Links `log-module` cross-`.so` for the
   `LogBackend` base (`$ORIGIN/../../Log` rpath), NOT `qore-core` — passive sink,
   host-portable (loads under qoreml). The filter matcher was extracted to a
   reusable `LogFilter` value (`lib/log/log-filter.*`, gained an `off`/`none`
-  level). Tests: `tests/test-lognet{,-listen,-filter}.js`. Remaining: `syslog`
-  RFC-5424 format; (b) streaming over the `--remote-ui` session channel still
+  level). Tests: `tests/test-lognet{,-listen,-filter,-syslog,-syslog-udp}.js`.
+  Remaining:
+  (b) streaming over the `--remote-ui` session channel still
   parked on `SocketAnsiTty`/`--remote-ui` (`plans/tui-remote.md` §6.4).
 - **Additional JS bindings** — `plans/done/js-additional-bindings.md`: **DONE.**
   Roadmap delivered: host-portable `Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`/`QLocale`/

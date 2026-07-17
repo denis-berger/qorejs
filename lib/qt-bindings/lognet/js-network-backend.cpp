@@ -1,5 +1,6 @@
 #include "js-network-backend.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -9,6 +10,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUdpSocket>
+#include <QSysInfo>
 #include <QUrl>
 
 // Uppercase level token (Zephyr-style — what you READ is uppercase even though
@@ -33,6 +35,66 @@ static QString basenameOf(const QString& file)
     if (f.startsWith(u"file:"))
         f = QUrl(f).path();
     return QFileInfo(f).fileName();
+}
+
+// QtMsgType → RFC 5424 severity number (0..7). DIRECT table — the design doc's
+// "logSeverityRank inverse" is loose: rank 0..4 does not map cleanly onto
+// syslog 0..7 (Warning is rank 2 but syslog severity 4; Fatal is rank 4 but
+// syslog 0). qorejs's `err()` is QtCriticalMsg and levelToken renders it "ERR"
+// (above), so QtCriticalMsg → Error=3 — Critical=2 is reserved for a label this
+// codebase never emits. Fatal is unreachable from a log call (log-filter.h) but
+// mapped to Emergency=0 for correctness.
+static int syslogSeverity(QtMsgType t)
+{
+    switch (t) {
+    case QtDebugMsg:    return 7;   // Debug
+    case QtInfoMsg:     return 6;   // Informational
+    case QtWarningMsg:  return 4;   // Warning
+    case QtCriticalMsg: return 3;   // Error (qorejs err() → Critical)
+    case QtFatalMsg:    return 0;   // Emergency (unreachable; see log-filter.h)
+    default:            return 3;
+    }
+}
+
+// RFC 5424 facility token → number. Unknown token → warn + local0 (16) so the
+// wire stays parseable for a misconfigured collector. Case-insensitive.
+static int facilityCode(const QString& token)
+{
+    static const QHash<QString, int> kFacilities = {
+        {QStringLiteral("kern"), 0},     {QStringLiteral("user"), 1},
+        {QStringLiteral("mail"), 2},     {QStringLiteral("daemon"), 3},
+        {QStringLiteral("auth"), 4},     {QStringLiteral("syslog"), 5},
+        {QStringLiteral("lpr"), 6},      {QStringLiteral("news"), 7},
+        {QStringLiteral("uucp"), 8},     {QStringLiteral("cron"), 9},
+        {QStringLiteral("authpriv"), 10},{QStringLiteral("ftp"), 11},
+        {QStringLiteral("ntp"), 12},     {QStringLiteral("audit"), 13},
+        {QStringLiteral("alert"), 14},   {QStringLiteral("clock"), 15},
+        {QStringLiteral("local0"), 16},  {QStringLiteral("local1"), 17},
+        {QStringLiteral("local2"), 18},  {QStringLiteral("local3"), 19},
+        {QStringLiteral("local4"), 20},  {QStringLiteral("local5"), 21},
+        {QStringLiteral("local6"), 22},  {QStringLiteral("local7"), 23},
+    };
+    auto it = kFacilities.constFind(token.toLower());
+    if (it != kFacilities.constEnd())
+        return it.value();
+    qWarning("NetworkBackend: unknown syslog facility '%s', falling back to local0 (16)",
+             qPrintable(token));
+    return 16;
+}
+
+// RFC 5424 §6.3.3 SD-PARAM VALUE escape: `"` `\` `]` MUST be backslash-escaped
+// inside the quoted value. An unescaped `]` would close the SD-ELEMENT early
+// and corrupt the frame. SD-ID/PARAM-NAME are fixed literals (no escaping).
+static QString escapeSdParam(const QString& s)
+{
+    QString out;
+    out.reserve(s.size() + 4);
+    for (QChar c : s) {
+        if (c == u'"' || c == u'\\' || c == u']')
+            out.append(u'\\');
+        out.append(c);
+    }
+    return out;
 }
 
 NetworkBackend::NetworkBackend(QObject* parent)
@@ -158,6 +220,49 @@ QByteArray NetworkBackend::serialize(const LogRecord& r) const
         QByteArray line = QJsonDocument(o).toJson(QJsonDocument::Compact);
         line += '\n';
         return line;
+    }
+
+    if (m_format.compare(QLatin1String("syslog"), Qt::CaseInsensitive) == 0) {
+        // RFC 5424: <PRI>VERSION TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD MSG.
+        // PRI = facility·8 + severity. The `line`/`json` formatters surface
+        // category prominently; RFC 5424 has no native category field, so it
+        // rides in STRUCTURED-DATA. HOSTNAME/APP-NAME/PROCID are derived (lean
+        // API — no speculative tag-override props). MSGID is the fixed nilvalue.
+        const int pri = facilityCode(m_facility) * 8 + syslogSeverity(r.type);
+
+        QString host = QSysInfo::machineHostName();
+        if (host.isEmpty())
+            host = QStringLiteral("localhost");
+        QString app = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+        if (app.isEmpty())
+            app = QStringLiteral("qorejs");
+        const QString procid = QString::number(QCoreApplication::applicationPid());
+
+        // UTC with millisecond time-frac + 'Z'. (The `line` path formats local
+        // time for humans; a machine collector wants UTC. 'T'/'Z' are literals.)
+        const QString ts = QDateTime::fromMSecsSinceEpoch(r.timestampMs).toUTC()
+                               .toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz"))
+                         + u'Z';
+
+        QString sd = QStringLiteral("-");   // nilvalue when category is empty
+        if (!r.category.isEmpty())
+            sd = QStringLiteral("[meta category=\"%1\"]").arg(escapeSdParam(r.category));
+
+        // RFC 5424 MSG must not break TCP newline framing; collapse CR/LF to a
+        // space unconditionally (UDP tolerates LFs in a datagram, but keeping
+        // the formatter transport-agnostic avoids the only m_transport branch
+        // here). The json formatter escapes `\n` inside the JSON string, so
+        // json is unaffected. RFC 6587 octet-counting (deferred, plan §7.1)
+        // would lift this. (The `line` format has the same latent issue and is
+        // NOT changed here — keep this slice narrow.)
+        QString msg = r.msg;
+        msg.replace(u'\n', u' ');
+        msg.replace(u'\r', u' ');
+
+        // %5 is PROCID; the literal "-" after it is MSGID (nilvalue).
+        QString line = QStringLiteral("<%1>1 %2 %3 %4 %5 - %6 %7\n")
+                           .arg(pri).arg(ts, host, app, procid, sd, msg);
+        return line.toUtf8();
     }
 
     // "line": the FileBackend decorated line.
