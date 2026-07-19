@@ -103,6 +103,8 @@ var examples = [
     { file: "examples/tui/multi-remote-screen.js",
       stdoutHas: ["serving 3 Tui Screens", "session #1 up", "3/3 served",
                   "all sessions served by one process"] },
+    { file: "examples/cli-explorer.js",
+      stdoutHas: ["[cli] /interface> ", "eth0", "wlan0", "running"] },
 ];
 
 function runExample(spec) {
