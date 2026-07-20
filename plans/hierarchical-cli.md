@@ -1,12 +1,13 @@
 # Hierarchical CLI framework — RouterOS-style modal command interface
 
-> **Status: design-complete; explorer slice (sequencing step 1) LANDED in
-> `lib/cli.js`.** Tree + navigation + path-aware prompt + `print` (table +
-> `where`) + Tab/`?` completion + help, over the Array backend, are implemented
-> and tested (`tests/test-cli.js`, `examples/cli-explorer.js`). Remaining:
-> CRUD, the `js` modal verb, SQL/QObject/live-system backends, `onChanged`, and
-> the TUI/Wui projections (steps 2–6). The doc captures the shape and seams so
-> future-us builds in one direction rather than re-deriving it.
+> **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2)
+> LANDED in `lib/cli.js`.** Tree + navigation + path-aware prompt + `print` +
+> Tab/`?` completion + help, plus `add`/`set`/`remove`/`find` with selector
+> grammar and schema validation over the Array backend, are implemented and
+> tested (`tests/test-cli.js`, `examples/cli-explorer.js`). Remaining: the `js`
+> modal verb, SQL/QObject/live-system backends, `onChanged`, and the TUI/Wui
+> projections (steps 3–6). The doc captures the shape and seams so future-us
+> builds in one direction rather than re-deriving it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
 > results, backend change notification, §Projections — the tree also drives a
 > TUI/Wui, not just a line CLI. Same date: open questions **1–7, 9–11, 13
@@ -244,7 +245,9 @@ must be projection-ready first.
    config browser, and it de-risked the tree + completion engine before any
    mutation. The model/grammar/renderer split is laid here from day one —
    `print` returns `{items, schema}`, the line renderer formats.
-2. **CRUD** — `add`/`set`/`remove`/`enable`/`disable`/`find`, schema validation.
+2. **CRUD** *(LANDED — `add`/`set`/`remove`/`find` + selector grammar + schema
+   validation)* — `enable`/`disable` deferred pending an enabled-field
+   convention.
 3. **Backends** — SQL, then QObject (meta-object), then live-system.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate`.
 5. **Full-screen TUI host** (the `tui-from-repl` modal) — colored `print`,

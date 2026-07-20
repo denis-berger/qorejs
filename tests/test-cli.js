@@ -226,7 +226,7 @@ t.run("complete bare at root lists children + verb", function () {
 t.run("complete verb at resource", function () {
     var d = navTree();
     var r = d.complete('/interface ', 11);
-    t.deepEqual(r.candidates, ['print'], 'only print at resource');
+    t.deepEqual(r.candidates, ['add', 'find', 'print', 'remove', 'set'], 'CRUD verbs at resource');
 });
 
 t.run("complete verb prefix", function () {
@@ -333,6 +333,283 @@ t.run("exec error envelope carries errors array", function () {
     var env = tree.exec('/nope', 'print');
     t.equal(env.ok, false, 'not ok');
     t.ok(env.errors[0].msg, 'error has a message');
+});
+
+// ---- CRUD rung A: backend + validation + add ----------------------------
+// (add/set/remove/find — sequencing step 2)
+
+function crudTree() {
+    return cli.tree({
+        interface: cli.resource({
+            schema: {
+                name: { type: 'string', required: true },
+                type: ['ethernet', 'wireless'],
+                mtu: { type: 'int', min: 576, max: 9216, default: 1500 },
+                running: 'bool',
+                flags: { type: 'string', readOnly: true }
+            },
+            backend: cli.array([
+                { name: 'eth0', type: 'ethernet', mtu: 1500, running: true }
+            ])
+        })
+    });
+}
+
+t.run("add coerces values + applies defaults + assigns id", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet', running: 'true' } });
+    t.equal(env.ok, true, 'add ok');
+    t.equal(env.items[0].name, 'eth1', 'name stored');
+    t.equal(env.items[0].running, true, 'bool coerced');
+    t.equal(env.items[0].mtu, 1500, 'default applied');
+    t.ok(env.items[0].id !== undefined, 'id assigned');
+});
+
+t.run("add int field coerces to number", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'x', mtu: '2000' } });
+    t.equal(env.ok, true, 'ok');
+    t.equal(env.items[0].mtu, 2000, 'mtu numeric');
+});
+
+t.run("add appears in subsequent print", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'eth2', type: 'wireless' } });
+    var p = d.exec('/interface', 'print');
+    t.equal(p.items.length, 2, 'now two items');
+});
+
+t.run("add rejects bad enum", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'x', type: 'bogus' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /not in/, 'enum message');
+});
+
+t.run("add rejects missing required", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { type: 'ethernet' } });
+    t.equal(env.ok, false, 'rejected');
+    var found = false;
+    for (var i = 0; i < env.errors.length; i++) {
+        if (env.errors[i].field === 'name') found = true;
+    }
+    t.ok(found, 'required error attributes name field');
+});
+
+t.run("add rejects unknown field", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'x', bogus: 'y' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /unknown field/, 'unknown field message');
+});
+
+t.run("add rejects readOnly field", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'x', flags: 'f' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /read-only/, 'readOnly message');
+});
+
+t.run("add rejects out-of-range int", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'x', mtu: '10' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /min/, 'min message');
+});
+
+t.run("add accumulates multiple errors", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { type: 'bogus', mtu: '10' } });
+    t.equal(env.ok, false, 'rejected');
+    t.ok(env.errors.length >= 3, '3+ errors accumulated (name required, enum, min)');
+});
+
+// ---- CRUD rung B: selectors + set + remove ------------------------------
+
+t.run("set by index after print", function () {
+    var d = crudTree();
+    d.exec('/interface', 'print', {});              // establish lastPrintOrder
+    var env = d.exec('/interface', 'set', { selector: '0', params: { mtu: '1400' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items[0].mtu, 1400, 'mtu updated');
+});
+
+t.run("set by name (no prior print needed)", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'set', { selector: 'eth0', params: { running: 'no' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items[0].running, false, 'bool coerced + updated');
+});
+
+t.run("set range", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet' } });
+    d.exec('/interface', 'add', { params: { name: 'eth2', type: 'ethernet' } });
+    d.exec('/interface', 'print', {});              // 3 items: 0,1,2
+    var env = d.exec('/interface', 'set', { selector: '0-1', params: { running: 'true' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items.length, 2, 'range hit 2 items');
+});
+
+t.run("set comma list", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet' } });
+    d.exec('/interface', 'add', { params: { name: 'eth2', type: 'ethernet' } });
+    d.exec('/interface', 'print', {});
+    var env = d.exec('/interface', 'set', { selector: '0,2', params: { running: 'true' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items.length, 2, 'list hit 2 items');
+});
+
+t.run("set validates patch", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'set', { selector: 'eth0', params: { type: 'bogus' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /not in/, 'enum message');
+});
+
+t.run("set rejects readOnly field", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'set', { selector: 'eth0', params: { flags: 'x' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /read-only/, 'readOnly message');
+});
+
+t.run("set index without prior print fails", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'set', { selector: '0', params: { mtu: '1400' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /no prior print/, 'needs print first');
+});
+
+t.run("set index out of range fails", function () {
+    var d = crudTree();
+    d.exec('/interface', 'print', {});              // 1 item
+    var env = d.exec('/interface', 'set', { selector: '5', params: { mtu: '1400' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /out of range/, 'range message');
+});
+
+t.run("set unknown name fails", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'set', { selector: 'nope', params: { mtu: '1400' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /no item named/, 'name message');
+});
+
+t.run("remove by index", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet' } });
+    d.exec('/interface', 'print', {});
+    var env = d.exec('/interface', 'remove', { selector: '0' });
+    t.equal(env.ok, true, 'remove ok');
+    t.equal(env.items.length, 1, 'one removed');
+    t.equal(d.exec('/interface', 'print').items.length, 1, 'one remains');
+});
+
+t.run("remove by name", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'remove', { selector: 'eth0' });
+    t.equal(env.ok, true, 'remove ok');
+    t.equal(d.exec('/interface', 'print').items.length, 0, 'none remain');
+});
+
+// ---- CRUD rung C: find + grammar wiring (dispatch) ----------------------
+
+t.run("find filters and sets indices for later set", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'w1', type: 'wireless' } });
+    d.exec('/interface', 'add', { params: { name: 'w2', type: 'wireless' } });
+    var f = d.exec('/interface', 'find', { where: { type: 'wireless' } });
+    t.equal(f.ok, true, 'find ok');
+    t.equal(f.items.length, 2, 'two wireless');
+    // lastPrintOrder is now the find result — index 0 hits the first wireless
+    var s = d.exec('/interface', 'set', { selector: '0', params: { running: 'yes' } });
+    t.equal(s.ok, true, 'set by find-index works');
+});
+
+t.run("dispatch add", function () {
+    var d = crudTree();
+    var out = d.dispatch('/interface add name=eth9 type=ethernet');
+    t.match(out, /eth9/, 'add renders new item');
+    t.match(d.dispatch('/interface print'), /eth9/, 'appears in print');
+});
+
+t.run("dispatch set by name", function () {
+    var d = crudTree();
+    var out = d.dispatch('/interface set eth0 mtu=1400');
+    t.match(out, /1400/, 'set renders updated value');
+});
+
+t.run("dispatch set by index after print", function () {
+    var d = crudTree();
+    d.dispatch('/interface print');
+    var out = d.dispatch('/interface set 0 mtu=1400');
+    t.match(out, /1400/, 'set by index works via dispatch');
+});
+
+t.run("dispatch remove", function () {
+    var d = crudTree();
+    var out = d.dispatch('/interface remove eth0');
+    t.match(out, /eth0/, 'remove renders removed item');
+    t.ok(!/eth0/.test(d.dispatch('/interface print')), 'eth0 gone after remove');
+});
+
+t.run("dispatch find", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'w1', type: 'wireless' } });
+    var out = d.dispatch('/interface find type=ethernet');
+    t.match(out, /eth0/, 'find shows ethernet only');
+    t.ok(!/w1/.test(out), 'wireless excluded');
+});
+
+t.run("dispatch add error renders failure", function () {
+    var d = crudTree();
+    var out = d.dispatch('/interface add type=bogus');
+    t.match(out, /failure/, 'failure rendered');
+    t.match(out, /not in/, 'enum error surfaced');
+});
+
+t.run("complete lists CRUD verbs at resource", function () {
+    var d = crudTree();
+    var r = d.complete('/interface ', 11);
+    t.ok(r.candidates.indexOf('add') >= 0, 'add');
+    t.ok(r.candidates.indexOf('set') >= 0, 'set');
+    t.ok(r.candidates.indexOf('remove') >= 0, 'remove');
+    t.ok(r.candidates.indexOf('find') >= 0, 'find');
+});
+
+t.run("help for CRUD verbs", function () {
+    var d = crudTree();
+    t.match(d.help('/interface add'), /add — create/, 'add help');
+    t.match(d.help('/interface set'), /set — update/, 'set help');
+    t.match(d.help('/interface remove'), /remove — delete/, 'remove help');
+    t.match(d.help('/interface find'), /find — list/, 'find help');
+});
+
+// ---- CRUD rung D: hardening ---------------------------------------------
+
+t.run("add rejects id (opaque backend field, not a schema field)", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'add', { params: { name: 'x', id: '5' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /unknown field/, 'id is unknown');
+});
+
+t.run("find with no matches is ok + empty (not an error)", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'find', { where: { type: 'nonexistent' } });
+    t.equal(env.ok, true, 'ok');
+    t.deepEqual(env.items, [], 'empty, not error');
+});
+
+t.run("add then remove round-trips", function () {
+    var d = crudTree();
+    d.exec('/interface', 'add', { params: { name: 'tmp', type: 'ethernet' } });
+    t.equal(d.exec('/interface', 'print').items.length, 2, 'added');
+    d.exec('/interface', 'remove', { selector: 'tmp' });
+    t.equal(d.exec('/interface', 'print').items.length, 1, 'removed');
 });
 
 t.summary();

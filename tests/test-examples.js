@@ -104,7 +104,7 @@ var examples = [
       stdoutHas: ["serving 3 Tui Screens", "session #1 up", "3/3 served",
                   "all sessions served by one process"] },
     { file: "examples/cli-explorer.js",
-      stdoutHas: ["[cli] /interface> ", "eth0", "wlan0", "running"] },
+      stdoutHas: ["[cli] /interface> ", "eth0", "wlan0", "eth1", "running"] },
 ];
 
 function runExample(spec) {

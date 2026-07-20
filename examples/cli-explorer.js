@@ -39,12 +39,17 @@ function run(line) {
 console.log("qorejs cli explorer — enter a path, 'print' to list, '?' for help");
 console.log("---");
 
-run("/interface");                  // cd into the resource (silent navigation)
-run("print");                       // table at /interface
-run("print where running=true");    // framework-side filter
-run("?");                           // help: commands + fields here
-run("..");                          // back to /
-run("/system/identity print");      // singleton print (one stub row)
+run("/interface");                              // cd into the resource (silent nav)
+run("print");                                   // table at /interface
+run("add name=eth1 type=ethernet running=true"); // CRUD: create
+run("print");                                   // now three rows
+run("set eth1 running=false");                  // CRUD: update by name
+run("find running=false");                      // CRUD: find (sets indices)
+run("remove eth1");                             // CRUD: delete
+run("print");                                   // back to two rows
+run("?");                                       // help: commands + fields here
+run("..");                                      // back to /
+run("/system/identity print");                  // singleton print (one stub row)
 
 console.log("---");
 console.log(tree.prompt() + "(done)");
