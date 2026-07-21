@@ -938,4 +938,10 @@ t.run("export listed in verbs + help", function () {
     t.match(d.dispatch('/x export ?'), /replayable/, 'export verb help');
 });
 
+t.run("required + readOnly schema field throws at tree-build", function () {
+    t.throws(function () {
+        cli.tree({ x: cli.resource({ schema: { serial: { type: 'string', required: true, readOnly: true } } }) });
+    }, 'contradictory field rejected');
+});
+
 t.summary();

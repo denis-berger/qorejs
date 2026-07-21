@@ -129,4 +129,28 @@ t.run("import listed in verbs + help", function () {
     t.match(d.dispatch("/x import ?"), /replay/, "import verb help");
 });
 
+t.run("recursive import terminates with failure, no hang", function () {
+    var path = "/tmp/qorejs-cli-import-self.rsc";
+    writeFile(path, "/ import file=" + path + "\n");
+    var d = cli.tree(treeDef());
+    var env = d.exec("/", "import", { params: { file: path } });
+    t.equal(env.ok, false, "cycle reported as failure");
+    t.match(env.errors[0].msg, /nested deeper/, "depth-cap message surfaced");
+    new QFile(path).remove();
+});
+
+t.run("replay failure accounting uses envelope ok, not text prefix", function () {
+    // A custom verb whose SUCCESSFUL output starts with the word "failure"
+    // must not count as a replay error (the old prefix sniffing miscounted).
+    var d = cli.tree({
+        x: cli.resource({
+            schema: { name: "string" },
+            verbs: [cli.verb("boom", function () { return "failure is an option here"; })]
+        })
+    });
+    var env = d.replay("/x boom\n/x add name=a\n");
+    t.equal(env.ok, true, "no false failure");
+    t.equal(env.text, "imported 2/2 command(s)", "both lines counted as ok");
+});
+
 t.summary();
