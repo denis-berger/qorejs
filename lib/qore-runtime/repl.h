@@ -77,6 +77,21 @@ public:
     // names, so signatures show types only ("open(int)"). Pure query.
     Q_INVOKABLE QJSValue signature(const QString& text, int cursor);
 
+    // Reflect a Qt-wrapped value's readable Q_PROPERTYs into the schema-
+    // declaration object form lib/cli.js's normalizeSchema consumes, keyed by
+    // property name:
+    //   { "interval": {type:"int", readOnly:false},
+    //     "timerType": {type:"enum", values:["PreciseTimer",...], readOnly:false},
+    //     "remainingTime": {type:"int", readOnly:true}, ... }
+    // Recovers the QMetaObject exactly as complete() does (instance via
+    // isQObject/toQObject, class via isQMetaObject/toQMetaObject), then walks
+    // propertyCount() including inherited readable props (the embedder curates a
+    // subset by declaring `schema` on the node — "node wins"). Type map: enum
+    // (values from QMetaEnum) / bool / int-family / float / string; readOnly =
+    // !isWritable(). Non-Qt value → empty object. Used by cli.qobject to derive
+    // a live QObject node's schema for free (plan synergy #1). Pure query.
+    Q_INVOKABLE QJSValue schemaOf(const QJSValue& obj);
+
 private:
     QQmlEngine& m_engine;
 };

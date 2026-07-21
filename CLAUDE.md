@@ -281,7 +281,7 @@ clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) -> Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler
 importModule(path) -> namespace         // dynamic ES module load
-repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}
+repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,readOnly}} (reflects a Qt-wrapped value's readable Q_PROPERTYs; backs cli.qobject)
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).

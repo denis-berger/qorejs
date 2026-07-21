@@ -6,6 +6,7 @@
 #include <QJSValueIterator>
 #include <QList>
 #include <QMetaObject>
+#include <QMetaType>
 #include <QQmlEngine>
 #include <QStringList>
 #include <QtGlobal>
@@ -419,4 +420,67 @@ QJSValue Repl::signature(const QString& text, int cursor)
         arr.setProperty(k, out[k]);
     result.setProperty(QStringLiteral("signatures"), arr);
     return result;
+}
+
+QJSValue Repl::schemaOf(const QJSValue& obj)
+{
+    QJSValue out = m_engine.newObject();   // {} for non-Qt values
+
+    const QMetaObject* mo = nullptr;
+    if (QObject* qo = obj.isQObject() ? obj.toQObject() : nullptr)
+        mo = qo->metaObject();
+    else if (obj.isQMetaObject())
+        mo = obj.toQMetaObject();
+    if (!mo)
+        return out;
+
+    // Map a QMetaProperty to a cli field-type string. An explicit switch, not a
+    // QMetaType id range — the ids aren't contiguous by family (QString is 10,
+    // would fall in any `>= Int` range), so a range would misclassify. Enum is
+    // detected separately (isEnumType) before this is reached.
+    const auto typeOf = [](const QMetaProperty& p) -> QString {
+        const int id = p.metaType().id();
+        switch (id) {
+        case QMetaType::Bool:
+            return QStringLiteral("bool");
+        case QMetaType::Float:
+        case QMetaType::Double:
+            return QStringLiteral("float");
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Short:
+        case QMetaType::UShort:
+        case QMetaType::Long:
+        case QMetaType::ULong:
+        case QMetaType::Char:
+        case QMetaType::UChar:
+        case QMetaType::SChar:
+            return QStringLiteral("int");
+        default:
+            return QStringLiteral("string");
+        }
+    };
+
+    for (int i = 0; i < mo->propertyCount(); ++i) {
+        const QMetaProperty p = mo->property(i);
+        if (!p.isReadable())
+            continue;
+        const QString name = QString::fromLatin1(p.name());
+        const bool isEnum = p.isEnumType();
+        QJSValue field = m_engine.newObject();
+        field.setProperty(QStringLiteral("type"),
+                          isEnum ? QStringLiteral("enum") : typeOf(p));
+        if (isEnum) {
+            const QMetaEnum e = p.enumerator();
+            QJSValue vals = m_engine.newArray(e.keyCount());
+            for (int k = 0; k < e.keyCount(); ++k)
+                vals.setProperty(k, QString::fromLatin1(e.key(k)));
+            field.setProperty(QStringLiteral("values"), vals);
+        }
+        field.setProperty(QStringLiteral("readOnly"), !p.isWritable());
+        out.setProperty(name, field);
+    }
+    return out;
 }

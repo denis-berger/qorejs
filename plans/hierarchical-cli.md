@@ -24,9 +24,19 @@
 > pk unsupported), and BOOL fields don't round-trip (SQLite stores 0/1; the
 > framework-side where/find filter then mismatches `'true'` — use a string/enum
 > column). Covered by `tests/test-cli-sql.js` (`// requires: sql`) +
-> `examples/cli-sql.js` (file-backed SQLite, persists across runs). Remaining:
-> QObject/live-system backends, `onChanged`, and the TUI/Wui projections
-> (steps 3b, 5–6). The doc captures the shape and seams so future-us builds in
+> `examples/cli-sql.js` (file-backed SQLite, persists across runs). The QObject
+> backend (step 3b — `cli.qobject(obj)`, a LIVE view of one QObject) LANDED:
+> schema is reflected from the `QMetaObject` via `repl.schemaOf` (a new
+> `Repl` Q_INVOKABLE exposing the existing meta-walk), surfaced through a new
+> `backend.schema()` seam ("node wins" — declare `schema` to curate a subset);
+> singleton nodes gained `set` (no selector — the node is one row) + export
+> (emits `<path> set ...`, readOnly fields skipped). print reads live each call,
+> set writes through to the real object; add/remove throw → failure envelope.
+> v1 limit: Qt enum props read as their int from JS, so enum round-trip by key
+> name is not wired (reflection reports the type + values; reads show the int).
+> Covered by `tests/test-cli-qobject.js` + `examples/cli-qobject.js`. Remaining:
+> live-system backend, `onChanged`, and the TUI/Wui projections
+> (steps 3c, 5–6). The doc captures the shape and seams so future-us builds in
 > one direction rather than re-deriving it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
 > results, backend change notification, §Projections — the tree also drives a
@@ -274,9 +284,12 @@ must be projection-ready first.
 3. **Backends** — SQL *(LANDED — `cli.sql(db, table, {key})`, step 3a; the
    Array contract over one QSqlDatabase table, lazy `require('qore:sql')`;
    `tests/test-cli-sql.js` + `examples/cli-sql.js`)*, then QObject
-   (meta-object — reuse the `repl.complete`/`signature` walk), then live-system.
-   `runVerb` now catches backend throws (SQL errors → `failure` envelope), so
-   every backend gets the design-#13 "dispatch never throws" contract for free.
+   *(LANDED — `cli.qobject(obj)`, step 3b; a live one-row view of a QObject,
+   schema reflected via `repl.schemaOf` + a `backend.schema()` seam; singleton
+   `set` (no selector) + export; `tests/test-cli-qobject.js` +
+   `examples/cli-qobject.js`)*, then live-system. `runVerb` now catches backend
+   throws (backend errors → `failure` envelope), so every backend gets the
+   design-#13 "dispatch never throws" contract for free.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate` —
    the `js` verb (one-shot + modal, design #6) LANDED in `lib/cli.js`;
    `export`/`import` round-trip remains.
