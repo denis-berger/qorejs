@@ -2,7 +2,7 @@
 
 > **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2) +
 > the `js` modal verb (step 4, REPL interop) + **custom verbs** (`cli.verb`) +
-> **`export`** (replayable command script)
+> **`export`** (replayable command script) + **SQL backend** (step 3a, `cli.sql`)
 > LANDED in `lib/cli.js`.** Tree +
 > navigation + path-aware prompt + `print` + Tab/`?` completion + help, plus
 > `add`/`set`/`remove`/`find` with selector grammar and schema validation over
@@ -14,9 +14,19 @@
 > completion/help by kind) are implemented and tested
 > (`tests/test-cli.js`, `examples/cli-explorer.js`). `export` emits
 > `<path> add field=value ...` lines (containers recurse; schema fields only, no
-> backend id; bools round-trip; singletons deferred with step-3). Remaining:
-> SQL/QObject/live-system backends, `onChanged`, and the TUI/Wui projections
-> (steps 3, 5–6). The doc captures the shape and seams so future-us builds in
+> backend id; bools round-trip; singletons deferred with step-3). **`cli.sql`**
+> (`cli.sql(db, table, {key})`) is the second backend — full CRUD over one
+> QSqlDatabase table, same dumb contract as `cli.array` (id = pk value,
+> `row.id` decorated; lazy `require('qore:sql')` so the module stays QtCore-pure
+> unless a SQL backend is wired); `runVerb` now catches backend throws so a SQL
+> error renders as a `failure — ...` envelope (design #13 — dispatch never
+> throws). v1 limits: auto-INTEGER PK only (id = `lastInsertId()`; natural-key
+> pk unsupported), and BOOL fields don't round-trip (SQLite stores 0/1; the
+> framework-side where/find filter then mismatches `'true'` — use a string/enum
+> column). Covered by `tests/test-cli-sql.js` (`// requires: sql`) +
+> `examples/cli-sql.js` (file-backed SQLite, persists across runs). Remaining:
+> QObject/live-system backends, `onChanged`, and the TUI/Wui projections
+> (steps 3b, 5–6). The doc captures the shape and seams so future-us builds in
 > one direction rather than re-deriving it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
 > results, backend change notification, §Projections — the tree also drives a
@@ -261,7 +271,12 @@ must be projection-ready first.
    LANDED: `execVerb` routes a resource's `spec.verbs` by name before the
    builtin verbs, returning the handler's envelope (bare value auto-wrapped);
    already surfaced in completion/help.
-3. **Backends** — SQL, then QObject (meta-object), then live-system.
+3. **Backends** — SQL *(LANDED — `cli.sql(db, table, {key})`, step 3a; the
+   Array contract over one QSqlDatabase table, lazy `require('qore:sql')`;
+   `tests/test-cli-sql.js` + `examples/cli-sql.js`)*, then QObject
+   (meta-object — reuse the `repl.complete`/`signature` walk), then live-system.
+   `runVerb` now catches backend throws (SQL errors → `failure` envelope), so
+   every backend gets the design-#13 "dispatch never throws" contract for free.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate` —
    the `js` verb (one-shot + modal, design #6) LANDED in `lib/cli.js`;
    `export`/`import` round-trip remains.
