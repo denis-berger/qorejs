@@ -34,10 +34,19 @@
 > set writes through to the real object; add/remove throw → failure envelope.
 > v1 limit: Qt enum props read as their int from JS, so enum round-trip by key
 > name is not wired (reflection reports the type + values; reads show the int).
-> Covered by `tests/test-cli-qobject.js` + `examples/cli-qobject.js`. Remaining:
-> live-system backend, `onChanged`, and the TUI/Wui projections
-> (steps 3c, 5–6). The doc captures the shape and seams so future-us builds in
-> one direction rather than re-deriving it.
+> Covered by `tests/test-cli-qobject.js` + `examples/cli-qobject.js`. The
+> live-system backend (step 3c — `cli.live(readFn, {schema, key, update})`, a
+> view over a function returning fresh OS state each call) LANDED: `list`/`get`
+> re-run `readFn` every call (a change underneath shows on the next `print`),
+> the opaque `id` is a **natural key** via `opts.key` (interface name/pid/hostname
+> — live data has stable names, not generated ids), read-only by default
+> (`add`/`remove`/`set` throw; `opts.update` enables `set`). Completes the
+> backend quartet (array/sql/qobject/live) and **closes sequencing step 3**.
+> Covered by `tests/test-cli-live.js` (synthetic + gated `/proc` smoke) +
+> `examples/cli-live.js` (real `/proc/uptime` + `/proc/meminfo`). Remaining:
+> `onChanged`, and the TUI/Wui projections (steps 5–6). The doc captures the
+> shape and seams so future-us builds in one direction rather than re-deriving
+> it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
 > results, backend change notification, §Projections — the tree also drives a
 > TUI/Wui, not just a line CLI. Same date: open questions **1–7, 9–11, 13
@@ -287,9 +296,14 @@ must be projection-ready first.
    *(LANDED — `cli.qobject(obj)`, step 3b; a live one-row view of a QObject,
    schema reflected via `repl.schemaOf` + a `backend.schema()` seam; singleton
    `set` (no selector) + export; `tests/test-cli-qobject.js` +
-   `examples/cli-qobject.js`)*, then live-system. `runVerb` now catches backend
-   throws (backend errors → `failure` envelope), so every backend gets the
-   design-#13 "dispatch never throws" contract for free.
+   `examples/cli-qobject.js`)*, then live-system
+   *(LANDED — `cli.live(readFn, {schema, key, update})`, step 3c; re-runs
+   `readFn` every read (live), natural-key `id` via `opts.key`, read-only by
+   default (`opts.update` enables `set`); `tests/test-cli-live.js` +
+   `examples/cli-live.js`)*. **Step 3 complete** — the backend quartet
+   (array/sql/qobject/live) is in. `runVerb` catches backend throws (backend
+   errors → `failure` envelope), so every backend gets the design-#13 "dispatch
+   never throws" contract for free.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate` —
    the `js` verb (one-shot + modal, design #6) LANDED in `lib/cli.js`;
    `export`/`import` round-trip remains.
