@@ -226,7 +226,7 @@ t.run("complete bare at root lists children + verb", function () {
 t.run("complete verb at resource", function () {
     var d = navTree();
     var r = d.complete('/interface ', 11);
-    t.deepEqual(r.candidates, ['add', 'find', 'js', 'print', 'remove', 'set'], 'CRUD verbs + js at resource');
+    t.deepEqual(r.candidates, ['add', 'export', 'find', 'js', 'print', 'remove', 'set'], 'CRUD verbs + js + export at resource');
 });
 
 t.run("complete verb prefix", function () {
@@ -874,6 +874,68 @@ t.run("custom verb throw -> failure envelope, no crash", function () {
         })
     });
     t.match(d.dispatch('sys boom'), /failure — kaboom/, 'thrown error rendered');
+});
+
+// ---- export: replayable command script (design #7) -----------------------
+
+t.run("export resource emits add lines per item", function () {
+    var d = cli.tree({
+        interface: cli.resource({
+            schema: { name: 'string', type: ['ethernet', 'wireless'], running: 'bool' },
+            backend: cli.array([
+                { name: 'eth0', type: 'ethernet', running: true },
+                { name: 'wlan0', type: 'wireless', running: false }
+            ])
+        })
+    });
+    var out = d.dispatch('/interface export');
+    t.equal(out,
+        '/interface add name=eth0 type=ethernet running=true\n' +
+        '/interface add name=wlan0 type=wireless running=false',
+        'two add lines with absolute path + bool round-trip');
+});
+
+t.run("export omits backend id (schema fields only)", function () {
+    var d = cli.tree({
+        x: cli.resource({ schema: { name: 'string' }, backend: cli.array([{ name: 'a' }]) })
+    });
+    t.equal(d.dispatch('/x export'), '/x add name=a', 'no id= leaks');
+});
+
+t.run("export round-trips through dispatch", function () {
+    var src = cli.tree({
+        x: cli.resource({ schema: { name: 'string', n: 'int' },
+                          backend: cli.array([{ name: 'a', n: 1 }, { name: 'b', n: 2 }]) })
+    });
+    var script = src.dispatch('/x export');
+    var dst = cli.tree({ x: cli.resource({ schema: { name: 'string', n: 'int' } }) });
+    var lines = script.split('\n');
+    for (var i = 0; i < lines.length; i++) dst.dispatch(lines[i]);
+    var reexport = dst.dispatch('/x export');
+    t.equal(reexport, script, 'replayed script re-exports identically');
+});
+
+t.run("export container recurses into descendants", function () {
+    var d = cli.tree({
+        ip: {
+            addr: cli.resource({ schema: { name: 'string' }, backend: cli.array([{ name: 'lo' }]) }),
+            route: cli.resource({ schema: { dst: 'string' }, backend: cli.array([{ dst: '0.0.0.0' }]) })
+        }
+    });
+    var out = d.dispatch('/ip export');
+    t.match(out, /\/ip\/addr add name=lo/, 'nested resource path emitted');
+    t.match(out, /\/ip\/route add dst=0\.0\.0\.0/, 'sibling nested resource emitted');
+});
+
+t.run("export empty resource yields empty string", function () {
+    var d = cli.tree({ x: cli.resource({ schema: { name: 'string' } }) });
+    t.equal(d.dispatch('/x export'), '', 'no items -> empty script');
+});
+
+t.run("export listed in verbs + help", function () {
+    var d = cli.tree({ x: cli.resource({ schema: { name: 'string' } }) });
+    t.match(d.dispatch('/x ?'), /export/, 'export shown in node help');
+    t.match(d.dispatch('/x export ?'), /replayable/, 'export verb help');
 });
 
 t.summary();

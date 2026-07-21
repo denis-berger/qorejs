@@ -1,7 +1,8 @@
 # Hierarchical CLI framework — RouterOS-style modal command interface
 
 > **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2) +
-> the `js` modal verb (step 4, REPL interop) + **custom verbs** (`cli.verb`)
+> the `js` modal verb (step 4, REPL interop) + **custom verbs** (`cli.verb`) +
+> **`export`** (replayable command script)
 > LANDED in `lib/cli.js`.** Tree +
 > navigation + path-aware prompt + `print` + Tab/`?` completion + help, plus
 > `add`/`set`/`remove`/`find` with selector grammar and schema validation over
@@ -11,7 +12,9 @@
 > session)` returns an envelope or a bare value auto-wrapped as `{ok, text}`;
 > `opts.args`/`opts.params` carry the raw + field=value args; surfaced in
 > completion/help by kind) are implemented and tested
-> (`tests/test-cli.js`, `examples/cli-explorer.js`). Remaining: `export`,
+> (`tests/test-cli.js`, `examples/cli-explorer.js`). `export` emits
+> `<path> add field=value ...` lines (containers recurse; schema fields only, no
+> backend id; bools round-trip; singletons deferred with step-3). Remaining:
 > SQL/QObject/live-system backends, `onChanged`, and the TUI/Wui projections
 > (steps 3, 5–6). The doc captures the shape and seams so future-us builds in
 > one direction rather than re-deriving it.
