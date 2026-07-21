@@ -45,8 +45,11 @@
 > (`add`/`remove`/`set` throw; `opts.update` enables `set`). Completes the
 > backend quartet (array/sql/qobject/live) and **closes sequencing step 3**.
 > Covered by `tests/test-cli-live.js` (synthetic + gated `/proc` smoke) +
-> `examples/cli-live.js` (real `/proc/uptime` + `/proc/meminfo`). Remaining:
-> `onChanged`, and the TUI/Wui projections (steps 5–6). The doc captures the
+> `examples/cli-live.js` (real `/proc/uptime` + `/proc/meminfo`). **Step 5 (TUI
+> line host) LANDED** (`lib/cli-tui.qml` + `cli.runTui`, a `Tui.InlineRegion`
+> front-end over the CLI core's four-call surface, sibling of `repl-tui.qml`;
+> `examples/cli-tui.js` + pty-driven `tests/test-cli-tui.sh`). Remaining:
+> `onChanged`, and the schema-driven TUI/Wui projections (step 6). The doc captures the
 > shape and seams so future-us builds in one direction rather than re-deriving
 > it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
@@ -312,9 +315,24 @@ must be projection-ready first.
    reads a script, replays each non-blank/`#` line through `dispatch`; the core
    `tree.replay(text)` does the same from JS, closing the round-trip). Failures
    accumulate + keep going (design #13). `tests/test-cli-import.js`.
-5. **Full-screen TUI host** (the `tui-from-repl` modal) — colored `print`,
-   candidate menus, detail panes. Still the *line* CLI, hosted in a TUI.
-   The line front-end covers 1–4.
+5. **TUI line host** *(LANDED — `lib/cli-tui.qml` + `cli.runTui(core)`)* — the
+   *line* CLI hosted full-terminal in a `Tui.InlineRegion` (scrollback transcript
+   above a bottom prompt), the direct sibling of `app/qorejs/repl-tui.qml`:
+   same InlineRegion + `Input` machinery, but driving a CLI **core** through its
+   four-call surface (`prompt`/`dispatch`/`complete`) instead of the `repl`
+   global — proving "any front-end that hosts the REPL hosts the CLI." `cli.runTui`
+   does the `Qt.createComponent`/`createObject` wiring (a required module's
+   `__dirname` resolves `cli-tui.qml` beside `cli.js`) and pins the event loop
+   open with a never-firing `setInterval` (the JS equivalent of the C++ host's
+   `tracker.disableAutoQuit()` — without it the idle auto-quit, quirk #5, tears
+   the loop down ~5 ms after the launching script's top level finishes, before a
+   single keystroke). Navigation refreshes the prompt, `print`/`add`/`?` render
+   to the transcript, Tab drives `core.complete` (inline common-prefix extension +
+   `ls`-column candidate listing lifted from repl-tui), Up/Down = in-memory
+   history, Ctrl-D/Ctrl-C quit. `examples/cli-tui.js` +
+   `tests/test-cli-tui.sh` (pty-driven, sibling of `test-repl-tui.sh`).
+   *Deferred:* colored `print` (open-q #8), candidate menus / detail panes,
+   history persistence — all polish over the working line-in-TUI core.
 6. **Schema-driven TUI projection** — menus/forms/tables generated from the
    model layer, no line grammar involved (§Projections). Wui projection once
    `wui.md` is implemented.
@@ -328,7 +346,7 @@ must be projection-ready first.
 | 3 | Schema declaration DSL | **DECIDED (2026-07-16): terse-with-normalization.** Author writes either form per field — `'string'` / `['2g','5g']` (array = enum shorthand, kept) or a canonical bag — and the framework normalizes at tree-build time (`'string'` → `{type:'string'}`, `['2g','5g']` → `{type:'enum', values:[...]}`). Everything downstream (validation, completion, renderers, TUI form generation) sees only canonical bags — one code path. Bag is extensible (unknown keys tolerated — the #12 UI-hint seam). v1 bag fields: `type` (`string\|int\|float\|bool\|enum`), `values`, `required`, `default`, `min`/`max`, `readOnly` (printed, rejected by `set` — maps QObject read-only props), `validate?` (returns `true` or error string, feeds #13's `{field, msg}`), `complete?` (returns candidate strings, sync per #2). Rejected: terse-only (no extras seam), string mini-language, builder classes. |
 | 4 | Module home | **DECIDED (2026-07-16):** (a) start as single-file `lib/cli.js` beside `lib/test.js` (no examples/-then-promote detour); split into `lib/cli/*.js` behind a hand-written `lib/cli.js` facade when it hurts — the loader has no `index.js`/package resolution (checked `require.cpp`: request verbatim + `.js`/`.json` per dir), but explicit subpaths work. (b) Deployed require string is **namespaced `require('qorejs/cli')`** (install as `<searchpath>/qorejs/cli.js`) — bare `require('cli')` would squat a generic name in the shared path. In-repo tests/examples use relative `require('../lib/cli')` like `test.js`. (c) Install wiring (CMake install rule + `qorejs.mk` for `/usr/lib/qorejs/js/qorejs/`) deferred to packaging — not a v1 blocker (`QOREJS_PATH`/relative covers dev). Adjacent, out of scope: installing `test.js` as `qorejs/test` the same way. |
 | 5 | Selector grammar | **DECIDED (2026-07-16): v1 =** index + comma list + range (`3` / `0,2,5` / `2-5`) + bare name. Index refers to **last-`print` order** (RouterOS semantics — grammar layer holds per-session print order; numbers valid only after a `print`). Digits-only token = index, else name; "the name" = the schema field named `name` (node may override via `nameField`; no name field = index-only). `find` v1 is **equality conjunctions only** (`find type=ether running=yes`), mapping straight onto #1's `{field: value}` filter — no expression parser. Zero-item resolution = `{ok:false, errors:[{msg}]}` per #13; multi-item verbs return affected items in `items`. Deferred: comparison/regex/boolean operators, and `[find ...]` nested in selector position (v1 workaround: run `find`, then `set 0,1,2` on its printed indices). |
-| 6 | REPL interop shape | **DECIDED (2026-07-16): v1 = CLI-hosts-REPL only.** A `js` **verb available at every level** (not a `/js` tree node — not navigable state), two sub-forms: one-shot (`js db.close()` — calls the global `repl.evaluate`, wraps the display string in `{ok:true, text}`) and modal (bare `js` enters JS mode — grammar layer holds a mode flag, `prompt()` reflects it, lines go to `repl.evaluate` until `.exit`, multi-line via `repl.isComplete`). Nearly free: same engine, so CLI-built objects are visible from JS and back — the RouterOS-DSL replacement. **REPL-hosts-CLI deferred**: works programmatically today (`t.dispatch(...)` from `-i`), but proper hosting needs the front-end swap — front-ends driving an abstract `{prompt, dispatch, complete, help, isComplete}` core pointer instead of the hard-wired `repl` global. That lands with `tui-from-repl`'s dot-command registry (approach #2) — decide it there, once, for both. The framework's 4-call surface is already shaped for that swap. |
+| 6 | REPL interop shape | **DECIDED (2026-07-16): v1 = CLI-hosts-REPL only.** A `js` **verb available at every level** (not a `/js` tree node — not navigable state), two sub-forms: one-shot (`js db.close()` — calls the global `repl.evaluate`, wraps the display string in `{ok:true, text}`) and modal (bare `js` enters JS mode — grammar layer holds a mode flag, `prompt()` reflects it, lines go to `repl.evaluate` until `.exit`, multi-line via `repl.isComplete`). Nearly free: same engine, so CLI-built objects are visible from JS and back — the RouterOS-DSL replacement. **Clarified (2026-07-22): `js` is a GLOBAL first-token-only command, not a path-prefixed verb.** It runs in the one shared engine, unscoped to any CLI path, so a path prefix would be semantically inert — `interface js code` is deliberately rejected (`unknown verb 'js'`); "available at every level" means reachable from any cwd as the first token (cd there, then `js`). Completion mirrors this (js offered only at first-token position, never after a path prefix), unlike the genuinely path-scoped `export`/`import` (which act on the prefixed node's subtree). **JS-payload completion works both ways:** modal js mode delegates Tab to `repl.complete`, and a one-shot `js <expr>` does too — everything past the `js ` token is completed by the REPL's meta-object walk (`js Sys.<TAB>` → Sys's members) with offsets shifted past the prefix. **Container completion is dir-style:** in slash/absolute token mode (`/a/b`) a container child completes with a trailing `/` so Tab keeps drilling (`/sys<TAB>` → `/system/` → `id<TAB>` → `/system/identity `); leaf nodes (resource/singleton) and verbs complete with a space. Relative (space-separated) segments never get a slash — `system identity print`, where `/` wouldn't resolve. **REPL-hosts-CLI deferred**: works programmatically today (`t.dispatch(...)` from `-i`), but proper hosting needs the front-end swap — front-ends driving an abstract `{prompt, dispatch, complete, help, isComplete}` core pointer instead of the hard-wired `repl` global. That lands with `tui-from-repl`'s dot-command registry (approach #2) — decide it there, once, for both. The framework's 4-call surface is already shaped for that swap. |
 | 7 | `export` format | **DECIDED (2026-07-16):** emit **CLI command syntax** (`add name=eth0 ...` lines, replayable through `dispatch`) — readable by the admin audience, round-trips through the grammar already built. A JS emitter can come later (the model is `require`-able anyway). |
 | 8 | Coloring / formatting | A renderer concern, never the model's. Line renderer: plain text vs styled-text markup when the host is a Tui front-end. |
 | 9 | Referential integrity | **DECIDED (2026-07-16): v1 punts** — no cross-node validation. A `ref` field type (validating against another node's `list()`) is reserved in the schema bag for later; it needs the value-completion machinery anyway, natural follow-on. |

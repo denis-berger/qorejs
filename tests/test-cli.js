@@ -226,7 +226,24 @@ t.run("complete bare at root lists children + verb", function () {
 t.run("complete verb at resource", function () {
     var d = navTree();
     var r = d.complete('/interface ', 11);
-    t.deepEqual(r.candidates, ['add', 'export', 'find', 'import', 'js', 'print', 'remove', 'set'], 'CRUD verbs + js + export/import at resource');
+    // js is excluded here: it is path-prefixed (`/interface ` precedes the verb),
+    // and js is a first-token-only global command. export/import stay (they are
+    // genuinely path-scoped — they act on this node's subtree).
+    t.deepEqual(r.candidates, ['add', 'export', 'find', 'import', 'print', 'remove', 'set'], 'CRUD verbs + export/import at resource (no path-prefixed js)');
+});
+
+t.run("slash-path completion drills containers with a trailing /", function () {
+    var d = navTree();
+    // `system` is a container -> completes with '/' so Tab keeps drilling.
+    t.deepEqual(d.complete('/sys', 4).candidates, ['system/'],
+        'container child gets a trailing slash in slash mode');
+    // `identity` is a singleton (leaf) -> no slash, host adds a space.
+    t.deepEqual(d.complete('/system/id', 10).candidates, ['identity'],
+        'singleton (leaf) child gets no slash');
+    // Relative (space-style) navigation never adds a slash — segments are
+    // space-separated (`system identity print`), where a '/' wouldn't resolve.
+    t.deepEqual(d.complete('sys', 3).candidates, ['system'],
+        'relative container completion has no slash');
 });
 
 t.run("complete verb prefix", function () {
@@ -681,12 +698,31 @@ t.run("modal js state persists across lines", function () {
     d.dispatch('.exit');
 });
 
-t.run("js appears in completion at every level", function () {
+t.run("js completes at first-token position, not path-prefixed", function () {
     var d = navTree();
-    var r = d.complete('j', 1);
-    t.deepEqual(r.candidates, ['js'], 'js completable at root');
-    var r2 = d.complete('/interface j', 12);
-    t.deepEqual(r2.candidates, ['js'], 'js completable at resource');
+    t.deepEqual(d.complete('j', 1).candidates, ['js'], 'js completable at root (first token)');
+    // js is a GLOBAL command (runs in the shared engine, not scoped to a path),
+    // valid only as the first token — so it is NOT offered after a path prefix
+    // (`interface js` would be rejected by dispatch).
+    t.deepEqual(d.complete('/interface j', 12).candidates, [],
+        'js NOT offered after a path prefix');
+    // It IS available at every level, though: cd into the resource, then `j`
+    // completes to js at the new cwd (first-token position again).
+    d.dispatch('/interface');
+    t.deepEqual(d.complete('j', 1).candidates, ['js'],
+        'js completable from within the resource cwd');
+});
+
+t.run("one-shot `js <expr>` completion delegates to repl", function () {
+    var d = navTree();
+    // Past the `js ` token the line is JavaScript, so completion delegates to
+    // repl.complete (same as modal js mode) with offsets shifted past the prefix.
+    var r = d.complete('js co', 5);
+    t.ok(r.candidates.indexOf('console') >= 0, 'js co -> console (global scope)');
+    t.equal(r.start, 3, 'start shifted past the "js " prefix');
+    // Cursor still inside the `js` token completes the VERB, not JS globals.
+    var v = d.complete('j', 1);
+    t.deepEqual(v.candidates, ['js'], 'cursor in verb position offers js, not globals');
 });
 
 t.run("help for js verb", function () {
@@ -829,9 +865,12 @@ t.run("dispatch 'js ?' shows js help", function () {
 
 t.run("js completable at singleton (every level)", function () {
     var d = navTree();
-    var line = '/system/identity j';
-    var r = d.complete(line, line.length);
-    t.deepEqual(r.candidates, ['js'], 'js offered at a singleton node');
+    // Available at every level = reachable once cd'd there (first-token
+    // position), not as a path-prefixed verb (`/system/identity js` is invalid).
+    d.dispatch('/system/identity');
+    t.deepEqual(d.complete('j', 1).candidates, ['js'], 'js offered at a singleton cwd');
+    t.deepEqual(d.complete('/system/identity j', 18).candidates, [],
+        'js NOT offered path-prefixed at a singleton');
 });
 
 // ---- Custom verbs (cli.verb) ---------------------------------------------
