@@ -48,6 +48,21 @@ run("find running=false");                      // CRUD: find (sets indices)
 run("remove eth1");                             // CRUD: delete
 run("print");                                   // back to two rows
 run("?");                                       // help: commands + fields here
+// `js` verb (REPL interop): same engine, so this script's `tree` is visible
+// from JS and mutations reach back — the RouterOS :put/:for DSL replacement.
+run("js tree.exec('/interface','print').items.length");  // one-shot: read tree from JS
+run("js");                                      // enter modal JS mode (prompt flips)
+run("(function(t){");                           // multi-line: open brace -> '... ' prompt
+run("  return t.exec('/interface','print').items.length;");
+run("})(tree)");                                // closed block evals -> count
+run(".exit");                                   // return to the CLI
+// Write direction: a js-driven mutation reaches the CLI — same engine, so the
+// tree this script holds is the tree js mutates (RouterOS :put, both ways).
+run("js");
+run("tree.dispatch('/interface add name=via-js type=ethernet running=true')");
+run(".exit");
+run("print");                                   // CLI print sees the js-added row
+run("remove via-js");                           // tidy up
 run("..");                                      // back to /
 run("/system/identity print");                  // singleton print (one stub row)
 

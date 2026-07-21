@@ -226,7 +226,7 @@ t.run("complete bare at root lists children + verb", function () {
 t.run("complete verb at resource", function () {
     var d = navTree();
     var r = d.complete('/interface ', 11);
-    t.deepEqual(r.candidates, ['add', 'find', 'print', 'remove', 'set'], 'CRUD verbs at resource');
+    t.deepEqual(r.candidates, ['add', 'find', 'js', 'print', 'remove', 'set'], 'CRUD verbs + js at resource');
 });
 
 t.run("complete verb prefix", function () {
@@ -610,6 +610,228 @@ t.run("add then remove round-trips", function () {
     t.equal(d.exec('/interface', 'print').items.length, 2, 'added');
     d.exec('/interface', 'remove', { selector: 'tmp' });
     t.equal(d.exec('/interface', 'print').items.length, 1, 'removed');
+});
+
+// ---- `js` verb rung (REPL interop — design #6, sequencing step 4) -------
+// `js` evaluates JavaScript over the global `repl` (same engine), so qorejs
+// globals and anything a prior line created are visible. Available at every
+// level; bare `js` enters a modal JS mode (.exit returns).
+
+t.run("js one-shot eval returns display string", function () {
+    var d = navTree();
+    t.equal(d.dispatch('js 1+1'), '2', 'eval result rendered');
+});
+
+t.run("js one-shot preserves internal spacing", function () {
+    var d = navTree();
+    t.equal(d.dispatch('js 1 +  2'), '3', 'spaces inside payload kept');
+});
+
+t.run("js one-shot syntax error returns text (no throw)", function () {
+    var d = navTree();
+    var out = d.dispatch('js 1 +');
+    t.match(out, /SyntaxError/, 'error surfaced as text');
+});
+
+t.run("js does not change cwd", function () {
+    var d = navTree();
+    d.dispatch('/system');
+    d.dispatch('js 1+1');
+    t.equal(d.prompt(), '[cli] /system> ', 'cwd unchanged by js');
+});
+
+t.run("bare js enters modal mode (prompt)", function () {
+    var d = navTree();
+    d.dispatch('/interface');
+    var out = d.dispatch('js');
+    t.match(out, /JS mode/, 'entry banner');
+    t.equal(d.prompt(), '[js] /interface> ', 'prompt reflects js mode + path');
+});
+
+t.run("modal js evals a line", function () {
+    var d = navTree();
+    d.dispatch('js');
+    t.equal(d.dispatch('1+1'), '2', 'line evals in js mode');
+});
+
+t.run("modal js .exit returns to cli", function () {
+    var d = navTree();
+    d.dispatch('js');
+    var out = d.dispatch('.exit');
+    t.match(out, /Left JS mode/, 'exit banner');
+    t.equal(d.prompt(), '[cli] /> ', 'prompt back to cli');
+    t.match(d.dispatch('print'), /interface/, 'cli verb works again');
+});
+
+t.run("modal js multi-line block via isComplete", function () {
+    var d = navTree();
+    d.dispatch('js');
+    t.equal(d.dispatch('(function(){'), '', 'open brace continues');
+    t.equal(d.prompt(), '... ', 'continuation prompt');
+    t.equal(d.dispatch('return 7;'), '', 'still open');
+    t.equal(d.dispatch('})()'), '7', 'closed block evals');
+    t.equal(d.prompt(), '[js] /> ', 'back to js prompt');
+});
+
+t.run("modal js state persists across lines", function () {
+    var d = navTree();
+    d.dispatch('js');
+    d.dispatch('__cli_js_probe = 41');
+    t.equal(d.dispatch('__cli_js_probe + 1'), '42', 'prior assignment visible');
+    d.dispatch('.exit');
+});
+
+t.run("js appears in completion at every level", function () {
+    var d = navTree();
+    var r = d.complete('j', 1);
+    t.deepEqual(r.candidates, ['js'], 'js completable at root');
+    var r2 = d.complete('/interface j', 12);
+    t.deepEqual(r2.candidates, ['js'], 'js completable at resource');
+});
+
+t.run("help for js verb", function () {
+    var d = navTree();
+    t.match(d.help('/interface js'), /JavaScript/, 'js help mentions JavaScript');
+    t.match(d.help('/interface js'), /\.exit/, 'js help mentions .exit');
+});
+
+t.run("modal js complete delegates to repl", function () {
+    var d = navTree();
+    d.dispatch('js');
+    var r = d.complete('cons', 4);
+    t.ok(r.candidates.indexOf('console') >= 0, 'repl.complete drove in js mode');
+    d.dispatch('.exit');
+});
+
+// ---- `js` verb hardening + synergy rung (design #6) ---------------------
+
+t.run("js prefix is exact (jsfoo is not js)", function () {
+    var d = navTree();
+    var out = d.dispatch('jsfoo 1');
+    t.match(out, /failure/, 'not treated as js');
+    t.match(out, /unknown verb/, 'fell through to grammar');
+});
+
+t.run("js one-shot tolerates leading whitespace", function () {
+    var d = navTree();
+    t.equal(d.dispatch('   js 2+2'), '4', 'leading spaces skipped');
+});
+
+t.run("js one-shot tab separator", function () {
+    var d = navTree();
+    t.equal(d.dispatch('js\t3+3'), '6', 'tab after js is a separator');
+});
+
+t.run("ws-only js enters modal mode", function () {
+    var d = navTree();
+    var out = d.dispatch('js   ');
+    t.match(out, /JS mode/, 'trailing ws treated as bare js');
+    t.equal(d.prompt(), '[js] /> ', 'modal prompt');
+    d.dispatch('.exit');
+});
+
+t.run(".exit at cli prompt is an unknown verb", function () {
+    var d = navTree();
+    var out = d.dispatch('.exit');
+    t.match(out, /failure/, 'not a silent no-op');
+    t.match(out, /unknown verb/, '.exit meaningful only in js mode');
+});
+
+t.run("js mode is pure JS (no CLI navigation)", function () {
+    var d = navTree();
+    d.dispatch('/interface');
+    d.dispatch('js');
+    var out = d.dispatch('..');                   // would navigate in cli mode
+    t.match(out, /SyntaxError/, '.. evals as JS, not nav');
+    t.equal(d.prompt(), '[js] /interface> ', 'cwd unchanged inside js mode');
+    d.dispatch('.exit');
+});
+
+t.run("modal js bracket multi-line", function () {
+    var d = navTree();
+    d.dispatch('js');
+    t.equal(d.dispatch('[1,2,'), '', 'open bracket continues');
+    t.equal(d.prompt(), '... ', 'continuation prompt');
+    t.equal(d.dispatch('3]'), '1,2,3', 'closed bracket evals');
+    d.dispatch('.exit');
+});
+
+t.run("modal js paren multi-line", function () {
+    var d = navTree();
+    d.dispatch('js');
+    t.equal(d.dispatch('(1+'), '', 'open paren continues');
+    t.equal(d.dispatch('2)'), '3', 'closed paren evals');
+    d.dispatch('.exit');
+});
+
+t.run("modal js buffer clears after a syntax error", function () {
+    var d = navTree();
+    d.dispatch('js');
+    t.match(d.dispatch('1 +'), /SyntaxError/, 'bad line surfaces error');
+    t.equal(d.prompt(), '[js] /> ', 'no continuation — buffer cleared');
+    t.equal(d.dispatch('1+1'), '2', 'next line unaffected');
+    d.dispatch('.exit');
+});
+
+t.run("modal js mid-block .exit clears the buffer", function () {
+    var d = navTree();
+    d.dispatch('js');
+    t.equal(d.dispatch('(function(){'), '', 'open block');
+    t.equal(d.prompt(), '... ', 'mid-block continuation');
+    t.match(d.dispatch('.exit'), /Left JS mode/, 'exit mid-block');
+    t.equal(d.prompt(), '[cli] /> ', 'back to cli');
+    d.dispatch('js');                             // re-enter
+    t.equal(d.prompt(), '[js] /> ', 'fresh — no stale ... prompt');
+    t.equal(d.dispatch('1+1'), '2', 'clean eval, no leftover buffer');
+    d.dispatch('.exit');
+});
+
+t.run("js reads shared tree state (read synergy)", function () {
+    // `tree` is this script's top-level var -> engine global (quirk #9), so the
+    // js payload sees it. Read-only; the shared fixture still has 2 interfaces.
+    var n = tree.dispatch('js tree.exec("/interface","print").items.length');
+    t.equal(n, '2', 'js sees shared tree item count');
+});
+
+t.run("js mutation reaches CLI print (bidirectional synergy)", function () {
+    // Expose a fresh tree on the global so js can mutate it without polluting
+    // the shared `tree` fixture; clean up afterward.
+    var g = (function () { return this; })();
+    g.__cli_syn = cli.tree({
+        x: cli.resource({ schema: { name: 'string' }, backend: cli.array([]) })
+    });
+    var jsOut = g.__cli_syn.dispatch('js __cli_syn.dispatch("/x add name=via-js")');
+    t.match(jsOut, /via-js/, 'js-side dispatch rendered the add');
+    t.match(g.__cli_syn.dispatch('/x print'), /via-js/, 'CLI print sees the js-added item');
+    delete g.__cli_syn;
+});
+
+t.run("modal js recursive dispatch routes to CLI (reentrancy)", function () {
+    // Distinct from the one-shot synergy test above: MODAL mode sets jsMode, so
+    // a tree.dispatch() the JS calls mid-eval must reach the CLI, not be
+    // re-swallowed as a js line (would parse the CLI command as JS -> SyntaxError).
+    var g = (function () { return this; })();
+    g.__cli_re = cli.tree({
+        x: cli.resource({ schema: { name: 'string' }, backend: cli.array([]) })
+    });
+    g.__cli_re.dispatch('js');
+    var out = g.__cli_re.dispatch('__cli_re.dispatch("/x add name=rek")');
+    t.match(out, /rek/, 'recursive dispatch reached the CLI');
+    g.__cli_re.dispatch('.exit');                  // leave js mode before a CLI print
+    t.match(g.__cli_re.dispatch('/x print'), /rek/, 'item added via js-driven dispatch');
+    delete g.__cli_re;
+});
+
+t.run("dispatch 'js ?' shows js help", function () {
+    var d = navTree();
+    t.match(d.dispatch('/interface js ?'), /JavaScript/, 'js help via ? path');
+});
+
+t.run("js completable at singleton (every level)", function () {
+    var d = navTree();
+    var line = '/system/identity j';
+    var r = d.complete(line, line.length);
+    t.deepEqual(r.candidates, ['js'], 'js offered at a singleton node');
 });
 
 t.summary();

@@ -1,13 +1,15 @@
 # Hierarchical CLI framework — RouterOS-style modal command interface
 
-> **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2)
-> LANDED in `lib/cli.js`.** Tree + navigation + path-aware prompt + `print` +
-> Tab/`?` completion + help, plus `add`/`set`/`remove`/`find` with selector
-> grammar and schema validation over the Array backend, are implemented and
-> tested (`tests/test-cli.js`, `examples/cli-explorer.js`). Remaining: the `js`
-> modal verb, SQL/QObject/live-system backends, `onChanged`, and the TUI/Wui
-> projections (steps 3–6). The doc captures the shape and seams so future-us
-> builds in one direction rather than re-deriving it.
+> **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2) +
+> the `js` modal verb (step 4, REPL interop) LANDED in `lib/cli.js`.** Tree +
+> navigation + path-aware prompt + `print` + Tab/`?` completion + help, plus
+> `add`/`set`/`remove`/`find` with selector grammar and schema validation over
+> the Array backend, and `js` (one-shot + modal JS eval over the global `repl`,
+> multi-line via `repl.isComplete`, `.exit` returns) are implemented and tested
+> (`tests/test-cli.js`, `examples/cli-explorer.js`). Remaining: `export`,
+> SQL/QObject/live-system backends, `onChanged`, and the TUI/Wui projections
+> (steps 3, 5–6). The doc captures the shape and seams so future-us builds in
+> one direction rather than re-deriving it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
 > results, backend change notification, §Projections — the tree also drives a
 > TUI/Wui, not just a line CLI. Same date: open questions **1–7, 9–11, 13
@@ -249,7 +251,9 @@ must be projection-ready first.
    validation)* — `enable`/`disable` deferred pending an enabled-field
    convention.
 3. **Backends** — SQL, then QObject (meta-object), then live-system.
-4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate`.
+4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate` —
+   the `js` verb (one-shot + modal, design #6) LANDED in `lib/cli.js`;
+   `export`/`import` round-trip remains.
 5. **Full-screen TUI host** (the `tui-from-repl` modal) — colored `print`,
    candidate menus, detail panes. Still the *line* CLI, hosted in a TUI.
    The line front-end covers 1–4.
