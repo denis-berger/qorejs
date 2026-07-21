@@ -834,4 +834,46 @@ t.run("js completable at singleton (every level)", function () {
     t.deepEqual(r.candidates, ['js'], 'js offered at a singleton node');
 });
 
+// ---- Custom verbs (cli.verb) ---------------------------------------------
+
+function customTree() {
+    return cli.tree({
+        sys: cli.resource({
+            schema: { name: 'string' },
+            backend: cli.array([{ name: 'a' }]),
+            verbs: [
+                cli.verb('reboot', function () { return { ok: true, text: 'rebooting' }; }),
+                cli.verb('echo', function (node, opts) { return 'msg=' + (opts.params ? opts.params.msg : ''); })
+            ]
+        })
+    });
+}
+
+t.run("custom verb dispatches (was 'unknown verb')", function () {
+    var d = customTree();
+    t.equal(d.dispatch('sys reboot'), 'rebooting', 'reboot handler ran');
+});
+
+t.run("custom verb bare-value return is wrapped as text", function () {
+    var d = customTree();
+    t.equal(d.dispatch('sys echo msg=hi'), 'msg=hi', 'string return rendered + args passed');
+});
+
+t.run("custom verb listed in completion AND runnable", function () {
+    var d = customTree();
+    var r = d.complete('sys re', 6);
+    t.deepEqual(r.candidates, ['reboot', 'remove'], 'reboot offered');
+    t.notEqual(d.dispatch('sys reboot'), "failure — unknown verb 'reboot'", 'and it runs');
+});
+
+t.run("custom verb throw -> failure envelope, no crash", function () {
+    var d = cli.tree({
+        sys: cli.resource({
+            schema: { name: 'string' },
+            verbs: [cli.verb('boom', function () { throw new Error('kaboom'); })]
+        })
+    });
+    t.match(d.dispatch('sys boom'), /failure — kaboom/, 'thrown error rendered');
+});
+
 t.summary();
