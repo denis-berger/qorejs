@@ -1,11 +1,16 @@
 # Hierarchical CLI framework — RouterOS-style modal command interface
 
 > **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2) +
-> the `js` modal verb (step 4, REPL interop) LANDED in `lib/cli.js`.** Tree +
+> the `js` modal verb (step 4, REPL interop) + **custom verbs** (`cli.verb`)
+> LANDED in `lib/cli.js`.** Tree +
 > navigation + path-aware prompt + `print` + Tab/`?` completion + help, plus
 > `add`/`set`/`remove`/`find` with selector grammar and schema validation over
-> the Array backend, and `js` (one-shot + modal JS eval over the global `repl`,
-> multi-line via `repl.isComplete`, `.exit` returns) are implemented and tested
+> the Array backend, `js` (one-shot + modal JS eval over the global `repl`,
+> multi-line via `repl.isComplete`, `.exit` returns), and **custom verbs**
+> (`cli.verb(name, run)` on a resource's `spec.verbs` — `run(node, opts,
+> session)` returns an envelope or a bare value auto-wrapped as `{ok, text}`;
+> `opts.args`/`opts.params` carry the raw + field=value args; surfaced in
+> completion/help by kind) are implemented and tested
 > (`tests/test-cli.js`, `examples/cli-explorer.js`). Remaining: `export`,
 > SQL/QObject/live-system backends, `onChanged`, and the TUI/Wui projections
 > (steps 3, 5–6). The doc captures the shape and seams so future-us builds in
@@ -249,7 +254,10 @@ must be projection-ready first.
    `print` returns `{items, schema}`, the line renderer formats.
 2. **CRUD** *(LANDED — `add`/`set`/`remove`/`find` + selector grammar + schema
    validation)* — `enable`/`disable` deferred pending an enabled-field
-   convention.
+   convention. **Custom verbs** (`cli.verb`, §Nodes opt out / extend) also
+   LANDED: `execVerb` routes a resource's `spec.verbs` by name before the
+   builtin verbs, returning the handler's envelope (bare value auto-wrapped);
+   already surfaced in completion/help.
 3. **Backends** — SQL, then QObject (meta-object), then live-system.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate` —
    the `js` verb (one-shot + modal, design #6) LANDED in `lib/cli.js`;
