@@ -2,7 +2,9 @@
 
 > **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2) +
 > the `js` modal verb (step 4, REPL interop) + **custom verbs** (`cli.verb`) +
-> **`export`** (replayable command script) + **SQL backend** (step 3a, `cli.sql`)
+> **`export`** (replayable command script) + **`import`** (its mirror — replays an
+> exported script via `import file=<path>` / `tree.replay(text)`, closing the
+> round-trip) + **SQL backend** (step 3a, `cli.sql`)
 > LANDED in `lib/cli.js`.** Tree +
 > navigation + path-aware prompt + `print` + Tab/`?` completion + help, plus
 > `add`/`set`/`remove`/`find` with selector grammar and schema validation over
@@ -306,7 +308,10 @@ must be projection-ready first.
    never throws" contract for free.
 4. **`export`/`import`** round-trip + `/js` interop with `repl.evaluate` —
    the `js` verb (one-shot + modal, design #6) LANDED in `lib/cli.js`;
-   `export`/`import` round-trip remains.
+   `export` LANDED, and **`import` LANDED** (the mirror: `import file=<path>`
+   reads a script, replays each non-blank/`#` line through `dispatch`; the core
+   `tree.replay(text)` does the same from JS, closing the round-trip). Failures
+   accumulate + keep going (design #13). `tests/test-cli-import.js`.
 5. **Full-screen TUI host** (the `tui-from-repl` modal) — colored `print`,
    candidate menus, detail panes. Still the *line* CLI, hosted in a TUI.
    The line front-end covers 1–4.

@@ -226,7 +226,7 @@ t.run("complete bare at root lists children + verb", function () {
 t.run("complete verb at resource", function () {
     var d = navTree();
     var r = d.complete('/interface ', 11);
-    t.deepEqual(r.candidates, ['add', 'export', 'find', 'js', 'print', 'remove', 'set'], 'CRUD verbs + js + export at resource');
+    t.deepEqual(r.candidates, ['add', 'export', 'find', 'import', 'js', 'print', 'remove', 'set'], 'CRUD verbs + js + export/import at resource');
 });
 
 t.run("complete verb prefix", function () {
@@ -252,7 +252,7 @@ t.run("complete after verb is empty (arg pos deferred)", function () {
 
 t.run("complete nested path prefix", function () {
     var d = navTree();
-    var r = d.complete('/system/i', 9);
+    var r = d.complete('/system/id', 10);   // 'id' matches the child, not the `import` verb
     t.deepEqual(r.candidates, ['identity'], 'identity');
     t.equal(r.common, 'identity', 'common');
 });
