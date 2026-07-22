@@ -55,9 +55,9 @@
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
 > results, backend change notification, §Projections — the tree also drives a
 > TUI/Wui, not just a line CLI. Same date: open questions **1–7, 9–11, 13
-> DECIDED** — see table. **Design-complete**; still open only #8 (line-
-> renderer styling detail) and #12 (UI-hint content), both deliberately left
-> for implementation feedback from the Tui host / TUI projection.)
+> DECIDED** — see table. **Design-complete**; #8 (line-renderer coloring) now
+> DECIDED+LANDED too (2026-07-22, opt-in ANSI via `setColor`). Open only #12
+> (UI-hint content), deliberately left for TUI-projection feedback.)
 
 ## Context — the paradigm
 
@@ -331,8 +331,11 @@ must be projection-ready first.
    `ls`-column candidate listing lifted from repl-tui), Up/Down = in-memory
    history, Ctrl-D/Ctrl-C quit. `examples/cli-tui.js` +
    `tests/test-cli-tui.sh` (pty-driven, sibling of `test-repl-tui.sh`).
-   *Deferred:* colored `print` (open-q #8), candidate menus / detail panes,
-   history persistence — all polish over the working line-in-TUI core.
+   **Colored output LANDED** (open-q #8): `core.setColor(true)` (auto-enabled by
+   `runTui`) emits ANSI — bold header, green/red bools, red failures — through
+   `InlineRegion.log()` verbatim; cooked-mode/pipes stay plain.
+   *Deferred:* candidate menus / detail panes, history persistence — polish over
+   the working line-in-TUI core.
 6. **Schema-driven TUI projection** — menus/forms/tables generated from the
    model layer, no line grammar involved (§Projections). Wui projection once
    `wui.md` is implemented.
@@ -348,7 +351,7 @@ must be projection-ready first.
 | 5 | Selector grammar | **DECIDED (2026-07-16): v1 =** index + comma list + range (`3` / `0,2,5` / `2-5`) + bare name. Index refers to **last-`print` order** (RouterOS semantics — grammar layer holds per-session print order; numbers valid only after a `print`). Digits-only token = index, else name; "the name" = the schema field named `name` (node may override via `nameField`; no name field = index-only). `find` v1 is **equality conjunctions only** (`find type=ether running=yes`), mapping straight onto #1's `{field: value}` filter — no expression parser. Zero-item resolution = `{ok:false, errors:[{msg}]}` per #13; multi-item verbs return affected items in `items`. Deferred: comparison/regex/boolean operators, and `[find ...]` nested in selector position (v1 workaround: run `find`, then `set 0,1,2` on its printed indices). |
 | 6 | REPL interop shape | **DECIDED (2026-07-16): v1 = CLI-hosts-REPL only.** A `js` **verb available at every level** (not a `/js` tree node — not navigable state), two sub-forms: one-shot (`js db.close()` — calls the global `repl.evaluate`, wraps the display string in `{ok:true, text}`) and modal (bare `js` enters JS mode — grammar layer holds a mode flag, `prompt()` reflects it, lines go to `repl.evaluate` until `.exit`, multi-line via `repl.isComplete`). Nearly free: same engine, so CLI-built objects are visible from JS and back — the RouterOS-DSL replacement. **Clarified (2026-07-22): `js` is a GLOBAL first-token-only command, not a path-prefixed verb.** It runs in the one shared engine, unscoped to any CLI path, so a path prefix would be semantically inert — `interface js code` is deliberately rejected (`unknown verb 'js'`); "available at every level" means reachable from any cwd as the first token (cd there, then `js`). Completion mirrors this (js offered only at first-token position, never after a path prefix), unlike the genuinely path-scoped `export`/`import` (which act on the prefixed node's subtree). **JS-payload completion works both ways:** modal js mode delegates Tab to `repl.complete`, and a one-shot `js <expr>` does too — everything past the `js ` token is completed by the REPL's meta-object walk (`js Sys.<TAB>` → Sys's members) with offsets shifted past the prefix. **Container completion is dir-style:** in slash/absolute token mode (`/a/b`) a container child completes with a trailing `/` so Tab keeps drilling (`/sys<TAB>` → `/system/` → `id<TAB>` → `/system/identity `); leaf nodes (resource/singleton) and verbs complete with a space. Relative (space-separated) segments never get a slash — `system identity print`, where `/` wouldn't resolve. **REPL-hosts-CLI deferred**: works programmatically today (`t.dispatch(...)` from `-i`), but proper hosting needs the front-end swap — front-ends driving an abstract `{prompt, dispatch, complete, help, isComplete}` core pointer instead of the hard-wired `repl` global. That lands with `tui-from-repl`'s dot-command registry (approach #2) — decide it there, once, for both. The framework's 4-call surface is already shaped for that swap. |
 | 7 | `export` format | **DECIDED (2026-07-16):** emit **CLI command syntax** (`add name=eth0 ...` lines, replayable through `dispatch`) — readable by the admin audience, round-trips through the grammar already built. A JS emitter can come later (the model is `require`-able anyway). |
-| 8 | Coloring / formatting | A renderer concern, never the model's. Line renderer: plain text vs styled-text markup when the host is a Tui front-end. |
+| 8 | Coloring / formatting | **DECIDED + LANDED (2026-07-22): opt-in ANSI in the line renderer.** `render(env, color)` emits raw ANSI SGR when the flag is set — header **bold**, bool `true` green / `false` red, failure lines red — padding by PLAIN value length so zero-width escapes don't skew columns. Off by default so cooked-mode/pipes/tests stay plain; the core exposes `setColor(bool)` and `cli.runTui` turns it on (Tui output always lands on a TTY, and `InlineRegion.log()` passes ANSI through verbatim — BBCode markup would NOT, since log() doesn't route through a markup-aware Label). Kept minimal/tasteful; richer per-field styling (dim readOnly, enum tints) attaches later via the schema bag (#12). |
 | 9 | Referential integrity | **DECIDED (2026-07-16): v1 punts** — no cross-node validation. A `ref` field type (validating against another node's `list()`) is reserved in the schema bag for later; it needs the value-completion machinery anyway, natural follow-on. |
 | 10 | Permissions / levels | **DECIDED (2026-07-16): out of scope v1.** Seam reserved: optional per-node/per-verb `guard(ctx)` callback in the tree declaration — one key, zero v1 implementation, unused by v1 front-ends. |
 | 11 | Structured result envelope | **DECIDED (2026-07-16): one uniform envelope for every verb** — `{ok, items?, schema?, errors?, text?}`. `ok` always present; `items`+`schema` for data verbs; `errors: [{field?, msg}]` on failure; `text` the escape hatch for prose-output custom verbs. Renderers are generic over it (line → table/print, TUI → `Table`/field-highlight) and never know which verb ran; per-verb shapes rejected (would push verb knowledge into every renderer). |
