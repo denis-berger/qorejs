@@ -48,8 +48,17 @@
 > `examples/cli-live.js` (real `/proc/uptime` + `/proc/meminfo`). **Step 5 (TUI
 > line host) LANDED** (`lib/cli-tui.qml` + `cli.runTui`, a `Tui.InlineRegion`
 > front-end over the CLI core's four-call surface, sibling of `repl-tui.qml`;
-> `examples/cli-tui.js` + pty-driven `tests/test-cli-tui.sh`). Remaining:
-> `onChanged`, and the schema-driven TUI/Wui projections (step 6). The doc captures the
+> `examples/cli-tui.js` + pty-driven `tests/test-cli-tui.sh`). **Change
+> notification LANDED** (`core.subscribe(path, cb)` + a backend's optional
+> `onChanged(cb)`): the qobject backend connects each `Q_PROPERTY` NOTIFY signal
+> — surfaced as a per-field `notify` name by `Repl::schemaOf` — so a write,
+> whether a CLI `set` or a direct JS assignment, fires the subscriber (one
+> channel for both in-band and out-of-band); `core.subscribe` multiplexes it to
+> every subscriber on a node. array/sql/live backends offer no `onChanged`
+> (in-band or pull-only), so `subscribe` there returns a harmless no-op
+> unsubscribe. Covered by `tests/test-cli-qobject.js` (subscribe/unsub,
+> multi-subscriber fan-out, no-onChanged + unknown-path no-ops). Remaining: the
+> schema-driven TUI/Wui projections (step 6). The doc captures the
 > shape and seams so future-us builds in one direction rather than re-deriving
 > it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb

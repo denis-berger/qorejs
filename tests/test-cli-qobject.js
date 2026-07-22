@@ -140,4 +140,79 @@ t.run("qobject non-Qt object yields empty schema", function () {
     t.equal(env.ok, true, "print still ok on an empty-schema singleton");
 });
 
+// ---- change notification (onChanged / core.subscribe) ---------------------
+//
+// A NOTIFY signal is a direct, same-thread connection, so a JS slot fires
+// inline during the emit — synchronously inside the assignment that caused it.
+// That lets these run without an event loop. The qobject backend connects each
+// notify signal (carried as `notify` by schemaOf), and because a write — CLI
+// `set` or a direct JS assignment — both route through Qt's WRITE function
+// (which emits NOTIFY), one channel surfaces both.
+
+t.run("schemaOf carries the NOTIFY signal name", function () {
+    t.equal(find(tree.node("/clock").schema, "interval").notify, "intervalChanged",
+            "interval field reports its notify signal");
+});
+
+t.run("subscribe fires for in-band set AND out-of-band assignment alike", function () {
+    // QTimer's only writable NOTIFY-bearing prop is `interval` (singleShot has
+    // none — schemaOf correctly reports no `notify` for it), so all three writes
+    // below hit `intervalChanged`. The point: a CLI `set` and a direct JS
+    // assignment both route through Qt's WRITE fn, which emits NOTIFY — one
+    // channel surfaces both in-band and out-of-band changes.
+    var t3 = new QTimer();
+    var d = cli.tree({ clock: cli.singleton({ backend: cli.qobject(t3) }) });
+    var hits = 0;
+    d.subscribe("/clock", function () { hits++; });
+    d.exec("/clock", "set", { params: { interval: 100 } });   // in-band (CLI set)
+    t3.interval = 200;                                          // out-of-band (direct JS)
+    t3.interval = 300;                                          // out-of-band again
+    t.equal(hits, 3, "three notify-emitting writes -> three fires");
+});
+
+t.run("unsubscribe stops further notifications", function () {
+    var t4 = new QTimer();
+    var d = cli.tree({ clock: cli.singleton({ backend: cli.qobject(t4) }) });
+    var hits = 0;
+    var unsub = d.subscribe("/clock", function () { hits++; });
+    t4.interval = 11;
+    t.equal(hits, 1, "fired before unsub");
+    unsub();
+    t4.interval = 22;
+    t4.interval = 33;
+    t.equal(hits, 1, "no fires after unsubscribe");
+});
+
+t.run("multiple subscribers on one node all fire", function () {
+    var t5 = new QTimer();
+    var d = cli.tree({ clock: cli.singleton({ backend: cli.qobject(t5) }) });
+    var a = 0, b = 0;
+    var ua = d.subscribe("/clock", function () { a++; });
+    d.subscribe("/clock", function () { b++; });
+    t5.interval = 7;
+    t.equal(a, 1, "first subscriber fired");
+    t.equal(b, 1, "second subscriber fired");
+    ua();
+    t5.interval = 8;
+    t.equal(a, 1, "first unsubscribed; no further fire");
+    t.equal(b, 2, "second still subscribed; fired again");
+});
+
+t.run("subscribe on a no-onChanged backend is a harmless no-op", function () {
+    var d = cli.tree({ cfg: cli.resource({ backend: cli.array([{ name: "x" }]), schema: { name: "string" } }) });
+    var hits = 0;
+    var unsub = d.subscribe("/cfg", function () { hits++; });   // array has no onChanged
+    t.equal(typeof unsub, "function", "returns an unsubscribe fn");
+    d.exec("/cfg", "set", { selector: "0", params: { name: "y" } });  // in-band; no push
+    t.equal(hits, 0, "no out-of-band channel -> no fire");
+    unsub();   // must not throw
+    t.equal(hits, 0, "still nothing");
+});
+
+t.run("subscribe on an unknown path is a harmless no-op", function () {
+    var unsub = tree.subscribe("/nope", function () {});
+    t.equal(typeof unsub, "function", "returns an unsubscribe fn for a missing node");
+    unsub();
+});
+
 t.summary();

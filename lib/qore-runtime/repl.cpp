@@ -480,6 +480,12 @@ QJSValue Repl::schemaOf(const QJSValue& obj)
             field.setProperty(QStringLiteral("values"), vals);
         }
         field.setProperty(QStringLiteral("readOnly"), !p.isWritable());
+        // NOTIFY signal name (open-q "onChanged"): lets a view subscribe to
+        // out-of-band property changes by connecting the signal from JS. Plain
+        // attribute on the extensible field bag — non-notify consumers ignore.
+        if (p.hasNotifySignal())
+            field.setProperty(QStringLiteral("notify"),
+                              QString::fromLatin1(p.notifySignal().name()));
         out.setProperty(name, field);
     }
     return out;

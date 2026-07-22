@@ -797,8 +797,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Hierarchical CLI framework** — `plans/hierarchical-cli.md`: a RouterOS-style
   modal command interface (navigate the command tree like a filesystem; context
   `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable
-  array/SQL/QObject backends) as a pure-JS module — a front-end-agnostic peer to
-  the `repl` core, hostable by the same line/TUI front-ends. Design only.
+  array/SQL/QObject/live backends) as a pure-JS module (`lib/cli.js`) — a
+  front-end-agnostic peer to the `repl` core, hostable by the same line/TUI
+  front-ends. Largely LANDED: tree + CRUD verbs + selector grammar, the four
+  backends, `js` REPL interop, `export`/`import` round-trip, the Tui line host
+  (`cli.runTui` + opt-in ANSI coloring), and change notification
+  (`core.subscribe` + backend `onChanged`; the qobject backend wires `Q_PROPERTY`
+  NOTIFY signals surfaced by `Repl::schemaOf`). Remaining: the schema-driven
+  TUI/Wui projections (step 6).
 - **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
   (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
   Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +
