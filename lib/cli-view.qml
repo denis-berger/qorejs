@@ -32,9 +32,15 @@ Screen {
     property var current: null          // the resolved node
     property var unsub: null            // current core.subscribe handle
 
+    // The Table's selected row, exposed for a host (programmatic deep-select)
+    // and for headless driving (the cursor an out-of-process test asserts on).
+    property int tableRow: tbl.currentIndex
+    function setTableRow(i) { tbl.currentIndex = i }
+
     // Modal form state (set/add share one Popup).
     property var formSchema: []
     property var formValues: ({})
+    property var formDirty: ({})        // per-field: true once the user touches it
     property var formErrors: ({})
     property string formTitle: ""
     property string formSelector: ""    // resource set only
@@ -56,15 +62,28 @@ Screen {
     }
 
     // ---- column defs + styled items from a node's schema -------------------
-    function widthFor(field) {
-        var n = field.name.length
-        return (n > 8 ? n : 8) + 2
+    // Width = max(header, widest RAW cell value) + 2, floored at 8, capped at 32
+    // so a short header over long data (e.g. mac=aa:bb:cc:00:00:01) no longer
+    // clips. Capped so one runaway value can't blow the column past the screen.
+    function cellText(v) {
+        if (v === undefined || v === null) return ""
+        if (typeof v === "object") return v.text || ""   // styled {text,...} (defensive)
+        return String(v)
     }
-    function schemaCols(schema) {
+    function widthFor(field, items) {
+        var w = Math.max(8, field.name.length)
+        for (var r = 0; r < items.length; r++) {
+            var s = cellText(items[r][field.name])
+            if (s.length > w) w = s.length
+        }
+        return Math.min(32, w) + 2
+    }
+    function schemaCols(schema, items) {
+        items = items || []
         var out = []
         for (var i = 0; i < schema.length; i++) {
             var f = schema[i]
-            out.push({ header: f.name, width: widthFor(f), key: f.name })
+            out.push({ header: f.name, width: widthFor(f, items), key: f.name })
         }
         return out
     }
@@ -98,20 +117,25 @@ Screen {
         root.currentPath = path
         root.current = core.node(path)
         if (root.unsub) { root.unsub(); root.unsub = null }
-        refresh()
+        refresh(true)   // new node -> reset the table cursor to row 0
         if (root.current && (root.current.kind === 'resource' || root.current.kind === 'singleton'))
             root.unsub = core.subscribe(path, refresh)
     }
 
-    function refresh() {
+    // resetSelection=true (node switch) snaps the cursor to row 0; false
+    // (push/poll/manual `r`) PRESERVES it across the model reassign, clamped to
+    // the new count — otherwise a live NOTIFY mid-browse jumps the selection
+    // back to row 0 (the cursor jump pollMs avoids; push hits the same path).
+    function refresh(resetSelection) {
         if (!root.current) return
         var k = root.current.kind
         if (k === 'resource' || k === 'singleton') {
             var env = core.exec(root.currentPath, 'print', {})
             if (env && env.ok) {
-                tbl.columns = schemaCols(root.current.schema)   // fresh arrays (setters guard on ==)
+                var prev = resetSelection ? 0 : tbl.currentIndex
+                tbl.columns = schemaCols(root.current.schema, env.items)   // fresh arrays (setters guard on ==)
                 tbl.model = styledItems(env.items, root.current.schema)
-                tbl.currentIndex = 0
+                tbl.currentIndex = Math.max(0, Math.min(prev, Math.max(0, tbl.count - 1)))
                 detailHint.text = ""
             } else {
                 tbl.model = []
@@ -140,6 +164,7 @@ Screen {
         for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = row ? row[n] : undefined }
         root.formSchema = schema.filter(function (f) { return !f.readOnly })
         root.formValues = vals
+        root.formDirty = ({})
         root.formErrors = ({})
         root.formTitle = "set " + root.currentPath
         root.formSelector = root.current.kind === 'resource' ? String(tbl.currentIndex) : ""
@@ -159,6 +184,7 @@ Screen {
         var vals = ({})
         for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = schema[i]['default'] }
         root.formValues = vals
+        root.formDirty = ({})
         root.formErrors = ({})
         root.formTitle = "add " + root.currentPath
         root.submitCb = function (v) { return core.exec(root.currentPath, 'add', { params: v }) }
@@ -168,12 +194,16 @@ Screen {
     function submitForm() {
         var v = ({})
         var s = root.formSchema
-        // Omit unset (undefined) values so an add with only the required fields
-        // is valid — otherwise an untouched enum arrives as `undefined` and the
-        // enum validation rejects it.
+        // Send only DIRTY fields: the form pre-fills every field at open (and
+        // Input's onTextChanged re-fires at open), so "undefined" can't mark
+        // "untouched". Without this a one-field `set` would echo the whole row
+        // back through update — re-firing every NOTIFY on a qobject and
+        // clobbering a concurrent external edit to a different field. Required
+        // fields in an add are caught by validateParams (update=false) if left
+        // untouched.
         for (var i = 0; i < s.length; i++) {
             var n = s[i].name
-            if (root.formValues[n] !== undefined) v[n] = root.formValues[n]
+            if (root.formDirty[n]) v[n] = root.formValues[n]
         }
         var env = root.submitCb(v)
         if (env && env.ok) {
@@ -190,7 +220,9 @@ Screen {
                 else if (!generic) generic = e.msg
             }
         }
-        if (!Object.keys(errs).length && generic) errs._top = generic
+        // Always surface SOMETHING on failure: an ok:false with no errors used
+        // to leave the form open with no feedback (dead-end).
+        if (!Object.keys(errs).length) errs._top = generic || "(set failed: no details)"
         root.formErrors = errs
     }
 
@@ -201,8 +233,16 @@ Screen {
     // emits nothing, so the binding only runs once at form open (where
     // openSetForm/openAddForm do the one reassign that populates it). submitForm
     // reads the same object, so it still sees every keystroke.
+    //
+    // The guard skips the no-op write the open-time binding fires so it doesn't
+    // mark the field dirty: a defined pre-fill renders as its own string
+    // (loose ==, so 1500 ~ "1500"), and an UNSET field renders as "" (cur
+    // undefined + value ""). Only a genuine user edit differs -> dirty.
     function setField(name, value) {
+        var cur = root.formValues[name]
+        if (cur === undefined ? value === "" : cur == value) return
         root.formValues[name] = value
+        root.formDirty[name] = true
     }
 
     // ---- layout ------------------------------------------------------------
@@ -347,7 +387,16 @@ Screen {
                             focus: true
                             model: field.values || []
                             currentIndex: Math.max(0, (field.values || []).indexOf(root.formValues[field.name]))
-                            onCurrentIndexChanged: root.setField(field.name, currentItem)
+                            // The currentIndex binding fires onCurrentIndexChanged
+                            // at creation (index 0 -> the resolved row), which
+                            // would commit a value the user never picked — and if
+                            // the live enum value isn't in `values` (indexOf -1 ->
+                            // clamped to 0) it silently clobbers the real value
+                            // with values[0]. `settled` gates that out: only a
+                            // post-init navigation (a real user pick) commits.
+                            property bool settled: false
+                            Component.onCompleted: settled = true
+                            onCurrentIndexChanged: if (settled) root.setField(field.name, currentItem)
                         }
                     }
                     Label {
