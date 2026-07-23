@@ -48,6 +48,34 @@ static QString clipToCells(const QString& s, int maxCells)
     return out;
 }
 
+// A cell value is usually a plain string. It may instead be a map
+//   { text: string, fg?: int, bg?: int, attrs?: int }
+// for per-cell styling (schema-driven views tint bool/enum/status cells, the
+// table analogue of the line renderer's open-q #8 coloring). Unset fg/bg (-1)
+// and attrs (0) mean "inherit the row style". Used by both paint paths below.
+struct CellStyle {
+    QString text;
+    int fg = -1;
+    int bg = -1;
+    uint8_t attrs = 0;
+};
+static CellStyle styledCell(const QVariant& cell)
+{
+    CellStyle s;
+    if (cell.canConvert<QVariantMap>()) {  // toMap() on a non-map is empty, so guard
+        const QVariantMap m = cell.toMap();
+        if (!m.isEmpty()) {
+            s.text = m.value(QStringLiteral("text")).toString();
+            if (m.contains(QStringLiteral("fg")))   s.fg = m.value(QStringLiteral("fg")).toInt();
+            if (m.contains(QStringLiteral("bg")))   s.bg = m.value(QStringLiteral("bg")).toInt();
+            if (m.contains(QStringLiteral("attrs"))) s.attrs = uint8_t(m.value(QStringLiteral("attrs")).toUInt());
+            return s;
+        }
+    }
+    s.text = cell.toString();
+    return s;
+}
+
 // -----------------------------------------------------------------------------
 
 // C++ default appearance for the Model-B delegate path.
@@ -129,8 +157,12 @@ public:
 
             for (int c = 0; c < numCols; ++c) {
                 if (c > 0) { p->text(col, rowRow, sep, rowFg, rowBg, attrs); col += sepW; }
-                QString val = row.value(m_host->colDefKey(c)).toString();
-                p->text(col, rowRow, clipToCells(val, m_host->colDefWidth(c)), rowFg, rowBg, attrs);
+                // Per-cell fg/bg win over base+selection; attrs compose.
+                CellStyle cs = styledCell(row.value(m_host->colDefKey(c)));
+                int cf = cs.fg >= 0 ? cs.fg : rowFg;
+                int cb = cs.bg >= 0 ? cs.bg : rowBg;
+                uint8_t ca = uint8_t(attrs | cs.attrs);
+                p->text(col, rowRow, clipToCells(cs.text, m_host->colDefWidth(c)), cf, cb, ca);
                 col += m_host->colDefWidth(c);
             }
         }
@@ -524,8 +556,12 @@ void TuiTable::paint(tui::CellBuffer& buf, tui::ColorTier)
                 p->text(col, rowRow, m_separator, rowFg, rowBg, attrs);
                 col += m_separatorWidth;
             }
-            QString val = row.value(m_colDefs[c].key).toString();
-            p->text(col, rowRow, clipToCells(val, m_colDefs[c].width), rowFg, rowBg, attrs);
+            // Per-cell fg/bg win over base+selection; attrs compose.
+            CellStyle cs = styledCell(row.value(m_colDefs[c].key));
+            int cf = cs.fg >= 0 ? cs.fg : rowFg;
+            int cb = cs.bg >= 0 ? cs.bg : rowBg;
+            uint8_t ca = uint8_t(attrs | cs.attrs);
+            p->text(col, rowRow, clipToCells(cs.text, m_colDefs[c].width), cf, cb, ca);
             col += m_colDefs[c].width;
         }
     }

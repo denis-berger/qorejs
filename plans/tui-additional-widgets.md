@@ -363,6 +363,58 @@ field survey (`tui.md:183–191`).
   off the object), #10 (`QStringList`/`QList` aren't JS Arrays), #13 (don't
   collide `Q_PROPERTY` with same-name `Q_INVOKABLE`).
 
+### 7.1 Selection editing in `Input`
+
+**Status:** not started. Surfaced via `lib/cli-view.qml` set form — editing an
+existing field value (e.g. `interval`) can't select-then-replace: Shift+Arrows
+move the cursor instead of extending a region, and there is no delete-region.
+`Tui.Input` is single-cursor only today.
+
+**Cause:** `keyEvent` (`lib/tui/widgets/input.cpp:224`) reads `e.modifiers` for
+`tui::Ctrl` chords only (Ctrl-A/E/B/F/U/K/W — the readline set); **Shift is
+ignored**, so `Left`/`Right` (327-332) and `Backspace`/`Delete` (310-326) are
+bare single-char ops. State is one `m_cursorPos`; there is no anchor/mark, so a
+region cannot be represented. Not a `cli.js` concern — the form only reads
+`Input.text`; all editing lives in the widget.
+
+**Workarounds in place now:** Ctrl-U (kill to line start), Ctrl-K (kill to end),
+Ctrl-W (delete prev word), Ctrl-A/Ctrl-E (jump ends), Backspace, Insert
+(overwrite). To replace a whole value: Ctrl-A Ctrl-K then retype.
+
+**Design (when built):**
+- State: `int m_anchorPos` alongside `m_cursorPos`. Region = the span between
+  them (inclusive-empty when equal → no selection). Clear the anchor on any
+  non-extending movement (plain arrows, click, typing) so selections are
+  transient like readline.
+- **Shift+Arrows / Shift+Home / Shift+End** extend the region (move cursor, keep
+  anchor); plain variants clear it. Requires `keyEvent` to branch on
+  `(modifiers & tui::Shift)`.
+- **Region ops** short-circuit before the single-char path:
+  - `Backspace` with a region → delete it; `Delete` likewise (forward).
+  - Ctrl-U / Ctrl-K still kill to line ends; if a region is active, kill the
+    region instead (match readline's kill-region semantics, or keep current
+    line-kill — decide; line-kill is simpler and already covers whole-value
+    replace).
+  - A typed char / paste replaces the region (delete + insert at cursor).
+- **Clipboard:** optional. Ctrl-W (emacs kill-region) → an internal kill-ring
+  (string, last-write-wins); Ctrl-Y yanks it. Terminals give no reliable
+  clipboard without OSC 52 (a separate `Link`/OSC-8-adjacent emitter; defer).
+  v1 = kill-ring only, no host clipboard.
+- **Paint:** render the region inverse (OR-merge `AttrReverse` onto the cells'
+  attrs, like the focus/synthetic-cursor merge at `input.cpp:32`/`216`). Respect
+  `scrollOffset` so a region wider than the field scrolls correctly.
+
+**Scope/risk:** ~60-80 lines in `input.{h,cpp}` + an inverse-region paint path.
+Self-contained — no layout change (paint-only), no new Q_PROPERTY beyond a
+read-only `hasSelection` if a host wants it. The same Input backs the REPL line
+(`app/qorejs/repl-tui.qml`) and inherits for free. `Mouse` drag-to-select is a
+separate follow-up (needs `mousePressEvent`/`mouseMoveEvent` on Input; defer).
+
+**Tests:** PTY-driven `tests/tui/test-tui-input-select.sh` — Shift-Left extends
+backward over typed text, Backspace deletes the region (assert remaining text),
+Ctrl-W kill-region + Ctrl-Y yanks it back, plain-Left clears the selection.
+Inspect-based check that the region cells carry reverse attrs.
+
 ## 8. Suggested first milestone (if shipping incrementally)
 
 A "forms & content" milestone that's all Tier 0/1, self-contained, no

@@ -327,6 +327,26 @@ Table {
 }
 ```
 
+### Per-cell styling
+
+A cell value is usually a plain string. It may instead be a map
+`{ text, fg?, bg?, attrs? }` to color a single cell — e.g. a bool `true`→green /
+`false`→red, an enum tint, or a status badge (the table analogue of the line
+renderer's coloring). Per-cell `fg`/`bg` win over the base **and** selection row
+colors; `attrs` compose on top (so a selected styled cell still shows the
+selection underline/reverse). A plain-string cell behaves exactly as before.
+
+```qml
+model: [
+    { name: "router1", state: { text: "UP",   fg: 0x00FF00 } },
+    { name: "router2", state: { text: "DOWN", fg: 0xFF0000 } },
+    { name: "router3", state: "UP" }          // plain string — no cell color
+]
+```
+
+Styling is whole-cell only (no intra-cell spans) and there is no per-cell
+callback — encode richer presentation as separate columns or a custom widget.
+
 ## Progress
 
 A horizontal bar, `value` in `0..1`.

@@ -474,10 +474,19 @@ QJSValue Repl::schemaOf(const QJSValue& obj)
                           isEnum ? QStringLiteral("enum") : typeOf(p));
         if (isEnum) {
             const QMetaEnum e = p.enumerator();
+            // `values` = key NAMES (QMetaEnum::key, declaration order) — the
+            // display/validation set. `numbers` = the matching underlying ints
+            // (QMetaEnum::value), same order. A Qt enum property READS as its int
+            // from JS, so the cli.qobject backend needs `numbers` to map int<->key
+            // and round-trip an enum by its key string (like array/sql enums).
             QJSValue vals = m_engine.newArray(e.keyCount());
-            for (int k = 0; k < e.keyCount(); ++k)
+            QJSValue nums = m_engine.newArray(e.keyCount());
+            for (int k = 0; k < e.keyCount(); ++k) {
                 vals.setProperty(k, QString::fromLatin1(e.key(k)));
+                nums.setProperty(k, e.value(k));
+            }
             field.setProperty(QStringLiteral("values"), vals);
+            field.setProperty(QStringLiteral("numbers"), nums);
         }
         field.setProperty(QStringLiteral("readOnly"), !p.isWritable());
         // NOTIFY signal name (open-q "onChanged"): lets a view subscribe to

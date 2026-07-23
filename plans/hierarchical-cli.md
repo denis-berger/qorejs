@@ -57,8 +57,12 @@
 > every subscriber on a node. array/sql/live backends offer no `onChanged`
 > (in-band or pull-only), so `subscribe` there returns a harmless no-op
 > unsubscribe. Covered by `tests/test-cli-qobject.js` (subscribe/unsub,
-> multi-subscriber fan-out, no-onChanged + unknown-path no-ops). Remaining: the
-> schema-driven TUI/Wui projections (step 6). The doc captures the
+> multi-subscriber fan-out, no-onChanged + unknown-path no-ops). **Step 6
+> (schema-driven TUI projection) LANDED** — `lib/cli-view.qml` +
+> `cli.runView(core)`: a fullscreen tree+table+form projection over the model
+> (no line grammar), live-refreshed via `subscribe`, with a per-cell-styled
+> `Tui.Table` (bool cells tinted green/red). See sequencing step 6. Remaining:
+> only the Wui projection (once `wui.md` is built). The doc captures the
 > shape and seams so future-us builds in one direction rather than re-deriving
 > it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
@@ -345,9 +349,30 @@ must be projection-ready first.
    `InlineRegion.log()` verbatim; cooked-mode/pipes stay plain.
    *Deferred:* candidate menus / detail panes, history persistence — polish over
    the working line-in-TUI core.
-6. **Schema-driven TUI projection** — menus/forms/tables generated from the
-   model layer, no line grammar involved (§Projections). Wui projection once
-   `wui.md` is implemented.
+6. **Schema-driven TUI projection** *(LANDED — `lib/cli-view.qml` +
+   `cli.runView(core, path?, {pollMs?})`)* — the second front-end over the
+   model, no line grammar. A fullscreen `Tui.Screen` walks the whole command
+   tree: a left `Tui.Tree` of containers (deep-links to `path` on launch via a
+   flat-index scan of the nav model, since `Tui.Tree.visibleRows()` strips
+   `data`), a right `Tui.Table` for the selected resource/singleton (rows =
+   `exec('print')`, columns from `node.schema`; a singleton is just a 1-row
+   resource here — `exec('set',{params})` routes to `execSetSingleton` by kind),
+   and a modal `Popup` form for `set`/`add` with one widget per schema field
+   type (string/int/float→`Input`, bool→`Checkbox`, enum→`List`, readOnly→shown
+   dim + filtered from the submit). The form reads the RAW item via
+   `exec('print')`, not `tbl.currentItem` — the table holds styled rows. Live
+   refresh via `core.subscribe(path, refresh)` (the just-landed push channel; a
+   qobject NOTIFY fires for any write), plus manual `r`, plus opt-in `pollMs`
+   for pull-only backends (array/sql/live). Single-letter verbs `e` (set) / `a`
+   (add) / `r` / `?` work regardless of pane focus; Tab toggles tree↔table.
+   Closes the `onChanged` loop end-to-end. **Prereq C++ tweak:** `Tui.Table`
+   gained per-cell styling — a cell value may be `{text, fg?, bg?, attrs?}`
+   (per-cell fg/bg win over base+selection; attrs compose) — so the projection
+   tints bool cells green/red to match the line renderer's open-q #8 coloring
+   (`lib/tui/widgets/table.cpp` `styledCell()`, both paint paths). Covered by
+   `examples/cli-view.js` + pty-driven `tests/test-cli-view.sh`, and
+   `tests/tui/test-tui-table-styled.sh` for the per-cell colors. Wui projection
+   remains, once `wui.md` is implemented.
 
 ## Open questions
 

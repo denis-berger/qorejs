@@ -7,9 +7,10 @@
 // mutation shows on the next print, add/remove/set-readOnly fail cleanly, and
 // export emits a replayable `set` line. QtCore only — no // requires: directive.
 //
-// v1 note: Qt enum properties read as their int value from JS, so this test
-// asserts timerType is reflected as an enum but does NOT round-trip it by key
-// name (assigning "CoarseTimer" to a Qt enum prop is not a JS-level conversion).
+// Enum round-trip: Qt enum properties read as their underlying int from JS, but
+// schemaOf carries the key names (`values`) with matching ints (`numbers`), so
+// the qobject backend maps int<->key: `print` shows the key, `set timerType=...`
+// accepts the key and writes the int the WRITE function expects.
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 
@@ -60,6 +61,27 @@ t.run("qobject print tracks external mutation", function () {
     timer.interval = 4321;                       // mutate the real object directly
     var env = tree.exec("/clock", "print");
     t.equal(env.items[0].interval, 4321, "print sees the external change");
+});
+
+t.run("qobject enum round-trips by key name", function () {
+    var sch = find(tree.node("/clock").schema, "timerType");
+    t.ok(sch.values.length >= 3, "enum keys present");
+    t.equal(sch.numbers.length, sch.values.length, "numbers aligned with values");
+    // print maps the live int -> its key, NOT a bare int. Derive the expected
+    // key from the QTimer's actual default (CoarseTimer=1), not a hardcoded name.
+    var defKey = sch.values[sch.numbers.indexOf(timer.timerType)];
+    var p = tree.exec("/clock", "print");
+    t.equal(p.items[0].timerType, defKey, "print shows the enum key, not the int");
+    // set by key writes the matching int through to the real QTimer.
+    var target = defKey === "PreciseTimer" ? "CoarseTimer" : "PreciseTimer";
+    var env = tree.exec("/clock", "set", { params: { timerType: target } });
+    t.equal(env.ok, true, "set by key ok");
+    t.equal(env.items[0].timerType, target, "echoed back as the key");
+    t.equal(timer.timerType, sch.numbers[sch.values.indexOf(target)],
+        "wrote the underlying int to the QTimer");
+    // An invalid key fails enum validation, not a silent int write.
+    var bad = tree.exec("/clock", "set", { params: { timerType: "BogusTimer" } });
+    t.equal(bad.ok, false, "unknown enum key rejected");
 });
 
 // ---- write path: singleton set writes THROUGH to the real object ----------

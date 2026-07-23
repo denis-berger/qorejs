@@ -801,10 +801,13 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   front-end-agnostic peer to the `repl` core, hostable by the same line/TUI
   front-ends. Largely LANDED: tree + CRUD verbs + selector grammar, the four
   backends, `js` REPL interop, `export`/`import` round-trip, the Tui line host
-  (`cli.runTui` + opt-in ANSI coloring), and change notification
+  (`cli.runTui` + opt-in ANSI coloring), change notification
   (`core.subscribe` + backend `onChanged`; the qobject backend wires `Q_PROPERTY`
-  NOTIFY signals surfaced by `Repl::schemaOf`). Remaining: the schema-driven
-  TUI/Wui projections (step 6).
+  NOTIFY signals surfaced by `Repl::schemaOf`), and the schema-driven TUI
+  projection (`cli.runView` / `lib/cli-view.qml`: fullscreen tree + table + form
+  over the model, live-refreshed via `subscribe`; ships with per-cell-styled
+  `Tui.Table` — a cell may be `{text, fg?, bg?, attrs?}`). Remaining: the Wui
+  projection (once `wui.md` is built).
 - **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
   (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
   Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +
