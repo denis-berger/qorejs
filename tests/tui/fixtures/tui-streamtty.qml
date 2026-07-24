@@ -2,17 +2,20 @@ import QtQml
 import Tui
 import Qore.Network  // TcpServer {} / TcpSocket {} — host-portable network plugin
 
-// StreamTty loopback: a Screen backed by a TcpSocket (ttyDevice), rendering to a
-// loopback TcpServer that reads the ANSI and sends a keystroke back. Proves
-// plans/tui-terminal-abstraction.md Slice 2 end-to-end — the Screen swaps its
-// stand-in tty for a StreamTty over the socket (Decision §7.4 / §7.3), ANSI rung-1
-// flows out, keystrokes flow back.
-//
-// Flow: Screen.ttyDevice = sock (set before completion → swap in initTerminal).
-// Timer connects sock to a loopback server. On connect, flip the Label text → a
-// diff render whose bytes now land on the connected socket → the server's
-// accepted end reads "REMOTE_OK" (ANSI-stripped) and writes 'q' back. The Screen
-// dispatches the key and prints STREAMTTY_OK + exits.
+// StreamTty loopback with the §7.1 handshake. A Screen backed by a TcpSocket
+// (ttyDevice) renders to a loopback TcpServer; the server's accepted end is the
+// "client" — it opens with a HANDSHAKE frame (cols/rows/tier) so the Screen's
+// StreamTty becomes ready and renders, then reads the rendered ANSI and sends a
+// framed KEYS 'q' back. Proves the ttyDevice swap + framed protocol + readiness
+// gate end-to-end. Handshakes at exactly 80x24 on purpose — that is the
+// short-circuit trap (setSize's same-value guard would swallow the sizeChanged
+// emit and wedge the screen blank); the handshake path bypasses it.
+
+// qorejs control frame: [type:u8][len:u32 BE][payload]. Header bytes are all
+// <0x80 so a JS string -> QByteArray (UTF-8) reproduces them byte-for-byte.
+// (Defined as a local function inside the handler below — QML disallows a
+// top-level function before the root object.)
+
 Screen {
     id: screen
     ttyDevice: sock
@@ -23,28 +26,35 @@ Screen {
 
     TcpSocket {
         id: sock
-        onConnected: lbl.text = "REMOTE_OK"   // tree change → diff render → ANSI → accepted
+        onConnected: lbl.text = "REMOTE_OK"   // tree change -> scheduleRender (deferred until ready)
     }
 
     TcpServer {
         id: srv
         onNewConnection: {
+            function frame(type, payload) {
+                var n = payload.length
+                return String.fromCharCode(type, (n >> 24) & 255, (n >> 16) & 255,
+                                           (n >> 8) & 255, n & 255) + payload
+            }
             var acc = srv.nextPendingConnection()
             acc.readyRead.connect(function() {
                 var raw = acc.readAll()
-                // Strip ANSI (CSI) so we can grep the visible text.
                 var clean = raw.toString().replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "")
                 screen.recvBuf = screen.recvBuf + clean
                 if (screen.recvBuf.indexOf("REMOTE_OK") >= 0 && !screen.sentKey) {
                     screen.sentKey = true
-                    acc.write("q")            // send a keystroke back over the socket
+                    acc.write(frame(0x01, "q"))     // framed KEYS -> StreamTty -> KeyParser
                 }
             })
+            // Open with the handshake so the Screen's StreamTty becomes ready and
+            // the deferred render fires (first frame on first sizeChanged).
+            acc.write(frame(0x03, JSON.stringify({ cols: 80, rows: 24, tier: "truecolor" })))
         }
     }
 
     onKeyPressed: {
-        if (text === "q") {                   // round-tripped input → done
+        if (text === "q") {                   // round-tripped input -> done
             console.error("STREAMTTY_OK")
             exit(0)
         }

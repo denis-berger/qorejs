@@ -750,10 +750,21 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   the two ~90% copy-paste `doRender` bodies collapsed into one concrete
   `TuiScreenBase::doRender()`; placement hooks are `overlaysSupported()` (gates
   `paintOverlays`) + `prepareRegion(termRows)` (inline clamp); `resized()` fires
-  on the back/region dimension mismatch. Behavior-identical, tests green. Remaining:
-  `SocketAnsiTty` (remote), `s_active`→registry + worker-guard dissolution (§6),
-  and §5's deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,
-  `overlaysSupported()` → terminal capability — no dedup gain).
+  on the back/region dimension mismatch. Behavior-identical, tests green. **§7.1
+  LANDED (StreamTty client handshake):** `StreamTty` parses a length-prefixed
+  control protocol off `readyRead` (`0x01` keys / `0x02` resize / `0x03`
+  handshake-JSON `{cols,rows,tier}`); the handshake sets size + colorTier +
+  `TuiAnsiTty::ready()` (default true) and writes `kEnterAlt` at handshake time
+  (not `start()` — the socket is unconnected at componentComplete in the loopback
+  topology); `ready()` gates `TuiScreenBase::doRender()` so the first frame
+  renders on the handshake's `sizeChanged` (no stale 80×24); `colorTierChanged()`
+  refreshes the cached tier + forces a full re-emit. Peer is qorejs-speaking;
+  raw-terminal/NAWS bridging stays the tui-remote WebSocket rung. Covered by
+  `tests/tui/test-tui-streamtty{,-restore,-closed,-resize}.sh`.
+  Remaining:
+  qorejs `--remote-ui`/`--serve` host plumbing, `s_active`→registry + worker-guard
+  dissolution (§6), and §5's deferred sub-parts (regionHeight/clearOnExit →
+  `TuiTerminalConfig`, `overlaysSupported()` → terminal capability — no dedup gain).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,

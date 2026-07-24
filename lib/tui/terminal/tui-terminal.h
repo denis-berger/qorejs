@@ -69,6 +69,11 @@ public:
     tui::CellBuffer& buffer() { return m_back; }   // back buffer; doRender sizes+clears+paints into it
     tui::ColorTier   colorTier() const { return m_tier; }
 
+    // §7.1: tty size+caps established. Local/Headless/Buffer are always ready;
+    // a StreamTty gates on the client handshake so the Screen defers the first
+    // render until size/colorTier are known (no stale 80x24 frame).
+    bool ready() const { return m_tty ? m_tty->ready() : true; }
+
     // --- frame output ---
     // Emits diff-vs-front (or full when forced), cursor sequence, writes to the
     // tty, swaps front=back, updates lastOutput. Forced when: first frame,
@@ -121,6 +126,7 @@ private:
     void onTtyData(const QByteArray& bytes);   // feed KeyParser, start escape timer, drain
     void onEscapeTimeout();                    // flushEscape + drain
     void onTtySizeChanged();                   // emit termResized (clamp is the Screen's job)
+    void onTtyColorTierChanged();              // §7.1: refresh cached tier + force a full re-emit
     void drainKeys();                          // KeyParser -> keyEvent; 0x03 -> interrupted + return
     void drainMouse();                         // KeyParser mouse -> mouseEvent
     void appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,

@@ -48,10 +48,21 @@
 > rejected). Deferred: **worker-guard dissolution** (kept — single event loop is
 > main-thread so it never fires; thread-per-connection is §7.3's fallback) and the
 > **console→Log fold** (§7.2, superseded by qml-logging).
-> Remaining: resize handshake (§7.1 — host setSize hook);
-> qorejs `--remote-ui`/`--serve` host plumbing (currently JS/QML-driven via
+> Remaining: qorejs `--remote-ui`/`--serve` host plumbing (currently JS/QML-driven via
 > `ttyDevice`); §5 deferred sub-parts (regionHeight/clearOnExit →
 > `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
+> **§7.1 LANDED** (the client handshake): `StreamTty` parses a length-prefixed
+> control protocol (0x01 keys / 0x02 resize / 0x03 handshake-JSON) off `readyRead`,
+> the handshake sets size + colorTier + `ready()` and writes `kEnterAlt` (the enter
+> fires at handshake, not `start()`, because the socket is unconnected at
+> componentComplete in the loopback topology); `TuiAnsiTty::ready()` (default true)
+> gates `TuiScreenBase::doRender()` so no stale 80x24 frame paints first — first
+> frame renders on the handshake's `sizeChanged`; `colorTierChanged()` refreshes
+> the cached tier. The `setSize` same-value short-circuit is bypassed in the
+> handshake (direct `m_size=` + unconditional emit) so an exactly-80x24 client
+> still wakes. Covered by `tests/tui/test-tui-streamtty{,-restore,-closed,-resize}.sh`.
+> Peer is qorejs-speaking; raw-terminal/NAWS bridging stays the tui-remote
+> WebSocket rung.
 >
 > **§5.3 + SocketAnsiTty LANDED (as `StreamTty`).** The restore-seq seam is in:
 > `restore-sequences.h` (shared enter/restore/mouse constants + `tui::restoreSequence`
@@ -87,10 +98,10 @@
 > normal exit). Example: `examples/remote-screen.js` serves a Screen over a
 > loopback socket via `ttyDevice`.
 >
-> **Known gap (deferred to §7.1):** `StreamTty::start()` is a no-op, so it never
-> sends the alt-screen ENTER (`?1049h`) to the client — only the restore's
-> `?1049l` flows. And it renders at a fixed 80×24 (no client-size handshake yet).
-> Both are §7.1 (client handshake) work; the restore fix above is independent.
+> **§7.1 closed this gap:** `StreamTty` now sends the alt-screen ENTER (`?1049h`)
+> at handshake time (the device is provably connected then — `start()` runs at
+> componentComplete when the loopback socket may still be unconnected) and renders
+> at the client-advertised size, not a fixed 80×24. See §4 (LANDED).
 
 ## Slice A gotchas (discovered in implementation)
 
@@ -266,7 +277,23 @@ Consequences:
 - **`s_active` singleton → registry** (`QSet<TuiScreenBase*>`), needed only for
   the remaining process-global (console redirect — §6).
 
-## 4. SocketAnsiTty handshake (open — §7.1)
+## 4. SocketAnsiTty handshake (LANDED — §7.1)
+
+> **Implemented in `StreamTty` (`lib/tui/terminal/stream-ansi-tty.h`).** The wire
+> format is a length-prefixed control frame `[type:u8][len:u32 BE][payload]`:
+> `0x01` keys (raw bytes → `dataReceived`), `0x02` resize (JSON `{cols,rows}` →
+> `setSize`), `0x03` handshake (JSON `{cols,rows,tier[,term]}` → size + tier +
+> `ready()` + write `kEnterAlt` + emit `sizeChanged`). `TuiAnsiTty::ready()`
+> (default true) gates `TuiScreenBase::doRender()`, so the first frame waits for
+> the handshake; `colorTierChanged()` refreshes the cached tier + forces a full
+> re-emit. The enter fires at handshake (not `start()`), because the socket is
+> unconnected at componentComplete in the loopback topology. The handshake sets
+> `m_size` directly + emits unconditionally — the public `setSize`'s same-value
+> short-circuit would wedge an exactly-80×24 client. Unknown type / oversize /
+> truncated trailing frame → `closed()` (no resync; the peer is qorejs-speaking).
+> Covered by `tests/tui/test-tui-streamtty{,-restore,-closed,-resize}.sh`. The
+> contract below is the design; raw-terminal/NAWS bridging stays the tui-remote
+> WebSocket rung 4/5.
 
 A local TTY answers `size()`/`colorTier()` synchronously (`ioctl`, env). A socket
 **cannot** — those arrive after connect. So the contract is: **`start()` does not
@@ -406,7 +433,7 @@ the terminal scrollback is just a backend, so this stops being special.
 
 | # | Question | Notes |
 |---|----------|-------|
-| 7.1 | SocketAnsiTty handshake format | size + colorTier before first present; "first frame on first sizeChanged" |
+| 7.1 | SocketAnsiTty handshake format | **LANDED.** Length-prefixed control protocol (keys/resize/handshake-JSON); `ready()` gates the first present; first frame on the handshake `sizeChanged`. Size + colorTier + alt-screen ENTER before first present. |
 | 7.2 | Console redirect with N terminals | disable in server mode, or fold into qml-logging |
 | 7.3 | Threading model | single event loop (preferred) vs thread-per-connection (only if a screen starves others) |
 | 7.4 | Where do `SocketAnsiTty`/server live? | qorejs-owned `Qore` URI (not host-agnostic `Tui`) — it is a host concern |

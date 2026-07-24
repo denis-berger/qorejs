@@ -60,6 +60,14 @@ public:
     // console-redirect gate (only the local screen captures qInstallMessageHandler).
     virtual bool ownsControllingTerminal() const { return false; }
 
+    // §7.1: has this tty's size + caps been established? Local/Headless/Buffer
+    // answer synchronously at construction (true); a StreamTty waits for the
+    // client handshake frame before the first present() — "start() does not
+    // imply ready; the first frame renders on the first sizeChanged." The Screen
+    // gates doRender() on this so no stale 80x24 frame paints before the
+    // handshake arrives.
+    virtual bool ready() const { return true; }
+
     // Reverse-direction surface — drive the tty instead of just talking to it.
     // Defaults are no-ops so Local/Headless are unaffected; BufferAnsiTty
     // overrides them (sendInput→dataReceived, sendResize→sizeChanged,
@@ -71,5 +79,6 @@ public:
 signals:
     void dataReceived(const QByteArray& bytes);   // raw keystrokes
     void sizeChanged();                            // SIGWINCH / resize
+    void colorTierChanged();                       // §7.1: caps changed after construction
     void closed();
 };

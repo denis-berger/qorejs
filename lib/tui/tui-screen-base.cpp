@@ -245,6 +245,16 @@ void TuiScreenBase::doRender()
 {
     m_renderPending = false;
 
+    // §7.1: a socket-backed Screen (StreamTty) defers its first frame until the
+    // client handshake establishes size + caps — otherwise the direct
+    // componentComplete doRender would paint a stale 80x24 grid. The handshake's
+    // sizeChanged -> onSigwinch -> scheduleRender re-arms this once ready().
+    // Local/Headless/Buffer are always ready, so this gate is a no-op for them.
+    // Must run before the firstRender/m_columns mutations below so a deferred
+    // render leaves m_everRendered clean for the real first frame.
+    if (!m_terminal->ready())
+        return;
+
     const QSize term = m_terminal->termSize();
     const int cols     = term.width();
     const int termRows = term.height();

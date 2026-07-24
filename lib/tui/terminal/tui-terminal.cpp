@@ -24,9 +24,10 @@ TuiTerminal::TuiTerminal(std::unique_ptr<TuiAnsiTty> tty, TuiTerminalConfig cfg,
     connect(m_escapeTimer, &QTimer::timeout, this, &TuiTerminal::onEscapeTimeout);
 
     if (m_tty) {
-        connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiTerminal::onTtyData);
-        connect(m_tty.get(), &TuiAnsiTty::sizeChanged,  this, &TuiTerminal::onTtySizeChanged);
-        connect(m_tty.get(), &TuiAnsiTty::closed,       this, &TuiTerminal::closed);
+        connect(m_tty.get(), &TuiAnsiTty::dataReceived,    this, &TuiTerminal::onTtyData);
+        connect(m_tty.get(), &TuiAnsiTty::sizeChanged,     this, &TuiTerminal::onTtySizeChanged);
+        connect(m_tty.get(), &TuiAnsiTty::colorTierChanged,this, &TuiTerminal::onTtyColorTierChanged);
+        connect(m_tty.get(), &TuiAnsiTty::closed,          this, &TuiTerminal::closed);
     }
 }
 
@@ -69,9 +70,10 @@ void TuiTerminal::replaceTty(std::unique_ptr<TuiAnsiTty> tty)
     m_tty = std::move(tty);
     if (m_tty) {
         m_tier = m_tty->colorTier();
-        connect(m_tty.get(), &TuiAnsiTty::dataReceived, this, &TuiTerminal::onTtyData);
-        connect(m_tty.get(), &TuiAnsiTty::sizeChanged,  this, &TuiTerminal::onTtySizeChanged);
-        connect(m_tty.get(), &TuiAnsiTty::closed,       this, &TuiTerminal::closed);
+        connect(m_tty.get(), &TuiAnsiTty::dataReceived,    this, &TuiTerminal::onTtyData);
+        connect(m_tty.get(), &TuiAnsiTty::sizeChanged,     this, &TuiTerminal::onTtySizeChanged);
+        connect(m_tty.get(), &TuiAnsiTty::colorTierChanged,this, &TuiTerminal::onTtyColorTierChanged);
+        connect(m_tty.get(), &TuiAnsiTty::closed,          this, &TuiTerminal::closed);
     }
 }
 
@@ -258,6 +260,19 @@ void TuiTerminal::onTtySizeChanged()
 {
     // The Screen (onSigwinch) re-clamps its regionHeight and schedules a
     // re-render; present()'s region-change detection then forces a full frame.
+    emit termResized(termSize());
+}
+
+void TuiTerminal::onTtyColorTierChanged()
+{
+    // §7.1: the StreamTty handshake (or a later recap) changed the caps. Refresh
+    // the cached tier and force a full re-emit — a tier-only change leaves the
+    // region size unchanged, so present()'s regionChanged would be false and a
+    // diff would ship stale colors. Reuse termResized as the "schedule a render"
+    // channel (the Screen's onSigwinch -> scheduleRender coalesces via
+    // m_renderPending, so firing this and sizeChanged back-to-back is safe).
+    m_tier = m_tty ? m_tty->colorTier() : m_tier;
+    m_forceFull = true;
     emit termResized(termSize());
 }
 
