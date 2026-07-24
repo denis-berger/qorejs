@@ -34,6 +34,8 @@ the [Overview](01-overview.md), then dive into a topic.
 ### Operations
 - **[Running & testing](13-running-and-testing.md)** — headless runs, terminal
   restore, the `console.log` gotcha, and the `inspect()`/`Render` test hooks.
+- **[Remote UI](14-remote.md)** — `--serve` / `--remote-ui`: run a `Screen` on
+  one machine, render and drive it from another.
 
 Runnable examples live in [`examples/tui/`](../../examples/tui/); design notes in
 [`plans/`](../../plans/).

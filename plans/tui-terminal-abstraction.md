@@ -48,9 +48,24 @@
 > rejected). Deferred: **worker-guard dissolution** (kept — single event loop is
 > main-thread so it never fires; thread-per-connection is §7.3's fallback) and the
 > **console→Log fold** (§7.2, superseded by qml-logging).
-> Remaining: qorejs `--remote-ui`/`--serve` host plumbing (currently JS/QML-driven via
-> `ttyDevice`); §5 deferred sub-parts (regionHeight/clearOnExit →
-> `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
+> **§7.4 LANDED** (host plumbing): qorejs `--serve <app.qml> [host:port]` (default
+> `0.0.0.0:4242`) + `--remote-ui <host:port>` are first-class binary modes. Strategy:
+> embed the working example docs as qrc (mirroring `repl-tui.qml`) — `serve-host.js`
+> (generalized `examples/remote-screen.js`, loopback-client half dropped) +
+> `remote-client.qml` (from `examples/tui/remote-screen-client.qml`), loaded by thin
+> `runServe`/`runRemoteUi` in `app/qorejs/remote-mode.cpp` (each ≈ `runReplTui`:
+> load qrc doc, `disableAutoQuit`, return -1). Network stays in the dlopen'd
+> `Qore.Network` plugin (`require('qore:network')` / `import Qore.Network`) — the
+> host still links only Core+Qml (Qml itself transitively NEEDs QtNetwork, but no
+> qorejs target does). Covered by `tests/tui/test-serve-remote-ui.sh` (serve+'q'/done
+> via a scripted peer), `test-serve-drop.sh` (disconnect teardown, host resumes),
+> `test-remote-ui-loopback.sh` (full `--serve`↔`--remote-ui` PTY round-trip), and
+> `test-remote-args.sh` (arg/dispatch validation). Demo:
+> `examples/tui/remote-dashboard.qml` (dual-mode served/local device dashboard);
+> docs at `docs/tui/14-remote.md` (incl. the no-auth/no-TLS security note).
+> Remaining: §5 deferred sub-parts (regionHeight/clearOnExit →
+> `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain);
+> per-connection engine/thread isolation (§7.3).
 > **§7.1 LANDED** (the client handshake): `StreamTty` parses a length-prefixed
 > control protocol (0x01 keys / 0x02 resize / 0x03 handshake-JSON) off `readyRead`,
 > the handshake sets size + colorTier + `ready()` and writes `kEnterAlt` (the enter

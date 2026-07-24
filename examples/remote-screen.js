@@ -5,6 +5,11 @@
 // via the `ttyDevice` property and the Screen wraps it in a StreamTty, so frames
 // render out over the socket and keystrokes arrive back over it.
 //
+// NOTE: this mechanism is now a first-class binary mode — `qorejs --serve
+// <app.qml> [host:port]` and `qorejs --remote-ui <host:port>` (see
+// docs/tui/14-remote.md). This example is kept as the readable, self-contained
+// reference for HOW the serve loop works under those flags.
+//
 // By default this is a SELF-CONTAINED loopback demo: it also opens a client that
 // connects to its own server, handshakes, reads the rendered frame, and sends 'q'
 // — so it runs unattended (and in the example test suite). Pass `--serve` to skip
@@ -92,7 +97,8 @@ var watchdog = serve ? null : setTimeout(function () {
 // the demo it exits (the loopback client's 'q' is the whole point).
 function teardown(s, why) {
     var idx = live.indexOf(s);
-    if (idx >= 0) live.splice(idx, 1);
+    if (idx < 0) return;                        // already torn down (done + closed both fired)
+    live.splice(idx, 1);
     s.destroy();                               // ~StreamTty closes the socket -> client disconnects
     if (serve) {
         print("session ended (" + why + ") — waiting for the next client");

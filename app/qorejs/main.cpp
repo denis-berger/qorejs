@@ -2,6 +2,7 @@
 #include "esm-loader.h"
 #include "event-tracker.h"
 #include "qml-runner.h"
+#include "remote-mode.h"
 #include "repl-mode.h"
 #include "runner.h"
 
@@ -46,6 +47,10 @@ static void printHelp()
         << "  qorejs -e '<code>'             Evaluate one-liner (JS)\n"
         << "  qorejs -i, --interactive       Interactive REPL (Tui editing +\n"
         << "                                 history on a TTY; line-mode if piped)\n"
+        << "  qorejs --serve <app.qml> [host:port]\n"
+        << "                                 Serve a Screen-rooted .qml over TCP\n"
+        << "                                 (default 0.0.0.0:4242)\n"
+        << "  qorejs --remote-ui <host:port> Render a remote --serve Screen locally\n"
         << "  qorejs --version\n"
         << "  qorejs --help\n";
 }
@@ -93,6 +98,46 @@ int main(int argc, char** argv)
             ::isatty(STDIN_FILENO) && ::isatty(STDOUT_FILENO);
         int immediate = interactiveTty ? runReplTui(*rt.engine, *rt.tracker)
                                        : runRepl(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--serve") {
+        // args: --serve <app.qml> [host:port]
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --serve requires a .qml path\n";
+            return 1;
+        }
+        // argv[1] = app.qml, argv[2] = host:port (serve-host.js reads both).
+        Runtime rt = makeRuntime(QStringLiteral("<serve>"), args.mid(1));
+        int immediate = runServe(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--remote-ui") {
+        // args: --remote-ui <host:port>
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --remote-ui requires a host:port\n";
+            return 1;
+        }
+        // Split host:port into two argv entries the client .qml reads as
+        // argv[1] = host, argv[2] = port.
+        const QString hp = args.at(1);
+        const int colon = hp.lastIndexOf(':');
+        if (colon < 0) {
+            QTextStream(stderr)
+                << "qorejs: --remote-ui expects host:port (got '"
+                << hp << "')\n";
+            return 1;
+        }
+        QStringList hostPort{hp.left(colon), hp.mid(colon + 1)};
+        Runtime rt = makeRuntime(QStringLiteral("<remote-ui>"), hostPort);
+        int immediate = runRemoteUi(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

@@ -769,9 +769,15 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   signals — the pieces a script needs that qorejs doesn't expose to JS (raw
   termios, async byte-stdin, raw stdout). Used by `examples/tui/remote-screen-
   client.qml` to drive a `remote-screen.js --serve` host interactively.
+  **§7.4 host plumbing LANDED:** qorejs `--serve <app.qml> [host:port]` (default
+  `0.0.0.0:4242`) + `--remote-ui <host:port>` are first-class binary modes —
+  embedded qrc docs (`app/qorejs/serve-host.js` + `remote-client.qml`, mirroring
+  `repl-tui.qml`) loaded by thin `runServe`/`runRemoteUi` (`app/qorejs/remote-mode.cpp`);
+  network stays in the dlopen'd `Qore.Network` plugin so the host still links only
+  Core+Qml. Covered by `tests/tui/test-serve-remote-ui.sh`.
   Remaining:
-  qorejs `--remote-ui`/`--serve` host plumbing, `s_active`→registry + worker-guard
-  dissolution (§6), and §5's deferred sub-parts (regionHeight/clearOnExit →
+  `s_active`→registry + worker-guard dissolution (§6), per-connection engine/thread
+  isolation (§7.3), and §5's deferred sub-parts (regionHeight/clearOnExit →
   `TuiTerminalConfig`, `overlaysSupported()` → terminal capability — no dedup gain).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character

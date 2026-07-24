@@ -15,7 +15,7 @@ add_executable(qorejs ${QOREJS_SOURCES})
 # resolves via the engine's runtime import paths regardless of the qrc URL.
 qt_add_resources(qorejs "qorejs_assets"
     PREFIX "/qorejs"
-    FILES repl-tui.qml)
+    FILES repl-tui.qml serve-host.js remote-client.qml)
 
 # Emit to the build root (build/qorejs) — tests, examples and docs reference it.
 set_target_properties(qorejs PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
