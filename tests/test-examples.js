@@ -98,7 +98,7 @@ var examples = [
     { file: "examples/tui-replay.js",
       stdoutHas: ["after typing 'qore'", "qorejs!"] },
     { file: "examples/remote-screen.js",
-      stdoutHas: ["serving a Tui Screen", "client received frame",
+      stdoutHas: ["serving remote-screen.qml", "client received frame",
                   "host resumes"] },
     { file: "examples/tui/multi-remote-screen.js",
       stdoutHas: ["serving 3 Tui Screens", "session #1 up", "3/3 served",

@@ -760,7 +760,15 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   renders on the handshake's `sizeChanged` (no stale 80×24); `colorTierChanged()`
   refreshes the cached tier + forces a full re-emit. Peer is qorejs-speaking;
   raw-terminal/NAWS bridging stays the tui-remote WebSocket rung. Covered by
-  `tests/tui/test-tui-streamtty{,-restore,-closed,-resize}.sh`.
+  `tests/tui/test-tui-streamtty{,-restore,-closed,-resize}.sh`. **`LocalTerminal`**
+  (QML_NAMED_ELEMENT, `import Tui`) is the script-facing handle on the LOCAL
+  controlling terminal for a non-`Screen` program — it composes `LocalTtyAnsiTty`
+  (RawMode termios + alt-screen + crash-safe atexit/signal restore + stdin
+  QSocketNotifier + SIGWINCH) and re-exposes it as `start`/`stop`/`cols`/`rows`/
+  `write` + a binary-safe `frame(type,payload)` + `input`/`resized`/`closed`
+  signals — the pieces a script needs that qorejs doesn't expose to JS (raw
+  termios, async byte-stdin, raw stdout). Used by `examples/tui/remote-screen-
+  client.qml` to drive a `remote-screen.js --serve` host interactively.
   Remaining:
   qorejs `--remote-ui`/`--serve` host plumbing, `s_active`→registry + worker-guard
   dissolution (§6), and §5's deferred sub-parts (regionHeight/clearOnExit →

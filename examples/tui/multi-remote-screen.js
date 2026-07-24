@@ -17,6 +17,13 @@
 
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
+// qorejs control frame: [type:u8][len:u32 BE][payload] (header all <0x80).
+function frame(type, payload) {
+    var n = payload.length;
+    return String.fromCharCode(type, (n >> 24) & 255, (n >> 16) & 255,
+                               (n >> 8) & 255, n & 255) + payload;
+}
+
 var CLIENTS = 3;
 
 var server = new QTcpServer();
@@ -76,18 +83,22 @@ server.newConnection.connect(function () {
 // --- Loopback clients: stand in for CLIENTS independent remote terminals ---
 function openClient(n) {
     var client = new QTcpSocket();
-    var frame = "";
+    var recv = "";
     client.readyRead.connect(function () {
-        frame += client.readAll().toString();
+        recv += client.readAll().toString();
         // The banner is styled (markup → SGR runs), so "Session #N" is split by
         // escape codes in the RAW stream; search the STRIPPED visible text.
-        var visible = frame.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
+        var visible = recv.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
         if (/Session #\d/.test(visible) && !client.__answered) {
             client.__answered = true;
             var m = visible.match(/Session #(\d+)/);
             print("client " + n + " sees " + (m ? m[0] : "?") + " → sending 'q'");
-            client.write("q");
+            client.write(frame(0x01, "q"));
         }
+    });
+    // §7.1: handshake so each Screen becomes ready and renders its session banner.
+    client.connected.connect(function () {
+        client.write(frame(0x03, JSON.stringify({ cols: 80, rows: 24, tier: "truecolor" })));
     });
     client.connectToHost("127.0.0.1", port);
     return client;

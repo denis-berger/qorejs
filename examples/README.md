@@ -257,8 +257,39 @@ bus.subscribe("NameOwnerChanged", function (sigArgs) {
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `tui-dialog.js` | `qorejs tui-dialog.js` | A plain JS script pops up a modal Tui dialog (`dialog.qml`) via `Qt.createComponent` + `signalToPromise`, gets the answer, then pops up a **second** — "modal, then resume". Needs a real terminal. |
-| `remote-screen.js` | `qorejs remote-screen.js` | Serves a Tui `Screen` (`remote-screen.qml`) over a TCP socket instead of the local terminal, via the `ttyDevice` property (StreamTty seam). Self-contained loopback, so it runs unattended. Renders fixed 80×24 and sends no alt-screen enter yet (client-size handshake pending). |
-| `tui/multi-remote-screen.js` | `qorejs tui/multi-remote-screen.js` | Serves **N** independent Tui `Screen`s from one process — one per TCP connection (`multi-remote-screen.qml`), each carrying a distinct session id. The keystone of the §6 registry work: with `s_active` replaced by a registry, StreamTty screens (which own no controlling terminal) coexist on one event loop. Self-contained loopback (3 clients). |
+| `remote-screen.js` | `qorejs remote-screen.js [--serve [qml]]` | Serves a Tui `Screen` over a TCP socket instead of the local terminal, via the `ttyDevice` property (StreamTty seam). The default payload is `remote-screen.qml` — a live demo (clock + tick counter + keyboard-navigable theme picker). Self-contained loopback by default (runs unattended). `--serve` skips the loopback client and waits for a real external client (`tui/remote-screen-client.qml`) — and takes any Screen-rooted `.qml` as its payload, so it can serve the **whole widget gallery** or any other Tui example remotely: `qorejs remote-screen.js --serve examples/tui/tui-gallery.qml`. |
+| `tui/remote-screen-client.qml` | `qorejs tui/remote-screen-client.qml <host> <port>` | Interactive client that drives a `remote-screen.js --serve` host from a real terminal: connects, sends the §7.1 handshake, renders the remote ANSI verbatim, forwards local keystrokes as framed control messages, and resizes in-band on SIGWINCH. Uses `LocalTerminal` (raw termios + alt-screen + crash-safe restore, composed from the Tui `LocalTtyAnsiTty`). Press `q` to disconnect (the host tears the session down and waits for the next client). |
+| `tui/multi-remote-screen.js` | `qorejs tui/multi-remote-screen.js` | Serves **N** independent Tui `Screen`s from one process — one per TCP connection (`multi-remote-screen.qml`), each carrying a distinct session id. Each loopback client opens with the §7.1 control handshake before its session renders. The keystone of the §6 registry work: with `s_active` replaced by a registry, StreamTty screens (which own no controlling terminal) coexist on one event loop. Self-contained loopback (3 clients). |
+
+### Driving a remote Screen interactively
+
+`remote-screen.js` ships as a self-contained loopback demo, but add `--serve` and
+it waits for external clients. `tui/remote-screen-client.qml` is that client — a
+real terminal bridge. Run them in two terminals:
+
+```bash
+# terminal A — serve the default live demo (prints the port, then waits)
+qorejs examples/remote-screen.js --serve
+
+# terminal B — attach and drive (replace <port> with A's port); press q to quit
+qorejs examples/tui/remote-screen-client.qml 127.0.0.1 <port>
+```
+
+`--serve` takes any Screen-rooted `.qml`, so you can drive any Tui example
+remotely — e.g. the full widget gallery:
+
+```bash
+qorejs examples/remote-screen.js --serve examples/tui/tui-gallery.qml
+```
+
+The bridge sends the qorejs control handshake (`cols`/`rows`/`tier` from this
+terminal), renders the host's ANSI verbatim, forwards each keystroke as a framed
+control message, and re-handshakes the size on `SIGWINCH`. The local terminal is
+restored on disconnect (or crash) via `LocalTerminal`'s `RawMode` atexit/signal
+hook. The host serves one session at a time and stays up for the next client
+after a disconnect; a payload that calls `Qt.quit()`/`exit()` ends the host. A
+raw terminal (`nc`/telnet) cannot attach directly — the StreamTty speaks the
+length-prefixed control protocol, not raw bytes.
 
 ---
 
