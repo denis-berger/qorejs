@@ -12,12 +12,12 @@
 #   pending reject  — a call() in flight at disconnect rejects (Remote.
 #                     _failPending)                (fixtures/rung5-pending.qml +
 #                                                   fixtures/rung5-hang-server.js)
-#   bad port        — client survives an unreachable device
-#                                                   (fixtures/rung5-badport.qml)
+#   bad port        — the client host fails cleanly against an unreachable
+#                     device (no interface -> no proxies -> no UI)
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-PROXY="$PWD/../../examples/device/proxy"
+CLIENT="../../examples/device/remote-state.js"
 DEVICE="../../examples/device/device.qml"
 SERVE="../../examples/device/serve-state.js"
 
@@ -63,7 +63,7 @@ flog="$tmpd/serve2.log"
 fp=$(start_server "$flog" "$SERVE" "$DEVICE"); fpid=${fp%:*}; fport=${fp#*:}
 
 ferr="$tmpd/freeze.err"
-QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-freeze.qml "127.0.0.1:$fport" 2>"$ferr" &
+"$BIN" "$CLIENT" "127.0.0.1:$fport" fixtures/rung5-freeze.qml 2>"$ferr" &
 fcli=$!; pids="$pids $fcli"
 sleep 2.5                     # let the client arm on streamed data
 kill "$fpid" 2>/dev/null      # drop the link
@@ -75,12 +75,17 @@ hlog="$tmpd/hang.log"
 hp=$(start_server "$hlog" fixtures/rung5-hang-server.js); hport=${hp#*:}
 
 perr="$tmpd/pending.err"
-QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-pending.qml "127.0.0.1:$hport" 2>"$perr"
+"$BIN" "$CLIENT" "127.0.0.1:$hport" fixtures/rung5-pending.qml 2>"$perr"
 grep -q 'RUNG5_PENDING_OK' "$perr" || { echo "FAIL: pending-call reject on disconnect"; cat "$perr"; exit 1; }
 
 # --- bad port (#10) ---
+# The client codegens its types from the device's interface, so an unreachable
+# device means there is nothing to render: exit nonzero with a clear message
+# rather than run a document whose types don't exist.
 berr="$tmpd/badport.err"
-QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-badport.qml 127.0.0.1:1 2>"$berr"
-grep -q 'RUNG5_BADPORT_OK' "$berr" || { echo "FAIL: bad-port survival"; cat "$berr"; exit 1; }
+QOREJS_CONNECT_TIMEOUT=3000 "$BIN" "$CLIENT" 127.0.0.1:1 fixtures/rung5-freeze.qml >"$berr" 2>&1
+bstatus=$?
+[ "$bstatus" -ne 0 ] || { echo "FAIL: bad port exited 0"; cat "$berr"; exit 1; }
+grep -q 'cannot reach device' "$berr" || { echo "FAIL: bad port message"; cat "$berr"; exit 1; }
 
 echo "OK"

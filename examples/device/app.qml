@@ -1,11 +1,12 @@
-// Rung-5 device-state seam — the USER document (tui-remote.md §3, POC).
+// Rung-5 device-state seam — the USER document (tui-remote.md §3).
 //
 // Identical to a purely-local app: `import Tui` renders on THIS terminal,
-// `import Device` is the seam. Under this POC the Device types are proxies fed
-// over a WebSocket by serve-state.js — but nothing here says so. The same file
-// would run locally against a real Device module. "The import is the seam."
+// `import Device` is the seam. The Device types are proxies generated from the
+// device's InterfaceDesc and fed over a WebSocket by serve-state.js — but nothing
+// here says so. The same file would run locally against a real Device module.
+// "The import is the seam."
 //
-// Run:  QML_IMPORT_PATH=examples/device/proxy qorejs examples/device/app.qml host:port
+// Run:  qorejs examples/device/remote-state.js host:port examples/device/app.qml
 import QtQml
 import Tui
 import Device

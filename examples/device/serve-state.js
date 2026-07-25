@@ -9,14 +9,16 @@
 // Run:  qorejs examples/device/serve-state.js examples/device/device.qml [host:port]
 //
 // Wire (JSON text frames, one message = one frame):
-//   down: {t:"iface",id,iface}  {t:"dump",id,props}  {t:"prop",id,name,value}
-//         {t:"sig",id,name,args}  {t:"ret",rid,value,error}  {t:"error",msg}
+//   down: {t:"iface",id,name,hash,iface}  {t:"dump",id,props}
+//         {t:"prop",id,name,value}  {t:"sig",id,name,args}
+//         {t:"ret",rid,value,error}  {t:"error",msg}
 //   up:   {t:"call",rid,id,method,args}  {t:"set",id,name,value}
 //
-// `iface` is repl.interfaceOf's InterfaceDesc (tui-remote §7) — the descriptor a
-// client compiles its proxy from. The hand-written POC proxy ignores it (Remote
-// .qml's frame dispatch falls through unknown types); it is what the Phase-2
-// codegen consumes.
+// `iface` is repl.interfaceOf's InterfaceDesc (tui-remote §7) filtered down to
+// what this server actually exposes — the client generates its proxy from it
+// (lib/device-proxy.js) and cannot reproduce the filter itself (the streamable
+// test needs live values). `name` is the proxy TYPE name; `hash` is the §10.14
+// version guard.
 //
 // No async/await (V4, quirk #2) — plain callbacks.
 var { HttpServer } = require('qore:httpserver');
@@ -78,6 +80,33 @@ var methods = {};
 iface.methods.forEach(function (m) { methods[m.name] = true; });
 var signals = iface.signals.map(function (s) { return s.name; });
 
+// What actually goes on the wire: the exposed projection, not the raw walk. The
+// client generates its proxy from exactly this, so it declares exactly the
+// members the server will stream, call and accept.
+var wireIface = {
+    typeName: iface.typeName,
+    properties: props,
+    signals: iface.signals,
+    methods: iface.methods,
+    enums: iface.enums
+};
+
+// The proxy TYPE name. interfaceOf reports the runtime metaobject name of a QML
+// document ("QObject_QML_4") — generated and meaningless to a client — so the
+// device names itself via objectName, falling back to the file stem.
+function typeNameFor() {
+    if (device.objectName) return device.objectName;
+    var stem = new QFileInfo(qmlName).baseName();
+    return stem.charAt(0).toUpperCase() + stem.slice(1);
+}
+var exportName = typeNameFor();
+
+// §10.14 version guard: the client remembers this hash and refuses to keep
+// running against a device whose interface changed under it. Deterministic —
+// interfaceOf emits declaration order, so JSON.stringify is stable.
+var ifaceHash = QCryptographicHash.hashHex(JSON.stringify(wireIface),
+                                           QCryptographicHash.Sha256);
+
 // §7: a non-CONSTANT property with no NOTIFY cannot stream — the client would
 // hold the connect-time value forever. Warn so the device author knows.
 var stale = props.filter(function (p) { return !p.notify && !p.constant; })
@@ -89,7 +118,7 @@ var stale = props.filter(function (p) { return !p.notify && !p.constant; })
 var QUIET = Sys.getenv("QOREJS_SERVE_QUIET") === "1";
 function stamp() { return new Date().toISOString().slice(11, 23); }
 function log() { print(stamp(), Array.prototype.join.call(arguments, " ")); }
-log("interface:", iface.typeName,
+log("interface:", exportName, "(" + iface.typeName + ")", "hash:", ifaceHash.slice(0, 12),
     "props:", JSON.stringify(propNames),
     "signals:", JSON.stringify(signals),
     "methods:", JSON.stringify(Object.keys(methods)));
@@ -125,8 +154,10 @@ server.ws('/device', function (ws) {
 
     // 0) the interface, before any state: what the client builds its proxy from.
     //    QUIET-able — it is long and unchanging.
-    if (QUIET) ws.send(JSON.stringify({ t: "iface", id: OBJECT_ID, iface: iface }));
-    else sendFrame({ t: "iface", id: OBJECT_ID, iface: iface });
+    var ifaceFrame = { t: "iface", id: OBJECT_ID, name: exportName,
+                       hash: ifaceHash, iface: wireIface };
+    if (QUIET) ws.send(JSON.stringify(ifaceFrame));
+    else sendFrame(ifaceFrame);
 
     // 1) full dump on connect (§10.6)
     var dump = {};

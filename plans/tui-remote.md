@@ -823,10 +823,46 @@ the otherwise-semantic tree. Tracked as §10.20.
 > `{t:"iface"}` first frame, and a warning on a non-CONSTANT NOTIFY-less property.
 > Tests: `tests/test-repl-interface.js`.
 >
-> **Remaining for slice 1 proper:** client-side proxy **codegen** off the `iface`
-> frame (replaces the hand-written `SystemInfo.qml`), first-class
-> `--serve-state`/`--remote-state` binary modes (parallel `remote-mode.cpp`'s
-> `--serve`/`--remote-ui`), and the version guard.
+> **Step 2 LANDED — proxy codegen + version guard.** `lib/device-proxy.js` turns
+> the `iface` frame into proxy QML (the hand-written `proxy/` module is deleted);
+> `lib/device-remote.qml` is the relay, now hand-written *transport only* and
+> copied verbatim into each generated module;
+> `examples/device/remote-state.js <host:port> <app.qml>` is the client host.
+> Decisions and findings worth keeping:
+> (a) **The host script is forced, not stylistic.** `import Device` resolves when
+> the app document is *compiled*, so codegen must precede the load. Consequently
+> **no connection ⇒ no types ⇒ no UI**: an unreachable device now exits nonzero,
+> where the POC could run a document with `Remote.connected === false`. §10.8
+> freeze still governs everything *after* a successful connect.
+> (b) **One connection, not two.** The host opens the socket to fetch the
+> descriptor and hands that live socket to the relay (`Remote.adopt(ws, url,
+> hash)`) before loading the app — a reconnect-after-codegen would trip the
+> single-client refusal (§10.5). The relay therefore no longer reads `argv` or
+> opens anything itself.
+> (c) **The relay caches state and replays it on `register()`.** Proxies register
+> in `Component.onCompleted`, i.e. *after* the connect-time dump has arrived; a
+> property that never changes again (a `readonly model`) would otherwise sit at
+> its zero value forever.
+> (d) **The device sends the FILTERED descriptor**, not the raw walk: the client
+> cannot reproduce the streamable test (deciding a `QVariant` property needs live
+> values). The frame also gained `name` — `interfaceOf().typeName` on a QML
+> document is `QObject_QML_<n>`, so the device names its exported type via
+> `objectName` (file stem as fallback).
+> (e) **Version guard (§10.14)**: `hash` is a SHA-256 of the sent descriptor; the
+> relay compares it on every later `iface` frame (i.e. on reconnect) and, on
+> mismatch, logs, rejects pending calls, fires `interfaceChanged()`, closes and
+> freezes. Hot regeneration is impossible by construction — the proxy types are
+> already compiled into the engine.
+> (f) One new host global, **`addImportPath(dir)`** (`lib/qore-runtime/import-path.*`),
+> the only C++ in the slice: the engine's import path list is fixed at startup, and
+> a runtime-GENERATED module needs a door onto it. `--remote-state` reuses it.
+> Tests: `tests/test-device-codegen.js` (generator + a real compile of the output),
+> `tests/tui/test-rung5-guard.sh` (guard across a reconnect), with
+> `test-rung5-poc.sh`/`test-rung5-lifecycle.sh` re-pointed at the codegen client.
+>
+> **Remaining for slice 1 proper:** first-class `--serve-state`/`--remote-state`
+> binary modes (parallel `remote-mode.cpp`'s `--serve`/`--remote-ui`) and the log
+> channel (§6.4).
 
 **Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
 needs **zero terminal-abstraction work**: the client renders with the ordinary
@@ -878,7 +914,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.11 | Transport: TCP only, or serial/USB too? | §7 | **DECIDED v1: `Qore.HttpServer` WebSocket** (framing/TLS/auth free, shared with wui); serial/USB is MCU-case territory (§11) |
 | 10.12 | Method return values in v1, or fire-and-forget? | §6.3 | **DECIDED: always a Promise**, resolved by correlated `MethodReturn`, rejected on `error`; `.then()` chains (quirk #2) |
 | 10.13 | Authentication / TLS? | §7 | **DECIDED: inherit wui §9.9** — `addWebSocketUpgradeVerifier` token/cookie + Origin check, `listenTls` for wss; v1 token optional on LAN |
-| 10.14 | What happens if device type changes while client connected? | §6.3 | **DECIDED v1:** `Hello` carries `InterfaceDesc`-set hash; mismatch → clean disconnect error, no hot reload |
+| 10.14 | What happens if device type changes while client connected? | §6.3 | **LANDED:** the `iface` frame carries a SHA-256 of the sent descriptor; a reconnect with a different hash logs, fires `Remote.interfaceChanged()`, closes and freezes — no hot reload (proxy types are already compiled) |
 | 10.15 | InlineRegion support, or fullscreen Screen only? | — | **DECIDED for rung 5: works by construction** — client renders with the ordinary local stack, nothing remote touches placement. Rung 4: defer with the scene seam |
 | 10.16 | Roadmap placement? | — | **DECIDED: rung-5 MVP first** — see "The MVP slice" above; no version pinned |
 | 10.17 | Scene seam: input-owned property set per widget | §9.4 | Each widget must declare which properties local input owns |

@@ -3,6 +3,7 @@
 #include "esm-loader.h"
 #include "event-tracker.h"
 #include "exit.h"
+#include "import-path.h"
 #include "promise.h"
 #include "native-bindings.h"
 #include "require.h"
@@ -164,6 +165,11 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     // Qt's standard colon-separated $QML_IMPORT_PATH (the same var qoreml and
     // the stock `qml` tool use, so module overrides are portable across hosts).
     addHostImportPaths(engine);
+
+    // ... and a JS door onto the same list, for a script that GENERATES a module
+    // at runtime (the rung-5 client codegens its `Device` proxies into a temp
+    // dir and must add it before loading the document that imports them).
+    installAddImportPath(engine);
 
     // Bare-global aliases for the host-portable Qore singletons (needs the
     // import path set above).

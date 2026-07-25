@@ -4,8 +4,8 @@
 // A Timer waits for the first streamed values, reads the captured frame, and
 // asserts the remote systemDescription + a live cpuTemperature appear in it.
 //
-//   QML_IMPORT_PATH=examples/device/proxy QOREJS_TTY=buffer \
-//     qorejs tests/tui/fixtures/rung5-tui.qml host:port
+//   QOREJS_TTY=buffer qorejs examples/device/remote-state.js host:port \
+//     tests/tui/fixtures/rung5-tui.qml
 import QtQml
 import Tui
 import Device

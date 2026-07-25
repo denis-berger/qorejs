@@ -7,6 +7,11 @@ import QtQml
 QtObject {
     id: root
 
+    // The name clients see the proxy type under. A QML document's runtime
+    // metaobject is called "QObject_QML_<n>", so the device names itself here
+    // (serve-state.js falls back to the file stem).
+    objectName: "SystemInfo"
+
     // Streamed, read-only state.
     property string systemDescription: "qorejs device (synthetic)"
     property real cpuTemperature: 40.0

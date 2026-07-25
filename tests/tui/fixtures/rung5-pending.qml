@@ -4,7 +4,7 @@
 // Pass = .catch fires (reject reached); fail = .then fires (a `ret` leaked) or
 // timeout.
 //
-//   QML_IMPORT_PATH=examples/device/proxy qorejs rung5-pending.qml host:port
+//   qorejs examples/device/remote-state.js host:port rung5-pending.qml
 import QtQml
 import Device
 
@@ -13,20 +13,18 @@ QtObject {
 
     property SystemInfo sys: SystemInfo {}
 
-    property var _c: Connections {
-        target: Remote
-        function onConnectedChanged() {
-            if (!Remote.connected) return;
-            // toggleLed -> Remote.call -> sends {t:"call"}. The hang-server
-            // never answers; when it closes the link the promise must reject.
-            t.sys.toggleLed().then(function (v) {
-                console.error("RUNG5_PENDING_FAIL resolved=" + v);
-                Qt.exit(1);
-            }).catch(function (e) {
-                console.error("RUNG5_PENDING_OK " + e.message);
-                Qt.exit(0);
-            });
-        }
+    // The host hands over an already-connected socket, so the call goes out as
+    // soon as this document exists.
+    Component.onCompleted: {
+        // toggleLed -> Remote.call -> sends {t:"call"}. The hang-server never
+        // answers; when it closes the link the promise must reject.
+        t.sys.toggleLed().then(function (v) {
+            console.error("RUNG5_PENDING_FAIL resolved=" + v);
+            Qt.exit(1);
+        }).catch(function (e) {
+            console.error("RUNG5_PENDING_OK " + e.message);
+            Qt.exit(0);
+        });
     }
 
     property var _guard: Timer {

@@ -281,6 +281,9 @@ clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) -> Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler
 importModule(path) -> namespace         // dynamic ES module load
+addImportPath(dir)                      // add dir to the engine's QML import path
+                                        // (for a module GENERATED at runtime —
+                                        // the startup path list is otherwise fixed)
 repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}} (reflects a Qt-wrapped value's readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject), interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums} (the whole QMetaObject in raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
@@ -728,10 +731,9 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   MVP slice = `--serve`+`--remote-ui`, fixed `Device` module, single client,
   full dump, freeze-on-disconnect + `Device.Remote.connected`,
   promise-returning methods, `InterfaceDesc`-hash version guard.
-  **Rung-5 POC LANDED (hand-written proxy, zero-C++, `examples/device/`):** proves
-  the whole state seam without codegen — a hand-written `Device` QML module
-  (`proxy/Device/`: a `pragma Singleton Remote.qml` owning the client WebSocket +
-  `SystemInfo.qml` proxy) resolved via `$QML_IMPORT_PATH`, a headless
+  **Rung-5 POC LANDED (`examples/device/`):** proved
+  the whole state seam first with a hand-written `Device` QML module
+  (since replaced by codegen, see below) resolved via `$QML_IMPORT_PATH`, a headless
   `serve-state.js` host exposing a real `device.qml`'s metaobject state over
   `HttpServer.ws('/device')`, and a
   transport-unaware `app.qml` (`import Tui; import Device`). All four mechanics
@@ -758,10 +760,41 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   declared type, `QVariant` falling back to a live-value check), its signal list,
   and a **method allow-list** from it, sends `{t:"iface"}` as the first frame, and
   warns on a non-CONSTANT NOTIFY-less property. Tests:
-  `tests/test-repl-interface.js`. Deferred to Phase 2: client-side proxy codegen
-  off the `iface` frame (replacing the hand-written proxy), first-class
-  `--serve-state`/`--remote-state` binary modes, multi-client, version guard,
-  TLS/auth.
+  `tests/test-repl-interface.js`.
+  **Proxy codegen + version guard LANDED (slice 1 step 2):** the client now
+  SYNTHESIZES the proxy module from the `iface` frame — `lib/device-proxy.js`
+  (`generateType`/`generateQmldir`/`writeModule`: metaobject type → QML keyword,
+  `a0`/`a1` for moc-stripped param names, `set<Name>()` per writable property —
+  a function, not a binding, or a streamed update loops back into a write; a
+  device-side `readonly` property is still a writable proxy property, since the
+  relay assigns it externally). **A QML object has ONE name space and a keyword
+  set the device does not share**, so codegen claims names in precedence order
+  (properties → signals → methods → generated setters) and DROPS whatever loses,
+  recording it as a `// dropped:` line in the generated source; parameter names
+  are uniquified for the same reason (a synthesized `a1` can collide with a real
+  one). Dropping degrades one member; emitting a duplicate or a keyword
+  (`property bool function`) fails to compile the module, and no module means no
+  types and therefore no UI at all. Plus the hand-written relay `lib/device-remote.qml`
+  (transport, not interface — copied verbatim into every generated module).
+  `examples/device/remote-state.js <host:port> <app.qml>` is the client host:
+  connect → codegen into a `QTemporaryDir` → `addImportPath` → hand the LIVE
+  socket to the relay (`Remote.adopt`, so a single-client device sees one
+  connection) → load the app. Three consequences worth knowing: (a) `import
+  Device` resolves at app-document COMPILE time, so a host script must precede it
+  — hence the **new `addImportPath(dir)` global** (`lib/qore-runtime/import-path.*`;
+  the startup import path list is otherwise fixed); (b) **no connection ⇒ no types
+  ⇒ no UI** — an unreachable device exits nonzero instead of rendering (freeze on
+  disconnect, §10.8, still applies once connected); (c) the relay **caches applied
+  values and replays them on `register()`**, because proxies register when the app
+  loads, i.e. after the connect-time dump. `serve-state.js` now sends the FILTERED
+  projection (the client cannot reproduce the streamable test — it needs live
+  values) plus `name` (the proxy type name, from the device's `objectName`; a QML
+  document's own metaobject is `QObject_QML_<n>`) and `hash` (§10.14: a reconnect
+  onto a changed interface logs, fires `Remote.interfaceChanged()`, closes and
+  freezes — compiled proxy types cannot be regenerated in place). Tests:
+  `tests/test-device-codegen.js`, `tests/tui/test-rung5-guard.sh`.
+  Deferred: first-class `--serve-state`/`--remote-state` binary modes,
+  multi-client, log channel over the session, TLS/auth.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
