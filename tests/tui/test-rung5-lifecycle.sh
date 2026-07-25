@@ -9,6 +9,9 @@
 #                     not disconnected on close)
 #   freeze          — proxy props hold last value + Remote.connected -> false
 #                     when the link drops           (fixtures/rung5-freeze.qml)
+#   pending reject  — a call() in flight at disconnect rejects (Remote.
+#                     _failPending)                (fixtures/rung5-pending.qml +
+#                                                   fixtures/rung5-hang-server.js)
 #   bad port        — client survives an unreachable device
 #                                                   (fixtures/rung5-badport.qml)
 set -u
@@ -23,10 +26,12 @@ pids=""
 cleanup() { for p in $pids; do kill "$p" 2>/dev/null; done; rm -rf "$tmpd"; }
 trap cleanup EXIT
 
-# Start a serve-state host on an ephemeral loopback port; echoes the port.
+# Start a server script on an ephemeral loopback port; echoes "pid:port".
+# Args after the log file are the qorejs command line (script + its args); the
+# trailing host:port (127.0.0.1:0 for an ephemeral port) is appended here.
 start_server() {
-    local log="$1"
-    "$BIN" "$SERVE" "$DEVICE" 127.0.0.1:0 >"$log" 2>&1 &
+    local log="$1"; shift
+    "$BIN" "$@" 127.0.0.1:0 >"$log" 2>&1 &
     local pid=$!; pids="$pids $pid"
     local port=""
     for _ in $(seq 1 60); do
@@ -41,7 +46,7 @@ start_server() {
 
 # --- wire behaviors + disconnect cleanup (#1..#7, #9, #11, #2) ---
 slog="$tmpd/serve1.log"
-sp=$(start_server "$slog"); spid=${sp%:*}; sport=${sp#*:}
+sp=$(start_server "$slog" "$SERVE" "$DEVICE"); spid=${sp%:*}; sport=${sp#*:}
 
 wout=$("$BIN" fixtures/rung5-wire.js "127.0.0.1:$sport" 2>&1)
 printf '%s' "$wout" | grep -q 'RUNG5_WIRE_OK' || { echo "FAIL: wire behaviors"; echo "$wout"; exit 1; }
@@ -55,7 +60,7 @@ kill "$spid" 2>/dev/null
 
 # --- freeze on disconnect (#8) ---
 flog="$tmpd/serve2.log"
-fp=$(start_server "$flog"); fpid=${fp%:*}; fport=${fp#*:}
+fp=$(start_server "$flog" "$SERVE" "$DEVICE"); fpid=${fp%:*}; fport=${fp#*:}
 
 ferr="$tmpd/freeze.err"
 QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-freeze.qml "127.0.0.1:$fport" 2>"$ferr" &
@@ -64,6 +69,14 @@ sleep 2.5                     # let the client arm on streamed data
 kill "$fpid" 2>/dev/null      # drop the link
 wait "$fcli" 2>/dev/null
 grep -q 'RUNG5_FREEZE_OK' "$ferr" || { echo "FAIL: freeze on disconnect"; cat "$ferr"; exit 1; }
+
+# --- pending call rejects on disconnect (Remote._failPending) ---
+hlog="$tmpd/hang.log"
+hp=$(start_server "$hlog" fixtures/rung5-hang-server.js); hport=${hp#*:}
+
+perr="$tmpd/pending.err"
+QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-pending.qml "127.0.0.1:$hport" 2>"$perr"
+grep -q 'RUNG5_PENDING_OK' "$perr" || { echo "FAIL: pending-call reject on disconnect"; cat "$perr"; exit 1; }
 
 # --- bad port (#10) ---
 berr="$tmpd/badport.err"

@@ -24,7 +24,7 @@ QtObject {
 
     property var _ws: WebSocket {
         onConnected: root.connected = true
-        onClosed: { root.connected = false; root.disconnected() }
+        onClosed: { root._failPending("device disconnected"); root.connected = false; root.disconnected() }
         onError: function(e) { console.warn("Device.Remote error:", e) }
         onMessage: function(text) { root._deliver(text) }
     }
@@ -47,6 +47,18 @@ QtObject {
     // Client-originated property write. The device suppresses the echo.
     function setProp(id, name, value) {
         _ws.send(JSON.stringify({ t: "set", id: id, name: name, value: value }));
+    }
+
+    // On disconnect (or a forced flush), reject every still-open call() promise
+    // so its .then/.catch settles — otherwise an in-flight call hangs forever
+    // (V4 swallows the unhandled rejection, quirk #17). Resolving/rejecting here
+    // is safe: it fires from the ws.closed signal handler, so microtasks drain.
+    function _failPending(reason) {
+        for (var rid in _pending) {
+            var d = _pending[rid];
+            delete _pending[rid];
+            d.reject(new Error(reason));
+        }
     }
 
     function _apply(id, name, value) {

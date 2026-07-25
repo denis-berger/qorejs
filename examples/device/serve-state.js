@@ -126,10 +126,15 @@ server.ws('/device', function (ws) {
             var meta = schema[f.name];
             if (!meta) { sendFrame({ t: "error", msg: "no property " + f.name }); return; }
             if (meta.readOnly) { sendFrame({ t: "error", msg: f.name + " is read-only" }); return; }
-            suppress[f.name] = true;                // don't echo our own write back
+            // Suppress the NOTIFY this write is about to fire. QML property
+            // NOTIFY emits synchronously inside the assignment below, so the
+            // echo is suppressed by the time it returns — clear the flag inline,
+            // not on a 0-timer (that left it set across a tick and could wrongly
+            // suppress a device-originated change to the same property).
+            suppress[f.name] = true;
             device[f.name] = f.value;
+            delete suppress[f.name];
             log("  set", f.name, "=", JSON.stringify(f.value), "(echo suppressed)");
-            setTimeout(function () { delete suppress[f.name]; }, 0);
         }
     });
 
