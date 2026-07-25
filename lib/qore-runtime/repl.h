@@ -80,9 +80,14 @@ public:
     // Reflect a Qt-wrapped value's readable Q_PROPERTYs into the schema-
     // declaration object form lib/cli.js's normalizeSchema consumes, keyed by
     // property name:
-    //   { "interval": {type:"int", readOnly:false},
-    //     "timerType": {type:"enum", values:["PreciseTimer",...], readOnly:false},
+    //   { "interval": {type:"int", readOnly:false, notify:"intervalChanged"},
+    //     "timerType": {type:"enum", values:["PreciseTimer",...],
+    //                   numbers:[0,...], readOnly:false},
     //     "remainingTime": {type:"int", readOnly:true}, ... }
+    // `numbers` (the enum keys' underlying ints, parallel to `values`) and
+    // `notify` (the NOTIFY signal name, absent when the property has none) are
+    // part of the contract — lib/cli.js maps enum int<->key with the first and
+    // subscribes to out-of-band changes with the second.
     // Recovers the QMetaObject exactly as complete() does (instance via
     // isQObject/toQObject, class via isQMetaObject/toQMetaObject), then walks
     // propertyCount() including inherited readable props (the embedder curates a
@@ -91,6 +96,40 @@ public:
     // !isWritable(). Non-Qt value → empty object. Used by cli.qobject to derive
     // a live QObject node's schema for free (plan synergy #1). Pure query.
     Q_INVOKABLE QJSValue schemaOf(const QJSValue& obj);
+
+    // Serialize a Qt-wrapped value's whole QMetaObject into the tui-remote
+    // `InterfaceDesc` shape (plans/tui-remote.md §7) — the descriptor a remote
+    // client needs to synthesize a proxy for a device object:
+    //   { typeName,
+    //     properties: [ {name, type, writable, constant, notify?,
+    //                    enumType?, values?, numbers?} ],
+    //     signals:    [ {name, signature, args:[{name,type}]} ],
+    //     methods:    [ {name, returnType, signature, args:[{name,type}]} ],
+    //     enums:      [ {name, scoped, flag, values, numbers} ] }
+    // Arrays, not name-keyed maps: declaration order is preserved, so
+    // JSON.stringify is deterministic and the descriptor can be hashed as an
+    // interface-version guard.
+    //
+    // Differs from schemaOf deliberately: `type` is the RAW metaobject type name
+    // ("QString"/"double"/"QVariant"), not schemaOf's cli field-type vocabulary
+    // ("string"/"float"). Mapping to a QML keyword belongs to the consumer.
+    // QML-authored functions and signals are QVariant-typed throughout (their
+    // parameters carry no C++ type), which is why the wire format is
+    // self-describing JSON.
+    //
+    // `signals` EXCLUDES property NOTIFY signals — they are implied by
+    // `properties[].notify`, and a proxy codegen emitting both would declare a
+    // signal next to the property that already generates it. Method parameter
+    // names come from QMetaMethod::parameterNames(): present for QML-declared
+    // members, empty for C++ ones (moc drops them), so consumers must tolerate "".
+    //
+    // `includeInherited` false (default) starts each walk at propertyOffset()/
+    // methodOffset()/enumeratorOffset() — for a QML document type that is exactly
+    // its own declarations, with no QObject noise (objectName, deleteLater,
+    // destroyed). Pass true for the full walk schemaOf does, which is what a C++
+    // wrapper needs to surface its base class's surface. Non-Qt value → the empty
+    // descriptor (typeName "" and four empty arrays). Pure query.
+    Q_INVOKABLE QJSValue interfaceOf(const QJSValue& obj, bool includeInherited = false);
 
 private:
     QQmlEngine& m_engine;

@@ -281,7 +281,7 @@ clearTimeout(handle); clearInterval(handle)
 signalToPromise(obj, signalName) -> Promise<args>
 onSignal(sigName, callback)             // POSIX signal handler
 importModule(path) -> namespace         // dynamic ES module load
-repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,readOnly}} (reflects a Qt-wrapped value's readable Q_PROPERTYs; backs cli.qobject)
+repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}} (reflects a Qt-wrapped value's readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject), interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums} (the whole QMetaObject in raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
 `console`, `Qt.*`, property bindings: from QQmlEngine (do not duplicate).
@@ -733,8 +733,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (`proxy/Device/`: a `pragma Singleton Remote.qml` owning the client WebSocket +
   `SystemInfo.qml` proxy) resolved via `$QML_IMPORT_PATH`, a headless
   `serve-state.js` host exposing a real `device.qml`'s metaobject state over
-  `HttpServer.ws('/device')` (property schema via `repl.schemaOf`, filtered to
-  scalar live values — the device's `Timer` prop is circular, quirk #26), and a
+  `HttpServer.ws('/device')`, and a
   transport-unaware `app.qml` (`import Tui; import Device`). All four mechanics
   green: property streaming (device NOTIFY → proxy binding), method call →
   `.then()` Promise (correlated `MethodReturn`, resolve fires from the
@@ -742,11 +741,27 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   two-way write with single-client provenance suppression (device skips echoing
   the client's own write, wui §9.1a mech 1). Single-client refusal works.
   Covered by `tests/tui/test-rung5-poc.sh` (headless `rung5-check.qml` mechanics +
-  buffer-TTY `fixtures/rung5-tui.qml` render). Deferred to Phase 2: `InterfaceDesc`
-  introspection + client-side proxy codegen (replacing the hand-written proxy;
-  extend `schemaOf` with the method/enum walk already in `Repl::signature`),
-  first-class `--serve-state`/`--remote-state` binary modes, multi-client, version
-  guard, TLS/auth.
+  buffer-TTY `fixtures/rung5-tui.qml` render).
+  **`InterfaceDesc` introspection LANDED (slice 1 step 1):** `repl.interfaceOf(obj,
+  includeInherited?)` serializes a whole QMetaObject to the §7 descriptor —
+  `{typeName, properties:[{name,type,writable,constant,notify?,enumType?,values?,
+  numbers?}], signals, methods, enums}`, arrays in declaration order (deterministic
+  `JSON.stringify`, hashable for the version guard). Distinct from `schemaOf`,
+  which stays on the cli field-type vocabulary: `interfaceOf` reports RAW
+  metaobject type names (`QString`/`double`/`QVariant`), since mapping to a QML
+  keyword is the client codegen's job. `signals` EXCLUDES property NOTIFY signals
+  (implied by `properties[].notify`; emitting both would make codegen declare a
+  signal beside the property that generates it), and the walk is **declared-only**
+  by default (`propertyOffset`/`methodOffset`/`enumeratorOffset`) so QObject noise
+  never reaches the wire — `includeInherited` opts into the full walk a C++
+  wrapper needs. `serve-state.js` now derives its streamed-property set (by
+  declared type, `QVariant` falling back to a live-value check), its signal list,
+  and a **method allow-list** from it, sends `{t:"iface"}` as the first frame, and
+  warns on a non-CONSTANT NOTIFY-less property. Tests:
+  `tests/test-repl-interface.js`. Deferred to Phase 2: client-side proxy codegen
+  off the `iface` frame (replacing the hand-written proxy), first-class
+  `--serve-state`/`--remote-state` binary modes, multi-client, version guard,
+  TLS/auth.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

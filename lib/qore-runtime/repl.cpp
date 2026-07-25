@@ -45,6 +45,34 @@ void captureHandler(QtMsgType type, const QMessageLogContext& ctx, const QString
     if (g_prevHandler && g_prevHandler != captureHandler)
         g_prevHandler(type, ctx, msg);
 }
+
+// Recover the QMetaObject behind a JS value: an instance (`new QFile(...)`) via
+// isQObject/toQObject, a wrapped class (the `QFile` global, a newQMetaObject
+// wrapper) via isQMetaObject/toQMetaObject. nullptr for anything else — a plain
+// JS object/function has no metaobject. Shared by complete/signature/schemaOf/
+// interfaceOf, which all start from the same two-case recovery.
+const QMetaObject* metaObjectOf(const QJSValue& v)
+{
+    if (QObject* qo = v.isQObject() ? v.toQObject() : nullptr)
+        return qo->metaObject();
+    return v.isQMetaObject() ? v.toQMetaObject() : nullptr;
+}
+
+// Attach a QMetaEnum's keys and their underlying ints to `target` as two
+// parallel arrays in declaration order. One dialect for both reflection APIs:
+// schemaOf uses it for an enum-typed property, interfaceOf for both those and
+// the standalone `enums` walk.
+void setEnumKeys(QQmlEngine& eng, QJSValue& target, const QMetaEnum& e)
+{
+    QJSValue vals = eng.newArray(e.keyCount());
+    QJSValue nums = eng.newArray(e.keyCount());
+    for (int k = 0; k < e.keyCount(); ++k) {
+        vals.setProperty(k, QString::fromLatin1(e.key(k)));
+        nums.setProperty(k, e.value(k));
+    }
+    target.setProperty(QStringLiteral("values"), vals);
+    target.setProperty(QStringLiteral("numbers"), nums);
+}
 } // namespace
 
 Repl::Repl(QQmlEngine& engine, QObject* parent)
@@ -233,11 +261,7 @@ QJSValue Repl::complete(const QString& text, int cursor)
         // `f.<TAB>` on a QFile instance, or `QFile.<TAB>` on the class). Recover
         // the QMetaObject for either an instance (newQObject) or the class
         // (newQMetaObject) and walk it. Read-only — keeps complete() pure.
-        const QMetaObject* mo = nullptr;
-        if (QObject* qo = base.isQObject() ? base.toQObject() : nullptr)
-            mo = qo->metaObject();
-        else if (base.isQMetaObject())
-            mo = base.toQMetaObject();
+        const QMetaObject* mo = metaObjectOf(base);
         if (mo) {
             // Mirror the iterator loop's prefix filter — meta names are only
             // candidates if they begin with the typed prefix.
@@ -374,11 +398,7 @@ QJSValue Repl::signature(const QString& text, int cursor)
             return result;
         base = v;
     }
-    const QMetaObject* mo = nullptr;
-    if (QObject* qo = base.isQObject() ? base.toQObject() : nullptr)
-        mo = qo->metaObject();
-    else if (base.isQMetaObject())
-        mo = base.toQMetaObject();
+    const QMetaObject* mo = metaObjectOf(base);
     if (!mo)
         return result;   // not a Qt-wrapped callable (plain JS fn, etc.)
 
@@ -426,11 +446,7 @@ QJSValue Repl::schemaOf(const QJSValue& obj)
 {
     QJSValue out = m_engine.newObject();   // {} for non-Qt values
 
-    const QMetaObject* mo = nullptr;
-    if (QObject* qo = obj.isQObject() ? obj.toQObject() : nullptr)
-        mo = qo->metaObject();
-    else if (obj.isQMetaObject())
-        mo = obj.toQMetaObject();
+    const QMetaObject* mo = metaObjectOf(obj);
     if (!mo)
         return out;
 
@@ -472,22 +488,13 @@ QJSValue Repl::schemaOf(const QJSValue& obj)
         QJSValue field = m_engine.newObject();
         field.setProperty(QStringLiteral("type"),
                           isEnum ? QStringLiteral("enum") : typeOf(p));
-        if (isEnum) {
-            const QMetaEnum e = p.enumerator();
-            // `values` = key NAMES (QMetaEnum::key, declaration order) — the
-            // display/validation set. `numbers` = the matching underlying ints
-            // (QMetaEnum::value), same order. A Qt enum property READS as its int
-            // from JS, so the cli.qobject backend needs `numbers` to map int<->key
-            // and round-trip an enum by its key string (like array/sql enums).
-            QJSValue vals = m_engine.newArray(e.keyCount());
-            QJSValue nums = m_engine.newArray(e.keyCount());
-            for (int k = 0; k < e.keyCount(); ++k) {
-                vals.setProperty(k, QString::fromLatin1(e.key(k)));
-                nums.setProperty(k, e.value(k));
-            }
-            field.setProperty(QStringLiteral("values"), vals);
-            field.setProperty(QStringLiteral("numbers"), nums);
-        }
+        // `values` = key NAMES (QMetaEnum::key, declaration order) — the
+        // display/validation set. `numbers` = the matching underlying ints
+        // (QMetaEnum::value), same order. A Qt enum property READS as its int
+        // from JS, so the cli.qobject backend needs `numbers` to map int<->key
+        // and round-trip an enum by its key string (like array/sql enums).
+        if (isEnum)
+            setEnumKeys(m_engine, field, p.enumerator());
         field.setProperty(QStringLiteral("readOnly"), !p.isWritable());
         // NOTIFY signal name (open-q "onChanged"): lets a view subscribe to
         // out-of-band property changes by connecting the signal from JS. Plain
@@ -497,5 +504,120 @@ QJSValue Repl::schemaOf(const QJSValue& obj)
                               QString::fromLatin1(p.notifySignal().name()));
         out.setProperty(name, field);
     }
+    return out;
+}
+
+QJSValue Repl::interfaceOf(const QJSValue& obj, bool includeInherited)
+{
+    QJSValue out = m_engine.newObject();
+    QJSValue props = m_engine.newArray();
+    QJSValue sigs = m_engine.newArray();
+    QJSValue meths = m_engine.newArray();
+    QJSValue enums = m_engine.newArray();
+    quint32 nProps = 0, nSigs = 0, nMeths = 0, nEnums = 0;
+    out.setProperty(QStringLiteral("typeName"), QString());
+    out.setProperty(QStringLiteral("properties"), props);
+    out.setProperty(QStringLiteral("signals"), sigs);
+    out.setProperty(QStringLiteral("methods"), meths);
+    out.setProperty(QStringLiteral("enums"), enums);
+
+    const QMetaObject* mo = metaObjectOf(obj);
+    if (!mo)
+        return out;   // non-Qt value: the empty descriptor
+    out.setProperty(QStringLiteral("typeName"), QString::fromLatin1(mo->className()));
+
+    // Declared-only by default: the *Offset() accessors skip everything the base
+    // metaobject contributed, which for a QML document type is exactly its own
+    // declarations (no objectName / destroyed / deleteLater / objectNameChanged).
+    const int propFrom = includeInherited ? 0 : mo->propertyOffset();
+    const int methFrom = includeInherited ? 0 : mo->methodOffset();
+    const int enumFrom = includeInherited ? 0 : mo->enumeratorOffset();
+
+    // A property's NOTIFY signal is implied by `properties[].notify`; listing it
+    // again under `signals` would make the proxy codegen declare a signal next to
+    // the property that already generates it. Collect the indices first, skip
+    // them in the method walk below. Notify signals of *inherited* properties are
+    // collected too, so declared-only mode can't leak one back in.
+    QList<int> notifyIdx;
+    for (int i = 0; i < mo->propertyCount(); ++i) {
+        const QMetaProperty p = mo->property(i);
+        if (p.hasNotifySignal())
+            notifyIdx.append(p.notifySignalIndex());
+    }
+
+    for (int i = propFrom; i < mo->propertyCount(); ++i) {
+        const QMetaProperty p = mo->property(i);
+        if (!p.isReadable())
+            continue;
+        QJSValue d = m_engine.newObject();
+        d.setProperty(QStringLiteral("name"), QString::fromLatin1(p.name()));
+        // The RAW metaobject type name ("QString"/"double"/"bool"/"QVariant"),
+        // not schemaOf's cli field-type vocabulary — this is the wire contract
+        // (tui-remote §7 PropertyDesc.type). Mapping to a QML keyword (double ->
+        // real) belongs to the client-side proxy codegen, not here.
+        d.setProperty(QStringLiteral("type"), QString::fromLatin1(p.typeName()));
+        d.setProperty(QStringLiteral("writable"), p.isWritable());
+        // CONSTANT: no NOTIFY by design — send once in the initial dump, never
+        // stream. A non-constant property with no NOTIFY *cannot* stream, which
+        // is what lets a serving host warn about a will-go-stale value.
+        d.setProperty(QStringLiteral("constant"), p.isConstant());
+        if (p.hasNotifySignal())
+            d.setProperty(QStringLiteral("notify"),
+                          QString::fromLatin1(p.notifySignal().name()));
+        if (p.isEnumType()) {
+            const QMetaEnum e = p.enumerator();
+            d.setProperty(QStringLiteral("enumType"), QString::fromLatin1(e.name()));
+            setEnumKeys(m_engine, d, e);
+        }
+        props.setProperty(nProps++, d);
+    }
+
+    for (int i = methFrom; i < mo->methodCount(); ++i) {
+        const QMetaMethod m = mo->method(i);
+        if (m.access() != QMetaMethod::Public)
+            continue;
+        const auto t = m.methodType();
+        if (t == QMetaMethod::Constructor)
+            continue;
+        const bool isSignal = (t == QMetaMethod::Signal);
+        if (isSignal && notifyIdx.contains(i))
+            continue;
+        QJSValue d = m_engine.newObject();
+        d.setProperty(QStringLiteral("name"), QString::fromLatin1(m.name()));
+        d.setProperty(QStringLiteral("signature"),
+                      QString::fromLatin1(m.methodSignature()));
+        // moc drops parameter *names* for C++ methods (they come back empty);
+        // the QML-generated metaobject keeps them. Emit whatever is there and let
+        // a codegen synthesize a0/a1 for the empty case.
+        const QList<QByteArray> pnames = m.parameterNames();
+        QJSValue args = m_engine.newArray(m.parameterCount());
+        for (int a = 0; a < m.parameterCount(); ++a) {
+            QJSValue arg = m_engine.newObject();
+            arg.setProperty(QStringLiteral("name"),
+                            QString::fromLatin1(a < pnames.size() ? pnames.at(a) : QByteArray()));
+            arg.setProperty(QStringLiteral("type"),
+                            QString::fromLatin1(m.parameterTypeName(a)));
+            args.setProperty(a, arg);
+        }
+        d.setProperty(QStringLiteral("args"), args);
+        if (isSignal) {
+            sigs.setProperty(nSigs++, d);
+        } else {
+            d.setProperty(QStringLiteral("returnType"),
+                          QString::fromLatin1(m.typeName()));
+            meths.setProperty(nMeths++, d);
+        }
+    }
+
+    for (int i = enumFrom; i < mo->enumeratorCount(); ++i) {
+        const QMetaEnum e = mo->enumerator(i);
+        QJSValue d = m_engine.newObject();
+        d.setProperty(QStringLiteral("name"), QString::fromLatin1(e.name()));
+        d.setProperty(QStringLiteral("scoped"), e.isScoped());
+        d.setProperty(QStringLiteral("flag"), e.isFlag());
+        setEnumKeys(m_engine, d, e);
+        enums.setProperty(nEnums++, d);
+    }
+
     return out;
 }

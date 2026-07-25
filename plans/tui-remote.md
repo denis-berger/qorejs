@@ -794,11 +794,39 @@ the otherwise-semantic tree. Tracked as §10.20.
 > `MethodReturn`, resolve from `ws.message` so microtasks drain, quirks #4/#33),
 > signal → `onXyz`, two-way write with single-client provenance suppression
 > (§10.18 / wui §9.1a mech 1). Single-client refusal works. Covered by
-> `tests/tui/test-rung5-poc.sh`. **Remaining for slice 1 proper:** `InterfaceDesc`
-> introspection + client-side proxy **codegen** (replaces the hand-written
-> `SystemInfo.qml`; extend `schemaOf` with the method/enum walk already in
-> `Repl::signature`), first-class `--serve-state`/`--remote-state` binary modes
-> (parallel `remote-mode.cpp`'s `--serve`/`--remote-ui`), and the version guard.
+> `tests/tui/test-rung5-poc.sh`.
+>
+> **Step 1 LANDED — `InterfaceDesc` introspection.** `repl.interfaceOf(obj,
+> includeInherited?)` (`lib/qore-runtime/repl.cpp`) serializes a whole QMetaObject
+> to the §7 descriptor: `{typeName, properties, signals, methods, enums}`, arrays
+> in declaration order so `JSON.stringify` is deterministic and hashable for
+> §10.14's version guard. Three decisions worth keeping:
+> (a) it is a **new API, not an extension of `schemaOf`** — `schemaOf` speaks the
+> cli field-type vocabulary (`int`/`float`/`string`) and is consumed by
+> `lib/cli.js`, whereas the wire needs raw metaobject type names
+> (`QString`/`double`/`QVariant`); mapping to a QML keyword (`double` → `real`) is
+> the client codegen's job.
+> (b) **`signals` excludes property NOTIFY signals** — they are implied by
+> `properties[].notify`, and a codegen emitting both would declare a signal next to
+> the property that already generates it.
+> (c) the walk is **declared-only by default** (`propertyOffset`/`methodOffset`/
+> `enumeratorOffset`), so a QML document type reflects exactly its own
+> declarations and no QObject noise (`objectName`/`deleteLater`/`destroyed`)
+> reaches the wire; `includeInherited` gives the full walk a C++ wrapper needs.
+> Probe result worth recording: a QML `signal temperatureAlarm(real temp)` keeps
+> BOTH its parameter name and its concrete `double` type in the runtime
+> metaobject — only QML `function` params/returns degrade to `QVariant` (§5.2).
+> `serve-state.js` adopted it: streamed-property set decided by declared type
+> (`QVariant` alone falls back to a live-value scalar check, which is what drops
+> the circular `Timer` prop), signal list and a **method allow-list** derived from
+> the descriptor (§10.7's ACL now covers methods, not just property writes), a
+> `{t:"iface"}` first frame, and a warning on a non-CONSTANT NOTIFY-less property.
+> Tests: `tests/test-repl-interface.js`.
+>
+> **Remaining for slice 1 proper:** client-side proxy **codegen** off the `iface`
+> frame (replaces the hand-written `SystemInfo.qml`), first-class
+> `--serve-state`/`--remote-state` binary modes (parallel `remote-mode.cpp`'s
+> `--serve`/`--remote-ui`), and the version guard.
 
 **Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
 needs **zero terminal-abstraction work**: the client renders with the ordinary

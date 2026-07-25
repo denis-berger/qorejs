@@ -9,9 +9,14 @@
 // Run:  qorejs examples/device/serve-state.js examples/device/device.qml [host:port]
 //
 // Wire (JSON text frames, one message = one frame):
-//   down: {t:"dump",id,props}  {t:"prop",id,name,value}  {t:"sig",id,name,args}
-//         {t:"ret",rid,value,error}  {t:"error",msg}
+//   down: {t:"iface",id,iface}  {t:"dump",id,props}  {t:"prop",id,name,value}
+//         {t:"sig",id,name,args}  {t:"ret",rid,value,error}  {t:"error",msg}
 //   up:   {t:"call",rid,id,method,args}  {t:"set",id,name,value}
+//
+// `iface` is repl.interfaceOf's InterfaceDesc (tui-remote §7) — the descriptor a
+// client compiles its proxy from. The hand-written POC proxy ignores it (Remote
+// .qml's frame dispatch falls through unknown types); it is what the Phase-2
+// codegen consumes.
 //
 // No async/await (V4, quirk #2) — plain callbacks.
 var { HttpServer } = require('qore:httpserver');
@@ -27,8 +32,6 @@ if (isNaN(port) || port < 0 || port > 65535) { print("invalid host:port '" + bin
 
 // The device this POC exposes uses a fixed object id 0 (single instance).
 var OBJECT_ID = 0;
-// schemaOf reflects properties only; signals are declared here for the POC.
-var SIGNALS = ["temperatureAlarm"];
 
 // --- load the real device ---
 function qmlUrl(name) {
@@ -40,16 +43,45 @@ if (comp.status === 3 /* Error */) { print("cannot load", qmlName, ":", comp.err
 var device = comp.createObject(null);
 if (!device) { print("createObject failed:", comp.errorString()); exit(1); }
 
-// Property schema: { name: {type, readOnly, notify?} }  (repl core, see CLAUDE.md).
-// Keep only wire-serializable scalar state: object-typed props (e.g. the
-// device's Timer, which schemaOf's fallback mistypes as "string") would blow up
-// JSON.stringify (quirk #26, circular). Test the live value, not the schema
-// type. Drop leading-underscore internals and inherited objectName noise.
+// --- introspect: the QMetaObject IS the interface AND the ACL (§10.7) ---
+// repl.interfaceOf gives the full InterfaceDesc — properties WITH their real
+// metaobject types, plus signals, methods and enums. Declared-only by default,
+// so QObject noise (objectName/deleteLater/destroyed) never reaches the wire.
+var iface = repl.interfaceOf(device);
+
+// Stream only wire-serializable scalar state. Decide by the DECLARED type: an
+// object-valued property (the device's `property var _tick: Timer {}`) would
+// blow up JSON.stringify (quirk #26, circular). `var` properties come through as
+// QVariant, whose declared type says nothing — those alone fall back to a live
+// value check. Leading `_` stays the document-internal convention.
+var WIRE_TYPES = {
+    bool: 1, int: 1, uint: 1, short: 1, ushort: 1, char: 1, uchar: 1,
+    long: 1, ulong: 1, qlonglong: 1, qulonglong: 1, double: 1, float: 1,
+    QString: 1
+};
 function isScalar(v) { var t = typeof v; return t === "string" || t === "number" || t === "boolean"; }
-var schema = repl.schemaOf(device);
-var propNames = Object.keys(schema).filter(function (n) {
-    return n !== "objectName" && n.charAt(0) !== "_" && isScalar(device[n]);
-});
+function streamable(p) {
+    if (p.name.charAt(0) === "_") return false;
+    if (WIRE_TYPES[p.type] || p.enumType) return true;
+    return p.type === "QVariant" && isScalar(device[p.name]);
+}
+var props = iface.properties.filter(streamable);
+var propNames = props.map(function (p) { return p.name; });
+var writable = {};                 // name -> true for a remotely settable prop
+props.forEach(function (p) { if (p.writable) writable[p.name] = true; });
+var notifyOf = {};                 // name -> NOTIFY signal name
+props.forEach(function (p) { if (p.notify) notifyOf[p.name] = p.notify; });
+// A method allow-list, so an inbound `call` can't reach an arbitrary callable
+// property on the device object — the metaobject bounds methods as well as
+// properties.
+var methods = {};
+iface.methods.forEach(function (m) { methods[m.name] = true; });
+var signals = iface.signals.map(function (s) { return s.name; });
+
+// §7: a non-CONSTANT property with no NOTIFY cannot stream — the client would
+// hold the connect-time value forever. Warn so the device author knows.
+var stale = props.filter(function (p) { return !p.notify && !p.constant; })
+                 .map(function (p) { return p.name; });
 
 // --- console logging ---
 // print() -> stdout via Qt's message handler (quirk #8). QOREJS_SERVE_QUIET=1
@@ -57,7 +89,13 @@ var propNames = Object.keys(schema).filter(function (n) {
 var QUIET = Sys.getenv("QOREJS_SERVE_QUIET") === "1";
 function stamp() { return new Date().toISOString().slice(11, 23); }
 function log() { print(stamp(), Array.prototype.join.call(arguments, " ")); }
-log("schema:", JSON.stringify(propNames), "signals:", JSON.stringify(SIGNALS));
+log("interface:", iface.typeName,
+    "props:", JSON.stringify(propNames),
+    "signals:", JSON.stringify(signals),
+    "methods:", JSON.stringify(Object.keys(methods)));
+if (stale.length)
+    log("WARN: no NOTIFY and not CONSTANT — the client will see a stale value:",
+        stale.join(", "));
 
 // --- serve ---
 var server = new HttpServer();
@@ -85,6 +123,11 @@ server.ws('/device', function (ws) {
     // later client would get duplicate connections.
     function track(sig, fn) { sig.connect(fn); conns.push({ sig: sig, fn: fn }); }
 
+    // 0) the interface, before any state: what the client builds its proxy from.
+    //    QUIET-able — it is long and unchanging.
+    if (QUIET) ws.send(JSON.stringify({ t: "iface", id: OBJECT_ID, iface: iface }));
+    else sendFrame({ t: "iface", id: OBJECT_ID, iface: iface });
+
     // 1) full dump on connect (§10.6)
     var dump = {};
     propNames.forEach(function (n) { dump[n] = device[n]; });
@@ -92,7 +135,7 @@ server.ws('/device', function (ws) {
 
     // 2) stream property changes via each prop's NOTIFY signal
     propNames.forEach(function (n) {
-        var sig = schema[n].notify;
+        var sig = notifyOf[n];
         if (!sig || !device[sig] || !device[sig].connect) return;
         track(device[sig], function () {
             if (suppress[n]) return;                // provenance suppression
@@ -100,8 +143,9 @@ server.ws('/device', function (ws) {
         });
     });
 
-    // 3) relay declared signals
-    SIGNALS.forEach(function (s) {
+    // 3) relay declared signals (property NOTIFY signals are not among them —
+    //    interfaceOf keeps those on properties[].notify, streamed at step 2)
+    signals.forEach(function (s) {
         if (!device[s] || !device[s].connect) return;
         track(device[s], function () {
             var args = Array.prototype.slice.call(arguments);
@@ -117,15 +161,23 @@ server.ws('/device', function (ws) {
         if (f.t === "call") {
             var res = { t: "ret", rid: f.rid, value: null, error: "" };
             try {
+                // The declared method set is the ACL: without this check any
+                // callable property on the device object would be reachable.
+                if (!methods[f.method]) throw new Error("no method " + f.method);
                 var fn = device[f.method];
                 if (typeof fn !== "function") throw new Error("no method " + f.method);
                 res.value = fn.apply(device, f.args || []);
             } catch (e) { res.error = String(e && e.message || e); }
             sendFrame(res);
         } else if (f.t === "set") {
-            var meta = schema[f.name];
-            if (!meta) { sendFrame({ t: "error", msg: "no property " + f.name }); return; }
-            if (meta.readOnly) { sendFrame({ t: "error", msg: f.name + " is read-only" }); return; }
+            // Validate against the STREAMED set, not every readable property: a
+            // property the client never sees is not one it may write.
+            if (propNames.indexOf(f.name) < 0) {
+                sendFrame({ t: "error", msg: "no property " + f.name }); return;
+            }
+            if (!writable[f.name]) {
+                sendFrame({ t: "error", msg: f.name + " is read-only" }); return;
+            }
             // Suppress the NOTIFY this write is about to fire. QML property
             // NOTIFY emits synchronously inside the assignment below, so the
             // echo is suppressed by the time it returns — clear the flag inline,

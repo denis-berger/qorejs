@@ -44,6 +44,7 @@ the device's `MethodReturn`. `Tab`/`Enter` toggles; `q` or `Ctrl-C` quits.
 
 ```
 down (device -> client):
+  {"t":"iface","id":0,"iface":{...}}         the InterfaceDesc, first frame
   {"t":"dump","id":0,"props":{...}}          full snapshot on connect
   {"t":"prop","id":0,"name":"...","value":…} a streamed property change
   {"t":"sig","id":0,"name":"...","args":[…]} a relayed signal
@@ -53,6 +54,13 @@ up (client -> device):
   {"t":"call","rid":N,"id":0,"method":"...","args":[…]}
   {"t":"set","id":0,"name":"...","value":…}
 ```
+
+`iface` is `repl.interfaceOf(device)` — the device's whole QMetaObject
+(`{typeName, properties, signals, methods, enums}`, `plans/tui-remote.md` §7).
+It is what a client compiles a proxy from; the hand-written POC proxy ignores it
+(unknown frame types fall through `Remote.qml`'s dispatch). The same descriptor
+bounds the server: only its `methods` are callable and only writable streamed
+properties accept a `set`.
 
 Two-way writes use single-client **provenance suppression** (the device skips
 echoing the change caused by the client's own write, `wui.md` §9.1a mechanism 1).
@@ -65,7 +73,7 @@ live `serve-state.js`.
 
 ## Not yet (Phase 2)
 
-`InterfaceDesc` introspection + client-side proxy **codegen** (replaces the
-hand-written `SystemInfo.qml`); first-class `qorejs --serve-state` /
+Client-side proxy **codegen** off the `iface` frame (replaces the hand-written
+`SystemInfo.qml`); first-class `qorejs --serve-state` /
 `--remote-state` binary modes; multi-client / broadcast; version guard; TLS/auth.
 See `plans/tui-remote.md` §10.
