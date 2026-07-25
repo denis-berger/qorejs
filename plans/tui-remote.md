@@ -781,6 +781,25 @@ the otherwise-semantic tree. Tracked as §10.20.
 
 ### The MVP slice (answers §10.16 — decided 2026-07-16)
 
+> **POC LANDED (hand-written proxy first, zero-C++, `examples/device/`).** A
+> stepping-stone slice-0 that hand-writes the proxy module instead of codegenning
+> it, to de-risk the wire + sync + promise + module-registration mechanics before
+> the introspection/codegen work. Key find: the whole thing needs **no C++ and no
+> rebuild** — a `Device` module resolves via `$QML_IMPORT_PATH`, the relay is a
+> pure `pragma Singleton` (`proxy/Device/Remote.qml`, owns the client WebSocket),
+> and the transport is the existing `require('qore:httpserver')`. `serve-state.js`
+> exposes a real `device.qml`'s metaobject state (properties via `repl.schemaOf`,
+> filtered to scalar live values), `app.qml` is transport-unaware. All four
+> mechanics proven green — property streaming, method-call Promise (correlated
+> `MethodReturn`, resolve from `ws.message` so microtasks drain, quirks #4/#33),
+> signal → `onXyz`, two-way write with single-client provenance suppression
+> (§10.18 / wui §9.1a mech 1). Single-client refusal works. Covered by
+> `tests/tui/test-rung5-poc.sh`. **Remaining for slice 1 proper:** `InterfaceDesc`
+> introspection + client-side proxy **codegen** (replaces the hand-written
+> `SystemInfo.qml`; extend `schemaOf` with the method/enum walk already in
+> `Repl::signature`), first-class `--serve-state`/`--remote-state` binary modes
+> (parallel `remote-mode.cpp`'s `--serve`/`--remote-ui`), and the version guard.
+
 **Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
 needs **zero terminal-abstraction work**: the client renders with the ordinary
 local stack; only data objects are proxies. Buildable now. Slice 1:

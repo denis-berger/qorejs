@@ -718,7 +718,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 
 - **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
   one QML document runs local, `--serve` (state only), or `--remote-ui`
-  (renders against a remote device). Nothing implemented yet, but the rung-5
+  (renders against a remote device). The rung-5
   core design is **decided** (2026-07-16, two probes on 6.8.x): client proxies
   are **synthesized QML** codegen'd from `InterfaceDesc` (no private
   `QMetaObjectBuilder`; QML `function`s DO land in the runtime metaobject,
@@ -728,6 +728,25 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   MVP slice = `--serve`+`--remote-ui`, fixed `Device` module, single client,
   full dump, freeze-on-disconnect + `Device.Remote.connected`,
   promise-returning methods, `InterfaceDesc`-hash version guard.
+  **Rung-5 POC LANDED (hand-written proxy, zero-C++, `examples/device/`):** proves
+  the whole state seam without codegen — a hand-written `Device` QML module
+  (`proxy/Device/`: a `pragma Singleton Remote.qml` owning the client WebSocket +
+  `SystemInfo.qml` proxy) resolved via `$QML_IMPORT_PATH`, a headless
+  `serve-state.js` host exposing a real `device.qml`'s metaobject state over
+  `HttpServer.ws('/device')` (property schema via `repl.schemaOf`, filtered to
+  scalar live values — the device's `Timer` prop is circular, quirk #26), and a
+  transport-unaware `app.qml` (`import Tui; import Device`). All four mechanics
+  green: property streaming (device NOTIFY → proxy binding), method call →
+  `.then()` Promise (correlated `MethodReturn`, resolve fires from the
+  `ws.message` handler so microtasks drain, quirks #4/#33), signal → `onXyz`,
+  two-way write with single-client provenance suppression (device skips echoing
+  the client's own write, wui §9.1a mech 1). Single-client refusal works.
+  Covered by `tests/tui/test-rung5-poc.sh` (headless `rung5-check.qml` mechanics +
+  buffer-TTY `fixtures/rung5-tui.qml` render). Deferred to Phase 2: `InterfaceDesc`
+  introspection + client-side proxy codegen (replacing the hand-written proxy;
+  extend `schemaOf` with the method/enum walk already in `Repl::signature`),
+  first-class `--serve-state`/`--remote-state` binary modes, multi-client, version
+  guard, TLS/auth.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

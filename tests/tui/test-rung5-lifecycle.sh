@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Lifecycle / edge-case coverage for the rung-5 POC, complementing the
+# happy-path test-rung5-poc.sh. Covers:
+#   wire behaviors  — dump filter, type fidelity, method args, method error,
+#                     read-only refusal, provenance suppression, single-client
+#                     refusal, reconnect            (fixtures/rung5-wire.js)
+#   disconnect      — no TypeError on the server after the client leaves and the
+#                     device keeps ticking (regression: streaming handlers were
+#                     not disconnected on close)
+#   freeze          — proxy props hold last value + Remote.connected -> false
+#                     when the link drops           (fixtures/rung5-freeze.qml)
+#   bad port        — client survives an unreachable device
+#                                                   (fixtures/rung5-badport.qml)
+set -u
+cd "$(dirname "$0")"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
+PROXY="$PWD/../../examples/device/proxy"
+DEVICE="../../examples/device/device.qml"
+SERVE="../../examples/device/serve-state.js"
+
+tmpd=$(mktemp -d)
+pids=""
+cleanup() { for p in $pids; do kill "$p" 2>/dev/null; done; rm -rf "$tmpd"; }
+trap cleanup EXIT
+
+# Start a serve-state host on an ephemeral loopback port; echoes the port.
+start_server() {
+    local log="$1"
+    "$BIN" "$SERVE" "$DEVICE" 127.0.0.1:0 >"$log" 2>&1 &
+    local pid=$!; pids="$pids $pid"
+    local port=""
+    for _ in $(seq 1 60); do
+        port=$(sed -n 's/.*on 127\.0\.0\.1:\([0-9]\+\).*/\1/p' "$log" | head -1)
+        [ -n "$port" ] && break
+        kill -0 "$pid" 2>/dev/null || { echo "FAIL: server exited early"; cat "$log"; exit 1; }
+        sleep 0.05
+    done
+    [ -n "$port" ] || { echo "FAIL: server never announced a port"; cat "$log"; exit 1; }
+    echo "$pid:$port"
+}
+
+# --- wire behaviors + disconnect cleanup (#1..#7, #9, #11, #2) ---
+slog="$tmpd/serve1.log"
+sp=$(start_server "$slog"); spid=${sp%:*}; sport=${sp#*:}
+
+wout=$("$BIN" fixtures/rung5-wire.js "127.0.0.1:$sport" 2>&1)
+printf '%s' "$wout" | grep -q 'RUNG5_WIRE_OK' || { echo "FAIL: wire behaviors"; echo "$wout"; exit 1; }
+
+# #1 disconnect cleanup: after the client left, the device keeps ticking; the
+# server must NOT throw (the streaming handlers were disconnected on close).
+sleep 1.2
+if grep -q 'TypeError' "$slog"; then echo "FAIL: server threw after disconnect"; grep 'TypeError' "$slog" | head; exit 1; fi
+kill -0 "$spid" 2>/dev/null || { echo "FAIL: server died after disconnect"; exit 1; }
+kill "$spid" 2>/dev/null
+
+# --- freeze on disconnect (#8) ---
+flog="$tmpd/serve2.log"
+fp=$(start_server "$flog"); fpid=${fp%:*}; fport=${fp#*:}
+
+ferr="$tmpd/freeze.err"
+QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-freeze.qml "127.0.0.1:$fport" 2>"$ferr" &
+fcli=$!; pids="$pids $fcli"
+sleep 2.5                     # let the client arm on streamed data
+kill "$fpid" 2>/dev/null      # drop the link
+wait "$fcli" 2>/dev/null
+grep -q 'RUNG5_FREEZE_OK' "$ferr" || { echo "FAIL: freeze on disconnect"; cat "$ferr"; exit 1; }
+
+# --- bad port (#10) ---
+berr="$tmpd/badport.err"
+QML_IMPORT_PATH="$PROXY" "$BIN" fixtures/rung5-badport.qml 127.0.0.1:1 2>"$berr"
+grep -q 'RUNG5_BADPORT_OK' "$berr" || { echo "FAIL: bad-port survival"; cat "$berr"; exit 1; }
+
+echo "OK"
