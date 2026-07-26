@@ -1,8 +1,8 @@
 // Headless client harness for the rung-5 seam (no Screen/terminal). Imports the
 // CODEGENNED Device proxy module and asserts the four seam mechanics against a
-// running serve-state.js. Exits 0 on all-pass, 1 on timeout/failure.
+// running --serve-state. Exits 0 on all-pass, 1 on timeout/failure.
 //
-//   qorejs examples/device/remote-state.js host:port tests/tui/rung5-check.qml
+//   qorejs --remote-state host:port tests/tui/rung5-check.qml
 //
 // Mechanics proven:
 //   stream  — device NOTIFY -> proxy property -> onXyzChanged fires here

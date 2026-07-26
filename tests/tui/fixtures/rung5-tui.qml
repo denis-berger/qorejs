@@ -1,10 +1,10 @@
 // Headless (buffer-TTY) proof that a Tui Screen renders REMOTE device state.
-// Imports the Device proxy module (fed over a WebSocket by serve-state.js) and
+// Imports the Device proxy module (fed over a WebSocket by --serve-state) and
 // binds Labels to the streamed properties, exactly like examples/device/app.qml.
 // A Timer waits for the first streamed values, reads the captured frame, and
 // asserts the remote systemDescription + a live cpuTemperature appear in it.
 //
-//   QOREJS_TTY=buffer qorejs examples/device/remote-state.js host:port \
+//   QOREJS_TTY=buffer qorejs --remote-state host:port \
 //     tests/tui/fixtures/rung5-tui.qml
 import QtQml
 import Tui

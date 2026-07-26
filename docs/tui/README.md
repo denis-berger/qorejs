@@ -36,6 +36,8 @@ the [Overview](01-overview.md), then dive into a topic.
   restore, the `console.log` gotcha, and the `inspect()`/`Render` test hooks.
 - **[Remote UI](14-remote.md)** — `--serve` / `--remote-ui`: run a `Screen` on
   one machine, render and drive it from another.
+- **[Device state](15-device-state.md)** — `--serve-state` / `--remote-state`:
+  stream device *state* instead of the screen and render locally.
 
 Runnable examples live in [`examples/tui/`](../../examples/tui/); design notes in
 [`plans/`](../../plans/).

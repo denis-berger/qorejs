@@ -51,6 +51,12 @@ static void printHelp()
         << "                                 Serve a Screen-rooted .qml over TCP\n"
         << "                                 (default 0.0.0.0:4242)\n"
         << "  qorejs --remote-ui <host:port> Render a remote --serve Screen locally\n"
+        << "  qorejs --serve-state <device.qml> [host:port]\n"
+        << "                                 Expose a device .qml's state over a\n"
+        << "                                 WebSocket (default 0.0.0.0:4242)\n"
+        << "  qorejs --remote-state <host:port> <app.qml>\n"
+        << "                                 Run app.qml against a remote\n"
+        << "                                 --serve-state device\n"
         << "  qorejs --version\n"
         << "  qorejs --help\n";
 }
@@ -138,6 +144,40 @@ int main(int argc, char** argv)
         QStringList hostPort{hp.left(colon), hp.mid(colon + 1)};
         Runtime rt = makeRuntime(QStringLiteral("<remote-ui>"), hostPort);
         int immediate = runRemoteUi(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--serve-state") {
+        // args: --serve-state <device.qml> [host:port]
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --serve-state requires a .qml path\n";
+            return 1;
+        }
+        // argv[1] = device.qml, argv[2] = host:port (the host script reads both).
+        Runtime rt = makeRuntime(QStringLiteral("<serve-state>"), args.mid(1));
+        int immediate = runServeState(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--remote-state") {
+        // args: --remote-state <host:port> <app.qml>. No split (unlike
+        // --remote-ui): the host script parses the host:port token itself, so
+        // argv passes through verbatim. A colon-less token there is a HOST and
+        // the port defaults to 4242 (`--remote-state dev app.qml`) — the mirror
+        // image of the serving modes, where a colon-less token is a PORT and
+        // the host defaults to 0.0.0.0.
+        if (args.size() < 3) {
+            QTextStream(stderr)
+                << "qorejs: --remote-state requires <host:port> <app.qml>\n";
+            return 1;
+        }
+        Runtime rt = makeRuntime(QStringLiteral("<remote-state>"), args.mid(1));
+        int immediate = runRemoteState(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

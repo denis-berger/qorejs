@@ -15,7 +15,21 @@ add_executable(qorejs ${QOREJS_SOURCES})
 # resolves via the engine's runtime import paths regardless of the qrc URL.
 qt_add_resources(qorejs "qorejs_assets"
     PREFIX "/qorejs"
-    FILES repl-tui.qml serve-host.js remote-client.qml)
+    FILES repl-tui.qml serve-host.js remote-client.qml
+          serve-state-host.js remote-state-host.js)
+
+# The rung-5 state seam's shared halves live in lib/ (lib/device-proxy.js is
+# also require'd from source by tests/test-device-codegen.js, so it must stay
+# there). Embed them BY PATH rather than copying: one source of truth, and BASE
+# aliases them onto the same /qorejs prefix, so a qrc-loaded device-proxy.js
+# sees __dirname == ":/qorejs" and finds device-remote.qml beside itself with no
+# change. This is also what makes an INSTALLED qorejs self-sufficient — nothing
+# installs lib/*.js today.
+qt_add_resources(qorejs "qorejs_state_assets"
+    PREFIX "/qorejs"
+    BASE "${CMAKE_SOURCE_DIR}/lib"
+    FILES "${CMAKE_SOURCE_DIR}/lib/device-proxy.js"
+          "${CMAKE_SOURCE_DIR}/lib/device-remote.qml")
 
 # Emit to the build root (build/qorejs) — tests, examples and docs reference it.
 set_target_properties(qorejs PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

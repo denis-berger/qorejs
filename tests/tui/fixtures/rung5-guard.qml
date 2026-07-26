@@ -4,7 +4,7 @@
 // kills the v1 server and starts v2 on the same port), retries reconnect() until
 // the guard trips, then asserts the frozen state survived (§10.8).
 //
-//   qorejs examples/device/remote-state.js host:port rung5-guard.qml
+//   qorejs --remote-state host:port rung5-guard.qml
 import QtQml
 import Device
 

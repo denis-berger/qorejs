@@ -81,7 +81,7 @@ microtasks before the next Qt event (quirk #4).
 | File | Role |
 |------|------|
 | `runtime-setup.{h,cpp}` | `installRuntimeOn` / `makeRuntime` — the wiring above. |
-| `require.{h,cpp}` | `RequireHost` — CommonJS `require` (relative → `QOREJS_PATH` → `/usr/lib/qorejs/js`; `.js`/`.json`; realpath cache). Owns the `qore:` scheme loader. |
+| `require.{h,cpp}` | `RequireHost` — CommonJS `require` (relative → `QOREJS_PATH` → `/usr/lib/qorejs/js`; `.js`/`.json`; realpath cache). Owns the `qore:` scheme loader. A `qrc:/` or `:/` request bypasses file resolution and loads straight out of Qt resources — that is how the embedded `--serve-state`/`--remote-state` hosts reach `lib/device-proxy.js`; `importModule` has no such branch (no embedded ES module exists yet). |
 | `native-bindings.{h,cpp}` | `NativeBindings` — the `require('qore:<name>')` dlopen loader + `addHostImportPaths` ([Plugins](03-plugins.md)). |
 | `esm-loader.{h,cpp}` | `ModuleLoader` — `importModule()` global + `.mjs` main loading (`engine.importModule` is the only way to run `import`/`export`, quirk #23). |
 | `runner.{h,cpp}` | `runJsFile` / `runJsEval` — strip shebang, evaluate, mark `topLevelFinished`, catch the hard-exit sentinel. |

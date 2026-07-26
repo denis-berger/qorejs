@@ -4,7 +4,7 @@
 // when the link drops, snapshots cpuTemperature and asserts it is unchanged a
 // beat later. The runner kills the server to trigger the drop.
 //
-//   qorejs examples/device/remote-state.js host:port rung5-freeze.qml
+//   qorejs --remote-state host:port rung5-freeze.qml
 import QtQml
 import Device
 

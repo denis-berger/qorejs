@@ -915,6 +915,24 @@ t.run("custom verb throw -> failure envelope, no crash", function () {
     t.match(d.dispatch('sys boom'), /failure — kaboom/, 'thrown error rendered');
 });
 
+t.run("a singleton takes custom verbs too", function () {
+    // A singleton has no rows to select, so a verb is the only way to express
+    // an ACTION on it (a device node's reboot, a remote proxy's toggle) —
+    // exactly where actions most often belong.
+    var fired = 0;
+    var d = cli.tree({
+        device: cli.singleton({
+            schema: { model: 'string' },
+            backend: cli.array([{ model: 'CM4' }]),
+            verbs: [cli.verb('toggle', function () { fired++; return 'toggled'; })]
+        })
+    });
+    t.equal(d.dispatch('device toggle'), 'toggled', 'verb ran on a singleton');
+    t.equal(fired, 1, 'handler called once');
+    t.ok(d.complete('device tog', 9).candidates.indexOf('toggle') >= 0,
+         'and it completes');
+});
+
 // ---- export: replayable command script (design #7) -----------------------
 
 t.run("export resource emits add lines per item", function () {

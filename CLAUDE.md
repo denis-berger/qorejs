@@ -133,7 +133,11 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   dlopens the first-party `Qore.*` binding plugin under the engine's QML import
   paths, returning a namespace of Q-prefixed constructors and installing no
   globals; a missing plugin throws at the `require` site. See
-  `lib/qore-runtime/native-bindings.*`.
+  `lib/qore-runtime/native-bindings.*`. A `qrc:/` or `:/` request likewise
+  bypasses file resolution and loads straight out of Qt resources (cache key =
+  the `:/` path, `__dirname` = e.g. `:/qorejs`) — how the embedded
+  `--serve-state`/`--remote-state` hosts reach `lib/device-proxy.js` with no
+  install path or source tree. `importModule` has no such branch.
 - **Binary data**: `QByteArray` auto-converts to JS `ArrayBuffer`.
   `ArrayBuffer.prototype.toString()` is overridden by V4 to return UTF-8.
   Writing accepts `ArrayBuffer` (auto-converts back to `QByteArray`).
@@ -147,6 +151,13 @@ qorejs <script.mjs> [script-args...]  # ESM mode: engine.importModule()
 qorejs -e '<code>'                    # eval one-liner (JS)
 qorejs -i, --interactive              # REPL (Tui editing+history on a TTY; cooked-mode if piped)
 qorejs --version / --help
+
+# Remote modes — two seams, each a pair (all four are qrc-embedded host docs
+# loaded by app/qorejs/remote-mode.cpp; network lives in the dlopen'd plugins):
+qorejs --serve <app.qml> [host:port]         # SCREEN seam: serve a Screen over TCP
+qorejs --remote-ui <host:port>               #   render a remote Screen locally
+qorejs --serve-state <device.qml> [host:port]# STATE seam: expose a device's state (ws)
+qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
 ```
 
 All modes share the same engine instance and binding globals.
@@ -734,7 +745,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   **Rung-5 POC LANDED (`examples/device/`):** proved
   the whole state seam first with a hand-written `Device` QML module
   (since replaced by codegen, see below) resolved via `$QML_IMPORT_PATH`, a headless
-  `serve-state.js` host exposing a real `device.qml`'s metaobject state over
+  device host (now `--serve-state`) exposing a real `device.qml`'s metaobject state over
   `HttpServer.ws('/device')`, and a
   transport-unaware `app.qml` (`import Tui; import Device`). All four mechanics
   green: property streaming (device NOTIFY → proxy binding), method call →
@@ -756,7 +767,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   signal beside the property that generates it), and the walk is **declared-only**
   by default (`propertyOffset`/`methodOffset`/`enumeratorOffset`) so QObject noise
   never reaches the wire — `includeInherited` opts into the full walk a C++
-  wrapper needs. `serve-state.js` now derives its streamed-property set (by
+  wrapper needs. The device host derives its streamed-property set (by
   declared type, `QVariant` falling back to a live-value check), its signal list,
   and a **method allow-list** from it, sends `{t:"iface"}` as the first frame, and
   warns on a non-CONSTANT NOTIFY-less property. Tests:
@@ -776,7 +787,7 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (`property bool function`) fails to compile the module, and no module means no
   types and therefore no UI at all. Plus the hand-written relay `lib/device-remote.qml`
   (transport, not interface — copied verbatim into every generated module).
-  `examples/device/remote-state.js <host:port> <app.qml>` is the client host:
+  the client host (now `qorejs --remote-state <host:port> <app.qml>`) does:
   connect → codegen into a `QTemporaryDir` → `addImportPath` → hand the LIVE
   socket to the relay (`Remote.adopt`, so a single-client device sees one
   connection) → load the app. Three consequences worth knowing: (a) `import
@@ -786,15 +797,59 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   ⇒ no UI** — an unreachable device exits nonzero instead of rendering (freeze on
   disconnect, §10.8, still applies once connected); (c) the relay **caches applied
   values and replays them on `register()`**, because proxies register when the app
-  loads, i.e. after the connect-time dump. `serve-state.js` now sends the FILTERED
+  loads, i.e. after the connect-time dump. The device host sends the FILTERED
   projection (the client cannot reproduce the streamable test — it needs live
   values) plus `name` (the proxy type name, from the device's `objectName`; a QML
   document's own metaobject is `QObject_QML_<n>`) and `hash` (§10.14: a reconnect
   onto a changed interface logs, fires `Remote.interfaceChanged()`, closes and
   freezes — compiled proxy types cannot be regenerated in place). Tests:
   `tests/test-device-codegen.js`, `tests/tui/test-rung5-guard.sh`.
-  Deferred: first-class `--serve-state`/`--remote-state` binary modes,
-  multi-client, log channel over the session, TLS/auth.
+  **Binary modes LANDED (slice 1 step 3):** `qorejs --serve-state <device.qml>
+  [host:port]` + `--remote-state <host:port> <app.qml>` are first-class flags
+  (`runServeState`/`runRemoteState` in `app/qorejs/remote-mode.cpp`, alongside the
+  screen seam's `runServe`/`runRemoteUi`, all four now sharing one
+  `runEmbeddedJsHost`). The two example scripts MOVED to
+  `app/qorejs/{serve,remote}-state-host.js` and are qrc-embedded; so are
+  `lib/device-proxy.js` + `lib/device-remote.qml`, referenced BY PATH via
+  `qt_add_resources(... BASE lib/ ...)` (one source of truth — the generator is
+  still `require`d from disk by `tests/test-device-codegen.js`). Two findings
+  worth keeping: (a) **the relay is copied out of qrc**, because a `qrc:`/`:/`
+  require gives the module `__dirname == ":/qorejs"` — so
+  `writeModule`'s `Fs.copy(__dirname + "/device-remote.qml")` is seam-agnostic
+  and needed no change; the resource copy lands 0444, which makes its
+  `Fs.remove`-before-copy load-bearing on a regeneration. (b) the C++
+  `tracker.disableAutoQuit()` **replaced** the client script's 1-hour
+  `setInterval` keep-alive. This also fixes a latent deployment hole: nothing
+  installs `lib/*.js`, so before this the state seam only worked from a source
+  checkout. Tests: `tests/test-qrc-require.js`, the three `test-rung5-*.sh`
+  re-pointed at the flags, `tests/tui/test-remote-args.sh` extended. Docs:
+  `docs/tui/15-device-state.md`.
+  **Coverage + examples round:** two defects fell out of writing them. (a) **the
+  `_`-prefix convention covered properties only** — the method allow-list was
+  `iface.methods` verbatim, so a device's private helpers were callable by any
+  peer (`proc-device.qml` published `_readText(path)`, an arbitrary-file read);
+  the filter is now shared by properties/methods/signals, and only a RAW client
+  can provoke it (the codegen drops `_` names), which is why
+  `tests/tui/rung5-acl.js` speaks the wire by hand. (b) **the connect-time dump
+  lands AFTER the app document loads** — proxies register during the load while
+  the frame is in flight, so an imperative read in `Component.onCompleted` sees
+  the zero value; bindings are unaffected (the relay replays on `register`), so
+  it stayed invisible. Documented, not "fixed". Note `repl.interfaceOf` stays
+  RAW: the `_` rule is the device host's publishing policy, not the descriptor's.
+  New coverage: `test-rung5-acl.sh` (hostile raw client + single-client refusal),
+  `test-rung5-reconnect.sh` (same-hash reconnect must RESUME — the guard test
+  alone couldn't tell that from "refuses every reconnect"),
+  `test-rung5-hostile.sh` (name collisions e2e), `test-rung5-standalone.sh`
+  (binary + `qml/` copied out, run from `/` — the deployment claim),
+  `fixtures/rung5-negative.qml`. Examples, each a composition test:
+  `examples/device/proc-{device,app}.qml` (a real `/proc` device),
+  `cli-app.qml` + `cli-tree.js` (`lib/cli.js` over a proxy — `cli.qobject`
+  reflects any `Q_PROPERTY`+NOTIFY object and a generated proxy is one; only the
+  write path needed an adapter, since assigning a proxy property stays
+  client-side), and `local/Device/` (a hand-written module the REMOTE fixtures
+  run against unchanged — the "same document runs locally" claim). `cli.verb`
+  gained singleton support on the way (it was resource-only).
+  Deferred: multi-client, log channel over the session, TLS/auth.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
@@ -889,7 +944,8 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **Hierarchical CLI framework** — `plans/hierarchical-cli.md`: a RouterOS-style
   modal command interface (navigate the command tree like a filesystem; context
   `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable
-  array/SQL/QObject/live backends) as a pure-JS module (`lib/cli.js`) — a
+  array/SQL/QObject/live backends; `cli.verb` works on resource AND singleton
+  nodes) as a pure-JS module (`lib/cli.js`) — a
   front-end-agnostic peer to the `repl` core, hostable by the same line/TUI
   front-ends. Largely LANDED: tree + CRUD verbs + selector grammar, the four
   backends, `js` REPL interop, `export`/`import` round-trip, the Tui line host

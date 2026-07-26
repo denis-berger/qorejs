@@ -4,7 +4,7 @@
 // Pass = .catch fires (reject reached); fail = .then fires (a `ret` leaked) or
 // timeout.
 //
-//   qorejs examples/device/remote-state.js host:port rung5-pending.qml
+//   qorejs --remote-state host:port rung5-pending.qml
 import QtQml
 import Device
 

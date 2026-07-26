@@ -13,6 +13,10 @@ qorejs --serve app.qml                 # listen on 0.0.0.0:4242, no local UI
 qorejs --remote-ui device-host:4242    # render app.qml here, drive it here
 ```
 
+Streaming the screen is one of two remote seams. To stream device **state**
+instead and render locally — one QML document, proxies generated at connect time
+— see [Device state over a network](15-device-state.md).
+
 `app.qml` is any `Screen`-rooted document. Run it locally with the same file and
 no flags — `qorejs app.qml` — the seam is purely in how the terminal I/O is
 wired, not in the document.

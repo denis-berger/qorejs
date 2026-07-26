@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # End-to-end test for the rung-5 device-state seam POC (plans/tui-remote.md §6).
-# Launches the headless serve-state.js host (real device.qml exposed over one
+# Launches the headless --serve-state host (real device.qml exposed over one
 # Qore.HttpServer WebSocket) on an ephemeral loopback port, then runs two client
-# documents through remote-state.js, which codegens the Device proxy module from
-# the device's InterfaceDesc before loading them:
+# documents through --remote-state, which codegens the Device proxy module
+# from the device's InterfaceDesc before loading them:
 #   1. rung5-check.qml (headless) — proves the four seam mechanics: property
 #      streaming, method-call Promise, signal -> onXyz, two-way write.
 #   2. rung5-tui.qml (QOREJS_TTY=buffer) — proves a real Tui Screen renders the
@@ -12,9 +12,9 @@
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-CLIENT="../../examples/device/remote-state.js"
+CLIENT="--remote-state"
 DEVICE="../../examples/device/device.qml"
-SERVE="../../examples/device/serve-state.js"
+SERVE="--serve-state"
 
 srv_log=$(mktemp)
 cleanup() { [ -n "${srv_pid:-}" ] && kill "$srv_pid" 2>/dev/null; rm -f "$srv_log"; }
@@ -40,5 +40,10 @@ printf '%s' "$out" | grep -q 'RUNG5 ALL PASS' || { echo "FAIL: seam mechanics"; 
 # 2) Tui render of remote state (buffer TTY, no PTY)
 tui=$(QOREJS_TTY=buffer "$BIN" "$CLIENT" "127.0.0.1:$port" fixtures/rung5-tui.qml 2>&1)
 printf '%s' "$tui" | grep -q 'RUNG5_TUI_OK' || { echo "FAIL: Tui render"; echo "$tui"; exit 1; }
+
+# 3) the negative shape: rejected call, no setter for a readonly property, the
+#    non-streamable property absent from the generated type.
+neg=$("$BIN" "$CLIENT" "127.0.0.1:$port" fixtures/rung5-negative.qml 2>&1)
+printf '%s' "$neg" | grep -q 'RUNG5 NEGATIVE ALL PASS' || { echo "FAIL: negative shape"; echo "$neg"; exit 1; }
 
 echo "OK"

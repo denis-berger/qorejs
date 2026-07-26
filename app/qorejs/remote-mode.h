@@ -3,10 +3,16 @@
 class QQmlEngine;
 class EventTracker;
 
-// Remote Tui run modes — the binary side of the "one QML document, run local or
-// across a network" seam (plans/tui-terminal-abstraction.md §7). Both load an
-// embedded qrc document and return the runner convention: >= 0 means "exit now
-// with this code", -1 means "enter the event loop" (main() does app.exec()).
+// Remote run modes — the binary side of the "one QML document, run local or
+// across a network" seam. Two seams, two pairs of modes:
+//   * the SCREEN seam (--serve / --remote-ui, plans/tui-terminal-abstraction.md
+//     §7): the terminal is the cut — rendered ANSI crosses the wire.
+//   * the STATE seam (--serve-state / --remote-state, plans/tui-remote.md §6):
+//     the import is the cut — device state crosses the wire and the client
+//     renders locally against codegen'd proxies.
+// All four load an embedded qrc document and return the runner convention:
+// >= 0 means "exit now with this code", -1 means "enter the event loop"
+// (main() does app.exec()).
 
 // `qorejs --serve <app.qml> [host:port]` — listen on host:port (default set by
 // the caller's argv), serve the given Screen-rooted .qml to each client over a
@@ -18,3 +24,18 @@ int runServe(QQmlEngine& engine, EventTracker& tracker);
 // Screen to the local terminal, forwarding keystrokes/resize back. argv[1] =
 // host, argv[2] = port (main.cpp splits the host:port token).
 int runRemoteUi(QQmlEngine& engine, EventTracker& tracker);
+
+// `qorejs --serve-state <device.qml> [host:port]` — load the device .qml
+// headless and expose its QMetaObject state (properties, signals, an allow-list
+// of methods) over one Qore.HttpServer WebSocket at /device. No UI here.
+// argv[1] = device.qml, argv[2] = host:port (default 0.0.0.0:4242).
+int runServeState(QQmlEngine& engine, EventTracker& tracker);
+
+// `qorejs --remote-state <host:port> <app.qml>` — connect to a --serve-state
+// device, codegen the `Device` proxy module from the InterfaceDesc it sends,
+// then load app.qml locally against it. argv is passed through VERBATIM
+// (argv[1] = host:port, argv[2] = app.qml) — unlike --remote-ui, the host
+// script parses the host:port token itself. disableAutoQuit() here replaces the
+// script-level setInterval keep-alive the example host carried: a dropped link
+// must freeze the UI (plans/tui-remote.md §10.8), not end the process.
+int runRemoteState(QQmlEngine& engine, EventTracker& tracker);

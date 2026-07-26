@@ -787,7 +787,7 @@ the otherwise-semantic tree. Tracked as §10.20.
 > the introspection/codegen work. Key find: the whole thing needs **no C++ and no
 > rebuild** — a `Device` module resolves via `$QML_IMPORT_PATH`, the relay is a
 > pure `pragma Singleton` (`proxy/Device/Remote.qml`, owns the client WebSocket),
-> and the transport is the existing `require('qore:httpserver')`. `serve-state.js`
+> and the transport is the existing `require('qore:httpserver')`. The device host
 > exposes a real `device.qml`'s metaobject state (properties via `repl.schemaOf`,
 > filtered to scalar live values), `app.qml` is transport-unaware. All four
 > mechanics proven green — property streaming, method-call Promise (correlated
@@ -816,7 +816,7 @@ the otherwise-semantic tree. Tracked as §10.20.
 > Probe result worth recording: a QML `signal temperatureAlarm(real temp)` keeps
 > BOTH its parameter name and its concrete `double` type in the runtime
 > metaobject — only QML `function` params/returns degrade to `QVariant` (§5.2).
-> `serve-state.js` adopted it: streamed-property set decided by declared type
+> The device host adopted it: streamed-property set decided by declared type
 > (`QVariant` alone falls back to a live-value scalar check, which is what drops
 > the circular `Timer` prop), signal list and a **method allow-list** derived from
 > the descriptor (§10.7's ACL now covers methods, not just property writes), a
@@ -827,7 +827,7 @@ the otherwise-semantic tree. Tracked as §10.20.
 > the `iface` frame into proxy QML (the hand-written `proxy/` module is deleted);
 > `lib/device-remote.qml` is the relay, now hand-written *transport only* and
 > copied verbatim into each generated module;
-> `examples/device/remote-state.js <host:port> <app.qml>` is the client host.
+> the client host takes `<host:port> <app.qml>` (step 3 made it `--remote-state`).
 > Decisions and findings worth keeping:
 > (a) **The host script is forced, not stylistic.** `import Device` resolves when
 > the app document is *compiled*, so codegen must precede the load. Consequently
@@ -860,9 +860,92 @@ the otherwise-semantic tree. Tracked as §10.20.
 > `tests/tui/test-rung5-guard.sh` (guard across a reconnect), with
 > `test-rung5-poc.sh`/`test-rung5-lifecycle.sh` re-pointed at the codegen client.
 >
-> **Remaining for slice 1 proper:** first-class `--serve-state`/`--remote-state`
-> binary modes (parallel `remote-mode.cpp`'s `--serve`/`--remote-ui`) and the log
-> channel (§6.4).
+> **Step 3 LANDED — first-class binary modes.** `qorejs --serve-state
+> <device.qml> [host:port]` and `--remote-state <host:port> <app.qml>` now sit
+> beside the screen seam's `--serve`/`--remote-ui`: `runServeState`/
+> `runRemoteState` in `app/qorejs/remote-mode.cpp`, dispatched from `main.cpp`,
+> with the two example scripts MOVED to `app/qorejs/{serve,remote}-state-host.js`
+> and embedded as qrc. Decisions and findings worth keeping:
+> (a) **The binary carries the generator too.** `lib/device-proxy.js` and
+> `lib/device-remote.qml` are embedded BY PATH
+> (`qt_add_resources(... BASE "${CMAKE_SOURCE_DIR}/lib" ...)`), not copied —
+> `lib/device-proxy.js` is still `require`d from disk by
+> `tests/test-device-codegen.js`, and a second copy of the one file whose two
+> seams must agree would be a silent-drift hazard. This closes a latent
+> deployment hole: nothing installs `lib/*.js`, so until now the state seam only
+> worked from a source checkout.
+> (b) **`require()` learned the resource scheme** — a `qrc:/` or `:/` request
+> bypasses file resolution and loads through `QFile` (`require.cpp`). The bare
+> `:/` form already resolved by accident (it misses the `./ ../ /` branch and
+> `QDir::filePath` passes `:/` through); `qrc:/` did not, and one normalized
+> cache key per module now guarantees a single instance.
+> (c) **The relay copy is seam-agnostic and needed no change.** A qrc-loaded
+> module's `__dirname` is `":/qorejs"` (`QFileInfo::absolutePath` on a resource
+> path), which is exactly where `device-remote.qml` is embedded — so
+> `writeModule`'s `Fs.copy(__dirname + "/device-remote.qml", …)` works from
+> either door. The resource copy lands **0444** (QFile::copy takes resource
+> permissions), which makes the pre-existing `Fs.remove`-before-copy
+> load-bearing on a regeneration rather than a convenience.
+> (d) **`tracker.disableAutoQuit()` replaced the client script's 1-hour
+> `setInterval`** keep-alive. Same contract (a dropped link freezes the UI,
+> §10.8, rather than ending the process), minus an hourly wakeup on an embedded
+> target. `exit()` is `QCoreApplication::exit`, independent of the tracker, so
+> the connect deadline and every early-failure path still fire.
+> (e) **C++ validates arity only.** Bad port, listen failure, unreachable/
+> refusing device all stay in the JS hosts with their existing wording, so the
+> message reads the same however the host was launched.
+> (f) **A JS host's failure paths must unwind themselves** — `exit()` is
+> DEFERRED (quirk #7), so `print(msg); exit(1);` keeps executing. Left as-is,
+> `--serve-state` with a rejected `host:port` went on to load the device, attempt
+> the bind, and print the `serving … on host:0` readiness line a harness greps
+> for the port (exit code still 1, by quirk #6's stickiness — the bug hid behind
+> a correct exit status). Both hosts now wrap their body in `main()` and fail via
+> `return fail(msg)`; `tests/tui/test-remote-args.sh` asserts the ABSENCE of the
+> readiness line, not just a non-zero exit. Same reason the client detaches all
+> three early handlers before reporting: a refused connect delivers `closed` AND
+> `error`, and deferred exit lets both print. It reports by socket STATE (did
+> `connected` ever fire?), not by which signal arrived first — Qt emits `closed`
+> before `error`, so the arrival order blamed "closed before sending its
+> interface" for a device that was never there.
+> Tests: `tests/test-qrc-require.js` (the embedded-module seam), the three
+> `test-rung5-*.sh` re-pointed at the flags — converting existing end-to-end
+> coverage into coverage of the modes — and `tests/tui/test-remote-args.sh`
+> extended to all four modes. Docs: `docs/tui/15-device-state.md`.
+>
+> **Coverage + examples round (after step 3).** Two real defects fell out of
+> writing them, which is the argument for both:
+> (a) **The `_` convention covered properties only — methods were published
+> unfiltered.** `streamable()` dropped `_`-prefixed properties, but the method
+> allow-list was `iface.methods` verbatim, so a device's private helpers were
+> CALLABLE by any peer: `examples/device/proc-device.qml` (the first device with
+> realistic internals) published `_readText(path)` and `_poll` — an
+> arbitrary-file read over the wire. The filter is now shared by properties,
+> methods and signals. Only a raw client can provoke this — the generated proxy
+> drops `_` names, so no proxy-path test could ever have caught it, which is why
+> `tests/tui/rung5-acl.js` (hand-built frames, no proxy module) exists at all.
+> (b) **The connect-time dump lands AFTER the app document loads.** The relay's
+> replay-on-`register` made this invisible to bindings, so it went unnoticed:
+> proxies register during the load while the dump frame is still in flight, so an
+> imperative read in `Component.onCompleted` sees the proxy's zero value. Nothing
+> to fix (bindings are the normal case), but it is documented now
+> (`docs/tui/15-device-state.md` "Bind, don't read at startup") and pinned by
+> `fixtures/rung5-negative.qml`.
+> Also landed: reconnect RESUME on an unchanged hash (`test-rung5-reconnect.sh` —
+> the guard test alone could not distinguish "refuses a changed device" from
+> "refuses every reconnect"); end-to-end name-collision handling
+> (`test-rung5-hostile.sh`); the deployment claim tested for real
+> (`test-rung5-standalone.sh` — binary + `qml/` copied out, run from `/`); and
+> three examples that are each a composition test: `proc-device.qml`/`proc-app.qml`
+> (a non-synthetic device), `cli-app.qml` + `cli-tree.js` (`lib/cli.js` over a
+> proxy — `cli.qobject` reflects any object with `Q_PROPERTY`+NOTIFY, and a
+> generated proxy is one; only the write path needed an adapter, since assigning a
+> proxy property stays client-side), and `local/Device/` (the "same document runs
+> locally" claim, tested by running the REMOTE fixtures against it unchanged).
+> One framework gap closed on the way: `cli.verb` was wired for `resource` nodes
+> only, though a singleton — a device node — is where an action most often
+> belongs.
+>
+> **Remaining for slice 1 proper:** the log channel (§6.4).
 
 **Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
 needs **zero terminal-abstraction work**: the client renders with the ordinary

@@ -28,7 +28,14 @@ var IFACE = {
         { name: "temperatureAlarm", signature: "temperatureAlarm(double)",
           args: [{ name: "temp", type: "double" }] },
         { name: "raised", signature: "raised(QString,int)",
-          args: [{ name: "", type: "QString" }, { name: "", type: "int" }] }
+          args: [{ name: "", type: "QString" }, { name: "", type: "int" }] },
+        // An enum-typed ARGUMENT: the wire carries a plain number, so the
+        // parameter must be declared `int` like an enum-typed property — a
+        // `signal modeSwitched(Qt::TimerType m)` would not compile client-side,
+        // where that type does not exist.
+        { name: "modeSwitched", signature: "modeSwitched(Qt::TimerType)",
+          args: [{ name: "m", type: "Qt::TimerType", enumType: "TimerType",
+                   values: ["PreciseTimer"], numbers: [0] }] }
     ],
     methods: [
         { name: "toggleLed", returnType: "QVariant", signature: "toggleLed()", args: [] },
@@ -69,6 +76,7 @@ t.run("a device-readonly property is still a writable proxy property", function 
 t.run("signals keep their parameters; unnamed ones get a0/a1", function () {
     t.ok(has("signal temperatureAlarm(real temp)"), "named param kept");
     t.ok(has("signal raised(string a0, int a1)"), "moc-stripped names synthesized");
+    t.ok(has("signal modeSwitched(int m)"), "an enum-typed arg is declared int");
 });
 
 t.run("methods forward through the relay", function () {

@@ -21,6 +21,10 @@ stripped, so a script can be `chmod +x` and run directly with a
 | `qorejs script.mjs [args...]` | ESM: run via `engine.importModule` — the only way to execute `import` / `export`. |
 | `qorejs -e '<code>'`          | Evaluate a one-liner (JS). `__filename` is `"<eval>"`. |
 | `qorejs -i`, `--interactive`  | The [REPL](08-repl.md). |
+| `qorejs --serve <app.qml> [host:port]` | Serve a `Screen`-rooted document over TCP; clients render it. See [Remote UI](../tui/14-remote.md). |
+| `qorejs --remote-ui <host:port>` | Render a remote `--serve` `Screen` on this terminal. |
+| `qorejs --serve-state <device.qml> [host:port]` | Expose a device document's state over a WebSocket, no UI. See [Device state](../tui/15-device-state.md). |
+| `qorejs --remote-state <host:port> <app.qml>` | Run `app.qml` locally against a remote `--serve-state` device. |
 | `qorejs --version`, `-v`      | Print `qorejs <version>` and exit. |
 | `qorejs --help`, `-h`         | Print usage and exit. |
 

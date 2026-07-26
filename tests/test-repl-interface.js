@@ -15,7 +15,7 @@ function names(arr) { return arr.map(function (x) { return x.name; }); }
 function has(arr, n) { return names(arr).indexOf(n) >= 0; }
 
 // The device the POC serves — a QML-authored QtObject whose properties/signal/
-// functions become a real QMetaObject (§5.2). Loaded the same way serve-state.js
+// functions become a real QMetaObject (§5.2). Loaded the same way --serve-state
 // loads it, so the test reflects exactly what the wire carries.
 var dev = (function () {
     var abs = new QDir(__dirname + "/../examples/device/device.qml").absolutePath();
@@ -60,7 +60,13 @@ t.run("signals exclude property NOTIFY signals", function () {
 });
 
 t.run("methods list the QML functions, not the signals", function () {
-    t.deepEqual(names(iface.methods).sort(), ["boom", "echo", "getLed", "toggleLed"]);
+    // `_secret` is here on purpose: interfaceOf is RAW introspection of the
+    // metaobject. The leading-underscore convention is a PUBLISHING policy the
+    // device host applies to the projection it puts on the wire
+    // (app/qorejs/serve-state-host.js), not something the descriptor decides —
+    // an embedder using interfaceOf for something else may well want it.
+    t.deepEqual(names(iface.methods).sort(),
+                ["_secret", "boom", "echo", "getLed", "toggleLed"]);
     var e = byName(iface.methods, "echo");
     t.equal(e.args.length, 2);
     t.equal(e.args[0].name, "a");

@@ -2,11 +2,11 @@
 //
 // Identical to a purely-local app: `import Tui` renders on THIS terminal,
 // `import Device` is the seam. The Device types are proxies generated from the
-// device's InterfaceDesc and fed over a WebSocket by serve-state.js — but nothing
+// device's InterfaceDesc and fed over a WebSocket by `--serve-state` — but nothing
 // here says so. The same file would run locally against a real Device module.
 // "The import is the seam."
 //
-// Run:  qorejs examples/device/remote-state.js host:port examples/device/app.qml
+// Run:  qorejs --remote-state host:port examples/device/app.qml
 import QtQml
 import Tui
 import Device

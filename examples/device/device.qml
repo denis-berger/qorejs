@@ -1,7 +1,7 @@
-// The real device — runs headless on the `--serve` side (see serve-state.js).
+// The real device — runs headless under `qorejs --serve-state`.
 // A plain QtObject whose Q_PROPERTYs/signal/function become a real QMetaObject
-// (tui-remote §5.2). Nothing here knows about the wire; serve-state.js
-// introspects it via repl.schemaOf and streams its state.
+// (tui-remote §5.2). Nothing here knows about the wire; --serve-state
+// introspects it via repl.interfaceOf and streams its state.
 import QtQml
 
 QtObject {
@@ -9,7 +9,7 @@ QtObject {
 
     // The name clients see the proxy type under. A QML document's runtime
     // metaobject is called "QObject_QML_<n>", so the device names itself here
-    // (serve-state.js falls back to the file stem).
+    // (--serve-state falls back to the file stem).
     objectName: "SystemInfo"
 
     // Streamed, read-only state.
@@ -31,6 +31,12 @@ QtObject {
     function getLed() { return ledOn }
     function echo(a, b) { return a + ":" + b }        // arg round-trip
     function boom() { throw new Error("kaboom") }      // rejects the client Promise
+
+    // Document-internal: the leading `_` keeps it OFF the wire. The convention
+    // has to cover methods, not just properties — the published method list is
+    // an ACL, and a device's private helpers (a file reader, a raw poke) are
+    // exactly what must not become callable by a remote peer.
+    function _secret() { return "never reachable from a client" }
 
     // Synthetic temperature ramp so the POC needs no real /sys hardware. Sawtooth
     // 40->85 stepping 5°C/500ms; crosses 80 once per cycle -> one alarm.

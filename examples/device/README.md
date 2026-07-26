@@ -17,9 +17,14 @@ QML-declared members do land in the runtime metaobject. Transport is the existin
 | File | Role |
 |------|------|
 | `device.qml` | The real device (a `QtObject` with properties/signal/methods). Runs on the server. |
-| `serve-state.js` | Server host: loads `device.qml` headless, exposes its state over `HttpServer.ws('/device')`. |
-| `remote-state.js` | Client host: connects, codegens the `Device` module, then loads the app document. |
 | `app.qml` | The user document: `import Tui; import Device` — transport-unaware. |
+| `proc-device.qml` | A **non-synthetic** device: real `/proc` + `/sys` vitals (uptime, load, memory, thermal). |
+| `proc-app.qml` | Dashboard for it — memory bar, freeze banner, a `refresh()` method call. |
+| `cli-tree.js` | A hierarchical-CLI model over the device proxy (`lib/cli.js` + `cli.qobject`). |
+| `cli-app.qml` | The interactive shell front-end for it: `print` / `set` / a `toggle` verb. |
+| `local/Device/` | A hand-written LOCAL module with the same interface — runs `app.qml` with no server. |
+| `../../app/qorejs/serve-state-host.js` | `--serve-state`: loads `device.qml` headless, exposes its state over `HttpServer.ws('/device')`. Embedded in the binary. |
+| `../../app/qorejs/remote-state-host.js` | `--remote-state`: connects, codegens the `Device` module, then loads the app document. Embedded in the binary. |
 | `../../lib/device-proxy.js` | The generator: `InterfaceDesc` -> proxy QML + `qmldir`. |
 | `../../lib/device-remote.qml` | `pragma Singleton` relay (hand-written: transport, not interface). `Device.Remote`. |
 
@@ -28,13 +33,13 @@ QML-declared members do land in the runtime metaobject. Transport is the existin
 Two terminals. Server first (headless, no UI):
 
 ```bash
-qorejs examples/device/serve-state.js examples/device/device.qml 127.0.0.1:4242
+qorejs --serve-state examples/device/device.qml 127.0.0.1:4242
 ```
 
 Client (renders the TUI on *your* terminal, drives the remote device):
 
 ```bash
-qorejs examples/device/remote-state.js 127.0.0.1:4242 examples/device/app.qml
+qorejs --remote-state 127.0.0.1:4242 examples/device/app.qml
 ```
 
 You'll see the streamed `cpuTemperature` tick, an `ALARM` line when it crosses
@@ -44,14 +49,64 @@ the device's `MethodReturn`. `Tab`/`Enter` toggles; `q` or `Ctrl-C` quits.
 `QOREJS_PROXY_DUMP=<dir>` writes the generated sources somewhere readable:
 
 ```bash
-QOREJS_PROXY_DUMP=/tmp/gen qorejs examples/device/remote-state.js 127.0.0.1:4242 examples/device/app.qml
+QOREJS_PROXY_DUMP=/tmp/gen qorejs --remote-state 127.0.0.1:4242 examples/device/app.qml
 cat /tmp/gen/Device/SystemInfo.qml
 ```
 
-Note the host script: `import Device` resolves when the app document is
+Both halves are **binary modes**, not scripts: the two host documents and the
+generator are embedded in `qorejs` as Qt resources, so an installed binary needs
+no source tree. See [`docs/tui/15-device-state.md`](../../docs/tui/15-device-state.md).
+
+Note why a host process exists at all: `import Device` resolves when the app document is
 *compiled*, so the proxies must exist before it loads. A consequence — no
 connection means no types, hence no UI: an unreachable device exits nonzero
 instead of rendering. Freeze-on-disconnect (§10.8) applies once connected.
+
+## The same document, locally
+
+`local/Device/` is a hand-written module offering the interface the client would
+otherwise generate, so the *unchanged* app runs with no server at all:
+
+```bash
+QML_IMPORT_PATH=examples/device/local qorejs examples/device/app.qml
+```
+
+Two rules make a local module substitutable for a generated one: methods return
+**Promises** (remotely a call is a round trip, so callers write `.then(...)`),
+and writes go through **`set<Name>()`** (the proxy exposes a setter, not a
+writable binding — a binding would echo every streamed update back as a write).
+`tests/tui/test-rung5-local.sh` runs the same remote fixtures against it, so the
+two shapes cannot drift apart quietly.
+
+## A real device, and a shell for it
+
+`proc-device.qml` publishes actual host vitals; `proc-app.qml` renders them:
+
+```bash
+qorejs --serve-state examples/device/proc-device.qml 0.0.0.0:4242   # on the box
+qorejs --remote-state <box>:4242 examples/device/proc-app.qml       # here
+```
+
+It is also the example that shows **the metaobject is the ACL**: everything the
+document declares is network-reachable, so its private helpers are `_`-prefixed
+(properties *and* methods — a published `_readText(path)` would be an
+arbitrary-file read for any client), and there is deliberately no general-purpose
+method at all.
+
+`cli-app.qml` puts the [hierarchical CLI](../../plans/hierarchical-cli.md) over
+the same proxy — `cli.qobject` reflects a schema from any object with
+`Q_PROPERTY` + NOTIFY, and a generated proxy is one:
+
+```bash
+qorejs --remote-state 127.0.0.1:4242 examples/device/cli-app.qml
+/system/device> print            # live remote state, schema reflected
+/system/device> set ledOn=true   # -> `set` frame -> device
+/system/device> toggle           # custom verb -> remote method call
+```
+
+The one place it needs help is the write path: assigning a proxy property would
+change only the client's copy, so `cli-tree.js` swaps the backend's `update` to
+call the generated setter.
 
 ## Wire protocol (JSON text frames)
 
@@ -86,13 +141,26 @@ echoing the change caused by the client's own write, `wui.md` §9.1a mechanism 1
 
 - `tests/test-device-codegen.js` — the generator: type mapping, setter naming,
   arg-name synthesis, plus a real compile of the generated module.
-- `tests/tui/test-rung5-poc.sh` — headless seam mechanics (`rung5-check.qml`) plus
-  a buffer-TTY render check (`fixtures/rung5-tui.qml`) against a live server.
+- `tests/tui/test-rung5-poc.sh` — headless seam mechanics (`rung5-check.qml`), a
+  buffer-TTY render check (`fixtures/rung5-tui.qml`), and the negative shape
+  (`fixtures/rung5-negative.qml`: rejected call, no setter for a readonly
+  property, non-streamable property absent) against a live server.
 - `tests/tui/test-rung5-lifecycle.sh` — wire behaviors, disconnect cleanup,
   freeze, pending-call reject, unreachable device.
-- `tests/tui/test-rung5-guard.sh` — the version guard across a reconnect.
+- `tests/tui/test-rung5-guard.sh` — the version guard across a reconnect;
+  `test-rung5-reconnect.sh` — the same-hash reconnect that must RESUME.
+- `tests/tui/test-rung5-acl.sh` — a raw-wire hostile client (`rung5-acl.js`):
+  undeclared/internal methods, dropped and read-only property writes, malformed
+  frames, plus the single-client refusal a proxy client reports.
+- `tests/tui/test-rung5-hostile.sh` — name collisions end-to-end
+  (`fixtures/device-hostile.qml`): a device method taking the generated setter's
+  name, parameters rewritten and uniquified.
+- `tests/tui/test-rung5-standalone.sh` — both halves from a copied binary, run
+  outside the source tree (the embedded generator/relay claim).
+- `tests/tui/test-rung5-local.sh` — the remote fixtures against `local/Device/`;
+  `test-rung5-proc.sh` — the real `/proc` device; `test-rung5-cli.sh` — the CLI.
 
 ## Not yet
 
-First-class `qorejs --serve-state` / `--remote-state` binary modes; multi-client /
-broadcast; log channel over the session; TLS/auth. See `plans/tui-remote.md` §10.
+Multi-client / broadcast; log channel over the session; TLS/auth.
+See `plans/tui-remote.md` §10.

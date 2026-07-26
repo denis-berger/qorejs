@@ -1,0 +1,164 @@
+// qorejs `--remote-state` host — embedded (qrc:/qorejs/remote-state-host.js),
+// driven by runRemoteState() in remote-mode.cpp. The rung-5 device-state seam,
+// CLIENT half (plans/tui-remote.md §6.2).
+//
+// Connects to a `--serve-state` device, codegens the `Device` proxy module from
+// the InterfaceDesc it sends, then loads an ordinary app document that just
+// `import Device`. The app is transport-unaware: "the import is the seam".
+//
+// argv (set by runRemoteState, passed through verbatim): argv[1] = host:port,
+// argv[2] = app .qml. Needs the OPTIONAL Qore.HttpServer plugin — a build
+// without QOREJS_BUILD_HTTPSERVER throws at the require below.
+//       QOREJS_PROXY_DUMP=<dir>  also writes the generated sources there
+//       QOREJS_CONNECT_TIMEOUT   ms to wait for the device (default 10000)
+//
+// Why a host script and not `qorejs app.qml`: `import Device` resolves when the
+// app document is COMPILED, so the proxies must exist first. A consequence worth
+// knowing — no connection means no types, hence no UI: an initial connect
+// failure exits nonzero here, where the POC could run a document with
+// Remote.connected === false. Freeze-on-disconnect (§10.8) still applies once
+// connected.
+//
+// No async/await (V4, quirk #2) — plain callbacks.
+var { WebSocket } = require('qore:httpserver');
+// The generator ships INSIDE the binary (qrc), so this resolves with no install
+// path and no source tree. Its __dirname is then ":/qorejs", which is exactly
+// where device-remote.qml is embedded — so writeModule's relay copy needs no
+// knowledge of either seam. lib/device-proxy.js is still required from disk by
+// tests/test-device-codegen.js; one file, two doors.
+var proxy = require(':/qorejs/device-proxy.js');
+
+// exit() is DEFERRED (quirk #7): it schedules the loop's exit and returns, so
+// the statement after it still runs. Every failure path therefore has to unwind
+// itself — hence one `return fail(msg)` idiom and a main() to return out of.
+function fail(msg) { print(msg); exit(1); }
+
+// Kept alive for the process lifetime: the temp dir holds the generated module
+// the engine loads types from, and the app root would otherwise be collected.
+var tmp = null;
+var appRoot = null;
+
+function main() {
+    // --- args ---
+    var bind = argv[1] || "";
+    var appName = argv[2] || "";
+    if (!bind || !appName)
+        return fail("usage: qorejs --remote-state <host:port> <app.qml>");
+    var colon = bind.lastIndexOf(":");
+    var host = (colon >= 0) ? bind.slice(0, colon) : bind;
+    var port = (colon >= 0) ? bind.slice(colon + 1) : "4242";
+    var url = "ws://" + host + ":" + port + "/device";
+
+    function qmlUrl(name) {
+        var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
+        return "file://" + abs;
+    }
+
+    var TIMEOUT = parseInt(Sys.getenv("QOREJS_CONNECT_TIMEOUT", "10000"), 10);
+    var deadline = setTimeout(function () {
+        failEarly("cannot reach device at " + bind +
+                  " (no interface after " + TIMEOUT + "ms)");
+    }, TIMEOUT);
+
+    // Lifetime: runRemoteState() calls tracker.disableAutoQuit() before this
+    // script runs, so the loop lives for the app document's lifetime and quits
+    // only on Qt.exit()/Qt.quit() — a dropped link must freeze the UI (§10.8),
+    // not end the process. The example host this was promoted from stood the
+    // same contract up with a 1-hour setInterval; the binary mode states it
+    // directly (and stops waking an embedded target once an hour to do
+    // nothing). exit() below is QCoreApplication::exit, independent of the
+    // tracker, so the deadline and every early failure path still work.
+
+    var ws = new WebSocket();
+    var connected = false;      // did the socket ever come up? (see onEarlyClose)
+
+    // Until the interface arrives there is nothing to render, so ANY early
+    // transport outcome is fatal — but exactly one of them should be reported.
+    // exit() is deferred, so a refused connect still delivers `closed` after
+    // `error` (and vice versa): detach all three handlers before printing, or
+    // the same failure prints twice, the second line blaming the wrong cause.
+    function detachEarly() {
+        ws.error.disconnect(onEarlyError);
+        ws.closed.disconnect(onEarlyClose);
+        ws.message.disconnect(onFirstFrame);
+        clearTimeout(deadline);
+    }
+    function failEarly(msg) {
+        detachEarly();
+        return fail(msg);
+    }
+    function onEarlyError(e) {
+        return failEarly("cannot reach device at " + bind + ": " + e);
+    }
+    // A close before the interface arrives is equally fatal, and is NOT always
+    // preceded by an error: a device that refuses the upgrade, or dies during
+    // the handshake, just closes. Without this the failure would surface only
+    // as the connect deadline expiring, blaming a timeout for a refusal.
+    // A refused connect ALSO lands here, and lands first (Qt emits `closed`
+    // before `error`) — so the two cases are told apart by whether the socket
+    // ever came up, not by which signal arrived: "closed before sending its
+    // interface" would otherwise be the message for a device that isn't there.
+    function onEarlyClose(code, reason) {
+        if (!connected)
+            return failEarly("cannot reach device at " + bind +
+                             " (connection refused or host unreachable)");
+        return failEarly("device at " + bind +
+                         " closed the connection before sending its interface" +
+                         " (code " + code + (reason ? ": " + reason : "") + ")");
+    }
+    function onFirstFrame(text) {
+        var f;
+        try { f = JSON.parse(text); } catch (e) { return; }
+        if (f.t === "error")
+            return failEarly("device refused the connection: " + f.msg);
+        if (f.t !== "iface") return;              // the device sends it first
+        detachEarly();                            // from here on the relay owns the socket
+        return start(f);
+    }
+    ws.error.connect(onEarlyError);
+    ws.closed.connect(onEarlyClose);
+    ws.message.connect(onFirstFrame);
+    ws.connected.connect(function () { connected = true; });
+
+    function start(f) {
+        // 1) codegen the proxy module into a private import dir.
+        var name = f.name || "Device1";
+        var source = proxy.generateType(name, f.iface, f.id);
+        tmp = new QTemporaryDir();
+        if (!tmp.isValid())
+            return fail("cannot create a temp dir: " + tmp.errorString());
+        proxy.writeModule(tmp.path(), [{ name: name, source: source }]);
+        addImportPath(tmp.path());
+
+        var dump = Sys.getenv("QOREJS_PROXY_DUMP");
+        if (dump) proxy.writeModule(dump, [{ name: name, source: source }]);
+
+        // 2) hand the live socket to the relay singleton BEFORE the app loads,
+        //    so the device (single-client, §10.5) only ever sees this one
+        //    connection. Reaching a singleton from JS needs an importing
+        //    document: load a throwaway one (same trick as runtime-setup.cpp's
+        //    aliasQoreSingletons).
+        var holderPath = tmp.path() + "/holder.qml";
+        proxy.writeFile(holderPath,
+            "import QtQml\nimport " + proxy.MODULE + "\nQtObject { property var r: Remote }\n");
+        var hcomp = Qt.createComponent("file://" + holderPath);
+        if (hcomp.status === 3 /* Error */)
+            return fail("generated module failed to load: " + hcomp.errorString());
+        var holder = hcomp.createObject(null);
+        if (!holder) return fail("relay holder failed: " + hcomp.errorString());
+        var remote = holder.r;
+        holder.destroy();
+        remote.adopt(ws, url, f.hash || "");
+
+        // 3) load the app document — `import Device` now resolves to the proxies.
+        var comp = Qt.createComponent(qmlUrl(appName));
+        if (comp.status === 3 /* Error */)
+            return fail("cannot load " + appName + ": " + comp.errorString());
+        appRoot = comp.createObject(null);
+        if (!appRoot) return fail("createObject failed: " + comp.errorString());
+    }
+
+    ws.open(url);
+}
+
+main();

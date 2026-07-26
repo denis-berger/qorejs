@@ -56,6 +56,26 @@ QString RequireHost::resolve(const QString& request, const QString& fromDir) con
 {
     QString base = fromDir.isEmpty() ? m_rootDir : fromDir;
 
+    // Qt resource paths bypass filesystem resolution: an embedded host
+    // (--serve-state / --remote-state, app/qorejs/remote-mode.cpp) requires
+    // modules the binary carries. loadFile() already goes through QFile, which
+    // reads resources, and QFileInfo(":/a/b.js").absolutePath() is ":/a" — so a
+    // qrc module's __dirname stays inside the resource tree and a nested
+    // __dirname-relative lookup (lib/device-proxy.js copying its relay) works
+    // unchanged. Normalizing "qrc:/" to ":/" keeps ONE cache key per module.
+    // NOT dead code: the bare ":/foo" form already resolved here by accident
+    // (it misses the ./ ../ / branch and QDir::filePath passes ":/" through),
+    // but "qrc:/foo" did not, and canonicalFilePath() is a no-op on resources.
+    if (request.startsWith(QLatin1String("qrc:/")) ||
+        request.startsWith(QLatin1String(":/"))) {
+        QString candidate = request.startsWith(QLatin1Char(':'))
+                                ? request
+                                : QStringLiteral(":") + request.mid(4);
+        if (tryWithExtensions(candidate))
+            return candidate;
+        return {};
+    }
+
     auto tryDir = [&](const QString& dir) -> QString {
         QString candidate = QDir(dir).filePath(request);
         if (tryWithExtensions(candidate)) {

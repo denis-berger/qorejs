@@ -8,9 +8,9 @@
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-CLIENT="../../examples/device/remote-state.js"
+CLIENT="--remote-state"
 DEVICE="../../examples/device/device.qml"
-SERVE="../../examples/device/serve-state.js"
+SERVE="--serve-state"
 
 tmpd=$(mktemp -d)
 pids=""
