@@ -3,10 +3,12 @@
 #include <QObject>
 #include <QAtomicInt>
 #include <QHash>
+#include <QJSValue>
 #include <QMutex>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QVector>
 
 class QLoggingCategory;
@@ -29,6 +31,16 @@ struct LogRecord {
     QString msg;
     qint64 timestampMs = 0;
 };
+
+// The record<->JS vocabulary, shared by history(), LogCore::inject() and any
+// backend that hands a record to a script (CallbackBackend). The map shape is
+// history()'s: {level,category,file,line,time,msg}. `logTypeFromLabel` accepts
+// the same tokens LogFilter does ("dbg"/"inf"/"wrn"/"err" + long forms) so a
+// record can round-trip through JSON and back (the tui-remote log channel).
+QString logLevelLabel(QtMsgType t);
+QtMsgType logTypeFromLabel(const QString& s, QtMsgType fallback = QtDebugMsg);
+QVariantMap logRecordToMap(const LogRecord& r);
+LogRecord logRecordFromMap(const QVariantMap& m);
 
 // LogCore — the process-global dispatch state, living ENTIRELY inside the Log
 // plugin .so (one copy). This is the §2.1 static-lib win: the emission plane
@@ -82,6 +94,21 @@ public:
     // backend/LogView slice).
     QVariantList history();
 
+    // Inject a record that did NOT come from Qt's emission plane — one received
+    // from ANOTHER process (the `--remote-state` device log channel,
+    // plans/tui-remote.md §6.4). It enters the dispatch plane at exactly the
+    // point handler() does: ring append, stderr chain (unless muted),
+    // synchronous fan-out, deferred flush — so an injected record is
+    // indistinguishable downstream (history/LogView/backends).
+    //
+    // It deliberately does NOT re-emit through qCDebug/QLoggingCategory: a
+    // remote record already passed the DEVICE's source gate, so re-emitting
+    // would need a local category named after the remote's, re-enter the
+    // handler, and let the local source gate silently drop what the device
+    // chose to send. Per-backend filters remain the only local gate.
+    // Main-thread only (JS callers); `timestampMs == 0` is stamped now.
+    void inject(const LogRecord& r);
+
     // --- Additional backends (plan §5.2) ---
     // The implicit stderr sink is the chained host handler (unchanged). These
     // register ADDITIONAL sinks (file, future LogView/network), fanned out
@@ -94,6 +121,15 @@ public:
     // owns the returned pointer via m_backendOwner and registers it with
     // addBackend. Exposed to JS/QML as Log.fileBackend(path).
     LogBackend* fileBackend(const QString& path);
+
+    // Factory for a CallbackBackend invoking `fn` with the record map (the
+    // history() shape). Ownership follows fileBackend: the JS caller holds it
+    // until addBackend() promotes it to process lifetime. Exposed as
+    // Log.callbackBackend(fn) — the seam a script uses to ship records
+    // somewhere the C++ backends don't know about (a WebSocket session frame).
+    // `eng` converts the record map (QJSValue has no public engine() — the
+    // caller supplies it; LogSingleton uses qjsEngine(this)).
+    LogBackend* callbackBackend(const QJSValue& fn, QJSEngine* eng);
 
     // Snapshot of the ring as records (a C++ consumer — LogView — pulls this on
     // `logged()`; JS/QML use the QVariantList history()). Copied under the ring

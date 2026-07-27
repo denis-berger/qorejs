@@ -849,7 +849,30 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   client-side), and `local/Device/` (a hand-written module the REMOTE fixtures
   run against unchanged — the "same document runs locally" claim). `cli.verb`
   gained singleton support on the way (it was resource-only).
-  Deferred: multi-client, log channel over the session, TLS/auth.
+  **Log channel LANDED (§6.4) — slice 1 complete:** the device's log records ride
+  the SAME state WebSocket (`{t:"log",rec}`), and the client narrows the
+  subscription at the DEVICE with `{t:"logfilter",default,filters}`
+  (`QOREJS_REMOTE_LOG`). Two new `Log` primitives carry it, and they are inverses:
+  **`Log.callbackBackend(fn)`** (a deferred `LogBackend` whose sink is a JS
+  function — a transport the plugin knows nothing about needs no new C++; the
+  factory passes the engine in, since `QJSValue` has no public `engine()`) and
+  **`Log.inject(rec)`** (a record from ANOTHER process entering the dispatch plane
+  where `handler()` does — ring/stderr/backends/`logged()` — deliberately NOT
+  re-emitted through `QLoggingCategory`, which would need a local category named
+  after the remote's and let the local gate drop what the device chose to send).
+  Client categories are `dev.`-prefixed. The relay stays transport-only: the
+  client host connects its OWN `ws.message` slot beside the adopted relay.
+  Two findings: shipping the device host's `▶`/`◀` frame echoes makes every frame
+  log a frame (unbounded, one turn per hop) — muted per-category, plus an
+  `m_inCallback` guard in `CallbackBackend`; and that category is NOT `"default"`
+  but the host FILE's stem (qrc JS records get inferred too, quirk #35), so the
+  mute is discovered at startup (log one record, read the ring tail) instead of
+  hardcoded. `LogBackend::clearFilters()` is new (rules are additive; a per-peer
+  subscription must reset). Tests: `tests/test-log-callback.js`,
+  `tests/tui/test-rung5-log.sh`. Docs: `docs/tui/15-device-state.md`,
+  `docs/qorejs/14-logging.md`.
+  Deferred: multi-client, TLS/auth, the same channel for the SCREEN seam
+  (`--serve`/`--remote-ui`).
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
@@ -1005,8 +1028,10 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   reusable `LogFilter` value (`lib/log/log-filter.*`, gained an `off`/`none`
   level). Tests: `tests/test-lognet{,-listen,-filter,-syslog,-syslog-udp}.js`.
   Remaining:
-  (b) streaming over the `--remote-ui` session channel still
-  parked on `SocketAnsiTty`/`--remote-ui` (`plans/tui-remote.md` §6.4).
+  (b) streaming over the SCREEN-seam session channel is still parked on
+  `SocketAnsiTty`/`--remote-ui` (`plans/tui-remote.md` §6.4); the STATE-seam half
+  landed — `Log.callbackBackend(fn)` ships, `Log.inject(rec)` receives (see the
+  tui-remote entry).
 - **Additional JS bindings** — `plans/done/js-additional-bindings.md`: **DONE.**
   Roadmap delivered: host-portable `Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`/`QLocale`/
   `QDataStream`/`QXmlStream`/`QElapsedTimer` singletons + globals; DNS/interfaces

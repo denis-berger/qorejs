@@ -14,7 +14,9 @@
 //   down: {t:"iface",id,name,hash,iface}  {t:"dump",id,props}
 //         {t:"prop",id,name,value}  {t:"sig",id,name,args}
 //         {t:"ret",rid,value,error}  {t:"error",msg}
+//         {t:"log",rec:{level,category,file,line,time,msg}}
 //   up:   {t:"call",rid,id,method,args}  {t:"set",id,name,value}
+//         {t:"logfilter",default,filters}
 //
 // `iface` is repl.interfaceOf's InterfaceDesc (tui-remote §7) filtered down to
 // what this server actually exposes — the client generates its proxy from it
@@ -31,6 +33,33 @@ var { HttpServer } = require('qore:httpserver');
 // Without it a rejected host:port would go on to load the device, attempt the
 // bind, and print the "serving …" readiness line a harness greps for.
 function fail(msg) { print(msg); exit(1); }
+
+// The category the dispatch plane files a print() from THIS file under —
+// discovered (log one record, read the ring's tail) instead of hardcoded, since
+// it derives from the file's name by inference (quirk #35) and a rename would
+// silently break a hardcoded stem. Probed ONCE at startup: the ring is
+// process-global and the message handler runs on the EMITTING thread, so a
+// Worker logging inside this window would both take the tail and lose its
+// stderr line to muteChain. One narrow window at startup, before any client or
+// worker exists, is the containment.
+function discoverOwnCategory() {
+    // The probe record must not reach the terminal (a stray blank line in a
+    // stdout a harness greps), so mute the stderr chain across it.
+    Log.muteChain(true);
+    print("");                                   // one record, in our own category
+    Log.muteChain(false);
+    var h = Log.history();
+    return h.length ? h[h.length - 1].category : "default";
+}
+
+// Mute this host's own narration on `backend`. Applied at startup, again after
+// every client-supplied `logfilter` (an exact key beats a mute, so a hostile
+// peer could otherwise re-enable the ▶/◀ frame echoes and read back the method
+// names, args and paths they carry), and again when a client goes away.
+function muteOwn(backend, cat) {
+    backend.setFilter(cat, "off");
+    backend.setFilter("default", "off");         // records with no usable file
+}
 
 function main() {
     // --- args ---
@@ -151,6 +180,34 @@ function main() {
     var server = new HttpServer();
     var active = null;   // single-client guard (§10.5)
 
+    // --- log channel (§6.4) ---
+    // The device's log records ride the SAME WebSocket as its state, as a
+    // distinct frame type — no second socket, no second port to open on an
+    // embedded target. A CallbackBackend is the whole device side: LogCore fans
+    // records to it on the main thread (deferred), we frame and send.
+    //
+    // Registered ONCE, for process lifetime (addBackend takes ownership), and
+    // idle when nobody is connected — records still reach the ring/stderr, they
+    // just aren't shipped. `sending` closes the one loop this creates: a failing
+    // ws.send warns, that warning is a record, which would be sent, which would
+    // warn… (CallbackBackend has the same guard one level down; both are cheap).
+    var sending = false;
+    var logBackend = Log.callbackBackend(function (rec) {
+        if (!active || sending) return;
+        sending = true;
+        try { active.send(JSON.stringify({ t: "log", rec: rec })); } catch (e) { /* socket gone */ }
+        sending = false;
+    });
+    // This server's OWN print() narration — the ▶/◀ frame echoes above all —
+    // is not device state and must never go on the wire (shipping a frame echo
+    // makes every frame log a frame; the echoes also carry method names, args
+    // and paths a peer has no business reading). Its category is discovered
+    // rather than hardcoded — see discoverOwnCategory.
+    var ownCat = discoverOwnCategory();
+    muteOwn(logBackend, ownCat);
+    Log.addBackend(logBackend);
+    log("log channel: shipping device records (muting own category '" + ownCat + "')");
+
     server.ws('/device', function (ws) {
         if (active) {                                   // refuse a 2nd client
             ws.send(JSON.stringify({ t: "error", msg: "device busy (single client)" }));
@@ -239,6 +296,19 @@ function main() {
                 device[f.name] = f.value;
                 delete suppress[f.name];
                 log("  set", f.name, "=", JSON.stringify(f.value), "(echo suppressed)");
+            } else if (f.t === "logfilter") {
+                // The client narrows its own log subscription (§6.4), same
+                // control shape as Qore.LogNet's listen mode: {default, filters}
+                // with "dbg"/"inf"/"wrn"/"err"/"off" levels. Inbound log traffic
+                // is ONLY this — a peer narrows what it receives, never injects.
+                if (f["default"]) logBackend.setDefaultLevel(f["default"]);
+                var fl = f.filters || {};
+                Object.keys(fl).forEach(function (k) { logBackend.setFilter(k, fl[k]); });
+                // Re-assert the mute LAST: an exact key beats it, so a peer
+                // asking for our own category by name would otherwise turn the
+                // frame echoes back on. The subscription narrows what the device
+                // ships; it does not choose what the device publishes.
+                muteOwn(logBackend, ownCat);
             }
         });
 
@@ -247,6 +317,11 @@ function main() {
             conns.forEach(function (c) { c.sig.disconnect(c.fn); });  // stop streaming
             conns = [];
             if (active === ws) active = null;
+            // The log subscription belonged to THAT client — the next one gets a
+            // clean slate (filters are additive; clearFilters is the only undo).
+            // The own-category mute is part of the slate, not of the subscription.
+            logBackend.clearFilters();
+            muteOwn(logBackend, ownCat);
             log("▼ client gone — waiting for the next");
         });
     });

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QJSValue>
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QtQmlIntegration>
 
 // `Log` — the QML singleton face over LogCore (the dispatch state lives in the
@@ -44,6 +46,23 @@ public:
     //   fb.setFilter("net", "wrn")     // net category: warnings+ only
     //   Log.addBackend(fb)
     Q_INVOKABLE QObject* fileBackend(const QString& path);
+
+    // Factory for a CallbackBackend: `fn` is called (main thread, one loop turn
+    // late — see log-callback-backend.h) with each accepted record as a
+    // {level,category,file,line,time,msg} object. Register like a file backend:
+    //   const cb = Log.callbackBackend(rec => ws.send(JSON.stringify(rec)))
+    //   cb.setFilter("default", "off")   // e.g. drop the host's own chatter
+    //   Log.addBackend(cb)
+    Q_INVOKABLE QObject* callbackBackend(const QJSValue& fn);
+
+    // Inject a record that came from somewhere OTHER than this process's
+    // emission plane — the inverse of callbackBackend, taking the same map
+    // shape. `Log.inject(rec)` puts it in the ring / stderr chain / backends as
+    // if it had been logged here (LogCore::inject). Used by the qorejs
+    // `--remote-state` client to surface a device's log records locally
+    // (plans/tui-remote.md §6.4); unknown/absent `level` → "dbg", absent `time`
+    // → now.
+    Q_INVOKABLE void inject(const QVariantMap& rec);
 
     // Register an additional backend (plan §5.2). The implicit stderr sink is
     // the chained host handler; this adds an extra sink (file, future LogView).

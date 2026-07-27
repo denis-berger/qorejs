@@ -1,6 +1,8 @@
 #include "log-singleton.h"
 #include "log-backend.h"   // qobject_cast<LogBackend*>
 #include "log-core.h"
+
+#include <QJSEngine>   // qjsEngine(this)
 #include "log-logger.h"    // complete Logger (QObject subclass) for the QObject* return
 
 LogSingleton::LogSingleton(QObject* parent) : QObject(parent)
@@ -31,6 +33,18 @@ QVariantList LogSingleton::history()
 QObject* LogSingleton::fileBackend(const QString& path)
 {
     return LogCore::instance()->fileBackend(path);
+}
+
+QObject* LogSingleton::callbackBackend(const QJSValue& fn)
+{
+    // qjsEngine(this) is the engine that owns this singleton — the same one the
+    // callback came from, and the one its record maps must be built with.
+    return LogCore::instance()->callbackBackend(fn, qjsEngine(this));
+}
+
+void LogSingleton::inject(const QVariantMap& rec)
+{
+    LogCore::instance()->inject(logRecordFromMap(rec));
 }
 
 void LogSingleton::addBackend(QObject* backend)

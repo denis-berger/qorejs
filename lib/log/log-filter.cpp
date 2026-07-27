@@ -76,6 +76,13 @@ void LogFilter::setDefaultLevel(const QString& minLevel)
     m_defaultRank = rank;
 }
 
+void LogFilter::clear()
+{
+    m_filters.clear();
+    m_globs.clear();
+    m_defaultRank = 0;
+}
+
 bool LogFilter::accepts(const LogRecord& r) const
 {
     const int rank = logSeverityRank(r.type);

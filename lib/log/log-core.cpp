@@ -1,5 +1,6 @@
 #include "log-core.h"
 #include "log-backend.h"
+#include "log-callback-backend.h"
 #include "log-file-backend.h"
 #include "log-logger.h"
 
@@ -132,7 +133,7 @@ QString LogCore::inferCategory(const QString& cat, const QString& file)
 }
 
 // Friendly level token matching the Logger method names (plan §4 naming skin).
-static QString levelLabel(QtMsgType t)
+QString logLevelLabel(QtMsgType t)
 {
     switch (t) {
     case QtDebugMsg:    return QStringLiteral("dbg");
@@ -143,22 +144,78 @@ static QString levelLabel(QtMsgType t)
     }
 }
 
+// The inverse. Long forms accepted too, so a record serialized by one host and
+// injected into another survives whichever token the sender used. QtFatalMsg is
+// NOT reachable — an injected "fatal" would abort the receiving process.
+QtMsgType logTypeFromLabel(const QString& s, QtMsgType fallback)
+{
+    const QString l = s.toLower();
+    if (l == QLatin1String("dbg") || l == QLatin1String("debug"))   return QtDebugMsg;
+    if (l == QLatin1String("inf") || l == QLatin1String("info"))    return QtInfoMsg;
+    if (l == QLatin1String("wrn") || l == QLatin1String("warn")
+        || l == QLatin1String("warning"))                           return QtWarningMsg;
+    if (l == QLatin1String("err") || l == QLatin1String("error")
+        || l == QLatin1String("critical") || l == QLatin1String("fatal"))
+        return QtCriticalMsg;
+    return fallback;
+}
+
+QVariantMap logRecordToMap(const LogRecord& r)
+{
+    QVariantMap m;
+    m.insert(QStringLiteral("level"),    logLevelLabel(r.type));
+    m.insert(QStringLiteral("category"), r.category);
+    m.insert(QStringLiteral("file"),     r.file);
+    m.insert(QStringLiteral("line"),     r.line);
+    m.insert(QStringLiteral("time"),     r.timestampMs);
+    m.insert(QStringLiteral("msg"),      r.msg);
+    return m;
+}
+
+LogRecord logRecordFromMap(const QVariantMap& m)
+{
+    LogRecord r;
+    r.type        = logTypeFromLabel(m.value(QStringLiteral("level")).toString());
+    r.category    = m.value(QStringLiteral("category")).toString();
+    r.file        = m.value(QStringLiteral("file")).toString();
+    r.line        = m.value(QStringLiteral("line")).toInt();
+    r.msg         = m.value(QStringLiteral("msg")).toString();
+    r.timestampMs = m.value(QStringLiteral("time")).toLongLong();
+    return r;
+}
+
 QVariantList LogCore::history()
 {
     QVariantList out;
     QMutexLocker lock(&m_ringMutex);
     out.reserve(m_ring.size());
-    for (const LogRecord& r : std::as_const(m_ring)) {
-        QVariantMap m;
-        m.insert(QStringLiteral("level"),    levelLabel(r.type));
-        m.insert(QStringLiteral("category"), r.category);
-        m.insert(QStringLiteral("file"),     r.file);
-        m.insert(QStringLiteral("line"),     r.line);
-        m.insert(QStringLiteral("time"),     r.timestampMs);
-        m.insert(QStringLiteral("msg"),      r.msg);
-        out.append(m);
-    }
+    for (const LogRecord& r : std::as_const(m_ring))
+        out.append(logRecordToMap(r));
     return out;
+}
+
+void LogCore::inject(const LogRecord& in)
+{
+    LogRecord r = in;
+    if (r.timestampMs == 0)
+        r.timestampMs = QDateTime::currentMSecsSinceEpoch();
+    append(r);
+
+    // Same chain as handler(), with a synthesized context. QMessageLogContext
+    // stores the char pointers verbatim (it never copies — cf. quirk #36's
+    // QLoggingCategory), so the UTF-8 buffers must outlive the s_prev call;
+    // they do, being locals of this scope.
+    if (s_prev && s_prev != &LogCore::handler && !m_muteChain.loadRelaxed()) {
+        const QByteArray cat  = r.category.toUtf8();
+        const QByteArray file = r.file.toUtf8();
+        QMessageLogContext ctx(file.isEmpty() ? nullptr : file.constData(), r.line,
+                               nullptr, cat.isEmpty() ? nullptr : cat.constData());
+        s_prev(r.type, ctx, r.msg);
+    }
+
+    fanOut(r);
+    if (m_flushScheduled.testAndSetOrdered(0, 1))
+        QMetaObject::invokeMethod(this, &LogCore::flushDeferred, Qt::QueuedConnection);
 }
 
 // -----------------------------------------------------------------------------
@@ -189,6 +246,12 @@ LogBackend* LogCore::fileBackend(const QString& path)
     // collectable (its QFile closes on destruction) rather than leaking an open
     // fd for the process lifetime.
     return new FileBackend(path);
+}
+
+LogBackend* LogCore::callbackBackend(const QJSValue& fn, QJSEngine* eng)
+{
+    // Unparented like fileBackend — addBackend() is what makes it permanent.
+    return new CallbackBackend(fn, eng);
 }
 
 void LogCore::fanOut(const LogRecord& r)

@@ -55,6 +55,12 @@ public:
     // True iff `r` meets this filter's per-category/default minimum.
     bool accepts(const LogRecord& r) const;
 
+    // Drop every rule (exact + glob) and restore the accept-all default. The
+    // rule set is otherwise additive — there is no "unset one key" — so a filter
+    // whose OWNER is transient (a per-connection subscription reused by the next
+    // client) resets by clearing rather than trying to undo.
+    void clear();
+
 private:
     // A compiled glob filter key ("js.*" → anchored regex + specificity = count
     // of non-`*` chars, for most-specific-match precedence in accepts()).

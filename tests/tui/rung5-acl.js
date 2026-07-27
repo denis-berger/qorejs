@@ -29,6 +29,7 @@ function ok(cond, msg) {
 }
 
 var propFrames = [];        // every {t:"prop"} seen, for the "no silent write" check
+var logFrames = [];         // every {t:"log"} seen, for the narration-leak check
 var ridc = 0;
 
 // Each step: send a frame, then wait for the first inbound frame `match`
@@ -78,6 +79,19 @@ var steps = [
     { name: "an unknown frame type is ignored", send: { t: "bogus", id: 0 } },
     { name: "a call with no args array is tolerated", send: { t: "call", rid: 9001, id: 0, method: "getLed" } },
 
+    // --- the log channel is a subscription, not a publishing switch (§6.4) ---
+    { name: "a logfilter cannot un-mute the device host's own narration",
+      // The host mutes its OWN category on the log backend: the ▶/◀ frame
+      // echoes carry method names, args and the device's path. Per-backend
+      // rules are additive and an exact key beats a mute, so a peer naming that
+      // category would re-enable them unless the mute is re-asserted after the
+      // client's rules. The category is this host FILE's stem (quirk #35), i.e.
+      // guessable — which is the whole attack. Fire-and-forget; the assertion is
+      // the narration check in done().
+      send: { t: "logfilter", "default": "dbg",
+              filters: { "serve-state-host": "dbg", "default": "dbg",
+                         "*": "dbg" } } },
+
     { name: "the device still answers after all of that",
       call: { method: "echo", args: ["still", "alive"] },
       check: function (f) {
@@ -107,6 +121,20 @@ function pump() {
 }
 
 function done() {
+    // Log records are DEFERRED one event-loop turn device-side, so the echoes
+    // provoked by the frames above trail their answers. Give them a turn to
+    // arrive before asserting none did.
+    setTimeout(function () {
+        var leaked = logFrames.filter(function (r) {
+            return /[▶◀▲▼]/.test(String(r.msg));
+        });
+        ok(leaked.length === 0, "host narration stayed muted through a hostile logfilter" +
+                                (leaked.length ? ": " + JSON.stringify(leaked[0].msg) : ""));
+        finish();
+    }, 400);
+}
+
+function finish() {
     if (fails) { print("RUNG5 ACL FAILED (" + fails + ")"); exit(1); return; }
     print("RUNG5 ACL ALL PASS");
     if (hold > 0) {
@@ -135,6 +163,7 @@ ws.message.connect(function (text) {
     var f;
     try { f = JSON.parse(text); } catch (e) { return; }
     if (f.t === "prop") propFrames.push(f);
+    if (f.t === "log" && f.rec) logFrames.push(f.rec);
 
     if (f.t === "iface") {
         // The descriptor IS the contract the client generates from — assert the

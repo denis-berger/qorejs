@@ -33,9 +33,17 @@
 > in the dlopen'd `Qore.LogNet` plugin (`lib/qt-bindings/lognet/`) with all
 > three wire formats — `line`, `json`, `syslog` (RFC 5424) — connect + listen
 > roles, and per-connection subscription filters (§7.3, all five steps ✅).
-> The `--remote-ui` mode that *selects* a session backend is the one remaining
-> item, and it is a remote-ui deliverable (not Log work) — see
-> `plans/tui-remote.md` §6.4. Other deferred nibbles: auto-`muteChain` on a
+> The mode that *selects* a session backend is a remote-ui deliverable (not Log
+> work) — see `plans/tui-remote.md` §6.4. Its **state-seam half LANDED**
+> (2026-07-26): `--serve-state` ships records over the device WebSocket through a
+> new `Log.callbackBackend(fn)` (a deferred `LogBackend` whose sink is a JS
+> function — a transport the plugin doesn't know needs no new C++), and
+> `--remote-state` puts them into the client's own dispatch plane through a new
+> `Log.inject(rec)` (the inverse: a record from another process, entering where
+> `handler()` does, WITHOUT re-emitting through `QLoggingCategory` — it already
+> passed the sender's gate). `LogBackend::clearFilters()` came with it, since
+> filter rules are additive and a per-peer subscription must reset. The
+> `--remote-ui` (screen-seam) half is still parked on its session channel. Other deferred nibbles: auto-`muteChain` on a
 > fullscreen LogView (terminal-abstraction §6), RFC 6587 octet-counting, and
 > the §9.1/9.2/9.4 design questions (no consumer asking).
 >
@@ -480,7 +488,7 @@ terminal. Whoever constructs the `TuiTerminal`
 - **Fullscreen** (alt-screen): raw writes corrupt the frame → `LogView`,
   file, or ring buffer drained on exit.
 - **`--serve` / headless**: stderr or file.
-- **`--remote-ui`**: selects the network backend over the session channel (implementation in `plans/tui-remote.md` §6.4).
+- **`--remote-ui`**: selects the network backend over the session channel (implementation in `plans/tui-remote.md` §6.4). The `--serve-state`/`--remote-state` (state seam) equivalent is done — `Log.callbackBackend` out, `Log.inject` in.
 
 > **The network backend is a standalone sink, not a remote-ui feature.** Like
 > Zephyr's `CONFIG_LOG_BACKEND_NET` (UDP to a collector, a peer of the UART/RTT/

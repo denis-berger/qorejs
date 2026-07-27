@@ -60,6 +60,12 @@ public:
     // accept everything the source gate let through).
     Q_INVOKABLE void setDefaultLevel(const QString& minLevel);
 
+    // Drop every rule and restore the accept-all default (LogFilter::clear).
+    // Filters are additive, so this is how a backend whose subscription is owned
+    // by a transient peer (the tui-remote log channel: one client sets a filter,
+    // the next expects a clean slate) resets between peers.
+    Q_INVOKABLE void clearFilters();
+
     // True iff `r` meets this backend's per-category/default minimum. LogCore
     // calls this before emitRecord so backends don't reimplement the gate.
     bool accepts(const LogRecord& r) const;

@@ -87,9 +87,12 @@ down (device -> client):
   {"t":"sig","id":0,"name":"...","args":[…]} a relayed signal
   {"t":"ret","rid":N,"value":…,"error":""}   a method return
   {"t":"error","msg":"..."}                  e.g. a second client refused
+  {"t":"log","rec":{"level":"wrn","category":"device","file":"…","line":N,
+                    "time":1753500000000,"msg":"…"}}   a device log record
 up (client -> device):
   {"t":"call","rid":N,"id":0,"method":"...","args":[…]}
   {"t":"set","id":0,"name":"...","value":…}
+  {"t":"logfilter","default":"wrn","filters":{"net":"inf","sys.*":"err"}}
 ```
 
 `name` is the proxy type name — a QML document's own metaobject is called
@@ -103,6 +106,39 @@ types are already compiled into the engine and cannot be regenerated in place.
 
 **Two-way writes** use single-client *provenance suppression*: the device skips
 echoing the change caused by the client's own write.
+
+## The log channel
+
+The device's log records ride the **same** WebSocket as its state, as `log`
+frames — no second port to open on the target. On the client they are handed to
+`Log.inject()`, so they land in `Log.history()`, a `LogView` and every local
+backend exactly as if they had been logged locally, under a **`dev.` category
+prefix**: a device's `net` category reads as `dev.net`, and `dev.*` addresses
+the whole remote half in one filter key.
+
+```bash
+qorejs --remote-state pi.local app.qml                     # everything the device logs
+QOREJS_REMOTE_LOG=wrn qorejs --remote-state pi.local app.qml   # warnings and worse
+QOREJS_REMOTE_LOG=off qorejs --remote-state pi.local app.qml   # channel muted
+```
+
+`QOREJS_REMOTE_LOG` sends a `logfilter` frame, so the filtering happens **at the
+device** — a muted channel costs no bandwidth. Levels are the usual
+`dbg`/`inf`/`wrn`/`err` plus `off`; the frame also carries per-category
+`filters` (the control shape `Qore.LogNet`'s listen mode uses), which a custom
+host can send at any time to re-narrow a live subscription. Inbound log traffic
+is only ever this: a client narrows what it receives, it never injects a record
+into the device.
+
+Two things the device does NOT ship: its own host narration (the `▶`/`◀` frame
+echoes — otherwise logging a frame would log a frame), and anything its own
+logging gate already dropped. A device's `console.log` is filed under its
+document stem (`device.qml` → `device` → `dev.device` on the client), an
+explicit `Log.get("net")` under its own name.
+
+If the client app is a fullscreen `Tui` `Screen`, call `Log.muteChain(true)` as
+usual — injected records reach stderr like any other, and stderr corrupts an
+alt-screen.
 
 ## Addresses and knobs
 
@@ -119,6 +155,8 @@ qorejs --remote-state host app.qml               # port defaults to 4242
 | `QOREJS_SERVE_QUIET=1` | device | silence the per-tick property stream in the log (keeps connect/call/set/signal lines) |
 | `QOREJS_PROXY_DUMP=<dir>` | client | also write the generated `Device` module there (the relay lands read-only — it is copied out of the binary's resources) |
 | `QOREJS_CONNECT_TIMEOUT=<ms>` | client | how long to wait for the device's interface frame (default 10000) |
+| `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
+| `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
 
 ## Security
 
@@ -134,6 +172,12 @@ qorejs --remote-state host app.qml               # port defaults to 4242
   is how a device keeps its internals (a file reader, a poll timer) in plain
   sight without publishing them. The generated proxy also drops `_` names, so a
   call for one can only ever come from a hostile peer; the device refuses it.
+- **The log channel is a subscription, not a publishing switch.** A client's
+  `logfilter` can only *narrow* what the device ships; it cannot re-enable what
+  the device muted. The host mutes its own narration (the `▶`/`◀` frame echoes,
+  which carry method names, arguments and paths) and re-asserts that mute after
+  every client-supplied rule — per-backend rules are additive and an exact key
+  beats a mute, so the order matters.
 - Binding `0.0.0.0` exposes the endpoint on every interface. Bind `127.0.0.1`
   and tunnel over SSH when you don't want that.
 - Only one client at a time; a second connection is refused. Multi-client,

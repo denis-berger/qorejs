@@ -11,6 +11,11 @@
 // without QOREJS_BUILD_HTTPSERVER throws at the require below.
 //       QOREJS_PROXY_DUMP=<dir>  also writes the generated sources there
 //       QOREJS_CONNECT_TIMEOUT   ms to wait for the device (default 10000)
+//       QOREJS_REMOTE_LOG        min level for the device's log channel (§6.4):
+//                                dbg/inf/wrn/err, or "off" to mute it. Unset =
+//                                whatever the device's own gate passes.
+//       QOREJS_REMOTE_LOG_PREFIX category prefix for injected device records
+//                                (default "dev.")
 //
 // Why a host script and not `qorejs app.qml`: `import Device` resolves when the
 // app document is COMPILED, so the proxies must exist first. A consequence worth
@@ -52,6 +57,30 @@ function main() {
     function qmlUrl(name) {
         var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
         return "file://" + abs;
+    }
+
+    // --- log channel (§6.4) ---
+    // The device's records arrive as `log` frames on the state socket and are
+    // INJECTED into this process's Log, so they land in history(), a LogView and
+    // every local backend as if logged here — one ring, both halves. The
+    // category is prefixed (default "dev.") so a device's "net" is telling apart
+    // from the client's own, and so a filter can address the whole remote half
+    // at once (Log.setRules / a backend's "dev.*" key).
+    var LOG_PREFIX = Sys.getenv("QOREJS_REMOTE_LOG_PREFIX", "dev.");
+    // Empty (the default) sends no control frame: the device ships whatever its
+    // own gate let through. "off" mutes the channel; any level narrows it.
+    var LOG_LEVEL = Sys.getenv("QOREJS_REMOTE_LOG", "");
+    function onLogFrame(text) {
+        // This slot sees EVERY frame (the relay has its own slot on the same
+        // signal), so reject the state traffic on the string before paying for a
+        // second JSON.parse of it.
+        if (text.indexOf('"log"') < 0) return;
+        var f;
+        try { f = JSON.parse(text); } catch (e) { return; }
+        if (f.t !== "log" || !f.rec) return;
+        var r = f.rec;
+        Log.inject({ level: r.level, category: LOG_PREFIX + r.category,
+                     file: r.file, line: r.line, time: r.time, msg: r.msg });
     }
 
     var TIMEOUT = parseInt(Sys.getenv("QOREJS_CONNECT_TIMEOUT", "10000"), 10);
@@ -149,6 +178,15 @@ function main() {
         var remote = holder.r;
         holder.destroy();
         remote.adopt(ws, url, f.hash || "");
+
+        // 2b) the log channel (§6.4). The relay owns the socket from here, but a
+        //     Qt signal has many slots — an extra ws.message handler picks the
+        //     `log` frames out of the same stream, so device-remote.qml (copied
+        //     verbatim into every generated module) stays transport-only and
+        //     never learns about logging.
+        ws.message.connect(onLogFrame);
+        if (LOG_LEVEL)
+            ws.send(JSON.stringify({ t: "logfilter", "default": LOG_LEVEL }));
 
         // 3) load the app document — `import Device` now resolves to the proxies.
         var comp = Qt.createComponent(qmlUrl(appName));

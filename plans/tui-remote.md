@@ -490,6 +490,52 @@ connection as a distinct payload type on their own logical `channel` number —
 no separate socket. The client-side sink is just another `LogBackend`
 (qml-logging §7) fed by the session decoder.
 
+> **LANDED (2026-07-26, state seam).** Records ride the state WebSocket as
+> `{t:"log",rec:{level,category,file,line,time,msg}}`; the client narrows the
+> subscription with `{t:"logfilter",default,filters}` (the control shape
+> `Qore.LogNet`'s listen mode already defined). Three pieces, and the shape of
+> each is the finding:
+>
+> - **Device side is a `LogBackend` in JavaScript.** `Log.callbackBackend(fn)`
+>   (new, `lib/log/log-callback-backend.*`) is a deferred backend whose sink is a
+>   JS function, so a transport the `Log` plugin knows nothing about needs no new
+>   C++ — the host script frames and sends. `QJSValue` has no public `engine()`,
+>   so the factory (`LogSingleton`, which has `qjsEngine(this)`) passes the
+>   engine in.
+> - **Client side is `Log.inject(rec)`** (new, `LogCore::inject`) — the exact
+>   inverse: a record that did NOT come from this process's emission plane enters
+>   the dispatch plane where `handler()` does (ring, stderr chain, sync fan-out,
+>   deferred flush), so it is indistinguishable downstream — `history()`, a
+>   `LogView`, every backend. It deliberately does NOT re-emit through
+>   `QLoggingCategory`: the record already passed the DEVICE's source gate, and
+>   re-emitting would need a local category named after the remote's and let the
+>   local gate silently drop what the device chose to send. Categories are
+>   prefixed (`dev.`), so `dev.*` addresses the whole remote half in one filter
+>   key.
+> - **The relay stays transport-only.** A Qt signal has many slots, so the client
+>   host connects its own `ws.message` handler beside the adopted relay and picks
+>   `log` frames out of the same stream — `lib/device-remote.qml` (copied verbatim
+>   into every generated module) never learns about logging.
+>
+> Two defects the tests found, both about the SERVER's own voice. (a) The device
+> host's `▶`/`◀` frame echoes are themselves log records, so shipping them makes
+> every frame log a frame — an unbounded feedback loop, one turn per hop. It is
+> muted per-category on the backend (plus an `m_inCallback` guard one level down
+> in `CallbackBackend`, for the failing-`send`-warns case). (b) That category is
+> NOT `"default"` as assumed: a qrc-embedded JS host's records are filed under the
+> host file's stem by inference (quirk #35), so the mute is DISCOVERED at startup
+> (log one record, read the ring's tail) rather than hardcoded to a name a rename
+> would break. Filters being additive, the per-connection subscription is reset
+> between clients with a new `LogBackend::clearFilters()`.
+>
+> Knobs: `QOREJS_REMOTE_LOG` (level or `off` — filtering happens at the device,
+> so a muted channel costs no bandwidth) and `QOREJS_REMOTE_LOG_PREFIX`.
+> Tests: `tests/test-log-callback.js` (the seam, no network),
+> `tests/tui/test-rung5-log.sh` (e2e, both halves + the narration-leak
+> assertion). Docs: `docs/qorejs/14-logging.md`, `docs/tui/15-device-state.md`.
+> Not yet done for the SCREEN seam (`--serve`/`--remote-ui`) — that one still
+> waits on its session channel.
+
 ## 7. Wire protocol
 
 **DECIDED (§10.9, §10.10, §10.13): JSON frames over ONE `Qore.HttpServer`
@@ -945,7 +991,10 @@ the otherwise-semantic tree. Tracked as §10.20.
 > only, though a singleton — a device node — is where an action most often
 > belongs.
 >
-> **Remaining for slice 1 proper:** the log channel (§6.4).
+> **Log channel LANDED (§6.4)** — the last slice-1 item, so the rung-5 MVP slice
+> is complete for the state seam. Deferred past it, unchanged: multi-client,
+> source serving, named modules, lazy subscription, reconnect delta-resync, and
+> the same channel for the SCREEN seam (`--serve`/`--remote-ui`).
 
 **Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
 needs **zero terminal-abstraction work**: the client renders with the ordinary
@@ -970,7 +1019,7 @@ local stack; only data objects are proxies. Buildable now. Slice 1:
   `InterfaceDesc` set; a reconnecting client with a stale hash gets a clean
   "interface changed, restart" error instead of undefined behavior.
 - Log channel (§6.4) rides along early — it is one payload type and gives the
-  slice immediate debugging value.
+  slice immediate debugging value. ✅
 
 Deferred past slice 1: multi-client, source serving, named modules, lazy
 subscription, reconnect delta-resync, rung 4 (waits for tui-remote + wui sync

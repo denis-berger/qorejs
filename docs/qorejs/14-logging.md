@@ -82,9 +82,50 @@ Log.addBackend(fb)             // takes ownership (process lifetime)
 gate is **independent** of `setRules` — the chain still writes every record that
 passed the source gate; the FileBackend is a filtered *additional* view.
 
+`clearFilters()` drops every rule and restores the accept-all default — filter
+rules are additive, so this is the only way to undo one (useful when a backend's
+subscription belongs to a transient peer).
+
 Backends may be **synchronous** (fire inline in the handler) or **deferred**
 (coalesced main-thread drain per event-loop turn); a deferred flush fires
 `Log.logged` and runs on `aboutToQuit` at exit.
+
+### A backend in JavaScript
+
+`Log.callbackBackend(fn)` is a backend whose sink is a function — the seam for a
+transport the C++ backends don't know about (a WebSocket frame, an MQTT publish,
+an in-app model):
+
+```js
+const cb = Log.callbackBackend(rec => ws.send(JSON.stringify(rec)))
+cb.setFilter("default", "off")   // e.g. don't ship this script's own chatter
+Log.addBackend(cb)
+```
+
+`rec` is a `{ level, category, file, line, time, msg }` object — the
+`Log.history()` shape. The callback is **deferred**: it runs on the main thread,
+one event-loop turn after the record, batched with its neighbours. A record
+logged from inside the callback is skipped rather than fed back to it (a failing
+send that warns would otherwise loop forever), and still reaches every other
+sink.
+
+## Injecting records from elsewhere
+
+`Log.inject(rec)` is the inverse: it puts a record that did NOT originate in
+this process into the dispatch plane — ring, stderr chain, backends, `logged()`
+— as if it had been logged here. It takes the same map shape; an unknown or
+absent `level` is `dbg`, an absent `time` is stamped now.
+
+```js
+Log.inject({ level: "wrn", category: "dev.net", msg: "link down", time: Date.now() })
+```
+
+Injection deliberately skips `QLoggingCategory`, so the local source gate does
+**not** apply — a remote record already passed the gate of the process that
+produced it. Per-backend filters still do.
+
+This is how `qorejs --remote-state` surfaces a device's log records locally; see
+[Device state over a network](../tui/15-device-state.md#the-log-channel).
 
 ## History ring
 

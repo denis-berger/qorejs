@@ -19,6 +19,12 @@ void LogBackend::setDefaultLevel(const QString& minLevel)
     m_filter.setDefaultLevel(minLevel);
 }
 
+void LogBackend::clearFilters()
+{
+    QWriteLocker l(&m_filterLock);
+    m_filter.clear();
+}
+
 bool LogBackend::accepts(const LogRecord& r) const
 {
     QReadLocker l(&m_filterLock);
