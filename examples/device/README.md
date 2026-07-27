@@ -134,8 +134,10 @@ via `objectName`); `hash` is the §10.14 version guard — a client that reconne
 to a device whose interface changed refuses to keep running (its proxy types are
 already compiled) and fires `Device.Remote.interfaceChanged()`.
 
-Two-way writes use single-client **provenance suppression** (the device skips
-echoing the change caused by the client's own write, `wui.md` §9.1a mechanism 1).
+Two-way writes use **provenance suppression** (the device skips echoing a change
+back to the peer whose write caused it, `wui.md` §9.1a mechanism 1). Several
+clients are served at once, sharing one device object, so the suppression is
+per-peer: everyone except the writer sees the update.
 
 ## Tests
 
@@ -151,7 +153,9 @@ echoing the change caused by the client's own write, `wui.md` §9.1a mechanism 1
   `test-rung5-reconnect.sh` — the same-hash reconnect that must RESUME.
 - `tests/tui/test-rung5-acl.sh` — a raw-wire hostile client (`rung5-acl.js`):
   undeclared/internal methods, dropped and read-only property writes, malformed
-  frames, plus the single-client refusal a proxy client reports.
+  frames, plus a well-behaved client served alongside the hostile one.
+- `tests/tui/test-rung5-multiclient.sh` — two concurrent proxy clients, and a
+  peer killed without a close frame leaving the others untouched.
 - `tests/tui/test-rung5-hostile.sh` — name collisions end-to-end
   (`fixtures/device-hostile.qml`): a device method taking the generated setter's
   name, parameters rewritten and uniquified.

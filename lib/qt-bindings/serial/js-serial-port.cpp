@@ -50,6 +50,7 @@ void JsSerialPort::retainTracker()
         s_tracker->retain();
         m_retained = true;
     }
+    m_gcPin.pin(this);
 }
 
 void JsSerialPort::releaseTracker()
@@ -58,4 +59,5 @@ void JsSerialPort::releaseTracker()
         s_tracker->release();
         m_retained = false;
     }
+    m_gcPin.unpin(this);
 }

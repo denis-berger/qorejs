@@ -52,6 +52,25 @@ setTimeout(function () {
     });
     if (inHistory.length !== 1) fail("injected record missing from history()");
 
-    print("OK");
-    exit(0);
+    // Log.removeBackend: the undo for a backend whose owner is TRANSIENT (a
+    // per-connection subscription on a server — tui-remote §6.4 gives every
+    // peer its own). addBackend took ownership, so this is the only way to
+    // give it back; the JS handle is dangling afterwards and must not be
+    // touched again.
+    Log.removeBackend(cb);
+    var countAtRemoval = got.length;
+    Log.get("app").inf("after removal");
+    setTimeout(function () {
+        if (got.length !== countAtRemoval)
+            fail("removed backend still received " + (got.length - countAtRemoval) +
+                 " record(s)");
+        // The record itself still happened — removal unhooks one sink, it does
+        // not suppress logging.
+        var stillLogged = Log.history().filter(function (r) {
+            return r.msg === "after removal";
+        });
+        if (stillLogged.length !== 1) fail("removeBackend suppressed the record itself");
+        print("OK");
+        exit(0);
+    }, 50);
 }, 50);

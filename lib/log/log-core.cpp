@@ -239,6 +239,21 @@ void LogCore::addBackend(LogBackend* b)
     m_backends.append(b);
 }
 
+void LogCore::removeBackend(LogBackend* b)
+{
+    if (!b)
+        return;
+    {
+        QMutexLocker lock(&m_backendMutex);
+        if (m_backends.removeOne(b) == false)
+            return;                      // never registered here — not ours to delete
+    }
+    // Out of the fan-out list; now drop it. deleteLater rather than delete: an
+    // in-flight snapshot taken by fanOut() on another thread may still hold the
+    // pointer (both iterate unlocked, by design, so emitRecord can block).
+    b->deleteLater();
+}
+
 LogBackend* LogCore::fileBackend(const QString& path)
 {
     // NOT parented — the JS caller owns the returned object until addBackend()

@@ -65,10 +65,20 @@ QStringList JsFileSystemWatcher::removePaths(const QStringList& paths)
 
 void JsFileSystemWatcher::syncTracker()
 {
+    const bool wants = !files().isEmpty() || !directories().isEmpty();
+
+    // Watching something is a live resource: pin against V4 GC for as long as
+    // it lasts, so a script that keeps only the change handler (`w.fileChanged
+    // .connect(...)`) doesn't have the watcher collected under it. Independent
+    // of the tracker, which may not be installed on this thread.
+    if (wants)
+        m_gcPin.pin(this);
+    else
+        m_gcPin.unpin(this);
+
     if (!s_tracker)
         return;
 
-    const bool wants = !files().isEmpty() || !directories().isEmpty();
     if (wants && !m_retained) {
         s_tracker->retain();
         m_retained = true;

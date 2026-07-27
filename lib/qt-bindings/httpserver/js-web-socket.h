@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QJSValue>
 #include <QtQmlIntegration>
+#include "gc-pin.h"
 
 class EventTracker;
 class QQmlEngine;
@@ -62,4 +63,5 @@ private:
 
     QWebSocket* m_sock;
     bool m_retained = false;
+    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };

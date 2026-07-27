@@ -89,6 +89,7 @@ void JsTcpSocket::retainTracker()
         s_tracker->retain();
         m_retained = true;
     }
+    m_gcPin.pin(this);
 }
 
 // -----------------------------------------------------------------------------
@@ -99,4 +100,5 @@ void JsTcpSocket::releaseTracker()
         s_tracker->release();
         m_retained = false;
     }
+    m_gcPin.unpin(this);
 }

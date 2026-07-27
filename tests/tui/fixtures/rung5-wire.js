@@ -59,21 +59,44 @@ main.message.connect(function (text) {
         setTimeout(function () {
             if (ledEcho) fail("ledOn echoed back to writer (suppression broken)");
             pass("provenance suppression (no echo)");
-            refusal();
+            secondPeer();
         }, 900);
         return;
     }
 });
 
-function refusal() {
-    // #4 second concurrent client refused while `main` is still open
+function secondPeer() {
+    // #4 a second concurrent client is SERVED (§10.5 multi-client), and
+    //    provenance is per-peer: a write by `main` reaches `b` but not `main`.
+    //    The two halves have to be checked together — a device that echoed to
+    //    nobody would pass the suppression check above on its own.
     var b = new WebSocket();
+    var gotIface = false, gotDump = false, sawWrite = false;
     b.message.connect(function (text) {
         var f = JSON.parse(text);
-        if (f.t === "error") { pass("single-client refusal (" + f.msg + ")"); b.close(); reconnect(); }
-        else fail("second client got a non-error frame: " + text);
+        if (f.t === "error") fail("second concurrent client refused: " + f.msg);
+        if (f.t === "iface") gotIface = true;
+        if (f.t === "dump") {
+            gotDump = true;
+            pass("second concurrent client served (iface + dump)");
+            // main writes; b must see it, main must not (ledEcho stays false).
+            ledEcho = false;
+            main.send(JSON.stringify({ t: "set", id: 0, name: "ledOn", value: false }));
+            setTimeout(function () {
+                if (!sawWrite) fail("peer B never saw peer A's write (no cross-peer fan-out)");
+                if (ledEcho) fail("ledOn echoed back to its writer with two peers connected");
+                pass("cross-peer fan-out (B sees A's write, A does not)");
+                b.close();
+                reconnect();
+            }, 900);
+        }
+        if (f.t === "prop" && f.name === "ledOn" && f.value === false) sawWrite = true;
     });
+    b.error.connect(function (e) { fail("second peer socket error: " + e); });
     b.open(WS);
+    setTimeout(function () {
+        if (!gotIface || !gotDump) fail("second concurrent client got no iface/dump");
+    }, 4000);
 }
 
 function reconnect() {

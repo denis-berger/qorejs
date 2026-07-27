@@ -2,6 +2,7 @@
 
 #include <QTcpServer>
 #include <QtQmlIntegration>
+#include "gc-pin.h"
 
 class EventTracker;
 class JsTcpSocket;
@@ -60,4 +61,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
+    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };

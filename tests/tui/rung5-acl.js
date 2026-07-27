@@ -11,9 +11,9 @@
 // them. This is the seam's security surface (docs/tui/15-device-state.md
 // "Security"): a `set` writes device state and a `call` invokes device code.
 //
-// `hold-ms` keeps the socket open after the checks pass, so the runner can prove
-// the single-client guard (§10.5) refuses a SECOND client while this one holds
-// the session.
+// `hold-ms` keeps the socket open after the checks pass, so the runner can bring
+// up a SECOND client while this one holds a session (§10.5 multi-client): a
+// hostile peer must not be able to deny service to a well-behaved one.
 //
 // No async/await (V4, quirk #2) — a step queue over plain callbacks.
 var { WebSocket } = require('qore:httpserver');
@@ -138,8 +138,9 @@ function finish() {
     if (fails) { print("RUNG5 ACL FAILED (" + fails + ")"); exit(1); return; }
     print("RUNG5 ACL ALL PASS");
     if (hold > 0) {
-        // Hold the session open so the runner can try a second client against
-        // the single-client guard. Nothing else to do — just outlive it.
+        // Hold the session open so the runner can bring up a SECOND client
+        // alongside this one — a hostile peer must not deny service to a
+        // well-behaved one. Nothing else to do here; just outlive it.
         setTimeout(function () { ws.close(1000, "done"); exit(0); }, hold);
         return;
     }

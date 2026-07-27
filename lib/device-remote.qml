@@ -12,7 +12,8 @@
 //
 // The socket is NOT opened here. The host already connected it to fetch the
 // InterfaceDesc the proxies were generated from; it hands that live socket over
-// with adopt(), so the device (single-client in v1) sees exactly one connection.
+// with adopt() — one client, one connection, whatever else the device is
+// serving at the time.
 pragma Singleton
 import QtQml
 import Qore.HttpServer

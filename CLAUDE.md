@@ -879,17 +879,33 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `tests/tui/test-rung5-log.sh`. Docs: `docs/tui/15-device-state.md`,
   `docs/qorejs/14-logging.md`.
   Deferred: multi-client, TLS/auth, the same channel for the SCREEN seam
-  (`--serve`/`--remote-ui`). **Multi-client was attempted 2026-07-27 and reverted
-  — see `plans/tui-remote.md` §10.5a for the repro and the analysis:** two
-  concurrent peers on `--serve-state` (with the hostile `rung5-acl.js` in the mix)
-  leave the device with Qt signal→JS dispatch dead — timers, NOTIFY handlers and
-  `ws.message` stop while direct C++→JS calls still work, i.e. a pending V4
-  exception no JS-level `try` can see. It reproduces on the ORIGINAL host with
-  only the busy-refusal removed, so it is NOT the multi-peer restructure. One
-  real bug was found and is worth re-applying when this is retried: a peer whose
-  socket wrapper dies WITHOUT a `closed` signal must be retired by the sender (a
-  `TypeError` escaping a NOTIFY handler wedges dispatch by itself). The SCREEN
-  seam's per-connection isolation (`Session`, §7.3) is unaffected and shipped.
+  (`--serve`/`--remote-ui`). **The multi-client blocker is FIXED (2026-07-27) —
+  `plans/tui-remote.md` §10.5a.** It was never a V4 exception and never
+  multi-client-specific: `new HttpServer()` is JavaScriptOwnership and
+  `serve-state-host.js` holds it only in a local of `main()`, so a V4 GC pass
+  destroyed the server — closing the listener and deleting every child
+  `JsWebSocket` wrapper WITHOUT a `closed` signal, after which `ws.send` threw a
+  `TypeError` inside a NOTIFY handler and that escaping throw wedged Qt signal→JS
+  dispatch. Extra peers only supplied the allocation churn that triggered GC.
+  Fix: **`GcPin` (`lib/qore-core/gc-pin.h`)** — "retained the tracker ⇒ holds a
+  live resource ⇒ not collectable", applied inside every binding's
+  `retainTracker`/`releaseTracker` pair (plus `JsFileSystemWatcher::syncTracker`
+  and in-flight `JsNetworkAccessManager` requests); it remembers prior ownership
+  so an already-`CppOwnership` server-side wrapper is never flipped. Regression:
+  `tests/test-gc-pin.js`. **Multi-client LANDED on top of it** (§10.5 revised to
+  shared-broadcast): the refusal is gone, `serve-state-host.js` keeps a `peers`
+  list, and the device's NOTIFY/signal connections are **hoisted to process
+  lifetime** and fanned out (per-peer connections would fire each NOTIFY once
+  per client and leak a connection per client ever seen). Provenance suppression
+  is per-peer (a `writer` naming the peer whose `set` is being applied — every
+  OTHER peer still gets the update), and so is the log subscription: one
+  `CallbackBackend` per peer, which needed a new **`Log.removeBackend`**
+  (addBackend takes ownership, so a transient owner had no way to give it back).
+  `sendTo` catches and `dropPeer` is the single idempotent exit, reached from
+  `closed` AND from a failed send — a socket wrapper can die without emitting
+  `closed`. Tests: `tests/tui/test-rung5-multiclient.sh`. Still deferred:
+  TLS/auth, and any per-peer authorization finer than "reachable on the port".
+  The SCREEN seam's per-connection isolation (`Session`, §7.3) is unaffected.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

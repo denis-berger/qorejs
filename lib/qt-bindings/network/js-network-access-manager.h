@@ -6,6 +6,7 @@
 #include <QNetworkRequest>
 
 #include "js-network-reply-wrapper.h"
+#include "gc-pin.h"
 
 class EventTracker;
 class JsNetworkRequest;
@@ -46,6 +47,9 @@ private:
     // via s_engine if obj is not a JsNetworkRequest. Callers check isValid().
     QNetworkRequest extractRequest(QObject* obj);
     JsNetworkReplyWrapper* wrapReply(QNetworkReply* reply);
+
+    int   m_inFlight = 0;       // pending replies on this manager
+    GcPin m_gcPin;              // not collectable while a request is in flight
 
     static thread_local EventTracker* s_tracker;
     static thread_local QQmlEngine*   s_engine;

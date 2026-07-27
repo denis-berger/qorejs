@@ -178,7 +178,66 @@ function main() {
 
     // --- serve ---
     var server = new HttpServer();
-    var active = null;   // single-client guard (§10.5)
+    // The server must outlive main(): a JS-constructed binding is
+    // JavaScriptOwnership, and while GcPin now keeps a LISTENING server alive
+    // regardless (lib/qore-core/gc-pin.h), keeping the handle reachable makes
+    // that independent of the binding's internals.
+    var globals = (function () { return this; })();     // quirk #32: no globalThis
+    globals.__deviceServer = server;
+
+    var peers = [];      // live clients (§10.5: multi-client)
+    var nextPeerId = 1;
+
+    // This server's OWN print() narration — the ▶/◀ frame echoes above all —
+    // is not device state and must never go on the wire (shipping a frame echo
+    // makes every frame log a frame; the echoes also carry method names, args
+    // and paths a peer has no business reading). Its category is discovered
+    // rather than hardcoded — see discoverOwnCategory.
+    var ownCat = discoverOwnCategory();
+
+    // --- peer fan-out -------------------------------------------------------
+    // Two rules, both learned the hard way (plans/tui-remote.md §10.5a): a send
+    // to a dead peer must never throw into a device NOTIFY handler (an escaping
+    // throw wedges V4 signal→JS dispatch for the whole process), and a peer must
+    // have exactly ONE exit path, taken at most once — a wrapper can die without
+    // ever emitting `closed`, so `closed` alone is not enough to retire one.
+    function sendTo(peer, frame) {
+        if (peer.closed) return;
+        try {
+            peer.ws.send(JSON.stringify(frame));
+        } catch (e) {
+            // Socket wrapper gone (possibly without a `closed` signal). Retire
+            // the peer here — the sender is the only place that finds out.
+            dropPeer(peer, "send failed: " + String(e && e.message || e));
+        }
+    }
+
+    // Fan a frame out to every peer except `except` (the originator of a write,
+    // suppressed by provenance — wui §9.1a mech 1). Logged ONCE, not per peer.
+    function broadcast(frame, except) {
+        if (frame.t !== "prop" || !QUIET) log("▶", JSON.stringify(frame));
+        // Copy: dropPeer mutates `peers` from inside the loop on a failed send.
+        peers.slice().forEach(function (p) {
+            if (p !== except) sendTo(p, frame);
+        });
+    }
+
+    // The single idempotent exit. Reached from `closed`, from a failed send, and
+    // from the ws handler's own error path.
+    function dropPeer(peer, why) {
+        if (peer.closed) return;
+        peer.closed = true;
+        var i = peers.indexOf(peer);
+        if (i >= 0) peers.splice(i, 1);
+        // The log subscription belonged to THAT client. addBackend took
+        // ownership, so removeBackend is the only way to give it back —
+        // otherwise a server accumulates one dead sink per client ever seen.
+        if (peer.logBackend) {
+            Log.removeBackend(peer.logBackend);
+            peer.logBackend = null;
+        }
+        log("▼ peer", peer.id, "gone (" + why + ") —", peers.length, "left");
+    }
 
     // --- log channel (§6.4) ---
     // The device's log records ride the SAME WebSocket as its state, as a
@@ -186,87 +245,85 @@ function main() {
     // embedded target. A CallbackBackend is the whole device side: LogCore fans
     // records to it on the main thread (deferred), we frame and send.
     //
-    // Registered ONCE, for process lifetime (addBackend takes ownership), and
-    // idle when nobody is connected — records still reach the ring/stderr, they
-    // just aren't shipped. `sending` closes the one loop this creates: a failing
+    // One backend PER PEER, because the subscription is per-peer: a client
+    // narrows what it receives with `logfilter`, and that filter lives in the
+    // backend. `peer.sending` closes the one loop this creates: a failing
     // ws.send warns, that warning is a record, which would be sent, which would
     // warn… (CallbackBackend has the same guard one level down; both are cheap).
-    var sending = false;
-    var logBackend = Log.callbackBackend(function (rec) {
-        if (!active || sending) return;
-        sending = true;
-        try { active.send(JSON.stringify({ t: "log", rec: rec })); } catch (e) { /* socket gone */ }
-        sending = false;
+    function attachLogBackend(peer) {
+        var b = Log.callbackBackend(function (rec) {
+            if (peer.closed || peer.sending) return;
+            peer.sending = true;
+            try { peer.ws.send(JSON.stringify({ t: "log", rec: rec })); }
+            catch (e) { /* socket gone; the state path retires the peer */ }
+            peer.sending = false;
+        });
+        muteOwn(b, ownCat);
+        Log.addBackend(b);
+        peer.logBackend = b;
+    }
+
+    // --- device -> peers (connected ONCE, for process lifetime) -------------
+    // Hoisted out of the connect handler: with N peers, connecting per peer
+    // would fire the same NOTIFY N times and leave one connection per client
+    // ever seen. The device is a single shared object — one connection, one
+    // fan-out.
+    var writer = null;   // peer whose inbound `set` is currently being applied
+
+    propNames.forEach(function (n) {
+        var sig = notifyOf[n];
+        if (!sig || !device[sig] || !device[sig].connect) return;
+        device[sig].connect(function () {
+            if (!peers.length) return;
+            // Provenance suppression: the peer that wrote this value already
+            // has it — echoing it back would fight its own local state. Every
+            // OTHER peer still needs the update.
+            broadcast({ t: "prop", id: OBJECT_ID, name: n, value: device[n] }, writer);
+        });
     });
-    // This server's OWN print() narration — the ▶/◀ frame echoes above all —
-    // is not device state and must never go on the wire (shipping a frame echo
-    // makes every frame log a frame; the echoes also carry method names, args
-    // and paths a peer has no business reading). Its category is discovered
-    // rather than hardcoded — see discoverOwnCategory.
-    var ownCat = discoverOwnCategory();
-    muteOwn(logBackend, ownCat);
-    Log.addBackend(logBackend);
+
+    signals.forEach(function (s) {
+        if (!device[s] || !device[s].connect) return;
+        device[s].connect(function () {
+            if (!peers.length) return;
+            var args = Array.prototype.slice.call(arguments);
+            broadcast({ t: "sig", id: OBJECT_ID, name: s, args: args });
+        });
+    });
+
     log("log channel: shipping device records (muting own category '" + ownCat + "')");
 
     server.ws('/device', function (ws) {
-        if (active) {                                   // refuse a 2nd client
-            ws.send(JSON.stringify({ t: "error", msg: "device busy (single client)" }));
-            ws.close(4002, "busy");
-            return;
-        }
-        active = ws;
-        log("▲ client connected from", ws.peerAddress ? ws.peerAddress() : "?");
-        var suppress = {};       // prop -> true: skip echoing a client-originated write
-        var closed = false;      // guard: device signals may fire after disconnect
-        var conns = [];          // {sig, fn} device-signal connections to tear down
-
-        function sendFrame(f) {
-            if (closed) return;                         // socket gone; drop late frames
-            if (f.t !== "prop" || !QUIET) log("▶", JSON.stringify(f));
-            ws.send(JSON.stringify(f));
-        }
-        // Connect a device signal AND remember it, so ws.closed can disconnect it —
-        // otherwise the handler keeps firing send() on a self-deleted socket, and a
-        // later client would get duplicate connections.
-        function track(sig, fn) { sig.connect(fn); conns.push({ sig: sig, fn: fn }); }
+        var peer = { id: nextPeerId++, ws: ws, closed: false, sending: false,
+                     logBackend: null };
+        peers.push(peer);
+        attachLogBackend(peer);
+        log("▲ peer", peer.id, "connected from", ws.peerAddress ? ws.peerAddress() : "?",
+            "—", peers.length, "now");
 
         // 0) the interface, before any state: what the client builds its proxy from.
         //    QUIET-able — it is long and unchanging.
         var ifaceFrame = { t: "iface", id: OBJECT_ID, name: exportName,
                            hash: ifaceHash, iface: wireIface };
-        if (QUIET) ws.send(JSON.stringify(ifaceFrame));
-        else sendFrame(ifaceFrame);
+        if (!QUIET) log("▶", JSON.stringify(ifaceFrame));
+        sendTo(peer, ifaceFrame);
 
-        // 1) full dump on connect (§10.6)
+        // 1) full dump on connect (§10.6), for THIS peer only — the others
+        //    already have the state.
         var dump = {};
         propNames.forEach(function (n) { dump[n] = device[n]; });
-        sendFrame({ t: "dump", id: OBJECT_ID, props: dump });
+        if (!QUIET) log("▶", "dump ->", peer.id);
+        sendTo(peer, { t: "dump", id: OBJECT_ID, props: dump });
 
-        // 2) stream property changes via each prop's NOTIFY signal
-        propNames.forEach(function (n) {
-            var sig = notifyOf[n];
-            if (!sig || !device[sig] || !device[sig].connect) return;
-            track(device[sig], function () {
-                if (suppress[n]) return;                // provenance suppression
-                sendFrame({ t: "prop", id: OBJECT_ID, name: n, value: device[n] });
-            });
-        });
-
-        // 3) relay declared signals (property NOTIFY signals are not among them —
-        //    interfaceOf keeps those on properties[].notify, streamed at step 2)
-        signals.forEach(function (s) {
-            if (!device[s] || !device[s].connect) return;
-            track(device[s], function () {
-                var args = Array.prototype.slice.call(arguments);
-                sendFrame({ t: "sig", id: OBJECT_ID, name: s, args: args });
-            });
-        });
+        // Property streaming (2) and signal relay (3) are NOT per-peer: they are
+        // connected once for process lifetime above and fanned out by broadcast().
 
         // 4) inbound frames
         ws.message.connect(function (text) {
+            if (peer.closed) return;
             var f;
             try { f = JSON.parse(text); } catch (e) { return; }
-            log("◀", text);
+            log("◀", peer.id, text);
             if (f.t === "call") {
                 var res = { t: "ret", rid: f.rid, value: null, error: "" };
                 try {
@@ -277,53 +334,46 @@ function main() {
                     if (typeof fn !== "function") throw new Error("no method " + f.method);
                     res.value = fn.apply(device, f.args || []);
                 } catch (e) { res.error = String(e && e.message || e); }
-                sendFrame(res);
+                sendTo(peer, res);                       // a return goes to its caller
             } else if (f.t === "set") {
                 // Validate against the STREAMED set, not every readable property: a
                 // property the client never sees is not one it may write.
                 if (propNames.indexOf(f.name) < 0) {
-                    sendFrame({ t: "error", msg: "no property " + f.name }); return;
+                    sendTo(peer, { t: "error", msg: "no property " + f.name }); return;
                 }
                 if (!writable[f.name]) {
-                    sendFrame({ t: "error", msg: f.name + " is read-only" }); return;
+                    sendTo(peer, { t: "error", msg: f.name + " is read-only" }); return;
                 }
-                // Suppress the NOTIFY this write is about to fire. QML property
-                // NOTIFY emits synchronously inside the assignment below, so the
-                // echo is suppressed by the time it returns — clear the flag inline,
-                // not on a 0-timer (that left it set across a tick and could wrongly
-                // suppress a device-originated change to the same property).
-                suppress[f.name] = true;
-                device[f.name] = f.value;
-                delete suppress[f.name];
-                log("  set", f.name, "=", JSON.stringify(f.value), "(echo suppressed)");
+                // Provenance: name the writer for the duration of the assignment.
+                // QML property NOTIFY emits synchronously inside it, so the
+                // broadcast that skips this peer (and reaches every other) has
+                // already happened by the time the assignment returns — clear
+                // inline, not on a 0-timer (that left it set across a tick and
+                // could wrongly suppress a device-originated change).
+                writer = peer;
+                try { device[f.name] = f.value; } finally { writer = null; }
+                log("  set", f.name, "=", JSON.stringify(f.value),
+                    "(echo suppressed for peer " + peer.id + ")");
             } else if (f.t === "logfilter") {
-                // The client narrows its own log subscription (§6.4), same
-                // control shape as Qore.LogNet's listen mode: {default, filters}
-                // with "dbg"/"inf"/"wrn"/"err"/"off" levels. Inbound log traffic
-                // is ONLY this — a peer narrows what it receives, never injects.
-                if (f["default"]) logBackend.setDefaultLevel(f["default"]);
+                // The client narrows its OWN log subscription (§6.4) — the filter
+                // lives in that peer's backend, so one peer's choice cannot
+                // widen or narrow another's. Same control shape as Qore.LogNet's
+                // listen mode: {default, filters} with "dbg"/"inf"/"wrn"/"err"/
+                // "off" levels. Inbound log traffic is ONLY this — a peer
+                // narrows what it receives, never injects.
+                if (!peer.logBackend) return;
+                if (f["default"]) peer.logBackend.setDefaultLevel(f["default"]);
                 var fl = f.filters || {};
-                Object.keys(fl).forEach(function (k) { logBackend.setFilter(k, fl[k]); });
+                Object.keys(fl).forEach(function (k) { peer.logBackend.setFilter(k, fl[k]); });
                 // Re-assert the mute LAST: an exact key beats it, so a peer
                 // asking for our own category by name would otherwise turn the
                 // frame echoes back on. The subscription narrows what the device
                 // ships; it does not choose what the device publishes.
-                muteOwn(logBackend, ownCat);
+                muteOwn(peer.logBackend, ownCat);
             }
         });
 
-        ws.closed.connect(function () {
-            closed = true;
-            conns.forEach(function (c) { c.sig.disconnect(c.fn); });  // stop streaming
-            conns = [];
-            if (active === ws) active = null;
-            // The log subscription belonged to THAT client — the next one gets a
-            // clean slate (filters are additive; clearFilters is the only undo).
-            // The own-category mute is part of the slate, not of the subscription.
-            logBackend.clearFilters();
-            muteOwn(logBackend, ownCat);
-            log("▼ client gone — waiting for the next");
-        });
+        ws.closed.connect(function () { dropPeer(peer, "closed"); });
     });
 
     var bound = server.listen(host, port);

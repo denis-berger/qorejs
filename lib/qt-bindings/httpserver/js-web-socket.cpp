@@ -71,6 +71,7 @@ void JsWebSocketClient::retainTracker()
         s_tracker->retain();
         m_retained = true;
     }
+    m_gcPin.pin(this);
 }
 
 void JsWebSocketClient::releaseTracker()
@@ -79,4 +80,5 @@ void JsWebSocketClient::releaseTracker()
         s_tracker->release();
         m_retained = false;
     }
+    m_gcPin.unpin(this);
 }

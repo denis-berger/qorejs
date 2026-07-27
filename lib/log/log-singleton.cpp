@@ -56,6 +56,13 @@ void LogSingleton::addBackend(QObject* backend)
         LogCore::instance()->addBackend(b);
 }
 
+void LogSingleton::removeBackend(QObject* backend)
+{
+    auto* b = qobject_cast<LogBackend*>(backend);
+    if (b)
+        LogCore::instance()->removeBackend(b);
+}
+
 void LogSingleton::muteChain(bool m)
 {
     LogCore::instance()->setMuteChain(m);

@@ -36,8 +36,8 @@ Both modes need the optional **`Qore.HttpServer`** plugin (built by default;
    synthesized QML source per exposed type, plus a hand-written relay singleton
    `Device.Remote` — writes it to a temp dir, and puts it on the engine's import
    path with `addImportPath()`.
-4. It hands the live socket to `Remote.adopt()` (the same connection, so a
-   single-client device sees one client), then loads `app.qml`. From here
+4. It hands the live socket to `Remote.adopt()` — reusing the connection it
+   already made rather than opening a second one — then loads `app.qml`. From here
    property changes stream in over `NOTIFY`, signals arrive as `onXyz`, methods
    return Promises, and writes go back out.
 
@@ -104,8 +104,17 @@ reconnects to a device whose interface changed under it logs, rejects pending
 calls, fires `Device.Remote.interfaceChanged()`, closes and freezes — its proxy
 types are already compiled into the engine and cannot be regenerated in place.
 
-**Two-way writes** use single-client *provenance suppression*: the device skips
-echoing the change caused by the client's own write.
+**Two-way writes** use *provenance suppression*: the device skips echoing a
+change back to the peer whose write caused it. With several peers connected the
+suppression is per-peer — everyone else still gets the update, so a write by one
+client is visible to the others.
+
+**Multiple clients** are served concurrently (§10.5). They share one device
+object: one set of NOTIFY connections, fanned out. Consequences worth knowing:
+a method call mutates state every peer sees, the log subscription (`logfilter`)
+is per-peer, and a peer whose socket dies is retired on the first failed send —
+`closed` is not always emitted. There is still no auth or TLS on this seam, so
+"who may connect" remains a question of what the device is listening on.
 
 ## The log channel
 

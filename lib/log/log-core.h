@@ -117,6 +117,17 @@ public:
     // Registering reparents the backend to m_backendOwner (process lifetime).
     void addBackend(LogBackend* b);
 
+    // Unregister a backend and destroy it. The counterpart to addBackend for a
+    // backend whose owner is TRANSIENT — a per-connection subscription on a
+    // server, which must not accumulate one dead sink per client that ever
+    // connected. Deletion is deferred (deleteLater): fanOut/flushNow iterate an
+    // unlocked snapshot, so the pointer may still be in flight on another
+    // thread when this returns; deferring puts the delete after the current
+    // event on the owner's thread. Registering is what took ownership, so
+    // removing is what gives it up — a caller must not delete the backend
+    // itself. Unknown/null backend is a no-op.
+    void removeBackend(LogBackend* b);
+
     // Factory for a FileBackend bound to `path` (opened append); the caller
     // owns the returned pointer via m_backendOwner and registers it with
     // addBackend. Exposed to JS/QML as Log.fileBackend(path).

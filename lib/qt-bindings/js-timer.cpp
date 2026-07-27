@@ -61,6 +61,7 @@ void JsTimer::retainTracker()
         s_tracker->retain();
         m_retained = true;
     }
+    m_gcPin.pin(this);
 }
 
 // -----------------------------------------------------------------------------
@@ -71,4 +72,5 @@ void JsTimer::releaseTracker()
         s_tracker->release();
         m_retained = false;
     }
+    m_gcPin.unpin(this);
 }

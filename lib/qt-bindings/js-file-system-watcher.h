@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "gc-pin.h"
+
 class EventTracker;
 
 // JS-facing wrapper for QFileSystemWatcher. Inherits QObject via the base
@@ -36,4 +38,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
+    GcPin m_gcPin;              // not collectable while watching (see gc-pin.h)
 };

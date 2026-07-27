@@ -54,6 +54,6 @@ status=$?
 grep -q 'RUNG5_RECONNECT_OK' "$cerr" || { echo "FAIL: reconnect did not resume"; cat "$cerr"; exit 1; }
 [ "$status" -eq 0 ] || { echo "FAIL: client exited $status"; cat "$cerr"; exit 1; }
 # The restarted device must have taken the client as a normal new session.
-grep -q 'client connected' "$log2" || { echo "FAIL: device saw no reconnect"; cat "$log2"; exit 1; }
+grep -qE 'peer [0-9]+ connected' "$log2" || { echo "FAIL: device saw no reconnect"; cat "$log2"; exit 1; }
 
 echo "OK"

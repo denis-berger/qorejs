@@ -377,12 +377,17 @@ the *real* objects (no proxies, no wire), while remote clients hold proxies.
 That requires the multi-consumer NOTIFY fan-out deferred with §10.5, so both
 land together; nothing in v1 forecloses it.
 
-**DECIDED (§10.5): v1 is single-client** — a second connect is refused with
-an `Error` frame. Multi-client later has two shapes, both already templated
-by wui's session design: shared state + broadcast (the dashboard case — one
-object graph, NOTIFY fan-out to N connections, provenance suppression per
-client) or isolated sessions (per-connection instances). Shared-broadcast is
-the likelier fit for device state; it also unlocks §10.4's local client zero.
+**DECIDED (§10.5), REVISED 2026-07-27: multi-client, shared-broadcast.** v1
+shipped single-client (a second connect refused with an `Error` frame) because
+concurrent peers wedged the device; that turned out to be the GC defect in
+§10.5a, not a concurrency problem, and the refusal is now lifted. The shape is
+the **shared state + broadcast** half of wui's session design — ONE object
+graph, one set of NOTIFY connections hoisted to process lifetime, fanned out to
+N peers with provenance suppression per peer. (The other half, isolated
+per-connection instances, is what `Session` gives the SCREEN seam; it does not
+fit device state, where the whole point is that peers observe the same device.)
+This also unlocks §10.4's local client zero. Still out: auth/TLS, and any
+per-peer authorization finer than "reachable on the port".
 
 ### 6.2 Client side (`--remote-ui`)
 
@@ -1009,10 +1014,11 @@ local stack; only data objects are proxies. Buildable now. Slice 1:
   modules later if a real project needs two devices in one document.
 - **Client has `app.qml` locally** (§10.3 v1) — `--serve` does not serve QML
   source. Source-serving is a nice-to-have on top of the same http server.
-- **Single client** (§10.5 v1) — second connect refused. Multi-client later;
-  wui's decided session model (per-connection engines over a shared tracker)
-  is the template for the isolated-sessions variant, broadcast-shared is the
-  template for the dashboard variant.
+- **Multi-client, shared-broadcast** (§10.5; single-client in the first cut,
+  lifted 2026-07-27 with the §10.5a fix) — one device object, NOTIFY
+  connections hoisted to process lifetime, per-peer provenance suppression and
+  per-peer log subscription. Peers are retired on a failed send, not only on
+  `closed`.
 - **Full dump on connect** (§10.6), **freeze + `Device.Remote.connected`** on
   disconnect (§10.8), **promise-returning methods** (§10.12).
 - **Version guard** (§10.14 v1): `Hello` carries a hash of the serialized
@@ -1037,7 +1043,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.2 | Fixed `Device` module name or configurable? | §5.3 | **DECIDED v1: fixed `Device`** (MVP slice); named modules when a real project needs two devices |
 | 10.3 | Does `--serve` serve QML source too? | §6.1 | **DECIDED v1: no** — client has `app.qml` locally; source-serving later atop the same http server |
 | 10.4 | Serve + local TUI simultaneously? | §6.1 | **DECIDED: v1 headless only**; later = local "client zero" document over the real objects, lands with 10.5's multi-client fan-out |
-| 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED v1: single client**, second connect refused; wui's session model is the multi-client template (MVP slice). **Attempted 2026-07-27 and BLOCKED — see §10.5a** |
+| 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED: multi-client, shared-broadcast** (2026-07-27). Shipped single-client first; the blocker was the §10.5a GC defect, not concurrency. One device object, hoisted NOTIFY fan-out, per-peer provenance suppression + log filter, peers retired on a failed send |
 | 10.6 | Initial state: full dump or lazy? | §6.3 | **DECIDED: full dump on connect** — device state objects are small; lazy is machinery with no measured win |
 | 10.7 | Bidirectional property writes? | §6.3 | **DECIDED (rung 5): the metaobject IS the ACL** — writable iff QMetaObject-writable (`readonly` refuses w/ Error frame), validation in the real setter, gate is connection auth (10.13). Scene seam keeps wui §9.9b's seven-rule inbound whitelist (untrusted-renderer model — no rung-5 analog) |
 | 10.8 | Disconnect behavior? | §6.3 | **DECIDED: freeze at last value** + `Device.Remote.connected` flag + `disconnected()` signal; never break bindings |
@@ -1054,7 +1060,62 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | **DECIDED: full dump v1** (matches 10.6 and wui's reconnect answer — grace timeout + dumb re-dump); delta is a later optimization |
 | 10.20 | Scene seam: custom C++ leaf the client lacks (measurement) | §9.7 | Empty under QML-only authoring. General answer exists: cell-relay island (rung-2 patch in the rung-4 tree). Open part is only the policy: author-in-QML / install / fixed-size / relay |
 
-### 10.5a Multi-client on the STATE seam — blocked (2026-07-27)
+### 10.5a Multi-client on the STATE seam — root cause found (2026-07-27)
+
+> **RESOLVED — and it was not a V4 exception.** The analysis below is kept for
+> the method, but its conclusion ("a pending V4 exception no JS-level `try` can
+> see") was wrong about the CAUSE. The real defect is object lifetime:
+> `new HttpServer()` from JS is **JavaScriptOwnership**, and
+> `serve-state-host.js` keeps the server only in a local of `main()`. Once
+> nothing in JS references it, a V4 GC pass destroys it — which
+>
+> 1. closes its `QTcpServer`, so the listener disappears (the process stays
+>    alive and idle in `exec()`, exactly as observed), and
+> 2. deletes every child `JsWebSocket` wrapper **without emitting `closed`**,
+>    so a JS closure still holding one throws
+>    `TypeError: Property 'send' of object TypeError: Type error is not a function`
+>    on the next `send()` — and that throw, escaping a NOTIFY handler, is what
+>    wedges Qt signal→JS dispatch.
+>
+> The two peers and the hostile client are not causal; they only allocate
+> enough to trigger a GC pass. Reduced to a 12-line probe with no multi-client
+> and no WebSocket traffic (build a server in a function, drop the reference,
+> call `gc()`): the listener is gone. This also means the bug was **never
+> multi-client-only** — the shipping single-client host has it too, and passes
+> only because GC happens not to run inside its test window.
+>
+> **Fix (landed): `GcPin` (`lib/qore-core/gc-pin.h`).** The invariant restored
+> is "an object that has retained the `EventTracker` holds a live resource, and
+> a live resource is not collectable" — so pin/unpin sit inside every binding's
+> `retainTracker()`/`releaseTracker()` pair (`JsHttpServer`, `JsTcpServer`,
+> `JsTcpSocket`, `JsUdpSocket`, `JsSslSocket`, `JsSerialPort`, `JsTimer`,
+> `JsWebSocketClient`), in `JsFileSystemWatcher::syncTracker`, and around
+> in-flight requests in `JsNetworkAccessManager::wrapReply`. `GcPin` remembers
+> the prior ownership, so an object already `CppOwnership`'d by its creator (a
+> server-side `JsWebSocket`, parented to its `JsHttpServer` — which already got
+> this right) is never flipped by an unpin it did not ask for. Regression:
+> `tests/test-gc-pin.js` (fails against the pre-fix build).
+>
+> With the fix the repro below passes end-to-end with the refusal removed and
+> no host-side change.
+>
+> **Multi-client then LANDED on top of it** (same day, §10.5 revised): the
+> refusal is gone, `serve-state-host.js` keeps a `peers` list, and the device's
+> NOTIFY/signal connections are hoisted to process lifetime and fanned out —
+> connecting them per peer would fire the same NOTIFY once per client and leave
+> a connection behind for every client ever seen. Provenance suppression became
+> per-peer (a `writer` naming the peer whose `set` is being applied; every OTHER
+> peer still gets the update), and so did the log subscription — one
+> `CallbackBackend` per peer, which needed a new `Log.removeBackend` (addBackend
+> takes ownership, so a transient owner had no way to give it back and a server
+> accumulated one dead sink per client). The peer-retiring `sendTo`/`dropPeer`
+> noted at the end is in: `sendTo` catches, `dropPeer` is the single idempotent
+> exit, reached from `closed` AND from a failed send — a wrapper can die without
+> ever emitting `closed`, and a throw escaping a NOTIFY handler is what wedges
+> dispatch. Tests: `tests/tui/test-rung5-multiclient.sh` (two concurrent proxy
+> clients; a peer SIGKILLed with no close frame leaving the others streaming),
+> plus the inverted assertions in `test-rung5-acl.sh` and `fixtures/rung5-wire.js`
+> (which now checks cross-peer fan-out: B sees A's write, A does not).
 
 Lifting the single-client refusal in `app/qorejs/serve-state-host.js` was
 attempted as part of the §7.3 session work and **reverted**: it exposes a latent

@@ -163,8 +163,8 @@ function main() {
         if (dump) proxy.writeModule(dump, [{ name: name, source: source }]);
 
         // 2) hand the live socket to the relay singleton BEFORE the app loads,
-        //    so the device (single-client, §10.5) only ever sees this one
-        //    connection. Reaching a singleton from JS needs an importing
+        //    reusing the connection we already made for the descriptor instead
+        //    of opening a second one. Reaching a singleton from JS needs an importing
         //    document: load a throwaway one (same trick as runtime-setup.cpp's
         //    aliasQoreSingletons).
         var holderPath = tmp.path() + "/holder.qml";

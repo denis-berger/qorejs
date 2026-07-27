@@ -69,6 +69,13 @@ public:
     // Takes ownership (process lifetime). Accepts any LogBackend instance.
     Q_INVOKABLE void addBackend(QObject* backend);
 
+    // Unregister and destroy a backend added with addBackend. For a backend
+    // whose owner is transient — a per-connection log subscription on a server,
+    // which would otherwise accumulate one dead sink per client that ever
+    // connected. Ownership went to the log core at addBackend, so this is the
+    // only correct way to drop one; the JS handle is dangling afterwards.
+    Q_INVOKABLE void removeBackend(QObject* backend);
+
     // Mute/unmute the implicit stderr chain. Off by default. An app showing a
     // fullscreen LogView calls `Log.muteChain(true)` so records reach the ring /
     // backends / LogView but not the terminal (a raw stderr write would corrupt

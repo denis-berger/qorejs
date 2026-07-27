@@ -12,6 +12,7 @@
 #include <QtQmlIntegration>
 
 #include <utility>
+#include "gc-pin.h"
 
 class EventTracker;
 class QQmlEngine;
@@ -182,5 +183,6 @@ private:
     QHttpServer* m_server;   // heap, parented to this (Qt owns it)
     QTcpServer*  m_tcp = nullptr;
     bool m_retained = false;
+    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
     quint64 m_reqSeq = 0;    // monotonic, names per-request async temp globals
 };

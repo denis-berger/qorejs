@@ -86,6 +86,12 @@ passed the source gate; the FileBackend is a filtered *additional* view.
 rules are additive, so this is the only way to undo one (useful when a backend's
 subscription belongs to a transient peer).
 
+`Log.removeBackend(b)` unregisters a backend and destroys it — the counterpart
+to `addBackend` when the backend's owner is transient, e.g. a server giving each
+connected client its own subscription. Registration took ownership, so this is
+the only correct way to drop one; the JS handle is dangling afterwards. A server
+that never removes accumulates one dead sink per client it has ever served.
+
 Backends may be **synchronous** (fire inline in the handler) or **deferred**
 (coalesced main-thread drain per event-loop turn); a deferred flush fires
 `Log.logged` and runs on `aboutToQuit` at exit.

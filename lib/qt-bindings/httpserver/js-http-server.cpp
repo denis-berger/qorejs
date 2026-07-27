@@ -832,6 +832,7 @@ void JsHttpServer::retainTracker()
         s_tracker->retain();
         m_retained = true;
     }
+    m_gcPin.pin(this);
 }
 
 void JsHttpServer::releaseTracker()
@@ -840,6 +841,7 @@ void JsHttpServer::releaseTracker()
         s_tracker->release();
         m_retained = false;
     }
+    m_gcPin.unpin(this);
 }
 
 #include "js-http-server.moc"

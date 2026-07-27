@@ -37,13 +37,23 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::wrapReply(QNetworkReply* reply)
     // Parent wrapper to the reply so it is destroyed when QNAM cleans up.
     auto* wrapper = new JsNetworkReplyWrapper(reply, reply);
     QQmlEngine::setObjectOwnership(wrapper, QQmlEngine::CppOwnership);
-    if (s_tracker) {
+
+    // A request in flight is a live resource, so the manager that owns it must
+    // not be collectable — a script that keeps only the reply
+    // (`nam.get(req).finished.connect(...)`) would otherwise have the NAM
+    // reaped by V4 GC, taking every pending reply with it (see gc-pin.h).
+    // Counted, not a flag: several requests may overlap on one manager.
+    ++m_inFlight;
+    m_gcPin.pin(this);
+    const bool retained = (s_tracker != nullptr);
+    if (retained)
         s_tracker->retain();
-        connect(reply, &QNetworkReply::finished, this, [this]() {
-            if (s_tracker)
-                s_tracker->release();
-        });
-    }
+    connect(reply, &QNetworkReply::finished, this, [this, retained]() {
+        if (retained && s_tracker)      // release only what this call retained
+            s_tracker->release();
+        if (--m_inFlight == 0)
+            m_gcPin.unpin(this);
+    });
     return wrapper;
 }
 
