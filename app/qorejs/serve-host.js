@@ -1,8 +1,14 @@
 // qorejs `--serve` host — embedded (qrc:/qorejs/serve-host.js), driven by
 // runServe() in remote-mode.cpp. Serves any Screen-rooted .qml over TCP: each
-// client that connects gets its own Screen whose transport is the socket
-// (StreamTty, via the ttyDevice property). The host stays up across sessions —
-// a client disconnect tears down that Screen and waits for the next.
+// client that connects gets its own `Session` — an isolated QQmlEngine on this
+// same thread and tracker — holding its own Screen, whose transport is the
+// socket (StreamTty, via the ttyDevice property). The host stays up across
+// sessions; a client disconnect tears that session down and waits for the next.
+//
+// Isolation is per connection: two clients do NOT share globals, the require
+// cache, or singletons (plans/tui-terminal-abstraction.md §7.3). The cost, as
+// designed: all sessions share one event loop, so one session's SYNCHRONOUS
+// work (e.g. a Sql query) stalls the others — push heavy work to a Worker.
 //
 // This is the generalized, non-interactive core of examples/remote-screen.js
 // (the self-contained loopback client half is dropped — a real client connects
@@ -35,11 +41,20 @@ function qmlUrl(name) {
     return "file://" + abs;
 }
 
-var comp = Qt.createComponent(qmlUrl(qmlName));
-if (comp.status === 3 /* Error */) {
-    print("could not load", qmlName, ":", comp.errorString());
+// A QQmlComponent is engine-bound, so it cannot be built once and reused across
+// session engines; each session compiles the document itself. Fail fast anyway —
+// a throwaway session tells us at startup whether the document even loads.
+var url = qmlUrl(qmlName);
+var probe = new Session();
+if (!probe.valid) {
+    print("cannot start:", probe.errorString);
     exit(1);
 }
+if (!probe.compile(url)) {          // compile only: instantiating would seize the tty
+    print("could not load", qmlName, ":", probe.errorString);
+    exit(1);
+}
+probe.destroy();
 
 var server = new QTcpServer();
 if (!server.listen(host, port)) {
@@ -51,7 +66,8 @@ if (!server.listen(host, port)) {
 print("serving " + qmlName + " on " + host + ":" + server.serverPort() +
       " — waiting for clients");
 
-var live = [];        // live Screens (premature-GC guard; drained on teardown)
+var live = [];        // live Sessions — a Session is GC-owned, so the host MUST
+                      // hold a reference to every one of them
 
 // End one served session; the host stays up for the next client.
 function teardown(s, why) {
@@ -62,19 +78,37 @@ function teardown(s, why) {
     print("session ended (" + why + ") — waiting for the next client");
 }
 
-// A client connected — wrap its socket as the new Screen's transport.
+// A client connected — give it its own engine and wrap its socket as that
+// session's Screen transport.
 server.newConnection.connect(function () {
     var sock = server.nextPendingConnection();
-    var s = comp.createObject(null, { ttyDevice: sock });
-    if (!s) {
-        print("createObject failed:", comp.errorString());
+
+    var s = new Session();
+    if (!s.valid) {                             // live-engine cap (QOREJS_MAX_SESSIONS)
+        print("refusing connection: " + s.errorString);
+        sock.close();
+        return;
+    }
+    // ttyDevice must be an INITIAL property: the Screen swaps in the StreamTty
+    // during componentComplete, so a later set would be too late.
+    if (!s.load(url, { ttyDevice: sock })) {
+        print("could not load", qmlName, ":", s.errorString);
+        s.destroy();
+        sock.close();
         return;
     }
     live.push(s);
 
-    // A `done`-emitting payload (e.g. 'q'/Ctrl-C) ends the session; a client
-    // disconnect (closed) ends it from the other direction. A payload that calls
-    // Qt.quit()/exit() ends the whole host directly.
-    if (s.done) s.done.connect(function () { teardown(s, "quit"); });
-    s.closed.connect(function () { teardown(s, "client gone"); });
+    // A `done`-emitting payload (e.g. 'q') ends the session; a client disconnect
+    // (closed) ends it from the other direction. A payload that calls Qt.quit()
+    // ends the whole host directly. Signals cross the engine seam through on().
+    var hasDone = s.on("done", function () { teardown(s, "quit"); });
+    s.on("closed", function () { teardown(s, "client gone"); });
+
+    // A served Screen's Ctrl-C no longer ends the process (it does not own the
+    // controlling terminal — one client must not kill the server), so a document
+    // that declares no `done` would otherwise be unquittable: fall back to the
+    // Screen's own `interrupted` signal for exactly that case.
+    if (!hasDone)
+        s.on("interrupted", function () { teardown(s, "interrupted"); });
 });

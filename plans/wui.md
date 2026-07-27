@@ -807,6 +807,12 @@ Two independent axes.
 
 **Threading (v1: everything on the main thread):**
 
+> **The session infrastructure LANDED elsewhere first** (2026-07-27): the
+> per-connection engine is the JS `Session` primitive built for
+> `plans/tui-terminal-abstraction.md` §7.3 and used by `--serve` and the socket
+> REPL. Wui inherits it — including the main-thread choice, the live-engine cap,
+> and the "no `QJSValue` across engines" rule.
+
 All engines on the main thread sharing ONE `EventTracker` — exactly
 the quirk-#22 multi-engine shape `installRuntimeOn(engine, tracker)`
 was built for (`examples/embed/shared-tracker.cpp`). QHttpServer +

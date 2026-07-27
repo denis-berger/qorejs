@@ -183,7 +183,13 @@ void TuiScreenBase::initTerminal(bool altScreen)
     connect(m_terminal, &TuiTerminal::mouseEvent,  this, &TuiScreenBase::dispatchMouseEvent);
     connect(m_terminal, &TuiTerminal::interrupted, this, [this] {
         emit interrupted();
-        QCoreApplication::exit(0);
+        // Only the screen on the LOCAL controlling terminal may end the process:
+        // with per-connection sessions (one served Screen per client), a remote
+        // client's Ctrl-C must tear down its own session, not the server. Same
+        // predicate the one-terminal-per-process guard above uses; a served
+        // document handles `onInterrupted` itself.
+        if (m_terminal->tty()->ownsControllingTerminal())
+            QCoreApplication::exit(0);
     });
     connect(m_terminal, &TuiTerminal::termResized, this, &TuiScreenBase::onSigwinch);
 

@@ -180,9 +180,9 @@ consequences, each with an example + test:
   with a modal `Popup`; the host awaits its result via `signalToPromise(dlg,
   "done")` (resolves with the signal's **arg list** — unwrap `[0]`; multi-arg
   signals work fine on 6.8.2, see quirk #3), then `dlg.destroy()`s it. Destroying a
-  `Screen` runs `~TuiScreenBase`, which restores the terminal AND clears the
-  one-Screen-per-process guard `s_active` (`tui-screen-base.cpp`), so a **second**
-  popup opens afterward. Two rules for such a dialog: (1) it must **never call
+  `Screen` runs `~TuiScreenBase`, which restores the terminal AND drops it from
+  the screen registry `s_screens` (`tui-screen-base.cpp`, the relaxed
+  one-controlling-terminal guard), so a **second** popup opens afterward. Two rules for such a dialog: (1) it must **never call
   `Qt.quit()`** (that ends the host process, not just the dialog) — signal
   completion instead and let the host tear it down; (2) funnel every close path
   (OK/Cancel/Esc/click-outside) through one `Popup.onClosed` so the host always
@@ -295,6 +295,13 @@ importModule(path) -> namespace         // dynamic ES module load
 addImportPath(dir)                      // add dir to the engine's QML import path
                                         // (for a module GENERATED at runtime —
                                         // the startup path list is otherwise fixed)
+Session                                 // isolated QQmlEngine on THIS thread + tracker (quirk #22):
+                                        // new Session() -> .valid/.errorString/.loaded,
+                                        // compile(url), load(url, props), evaluate/evaluateLogged/
+                                        // isComplete/complete/signature (Repl forwarders),
+                                        // get/set/invoke/on(signal, cb), destroy().
+                                        // NO QJSValue crosses the seam (all QVariant); no exit
+                                        // global inside; live-engine cap QOREJS_MAX_SESSIONS (16)
 repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}} (reflects a Qt-wrapped value's readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject), interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums} (the whole QMetaObject in raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
@@ -872,7 +879,17 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `tests/tui/test-rung5-log.sh`. Docs: `docs/tui/15-device-state.md`,
   `docs/qorejs/14-logging.md`.
   Deferred: multi-client, TLS/auth, the same channel for the SCREEN seam
-  (`--serve`/`--remote-ui`).
+  (`--serve`/`--remote-ui`). **Multi-client was attempted 2026-07-27 and reverted
+  — see `plans/tui-remote.md` §10.5a for the repro and the analysis:** two
+  concurrent peers on `--serve-state` (with the hostile `rung5-acl.js` in the mix)
+  leave the device with Qt signal→JS dispatch dead — timers, NOTIFY handlers and
+  `ws.message` stop while direct C++→JS calls still work, i.e. a pending V4
+  exception no JS-level `try` can see. It reproduces on the ORIGINAL host with
+  only the busy-refusal removed, so it is NOT the multi-peer restructure. One
+  real bug was found and is worth re-applying when this is retried: a peer whose
+  socket wrapper dies WITHOUT a `closed` signal must be retired by the sender (a
+  `TypeError` escaping a NOTIFY handler wedges dispatch by itself). The SCREEN
+  seam's per-connection isolation (`Session`, §7.3) is unaffected and shipped.
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
@@ -920,10 +937,42 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `repl-tui.qml`) loaded by thin `runServe`/`runRemoteUi` (`app/qorejs/remote-mode.cpp`);
   network stays in the dlopen'd `Qore.Network` plugin so the host still links only
   Core+Qml. Covered by `tests/tui/test-serve-remote-ui.sh`.
-  Remaining:
-  `s_active`→registry + worker-guard dissolution (§6), per-connection engine/thread
-  isolation (§7.3), and §5's deferred sub-parts (regionHeight/clearOnExit →
-  `TuiTerminalConfig`, `overlaysSupported()` → terminal capability — no dedup gain).
+  **§6 registry LANDED earlier** (the doc's status block is authoritative):
+  `s_active` is gone — `tui-screen-base.h` holds a `QSet<TuiScreenBase*> s_screens`
+  plus a dedicated `s_consoleScreen`, and the guard is relaxed to
+  one-CONTROLLING-TERMINAL-per-process (`TuiAnsiTty::ownsControllingTerminal()`),
+  so StreamTty/Buffer/Headless screens multiply on one loop.
+  **§7.3 LANDED (2026-07-27) — per-connection engine isolation, main-thread
+  multi-engine.** New JS global `Session` (`lib/qore-runtime/session.{h,cpp}`,
+  registered beside `Worker` in `runtime-setup.cpp` — only qore-runtime knows
+  `installRuntimeOn`): an isolated `QQmlEngine` per connection over the host's ONE
+  `EventTracker` (quirk #22), `installExitGlobal`/`installPosixSignals` off so a
+  session cannot kill the host, and a live-engine cap
+  (`RuntimeOptions::maxSessions`, env `QOREJS_MAX_SESSIONS`) that yields an
+  INVALID session + `errorString` rather than throwing, so a server refuses a
+  connection gracefully. `--serve` gives every client its own session
+  (`serve-host.js`; a `QQmlComponent` is engine-bound, so each session compiles
+  the document — the startup fail-fast is `Session.compile`). Three rules the
+  design turns on: (a) **a `QJSValue` never crosses engines** — `Repl` returns
+  `QJSValue`, so `Session` forwards `evaluate`/`evaluateLogged`/`complete`/
+  `signature` through `QVariant` instead of exposing its `Repl`; (b) the host
+  never holds a pointer into the session's object graph — a document's signals
+  arrive through a generic `on(name, cb)` relay (a moc-less `qt_metacall`
+  override, QQmlBoundSignal in miniature), and `load()` applies props via
+  `createWithInitialProperties` so a `Screen` sees `ttyDevice` BEFORE
+  `componentComplete`; (c) `destroy()` defers teardown one loop turn (it is
+  normally called from inside a relay callback, i.e. inside a signal emitted by
+  the graph being deleted) and the host MUST keep a reference to every live
+  session (JS ownership). Cost, documented not engineered around (wui §9.6a):
+  one session's SYNCHRONOUS work stalls all of them. Also made explicit: a Screen
+  only exits the process on Ctrl-C when its tty `ownsControllingTerminal()` — a
+  served client's Ctrl-C ends its own session, and a served document with no
+  `done()` falls back to `interrupted`. Tests: `tests/test-session.js`,
+  `test-session-cap.sh`, `tests/tui/test-serve-multiclient.sh`.
+  Remaining: worker-guard dissolution (§6, moot while main-thread-only),
+  thread-per-connection (§7.3's other half, deferred with wui §9.6a), and §5's
+  deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,
+  `overlaysSupported()` → terminal capability — no dedup gain).
 - **Scaling** — `plans/tui-scaling.md`.
 - **Styled text** — `plans/done/tui-styled-text.md`: **DONE.** Per-character
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,
@@ -957,9 +1006,16 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   front-end (`app/qorejs/repl-tui.qml`) for line editing + Up/Down history +
   multi-line, over the same `repl` core (`repl.isComplete` shares the balancer);
   cooked-mode remains the piped/non-TTY fallback (see the REPL section above).
-  Remaining: C's production version (per-connection engine/thread); D's
-  remote/multiplexed transport half (terminal-I/O abstraction, telnet IAC,
-  relax `s_active`).
+  **C's production shape LANDED (2026-07-27), main-thread variant:** every
+  connection gets its own engine over the one process tracker —
+  `examples/telnet-repl.js` through the new `Session` global,
+  `examples/embed/console-server.cpp` by calling `installRuntimeOn` per
+  `ConsoleSession` (the C++ shape an embedder copies). A global set on one `nc`
+  session is invisible on the other; dropping one leaves the other usable
+  (`tests/test-telnet-repl-isolation.js`, extended `test-console-server.js`).
+  Remaining: thread-per-connection (deferred with wui §9.6a — build it once, for
+  both); D's remote/multiplexed transport half (telnet IAC; the Screen-guard
+  half of that is done — see the terminal-abstraction entry).
 - **TUI from the REPL** — `plans/tui-from-repl.md`: launching a TUI / custom
   command interface *from inside* `qorejs -i` as a front-end modal (not fd
   seizure) — the local half of interactive-hosting D, complementing `tui-remote`

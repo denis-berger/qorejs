@@ -64,8 +64,30 @@
 > `examples/tui/remote-dashboard.qml` (dual-mode served/local device dashboard);
 > docs at `docs/tui/14-remote.md` (incl. the no-auth/no-TLS security note).
 > Remaining: §5 deferred sub-parts (regionHeight/clearOnExit →
-> `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain);
-> per-connection engine/thread isolation (§7.3).
+> `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
+> **§7.3 LANDED (main-thread multi-engine).** The threading question resolved in
+> favour of the single-loop shape: a new JS-facing `Session`
+> (`lib/qore-runtime/session.{h,cpp}`, registered beside `Worker` in
+> `runtime-setup.cpp`) builds an isolated `QQmlEngine` per connection over the
+> host's ONE `EventTracker` (quirk #22) via `installRuntimeOn`, with
+> `installExitGlobal`/`installPosixSignals` off so a session cannot kill the host.
+> `--serve` now creates one session per client (a `QQmlComponent` is engine-bound,
+> so each session compiles the document itself; the startup fail-fast became
+> `Session.compile`). Thread-per-connection stays deferred — it is the same
+> question `plans/wui.md` §9.6a parks, and the documented cost of the main-thread
+> shape is that one session's SYNCHRONOUS work stalls the others.
+> Three seam rules the implementation is built on: **no `QJSValue` crosses
+> engines** (every `Session` accessor converts through `QVariant`; `Repl` returns
+> `QJSValue`, so sessions forward `evaluate`/`complete`/… rather than exposing
+> their `Repl`), a document's signals reach the host through a generic
+> `on(name, cb)` relay (a moc-less `qt_metacall` override — the host never holds
+> a pointer into the session's object graph), and `destroy()` defers teardown one
+> loop turn because it is normally called from inside a relay callback.
+> Sessions also made the Ctrl-C rule explicit: `TuiScreenBase` only exits the
+> process on `interrupted` when its tty `ownsControllingTerminal()` — a remote
+> client's Ctrl-C tears down its own session, not the server.
+> Covered by `tests/test-session.js`, `tests/test-session-cap.sh`,
+> `tests/tui/test-serve-multiclient.sh`.
 > **§7.1 LANDED** (the client handshake): `StreamTty` parses a length-prefixed
 > control protocol (0x01 keys / 0x02 resize / 0x03 handshake-JSON) off `readyRead`,
 > the handshake sets size + colorTier + `ready()` and writes `kEnterAlt` (the enter

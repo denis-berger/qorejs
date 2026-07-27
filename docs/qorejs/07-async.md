@@ -119,6 +119,58 @@ API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
 > `sqlite-worker.js` example sends a final `bye` and terminates; `worker-pool.js`
 > terminates the whole pool once the last result lands.
 
+## Session
+
+`Session` is `Worker`'s **same-thread** sibling: an isolated `QQmlEngine` on the
+*same* thread and the *same* event tracker, so one server process can hold one
+independent JS/QML world per connection — separate globals, separate `require`
+cache, separate singletons.
+
+```js
+const s = new Session()
+if (!s.valid) { print(s.errorString); return }    // live-session cap reached
+
+s.load("/opt/app/ui.qml", { ttyDevice: sock })    // initial properties
+s.on("done", function () { s.destroy() })         // signals cross via on()
+
+s.evaluate("var x = 1")                           // isolated: the host has no x
+const r = s.evaluateLogged("1 + 1")               // { result: "2", log: "" }
+s.get("title"); s.set("title", "x"); s.invoke("refresh", [1, 2])
+s.destroy()
+```
+
+| | `Worker` | `Session` |
+|---|---|---|
+| Isolation | thread + engine | engine only |
+| Calls | async, JSON messages | synchronous, direct |
+| Blocking work | safe (own thread) | **stalls every session** |
+
+API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
+`.compile(url)`, `.load(url, props)`, `.evaluate(src)`, `.evaluateLogged(src)`,
+`.isComplete(src)`, `.complete(text, cursor)`, `.signature(text, cursor)`,
+`.get(prop)`, `.set(prop, value)`, `.invoke(method, args)`,
+`.on(signal, callback)`, `.destroy()`.
+
+- **Hold a reference to every live session.** A `Session` is garbage-collected
+  like any JS object; drop the last reference and it tears down at an
+  unpredictable time. Servers keep an array (see `--serve`).
+- **A session cannot end the host.** `exit` is not installed in a session
+  engine, and POSIX signal handling stays with the host.
+- **Signals and values cross as plain data.** `on()` relays a document's signals
+  (with all arguments) to a host callback; `get`/`invoke` return values, never
+  live objects — a `QJSValue` belongs to the engine that made it. The one
+  deliberate exception is a `QObject*` you pass *in* through `load()`'s initial
+  properties, e.g. a socket as `ttyDevice`.
+- **A live session keeps the process alive** (like a handler-`Worker`), so call
+  `destroy()` — it is idempotent and safe to call from inside an `on()` handler,
+  where teardown is deferred to the next loop turn.
+- **One loop for all sessions.** Synchronous work in one session (a `Sql` query,
+  a tight loop) freezes the others; push heavy work to a `Worker`.
+- **Cap**: 16 live sessions by default; over it the constructor returns an
+  invalid session with an `errorString` rather than throwing, so a server can
+  refuse a connection gracefully. Override with `QOREJS_MAX_SESSIONS` (or
+  `RuntimeOptions::maxSessions` when embedding).
+
 ## Error model
 
 - **Argument errors** in wrappers throw `TypeError` (e.g. a non-callable passed

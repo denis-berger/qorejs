@@ -1037,7 +1037,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.2 | Fixed `Device` module name or configurable? | §5.3 | **DECIDED v1: fixed `Device`** (MVP slice); named modules when a real project needs two devices |
 | 10.3 | Does `--serve` serve QML source too? | §6.1 | **DECIDED v1: no** — client has `app.qml` locally; source-serving later atop the same http server |
 | 10.4 | Serve + local TUI simultaneously? | §6.1 | **DECIDED: v1 headless only**; later = local "client zero" document over the real objects, lands with 10.5's multi-client fan-out |
-| 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED v1: single client**, second connect refused; wui's session model is the multi-client template (MVP slice) |
+| 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED v1: single client**, second connect refused; wui's session model is the multi-client template (MVP slice). **Attempted 2026-07-27 and BLOCKED — see §10.5a** |
 | 10.6 | Initial state: full dump or lazy? | §6.3 | **DECIDED: full dump on connect** — device state objects are small; lazy is machinery with no measured win |
 | 10.7 | Bidirectional property writes? | §6.3 | **DECIDED (rung 5): the metaobject IS the ACL** — writable iff QMetaObject-writable (`readonly` refuses w/ Error frame), validation in the real setter, gate is connection auth (10.13). Scene seam keeps wui §9.9b's seven-rule inbound whitelist (untrusted-renderer model — no rung-5 analog) |
 | 10.8 | Disconnect behavior? | §6.3 | **DECIDED: freeze at last value** + `Device.Remote.connected` flag + `disconnected()` signal; never break bindings |
@@ -1053,6 +1053,57 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | **DECIDED in wui.md §9.1a** (vocabulary-neutral, sync-core-owned): provenance-suppressed relay (client-originated applies not echoed back), epoch-tagged deliberate sets (server-wins; client drops pending state for older epochs), discrete events carry input-owned values in their payload |
 | 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | **DECIDED: full dump v1** (matches 10.6 and wui's reconnect answer — grace timeout + dumb re-dump); delta is a later optimization |
 | 10.20 | Scene seam: custom C++ leaf the client lacks (measurement) | §9.7 | Empty under QML-only authoring. General answer exists: cell-relay island (rung-2 patch in the rung-4 tree). Open part is only the policy: author-in-QML / install / fixed-size / relay |
+
+### 10.5a Multi-client on the STATE seam — blocked (2026-07-27)
+
+Lifting the single-client refusal in `app/qorejs/serve-state-host.js` was
+attempted as part of the §7.3 session work and **reverted**: it exposes a latent
+defect that has nothing to do with the multi-peer restructure.
+
+**Repro** (deterministic, `tests/tui/` as cwd):
+
+1. `qorejs --serve-state ../../examples/device/device.qml 127.0.0.1:0`
+2. `qorejs rung5-acl.js 127.0.0.1:<port> 4000` — the RAW hostile client, holding
+   its socket open after its checks pass
+3. while it holds: a second client (`--remote-state … rung5-check.qml`) — it
+   passes
+4. both disconnect
+5. the NEXT client connects, receives `iface` + `dump`, and then the device goes
+   silent: its socket is dropped and no further frame is sent or received
+
+**What is actually broken.** The device process stays alive and its event loop
+keeps running (`gdb`: idle in `QCoreApplication::exec` → `ppoll`), but **Qt
+signal→JS dispatch is dead** while direct C++→`QJSValue::call` still works: the
+new connection's `ws()` handler runs (it is called directly by
+`JsHttpServer::dispatchWebSocket`), whereas the device's `Timer`, its property
+NOTIFY handlers and `ws.message` — all signal→JS — never fire again. That is the
+signature of a pending V4 exception (quirk #28's family), but no JS-level throw
+is reachable from the host: wrapping every send, every NOTIFY handler, the
+`ws` handler body and the close path in `try`/`catch` changes nothing, and no
+`callback backend threw` / `ws handler threw` warning is emitted.
+
+**Ruled out** (each tested by bisection): the per-peer log backends and
+`Log.removeBackend`; the client-supplied `logfilter`; the hoisting of the device
+NOTIFY/signal connections from per-peer to once-per-process; the per-peer
+provenance suppression. Reverting to the ORIGINAL host with **only** the
+`if (active) refuse` branch removed reproduces it exactly, so the trigger is
+"two concurrent peers on this host", not the restructure. A minimal
+`HttpServer.ws` server with a QML device, per-peer connect/disconnect and
+overlapping clients does NOT reproduce, so it needs something the real host does
+in addition (the hostile client's traffic is part of the recipe — two ordinary
+overlapping clients are fine).
+
+One real bug WAS found and fixed on the way (worth keeping when this is retried):
+a peer whose socket wrapper died without a `closed` signal stayed in the fan-out
+list, and the `TypeError` from `send`-ing on it escaped a NOTIFY handler — which
+wedges dispatch on its own. Any multi-peer implementation needs a `sendTo` that
+catches and retires the peer, and a `dropPeer` that is the single idempotent exit.
+
+**Next step when this is picked up:** find the pending exception from the C++
+side (instrument `QQmlEngine`/V4 `hasException` around the WebSocket and timer
+dispatch paths, or run the device under a debug Qt), rather than continuing to
+bisect the JS. Until then the state seam stays single-client; the SCREEN seam's
+multi-client isolation (§7.3 `Session`) is unaffected and shipped.
 
 ## 11. MCU device case (separate, for reference)
 

@@ -23,6 +23,8 @@ struct RuntimeOptions {
     QStringList scriptArgs;
     bool        installExitGlobal   = true;  // false for embeds: scripts must not kill the host loop
     bool        installPosixSignals = true;  // false to leave the host's signal handlers alone
+    int         maxSessions         = 16;    // live `Session` engines allowed on this thread
+                                             // (env QOREJS_MAX_SESSIONS overrides)
 };
 
 // Wire all qorejs globals + Qt bindings onto an EXISTING engine against an

@@ -7,6 +7,7 @@
 #include "promise.h"
 #include "native-bindings.h"
 #include "require.h"
+#include "session.h"
 #include "signal-handler.h"
 #include "timers.h"
 #include "worker.h"
@@ -157,6 +158,20 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     // Inject the binding registrar so Worker threads register the same Qt
     // bindings on their own engines (keeps qore-core free of a qt-bindings dep).
     JsWorker::s_registrar = registerQtBindings;
+
+    // Session is Worker's same-thread sibling: an isolated engine per
+    // connection, sharing this thread's ONE tracker (quirk #22). Registered
+    // here — not in register-all.cpp — because only qore-runtime knows
+    // installRuntimeOn. A session engine gets `Session` too, so nesting works.
+    JsSession::s_tracker = &tracker;
+    JsSession::s_max     = opts.maxSessions;
+    if (const QByteArray env = qgetenv("QOREJS_MAX_SESSIONS"); !env.isEmpty()) {
+        bool ok = false;
+        const int n = env.toInt(&ok);
+        if (ok && n >= 0)
+            JsSession::s_max = n;
+    }
+    global.setProperty("Session", engine.newQMetaObject(&JsSession::staticMetaObject));
 
     // The TUI widgets now live in a standalone `Tui` QML plugin (importable by
     // any QML host: `qml`, `qmlscene`, ...). qorejs imports it like everyone

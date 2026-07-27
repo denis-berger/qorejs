@@ -40,12 +40,29 @@ tears down only its `Screen`; the host waits for the next client. See
 [`plans/tui-terminal-abstraction.md`](../../plans/tui-terminal-abstraction.md)
 §7 for the protocol detail.
 
+## Sessions are isolated
+
+Each connection gets its own [`Session`](../qorejs/07-async.md#session) — an
+isolated `QQmlEngine` on the host's thread — so two clients running the same
+document do **not** share globals, the `require` cache, or singletons. State one
+operator creates is invisible to the other.
+
+Two consequences of "same thread, different engines":
+
+- **Synchronous work in one session stalls every session.** All sessions share
+  one event loop. `Process` and network I/O are async and fine; a `Sql` query is
+  synchronous — push heavy work to a `Worker`.
+- **There is a cap** (16 live sessions by default, `QOREJS_MAX_SESSIONS` to
+  change it). Over the cap the host prints `refusing connection: …` and closes
+  the socket rather than serving a broken session.
+
 ## Writing a servable Screen
 
-A served `Screen` must not call `Qt.quit()`/`exit()` to end a session — that
-ends the whole `--serve` host process. Signal completion instead and let the
-host tear the session down. A `Screen` served this way typically declares a
-`done()` signal and emits it on its quit key:
+A served `Screen` must not call `Qt.quit()` to end a session — that ends the
+whole `--serve` host process. (`exit()` is not even installed in a session
+engine, for the same reason.) Signal completion instead and let the host tear the
+session down. A `Screen` served this way typically declares a `done()` signal and
+emits it on its quit key:
 
 ```qml
 Screen {
@@ -80,6 +97,14 @@ qorejs --serve app.qml 127.0.0.1:9000   # explicit bind + port
 qorejs --serve app.qml 0.0.0.0:0        # ephemeral port (printed on startup)
 qorejs --remote-ui host:4242
 ```
+
+### Ctrl-C is the document's job
+
+A **local** `Screen` exits the process on Ctrl-C. A **served** one does not — it
+does not own the controlling terminal, and one client must never be able to kill
+the server for everyone. Handle `onInterrupted` (emit `done`) to end the session;
+if the document declares no `done()` signal at all, the host falls back to
+tearing the session down on `interrupted`.
 
 ## Security
 
