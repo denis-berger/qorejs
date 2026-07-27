@@ -2,8 +2,10 @@
 // requires: network
 // Spawn the C++ embed example build/qore-console-server on a reserved port,
 // connect a QTcpSocket client, and assert the same round-trip as the JS
-// telnet-repl example — proving the C++ front-end is equivalent over the shared
-// Repl core (cross-line state + console.log/print capture). Self-skips (exit 0)
+// telnet-repl example — proving the C++ front-end is equivalent (cross-line
+// state within a connection + console.log/print capture) — then open a SECOND
+// connection and assert it does NOT see the first's globals: each connection
+// gets its own engine over the one shared tracker. Self-skips (exit 0)
 // if the optional C++ binary wasn't built (Qt6::Network absent or examples off).
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
@@ -32,7 +34,8 @@ function finish(ok, msg) {
     done = true;
     try { sock.disconnectFromHost(); } catch (e) {}
     proc.kill();
-    if (!ok) { console.error("FAIL:", msg); exit(1); }
+    // exit() is deferred (quirk #7) — execution continues, so return explicitly.
+    if (!ok) { console.error("FAIL:", msg); exit(1); return; }
     console.log("CONSOLE_SERVER_OK");
     exit(0);
 }
@@ -40,10 +43,24 @@ function finish(ok, msg) {
 sock.connected.connect(function () {
     sock.write("5+5\nvar x = 40\nx + 2\nconsole.log(\"LOGOK\")\nprint(\"PRINOK\")\n");
 });
+var sock2 = new QTcpSocket();
+var replies2 = "";
+
 sock.readyRead.connect(function () {
     replies += sock.readAll().toString();
     if (replies.indexOf("10") !== -1 && replies.indexOf("42") !== -1 &&
-        replies.indexOf("LOGOK") !== -1 && replies.indexOf("PRINOK") !== -1)
+        replies.indexOf("LOGOK") !== -1 && replies.indexOf("PRINOK") !== -1 &&
+        sock2.state() === 0 /* UnconnectedState */)
+        sock2.connectToHost("127.0.0.1", port);       // now check isolation
+});
+
+// Second connection: `x` was set on the FIRST one and must be invisible here.
+sock2.connected.connect(function () { sock2.write("typeof x\n"); });
+sock2.readyRead.connect(function () {
+    replies2 += sock2.readAll().toString();
+    if (replies2.indexOf("number") !== -1)
+        return finish(false, "connection 2 saw connection 1's global");
+    if (replies2.indexOf("undefined") !== -1)
         finish(true);
 });
 sock.errorOccurred.connect(function () {

@@ -28,10 +28,20 @@
 - **D — local half**: the Tui REPL front-end (part of A) plus the modal-TUI
   design in `plans/tui-from-repl.md`.
 
-## Remainder 1 — C's production shape: per-connection engine isolation
+## Remainder 1 — C's production shape: per-connection engine isolation — LANDED
 
-The landed samples share one engine across all connections (fine for "poke at
-a box", wrong for isolation). The production shape:
+**Resolved in favour of shape B (same-thread multi-engine), 2026-07-27.** Both
+samples now give every connection its own engine over the ONE process tracker:
+`examples/telnet-repl.js` via the new JS `Session` primitive
+(`lib/qore-runtime/session.{h,cpp}`, see `plans/tui-terminal-abstraction.md`
+§7.3), `examples/embed/console-server.cpp` by calling `installRuntimeOn` per
+`ConsoleSession` — the C++ shape an embedder copies. A global set on one `nc`
+session is invisible on the other, and killing one leaves the other usable
+(`tests/test-telnet-repl-isolation.js`, `tests/test-console-server.js`).
+Thread-per-connection stays deferred: it is the same infrastructure `wui.md`
+§9.6a parks, and nothing has measurably stalled the loop yet.
+
+The original sketch, kept for the threaded variant when it is needed:
 
 - `TcpServer.listen()`, and **per connection** a worker thread with its own
   `QQmlEngine` + `EventTracker` + `QEventLoop` — reuse the
