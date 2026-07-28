@@ -42,22 +42,30 @@ function clientOptions() {
 //
 //   QOREJS_REMOTE_TOKEN  — require `Authorization: Bearer <token>`. A qorejs
 //                          peer sends it via clientOptions().
-//   QOREJS_ALLOW_ORIGIN  — comma-separated allow-list for browser peers. An
-//                          unlisted Origin is REFUSED (a browser can be made to
-//                          send a cookie-bearing request by any page, so that is
-//                          exactly the request we do not want to honour), and a
-//                          MISSING Origin is refused too unless a token is also
-//                          in force — otherwise the list is bypassed by simply
-//                          not sending the header. A qorejs client sends no
-//                          Origin, so pair the list with QOREJS_REMOTE_TOKEN
-//                          when both peer kinds must get in.
+//   QOREJS_ALLOW_ORIGIN  — comma-separated allow-list for browser peers. When
+//                          SET, an unlisted Origin is REFUSED (a browser can be
+//                          made to send a cookie-bearing request by any page, so
+//                          that is exactly the request we do not want to
+//                          honour), and a MISSING Origin is refused too unless a
+//                          token is also in force — otherwise the list is
+//                          bypassed by simply not sending the header. A qorejs
+//                          client sends no Origin, so pair the list with
+//                          QOREJS_REMOTE_TOKEN when both peer kinds must get in.
+//                          When UNSET the header is not consulted at all: a
+//                          token-only host authorizes by token, and a browser
+//                          cannot forge one (the WebSocket API cannot set an
+//                          Authorization header, so no third-party page can
+//                          supply it).
 //
 // With no knobs set, nothing is installed — reachable on the port stays the only
 // gate, as before (and the hosts warn about it where it matters).
-// Compare two strings without leaking WHERE they diverge through timing. The
-// length difference itself is still observable (unavoidable without hashing —
-// and it only tells an attacker the token's length); every byte of an
-// equal-length pair is compared, with no early exit.
+// Compare two strings without leaking WHERE they diverge through timing: every
+// byte of an equal-length pair is compared, with no early exit. Two honest
+// limits — the length difference is still observable (unavoidable without
+// hashing, and it only tells an attacker the token's length), and this is JS on
+// V4, so "constant time" is best-effort: the interpreter makes no such
+// guarantee. It removes the trivially exploitable prefix oracle; do not treat it
+// as a cryptographic primitive.
 function constantTimeEqual(a, b) {
     if (a.length !== b.length) return false;
     var diff = 0;
@@ -80,13 +88,18 @@ function installAuth(server, warn) {
         for (var k in h) got[String(k).toLowerCase()] = h[k];
 
         var origin = got["origin"] || "";
-        // A PRESENT origin must be listed. An ABSENT one is only tolerated when
-        // a token is also in force — the token is then what authenticates the
-        // peer, and a qorejs client (which sends no Origin) still gets in. With
-        // an allow-list as the ONLY gate, omitting the header would otherwise
-        // bypass it entirely, which is exactly the request a curl/script peer
-        // makes.
-        if (origin) {
+        // A PRESENT origin must be listed — but ONLY when a list exists. With no
+        // QOREJS_ALLOW_ORIGIN the list is not "deny everything", it is "this
+        // knob is not in use": a token-holding browser peer is then authorized
+        // by its token, exactly like a qorejs one. (The previous form refused
+        // every Origin-sending peer whenever the list was empty, which made
+        // token-only configuration unusable from a browser.)
+        // An ABSENT origin is only tolerated when a token is in force — the
+        // token is then what authenticates the peer, and a qorejs client (which
+        // sends no Origin) still gets in. With an allow-list as the ONLY gate,
+        // omitting the header would otherwise bypass it entirely, which is
+        // exactly the request a curl/script peer makes.
+        if (origin && origins.length > 0) {
             if (origins.indexOf(origin) < 0) {
                 if (warn) warn("refused upgrade: origin " + origin);
                 return { status: 403, reason: "origin not allowed" };

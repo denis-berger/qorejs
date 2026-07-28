@@ -190,9 +190,9 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
 | `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss` (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |
 | `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>` |
-| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers; an unlisted `Origin` is refused (a qorejs client sends none) |
+| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers. Set: an unlisted `Origin` is refused, and a missing one is refused unless a token is also in force. Unset: the header is not consulted (a qorejs client sends none) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
-| `QOREJS_TLS_CA=<pem>` | client | CA bundle to trust instead |
+| `QOREJS_TLS_CA=<pem>` | client | PEM bundle that **replaces** the system trust anchors (pinning); an unreadable file fails the handshake rather than falling back |
 | `QOREJS_SERVE_SOURCE=<path>` | device | serve this app document (or directory) to a client that has none |
 | `QOREJS_SERVE_SOURCE_ENTRY=<f>` | device | entry document when the above is a directory (default `app.qml`) |
 

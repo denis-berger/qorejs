@@ -3,6 +3,7 @@
 #include "web-socket-device.h"
 
 #include <QNetworkRequest>
+#include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslError>
 #include <QUrl>
@@ -51,6 +52,10 @@ JsWebSocketClient::~JsWebSocketClient()
 void JsWebSocketClient::open(const QString& url)
 {
     m_insecure = false;          // no options -> verify the peer certificate
+    // ...and the DEFAULT trust anchors. A QWebSocket keeps the configuration a
+    // previous open() gave it, so an earlier `caFile` would otherwise still be
+    // in force here — the same stale-state bug the m_insecure reset above fixes.
+    m_sock->setSslConfiguration(QSslConfiguration::defaultConfiguration());
     retainTracker();
     m_sock->open(QUrl(url));
 }
@@ -65,11 +70,26 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
 
     const bool insecure = options.value(QStringLiteral("insecure")).toBool();
     const QString caFile = options.value(QStringLiteral("caFile")).toString();
+    // Set the configuration UNCONDITIONALLY: a socket keeps what a previous
+    // open() gave it, so leaving it alone would carry an earlier caFile over.
+    QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
     if (!caFile.isEmpty()) {
-        QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
-        cfg.addCaCertificates(caFile);
-        req.setSslConfiguration(cfg);
+        // REPLACE the trust anchors rather than add to them. Naming a CA file
+        // is pinning — the device's cert is signed by something the system does
+        // NOT trust, and that is the point. Adding would leave every public CA
+        // still able to vouch for the peer, i.e. no pinning at all.
+        const QList<QSslCertificate> cas = QSslCertificate::fromPath(caFile);
+        if (cas.isEmpty())
+            qWarning("WebSocket.open: caFile '%s' yielded no certificates — the "
+                     "trust set is empty and the handshake will fail",
+                     qPrintable(caFile));
+        cfg.setCaCertificates(cas);     // fail CLOSED on an unreadable bundle
     }
+    // BOTH doors: QWebSocket carries its own configuration into the handshake and
+    // does not necessarily take the request's, so setting only one of the two
+    // silently leaves the default trust set in force.
+    req.setSslConfiguration(cfg);
+    m_sock->setSslConfiguration(cfg);
 
     // `insecure` is a member, and the handler is connected ONCE (in the ctor):
     // re-opening the same socket must not stack another handler, which would

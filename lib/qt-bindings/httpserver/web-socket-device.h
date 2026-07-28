@@ -53,7 +53,13 @@ protected:
 private:
     void peerGone();
 
+    // Ceiling on undrained inbound bytes. This channel carries keystrokes one way
+    // and rendered frames the other, so anything near it is a peer flooding a
+    // consumer that is not reading — closed rather than buffered, so an
+    // unauthenticated peer cannot spend the host's memory.
+    static constexpr qint64 kMaxBuffered = 4 * 1024 * 1024;
+
     QPointer<QWebSocket> m_sock;    // may die before this device
-    QByteArray           m_rx;      // inbound binary payloads, concatenated
+    QByteArray           m_rx;      // inbound binary payloads, concatenated (<= kMaxBuffered)
     bool                 m_gone = false;
 };

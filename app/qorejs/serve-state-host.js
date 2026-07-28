@@ -287,9 +287,10 @@ function main() {
     //
     // One backend PER PEER, because the subscription is per-peer: a client
     // narrows what it receives with `logfilter`, and that filter lives in the
-    // backend. `peer.sending` closes the one loop this creates: a failing
-    // ws.send warns, that warning is a record, which would be sent, which would
-    // warn… (CallbackBackend has the same guard one level down; both are cheap).
+    // backend. `peer.sendingLog` (set by shared.attachLogBackend) closes the one
+    // loop this creates: a failing ws.send warns, that warning is a record,
+    // which would be sent, which would warn… (CallbackBackend has the same guard
+    // one level down; both are cheap).
     function attachLogBackend(peer) {
         peer.logBackend = shared.attachLogBackend(
             peer, function (text) { peer.ws.send(text); }, ownCat);
@@ -326,7 +327,9 @@ function main() {
     log("log channel: shipping device records (muting own category '" + ownCat + "')");
 
     server.ws('/device', function (ws) {
-        var peer = { id: nextPeerId++, ws: ws, closed: false, sending: false,
+        // `sendingLog` is the re-entry guard shared.attachLogBackend sets; it is
+        // declared here so the peer's shape is readable in one place.
+        var peer = { id: nextPeerId++, ws: ws, closed: false, sendingLog: false,
                      logBackend: null };
         peers.push(peer);
         attachLogBackend(peer);

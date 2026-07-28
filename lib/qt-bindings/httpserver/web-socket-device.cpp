@@ -17,6 +17,21 @@ WebSocketDevice::WebSocketDevice(QWebSocket* sock, QObject* parent)
                 if (payload.isEmpty())
                     return;
                 m_rx += payload;
+                // Bound the buffer: nothing legitimate on this channel (keys and
+                // resizes upstream, a rendered frame downstream) approaches the
+                // cap, so reaching it means a peer is pushing at a consumer that
+                // isn't draining. Drop the connection rather than grow without
+                // limit — an unauthenticated peer must not be able to spend the
+                // host's memory.
+                if (m_rx.size() > kMaxBuffered) {
+                    qWarning("WebSocketDevice: peer exceeded the %lld-byte read "
+                             "buffer — closing", qint64(kMaxBuffered));
+                    m_rx.clear();
+                    m_sock->close(QWebSocketProtocol::CloseCodeTooMuchData,
+                                  QStringLiteral("read buffer overflow"));
+                    peerGone();
+                    return;
+                }
                 emit readyRead();
             });
     // Both paths mean the same thing to a byte-stream consumer: no more bytes
@@ -44,7 +59,7 @@ qint64 WebSocketDevice::readData(char* data, qint64 maxlen)
         return 0;
     const qint64 n = qMin<qint64>(maxlen, m_rx.size());
     ::memcpy(data, m_rx.constData(), size_t(n));
-    m_rx.remove(0, int(n));
+    m_rx.remove(0, qsizetype(n));
     return n;
 }
 

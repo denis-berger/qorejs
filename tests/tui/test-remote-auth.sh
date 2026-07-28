@@ -44,6 +44,47 @@ printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {
     echo "FAIL: authenticated peer was not served"; echo "$out"; exit 1; }
 echo "ok: screen seam serves a peer with the right token"
 
+# A token-holding BROWSER peer (one that sends an Origin) is served when no
+# allow-list is configured: an empty QOREJS_ALLOW_ORIGIN means "this knob is not
+# in use", not "deny every Origin". The token is what authorizes, and a
+# third-party page cannot forge it (the WebSocket API cannot set headers).
+out=$(QOREJS_REMOTE_TOKEN=letmein QOREJS_TEST_ORIGIN=https://ui.example \
+      "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {
+    echo "FAIL: token-only host refused a peer that sent an Origin"; echo "$out"; exit 1; }
+echo "ok: token-only host ignores Origin"
+
+kill "$srv_pid" 2>/dev/null; srv_pid=""
+
+# --- origin allow-list ----------------------------------------------------------
+: >"$srv_log"
+QOREJS_ALLOW_ORIGIN=https://ui.example "$BIN" --serve fixtures/serve-app.qml 127.0.0.1:0 \
+    >"$srv_log" 2>&1 &
+srv_pid=$!
+wait_port
+
+# A listed Origin gets in.
+out=$(QOREJS_REMOTE_TOKEN= QOREJS_TEST_ORIGIN=https://ui.example \
+      "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {
+    echo "FAIL: listed origin refused"; echo "$out"; exit 1; }
+echo "ok: listed origin served"
+
+# An unlisted one does not.
+out=$(QOREJS_REMOTE_TOKEN= QOREJS_TEST_ORIGIN=https://evil.example \
+      "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' && {
+    echo "FAIL: unlisted origin served"; echo "$out"; exit 1; }
+echo "ok: unlisted origin refused"
+
+# And neither does a peer that simply omits the header — with the list as the
+# ONLY gate, that would otherwise bypass it entirely.
+out=$(QOREJS_REMOTE_TOKEN= QOREJS_TEST_ORIGIN= \
+      "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' && {
+    echo "FAIL: missing origin bypassed the allow-list"; echo "$out"; exit 1; }
+echo "ok: missing origin refused when the list is the only gate"
+
 kill "$srv_pid" 2>/dev/null; srv_pid=""
 
 # --- state seam ----------------------------------------------------------------

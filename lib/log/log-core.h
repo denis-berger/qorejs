@@ -120,10 +120,11 @@ public:
     // Unregister a backend and destroy it. The counterpart to addBackend for a
     // backend whose owner is TRANSIENT — a per-connection subscription on a
     // server, which must not accumulate one dead sink per client that ever
-    // connected. Deletion is deferred (deleteLater): fanOut/flushNow iterate an
-    // unlocked snapshot, so the pointer may still be in flight on another
-    // thread when this returns; deferring puts the delete after the current
-    // event on the owner's thread. Registering is what took ownership, so
+    // connected. Deletion waits for the fan-out: fanOut/flushNow iterate an
+    // UNLOCKED snapshot, so a pointer removed here may still be dereferenced on
+    // another thread. The backend is parked (m_retired) while any iteration is
+    // live and deleteLater'd by the last one out — deleteLater alone would only
+    // narrow that window. Registering is what took ownership, so
     // removing is what gives it up — a caller must not delete the backend
     // itself. Unknown/null backend is a no-op.
     void removeBackend(LogBackend* b);
@@ -178,6 +179,12 @@ private:
                         const QString& msg);
     void append(const LogRecord& r);        // mutex-guarded ring append (called from handler)
     void fanOut(const LogRecord& r);        // sync fan-out to additional backends (handler)
+
+    // Snapshot the backend list and mark an iteration as ACTIVE, so a concurrent
+    // removeBackend() defers its delete until every snapshot holding the pointer
+    // has been dropped. Every beginFanOut() must be matched by an endFanOut().
+    QVector<LogBackend*> beginFanOut();
+    void endFanOut();
     QLoggingCategory* acquireCategory(const QString& name);  // call with m_registryMutex held
 
     // File→category inference (plan §3.2): when a record arrives in Qt's QML
@@ -221,6 +228,13 @@ private:
     QObject m_backendOwner;                  // parents LogBackend instances (process lifetime)
     QMutex m_backendMutex;                   // guards m_backends (addBackend vs handler fan-out)
     QVector<LogBackend*> m_backends;         // additional sinks (m_backendMutex)
+    // A fan-out iterates an UNLOCKED snapshot (emitRecord may block, and a
+    // backend that logs would recurse on the mutex), so a pointer removed
+    // mid-iteration is still being dereferenced on another thread. Count the
+    // live iterations and park removals until the last one leaves — deleteLater
+    // alone only narrows that window, it does not close it.
+    int m_fanOutDepth = 0;                   // active snapshot iterations (m_backendMutex)
+    QVector<LogBackend*> m_retired;          // removed while iterating (m_backendMutex)
 
     QStringList m_rules;                         // accumulated "key=value" entries (m_registryMutex)
 

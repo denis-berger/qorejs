@@ -16,9 +16,18 @@ srv_pid=""
 cleanup() { [ -n "${srv_pid:-}" ] && kill "$srv_pid" 2>/dev/null; rm -rf "$dir" "$srv_log"; }
 trap cleanup EXIT
 
+# A SAN covering 127.0.0.1 lets the CA-file (pinning) case below verify the peer
+# for real — without it the hostname check fails and only the INSECURE path is
+# testable. -addext is not universal, so fall back and skip just that case.
+pin=1
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir/key.pem" -out "$dir/cert.pem" \
-    -days 1 -subj /CN=localhost >/dev/null 2>&1 || {
-    echo "OK (skipped: openssl failed)"; exit 0; }
+    -days 1 -subj /CN=localhost -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+    >/dev/null 2>&1 || {
+    pin=0
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir/key.pem" -out "$dir/cert.pem" \
+        -days 1 -subj /CN=localhost >/dev/null 2>&1 || {
+        echo "OK (skipped: openssl failed)"; exit 0; }
+}
 
 export QOREJS_TLS_CERT="$dir/cert.pem" QOREJS_TLS_KEY="$dir/key.pem"
 
@@ -46,6 +55,25 @@ printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {
 printf '%s' "$out" | grep -q 'CLIENT_OK' || {
     echo "FAIL: wss session did not tear down"; echo "$out"; exit 1; }
 echo "ok: screen seam over wss"
+
+# QOREJS_TLS_CA pins: the client trusts THIS certificate and verifies the peer
+# for real (no ignoreSslErrors), which is the point of the option — a device's
+# cert is signed by something the system does not trust.
+if [ "$pin" = 1 ]; then
+    out=$(QOREJS_TLS_CA="$dir/cert.pem" "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+    printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {
+        echo "FAIL: pinned CA client did not render"; echo "$out"; cat "$srv_log"; exit 1; }
+    echo "ok: screen seam with a pinned CA file"
+
+    # An unreadable bundle must FAIL CLOSED — the trust set is empty, not the
+    # system default silently restored.
+    out=$(QOREJS_TLS_CA="$dir/nope.pem" "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+    printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' && {
+        echo "FAIL: an unreadable caFile still connected"; echo "$out"; exit 1; }
+    echo "ok: unreadable caFile fails closed"
+else
+    echo "ok (skipped: openssl has no -addext, cannot pin)"
+fi
 
 kill "$srv_pid" 2>/dev/null; srv_pid=""
 

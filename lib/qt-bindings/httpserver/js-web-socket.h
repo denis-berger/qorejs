@@ -41,7 +41,10 @@ public:
     // Same, with handshake/TLS options — the door a remote peer needs:
     //   { headers: { Name: value },  // raw handshake headers (Authorization, Cookie)
     //     insecure: bool,            // accept ANY peer certificate (self-signed device)
-    //     caFile: string }           // PEM CA bundle to trust instead
+    //     caFile: string }           // PEM bundle that REPLACES the system trust
+    //                                // anchors (pinning); an unreadable file
+    //                                // leaves the trust set empty, not the
+    //                                // system default — fail closed.
     // Credentials go in a header, never the URL (a URL lands in logs). Distinct
     // arity from the 1-arg form, so V4 dispatches correctly (quirk #11).
     Q_INVOKABLE void open(const QString& url, const QVariantMap& options);

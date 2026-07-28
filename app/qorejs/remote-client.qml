@@ -170,9 +170,13 @@ QtObject {
     // Holds the file backend (if any) for process lifetime.
     property QtObject logSink: null
 
-    // Fail fast if the host isn't reachable (avoid hanging in raw mode).
+    // Fail fast if the host isn't reachable (avoid hanging in raw mode). Same
+    // knob as the state seam's client: a TLS handshake to a slow embedded target
+    // can outrun a fixed 3 s and report "could not connect" for a link that was
+    // merely still coming up.
+    property int connectTimeout: parseInt(Sys.getenv("QOREJS_CONNECT_TIMEOUT") || "3000") || 3000
     property Timer connectWatchdog: Timer {
-        interval: 3000; repeat: false
+        interval: root.connectTimeout; repeat: false
         onTriggered: {
             if (!root.connected) {
                 term.stop()

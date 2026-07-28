@@ -5,6 +5,8 @@
 
 #include <QQmlEngine>
 
+#include <memory>
+
 // -----------------------------------------------------------------------------
 
 thread_local EventTracker* JsNetworkAccessManager::s_tracker = nullptr;
@@ -48,12 +50,24 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::wrapReply(QNetworkReply* reply)
     const bool retained = (s_tracker != nullptr);
     if (retained)
         s_tracker->retain();
-    connect(reply, &QNetworkReply::finished, this, [this, retained]() {
+    // Settle exactly ONCE per reply, on whichever comes first: `finished`, or the
+    // reply being destroyed without ever emitting it (aborted during teardown,
+    // or cleaned up by the manager). With only the `finished` path, such a reply
+    // leaves m_inFlight permanently above zero — the manager stays pinned for
+    // the process lifetime and the tracker's refcount never comes back down, so
+    // the script never auto-quits.
+    auto settled = std::make_shared<bool>(false);
+    auto settle = [this, retained, settled]() {
+        if (*settled)
+            return;
+        *settled = true;
         if (retained && s_tracker)      // release only what this call retained
             s_tracker->release();
         if (--m_inFlight == 0)
             m_gcPin.unpin(this);
-    });
+    };
+    connect(reply, &QNetworkReply::finished, this, settle);
+    connect(reply, &QObject::destroyed, this, settle);
     return wrapper;
 }
 

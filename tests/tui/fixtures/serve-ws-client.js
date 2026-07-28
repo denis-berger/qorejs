@@ -60,6 +60,13 @@ ws.closed.connect(function () {
 var opts = {};
 var token = Sys.getenv("QOREJS_REMOTE_TOKEN");
 if (token) opts.headers = { "Authorization": "Bearer " + token };
+// A browser peer's `Origin`, faked so the allow-list policy is testable without
+// a browser (QOREJS_ALLOW_ORIGIN cases in test-remote-auth.sh).
+var origin = Sys.getenv("QOREJS_TEST_ORIGIN");
+if (origin) {
+    opts.headers = opts.headers || {};
+    opts.headers["Origin"] = origin;
+}
 var insecure = Sys.getenv("QOREJS_TLS_INSECURE") === "1";
 if (insecure) opts.insecure = true;
 var ca = Sys.getenv("QOREJS_TLS_CA");

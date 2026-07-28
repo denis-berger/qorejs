@@ -247,11 +247,37 @@ void LogCore::removeBackend(LogBackend* b)
         QMutexLocker lock(&m_backendMutex);
         if (m_backends.removeOne(b) == false)
             return;                      // never registered here — not ours to delete
+        // Out of the fan-out list — but a snapshot taken before this call may
+        // still be iterating on another thread, unlocked (emitRecord can block).
+        // deleteLater is not enough on its own: it only moves the delete to the
+        // owner thread's next event, which can still land mid-iteration. Park
+        // the pointer and let the last iteration out do the delete.
+        if (m_fanOutDepth > 0) {
+            m_retired.append(b);
+            return;
+        }
     }
-    // Out of the fan-out list; now drop it. deleteLater rather than delete: an
-    // in-flight snapshot taken by fanOut() on another thread may still hold the
-    // pointer (both iterate unlocked, by design, so emitRecord can block).
     b->deleteLater();
+}
+
+// Snapshot + iteration bookkeeping. See m_fanOutDepth in the header.
+QVector<LogBackend*> LogCore::beginFanOut()
+{
+    QMutexLocker lock(&m_backendMutex);
+    ++m_fanOutDepth;
+    return m_backends;
+}
+
+void LogCore::endFanOut()
+{
+    QVector<LogBackend*> dead;
+    {
+        QMutexLocker lock(&m_backendMutex);
+        if (--m_fanOutDepth == 0)
+            dead.swap(m_retired);        // last one out drops what was retired
+    }
+    for (LogBackend* b : std::as_const(dead))
+        b->deleteLater();                // posted to the backend's own thread
 }
 
 LogBackend* LogCore::fileBackend(const QString& path)
@@ -273,20 +299,16 @@ void LogCore::fanOut(const LogRecord& r)
 {
     // Snapshot under the lock so an addBackend() during iteration (another
     // thread registering a backend) is safe; emitRecord runs unlocked (a
-    // backend that logs would otherwise recurse on m_backendMutex).
-    QVector<LogBackend*> snap;
-    {
-        QMutexLocker lock(&m_backendMutex);
-        snap = m_backends;
-    }
-    if (snap.isEmpty())
-        return;
-    for (LogBackend* b : std::as_const(snap)) {
+    // backend that logs would otherwise recurse on m_backendMutex). The
+    // begin/end pair also holds off a concurrent removeBackend()'s delete.
+    const QVector<LogBackend*> snap = beginFanOut();
+    for (LogBackend* b : snap) {
         if (b->deferred())
             continue;              // drained on the main thread by flushNow()
         if (b->accepts(r))
             b->emitRecord(r);
     }
+    endFanOut();
 }
 
 QVector<LogRecord> LogCore::snapshot()
@@ -322,19 +344,17 @@ void LogCore::flushNow()
         m_flushedTotal = m_totalAppended;
     }
 
-    // Deferred backends, snapshotted like fanOut (unlocked emitRecord). Runs on
-    // the main thread, so their emitRecord need not be thread-safe.
-    QVector<LogBackend*> snap;
-    {
-        QMutexLocker lock(&m_backendMutex);
-        snap = m_backends;
-    }
+    // Deferred backends, snapshotted like fanOut (unlocked emitRecord, and the
+    // same delete hold-off). Runs on the main thread, so their emitRecord need
+    // not be thread-safe.
+    const QVector<LogBackend*> snap = beginFanOut();
     for (const LogRecord& r : std::as_const(pending)) {
-        for (LogBackend* b : std::as_const(snap)) {
+        for (LogBackend* b : snap) {
             if (b->deferred() && b->accepts(r))
                 b->emitRecord(r);
         }
     }
+    endFanOut();
 
     emit logged();
 }

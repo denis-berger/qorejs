@@ -341,7 +341,7 @@ than a URL:
 ```js
 c.open("wss://device:4242/screen", {
     headers:  { Authorization: "Bearer " + token },  // credentials, never in the URL
-    caFile:   "/etc/ssl/device-ca.pem",              // trust a private CA
+    caFile:   "/etc/ssl/device-ca.pem",              // REPLACES the system CAs (pinning)
     insecure: false                                  // true = accept any certificate
 })
 ```
