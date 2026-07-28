@@ -1,0 +1,74 @@
+#include "web-socket-device.h"
+
+#include <QWebSocket>
+
+WebSocketDevice::WebSocketDevice(QWebSocket* sock, QObject* parent)
+    : QIODevice(parent), m_sock(sock)
+{
+    setOpenMode(QIODevice::ReadWrite);
+
+    if (!m_sock)
+        return;
+
+    connect(m_sock, &QWebSocket::binaryMessageReceived, this,
+            [this](const QByteArray& payload) {
+                if (payload.isEmpty())
+                    return;
+                m_rx += payload;
+                emit readyRead();
+            });
+    // Both paths mean the same thing to a byte-stream consumer: no more bytes
+    // will ever arrive. StreamTty turns readChannelFinished into closed().
+    connect(m_sock, &QWebSocket::disconnected, this, [this] { peerGone(); });
+    connect(m_sock, &QObject::destroyed, this, [this] { peerGone(); });
+}
+
+void WebSocketDevice::peerGone()
+{
+    if (m_gone)
+        return;
+    m_gone = true;
+    emit readChannelFinished();
+}
+
+qint64 WebSocketDevice::bytesAvailable() const
+{
+    return m_rx.size() + QIODevice::bytesAvailable();
+}
+
+qint64 WebSocketDevice::readData(char* data, qint64 maxlen)
+{
+    if (maxlen <= 0 || m_rx.isEmpty())
+        return 0;
+    const qint64 n = qMin<qint64>(maxlen, m_rx.size());
+    ::memcpy(data, m_rx.constData(), size_t(n));
+    m_rx.remove(0, int(n));
+    return n;
+}
+
+qint64 WebSocketDevice::writeData(const char* data, qint64 len)
+{
+    if (!m_sock || m_gone)
+        return -1;
+    // One write -> one binary message. The peer concatenates, so the split is
+    // invisible to the framing layer above.
+    const qint64 sent = m_sock->sendBinaryMessage(QByteArray(data, int(len)));
+    return sent > 0 ? len : (len == 0 ? 0 : -1);
+}
+
+// The restore-sequence flush at teardown (StreamTty::stop) blocks on this so the
+// bytes actually leave before the loop unwinds.
+bool WebSocketDevice::waitForBytesWritten(int msecs)
+{
+    if (!m_sock || m_gone)
+        return false;
+    m_sock->flush();
+    Q_UNUSED(msecs);
+    return true;
+}
+
+void WebSocketDevice::close()
+{
+    m_rx.clear();
+    QIODevice::close();
+}

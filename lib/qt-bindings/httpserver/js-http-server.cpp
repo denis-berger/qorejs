@@ -1,7 +1,9 @@
 #include "js-http-server.h"
 #include "event-tracker.h"
+#include "web-socket-device.h"
 
 #include <QDir>
+#include <QPointer>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QHttpHeaders>
@@ -317,6 +319,18 @@ public:
         m_sock->close(QWebSocketProtocol::CloseCode(code), reason);
     }
 
+    // The byte-stream door onto this socket, for a consumer that wants a
+    // QIODevice — a Tui `Screen`'s `ttyDevice`, i.e. StreamTty. BINARY messages
+    // only; text stays on `message` as the control channel. Created once,
+    // parented here (CppOwnership); StreamTty reparents it and the device
+    // tolerates outliving this wrapper (see web-socket-device.h).
+    Q_INVOKABLE QObject* device()
+    {
+        if (!m_device)
+            m_device = new WebSocketDevice(m_sock, this);
+        return m_device;
+    }
+
     Q_INVOKABLE QString path() const { return m_sock->requestUrl().path(); }
     Q_INVOKABLE QString url() const { return m_sock->requestUrl().toString(); }
     Q_INVOKABLE QString peerAddress() const { return m_sock->peerAddress().toString(); }
@@ -328,7 +342,8 @@ signals:
     void closed(int code, const QString& reason);
 
 private:
-    QWebSocket* m_sock;
+    QWebSocket*             m_sock;
+    QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
 };
 
 // -----------------------------------------------------------------------------
@@ -346,6 +361,17 @@ bool JsHttpServer::ws(const QString& path, const QJSValue& handler)
     return true;
 }
 
+void JsHttpServer::setWebSocketAuth(const QJSValue& fn)
+{
+    if (!fn.isCallable() && !fn.isUndefined() && !fn.isNull()) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::TypeError,
+                QStringLiteral("HttpServer.setWebSocketAuth: expects a function"));
+        return;
+    }
+    m_wsAuth = fn;
+}
+
 void JsHttpServer::installWebSocketDispatch()
 {
     if (m_wsInstalled)
@@ -359,9 +385,30 @@ void JsHttpServer::installWebSocketDispatch()
     // main thread, so reading m_wsHandlers is safe.
     m_server->addWebSocketUpgradeVerifier(this,
         [this](const QHttpServerRequest& req) -> UpgradeResponse {
-            return m_wsHandlers.contains(req.url().path())
-                       ? UpgradeResponse::accept()
-                       : UpgradeResponse::passToNext();
+            if (!m_wsHandlers.contains(req.url().path()))
+                return UpgradeResponse::passToNext();
+            if (!m_wsAuth.isCallable())
+                return UpgradeResponse::accept();
+
+            // The auth gate. Fail CLOSED: a throwing handler refuses.
+            QJSValue verdict = m_wsAuth.call({buildRequestObject(req, {})});
+            if (verdict.isError()) {
+                qWarning("HttpServer: WebSocket auth handler threw (%s) — refusing",
+                         qPrintable(verdict.property(QStringLiteral("message")).toString()));
+                return UpgradeResponse::deny();
+            }
+            if (verdict.isBool() && !verdict.toBool())
+                return UpgradeResponse::deny();
+            if (verdict.isObject() && verdict.hasProperty(QStringLiteral("status"))) {
+                const int status = verdict.property(QStringLiteral("status")).toInt();
+                const QByteArray reason =
+                    verdict.property(QStringLiteral("reason")).toString().toUtf8();
+                return UpgradeResponse::deny(status, reason);
+            }
+            if (verdict.isNull() || verdict.isUndefined())
+                return verdict.isNull() ? UpgradeResponse::deny()
+                                        : UpgradeResponse::accept();
+            return UpgradeResponse::accept();
         });
 
     connect(m_server, &QHttpServer::newWebSocketConnection,

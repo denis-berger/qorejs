@@ -1,0 +1,108 @@
+#!/usr/bin/env qorejs
+// requires: httpserver
+// HttpServer.setWebSocketAuth — the upgrade gate (the auth seam both remote
+// seams sit on). Refusing here costs nothing downstream: no socket wrapper, no
+// engine, no Session is ever created for an unauthenticated peer.
+//
+// Asserts: the handler sees the handshake headers; a `false` verdict refuses; a
+// {status,reason} verdict refuses; a throwing handler refuses (fail closed); an
+// accepted peer still gets a working socket.
+var { HttpServer, WebSocket } = require('qore:httpserver');
+
+function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
+
+var mode = "accept";        // flipped between cases
+var sawAuthHeader = null;
+
+var server = new HttpServer();
+server.ws('/gate', function (ws) {
+    ws.message.connect(function (t) { ws.send("echo:" + t); });
+});
+server.setWebSocketAuth(function (req) {
+    sawAuthHeader = null;
+    for (var k in req.headers)
+        if (String(k).toLowerCase() === "authorization") sawAuthHeader = req.headers[k];
+    if (mode === "throw") throw new Error("boom");
+    if (mode === "false") return false;
+    if (mode === "status") return { status: 401, reason: "nope" };
+    return true;
+});
+
+var port = server.listen('127.0.0.1', 0);
+assert(port > 0, 'listen returned a port');
+var url = 'ws://127.0.0.1:' + port + '/gate';
+
+var done = 0, total = 5;
+function finish(label) {
+    console.log('  ok:', label);
+    if (++done === total) { console.log('OK: httpserver_wsauth'); exit(0); }
+}
+
+// Each case runs to completion before the next starts — one socket at a time
+// keeps `mode` unambiguous.
+var cases = [
+    function accepted(next) {
+        mode = "accept";
+        var c = new WebSocket();
+        c.connected.connect(function () { c.send("hi"); });
+        c.message.connect(function (t) {
+            assert(t === "echo:hi", 'accepted peer round trip: ' + t);
+            assert(sawAuthHeader === "Bearer s3cret",
+                   'handler saw the Authorization header: ' + sawAuthHeader);
+            finish('accept + header visibility');
+            c.close();
+            next();
+        });
+        c.open(url, { headers: { "Authorization": "Bearer s3cret" } });
+    },
+    function refusedFalse(next) { refuse("false", 'false verdict refuses', next); },
+    function refusedStatus(next) { refuse("status", '{status} verdict refuses', next); },
+    function refusedThrow(next) { refuse("throw", 'throwing handler fails closed', next); },
+    function pathStillWins(next) {
+        // An unregistered path is passed to the next verifier (default deny)
+        // WITHOUT consulting the auth hook — routing precedence is unchanged.
+        mode = "accept";
+        var c = new WebSocket();
+        var settled = false;
+        function bad() {
+            if (settled) return;
+            settled = true;
+            finish('unknown path denied before the auth hook');
+            next();
+        }
+        c.closed.connect(bad);
+        c.error.connect(bad);
+        c.connected.connect(function () {
+            console.error("FAIL: unregistered path accepted the upgrade"); exit(1);
+        });
+        c.open('ws://127.0.0.1:' + port + '/nope');
+    }
+];
+
+function refuse(m, label, next) {
+    mode = m;
+    var c = new WebSocket();
+    var settled = false;
+    function gone() {
+        if (settled) return;
+        settled = true;
+        finish(label);
+        next();
+    }
+    c.connected.connect(function () {
+        console.error("FAIL: upgrade accepted while mode=" + m); exit(1);
+    });
+    c.closed.connect(gone);
+    c.error.connect(gone);
+    c.open(url);
+}
+
+(function run(i) {
+    if (i >= cases.length) return;
+    cases[i](function () { run(i + 1); });
+})(0);
+
+setTimeout(function () {
+    console.error('FAIL: timed out (' + done + '/' + total + ' done)');
+    exit(1);
+}, 10000);

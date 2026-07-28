@@ -2,12 +2,14 @@
 
 #include <QObject>
 #include <QJSValue>
+#include <QPointer>
 #include <QtQmlIntegration>
 #include "gc-pin.h"
 
 class EventTracker;
 class QQmlEngine;
 class QWebSocket;
+class WebSocketDevice;
 
 // JS-facing client WebSocket. The server side (accepted sockets handed to a
 // ws() handler) uses an internal wrapper in js-http-server.cpp; this is the
@@ -36,6 +38,14 @@ public:
     // connection closes or errors.
     Q_INVOKABLE void open(const QString& url);
 
+    // Same, with handshake/TLS options — the door a remote peer needs:
+    //   { headers: { Name: value },  // raw handshake headers (Authorization, Cookie)
+    //     insecure: bool,            // accept ANY peer certificate (self-signed device)
+    //     caFile: string }           // PEM CA bundle to trust instead
+    // Credentials go in a header, never the URL (a URL lands in logs). Distinct
+    // arity from the 1-arg form, so V4 dispatches correctly (quirk #11).
+    Q_INVOKABLE void open(const QString& url, const QVariantMap& options);
+
     // Sends text for a string, binary for an ArrayBuffer/QByteArray.
     Q_INVOKABLE void send(const QJSValue& msg);
 
@@ -46,6 +56,11 @@ public:
     Q_INVOKABLE void close(int code = 1000, const QString& reason = QString());
     Q_INVOKABLE QString url() const;
 
+    // Byte-stream door onto this socket (BINARY messages only) for a consumer
+    // that wants a QIODevice — a Tui `Screen`'s `ttyDevice`. Text messages stay
+    // on `message` as the control channel. See web-socket-device.h.
+    Q_INVOKABLE QObject* device();
+
 signals:
     void connected();
     void message(const QString& text);
@@ -53,6 +68,9 @@ signals:
     void pong(double elapsedMs);
     void closed(int code, const QString& reason);
     void error(const QString& reason);
+    // TLS handshake complaints, as human-readable strings. Emitted even when
+    // `insecure` made us proceed anyway — so a script can report what it accepted.
+    void sslErrors(const QStringList& errors);
 
 private:
     void retainTracker();
@@ -62,6 +80,7 @@ private:
     static thread_local QQmlEngine*   s_engine;
 
     QWebSocket* m_sock;
+    QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
     bool m_retained = false;
     GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };

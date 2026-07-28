@@ -113,6 +113,18 @@ public:
                                   int port = 0,
                                   const QString& keyAlgo = QStringLiteral("rsa"),
                                   const QString& passphrase = QString());
+    // Optional gate on the WebSocket UPGRADE — the auth seam. `fn(req)` receives
+    // the same request object a route handler gets (method/path/url/query/
+    // headers; there is no body at upgrade time). Return false or {status,
+    // reason} to refuse; anything else (including undefined) accepts. A handler
+    // that throws refuses — fail closed.
+    //
+    // Refusing here is the cheapest possible refusal: no socket wrapper, no
+    // engine, no Session ever exists for an unauthenticated peer. Path routing
+    // still comes first — an unregistered path is passed to the next verifier
+    // (default deny) without consulting this hook.
+    Q_INVOKABLE void setWebSocketAuth(const QJSValue& fn);
+
     Q_INVOKABLE void close();
     Q_INVOKABLE bool isListening() const;
     Q_INVOKABLE quint16 serverPort() const;
@@ -178,6 +190,7 @@ private:
     void installWebSocketDispatch();
     void dispatchWebSocket();
     QHash<QString, QJSValue> m_wsHandlers;
+    QJSValue                 m_wsAuth;      // optional upgrade gate (see setWebSocketAuth)
     bool m_wsInstalled = false;
 
     QHttpServer* m_server;   // heap, parented to this (Qt owns it)

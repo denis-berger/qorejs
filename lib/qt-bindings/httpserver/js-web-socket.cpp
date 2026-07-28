@@ -1,6 +1,10 @@
 #include "js-web-socket.h"
 #include "event-tracker.h"
+#include "web-socket-device.h"
 
+#include <QNetworkRequest>
+#include <QSslConfiguration>
+#include <QSslError>
 #include <QUrl>
 #include <QWebSocket>
 
@@ -35,6 +39,46 @@ void JsWebSocketClient::open(const QString& url)
 {
     retainTracker();
     m_sock->open(QUrl(url));
+}
+
+void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
+{
+    QNetworkRequest req{QUrl(url)};
+
+    const QVariantMap headers = options.value(QStringLiteral("headers")).toMap();
+    for (auto it = headers.constBegin(); it != headers.constEnd(); ++it)
+        req.setRawHeader(it.key().toUtf8(), it.value().toString().toUtf8());
+
+    const bool insecure = options.value(QStringLiteral("insecure")).toBool();
+    const QString caFile = options.value(QStringLiteral("caFile")).toString();
+    if (!caFile.isEmpty()) {
+        QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
+        cfg.addCaCertificates(caFile);
+        req.setSslConfiguration(cfg);
+    }
+
+    // Report every handshake complaint; only WAIVE it when asked to. Connecting
+    // the signal unconditionally keeps a failing wss:// diagnosable.
+    connect(m_sock, &QWebSocket::sslErrors, this,
+            [this, insecure](const QList<QSslError>& errs) {
+                QStringList msgs;
+                msgs.reserve(errs.size());
+                for (const QSslError& e : errs)
+                    msgs << e.errorString();
+                emit sslErrors(msgs);
+                if (insecure)
+                    m_sock->ignoreSslErrors();
+            });
+
+    retainTracker();
+    m_sock->open(req);
+}
+
+QObject* JsWebSocketClient::device()
+{
+    if (!m_device)
+        m_device = new WebSocketDevice(m_sock, this);
+    return m_device;
 }
 
 void JsWebSocketClient::send(const QJSValue& msg)
