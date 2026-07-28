@@ -984,13 +984,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   is where a log viewer has to live on THIS seam (the `--remote-ui` client is a
   dumb ANSI renderer with no local widget tree); it needs no env var, since
   `QOREJS_SERVE_LOG` governs only the WIRE channel.
-  **Known flake, untouched by this work:** `tests/tui/test-rung5-multiclient.sh`
-  fails ~1 run in 3–6 (`client B exited 1` + `toggleLed returned false`, while
-  the device logs both `ledOn ->` transitions). Confirmed pre-existing by
-  rebuilding a stashed-clean tree (2/6). A real STATE-seam connect/reply race —
-  see the open-items list in `plans/tui-remote.md` for the evidence and the next
-  debugging step. Still deferred: per-peer
-  authorization finer than "holds the token".
+  **`test-rung5-multiclient.sh` flake FIXED (2026-07-28) — it was the fixture,
+  not the seam.** `ledOn` is one property on one shared device object and
+  `toggleLed()` mutates it, so `rung5-check.qml`'s `toggleLed() === true` +
+  read-back assertions assume exclusive ownership; two peers interleave and the
+  second one back legitimately gets `false`. The device executed both calls and
+  each peer got its own call's value — nothing lost, nothing misrouted (the
+  earlier "connect/reply race" diagnosis was wrong). Rule: **a multi-client test
+  may only assert peer-LOCAL invariants** — shared read-only state and broadcasts
+  are fine, mutating shared device state is not. New
+  `tests/tui/rung5-check-concurrent.qml` keeps stream+signal and swaps the method
+  mechanic to `echo(token,"x")` with a per-peer random token (pure, and a
+  stronger check: a misrouted or miscorrelated reply now fails it);
+  `rung5-check.qml` keeps toggle/write for the single-client tests. Still
+  deferred: per-peer authorization finer than "holds the token".
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

@@ -1133,12 +1133,11 @@ log channel landed 2026-07-28.)
   device gets the same metaobject surface. A finer model (per-peer method/
   property ACLs derived from the credential) has no design yet.
 
-- **`tests/tui/test-rung5-multiclient.sh` is FLAKY (~1 run in 3–6), and it is a
-  real STATE-seam defect, not a test artifact.** Observed 2026-07-28 while
-  landing per-session log attribution; **pre-existing** — reproduced at the same
-  rate on a stashed-clean tree (2/6 failures) with the log work removed and the
-  binary rebuilt, so nothing in the origin/`Session` changes causes it. Two
-  assertions fail together:
+- **`tests/tui/test-rung5-multiclient.sh` flake — RESOLVED (2026-07-28), and it
+  was the FIXTURE, not the seam.** The earlier note here called it "a real
+  STATE-seam defect" and pointed at the connect-time `dump` race or the
+  `MethodReturn` correlation. Both wrong; the diagnosis is kept because the
+  wrong one is instructive. It failed ~1 run in 3 with:
 
   ```
   FAIL: client B exited 1
@@ -1148,17 +1147,33 @@ log channel landed 2026-07-28.)
   FAIL toggleLed returned false
   ```
 
-  The device DID execute the method (both `ledOn ->` transitions print on the
-  host) while the second client's `toggleLed` promise resolved false and B exited
-  1 — so the failure is on the reply/registration path, not in the device logic,
-  and only when two peers connect close together. Prime suspect is the §6.4
-  finding already documented for the state seam — the connect-time `dump` lands
-  AFTER the app document loads, and proxies register during that load — racing
-  with the second peer's `iface`/`dump` fan-out; the `MethodReturn` correlation
-  is the other candidate. **Next step when picked up:** run the two clients with
-  staggered connects to confirm it is a connect race, then log the frame sequence
-  per peer (`QOREJS_REMOTE_LOG=dbg`) on a failing run and check whether B's
-  `call` frame or its correlated `MethodReturn` is the one that goes missing.
+  A server log from a failing run settles it — exactly two `ledOn` transitions,
+  one per peer, and the `MethodReturn` each peer got was the value its own call
+  really produced:
+
+  ```
+  device: ledOn -> true      <- peer B's toggleLed()  -> returns true
+  device: ledOn -> false     <- peer A's toggleLed()  -> returns false
+  ```
+
+  `ledOn` is ONE property on ONE device object shared by every peer, and
+  `toggleLed()` mutates it. `rung5-check.qml` asserts `toggleLed() === true` and
+  then reads `ledOn` back — assertions that assume exclusive ownership of device
+  state. Under the shared-broadcast model of §10.5 that assumption is simply
+  false; two peers toggling interleave and whichever lands second sees `false`.
+  Nothing was lost or misrouted.
+
+  **The general rule this leaves behind: a multi-client test may only assert
+  peer-LOCAL invariants.** Shared read-only state (streamed properties) and
+  broadcasts (signals) are fine; a mutation of shared device state is not, and
+  neither is a read-back around it. The fix is
+  `tests/tui/rung5-check-concurrent.qml` — stream + signal unchanged, and for
+  the method mechanic `echo(token, "x")` with a per-peer random token: a pure
+  function of its arguments, so exclusivity-free, and a *stronger* multi-client
+  check than `toggleLed` was, since a reply correlated to the wrong call or
+  fanned out to the wrong peer now fails it. `rung5-check.qml` keeps its
+  toggle/write assertions for the single-client tests that own those mechanics
+  (poc, acl, auth, tls, standalone, local). 15/15 green after; ~1 in 3 before.
 
 ### Index
 

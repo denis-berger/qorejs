@@ -40,9 +40,13 @@ done
 [ -n "$port" ] || { echo "FAIL: server never announced a port"; cat "$srv_log"; exit 1; }
 
 # --- 1) two concurrent proxy clients -------------------------------------
-"$BIN" --remote-state "127.0.0.1:$port" rung5-check.qml >"$tmpd/a.log" 2>&1 &
+# rung5-check-concurrent.qml, not rung5-check.qml: the latter asserts
+# toggleLed()->true and a ledOn read-back, and there is ONE ledOn shared by
+# every peer, so two peers toggling it interleave and the second one back reads
+# false. Peer-local assertions only here (see the fixture's header).
+"$BIN" --remote-state "127.0.0.1:$port" rung5-check-concurrent.qml >"$tmpd/a.log" 2>&1 &
 a_pid=$!
-"$BIN" --remote-state "127.0.0.1:$port" rung5-check.qml >"$tmpd/b.log" 2>&1 &
+"$BIN" --remote-state "127.0.0.1:$port" rung5-check-concurrent.qml >"$tmpd/b.log" 2>&1 &
 b_pid=$!
 
 wait "$a_pid"; a_rc=$?; a_pid=""
