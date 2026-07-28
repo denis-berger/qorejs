@@ -1130,8 +1130,21 @@ log channel landed 2026-07-28.)
   on-screen pane are independent consumers of the same attribution.
 - **Per-peer authorization.** The upgrade gate answers "may this peer connect",
   not "may this peer call `reboot()`". Every admitted peer of a `--serve-state`
-  device gets the same metaobject surface. A finer model (per-peer method/
-  property ACLs derived from the credential) has no design yet.
+  device gets the same metaobject surface — the `_`-prefix convention is a
+  device-wide published/internal line, not a permission model.
+  **Designed, not implemented: `plans/remote-authz.md` (2026-07-28).** Picked:
+  identity from an in-band `{t:"hello",token}` frame (not a correlated upgrade
+  verdict — `QHttpServer` gives no user-data channel between the verifier and
+  `newWebSocketConnection`, and the app layer does not need one); policy split
+  into deployment `principal → role` (`QOREJS_REMOTE_TOKENS`/`QOREJS_REMOTE_ACL`)
+  and document `member → role` (an `_acl` property beside the members, so it
+  versions with them) over four verbs `r`/`w`/`x`/`s` (signals separate from
+  reads); enforced at all four points — `iface` projection, dump+fan-out,
+  inbound re-check, log subscription — with read-denies hidden and write-denies
+  explicit. Two shipped features move under it: the §10.14 hash becomes
+  per-principal (over the PROJECTED descriptor) and §10.3 source serving becomes
+  a capability. The SCREEN seam gets no member ACLs — principal arrives as a
+  `Session.load` initial property and selects the document.
 
 - **`tests/tui/test-rung5-multiclient.sh` flake — RESOLVED (2026-07-28), and it
   was the FIXTURE, not the seam.** The earlier note here called it "a real
