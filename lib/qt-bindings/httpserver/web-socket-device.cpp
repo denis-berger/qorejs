@@ -2,6 +2,8 @@
 
 #include <QWebSocket>
 
+#include <cstring>
+
 WebSocketDevice::WebSocketDevice(QWebSocket* sock, QObject* parent)
     : QIODevice(parent), m_sock(sock)
 {
@@ -50,10 +52,14 @@ qint64 WebSocketDevice::writeData(const char* data, qint64 len)
 {
     if (!m_sock || m_gone)
         return -1;
+    if (len == 0)
+        return 0;
     // One write -> one binary message. The peer concatenates, so the split is
-    // invisible to the framing layer above.
+    // invisible to the framing layer above. Report what actually went out: a
+    // short count is a partial write the caller must finish, and claiming `len`
+    // for it would silently drop the tail of a frame.
     const qint64 sent = m_sock->sendBinaryMessage(QByteArray(data, int(len)));
-    return sent > 0 ? len : (len == 0 ? 0 : -1);
+    return sent > 0 ? sent : -1;
 }
 
 // The restore-sequence flush at teardown (StreamTty::stop) blocks on this so the

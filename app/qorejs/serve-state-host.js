@@ -420,15 +420,15 @@ function main() {
         log("⚠ serving source with no QOREJS_REMOTE_TOKEN — anyone who can reach",
             "the port can read the app documents");
 
-    var bind = shared.listenOn(server, host, port);
-    var bound = bind.port;
+    var listener = shared.listenOn(server, host, port);
+    var bound = listener.port;
     if (!bound || bound < 0)
         return fail("listen failed on " + host + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
     // Line the client/test greps for the chosen port (mirrors serve-host.js).
     // Only ever printed on a live listener — see fail() above.
     print("serving " + qmlName + " on " + host + ":" + bound +
-          " (" + bind.scheme + ") — waiting for clients");
+          " (" + listener.scheme + ") — waiting for clients");
 }
 
 main();

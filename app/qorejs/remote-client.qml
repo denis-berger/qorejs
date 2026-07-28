@@ -31,6 +31,7 @@ QtObject {
     property TcpSocket tcp: TcpSocket {}
     property WebSocket ws: WebSocket {}
     property bool connected: false
+    property bool failed: false      // a nonzero exit is already decided
 
     property string scheme: "ws"
     property string host: ""
@@ -96,6 +97,7 @@ QtObject {
             ws.closed.connect(root.onGone)
             ws.error.connect(function (reason) {
                 term.stop()
+                root.failed = true
                 console.error("connection failed: " + reason)
                 Qt.exit(1)
             })
@@ -130,11 +132,16 @@ QtObject {
             ws.send(JSON.stringify({ t: "logfilter", "default": level }))
     }
 
-    // remote gone (its Screen tore down, or the host exited) -> restore + quit
+    // remote gone (its Screen tore down, or the host exited) -> restore + quit.
+    // A refusal arrives as a TEXT frame and is IMMEDIATELY followed by a close,
+    // so this runs after onControl's Qt.exit(1). Qt.exit is NOT sticky (unlike
+    // the qorejs exit() global, quirk #6) — last call wins — so a clean-exit
+    // code here would erase the failure the user needs to see.
     function onGone() {
         term.stop()
+        if (root.failed) return             // exit code already chosen
         console.error("\ndisconnected — terminal restored")
-        Qt.exit(0)
+        Qt.exit(root.connected ? 0 : 1)     // never connected == connect failure
     }
 
     // Text frames from the host: refusals, and the device's log records.
@@ -144,6 +151,7 @@ QtObject {
         if (!f) return
         if (f.t === "error") {
             term.stop()
+            root.failed = true
             console.error("refused by host: " + f.msg)
             Qt.exit(1)
         } else if (f.t === "log" && f.rec) {
@@ -168,6 +176,7 @@ QtObject {
         onTriggered: {
             if (!root.connected) {
                 term.stop()
+                root.failed = true
                 console.error("could not connect to " + root.host + ":" + root.port)
                 Qt.exit(1)
             }

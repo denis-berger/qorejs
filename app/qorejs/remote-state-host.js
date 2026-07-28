@@ -226,6 +226,15 @@ function main() {
         if (!appRoot) return fail("createObject failed: " + comp.errorString());
     }
 
+    // A plain basename: no directory separator (either slash — the device may be
+    // another OS), no `..`, no leading dot, no NUL/control bytes, non-empty.
+    function isSafeName(name) {
+        var s = String(name || "");
+        return s.length > 0 && s.length < 256 &&
+               /^[A-Za-z0-9._-]+$/.test(s) &&
+               s.charAt(0) !== "." && s.indexOf("..") < 0;
+    }
+
     function onSrcFrame(text) {
         if (text.indexOf('"src"') < 0 && text.indexOf('"error"') < 0) return;
         var f;
@@ -238,9 +247,19 @@ function main() {
         if (f.t !== "src") return;
         clearTimeout(srcDeadline);
         ws.message.disconnect(onSrcFrame);
+        // The device chose these NAMES, and this process writes them to disk —
+        // so they are untrusted input, not a manifest. A device only ever sends
+        // basenames (Fs.list of one directory), so anything else is either a
+        // compromised peer or a bug; refuse the whole bundle rather than
+        // sanitize it into something that still writes a file nobody asked for.
         var names = Object.keys(f.files || {});
         for (var i = 0; i < names.length; i++)
-            proxy.writeFile(tmp.path() + "/" + names[i], f.files[names[i]]);
+            if (!isSafeName(names[i]))
+                return fail("device sent an unsafe file name: " + names[i]);
+        if (!isSafeName(f.entry))
+            return fail("device sent an unsafe entry name: " + f.entry);
+        for (var j = 0; j < names.length; j++)
+            proxy.writeFile(tmp.path() + "/" + names[j], f.files[names[j]]);
         return loadApp("file://" + tmp.path() + "/" + f.entry, f.entry + " (from device)");
     }
 

@@ -43,14 +43,29 @@ function clientOptions() {
 //   QOREJS_REMOTE_TOKEN  — require `Authorization: Bearer <token>`. A qorejs
 //                          peer sends it via clientOptions().
 //   QOREJS_ALLOW_ORIGIN  — comma-separated allow-list for browser peers. An
-//                          Origin header is otherwise REFUSED when a token is in
-//                          force: a browser can be made to send a cookie-bearing
-//                          request by any page, so an unlisted Origin is exactly
-//                          the request we do not want to honour. A qorejs client
-//                          sends no Origin and is unaffected.
+//                          unlisted Origin is REFUSED (a browser can be made to
+//                          send a cookie-bearing request by any page, so that is
+//                          exactly the request we do not want to honour), and a
+//                          MISSING Origin is refused too unless a token is also
+//                          in force — otherwise the list is bypassed by simply
+//                          not sending the header. A qorejs client sends no
+//                          Origin, so pair the list with QOREJS_REMOTE_TOKEN
+//                          when both peer kinds must get in.
 //
 // With no knobs set, nothing is installed — reachable on the port stays the only
 // gate, as before (and the hosts warn about it where it matters).
+// Compare two strings without leaking WHERE they diverge through timing. The
+// length difference itself is still observable (unavoidable without hashing —
+// and it only tells an attacker the token's length); every byte of an
+// equal-length pair is compared, with no early exit.
+function constantTimeEqual(a, b) {
+    if (a.length !== b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++)
+        diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
+    return diff === 0;
+}
+
 function installAuth(server, warn) {
     var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
     var origins = (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
@@ -65,18 +80,25 @@ function installAuth(server, warn) {
         for (var k in h) got[String(k).toLowerCase()] = h[k];
 
         var origin = got["origin"] || "";
+        // A PRESENT origin must be listed. An ABSENT one is only tolerated when
+        // a token is also in force — the token is then what authenticates the
+        // peer, and a qorejs client (which sends no Origin) still gets in. With
+        // an allow-list as the ONLY gate, omitting the header would otherwise
+        // bypass it entirely, which is exactly the request a curl/script peer
+        // makes.
         if (origin) {
             if (origins.indexOf(origin) < 0) {
                 if (warn) warn("refused upgrade: origin " + origin);
                 return { status: 403, reason: "origin not allowed" };
             }
+        } else if (origins.length > 0 && !token) {
+            if (warn) warn("refused upgrade: no origin header");
+            return { status: 403, reason: "origin required" };
         }
         if (token) {
             var auth = got["authorization"] || "";
             var want = "Bearer " + token;
-            // Length-first compare: a mismatch in length never reaches the
-            // byte compare, and the byte compare is over equal lengths.
-            if (auth.length !== want.length || auth !== want) {
+            if (!constantTimeEqual(auth, want)) {
                 if (warn) warn("refused upgrade: bad or missing token");
                 return { status: 401, reason: "unauthorized" };
             }

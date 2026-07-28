@@ -27,6 +27,19 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
         emit error(m_sock->errorString());
         releaseTracker();
     });
+    // Report every handshake complaint; only WAIVE it when the last open() asked
+    // to. Connected unconditionally here so a failing wss:// stays diagnosable
+    // even for the 1-arg open(), and so re-opening never stacks a second copy.
+    connect(m_sock, &QWebSocket::sslErrors, this,
+            [this](const QList<QSslError>& errs) {
+                QStringList msgs;
+                msgs.reserve(errs.size());
+                for (const QSslError& e : errs)
+                    msgs << e.errorString();
+                emit sslErrors(msgs);
+                if (m_insecure)
+                    m_sock->ignoreSslErrors();
+            });
 }
 
 JsWebSocketClient::~JsWebSocketClient()
@@ -37,6 +50,7 @@ JsWebSocketClient::~JsWebSocketClient()
 
 void JsWebSocketClient::open(const QString& url)
 {
+    m_insecure = false;          // no options -> verify the peer certificate
     retainTracker();
     m_sock->open(QUrl(url));
 }
@@ -57,18 +71,10 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
         req.setSslConfiguration(cfg);
     }
 
-    // Report every handshake complaint; only WAIVE it when asked to. Connecting
-    // the signal unconditionally keeps a failing wss:// diagnosable.
-    connect(m_sock, &QWebSocket::sslErrors, this,
-            [this, insecure](const QList<QSslError>& errs) {
-                QStringList msgs;
-                msgs.reserve(errs.size());
-                for (const QSslError& e : errs)
-                    msgs << e.errorString();
-                emit sslErrors(msgs);
-                if (insecure)
-                    m_sock->ignoreSslErrors();
-            });
+    // `insecure` is a member, and the handler is connected ONCE (in the ctor):
+    // re-opening the same socket must not stack another handler, which would
+    // emit sslErrors N times and call ignoreSslErrors N times.
+    m_insecure = insecure;
 
     retainTracker();
     m_sock->open(req);

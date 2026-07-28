@@ -82,5 +82,6 @@ private:
     QWebSocket* m_sock;
     QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
     bool m_retained = false;
+    bool m_insecure = false;    // last open()'s waiver; read by the ctor's sslErrors handler
     GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };
