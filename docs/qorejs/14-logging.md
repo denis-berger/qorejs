@@ -131,7 +131,13 @@ Injection deliberately skips `QLoggingCategory`, so the local source gate does
 produced it. Per-backend filters still do.
 
 This is how `qorejs --remote-state` surfaces a device's log records locally; see
-[Device state over a network](../tui/15-device-state.md#the-log-channel).
+[Device state over a network](../tui/15-device-state.md#the-log-channel). The
+SCREEN seam carries the same channel — `qorejs --serve` with `QOREJS_SERVE_LOG=1`
+ships its records to subscribed `--remote-ui` clients over the same WebSocket
+(see [TUI over a network](../tui/14-remote.md#the-log-channel)). It is opt-in
+there because a `--serve` host runs one engine per client while `LogCore` is
+process-global: a record carries no session identity, so a subscriber sees every
+session's records, not just its own.
 
 ## History ring
 

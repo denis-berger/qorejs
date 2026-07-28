@@ -131,18 +131,11 @@ int main(int argc, char** argv)
                 << "qorejs: --remote-ui requires a host:port\n";
             return 1;
         }
-        // Split host:port into two argv entries the client .qml reads as
-        // argv[1] = host, argv[2] = port.
-        const QString hp = args.at(1);
-        const int colon = hp.lastIndexOf(':');
-        if (colon < 0) {
-            QTextStream(stderr)
-                << "qorejs: --remote-ui expects host:port (got '"
-                << hp << "')\n";
-            return 1;
-        }
-        QStringList hostPort{hp.left(colon), hp.mid(colon + 1)};
-        Runtime rt = makeRuntime(QStringLiteral("<remote-ui>"), hostPort);
+        // argv passes through VERBATIM (like --remote-state): the address may
+        // carry a `ws://`/`wss://`/`tcp://` scheme, which a naive colon split
+        // would mangle. remote-client.qml parses the token and owns the
+        // "expects host:port" error.
+        Runtime rt = makeRuntime(QStringLiteral("<remote-ui>"), args.mid(1));
         int immediate = runRemoteUi(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
@@ -171,9 +164,11 @@ int main(int argc, char** argv)
         // the port defaults to 4242 (`--remote-state dev app.qml`) — the mirror
         // image of the serving modes, where a colon-less token is a PORT and
         // the host defaults to 0.0.0.0.
-        if (args.size() < 3) {
+        // The app.qml is OPTIONAL: with none, the client asks the device to
+        // serve its own document (§10.3).
+        if (args.size() < 2) {
             QTextStream(stderr)
-                << "qorejs: --remote-state requires <host:port> <app.qml>\n";
+                << "qorejs: --remote-state requires <host:port> [app.qml]\n";
             return 1;
         }
         Runtime rt = makeRuntime(QStringLiteral("<remote-state>"), args.mid(1));

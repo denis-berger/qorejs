@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$BIN" --serve fixtures/serve-isolated.qml 127.0.0.1:0 >"$srv_log" 2>&1 &
+"$BIN" --serve fixtures/serve-isolated.qml tcp://127.0.0.1:0 >"$srv_log" 2>&1 &
 srv_pid=$!
 
 port=""

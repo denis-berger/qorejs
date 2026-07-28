@@ -232,7 +232,7 @@ An HTTP endpoint (`QHttpServer`). Register route handlers per method, then
 
 | JS (`require('qore:httpserver')`) | QML (`import Qore.HttpServer`) |
 |-----------------------------------|-------------------------------|
-| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `listen`/`listenTls`/`close`/`isListening`/`serverPort`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
+| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `setWebSocketAuth`, `listen`/`listenTls`/`close`/`isListening`/`serverPort`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
 
 ```js
 const { HttpServer } = require("qore:httpserver")
@@ -333,7 +333,27 @@ custom WebSocket close code; the `closed` signal carries `(code, reason)`.
 
 The same plugin ships the outbound client, `WebSocket`: `open(url)`, `send(...)`,
 `ping(...)`, `close(...)`, plus `connected`/`message`/`binaryMessage`/`pong`/
-`closed`/`error` signals.
+`closed`/`error`/`sslErrors` signals.
+
+`open(url, options)` is the two-argument form for a handshake that needs more
+than a URL:
+
+```js
+c.open("wss://device:4242/screen", {
+    headers:  { Authorization: "Bearer " + token },  // credentials, never in the URL
+    caFile:   "/etc/ssl/device-ca.pem",              // trust a private CA
+    insecure: false                                  // true = accept any certificate
+})
+```
+
+**A byte stream over a socket.** Both the server-side socket and the client
+expose `device()` — a `QIODevice` view of the socket's **binary** channel, for a
+consumer that wants bytes rather than messages (a `Tui` `Screen`'s `ttyDevice`,
+which is how `qorejs --serve` puts a terminal on a WebSocket). Inbound binary
+payloads concatenate into one stream; text messages are untouched and stay on
+`message`, so one socket carries a byte stream and a control channel at once.
+Script-facing helpers on the device: `readAllBytes()`, `writeBytes(data)`,
+`available()`, plus the `readyRead`/`readChannelFinished` signals.
 
 ```js
 const { WebSocket } = require("qore:httpserver")
@@ -354,6 +374,20 @@ the encrypted transport.
 
 ```js
 const port = server.listenTls("cert.pem", "key.pem", "0.0.0.0", 8443)
+```
+
+**Gating the upgrade.** `setWebSocketAuth(fn)` installs an optional check that
+runs *before* a WebSocket connection exists: `fn(req)` gets the same request
+object a route handler sees (`path`, `query`, `headers`, …; there is no body at
+upgrade time). Return `false` or `{status, reason}` to refuse, anything else to
+accept; a handler that throws refuses (fail closed). Path routing still comes
+first — an unregistered path is denied without consulting the hook.
+
+```js
+server.setWebSocketAuth(req => {
+    const auth = req.headers.Authorization || req.headers.authorization || ""
+    return auth === "Bearer " + secret ? true : { status: 401, reason: "unauthorized" }
+})
 ```
 
 ## Notes

@@ -26,6 +26,9 @@
 //
 // No async/await (V4, quirk #2) — plain callbacks.
 var { HttpServer } = require('qore:httpserver');
+// TLS binding, the upgrade auth gate, and the per-peer log-channel wiring are
+// identical on both seams — they live in one qrc-embedded module.
+var shared = require(':/qorejs/remote-shared.js');
 
 // exit() is DEFERRED (quirk #7): it schedules the loop's exit and returns, so
 // the statement after it still runs. Every failure path therefore has to unwind
@@ -42,23 +45,58 @@ function fail(msg) { print(msg); exit(1); }
 // Worker logging inside this window would both take the tail and lose its
 // stderr line to muteChain. One narrow window at startup, before any client or
 // worker exists, is the containment.
-function discoverOwnCategory() {
-    // The probe record must not reach the terminal (a stray blank line in a
-    // stdout a harness greps), so mute the stderr chain across it.
-    Log.muteChain(true);
-    print("");                                   // one record, in our own category
-    Log.muteChain(false);
-    var h = Log.history();
-    return h.length ? h[h.length - 1].category : "default";
-}
 
 // Mute this host's own narration on `backend`. Applied at startup, again after
 // every client-supplied `logfilter` (an exact key beats a mute, so a hostile
 // peer could otherwise re-enable the ▶/◀ frame echoes and read back the method
 // names, args and paths they carry), and again when a client goes away.
-function muteOwn(backend, cat) {
-    backend.setFilter(cat, "off");
-    backend.setFilter("default", "off");         // records with no usable file
+var muteOwn = shared.muteOwn;                          // see remote-shared.js
+
+// --- source serving (§10.3) --------------------------------------------------
+// A client with no local app.qml asks `{t:"srcget"}` and the device answers with
+// the documents themselves. It rides the STATE socket rather than a serveStatic
+// route on the same server, because this socket is already open, already
+// authenticated (the upgrade gate) and already encrypted — an HTTP route would
+// need its own copy of both.
+//
+// QOREJS_SERVE_SOURCE  = a .qml file, or a directory of them (opt-in: unset
+//                        refuses, so a device never ships what it wasn't told to)
+// QOREJS_SERVE_SOURCE_ENTRY = entry document when the source is a directory
+//                        (default app.qml)
+var SRC_MAX_BYTES = 1024 * 1024;      // a UI bundle, not a file server
+function readSourceBundle() {
+    var src = Sys.getenv("QOREJS_SERVE_SOURCE");
+    if (!src) return { error: "source serving not enabled on this device" };
+
+    var info = new QFileInfo(src);
+    if (!info.exists()) return { error: "source path does not exist" };
+
+    var dir, names, entry;
+    if (info.isDir()) {
+        dir = info.absoluteFilePath();
+        names = Fs.list(dir, ["*.qml", "*.js", "qmldir"]);
+        entry = Sys.getenv("QOREJS_SERVE_SOURCE_ENTRY") || "app.qml";
+    } else {
+        dir = info.absolutePath();
+        names = [info.fileName()];
+        entry = info.fileName();
+    }
+
+    var files = {}, total = 0, found = false;
+    for (var i = 0; i < names.length; i++) {
+        var name = String(names[i]);
+        var f = new QFile(dir + "/" + name);
+        if (!f.open(QIODevice.ReadOnly)) continue;
+        var text = String(f.readAll());
+        f.close();
+        total += text.length;
+        if (total > SRC_MAX_BYTES)
+            return { error: "source bundle exceeds " + SRC_MAX_BYTES + " bytes" };
+        files[name] = text;
+        if (name === entry) found = true;
+    }
+    if (!found) return { error: "entry document '" + entry + "' not found" };
+    return { entry: entry, files: files };
 }
 
 function main() {
@@ -193,7 +231,9 @@ function main() {
     // makes every frame log a frame; the echoes also carry method names, args
     // and paths a peer has no business reading). Its category is discovered
     // rather than hardcoded — see discoverOwnCategory.
-    var ownCat = discoverOwnCategory();
+    // The probe closure lives HERE on purpose: the category is inferred from
+    // the emitting frame's file (quirk #35), so it must be this file.
+    var ownCat = shared.discoverOwnCategory(function () { print(""); });
 
     // --- peer fan-out -------------------------------------------------------
     // Two rules, both learned the hard way (plans/tui-remote.md §10.5a): a send
@@ -251,16 +291,8 @@ function main() {
     // ws.send warns, that warning is a record, which would be sent, which would
     // warn… (CallbackBackend has the same guard one level down; both are cheap).
     function attachLogBackend(peer) {
-        var b = Log.callbackBackend(function (rec) {
-            if (peer.closed || peer.sending) return;
-            peer.sending = true;
-            try { peer.ws.send(JSON.stringify({ t: "log", rec: rec })); }
-            catch (e) { /* socket gone; the state path retires the peer */ }
-            peer.sending = false;
-        });
-        muteOwn(b, ownCat);
-        Log.addBackend(b);
-        peer.logBackend = b;
+        peer.logBackend = shared.attachLogBackend(
+            peer, function (text) { peer.ws.send(text); }, ownCat);
     }
 
     // --- device -> peers (connected ONCE, for process lifetime) -------------
@@ -361,28 +393,42 @@ function main() {
                 // listen mode: {default, filters} with "dbg"/"inf"/"wrn"/"err"/
                 // "off" levels. Inbound log traffic is ONLY this — a peer
                 // narrows what it receives, never injects.
-                if (!peer.logBackend) return;
-                if (f["default"]) peer.logBackend.setDefaultLevel(f["default"]);
-                var fl = f.filters || {};
-                Object.keys(fl).forEach(function (k) { peer.logBackend.setFilter(k, fl[k]); });
-                // Re-assert the mute LAST: an exact key beats it, so a peer
-                // asking for our own category by name would otherwise turn the
-                // frame echoes back on. The subscription narrows what the device
-                // ships; it does not choose what the device publishes.
-                muteOwn(peer.logBackend, ownCat);
+                // applyLogFilter re-asserts the mute LAST: an exact key beats it,
+                // so a peer asking for our own category by name would otherwise
+                // turn the frame echoes back on. The subscription narrows what
+                // the device ships; it does not choose what the device publishes.
+                shared.applyLogFilter(peer.logBackend, f, ownCat);
+            } else if (f.t === "srcget") {
+                // Source serving (§10.3): the client has no app.qml and asks the
+                // device for one. Opt-in — an unset QOREJS_SERVE_SOURCE refuses,
+                // so a device never ships files it wasn't told to.
+                var bundle = readSourceBundle();
+                if (bundle.error)
+                    sendTo(peer, { t: "error", msg: bundle.error });
+                else
+                    sendTo(peer, { t: "src", entry: bundle.entry, files: bundle.files });
             }
         });
 
         ws.closed.connect(function () { dropPeer(peer, "closed"); });
     });
 
-    var bound = server.listen(host, port);
+    // Auth gate BEFORE the bind: an unauthenticated peer is refused at the
+    // upgrade, so it never reaches the device's metaobject at all.
+    var gated = shared.installAuth(server, function (why) { log("✋", why); });
+    if (Sys.getenv("QOREJS_SERVE_SOURCE") && !gated)
+        log("⚠ serving source with no QOREJS_REMOTE_TOKEN — anyone who can reach",
+            "the port can read the app documents");
+
+    var bind = shared.listenOn(server, host, port);
+    var bound = bind.port;
     if (!bound || bound < 0)
         return fail("listen failed on " + host + ":" + port +
-                    " (address unavailable or port in use)");
+                    " (address unavailable, port in use, or bad cert/key)");
     // Line the client/test greps for the chosen port (mirrors serve-host.js).
     // Only ever printed on a live listener — see fail() above.
-    print("serving " + qmlName + " on " + host + ":" + bound + " — waiting for clients");
+    print("serving " + qmlName + " on " + host + ":" + bound +
+          " (" + bind.scheme + ") — waiting for clients");
 }
 
 main();

@@ -370,6 +370,18 @@ protocol.
 process already runs an http server; a static route is one `serveStatic`
 call), enabling `qorejs --remote-ui device:4242` with no local file.
 
+> **LANDED (2026-07-28), over the SOCKET rather than `serveStatic`.**
+> `--remote-state host:port` with NO document asks `{t:"srcget"}` and runs what
+> comes back (`{t:"src",entry,files}`), written into the same `QTemporaryDir` as
+> the generated `Device` module so relative imports resolve. The device answers
+> only when started with `QOREJS_SERVE_SOURCE` (a file or a directory;
+> `QOREJS_SERVE_SOURCE_ENTRY`, default `app.qml`), and warns when that is set
+> with no token. `serveStatic` was the obvious mechanism and the wrong one: an
+> HTTP route would need its own copy of the auth check and its own TLS trust
+> path, while this socket is already open, authenticated and encrypted. It stays
+> the documented door for a browser/wui client. Test:
+> `tests/tui/test-rung5-source.sh`.
+
 **DECIDED (§10.4): v1 headless only.** `--serve` never renders. The
 simultaneous case falls out of the homed-objects model later, for free: a
 local TUI on the device is just **client zero** — an in-process document over
@@ -386,8 +398,20 @@ graph, one set of NOTIFY connections hoisted to process lifetime, fanned out to
 N peers with provenance suppression per peer. (The other half, isolated
 per-connection instances, is what `Session` gives the SCREEN seam; it does not
 fit device state, where the whole point is that peers observe the same device.)
-This also unlocks §10.4's local client zero. Still out: auth/TLS, and any
-per-peer authorization finer than "reachable on the port".
+This also unlocks §10.4's local client zero.
+>
+> **Auth + TLS LANDED (2026-07-28), both seams.** TLS is `listenTls` driven by
+> `QOREJS_TLS_CERT`/`_KEY` on the host and `QOREJS_TLS_CA`/`_INSECURE` on the
+> client (new C++: `WebSocket.open(url, {headers, caFile, insecure})` — a
+> credential belongs in a handshake header, never a URL). Auth is one new hook,
+> `HttpServer.setWebSocketAuth(fn)`, evaluated inside the EXISTING upgrade
+> verifier: refusing there means no socket wrapper, no engine, no `Session` is
+> ever created for an unauthenticated peer. The shipped policy is a bearer token
+> (`QOREJS_REMOTE_TOKEN`) plus an `Origin` allow-list for browser peers
+> (`QOREJS_ALLOW_ORIGIN`); an embedder writes its own. Still out: per-peer
+> authorization finer than "holds the token" — every admitted peer sees the same
+> device. Tests: `tests/test-httpserver-wsauth.js`,
+> `tests/tui/test-remote-auth.sh`, `tests/tui/test-remote-tls.sh`.
 
 ### 6.2 Client side (`--remote-ui`)
 
@@ -538,8 +562,30 @@ no separate socket. The client-side sink is just another `LogBackend`
 > Tests: `tests/test-log-callback.js` (the seam, no network),
 > `tests/tui/test-rung5-log.sh` (e2e, both halves + the narration-leak
 > assertion). Docs: `docs/qorejs/14-logging.md`, `docs/tui/15-device-state.md`.
-> Not yet done for the SCREEN seam (`--serve`/`--remote-ui`) — that one still
-> waits on its session channel.
+> **LANDED for the SCREEN seam too (2026-07-28).** It needed a transport, not a
+> design: `--serve`/`--remote-ui` gained a WebSocket transport (now the DEFAULT;
+> `tcp://` opts back into the raw byte stream), where a BINARY message carries
+> the tty stream and a TEXT message carries exactly the state seam's control
+> vocabulary. The seam's own framing (§7.1, 0x01/0x02/0x03) travels unchanged
+> inside the binary messages, so `lib/tui` did not change at all: the new piece
+> is `WebSocketDevice` (`lib/qt-bindings/httpserver/web-socket-device.*`), a
+> `QIODevice` view of a socket's binary channel, handed to a `Session` as
+> `ttyDevice` while the HOST keeps the socket — which is why the control channel
+> needed no Session plumbing and no new `Screen` forwarders.
+>
+> Two findings. (a) **`LogCore` is process-global** (`lib/log/log-core.h:194`),
+> so on this seam — one engine per client, one process — a record carries no
+> session identity: a subscriber sees every session's records. That is a
+> disclosure between clients, so the channel is opt-in (`QOREJS_SERVE_LOG`)
+> rather than on like the state seam's, and true per-session attribution would
+> need a `LogRecord` origin field set from a per-engine "current session" (not
+> built). (b) **`discoverOwnCategory` cannot be shared verbatim**: the category
+> is inferred from the EMITTING frame's file (quirk #35), so the probe must be a
+> closure defined in the calling host — extracting it into `remote-shared.js`
+> silently muted the wrong category and put the host's narration back on the
+> wire (caught by `test-rung5-log.sh`).
+>
+> Tests: `tests/tui/test-serve-log.sh`. Docs: `docs/tui/14-remote.md`.
 
 ## 7. Wire protocol
 
@@ -1027,9 +1073,26 @@ local stack; only data objects are proxies. Buildable now. Slice 1:
 - Log channel (§6.4) rides along early — it is one payload type and gives the
   slice immediate debugging value. ✅
 
-Deferred past slice 1: multi-client, source serving, named modules, lazy
-subscription, reconnect delta-resync, rung 4 (waits for tui-remote + wui sync
-core convergence), rung 2, MCU (§11).
+Deferred past slice 1: named modules, lazy subscription, reconnect delta-resync,
+rung 4 (waits for tui-remote + wui sync core convergence), rung 2, MCU (§11).
+(Multi-client landed 2026-07-27; source serving, TLS/auth and the SCREEN seam's
+log channel landed 2026-07-28.)
+
+**Open, and each is real work rather than a knob:**
+
+- **Per-session log attribution (§6.4).** `LogCore` is process-global
+  (`lib/log/log-core.h:194`), and `LogRecord` has no origin field, so on a
+  `--serve` host — N sessions, one process — a subscriber receives every
+  session's records. Today's containment is that the channel is opt-in
+  (`QOREJS_SERVE_LOG`) and behind the token. A real fix means adding an origin
+  to `LogRecord`, set from a per-engine "current session" the emission path can
+  reach, and filtering the per-peer backend on it — i.e. touching `lib/log`'s
+  hot path, which is why it was not done here. Until then, treat the screen
+  seam's log channel as single-tenant.
+- **Per-peer authorization.** The upgrade gate answers "may this peer connect",
+  not "may this peer call `reboot()`". Every admitted peer of a `--serve-state`
+  device gets the same metaobject surface. A finer model (per-peer method/
+  property ACLs derived from the credential) has no design yet.
 
 ### Index
 
@@ -1041,7 +1104,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 |---|----------|---------|-------|
 | 10.1 | QML `function` → QMetaObject reliability? | §5.2 | **RESOLVED (probed 6.8.x, see §5.2):** functions/signals/properties/NOTIFY all surface in the runtime metaobject; QML function params/returns are `QVariant`-typed, so wire values must be self-describing |
 | 10.2 | Fixed `Device` module name or configurable? | §5.3 | **DECIDED v1: fixed `Device`** (MVP slice); named modules when a real project needs two devices |
-| 10.3 | Does `--serve` serve QML source too? | §6.1 | **DECIDED v1: no** — client has `app.qml` locally; source-serving later atop the same http server |
+| 10.3 | Does `--serve` serve QML source too? | §6.1 | **LANDED (state seam, 2026-07-28)**: `{t:"srcget"}` → `{t:"src",entry,files}` over the state socket (not `serveStatic` — the socket is already authenticated + encrypted), gated on `QOREJS_SERVE_SOURCE`. The SCREEN seam needs none: its client renders ANSI and never sees a document |
 | 10.4 | Serve + local TUI simultaneously? | §6.1 | **DECIDED: v1 headless only**; later = local "client zero" document over the real objects, lands with 10.5's multi-client fan-out |
 | 10.5 | Multiple clients per `--serve`? | §6.1 | **DECIDED: multi-client, shared-broadcast** (2026-07-27). Shipped single-client first; the blocker was the §10.5a GC defect, not concurrency. One device object, hoisted NOTIFY fan-out, per-peer provenance suppression + log filter, peers retired on a failed send |
 | 10.6 | Initial state: full dump or lazy? | §6.3 | **DECIDED: full dump on connect** — device state objects are small; lazy is machinery with no measured win |
@@ -1051,7 +1114,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.10 | Channel multiplexing in v1? | §7 | **DECIDED: one WebSocket connection, logical `channel` field per frame**; log records = own channel (§6.4) |
 | 10.11 | Transport: TCP only, or serial/USB too? | §7 | **DECIDED v1: `Qore.HttpServer` WebSocket** (framing/TLS/auth free, shared with wui); serial/USB is MCU-case territory (§11) |
 | 10.12 | Method return values in v1, or fire-and-forget? | §6.3 | **DECIDED: always a Promise**, resolved by correlated `MethodReturn`, rejected on `error`; `.then()` chains (quirk #2) |
-| 10.13 | Authentication / TLS? | §7 | **DECIDED: inherit wui §9.9** — `addWebSocketUpgradeVerifier` token/cookie + Origin check, `listenTls` for wss; v1 token optional on LAN |
+| 10.13 | Authentication / TLS? | §7 | **LANDED (2026-07-28, both seams)**: `HttpServer.setWebSocketAuth(fn)` evaluated inside the existing upgrade verifier + `listenTls` for wss; shipped policy is `QOREJS_REMOTE_TOKEN` (bearer header) + `QOREJS_ALLOW_ORIGIN`. Client trust via `WebSocket.open(url,{headers,caFile,insecure})` |
 | 10.14 | What happens if device type changes while client connected? | §6.3 | **LANDED:** the `iface` frame carries a SHA-256 of the sent descriptor; a reconnect with a different hash logs, fires `Remote.interfaceChanged()`, closes and freezes — no hot reload (proxy types are already compiled) |
 | 10.15 | InlineRegion support, or fullscreen Screen only? | — | **DECIDED for rung 5: works by construction** — client renders with the ordinary local stack, nothing remote touches placement. Rung 4: defer with the scene seam |
 | 10.16 | Roadmap placement? | — | **DECIDED: rung-5 MVP first** — see "The MVP slice" above; no version pinned |

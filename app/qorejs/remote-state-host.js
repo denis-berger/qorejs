@@ -32,6 +32,8 @@ var { WebSocket } = require('qore:httpserver');
 // knowledge of either seam. lib/device-proxy.js is still required from disk by
 // tests/test-device-codegen.js; one file, two doors.
 var proxy = require(':/qorejs/device-proxy.js');
+// TLS trust + credential knobs, shared with the screen seam.
+var shared = require(':/qorejs/remote-shared.js');
 
 // exit() is DEFERRED (quirk #7): it schedules the loop's exit and returns, so
 // the statement after it still runs. Every failure path therefore has to unwind
@@ -46,13 +48,24 @@ var appRoot = null;
 function main() {
     // --- args ---
     var bind = argv[1] || "";
+    // The app document is OPTIONAL: with none, the client asks the device for
+    // its own (§10.3) and runs that. A device only answers when it was started
+    // with QOREJS_SERVE_SOURCE.
     var appName = argv[2] || "";
-    if (!bind || !appName)
-        return fail("usage: qorejs --remote-state <host:port> <app.qml>");
+    if (!bind)
+        return fail("usage: qorejs --remote-state <host:port> [app.qml]");
+    // An explicit ws://|wss:// scheme is accepted and wins; otherwise TLS is
+    // chosen by the client knobs (QOREJS_TLS_CA / QOREJS_TLS_INSECURE).
+    var scheme = "";
+    var sm = /^(wss?):\/\/(.*)$/.exec(bind);
+    if (sm) { scheme = sm[1]; bind = sm[2]; }
     var colon = bind.lastIndexOf(":");
     var host = (colon >= 0) ? bind.slice(0, colon) : bind;
     var port = (colon >= 0) ? bind.slice(colon + 1) : "4242";
-    var url = "ws://" + host + ":" + port + "/device";
+    var opts = shared.clientOptions();
+    if (!scheme)
+        scheme = (opts.caFile || opts.insecure) ? "wss" : "ws";
+    var url = scheme + "://" + host + ":" + port + "/device";
 
     function qmlUrl(name) {
         var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
@@ -100,6 +113,9 @@ function main() {
 
     var ws = new WebSocket();
     var connected = false;      // did the socket ever come up? (see onEarlyClose)
+    // Declared before start(): V4 rejects a read of a `var` that appears later
+    // in the function ("used before its declaration"), hoisting notwithstanding.
+    var srcDeadline = null;     // waiting for a device-served app document
 
     // Until the interface arrives there is nothing to render, so ANY early
     // transport outcome is fatal — but exactly one of them should be reported.
@@ -189,14 +205,47 @@ function main() {
             ws.send(JSON.stringify({ t: "logfilter", "default": LOG_LEVEL }));
 
         // 3) load the app document — `import Device` now resolves to the proxies.
-        var comp = Qt.createComponent(qmlUrl(appName));
+        if (appName)
+            return loadApp(qmlUrl(appName), appName);
+
+        // 3b) no local document: ask the device for its own (§10.3). The files
+        //     land in the SAME temp dir as the generated module, so relative
+        //     imports and `import Device` resolve from one directory.
+        ws.message.connect(onSrcFrame);
+        ws.send(JSON.stringify({ t: "srcget" }));
+        srcDeadline = setTimeout(function () {
+            fail("device sent no app document (is QOREJS_SERVE_SOURCE set on it?)");
+        }, 5000);
+    }
+
+    function loadApp(url, label) {
+        var comp = Qt.createComponent(url);
         if (comp.status === 3 /* Error */)
-            return fail("cannot load " + appName + ": " + comp.errorString());
+            return fail("cannot load " + label + ": " + comp.errorString());
         appRoot = comp.createObject(null);
         if (!appRoot) return fail("createObject failed: " + comp.errorString());
     }
 
-    ws.open(url);
+    function onSrcFrame(text) {
+        if (text.indexOf('"src"') < 0 && text.indexOf('"error"') < 0) return;
+        var f;
+        try { f = JSON.parse(text); } catch (e) { return; }
+        if (f.t === "error" && !appName) {
+            clearTimeout(srcDeadline);
+            ws.message.disconnect(onSrcFrame);
+            return fail("device refused source serving: " + f.msg);
+        }
+        if (f.t !== "src") return;
+        clearTimeout(srcDeadline);
+        ws.message.disconnect(onSrcFrame);
+        var names = Object.keys(f.files || {});
+        for (var i = 0; i < names.length; i++)
+            proxy.writeFile(tmp.path() + "/" + names[i], f.files[names[i]]);
+        return loadApp("file://" + tmp.path() + "/" + f.entry, f.entry + " (from device)");
+    }
+
+    ws.sslErrors.connect(function (errs) { console.warn("TLS:", errs.join("; ")); });
+    ws.open(url, opts);
 }
 
 main();

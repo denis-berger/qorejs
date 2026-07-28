@@ -14,7 +14,7 @@ trap cleanup EXIT
 
 # Serve on an ephemeral port (host prints the chosen port); non-interactive
 # stdout is fine for the server (it never grabs a terminal).
-"$BIN" --serve fixtures/serve-app.qml 127.0.0.1:0 >"$srv_log" 2>&1 &
+"$BIN" --serve fixtures/serve-app.qml tcp://127.0.0.1:0 >"$srv_log" 2>&1 &
 srv_pid=$!
 
 # Wait (up to ~3s) for the "serving ... on 127.0.0.1:<port>" line.

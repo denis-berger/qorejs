@@ -89,10 +89,12 @@ down (device -> client):
   {"t":"error","msg":"..."}                  e.g. a second client refused
   {"t":"log","rec":{"level":"wrn","category":"device","file":"…","line":N,
                     "time":1753500000000,"msg":"…"}}   a device log record
+  {"t":"src","entry":"app.qml","files":{"app.qml":"…","Panel.qml":"…"}}
 up (client -> device):
   {"t":"call","rid":N,"id":0,"method":"...","args":[…]}
   {"t":"set","id":0,"name":"...","value":…}
   {"t":"logfilter","default":"wrn","filters":{"net":"inf","sys.*":"err"}}
+  {"t":"srcget"}                             ask the device for its app document
 ```
 
 `name` is the proxy type name — a QML document's own metaobject is called
@@ -113,8 +115,9 @@ client is visible to the others.
 object: one set of NOTIFY connections, fanned out. Consequences worth knowing:
 a method call mutates state every peer sees, the log subscription (`logfilter`)
 is per-peer, and a peer whose socket dies is retired on the first failed send —
-`closed` is not always emitted. There is still no auth or TLS on this seam, so
-"who may connect" remains a question of what the device is listening on.
+`closed` is not always emitted. Who may connect is answered by
+`QOREJS_REMOTE_TOKEN` (below) when it is set, and by what the device is
+listening on when it is not.
 
 ## The log channel
 
@@ -157,7 +160,26 @@ qorejs --serve-state device.qml 127.0.0.1:9000   # explicit bind + port
 qorejs --serve-state device.qml 0.0.0.0:0        # ephemeral port (printed)
 qorejs --remote-state host:4242 app.qml
 qorejs --remote-state host app.qml               # port defaults to 4242
+qorejs --remote-state host:4242                  # no document: run the device's own
+qorejs --remote-state wss://host:4242 app.qml    # TLS
 ```
+
+## Source serving
+
+A client normally has `app.qml` on disk. With **no** document argument it asks
+the device for one (`{"t":"srcget"}`) and runs what comes back — the files land
+in the same temporary directory as the generated `Device` module, so relative
+imports resolve. The device answers only when it was started with
+`QOREJS_SERVE_SOURCE`; otherwise it refuses and the client exits with the reason.
+
+```bash
+QOREJS_SERVE_SOURCE=/opt/ui qorejs --serve-state device.qml   # a dir of .qml/.js
+QOREJS_SERVE_SOURCE=/opt/ui/app.qml qorejs --serve-state device.qml
+qorejs --remote-state pi.local:4242                           # runs /opt/ui/app.qml
+```
+
+It rides the state socket rather than an HTTP route on the same server because
+that socket is already open, already authenticated and already encrypted.
 
 | Variable | Side | Purpose |
 |---|---|---|
@@ -166,10 +188,18 @@ qorejs --remote-state host app.qml               # port defaults to 4242
 | `QOREJS_CONNECT_TIMEOUT=<ms>` | client | how long to wait for the device's interface frame (default 10000) |
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
 | `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
+| `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss` (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |
+| `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>` |
+| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers; an unlisted `Origin` is refused (a qorejs client sends none) |
+| `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
+| `QOREJS_TLS_CA=<pem>` | client | CA bundle to trust instead |
+| `QOREJS_SERVE_SOURCE=<path>` | device | serve this app document (or directory) to a client that has none |
+| `QOREJS_SERVE_SOURCE_ENTRY=<f>` | device | entry document when the above is a directory (default `app.qml`) |
 
 ## Security
 
-> **`--serve-state` has no authentication and no transport encryption.**
+> **Nothing is encrypted or authenticated until you set the knobs above** —
+> the defaults are a plain `ws://` bind with no token.
 
 - A `set` frame **writes device properties** and a `call` frame **invokes device
   methods**. The device's own metaobject is the only ACL — whatever `device.qml`
@@ -189,10 +219,17 @@ qorejs --remote-state host app.qml               # port defaults to 4242
   beats a mute, so the order matters.
 - Binding `0.0.0.0` exposes the endpoint on every interface. Bind `127.0.0.1`
   and tunnel over SSH when you don't want that.
-- Only one client at a time; a second connection is refused. Multi-client,
-  TLS (`Qore.HttpServer` `listenTls`) and auth (the upgrade verifier) are the
-  intended next rungs — see [`plans/tui-remote.md`](../../plans/tui-remote.md)
-  §10.
+- **Set `QOREJS_REMOTE_TOKEN`** for anything routable, and send it over `wss://` —
+  a bearer token on a plain socket is readable by anyone on the path. A refused
+  peer is turned away at the WebSocket upgrade, before it can reach the device's
+  metaobject at all.
+- **Serving source publishes your UI.** `QOREJS_SERVE_SOURCE` hands the app
+  documents to any peer the gate admits; the device warns at startup when it is
+  set with no token.
+- Several clients are served concurrently and share one device object, so a
+  write or a method call by one is visible to all. Per-peer authorization finer
+  than "holds the token" does not exist — see
+  [`plans/tui-remote.md`](../../plans/tui-remote.md) §10.
 
 ## Running the same document locally
 

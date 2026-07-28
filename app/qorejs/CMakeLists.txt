@@ -16,7 +16,7 @@ add_executable(qorejs ${QOREJS_SOURCES})
 qt_add_resources(qorejs "qorejs_assets"
     PREFIX "/qorejs"
     FILES repl-tui.qml serve-host.js remote-client.qml
-          serve-state-host.js remote-state-host.js)
+          serve-state-host.js remote-state-host.js remote-shared.js)
 
 # The rung-5 state seam's shared halves live in lib/ (lib/device-proxy.js is
 # also require'd from source by tests/test-device-codegen.js, so it must stay

@@ -154,8 +154,8 @@ qorejs --version / --help
 
 # Remote modes — two seams, each a pair (all four are qrc-embedded host docs
 # loaded by app/qorejs/remote-mode.cpp; network lives in the dlopen'd plugins):
-qorejs --serve <app.qml> [host:port]         # SCREEN seam: serve a Screen over TCP
-qorejs --remote-ui <host:port>               #   render a remote Screen locally
+qorejs --serve <app.qml> [[ws://|tcp://]host:port]   # SCREEN seam: serve a Screen
+qorejs --remote-ui [[ws://|wss://|tcp://]host:port]  #   render a remote Screen locally
 qorejs --serve-state <device.qml> [host:port]# STATE seam: expose a device's state (ws)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
 ```
@@ -687,6 +687,14 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `scriptMessageHandler` in `main.cpp` ignores the context and prints `msg`
     only — #35 matters for the `Log` plugin's handler, which DOES use
     `context.file` for inference.)
+    **Corollary (cost real time, 2026-07-28):** because the category follows the
+    EMITTING frame's file, a helper that logs a probe record on a caller's behalf
+    discovers ITS OWN category, not the caller's. Moving
+    `discoverOwnCategory()` into a shared module (`app/qorejs/remote-shared.js`)
+    therefore muted the wrong category and put the remote hosts' own narration
+    back on the wire. Pass a probe CLOSURE defined in the calling file
+    (`shared.discoverOwnCategory(function () { print(""); })`) — the closure's
+    frame is what inference reads. Regression: `tests/tui/test-rung5-log.sh`.
 
 36. **`QLoggingCategory(const char*)` does NOT copy the name — it stores the
     pointer verbatim.** Qt's design assumes the `Q_LOGGING_CATEGORY` macro's
@@ -878,8 +886,9 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   subscription must reset). Tests: `tests/test-log-callback.js`,
   `tests/tui/test-rung5-log.sh`. Docs: `docs/tui/15-device-state.md`,
   `docs/qorejs/14-logging.md`.
-  Deferred: multi-client, TLS/auth, the same channel for the SCREEN seam
-  (`--serve`/`--remote-ui`). **The multi-client blocker is FIXED (2026-07-27) —
+  Deferred then: multi-client, TLS/auth, the same channel for the SCREEN seam
+  (`--serve`/`--remote-ui`) — all three since LANDED (see below).
+  **The multi-client blocker is FIXED (2026-07-27) —
   `plans/tui-remote.md` §10.5a.** It was never a V4 exception and never
   multi-client-specific: `new HttpServer()` is JavaScriptOwnership and
   `serve-state-host.js` holds it only in a local of `main()`, so a V4 GC pass
@@ -903,9 +912,41 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (addBackend takes ownership, so a transient owner had no way to give it back).
   `sendTo` catches and `dropPeer` is the single idempotent exit, reached from
   `closed` AND from a failed send — a socket wrapper can die without emitting
-  `closed`. Tests: `tests/tui/test-rung5-multiclient.sh`. Still deferred:
-  TLS/auth, and any per-peer authorization finer than "reachable on the port".
+  `closed`. Tests: `tests/tui/test-rung5-multiclient.sh`.
   The SCREEN seam's per-connection isolation (`Session`, §7.3) is unaffected.
+  **Screen-seam session channel + TLS/auth + source serving LANDED (2026-07-28)**
+  — one move, three deliverables. `--serve`/`--remote-ui` gained a **WebSocket
+  transport, now the default** (`tcp://` opts back into the raw byte stream, kept
+  for a peer that must not need the `Qore.HttpServer` plugin): a BINARY message
+  carries the tty stream, a TEXT message the state seam's control vocabulary. The
+  §7.1 framing rides unchanged inside the binary messages, so **`lib/tui` did not
+  change at all** — the new piece is `WebSocketDevice`
+  (`lib/qt-bindings/httpserver/web-socket-device.*`), a `QIODevice` view of a
+  socket's binary channel handed to a `Session` as `ttyDevice` while the HOST
+  keeps the socket, which is why the control channel needed no `Session` plumbing
+  and no new `Screen` forwarders. On top of it: (a) the **log channel** (§6.4),
+  opt-in via `QOREJS_SERVE_LOG` because `LogCore` is process-global — one engine
+  per client, but a record carries no session identity, so a subscriber sees
+  EVERY session's records (a disclosure between clients; true attribution would
+  need a `LogRecord` origin field, not built); (b) **TLS** on both seams via the
+  existing `listenTls` (`QOREJS_TLS_CERT`/`_KEY`) plus a new client-side
+  `WebSocket.open(url, {headers, caFile, insecure})` — a credential belongs in a
+  handshake header, never a URL; (c) **auth** as one hook,
+  `HttpServer.setWebSocketAuth(fn)`, evaluated inside the EXISTING upgrade
+  verifier, so a refused peer never reaches a socket wrapper, an engine or a
+  `Session`; shipped policy is a bearer token (`QOREJS_REMOTE_TOKEN`) + an
+  `Origin` allow-list (`QOREJS_ALLOW_ORIGIN`); (d) **source serving** (§10.3) —
+  `--remote-state host:port` with NO document asks `{t:"srcget"}` and runs the
+  reply, over the socket rather than `serveStatic` (an HTTP route would need its
+  own auth check and TLS trust path). One finding worth keeping:
+  `discoverOwnCategory` CANNOT be shared verbatim between hosts — the category is
+  inferred from the emitting frame's file (quirk #35), so the probe must be a
+  closure defined in the calling host; extracting it put the host's narration back
+  on the wire. Shared halves live in `app/qorejs/remote-shared.js` (qrc). Tests:
+  `tests/test-httpserver-{wsdevice,wsauth}.js`,
+  `tests/tui/test-serve-{ws,log}.sh`, `test-remote-{auth,tls}.sh`,
+  `test-rung5-source.sh`. Still deferred: per-peer authorization finer than
+  "holds the token".
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

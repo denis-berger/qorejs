@@ -23,10 +23,27 @@ wired, not in the document.
 
 ## How it works
 
-The transport is one TCP connection carrying a tiny length-prefixed control
-protocol (`[type:u8][len:u32 BE][payload]`): rendered ANSI flows device→client,
-and framed **keystrokes** (`0x01`), **resize** (`0x02`), and an initial
-**handshake** (`0x03`, the client's `cols`/`rows`/color tier) flow client→device.
+The transport is one connection carrying a tiny length-prefixed control protocol
+(`[type:u8][len:u32 BE][payload]`): rendered ANSI flows device→client, and framed
+**keystrokes** (`0x01`), **resize** (`0x02`), and an initial **handshake**
+(`0x03`, the client's `cols`/`rows`/color tier) flow client→device.
+
+### Two transports
+
+| Address | Transport | Control channel | TLS | Auth |
+|---|---|---|---|---|
+| `host:port` (default) | WebSocket at `/screen` | yes | yes (`wss`) | yes |
+| `ws://host:port` | same, explicit | yes | yes | yes |
+| `wss://host:port` | same, TLS required | yes | yes | yes |
+| `tcp://host:port` | raw TCP (the lean original) | no | no | no |
+
+On the WebSocket transport a **binary** message carries tty bytes and a **text**
+message carries JSON control (the log channel below). The frames above are
+byte-identical on both transports — `StreamTty` wraps any `QIODevice`, so the
+terminal layer never learns which one it is on.
+
+Pick `tcp://` when the peer must not depend on the `Qore.HttpServer` plugin;
+pick the default for anything that leaves the box.
 
 - `--serve` hands each accepted socket to a `Screen` as its `ttyDevice`; the
   `Screen` wraps it in a `StreamTty` and renders out over the wire instead of to
@@ -92,11 +109,43 @@ locally too.
 ## Addresses
 
 ```bash
-qorejs --serve app.qml                  # 0.0.0.0:4242 (default)
-qorejs --serve app.qml 127.0.0.1:9000   # explicit bind + port
-qorejs --serve app.qml 0.0.0.0:0        # ephemeral port (printed on startup)
+qorejs --serve app.qml                        # 0.0.0.0:4242 (default), ws
+qorejs --serve app.qml 127.0.0.1:9000         # explicit bind + port
+qorejs --serve app.qml 0.0.0.0:0              # ephemeral port (printed on startup)
+qorejs --serve app.qml tcp://0.0.0.0:4242     # lean raw-TCP transport
 qorejs --remote-ui host:4242
+qorejs --remote-ui tcp://host:4242
+qorejs --remote-ui wss://host:4242
 ```
+
+## Encryption, authentication, logs
+
+Every knob is an environment variable — on the **host** unless noted.
+
+| Variable | Effect |
+|---|---|
+| `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | PEM cert + key; the host binds TLS and the address becomes `wss` (`QOREJS_TLS_KEY_ALGO`, default `rsa`, and `QOREJS_TLS_PASS` for an encrypted key) |
+| `QOREJS_REMOTE_TOKEN` | shared secret. The host refuses any upgrade without `Authorization: Bearer <token>`; a client with the same variable set sends it. Refused peers never reach a `Session` |
+| `QOREJS_ALLOW_ORIGIN` | comma-separated allow-list for browser peers. An `Origin` header not on the list is refused; a qorejs client sends none |
+| `QOREJS_TLS_INSECURE=1` *(client)* | accept any server certificate — for a self-signed device |
+| `QOREJS_TLS_CA` *(client)* | PEM CA bundle to trust instead |
+| `QOREJS_SERVE_LOG=1` | ship the host's log records to subscribed clients (see below) |
+| `QOREJS_REMOTE_LOG` *(client)* | subscribe at this level (`dbg`/`inf`/`wrn`/`err`/`off`); filtering happens at the host, so a muted channel costs no bandwidth |
+| `QOREJS_REMOTE_LOG_FILE` *(client)* | write the received records to a file — the client owns an alt-screen, so they cannot go to stderr |
+| `QOREJS_REMOTE_LOG_PREFIX` *(client)* | category prefix for injected records (default `dev.`) |
+
+### The log channel
+
+With `QOREJS_SERVE_LOG=1` the host's log records ride the same WebSocket as
+TEXT frames, and the client injects them into its own `Log` (so they reach
+`Log.history()`, a `LogView`, any backend) under the `dev.` prefix. The host
+never ships its own narration, and a client's `logfilter` can only narrow what
+it receives — it cannot re-enable what the host muted.
+
+> **It is off by default for a reason.** `LogCore` is process-global, so a record
+> carries no session identity: a subscriber sees the records of **every** session
+> that host is running, not only its own. On a multi-client host that is a
+> disclosure between clients — pair it with `QOREJS_REMOTE_TOKEN`, or leave it off.
 
 ### Ctrl-C is the document's job
 
@@ -108,18 +157,20 @@ tearing the session down on `interrupted`.
 
 ## Security
 
-> **`--serve` has no authentication and no transport encryption.** The control
-> channel is plain TCP.
+> **Nothing is encrypted or authenticated until you set the knobs above.** The
+> defaults are a plain `ws://` bind with no token.
 
 - Binding `0.0.0.0` exposes the endpoint on every interface — **anyone who can
-  reach the port can drive the UI.** Bind `127.0.0.1` (and tunnel over SSH) when
-  you don't want that.
+  reach the port can drive the UI** unless `QOREJS_REMOTE_TOKEN` is set. Bind
+  `127.0.0.1` (and tunnel over SSH) when you want neither.
 - The served document runs with the **full qorejs API** — `Process`, `Fs`,
   network, etc. Serving a `Screen` is serving code execution to whoever connects.
-  Only expose it on trusted networks.
-- There is no TLS on this channel yet. For an encrypted/authenticated remote
-  UI, the WebSocket rung (`Qore.HttpServer` `listenTls` + upgrade verifier) is
-  the intended path — see [`plans/tui-remote.md`](../../plans/tui-remote.md).
+  A token limits *who*; it does not limit *what*.
+- `tcp://` has no TLS and no auth by construction — the gate lives on the
+  WebSocket upgrade, and raw TCP has none. Use it on a loopback or a trusted
+  link only.
+- A token is a bearer credential: send it over `wss://`, or an observer on the
+  path can lift it and reuse it.
 
 ## Under the hood / reference
 

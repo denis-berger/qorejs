@@ -1,0 +1,158 @@
+// Shared remote-seam host plumbing — embedded as qrc:/qorejs/remote-shared.js
+// and `require(':/qorejs/remote-shared.js')`d by the four remote hosts
+// (serve-host.js, serve-state-host.js, remote-state-host.js). It holds the parts
+// that are IDENTICAL on both seams: TLS binding, the WebSocket auth gate, the
+// client's handshake options, and the per-peer log-channel wiring.
+//
+// remote-client.qml cannot `require` (it is a QML document), so it reads the
+// same env vars inline — the knobs, not the code, are the contract.
+//
+// No async/await (V4, quirk #2).
+
+// ---------------------------------------------------------------- transport --
+
+// Bind `server` (a Qore.HttpServer) with TLS when QOREJS_TLS_CERT + _KEY are
+// set, plain otherwise. Returns {port, scheme}; port 0 means the bind failed.
+function listenOn(server, host, port) {
+    var certFile = Sys.getenv("QOREJS_TLS_CERT");
+    var keyFile  = Sys.getenv("QOREJS_TLS_KEY");
+    if (certFile && keyFile) {
+        return { port: server.listenTls(certFile, keyFile, host, port,
+                                        Sys.getenv("QOREJS_TLS_KEY_ALGO") || "rsa",
+                                        Sys.getenv("QOREJS_TLS_PASS") || ""),
+                 scheme: "wss" };
+    }
+    return { port: server.listen(host, port), scheme: "ws" };
+}
+
+// Options for a client's WebSocket.open(url, options) — credential + TLS trust.
+function clientOptions() {
+    var opts = {};
+    var token = Sys.getenv("QOREJS_REMOTE_TOKEN");
+    if (token) opts.headers = { "Authorization": "Bearer " + token };
+    if (Sys.getenv("QOREJS_TLS_INSECURE") === "1") opts.insecure = true;
+    var ca = Sys.getenv("QOREJS_TLS_CA");
+    if (ca) opts.caFile = ca;
+    return opts;
+}
+
+// ---------------------------------------------------------------------- auth --
+
+// Install the upgrade gate on `server`, if any knob asks for one. Two rules:
+//
+//   QOREJS_REMOTE_TOKEN  — require `Authorization: Bearer <token>`. A qorejs
+//                          peer sends it via clientOptions().
+//   QOREJS_ALLOW_ORIGIN  — comma-separated allow-list for browser peers. An
+//                          Origin header is otherwise REFUSED when a token is in
+//                          force: a browser can be made to send a cookie-bearing
+//                          request by any page, so an unlisted Origin is exactly
+//                          the request we do not want to honour. A qorejs client
+//                          sends no Origin and is unaffected.
+//
+// With no knobs set, nothing is installed — reachable on the port stays the only
+// gate, as before (and the hosts warn about it where it matters).
+function installAuth(server, warn) {
+    var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
+    var origins = (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
+                    .map(function (s) { return s.trim(); })
+                    .filter(function (s) { return s.length > 0; });
+    if (!token && origins.length === 0) return false;
+
+    server.setWebSocketAuth(function (req) {
+        var h = req.headers || {};
+        // Header names are case-insensitive on the wire; normalize once.
+        var got = {};
+        for (var k in h) got[String(k).toLowerCase()] = h[k];
+
+        var origin = got["origin"] || "";
+        if (origin) {
+            if (origins.indexOf(origin) < 0) {
+                if (warn) warn("refused upgrade: origin " + origin);
+                return { status: 403, reason: "origin not allowed" };
+            }
+        }
+        if (token) {
+            var auth = got["authorization"] || "";
+            var want = "Bearer " + token;
+            // Length-first compare: a mismatch in length never reaches the
+            // byte compare, and the byte compare is over equal lengths.
+            if (auth.length !== want.length || auth !== want) {
+                if (warn) warn("refused upgrade: bad or missing token");
+                return { status: 401, reason: "unauthorized" };
+            }
+        }
+        return true;
+    });
+    return true;
+}
+
+// ----------------------------------------------------------------------- log --
+
+// The category a record logged BY THIS HOST lands in. Not "default": a qrc-
+// embedded host's records are filed under the host file's stem by inference
+// (quirk #35), so discover it instead of hardcoding a name a rename would break.
+// `probe` MUST be a closure defined in the CALLING file — the category is
+// inferred from the emitting frame's source (quirk #35), so a probe emitted from
+// THIS file would discover "remote-shared" and mute the wrong category, letting
+// the caller's narration onto the wire. That is not theoretical: it is exactly
+// what the extraction of this function broke first time round.
+function discoverOwnCategory(probe) {
+    Log.muteChain(true);             // the probe must not reach the terminal
+    probe();                         // one record, into the ring
+    Log.muteChain(false);
+    var h = Log.history();
+    var tail = h[h.length - 1];
+    return tail ? tail.category : "default";
+}
+
+// Keep a backend from shipping this host's own narration (frame echoes name
+// methods, arguments and paths) — and from feeding back, one record per hop.
+function muteOwn(backend, ownCategory) {
+    backend.setFilter(ownCategory, "off");
+    backend.setFilter("default", "off");
+}
+
+// Attach a per-peer log backend that frames records onto `send(text)`. Returns
+// the backend (hand it to Log.removeBackend when the peer goes).
+function attachLogBackend(peer, send, ownCategory) {
+    var b = Log.callbackBackend(function (rec) {
+        if (peer.closed || peer.sendingLog) return;
+        peer.sendingLog = true;      // a failing send warns -> would re-enter
+        try { send(JSON.stringify({ t: "log", rec: rec })); } catch (e) {}
+        peer.sendingLog = false;
+    });
+    muteOwn(b, ownCategory);
+    Log.addBackend(b);
+    return b;
+}
+
+// Apply a client's {t:"logfilter"} subscription to its own backend. Filters are
+// ADDITIVE and an exact key beats a mute, so the self-mute is re-asserted LAST —
+// a peer must not be able to un-mute what the host chose not to publish.
+function applyLogFilter(backend, frame, ownCategory) {
+    if (!backend) return;
+    backend.clearFilters();
+    if (frame["default"]) backend.setDefaultLevel(frame["default"]);
+    var f = frame.filters || {};
+    for (var k in f) backend.setFilter(k, f[k]);
+    muteOwn(backend, ownCategory);
+}
+
+// Client side: a record from the OTHER process enters this one's dispatch plane
+// (ring, backends, LogView) under a prefixed category, so `dev.*` addresses the
+// whole remote half in one filter key.
+function injectRemoteRecord(rec, prefix) {
+    Log.inject({ level: rec.level, category: (prefix || "dev.") + rec.category,
+                 file: rec.file, line: rec.line, time: rec.time, msg: rec.msg });
+}
+
+module.exports = {
+    listenOn: listenOn,
+    clientOptions: clientOptions,
+    installAuth: installAuth,
+    discoverOwnCategory: discoverOwnCategory,
+    muteOwn: muteOwn,
+    attachLogBackend: attachLogBackend,
+    applyLogFilter: applyLogFilter,
+    injectRemoteRecord: injectRemoteRecord
+};

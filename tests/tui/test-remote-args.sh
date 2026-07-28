@@ -56,6 +56,9 @@ expect_absent "servestate-port-quiet"  "serving "              --serve-state "$D
 expect_fail   "servestate-listen"      "listen failed on"      --serve-state "$DEV" 203.0.113.1:4242
 expect_absent "servestate-listen-quiet" "serving "             --serve-state "$DEV" 203.0.113.1:4242
 expect_fail   "remotestate-no-args"    "requires <host:port>"  --remote-state
-expect_fail   "remotestate-one-arg"    "requires <host:port>"  --remote-state 127.0.0.1:4242
+# One arg is now legal (source serving, §10.3: the device supplies app.qml), so
+# the failure moves from an arity check to an unreachable device.
+QOREJS_CONNECT_TIMEOUT=1000 \
+  expect_fail "remotestate-one-arg" "cannot reach device"  --remote-state 127.0.0.1:1
 
 [ "$fails" -eq 0 ] && echo "OK" || exit 1
