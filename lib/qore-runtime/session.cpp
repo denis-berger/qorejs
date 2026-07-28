@@ -4,7 +4,9 @@
 #include "repl.h"
 #include "require.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QIODevice>
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QMetaMethod>
@@ -20,6 +22,44 @@ thread_local int           JsSession::s_max     = 16;
 // -----------------------------------------------------------------------------
 
 namespace {
+
+// The two dynamic-property names the log dispatch plane reads for per-session
+// attribution (plans/tui-remote.md §6.4, LogCore::setTrackOrigins). Plain
+// properties on purpose: the Log plugin is dlopen'd and host-portable, so this
+// layer must reach it without a link or a shared symbol.
+constexpr char kEngineOriginProp[] = "logOrigin";       // on the session's engine
+constexpr char kScopeOriginProp[]  = "logOriginScope";  // on qApp, for a direct call
+
+// Names the session for the duration of a DIRECT host→session call. An async
+// record is attributed by the qApp event filter on the receiving object's
+// engine, but a record emitted inside load()/evaluate()/invoke() has no event to
+// be scoped by — it runs in the host's own frame. Restores the previous value
+// rather than clearing: these calls nest (a relay callback re-entering another
+// session), and the outer scope must survive the inner one.
+class OriginScope {
+public:
+    explicit OriginScope(const QString& origin)
+    {
+        if (origin.isEmpty())
+            return;
+        m_app = QCoreApplication::instance();
+        if (!m_app)
+            return;
+        m_prev = m_app->property(kScopeOriginProp);
+        m_app->setProperty(kScopeOriginProp, origin);
+    }
+    ~OriginScope()
+    {
+        if (m_app)
+            m_app->setProperty(kScopeOriginProp, m_prev);
+    }
+    OriginScope(const OriginScope&) = delete;
+    OriginScope& operator=(const OriginScope&) = delete;
+
+private:
+    QObject* m_app = nullptr;
+    QVariant m_prev;
+};
 
 // Generic signal -> JS callback relay. A moc-less QObject whose only "slot" is
 // the one virtual id past QObject's own methods: QMetaObject::connect() binds a
@@ -143,10 +183,18 @@ void JsSession::teardownNow()
 
 // -----------------------------------------------------------------------------
 
+void JsSession::setOrigin(const QString& o)
+{
+    m_origin = o;
+    if (m_engine)
+        m_engine->setProperty(kEngineOriginProp, o);
+}
+
 bool JsSession::compile(const QString& urlOrPath)
 {
     if (!m_engine)
         return false;
+    OriginScope scope(m_origin);
     QQmlComponent probe(m_engine, resolveDocumentUrl(urlOrPath));
     if (probe.isError()) {
         m_error = probe.errorString();
@@ -160,6 +208,7 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
 {
     if (!m_engine)
         return false;
+    OriginScope scope(m_origin);
     if (m_root) {
         m_error = QStringLiteral("session already loaded a document");
         return false;
@@ -171,6 +220,30 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
     // script (installRuntimeOn ran before we knew the path).
     if (m_runtime.require && url.isLocalFile())
         m_runtime.require->setRootDir(QFileInfo(url.toLocalFile()).absolutePath());
+
+    // A QIODevice handed in as an initial property (a served Screen's ttyDevice)
+    // belongs to the HOST, so an event delivering bytes to it is not scoped to
+    // this session — and the document's reaction to those bytes (a key handler
+    // logging what the user pressed) would be attributed to the host and dropped
+    // by a per-session filter. Bracket the device's readyRead instead: this
+    // connection runs FIRST (made before the document exists, and Qt calls slots
+    // in connection order), the document's own reader in the middle, and the
+    // restoring one below LAST.
+    QList<QIODevice*> scopedDevices;
+    if (!m_origin.isEmpty()) {
+        for (const QVariant& v : props) {
+            if (auto* dev = qobject_cast<QIODevice*>(v.value<QObject*>()))
+                scopedDevices << dev;
+        }
+    }
+    for (QIODevice* dev : std::as_const(scopedDevices)) {
+        connect(dev, &QIODevice::readyRead, this, [this] {
+            if (auto* app = QCoreApplication::instance()) {
+                m_prevScope = app->property(kScopeOriginProp);
+                app->setProperty(kScopeOriginProp, m_origin);
+            }
+        });
+    }
 
     m_component = new QQmlComponent(m_engine, url);
     if (m_component->isError()) {
@@ -185,6 +258,15 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
         m_error = m_component->errorString();
         return false;
     }
+    // The closing half of the readyRead bracket — connected AFTER the document,
+    // so it restores the ambient scope once every reader has run.
+    for (QIODevice* dev : std::as_const(scopedDevices)) {
+        connect(dev, &QIODevice::readyRead, this, [this] {
+            if (auto* app = QCoreApplication::instance())
+                app->setProperty(kScopeOriginProp, m_prevScope);
+        });
+    }
+
     // Two engines, one object: the session engine's GC must not race our
     // explicit delete in destroy().
     QQmlEngine::setObjectOwnership(m_root, QQmlEngine::CppOwnership);
@@ -198,11 +280,13 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
 
 QString JsSession::evaluate(const QString& src)
 {
+    OriginScope scope(m_origin);
     return m_repl ? m_repl->evaluate(src) : QString();
 }
 
 QVariant JsSession::evaluateLogged(const QString& src)
 {
+    OriginScope scope(m_origin);
     return m_repl ? m_repl->evaluateLogged(src).toVariant() : QVariant();
 }
 
@@ -225,6 +309,7 @@ QVariant JsSession::signature(const QString& text, int cursor)
 
 QVariant JsSession::get(const QString& prop)
 {
+    OriginScope scope(m_origin);
     if (!m_root) {
         m_error = QStringLiteral("no document loaded");
         return {};
@@ -234,6 +319,7 @@ QVariant JsSession::get(const QString& prop)
 
 bool JsSession::set(const QString& prop, const QVariant& value)
 {
+    OriginScope scope(m_origin);
     if (!m_root) {
         m_error = QStringLiteral("no document loaded");
         return false;
@@ -247,6 +333,7 @@ bool JsSession::set(const QString& prop, const QVariant& value)
 
 QVariant JsSession::invoke(const QString& method, const QVariantList& args)
 {
+    OriginScope scope(m_origin);
     if (!m_root) {
         m_error = QStringLiteral("no document loaded");
         return {};

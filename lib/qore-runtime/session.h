@@ -50,6 +50,7 @@ class JsSession : public QObject {
     Q_PROPERTY(bool    valid       READ isValid       CONSTANT)
     Q_PROPERTY(QString errorString READ errorString)
     Q_PROPERTY(bool    loaded      READ isLoaded)
+    Q_PROPERTY(QString origin      READ origin WRITE setOrigin)
 
 public:
     Q_INVOKABLE JsSession();
@@ -58,6 +59,17 @@ public:
     bool    isValid() const     { return m_engine != nullptr; }
     bool    isLoaded() const    { return m_root != nullptr; }
     QString errorString() const { return m_error; }
+
+    // A name for this session in the log dispatch plane. A host running one
+    // engine per client sets it so a per-peer log backend can keep the tenants
+    // apart (plans/tui-remote.md §6.4). It is published as a dynamic property on
+    // the session's QQmlEngine, which is how the Log plugin reads it WITHOUT
+    // this layer linking or symbol-referencing LogCore (the plugin is dlopen'd
+    // and host-portable; qore-runtime must not depend on it). Set it BEFORE
+    // load() to attribute the document's construction. Empty = untracked, the
+    // default.
+    QString origin() const { return m_origin; }
+    void    setOrigin(const QString& o);
 
     // --- document half -------------------------------------------------------
     // `props` are applied as INITIAL properties (createWithInitialProperties),
@@ -114,6 +126,8 @@ private:
     Runtime         m_runtime;
     QList<QObject*> m_relays;      // SignalRelay children (session.cpp-local type)
     QString         m_error;
+    QString         m_origin;
+    QVariant        m_prevScope;   // ambient log origin, saved across a ttyDevice read
     bool            m_retained   = false;
     bool            m_destroying = false;
 };

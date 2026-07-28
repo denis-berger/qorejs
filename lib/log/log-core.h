@@ -23,6 +23,12 @@ class LogBackend;
 // `timestampMs` is stamped in the handler (epoch ms) — a cheap clock read
 // behind the source gate, paying for the ring (history/LogView) and backends
 // (FileBackend) that want it.
+// `origin` names the SESSION the record was emitted from — empty for everything
+// logged by the host itself, and empty always unless origin tracking is on
+// (LogCore::setTrackOrigins). It exists because LogCore is process-global while
+// a `--serve` host runs one engine per client (plans/tui-remote.md §6.4): a
+// per-peer backend must be able to keep one tenant's records off another's
+// socket. See setTrackOrigins for how the value is discovered.
 struct LogRecord {
     QtMsgType type = QtDebugMsg;
     QString category;
@@ -30,6 +36,7 @@ struct LogRecord {
     int line = 0;
     QString msg;
     qint64 timestampMs = 0;
+    QString origin;
 };
 
 // The record<->JS vocabulary, shared by history(), LogCore::inject() and any
@@ -148,6 +155,40 @@ public:
     // mutex; safe to read on the main thread.
     QVector<LogRecord> snapshot();
 
+    // --- Per-session attribution (plans/tui-remote.md §6.4) ------------------
+    // Off by default: every record's `origin` stays empty and nothing below
+    // runs, so a single-engine host pays nothing. A multi-engine host (qorejs
+    // `--serve`, one Session per client) turns it on and stamps each record with
+    // the session it came from, so a per-peer backend can filter on it
+    // (LogBackend::setOriginFilter).
+    //
+    // The value is discovered WITHOUT any symbol shared with the host: an origin
+    // is a plain dynamic property, so nothing needs to link this plugin.
+    //   1. a qApp property `logOriginScope`, set by the host for the duration of
+    //      a DIRECT call into a session (JsSession::load/evaluate/invoke/…) —
+    //      such a record is emitted inside the host's own call frame, where
+    //      there is no event to scope it;
+    //   2. otherwise the origin of the event currently being delivered: a qApp
+    //      event filter reads `logOrigin` off qmlEngine(receiver), i.e. the
+    //      session engine the receiving object belongs to. That is what covers
+    //      ASYNC records — a document's Timer, signal handler or promise
+    //      callback has no host frame at all.
+    //
+    // Two honest limits. (a) The event origin is STICKY: it is set per delivery
+    // and reads back until the next one, so a record emitted outside any
+    // delivery carries the last event's origin. Deliveries to host-owned objects
+    // resolve to an EMPTY origin (they clear it), so the stickiness under-
+    // attributes rather than leaking across sessions. (b) A record emitted by a
+    // session document during an event delivered to a HOST-owned object (a
+    // socket's readyRead driving a session's Screen) is attributed to the host,
+    // i.e. dropped by a per-peer filter — again lossy, not leaky.
+    void setTrackOrigins(bool on);
+    static bool trackingOrigins();
+
+    // The origin a record logged right now would carry (the resolution above).
+    // Empty when tracking is off. Called on the emitting thread.
+    static QString currentOrigin();
+
     // Mute/unmute the implicit stderr chain (the previously-installed handler).
     // When muted, records still reach the ring / backends / LogView but NOT the
     // terminal — an app showing a fullscreen LogView mutes so raw stderr writes
@@ -240,4 +281,6 @@ private:
 
     static QtMessageHandler s_prev;              // handler chained to (if any)
     static bool s_installed;                     // installOnce guard
+
+    QObject* m_originFilter = nullptr;           // qApp event filter (setTrackOrigins)
 };

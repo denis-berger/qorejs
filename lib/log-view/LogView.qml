@@ -23,6 +23,15 @@ ScrollView {
     // Minimum level shown: "dbg" | "inf" | "wrn" | "err". Independent of the
     // source category gate — this filters the VIEW, not emission.
     property string minLevel: "dbg"
+    // Show only records emitted by this session (plans/tui-remote.md §6.4).
+    // Defaults to THIS engine's own origin, which makes a LogView inside a
+    // document served by `qorejs --serve` show its own client's records and not
+    // the other tenants' — Log.history() is the PROCESS-wide ring, so an
+    // unfiltered view on a multi-client host leaks between clients. Inert
+    // everywhere else: `Log.origin` is empty in a single-engine host and
+    // whenever origin tracking is off, and an empty filter shows everything.
+    // Set to "" to deliberately watch the whole process.
+    property string originFilter: Log.origin
     // Auto-scroll to the newest line as records arrive.
     property bool follow: true
     // Prefix each line with a [HH:mm:ss] wall-clock time from the record.
@@ -58,6 +67,10 @@ ScrollView {
             var r = h[i];
             if (categoryFilter.length && r.category !== categoryFilter)
                 continue;
+            // An empty record origin (the host's own records) never matches a
+            // non-empty filter — same rule as LogBackend::setOriginFilter.
+            if (originFilter.length && r.origin !== originFilter)
+                continue;
             if (_rank(r.level) < min)
                 continue;
             out.push(r);
@@ -67,6 +80,10 @@ ScrollView {
         if (follow)
             Qt.callLater(function() { root.scrollY = root.contentHeight; });
     }
+
+    onOriginFilterChanged: refresh()
+    onCategoryFilterChanged: refresh()
+    onMinLevelChanged: refresh()
 
     Component.onCompleted: refresh()
     Connections {

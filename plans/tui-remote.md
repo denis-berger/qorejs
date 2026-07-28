@@ -573,13 +573,14 @@ no separate socket. The client-side sink is just another `LogBackend`
 > `ttyDevice` while the HOST keeps the socket — which is why the control channel
 > needed no Session plumbing and no new `Screen` forwarders.
 >
-> Two findings. (a) **`LogCore` is process-global** (`lib/log/log-core.h:194`),
-> so on this seam — one engine per client, one process — a record carries no
-> session identity: a subscriber sees every session's records. That is a
-> disclosure between clients, so the channel is opt-in (`QOREJS_SERVE_LOG`)
-> rather than on like the state seam's, and true per-session attribution would
-> need a `LogRecord` origin field set from a per-engine "current session" (not
-> built). (b) **`discoverOwnCategory` cannot be shared verbatim**: the category
+> Two findings. (a) **`LogCore` is process-global** (`lib/log/log-core.h`), so on
+> this seam — one engine per client, one process — a record originally carried no
+> session identity: a subscriber saw every session's records. The channel is
+> opt-in (`QOREJS_SERVE_LOG`) rather than on like the state seam's for that
+> reason; per-session attribution has SINCE landed (`LogRecord::origin` +
+> `Log.trackOrigins` + `LogBackend::setOriginFilter`, see the open-items list),
+> so the channel is no longer single-tenant, but it stays opt-in — a session's
+> records still pass through the host's own ring and stderr chain. (b) **`discoverOwnCategory` cannot be shared verbatim**: the category
 > is inferred from the EMITTING frame's file (quirk #35), so the probe must be a
 > closure defined in the calling host — extracting it into `remote-shared.js`
 > silently muted the wrong category and put the host's narration back on the
@@ -1080,19 +1081,84 @@ log channel landed 2026-07-28.)
 
 **Open, and each is real work rather than a knob:**
 
-- **Per-session log attribution (§6.4).** `LogCore` is process-global
-  (`lib/log/log-core.h:194`), and `LogRecord` has no origin field, so on a
-  `--serve` host — N sessions, one process — a subscriber receives every
-  session's records. Today's containment is that the channel is opt-in
-  (`QOREJS_SERVE_LOG`) and behind the token. A real fix means adding an origin
-  to `LogRecord`, set from a per-engine "current session" the emission path can
-  reach, and filtering the per-peer backend on it — i.e. touching `lib/log`'s
-  hot path, which is why it was not done here. Until then, treat the screen
-  seam's log channel as single-tenant.
+- ~~**Per-session log attribution (§6.4).**~~ **LANDED (2026-07-28).**
+  `LogRecord` gained an `origin`, stamped by `LogCore` when a host opts in with
+  `Log.trackOrigins(true)`; a per-peer backend narrows to it with
+  `setOriginFilter` (deliberately outside `LogFilter` and NOT reset by
+  `clearFilters`, so a peer's own `logfilter` cannot widen the host's
+  containment). The interesting part is how the emission path learns the origin
+  **without `qore-runtime` linking the dlopen'd, host-portable `Log` plugin**:
+  it does not: the origin travels as a plain DYNAMIC PROPERTY. `JsSession::
+  setOrigin` writes `logOrigin` on the session's `QQmlEngine`, and a qApp event
+  filter inside `LogCore` reads it back off `qmlEngine(receiver)` before each
+  delivery — which is what covers ASYNC records (a document's `Timer`, signal
+  handler or promise callback has no host frame to scope it). Direct host→session
+  calls (`load`/`evaluate`/`invoke`) run in the host's own frame with no event at
+  all, so an RAII `OriginScope` in `session.cpp` parks the name on a qApp
+  property for their duration and the two resolve narrowest-first. Cost is zero
+  until tracking is on (one atomic read). **The input path needed a third scope,
+  found by writing the example**: a served `Screen`'s `ttyDevice` is the HOST's
+  socket, so the record a key handler logs was attributed to the host and
+  silently dropped from the peer's stream — a served TUI's most interesting
+  records. `load()` now BRACKETS the `readyRead` of any `QIODevice` passed as an
+  initial property, connecting the set-scope slot before the document exists and
+  the restore-scope slot after it (Qt calls slots in connection order, so the
+  document's own reader runs between them). Remaining limit, still **lossy rather
+  than leaky**: the event origin is sticky until the next delivery (but a
+  delivery to a host-owned object CLEARS it, so stickiness cannot cross
+  sessions), and a record emitted during an event delivered to some OTHER
+  host-owned object is attributed to the host. Test: `tests/tui/test-serve-origin.sh` (two overlapping peers,
+  one document that tags itself per engine; asserts each peer sees exactly its
+  own tag, over BOTH attribution paths).
+  The backend filter only covers sinks, and the same leak sat one layer up:
+  **`LogView` binds `Log.history()` — the process ring — not a backend**, so a
+  viewer placed INSIDE a served document (the natural way to get a log pane on
+  this seam, since the `--remote-ui` client is a dumb ANSI renderer with no local
+  widget tree) showed every tenant. It gained `originFilter`, defaulting to a new
+  per-engine `Log.origin`: a QML singleton is per-engine, so the served document
+  reads its own session's name without the host passing anything in, and the
+  property is empty — inert — in a single-engine host or with tracking off. Test:
+  `tests/tui/test-logview-origin.sh` (the widget) + `test-serve-logview.sh` (the
+  composition end-to-end, two clients scraping their own rendered frames);
+  example `examples/tui/remote-logview.qml`. Two defects fell out of writing
+  that example, neither visible from the backend side: the keystroke gap above,
+  and — reported from a real two-client run — that `serve-host.js` turned
+  tracking on INSIDE the `QOREJS_SERVE_LOG` branch, so in the default
+  configuration (wire channel off, which is exactly how an on-screen pane is
+  used) `Log.origin` was empty, the filter inert, and every pane showed every
+  client. Tracking is now unconditional on `--serve`: the wire channel and the
+  on-screen pane are independent consumers of the same attribution.
 - **Per-peer authorization.** The upgrade gate answers "may this peer connect",
   not "may this peer call `reboot()`". Every admitted peer of a `--serve-state`
   device gets the same metaobject surface. A finer model (per-peer method/
   property ACLs derived from the credential) has no design yet.
+
+- **`tests/tui/test-rung5-multiclient.sh` is FLAKY (~1 run in 3–6), and it is a
+  real STATE-seam defect, not a test artifact.** Observed 2026-07-28 while
+  landing per-session log attribution; **pre-existing** — reproduced at the same
+  rate on a stashed-clean tree (2/6 failures) with the log work removed and the
+  binary rebuilt, so nothing in the origin/`Session` changes causes it. Two
+  assertions fail together:
+
+  ```
+  FAIL: client B exited 1
+  PASS stream cpuTemperature=40
+  device: ledOn -> true
+  device: ledOn -> false
+  FAIL toggleLed returned false
+  ```
+
+  The device DID execute the method (both `ledOn ->` transitions print on the
+  host) while the second client's `toggleLed` promise resolved false and B exited
+  1 — so the failure is on the reply/registration path, not in the device logic,
+  and only when two peers connect close together. Prime suspect is the §6.4
+  finding already documented for the state seam — the connect-time `dump` lands
+  AFTER the app document loads, and proxies register during that load — racing
+  with the second peer's `iface`/`dump` fan-out; the `MethodReturn` correlation
+  is the other candidate. **Next step when picked up:** run the two clients with
+  staggered connects to confirm it is a connect race, then log the frame sequence
+  per peer (`QOREJS_REMOTE_LOG=dbg`) on a failing run and check whether B's
+  `call` frame or its correlated `MethodReturn` is the one that goes missing.
 
 ### Index
 

@@ -6,11 +6,14 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QEvent>
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QMessageLogger>
 #include <QMessageLogContext>
 #include <QMutexLocker>
+#include <QQmlEngine>
+#include <QThread>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -30,6 +33,82 @@ LogCore* LogCore::instance()
 
 QtMessageHandler LogCore::s_prev = nullptr;
 bool LogCore::s_installed = false;
+
+// -----------------------------------------------------------------------------
+// Per-session attribution (see setTrackOrigins in the header)
+
+namespace {
+
+// Whether tracking is on at all — read on every emitting thread, written on the
+// main thread. The event origin below is per-thread because the filter only ever
+// runs on the thread owning the event loop that delivers to a session engine; a
+// Worker's records therefore carry no origin, which is correct (a worker is not
+// a session).
+QAtomicInt g_trackOrigins{0};
+thread_local QString g_eventOrigin;
+
+// The dynamic-property names the host writes. Deliberately plain properties:
+// they are the whole reason nothing has to link this plugin to reach LogCore.
+constexpr char kEngineOriginProp[] = "logOrigin";     // on a session's QQmlEngine
+constexpr char kScopeOriginProp[]  = "logOriginScope"; // on qApp, around a direct call
+
+// The qApp event filter: before each delivery, resolve the receiver's session
+// and park it for the handler. Returns false always — it observes, never eats.
+class OriginFilter : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* ev) override
+    {
+        Q_UNUSED(ev);
+        // qmlEngine() is a QQmlData lookup on the receiver: null for every plain
+        // QObject (host sockets, timers), the owning engine for anything a
+        // session's document created. A null engine CLEARS the origin, which is
+        // what keeps stickiness from leaking one session's records into another.
+        const QQmlEngine* e = qmlEngine(obj);
+        g_eventOrigin = e ? e->property(kEngineOriginProp).toString() : QString();
+        return false;
+    }
+};
+
+} // namespace
+
+void LogCore::setTrackOrigins(bool on)
+{
+    g_trackOrigins.storeRelease(on ? 1 : 0);
+    if (!on || m_originFilter)
+        return;      // the filter is never uninstalled: g_trackOrigins gates it
+    auto* app = QCoreApplication::instance();
+    if (!app)
+        return;
+    m_originFilter = new OriginFilter(this);
+    app->installEventFilter(m_originFilter);
+}
+
+bool LogCore::trackingOrigins()
+{
+    return g_trackOrigins.loadRelaxed() != 0;
+}
+
+QString LogCore::currentOrigin()
+{
+    if (!trackingOrigins())
+        return QString();
+    // A direct host→session call wins over the ambient event origin: it is the
+    // narrower, explicitly-declared scope, and during it the last delivered
+    // event says nothing about who is running.
+    auto* app = QCoreApplication::instance();
+    // Only the main thread may read the qApp scope: a dynamic property is a
+    // plain QObject member, and the host writes it there. A worker's records
+    // fall through to the (empty) per-thread event origin.
+    if (app && QThread::currentThread() == app->thread()) {
+        const QString scoped = app->property(kScopeOriginProp).toString();
+        if (!scoped.isEmpty())
+            return scoped;
+    }
+    return g_eventOrigin;
+}
 
 // -----------------------------------------------------------------------------
 // Handler install + the handler itself
@@ -68,7 +147,7 @@ void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
     const QString file = QString::fromLatin1(ctx.file);
     const QString cat  = QString::fromLatin1(ctx.category);
     LogRecord rec{ type, core->inferCategory(cat, file), file, ctx.line, msg,
-                   QDateTime::currentMSecsSinceEpoch() };
+                   QDateTime::currentMSecsSinceEpoch(), currentOrigin() };
     core->append(rec);
 
     // Synchronous chain → the previous handler does the real stdout/stderr
@@ -169,6 +248,10 @@ QVariantMap logRecordToMap(const LogRecord& r)
     m.insert(QStringLiteral("line"),     r.line);
     m.insert(QStringLiteral("time"),     r.timestampMs);
     m.insert(QStringLiteral("msg"),      r.msg);
+    // Only when set: a single-engine host (every host until one turns tracking
+    // on) keeps the historical six-key shape byte-for-byte.
+    if (!r.origin.isEmpty())
+        m.insert(QStringLiteral("origin"), r.origin);
     return m;
 }
 
@@ -181,6 +264,7 @@ LogRecord logRecordFromMap(const QVariantMap& m)
     r.line        = m.value(QStringLiteral("line")).toInt();
     r.msg         = m.value(QStringLiteral("msg")).toString();
     r.timestampMs = m.value(QStringLiteral("time")).toLongLong();
+    r.origin      = m.value(QStringLiteral("origin")).toString();
     return r;
 }
 

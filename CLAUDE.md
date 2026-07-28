@@ -945,8 +945,52 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   on the wire. Shared halves live in `app/qorejs/remote-shared.js` (qrc). Tests:
   `tests/test-httpserver-{wsdevice,wsauth}.js`,
   `tests/tui/test-serve-{ws,log}.sh`, `test-remote-{auth,tls}.sh`,
-  `test-rung5-source.sh`. Still deferred: per-peer authorization finer than
-  "holds the token".
+  `test-rung5-source.sh`.
+  **Per-session log attribution LANDED (2026-07-28)** — closes the screen seam's
+  cross-tenant disclosure (one process-global `LogCore`, one engine per client).
+  `LogRecord` gained an `origin`, stamped when a host opts in via
+  `Log.trackOrigins(true)` — which `serve-host.js` now does UNCONDITIONALLY at
+  startup, not inside the `QOREJS_SERVE_LOG` branch: gating it on the wire
+  channel left an on-screen `LogView` unscoped in the default configuration
+  (`Log.origin` empty ⇒ inert filter ⇒ every pane showed every client), the
+  regression `tests/tui/test-serve-logview.sh` now pins; a per-peer backend narrows with
+  `LogBackend::setOriginFilter` — kept OUT of `LogFilter` and NOT reset by
+  `clearFilters()`, because the category rules are the peer's subscription while
+  the origin is the host's containment. The mechanism worth remembering: the
+  origin reaches the emission path as a **plain dynamic property**, so
+  `qore-runtime` still does not link the dlopen'd host-portable `Log` plugin —
+  `JsSession::setOrigin` writes `logOrigin` on the session's `QQmlEngine` and a
+  qApp event filter in `LogCore` reads it off `qmlEngine(receiver)` before each
+  delivery (the only thing that covers ASYNC records — a Timer/signal/promise
+  callback has no host frame), while an RAII `OriginScope` parks the name on a
+  qApp property around direct `load`/`evaluate`/`invoke` calls, which have no
+  event at all. The INPUT path needed a third scope (found by writing the
+  example, not by review): a served `Screen`'s `ttyDevice` is the HOST's socket,
+  so a key handler's records were attributed to the host and silently dropped —
+  `load()` now brackets the `readyRead` of any `QIODevice` initial property,
+  connecting set-scope BEFORE the document exists and restore-scope after (Qt
+  runs slots in connection order). Remaining limit is lossy, never leaky: a
+  record emitted during an event delivered to some other host-owned object is
+  attributed to the host. Test: `tests/tui/test-serve-origin.sh`. The same leak existed one layer up:
+  **`LogView` binds `Log.history()`, the PROCESS ring, not a backend**, so a
+  viewer inside a served document saw every other tenant; it gained
+  `originFilter`, defaulting to the new per-engine `Log.origin` (a QML singleton
+  is per-engine, so a served document reads its OWN session's name; empty — hence
+  inert — in a single-engine host or with tracking off). Test:
+  `tests/tui/test-logview-origin.sh` (headless, `QOREJS_TTY=buffer`, asserts on
+  the view's `rows` so it needs no pty/pyte — note a fixture that calls
+  `Log.muteChain(true)` also mutes its own `print`). Example:
+  `examples/tui/remote-logview.qml` — a served TUI with its own log pane, which
+  is where a log viewer has to live on THIS seam (the `--remote-ui` client is a
+  dumb ANSI renderer with no local widget tree); it needs no env var, since
+  `QOREJS_SERVE_LOG` governs only the WIRE channel.
+  **Known flake, untouched by this work:** `tests/tui/test-rung5-multiclient.sh`
+  fails ~1 run in 3–6 (`client B exited 1` + `toggleLed returned false`, while
+  the device logs both `ledOn ->` transitions). Confirmed pre-existing by
+  rebuilding a stashed-clean tree (2/6). A real STATE-seam connect/reply race —
+  see the open-items list in `plans/tui-remote.md` for the evidence and the next
+  debugging step. Still deferred: per-peer
+  authorization finer than "holds the token".
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

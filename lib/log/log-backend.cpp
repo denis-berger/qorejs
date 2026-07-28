@@ -25,8 +25,16 @@ void LogBackend::clearFilters()
     m_filter.clear();
 }
 
+void LogBackend::setOriginFilter(const QString& origin)
+{
+    QWriteLocker l(&m_filterLock);
+    m_origin = origin;
+}
+
 bool LogBackend::accepts(const LogRecord& r) const
 {
     QReadLocker l(&m_filterLock);
+    if (!m_origin.isEmpty() && r.origin != m_origin)
+        return false;
     return m_filter.accepts(r);
 }

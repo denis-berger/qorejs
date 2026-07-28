@@ -134,10 +134,47 @@ This is how `qorejs --remote-state` surfaces a device's log records locally; see
 [Device state over a network](../tui/15-device-state.md#the-log-channel). The
 SCREEN seam carries the same channel — `qorejs --serve` with `QOREJS_SERVE_LOG=1`
 ships its records to subscribed `--remote-ui` clients over the same WebSocket
-(see [TUI over a network](../tui/14-remote.md#the-log-channel)). It is opt-in
-there because a `--serve` host runs one engine per client while `LogCore` is
-process-global: a record carries no session identity, so a subscriber sees every
-session's records, not just its own.
+(see [TUI over a network](../tui/14-remote.md#the-log-channel)).
+
+## Per-session attribution
+
+A host running several engines — `qorejs --serve` gives every client its own
+`Session` — has one process-global `LogCore` behind all of them, so a per-client
+log sink needs to know which session a record came from:
+
+`qorejs --serve` does this for you (always, for every session — an on-screen
+`LogView` must be scoped whether or not anything subscribed over the wire). A
+host embedding `Session` itself wires it the same way:
+
+```js
+Log.trackOrigins(true)          // off by default; costs a qApp event filter
+session.origin = "peer-7"       // set BEFORE session.load()
+
+const b = Log.callbackBackend(rec => ws.send(JSON.stringify(rec)))
+b.setOriginFilter("peer-7")     // this peer's records only
+Log.addBackend(b)
+```
+
+With tracking on, a record's map carries an extra `origin` key (absent when
+empty, so the single-engine shape is unchanged). Inside the session, `Log.origin`
+reads that name back — the `Log` singleton is per-engine, so a served document
+asking for it gets its own session (empty when tracking is off). That is what
+`LogView.originFilter` defaults to. `setOriginFilter` is separate
+from the category rules and is **not** cleared by `clearFilters()` — the category
+filter is the subscriber's choice, the origin is the host's.
+
+The origin is discovered without the session layer linking against the `Log`
+plugin: it is a dynamic property on the session's `QQmlEngine`, read by a qApp
+event filter off `qmlEngine(receiver)` before each delivery. Two cases have no
+event to be scoped by and get an explicit qApp-level scope instead: direct
+`load()`/`evaluate()`/`invoke()` calls (they run in the host's own frame), and
+reads from a `QIODevice` passed in as an initial property — a served `Screen`'s
+`ttyDevice` is the HOST's socket, so a key handler's records would otherwise be
+attributed to the host.
+
+Remaining limit: a record emitted by a session document during an event delivered
+to some *other* host-owned object is still attributed to the host, so a per-peer
+filter drops it. Under-attribution, never cross-attribution.
 
 ## History ring
 
@@ -184,9 +221,19 @@ Screen {
         minLevel: "inf"          // hide below this level
         follow: true             // auto-scroll to newest
         showTime: false          // show the timestamp column
+        // originFilter          // defaults to Log.origin — this session only
     }
 }
 ```
+
+> **On a multi-engine host, a view is scoped to its own session by default.**
+> `Log.history()` is the PROCESS-wide ring, so a `LogView` inside a document
+> served by `qorejs --serve` would otherwise show every other client's records.
+> `originFilter` defaults to `Log.origin` — this engine's session — and a record
+> with no origin never matches a non-empty filter. It is inert in a single-engine
+> host and whenever origin tracking is off (`Log.origin` is empty then), so
+> nothing changes for an ordinary app. Set `originFilter: ""` to deliberately
+> watch the whole process.
 
 > **Fullscreen apps must mute the stderr chain.** A raw stderr write corrupts the
 > alt-screen. Call `Log.muteChain(true)` so records still reach the ring /

@@ -156,10 +156,46 @@ TEXT frames, and the client injects them into its own `Log` (so they reach
 never ships its own narration, and a client's `logfilter` can only narrow what
 it receives — it cannot re-enable what the host muted.
 
-> **It is off by default for a reason.** `LogCore` is process-global, so a record
-> carries no session identity: a subscriber sees the records of **every** session
-> that host is running, not only its own. On a multi-client host that is a
-> disclosure between clients — pair it with `QOREJS_REMOTE_TOKEN`, or leave it off.
+**A subscriber gets its own session's records only.** `LogCore` is process-global
+while a `--serve` host runs one engine per client, so the host attributes every
+record: it calls `Log.trackOrigins(true)` at startup — **unconditionally, not
+only when this channel is on** — names each session `s1`, `s2`, …, and narrows
+that peer's backend to its own. A peer's `logfilter` cannot widen that: the
+origin is the host's containment decision, not part of the subscription.
+
+> **Two limits, both lossy rather than leaky.** Attribution is scoped by the
+> event being delivered, plus explicit scopes for the host's direct calls into a
+> session and for reads off the session's `ttyDevice` (which is the host's own
+> socket — that is what attributes a key handler's records). A record emitted
+> during an event delivered to some *other* host-owned object is still attributed
+> to the host and therefore **dropped** from the peer's stream. And a session's
+> records still pass through the host's own ring and stderr chain
+> (`Log.history()` on the host shows every tenant). Keep pairing the channel with
+> `QOREJS_REMOTE_TOKEN`.
+
+### A log pane on screen
+
+To see the log **in the TUI** rather than on the wire, put a `LogView` in the
+served document: the `--remote-ui` client is a plain ANSI renderer with no local
+widget tree, so the pane has to be drawn server-side.
+
+```qml
+import Tui
+import LogView
+Screen {
+    Vbox {
+        Label { text: "app" }
+        LogView { Tui.fillHeight: true }    // own client only, by default
+    }
+    Component.onCompleted: Log.muteChain(true)   // stderr corrupts the alt-screen
+}
+```
+
+This needs **no environment variable** — `QOREJS_SERVE_LOG` governs the wire
+channel only. The pane scopes itself through `LogView.originFilter`, which
+defaults to `Log.origin`; because the host always tracks origins, that is this
+client's session and no other's. Complete example:
+`examples/tui/remote-logview.qml`.
 
 ### Ctrl-C is the document's job
 

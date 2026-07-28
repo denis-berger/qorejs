@@ -3,6 +3,7 @@
 #include "log-core.h"
 
 #include <QJSEngine>   // qjsEngine(this)
+#include <QQmlEngine>  // qmlEngine(this) — the engine carrying the session origin
 #include "log-logger.h"    // complete Logger (QObject subclass) for the QObject* return
 
 LogSingleton::LogSingleton(QObject* parent) : QObject(parent)
@@ -66,4 +67,20 @@ void LogSingleton::removeBackend(QObject* backend)
 void LogSingleton::muteChain(bool m)
 {
     LogCore::instance()->setMuteChain(m);
+}
+
+void LogSingleton::trackOrigins(bool on)
+{
+    LogCore::instance()->setTrackOrigins(on);
+}
+
+QString LogSingleton::origin() const
+{
+    // Inert unless a host turned tracking on: without it no record carries an
+    // origin, so reporting one here would make an originFilter built on it
+    // silently hide everything.
+    if (!LogCore::trackingOrigins())
+        return {};
+    const QQmlEngine* e = qmlEngine(this);
+    return e ? e->property("logOrigin").toString() : QString();
 }

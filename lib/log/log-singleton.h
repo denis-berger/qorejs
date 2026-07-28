@@ -23,6 +23,15 @@ class LogSingleton : public QObject {
     QML_NAMED_ELEMENT(Log)
     QML_SINGLETON
 
+    // The session this engine belongs to, or empty in a plain single-engine host
+    // (and empty whenever origin tracking is off, so it stays inert unless a host
+    // opted in — see trackOrigins). A QML singleton is per-engine, so this reads
+    // the origin of the engine the reader lives in: a served document asking for
+    // `Log.origin` gets its OWN session's name, which is what lets LogView
+    // default to showing only its own tenant's records. Set by the host before
+    // the document loads (JsSession::setOrigin), hence CONSTANT.
+    Q_PROPERTY(QString origin READ origin CONSTANT)
+
 public:
     // Constructing installs LogCore's message handler (chains to the host's
     // current handler). Defined out-of-line: the body calls LogCore::installOnce
@@ -81,6 +90,18 @@ public:
     // backends / LogView but not the terminal (a raw stderr write would corrupt
     // the alt-screen — plan §7). Unmute on teardown to restore normal output.
     Q_INVOKABLE void muteChain(bool m);
+
+    // Turn per-session record attribution on (plans/tui-remote.md §6.4). Off by
+    // default and only meaningful in a host running several engines — qorejs
+    // `--serve`, one Session per client. With it on, every record carries the
+    // `origin` of the session that emitted it (an `origin` key on the record
+    // maps a backend hands to JS), and a per-peer backend narrows to its own
+    // with `backend.setOriginFilter(id)`. The host names a session by setting
+    // `session.origin`; see LogCore::setTrackOrigins for how the value is found
+    // and for the two attribution limits (both lossy, neither leaky).
+    Q_INVOKABLE void trackOrigins(bool on);
+
+    QString origin() const;
 
 signals:
     // Relays LogCore::logged — fired on the main thread after a deferred-flush

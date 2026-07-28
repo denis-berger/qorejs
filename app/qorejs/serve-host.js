@@ -72,6 +72,16 @@ probe.destroy();
 
 var live = [];        // live {session, close} — a Session is GC-owned, so the
                       // host MUST hold a reference to every one of them
+var peerSeq = 0;      // names sessions "s1", "s2", … in the log dispatch plane
+
+// This host is multi-engine by construction (one Session per client) over one
+// process-global LogCore, so records must carry the session that emitted them.
+// Unconditional, not gated on the wire log channel: the on-screen consumer — a
+// LogView inside the served document, which is the only place a log pane CAN
+// live on this seam — scopes itself off Log.origin, and it must be scoped
+// whether or not anyone subscribed over the socket. Cost is a qApp event filter
+// for the process; a --serve host is exactly the case it exists for.
+Log.trackOrigins(true);
 
 // End one served session; the host stays up for the next client.
 function teardown(s, why) {
@@ -99,6 +109,12 @@ function startSession(device, refuse, closeTransport) {
         refuse("busy: " + s.errorString);
         return null;
     }
+    // Name the session in the log dispatch plane BEFORE load(), so the records a
+    // document emits while being constructed are attributed too. ALWAYS, not
+    // only when the wire log channel is on: a served document may hold its own
+    // LogView, and that pane reads `Log.origin` to scope itself to its own
+    // client. Tying this to QOREJS_SERVE_LOG made every pane show every tenant.
+    s.origin = "s" + (++peerSeq);
     // ttyDevice must be an INITIAL property: the Screen swaps in the StreamTty
     // during componentComplete, so a later set would be too late.
     if (!s.load(url, { ttyDevice: device })) {
@@ -176,6 +192,12 @@ if (scheme === "tcp") {
         if (logOn) {
             peer.logBackend = shared.attachLogBackend(
                 peer, function (text) { ws.send(text); }, ownCat);
+            // The containment the channel's opt-in used to stand in for: one
+            // engine per client, one process-global LogCore, so without this a
+            // subscriber reads every other client's document output. Set on the
+            // backend (not in its category rules) so the peer's own
+            // {t:"logfilter"} cannot widen it back.
+            peer.logBackend.setOriginFilter(s.origin);
             // TEXT frames from the client are control only — today, a narrowing
             // of its own log subscription. The tty stream is binary and never
             // arrives here.

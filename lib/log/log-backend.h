@@ -60,6 +60,20 @@ public:
     // accept everything the source gate let through).
     Q_INVOKABLE void setDefaultLevel(const QString& minLevel);
 
+    // Restrict this backend to records carrying `origin` — the per-session
+    // attribution of plans/tui-remote.md §6.4, so a per-peer sink on a
+    // multi-engine host cannot ship one client's records to another. Empty
+    // (default) accepts every origin, i.e. the historical behavior.
+    //
+    // Deliberately NOT part of LogFilter and deliberately NOT reset by
+    // clearFilters(): the category rules are the PEER's subscription (it sends
+    // them, and clearFilters is how a new subscription starts clean), while the
+    // origin is the HOST's containment decision. A peer must not be able to
+    // widen it. Needs LogCore::setTrackOrigins(true) to be meaningful — with
+    // tracking off every record's origin is empty and a non-empty filter
+    // accepts nothing.
+    Q_INVOKABLE void setOriginFilter(const QString& origin);
+
     // Drop every rule and restore the accept-all default (LogFilter::clear).
     // Filters are additive, so this is how a backend whose subscription is owned
     // by a transient peer (the tui-remote log channel: one client sets a filter,
@@ -73,4 +87,5 @@ public:
 private:
     mutable QReadWriteLock m_filterLock;   // setFilter (main thread) vs accepts (emitting thread)
     LogFilter m_filter;                    // guarded by m_filterLock
+    QString   m_origin;                    // session scope, "" = any (m_filterLock)
 };

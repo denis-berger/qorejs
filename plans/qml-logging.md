@@ -18,7 +18,13 @@
 > `Tui.ScrollView` + bound to `Log.history()` via `Log.onLogged` — NOT a C++ Tui
 > subclass (that would need cross-plugin C++ linkage against the Tui plugin
 > `.so`; a QML composition needs none — Tui renders it, Log feeds it). It filters
-> by category + min level and auto-tails. Under a fullscreen `Screen` the
+> by category + min level and auto-tails. **`originFilter` (2026-07-28)** adds a
+> third axis and exists because that binding is to the PROCESS ring: on a host
+> running one engine per client (`qorejs --serve`) an unfiltered view shows every
+> tenant, which the per-backend origin filter does not cover (a view is not a
+> backend). It defaults to `Log.origin` — the singleton is per-engine, so a served
+> document reads its own session's name — and is empty, hence inert, in a
+> single-engine host or with origin tracking off. See `plans/tui-remote.md` §6.4. Under a fullscreen `Screen` the
 > implicit stderr chain would interleave raw records into the alt-screen frame,
 > so slice 4 adds **`Log.muteChain(true)`** — the app owning the terminal mutes
 > the chain (records still reach the ring / backends / LogView, just not stderr);
