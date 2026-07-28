@@ -101,10 +101,23 @@ function quit() {
 }
 ```
 
-[`examples/tui/remote-dashboard.qml`](../../examples/tui/remote-dashboard.qml) is
-a complete dual-mode example — a live device dashboard (CPU arch, kernel,
-memory, load, uptime from `/proc` + `QSysInfo`) meant to be served, but runnable
-locally too.
+Two complete dual-mode examples, both servable and runnable locally:
+
+- [`examples/tui/remote-dashboard.qml`](../../examples/tui/remote-dashboard.qml)
+  — a live device dashboard (CPU arch, kernel, memory, load, uptime from `/proc`
+  + `QSysInfo`). Read-only: nothing to focus, so it exercises rendering and
+  resize.
+- [`examples/tui/remote-form.qml`](../../examples/tui/remote-form.qml) — a
+  settings form: two `Input`s, a `Checkbox`, a `SelectionList` and two
+  `Button`s. This is the one that exercises **input** over the wire — typing,
+  Tab/Shift-Tab focus movement, arrows, the readline chords (Ctrl-W, Ctrl-U) and
+  Enter/Space on a button. Esc ends the session (a focused `Input` would eat a
+  `q`). Driven end-to-end by `tests/tui/test-serve-form.sh`.
+
+> **`focus: true` means "in the focus ring" (focusable), not "focused now"** —
+> that is `activeFocus`, granted to the first focusable item at startup. A widget
+> without `focus: true` is unreachable by Tab, which is the usual reason a served
+> form feels dead.
 
 ## Addresses
 
