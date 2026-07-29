@@ -22,6 +22,12 @@ void TuiInlineRegion::emitExitSequence()
         return;
     m_exited = true;
 
+    // Exiting while a modal holds the screen: the alt-screen restore is the
+    // whole teardown (the tty's own restore sequence emits it), and the inline
+    // cursor-below / erase would address rows in the wrong buffer.
+    if (fullscreen())
+        return;
+
     const int termRows = m_terminal->termSize().height();
 
     QByteArray seq;
@@ -48,6 +54,42 @@ void TuiInlineRegion::setRegionHeight(int v)
         return;
     m_regionHeight = v;
     emit regionHeightChanged();
+}
+
+// -----------------------------------------------------------------------------
+
+bool TuiInlineRegion::fullscreen() const
+{
+    return m_terminal && m_terminal->placement() == TuiTerminalConfig::Fullscreen;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::setFullscreen(bool v)
+{
+    if (!m_terminal || fullscreen() == v)
+        return;
+    if (!m_initDone) {
+        // Before componentComplete the tty has not started, and initTerminal
+        // would set alt-screen back to the placement it was built with. This is
+        // a RUNTIME takeover; a document that wants the whole terminal from the
+        // start should be a Screen.
+        qWarning("Tui.InlineRegion: fullscreen can only be set after the "
+                 "component completes");
+        return;
+    }
+    m_terminal->setPlacement(v ? TuiTerminalConfig::Fullscreen
+                               : TuiTerminalConfig::InlineBottom);
+    if (!v && !m_pendingLog.isEmpty()) {
+        // Back on the normal buffer: replay what the modal (or the host) logged
+        // while there was no scrollback to scroll into.
+        const QStringList pending = std::move(m_pendingLog);
+        m_pendingLog.clear();
+        for (const QString& line : pending)
+            log(line);
+    }
+    emit fullscreenChanged();
+    scheduleRender();
 }
 
 // -----------------------------------------------------------------------------
@@ -111,6 +153,11 @@ void TuiInlineRegion::componentComplete()
 
 void TuiInlineRegion::prepareRegion(int termRows)
 {
+    // While a modal holds the screen the region IS the terminal — the clamp
+    // below would shrink it by a row for a prompt line that is not on screen.
+    if (fullscreen())
+        return;
+
     // Clamp the region to leave at least the prompt's own line visible, then
     // push the effective height to the terminal (size() folds it with the term
     // height). No regionHeightChanged here — the Q_PROPERTY NOTIFY only fires
@@ -130,6 +177,17 @@ void TuiInlineRegion::prepareRegion(int termRows)
 
 void TuiInlineRegion::log(const QString& text)
 {
+    if (!m_terminal->supportsLog()) {
+        // Fullscreen (a modal holds the screen): there is no scrollback to
+        // scroll into and writing the text would corrupt the modal's frame.
+        // Hold it for the flip back. Bounded — a runaway modal must not grow
+        // this without limit.
+        constexpr int kMaxPending = 2000;
+        if (m_pendingLog.size() < kMaxPending)
+            m_pendingLog.append(text);
+        emit logged(text);
+        return;
+    }
     m_terminal->log(text);
     emit logged(text);
 }

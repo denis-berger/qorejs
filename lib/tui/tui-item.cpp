@@ -88,6 +88,13 @@ TuiItem::~TuiItem()
     if (auto* pi = qobject_cast<TuiItem*>(parent()))
         pi->m_children.removeOne(this);
 
+    // Same reasoning one level up: the screen holds raw m_focusedItem /
+    // m_mouseGrabber pointers, so a dynamically destroyed item (a modal torn
+    // down on its `done` signal) must clear them.  findScreen() returns null
+    // once the screen itself is unwinding — by then there is nothing to clear.
+    if (TuiScreenBase* s = findScreen())
+        s->itemDestroyed(this);
+
     if (m_ygNode) {
         YGNodeRef owner = YGNodeGetOwner(m_ygNode);
         if (owner)
@@ -1089,6 +1096,16 @@ TuiItem* TuiItem::authorChildAt(int i) const
         }
     }
     return nullptr;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::adopt(TuiItem* child)
+{
+    if (!child || child == this || m_children.contains(child))
+        return;
+    child->setParent(this);
+    insertChild(m_children.size(), child);
 }
 
 // -----------------------------------------------------------------------------

@@ -1,8 +1,40 @@
 # TUI / custom command interface launched from inside the REPL
 
-> **Status: design exploration.** Nothing implemented. This captures the shape,
-> the feasibility findings, and the recommendation so future-us doesn't
-> re-derive it — and so we pick the right one of three related ideas.
+> **Status: approach 3 LANDED (2026-07-28), fullscreen tier included.** The
+> design below is what was built, with three corrections marked inline (search
+> "CORRECTION"). Shipped surface: a `tui` global installed ONLY by the Tui
+> front-end (`app/qorejs/tui-host.{h,cpp}`, installed in `runReplTui`) with
+> `open(url[, props]) -> Promise` / `close()` / `busy()`; the front-end wiring in
+> `app/qorejs/repl-tui.qml` (`Connections { target: tui }` → hide prompt, flip
+> the region fullscreen, `createObject` + `adopt`, `done` → destroy → restore →
+> settle). Nesting rejects, `Ctrl-C` cancels the modal rather than the session,
+> and a document with no `done` signal is refused rather than wedging the prompt.
+> Bare names resolve CWD-then-import-path (there is no `__filename` at a prompt).
+>
+> The fullscreen tier came from the terminal layer, not from destroying and
+> recreating a Screen: `TuiTerminal::setPlacement()` flips
+> Fullscreen↔InlineBottom at runtime (alt-screen enter/leave, restore-sequence
+> re-push, forced full re-emit at the new `originRow`), exposed to QML as
+> `InlineRegion.fullscreen`. `overlaysSupported()` became a terminal capability
+> (`TuiTerminal::supportsOverlays()`), so a `Popup` works while the region holds
+> the screen. `log()` has no scrollback while fullscreen, so lines are buffered
+> and replayed on the way back. See `plans/tui-terminal-abstraction.md` §5.
+>
+> Two fixes fell out of building it: **`~TuiItem` never cleared the screen's raw
+> `m_focusedItem`/`m_mouseGrabber`**, so destroying a focused item — exactly what
+> a modal does on teardown — segfaulted the next key dispatch
+> (`TuiScreenBase::itemDestroyed`, regression `tests/tui/test-tui-focus-destroy.sh`
+> reproduces the crash without it); and **`createObject(parent)` only sets the
+> QObject parent** — the declarative `data` default property is what routes an
+> item into the visual child list — hence the new `TuiItem::adopt()` plus a
+> public `grantInitialFocus()` (a dynamically created item has no screen when its
+> `focus: true` is applied, so nothing requested focus on its behalf).
+>
+> Tests: `tests/tui/test-repl-modal.sh` (pty), `test-tui-placement.sh` +
+> `test-tui-focus-destroy.sh` (headless `QOREJS_TTY=buffer`). Example:
+> `examples/repl-picker.qml`. Docs: `docs/qorejs/08-repl.md`.
+> Still open from the table below: nesting semantics beyond "refuse" (Q3) and
+> cooked-mode upgrade (Q5, deliberately not built — feature-detect instead).
 
 ## Context — the question
 
@@ -41,11 +73,15 @@ form is the wrong shape and should not be built as a first-class thing.
   via the Screen and feeds keys to the `Input`. There is **no suspend/resume hook**
   anywhere in the `repl` API.
 - **Inline ↔ fullscreen are two configs of one TuiTerminal** (per
-  `plans/tui-terminal-abstraction.md` §5 — itself design-only, not yet built).
-  Today `Screen` and `InlineRegion` are separate classes behind a `s_active`
-  one-per-process singleton; the abstraction collapses them into one terminal
-  with a `Placement { Fullscreen, InlineBottom }` config. A modal TUI leans on
-  exactly this.
+  `plans/tui-terminal-abstraction.md` §5).
+  **CORRECTION (was stale):** the `s_active` one-per-process singleton is long
+  gone — the registry is a `QSet<TuiScreenBase*> s_screens` and the guard is
+  one-CONTROLLING-TERMINAL-per-process, so several screens already coexist. What
+  actually blocked a second fullscreen Screen beside the REPL's InlineRegion is
+  that guard (both want the controlling terminal), not a singleton. The shipped
+  answer keeps ONE screen and flips its terminal's `Placement`
+  (`TuiTerminal::setPlacement`, `InlineRegion.fullscreen`); `Screen` and
+  `InlineRegion` remain separate QML types.
 - **Shared engine + shared event loop.** A TUI launched from a REPL line would
   ride the *same* `QCoreApplication::exec()` the REPL already runs, so
   timers/signals/promises keep firing and — crucially — the TUI operates on the
@@ -121,17 +157,20 @@ the modal doesn't need the risky post-evaluate C++ `.then` path.
 
 **Two tiers, depending on the terminal abstraction:**
 
-- **Inline-overlay modal — feasible today.** Render the command interface as a
-  `Popup`-style overlay (the floating-overlay machinery already exists) within
-  the existing InlineRegion. No new terminal plumbing; just the request
-  primitive + the swap. Good enough for menus, pickers, small forms.
-- **Fullscreen modal — wants `plans/tui-terminal-abstraction.md`.** A real
-  command browser wants the whole screen (alt-screen). Doing that today means
-  destroy-InlineRegion → create-Screen → on-done destroy-Screen → recreate-
-  InlineRegion against the `s_active` singleton: janky, loses scrollback and the
-  crash-safe-restore guarantee. Clean once Inline/Fullscreen are one
-  TuiTerminal's `Placement` config — then a modal is just flipping that config
-  for the duration.
+- **Inline-overlay modal.** **CORRECTION (was wrong):** this was NOT feasible
+  today. `TuiInlineRegion::overlaysSupported()` returned a hardcoded `false` and
+  `TuiPopup::doOpen` turned an inline `Popup` into a `qWarning` + forced-closed —
+  so the "MVP without the terminal abstraction" did not exist. Overlays are now
+  a terminal capability that follows placement, which means the inline tier and
+  the fullscreen tier are the same code path, not two.
+- **Fullscreen modal — LANDED, and it did not need the Screen/InlineRegion
+  merge.** The prediction ("a modal is just flipping that config for the
+  duration") held exactly; what it over-estimated was the prerequisite.
+  `TuiTerminalConfig::Placement` — plus `size()`/`originRow()`/`altScreen()` —
+  already existed from slice B; only a runtime `setPlacement()` was missing.
+  Scrollback and the crash-safe restore both survive: the alt-screen never
+  touches the normal buffer, and the flip updates `TuiAnsiTty::setAltScreen` so
+  LocalTty's signal-safe `doRestore` stays correct mid-modal.
 
 ## Contract sketch
 
@@ -169,6 +208,24 @@ Connections {
     }
 }
 ```
+
+**CORRECTION — three things in that sketch do not work as written** (see
+`app/qorejs/repl-tui.qml` for what shipped):
+
+1. **`forceActiveFocus()` does not exist** in this codebase, and
+   `TuiItem::setFocus` is a no-op when the flag is already `true` — the REPL's
+   `Input` is declared `focus: true`, so re-showing it re-requests nothing. The
+   prompt must drop focus (`inp.focus = false`) *before* hiding and set it again
+   after showing.
+2. **`createObject(root, props)` only sets the QObject parent.** It is the
+   declarative `data` default property that routes an item into the visual child
+   list, so the modal would never lay out or paint — hence the new
+   `TuiItem::adopt(child)`, plus `grantInitialFocus()` afterwards (the modal's
+   own `focus: true` was applied while it had no screen).
+3. **The promise's `resolve` is not a signal parameter.** No signal in this tree
+   carries a `QJSValue`; the host keeps resolve/reject as members and the
+   front-end calls `tui.settle(result)` / `tui.fail(message)`. The signal carries
+   `(QString url, QVariantMap props)` only.
 
 The loaded component is just a normal Tui document — it sees the same globals
 (`db`, `repl`, `QFile`, …), can call back into `repl.evaluate`, and closes itself

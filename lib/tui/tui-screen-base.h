@@ -80,6 +80,12 @@ public:
     void focusNext();
     void focusPrevious();
 
+    // Focus the first focusable item in tree order (skipping hidden subtrees).
+    // Run at componentComplete, and again by a host that swapped the visible
+    // subtree at runtime — an item created dynamically has no screen yet when
+    // its `focus: true` is applied, so nothing requested focus on its behalf.
+    Q_INVOKABLE void grantInitialFocus();
+
     TuiItem* focusedItem() const { return m_focusedItem; }
 
     // Overlay (Popup) registration.  An open overlay floats above the tree:
@@ -89,9 +95,19 @@ public:
     void addOverlay(TuiItem* overlay);
     void removeOverlay(TuiItem* overlay);
 
-    // Whether this root supports floating overlays.  Fullscreen Screen: yes;
-    // InlineRegion: no (there is no room above the live region to draw into).
-    virtual bool overlaysSupported() const { return true; }
+    // Drop every raw pointer this screen holds to `item`.  Called from
+    // ~TuiItem: m_focusedItem/m_mouseGrabber are raw (the overlay saved-focus
+    // vector is QPointer and self-nulls), so destroying a focused or
+    // mouse-grabbing item — which is exactly what a dynamically created modal
+    // does on teardown — otherwise leaves the next key/mouse dispatch
+    // dereferencing freed memory.
+    void itemDestroyed(TuiItem* item);
+
+    // Whether this root supports floating overlays.  A terminal capability
+    // (§5), not a subclass trait: it follows the CURRENT placement, so an
+    // InlineRegion that has flipped to fullscreen for a modal can float a
+    // Popup, and flips back to refusing one when the region returns.
+    bool overlaysSupported() const;
 
     // Resolve the focused item's hardware-cursor state into the struct the
     // terminal consumes. {visible=false} when no text widget holds focus.
@@ -114,7 +130,6 @@ signals:
 
 protected:
     void initTerminal(bool altScreen);
-    void grantInitialFocus();
     // Paint the item subtree into `buf`. (The buffer + tier live in the
     // terminal now; passed explicitly so paintTree has no implicit member
     // dependency and the recursive call threads them down.)

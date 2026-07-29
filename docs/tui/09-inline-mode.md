@@ -75,13 +75,43 @@ paint, stdin handling, SIGWINCH resize. They differ only in territory:
 |---|----------|----------------|
 | Terminal | alternate screen, full | primary screen, bottom `regionHeight` rows |
 | Scrollback | hidden while running | preserved; `log()` adds to it |
-| [Overlays](08-overlays.md) (`Popup`) | supported | **not** supported |
+| [Overlays](08-overlays.md) (`Popup`) | supported | **not** supported (unless `fullscreen`, below) |
 | `console.log` | ⚠️ writes onto the screen — avoid (see [Running & testing](13-running-and-testing.md#debugging)) | redirected into scrollback via `log()` — safe |
 | Use for | full-screen apps | progress bars, prompts, status lines |
 
 Everything else — widgets, layout, focus, keyboard, mouse, theming — works the
 same in both. Overlays are the one exception: they need the whole screen to
 paint over, so `Popup` warns and stays closed inside an `InlineRegion`.
+
+## Taking the whole terminal temporarily — `fullscreen`
+
+An `InlineRegion` can borrow the entire terminal and give it back:
+
+```qml
+InlineRegion {
+    id: region
+    regionHeight: 1
+    // ... later, e.g. to host a modal:
+    // region.fullscreen = true    → alt-screen, region == terminal
+    // region.fullscreen = false   → back to the bottom rows
+}
+```
+
+While `fullscreen` is `true` the region behaves like a `Screen`: overlays
+(`Popup`) work, and the row above the region is no longer reserved. The normal
+buffer is untouched underneath, so the region — and all the scrollback above it
+— comes back exactly as it was.
+
+Two things change while it holds the screen:
+
+- **`log()` has no scrollback to scroll into.** Lines are held (bounded) and
+  replayed into the scrollback when `fullscreen` goes back to `false`, rather
+  than being written over the frame.
+- **Overlay support follows the flip**, because it is a property of the terminal
+  placement rather than of the QML type.
+
+This is what `qorejs -i` uses to host a modal launched with `tui.open()` — see
+[the REPL docs](../qorejs/08-repl.md#launching-a-tui-from-the-prompt--the-tui-global).
 
 ## Notes
 

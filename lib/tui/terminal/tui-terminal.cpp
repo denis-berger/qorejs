@@ -105,6 +105,32 @@ int TuiTerminal::originRow() const
 
 // -----------------------------------------------------------------------------
 
+void TuiTerminal::setPlacement(TuiTerminalConfig::Placement p)
+{
+    if (m_cfg.placement == p)
+        return;
+    m_cfg.placement = p;
+
+    // The tty must agree about alt-screen: LocalTty's async-signal-safe
+    // atexit/signal doRestore reads its own flag, so a crash while flipped
+    // would otherwise emit the wrong restore bytes.
+    if (m_tty) {
+        m_tty->setAltScreen(altScreen());
+        m_tty->write(altScreen() ? QByteArray(tui::kEnterAlt)
+                                 : QByteArray(tui::kRestoreAlt));
+    }
+    // Same reason, for a tty that replays the sequence itself on stop().
+    pushRestore();
+
+    // The next frame lands at a different originRow over different content;
+    // a diff against the old front buffer would be nonsense.
+    m_forceFull = true;
+
+    // The region changed even though the terminal did not — the Screen re-runs
+    // prepareRegion + re-sizes the back buffer off this.
+    emit termResized(termSize());
+}
+
 void TuiTerminal::setDiffEnabled(bool e)
 {
     m_diffEnabled = e;

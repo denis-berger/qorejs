@@ -64,6 +64,55 @@ front-end (telnet, socket, embedded) reuses the same evaluator that drives
 `console.log` over the transport (only synchronous output is attributed; later
 async settlement still hits host stdout).
 
+## Launching a TUI from the prompt — the `tui` global
+
+On the Tui front-end (interactive TTY only) the REPL also exposes a `tui`
+global. `tui.open(url, props)` swaps the prompt for a full-screen TUI document,
+runs it against the **live engine state** built at the prompt, and resolves a
+Promise with its result:
+
+```js
+> var db = new QSqlDatabase(...)          // built at the prompt
+> tui.open("db-browser.qml", { db: db }).then(function (row) {
+...   console.log("picked " + row)
+... })
+Promise { <pending> }
+```
+
+The prompt disappears, the document takes the whole terminal (alt-screen), and
+when it finishes the prompt returns with the scrollback intact.
+
+**The modal contract** — a document loaded this way must:
+
+- declare `signal done(var result)` and emit it **exactly once**, funnelling
+  every close path (OK / Cancel / Esc / click-outside) through one emitter;
+- **never call `Qt.quit()`** — that ends the REPL process, not the modal. Signal
+  `done` and let the host tear it down.
+
+This is the same contract `examples/dialog.qml` documents for the
+launch-from-a-script case. See `examples/repl-picker.qml` for a working one.
+
+| | |
+|---|---|
+| `tui.open(url[, props])` | → Promise. `props` become the component's initial properties. |
+| `tui.close()` | tear the live modal down from the host side; rejects its promise. |
+| `tui.busy()` | `bool` — a modal is live. |
+
+Details worth knowing:
+
+- **Names resolve like a shell argument**: an explicit `file:`/`qrc:` URL or an
+  absolute path passes through; a bare name is looked up in the working
+  directory first, then the engine's QML import paths. (There is no
+  `__filename` at a prompt to anchor a relative path against.)
+- **Nesting is refused.** A second `tui.open` while a modal is live rejects.
+- **`Ctrl-C` cancels the modal**, not the session; the promise rejects with
+  `"interrupted"`.
+- **Output logged while the modal holds the screen is buffered**, not written
+  over its frame — it replays into the scrollback when the prompt returns.
+- **Cooked mode has no `tui`.** Piped/non-TTY sessions, telnet and embedded
+  console front-ends run the same `repl` core but cannot host a modal, so
+  feature-detect with `typeof tui !== "undefined"`.
+
 ## Notes
 
 - See also: `examples/telnet-repl.js` (socket-REPL in JS), `examples/sqlite-repl.js`,

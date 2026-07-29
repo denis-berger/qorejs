@@ -302,7 +302,7 @@ void TuiScreenBase::doRender()
     const tui::ColorTier tier = m_terminal->colorTier();
     for (int i = 0; i < childCount(); ++i)
         paintTree(childAt(i), buf, tier);
-    if (overlaysSupported())   // Fullscreen only; InlineRegion has no room above
+    if (overlaysSupported())   // alt-screen only; an inline region has no room above
         paintOverlays(buf, tier);
 
     m_terminal->present(cursorInfoForFocused());
@@ -432,6 +432,31 @@ void TuiScreenBase::removeOverlay(TuiItem* overlay)
     // Restore focus to whatever held it before this overlay opened.
     setFocusedItem(restore);
     scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+bool TuiScreenBase::overlaysSupported() const
+{
+    return m_terminal ? m_terminal->supportsOverlays() : true;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiScreenBase::itemDestroyed(TuiItem* item)
+{
+    // Runs from ~TuiItem, so `item` is already a husk — compare pointers only,
+    // never dereference it.  m_overlaySavedFocus is QPointer and self-nulls;
+    // the index-parallel m_overlays entry must go with the overlay itself.
+    if (m_focusedItem == item)
+        m_focusedItem = nullptr;
+    if (m_mouseGrabber == item)
+        m_mouseGrabber = nullptr;
+    const int idx = m_overlays.indexOf(item);
+    if (idx >= 0) {
+        m_overlays.removeAt(idx);
+        m_overlaySavedFocus.removeAt(idx);
+    }
 }
 
 // -----------------------------------------------------------------------------

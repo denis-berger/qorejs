@@ -218,8 +218,13 @@ takes a `const tui::KeyEvent&` (`{ key, modifiers, text }`) — so C++ widgets c
 act on chords (the `Input` readline keys) and the struct can grow new fields
 without re-churning every override; QML still reads modifiers from the Screen's
 `lastModifiers` property + `Mod.*`.
+The Tui front-end also hosts a **modal TUI launched from a REPL line** — the
+`tui` global (see the "TUI from the REPL" open-topics entry): a submitted line
+calls `tui.open(url, props)`, the prompt is swapped for a fullscreen document in
+the SAME engine (so it sees whatever was built at the prompt), and its
+`done(result)` settles the promise and restores the prompt.
 Tests: `tests/test-repl.sh` (cooked-mode) + `tests/test-repl-tui.sh` (pty-driven
-Tui). TAB completion LANDED: the `Input` emits a generic `tabPressed` signal
+Tui) + `tests/tui/test-repl-modal.sh` (pty-driven modal). TAB completion LANDED: the `Input` emits a generic `tabPressed` signal
 (delivered only when the host sets `acceptsTab: true`, mirroring `upPressed`/
 `downPressed`), and the Tui front-end drives `repl.complete(text, cursor)` — a
 front-end-agnostic `Repl` core method returning `{start, prefix, common,
@@ -302,6 +307,10 @@ Session                                 // isolated QQmlEngine on THIS thread + 
                                         // get/set/invoke/on(signal, cb), destroy().
                                         // NO QJSValue crosses the seam (all QVariant); no exit
                                         // global inside; live-engine cap QOREJS_MAX_SESSIONS (16)
+tui                                     // ONLY under `qorejs -i` on a TTY (Tui front-end):
+                                        // open(url[,props])->Promise launches a fullscreen modal
+                                        // TUI over the live engine state, close(), busy().
+                                        // Absent elsewhere — feature-detect with `typeof tui`.
 repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}} (reflects a Qt-wrapped value's readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject), interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums} (the whole QMetaObject in raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
@@ -1124,10 +1133,41 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   Remaining: thread-per-connection (deferred with wui §9.6a — build it once, for
   both); D's remote/multiplexed transport half (telnet IAC; the Screen-guard
   half of that is done — see the terminal-abstraction entry).
-- **TUI from the REPL** — `plans/tui-from-repl.md`: launching a TUI / custom
-  command interface *from inside* `qorejs -i` as a front-end modal (not fd
-  seizure) — the local half of interactive-hosting D, complementing `tui-remote`
-  (the spatial axis). Design only; all three consume `tui-terminal-abstraction`.
+- **TUI from the REPL** — `plans/tui-from-repl.md`: **LANDED (2026-07-28)**, the
+  local half of interactive-hosting D. A modal TUI launched *from inside*
+  `qorejs -i` as a front-end modal, not fd seizure: the new **`tui` global**
+  (`app/qorejs/tui-host.{h,cpp}`, installed ONLY by `runReplTui` — cooked-mode/
+  telnet/embedded hosts leave it undefined, which is the feature-detect) gives
+  `open(url[, props]) -> Promise` / `close()` / `busy()`. `Repl::evaluate` is
+  SYNCHRONOUS inside the submit handler, so `open` cannot block: it stores
+  resolve/reject (a JS Promise shim, the `QHostInfo` pattern — no signal in this
+  tree carries a `QJSValue`) and emits `modalRequested(url, props)` QUEUED, so
+  `repl-tui.qml` swaps its prompt only after the whole evaluate unwinds. The
+  modal contract is `examples/dialog.qml`'s: `signal done(var result)`, one close
+  funnel, never `Qt.quit()`. Nesting rejects; Ctrl-C cancels the modal, not the
+  session; a document with no `done` is refused rather than wedging the prompt;
+  bare names resolve CWD-then-import-path (no `__filename` at a prompt).
+  **The fullscreen tier came from the terminal layer, not from a second Screen**
+  (which the one-controlling-terminal guard would refuse):
+  `TuiTerminal::setPlacement()` flips Fullscreen↔InlineBottom live — alt-screen
+  enter/leave, `setAltScreen` on the tty so LocalTty's signal-safe restore stays
+  correct mid-modal, forced full re-emit at the new `originRow` — surfaced as
+  `InlineRegion.fullscreen`. `overlaysSupported()` is now a TERMINAL capability
+  (`supportsOverlays()`), so a `Popup` works while the region holds the screen
+  and is refused again when it returns; `log()` buffers while fullscreen (no
+  scrollback) and replays on the way back. Two defects fell out of building it:
+  **`~TuiItem` never cleared the screen's raw `m_focusedItem`/`m_mouseGrabber`**,
+  so destroying a focused item — exactly a modal's teardown — segfaulted the next
+  key dispatch (`TuiScreenBase::itemDestroyed`; `test-tui-focus-destroy.sh`
+  reproduces the crash without the fix), and **`createObject(parent)` only sets
+  the QObject parent** — the declarative `data` default property is what routes
+  an item into the visual child list — hence `TuiItem::adopt()` + a public
+  `grantInitialFocus()` (a dynamically created item has no screen when its
+  `focus: true` is applied). Tests: `tests/tui/test-repl-modal.sh` (pty),
+  `test-tui-placement.sh`, `test-tui-focus-destroy.sh`. Example:
+  `examples/repl-picker.qml`. Docs: `docs/qorejs/08-repl.md`.
+  Remaining: nested modals (refused, not stacked) and the cooked-mode upgrade
+  (deliberately not built — feature-detect instead).
 - **Hierarchical CLI framework** — `plans/hierarchical-cli.md`: a RouterOS-style
   modal command interface (navigate the command tree like a filesystem; context
   `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable

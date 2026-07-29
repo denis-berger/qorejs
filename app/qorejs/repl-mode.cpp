@@ -1,6 +1,7 @@
 #include "repl-mode.h"
 
 #include "repl.h"
+#include "tui-host.h"
 #include "event-tracker.h"
 
 #include <QCoreApplication>
@@ -127,6 +128,12 @@ int runReplTui(QQmlEngine& engine, EventTracker& tracker)
     // Same lifetime contract as runRepl: keep the loop alive (the InlineRegion
     // owns stdin in raw mode and quits via Qt.quit()/Ctrl-C, not the tracker).
     tracker.disableAutoQuit();
+
+    // The `tui` global exists only here: it needs a front-end that can host a
+    // modal. Cooked mode installs nothing, so scripts feature-detect with
+    // `typeof tui !== "undefined"`. Install BEFORE create() so the document's
+    // Connections { target: tui } resolves.
+    TuiHost::install(engine);
 
     QQmlComponent comp(&engine, QUrl(QStringLiteral("qrc:/qorejs/repl-tui.qml")));
     if (comp.isError()) {

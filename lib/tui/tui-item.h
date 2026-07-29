@@ -410,6 +410,13 @@ public:
     // requestRender() to repaint; requestLayout() additionally re-runs Yoga
     // (use when a change affects the widget's measured size). Same role as
     // acceptKey() — surfacing an existing internal call to QML, not new logic.
+    // Adopt a dynamically created item as a visual child. QML's
+    // createObject(parent) only sets the QObject parent — it is the declarative
+    // `data` default property that routes an item into the child list, and
+    // dynamic creation bypasses it, so the item would never lay out or paint.
+    // Teardown needs no counterpart: ~TuiItem unlinks itself.
+    Q_INVOKABLE void adopt(TuiItem* child);
+
     Q_INVOKABLE void requestRender() { scheduleRender(); }
     Q_INVOKABLE void requestLayout() { scheduleLayout(); }
 

@@ -65,6 +65,20 @@ public:
     int   originRow() const;      // 1 (Fullscreen) | termH - size().height() + 1 (Inline)
     bool  altScreen() const { return m_cfg.placement == TuiTerminalConfig::Fullscreen; }
 
+    // --- placement (reactive; §5) ---
+    // Flipping at runtime is how an InlineRegion hands the whole terminal to a
+    // modal and takes it back: enter/leave the alt-screen, re-push the restore
+    // sequence, force a full re-emit at the new originRow, and announce the
+    // region change. The normal buffer (and the region's scrollback) is intact
+    // on the way back, because the alt-screen never touched it.
+    TuiTerminalConfig::Placement placement() const { return m_cfg.placement; }
+    void setPlacement(TuiTerminalConfig::Placement p);
+
+    // Capabilities derived from placement (§5): overlays need room above the
+    // region, scrollback logging needs a normal buffer to scroll into.
+    bool supportsOverlays() const { return altScreen(); }
+    bool supportsLog() const { return !altScreen(); }
+
     // --- painting surface ---
     tui::CellBuffer& buffer() { return m_back; }   // back buffer; doRender sizes+clears+paints into it
     tui::ColorTier   colorTier() const { return m_tier; }

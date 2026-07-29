@@ -64,7 +64,8 @@
 > `examples/tui/remote-dashboard.qml` (dual-mode served/local device dashboard);
 > docs at `docs/tui/14-remote.md` (incl. the no-auth/no-TLS security note).
 > Remaining: §5 deferred sub-parts (regionHeight/clearOnExit →
-> `TuiTerminalConfig`; `overlaysSupported()` → terminal capability — no dedup gain).
+> `TuiTerminalConfig`, and the regionHeight grow path — no dedup gain;
+> `overlaysSupported()` → terminal capability LANDED with the placement flip).
 > **§7.3 LANDED (main-thread multi-engine).** The threading question resolved in
 > favour of the single-loop shape: a new JS-facing `Session`
 > (`lib/qore-runtime/session.{h,cpp}`, registered beside `Worker` in
@@ -349,10 +350,29 @@ first-frame logic.
 > `prepareRegion(termRows)` virtual (inline `regionHeight` clamp + `setRegionHeight`).
 > `resized()` fires on the back/region dimension mismatch, equivalent to both old
 > `sizeChanged` rules. The subclasses dropped their `doRender` overrides.
-> **Deferred sub-parts (no dedup gain, churn stable QML API):** moving
-> `regionHeight`/`clearOnExit` into `TuiTerminalConfig`, and making
-> `overlaysSupported()` a `TuiTerminal` capability — they stay as `InlineRegion`
-> Q_PROPERTY / `TuiScreenBase` virtual. The table/design below is the full vision.
+> **RUNTIME PLACEMENT FLIP LANDED (2026-07-28)** — the piece
+> `plans/tui-from-repl.md` needed. `TuiTerminal::setPlacement()` switches
+> Fullscreen↔InlineBottom on a live terminal: `setAltScreen` on the tty (so
+> LocalTty's signal-safe `doRestore` stays correct mid-flip), the
+> `kEnterAlt`/`kRestoreAlt` bytes, `pushRestore()`, `m_forceFull` for a full
+> re-emit at the new `originRow()`, and a `termResized` so the Screen re-runs
+> `prepareRegion` and re-sizes the back buffer. Exposed to QML as
+> `InlineRegion.fullscreen` (a temporary takeover, not a new public enum;
+> `Screen` is unaffected). `overlaysSupported()` **became a terminal
+> capability** as designed (`TuiTerminal::supportsOverlays()`, mirrored by
+> `supportsLog()`): it is no longer a `TuiScreenBase` virtual and no longer a
+> subclass trait, so an InlineRegion that has taken the screen can float a
+> `Popup` and refuses one again when the region returns. Consequences handled in
+> `TuiInlineRegion`: `prepareRegion` and `emitExitSequence` no-op while
+> fullscreen (region == terminal; the alt-screen restore IS the teardown), and
+> `log()` has no scrollback to scroll into so lines are buffered (bounded) and
+> replayed on the way back. Covered by `tests/tui/test-tui-placement.sh`.
+> **Still deferred:** moving `regionHeight`/`clearOnExit` into
+> `TuiTerminalConfig` (no dedup gain, churns a stable QML API), and the
+> `regionHeight` GROW path — the region's newline allocation is one-shot at
+> `componentComplete`, so raising `regionHeight` later still does not push more
+> scrollback. A modal does not need it (the alt-screen leaves the normal buffer
+> untouched), so it stayed unbuilt.
 
 Today `TuiScreen::doRender` and `TuiInlineRegion::doRender` are ~90% copy-paste.
 Every delta is a *terminal-presentation* concern; NONE is scene-graph:
