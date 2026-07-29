@@ -1104,6 +1104,15 @@ void TuiItem::adopt(TuiItem* child)
 {
     if (!child || child == this || m_children.contains(child))
         return;
+    // Refuse a cross-screen reparent: a child already rooted in another Screen's
+    // tree carries that screen's focus/mouse/overlay bookkeeping and its
+    // terminal, and must not be yanked into this one. A dynamically created
+    // item (the createObject(parent) case this was built for) has no screen
+    // yet, so the guard never trips on the intended path.
+    if (TuiScreenBase* theirs = child->findScreen()) {
+        if (theirs != findScreen())
+            return;
+    }
     child->setParent(this);
     insertChild(m_children.size(), child);
 }

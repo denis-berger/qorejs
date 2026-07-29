@@ -61,4 +61,5 @@ private:
     // log() lines emitted while fullscreen; replayed into the scrollback when
     // the region comes back. Bounded so a chatty modal cannot grow it forever.
     QStringList m_pendingLog;
+    bool        m_pendingWarned = false;   // one cap-hit warning per fullscreen stay
 };

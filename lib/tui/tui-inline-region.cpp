@@ -81,12 +81,15 @@ void TuiInlineRegion::setFullscreen(bool v)
     m_terminal->setPlacement(v ? TuiTerminalConfig::Fullscreen
                                : TuiTerminalConfig::InlineBottom);
     if (!v && !m_pendingLog.isEmpty()) {
-        // Back on the normal buffer: replay what the modal (or the host) logged
-        // while there was no scrollback to scroll into.
+        // Back on the normal buffer: flush what the modal (or the host) logged
+        // while there was no scrollback to scroll into. Write straight to the
+        // terminal — log() would re-emit `logged`, but that fired already when
+        // each line was buffered, so replaying must not fire it a second time.
         const QStringList pending = std::move(m_pendingLog);
         m_pendingLog.clear();
+        m_pendingWarned = false;
         for (const QString& line : pending)
-            log(line);
+            m_terminal->log(line);
     }
     emit fullscreenChanged();
     scheduleRender();
@@ -183,8 +186,16 @@ void TuiInlineRegion::log(const QString& text)
         // Hold it for the flip back. Bounded — a runaway modal must not grow
         // this without limit.
         constexpr int kMaxPending = 2000;
-        if (m_pendingLog.size() < kMaxPending)
+        if (m_pendingLog.size() < kMaxPending) {
             m_pendingLog.append(text);
+        } else if (!m_pendingWarned) {
+            // Warn once per fullscreen stint — the cap is reset (and the flag
+            // cleared) on the flip back, so a later stay warns again if needed.
+            m_pendingWarned = true;
+            qWarning("Tui.InlineRegion: pending log capped at %d lines while "
+                     "fullscreen; further lines are dropped until the region "
+                     "returns", kMaxPending);
+        }
         emit logged(text);
         return;
     }
