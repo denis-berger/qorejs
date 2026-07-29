@@ -44,23 +44,7 @@ public:
     Q_INVOKABLE QString applicationName() const               { return QSettings::applicationName(); }
     Q_INVOKABLE QString organizationName() const              { return QSettings::organizationName(); }
 
-    enum Format {
-        NativeFormat  = QSettings::NativeFormat,
-        IniFormat     = QSettings::IniFormat,
-        InvalidFormat = QSettings::InvalidFormat,
-    };
-    Q_ENUM(Format)
-
-    enum Scope {
-        UserScope   = QSettings::UserScope,
-        SystemScope = QSettings::SystemScope,
-    };
-    Q_ENUM(Scope)
-
-    enum Status {
-        NoError     = QSettings::NoError,
-        AccessError = QSettings::AccessError,
-        FormatError = QSettings::FormatError,
-    };
-    Q_ENUM(Status)
+    // Format/Scope/Status are QSettings' own Q_ENUMs and reach JS through
+    // inheritance (quirk #1) — no mirror needed. tests/test-qsettings.js
+    // asserts they resolve.
 };

@@ -9,9 +9,8 @@
 class EventTracker;
 
 // JS-facing QSslSocket wrapper — raw TLS client/server (Python `ssl`/`socket`,
-// Node `tls`). Mirrors js-tcp-socket's tracker lifecycle and the
-// QAbstractSocket enum mirrors (quirk #1 — inherited Q_ENUMs don't propagate
-// through newQMetaObject), and adds the SSL surface.
+// Node `tls`). Mirrors js-tcp-socket's tracker lifecycle and adds the SSL
+// surface.
 //
 // Minimal cert/key handling uses FILE-BASED loaders (PEM) rather than exposing
 // full QSslCertificate/QSslKey wrapper classes — enough for client-cert auth
@@ -30,39 +29,12 @@ class JsSslSocket : public QSslSocket {
     QML_NAMED_ELEMENT(SslSocket)
 
 public:
-    // --- QAbstractSocket enums (mirrored; same set as JsTcpSocket) ---
-    enum SocketState {
-        UnconnectedState = QAbstractSocket::UnconnectedState,
-        HostLookupState  = QAbstractSocket::HostLookupState,
-        ConnectingState  = QAbstractSocket::ConnectingState,
-        ConnectedState   = QAbstractSocket::ConnectedState,
-        BoundState       = QAbstractSocket::BoundState,
-        ClosingState     = QAbstractSocket::ClosingState,
-        ListeningState   = QAbstractSocket::ListeningState,
-    };
-    Q_ENUM(SocketState)
-
-    enum SocketError {
-        ConnectionRefusedError      = QAbstractSocket::ConnectionRefusedError,
-        RemoteHostClosedError       = QAbstractSocket::RemoteHostClosedError,
-        HostNotFoundError           = QAbstractSocket::HostNotFoundError,
-        SocketAccessError           = QAbstractSocket::SocketAccessError,
-        SocketResourceError         = QAbstractSocket::SocketResourceError,
-        SocketTimeoutError          = QAbstractSocket::SocketTimeoutError,
-        DatagramTooLargeError       = QAbstractSocket::DatagramTooLargeError,
-        NetworkError                = QAbstractSocket::NetworkError,
-        AddressInUseError           = QAbstractSocket::AddressInUseError,
-        SocketAddressNotAvailableError = QAbstractSocket::SocketAddressNotAvailableError,
-        UnsupportedSocketOperationError = QAbstractSocket::UnsupportedSocketOperationError,
-        ProxyAuthenticationRequiredError = QAbstractSocket::ProxyAuthenticationRequiredError,
-        SslHandshakeFailedError     = QAbstractSocket::SslHandshakeFailedError,
-        UnknownSocketError          = QAbstractSocket::UnknownSocketError,
-        OperationError              = QAbstractSocket::OperationError,
-        TemporaryError              = QAbstractSocket::TemporaryError,
-    };
-    Q_ENUM(SocketError)
-
-    // --- QSsl enums (mirrored). TlsV1_0/1_1 omitted (deprecated in Qt6). ---
+    // QAbstractSocket's SocketState/SocketError and QSslSocket's own
+    // PeerVerifyMode are inherited Q_ENUMs (quirk #1) — not mirrored.
+    //
+    // --- QSsl enums. SslProtocol IS mirrored: QSsl declares it with
+    // Q_ENUM_NS on the NAMESPACE, not on QSslSocket, so there is no
+    // inheritance path to it. TlsV1_0/1_1 omitted (deprecated in Qt6). ---
     enum SslProtocol {
         TlsV1_2         = QSsl::TlsV1_2,
         TlsV1_3         = QSsl::TlsV1_3,
@@ -70,14 +42,6 @@ public:
         SecureProtocols = QSsl::SecureProtocols,
     };
     Q_ENUM(SslProtocol)
-
-    enum PeerVerifyMode {
-        QueryPeer       = QSslSocket::QueryPeer,
-        VerifyNone      = QSslSocket::VerifyNone,
-        VerifyPeer      = QSslSocket::VerifyPeer,
-        AutoVerifyPeer  = QSslSocket::AutoVerifyPeer,
-    };
-    Q_ENUM(PeerVerifyMode)
 
     static void setTracker(EventTracker* t) { s_tracker = t; }
 

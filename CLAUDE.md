@@ -398,9 +398,17 @@ method; #11 was rewritten this way on Qt 6.8.2).
    `QIODevice`) and `JsKeys` (mirrors the plain-namespace `tui::Key`/
    `tui::Modifier`, which live on no `QObject`). `JsProcess`'s
    `ProcessState`/`ExitStatus`/`ProcessError`/`ProcessChannelMode` mirrors
-   are therefore unnecessary on 6.8.2 (left in place — harmless); new
-   subclassing wrappers should inherit instead. Regression:
-   `tests/test-v4-quirks.js`.
+   are unnecessary on 6.8.2 (left in place — harmless). **The broader
+   cleanup landed (2026-07):** the socket/serial/settings wrappers had their
+   hand-written enum mirrors removed and now resolve inheritance-only — the
+   only mirrors KEPT are genuinely load-bearing: `BindMode` on the sockets
+   and `OpenModeFlag` on `JsSerialPort` (Qt declares these without any
+   `Q_ENUM`/`Q_FLAG` at all, so there is nothing to inherit), `SslProtocol`
+   on `JsSslSocket` (it's `Q_ENUM_NS` on the `QSsl` namespace, not on the
+   class), and `Operation` on `JsNetworkAccessManager` (declared without
+   `Q_ENUM`). Regression: `tests/test-v4-quirks.js` (asserts 44 inherited
+   names resolve across `QSettings`/`QTcpSocket`/`QUdpSocket`/`QSslSocket`/
+   `QSerialPort`).
 
 2. **V4 in Qt 6.8 does NOT accept `async`/`await` syntax.** Use
    `.then()` chains. Promise itself works fine. Rechecked on 6.8.2 (still
@@ -1248,9 +1256,23 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   Core+Qml and an image ships only the Qt libs it uses (`QOREJS_BUILD_*` /
   `BR2_PACKAGE_QOREJS_*` gate each). Reverses the no-dlopen-modules rule for
   first-party plugins.
-- **V4 quirks audit** — `plans/v4-quirks.md`: standing pass to re-verify the
-  exact scope of each "V4 quirks" entry above; some are stale/over-broad and
-  cost us needless workarounds. #11 done (verified on 6.8.2).
+- **V4 quirks audit** — `plans/v4-quirks.md`: **the sweep is DONE (2026-07, Qt
+  6.8.2)** — all 36 numbered quirks addressed: 24 re-probed with throwaway
+  `probe-quirk*.h` classes (reverted before commit) or `qorejs -e` probes, 11
+  coverage-mapped to the existing green test that re-checks them on a Qt bump
+  (#4, #18/#19, #22, #24, #25, #27, #30, #31, #33, #36), 1 skipped (#34 —
+  re-probing needs a throwaway `QML_ATTACHED` plugin and no shipped code calls
+  an attached method since the `LOG.INF` sugar was killed). The premise held:
+  four notes were REFUTED or merged (#1 inherited `Q_ENUM`s DO propagate, #3
+  `.connect(fn)` DOES get all args, #9 merged into #32) and four sharpened (#10
+  full `Array.prototype`, #15, #26, #28) — each had been costing a real design
+  tax in mirrors, forwarders and renames. Regression: `tests/test-v4-quirks.js`.
+  A doc sweep corrected the stale restatements of #1/#3/#9/#10/#26 across
+  `docs/`. Not in the plan's Done list: **#37** (object spread rejected, array
+  spread works), verified at discovery on 6.8.2 after the audit closed. What
+  remains is standing, not scheduled: **re-probe on every Qt bump** — #2
+  (`async`/`await`, QTBUG-58620) is the one worth watching, since it gates the
+  `.then()`-chain discipline the whole tree is written in.
 - **Hard exit** — `plans/done/hard-exit.md`: **DONE.** qorejs `exit()` is
   deferred (quirk #7), so code after `exit()`/`QCommandLineParser.process()`
   used to leak (`--help` printed help then ran the script body). `process()`

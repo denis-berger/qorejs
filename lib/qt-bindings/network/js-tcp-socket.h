@@ -10,52 +10,16 @@ class EventTracker;
 // connected so scripts using .connect() or signalToPromise on socket
 // signals don't auto-quit prematurely.
 //
-// QAbstractSocket enums are mirrored here — inherited Q_ENUMs don't
-// propagate through newQMetaObject().
+// QAbstractSocket's own Q_ENUMs (SocketState, SocketError,
+// NetworkLayerProtocol) reach JS through inheritance (quirk #1) and are NOT
+// mirrored. BindMode is: Qt declares `enum BindFlag` + Q_DECLARE_FLAGS with
+// no Q_ENUM/Q_FLAG at all, so there is nothing to inherit — and the JS-facing
+// name differs from Qt's too.
 class JsTcpSocket : public QTcpSocket {
     Q_OBJECT
     QML_NAMED_ELEMENT(TcpSocket)
 
 public:
-    enum SocketState {
-        UnconnectedState = QAbstractSocket::UnconnectedState,
-        HostLookupState  = QAbstractSocket::HostLookupState,
-        ConnectingState  = QAbstractSocket::ConnectingState,
-        ConnectedState   = QAbstractSocket::ConnectedState,
-        BoundState       = QAbstractSocket::BoundState,
-        ClosingState     = QAbstractSocket::ClosingState,
-        ListeningState   = QAbstractSocket::ListeningState,
-    };
-    Q_ENUM(SocketState)
-
-    enum SocketError {
-        ConnectionRefusedError      = QAbstractSocket::ConnectionRefusedError,
-        RemoteHostClosedError       = QAbstractSocket::RemoteHostClosedError,
-        HostNotFoundError           = QAbstractSocket::HostNotFoundError,
-        SocketAccessError           = QAbstractSocket::SocketAccessError,
-        SocketResourceError         = QAbstractSocket::SocketResourceError,
-        SocketTimeoutError          = QAbstractSocket::SocketTimeoutError,
-        DatagramTooLargeError       = QAbstractSocket::DatagramTooLargeError,
-        NetworkError                = QAbstractSocket::NetworkError,
-        AddressInUseError           = QAbstractSocket::AddressInUseError,
-        SocketAddressNotAvailableError = QAbstractSocket::SocketAddressNotAvailableError,
-        UnsupportedSocketOperationError = QAbstractSocket::UnsupportedSocketOperationError,
-        ProxyAuthenticationRequiredError = QAbstractSocket::ProxyAuthenticationRequiredError,
-        SslHandshakeFailedError     = QAbstractSocket::SslHandshakeFailedError,
-        UnknownSocketError          = QAbstractSocket::UnknownSocketError,
-        OperationError              = QAbstractSocket::OperationError,
-        TemporaryError              = QAbstractSocket::TemporaryError,
-    };
-    Q_ENUM(SocketError)
-
-    enum NetworkLayerProtocol {
-        IPv4Protocol       = QAbstractSocket::IPv4Protocol,
-        IPv6Protocol       = QAbstractSocket::IPv6Protocol,
-        AnyIPProtocol      = QAbstractSocket::AnyIPProtocol,
-        UnknownNetworkLayerProtocol = QAbstractSocket::UnknownNetworkLayerProtocol,
-    };
-    Q_ENUM(NetworkLayerProtocol)
-
     enum BindMode {
         DefaultForPlatform = QAbstractSocket::DefaultForPlatform,
         ShareAddress       = QAbstractSocket::ShareAddress,

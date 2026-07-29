@@ -306,7 +306,9 @@ assume — this list is a starting hypothesis, not a verdict):
     plugin (high effort, verified at discovery 6.8.2).
 
   **Audit status:** all 36 quirks now addressed — 24 reprobed/verified above,
-  11 coverage-mapped here, 1 skipped (#34).
+  11 coverage-mapped here, 1 skipped (#34). **#37 was added to `CLAUDE.md`
+  after this line was written** and is verified on the same Qt (see its entry
+  below), so the current count is 37 addressed / 1 skipped.
 - **Doc sweep (2026-07).** The refuted/sharpened quirks had stale restatements
   in `docs/`. Corrected every user- and contributor-facing mention to match the
   rewritten `CLAUDE.md` notes:
@@ -328,3 +330,18 @@ assume — this list is a starting hypothesis, not a verdict):
   - **#26** (postMessage): `07-async.md` said functions/undefined/cycles "aren't
     serializable — throws TypeError" — refined: cycles throw, functions/
     undefined/symbols are silently dropped.
+- **#37 — verified at discovery 2026-07 (Qt 6.8.2), post-audit.** Not a
+  re-verification of an existing note: the quirk was *found* while probing V4's
+  ES level for `plans/wui.md` §6.4's React-style immutable-state idiom, and was
+  written from the probe rather than from a remembered failure. **Object spread
+  is rejected** — `({...t, x: 1})` → `SyntaxError: Unexpected token '...'` —
+  while **array spread works** (`[...a, x]`). The boundary matters, because the
+  two share a token and it would be easy to over-generalize the note into "V4
+  has no spread". Also probed and WORKING on the same build: arrows, template
+  literals, optional chaining `?.`, nullish coalescing `??`, `Object.assign` —
+  which is the workaround (`Object.assign({}, t, {x: 1})`). Sibling of #2 (no
+  `async`/`await`): both are V4 ES-level gaps, so re-probe them together on a Qt
+  bump. Regression: `tests/test-v4-quirks.js` — the object-spread probe runs
+  through `eval()` of a STRING (not a literal in the file), so the `SyntaxError`
+  it throws is caught and asserted rather than breaking the test file's own
+  parse; array spread + `Object.assign` are asserted working in the same block.

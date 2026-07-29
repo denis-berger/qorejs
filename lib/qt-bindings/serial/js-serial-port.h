@@ -11,8 +11,11 @@ class EventTracker;
 // script driving a UART via readyRead/.connect() or signalToPromise doesn't
 // auto-quit before the conversation finishes.
 //
-// QSerialPort / QIODevice enums are mirrored here — inherited Q_ENUMs don't
-// propagate through newQMetaObject() (V4 quirk #1).
+// QSerialPort's own enums (BaudRate, DataBits, Parity, StopBits, FlowControl,
+// SerialPortError, and the Q_FLAG'd Direction) reach JS through inheritance
+// (quirk #1) and are NOT mirrored. OpenModeFlag IS mirrored and load-bearing:
+// QIODevice declares OpenModeFlag without Q_ENUM/Q_FLAG at all, so there is
+// nothing to inherit — the same reason js-io-device.h exists.
 class JsSerialPort : public QSerialPort {
     Q_OBJECT
     QML_NAMED_ELEMENT(SerialPort)
@@ -26,71 +29,6 @@ public:
         Unbuffered = QIODevice::Unbuffered,
     };
     Q_ENUM(OpenModeFlag)
-
-    enum BaudRate {
-        Baud1200   = QSerialPort::Baud1200,
-        Baud2400   = QSerialPort::Baud2400,
-        Baud4800   = QSerialPort::Baud4800,
-        Baud9600   = QSerialPort::Baud9600,
-        Baud19200  = QSerialPort::Baud19200,
-        Baud38400  = QSerialPort::Baud38400,
-        Baud57600  = QSerialPort::Baud57600,
-        Baud115200 = QSerialPort::Baud115200,
-    };
-    Q_ENUM(BaudRate)
-
-    enum DataBits {
-        Data5 = QSerialPort::Data5,
-        Data6 = QSerialPort::Data6,
-        Data7 = QSerialPort::Data7,
-        Data8 = QSerialPort::Data8,
-    };
-    Q_ENUM(DataBits)
-
-    enum Parity {
-        NoParity    = QSerialPort::NoParity,
-        EvenParity  = QSerialPort::EvenParity,
-        OddParity   = QSerialPort::OddParity,
-        SpaceParity = QSerialPort::SpaceParity,
-        MarkParity  = QSerialPort::MarkParity,
-    };
-    Q_ENUM(Parity)
-
-    enum StopBits {
-        OneStop        = QSerialPort::OneStop,
-        OneAndHalfStop = QSerialPort::OneAndHalfStop,
-        TwoStop        = QSerialPort::TwoStop,
-    };
-    Q_ENUM(StopBits)
-
-    enum FlowControl {
-        NoFlowControl       = QSerialPort::NoFlowControl,
-        HardwareControl     = QSerialPort::HardwareControl,
-        SoftwareControl     = QSerialPort::SoftwareControl,
-    };
-    Q_ENUM(FlowControl)
-
-    enum Direction {
-        Input         = QSerialPort::Input,
-        Output        = QSerialPort::Output,
-        AllDirections = QSerialPort::AllDirections,
-    };
-    Q_ENUM(Direction)
-
-    enum SerialPortError {
-        NoError                   = QSerialPort::NoError,
-        DeviceNotFoundError       = QSerialPort::DeviceNotFoundError,
-        PermissionError           = QSerialPort::PermissionError,
-        OpenError                 = QSerialPort::OpenError,
-        NotOpenError              = QSerialPort::NotOpenError,
-        WriteError                = QSerialPort::WriteError,
-        ReadError                 = QSerialPort::ReadError,
-        ResourceError             = QSerialPort::ResourceError,
-        UnsupportedOperationError = QSerialPort::UnsupportedOperationError,
-        TimeoutError              = QSerialPort::TimeoutError,
-        UnknownError              = QSerialPort::UnknownError,
-    };
-    Q_ENUM(SerialPortError)
 
     static void setTracker(EventTracker* t) { s_tracker = t; }
 

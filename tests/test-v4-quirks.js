@@ -6,7 +6,13 @@
 //
 //   #1  inherited Q_ENUM resolution   → QProcess.ProcessState values (JsProcess
 //                                     inherits QProcess and mirrors it; asserts
-//                                     the contract either path backs)
+//                                     the contract either path backs) PLUS the
+//                                     socket/serial/settings wrappers, whose
+//                                     hand-written mirrors were REMOVED so they
+//                                     resolve inheritance-only (BindMode /
+//                                     OpenModeFlag / SslProtocol / Operation
+//                                     stay mirrored and are left to their
+//                                     binding tests)
 //   #3  multi-arg signal handlers     → signalToPromise resolves with the FULL
 //                                     arg list (Array), not just the first arg
 //   #10 QStringList from Q_INVOKABLE  → array-like (length/forEach) but NOT a
@@ -36,6 +42,45 @@ ok(QProcess.NotRunning === 0, "QProcess.NotRunning=" + QProcess.NotRunning);
 ok(QProcess.Starting === 1,   "QProcess.Starting=" + QProcess.Starting);
 ok(QProcess.Running === 2,    "QProcess.Running=" + QProcess.Running);
 console.log("OK: #1 QProcess.ProcessState enum resolves (NotRunning/Starting/Running)");
+
+// --- #1 (cont.): inherited Q_ENUMs reach JS WITHOUT a hand-written mirror ---
+// The socket/serial/settings wrappers subclass their Qt base and used to
+// re-declare its enums verbatim. That mirror was removed (the audit found it
+// load-bearing only where there is NO inheritance or NO Q_ENUM at all). These
+// assertions guard the inheritance path directly: if a Qt bump broke it, the
+// names below go `undefined`. The names still mirrored (BindMode on the
+// sockets, OpenModeFlag on serial, SslProtocol on SSL, Operation on NAM) are
+// NOT asserted here — those are load-bearing for a reason and covered by the
+// binding tests.
+(function () {
+    var net = require('qore:network');
+    var ser = require('qore:serial');
+    var checked = 0;
+    function assertEnums(host, label, names) {
+        for (var i = 0; i < names.length; ++i) {
+            ok(typeof host[names[i]] === "number",
+               label + "." + names[i] + " should resolve via inheritance (got " + typeof host[names[i]] + ")");
+            ++checked;
+        }
+    }
+    // QSettings subclasses QSettings — Format/Scope/Status are its own Q_ENUMs.
+    assertEnums(QSettings, "QSettings",
+                ["NativeFormat", "IniFormat", "InvalidFormat", "UserScope", "SystemScope", "NoError", "AccessError"]);
+    // QAbstractSocket's Q_ENUMs, inherited via QTcpSocket/QUdpSocket (2 hops),
+    // and via QSslSocket (3 hops). The UDP mirror had omitted two of these —
+    // inheritance restores the full set.
+    var socketEnums = ["UnconnectedState", "ConnectingState", "ConnectedState", "ClosingState",
+                       "HostNotFoundError", "SocketTimeoutError", "SslHandshakeFailedError",
+                       "IPv4Protocol", "AnyIPProtocol"];
+    assertEnums(net.QTcpSocket, "QTcpSocket", socketEnums);
+    assertEnums(net.QUdpSocket, "QUdpSocket", socketEnums);
+    assertEnums(net.QSslSocket, "QSslSocket", socketEnums.concat(["VerifyPeer", "AutoVerifyPeer"]));
+    // QSerialPort's Q_ENUMs + the Q_FLAG'd Direction, inherited via JsSerialPort.
+    assertEnums(ser.QSerialPort, "QSerialPort",
+                ["Baud115200", "Data8", "NoParity", "OneStop", "NoFlowControl",
+                 "AllDirections", "DeviceNotFoundError", "TimeoutError"]);
+    console.log("OK: #1 inherited enums resolve without mirrors (" + checked + " names across QSettings/sockets/serial)");
+})();
 
 // --- #10: QStringList is NOT Array.isArray, but has the full Array API ---
 var locs = QStandardPaths.standardLocations(QStandardPaths.DesktopLocation);
