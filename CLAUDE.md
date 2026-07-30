@@ -1013,8 +1013,25 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `tests/tui/rung5-check-concurrent.qml` keeps stream+signal and swaps the method
   mechanic to `echo(token,"x")` with a per-peer random token (pure, and a
   stronger check: a misrouted or miscorrelated reply now fails it);
-  `rung5-check.qml` keeps toggle/write for the single-client tests. Still
-  deferred: per-peer authorization finer than "holds the token".
+  `rung5-check.qml` keeps toggle/write for the single-client tests.
+  **Per-peer authorization LANDED on the STATE seam (2026-07-29) —
+  `plans/remote-authz.md` §1–§5:** in-band `hello`/`welcome` identity (the device
+  withholds `iface` until the peer identifies), a deployment principal table
+  (`QOREJS_REMOTE_TOKENS` env / `QOREJS_REMOTE_ACL` JSON, principal == role), and
+  a document `_acl` (member → required role, string/array/`{read,write,signal,
+  call}` object form; flat roles, no hierarchy; `_authorize` escape hatch narrows
+  only). Four enforcement points: per-principal `iface` projection (+ projected
+  `hash`), NOTIFY/signal fan-out filter, inbound `set`/`call` re-check (read-
+  denied ⇒ hidden; write/exec-denied-on-readable ⇒ `{t:"error",code:"forbidden",
+  name}`), and the per-peer `logfilter` clamped to the principal's category grant.
+  `srcget` is its own `src` capability. Zero-config + legacy single-token paths
+  unchanged (full surface, no `hello` wait). The client presents its credential
+  in-band as `{t:"hello",token,proto:1}` (ignored by a non-authz host). Tests:
+  `tests/tui/rung5-authz.js` + `rung5-authz-log.js` (raw-wire, per-role) under
+  `tests/tui/test-rung5-authz{,-log}.sh`; fixture `fixtures/device-authz.qml`.
+  Still deferred: the **SCREEN seam** (§6 — no metaobject; `Session.load`
+  principal prop + per-principal document map) and finer-than-role (§7 —
+  revocation, audit trail, rate limiting).
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

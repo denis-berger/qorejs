@@ -214,6 +214,110 @@ function main() {
         log("WARN: no NOTIFY and not CONSTANT — the client will see a stale value:",
             stale.join(", "));
 
+    // --- per-peer authorization (plans/remote-authz.md) ---------------------
+    // Layered on the upgrade gate (installAuth): admission answers "may this peer
+    // open a socket"; identity answers "who is it, and what may it touch". Active
+    // only when the deployment supplied multi-principal config
+    // (QOREJS_REMOTE_TOKENS/ACL); the legacy single token and the no-auth path
+    // keep today's full surface, so the existing rung5 tests are unchanged.
+    var principalSet = shared.loadPrincipals();
+    if (principalSet.error) return fail(principalSet.error);
+    var authzConfigured = principalSet.configured;
+    var principals = principalSet.byToken;
+    // The interface half of the policy lives IN the document, beside the members
+    // it names — a `_acl` property (already `_`-prefixed ⇒ off the wire) and an
+    // optional `_authorize` escape hatch. Inert unless authz is configured: no
+    // principals ⇒ no roles ⇒ nothing to check (zero-config ⇒ today).
+    var acl = (typeof device._acl !== "undefined" && device._acl) ? device._acl : null;
+    var hasAuthorize = (typeof device._authorize === "function");
+
+    // verb → object-form key; the verbs a member KIND implies under a bare rule.
+    var VERB_KEY = { r: "read", w: "write", x: "call", s: "signal" };
+    var KIND_VERBS = { property: ["r", "w"], method: ["x"], signal: ["s"] };
+    function roleIn(role, spec) {
+        return (Array.isArray(spec) ? spec : [spec]).indexOf(role) >= 0;
+    }
+    // The core predicate. role null ⇒ non-authz full surface; undefined ⇒ authz
+    // but not yet authenticated (deny); "@" ⇒ legacy full-surface principal. The
+    // `_`/type floor is applied BEFORE this (props/wireMethods/wireSignals are
+    // already filtered), so `_acl` only narrows further — it can never re-open a
+    // `_` member.
+    function allowed(role, verb, name, kind) {
+        if (role === null || role === "@") return true;
+        if (role === undefined) return false;
+        if (!acl) return true;                       // no _acl ⇒ full surface
+        var rule = acl.hasOwnProperty(name) ? acl[name]
+                  : (acl.hasOwnProperty("*") ? acl["*"] : null);
+        if (rule === null || rule === undefined) return true;   // unnamed, no default
+        var ok;
+        if (typeof rule === "string" || Array.isArray(rule)) {
+            // bare role(s): the kind's implied verbs, iff the peer's role matches.
+            ok = roleIn(role, rule) && KIND_VERBS[kind].indexOf(verb) >= 0;
+        } else if (typeof rule === "object") {
+            // object form {read,write,signal,call}: per-verb role match.
+            var spec = rule[VERB_KEY[verb]];
+            ok = spec ? roleIn(role, spec) : false;
+        } else {
+            ok = false;
+        }
+        if (!ok) return false;
+        // The escape hatch narrows only — consulted AFTER the declarative rule.
+        if (hasAuthorize) {
+            try { ok = !!device._authorize(role, verb, name); }
+            catch (e) { ok = false; }
+        }
+        return ok;
+    }
+
+    // A projected interface for a role: the floor (already in props/wireMethods/
+    // wireSignals) narrowed by `allowed`, with write-denied readable properties
+    // marked non-writable so codegen emits no setter. Cached per role — the
+    // descriptor is a process-lifetime constant for a given role, and the hash is
+    // the §10.14 version guard computed over the PROJECTED descriptor (so a role
+    // change ⇒ a different hash ⇒ interfaceChanged on the client).
+    var projCache = {};
+    function buildProjection(role) {
+        var key = String(role);
+        if (projCache.hasOwnProperty(key)) return projCache[key];
+        var p = props.filter(function (x) { return allowed(role, "r", x.name, "property"); })
+                     .map(function (x) {
+                         if (allowed(role, "w", x.name, "property")) return x;
+                         var c = {}; for (var k in x) c[k] = x[k];
+                         c.writable = false; return c;        // copy — do not mutate the floor
+                     });
+        var pNames = p.map(function (x) { return x.name; });
+        var ms = wireMethods.filter(function (x) { return allowed(role, "x", x.name, "method"); });
+        var mSet = {}; ms.forEach(function (x) { mSet[x.name] = true; });
+        var ss = wireSignals.filter(function (x) { return allowed(role, "s", x.name, "signal"); });
+        var sSet = {}; ss.forEach(function (x) { sSet[x.name] = true; });
+        var wire = { typeName: iface.typeName, properties: p,
+                     signals: ss, methods: ms, enums: iface.enums };
+        var hash = QCryptographicHash.hashHex(JSON.stringify(wire), QCryptographicHash.Sha256);
+        var proj = { iface: wire, hash: hash, propNames: pNames,
+                     methodSet: mSet, signalSet: sSet };
+        projCache[key] = proj;
+        return proj;
+    }
+
+    // Send the peer its (projected) interface and dump. On a non-authz host
+    // peer.role is null ⇒ the projection is the full surface (= today's wireIface
+    // and ifaceHash, byte-for-byte).
+    function sendIfaceAndDump(peer) {
+        var proj = buildProjection(peer.role);
+        var ifaceFrame = { t: "iface", id: OBJECT_ID, name: exportName,
+                           hash: proj.hash, iface: proj.iface };
+        if (!QUIET) log("▶", JSON.stringify(ifaceFrame));
+        sendTo(peer, ifaceFrame);
+        var dump = {};
+        proj.propNames.forEach(function (n) { dump[n] = device[n]; });
+        if (!QUIET) log("▶", "dump ->", peer.id);
+        sendTo(peer, { t: "dump", id: OBJECT_ID, props: dump });
+    }
+
+    function denyLog(peer, verb, name) {
+        log("✋ deny", peer.principal || "(unauth)", verb, name);
+    }
+
     // --- serve ---
     var server = new HttpServer();
     // The server must outlive main(): a JS-constructed binding is
@@ -253,12 +357,16 @@ function main() {
     }
 
     // Fan a frame out to every peer except `except` (the originator of a write,
-    // suppressed by provenance — wui §9.1a mech 1). Logged ONCE, not per peer.
-    function broadcast(frame, except) {
+    // suppressed by provenance — wui §9.1a mech 1), and — NEW — skipping any peer
+    // whose role may not receive it (§4.2 per-peer filter over the fan-out).
+    // Logged ONCE, not per peer.
+    function broadcast(frame, except, verb, kind) {
         if (frame.t !== "prop" || !QUIET) log("▶", JSON.stringify(frame));
         // Copy: dropPeer mutates `peers` from inside the loop on a failed send.
         peers.slice().forEach(function (p) {
-            if (p !== except) sendTo(p, frame);
+            if (p === except) return;
+            if (verb && !allowed(p.role, verb, frame.name, kind)) return;
+            sendTo(p, frame);
         });
     }
 
@@ -267,6 +375,7 @@ function main() {
     function dropPeer(peer, why) {
         if (peer.closed) return;
         peer.closed = true;
+        if (peer.helloTimer) { clearTimeout(peer.helloTimer); peer.helloTimer = null; }
         var i = peers.indexOf(peer);
         if (i >= 0) peers.splice(i, 1);
         // The log subscription belonged to THAT client. addBackend took
@@ -293,7 +402,7 @@ function main() {
     // one level down; both are cheap).
     function attachLogBackend(peer) {
         peer.logBackend = shared.attachLogBackend(
-            peer, function (text) { peer.ws.send(text); }, ownCat);
+            peer, function (text) { peer.ws.send(text); }, ownCat, peer.logGrant);
     }
 
     // --- device -> peers (connected ONCE, for process lifetime) -------------
@@ -311,7 +420,8 @@ function main() {
             // Provenance suppression: the peer that wrote this value already
             // has it — echoing it back would fight its own local state. Every
             // OTHER peer still needs the update.
-            broadcast({ t: "prop", id: OBJECT_ID, name: n, value: device[n] }, writer);
+            broadcast({ t: "prop", id: OBJECT_ID, name: n, value: device[n] },
+                      writer, "r", "property");
         });
     });
 
@@ -320,7 +430,8 @@ function main() {
         device[s].connect(function () {
             if (!peers.length) return;
             var args = Array.prototype.slice.call(arguments);
-            broadcast({ t: "sig", id: OBJECT_ID, name: s, args: args });
+            broadcast({ t: "sig", id: OBJECT_ID, name: s, args: args },
+                      null, "s", "signal");
         });
     });
 
@@ -329,26 +440,29 @@ function main() {
     server.ws('/device', function (ws) {
         // `sendingLog` is the re-entry guard shared.attachLogBackend sets; it is
         // declared here so the peer's shape is readable in one place.
+        // role null  ⇒ non-authz host, full surface (today).
+        // role undef ⇒ authz host, awaiting hello (deny everything until then).
         var peer = { id: nextPeerId++, ws: ws, closed: false, sendingLog: false,
-                     logBackend: null };
+                     logBackend: null, principal: null,
+                     role: authzConfigured ? undefined : null,
+                     logGrant: null, srcCap: !authzConfigured, helloTimer: null };
         peers.push(peer);
-        attachLogBackend(peer);
         log("▲ peer", peer.id, "connected from", ws.peerAddress ? ws.peerAddress() : "?",
             "—", peers.length, "now");
 
-        // 0) the interface, before any state: what the client builds its proxy from.
-        //    QUIET-able — it is long and unchanging.
-        var ifaceFrame = { t: "iface", id: OBJECT_ID, name: exportName,
-                           hash: ifaceHash, iface: wireIface };
-        if (!QUIET) log("▶", JSON.stringify(ifaceFrame));
-        sendTo(peer, ifaceFrame);
-
-        // 1) full dump on connect (§10.6), for THIS peer only — the others
-        //    already have the state.
-        var dump = {};
-        propNames.forEach(function (n) { dump[n] = device[n]; });
-        if (!QUIET) log("▶", "dump ->", peer.id);
-        sendTo(peer, { t: "dump", id: OBJECT_ID, props: dump });
+        if (authzConfigured) {
+            // Withhold everything until hello: an unauthenticated socket gets no
+            // iface, no dump, and no log backend (so no device records). Drop it
+            // if it does not identify itself within the window.
+            peer.helloTimer = setTimeout(function () {
+                log("✋ peer", peer.id, "dropped — no hello within 5s");
+                try { ws.close(4001, "hello timeout"); } catch (e) {}
+                dropPeer(peer, "hello timeout");
+            }, 5000);
+        } else {
+            attachLogBackend(peer);
+            sendIfaceAndDump(peer);          // today: iface + dump on connect
+        }
 
         // Property streaming (2) and signal relay (3) are NOT per-peer: they are
         // connected once for process lifetime above and fanned out by broadcast().
@@ -358,26 +472,69 @@ function main() {
             if (peer.closed) return;
             var f;
             try { f = JSON.parse(text); } catch (e) { return; }
+
+            // hello is the identity layer (§2). Redacted in the echo — it carries
+            // the credential, and the ▶/◀ frame echoes already ship to log backends.
+            if (f.t === "hello") {
+                log("◀", peer.id, "{hello}");
+                if (!authzConfigured) return;         // non-authz host: ignore, already served
+                if (peer.role !== undefined) return;  // already authenticated; ignore re-hello
+                var entry = principals[f.token];
+                if (!entry) {
+                    denyLog(peer, "hello", f.token ? "(bad token)" : "(no token)");
+                    sendTo(peer, { t: "error", code: "unauthorized", msg: "unauthorized" });
+                    try { ws.close(4001, "unauthorized"); } catch (e) {}
+                    dropPeer(peer, "unauthorized");
+                    return;
+                }
+                if (peer.helloTimer) { clearTimeout(peer.helloTimer); peer.helloTimer = null; }
+                peer.principal = entry.principal;
+                peer.role = entry.role;
+                peer.logGrant = entry.logGrant;       // [] ⇒ none; null would mean unrestricted
+                peer.srcCap = !!entry.src || entry.role === "@";
+                attachLogBackend(peer);               // now that the grant is known
+                log("● peer", peer.id, "auth as", peer.principal, "(role " + peer.role + ")",
+                    "caps:", JSON.stringify(peer.srcCap ? ["src"] : []));
+                sendTo(peer, { t: "welcome", principal: peer.principal, role: peer.role,
+                               caps: peer.srcCap ? ["src"] : [] });
+                sendIfaceAndDump(peer);
+                return;
+            }
+
+            // Anything past here needs an identity on an authz host.
+            if (authzConfigured && peer.role === undefined) {
+                sendTo(peer, { t: "error", code: "unauthorized", msg: "hello required" });
+                return;
+            }
+
             log("◀", peer.id, text);
             if (f.t === "call") {
                 var res = { t: "ret", rid: f.rid, value: null, error: "" };
                 try {
-                    // The declared method set is the ACL: without this check any
-                    // callable property on the device object would be reachable.
-                    if (!methods[f.method]) throw new Error("no method " + f.method);
+                    // The declared method set is the ACL floor (`_`/non-method);
+                    // allowed() narrows it per role. A denied method is HIDDEN
+                    // ("no method") — its existence is not disclosed to this peer.
+                    if (!methods[f.method] || !allowed(peer.role, "x", f.method, "method"))
+                        throw new Error("no method " + f.method);
                     var fn = device[f.method];
                     if (typeof fn !== "function") throw new Error("no method " + f.method);
                     res.value = fn.apply(device, f.args || []);
                 } catch (e) { res.error = String(e && e.message || e); }
                 sendTo(peer, res);                       // a return goes to its caller
             } else if (f.t === "set") {
-                // Validate against the STREAMED set, not every readable property: a
-                // property the client never sees is not one it may write.
-                if (propNames.indexOf(f.name) < 0) {
+                // Hidden if not streamed or read-denied ("no property"); read-only
+                // if meta non-writable; FORBIDDEN if meta-writable but role-write-
+                // denied (existence is already disclosed by the projection, §5).
+                if (propNames.indexOf(f.name) < 0 || !allowed(peer.role, "r", f.name, "property")) {
                     sendTo(peer, { t: "error", msg: "no property " + f.name }); return;
                 }
                 if (!writable[f.name]) {
                     sendTo(peer, { t: "error", msg: f.name + " is read-only" }); return;
+                }
+                if (!allowed(peer.role, "w", f.name, "property")) {
+                    denyLog(peer, "w", f.name);
+                    sendTo(peer, { t: "error", code: "forbidden", name: f.name,
+                                   msg: "forbidden: " + f.name }); return;
                 }
                 // Provenance: name the writer for the duration of the assignment.
                 // QML property NOTIFY emits synchronously inside it, so the
@@ -391,25 +548,28 @@ function main() {
                     "(echo suppressed for peer " + peer.id + ")");
             } else if (f.t === "logfilter") {
                 // The client narrows its OWN log subscription (§6.4) — the filter
-                // lives in that peer's backend, so one peer's choice cannot
-                // widen or narrow another's. Same control shape as Qore.LogNet's
-                // listen mode: {default, filters} with "dbg"/"inf"/"wrn"/"err"/
-                // "off" levels. Inbound log traffic is ONLY this — a peer
-                // narrows what it receives, never injects.
-                // applyLogFilter re-asserts the mute LAST: an exact key beats it,
-                // so a peer asking for our own category by name would otherwise
-                // turn the frame echoes back on. The subscription narrows what
-                // the device ships; it does not choose what the device publishes.
-                shared.applyLogFilter(peer.logBackend, f, ownCat);
+                // lives in that peer's backend, so one peer's choice cannot widen
+                // or narrow another's. applyLogFilter re-asserts the mute LAST
+                // (an exact key beats it) and then clamps to the principal's
+                // category grant, so the subscription can only narrow what the
+                // principal was already allowed (§4.4).
+                shared.applyLogFilter(peer.logBackend, f, ownCat, peer.logGrant);
             } else if (f.t === "srcget") {
                 // Source serving (§10.3): the client has no app.qml and asks the
-                // device for one. Opt-in — an unset QOREJS_SERVE_SOURCE refuses,
-                // so a device never ships files it wasn't told to.
+                // device for one. Opt-in — an unset QOREJS_SERVE_SOURCE refuses.
+                // Under authz, `src` is a capability granted per role (default
+                // off for anything but the full-surface principal), so a peer
+                // without it is refused even when the master switch is on.
                 var bundle = readSourceBundle();
-                if (bundle.error)
+                if (bundle.error) {
                     sendTo(peer, { t: "error", msg: bundle.error });
-                else
+                } else if (!peer.srcCap) {
+                    denyLog(peer, "src", "srcget");
+                    sendTo(peer, { t: "error", code: "forbidden", name: "src",
+                                   msg: "forbidden: source serving" });
+                } else {
                     sendTo(peer, { t: "src", entry: bundle.entry, files: bundle.files });
+                }
             }
         });
 

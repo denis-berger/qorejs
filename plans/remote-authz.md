@@ -1,9 +1,14 @@
 # Per-peer authorization on the remote seams
 
-> **Status: design, nothing implemented (2026-07-28).** Decisions below are
-> picked, not merely surveyed — but none of them has met a compiler yet, so
-> treat every "must" as an intent. Companion to `plans/tui-remote.md`, whose
-> §10.13 landed the *admission* gate this document builds on.
+> **Status: STATE seam IMPLEMENTED (2026-07-29); SCREEN seam (§6) still
+> design-only.** §1–§5 met a compiler and are covered by
+> `tests/tui/test-rung5-authz{,-log}.sh`. What landed matches the decisions
+> below with two refinements: a required-role value may be a string **or an
+> array** of roles (`"temp":["ro","admin"]` — cheap generalization that avoids
+> the worst flat-role surprise), and the env form defaults a named principal's
+> log grant to empty (none) since it cannot express one. Still open: §6 (SCREEN
+> seam), §7 (revocation/expiry, audit trail, rate limiting). Companion to
+> `plans/tui-remote.md`, whose §10.13 landed the *admission* gate this builds on.
 
 ## 1. The gap
 

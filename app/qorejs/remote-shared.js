@@ -121,6 +121,73 @@ function installAuth(server, warn) {
     return true;
 }
 
+// ------------------------------------------------------------------ identity --
+
+// Per-peer authorization is layered ON TOP of the upgrade gate (installAuth):
+// admission answers "may this peer open a socket"; identity answers "who is it
+// and what may it touch". The credential traverses the application channel as a
+// `hello` frame (plans/remote-authz.md §2), not the upgrade verdict — correlating
+// the two needs C++ this layer can simply not need.
+//
+// Deployment supplies the role (principal → role); the document supplies the
+// rule (member → required role, via its `_acl`). For v1 principal == role (flat
+// roles, compared by name): a token names the principal and that name IS the one
+// role it holds. The legacy single QOREJS_REMOTE_TOKEN is the "@" full-surface
+// principal (bypasses `_acl`) — handled by the host, not here.
+//
+//   QOREJS_REMOTE_TOKENS='admin:s3cr3t,ops:0psT0ken,ro:public'   env, principal:credential
+//   QOREJS_REMOTE_ACL=/etc/qorejs/device-acl.json                 JSON, supersedes env:
+//        { "admin": {"token":"s3cr3t","log":["*"],"src":true},
+//          "ops":   {"token":"0psT0ken","log":["net","ops.*"]},
+//          "ro":    {"token":"public"} }
+// `log` = category globs the principal may subscribe to (absent ⇒ none); `src`
+// grants the source-serving capability (absent ⇒ false).
+//
+// Returns { configured, byToken, error }. `configured` is true only when one of
+// the two multi-principal knobs is set — the legacy single token does NOT set it,
+// so the host's hello/projection path stays off and today's behavior holds.
+function loadPrincipals() {
+    var byToken = {};
+    var aclFile = Sys.getenv("QOREJS_REMOTE_ACL");
+    if (aclFile) {
+        var f = new QFile(aclFile);
+        if (!f.open(QIODevice.ReadOnly))
+            return { configured: false, byToken: byToken,
+                     error: "cannot read QOREJS_REMOTE_ACL: " + aclFile };
+        var raw = String(f.readAll());
+        f.close();
+        var doc;
+        try { doc = JSON.parse(raw); }
+        catch (e) { return { configured: false, byToken: byToken,
+                             error: "QOREJS_REMOTE_ACL is not valid JSON: " + e.message }; }
+        for (var principal in doc) {
+            var entry = doc[principal];
+            var cred = (entry && typeof entry === "object") ? entry.token : entry;
+            if (!cred) continue;
+            byToken[String(cred)] = {
+                principal: principal, role: principal,
+                logGrant: (entry && Array.isArray(entry.log)) ? entry.log : [],
+                src: !!(entry && entry.src)
+            };
+        }
+        return { configured: true, byToken: byToken, error: null };
+    }
+    var list = Sys.getenv("QOREJS_REMOTE_TOKENS") || "";
+    if (list.length) {
+        list.split(",").forEach(function (pair) {
+            pair = pair.trim();
+            if (!pair) return;
+            var c = pair.indexOf(":");
+            if (c <= 0) return;            // no principal half — skip, do not fail the host
+            var principal = pair.slice(0, c);
+            var cred = pair.slice(c + 1);
+            byToken[cred] = { principal: principal, role: principal, logGrant: [], src: false };
+        });
+        return { configured: true, byToken: byToken, error: null };
+    }
+    return { configured: false, byToken: byToken, error: null };
+}
+
 // ----------------------------------------------------------------------- log --
 
 // The category a record logged BY THIS HOST lands in. Not "default": a qrc-
@@ -147,9 +214,36 @@ function muteOwn(backend, ownCategory) {
     backend.setFilter("default", "off");
 }
 
+// A category glob → anchored RegExp. "*" alone is the wildcard; we do not borrow
+// Qt's full regex syntax (the keys are operator-chosen category names).
+function grantGlobToRegex(g) {
+    var s = "";
+    for (var i = 0; i < g.length; i++) {
+        var ch = g.charAt(i);
+        if (ch === "*") s += ".*";
+        else if ("+?^${}()|[]\\".indexOf(ch) >= 0) s += "\\" + ch;
+        else s += ch;
+    }
+    return new RegExp("^" + s + "$");
+}
+
+// Does `grant` (an array of category globs, or null/undefined = unrestricted)
+// cover a peer-requested filter key? "*" in the grant allows everything; else a
+// key is covered only if some grant glob matches it. A peer key that is broader
+// than the grant ("*" or "ops.*" when only "ops.net" is granted) is NOT covered
+// and must be forced off — over-deny is safe, under-deny is the leak (§4.4).
+function grantAllows(grant, key) {
+    if (!grant) return true;                       // null/undefined ⇒ unrestricted
+    if (grant.indexOf("*") >= 0) return true;
+    for (var i = 0; i < grant.length; i++)
+        if (grantGlobToRegex(grant[i]).test(key)) return true;
+    return false;
+}
+
 // Attach a per-peer log backend that frames records onto `send(text)`. Returns
-// the backend (hand it to Log.removeBackend when the peer goes).
-function attachLogBackend(peer, send, ownCategory) {
+// the backend (hand it to Log.removeBackend when the peer goes). `grant` is the
+// principal's category grant (null ⇒ unrestricted; [] ⇒ nothing).
+function attachLogBackend(peer, send, ownCategory, grant) {
     var b = Log.callbackBackend(function (rec) {
         if (peer.closed || peer.sendingLog) return;
         peer.sendingLog = true;      // a failing send warns -> would re-enter
@@ -157,20 +251,32 @@ function attachLogBackend(peer, send, ownCategory) {
         peer.sendingLog = false;
     });
     muteOwn(b, ownCategory);
+    // A named principal (grant not null, no "*") sees nothing until it narrows
+    // to a granted category — the process default would otherwise reach it.
+    if (grant && grant.indexOf("*") < 0) b.setDefaultLevel("off");
     Log.addBackend(b);
     return b;
 }
 
 // Apply a client's {t:"logfilter"} subscription to its own backend. Filters are
 // ADDITIVE and an exact key beats a mute, so the self-mute is re-asserted LAST —
-// a peer must not be able to un-mute what the host chose not to publish.
-function applyLogFilter(backend, frame, ownCategory) {
+// a peer must not be able to un-mute what the host chose not to publish. The
+// `grant` (the principal's category grant, or null) is enforced AFTER that: any
+// peer-requested key the grant does not cover is forced off, and the default is
+// forced off unless the grant is "*", so the subscription can only narrow what
+// the principal was already allowed (§4.4).
+function applyLogFilter(backend, frame, ownCategory, grant) {
     if (!backend) return;
     backend.clearFilters();
     if (frame["default"]) backend.setDefaultLevel(frame["default"]);
     var f = frame.filters || {};
     for (var k in f) backend.setFilter(k, f[k]);
     muteOwn(backend, ownCategory);
+    if (grant) {
+        if (grant.indexOf("*") < 0) backend.setDefaultLevel("off");
+        for (var k2 in f)
+            if (!grantAllows(grant, k2)) backend.setFilter(k2, "off");
+    }
 }
 
 // Client side: a record from the OTHER process enters this one's dispatch plane
@@ -185,6 +291,8 @@ module.exports = {
     listenOn: listenOn,
     clientOptions: clientOptions,
     installAuth: installAuth,
+    loadPrincipals: loadPrincipals,
+    grantAllows: grantAllows,
     discoverOwnCategory: discoverOwnCategory,
     muteOwn: muteOwn,
     attachLogBackend: attachLogBackend,

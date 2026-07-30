@@ -163,7 +163,18 @@ function main() {
     ws.error.connect(onEarlyError);
     ws.closed.connect(onEarlyClose);
     ws.message.connect(onFirstFrame);
-    ws.connected.connect(function () { connected = true; });
+    ws.connected.connect(function () {
+        connected = true;
+        // Per-peer authorization identity (plans/remote-authz.md §2): an authz-
+        // configured device WITHHOLDS its interface until it sees this, so send it
+        // the moment the socket is up. The credential is the same one this client
+        // already puts in the upgrade header (QOREJS_REMOTE_TOKEN) — the host's
+        // principal table maps it to a principal/role. Harmless on a non-authz
+        // device: it ignores `hello` and has already pushed `iface`.
+        ws.send(JSON.stringify({ t: "hello",
+                                 token: Sys.getenv("QOREJS_REMOTE_TOKEN") || "",
+                                 proto: 1 }));
+    });
 
     function start(f) {
         // 1) codegen the proxy module into a private import dir.

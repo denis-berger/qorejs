@@ -81,16 +81,20 @@ change) if you must read one eagerly.
 
 ```
 down (device -> client):
+  {"t":"welcome","principal":"ops","role":"ops","caps":["src"]}  after hello (authz only)
   {"t":"iface","id":0,"name":"SystemInfo","hash":"…","iface":{…}}  first frame
   {"t":"dump","id":0,"props":{...}}          full snapshot on connect
   {"t":"prop","id":0,"name":"...","value":…} a streamed property change
   {"t":"sig","id":0,"name":"...","args":[…]} a relayed signal
   {"t":"ret","rid":N,"value":…,"error":""}   a method return
-  {"t":"error","msg":"..."}                  e.g. a second client refused
+  {"t":"error","msg":"..."}                  e.g. no property / read-only
+  {"t":"error","code":"unauthorized"}        bad/missing hello token (then close)
+  {"t":"error","code":"forbidden","name":"…"} write/exec denied on a readable member
   {"t":"log","rec":{"level":"wrn","category":"device","file":"…","line":N,
                     "time":1753500000000,"msg":"…"}}   a device log record
   {"t":"src","entry":"app.qml","files":{"app.qml":"…","Panel.qml":"…"}}
 up (client -> device):
+  {"t":"hello","token":"<cred>","proto":1}   identify (authz hosts withhold iface until this)
   {"t":"call","rid":N,"id":0,"method":"...","args":[…]}
   {"t":"set","id":0,"name":"...","value":…}
   {"t":"logfilter","default":"wrn","filters":{"net":"inf","sys.*":"err"}}
@@ -189,7 +193,9 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
 | `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
 | `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss` (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |
-| `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>` |
+| `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>`. Still the credential a `--remote-state` client presents, and what an authz host resolves to a principal when no multi-principal config is set (full surface) |
+| `QOREJS_REMOTE_TOKENS=<list>` | device | per-peer authz, env form: `principal:credential` comma list (e.g. `admin:s3cr3t,ops:0psT0ken,ro:public`). Activates `hello`/projection; principal == role |
+| `QOREJS_REMOTE_ACL=<file.json>` | device | per-peer authz, JSON form (supersedes the env list); carries per-principal log grants and the `src` capability the env form cannot express |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers. Set: an unlisted `Origin` is refused, and a missing one is refused unless a token is also in force. Unset: the header is not consulted (a qorejs client sends none) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
 | `QOREJS_TLS_CA=<pem>` | client | PEM bundle that **replaces** the system trust anchors (pinning); an unreadable file fails the handshake rather than falling back |
@@ -227,9 +233,90 @@ that socket is already open, already authenticated and already encrypted.
   documents to any peer the gate admits; the device warns at startup when it is
   set with no token.
 - Several clients are served concurrently and share one device object, so a
-  write or a method call by one is visible to all. Per-peer authorization finer
-  than "holds the token" does not exist — see
-  [`plans/tui-remote.md`](../../plans/tui-remote.md) §10.
+  write or a method call by one is visible to all. **Per-peer authorization**
+  (different peers see different members) is available — see
+  [Per-peer authorization](#per-peer-authorization) below. Without it, every
+  admitted peer gets the full published surface.
+
+## Per-peer authorization
+
+The upgrade gate (`QOREJS_REMOTE_TOKEN` / `QOREJS_ALLOW_ORIGIN`) answers *who may
+connect*; every admitted peer then gets the same published surface. Per-peer
+authorization answers *who may touch what* — a device publishing `readTemp()`
+and `reboot()` can admit a monitoring peer without handing it the reboot button.
+
+It is off by default: with neither `QOREJS_REMOTE_TOKENS` nor `QOREJS_REMOTE_ACL`
+set, the device sends its interface immediately and every peer sees everything
+(today's behavior — the existing tests are unchanged). Set either knob and the
+device **withholds its interface until the peer identifies itself**:
+
+```
+client -> {"t":"hello","token":"<credential>","proto":1}
+host   -> {"t":"welcome","principal":"ops","role":"ops","caps":["src"]}   then iface, dump ...
+     or -> {"t":"error","code":"unauthorized"}                            then close
+```
+
+A socket that does not `hello` within ~5 s is dropped. The credential a
+`--remote-state` client presents is its `QOREJS_REMOTE_TOKEN` (sent in-band, in
+addition to the upgrade header) — no new client knob.
+
+**Two halves, split by what changes independently:**
+
+- *Deployment supplies the role* (`principal → role`). Env form
+  `QOREJS_REMOTE_TOKENS='admin:s3cr3t,ops:0psT0ken,ro:public'` (principal ==
+  role, flat); JSON form `QOREJS_REMOTE_ACL` supersedes it and also carries
+  per-principal log grants and the `src` capability:
+  ```json
+  { "admin": {"token":"s3cr3t","log":["*"],"src":true},
+    "ops":   {"token":"0psT0ken","log":["net","ops.*"]},
+    "ro":    {"token":"public"} }
+  ```
+  The legacy single `QOREJS_REMOTE_TOKEN` stays an unnamed full-surface principal
+  (it bypasses the rules below).
+- *The document supplies the rule* (`member → required role`), beside the members
+  it names, as a `_acl` property (already `_`-prefixed ⇒ off the wire):
+  ```qml
+  property var _acl: ({
+      "*":        ["ro","admin"],                       // default for unnamed members
+      "reboot":   "admin",                              // method: admin only
+      "ledOn":    { read: ["ro","admin"], write: "ops" },
+      "secret":   { read: "admin" },                    // property: hidden from non-admins
+      "alarm":    { signal: "ops" }                     // signal: ro never receives it
+  })
+  ```
+  A rule value is a role string, an **array** of roles, or a per-verb object
+  `{read, write, signal, call}`. A bare string/array grants the verbs the member
+  *kind* implies (property ⇒ read+write, method ⇒ call, signal ⇒ signal). Roles
+  are **flat** — `admin` is not implicitly `ops`; list both if both apply. An
+  optional `_authorize(role, verb, name) -> bool` document function is consulted
+  *after* the rule and may only narrow it.
+
+**Four enforcement points** (a control only if all four hold):
+
+1. **Interface projection** — each peer's `iface` is built from its role, so the
+   client's generated proxy can only touch what the peer may touch (correct by
+   construction). The version-guard `hash` is computed over the *projected*
+   descriptor, so a role change shows up as `interfaceChanged()`.
+2. **Fan-out** — property NOTIFY and signal broadcasts skip any peer whose role
+   may not read/receive that member (alongside the existing provenance
+   suppression).
+3. **Inbound `set` / `call`** — re-checked on every frame. A read-denied member
+   is *hidden* (`no property` / `no method` — no existence disclosure); a
+   write/exec denied on a member the peer *can* read is explicitly
+   `{"t":"error","code":"forbidden","name":"…"}`. Every deny is logged host-side.
+4. **Log subscription** — a peer's `logfilter` is clamped to its category grant,
+   so it cannot widen what its role was allowed.
+
+**Source serving** (`srcget`) is its own capability, granted per role (`"src":
+true` in the ACL), default off for anything but the full-surface principal.
+`QOREJS_SERVE_SOURCE` remains the master switch.
+
+Caveat worth knowing: `_acl` is inert unless the *host* is authz-configured. A
+device with an `_acl` started under a single `QOREJS_REMOTE_TOKEN` (or no token)
+publishes its full surface — the deployment supplies the roles, and without
+principals there are no roles to check. The SCREEN seam (`--serve` /
+`--remote-ui`) has no metaobject to gate and is not covered here; see
+[`plans/remote-authz.md`](../../plans/remote-authz.md) §6.
 
 ## Running the same document locally
 
