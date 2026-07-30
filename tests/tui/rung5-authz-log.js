@@ -4,9 +4,11 @@
 // CLAMP. A peer whose grant is empty receives nothing despite asking; one whose
 // grant allows it receives the heartbeats.
 //
-//   qorejs rung5-authz-log.js <host:port> <ro|admin> <expect> <token>
+//   qorejs rung5-authz-log.js <host:port> <expect> <token> [filtersJSON]
 //     expect = none  ⇒ assert ZERO log frames (grant denied the category)
 //     expect = some  ⇒ assert >=1 log frame (grant allowed it)
+//     filtersJSON    ⇒ the `filters` object to subscribe with (default: the
+//                      heartbeat category plus "*", i.e. ask for everything)
 //
 // No async/await (V4, quirk #2).
 var { WebSocket } = require('qore:httpserver');
@@ -14,8 +16,10 @@ var { WebSocket } = require('qore:httpserver');
 var bind = argv[1] || "";
 var expect = argv[2] || "";          // "none" | "some"
 var token = argv[3] || "";
+var filters = argv[4] ? JSON.parse(argv[4]) : { "qml": "dbg", "*": "dbg" };
 if (!bind || !expect || !token) {
-    print("usage: qorejs rung5-authz-log.js <host:port> <none|some> <token>"); exit(1);
+    print("usage: qorejs rung5-authz-log.js <host:port> <none|some> <token> [filtersJSON]");
+    exit(1);
 }
 
 var fails = 0;
@@ -40,8 +44,7 @@ ws.message.connect(function (text) {
         started = true;
         // Try to subscribe to the heartbeat category AND open the default — the
         // grant must clamp both for a denied principal.
-        ws.send(JSON.stringify({ t: "logfilter", "default": "dbg",
-                                 filters: { "qml": "dbg", "*": "dbg" } }));
+        ws.send(JSON.stringify({ t: "logfilter", "default": "dbg", filters: filters }));
         // Give the deferred device records a moment to arrive (they trail by a
         // loop turn), then assert.
         setTimeout(function () {
@@ -53,7 +56,10 @@ ws.message.connect(function (text) {
                 ok(logFrames.length >= 1,
                    "allowed principal received log frames (got " + logFrames.length + ")");
             }
-            if (fails) { print("RUNG5 AUTHZ-LOG FAILED (" + fails + ")"); exit(1); }
+            // `return` after exit(1): exit() is DEFERRED (quirk #7), so without it
+            // the ALL PASS line below still prints and the harness greps a false
+            // green — which is exactly how an unclamped grant went unnoticed.
+            if (fails) { print("RUNG5 AUTHZ-LOG FAILED (" + fails + ")"); exit(1); return; }
             print("RUNG5 AUTHZ-LOG ALL PASS");
             ws.close(1000, "done");
             exit(0);

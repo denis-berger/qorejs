@@ -4,6 +4,7 @@
 // so this document carries no `_acl`; the host is authz-configured by the ACL
 // file alone.
 import QtQml
+import Log
 
 QtObject {
     objectName: "AuthzLog"
@@ -13,8 +14,15 @@ QtObject {
     // A heartbeat record every 200 ms — category "qml". A peer whose grant
     // allows "qml" (or "*") receives these; one whose grant is empty does not,
     // regardless of the logfilter it sends.
+    //
+    // The second record is for the glob-escaping case: a grant of "dev.net" must
+    // NOT cover the category "devXnet". The `.` in a grant glob is a literal, so
+    // a peer subscribing to "devXnet" under that grant is clamped off.
     property var _tick: Timer {
         interval: 200; running: true; repeat: true
-        onTriggered: console.warn("authz-log heartbeat")
+        onTriggered: {
+            console.warn("authz-log heartbeat");
+            Log.get("devXnet").wrn("authz-log near-miss");
+        }
     }
 }

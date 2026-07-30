@@ -132,8 +132,11 @@ function installAuth(server, warn) {
 // Deployment supplies the role (principal → role); the document supplies the
 // rule (member → required role, via its `_acl`). For v1 principal == role (flat
 // roles, compared by name): a token names the principal and that name IS the one
-// role it holds. The legacy single QOREJS_REMOTE_TOKEN is the "@" full-surface
-// principal (bypasses `_acl`) — handled by the host, not here.
+// role it holds. The legacy single QOREJS_REMOTE_TOKEN, when it is set BESIDE
+// multi-principal config, is admitted here as the "@" full-surface principal
+// (bypasses `_acl`) — without it the upgrade gate (which knows only that token)
+// would admit the legacy peer and then the hello table would reject it, locking
+// out the one configuration that has both a gate and roles.
 //
 //   QOREJS_REMOTE_TOKENS='admin:s3cr3t,ops:0psT0ken,ro:public'   env, principal:credential
 //   QOREJS_REMOTE_ACL=/etc/qorejs/device-acl.json                 JSON, supersedes env:
@@ -144,10 +147,29 @@ function installAuth(server, warn) {
 // grants the source-serving capability (absent ⇒ false).
 //
 // Returns { configured, byToken, error }. `configured` is true only when one of
-// the two multi-principal knobs is set — the legacy single token does NOT set it,
-// so the host's hello/projection path stays off and today's behavior holds.
-function loadPrincipals() {
-    var byToken = {};
+// the two multi-principal knobs is set — the legacy single token does NOT set it
+// on its own, so the host's hello/projection path stays off and today's behavior
+// holds. `warn` (optional) reports a malformed entry: a typo'd principal must be
+// visible at startup, not silently absent for the lifetime of the deployment.
+//
+// `byToken` is a NULL-PROTOTYPE object on purpose. A peer's token is the lookup
+// KEY, so on a plain `{}` a token of "constructor"/"toString"/"__proto__" hits an
+// inherited Object.prototype member: the lookup returns a truthy function, the
+// peer is welcomed with an undefined role, its hello timeout is cleared and its
+// log backend is attached with an undefined (⇒ unrestricted) grant. Callers must
+// still go through lookupPrincipal, which re-checks ownership and shape.
+function loadPrincipals(warn) {
+    var byToken = Object.create(null);
+    function note(msg) { if (warn) warn(msg); }
+    function admitLegacy(configured) {
+        // Only meaningful beside multi-principal config: alone, the legacy token
+        // leaves `configured` false and the whole identity layer off.
+        if (!configured) return;
+        var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
+        if (!legacy) return;
+        if (byToken[legacy]) return;     // also named in the table — that wins
+        byToken[legacy] = { principal: "@", role: "@", logGrant: null, src: true };
+    }
     var aclFile = Sys.getenv("QOREJS_REMOTE_ACL");
     if (aclFile) {
         var f = new QFile(aclFile);
@@ -163,13 +185,18 @@ function loadPrincipals() {
         for (var principal in doc) {
             var entry = doc[principal];
             var cred = (entry && typeof entry === "object") ? entry.token : entry;
-            if (!cred) continue;
+            if (!cred) {
+                note("QOREJS_REMOTE_ACL: principal '" + principal +
+                     "' has no token — ignored");
+                continue;
+            }
             byToken[String(cred)] = {
                 principal: principal, role: principal,
                 logGrant: (entry && Array.isArray(entry.log)) ? entry.log : [],
                 src: !!(entry && entry.src)
             };
         }
+        admitLegacy(true);
         return { configured: true, byToken: byToken, error: null };
     }
     var list = Sys.getenv("QOREJS_REMOTE_TOKENS") || "";
@@ -178,14 +205,36 @@ function loadPrincipals() {
             pair = pair.trim();
             if (!pair) return;
             var c = pair.indexOf(":");
-            if (c <= 0) return;            // no principal half — skip, do not fail the host
+            if (c <= 0) {                  // no principal half — skip, do not fail the host
+                note("QOREJS_REMOTE_TOKENS: malformed entry '" + pair +
+                     "' (want principal:credential) — ignored");
+                return;
+            }
             var principal = pair.slice(0, c);
             var cred = pair.slice(c + 1);
+            if (!cred.length) {
+                note("QOREJS_REMOTE_TOKENS: principal '" + principal +
+                     "' has an empty credential — ignored");
+                return;
+            }
             byToken[cred] = { principal: principal, role: principal, logGrant: [], src: false };
         });
+        admitLegacy(true);
         return { configured: true, byToken: byToken, error: null };
     }
     return { configured: false, byToken: byToken, error: null };
+}
+
+// The ONLY way to resolve a peer-supplied token. Own-property lookup (never an
+// inherited Object.prototype member, see loadPrincipals) plus a shape check, so
+// nothing downstream can end up with an undefined role or an undefined — i.e.
+// unrestricted — log grant. Returns the entry or null.
+function lookupPrincipal(byToken, token) {
+    if (typeof token !== "string" || !token.length) return null;
+    if (!Object.prototype.hasOwnProperty.call(byToken, token)) return null;
+    var e = byToken[token];
+    if (!e || typeof e.role !== "string" || typeof e.principal !== "string") return null;
+    return e;
 }
 
 // ----------------------------------------------------------------------- log --
@@ -215,13 +264,17 @@ function muteOwn(backend, ownCategory) {
 }
 
 // A category glob → anchored RegExp. "*" alone is the wildcard; we do not borrow
-// Qt's full regex syntax (the keys are operator-chosen category names).
+// Qt's full regex syntax (the keys are operator-chosen category names). Every
+// other regex metacharacter is escaped — `.` above all, since it is the ONE that
+// occurs in a normal category name ("ops.net"): unescaped it matches any
+// character, so the grant would silently cover "opsXnet" too. Over-deny is safe,
+// over-grant is the leak.
 function grantGlobToRegex(g) {
     var s = "";
     for (var i = 0; i < g.length; i++) {
         var ch = g.charAt(i);
         if (ch === "*") s += ".*";
-        else if ("+?^${}()|[]\\".indexOf(ch) >= 0) s += "\\" + ch;
+        else if (".+?^${}()|[]\\/".indexOf(ch) >= 0) s += "\\" + ch;
         else s += ch;
     }
     return new RegExp("^" + s + "$");
@@ -292,6 +345,7 @@ module.exports = {
     clientOptions: clientOptions,
     installAuth: installAuth,
     loadPrincipals: loadPrincipals,
+    lookupPrincipal: lookupPrincipal,
     grantAllows: grantAllows,
     discoverOwnCategory: discoverOwnCategory,
     muteOwn: muteOwn,

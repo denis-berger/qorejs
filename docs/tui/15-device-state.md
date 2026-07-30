@@ -193,9 +193,11 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
 | `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
 | `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss` (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |
-| `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>`. Still the credential a `--remote-state` client presents, and what an authz host resolves to a principal when no multi-principal config is set (full surface) |
+| `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>`. Also the credential a `--remote-state` client presents in-band. Set *beside* multi-principal config it is the `@` full-surface principal; set *alone* it leaves the identity layer off (every admitted peer sees everything) |
 | `QOREJS_REMOTE_TOKENS=<list>` | device | per-peer authz, env form: `principal:credential` comma list (e.g. `admin:s3cr3t,ops:0psT0ken,ro:public`). Activates `hello`/projection; principal == role |
 | `QOREJS_REMOTE_ACL=<file.json>` | device | per-peer authz, JSON form (supersedes the env list); carries per-principal log grants and the `src` capability the env form cannot express |
+| `QOREJS_REMOTE_PRINCIPAL_TOKEN=<c>` | client | this peer's identity for the in-band `hello`, when the admission secret above is shared across peers. Defaults to `QOREJS_REMOTE_TOKEN` |
+| `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers. Set: an unlisted `Origin` is refused, and a missing one is refused unless a token is also in force. Unset: the header is not consulted (a qorejs client sends none) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
 | `QOREJS_TLS_CA=<pem>` | client | PEM bundle that **replaces** the system trust anchors (pinning); an unreadable file fails the handshake rather than falling back |
@@ -256,9 +258,32 @@ host   -> {"t":"welcome","principal":"ops","role":"ops","caps":["src"]}   then i
      or -> {"t":"error","code":"unauthorized"}                            then close
 ```
 
-A socket that does not `hello` within ~5 s is dropped. The credential a
-`--remote-state` client presents is its `QOREJS_REMOTE_TOKEN` (sent in-band, in
-addition to the upgrade header) — no new client knob.
+A socket that does not `hello` within ~5 s is dropped, and at most
+`QOREJS_MAX_PENDING` (default 8) sockets may be waiting at once.
+
+**Keep the upgrade gate.** The two layers are independent: `QOREJS_REMOTE_TOKENS`
+alone installs *no* upgrade gate, so anyone who can reach the port may open a
+socket and attempt a `hello` (the device warns at startup when so configured).
+The intended production shape is both — `QOREJS_REMOTE_TOKEN` (or
+`QOREJS_ALLOW_ORIGIN`) to admit, the principal table to entitle. The client then
+carries two credentials, because the device has two gates: the admission secret
+is shared by every peer and so cannot also name one.
+
+```sh
+# device: admit with the gate secret, entitle from the table
+QOREJS_REMOTE_TOKEN=gate-secret \
+QOREJS_REMOTE_ACL=/etc/qorejs/device-acl.json \
+    qorejs --serve-state device.qml 0.0.0.0:4242
+
+# client: gate secret in the upgrade header, identity in the hello
+QOREJS_REMOTE_TOKEN=gate-secret \
+QOREJS_REMOTE_PRINCIPAL_TOKEN=0psT0ken \
+    qorejs --remote-state device:4242 app.qml
+```
+
+Omit `QOREJS_REMOTE_PRINCIPAL_TOKEN` and the gate secret is presented as the
+identity too — which on a host that also sets the table resolves to `@`, the
+full-surface principal (the legacy single-token deployment, unchanged).
 
 **Two halves, split by what changes independently:**
 
@@ -271,8 +296,10 @@ addition to the upgrade header) — no new client knob.
     "ops":   {"token":"0psT0ken","log":["net","ops.*"]},
     "ro":    {"token":"public"} }
   ```
-  The legacy single `QOREJS_REMOTE_TOKEN` stays an unnamed full-surface principal
-  (it bypasses the rules below).
+  The legacy `QOREJS_REMOTE_TOKEN`, when set beside either knob, is admitted as
+  the `@` principal: full surface, `src`, unrestricted log grant, `_acl` bypassed
+  — so the peer holding the gate secret keeps working. Name that same token in
+  the table to give it a role instead (an explicit entry wins).
 - *The document supplies the rule* (`member → required role`), beside the members
   it names, as a `_acl` property (already `_`-prefixed ⇒ off the wire):
   ```qml
@@ -286,10 +313,14 @@ addition to the upgrade header) — no new client knob.
   ```
   A rule value is a role string, an **array** of roles, or a per-verb object
   `{read, write, signal, call}`. A bare string/array grants the verbs the member
-  *kind* implies (property ⇒ read+write, method ⇒ call, signal ⇒ signal). Roles
-  are **flat** — `admin` is not implicitly `ops`; list both if both apply. An
-  optional `_authorize(role, verb, name) -> bool` document function is consulted
-  *after* the rule and may only narrow it.
+  *kind* implies — and for a property that is **read *and* write**: `"tempC":
+  "ro"` lets `ro` write it. Use the object form (`{read: "ro"}`) for read-only.
+  An enum type counts as a readable member, so the `"*"` default governs enums
+  too. Roles are **flat** — `admin` is not implicitly `ops`; list both if both
+  apply. An optional `_authorize(role, verb, name) -> bool` document function is
+  consulted *after* the rule and may only narrow it; it is called on every
+  enforcement point, so it should be a cheap function of its arguments (a
+  document that defines one disables the per-role projection cache).
 
 **Four enforcement points** (a control only if all four hold):
 

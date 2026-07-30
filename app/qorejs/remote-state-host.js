@@ -16,6 +16,9 @@
 //                                whatever the device's own gate passes.
 //       QOREJS_REMOTE_LOG_PREFIX category prefix for injected device records
 //                                (default "dev.")
+//       QOREJS_REMOTE_TOKEN      admission secret (upgrade header), shared
+//       QOREJS_REMOTE_PRINCIPAL_TOKEN  this peer's identity for the `hello`
+//                                (defaults to QOREJS_REMOTE_TOKEN)
 //
 // Why a host script and not `qorejs app.qml`: `import Device` resolves when the
 // app document is COMPILED, so the proxies must exist first. A consequence worth
@@ -167,12 +170,18 @@ function main() {
         connected = true;
         // Per-peer authorization identity (plans/remote-authz.md §2): an authz-
         // configured device WITHHOLDS its interface until it sees this, so send it
-        // the moment the socket is up. The credential is the same one this client
-        // already puts in the upgrade header (QOREJS_REMOTE_TOKEN) — the host's
-        // principal table maps it to a principal/role. Harmless on a non-authz
-        // device: it ignores `hello` and has already pushed `iface`.
+        // the moment the socket is up. Harmless on a non-authz device: it ignores
+        // `hello` and has already pushed `iface`.
+        //
+        // Two credentials, because the device has two gates. QOREJS_REMOTE_TOKEN
+        // is the ADMISSION secret and goes in the upgrade header; it is shared by
+        // every peer, so it cannot also name one. QOREJS_REMOTE_PRINCIPAL_TOKEN is
+        // this peer's IDENTITY and rides the hello. With only the former set the
+        // device maps it to the "@" full-surface principal, which is the legacy
+        // single-token deployment unchanged.
         ws.send(JSON.stringify({ t: "hello",
-                                 token: Sys.getenv("QOREJS_REMOTE_TOKEN") || "",
+                                 token: Sys.getenv("QOREJS_REMOTE_PRINCIPAL_TOKEN") ||
+                                        Sys.getenv("QOREJS_REMOTE_TOKEN") || "",
                                  proto: 1 }));
     });
 

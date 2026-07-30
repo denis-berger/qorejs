@@ -1029,9 +1029,35 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   in-band as `{t:"hello",token,proto:1}` (ignored by a non-authz host). Tests:
   `tests/tui/rung5-authz.js` + `rung5-authz-log.js` (raw-wire, per-role) under
   `tests/tui/test-rung5-authz{,-log}.sh`; fixture `fixtures/device-authz.qml`.
+  **Review follow-ups (2026-07-30), four of them security-relevant.** (a) The
+  principal table was a plain `{}` keyed by the peer's token, so a token of
+  `constructor`/`toString`/`__proto__` hit an INHERITED member: truthy ⇒ welcomed
+  with an undefined role, hello timeout cleared, and a log backend attached with
+  an undefined (⇒ unrestricted) grant — an unauthenticated peer receiving the
+  device's whole log stream, verified live. The table is now null-prototype and
+  every resolution goes through `shared.lookupPrincipal` (own-property + shape
+  check). (b) The `@` full-surface principal was documented but never created,
+  and the two layers are independent — `QOREJS_REMOTE_TOKENS` alone installs NO
+  upgrade gate, while adding `QOREJS_REMOTE_TOKEN` for the gate then rejected
+  every peer at `hello`. The legacy token is now admitted as `@` when it sits
+  beside the table, and since the gate secret is SHARED it cannot also name a
+  peer: a client sends it in the header and its identity in the new
+  `QOREJS_REMOTE_PRINCIPAL_TOKEN` (defaults to the old var). Host warns when
+  authz runs with no upgrade gate. (c) A grant glob's `.` was unescaped, so
+  `dev.net` covered `devXnet` — over-grant, the leak direction. (d) The per-role
+  projection cache froze a dynamic `_authorize` at first connect while the other
+  three enforcement points stayed live; the cache is now disabled when the
+  document defines one. Plus: enums are projected like readable members
+  (`iface.enums` used to reach every role), `_acl` lookups are own-property,
+  malformed principal entries warn instead of vanishing, and unidentified peers
+  are capped (`QOREJS_MAX_PENDING`, default 8). One test-harness trap found on
+  the way: `exit(1)` is DEFERRED (quirk #7), so a raw-wire client that did not
+  `return` after it still printed its `ALL PASS` line and the shell grep read a
+  false green — that is what hid (c). New coverage: `proto` mode (prototype-key
+  token), the gated/`@` combined config, the near-miss category grant.
   Still deferred: the **SCREEN seam** (§6 — no metaobject; `Session.load`
   principal prop + per-principal document map) and finer-than-role (§7 —
-  revocation, audit trail, rate limiting).
+  revocation, audit trail, rate limiting beyond the pending cap).
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +

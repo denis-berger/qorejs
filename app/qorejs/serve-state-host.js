@@ -220,10 +220,14 @@ function main() {
     // only when the deployment supplied multi-principal config
     // (QOREJS_REMOTE_TOKENS/ACL); the legacy single token and the no-auth path
     // keep today's full surface, so the existing rung5 tests are unchanged.
-    var principalSet = shared.loadPrincipals();
+    var principalSet = shared.loadPrincipals(function (why) { log("⚠", why); });
     if (principalSet.error) return fail(principalSet.error);
     var authzConfigured = principalSet.configured;
     var principals = principalSet.byToken;
+    // Most peers that may connect but have not yet said `hello` (see the ws
+    // handler). 0 or a non-number disables the cap.
+    var MAX_PENDING = parseInt(Sys.getenv("QOREJS_MAX_PENDING") || "8", 10);
+    if (!(MAX_PENDING > 0)) MAX_PENDING = Infinity;
     // The interface half of the policy lives IN the document, beside the members
     // it names — a `_acl` property (already `_`-prefixed ⇒ off the wire) and an
     // optional `_authorize` escape hatch. Inert unless authz is configured: no
@@ -232,13 +236,17 @@ function main() {
     var hasAuthorize = (typeof device._authorize === "function");
 
     // verb → object-form key; the verbs a member KIND implies under a bare rule.
+    // An enum type is a read-only member for this purpose: it is part of the
+    // published descriptor, so a role that may not read it must not receive it.
     var VERB_KEY = { r: "read", w: "write", x: "call", s: "signal" };
-    var KIND_VERBS = { property: ["r", "w"], method: ["x"], signal: ["s"] };
+    var KIND_VERBS = { property: ["r", "w"], method: ["x"], signal: ["s"], enum: ["r"] };
     function roleIn(role, spec) {
         return (Array.isArray(spec) ? spec : [spec]).indexOf(role) >= 0;
     }
     // The core predicate. role null ⇒ non-authz full surface; undefined ⇒ authz
-    // but not yet authenticated (deny); "@" ⇒ legacy full-surface principal. The
+    // but not yet authenticated (deny); "@" ⇒ the legacy QOREJS_REMOTE_TOKEN
+    // holder, admitted by loadPrincipals as a full-surface principal so that a
+    // deployment can keep the upgrade gate AND add roles behind it. The
     // `_`/type floor is applied BEFORE this (props/wireMethods/wireSignals are
     // already filtered), so `_acl` only narrows further — it can never re-open a
     // `_` member.
@@ -246,8 +254,11 @@ function main() {
         if (role === null || role === "@") return true;
         if (role === undefined) return false;
         if (!acl) return true;                       // no _acl ⇒ full surface
-        var rule = acl.hasOwnProperty(name) ? acl[name]
-                  : (acl.hasOwnProperty("*") ? acl["*"] : null);
+        // Own-property lookups only: `name` reaches here from the wire, and an
+        // inherited Object.prototype member ("constructor", "toString") must not
+        // be mistaken for a rule.
+        var has = function (k) { return Object.prototype.hasOwnProperty.call(acl, k); };
+        var rule = has(name) ? acl[name] : (has("*") ? acl["*"] : null);
         if (rule === null || rule === undefined) return true;   // unnamed, no default
         var ok;
         if (typeof rule === "string" || Array.isArray(rule)) {
@@ -271,14 +282,21 @@ function main() {
 
     // A projected interface for a role: the floor (already in props/wireMethods/
     // wireSignals) narrowed by `allowed`, with write-denied readable properties
-    // marked non-writable so codegen emits no setter. Cached per role — the
-    // descriptor is a process-lifetime constant for a given role, and the hash is
-    // the §10.14 version guard computed over the PROJECTED descriptor (so a role
-    // change ⇒ a different hash ⇒ interfaceChanged on the client).
-    var projCache = {};
+    // marked non-writable so codegen emits no setter. The hash is the §10.14
+    // version guard computed over the PROJECTED descriptor (so a role change ⇒ a
+    // different hash ⇒ interfaceChanged on the client).
+    //
+    // Cached per role, but ONLY when the document has no `_authorize`: a
+    // declarative `_acl` is a process-lifetime constant, while `_authorize` is
+    // arbitrary code that may answer differently over time. Caching its verdict
+    // would freeze enforcement point 1 (the projection the client's proxy is
+    // built from) at the first connect while points 2–4 stayed live — a peer's
+    // proxy would keep members `_authorize` has since withdrawn. Recomputing per
+    // connect is cheap; connects are rare.
+    var projCache = Object.create(null);
     function buildProjection(role) {
         var key = String(role);
-        if (projCache.hasOwnProperty(key)) return projCache[key];
+        if (!hasAuthorize && projCache[key]) return projCache[key];
         var p = props.filter(function (x) { return allowed(role, "r", x.name, "property"); })
                      .map(function (x) {
                          if (allowed(role, "w", x.name, "property")) return x;
@@ -290,8 +308,11 @@ function main() {
         var mSet = {}; ms.forEach(function (x) { mSet[x.name] = true; });
         var ss = wireSignals.filter(function (x) { return allowed(role, "s", x.name, "signal"); });
         var sSet = {}; ss.forEach(function (x) { sSet[x.name] = true; });
+        // Enums are part of the descriptor too — an `_acl` that names one (or a
+        // "*" default that excludes this role) must keep it off this peer's wire.
+        var es = iface.enums.filter(function (x) { return allowed(role, "r", x.name, "enum"); });
         var wire = { typeName: iface.typeName, properties: p,
-                     signals: ss, methods: ms, enums: iface.enums };
+                     signals: ss, methods: ms, enums: es };
         var hash = QCryptographicHash.hashHex(JSON.stringify(wire), QCryptographicHash.Sha256);
         var proj = { iface: wire, hash: hash, propNames: pNames,
                      methodSet: mSet, signalSet: sSet };
@@ -451,6 +472,22 @@ function main() {
             "—", peers.length, "now");
 
         if (authzConfigured) {
+            // Cap the peers that have connected but not yet identified. Each one
+            // costs a socket and a 5 s timer, and with QOREJS_REMOTE_TOKENS as the
+            // ONLY knob there is no upgrade gate in front of them — so anyone who
+            // can reach the port could otherwise hold unbounded sockets open and
+            // guess tokens through them. Bounding the pending set is not rate
+            // limiting (plans/remote-authz.md §7, still deferred); it just keeps
+            // the un-gated window finite.
+            var pending = 0;
+            peers.forEach(function (p) { if (p.role === undefined) pending++; });
+            if (pending > MAX_PENDING) {
+                log("✋ peer", peer.id, "refused —", MAX_PENDING, "unidentified peers already");
+                sendTo(peer, { t: "error", code: "unauthorized", msg: "too many pending peers" });
+                try { ws.close(4001, "busy"); } catch (e) {}
+                dropPeer(peer, "pending cap");
+                return;
+            }
             // Withhold everything until hello: an unauthenticated socket gets no
             // iface, no dump, and no log backend (so no device records). Drop it
             // if it does not identify itself within the window.
@@ -479,7 +516,10 @@ function main() {
                 log("◀", peer.id, "{hello}");
                 if (!authzConfigured) return;         // non-authz host: ignore, already served
                 if (peer.role !== undefined) return;  // already authenticated; ignore re-hello
-                var entry = principals[f.token];
+                // lookupPrincipal, never a bare `principals[f.token]`: the token
+                // is peer-supplied and would otherwise resolve inherited
+                // Object.prototype members (see loadPrincipals).
+                var entry = shared.lookupPrincipal(principals, f.token);
                 if (!entry) {
                     denyLog(peer, "hello", f.token ? "(bad token)" : "(no token)");
                     sendTo(peer, { t: "error", code: "unauthorized", msg: "unauthorized" });
@@ -491,7 +531,7 @@ function main() {
                 peer.principal = entry.principal;
                 peer.role = entry.role;
                 peer.logGrant = entry.logGrant;       // [] ⇒ none; null would mean unrestricted
-                peer.srcCap = !!entry.src || entry.role === "@";
+                peer.srcCap = !!entry.src;             // "@" carries src:true
                 attachLogBackend(peer);               // now that the grant is known
                 log("● peer", peer.id, "auth as", peer.principal, "(role " + peer.role + ")",
                     "caps:", JSON.stringify(peer.srcCap ? ["src"] : []));
@@ -579,9 +619,18 @@ function main() {
     // Auth gate BEFORE the bind: an unauthenticated peer is refused at the
     // upgrade, so it never reaches the device's metaobject at all.
     var gated = shared.installAuth(server, function (why) { log("✋", why); });
-    if (Sys.getenv("QOREJS_SERVE_SOURCE") && !gated)
+    // Two independent gates, so two independent warnings. `gated` is the UPGRADE
+    // gate (QOREJS_REMOTE_TOKEN / QOREJS_ALLOW_ORIGIN); authz is the identity
+    // layer behind it. Either one keeps an anonymous peer away from the source
+    // bundle — under authz `src` is a per-role capability — so the old warning
+    // must not fire on an authz host that has no legacy token.
+    if (Sys.getenv("QOREJS_SERVE_SOURCE") && !gated && !authzConfigured)
         log("⚠ serving source with no QOREJS_REMOTE_TOKEN — anyone who can reach",
             "the port can read the app documents");
+    if (authzConfigured && !gated)
+        log("⚠ per-peer authorization with no upgrade gate — anyone who can reach",
+            "the port may open a socket and attempt a hello (set QOREJS_REMOTE_TOKEN",
+            "as well, or QOREJS_ALLOW_ORIGIN, to gate the upgrade itself)");
 
     var listener = shared.listenOn(server, host, port);
     var bound = listener.port;

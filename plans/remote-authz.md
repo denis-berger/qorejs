@@ -9,6 +9,19 @@
 > log grant to empty (none) since it cannot express one. Still open: §6 (SCREEN
 > seam), §7 (revocation/expiry, audit trail, rate limiting). Companion to
 > `plans/tui-remote.md`, whose §10.13 landed the *admission* gate this builds on.
+>
+> **Review round (2026-07-30)** hardened four things the first cut got wrong:
+> the principal table is null-prototype and resolved through one own-property
+> lookup (a token naming an `Object.prototype` member authenticated); the two
+> layers are now composable in practice — the legacy `QOREJS_REMOTE_TOKEN` is
+> admitted as the `@` full-surface principal beside a table, and a peer carries
+> the shared admission secret in the header with its own identity in
+> `QOREJS_REMOTE_PRINCIPAL_TOKEN`, since one shared secret cannot name anybody;
+> a grant glob's `.` is a literal (`dev.net` no longer covers `devXnet`); and the
+> per-role projection cache is disabled when a document defines `_authorize`,
+> which is otherwise frozen at first connect while the other three enforcement
+> points stay live. Enums are projected, and unidentified peers are capped
+> (`QOREJS_MAX_PENDING`).
 
 ## 1. The gap
 
@@ -226,5 +239,8 @@ is the document's problem:
   is unstructured. Undecided.
 - **Rate limiting.** An authorized peer can still call an expensive method in a
   loop. Out of scope here; it is a resource control, not an authorization one.
+  The one exception already built is `QOREJS_MAX_PENDING`: with no upgrade gate
+  in front, unidentified sockets are the un-gated window, so their number is
+  bounded (default 8). Bounding is not limiting — a peer may still reconnect.
 - **Per-peer authorization on rung 4** (the scene seam) has no analog yet, and
   waits for the seam itself.

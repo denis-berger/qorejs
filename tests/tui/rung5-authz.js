@@ -9,6 +9,8 @@
 //   mode = ro | ops | admin   authenticate as that principal, assert its
 //                             projected iface + inbound enforcement
 //         = bad               present a wrong token, expect unauthorized + close
+//         = proto             present "constructor" (an Object.prototype key) as
+//                             the token — must be refused like any other bad one
 //         = nohello           connect and say nothing, expect the hello-timeout drop
 //
 // The token↔principal map is the test constant the host also uses
@@ -31,7 +33,8 @@ function ok(cond, msg) {
 
 function main() {
     if (mode === "nohello") return runNoHello();
-    if (mode === "bad") return runBad();
+    if (mode === "bad") return runBad("definitely-wrong", "bad token");
+    if (mode === "proto") return runBad("constructor", "Object.prototype key as token");
     return runRole(mode);
 }
 
@@ -54,22 +57,34 @@ function runNoHello() {
     ws.open("ws://" + bind + "/device");
 }
 
-// Present a wrong token — expect {t:error,code:unauthorized} then close.
-function runBad() {
+// Present a wrong token — expect {t:error,code:unauthorized} then close, with
+// nothing else on the wire first. `proto` mode presents a token that names an
+// inherited Object.prototype member instead: on a plain-object principal table
+// that lookup returns a truthy function, which welcomed the peer, cleared its
+// hello timeout and attached an UNRESTRICTED log backend. The table is
+// null-prototype and the lookup is own-property + shape-checked, so this must be
+// indistinguishable from any other bad token.
+function runBad(token, label) {
     var ws = new WebSocket();
     var sawUnauthorized = false;
+    var leaked = [];
     var guard = setTimeout(function () { print("FAIL timeout"); exit(1); }, 10000);
     ws.connected.connect(function () {
-        ws.send(JSON.stringify({ t: "hello", token: "definitely-wrong", proto: 1 }));
+        ws.send(JSON.stringify({ t: "hello", token: token, proto: 1 }));
     });
     ws.message.connect(function (text) {
         var f; try { f = JSON.parse(text); } catch (e) { return; }
         if (f.t === "error" && f.code === "unauthorized") sawUnauthorized = true;
+        else leaked.push(f.t);
     });
     ws.closed.connect(function () {
         clearTimeout(guard);
-        ok(sawUnauthorized, "bad token -> unauthorized before close");
-        if (fails) { print("RUNG5 AUTHZ FAILED (" + fails + ")"); exit(1); }
+        ok(sawUnauthorized, label + " -> unauthorized before close");
+        ok(leaked.length === 0, label + " -> nothing else on the wire (saw " +
+                                JSON.stringify(leaked) + ")");
+        // `return` after exit(1): exit() is DEFERRED (quirk #7), so without it the
+        // ALL PASS line below still prints and the harness greps a false green.
+        if (fails) { print("RUNG5 AUTHZ FAILED (" + fails + ")"); exit(1); return; }
         print("RUNG5 AUTHZ ALL PASS");
         exit(0);
     });

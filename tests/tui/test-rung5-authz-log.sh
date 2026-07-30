@@ -13,8 +13,9 @@ DEVICE="fixtures/device-authz-log.qml"
 srv_log=$(mktemp)
 acl=$(mktemp)
 cat >"$acl" <<'JSON'
-{ "admin": { "token": "s3cr3t", "log": ["*"] },
-  "ro":    { "token": "public" } }
+{ "admin":  { "token": "s3cr3t", "log": ["*"] },
+  "narrow": { "token": "narrowT", "log": ["dev.net"] },
+  "ro":     { "token": "public" } }
 JSON
 
 cleanup() {
@@ -44,5 +45,15 @@ echo "ok: empty-grant principal receives no log frames"
 out=$(QOREJS_CONNECT_TIMEOUT=8000 "$BIN" rung5-authz-log.js "127.0.0.1:$port" some s3cr3t 2>&1)
 echo "$out" | grep -q 'RUNG5 AUTHZ-LOG ALL PASS' || { echo "FAIL: admin log grant"; echo "$out"; exit 1; }
 echo "ok: full-grant principal receives log frames"
+
+# A grant glob's "." is a LITERAL, not a regex any-char: the "narrow" principal is
+# granted "dev.net" and the device also logs in "devXnet". Subscribing to that
+# near-miss category must be clamped off — an unescaped "." made the grant cover
+# it, which is an over-grant (the leak direction).
+out=$(QOREJS_CONNECT_TIMEOUT=8000 "$BIN" rung5-authz-log.js "127.0.0.1:$port" \
+        none narrowT '{"devXnet":"dbg"}' 2>&1)
+echo "$out" | grep -q 'RUNG5 AUTHZ-LOG ALL PASS' \
+    || { echo "FAIL: grant 'dev.net' must not cover category 'devXnet'"; echo "$out"; exit 1; }
+echo "ok: a grant glob's '.' does not match an arbitrary character"
 
 echo "OK"
