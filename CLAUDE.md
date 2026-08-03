@@ -762,6 +762,14 @@ Model B skinning, sub-cell precision, synthetic cursor).
 
 Ideas and explorations — see `plans/` for details. No version assignment.
 
+- **RTT terminal** — `plans/rtt-terminal.md`: a `Qore.JLink` binding plugin
+  (SEGGER RTT over a `QLibrary`-dlopen'd `libjlinkarm.so`, with a TCP/openocd
+  fallback behind the same JS API) plus `examples/rtt-tui.js` — a device's log
+  stream and its interactive shell in two panes of one terminal. The log pane
+  is `LogView` fed by `Log.inject`; the shell pane is a `lib/cli-tui.qml`
+  relative. First non-Qt external library in the tree, and the first thing that
+  polls a device. Rungs 0–2 (skeleton, TCP transport, TUI) need no probe.
+
 - **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
   one QML document runs local, `--serve` (state only), or `--remote-ui`
   (renders against a remote device). The rung-5
