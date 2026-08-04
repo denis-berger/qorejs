@@ -1,12 +1,58 @@
 # RTT terminal — a two-pane J-Link/RTT client on `Qore.JLink`
 
-> **Status: design / backlog.** Nothing implemented. Adds one dlopen'd binding
-> plugin (`Qore.JLink`, SEGGER RTT over a runtime-loaded `libjlinkarm.so` with
-> a TCP/openocd fallback) and one example TUI (`examples/rtt-tui.js` + `.qml`)
-> that puts a device's log stream and its interactive shell in two panes of one
-> terminal. Motivated by a real Zephyr target; sibling of
-> `plans/hierarchical-cli.md` (the shell pane is a `lib/cli-tui.qml` relative)
-> and `plans/qml-logging.md` (the log pane is `LogView` fed by `Log.inject`).
+> **Status: DONE (2026-08-03).** All five rungs landed and were validated on an
+> nRF52840 over SWD — the native backend drove a live Zephyr shell (`kernel
+> version` → `Zephyr version 4.4.1`) and the TCP backend is covered headless.
+> Adds one dlopen'd binding plugin (`Qore.JLink`, SEGGER RTT over a
+> runtime-loaded `libjlinkarm.so` with a TCP/openocd fallback) and one example
+> TUI (`examples/rtt-tui.js` + `.qml`) that puts a device's log stream and its
+> interactive shell in two panes of one terminal. Motivated by a real Zephyr
+> target; sibling of `plans/hierarchical-cli.md` (the shell pane is a
+> `lib/cli-tui.qml` relative) and `plans/qml-logging.md` (the log pane is
+> `LogView` fed by `Log.inject`).
+>
+> **Corrections found while executing** (the design below is otherwise as
+> shipped; these four are the places it was wrong):
+>
+> 1. **§The ABI header is wrong about aliases.** `RTTERMINAL_Control/Read/Write`
+>    exist ONLY as `JLINK_*` in V9.24.1 — there is no `JLINKARM_RTTERMINAL_*`.
+>    Every other named function carries both prefixes. The resolver therefore
+>    tries both prefixes PER SYMBOL rather than picking one globally.
+> 2. **§D3's "first hit wins" is under-specified.** An explicitly named path
+>    (`libraryPath` / `$QOREJS_JLINK_LIB`) is *authoritative*: if it fails to
+>    load the search stops there. Otherwise a machine that has `/opt/SEGGER`
+>    installed silently binds a different library than the one asked for — and
+>    the library-absent test passes for the wrong reason.
+> 3. **`LogView` has a fifth property the plan omits**, `originFilter`,
+>    defaulting to `Log.origin`. Inert in a single-engine host, but the example
+>    sets it to `""` explicitly so enabling origin tracking can never silently
+>    hide every injected record.
+> 4. **Open question 2 is ANSWERED.** openocd's shipped manual: *"Channels are
+>    exposed via raw TCP/IP connections. One or more RTT servers can be assigned
+>    to each channel to make them accessible to an unlimited number of TCP/IP
+>    connections."* Raw byte pipe, no framing, multiple clients per channel. The
+>    one real constraint: a server writes socket input to the down channel
+>    matching its OWN index, so `channel(0, 1)` is not expressible over TCP.
+>
+> **Three things the plan did not anticipate**, each found by building it rather
+> than by review:
+>
+> - **Zephyr's RTT output is ANSI-coloured on both channels**
+>   (`CONFIG_LOG_BACKEND_SHOW_COLOR` defaults on; the shell emits cursor moves).
+>   A Tui `Label` renders cells, not a terminal, so escapes must be stripped
+>   before the `<err>`/`<wrn>` level sniff — otherwise the panes show garbage and
+>   every record reads as `dbg`.
+> - **The device echoes what it receives**, so the prompt must not echo locally
+>   or every command appears twice.
+> - **`Screen` has no `log()`** — that is an `InlineRegion` method, and §The TUI
+>   assumed the `cli-tui.qml` transcript could be reused. The shell pane keeps
+>   its own capped `shellRows` array plus a Repeater instead.
+>
+> Also deliberately omitted from the landing, both for the same reason (SEGGER
+> struct layouts this plugin refuses to guess): `channels()`/`GetDesc` (open
+> question 1, as recommended) **and** a caller-supplied `rttControlBlock`, which
+> would need the `RttStart` struct. `Control(Start, nullptr)` auto-searches, so
+> the native backend ships with zero struct exposure.
 
 Embedded targets with no spare UART talk over SEGGER RTT: a ring buffer in
 target RAM that a debug probe reads without stopping the CPU. RTT has many

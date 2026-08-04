@@ -57,12 +57,17 @@ option(QOREJS_BUILD_DBUS    "Build the Qore.DBus binding plugin (Qt6::DBus)"    
 option(QOREJS_BUILD_SERIAL  "Build the Qore.Serial binding plugin (Qt6::SerialPort)" ON)
 option(QOREJS_BUILD_HTTPSERVER "Build the Qore.HttpServer binding plugin (Qt6::HttpServer)" ON)
 option(QOREJS_BUILD_LOGNET  "Build the Qore.LogNet log-sink plugin (Qt6::Network + Log)" ON)
+# JLink has NO build-time dependency on SEGGER's libjlinkarm.so — it is dlopen'd
+# at runtime (plans/done/rtt-terminal.md §D3), so this can default ON safely: the
+# build succeeds on a machine that has never seen SEGGER software, and the
+# plugin's TCP/openocd transport works fully there.
+option(QOREJS_BUILD_JLINK   "Build the Qore.JLink RTT binding plugin (Qt6::Network; libjlinkarm dlopen'd at runtime)" ON)
 option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
 # Core+Qml are always required; optional Qt modules are pulled in only for the
 # plugins that are enabled, so a lean build needn't have them installed.
 set(QOREJS_QT_COMPONENTS Core Qml)
-if(QOREJS_BUILD_NETWORK OR QOREJS_BUILD_LOGNET)
+if(QOREJS_BUILD_NETWORK OR QOREJS_BUILD_LOGNET OR QOREJS_BUILD_JLINK)
     list(APPEND QOREJS_QT_COMPONENTS Network)
 endif()
 if(QOREJS_BUILD_SQL)
@@ -139,6 +144,9 @@ if(QOREJS_BUILD_HTTPSERVER)
 endif()
 if(QOREJS_BUILD_LOGNET)
     add_subdirectory(lib/qt-bindings/lognet)   # after lib/log — links log-module
+endif()
+if(QOREJS_BUILD_JLINK)
+    add_subdirectory(lib/qt-bindings/jlink)
 endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)

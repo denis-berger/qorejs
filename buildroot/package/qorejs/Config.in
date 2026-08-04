@@ -64,6 +64,22 @@ config BR2_PACKAGE_QOREJS_HTTPSERVER
 	  Network plugin's HTTP client (QNetworkAccessManager). Pulls in Qt6
 	  HttpServer (which itself depends on Qt6 WebSockets).
 
+config BR2_PACKAGE_QOREJS_JLINK
+	bool "Qore.JLink plugin (SEGGER RTT)"
+	default n
+	select BR2_PACKAGE_QT6BASE_NETWORK
+	help
+	  SEGGER RTT terminal (target log + shell over a debug probe), as
+	  require('qore:jlink') / import Qore.JLink. Two transports behind one
+	  API: a TCP client for openocd's `rtt server` channel pipes, and a
+	  native backend over SEGGER's libjlinkarm.so.
+
+	  Off by default because this is a HOST-side debugging tool, not a
+	  target runtime feature. Note that libjlinkarm.so is proprietary and is
+	  NOT packaged by Buildroot: it is located and dlopen'd at runtime from
+	  the user's own SEGGER installation, so the plugin builds and its TCP
+	  transport works fully without it. Pulls in Qt6 Network only.
+
 endif
 
 comment "qorejs needs a toolchain w/ C++ and Qt6"

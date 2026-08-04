@@ -49,4 +49,13 @@ else
 QOREJS_CONF_OPTS += -DQOREJS_BUILD_HTTPSERVER=OFF
 endif
 
+# No qt6 dependency line beyond Network (already pulled by qt6base), and no
+# SEGGER dependency at all: libjlinkarm.so is dlopen'd at runtime from the
+# user's own install and is not packaged by Buildroot.
+ifeq ($(BR2_PACKAGE_QOREJS_JLINK),y)
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_JLINK=ON
+else
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_JLINK=OFF
+endif
+
 $(eval $(cmake-package))

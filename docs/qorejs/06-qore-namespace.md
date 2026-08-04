@@ -10,7 +10,8 @@ plugin modules:
 2. **qorejs-only async types** — `Qore.Process` and `Qore.FileSystemWatcher`,
    the declarative QML forms of `QProcess` / `QFileSystemWatcher` (qorejs-only,
    because they keep the event loop alive).
-3. **Optional plugin modules** — `Qore.Network` / `Sql` / `DBus` / `Serial` / `HttpServer`,
+3. **Optional plugin modules** — `Qore.Network` / `Sql` / `DBus` / `Serial` /
+   `HttpServer` / `JLink`,
    each a dlopen'd plugin with two doors: `require('qore:<name>')` in JS and
    `import Qore.<Name>` in QML.
 
@@ -389,6 +390,78 @@ server.setWebSocketAuth(req => {
     return auth === "Bearer " + secret ? true : { status: 401, reason: "unauthorized" }
 })
 ```
+
+### `Qore.JLink`
+
+SEGGER RTT — a ring buffer in target RAM that a debug probe reads without halting
+the CPU, used by embedded targets with no spare UART. RTT has many channels;
+Zephyr conventionally puts its shell on channel 0 (up+down) and its log backend
+on channel 1 (up only).
+
+| JS (`require('qore:jlink')`) | QML (`import Qore.JLink`) |
+|------------------------------|---------------------------|
+| `RttSession` (`open`/`close`/`channel`, `jlinkAvailable`/`jlinkLibraryPath`/`jlinkVersion`; properties `transport`, `connected`, `errorString`, `pollInterval`, `libraryPath`, `lineEnding`, `description`; signals `opened`/`closed`/`error`/`warning`) | `RttSession` |
+
+**Two transports, one API.** The transport is named only in the `open()` option
+map; everything after that is transport-agnostic.
+
+```js
+const { RttSession } = require("qore:jlink")
+const s = new RttSession()
+
+// via openocd's `rtt server` pipes — no SEGGER software needed
+s.open({ transport: "tcp", host: "127.0.0.1", ports: { 0: 9090, 1: 9091 } })
+
+// or straight off the probe, dlopening the user's own libjlinkarm.so
+s.open({ transport: "jlink", device: "NRF52840_XXAA", interface: "swd", speed: 4000 })
+
+const log   = s.channel(1)       // up-only  (down < 0 ⇒ read-only)
+const shell = s.channel(0, 0)    // up+down
+log.textReceived.connect(line => Log.inject({ level: "inf", category: "rtt", msg: line }))
+shell.writeLine("kernel version")
+```
+
+`channel(up, down)` returns the **same object** for a given up channel every
+time, and channels outlive `open()`/`close()` — so a UI keeps its bindings and
+its scrollback across a reconnect. Each carries `dataReceived(ArrayBuffer)` (raw
+bytes as read) and `textReceived(string)` (complete UTF-8 only: a multi-byte
+sequence straddling two reads is withheld until it completes, rather than
+showing replacement characters).
+
+**`open()` never throws and returns `false` on any failure**, setting
+`errorString` — including when SEGGER's library is simply not installed. That is
+deliberate: a UI can start anyway and say "J-Link tools not found — use `--tcp`"
+rather than dying. `jlinkAvailable()` reports the same fact without attempting a
+connection.
+
+Things worth knowing before you build on it:
+
+- **`libjlinkarm.so` is never linked**, only located and dlopen'd at runtime
+  (explicit `libraryPath` → `$QOREJS_JLINK_LIB` → `$SEGGER_JLINK_PATH` →
+  `ld.so.conf` → `/opt/SEGGER/JLink*/`). An explicitly named path is
+  authoritative: if it fails to load, the search stops rather than silently
+  binding a different library. The plugin therefore builds, and its TCP
+  transport works fully, on a machine that has never seen SEGGER software.
+- **A probe is an exclusive claim.** openocd and the native transport cannot both
+  hold one — stop openocd before using `transport: "jlink"`, and vice versa.
+- **The native transport is a process-wide singleton.** libjlinkarm keeps one
+  global connection with no handle parameter, so a second concurrent native
+  `open()` fails with *"a J-Link session is already open"*. An API wart inherited
+  from the DLL.
+- **Over TCP, the down channel must equal the up channel** — an openocd
+  `rtt server` writes socket input to the down channel matching its own index, so
+  `channel(0, 1)` is not expressible on that transport (it warns and refuses the
+  write). The native transport has no such restriction.
+- **`pollInterval`** (ms, clamped `[1, 1000]`, default 10) applies only to the
+  native transport: RTT has no readiness signal, so it is polled, adaptively —
+  a run of empty reads backs off toward 100 ms and any traffic or write snaps
+  back to the floor. The TCP transport is `readyRead`-driven and ignores it.
+- Licensing: no SEGGER material is copied or redistributed here. The library is
+  opened from the user's own installation, under whatever licence SEGGER granted
+  them; J-Link software is licensed separately and is typically restricted to
+  genuine SEGGER hardware.
+
+See `examples/rtt-tui.js` for the two-pane terminal built on this.
 
 ## Notes
 

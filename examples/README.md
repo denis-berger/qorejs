@@ -205,6 +205,47 @@ Notes:
 
 ---
 
+## Embedded debugging (SEGGER RTT)
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `rtt-tui.js` + `rtt-tui.qml` | `qorejs rtt-tui.js --tcp` | Two-pane SEGGER RTT terminal — a target's log stream (`LogView`, fed via `Log.inject`) above its interactive shell, over `require('qore:jlink')`. Replaces `openocd rtt server` + tmux + two `nc`. |
+
+RTT is a ring buffer in target RAM that a debug probe reads without halting the
+CPU. Zephyr conventionally splits its shell onto channel 0 (up+down) and its log
+backend onto channel 1 (up only), which is exactly the two panes:
+
+```
+CONFIG_SHELL_BACKEND_RTT_BUFFER=0
+CONFIG_LOG_BACKEND_RTT_BUFFER=1
+CONFIG_SHELL_LOG_BACKEND=n
+```
+
+Two transports behind one API. **TCP** talks to openocd and needs no SEGGER
+software:
+
+```
+openocd -f interface/jlink.cfg -f target/nrf52.cfg
+> rtt setup 0x20000000 0x40000 "SEGGER RTT"
+> rtt start
+> rtt server start 9090 0
+> rtt server start 9091 1
+
+qorejs examples/rtt-tui.js --tcp
+```
+
+**Native** drops openocd entirely, dlopening the user's own `libjlinkarm.so`.
+The probe is an exclusive claim, so openocd must not be running against it:
+
+```
+qorejs examples/rtt-tui.js --device NRF52840_XXAA --speed 4000
+```
+
+Keys: Enter sends, Up/Down recall history, F2 toggles log follow, Ctrl-L clears
+the shell pane, Ctrl-D quits.
+
+---
+
 ## Signal handling
 
 | File | Usage | What it shows |

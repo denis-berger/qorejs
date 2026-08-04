@@ -1,7 +1,8 @@
 # The `Qore.*` plugins
 
-The optional Qt modules — `Qore.Network`, `Qore.Sql`, `Qore.DBus`, `Qore.Serial`
-— are **not** compiled into the binary. Each is a self-contained dlopen'd `.so`
+The optional Qt modules — `Qore.Network`, `Qore.Sql`, `Qore.DBus`, `Qore.Serial`,
+`Qore.HttpServer`, `Qore.LogNet`, `Qore.JLink` — are **not** compiled into the
+binary. Each is a self-contained dlopen'd `.so`
 shipped beside qorejs. This is the one place the "no plugin/dlopen modules" rule
 is reversed, for first-party plugins only (settled in
 [`plans/done/qt-bindings-modular.md`](../../plans/done/qt-bindings-modular.md)).
@@ -81,8 +82,15 @@ Each plugin is gated by a CMake option in the top-level
 [`CMakeLists.txt`](../../CMakeLists.txt), default ON:
 
 ```
-QOREJS_BUILD_NETWORK  QOREJS_BUILD_SQL  QOREJS_BUILD_DBUS  QOREJS_BUILD_SERIAL
+QOREJS_BUILD_NETWORK  QOREJS_BUILD_SQL   QOREJS_BUILD_DBUS  QOREJS_BUILD_SERIAL
+QOREJS_BUILD_HTTPSERVER  QOREJS_BUILD_LOGNET  QOREJS_BUILD_JLINK
 ```
+
+`QOREJS_BUILD_JLINK` is worth a note: it can default ON despite SEGGER's
+`libjlinkarm.so` being proprietary and rarely installed, because the plugin never
+links it — the library is located and dlopen'd at runtime, so its absence is a
+runtime fact rather than a build failure. Buildroot still defaults it OFF, since
+it is a host-side debugging tool rather than a target runtime feature.
 
 The option gates whether the plugin is **built/installed** and whether its Qt
 module is even a `find_package` component — not whether the binary links it (it
@@ -111,7 +119,7 @@ Say you're adding `Qore.Widget` over `Qt6::Foo`:
 
 ## See also
 
-- [`lib/qt-bindings/{network,sql,dbus,serial}/`](../../lib/qt-bindings/) — the four plugins.
+- [`lib/qt-bindings/{network,sql,dbus,serial,httpserver,lognet,jlink}/`](../../lib/qt-bindings/) — the plugins.
 - [`lib/qore-runtime/native-bindings.h`](../../lib/qore-runtime/native-bindings.h) — the `qore:` loader.
 - [`plans/done/qt-bindings-modular.md`](../../plans/done/qt-bindings-modular.md) — the design & rationale.
 - User-facing: [`docs/qorejs/06-qore-namespace.md`](../qorejs/06-qore-namespace.md).
