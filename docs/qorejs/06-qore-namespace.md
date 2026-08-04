@@ -461,7 +461,9 @@ Things worth knowing before you build on it:
   them; J-Link software is licensed separately and is typically restricted to
   genuine SEGGER hardware.
 
-See `examples/rtt-tui.js` for the two-pane terminal built on this.
+See `examples/rtt-cli.js` for the `rtt` tool built on this — `probe` / `tap` /
+`exec` / `tui` verbs over `lib/cli.js`, where `tui` is the two-pane terminal
+(`examples/rtt-tui.qml`).
 
 ## Notes
 

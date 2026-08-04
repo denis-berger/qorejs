@@ -870,16 +870,51 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   typed line arrives as `<line>\r`. Validated live on the nRF52840 (Zephyr 4.4.1,
   native SWD): coloured prompt + `help` table render, no `?1049h` (genuinely
   inline), Ctrl-C reaches the shell, Ctrl-D quits.
-  **NEXT (idea, not started): fold the RTT tooling into an `rtt` CLI** —
-  `examples/rtt-cli.js` over `lib/cli.js`, with `rtt-tui.js` becoming one verb.
-  Motivated by throwing away half a dozen identical ad-hoc probe scripts while
-  debugging the terminal (open a session, poke it, print): `probe` (what is
-  attached, which device, is the claim free), `tap --channel N [-o file]` (RAW
-  capture straight off `dataReceived`, NO emulator — the thing that answers
-  "is this truncated on the wire or in the display?" in one command), `exec
-  "<cmd>"` (one-shot shell command, print the reply, exit), `tui [--mode ...]`.
-  The subcommand tree, `?`/Tab and the verb set come free from `lib/cli.js`.
-  Open question found on the way, device-side not ours: this firmware's
+  **The `rtt` CLI LANDED (2026-08-04, `plans/rtt-cli.md`, all three rungs):**
+  `examples/rtt-cli.js` over `lib/cli.js` — `probe` (library, then open, then a
+  greppable key/value report; exit 0 only when connected), `tap` (RAW capture
+  straight off `dataReceived` — no VT parser, no UTF-8 reassembly, no stripping,
+  no line buffering, the one command that separates "the device truncated it"
+  from "the display ate it"), `exec` (one shell command, echo dropped and ANSI
+  stripped, finish on an idle gap), `tui` (the two-pane terminal — `rtt-tui.js`
+  is DELETED, its check re-pointed at the verb), plus `open`/`close`; bare argv
+  gives the `cli.runTui` modal shell. **argv is dispatched as ONE `cli.js` line**
+  (`--help` rewritten to `?`, any other `--flag` refused with a pointer), so the
+  grammar is character-identical in a shell script and at the prompt — and that
+  is why options are `field=value`, not `--flag`. `/session` (config the user
+  typed, `$QOREJS_RTT_*` defaults, `export`/`import` = the saved profile) is
+  deliberately a different node from `/status` (`cli.qobject` over the live
+  `RttSession` — different lifetimes, and merging them would make `set
+  connected=true` look meaningful). Async verbs need nothing from `lib/cli.js`:
+  a verb returns a status envelope at once and works from signal handlers
+  through a HOST object (`out`/`err`/`hold`/`finish`) — stdout+`exit` one-shot,
+  `InlineRegion.log()` no-op-finish in the modal shell. Four findings worth
+  keeping. (a) **`require()` did not strip a shebang** while the script runner
+  did, so an executable tool was un-`require`-able (`SyntaxError` from inside the
+  CommonJS wrapper) — fixed in `lib/qore-runtime/require.cpp`, which is what lets
+  the tests drive the verbs in-process. (b) **`probe` must open BEFORE reporting
+  the library rows**: libjlinkarm.so loads once per PROCESS and first load wins,
+  so `jlinkAvailable()` would pin the default search hit before a configured
+  `library-path` was seen; the pin being authoritative is also what makes the
+  absent-library case testable on a machine that HAS one (the open never reaches
+  hardware). (c) **`exec`'s command is `cmd=` plus every remaining BARE word,
+  joined** — the tokenizer has no quoting, so `exec cmd=kernel version` arrives
+  split. (d) `cli.js` gained `cli.container({children, verbs})` (a verb-bearing
+  root that keeps sub-nodes — a plain object still means a bare container),
+  per-verb `help` text, and a public **`dispatchOk`** (a one-shot exit code must
+  come from the envelope's `ok`, never from sniffing rendered text for
+  `failure`). Known limitation: `tui` from INSIDE the modal shell is refused —
+  `cli.runTui` holds the controlling terminal and `rtt-tui.qml` is a second
+  `InlineRegion`; the fix is the `plans/tui-from-repl.md` mechanism
+  (`InlineRegion.fullscreen` + a `done()` contract), not built. `/channel` was
+  not built either (two channels are still all that is in play). Tests:
+  `tests/test-rtt-cli.js` (tree/help/completion, the profile round-trip, the
+  pinned-absent-library probe, TCP probe + `exec` against a fake openocd, the
+  modal `tui` refusal, argv rewriting), `tests/test-rtt-cli-tap.sh` +
+  `rtt-fake-feed.js` (byte-exact file compare against an out-of-process feeder —
+  ANSI run plus a UTF-8 sequence cut across two writes; out-of-process because
+  that IS the claim), extended `tests/test-cli.js`.
+  Open question from the terminal work, device-side not ours: this firmware's
   `ft_pb_dump` records arrive with the LAST CHARACTER of individual fragments
   missing (`FromRadi`, `(57 bytes`, empty `portnum:`/`hop_limit:` values) while
   LATER lines of the same record survive — verified in a RAW `dataReceived`

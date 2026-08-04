@@ -119,6 +119,16 @@ QJSValue RequireHost::loadFile(const QString& absPath)
     QByteArray src = f.readAll();
     f.close();
 
+    // Strip a shebang line, as the script runner does (runner.cpp): an
+    // executable tool with `#!/usr/bin/env qorejs` must stay require-able, e.g.
+    // so a test can drive its exported pieces in-process. Rewritten to `//`
+    // rather than removed, to preserve line numbers in stack traces.
+    if (src.startsWith("#!")) {
+        int nl = src.indexOf('\n');
+        if (nl >= 0)
+            src.replace(0, nl, QByteArray("//"));
+    }
+
     QFileInfo fi(absPath);
     if (fi.suffix().compare("json", Qt::CaseInsensitive) == 0) {
         QJSValue parser = m_engine.globalObject()

@@ -209,7 +209,29 @@ Notes:
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `rtt-tui.js` + `rtt-tui.qml` | `qorejs rtt-tui.js --tcp` | Two-pane SEGGER RTT terminal — a target's log stream (`LogView`, fed via `Log.inject`) above its interactive shell, over `require('qore:jlink')`. Replaces `openocd rtt server` + tmux + two `nc`. |
+| `rtt-cli.js` + `rtt-tui.qml` | `qorejs rtt-cli.js probe` | The `rtt` tool: `probe` / `tap` / `exec` / `tui` verbs over `require('qore:jlink')`, hosted on `lib/cli.js`. `tui` is the two-pane terminal (a real VT emulator on the shell channel) that replaces `openocd rtt server` + tmux + two `nc`. |
+
+Four verbs, one per recurring question:
+
+```
+qorejs examples/rtt-cli.js probe                       # attached? claim free?
+qorejs examples/rtt-cli.js tap channel=1 file=cap.bin  # RAW wire bytes, no emulator
+qorejs examples/rtt-cli.js exec kernel version         # one command, print the reply
+qorejs examples/rtt-cli.js tui mode=split              # the interactive terminal
+qorejs examples/rtt-cli.js                             # modal shell (? and Tab)
+```
+
+Because argv is dispatched as ONE `lib/cli.js` line, the grammar is identical in
+a shell script and at the modal prompt — which is why options are `field=value`,
+not `--flag`. Connection settings live in `/session` (`set device=NRF52840_XXAA
+speed=4000`), default from `$QOREJS_RTT_*`, and `export` / `import file=<path>`
+is the saved connection profile. `/status` is the LIVE session object reflected
+from its `Q_PROPERTY`s.
+
+`tap` is the one that pays for itself: it writes `dataReceived` verbatim, with no
+VT parser, no UTF-8 reassembly, no ANSI stripping and no line buffering anywhere
+in the path — the only way to tell "the device truncated it" from "the display
+ate it".
 
 RTT is a ring buffer in target RAM that a debug probe reads without halting the
 CPU. Zephyr conventionally splits its shell onto channel 0 (up+down) and its log
@@ -231,18 +253,20 @@ openocd -f interface/jlink.cfg -f target/nrf52.cfg
 > rtt server start 9090 0
 > rtt server start 9091 1
 
-qorejs examples/rtt-tui.js --tcp
+qorejs examples/rtt-cli.js tui transport=tcp
 ```
 
 **Native** drops openocd entirely, dlopening the user's own `libjlinkarm.so`.
 The probe is an exclusive claim, so openocd must not be running against it:
 
 ```
-qorejs examples/rtt-tui.js --device NRF52840_XXAA --speed 4000
+qorejs examples/rtt-cli.js tui device=NRF52840_XXAA speed=4000
 ```
 
-Keys: Enter sends, Up/Down recall history, F2 toggles log follow, Ctrl-L clears
-the shell pane, Ctrl-D quits.
+Keys in `tui`: every keystroke is forwarded RAW to the device's shell (it does
+the editing and the echo); Ctrl-C reaches the device, Ctrl-D quits. `mode=`
+picks where the log goes — `split` (the real terminal scrollback above the
+shell region), `mix` (interleaved into the pane) or `both`.
 
 ---
 

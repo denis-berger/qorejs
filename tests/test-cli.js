@@ -995,6 +995,80 @@ t.run("export listed in verbs + help", function () {
     t.match(d.dispatch('/x export ?'), /replayable/, 'export verb help');
 });
 
+// ---- cli.container: custom verbs on a container node ----------------------
+
+function containerTree() {
+    return cli.tree(cli.container({
+        children: {
+            settings: cli.singleton({
+                schema: { host: 'string' },
+                backend: cli.array([{ host: 'localhost' }])
+            }),
+            iface: cli.resource({
+                schema: { name: 'string' },
+                backend: cli.array([{ name: 'eth0' }])
+            })
+        },
+        verbs: [
+            cli.verb('ping', function (node, opts) {
+                return 'pong' + (opts.params ? ' to=' + opts.params.to : '');
+            }, [], 'ping — reach the thing\n  ping [to=<host>]')
+        ]
+    }));
+}
+
+t.run("cli.container keeps children AND takes custom verbs", function () {
+    // Without this the ROOT of a verb-bearing tool would have to be a singleton,
+    // which forfeits sub-nodes entirely.
+    var d = containerTree();
+    t.equal(d.root.kind, 'container', 'still a container');
+    t.ok(d.node('/settings') !== null, 'child singleton built');
+    t.ok(d.node('/iface') !== null, 'child resource built');
+    t.equal(d.dispatch('ping'), 'pong', 'the container verb ran');
+    t.equal(d.dispatch('ping to=dev'), 'pong to=dev', 'params reach the handler');
+    t.match(d.dispatch('/settings print'), /localhost/, 'children still work');
+});
+
+t.run("a container verb is listed and completes", function () {
+    var d = containerTree();
+    t.match(d.dispatch('?'), /ping/, 'listed in node help');
+    t.ok(d.complete('pi', 2).candidates.indexOf('ping') >= 0, 'and completes');
+});
+
+t.run("a plain-object container is unchanged", function () {
+    var d = cli.tree({ a: { b: cli.singleton({ schema: { x: 'string' } }) } });
+    t.equal(d.node('/a').kind, 'container', 'bare object is still a container');
+    t.ok(d.node('/a/b') !== null, 'nested child built');
+});
+
+// ---- cli.verb help text ---------------------------------------------------
+
+t.run("custom verb help comes from the declaration", function () {
+    var d = containerTree();
+    t.match(d.dispatch('ping ?'), /reach the thing/, 'declared help surfaced');
+    t.match(d.dispatch('nope ?'), /no help for 'nope'/, 'unknown verb unchanged');
+});
+
+t.run("a custom verb with no help still says so", function () {
+    var d = cli.tree({
+        sys: cli.singleton({
+            schema: { x: 'string' },
+            verbs: [cli.verb('go', function () { return 'went'; })]
+        })
+    });
+    t.match(d.dispatch('sys go ?'), /no help for 'go'/, 'no help declared');
+});
+
+// ---- dispatchOk: the typed form a one-shot host derives an exit code from --
+
+t.run("dispatchOk carries the success bit, not just text", function () {
+    var d = containerTree();
+    t.equal(d.dispatchOk('ping').ok, true, 'success');
+    t.equal(d.dispatchOk('ping').text, 'pong', 'and the rendered text');
+    t.equal(d.dispatchOk('/nope print').ok, false, 'a bad path fails');
+    t.equal(d.dispatchOk('/iface nosuchverb').ok, false, 'a bad verb fails');
+});
+
 t.run("required + readOnly schema field throws at tree-build", function () {
     t.throws(function () {
         cli.tree({ x: cli.resource({ schema: { serial: { type: 'string', required: true, readOnly: true } } }) });

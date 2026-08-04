@@ -3,6 +3,10 @@
 // (QOREJS_TTY=buffer) against two local fake `rtt server` pipes, so the whole
 // example is covered end to end with no terminal, no openocd and no hardware.
 //
+// It goes through the `tui` VERB of examples/rtt-cli.js (which replaced the old
+// examples/rtt-tui.js launcher), so the dispatch path a user types is covered
+// too — in-process, because the fake servers live in this process.
+//
 // argv[1] = layout mode: "split" (default) or "mix".
 //
 // The fake servers run in this process; nothing here turns on tracker
@@ -10,7 +14,7 @@
 Sys.setenv("QOREJS_TTY", "buffer");
 
 var { QTcpServer } = require("qore:network");
-var { RttSession } = require("qore:jlink");
+var rttCli = require("../../examples/rtt-cli");
 
 var mode = (argv.length >= 2 && argv[1]) ? argv[1] : "split";
 
@@ -33,27 +37,20 @@ var shellPeer = null, logPeer = null;
 shellSrv.newConnection.connect(function () { shellPeer = shellSrv.nextPendingConnection(); });
 logSrv.newConnection.connect(function () { logPeer = logSrv.nextPendingConnection(); });
 
-var session = new RttSession();
-var shellChannel = session.channel(0, 0);
-var logChannel = session.channel(1);
-var ports = {};
-ports[0] = shellSrv.serverPort();
-ports[1] = logSrv.serverPort();
-if (!session.open({ transport: "tcp", host: "127.0.0.1", ports: ports }))
-    fail("open: " + session.errorString);
-
-var comp = Qt.createComponent("file://" + __dirname + "/../../examples/rtt-tui.qml");
-if (comp.status === 3)
-    fail("rtt-tui.qml: " + comp.errorString());
-var ui = comp.createObject(null, {
-    session: session,
-    logChannel: logChannel,
-    shellChannel: shellChannel,
-    mode: mode,
-    shellRowsHint: 10
-});
-if (ui === null)
-    fail("could not instantiate rtt-tui.qml");
+// One dispatch line — character-identical to what a user types in a shell.
+var tool = rttCli.build(rttCli.oneShotHost());
+var line = "tui mode=" + mode + " shell-rows=10 transport=tcp host=127.0.0.1" +
+           " shell-channel=0 log-channel=1" +
+           " shell-port=" + shellSrv.serverPort() +
+           " log-port=" + logSrv.serverPort();
+var res = tool.core.dispatchOk(line);
+if (!res.ok)
+    fail("tui verb: " + res.text);
+if (!tool.rtt.session.connected)
+    fail("open: " + tool.rtt.session.errorString);
+var ui = tool.rtt.ui;
+if (!ui)
+    fail("the tui verb did not instantiate rtt-tui.qml");
 
 setTimeout(function () {
     if (!shellPeer || !logPeer)

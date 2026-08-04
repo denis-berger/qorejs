@@ -20,11 +20,12 @@ import Tui
 // log BOTH ways: interleaved in the pane for live chronology, and into the real
 // scrollback so the full history survives the quit.
 //
-// Launched by examples/rtt-tui.js, which owns the flags and the session.
+// Launched by the `tui` verb of examples/rtt-cli.js, which owns the options and
+// the session.
 InlineRegion {
     id: root
 
-    // Injected by rtt-tui.js.
+    // Injected by rtt-cli.js's tui verb.
     property var session: null
     property var logChannel: null
     property var shellChannel: null
