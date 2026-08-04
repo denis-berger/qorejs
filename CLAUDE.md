@@ -852,10 +852,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `interceptCtrlC` property (`TuiTerminal` + forwarding `TuiScreenBase`
   `Q_PROPERTY`), **default `true`** so every existing Screen is untouched; the RTT
   example opts out and quits on Ctrl-D. (c) **A `QByteArray` signal argument
-  crosses to JS as a UTF-8 STRING, not an ArrayBuffer** — which is why
-  `JsRttChannel::write` checks `isString()` first, and why the example feeds the
-  emulator from `textReceived` (the channel's UTF-8 reassembly) rather than
-  `dataReceived`. (d) **An InlineRegion's root child does not fill the region** —
+  crosses to JS as an ArrayBuffer** (see the binary-data rule above) — whose
+  `.byteLength` is the byte count and whose V4-overridden `toString()` returns
+  the UTF-8 decode, so `d.byteLength` AND `String(d)`/`QFile.write(d)` all work on
+  the SAME value. `JsRttChannel::write` checks `isString()` first because a JS
+  CALLER may pass either a string or an ArrayBuffer (input dispatch), NOT
+  because the read side delivers strings; the example feeds the emulator from
+  `textReceived` (the channel's UTF-8 reassembly) so a mid-sequence chunk cut
+  doesn't render half a glyph. (d) **An InlineRegion's root child does not fill the region** —
   it collapses to content height, so the shell rendered `80x0` until the root
   `Vbox` got `Tui.fillHeight` (`cli-tui.qml`, the only prior InlineRegion host,
   uses `regionHeight: 1` and so never hit it). Tests:

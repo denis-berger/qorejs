@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QVector>
+#include <deque>
 
 // VtParser — a small VT100/xterm-style terminal emulator core: a byte stream
 // in, cell-grid mutations out (the inverse of ansi-emitter, which is
@@ -116,7 +117,9 @@ private:
     CellBuffer m_screen;
     CellBuffer m_alt;                 // alt-screen grid (swapped in on ?1049)
     bool    m_altActive = false;
-    QVector<QVector<Cell>> m_scrollback;
+    // std::deque for O(1) pop_front: a QVector removeFirst memmoves the whole
+    // tail on every scrolled line, O(n) per push over a large dump.
+    std::deque<QVector<Cell>> m_scrollback;
     int     m_maxScrollback = 1000;
 
     // --- cursor + pen ---

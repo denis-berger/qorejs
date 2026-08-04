@@ -31,6 +31,15 @@ static uint32_t ansi256ToRgb(int n)
     return (uint32_t(v) << 16) | (uint32_t(v) << 8) | uint32_t(v);
 }
 
+// SGR truecolor (38;2;r;g;b / 48;2;r;g;b) channel clamp. xterm clamps each
+// channel to [0,255]; without this an out-of-range channel (>=256) shifts into
+// the high byte, and channel 65280 (0xFF00) << 16 == ColorDefault (0xFF000000),
+// silently turning the colour into "terminal default".
+static uint32_t clampChannel(int v)
+{
+    return uint32_t(v < 0 ? 0 : (v > 255 ? 255 : v));
+}
+
 // -----------------------------------------------------------------------------
 
 VtParser::VtParser() = default;
@@ -64,8 +73,8 @@ void VtParser::resize(int cols, int rows)
 void VtParser::setMaxScrollback(int n)
 {
     m_maxScrollback = std::max(0, n);
-    while (m_scrollback.size() > m_maxScrollback)
-        m_scrollback.removeFirst();
+    while (m_scrollback.size() > size_t(m_maxScrollback))
+        m_scrollback.pop_front();
 }
 
 // -----------------------------------------------------------------------------
@@ -203,10 +212,20 @@ void VtParser::feedCsiByte(uint8_t b)
     if (b >= 0x30 && b <= 0x39) {        // digit
         if (m_params.isEmpty())
             m_params.append(0);
-        m_params.last() = m_params.last() * 10 + (b - '0');
+        // Clamp: a CSI numeric param is at most a few digits in practice
+        // (xterm caps near 16 bits). Unbounded accumulation overflows signed
+        // int (UB) on a long digit run from a device stream, so stop growing
+        // past a sane ceiling.
+        int& v = m_params.last();
+        if (v < 100000)
+            v = v * 10 + (b - '0');
     } else if (b == ';') {
         m_csiHasSemicolon = true;
-        m_params.append(0);              // start a new (possibly empty) param
+        // Cap the param count: a malformed stream of many ';' before a final
+        // byte would grow m_params without bound. 32 is well over any real CSI
+        // (xterm uses <= 16); once at the cap, further params are dropped.
+        if (m_params.size() < 32)
+            m_params.append(0);          // start a new (possibly empty) param
     } else if (b >= 0x20 && b <= 0x2F) { // intermediate
         m_state = CsiIntermed;
     } else if (b >= 0x40 && b <= 0x7E) { // final byte
@@ -445,9 +464,9 @@ void VtParser::pushScrollbackRow(int row)
     line.reserve(m_cols);
     for (int c = 0; c < m_cols; ++c)
         line.append(m_screen.cellAt(c, row));
-    m_scrollback.append(std::move(line));
-    while (m_scrollback.size() > m_maxScrollback)
-        m_scrollback.removeFirst();
+    m_scrollback.push_back(std::move(line));
+    while (m_scrollback.size() > size_t(m_maxScrollback))
+        m_scrollback.pop_front();
 }
 
 void VtParser::scrollUp(int n)
@@ -622,9 +641,9 @@ void VtParser::applySgr()
                 i += 2;
             } else if (i + 1 < m_params.size() && m_params[i + 1] == 2) {
                 if (i + 4 < m_params.size())
-                    m_fg = (uint32_t(std::max(0, m_params[i + 2])) << 16)
-                         | (uint32_t(std::max(0, m_params[i + 3])) << 8)
-                         | uint32_t(std::max(0, m_params[i + 4]));
+                    m_fg = (clampChannel(m_params[i + 2]) << 16)
+                         | (clampChannel(m_params[i + 3]) << 8)
+                         | clampChannel(m_params[i + 4]);
                 i += 4;
             }
             break;
@@ -639,9 +658,9 @@ void VtParser::applySgr()
                 i += 2;
             } else if (i + 1 < m_params.size() && m_params[i + 1] == 2) {
                 if (i + 4 < m_params.size())
-                    m_bg = (uint32_t(std::max(0, m_params[i + 2])) << 16)
-                         | (uint32_t(std::max(0, m_params[i + 3])) << 8)
-                         | uint32_t(std::max(0, m_params[i + 4]));
+                    m_bg = (clampChannel(m_params[i + 2]) << 16)
+                         | (clampChannel(m_params[i + 3]) << 8)
+                         | clampChannel(m_params[i + 4]);
                 i += 4;
             }
             break;
@@ -728,7 +747,7 @@ Cell VtParser::cellAtViewport(int col, int row, int scrollOff, int h) const
     const int src = (total - h - scrollOff) + row;   // combined-buffer index
     if (src < 0)
         return Cell{};
-    if (src < m_scrollback.size()) {
+    if (src < int(m_scrollback.size())) {
         const QVector<Cell>& line = m_scrollback[src];
         return col < line.size() ? line[col] : Cell{};
     }
@@ -754,7 +773,7 @@ void VtParser::blitViewport(CellBuffer& out, int scrollOff, int h) const
         int src = topSrc + r;
         if (src < 0)
             continue;                     // above history (blank)
-        if (src < m_scrollback.size()) {
+        if (src < int(m_scrollback.size())) {
             const QVector<Cell>& line = m_scrollback[src];
             for (int c = 0; c < m_cols && c < line.size(); ++c)
                 out.setCell(c, r, line[c]);
