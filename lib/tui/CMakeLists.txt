@@ -30,6 +30,7 @@ target_include_directories(tui-module PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/input
     ${CMAKE_CURRENT_SOURCE_DIR}/render
     ${CMAKE_CURRENT_SOURCE_DIR}/terminal
+    ${CMAKE_CURRENT_SOURCE_DIR}/vt
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets
     ${YOGA_INCLUDE_DIR})
 target_link_libraries(tui-module PRIVATE Qt6::Core Qt6::Qml ${YOGA_LIBRARY})

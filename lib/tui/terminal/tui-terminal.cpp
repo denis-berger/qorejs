@@ -310,7 +310,10 @@ void TuiTerminal::drainKeys()
         tui::KeyEvent ev = m_keyParser.nextEvent();
 
         // Ctrl-C: stop the drain (no mouse events after) and let the host exit.
-        if (ev.key == tui::Key(0x03)) {
+        // A Screen that forwards interrupts (interceptCtrlC == false) — e.g. one
+        // hosting a Terminal emulator wired to a device shell — instead gets the
+        // 0x03 delivered as a normal keyEvent to forward itself.
+        if (ev.key == tui::Key(0x03) && m_interceptCtrlC) {
             emit interrupted();
             return;
         }

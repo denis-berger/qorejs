@@ -19,7 +19,8 @@ re-naming layer. The runtime adds only what JS/QML genuinely lacks
 `QQmlApplicationEngine` (deliberate — keep startup minimal, no QtQuick), and
 arbitrary user-authored native/dlopen modules. **Exception (settled, see
 `plans/done/qt-bindings-modular.md`): dlopen IS allowed for the in-tree first-party
-`Qore.*` binding plugins** shipped beside the binary (Network/Sql/DBus/Serial/HttpServer) —
+`Qore.*` binding plugins** shipped beside the binary (Network/Sql/DBus/Serial/
+HttpServer/LogNet/JLink) —
 they let an image ship only the Qt libs it uses. This reverses the original
 blanket "no plugin/dlopen modules" rule for first-party plugins only.
 
@@ -325,7 +326,8 @@ repl                                    // shared REPL eval core: evaluate(src)-
 - **One Qt class per pair of files** under `lib/qt-bindings/`.
 - **`register-all.cpp` is the source of truth for the eager Core+Qml globals.**
   Optional Qt-module bindings live in dlopen'd `Qore.*` plugins
-  (`lib/qt-bindings/{network,sql,dbus,serial}`), each self-registering in its
+  (`lib/qt-bindings/{network,sql,dbus,serial,httpserver,lognet,jlink}`), each
+  self-registering in its
   own `*-entrypoint.cpp` (`require('qore:<name>')`) + `QML_NAMED_ELEMENT` types
   (`import Qore.<Name>`); they are NOT added to `register-all.cpp`.
 - **Don't shadow `Qt.*`** or **`console`** — free from QQmlEngine.
@@ -762,13 +764,132 @@ Model B skinning, sub-cell precision, synthetic cursor).
 
 Ideas and explorations — see `plans/` for details. No version assignment.
 
-- **RTT terminal** — `plans/rtt-terminal.md`: a `Qore.JLink` binding plugin
-  (SEGGER RTT over a `QLibrary`-dlopen'd `libjlinkarm.so`, with a TCP/openocd
-  fallback behind the same JS API) plus `examples/rtt-tui.js` — a device's log
-  stream and its interactive shell in two panes of one terminal. The log pane
-  is `LogView` fed by `Log.inject`; the shell pane is a `lib/cli-tui.qml`
-  relative. First non-Qt external library in the tree, and the first thing that
-  polls a device. Rungs 0–2 (skeleton, TCP transport, TUI) need no probe.
+- **RTT terminal** — `plans/done/rtt-terminal.md`: **DONE (2026-08-03), all five
+  rungs, validated on an nRF52840 over SWD.** The `Qore.JLink` plugin
+  (`lib/qt-bindings/jlink/`) plus `examples/rtt-tui.{js,qml}` — a device's log
+  stream and its interactive shell in two panes of one terminal, replacing
+  `openocd rtt server` ×2 + tmux + two `nc`. First non-Qt external library in the
+  tree, and the first thing that polls a device.
+  **One JS type, two transports** (`RttSession`, `require('qore:jlink')` /
+  `import Qore.JLink`): the transport is named only in `open()`'s option map, and
+  the split lives behind an internal `RttBackend` — *not* an `if` in the session,
+  because RTT has no readiness signal (`RTTERMINAL_Read` returns
+  bytes-available-now) so `JLinkBackend` must poll while `TcpBackend` must not
+  (`readyRead` is free). `JLinkBackend` is the only class in the tree owning a
+  poll `QTimer`; it backs off 10→100 ms over a run of empty reads and snaps back
+  on traffic or a write. **Per-channel objects** (`session.channel(up, down=-1)`,
+  idempotent on `up`) rather than a channel argument, so panes bind directly and
+  never filter; channels outlive open/close, so a UI keeps its bindings and
+  scrollback across a reconnect. UTF-8 reassembly lives in the CHANNEL (`m_pending`),
+  not the backend, so the two transports share zero decoding code:
+  `dataReceived` is raw-as-read, `textReceived` is complete sequences only.
+  **`libjlinkarm.so` is dlopen'd, never linked** — proprietary, user-installed,
+  versioned path — so the plugin builds and its TCP transport works fully on a
+  machine that has never seen SEGGER software, and `QOREJS_BUILD_JLINK` can
+  default ON (Buildroot defaults it OFF: host-side debug tool, not target
+  runtime). `open()` NEVER throws on a missing library; it returns false with an
+  `errorString`, and the TUI starts anyway to say so.
+  Five findings worth keeping. (a) **`RTTERMINAL_Control/Read/Write` exist ONLY
+  under the `JLINK_` prefix** (V9.24.1) while every other entry point carries both
+  `JLINK_` and `JLINKARM_` — so the resolver tries both prefixes PER SYMBOL; a
+  single global prefix choice resolves one group and not the other. (b) **An
+  explicitly named library path is authoritative** — if it fails to load the
+  search stops rather than falling through to `/opt/SEGGER`, which is both the
+  honest behaviour and the only way a machine that HAS the library can test the
+  absent path. (c) **Zephyr's RTT output is ANSI-coloured** on both channels
+  (`CONFIG_LOG_BACKEND_SHOW_COLOR`, shell cursor moves) — which the rework below
+  now RENDERS rather than strips.
+  (d) **The device echoes what you send it**, so the prompt must NOT echo locally
+  or every command appears twice. (e) A `Screen` has no `log()` — that is
+  `InlineRegion`'s, and it is why the rework's split layout is an InlineRegion.
+  The probe is an **exclusive claim** (openocd and the native backend cannot both
+  hold it) and libjlinkarm keeps one global connection with no handle, so a second
+  concurrent native `open()` is refused process-wide. Over TCP the down channel
+  must equal the up channel (an openocd `rtt server` writes to its own index).
+  Deliberately omitted: `channels()`/`GetDesc` and a caller-supplied
+  `rttControlBlock` — both need SEGGER struct layouts this plugin refuses to
+  guess; `Control(Start, nullptr)` auto-searches instead, leaving the native
+  backend with zero struct exposure. Tests: `tests/test-jlink.js` (absent-library
+  path, enum passthrough), `test-rtt-tcp.js` (routing, byte-exact `writeLine`,
+  mid-UTF-8 split with a two-delivery guard, single-`error` fatal path),
+  `test-rtt-gcpin.js`, `test-rtt-lifetime.sh` (tracker retain/release — a shell
+  test with an out-of-process fake server, because every in-process timer AND a
+  listening `QTcpServer` retain the tracker themselves and would mask it),
+  `tests/tui/test-rtt-tui.sh` (headless end-to-end).
+  **UI rework LANDED (2026-08-04) — real terminal emulation, not fullscreen.**
+  The original two-pane fullscreen `Screen` (both panes ANSI-STRIPPED into
+  `Label`s, host-side `Input` line editor) is replaced: `examples/rtt-tui.qml` is
+  now an **`InlineRegion`** (no alt-screen) whose bottom ~1/3 is the shell and
+  whose LOG stream is written raw — **escapes intact** — into the REAL terminal
+  scrollback above it via `root.log()`, so the HOST terminal renders the colours
+  and the user's own Shift-PgUp is the log history. The shell pane is always the
+  emulator; **`--mode` picks only where the LOG goes** — `split` (real scrollback:
+  unlimited history, prompt never shoved), `mix` (interleaved into the emulator,
+  Zephyr `CONFIG_SHELL_LOG_BACKEND` console style: chronological against your
+  commands but capped at the pane's ring and gone at quit), or `both`. The two
+  scrollbacks are genuinely different resources — the terminal's is unlimited,
+  searchable and survives the process; the widget's is a capped ring paged by the
+  mouse wheel — and a single interleaved stream cannot live in the real one,
+  since anything sharing a surface with a redrawing prompt must be repainted with
+  it. `--shell-rows` overrides the auto third; `--scrollback` sizes the ring.
+  The reusable piece is a new **`Terminal` widget** (`import Tui`,
+  `lib/tui/widgets/tui-terminal-view.*`) over a new **`VtParser`**
+  (`lib/tui/vt/vt-parser.*`) — the first bytes→cells direction in the tree
+  (`ansi-emitter` is cells→bytes; `KeyParser` is host-bytes→KeyEvent). Parser
+  scope: C0, CSI cursor/erase/scroll/insert-delete, SGR 16/256/truecolor,
+  DECSTBM, DECSC/DECRC, deferred-wrap autowrap, `?25`/`?7`/`?1049` alt-screen;
+  OSC/DCS parsed-and-DISCARDED so a title string never corrupts the grid. LF is
+  cooked (CR+LF), deliberately — a device stream's bare `\n` must not staircase.
+  Four findings worth keeping. (a) **Raw key passthrough has to re-encode.** The
+  Screen owns the tty in raw mode and decodes bytes to `KeyEvent` before dispatch,
+  so there is no raw-byte path to a focused item; the widget therefore carries
+  `keyToBytes()`, the exact inverse of `KeyParser` (printables from
+  `KeyEvent::text`, `Ctrl-X` = the key code itself, xterm `\x1b[1;<mod><final>`
+  for modified arrows/Home/End). Adding a second dispatch path would have
+  duplicated Tab/popup/focus-nav handling for one widget. (b) **Ctrl-C needed the
+  one framework change**: `TuiTerminal::drainKeys` swallowed `0x03` before it
+  could ever become a `KeyEvent`, so a device shell could never receive it — new
+  `interceptCtrlC` property (`TuiTerminal` + forwarding `TuiScreenBase`
+  `Q_PROPERTY`), **default `true`** so every existing Screen is untouched; the RTT
+  example opts out and quits on Ctrl-D. (c) **A `QByteArray` signal argument
+  crosses to JS as a UTF-8 STRING, not an ArrayBuffer** — which is why
+  `JsRttChannel::write` checks `isString()` first, and why the example feeds the
+  emulator from `textReceived` (the channel's UTF-8 reassembly) rather than
+  `dataReceived`. (d) **An InlineRegion's root child does not fill the region** —
+  it collapses to content height, so the shell rendered `80x0` until the root
+  `Vbox` got `Tui.fillHeight` (`cli-tui.qml`, the only prior InlineRegion host,
+  uses `regionHeight: 1` and so never hit it). Tests:
+  `tests/tui/test-tui-terminal.sh` + `terminal-vt-check.js` (SGR 16/256/truecolor,
+  attrs, CR, autowrap, scrollback, LF-newline, and the key-passthrough path
+  incl. forwarded Ctrl-C — the SU case asserts row CONTENT via `rowText`, since a
+  scrollUp that pushes the top row n times has the right row COUNT and only
+  differs in what paging back shows); `test-rtt-tui.sh` now runs ALL THREE modes
+  and asserts the shell pane renders ANSI into cell colours (the inversion of the
+  old strip assertion), the per-mode log routing in BOTH directions (split must
+  not leak the record into the pane; mix/both must show it there), and that a
+  typed line arrives as `<line>\r`. Validated live on the nRF52840 (Zephyr 4.4.1,
+  native SWD): coloured prompt + `help` table render, no `?1049h` (genuinely
+  inline), Ctrl-C reaches the shell, Ctrl-D quits.
+  **NEXT (idea, not started): fold the RTT tooling into an `rtt` CLI** —
+  `examples/rtt-cli.js` over `lib/cli.js`, with `rtt-tui.js` becoming one verb.
+  Motivated by throwing away half a dozen identical ad-hoc probe scripts while
+  debugging the terminal (open a session, poke it, print): `probe` (what is
+  attached, which device, is the claim free), `tap --channel N [-o file]` (RAW
+  capture straight off `dataReceived`, NO emulator — the thing that answers
+  "is this truncated on the wire or in the display?" in one command), `exec
+  "<cmd>"` (one-shot shell command, print the reply, exit), `tui [--mode ...]`.
+  The subcommand tree, `?`/Tab and the verb set come free from `lib/cli.js`.
+  Open question found on the way, device-side not ours: this firmware's
+  `ft_pb_dump` records arrive with the LAST CHARACTER of individual fragments
+  missing (`FromRadi`, `(57 bytes`, empty `portnum:`/`hop_limit:` values) while
+  LATER lines of the same record survive — verified in a RAW `dataReceived`
+  capture with no parser in the path, so it is not the emulator. The scattered,
+  non-tail loss is the signature of a Zephyr RTT up-buffer overflow under
+  `MODE_NO_BLOCK_SKIP` (many small writes per dump); suspects are
+  `CONFIG_LOG_BACKEND_RTT_BUFFER_SIZE` (1024 is small for hexdump bursts),
+  `_MODE_DROP` vs `_BLOCK`, and whether the dump uses `LOG_HEXDUMP` or many
+  `printk`s. Unconfirmed — the device stopped emitting on channel 1 after the
+  probe attach/reset (shell stayed responsive), so re-capture before concluding.
 
 - **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
   one QML document runs local, `--serve` (state only), or `--remote-ui`

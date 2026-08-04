@@ -187,6 +187,59 @@ via arrows/click). See [Text input](06-text-input.md).
 TextEdit { Tui.fillWidth: true; Tui.fillHeight: true; text: fileContents }
 ```
 
+## Terminal
+
+A real terminal emulator: feed it a device's byte stream and it renders the ANSI
+(colors, cursor moves, line redraw, scrollback) into cells; every keystroke it
+receives is re-encoded to the bytes a terminal would send and emitted on
+`inputReceived`. The remote end does the line editing and the echo — so do **not**
+echo locally, or every command appears twice.
+
+| Member | Type | |
+|--------|------|---|
+| `scrollback` | int | max history rows (default 1000) |
+| `newline` | string | bytes sent for Enter (default `"\r"`) |
+| `write(data)` | method | feed the device stream in — a string or an ArrayBuffer |
+| `inputReceived(bytes)` | signal | re-encoded keystrokes out |
+| `cellAt(col, row)` | method | `{ch, fg, bg, attrs}` — test/debug seam |
+| `rowText(row, scrollOff)` | method | one displayed row as text |
+| `scrollbackRows()` | method | rows currently in history |
+
+Understood: C0 controls, CSI cursor/erase/scroll/insert-delete, SGR
+(16/256/truecolor + bold/dim/italic/underline/reverse), DECSTBM scroll region,
+DECSC/DECRC, autowrap, and `?25`/`?7`/`?1049` (alt-screen). OSC/DCS strings are
+parsed and discarded. `LF` is cooked (CR+LF), so a device's bare `\n` does not
+staircase.
+
+```qml
+Terminal {
+    id: term
+    focus: true
+    Tui.fillWidth: true
+    Tui.flexGrow: 1
+    Component.onCompleted: {
+        channel.textReceived.connect(function (t) { term.write(t); });
+        term.inputReceived.connect(function (b) { channel.write(b); });
+    }
+}
+```
+
+Ctrl-C is swallowed by the terminal layer by default (it emits `interrupted` and
+the app quits). To forward it to the remote end instead, set
+`interceptCtrlC: false` on the hosting `Screen`/`InlineRegion` and pick another
+quit key.
+
+**Two scrollbacks, not one.** The widget's `scrollback` is a capped in-memory
+ring, paged with the mouse wheel, discarded when the process exits. An
+`InlineRegion` host also has `log(text)`, which writes into the *real* terminal
+scrollback above the region — unlimited, searchable, copy-pasteable, and still
+there after you quit. A stream you want to keep belongs there; only a stream that
+must stay interleaved with the live prompt has to go through the widget, since
+anything sharing a surface with a redrawing prompt gets repainted with it.
+(Shift-PgUp/PgDn usually never reach the widget — the host terminal keeps them
+for its own scrollback, which is normally what you want.)
+`examples/rtt-tui.qml` shows both, switchable per run.
+
 ## List
 
 Single-select string list with keyboard navigation and scrolling.

@@ -540,6 +540,18 @@ void TuiScreenBase::setDiffEnabled(bool v)
 
 // -----------------------------------------------------------------------------
 
+void TuiScreenBase::setInterceptCtrlC(bool v)
+{
+    if (m_interceptCtrlC == v)
+        return;
+    m_interceptCtrlC = v;
+    if (m_terminal)
+        m_terminal->setInterceptCtrlC(v);
+    emit interceptCtrlCChanged();
+}
+
+// -----------------------------------------------------------------------------
+
 void TuiScreenBase::setHardwareCursor(bool v)
 {
     if (m_hardwareCursor == v)

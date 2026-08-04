@@ -106,6 +106,14 @@ public:
     // restore-seq seam reflects it). Rebuilds + pushes the restore sequence.
     void noteMouseTracking(bool tracked);
 
+    // Ctrl-C (0x03) handling. Default true: the terminal layer swallows it and
+    // emits `interrupted` (the long-standing behaviour — a top-level app quits
+    // on Ctrl-C). False: 0x03 is delivered as a normal keyEvent so a focused
+    // widget (e.g. the Terminal emulator) can forward it to a device shell.
+    // Forwarded via TuiScreenBase::interceptCtrlC for QML.
+    bool interceptCtrlC() const { return m_interceptCtrlC; }
+    void setInterceptCtrlC(bool v) { m_interceptCtrlC = v; }
+
     // --- inline scrollback (InlineBottom only) ---
     // Scrolls `text` into the real scrollback above the region (its own direct
     // write — present() emits no user text), then redraws the region in place by
@@ -164,5 +172,6 @@ private:
     bool                        m_diffEnabled  = true;
     bool                        m_forceFull    = false;
     bool                        m_mouseTracked = false;   // for the restore-seq seam
+    bool                        m_interceptCtrlC = true;  // see interceptCtrlC()
     int                         m_regionHeight = 0;   // InlineBottom effective region
 };

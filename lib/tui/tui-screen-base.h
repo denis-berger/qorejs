@@ -19,6 +19,11 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(int rows READ rows NOTIFY rowsChanged)
     Q_PROPERTY(bool hardwareCursor READ hardwareCursor WRITE setHardwareCursor NOTIFY hardwareCursorChanged)
     Q_PROPERTY(MouseMode mouseMode READ mouseMode WRITE setMouseMode NOTIFY mouseModeChanged)
+    // Default true: Ctrl-C is intercepted (emits `interrupted`, the host quits).
+    // False: Ctrl-C is delivered to the focused item as a normal key — for a
+    // Screen hosting a Terminal emulator bound to a device shell, so 0x03 can be
+    // forwarded to the device instead of ending the host.
+    Q_PROPERTY(bool interceptCtrlC READ interceptCtrlC WRITE setInterceptCtrlC NOTIFY interceptCtrlCChanged)
 
     // Host-supplied transport (§7.4): a connected QIODevice (a Qore.Network
     // QTcpSocket/QSslSocket) the Screen wraps in a StreamTty at completion. Set
@@ -73,6 +78,9 @@ public:
     MouseMode mouseMode() const { return m_mouseMode; }
     void setMouseMode(MouseMode m);
 
+    bool interceptCtrlC() const { return m_interceptCtrlC; }
+    void setInterceptCtrlC(bool v);
+
     QObject* ttyDevice() const { return m_ttyDevice; }
     void setTtyDevice(QObject* d);
 
@@ -126,6 +134,7 @@ signals:
     void diffEnabledChanged();
     void hardwareCursorChanged();
     void mouseModeChanged();
+    void interceptCtrlCChanged();
     void ttyDeviceChanged();
 
 protected:
@@ -166,6 +175,7 @@ protected:
 
     bool                         m_hardwareCursor = true;
     MouseMode                    m_mouseMode = None;
+    bool                         m_interceptCtrlC = true;
     QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
     bool                         m_initDone = false; // initTerminal finished (tty is live)
     bool                         m_renderPending = false;
