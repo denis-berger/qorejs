@@ -122,6 +122,22 @@ QtObject {
     // handshake on connect: advertise local size + caps
     function onLink() {
         root.connected = true
+        // Per-peer authorization (§6): identify to the host BEFORE the §7.1
+        // binary handshake. The credential rides the application channel, not
+        // the upgrade verdict — a non-authz host ignores the frame. ws only
+        // (tcp:// carries no identity channel).
+        //
+        // Sending the handshake immediately behind hello, without waiting for
+        // `welcome`, is safe but NOT because anything buffers it: the host's
+        // WebSocketDevice starts consuming binary only when the session is
+        // created. It works because QWebSocket delivers messages in order and
+        // the host creates the session synchronously inside its hello handler
+        // (see serveNow() in serve-host.js) — that ordering is the contract.
+        if (scheme !== "tcp")
+            ws.send(JSON.stringify({ t: "hello",
+                                     token: Sys.getenv("QOREJS_REMOTE_PRINCIPAL_TOKEN") ||
+                                            Sys.getenv("QOREJS_REMOTE_TOKEN") || "",
+                                     proto: 1 }))
         sendFrame(0x03, JSON.stringify({ cols: term.cols(), rows: term.rows(),
                                          tier: "truecolor" }))
         // Subscribe to the device's log channel (the host must have been started
@@ -154,6 +170,9 @@ QtObject {
             root.failed = true
             console.error("refused by host: " + f.msg)
             Qt.exit(1)
+        } else if (f.t === "welcome") {
+            // §6 identity confirmed (principal/role arrived). The renderer needs
+            // nothing from it; a refusal arrives as {t:"error"} above instead.
         } else if (f.t === "log" && f.rec) {
             // A record from the OTHER process enters this one's dispatch plane
             // under a `dev.` prefix, so `dev.*` addresses the whole remote half.

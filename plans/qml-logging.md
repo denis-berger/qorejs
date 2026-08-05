@@ -49,7 +49,11 @@
 > `handler()` does, WITHOUT re-emitting through `QLoggingCategory` — it already
 > passed the sender's gate). `LogBackend::clearFilters()` came with it, since
 > filter rules are additive and a per-peer subscription must reset. The
-> `--remote-ui` (screen-seam) half is still parked on its session channel. Other deferred nibbles: auto-`muteChain` on a
+> `--remote-ui` (screen-seam) half LANDED too (2026-07-28): records ride the
+> SAME WebSocket as the tty stream (a TEXT frame beside the binary), opt-in via
+> `QOREJS_SERVE_LOG`, with per-session attribution (`Log.trackOrigins` +
+> `LogBackend::setOriginFilter`) so a peer sees only its own session's records
+> (see `tui-remote.md` §6.4). Other deferred nibbles: auto-`muteChain` on a
 > fullscreen LogView (terminal-abstraction §6), RFC 6587 octet-counting, and
 > the §9.1/9.2/9.4 design questions (no consumer asking).
 >
@@ -503,8 +507,8 @@ terminal. Whoever constructs the `TuiTerminal`
 > configured host:port — usable on a headless box with no TUI at all (dev-laptop
 > `netcat`, a syslog collector, a log aggregator). It depends on `Qore.Network`
 > sockets only and is no longer blocked; `--remote-ui` is merely one *mode that
-> selects it*. The mode itself stays parked on `SocketAnsiTty`/`--remote-ui`
-> (`tui-remote.md`); the backend does not.
+> selects it*. The mode LANDED for both seams (state 2026-07-26, screen
+> 2026-07-28 — see `tui-remote.md` §6.4); the backend and the mode both ship.
 
 ### 7.1 `NetworkBackend` design — three orthogonal axes
 

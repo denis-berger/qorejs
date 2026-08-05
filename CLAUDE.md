@@ -1223,9 +1223,25 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `return` after it still printed its `ALL PASS` line and the shell grep read a
   false green — that is what hid (c). New coverage: `proto` mode (prototype-key
   token), the gated/`@` combined config, the near-miss category grant.
-  Still deferred: the **SCREEN seam** (§6 — no metaobject; `Session.load`
-  principal prop + per-principal document map) and finer-than-role (§7 —
-  revocation, audit trail, rate limiting beyond the pending cap).
+  **SCREEN-seam authorization LANDED (2026-08-05, `plans/remote-authz.md` §6).**
+  The screen seam has no metaobject to gate, so identity arrives as a `hello`
+  TEXT frame (the same `{t:"hello",token,proto:1}` the state seam uses, ignored
+  by a non-authz host), resolved through the shared `lookupPrincipal`; the host
+  withholds the `Session` until hello (pending cap `QOREJS_MAX_PENDING`, 5 s
+  timeout), then `Session.load`s it with `principal` as an initial property (a
+  document branches on it during creation) and an optional `principal → app.qml`
+  map (`QOREJS_SERVE_DOCS` env / `doc` field on a `QOREJS_REMOTE_ACL` JSON entry,
+  JSON supersedes env, unmapped ⇒ argv fallback). The principal's category grant
+  clamps the `QOREJS_SERVE_LOG` channel via the same seam-agnostic
+  `attachLogBackend`/`applyLogFilter`. `tcp://` is refused under authz — it
+  bypasses `HttpServer`/`installAuth` entirely, so it carries neither a hello nor
+  an upgrade gate. The client (`remote-client.qml`) sends hello in `onLink`
+  before the §7.1 binary handshake; the host consumes the buffered binary
+  (`0x03` + keys) once the session exists. Tests:
+  `tests/tui/test-serve-authz{,-doc,-log}.sh` (+ `fixtures/serve-authz-{app,
+  doc-a,doc-b}.qml`, `serve-authz-client.js`).
+  Still deferred: finer-than-role (§7 — revocation, audit trail, rate limiting
+  beyond the pending cap).
 - **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
@@ -1451,9 +1467,11 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   reusable `LogFilter` value (`lib/log/log-filter.*`, gained an `off`/`none`
   level). Tests: `tests/test-lognet{,-listen,-filter,-syslog,-syslog-udp}.js`.
   Remaining:
-  (b) streaming over the SCREEN-seam session channel is still parked on
-  `SocketAnsiTty`/`--remote-ui` (`plans/tui-remote.md` §6.4); the STATE-seam half
-  landed — `Log.callbackBackend(fn)` ships, `Log.inject(rec)` receives (see the
+  (b) streaming over the SCREEN-seam session channel LANDED (2026-07-28, same
+  as the state seam): records ride the served Screen's WebSocket as a TEXT
+  frame beside the tty binary stream, opt-in via `QOREJS_SERVE_LOG`, with
+  per-session attribution (`Log.trackOrigins` + `LogBackend::setOriginFilter`).
+  `Log.callbackBackend(fn)` ships, `Log.inject(rec)` receives (see the
   tui-remote entry).
 - **Additional JS bindings** — `plans/done/js-additional-bindings.md`: **DONE.**
   Roadmap delivered: host-portable `Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`/`QLocale`/

@@ -1,13 +1,14 @@
 # Per-peer authorization on the remote seams
 
-> **Status: STATE seam IMPLEMENTED (2026-07-29); SCREEN seam (§6) still
-> design-only.** §1–§5 met a compiler and are covered by
-> `tests/tui/test-rung5-authz{,-log}.sh`. What landed matches the decisions
+> **Status: STATE seam IMPLEMENTED (2026-07-29); SCREEN seam (§6) IMPLEMENTED
+> (2026-08-05).** §1–§5 met a compiler and are covered by
+> `tests/tui/test-rung5-authz{,-log}.sh`; §6 is covered by
+> `tests/tui/test-serve-authz{,-doc,-log}.sh`. What landed matches the decisions
 > below with two refinements: a required-role value may be a string **or an
 > array** of roles (`"temp":["ro","admin"]` — cheap generalization that avoids
 > the worst flat-role surprise), and the env form defaults a named principal's
-> log grant to empty (none) since it cannot express one. Still open: §6 (SCREEN
-> seam), §7 (revocation/expiry, audit trail, rate limiting). Companion to
+> log grant to empty (none) since it cannot express one. Still open: §7
+> (revocation/expiry, audit trail, rate limiting). Companion to
 > `plans/tui-remote.md`, whose §10.13 landed the *admission* gate this builds on.
 >
 > **Review round (2026-07-30)** hardened four things the first cut got wrong:
@@ -211,6 +212,15 @@ needs.
 
 ## 6. The SCREEN seam — the document is the policy
 
+> **LANDED (2026-08-05).** All three knobs below ship. The credential rides the
+> application channel as a `hello` TEXT frame (mirroring the state seam's §2
+> handshake), resolved through the same shared `lookupPrincipal`; the host
+> withholds the session until hello (pending cap `QOREJS_MAX_PENDING`, 5 s
+> timeout), then `Session.load`s it with `principal` as an initial property.
+> `tcp://` is refused under authz — it bypasses `HttpServer`/`installAuth`
+> entirely, so it can carry neither a hello nor an upgrade gate. Covered by
+> `tests/tui/test-serve-authz{,-doc,-log}.sh`.
+
 `--serve` has no metaobject to gate: the peer sends keystrokes and receives
 ANSI. Per-member ACLs are meaningless there. Two host-level knobs, and then it
 is the document's problem:
@@ -220,12 +230,15 @@ is the document's problem:
   `ttyDevice`. `createWithInitialProperties` already applies props before
   `componentComplete`, so a served document can branch on it during creation.
 - **Principal selects the document.** A `principal → app.qml` map in the host
-  config, so "ops gets the dashboard, admin gets the shell" needs no in-document
-  branching at all.
-- **The log subscription is a grant, not a default.** `QOREJS_SERVE_LOG` is
-  process-wide today; per-session attribution landed (`Log.trackOrigins`), but a
-  peer allowed to subscribe still sees the *host's* own records. That grant
-  belongs in the role.
+  config (`QOREJS_SERVE_DOCS` env, or a `doc` field on a `QOREJS_REMOTE_ACL`
+  JSON entry — JSON supersedes env, matching the token-table precedence), so
+  "ops gets the dashboard, admin gets the shell" needs no in-document branching
+  at all; an unmapped principal falls back to the argv document.
+- **The log subscription is a grant, not a default.** `QOREJS_SERVE_LOG` is the
+  transport opt-in; per-session attribution landed (`Log.trackOrigins` +
+  `LogBackend::setOriginFilter`), and under authz the principal's category grant
+  (`log` field) clamps the subscription through the same seam-agnostic
+  `attachLogBackend`/`applyLogFilter` the state seam uses.
 
 ## 7. Open, deliberately
 

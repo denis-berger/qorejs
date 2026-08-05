@@ -168,7 +168,7 @@ function loadPrincipals(warn) {
         var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
         if (!legacy) return;
         if (byToken[legacy]) return;     // also named in the table — that wins
-        byToken[legacy] = { principal: "@", role: "@", logGrant: null, src: true };
+        byToken[legacy] = { principal: "@", role: "@", logGrant: null, src: true, doc: null };
     }
     var aclFile = Sys.getenv("QOREJS_REMOTE_ACL");
     if (aclFile) {
@@ -193,7 +193,10 @@ function loadPrincipals(warn) {
             byToken[String(cred)] = {
                 principal: principal, role: principal,
                 logGrant: (entry && Array.isArray(entry.log)) ? entry.log : [],
-                src: !!(entry && entry.src)
+                src: !!(entry && entry.src),
+                // The SCREEN seam's principal→document map (§6 knob 2); the
+                // STATE seam does not read it. null ⇒ argv-doc fallback.
+                doc: (entry && entry.doc) ? entry.doc : null
             };
         }
         admitLegacy(true);
@@ -217,7 +220,7 @@ function loadPrincipals(warn) {
                      "' has an empty credential — ignored");
                 return;
             }
-            byToken[cred] = { principal: principal, role: principal, logGrant: [], src: false };
+            byToken[cred] = { principal: principal, role: principal, logGrant: [], src: false, doc: null };
         });
         admitLegacy(true);
         return { configured: true, byToken: byToken, error: null };

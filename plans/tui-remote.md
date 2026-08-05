@@ -1045,8 +1045,9 @@ the otherwise-semantic tree. Tracked as §10.20.
 >
 > **Log channel LANDED (§6.4)** — the last slice-1 item, so the rung-5 MVP slice
 > is complete for the state seam. Deferred past it, unchanged: multi-client,
-> source serving, named modules, lazy subscription, reconnect delta-resync, and
-> the same channel for the SCREEN seam (`--serve`/`--remote-ui`).
+> source serving, named modules, lazy subscription, reconnect delta-resync. (The
+> SCREEN seam's log channel landed 2026-07-28 — see §6.4; multi-client, source
+> serving, TLS/auth landed the same day.)
 
 **Rung 5 first.** It is the primary target (§2.5) and — unlike rungs 2/4 — it
 needs **zero terminal-abstraction work**: the client renders with the ordinary
@@ -1144,7 +1145,12 @@ log channel landed 2026-07-28.)
   explicit. Two shipped features move under it: the §10.14 hash becomes
   per-principal (over the PROJECTED descriptor) and §10.3 source serving becomes
   a capability. The SCREEN seam gets no member ACLs — principal arrives as a
-  `Session.load` initial property and selects the document.
+  `Session.load` initial property and selects the document. **The SCREEN-seam
+  half LANDED (2026-08-05, `plans/remote-authz.md` §6):** a `hello`/`welcome`
+  handshake over the control TEXT channel, principal as an initial property, a
+  `principal → app.qml` map (`QOREJS_SERVE_DOCS` / ACL `doc`), and the principal's
+  log grant clamping the `QOREJS_SERVE_LOG` channel. Covered by
+  `tests/tui/test-serve-authz{,-doc,-log}.sh`.
 
 - **`tests/tui/test-rung5-multiclient.sh` flake — RESOLVED (2026-07-28), and it
   was the FIXTURE, not the seam.** The earlier note here called it "a real
