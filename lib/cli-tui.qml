@@ -1,5 +1,6 @@
 import QtQml
 import Tui
+import "modal-host.js" as ModalHost
 
 // Tui line front-end for the hierarchical CLI framework (lib/cli.js), the
 // sequencing-step-5 host: the *line* CLI, hosted full-terminal in a Tui
@@ -88,15 +89,86 @@ InlineRegion {
         return lines.join("\n");
     }
 
-    Component.onCompleted: refreshPrompt()
+    // --- modal TUI launched from a verb (core.openModal) --------------------
+    //
+    // The open/close mechanics live in lib/modal-host.js, shared with
+    // app/qorejs/repl-tui.qml's tui.open() (same contract: `signal done(var
+    // result)`, one close funnel, never Qt.quit(), optional interceptCtrlC /
+    // hostKeyPressed members). What is specific to this front-end is the
+    // deferral: a verb runs synchronously inside core.dispatch(), inside
+    // onAccepted below, so the request is parked and opened from a
+    // zero-interval Timer — the tree is only touched once the dispatch unwound.
+    property var modalSpec: null       // built in Component.onCompleted (ids)
+    property var pendingModal: null    // {url, props, settle, fail}
 
-    onInterrupted: Qt.quit()   // Ctrl-C
+    function openModal(url, props, settle, fail) {
+        if (ModalHost.isUp(root.modalSpec) || root.pendingModal !== null) {
+            fail("a modal is already open");
+            return;
+        }
+        root.pendingModal = { url: url, props: props, settle: settle, fail: fail };
+        modalTimer.start();
+    }
+
+    function startModal() {
+        var req = root.pendingModal;
+        root.pendingModal = null;
+        if (!req) return;
+        ModalHost.open(root.modalSpec, req.url, req.props, req.settle, req.fail);
+    }
+
+    // Cancel a request that has not opened yet (Ctrl-C in the one-loop-turn
+    // window before the Timer fires — e.g. a key batched with the line that
+    // requested the modal). Fails the request; the session stays up.
+    function cancelPendingModal(reason) {
+        var req = root.pendingModal;
+        if (!req) return;
+        root.pendingModal = null;
+        modalTimer.stop();
+        req.fail(reason);
+    }
+
+    function closeModal(result, error) {
+        ModalHost.close(root.modalSpec, result, error);
+    }
+
+    Timer {
+        id: modalTimer
+        interval: 0
+        repeat: false
+        onTriggered: root.startModal()
+    }
+
+    Component.onCompleted: {
+        refreshPrompt();
+        root.modalSpec = { region: root, input: inp, promptRow: promptRow,
+                           onClosed: refreshPrompt };
+        if (root.core && typeof root.core.setModalHandler === "function")
+            root.core.setModalHandler(root.openModal);
+    }
+
+    // Ctrl-C. While a modal is up (or one loop turn from opening) it cancels
+    // the modal, not the session — a stuck modal must not be a reason to lose
+    // the CLI. (A modal that sets interceptCtrlC: false never gets here: the
+    // key goes to the widget.)
+    onInterrupted: {
+        if (ModalHost.isUp(root.modalSpec)) { root.closeModal(undefined, "interrupted"); return; }
+        if (root.pendingModal !== null) { root.cancelPendingModal("interrupted"); return; }
+        Qt.quit();
+    }
 
     onKeyPressed: (key, text) => {
+        if (ModalHost.isUp(root.modalSpec)) {
+            ModalHost.forwardKey(root.modalSpec, key, text);
+            return;                        // the modal owns the keys
+        }
+        if (root.pendingModal !== null)
+            return;                        // a modal is one loop turn away
         if (key === 0x04) Qt.quit();   // Ctrl-D → EOF, ends the session
     }
 
     Hbox {
+        id: promptRow
         Tui.fillWidth: true
         Label { id: promptLabel; text: "> "; Tui.alignSelf: Tui.AlignCenter }
         Input {

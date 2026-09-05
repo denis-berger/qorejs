@@ -154,13 +154,45 @@ setTimeout(function () {
     assert(reply.indexOf("\x1b") < 0,
            "ANSI was stripped for a clean grep, got " + JSON.stringify(reply));
 
-    // --- 5. the modal shell refuses `tui` (one controlling terminal) ---------
+    // --- 5. inside the modal shell, `tui` runs as a fullscreen modal ---------
+    // cli.runTui owns the controlling terminal, so the TUI cannot be a second
+    // InlineRegion: the verb asks the front-end for a modal (core.openModal)
+    // instead. A fake handler stands in for lib/cli-tui.qml, so this needs no
+    // terminal at all.
     var hm = rttCli.modalHost({});
     var tm = rttCli.build(hm);
+    var reqs = [];
+    tm.core.setModalHandler(function (url, props, settle, fail) {
+        reqs.push({ url: url, props: props, settle: settle, fail: fail });
+    });
     var tuiRes = tm.core.dispatchOk("tui");
-    assert(tuiRes.ok === false, "tui inside the modal shell is refused");
-    assert(tuiRes.text.indexOf("controlling terminal") >= 0,
-           "the refusal explains why: " + tuiRes.text);
+    assert(tuiRes.ok === true, "tui inside the modal shell is accepted");
+    assert(reqs.length === 1, "the verb requested exactly one modal");
+    assert(/RttShell\.qml$/.test(reqs[0].url),
+           "the modal document is RttShell.qml, not the InlineRegion host: " +
+           reqs[0].url);
+    // split has no scrollback to write to while the region is fullscreen, so it
+    // degrades to mix — visibly, in the verb's own output. The same holds for
+    // both, whose scrollback half would otherwise be dropped quietly.
+    assert(reqs[0].props.mode === "mix", "split degraded to mix, got " +
+           reqs[0].props.mode);
+    assert(tuiRes.text.indexOf("mix") >= 0,
+           "the degrade is reported: " + JSON.stringify(tuiRes.text));
+    var both = tm.core.dispatchOk("tui mode=both");
+    assert(both.ok === true && reqs[1].props.mode === "mix",
+           "both degraded to mix, got " + reqs[1].props.mode);
+    assert(both.text.indexOf("both") >= 0 && both.text.indexOf("mix") >= 0,
+           "the both degrade is reported: " + JSON.stringify(both.text));
+    var explicit = tm.core.dispatchOk("tui mode=mix");
+    assert(explicit.ok === true && reqs[2].props.mode === "mix",
+           "an explicit mix is passed through unchanged");
+    assert(explicit.text === "", "no note when nothing degraded");
+    // Verb-own int options skip the schema check, so a non-numeric scrollback
+    // must be refused here — a NaN reaches QML as 0 (zero history), silently.
+    var bad = tm.core.dispatchOk("tui scrollback=abc");
+    assert(bad.ok === false, "a non-numeric scrollback is refused");
+    assert(JSON.stringify(bad).indexOf("scrollback") >= 0,
+           "the refusal names the option: " + JSON.stringify(bad));
 
     // --- 6. argv is one CLI line; --flags are refused with a pointer ---------
     assert(rttCli.argvLine(["--help"]).line === "?", "--help becomes '?'");

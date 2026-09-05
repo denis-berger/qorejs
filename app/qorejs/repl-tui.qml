@@ -1,5 +1,6 @@
 import QtQml
 import Tui
+import "modal-host.js" as ModalHost
 
 // Tui front-end for `qorejs -i` on an interactive terminal. An InlineRegion
 // keeps a normal scrollback transcript above a bottom input line, so it feels
@@ -33,9 +34,6 @@ InlineRegion {
     property int    searchIdx: -1          // current match index into history, -1 none
     property string preSearchText: ""      // line being edited when search began
     property string lastSearchLog: ""      // de-dup: don't re-log the same match
-    // The live modal launched by tui.open(), or null. While non-null the prompt
-    // is hidden, the region owns the whole terminal, and the modal owns the keys.
-    property var    modal: null
 
     function histPath() {
         var home = Sys.getenv("HOME");
@@ -210,82 +208,40 @@ InlineRegion {
 
     // --- modal TUI launched from a REPL line (plans/tui-from-repl.md) ---
     //
-    // The whole handshake is deferred: `tui.open(url, props)` runs inside
-    // Repl::evaluate, inside onAccepted below, so TuiHost emits modalRequested
-    // over a queued connection and we only touch the tree once that unwound.
-    //
-    // A modal is an ordinary Tui document that declares `signal done(var result)`,
-    // funnels every close path through one emitter, and never calls Qt.quit()
-    // (that would end the REPL, not the modal) — the same contract as
-    // examples/dialog.qml.
-    function openModal(url, props) {
-        var comp = Qt.createComponent(url);
-        if (comp.status === Component.Error) {
-            tui.fail("tui.open: " + comp.errorString().trim());
-            return;
-        }
+    // The open/close mechanics live in lib/modal-host.js, shared with
+    // lib/cli-tui.qml's core.openModal handler (same contract: `signal done(var
+    // result)`, one close funnel, never Qt.quit(), optional interceptCtrlC /
+    // hostKeyPressed members). What is specific to this front-end is the
+    // deferral: `tui.open(url, props)` runs inside Repl::evaluate, inside
+    // onAccepted below, so TuiHost emits modalRequested over a queued
+    // connection and the tree is only touched once that unwound — no parking
+    // needed here.
+    property var modalSpec: null
 
-        // Take the whole terminal BEFORE creating the modal, so its
-        // Component.onCompleted already sees the fullscreen size, and hide the
-        // prompt. Focus must be dropped explicitly: Input.focus is already true,
-        // and setting an already-true focus is a no-op, so re-showing later
-        // would not re-request it.
-        inp.focus = false;
-        promptRow.visible = false;
-        root.fullscreen = true;
+    function modalFail(msg) { tui.fail("tui.open: " + msg); }
 
-        var view = comp.createObject(root, props || {});
-        if (!view) {
-            root.restorePrompt();
-            tui.fail("tui.open: failed to instantiate " + url);
-            return;
-        }
-        if (view.done === undefined) {
-            view.destroy();
-            root.restorePrompt();
-            tui.fail("tui.open: " + url + " must declare `signal done(var result)`");
-            return;
-        }
-
-        root.modal = view;
-        root.adopt(view);   // createObject only sets the QObject parent
-        // The modal's own `focus: true` was applied while it had no screen, so
-        // nothing requested focus for it; the prompt is hidden, so the first
-        // focusable in tree order is now inside the modal.
-        root.grantInitialFocus();
-        view.done.connect(function (result) { root.closeModal(result, null); });
-    }
-
-    // Single teardown funnel. `error` non-null rejects instead of resolving.
     function closeModal(result, error) {
-        if (root.modal === null) return;
-        var view = root.modal;
-        root.modal = null;
-        view.destroy();
-        root.restorePrompt();
-        if (error !== null && error !== undefined) tui.fail(error);
-        else tui.settle(result);
-    }
-
-    function restorePrompt() {
-        root.fullscreen = false;   // replays anything log()'d while fullscreen
-        promptRow.visible = true;
-        inp.focus = true;
+        ModalHost.close(root.modalSpec, result, error);
     }
 
     Connections {
         // `tui` exists only when the host installed it (TuiHost::install).
         target: (typeof tui !== "undefined") ? tui : null
-        function onModalRequested(url, props) { root.openModal(url, props); }
+        function onModalRequested(url, props) {
+            ModalHost.open(root.modalSpec, url, props, tui.settle, root.modalFail);
+        }
         function onModalCloseRequested() { root.closeModal(undefined, "tui.close()"); }
     }
 
-    Component.onCompleted: loadHistory()
+    Component.onCompleted: {
+        loadHistory();
+        root.modalSpec = { region: root, input: inp, promptRow: promptRow };
+    }
 
     // Ctrl-C. While a modal is up it cancels the modal, not the session — a
     // stuck modal must not be a reason to lose the REPL.
     onInterrupted: {
-        if (root.modal !== null) { root.closeModal(undefined, "interrupted"); return; }
+        if (ModalHost.isUp(root.modalSpec)) { root.closeModal(undefined, "interrupted"); return; }
         Qt.quit();
     }
 
@@ -293,7 +249,10 @@ InlineRegion {
     // delivers it as a control key code; modifiers aren't forwarded to QML, but
     // the code itself is unambiguous.
     onKeyPressed: (key, text) => {
-        if (root.modal !== null) return;                      // the modal owns the keys
+        if (ModalHost.isUp(root.modalSpec)) {
+            ModalHost.forwardKey(root.modalSpec, key, text);
+            return;                           // the modal owns the keys
+        }
         if (key === 0x04) { Qt.quit(); return; }             // Ctrl-D → EOF
         if (key === 0x12) {                                   // Ctrl-R → reverse search
             if (root.searching) root.nextSearchMatch();

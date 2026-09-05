@@ -13,36 +13,19 @@
 // retention, so a local listener is fine.
 Sys.setenv("QOREJS_TTY", "buffer");
 
-var { QTcpServer } = require("qore:network");
 var rttCli = require("../../examples/rtt-cli");
+var fake = require("./rtt-fake");
+var say = fake.say, fail = fake.fail;
 
 var mode = (argv.length >= 2 && argv[1]) ? argv[1] : "split";
 
-// Route the verdict through a QFile so it is independent of any console
-// handling under the buffer tty.
-function say(m) {
-    var f = new QFile("/dev/stdout");
-    f.open(QIODevice.WriteOnly);
-    f.write(m + "\n");
-    f.close();
-}
-function fail(m) { say("FAIL: " + m); exit(1); }
-
-var shellSrv = new QTcpServer();
-var logSrv = new QTcpServer();
-if (!shellSrv.listen("127.0.0.1", 0) || !logSrv.listen("127.0.0.1", 0))
+var feed = fake.makeFeed();
+if (!feed)
     fail("fake servers could not listen");
-
-var shellPeer = null, logPeer = null;
-shellSrv.newConnection.connect(function () { shellPeer = shellSrv.nextPendingConnection(); });
-logSrv.newConnection.connect(function () { logPeer = logSrv.nextPendingConnection(); });
 
 // One dispatch line — character-identical to what a user types in a shell.
 var tool = rttCli.build(rttCli.oneShotHost());
-var line = "tui mode=" + mode + " shell-rows=10 transport=tcp host=127.0.0.1" +
-           " shell-channel=0 log-channel=1" +
-           " shell-port=" + shellSrv.serverPort() +
-           " log-port=" + logSrv.serverPort();
+var line = "tui mode=" + mode + " shell-rows=10" + fake.tcpOptions(feed);
 var res = tool.core.dispatchOk(line);
 if (!res.ok)
     fail("tui verb: " + res.text);
@@ -53,18 +36,19 @@ if (!ui)
     fail("the tui verb did not instantiate rtt-tui.qml");
 
 setTimeout(function () {
-    if (!shellPeer || !logPeer)
+    if (!feed.shellPeer || !feed.logPeer)
         fail("peers did not connect");
+    var shellPeer = feed.shellPeer, logPeer = feed.logPeer;
 
     // A Zephyr-shaped log line, ANSI-coloured as CONFIG_LOG_BACKEND_SHOW_COLOR
     // emits it. (The emulator's mid-escape split handling is covered by
     // terminal-vt-check.js; here the log rides root.log() in split mode, which
     // has no reassembly, so one write keeps the record contiguous.)
-    logPeer.write("\x1b[1;31m[00:00:01.234,000] <err> main: sensor fault 42\x1b[0m\n");
+    logPeer.write(fake.LOG_RECORD);
     setTimeout(function () {
         // Shell response: a coloured prompt + a help line, ANSI-coloured exactly
         // as the device shell emits (the emulator must render, not strip).
-        shellPeer.write("\x1b[32muart:~$ \x1b[0mhelp\r\nPlease press the <Tab> button\n");
+        shellPeer.write(fake.SHELL_PROMPT + "help\r\nPlease press the <Tab> button\n");
 
         setTimeout(function () {
             var screen = ui.inspect();

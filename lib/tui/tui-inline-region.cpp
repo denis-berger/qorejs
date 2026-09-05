@@ -191,10 +191,15 @@ void TuiInlineRegion::log(const QString& text)
         } else if (!m_pendingWarned) {
             // Warn once per fullscreen stint — the cap is reset (and the flag
             // cleared) on the flip back, so a later stay warns again if needed.
+            // The notice joins the pending ring rather than going to stderr:
+            // the modal owns the screen, and uncoordinated bytes on the real
+            // stderr would corrupt its frame — the exact artifact the
+            // buffering exists to avoid.
             m_pendingWarned = true;
-            qWarning("Tui.InlineRegion: pending log capped at %d lines while "
-                     "fullscreen; further lines are dropped until the region "
-                     "returns", kMaxPending);
+            m_pendingLog.append(
+                QStringLiteral("[cli] pending log capped at %1 lines while "
+                               "fullscreen; further lines are dropped until "
+                               "the region returns").arg(kMaxPending));
         }
         emit logged(text);
         return;

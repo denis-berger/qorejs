@@ -209,7 +209,7 @@ Notes:
 
 | File | Usage | What it shows |
 |------|-------|--------------|
-| `rtt-cli.js` + `rtt-tui.qml` | `qorejs rtt-cli.js probe` | The `rtt` tool: `probe` / `tap` / `exec` / `tui` verbs over `require('qore:jlink')`, hosted on `lib/cli.js`. `tui` is the two-pane terminal (a real VT emulator on the shell channel) that replaces `openocd rtt server` + tmux + two `nc`. |
+| `rtt-cli.js` + `rtt-tui.qml` + `RttShell.qml` | `qorejs rtt-cli.js probe` | The `rtt` tool: `probe` / `tap` / `exec` / `tui` verbs over `require('qore:jlink')`, hosted on `lib/cli.js`. `tui` is the two-pane terminal (a real VT emulator on the shell channel) that replaces `openocd rtt server` + tmux + two `nc`. `RttShell.qml` is that pane as a plain item, so it runs either as an `InlineRegion` (from a shell) or as a fullscreen modal over the CLI's own prompt (typed at the modal shell). |
 
 Four verbs, one per recurring question:
 
@@ -227,6 +227,13 @@ not `--flag`. Connection settings live in `/session` (`set device=NRF52840_XXAA
 speed=4000`), default from `$QOREJS_RTT_*`, and `export` / `import file=<path>`
 is the saved connection profile. `/status` is the LIVE session object reflected
 from its `Q_PROPERTY`s.
+
+Typing `tui` **at the modal shell** works too: `cli.runTui` already owns the
+controlling terminal, so the TUI opens as a fullscreen modal over the prompt
+(`core.openModal` → `lib/cli-tui.qml` → `RttShell.qml`) instead of as a second
+`InlineRegion`, and Ctrl-D returns to the prompt rather than ending the session.
+`mode=split` and `mode=both` degrade to `mix` there — while the region is
+fullscreen there is no scrollback above it to write the log stream into.
 
 `tap` is the one that pays for itself: it writes `dataReceived` verbatim, with no
 VT parser, no UTF-8 reassembly, no ANSI stripping and no line buffering anywhere

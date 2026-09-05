@@ -33,7 +33,9 @@
 >    from the envelope's `ok`; the alternative — sniffing the rendered text for a
 >    `failure` prefix — is the exact thing `lib/cli.js`'s own comment warns
 >    against.
-> 5. **`/channel` was not built** (§The tree marks it rung 3, "earns its place
+> 5. **`tui` from inside the modal shell** was refused at rung 1 and is now
+>    BUILT (2026-08-05) on a generic `lib/cli.js` modal seam — see §`tui` below.
+> 6. **`/channel` was not built** (§The tree marks it rung 3, "earns its place
 >    only once more than two channels are in play"). Two channels are still all
 >    that is in play.
 >
@@ -173,17 +175,64 @@ them. Note this is the ONE place stripping is right — `tap` never strips.
 
 ### `tui [mode=split|mix|both] [shell-rows=N] [scrollback=N]`
 
-Instantiates today's `examples/rtt-tui.qml` unchanged with the same properties
+Instantiates `examples/rtt-tui.qml` with the same properties
 `rtt-tui.js` passes. `examples/rtt-tui.js` is then **deleted**, and
 `tests/tui/test-rtt-tui.sh` re-pointed at `rtt-cli.js tui mode=<m>`.
 
-**Known limitation, rung 1:** `tui` from *inside* the modal shell is REFUSED
-with an explanatory message. `cli.runTui` holds an `InlineRegion` on the
-controlling terminal and `rtt-tui.qml` is a second one — the
-one-controlling-terminal guard (`tui-screen-base.cpp`) rejects it, correctly. A
-later rung can borrow the `tui`-from-REPL mechanism (`plans/tui-from-repl.md`:
-`InlineRegion.fullscreen` + a `done(result)` modal contract), which is exactly
-the shape needed; that work is out of scope here.
+**Was a known limitation, now BUILT (2026-08-05):** `tui` from *inside* the
+modal shell used to be REFUSED — `cli.runTui` holds an `InlineRegion` on the
+controlling terminal and `rtt-tui.qml` is a second one, which the
+one-controlling-terminal guard (`tui-screen-base.cpp`) rejects, correctly. The
+fix is `plans/tui-from-repl.md`'s mechanism (`InlineRegion.fullscreen` + a
+`done(result)` modal contract) minus the C++: `lib/cli.js` gained
+`core.openModal(url, props) -> Promise` + `setModalHandler(fn)`, and
+`lib/cli-tui.qml` implements the handler — it parks the request on a
+zero-interval `Timer` (a verb runs synchronously *inside* `dispatch`, so the
+tree may only be touched once that unwound), swaps its prompt for the document,
+and settles the promise from `done`. A host that registers no handler (the
+one-shot CLI, cooked-mode) rejects, so a verb has one code path. The open/close
+mechanics live in **`lib/modal-host.js`**, shared with `repl-tui.qml`'s
+`tui.open()` (embedded beside it in qrc) — one modal host instead of two
+near-verbatim copies that had already drifted; the REPL gained the
+`interceptCtrlC`/`hostKeyPressed` members on the way.
+
+Two consequences the RTT side had to absorb:
+
+- **The document cannot be `rtt-tui.qml`** — that IS the second `InlineRegion`.
+  The pane was split out as `examples/RttShell.qml` (a plain `Vbox`: status bar +
+  `Terminal`, `signal done`, and a `logSink` for wherever the log stream goes).
+  `rtt-tui.qml` is now just the standalone `InlineRegion` host around it, passing
+  itself as the `logSink`. CapitalCase because QML resolves it as a *type*.
+- **`mode=split` and `mode=both` cannot survive the swap.** While the region is
+  fullscreen there is no scrollback above it (`log()` buffers to a capped ring
+  and replays on close), so both degrade to `mix` with the reason in the verb's
+  output — `both`'s scrollback half would otherwise be dropped quietly while
+  the status bar still said "both".
+
+Modal contract additions the front-end honours (all optional, all used by
+`RttShell`): `property bool interceptCtrlC` (applied to the region while the
+modal is up, restored after — Ctrl-C must reach the *device* shell) and
+`function hostKeyPressed(key, text)` (the region owns the tty and decodes bytes
+to key events, so a modal that wants Ctrl-D gets it forwarded after item
+dispatch). Ctrl-C otherwise cancels the modal — or, in the one-loop-turn window
+before the parked request opens, cancels the *request* — never the CLI session.
+Two obligations the modal itself carries: connect-long-lived-senders then
+**disconnect in `Component.onDestruction`** (the session and its channels
+deliberately outlive the modal, and Qt does not drop a `.connect(fn)` closure
+when the document that captured it dies — a stale handler fires a TypeError per
+device line, stacking with each open), and never hold the only copy of a
+link-lost message in a dropped `logSink` (`RttShell.emitLog` falls back to the
+pane when there is no sink).
+
+Tests: `tests/tui/test-rtt-cli-modal.sh` + `rtt-modal-check.js` (headless
+`QOREJS_TTY=buffer`, fake `rtt server` pipes from the shared
+`tests/tui/rtt-fake.js` fixture: typed line → fullscreen swap → pane renders the
+device's ANSI → keys reach the device → Ctrl-D restores a working prompt →
+post-close device traffic dispatches nothing (stale handlers print TypeError;
+the wrapper greps) → a Ctrl-C batched with the `tui` line cancels the pending
+request without killing the session), the modal branch of
+`tests/test-rtt-cli.js` (a fake handler stands in for the front-end — no
+terminal needed), and `tests/test-cli.js` for the core API.
 
 ### `open` / `close`
 

@@ -1075,4 +1075,32 @@ t.run("required + readOnly schema field throws at tree-build", function () {
     }, 'contradictory field rejected');
 });
 
+// ---- openModal: a verb asking the front-end for a fullscreen modal --------
+
+t.run("openModal reaches the registered front-end handler", function () {
+    var d = containerTree();
+    t.equal(d.modalSupported(), false, 'no handler registered yet');
+    var seen = null;
+    d.setModalHandler(function (url, props, settle, fail) {
+        seen = { url: url, props: props, settle: settle, fail: fail };
+    });
+    t.equal(d.modalSupported(), true, 'handler registered');
+    // The Promise executor runs synchronously, so the handler is called before
+    // openModal returns — which is what lets a synchronous verb request one.
+    var p = d.openModal('file:///tmp/x.qml', { a: 1 });
+    t.equal(seen.url, 'file:///tmp/x.qml', 'url forwarded');
+    t.equal(seen.props.a, 1, 'props forwarded');
+    t.ok(typeof p.then === 'function', 'openModal returns a Promise');
+    t.ok(typeof seen.settle === 'function' && typeof seen.fail === 'function',
+         'the handler gets both settlers');
+    d.setModalHandler(null);
+    t.equal(d.modalSupported(), false, 'handler cleared');
+    // No handler: the promise rejects rather than throwing past the verb. The
+    // rejection is asynchronous, so attach a sink and assert only that the call
+    // returned normally (test.js is synchronous-only).
+    var q = d.openModal('file:///tmp/x.qml');
+    q.catch(function () {});
+    t.ok(typeof q.then === 'function', 'a host with no modal support still returns a Promise');
+});
+
 t.summary();

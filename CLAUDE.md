@@ -354,6 +354,21 @@ cmake --build build -j
 ./build/qorejs examples/hello.js
 ```
 
+**Sudo-free user install** — default prefix is `/usr/local` (CMake default);
+override for a no-root install:
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+cmake --build build -j
+cmake --install build      # no sudo
+```
+
+Self-contained at any prefix: the binary's RPATH pins `libqore-core.so`
+(absolute `CMAKE_INSTALL_FULL_LIBDIR`), and qorejs adds
+`<exe-dir>/../<libdir>/qt6/qml` to the import path at runtime — so the Tui/
+Qore QML modules resolve without `LD_LIBRARY_PATH` or `QML_IMPORT_PATH`.
+Override `QML_INSTALL_DIR` only for a non-standard Qt layout.
+
 Buildroot: `buildroot/package/qorejs/` uses `cmake-package` infra.
 
 ## Git & releases
@@ -907,17 +922,58 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   root that keeps sub-nodes — a plain object still means a bare container),
   per-verb `help` text, and a public **`dispatchOk`** (a one-shot exit code must
   come from the envelope's `ok`, never from sniffing rendered text for
-  `failure`). Known limitation: `tui` from INSIDE the modal shell is refused —
-  `cli.runTui` holds the controlling terminal and `rtt-tui.qml` is a second
-  `InlineRegion`; the fix is the `plans/tui-from-repl.md` mechanism
-  (`InlineRegion.fullscreen` + a `done()` contract), not built. `/channel` was
-  not built either (two channels are still all that is in play). Tests:
+  `failure`). `/channel` was not built (two channels are still all that is in
+  play). **`tui` from INSIDE the modal shell LANDED (2026-08-05)** — it used to
+  be refused (`cli.runTui` holds the controlling terminal and `rtt-tui.qml` is a
+  second `InlineRegion`); the fix is `plans/tui-from-repl.md`'s mechanism minus
+  the C++, generalized into `lib/cli.js`: **`core.openModal(url, props) ->
+  Promise` + `setModalHandler(fn)`**, implemented by `lib/cli-tui.qml` (park the
+  request on a zero-interval `Timer` — a verb runs synchronously INSIDE
+  `dispatch`, so the tree may only be touched once that unwound — then
+  `fullscreen`, swap the prompt, settle from `done`). The open/close mechanics
+  live in **`lib/modal-host.js`**, the ONE copy shared by `cli-tui.qml` and
+  `repl-tui.qml`'s `tui.open()` (qrc-embedded beside the REPL document) — before
+  the extraction the two ~90-line blocks had drifted: only the CLI copy applied
+  the modal's `interceptCtrlC` and forwarded `hostKeyPressed`. A host that
+  registers no handler rejects, so a verb has one code path. Two consequences:
+  the modal document CANNOT be `rtt-tui.qml` (that IS the second region), so the
+  pane was split out as **`examples/RttShell.qml`** (plain `Vbox`, `signal done`,
+  a `logSink` for the log stream; CapitalCase because QML resolves it as a TYPE)
+  with `rtt-tui.qml` reduced to the standalone `InlineRegion` host passing itself
+  as the sink; and **`mode=split` AND `mode=both` cannot survive the swap**
+  (fullscreen has no scrollback above it — `log()` buffers to a capped ring), so
+  both degrade to `mix` with the reason in the verb's output (`both`'s scrollback
+  half would otherwise drop quietly while the status bar still said "both"). The
+  modal contract gained two OPTIONAL members the front-end honours: `property
+  bool interceptCtrlC` (applied to the region while up, restored after — Ctrl-C
+  must reach the DEVICE shell) and `function hostKeyPressed(key, text)` (the
+  region owns the tty and decodes bytes to key events, so a modal wanting Ctrl-D
+  gets it forwarded after item dispatch); Ctrl-C otherwise cancels the modal —
+  or, in the one-loop-turn window before the parked request opens, cancels the
+  REQUEST — never the session (a Ctrl-C batched with the `tui` line via
+  paste/macro lands exactly there). Two rules learned the hard way: a modal that
+  `.connect`s senders OUTLIVING it (the RTT session and its channels) must
+  **disconnect in `Component.onDestruction`** — Qt does not drop a `.connect(fn)`
+  closure when the capturing document dies, so every device line after Ctrl-D
+  dispatched a dead closure (TypeError per line, stacking per open; same shape
+  as the GcPin wedge class); and a notice routed through `logSink` needs a pane
+  fallback (`emitLog` writes the pane when the sink is null — a link-lost
+  message must not vanish with the sink). Tests:
   `tests/test-rtt-cli.js` (tree/help/completion, the profile round-trip, the
   pinned-absent-library probe, TCP probe + `exec` against a fake openocd, the
-  modal `tui` refusal, argv rewriting), `tests/test-rtt-cli-tap.sh` +
+  modal `tui` request against a fake front-end handler, argv rewriting),
+  `tests/tui/test-rtt-cli-modal.sh` + `rtt-modal-check.js` (headless
+  `QOREJS_TTY=buffer`: typed line, fullscreen swap, the pane renders the device's
+  ANSI, keys reach the device, Ctrl-D restores a working prompt, post-close
+  device traffic dispatches nothing (stale handlers would TypeError — the
+  wrapper greps the process output), a Ctrl-C batched with the `tui` line
+  cancels the pending request without killing the session),
+  `tests/test-rtt-cli-tap.sh` +
   `rtt-fake-feed.js` (byte-exact file compare against an out-of-process feeder —
   ANSI run plus a UTF-8 sequence cut across two writes; out-of-process because
-  that IS the claim), extended `tests/test-cli.js`.
+  that IS the claim), extended `tests/test-cli.js`. The fake-`rtt server`
+  scaffolding itself (server pair, canned Zephyr ANSI, `say`/throwing `fail` —
+  the quirk-#7 false-green guard) lives once in `tests/tui/rtt-fake.js`.
   Open question from the terminal work, device-side not ours: this firmware's
   `ft_pb_dump` records arrive with the LAST CHARACTER of individual fragments
   missing (`FromRadi`, `(57 bytes`, empty `portnum:`/`hop_limit:` values) while
@@ -1416,8 +1472,12 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   NOTIFY signals surfaced by `Repl::schemaOf`), and the schema-driven TUI
   projection (`cli.runView` / `lib/cli-view.qml`: fullscreen tree + table + form
   over the model, live-refreshed via `subscribe`; ships with per-cell-styled
-  `Tui.Table` — a cell may be `{text, fg?, bg?, attrs?}`). Remaining: the Wui
-  projection (once `wui.md` is built).
+  `Tui.Table` — a cell may be `{text, fg?, bg?, attrs?}`), and the **modal seam**
+  (`core.openModal`/`setModalHandler` + the `lib/cli-tui.qml` handler): a verb
+  can hand the front-end a fullscreen document over the CLI's own prompt, the
+  `plans/tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
+  never `Qt.quit()`) with no C++ — see the RTT entry for the first user.
+  Remaining: the Wui projection (once `wui.md` is built).
 - **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
   (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
   Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +

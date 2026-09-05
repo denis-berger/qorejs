@@ -9,7 +9,8 @@
 //   probe   is anything attached, is the library there, is the claim free?
 //   tap     what is on the wire, byte for byte? (RAW dataReceived, no emulator)
 //   exec    what does the device answer to ONE command? (scriptable, greppable)
-//   tui     the interactive two-pane terminal (examples/rtt-tui.qml)
+//   tui     the interactive two-pane terminal (examples/rtt-tui.qml standalone,
+//           or examples/RttShell.qml fullscreen over the modal shell's prompt)
 //
 // Usage — argv is dispatched as ONE lib/cli.js line, so the grammar is
 // character-identical in a shell script and at the modal prompt. Options are
@@ -443,29 +444,79 @@ function build(host) {
     }
 
     // --- tui ----------------------------------------------------------------
+
+    // Verb-own integer options (shell-rows, scrollback) sit on configWith's
+    // own-list, so nothing type-checks them — parse once here. Absent -> the
+    // default; non-numeric -> null, which the caller reports as an error (a
+    // NaN reaches QML as a 0, silently giving the pane zero history).
+    function verbInt(p, name, def) {
+        var v = p[name];
+        if (v === undefined || v === "")
+            return def;
+        var n = parseInt(v, 10);
+        return isNaN(n) ? null : n;
+    }
+
+    // Inside the modal shell, cli.runTui already owns the controlling terminal —
+    // so the TUI cannot be a second InlineRegion (the one-controlling-terminal
+    // guard refuses that, correctly). It runs as a fullscreen MODAL over the
+    // CLI's own region instead: core.openModal() hands examples/RttShell.qml to
+    // the front-end, which swaps the prompt for it and settles the promise on
+    // done(). The verb still returns synchronously — the modal opens once the
+    // dispatch that requested it has unwound.
+    //
+    // "split" and "both" cannot survive the swap: while the region is fullscreen
+    // there IS no scrollback above it (log() buffers to a capped ring and
+    // replays on close), so log lines would vanish for the length of the
+    // session. Route them into the pane instead and say so, rather than
+    // dropping them quietly.
+    function modalTui(mode, shell, log, sb) {
+        var note = "";
+        if (mode === "split" || mode === "both") {
+            note = "mode " + mode + " is unavailable inside the shell (no scrollback " +
+                   "while fullscreen) — using mix";
+            mode = "mix";
+        }
+        core.openModal("file://" + __dirname + "/RttShell.qml", {
+            session: r.session,
+            logChannel: log,
+            shellChannel: shell,
+            mode: mode,
+            scrollbackRows: sb,
+            quitHint: "[Ctrl-D back]"
+        }).then(function () {
+            host.out("tui: closed");
+        }).catch(function (e) {
+            host.err("tui: " + (e && e.message ? e.message : e));
+        });
+        return { ok: true, text: note };
+    }
+
     function tuiVerb(node, opts) {
         var c = configWith(opts, ["mode", "shell-rows", "scrollback"]);
         if (c.error) return { ok: false, errors: [{ msg: c.error }] };
         var p = c.params;
-        if (host.modal) {
-            // cli.runTui already holds an InlineRegion on the controlling
-            // terminal and rtt-tui.qml is a second one — the
-            // one-controlling-terminal guard rejects it, correctly. Borrowing the
-            // tui-from-REPL mechanism (InlineRegion.fullscreen + a done() modal
-            // contract) is the fix, and is out of scope here.
-            return { ok: false, errors: [{ msg:
-                "tui cannot run inside the modal shell (one controlling terminal " +
-                "per process) — exit and run: rtt-cli.js tui" }] };
-        }
         var mode = p.mode || "split";
         if (mode !== "split" && mode !== "mix" && mode !== "both")
             return { ok: false, errors: [{ msg: "mode must be split, mix or both" }] };
+        var rows = verbInt(p, "shell-rows", 0);
+        var sb = verbInt(p, "scrollback", 1000);
+        if (rows === null)
+            return { ok: false, errors: [{ msg: "shell-rows must be a number" }] };
+        if (sb === null)
+            return { ok: false, errors: [{ msg: "scrollback must be a number" }] };
 
         // A failed open is NOT fatal here: the TUI starts anyway and shows the
         // reason in its status bar — "J-Link tools not found" belongs on screen.
         var shell = r.shellChannel(c.cfg);
         var log = r.logChannel(c.cfg);
         r.ensureOpen(c.cfg);
+
+        // The truthful signal is the registered handler, not the host flavour:
+        // any front-end that registered one (lib/cli-tui.qml does in
+        // Component.onCompleted) can host a modal.
+        if (core.modalSupported())
+            return modalTui(mode, shell, log, sb);
 
         var comp = Qt.createComponent("file://" + __dirname + "/rtt-tui.qml");
         if (comp.status !== 1)
@@ -475,8 +526,8 @@ function build(host) {
             logChannel: log,
             shellChannel: shell,
             mode: mode,
-            shellRowsHint: p["shell-rows"] ? parseInt(p["shell-rows"], 10) : 0,
-            scrollbackRows: p.scrollback ? parseInt(p.scrollback, 10) : 1000
+            shellRowsHint: rows,
+            scrollbackRows: sb
         });
         if (ui === null)
             return { ok: false, errors: [{ msg: "failed to instantiate rtt-tui.qml" }] };
@@ -529,7 +580,9 @@ function build(host) {
                 "  [channel=N] [timeout=2000] [gap=300] [echo=true] [raw=true]"),
             cli.verb("tui", tuiVerb, [],
                 "tui — the interactive two-pane RTT terminal\n" +
-                "  tui [mode=split|mix|both] [shell-rows=N] [scrollback=N]"),
+                "  tui [mode=split|mix|both] [shell-rows=N] [scrollback=N]\n" +
+                "  from this shell it opens fullscreen over the prompt (Ctrl-D\n" +
+                "  returns); split/both degrade to mix — no scrollback while fullscreen"),
             cli.verb("open", openVerb, [],
                 "open — establish the link and keep it (for several execs)\n  open [<field>=<value> ...]"),
             cli.verb("close", closeVerb, [], "close — drop the link\n  close")
