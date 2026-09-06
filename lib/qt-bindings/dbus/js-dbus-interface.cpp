@@ -1,5 +1,7 @@
 #include "js-dbus-interface.h"
 
+#include "dbus-marshal.h"
+
 #include "event-tracker.h"
 
 #include <QDBusArgument>
@@ -19,161 +21,6 @@ thread_local EventTracker* JsDBusInterface::s_tracker = nullptr;
 thread_local QQmlEngine*   JsDBusInterface::s_engine  = nullptr;
 
 // -----------------------------------------------------------------------------
-
-static QJSValue convertVariant(QJSEngine* engine, const QVariant& v);
-
-static QJSValue convertList(QJSEngine* engine, const QVariantList& list)
-{
-    QJSValue arr = engine->newArray(quint32(list.size()));
-    for (qsizetype i = 0; i < list.size(); ++i)
-        arr.setProperty(quint32(i), convertVariant(engine, list[i]));
-    return arr;
-}
-
-// -----------------------------------------------------------------------------
-// Read one element from arg using its D-Bus type signature so the right
-// typed extraction operator is called. operator>>(QVariant&) only works
-// for the 'v' (variant) type; calling it on plain types (e.g. 'i') crashes.
-static QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg);
-
-// -----------------------------------------------------------------------------
-
-static QJSValue convertDbusArgument(QJSEngine* engine, const QDBusArgument& arg)
-{
-    switch (arg.currentType()) {
-    case QDBusArgument::ArrayType: {
-        QJSValue arr = engine->newArray(0);
-        quint32 idx = 0;
-
-        arg.beginArray();
-        while (!arg.atEnd())
-            arr.setProperty(idx++, readElement(engine, arg));
-        arg.endArray();
-
-        arr.setProperty(QStringLiteral("length"), idx);
-        return arr;
-    }
-
-    case QDBusArgument::MapType: {
-        QJSValue obj = engine->newObject();
-
-        arg.beginMap();
-        while (!arg.atEnd()) {
-            arg.beginMapEntry();
-            QJSValue key = readElement(engine, arg);
-            QJSValue val = readElement(engine, arg);
-            arg.endMapEntry();
-            obj.setProperty(key.toString(), val);
-        }
-        arg.endMap();
-
-        return obj;
-    }
-
-    case QDBusArgument::StructureType: {
-        QJSValue arr = engine->newArray(0);
-        quint32 idx = 0;
-
-        arg.beginStructure();
-        while (!arg.atEnd())
-            arr.setProperty(idx++, readElement(engine, arg));
-        arg.endStructure();
-
-        arr.setProperty(QStringLiteral("length"), idx);
-        return arr;
-    }
-
-    default:
-        return readElement(engine, arg);
-    }
-}
-
-// -----------------------------------------------------------------------------
-
-static QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
-{
-    // Dispatch on the D-Bus type signature of the current element so we call
-    // the right typed operator>> instead of the variant-only QVariant overload.
-    const QString sig = arg.currentSignature();
-    if (sig.isEmpty())
-        return QJSValue();
-
-    const QChar t = sig[0];
-    if (t == QLatin1Char('b')) { bool v;            arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('y')) { uchar v;           arg >> v; return engine->toScriptValue(uint(v)); }
-    if (t == QLatin1Char('n')) { short v;           arg >> v; return engine->toScriptValue(int(v)); }
-    if (t == QLatin1Char('q')) { ushort v;          arg >> v; return engine->toScriptValue(uint(v)); }
-    if (t == QLatin1Char('i')) { int v;             arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('u')) { uint v;            arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('x')) { qlonglong v;       arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('t')) { qulonglong v;      arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('d')) { double v;          arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('s')) { QString v;         arg >> v; return engine->toScriptValue(v); }
-    if (t == QLatin1Char('o')) { QDBusObjectPath v; arg >> v; return engine->toScriptValue(v.path()); }
-    if (t == QLatin1Char('g')) { QDBusSignature v;  arg >> v; return engine->toScriptValue(v.signature()); }
-    if (t == QLatin1Char('v')) { QDBusVariant v;    arg >> v; return convertVariant(engine, v.variant()); }
-
-    // Complex type: recurse through convertDbusArgument.
-    return convertDbusArgument(engine, arg);
-}
-
-// -----------------------------------------------------------------------------
-
-static QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
-{
-    // Complex D-Bus types (arrays, dicts, structs) arrive as QDBusArgument.
-    if (v.metaType() == QMetaType::fromType<QDBusArgument>())
-        return convertDbusArgument(engine, v.value<QDBusArgument>());
-
-    switch (v.typeId()) {
-    case QMetaType::Bool:         return engine->toScriptValue(v.toBool());
-    case QMetaType::Int:          return engine->toScriptValue(v.toInt());
-    case QMetaType::UInt:         return engine->toScriptValue(v.toUInt());
-    case QMetaType::LongLong:     return engine->toScriptValue(v.toLongLong());
-    case QMetaType::ULongLong:    return engine->toScriptValue(v.toULongLong());
-    case QMetaType::Double:       return engine->toScriptValue(v.toDouble());
-    case QMetaType::QString:      return engine->toScriptValue(v.toString());
-    case QMetaType::QByteArray:   return engine->toScriptValue(v.toByteArray());
-
-    case QMetaType::QStringList: {
-        const auto sl = v.toStringList();
-        QJSValue arr = engine->newArray(quint32(sl.size()));
-
-        for (qsizetype i = 0; i < sl.size(); ++i)
-            arr.setProperty(quint32(i), engine->toScriptValue(sl[i]));
-
-        return arr;
-    }
-
-    case QMetaType::QVariantList:
-        return convertList(engine, v.toList());
-
-    case QMetaType::QVariantMap: {
-        const auto map = v.toMap();
-        QJSValue obj = engine->newObject();
-
-        for (auto it = map.cbegin(); it != map.cend(); ++it)
-            obj.setProperty(it.key(), convertVariant(engine, it.value()));
-
-        return obj;
-    }
-
-    default:
-        break;
-    }
-
-    // D-Bus-specific value types
-    if (v.canConvert<QDBusObjectPath>())
-        return engine->toScriptValue(v.value<QDBusObjectPath>().path());
-
-    if (v.canConvert<QDBusSignature>())
-        return engine->toScriptValue(v.value<QDBusSignature>().signature());
-
-    if (v.canConvert<QDBusVariant>())
-        return convertVariant(engine, v.value<QDBusVariant>().variant());
-
-    return engine->toScriptValue(v.toString());
-}
 
 // -----------------------------------------------------------------------------
 // Internal relay objects
@@ -199,7 +46,7 @@ public slots:
         QJSValue arr = m_engine->newArray(quint32(a.size()));
 
         for (qsizetype i = 0; i < a.size(); ++i)
-            arr.setProperty(quint32(i), convertVariant(m_engine, a[i]));
+            arr.setProperty(quint32(i), DbusMarshal::convertVariant(m_engine, a[i]));
 
         m_cb.call({arr});
     }
@@ -248,7 +95,7 @@ private slots:
                 const auto& a = w->reply().arguments();
                 arr = m_engine->newArray(quint32(a.size()));
                 for (qsizetype i = 0; i < a.size(); ++i)
-                    arr.setProperty(quint32(i), convertVariant(m_engine, a[i]));
+                    arr.setProperty(quint32(i), DbusMarshal::convertVariant(m_engine, a[i]));
             }
 
             m_cb.call({arr, m_engine->toScriptValue(errStr)});
@@ -313,7 +160,7 @@ QJSValue JsDBusInterface::replyToJS(const QList<QVariant>& args) const
     QJSValue arr = s_engine->newArray(quint32(args.size()));
 
     for (qsizetype i = 0; i < args.size(); ++i)
-        arr.setProperty(quint32(i), convertVariant(s_engine, args[i]));
+        arr.setProperty(quint32(i), DbusMarshal::convertVariant(s_engine, args[i]));
 
     return arr;
 }

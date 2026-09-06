@@ -217,7 +217,68 @@ For CPU-bound or long-running queries, run the database on a
 
 | JS (`require('qore:dbus')`) | QML (`import Qore.DBus`) |
 |-----------------------------|-------------------------|
-| `QDBusInterface` (call methods on a bus service) | `DBusInterface` |
+| `QDBusInterface` (call methods on a bus service) | `DBusInterface` (uncreatable — construct from JS) |
+| `DBusConnection` (service-side object export) | `DBusConnection` / `DBusObject` / `DBusMethod` |
+
+#### Service-side export
+
+`DBusConnection` exports JS-callable methods on the bus (any peer — e.g. a
+BlueZ `AgentManager1` pairing agent — can then call them). Two faces, same
+engine underneath:
+
+```js
+const { DBusConnection } = require('qore:dbus');
+const bus = new DBusConnection('system');            // 'session' (default) | 'system'
+const obj = bus.exportObject('/dendrite/agent', {
+    interface: 'org.bluez.Agent1',
+    methods: {
+        Release:        { call() { /* unlock */ } },
+        RequestPasskey: { in: 'o', out: 'u', call(dev) { return '123456'; } },
+        Cancel:         { call() {} }
+    }
+});
+obj.path;            // '/dendrite/agent'
+obj.unregister();    // idempotent
+bus.registerService('org.example.Foo');   // optional well-known name
+```
+
+```qml
+DBusConnection {
+    bus: "system"
+    DBusObject {
+        path: "/dendrite/agent"
+        interfaceName: "org.bluez.Agent1"
+        DBusMethod {
+            name: "RequestPasskey"
+            inSignature: "o"
+            outSignature: "u"
+            call: function(dev) { return passkey.text }   // bindable to UI state
+        }
+    }
+}
+```
+
+Rules and limits:
+
+- `in`/`out` are D-Bus signature strings — **one char per argument/return
+  value**, scalar codes only: `b y n q i u x t d s o g v`. Arrays, structs,
+  dicts and unix fds are rejected at export time (extend `DbusMarshal` if
+  you need them). With more than one `out` char the JS function returns an
+  array.
+- Integer out-codes are never rounded: a JS `1.5` for `u` is an
+  `InvalidArgs` error reply, not `2`. `x`/`t` values above 2^53 lose
+  precision in JS (V4 has no 64-bit integer type).
+- Error replies: return `{ __dbusError: 'org.bluez.Error.Rejected', message: '...' }`
+  from the JS function, or just `throw` — a throw becomes
+  `io.qorejs.Error.JsError` with the exception text.
+- The connection is the SHARED Qt bus handle (`QDBusConnection::sessionBus()`/
+  `systemBus()`): two `DBusConnection` instances for the same bus are the
+  same connection, and a well-known name can only be registered once.
+- While any object is exported the process stays alive (tracker-retained,
+  like a listening `HttpServer`); unregister everything (or `exit()`) to let
+  it quit.
+- Main-thread only (the qorejs model — per-thread tracker and engine).
+
 
 ### `Qore.Serial`
 

@@ -1,0 +1,280 @@
+#include "js-dbus-connection.h"
+
+#include "dbus-marshal.h"
+#include "event-tracker.h"
+#include "js-dbus-declarative.h"
+
+#include <QDBusError>
+#include <QJSEngine>
+#include <QJSValueIterator>
+#include <QQmlEngine>
+
+thread_local EventTracker* JsDBusConnection::s_tracker = nullptr;
+thread_local QQmlEngine*   JsDBusConnection::s_engine  = nullptr;
+
+// -----------------------------------------------------------------------------
+
+JsDBusConnection::JsDBusConnection(const QString& bus)
+    : m_busName(bus == QLatin1String("system") ? bus : QStringLiteral("session"))
+{
+}
+
+JsDBusConnection::~JsDBusConnection() = default;
+// Child JsDBusObjects unregister themselves in their own destructors, which
+// run inside ~QObject — after this body, while the members are still alive.
+
+// -----------------------------------------------------------------------------
+
+static QDBusConnection resolveBus(const QString& name)
+{
+    return (name == QLatin1String("system"))
+               ? QDBusConnection::systemBus()
+               : QDBusConnection::sessionBus();
+}
+
+QDBusConnection JsDBusConnection::connection()
+{
+    if (!m_resolved) {
+        m_conn = resolveBus(m_busName);
+        m_resolved = true;
+    }
+    return m_conn;
+}
+
+bool JsDBusConnection::isConnected() const
+{
+    if (!m_resolved) {
+        m_conn = resolveBus(m_busName);
+        m_resolved = true;
+    }
+    return m_conn.isConnected();
+}
+
+QString JsDBusConnection::lastError() const
+{
+    if (!m_resolved) {
+        m_conn = resolveBus(m_busName);
+        m_resolved = true;
+    }
+    return m_conn.lastError().message();
+}
+
+QString JsDBusConnection::baseService() const
+{
+    if (!m_resolved) {
+        m_conn = resolveBus(m_busName);
+        m_resolved = true;
+    }
+    return m_conn.baseService();
+}
+
+void JsDBusConnection::setBus(const QString& name)
+{
+    // Only affects FUTURE registrations: objects already exported stay on
+    // the connection they registered on.
+    m_busName = (name == QLatin1String("system")) ? name : QStringLiteral("session");
+    m_resolved = false;
+}
+
+bool JsDBusConnection::registerService(const QString& name)
+{
+    return connection().registerService(name);
+}
+
+bool JsDBusConnection::unregisterService(const QString& name)
+{
+    return connection().unregisterService(name);
+}
+
+// -----------------------------------------------------------------------------
+// Lifetime: while any object is exported this wrapper holds the tracker and
+// a GcPin (js-serial-port pattern) — the loop must stay alive to answer
+// calls, and a script dropping its last JS reference must not collect the
+// connection out from under a registration.
+
+void JsDBusConnection::incExported()
+{
+    if (m_exported == 0) {
+        if (s_tracker) {
+            s_tracker->retain();
+            m_retained = true;
+        }
+        m_pin.pin(this);
+    }
+    ++m_exported;
+}
+
+void JsDBusConnection::decExported()
+{
+    if (m_exported > 0)
+        --m_exported;
+    if (m_exported == 0) {
+        if (m_retained && s_tracker) {
+            s_tracker->release();
+            m_retained = false;
+        }
+        m_pin.unpin(this);
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Registration (shared by the JS descriptor path and the QML face)
+
+JsDBusObject* JsDBusConnection::registerExport(
+    const QString& path, const QString& interface,
+    const QList<JsDBusVirtualObject::Method>& methods, QString* errMsg)
+{
+    if (!DbusMarshal::isValidObjectPath(path)) {
+        *errMsg = QStringLiteral("'%1' is not a valid D-Bus object path").arg(path);
+        return nullptr;
+    }
+    if (!DbusMarshal::isValidInterfaceName(interface)) {
+        *errMsg = QStringLiteral("'%1' is not a valid D-Bus interface name "
+                                 "(e.g. org.example.Foo)").arg(interface);
+        return nullptr;
+    }
+    if (methods.isEmpty()) {
+        *errMsg = QStringLiteral("no methods to export");
+        return nullptr;
+    }
+    for (const auto& m : methods) {
+        if (!DbusMarshal::isValidMemberName(m.name)) {
+            *errMsg = QStringLiteral("'%1' is not a valid D-Bus method name").arg(m.name);
+            return nullptr;
+        }
+        if (!m.call.isCallable()) {
+            *errMsg = QStringLiteral("method %1 has no callable 'call'").arg(m.name);
+            return nullptr;
+        }
+        QString whyNot;
+        if (!DbusMarshal::isSupportedSignature(m.inSig, &whyNot)) {
+            *errMsg = QStringLiteral("method %1 'in' signature: %2").arg(m.name, whyNot);
+            return nullptr;
+        }
+        if (!DbusMarshal::isSupportedSignature(m.outSig, &whyNot)) {
+            *errMsg = QStringLiteral("method %1 'out' signature: %2").arg(m.name, whyNot);
+            return nullptr;
+        }
+    }
+
+    if (!isConnected()) {
+        *errMsg = QStringLiteral("%1 bus is not connected: %2")
+                      .arg(m_busName, lastError());
+        return nullptr;
+    }
+
+    auto* handle = new JsDBusObject(this, path, interface, methods, s_engine);
+
+    if (!connection().registerVirtualObject(path, handle->m_vobj,
+                                            QDBusConnection::SingleNode)) {
+        *errMsg = QStringLiteral("registerVirtualObject(%1) failed: %2")
+                      .arg(path, lastError());
+        delete handle;   // takes vobj (child) with it
+        return nullptr;
+    }
+
+    handle->m_registered = true;
+    incExported();
+    return handle;
+}
+
+// -----------------------------------------------------------------------------
+// JS descriptor path
+
+QObject* JsDBusConnection::exportObject(const QString& path,
+                                        const QJSValue& descriptor)
+{
+    auto throwError = [this](const QString& what) -> QObject* {
+        if (s_engine)
+            s_engine->throwError(QJSValue::TypeError,
+                                 QStringLiteral("DBusConnection.exportObject: ")
+                                     + what);
+        return nullptr;
+    };
+
+    if (!descriptor.isObject())
+        return throwError("second argument must be a descriptor object "
+                          "{ interface, methods }");
+
+    const QJSValue iface = descriptor.property(QStringLiteral("interface"));
+    if (!iface.isString() || iface.toString().isEmpty())
+        return throwError("descriptor.interface must be a non-empty string");
+
+    const QJSValue methodsVal = descriptor.property(QStringLiteral("methods"));
+    if (!methodsVal.isObject())
+        return throwError("descriptor.methods must be an object "
+                          "{ MethodName: { in?, out?, call } }");
+
+    QList<JsDBusVirtualObject::Method> methods;
+    QJSValueIterator it(methodsVal);
+    while (it.hasNext()) {
+        it.next();
+        const QString name = it.name();
+        const QJSValue entry = it.value();
+        if (!entry.isObject())
+            return throwError(QStringLiteral("method %1: entry must be an object")
+                                  .arg(name));
+
+        JsDBusVirtualObject::Method m;
+        m.name = name;
+
+        const QJSValue call = entry.property(QStringLiteral("call"));
+        if (!call.isCallable())
+            return throwError(QStringLiteral("method %1: 'call' must be a function")
+                                  .arg(name));
+        m.call = call;
+
+        const QJSValue inSig = entry.property(QStringLiteral("in"));
+        if (!inSig.isUndefined()) {
+            if (!inSig.isString())
+                return throwError(QStringLiteral("method %1: 'in' must be a "
+                                                 "signature string (e.g. \"o\")")
+                                      .arg(name));
+            m.inSig = inSig.toString();
+        }
+
+        const QJSValue outSig = entry.property(QStringLiteral("out"));
+        if (!outSig.isUndefined()) {
+            if (!outSig.isString())
+                return throwError(QStringLiteral("method %1: 'out' must be a "
+                                                 "signature string (e.g. \"u\")")
+                                      .arg(name));
+            m.outSig = outSig.toString();
+        }
+
+        methods.append(m);
+    }
+
+    QString errMsg;
+    JsDBusObject* obj = registerExport(path, iface.toString(), methods, &errMsg);
+    if (!obj)
+        return throwError(QStringLiteral("%1: %2").arg(path, errMsg));
+    return obj;
+}
+
+// -----------------------------------------------------------------------------
+// QML default property (declarative children)
+
+QQmlListProperty<JsDBusObjectQml> JsDBusConnection::objects()
+{
+    return QQmlListProperty<JsDBusObjectQml>(
+        this, this,
+        [](QQmlListProperty<JsDBusObjectQml>* list, JsDBusObjectQml* obj) {
+            // No setParent here: QQmlObjectCreator owns parenting and is
+            // mid-creation when this runs — touching the parent chain here
+            // crashes setParent_helper. The parent link is set before any
+            // componentComplete fires, which is when the child resolves it.
+            static_cast<JsDBusConnection*>(list->data)->m_qmlObjects.append(obj);
+        },
+        [](QQmlListProperty<JsDBusObjectQml>* list) -> qsizetype {
+            return static_cast<JsDBusConnection*>(list->data)->m_qmlObjects.size();
+        },
+        [](QQmlListProperty<JsDBusObjectQml>* list, qsizetype i) -> JsDBusObjectQml* {
+            return static_cast<JsDBusConnection*>(list->data)->m_qmlObjects.at(i);
+        },
+        [](QQmlListProperty<JsDBusObjectQml>* list) {
+            static_cast<JsDBusConnection*>(list->data)->m_qmlObjects.clear();
+        });
+}
+
+#include "js-dbus-connection.moc"

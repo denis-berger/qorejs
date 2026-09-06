@@ -29,6 +29,10 @@ class EventTracker;
 class JsDBusInterface : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DBusInterface)
+    // The constructor needs service/path/interface strings QML cannot
+    // supply at instantiation; without this the engine warns on module load.
+    QML_UNCREATABLE("DBusInterface needs constructor arguments; "
+                    "call it from JS via require('qore:dbus')")
 
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
