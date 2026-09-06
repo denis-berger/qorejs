@@ -11,8 +11,8 @@ config BR2_PACKAGE_QOREJS
 	  embedded targets. Runs both .js and .qml files.
 
 	  The core binary depends only on Qt6 Core + Qml. The optional
-	  Network / Sql / DBus / SerialPort / HttpServer bindings below are built as
-	  separable dlopen'd Qore.* plugins (reached from scripts via
+	  Network / Sql / DBus / SerialPort / HttpServer / Bluetooth bindings below
+	  are built as separable dlopen'd Qore.* plugins (reached from scripts via
 	  require('qore:<name>') / import Qore.<Name>); disable one and
 	  neither the plugin nor its Qt module is pulled into the image.
 
@@ -79,6 +79,22 @@ config BR2_PACKAGE_QOREJS_JLINK
 	  NOT packaged by Buildroot: it is located and dlopen'd at runtime from
 	  the user's own SEGGER installation, so the plugin builds and its TCP
 	  transport works fully without it. Pulls in Qt6 Network only.
+
+config BR2_PACKAGE_QOREJS_BLUETOOTH
+	bool "Qore.Bluetooth plugin (BLE central)"
+	default n
+	select BR2_PACKAGE_QT6CONNECTIVITY
+	help
+	  BLE central over Qt Bluetooth (scan/observer with manufacturer
+	  data, connect, GATT services/characteristics read/write/notify),
+	  as require('qore:bluetooth') / import Qore.Bluetooth. On Linux this
+	  rides the BlueZ D-Bus backend, so the image also needs bluez_utils
+	  (an init script or manual bluetoothd start) for the adapter to be
+	  reachable.
+
+	  Off by default: only images that actually talk BLE on the target
+	  (e.g. an RPi CM4S with the BT controller enabled) should pull in
+	  Qt6 Connectivity. Pulls in Qt6 Bluetooth.
 
 endif
 

@@ -62,6 +62,7 @@ option(QOREJS_BUILD_LOGNET  "Build the Qore.LogNet log-sink plugin (Qt6::Network
 # build succeeds on a machine that has never seen SEGGER software, and the
 # plugin's TCP/openocd transport works fully there.
 option(QOREJS_BUILD_JLINK   "Build the Qore.JLink RTT binding plugin (Qt6::Network; libjlinkarm dlopen'd at runtime)" ON)
+option(QOREJS_BUILD_BLUETOOTH "Build the Qore.Bluetooth BLE central plugin (Qt6::Bluetooth)" ON)
 option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
 # Core+Qml are always required; optional Qt modules are pulled in only for the
@@ -81,6 +82,9 @@ if(QOREJS_BUILD_SERIAL)
 endif()
 if(QOREJS_BUILD_HTTPSERVER)
     list(APPEND QOREJS_QT_COMPONENTS HttpServer WebSockets)
+endif()
+if(QOREJS_BUILD_BLUETOOTH)
+    list(APPEND QOREJS_QT_COMPONENTS Bluetooth)
 endif()
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS ${QOREJS_QT_COMPONENTS})
@@ -147,6 +151,9 @@ if(QOREJS_BUILD_LOGNET)
 endif()
 if(QOREJS_BUILD_JLINK)
     add_subdirectory(lib/qt-bindings/jlink)
+endif()
+if(QOREJS_BUILD_BLUETOOTH)
+    add_subdirectory(lib/qt-bindings/bluetooth)
 endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)

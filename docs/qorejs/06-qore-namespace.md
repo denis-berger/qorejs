@@ -11,7 +11,7 @@ plugin modules:
    the declarative QML forms of `QProcess` / `QFileSystemWatcher` (qorejs-only,
    because they keep the event loop alive).
 3. **Optional plugin modules** — `Qore.Network` / `Sql` / `DBus` / `Serial` /
-   `HttpServer` / `JLink`,
+   `HttpServer` / `JLink` / `Bluetooth`,
    each a dlopen'd plugin with two doors: `require('qore:<name>')` in JS and
    `import Qore.<Name>` in QML.
 
@@ -525,6 +525,69 @@ Things worth knowing before you build on it:
 See `examples/rtt-cli.js` for the `rtt` tool built on this — `probe` / `tap` /
 `exec` / `tui` verbs over `lib/cli.js`, where `tui` is the two-pane terminal
 (`examples/rtt-tui.qml`).
+
+### `Qore.Bluetooth`
+
+BLE **central** over Qt Bluetooth — on Linux the same BlueZ D-Bus backend
+`bleak` uses (BlueZ >= 5.42): scan/observe (manufacturer data, RSSI),
+connect, GATT service discovery, characteristic read/write (three write
+modes), descriptor read/write (notifications via the raw CCCD recipe). No
+peripheral role and no pairing API in v1 — a BlueZ pairing agent is plain
+D-Bus service-side export, see [`Qore.DBus`](#qoredbus).
+
+| JS (`require('qore:bluetooth')`) | QML (`import Qore.Bluetooth`) |
+|----------------------------------|-------------------------------|
+| `QBluetoothDeviceDiscoveryAgent` (`start`/`stop`, timeout, signals `deviceFound`/`deviceUpdated`/`finished`/`canceled`/`errorOccurred`) | `BluetoothDeviceDiscoveryAgent` |
+| `Bluetooth.central(device[, adapter])` -> controller | `Bluetooth` singleton |
+| `QLowEnergyController`, `QLowEnergyService` (enum mirrors; instances come from `Bluetooth.central()` / `controller.createServiceObject()`) | — |
+
+```js
+const { QBluetoothDeviceDiscoveryAgent, Bluetooth,
+        QLowEnergyService } = require("qore:bluetooth")
+
+const agent = new QBluetoothDeviceDiscoveryAgent()
+agent.deviceFound.connect(function (d) {
+    // name/address/deviceUuid/rssi/valid are PROPERTIES, not calls
+    console.log(d.name, d.address, d.rssi, d.manufacturerData())
+})
+agent.setLowEnergyDiscoveryTimeout(5000)
+agent.start(agent.LowEnergyMethod)          // observer mode — no connection
+
+// GATT walk (device handle from deviceFound / discoveredDevices):
+//   ctrl = Bluetooth.central(device); ctrl.connectToDevice()
+//   ctrl.discoveryFinished -> ctrl.createServiceObject(uuid) ->
+//   svc.discoverDetails() -> svc.characteristics() ->
+//   read/write; notify = writeDescriptor(c.cccd(), "\x01\x00"),
+//   stop = "\x00\x00".
+```
+
+Things worth knowing:
+
+- **Two naming deviations, both forced by V4.** Qt's
+  `deviceDiscovered(QBluetoothDeviceInfo)` / `deviceUpdated(...)` carry a
+  VALUE type that cannot cross to JS — the agent re-emits them as
+  `deviceFound(JsBluetoothDevice*)` / `deviceUpdated(device, fields)`.
+  Same reason the characteristic/descriptor signals carry handles:
+  `characteristicChanged(handle, ArrayBuffer)`.
+- **Enum values land flat on the wrapper**, as everywhere else in qorejs:
+  `QLowEnergyService.WriteWithoutResponse`, not
+  `QLowEnergyService.WriteMode.WriteWithoutResponse`; likewise
+  `agent.LowEnergyMethod`. Controller/service state and error strings are
+  properties (`ctrl.state`, `ctrl.errorString`), while `services()` /
+  `characteristics()` / `manufacturerData()` are calls.
+- **Handle identity**: a signal's handle is always `===` the handle from
+  `characteristics()` / `characteristic(uuid)` / `cccd()` for the same
+  uuid (the service caches and refreshes them from its live lookup).
+- `manufacturerData()` values are HEX STRINGS keyed by company id — a
+  QByteArray nested in a QVariant does not reliably convert at the V4
+  boundary, and advertising payloads read better as hex anyway.
+- `mtu()` is always `-1` on Linux (the BlueZ D-Bus backend does not expose
+  the negotiated ATT MTU) — size writes defensively.
+- `WriteWithoutResponse` never emits `characteristicWritten` (Qt
+  semantics); the CCCD write needs `descriptorWritten` before notify is
+  live.
+- Auto-quit: a scan/connect/detail-discovery retains the tracker, so the
+  process stays alive while a conversation is pending (HttpServer shape).
 
 ## Notes
 

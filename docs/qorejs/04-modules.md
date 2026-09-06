@@ -61,6 +61,7 @@ const sock = new Net.QTcpSocket()
 | `'qore:sql'`     | `Qore.Sql`     | Qt Sql |
 | `'qore:dbus'`    | `Qore.DBus`    | Qt DBus |
 | `'qore:serial'`  | `Qore.Serial`  | Qt SerialPort |
+| `'qore:bluetooth'` | `Qore.Bluetooth` | Qt Bluetooth (BLE central; BlueZ D-Bus backend on Linux) |
 | `'qore:jlink'`   | `Qore.JLink`   | Qt Network (SEGGER's `libjlinkarm.so` is dlopen'd at runtime, never linked) |
 
 If a plugin isn't shipped in the build (its `QOREJS_BUILD_*` was `OFF`),

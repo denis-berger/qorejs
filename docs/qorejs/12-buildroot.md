@@ -30,6 +30,10 @@ runtime via [`require('qore:<name>')`](04-modules.md#the-qorename-scheme) or
 | `QOREJS_BUILD_SQL` | Qt6::Sql | `BR2_PACKAGE_QOREJS_SQL` (selects `qt6base` sql + sqlite) |
 | `QOREJS_BUILD_DBUS` | Qt6::DBus | `BR2_PACKAGE_QOREJS_DBUS` (selects `qt6base` dbus) |
 | `QOREJS_BUILD_SERIAL` | Qt6::SerialPort | `BR2_PACKAGE_QOREJS_SERIAL` (selects `qt6serialport`) |
+| `QOREJS_BUILD_HTTPSERVER` | Qt6::HttpServer | `BR2_PACKAGE_QOREJS_HTTPSERVER` (selects `qt6httpserver`) |
+| `QOREJS_BUILD_LOGNET` | Qt6::Network + Log | — (no Kconfig yet; enable via `QOREJS_CONF_OPTS`) |
+| `QOREJS_BUILD_JLINK` | Qt6::Network | `BR2_PACKAGE_QOREJS_JLINK` (default `n`, host-side debug tool) |
+| `QOREJS_BUILD_BLUETOOTH` | Qt6::Bluetooth | `BR2_PACKAGE_QOREJS_BLUETOOTH` (default `n`, selects `qt6connectivity`) |
 | `QOREJS_BUILD_EXAMPLES` | — (builds `examples/embed`) | — |
 
 The package uses Buildroot's `cmake-package` infra (`buildroot/package/qorejs/`),
