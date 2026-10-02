@@ -96,6 +96,32 @@ function sameOriginLiteral(origin, hostHeader) {
         || hostname.indexOf(":") >= 0;                          // an IPv6 literal
 }
 
+// QOREJS_ALLOW_ORIGIN, parsed. Read per call (cheap) so the gate and the
+// session layer can never disagree about the list.
+function allowedOrigins() {
+    return (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
+             .map(function (s) { return s.trim(); })
+             .filter(function (s) { return s.length > 0; });
+}
+
+// Header names are case-insensitive on the wire; every policy here reads a
+// lowercased copy.
+function lowerHeaders(h) {
+    var got = {};
+    for (var k in (h || {})) got[String(k).toLowerCase()] = h[k];
+    return got;
+}
+
+// May a BROWSER request carrying this (lowercased) header set act on this
+// device? Its Origin must be present, and be the device's own page (by IP
+// literal / localhost — see sameOriginLiteral) or on the allow-list. Used for
+// everything a cookie authenticates: the upgrade, login, logout.
+function browserOriginOk(got) {
+    var origin = got["origin"] || "";
+    if (!origin) return false;
+    return sameOriginLiteral(origin, got["host"]) || allowedOrigins().indexOf(origin) >= 0;
+}
+
 // The gate is installed on every host, even with no knobs set, for ONE rule: a
 // browser peer from a FOREIGN origin is refused. Without it, any web page the
 // operator happens to visit can open a WebSocket to a LAN device and drive it
@@ -103,21 +129,26 @@ function sameOriginLiteral(origin, hostHeader) {
 // the attacker cannot reach. A peer that sends no Origin (every qorejs client)
 // is untouched. Returns true only when a real admission gate (token or
 // allow-list) is configured — the hosts warn on `false`.
-function installAuth(server, warn) {
+//
+// `sessions` (optional, from webSessions below) adds the BROWSER credential: a
+// session cookie issued by the host's login route. A browser cannot send an
+// Authorization header on a WebSocket handshake, so on a host with any
+// credential configured the cookie is how a browser gets in — accepted only
+// alongside an acceptable Origin (a cookie rides every request the browser
+// makes to this host, whoever's page made it; SameSite=Strict is the first line,
+// the Origin check the second). On such a host a browser WITHOUT a valid
+// session is refused here (401), before any socket exists — its client probes
+// /_qore/session to tell that apart from a device that is simply down.
+function installAuth(server, warn, sessions) {
     var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
-    var origins = (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
-                    .map(function (s) { return s.trim(); })
-                    .filter(function (s) { return s.length > 0; });
+    var origins = allowedOrigins();
 
     server.setWebSocketAuth(function (req) {
-        var h = req.headers || {};
-        // Header names are case-insensitive on the wire; normalize once.
-        var got = {};
-        for (var k in h) got[String(k).toLowerCase()] = h[k];
+        var got = lowerHeaders(req.headers);
 
         var origin = got["origin"] || "";
         // A browser on the device's own page, addressed by IP literal or
-        // localhost: always allowed (Origin-wise — a token still applies).
+        // localhost: always allowed (Origin-wise — a credential still applies).
         var ownPage = origin && sameOriginLiteral(origin, got["host"]);
         if (origin && !ownPage && !token && origins.length === 0) {
             if (warn) warn("refused upgrade: foreign origin " + origin +
@@ -128,11 +159,8 @@ function installAuth(server, warn) {
         // QOREJS_ALLOW_ORIGIN the list is not "deny everything", it is "this
         // knob is not in use": an Origin-sending peer (some non-browser
         // WebSocket libraries send one) is then authorized by its token alone.
-        // Note this does NOT make token auth usable from a BROWSER: the
-        // browser WebSocket API cannot set an Authorization header on the
-        // handshake, so a browser can only pass this gate when no token is
-        // configured (allow-list only). Browser auth needs a cookie policy —
-        // see plans/wui.md §9.9a.
+        // A BROWSER cannot use the token (no Authorization header on a WebSocket
+        // handshake); it authenticates by session cookie instead (below).
         // An ABSENT origin is only tolerated when a token is in force — the
         // token is then what authenticates the peer, and a qorejs client (which
         // sends no Origin) still gets in. With an allow-list as the ONLY gate,
@@ -147,17 +175,144 @@ function installAuth(server, warn) {
             if (warn) warn("refused upgrade: no origin header");
             return { status: 403, reason: "origin required" };
         }
+        // The cookie counts only from an acceptable Origin — never from a
+        // foreign page (which a token-only host otherwise lets through to the
+        // Bearer check) and never from an Origin-less peer.
+        var session = (sessions && sessions.enabled && browserOriginOk(got))
+            ? sessions.verify(got["cookie"]) : null;
         if (token) {
             var auth = got["authorization"] || "";
             var want = "Bearer " + token;
-            if (!constantTimeEqual(auth, want)) {
+            if (!constantTimeEqual(auth, want) && !session) {
                 if (warn) warn("refused upgrade: bad or missing token");
                 return { status: 401, reason: "unauthorized" };
             }
+        } else if (sessions && sessions.enabled && origin && !session) {
+            // A per-principal host with no legacy token: a qorejs peer (no
+            // Origin) identifies by `hello` behind this gate, but a browser has
+            // no token to say hello with — its identity IS the cookie.
+            if (warn) warn("refused upgrade: browser with no valid session (" + origin + ")");
+            return { status: 401, reason: "login required" };
         }
         return true;
     });
     return !!token || origins.length > 0;
+}
+
+// --------------------------------------------------------------- web session --
+
+// Browser sessions (plans/wui.md §9.9a): a login route trades a credential the
+// deployment already knows (a QOREJS_REMOTE_TOKENS/ACL token, or the legacy
+// QOREJS_REMOTE_TOKEN as the full-surface "@") for an HttpOnly cookie, so the
+// token never has to live where page script can read it.
+//
+// Cookie value: v1.<principal, URI-encoded>.<expiry, epoch s>.<mac>
+//   mac = HMAC-SHA256(key, "v1\n" + principal + "\n" + expiry + "\n" + token)
+// The principal's CURRENT token is folded into the MAC, so rotating a token (a
+// restart with new config) also kills every cookie issued against the old one;
+// dropping a principal kills them by lookup. `key` is QOREJS_WEB_SECRET if set
+// (sessions then survive a restart), else 32 random bytes per process (a device
+// restart logs every browser out — the page shows its login form again).
+//
+// The cookie NAME carries the port: browsers scope cookies by host, not port, so
+// two devices behind one address would otherwise overwrite each other's session.
+//
+// A session is checked when a socket OPENS. An open socket outlives the
+// cookie's expiry (and a logout in another tab); the next reconnect is what
+// asks again.
+//
+//   QOREJS_WEB_SECRET        HMAC key (string); default random per process
+//   QOREJS_WEB_SESSION_TTL   cookie lifetime in seconds (default 43200 = 12 h)
+function webSessions(principalSet) {
+    // principal -> { entry, token }. Null-prototype + own-property lookups, for
+    // the reason loadPrincipals spells out (the principal name comes off a
+    // peer-supplied cookie).
+    var byPrincipal = Object.create(null);
+    var count = 0;
+    if (principalSet && principalSet.configured) {
+        for (var tok in principalSet.byToken) {
+            var e = principalSet.byToken[tok];
+            byPrincipal[e.principal] = { entry: e, token: tok };
+            count++;
+        }
+    } else {
+        var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
+        if (legacy) {
+            byPrincipal["@"] = { entry: { principal: "@", role: "@", logGrant: null,
+                                          src: true, doc: null },
+                                 token: legacy };
+            count++;
+        }
+    }
+
+    var secret = Sys.getenv("QOREJS_WEB_SECRET");
+    var key = secret ? secret : Bytes.toHex(Crypto.randomBytes(32));
+    var ttl = parseInt(Sys.getenv("QOREJS_WEB_SESSION_TTL") || "43200", 10);
+    if (!(ttl > 0)) ttl = 43200;
+
+    var port = 0, secure = false;
+
+    function name() { return "qore_session_" + port; }
+    function mac(principal, exp, token) {
+        return QMessageAuthenticationCode.hashHex(
+            "v1\n" + principal + "\n" + exp + "\n" + token, key, QCryptographicHash.Sha256);
+    }
+    function cookieValue(header) {
+        if (!header) return "";
+        var parts = String(header).split(";");
+        for (var i = 0; i < parts.length; i++) {
+            var p = parts[i].trim();
+            var eq = p.indexOf("=");
+            if (eq > 0 && p.slice(0, eq) === name()) return p.slice(eq + 1);
+        }
+        return "";
+    }
+    function attrs(maxAge) {
+        return "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + maxAge +
+               (secure ? "; Secure" : "");
+    }
+
+    return {
+        // Any credential configured ⇒ a browser needs a session. None ⇒ the
+        // device is open to whoever reaches it, and login has nothing to check.
+        enabled: count > 0,
+        ttl: ttl,
+        setListener: function (p, isTls) { port = p; secure = !!isTls; },
+
+        // A presented credential -> { entry, setCookie } or null.
+        login: function (token) {
+            if (typeof token !== "string" || !token.length) return null;
+            for (var principal in byPrincipal) {
+                var rec = byPrincipal[principal];
+                if (!constantTimeEqual(token, rec.token)) continue;
+                var exp = Math.floor(Date.now() / 1000) + ttl;
+                var v = "v1." + encodeURIComponent(principal) + "." + exp + "." +
+                        mac(principal, exp, rec.token);
+                return { entry: rec.entry, setCookie: name() + "=" + v + attrs(ttl) };
+            }
+            return null;
+        },
+
+        // A request's Cookie header -> the principal entry, or null.
+        verify: function (cookieHeader) {
+            var v = cookieValue(cookieHeader);
+            if (!v) return null;
+            // Split from the right: the MAC and expiry are fixed-shape, the
+            // principal may itself contain dots.
+            var m = v.lastIndexOf("."), x = v.lastIndexOf(".", m - 1);
+            if (v.slice(0, 3) !== "v1." || x < 3 || m < 0) return null;
+            var principal;
+            try { principal = decodeURIComponent(v.slice(3, x)); } catch (e) { return null; }
+            var exp = v.slice(x + 1, m), got = v.slice(m + 1);
+            if (!/^\d+$/.test(exp) || Number(exp) <= Date.now() / 1000) return null;
+            if (!Object.prototype.hasOwnProperty.call(byPrincipal, principal)) return null;
+            var rec = byPrincipal[principal];
+            if (!constantTimeEqual(got, mac(principal, exp, rec.token))) return null;
+            return rec.entry;
+        },
+
+        clearCookie: function () { return name() + "=" + attrs(0); }
+    };
 }
 
 // ------------------------------------------------------------------ identity --
@@ -386,6 +541,9 @@ module.exports = {
     listenOn: listenOn,
     clientOptions: clientOptions,
     installAuth: installAuth,
+    webSessions: webSessions,
+    lowerHeaders: lowerHeaders,
+    browserOriginOk: browserOriginOk,
     loadPrincipals: loadPrincipals,
     lookupPrincipal: lookupPrincipal,
     grantAllows: grantAllows,

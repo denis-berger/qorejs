@@ -1023,6 +1023,11 @@ callback on the WUI server object, wired into the upgrade verifier
 login-page/cookie dance. Everything else already exists (`listenTls`,
 upgrade verifier, `serveStatic` for the login page).
 
+**2026-10-02: gaps 1 and 2 below are CLOSED for the state seam — see §11.1
+slice 2** (login route + cookie policy in `installAuth` +
+`JsWebSocket.requestHeaders()`). Gap 3 held: the principal plumbing was reused
+unchanged. The WUI `--serve-web` host reuses all of it.
+
 **2026-10: the seam landed, the browser policy did not.**
 `HttpServer.setWebSocketAuth(fn)` IS the `authenticate(request)` above —
 evaluated inside the upgrade verifier, request headers visible, fail-closed
@@ -1241,7 +1246,7 @@ first paint, which is the same adopt path fed from serialized HTML.
 
 ## 11. 2026-10 refresh — what the landed seams change
 
-### 11.1 Rung 0 — a browser on the EXISTING state seam (slice 1 LANDED 2026-10-02)
+### 11.1 Rung 0 — a browser on the EXISTING state seam (LANDED 2026-10-02)
 
 > **Status (2026-10-02): slice 1 landed** — everything below except browser
 > auth. `lib/web/device-client.js` (served at `/_qore/`) + the generated page
@@ -1260,11 +1265,28 @@ first paint, which is the same adopt path fed from serialized HTML.
 > qorejs through a browser-WebSocket shim — §11.4 tier 1) +
 > `QOREJS_WEB_SMOKE=1` headless Chrome. Docs: `docs/tui/15-device-state.md`
 > "Browser UI".
-> **Slice 2 (next): cookie auth** — §9.9a gaps 1+2: a login route issuing an
-> HMAC-signed `HttpOnly`/`SameSite=Strict` cookie, a cookie policy in
-> `setWebSocketAuth`, and the upgrade identity reaching the peer (the
-> server-side `JsWebSocket` exposes no request headers today — C++), so the
-> principal resolves without a page-visible token.
+> **Slice 2 LANDED (2026-10-02): cookie auth** — §9.9a gaps 1+2.
+> `/_qore/login` trades an EXISTING deployment credential (a
+> `QOREJS_REMOTE_TOKENS`/`_ACL` token, or the legacy `QOREJS_REMOTE_TOKEN` as
+> `@`) for an `HttpOnly`/`SameSite=Strict` (`Secure` under TLS) cookie named
+> `qore_session_<port>` (browsers scope cookies by host, not port); value =
+> principal + expiry + HMAC-SHA256 over both AND the principal's current token,
+> so a rotated token kills its sessions. Key = `QOREJS_WEB_SECRET`, else random
+> per process. `installAuth(server, warn, sessions)` accepts the cookie only
+> beside an acceptable Origin and refuses a cookie-less browser at the upgrade
+> (401) on any credentialed host. Gap 2 closed by a one-method C++ change:
+> `JsWebSocket.requestHeaders()` — Qt copies the handshake headers onto the
+> accepted socket, so the `ws()` handler re-verifies the cookie and the authz
+> host `authenticate()`s the peer with no `hello`. Client: a connect that fails
+> before any frame probes `GET /_qore/session` (a refused upgrade and a down
+> device are the same bare 1006 in a browser), 401 ⇒ `unauthorized`;
+> `login`/`logout`/`session`; the auto page shows a login form. Two side
+> findings: a response descriptor's `headers` REPLACED the header set and
+> dropped `type`'s Content-Type (fixed — headers now add); HMAC needed a
+> `QMessageAuthenticationCode` binding (Qt name, `QCryptographicHash` shape).
+> Not done: rate limiting beyond a 300 ms failed-login delay (remote-authz §7),
+> session revocation short of rotating the token/secret, re-checking a live
+> socket when its cookie expires.
 
 The state seam (`--serve-state device.qml`) already publishes any QML
 object's properties, methods and signals as JSON over a WebSocket, with

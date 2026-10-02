@@ -180,6 +180,7 @@ device; the whole UI runs in the browser.
 | `/` | the device's web UI — see below for which one |
 | `/_auto/` | a page **generated from the interface**: a typed form over the properties (writable ones editable), a button per method, live signal and log tails. Always available — the rescue panel when a custom page breaks |
 | `/_qore/device-client.js` | the browser client library both pages use |
+| `/_qore/login`, `/_qore/logout`, `/_qore/session` | browser login — see [Browser login](#browser-login) |
 
 `/` comes from the first of these that is present:
 
@@ -216,6 +217,10 @@ led.onchange = function () { dev.set("ledOn", led.checked); };
 | `set(name, value)` | write; throws on a property the interface marks read-only. Optimistic — the device does not echo a peer's own write |
 | `call(method, ...args) → Promise` | rejects with the device's error, on an undeclared method, or on disconnect |
 | `logFilter(level, filters)` | narrow this page's log subscription at the device; re-sent on reconnect |
+| `login(token) → Promise` | trade a credential for the session cookie, then connect; resolves `{principal, role}`, rejects with `err.status` 401 (wrong token) or 404 (the device has no credentials) |
+| `logout() → Promise` | clear the cookie and stop (status `unauthorized`) |
+| `session() → Promise` | `{auth: "none" \| "session" \| "required", principal?, role?}` |
+| `principal`, `role` | who the device admitted this page as (authz hosts) |
 
 It reconnects on its own (jittered backoff). Reconnecting onto the **same**
 interface resumes — the dump refreshes `state` and `ready` fires again; a
@@ -230,12 +235,52 @@ by **name** (`http://cm4.local:4242`) must be listed in `QOREJS_ALLOW_ORIGIN`,
 because DNS rebinding can forge a matching `Host` for a name but never for an IP
 address. A peer that sends no `Origin` (every qorejs client) is unaffected.
 
-**Not yet:** browser *authentication*. A browser cannot send the bearer header
-`QOREJS_REMOTE_TOKEN` checks, and the in-band `hello` would put the credential
-in page JavaScript — so a token host refuses the page's upgrade (it stays on
-its "disconnected" veil, retrying), and an authz host drops it for never saying
-`hello` (status `unauthorized`, no retry). A cookie login is the next step (plans/wui.md §9.9a). Until
-then, a browser UI belongs on a trusted network or behind an SSH tunnel.
+### Browser login
+
+A browser can neither send the `Authorization` header `QOREJS_REMOTE_TOKEN`
+checks (the WebSocket API has no way to set one) nor keep a token where page
+script cannot read it. So on a device with **any** credential configured —
+`QOREJS_REMOTE_TOKEN`, `QOREJS_REMOTE_TOKENS` or `QOREJS_REMOTE_ACL` — a
+browser logs in once with one of those same tokens and gets a session cookie;
+the WebSocket upgrade is then authenticated by the cookie. Nothing new to
+configure: the credentials ARE the deployment's existing ones.
+
+| Route | |
+|---|---|
+| `POST /_qore/login` | body `{"token":"…"}` (or `token=…` form-encoded). `200 {principal, role}` + `Set-Cookie`; `401` wrong token; `404` no credentials configured; `403` foreign `Origin` |
+| `POST /_qore/logout` | expires the cookie |
+| `GET /_qore/session` | `{"auth":"none"}` (open device), `{"auth":"session", principal, role}`, or `401 {"auth":"required"}` |
+
+The generated page shows a login form when the device asks for one and a
+"Log out" button once logged in; a custom page calls `dev.login(token)`.
+
+- **The cookie** is `qore_session_<port>` — `HttpOnly`, `SameSite=Strict`,
+  `Path=/`, `Secure` under TLS. The port is in the name because browsers scope
+  cookies by host, not port: two devices behind one address would otherwise
+  overwrite each other's session. Its value is the principal, an expiry and an
+  HMAC-SHA256 over both **and the principal's current token** — rotating a token
+  invalidates every session issued against it.
+- **The upgrade** accepts the cookie only beside an acceptable `Origin` (the
+  device's own page, or `QOREJS_ALLOW_ORIGIN`). On a per-principal host the
+  principal is taken from the cookie at connect — no `hello`, so the token never
+  reaches page JavaScript after the login call. A browser without a valid
+  session is refused at the upgrade (HTTP 401), before any socket exists.
+- **Refused vs. down.** A browser's WebSocket reports a refused upgrade exactly
+  like an unreachable device (close 1006). After a connect that fails before any
+  frame, the client asks `/_qore/session`: a `401` stops it with status
+  `unauthorized` (the page offers its login form); anything else retries.
+- **Lifetime.** `QOREJS_WEB_SESSION_TTL` seconds (default 12 h). The HMAC key is
+  random per process unless `QOREJS_WEB_SECRET` is set — so by default a device
+  restart logs every browser out. A session is checked when a socket opens; an
+  open socket outlives the cookie's expiry (and a logout in another tab) until
+  its next reconnect.
+- **Use TLS.** Over plain `http` the token (at login) and the cookie (on every
+  request) cross the network in the clear; the host warns at startup. Failed
+  logins cost the guesser 300 ms each and are logged — that slows serial
+  guessing, it is not rate limiting.
+
+A `--remote-state` qorejs client is unaffected: it sends no `Origin`, presents
+the bearer header and/or `hello` exactly as before.
 
 ## Source serving
 
@@ -268,6 +313,8 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_PRINCIPAL_TOKEN=<c>` | client | this peer's identity for the in-band `hello`, when the admission secret above is shared across peers. Defaults to `QOREJS_REMOTE_TOKEN` |
 | `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own IP-literal page is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
+| `QOREJS_WEB_SECRET=<s>` | device | HMAC key for browser session cookies, so sessions survive a restart (default: random per process) |
+| `QOREJS_WEB_SESSION_TTL=<s>` | device | browser session lifetime in seconds (default 43200 = 12 h) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
 | `QOREJS_TLS_CA=<pem>` | client | PEM bundle that **replaces** the system trust anchors (pinning); an unreadable file fails the handshake rather than falling back |
 | `QOREJS_SERVE_SOURCE=<path>` | device | serve this app document (or directory) to a client that has none |

@@ -6,16 +6,20 @@
 //
 // Asserts: the handler sees the handshake headers; a `false` verdict refuses; a
 // {status,reason} verdict refuses; a throwing handler refuses (fail closed); an
-// accepted peer still gets a working socket.
+// accepted peer still gets a working socket, whose requestHeaders() carries the
+// same handshake headers the gate saw (how a ws() handler learns WHO the gate
+// admitted — the browser session cookie path, plans/wui.md §9.9a gap 2).
 var { HttpServer, WebSocket } = require('qore:httpserver');
 
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 var mode = "accept";        // flipped between cases
 var sawAuthHeader = null;
+var socketSawAuth = null;
 
 var server = new HttpServer();
 server.ws('/gate', function (ws) {
+    socketSawAuth = ws.requestHeaders()["authorization"];   // Qt lowercases names
     ws.message.connect(function (t) { ws.send("echo:" + t); });
 });
 server.setWebSocketAuth(function (req) {
@@ -49,6 +53,8 @@ var cases = [
             assert(t === "echo:hi", 'accepted peer round trip: ' + t);
             assert(sawAuthHeader === "Bearer s3cret",
                    'handler saw the Authorization header: ' + sawAuthHeader);
+            assert(socketSawAuth === "Bearer s3cret",
+                   'socket requestHeaders() carries the upgrade headers: ' + socketSawAuth);
             finish('accept + header visibility');
             c.close();
             next();

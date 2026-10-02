@@ -3,6 +3,7 @@
 #include "js-command-line-option.h"
 #include "js-command-line-parser.h"
 #include "js-cryptographic-hash.h"
+#include "js-message-authentication-code.h"
 #include "js-data-stream.h"
 #include "js-date-time.h"
 #include "js-dir.h"
@@ -92,6 +93,8 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     g.setProperty("QSettings",          engine.newQMetaObject(&JsSettings::staticMetaObject));
     g.setProperty("QTextStream",        engine.newQMetaObject(&JsTextStream::staticMetaObject));
     g.setProperty("QCryptographicHash", engine.newQMetaObject(&JsCryptographicHash::staticMetaObject));
+    g.setProperty("QMessageAuthenticationCode",
+                  engine.newQMetaObject(&JsMessageAuthenticationCode::staticMetaObject));
     g.setProperty("QTemporaryFile",     engine.newQMetaObject(&JsTemporaryFile::staticMetaObject));
     g.setProperty("QTemporaryDir",      engine.newQMetaObject(&JsTemporaryDir::staticMetaObject));
     g.setProperty("QStorageInfo",       engine.newQMetaObject(&JsStorageInfo::staticMetaObject));
@@ -124,6 +127,16 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
         "  var h = new QCryptographicHash(algo);"
         "  h.addData(data);"
         "  return h.resultHex();"
+        "};"
+        "QMessageAuthenticationCode.hash = function(message, key, algo) {"
+        "  var m = new QMessageAuthenticationCode(algo, key);"
+        "  m.addData(message);"
+        "  return m.result();"
+        "};"
+        "QMessageAuthenticationCode.hashHex = function(message, key, algo) {"
+        "  var m = new QMessageAuthenticationCode(algo, key);"
+        "  m.addData(message);"
+        "  return m.resultHex();"
         "};"
     );
 }

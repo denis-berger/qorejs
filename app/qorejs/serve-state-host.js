@@ -13,7 +13,9 @@
 // The same server also answers plain HTTP for a BROWSER client (plans/wui.md
 // §11.1, "rung 0"): `/` is the device's web UI, `/_auto/` the page generated
 // from the interface, `/_qore/device-client.js` the client library both use.
-// See resolveWebRoot below for where `/` comes from.
+// See resolveWebRoot below for where `/` comes from. On a host with any
+// credential configured, a browser logs in at /_qore/login and authenticates
+// the WebSocket with the session cookie that returns (see "browser login").
 //
 // Wire (JSON text frames, one message = one frame):
 //   down: {t:"iface",id,name,hash,iface}  {t:"dump",id,props}
@@ -280,6 +282,11 @@ function main() {
     if (principalSet.error) return fail(principalSet.error);
     var authzConfigured = principalSet.configured;
     var principals = principalSet.byToken;
+    // Browser sessions (plans/wui.md §9.9a): the same credentials, traded once
+    // for an HttpOnly cookie, because a browser can neither send an
+    // Authorization header on a WebSocket handshake nor keep a token anywhere
+    // page script cannot read it. Enabled iff any credential is configured.
+    var sessions = shared.webSessions(principalSet);
     // Most peers that may connect but have not yet said `hello` (see the ws
     // handler). 0 or a non-number disables the cap.
     var MAX_PENDING = parseInt(Sys.getenv("QOREJS_MAX_PENDING") || "8", 10);
@@ -389,6 +396,22 @@ function main() {
         proj.propNames.forEach(function (n) { dump[n] = device[n]; });
         if (!QUIET) log("▶", "dump ->", peer.id);
         sendTo(peer, { t: "dump", id: OBJECT_ID, props: dump });
+    }
+
+    // A peer has proven an identity — by `hello` (a qorejs client) or by its
+    // upgrade's session cookie (a browser). From here both are the same peer.
+    function authenticate(peer, entry, via) {
+        if (peer.helloTimer) { clearTimeout(peer.helloTimer); peer.helloTimer = null; }
+        peer.principal = entry.principal;
+        peer.role = entry.role;
+        peer.logGrant = entry.logGrant;       // [] ⇒ none; null would mean unrestricted
+        peer.srcCap = !!entry.src;             // "@" carries src:true
+        attachLogBackend(peer);               // now that the grant is known
+        log("● peer", peer.id, "auth as", peer.principal, "(role " + peer.role + ") via", via,
+            "caps:", JSON.stringify(peer.srcCap ? ["src"] : []));
+        sendTo(peer, { t: "welcome", principal: peer.principal, role: peer.role,
+                       caps: peer.srcCap ? ["src"] : [] });
+        sendIfaceAndDump(peer);
     }
 
     function denyLog(peer, verb, name) {
@@ -527,7 +550,20 @@ function main() {
         log("▲ peer", peer.id, "connected from", ws.peerAddress ? ws.peerAddress() : "?",
             "—", peers.length, "now");
 
-        if (authzConfigured) {
+        // A browser's identity is its session cookie, and the upgrade gate has
+        // already checked it — but the gate and this handler share nothing but
+        // the socket, so the cookie is read again off the socket's own upgrade
+        // request (plans/wui.md §9.9a gap 2). browserOriginOk mirrors the gate:
+        // a cookie counts only beside an acceptable Origin.
+        var cookieEntry = null;
+        if (authzConfigured && sessions.enabled && ws.requestHeaders) {
+            var hdrs = shared.lowerHeaders(ws.requestHeaders());
+            if (shared.browserOriginOk(hdrs)) cookieEntry = sessions.verify(hdrs["cookie"]);
+        }
+
+        if (cookieEntry) {
+            authenticate(peer, cookieEntry, "session cookie");
+        } else if (authzConfigured) {
             // Cap the peers that have connected but not yet identified. Each one
             // costs a socket and a 5 s timer, and with QOREJS_REMOTE_TOKENS as the
             // ONLY knob there is no upgrade gate in front of them — so anyone who
@@ -583,17 +619,7 @@ function main() {
                     dropPeer(peer, "unauthorized");
                     return;
                 }
-                if (peer.helloTimer) { clearTimeout(peer.helloTimer); peer.helloTimer = null; }
-                peer.principal = entry.principal;
-                peer.role = entry.role;
-                peer.logGrant = entry.logGrant;       // [] ⇒ none; null would mean unrestricted
-                peer.srcCap = !!entry.src;             // "@" carries src:true
-                attachLogBackend(peer);               // now that the grant is known
-                log("● peer", peer.id, "auth as", peer.principal, "(role " + peer.role + ")",
-                    "caps:", JSON.stringify(peer.srcCap ? ["src"] : []));
-                sendTo(peer, { t: "welcome", principal: peer.principal, role: peer.role,
-                               caps: peer.srcCap ? ["src"] : [] });
-                sendIfaceAndDump(peer);
+                authenticate(peer, entry, "hello");
                 return;
             }
 
@@ -674,7 +700,7 @@ function main() {
 
     // Auth gate BEFORE the bind: an unauthenticated peer is refused at the
     // upgrade, so it never reaches the device's metaobject at all.
-    var gated = shared.installAuth(server, function (why) { log("✋", why); });
+    var gated = shared.installAuth(server, function (why) { log("✋", why); }, sessions);
     // Two independent gates, so two independent warnings. `gated` is the UPGRADE
     // gate (QOREJS_REMOTE_TOKEN / QOREJS_ALLOW_ORIGIN); authz is the identity
     // layer behind it. Either one keeps an anonymous peer away from the source
@@ -699,11 +725,71 @@ function main() {
         return { status: 301, headers: { "Location": "/_auto/" }, body: "" };
     });
 
+    // --- browser login (plans/wui.md §9.9a) ---------------------------------
+    // Explicit routes beat the /_qore/ static mount. All three answer JSON.
+    //   POST /_qore/login    {"token": "..."} (or token=... form-encoded)
+    //                        -> 200 {principal, role} + Set-Cookie | 401
+    //   POST /_qore/logout   -> 200 + an expired Set-Cookie
+    //   GET  /_qore/session  -> 200 {auth:"none"} on a host with no credentials,
+    //                           200 {auth:"session", principal, role} with a
+    //                           valid cookie, else 401 {auth:"required"}
+    // The client library calls /session after a connect that failed before any
+    // frame arrived: a 401 tells "you need to log in" apart from "the device is
+    // down", which a browser's WebSocket API cannot (both are a bare 1006).
+    function json(status, obj, headers) {
+        return { status: status, type: "application/json",
+                 headers: headers || {}, body: JSON.stringify(obj) };
+    }
+    function originRefused(req) {
+        // Login and logout act on the session, so they get the upgrade's Origin
+        // rule; a request without an Origin (curl, a script) is accepted, since
+        // only a browser carries an ambient cookie a foreign page could abuse.
+        var got = shared.lowerHeaders(req.headers);
+        return !!got["origin"] && !shared.browserOriginOk(got);
+    }
+    function tokenFrom(req) {
+        var text = String(req.body || "");
+        try { var j = JSON.parse(text); if (j && typeof j.token === "string") return j.token; }
+        catch (e) {}
+        var m = /(?:^|&)token=([^&]*)/.exec(text);
+        if (!m) return "";
+        try { return decodeURIComponent(m[1].replace(/\+/g, " ")); } catch (e) { return ""; }
+    }
+    server.post("/_qore/login", function (req) {
+        if (originRefused(req)) return json(403, { error: "origin not allowed" });
+        if (!sessions.enabled) return json(404, { error: "no credentials configured" });
+        var ok = sessions.login(tokenFrom(req));
+        if (!ok) {
+            log("✋ login refused from", (req.headers && (req.headers["Origin"] || req.headers["origin"])) || "(no origin)");
+            // A failed guess costs the guesser a beat. Serial guessing only —
+            // this is not rate limiting (plans/remote-authz.md §7, deferred).
+            return new Promise(function (resolve) {
+                setTimeout(function () { resolve(json(401, { error: "unauthorized" })); }, 300);
+            });
+        }
+        log("● login", ok.entry.principal, "(role " + ok.entry.role + ")");
+        return json(200, { principal: ok.entry.principal, role: ok.entry.role },
+                    { "Set-Cookie": ok.setCookie, "Cache-Control": "no-store" });
+    });
+    server.post("/_qore/logout", function (req) {
+        if (originRefused(req)) return json(403, { error: "origin not allowed" });
+        return json(200, { ok: true },
+                    { "Set-Cookie": sessions.clearCookie(), "Cache-Control": "no-store" });
+    });
+    server.get("/_qore/session", function (req) {
+        if (!sessions.enabled) return json(200, { auth: "none" });
+        var e = sessions.verify(shared.lowerHeaders(req.headers)["cookie"]);
+        if (!e) return json(401, { auth: "required" }, { "Cache-Control": "no-store" });
+        return json(200, { auth: "session", principal: e.principal, role: e.role },
+                    { "Cache-Control": "no-store" });
+    });
+
     var listener = shared.listenOn(server, host, port);
     var bound = listener.port;
     if (!bound || bound < 0)
         return fail("listen failed on " + host + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
+    sessions.setListener(bound, listener.scheme === "wss");
     // Line the client/test greps for the chosen port (mirrors serve-host.js).
     // Only ever printed on a live listener — see fail() above.
     print("serving " + qmlName + " on " + host + ":" + bound +
@@ -711,7 +797,10 @@ function main() {
     print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
           (host === "0.0.0.0" ? "<this-host>" : host) + ":" + bound + "/ (" +
           (web.source === "auto" ? "auto page" : web.source + " " + web.dir) +
-          "; generated page at /_auto/)");
+          "; generated page at /_auto/" + (sessions.enabled ? "; browser login required" : "") + ")");
+    if (sessions.enabled && listener.scheme !== "wss")
+        log("⚠ browser login over plain http — the token and the session cookie cross",
+            "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
 }
 
 main();

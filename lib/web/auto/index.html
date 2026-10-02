@@ -68,7 +68,7 @@ tr:first-child td { border-top: 0; }
 td.name { font-family: var(--mono); font-size: 13px; white-space: nowrap; width: 1%; }
 td.type { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; width: 1%; }
 td.value { overflow-wrap: anywhere; }
-input[type=text], input[type=number], select {
+input[type=text], input[type=number], input[type=password], select {
     font: inherit; color: inherit; background: var(--bg); width: 100%; min-width: 0;
     border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px;
 }
@@ -104,11 +104,17 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
     background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(1px);
 }
 #veil.on { display: flex; }
-#veil div {
+#veil > div {
     background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
     padding: 14px 18px; max-width: min(90vw, 420px); text-align: center;
 }
 #veil .bad { font-weight: 600; }
+#login { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; text-align: left; }
+#login[hidden] { display: none; }
+#login label { font-size: 13px; color: var(--muted); }
+#login-error { color: var(--bad); font-size: 13px; min-height: 1em; }
+#logout { font-size: 12px; padding: 1px 8px; }
+#logout[hidden] { display: none; }
 #error { color: var(--bad); font-size: 13px; }
 @media (max-width: 480px) {
     td.type { display: none; }
@@ -121,6 +127,7 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
     <h1 id="title">Device</h1>
     <span id="status" class="pill">connecting</span>
     <span id="who" class="who"></span>
+    <button id="logout" type="button" hidden>Log out</button>
     <span id="error" role="status"></span>
 </header>
 <main>
@@ -136,7 +143,15 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
             <option value="off">off</option>
         </select></h2><ul class="tail" id="log" data-empty="No log records yet."></ul></section>
 </main>
-<div id="veil" class="on" aria-live="polite"><div id="veil-text">Connecting…</div></div>
+<div id="veil" class="on" aria-live="polite"><div>
+    <div id="veil-text">Connecting…</div>
+    <form id="login" hidden>
+        <label for="token">This device needs a token.</label>
+        <input id="token" type="password" autocomplete="current-password" required>
+        <button type="submit">Log in</button>
+        <div id="login-error" role="alert"></div>
+    </form>
+</div></div>
 
 <script src="/_qore/device-client.js"></script>
 <script>
@@ -331,6 +346,50 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
         veil.className = (s === "open") ? "" : "on";
         $("veil-text").textContent = STATUS_TEXT[s] || s;
         $("veil-text").className = (s === "unauthorized") ? "bad" : "";
+        $("login").hidden = true;
+        if (s === "unauthorized") offerLogin();
+        if (s === "open") showWho();
+    });
+
+    // Refused: offer the login form only if the device actually takes one
+    // (a session is "required"). A device with no credentials, or a session
+    // that is valid but whose principal the device still refused, keeps the
+    // plain message — a token would not change anything.
+    function offerLogin() {
+        dev.session().then(function (st) {
+            if (dev.status !== "unauthorized" || st.auth !== "required") return;
+            $("veil-text").textContent = "Log in to " + (dev.name || location.host);
+            $("veil-text").className = "";
+            $("login").hidden = false;
+            $("token").focus();
+        });
+    }
+    $("login").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var btn = $("login").querySelector("button");
+        btn.disabled = true;
+        $("login-error").textContent = "";
+        dev.login($("token").value).then(function () {
+            $("token").value = "";        // the cookie is the credential now
+        }, function (e) {
+            $("login-error").textContent = e.message || "login failed";
+            $("token").select();
+        }).then(function () { btn.disabled = false; });
+    });
+
+    // Who the page is acting as. An authz device says so in `welcome`; a
+    // device gated by a single token does not, so ask the session route.
+    function showWho() {
+        dev.session().then(function (st) {
+            var p = dev.principal || (st.auth === "session" ? st.principal : "");
+            $("who").textContent = p && p !== "@" ? "as " + p : "";
+            $("logout").hidden = st.auth !== "session";
+        });
+    }
+    $("logout").addEventListener("click", function () {
+        $("logout").hidden = true;
+        $("who").textContent = "";
+        dev.logout();
     });
 
     dev.on("welcome", function (w) {

@@ -8,18 +8,24 @@
 //   qorejs wui-client-check.js live <host:port>    full lifecycle: API checks,
 //          then waits for the runner to restart the device (same interface ⇒
 //          RESUMED), then restart it changed (⇒ CHANGED, client stops).
-//   qorejs wui-client-check.js origin <host:port> <origin>
-//          one connect with that Origin header; prints ORIGIN ACCEPTED or
-//          ORIGIN REFUSED.
+//   qorejs wui-client-check.js origin <host:port> <origin> [cookie]
+//          one connect with that Origin (and Cookie) header; prints ORIGIN
+//          ACCEPTED or ORIGIN REFUSED.
 //   qorejs wui-client-check.js anon <host:port>
 //          an authz host never hears a hello from a browser client; the client
 //          must land on "unauthorized" and STOP retrying.
+//   qorejs wui-client-check.js login <host:port> <token> <cookie>
+//          a browser on a credentialed host: refused upgrade -> session probe ->
+//          "unauthorized"; wrong token rejected; login -> connected AS the
+//          principal; logout -> "unauthorized" again. <cookie> is a session the
+//          runner minted with curl — it stands in for the browser's cookie jar,
+//          which qorejs's XHR keeps but its WebSocket does not read.
 //
 // exit() is deferred (quirk #7) — every failure path returns after it.
 var Q = require('qore:httpserver');
 var DeviceClient = require('../../lib/web/device-client.js');
 
-var mode = argv[1], bind = argv[2], originArg = argv[3] || "";
+var mode = argv[1], bind = argv[2], originArg = argv[3] || "", cookieArg = argv[4] || "";
 var URL_ = "ws://" + bind + "/device";       // not `URL`: V4's native global wins
 
 var failed = false;
@@ -27,7 +33,7 @@ function fail(msg) { if (failed) return; failed = true; print("FAIL " + msg); ex
 function pass(msg) { print("PASS " + msg); }
 
 // --- browser WebSocket API over qore's ---------------------------------------
-var shimOrigin = "";
+var shimOrigin = "", shimCookie = "";
 function BrowserWS(url) {
     var self = this;
     var ws = new Q.WebSocket();
@@ -50,7 +56,10 @@ function BrowserWS(url) {
     });
     this.send = function (t) { ws.send(t); };
     this.close = function (c, r) { if (!done) ws.close(c || 1000, r || ""); };
-    ws.open(url, shimOrigin ? { headers: { "Origin": shimOrigin } } : {});
+    var headers = {};
+    if (shimOrigin) headers["Origin"] = shimOrigin;
+    if (shimCookie) headers["Cookie"] = shimCookie;
+    ws.open(url, { headers: headers });
 }
 
 var guard = setTimeout(function () { fail("timeout in mode " + mode); }, 30000);
@@ -131,6 +140,7 @@ if (mode === "live") {
 
 } else if (mode === "origin") {
     shimOrigin = originArg;
+    shimCookie = cookieArg;
     var dev2 = DeviceClient.connect({ url: URL_, WebSocket: BrowserWS, minDelay: 5000 });
     dev2.on("ready", function () { clearTimeout(guard); print("ORIGIN ACCEPTED"); dev2.close(); exit(0); });
     dev2.on("status", function (s) {
@@ -155,7 +165,62 @@ if (mode === "live") {
     });
     dev3.on("ready", function () { fail("an anonymous browser got the interface"); });
 
+} else if (mode === "login") {
+    // argv: login <host:port> <token> <cookie>
+    var token = originArg;
+    shimOrigin = "http://" + bind;          // the device's own page, by IP literal
+    var dev4 = DeviceClient.connect({ url: URL_, WebSocket: BrowserWS, minDelay: 100, maxDelay: 200 });
+    var tries = 1, t0 = Date.now(), phase = "refused";
+    dev4.on("status", function (s) {
+        if (s === "connecting") tries++;
+        if (s !== "unauthorized") return;
+        if (phase === "refused") {
+            phase = "login";
+            // The 401 at the upgrade is indistinguishable from "device down" on
+            // the socket; the session probe is what stopped the retries, fast —
+            // not the 5 s hello timeout.
+            if (tries !== 1) return fail("retried before the probe stopped it (" + tries + ")");
+            if (Date.now() - t0 > 2500) return fail("unauthorized took " + (Date.now() - t0) + " ms");
+            pass("refused upgrade + session probe -> unauthorized");
+            dev4.session().then(function (st) {
+                if (st.auth !== "required") throw new Error("session before login: " + JSON.stringify(st));
+                return dev4.login("not-the-token").then(function () { throw new Error("wrong token logged in"); },
+                    function (e) { if (e.status !== 401) throw e; });
+            }).then(function () {
+                if (dev4.status !== "unauthorized") throw new Error("a failed login reconnected");
+                pass("wrong token rejected (401), still stopped");
+                shimCookie = cookieArg;             // the jar now holds a session
+                return dev4.login(token);
+            }).then(function (who) {
+                if (!who || who.principal !== "ops") throw new Error("login -> " + JSON.stringify(who));
+                pass("login -> " + who.principal);
+            }).catch(function (e) { fail(String(e && e.message || e)); });
+        } else if (phase === "logout") {
+            dev4.session().then(function (st) {
+                if (st.auth !== "required") return fail("session after logout: " + JSON.stringify(st));
+                clearTimeout(guard);
+                print("LOGIN OK");
+                exit(0);
+            });
+        }
+    });
+    dev4.on("ready", function (iface, state) {
+        if (phase !== "login") return fail("ready in phase " + phase);
+        if (dev4.principal !== "ops" || dev4.role !== "ops")
+            return fail("welcome: " + dev4.principal + "/" + dev4.role);
+        if (typeof state.model !== "string") return fail("no dump after login");
+        pass("connected as ops by cookie (no hello)");
+        dev4.session().then(function (st) {
+            if (st.auth !== "session" || st.principal !== "ops")
+                throw new Error("session after login: " + JSON.stringify(st));
+            pass("session route sees the cookie");
+            phase = "logout";
+            shimCookie = "";
+            return dev4.logout();
+        }).catch(function (e) { fail(String(e && e.message || e)); });
+    });
+
 } else {
-    print("usage: wui-client-check.js live|origin|anon <host:port> [origin]");
+    print("usage: wui-client-check.js live|origin|anon|login <host:port> [origin|token] [cookie]");
     exit(2);
 }

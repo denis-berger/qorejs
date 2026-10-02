@@ -11,7 +11,11 @@
 #   4. the client library itself, run in qorejs through a browser-WebSocket shim
 #      (wui-client-check.js): API round-trips, resume across a device restart on
 #      the same interface, stop on a changed one, stop on an identity refusal;
-#   5. QOREJS_WEB_SMOKE=1: the auto page in a real headless Chrome, if present.
+#   5. browser login (slice 2): /_qore/login trades a token for an HttpOnly
+#      session cookie, the upgrade gate accepts that cookie (beside an
+#      acceptable Origin only), the authz host takes the principal from it, and
+#      the cookie dies with a rotated token or a restart without QOREJS_WEB_SECRET;
+#   6. QOREJS_WEB_SMOKE=1: the auto page in a real headless Chrome, if present.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -63,11 +67,22 @@ wait_for() {
     cat "$1"; die "timed out waiting for '$2'"
 }
 
-origin_check() {   # <origin> <ACCEPTED|REFUSED>
+origin_check() {   # <origin> <ACCEPTED|REFUSED> [cookie]
     local out
-    out=$("$BIN" wui-client-check.js origin "127.0.0.1:$port" "$1" 2>&1)
-    printf '%s' "$out" | grep -q "ORIGIN $2" || { echo "$out"; die "origin $1: expected $2"; }
+    out=$("$BIN" wui-client-check.js origin "127.0.0.1:$port" "$1" "${3:-}" 2>&1)
+    printf '%s' "$out" | grep -q "ORIGIN $2" || { echo "$out"; die "origin $1 ${3:+(cookie)}: expected $2"; }
 }
+
+# post <path> <body> [origin] — POST with the cookie jar; sets $code/$ctype.
+post() {
+    local out
+    out=$(curl -s -o "$tmp/body" -D "$tmp/hdrs" -c "$tmp/jar" -X POST \
+          ${3:+-H "Origin: $3"} -H 'Content-Type: application/json' --data "$2" \
+          -w '%{http_code} %{content_type}' "http://127.0.0.1:$port$1")
+    code=${out%% *}; ctype=${out#* }
+}
+# The session cookie the last successful login set, as a Cookie header value.
+jar_cookie() { awk '$6 ~ /^qore_session_/ { print $6 "=" $7 }' "$tmp/jar" | tail -1; }
 
 # --- 1. HTTP surface, zero config ---------------------------------------------
 start_server "$DEVICE" 127.0.0.1:0
@@ -86,6 +101,11 @@ grep -q 'DeviceClient' "$tmp/body" || die "client lib body"
 get /_qore/../../serve-state-host.js
 [ "$code" != 200 ] || die "path traversal out of the web assets served a host script"
 echo "ok: auto page, /_auto/, client library served from qrc"
+get /_qore/session
+[ "$code" = 200 ] && grep -q '"auth":"none"' "$tmp/body" || die "zero-config session -> $code $(cat "$tmp/body")"
+post /_qore/login '{"token":"x"}'
+[ "$code" = 404 ] || die "zero-config login -> $code, want 404"
+echo "ok: zero-config host: no session needed, nothing to log in to"
 
 # --- 3. origin gate -------------------------------------------------------------
 origin_check "http://127.0.0.1:$port" ACCEPTED
@@ -164,7 +184,86 @@ printf '%s' "$out" | grep -q 'UNAUTHORIZED OK' || { echo "$out"; die "anonymous 
 stop_server
 echo "ok: an authz host's refusal stops the client (no reconnect loop)"
 
-# --- 5. real browser, opt-in ----------------------------------------------------
+# --- 5. browser login ------------------------------------------------------------
+export QOREJS_WEB_SECRET="k-one"
+QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" 127.0.0.1:0
+grep -q 'browser login required' "$tmp/srv.log" || die "web line does not say login is required"
+grep -q 'browser login over plain http' "$tmp/srv.log" || die "no plain-http login warning"
+own="http://127.0.0.1:$port"
+get /_qore/session
+[ "$code" = 401 ] || die "session without a cookie -> $code"
+post /_qore/login '{"token":"nope"}' "$own"
+[ "$code" = 401 ] || die "wrong token -> $code"
+post /_qore/login '{"token":"s3cr3t"}' "http://evil.example"
+[ "$code" = 403 ] || die "login from a foreign origin -> $code"
+post /_qore/login '{"token":"s3cr3t"}' "$own"
+[ "$code" = 200 ] && [[ "$ctype" == application/json* ]] || die "login -> $code $ctype"
+grep -q '"principal":"ops"' "$tmp/body" || die "login body $(cat "$tmp/body")"
+sc=$(grep -i '^set-cookie:' "$tmp/hdrs" | tr -d '\r')
+for attr in "qore_session_$port=" HttpOnly SameSite=Strict Path=/ Max-Age=43200; do
+    [[ "$sc" == *"$attr"* ]] || die "Set-Cookie lacks $attr: $sc"
+done
+[[ "$sc" != *Secure* ]] || die "Secure cookie over plain http: $sc"
+cookie=$(jar_cookie)
+[ -n "$cookie" ] || die "no cookie in the jar"
+curl -s -o "$tmp/body" -b "$tmp/jar" "http://127.0.0.1:$port/_qore/session"
+grep -q '"auth":"session","principal":"ops"' "$tmp/body" || die "session with cookie: $(cat "$tmp/body")"
+echo "ok: login route: wrong token 401, foreign origin 403, cookie HttpOnly+SameSite=Strict"
+
+origin_check "$own" ACCEPTED "$cookie"
+origin_check "$own" REFUSED
+origin_check "http://evil.example" REFUSED "$cookie"
+last=${cookie: -1}; [ "$last" = 0 ] && flip=1 || flip=0
+origin_check "$own" REFUSED "${cookie%?}$flip"         # tampered MAC
+origin_check "$own" REFUSED "${cookie/ops/ro}"         # forged principal
+grep -q 'browser with no valid session' "$tmp/srv.log" || die "cookie-less browser refusal not logged"
+echo "ok: upgrade gate: cookie + own origin only; forged/tampered refused"
+
+"$BIN" wui-client-check.js login "127.0.0.1:$port" s3cr3t "$cookie" >"$tmp/cli.log" 2>&1 &
+cli_pid=$!
+wait_for "$tmp/cli.log" 'LOGIN OK' "$cli_pid"
+wait "$cli_pid"; cli_pid=""
+grep -q 'auth as ops (role ops) via session cookie' "$tmp/srv.log" || die "principal not taken from the cookie"
+echo "ok: client: refused -> probe -> unauthorized, login -> connected as ops, logout"
+
+# Lifetime of a session across restarts (same port: the cookie name has it).
+stop_server
+QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" "127.0.0.1:$port"
+origin_check "$own" ACCEPTED "$cookie"
+stop_server
+QOREJS_REMOTE_TOKENS="ops:r0tated" start_server "$DEVICE" "127.0.0.1:$port"
+origin_check "$own" REFUSED "$cookie"
+stop_server
+QOREJS_WEB_SECRET="" QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" "127.0.0.1:$port"
+origin_check "$own" REFUSED "$cookie"
+stop_server
+echo "ok: QOREJS_WEB_SECRET keeps sessions across a restart; a rotated token or a random key kills them"
+
+# The legacy single token: login trades it for an "@" session; the qorejs
+# Bearer path is unchanged (test-remote-auth.sh).
+QOREJS_REMOTE_TOKEN="t0k" start_server "$DEVICE" 127.0.0.1:0
+own="http://127.0.0.1:$port"
+origin_check "$own" REFUSED
+post /_qore/login '{"token":"t0k"}' "$own"
+[ "$code" = 200 ] || die "legacy-token login -> $code"
+origin_check "$own" ACCEPTED "$(jar_cookie)"
+stop_server
+unset QOREJS_WEB_SECRET
+echo "ok: legacy QOREJS_REMOTE_TOKEN host: browser gets in by login"
+
+if command -v openssl >/dev/null 2>&1 &&
+   openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key.pem" -out "$tmp/cert.pem" \
+        -days 1 -subj /CN=127.0.0.1 >/dev/null 2>&1; then
+    QOREJS_TLS_CERT="$tmp/cert.pem" QOREJS_TLS_KEY="$tmp/key.pem" QOREJS_REMOTE_TOKEN="t0k" \
+        start_server "$DEVICE" 127.0.0.1:0
+    sc=$(curl -sk -o /dev/null -D - -X POST -H 'Content-Type: application/json' \
+         --data '{"token":"t0k"}' "https://127.0.0.1:$port/_qore/login" | grep -i '^set-cookie:')
+    [[ "$sc" == *"; Secure"* ]] || die "no Secure attribute under TLS: $sc"
+    stop_server
+    echo "ok: Secure cookie under TLS"
+fi
+
+# --- 6. real browser, opt-in ----------------------------------------------------
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
     if [ -z "$chrome" ]; then
@@ -181,6 +280,17 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<output aria-label="model">CM4</output>' "$tmp/dom.html" || die "model value not rendered"
         stop_server
         echo "ok: auto page renders live in headless Chrome"
+
+        # A credentialed device: the refused upgrade must turn into the login
+        # form (probe -> 401 -> "required"), not an endless "reconnecting" veil.
+        QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" 127.0.0.1:0
+        timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
+            --user-data-dir="$tmp/chrome2" --virtual-time-budget=4000 \
+            --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom2.html" 2>/dev/null
+        grep -q '<form id="login">' "$tmp/dom2.html" || die "browser did not offer the login form"
+        grep -q 'class="pill unauthorized"' "$tmp/dom2.html" || die "browser status not unauthorized"
+        stop_server
+        echo "ok: credentialed device shows the login form in headless Chrome"
     fi
 fi
 

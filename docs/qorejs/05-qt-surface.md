@@ -99,6 +99,7 @@ Value-type globals for binary and XML (de)serialization — each holds a backing
 | Global | Notes |
 |--------|-------|
 | `QCryptographicHash` | streaming: `new QCryptographicHash(algo)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QCryptographicHash.hash(data, algo)` / `.hashHex(...)`; `Algorithm` enum (`Sha256`, `Md5`, `Sha512`, …). |
+| `QMessageAuthenticationCode` | HMAC, same shape: `new QMessageAuthenticationCode(algo, key)`, `setKey(key)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QMessageAuthenticationCode.hash(message, key, algo)` / `.hashHex(...)`. `algo` is a `QCryptographicHash` value (`QCryptographicHash.Sha256`). |
 
 `QByteArray` results come back as `ArrayBuffer` — see
 [Binary data](10-binary-data.md).

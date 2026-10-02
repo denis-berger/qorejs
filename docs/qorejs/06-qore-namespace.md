@@ -378,9 +378,10 @@ Handlers run on the main thread — safe to touch any binding. See
 **WebSocket.** `ws(path, handler)` registers a WebSocket endpoint (exact path,
 no captures). Only registered paths upgrade; every other path stays plain HTTP.
 On upgrade, `handler(socket)` runs with a socket exposing `send(text |
-ArrayBuffer)`, `close()`, `path()`/`url()`/`peerAddress()`, and the signals
-`message` (text), `binaryMessage` (ArrayBuffer), `closed` — connect them with
-Qt's `.connect`.
+ArrayBuffer)`, `close()`, `path()`/`url()`/`peerAddress()`, `requestHeaders()`
+(the upgrade request's headers as `{name: value}`, names lowercased), and the
+signals `message` (text), `binaryMessage` (ArrayBuffer), `closed` — connect them
+with Qt's `.connect`.
 
 ```js
 server.ws("/echo", socket => {
@@ -451,6 +452,10 @@ server.setWebSocketAuth(req => {
     return auth === "Bearer " + secret ? true : { status: 401, reason: "unauthorized" }
 })
 ```
+
+The hook and the `ws()` handler share nothing but the socket, so a handler that
+needs to know *who* the hook admitted reads the credential again from
+`socket.requestHeaders()` — the same headers, kept on the accepted socket.
 
 ### `Qore.JLink`
 

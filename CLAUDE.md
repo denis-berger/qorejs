@@ -1644,8 +1644,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `Host` for a NAME; (b) `serveStatic` serves a `:/` root unchanged — no C++.
   Tests: `tests/tui/test-wui-rung0.sh` (+ `wui-client-check.js`, the library
   run in qorejs over a browser-WebSocket shim; `QOREJS_WEB_SMOKE=1` adds
-  headless Chrome). Next: slice 2, cookie auth (§9.9a gaps 1+2 — needs the
-  upgrade request exposed on the server-side socket wrapper).
+  headless Chrome). **Slice 2 LANDED (2026-10-02) — browser login**:
+  `/_qore/login` trades an existing deployment token for an `HttpOnly`/
+  `SameSite=Strict` cookie `qore_session_<port>` (HMAC-SHA256 over principal +
+  expiry + the principal's CURRENT token, key `QOREJS_WEB_SECRET` or random per
+  process); `installAuth(server, warn, sessions)` takes the cookie only beside an
+  acceptable Origin and 401s a cookie-less browser on any credentialed host; the
+  authz host reads the principal off the new **`JsWebSocket.requestHeaders()`**
+  (Qt keeps the handshake headers on the accepted socket — the hook/handler
+  correlation needed nothing stashed) and skips `hello`. The client probes
+  `/_qore/session` after a pre-frame failure (refused and down are the same 1006
+  in a browser). Side findings: a route descriptor's `headers` used to REPLACE
+  the header set, dropping `type`'s Content-Type (fixed); new
+  `QMessageAuthenticationCode` global (HMAC). Tests: `test-wui-rung0.sh` §5,
+  `test-qmessageauthenticationcode.js`, `test-httpserver-descriptor.js`.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValueIterator>
+#include <QNetworkRequest>
 #include <QPromise>
 #include <QQmlEngine>
 #include <QUrlQuery>
@@ -335,6 +336,22 @@ public:
     Q_INVOKABLE QString url() const { return m_sock->requestUrl().toString(); }
     Q_INVOKABLE QString peerAddress() const { return m_sock->peerAddress().toString(); }
 
+    // The upgrade request's headers, as the `setWebSocketAuth` hook saw them
+    // ({Name: value}, names as sent). This is what ties the upgrade's verdict to
+    // the connection: the hook and the `ws()` handler run at different times with
+    // nothing in common but the socket, so a handler that needs to know WHO the
+    // hook admitted (a browser's session cookie — plans/wui.md §9.9a gap 2) reads
+    // the same credential again here. Qt copies the handshake's headers into the
+    // accepted socket's request(), so nothing has to be stashed between the two.
+    Q_INVOKABLE QVariantMap requestHeaders() const
+    {
+        QVariantMap out;
+        const QNetworkRequest req = m_sock->request();
+        for (const QByteArray& name : req.rawHeaderList())
+            out.insert(QString::fromLatin1(name), QString::fromLatin1(req.rawHeader(name)));
+        return out;
+    }
+
 signals:
     void message(const QString& text);
     void binaryMessage(const QByteArray& data);
@@ -657,13 +674,20 @@ QHttpServerResponse JsHttpServer::buildResponse(const QJSValue& result)
 
             QHttpServerResponse resp(mime, body, SC(status));
 
+            // ADD to the headers the constructor set — setHeaders() replaces the
+            // whole set, which silently dropped the Content-Type `type` asked
+            // for whenever `headers` was present too. A Content-Type named here
+            // still wins over `type`.
             const QJSValue hdrs = result.property(QStringLiteral("headers"));
             if (hdrs.isObject()) {
-                QHttpHeaders h;
+                QHttpHeaders h = resp.headers();
                 QJSValueIterator it(hdrs);
                 while (it.hasNext()) {
                     it.next();
-                    h.append(it.name().toUtf8(), it.value().toString().toUtf8());
+                    const QByteArray name = it.name().toUtf8();
+                    if (name.compare("content-type", Qt::CaseInsensitive) == 0)
+                        h.removeAll(QHttpHeaders::WellKnownHeader::ContentType);
+                    h.append(name, it.value().toString().toUtf8());
                 }
                 resp.setHeaders(std::move(h));
             }
