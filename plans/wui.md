@@ -648,6 +648,8 @@ Layered build order:
    `listenTls` for wss. Step 1 is therefore "use `Qore.HttpServer`",
    zero new toolchain — which strengthens §4.1's cost argument for C
    further.
+> **Steps 2–4 slice 1 LANDED (2026-10-02) — see §11.6.**
+
 2. **Vocabulary-neutral tree-sync layer** — the rung-4 core from
    `tui-remote.md` §9 (ids, NOTIFY relay, frames). Shared with the future
    Tui scene seam. **Placement now decided: C++ inside the document's
@@ -1436,6 +1438,64 @@ tiers, mirroring how the remote seams are tested:
 (§9.4a); three sketch-vs-rule bugs fixed (§7); `Session`, JSON frames and
 the auth hook marked landed (§8, §9.6a, §9.9a); the Tui scene seam's
 weakened demand noted (§4).
+
+### 11.6 Rung 1, slice 1 — LANDED 2026-10-02
+
+`qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]`: §8 steps 2–4
+as one thin vertical slice. What was built, and what it decided:
+
+- **`lib/wui/`** — the `Wui` plugin, pure Core+Qml (loads under bare
+  `qoreml`). ONE C++ base, `WuiElement` (registered as `Element`, the §5.1
+  escape hatch): band-1 props as `MEMBER` properties, band-1 events, Tui-style
+  `data` routing. **§11.3 taken: every other element is a generated `.qml`
+  file** (`elements/Input.qml` = `Element { tag: "input"; enum Type {…};
+  property string value; signal changed(string value, bool checked) }`),
+  written by `lib/wui/codegen.js` from **`wui-schema.json` — the §9.4a
+  table**. The table is also embedded in the plugin (the C++ whitelist reads
+  it) and is the FIRST frame on the wire (the patcher reads it), so the
+  browser holds no element table at all. A test runs `codegen.js --check`.
+- **`WuiPage` + `WuiSync`** — exactly §11.2: the sync core is C++ inside the
+  session engine, owned by `Page`, over a duck-typed `channel` (`send(text)`
+  as QString/QJSValue/QVariant + a `message(QString)` signal, optional
+  `closed`). Frames: `schema`, `reset`, `ins{id,parent,index,tag,props,
+  listen}`, `rm`, `mv`, `prop{id,name,value[,epoch]}`, `ready` down; `ev`,
+  `set` up. One `onNotify` slot for every mirrored property
+  (`senderSignalIndex` names it). Child-list diffs (rm first, then a simple
+  walk: ins new / mv misplaced) are in, but only `destroy()` exercises them
+  until the keyed `Repeater`.
+- **Two findings worth keeping.** (a) `QObject::isSignalConnected` DOES see a
+  QML `onClicked:` handler (a declarative connection) — that one protected
+  call is the whole §9.5a listener set AND the §9.9b rule-2 whitelist, as the
+  plan hoped. (b) A C++ `setProperty` on an input-owned property does NOT
+  break a `value: page.draft` binding — the §9.1a "binding-preserving apply"
+  residual needed nothing.
+- **§9.1a mechanisms 1–3 and §9.9b rules 1–6 all in, tested by a hostile raw
+  client.** Owned props carry a per-property epoch on every server-originated
+  change (an echo is never sent, so every incoming value is deliberate and
+  wins even on a focused input); a client `set` with an older epoch is
+  dropped. Rule 6 = token bucket (100/s, burst 200) + close 1008 after 20
+  refusals.
+- **Host** (`app/qorejs/serve-web-host.js`): one `Session` per WebSocket, the
+  socket as the Page's initial `channel`, principal from the slice-2 session
+  cookie (`ws.requestHeaders()`), login routes shared with `--serve-state`
+  (`installWebLogin` moved into `remote-shared.js`), shell from qrc at `/`,
+  assets ONLY from `--web-root` (the document is never served).
+- **Browser** (`lib/web/wui.js` + `lib/web/wui/index.html`): the patcher —
+  the §9.4a routes (`text` = leading text node, `visible` = inline
+  `display:none`, `attrs`/`css` client-side map diffs, attr-vs-prop), owned
+  write-back (text debounced 150 ms, checkbox/select immediate, flushed before
+  any event from the same node), handler-implies-preventDefault for
+  click/submit/key-filtered keydown, veil + login.
+- **Tests** (§11.4 tier 1 as planned, but stronger): `wui.js` itself runs in
+  qorejs against a ~60-line fake DOM — `tests/tui/test-wui-rung1.sh` +
+  `wui-dom-check.js` (dom / hostile / login / render), plus
+  `QOREJS_WEB_SMOKE=1` headless Chrome (retried: `--dump-dom` snapshots before
+  the script ~1 in 6 cold starts). Docs: `docs/wui/README.md`.
+
+**Next slices:** (2) keyed `Repeater` (§6.5, reconciler as a pure function) +
+TodoMVC as the acceptance test incl. edit-in-place; (3) `Router`,
+`Viewport`, grace timeout + resume + form recovery (§9.13a), broadcast mode
+(§9.6a), the §9.2 inline-content decision.
 
 ## 12. Related
 

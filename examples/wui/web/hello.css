@@ -1,0 +1,13 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1d2330; }
+main { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
+h1 { font-weight: 600; letter-spacing: -.01em; }
+input { font: inherit; padding: .3rem .5rem; }
+button { font: inherit; padding: .3rem .8rem; margin-right: .4rem; }
+.count { color: #4a5568; }
+.hint { color: #b7791f; }
+ul { padding-left: 1.2rem; color: #4a5568; }
+footer { margin-top: 2rem; color: #718096; }
+@media (prefers-color-scheme: dark) {
+    body { background: #14171c; color: #e2e6ee; }
+    .count, ul { color: #a0aec0; }
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>…</title>
+<!-- The shell `qorejs --serve-web` serves at `/` (plans/wui.md). Everything the
+     user sees is built inside #wui by /_qore/wui.js from the server's frames;
+     this file only adds the outage veil and the login form. The app's own
+     styling comes from its Page { stylesheets } — these few rules are scoped to
+     the shell's own ids. -->
+<style>
+#wui-veil {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(128, 128, 128, .35); backdrop-filter: blur(1px);
+    font: 15px/1.4 system-ui, sans-serif; z-index: 2147483647;
+}
+#wui-veil.on { display: flex; }
+#wui-veil > div {
+    background: #fff; color: #222; border: 1px solid #ccc; border-radius: 8px;
+    padding: 14px 18px; max-width: min(90vw, 360px); text-align: center;
+}
+@media (prefers-color-scheme: dark) { #wui-veil > div { background: #222; color: #eee; border-color: #444; } }
+#wui-login { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; text-align: left; }
+#wui-login[hidden] { display: none; }
+#wui-login input, #wui-login button { font: inherit; padding: 6px 8px; }
+#wui-login-error { color: #c0392b; font-size: 13px; min-height: 1em; }
+</style>
+</head>
+<body>
+<div id="wui"></div>
+<div id="wui-veil" class="on" aria-live="polite"><div>
+    <div id="wui-veil-text">Connecting…</div>
+    <form id="wui-login" hidden>
+        <label for="wui-token">This app needs a token.</label>
+        <input id="wui-token" type="password" autocomplete="current-password" required>
+        <button type="submit">Log in</button>
+        <div id="wui-login-error" role="alert"></div>
+    </form>
+</div></div>
+<script src="/_qore/wui.js"></script>
+<script>
+(function () {
+    "use strict";
+    var $ = function (id) { return document.getElementById(id); };
+    var app = Wui.connect({ root: $("wui") });
+    var TEXT = {
+        connecting: "Connecting…",
+        closed: "Disconnected — reconnecting…",
+        unauthorized: "Not authorized."
+    };
+    app.on("status", function (s) {
+        document.documentElement.setAttribute("data-wui-status", s);
+        // Veil + drop (§9.13a): nothing is queued during an outage.
+        $("wui-veil").className = s === "open" ? "" : "on";
+        $("wui-veil-text").textContent = TEXT[s] || s;
+        $("wui-login").hidden = true;
+        if (s === "unauthorized") {
+            app.session().then(function (st) {
+                if (app.status !== "unauthorized" || st.auth !== "required") return;
+                $("wui-veil-text").textContent = "Log in";
+                $("wui-login").hidden = false;
+                $("wui-token").focus();
+            });
+        }
+    });
+    $("wui-login").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        $("wui-login-error").textContent = "";
+        app.login($("wui-token").value).then(function () {
+            $("wui-token").value = "";
+        }, function (e) {
+            $("wui-login-error").textContent = e.message || "login failed";
+            $("wui-token").select();
+        });
+    });
+    window.wuiApp = app;   // for a page hook or the console
+})();
+</script>
+</body>
+</html>

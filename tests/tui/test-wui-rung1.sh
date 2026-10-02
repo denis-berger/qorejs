@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# WUI rung 1, slice 1 — `qorejs --serve-web`: a Wui document rendered by a
+# browser over the tree-sync (plans/wui.md §8 steps 2–4, §11.2).
+#
+#   1. the element files are what codegen.js makes of wui-schema.json;
+#   2. the HTTP surface: the shell at /, the patcher, --web-root assets — and
+#      nothing else (the document itself is never served);
+#   3. startup refuses a document that does not compile;
+#   4. the patcher, run in qorejs against a fake DOM (wui-dom-check.js dom):
+#      first dump, events, debounced write-back without echo, Enter payload +
+#      server-wins epoch, checkbox, visible, disabled, destroy -> rm, and a
+#      second connection getting its own instance;
+#   5. a hostile raw client against the §9.9b whitelist (… hostile);
+#   6. a credentialed host: login cookie -> Page.principal (… login);
+#   7. a document not rooted in a Page is refused per connection, and the
+#      shipped example renders;
+#   8. QOREJS_WEB_SMOKE=1: the fixture in a real headless Chrome.
+set -u
+cd "$(dirname "$0")"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
+APP="fixtures/wui-app.qml"
+command -v curl >/dev/null || { echo "SKIP: curl not installed"; exit 0; }
+
+tmp=$(mktemp -d)
+srv_pid=""
+cleanup() { [ -n "$srv_pid" ] && kill "$srv_pid" 2>/dev/null; rm -rf "$tmp"; }
+trap cleanup EXIT
+die() { echo "FAIL: $*"; [ -f "$tmp/srv.log" ] && sed 's/^/  srv| /' "$tmp/srv.log"; exit 1; }
+
+start_server() {
+    : >"$tmp/srv.log"
+    "$BIN" --serve-web "$@" >"$tmp/srv.log" 2>&1 &
+    srv_pid=$!
+    port=""
+    for _ in $(seq 1 100); do
+        port=$(sed -n 's/.*on 127\.0\.0\.1:\([0-9]\+\).*/\1/p' "$tmp/srv.log" | head -1)
+        [ -n "$port" ] && return 0
+        kill -0 "$srv_pid" 2>/dev/null || die "server exited early"
+        sleep 0.05
+    done
+    die "server never announced a port"
+}
+stop_server() { kill "$srv_pid" 2>/dev/null; wait "$srv_pid" 2>/dev/null; srv_pid=""; }
+get() {
+    local out
+    out=$(curl -s --path-as-is -o "$tmp/body" -w '%{http_code} %{content_type}' "http://127.0.0.1:$port$1")
+    code=${out%% *}; ctype=${out#* }
+}
+check() {   # <mode> <marker> [args...]
+    local m="$1" want="$2"; shift 2
+    local out
+    out=$(timeout 40 "$BIN" wui-dom-check.js "$m" "127.0.0.1:$port" "$@" 2>&1)
+    printf '%s\n' "$out" | grep '^PASS' | sed 's/^/  /'
+    printf '%s' "$out" | grep -q "$want" || { echo "$out"; die "$m: no '$want'"; }
+}
+
+# --- 1. codegen ------------------------------------------------------------------
+"$BIN" ../../lib/wui/codegen.js --check || die "element files are stale"
+echo "ok: element files match wui-schema.json"
+
+# --- 2. HTTP surface ---------------------------------------------------------------
+mkdir -p "$tmp/web"
+echo 'body{}' >"$tmp/web/app.css"
+start_server "$APP" 127.0.0.1:0 --web-root "$tmp/web"
+get /
+[ "$code" = 200 ] && [[ "$ctype" == text/html* ]] || die "/ -> $code $ctype"
+grep -q '/_qore/wui.js' "$tmp/body" || die "/ is not the Wui shell"
+get /_qore/wui.js
+[ "$code" = 200 ] && [[ "$ctype" == *javascript* ]] || die "patcher -> $code $ctype"
+get /app.css
+[ "$code" = 200 ] || die "--web-root asset -> $code"
+get /wui-app.qml
+[ "$code" != 200 ] || die "the document source was served"
+get /_qore/session
+grep -q '"auth":"none"' "$tmp/body" || die "zero-config session: $(cat "$tmp/body")"
+echo "ok: shell, patcher and web-root assets served; the document is not"
+
+# --- 4./5. the patcher and the whitelist ---------------------------------------------
+check dom 'DOM OK'
+check hostile 'HOSTILE OK'
+grep -q 'unhandled event' "$tmp/srv.log" || die "rule-2 refusal not logged"
+grep -q 'closing the connection' "$tmp/srv.log" || die "rule-6 close not logged"
+stop_server
+echo "ok: tree-sync, events, input-owned values, isolation, whitelist"
+
+# --- 3. startup refuses a broken document --------------------------------------------
+echo 'import Wui; Page { Nope {} }' >"$tmp/broken.qml"
+out=$(timeout 10 "$BIN" --serve-web "$tmp/broken.qml" 127.0.0.1:0 2>&1); rc=$?
+[ "$rc" -ne 0 ] || die "started with a broken document"
+printf '%s' "$out" | grep -q 'could not load' || { echo "$out"; die "no load error"; }
+printf '%s' "$out" | grep -q '^serving ' && die "printed the readiness line for a broken document"
+echo "ok: a document that does not compile fails startup"
+
+# --- 6. login --------------------------------------------------------------------------
+QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$APP" 127.0.0.1:0
+grep -q '(login required)' "$tmp/srv.log" || die "web line does not say login is required"
+curl -s -o /dev/null -c "$tmp/jar" -X POST -H "Origin: http://127.0.0.1:$port" \
+     -H 'Content-Type: application/json' --data '{"token":"s3cr3t"}' \
+     "http://127.0.0.1:$port/_qore/login"
+cookie=$(awk '$6 ~ /^qore_session_/ { print $6 "=" $7 }' "$tmp/jar" | tail -1)
+[ -n "$cookie" ] || die "no session cookie"
+check login 'LOGIN OK' "$cookie"
+stop_server
+echo "ok: login cookie -> Page.principal; no cookie -> unauthorized"
+
+# --- 7. a non-Page root ----------------------------------------------------------------
+echo 'import QtQml; QtObject {}' >"$tmp/plain.qml"
+start_server "$tmp/plain.qml" 127.0.0.1:0
+timeout 20 "$BIN" wui-dom-check.js dom "127.0.0.1:$port" >/dev/null 2>&1
+grep -q 'not rooted in a Wui Page' "$tmp/srv.log" || die "non-Page root not refused"
+stop_server
+echo "ok: a document not rooted in a Page is refused"
+
+# --- 7b. the shipped example renders ------------------------------------------------
+start_server ../../examples/wui/hello.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)
+printf '%s' "$out" | grep -q 'TITLE Hello, Wui' || { echo "$out"; die "example title"; }
+printf '%s' "$out" | grep -q 'Hello, world' || { echo "$out"; die "example h1"; }
+stop_server
+echo "ok: examples/wui/hello.qml renders"
+
+# --- 8. real browser, opt-in ------------------------------------------------------------
+if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
+    chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
+    if [ -z "$chrome" ]; then
+        echo "SKIP: QOREJS_WEB_SMOKE=1 but no Chrome/Chromium found"
+    else
+        start_server "$APP" 127.0.0.1:0
+        # --dump-dom occasionally snapshots before the page script has run
+        # (seen ~1 in 6 on a cold profile); retry rather than flake.
+        for attempt in 1 2 3; do
+            rm -rf "$tmp/chrome"
+            timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
+                --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
+                --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>/dev/null
+            grep -q 'data-wui-status="open"' "$tmp/dom.html" && break
+        done
+        grep -q 'data-wui-status="open"' "$tmp/dom.html" || die "browser never reached open"
+        grep -q '<h1 data-k="title">clicks=0 draft=seed</h1>' "$tmp/dom.html" || die "h1 not rendered"
+        grep -q '<p data-k="shown" class="note big" style="display: none;">' "$tmp/dom.html" \
+            || die "visible:false not rendered as display:none"
+        grep -q '<input data-k="flag" type="checkbox">' "$tmp/dom.html" || die "enum type not applied"
+        grep -q '<title>fixture</title>' "$tmp/dom.html" || die "document title"
+        stop_server
+        echo "ok: the fixture renders in headless Chrome"
+    fi
+fi
+
+echo "OK"

@@ -56,7 +56,7 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   `qt-bindings`, tying them onto a `QQmlEngine` via
   `installRuntimeOn`/`makeRuntime`. So `qore-runtime → { qt-bindings →
   libqore-core.so }`; `app/qorejs → qore-runtime`; `app/qoreml` links Qt only;
-  `lib/tui` + `lib/tui-qml` + `lib/log-view` are standalone QML plugins
+  `lib/tui` + `lib/tui-qml` + `lib/log-view` + `lib/wui` are standalone QML plugins
   (`lib/log-view` is pure-QML — `import LogView` — composing `Tui` + `Log`, no
   C++). (Moving `worker` into
   `qore-runtime` — which already links `qt-bindings` — makes the
@@ -162,6 +162,9 @@ qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
                                              # STATE seam: expose a device's state (ws)
                                              #   + a browser UI on the same port (WUI rung 0)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]
+                                             # WUI: a `import Wui` document rendered by
+                                             #   browsers, one Session per connection
 ```
 
 All modes share the same engine instance and binding globals.
@@ -1658,6 +1661,22 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   the header set, dropping `type`'s Content-Type (fixed); new
   `QMessageAuthenticationCode` global (HMAC). Tests: `test-wui-rung0.sh` §5,
   `test-qmessageauthenticationcode.js`, `test-httpserver-descriptor.js`.
+  **Rung 1 slice 1 LANDED (2026-10-02) — `qorejs --serve-web` (§11.6):** the
+  `Wui` plugin (`lib/wui/`, pure Core+Qml, `import Wui`): ONE C++ base
+  `WuiElement` (= `Element`) + `Page` + the C++ sync core `WuiSync` (inside the
+  session engine, over a duck-typed `channel`, §11.2); every other element is a
+  GENERATED `.qml` file (`lib/wui/elements/`, `qorejs lib/wui/codegen.js` from
+  `lib/wui/wui-schema.json` — the §9.4a table, also embedded for the whitelist
+  and sent to the browser as the first frame). Host
+  `app/qorejs/serve-web-host.js` (one `Session` per WebSocket, socket = the
+  Page's initial `channel`, principal from the session cookie); browser
+  patcher `lib/web/wui.js` + shell `lib/web/wui/index.html`. §9.1a mechanisms
+  (provenance, epochs, payload values) and §9.9b rules 1–6 are in. Two findings:
+  `isSignalConnected` sees QML `onX:` handlers (= the listener set AND the
+  whitelist), and a C++ `setProperty` keeps a `value: page.draft` binding.
+  Tests: `tests/tui/test-wui-rung1.sh` (the real `wui.js` against a fake DOM in
+  qorejs, a hostile raw client, login, Chrome smoke). Docs: `docs/wui/`.
+  Next: keyed `Repeater` + TodoMVC, then Router/Viewport/resume/broadcast.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

@@ -725,64 +725,10 @@ function main() {
         return { status: 301, headers: { "Location": "/_auto/" }, body: "" };
     });
 
-    // --- browser login (plans/wui.md §9.9a) ---------------------------------
-    // Explicit routes beat the /_qore/ static mount. All three answer JSON.
-    //   POST /_qore/login    {"token": "..."} (or token=... form-encoded)
-    //                        -> 200 {principal, role} + Set-Cookie | 401
-    //   POST /_qore/logout   -> 200 + an expired Set-Cookie
-    //   GET  /_qore/session  -> 200 {auth:"none"} on a host with no credentials,
-    //                           200 {auth:"session", principal, role} with a
-    //                           valid cookie, else 401 {auth:"required"}
-    // The client library calls /session after a connect that failed before any
-    // frame arrived: a 401 tells "you need to log in" apart from "the device is
-    // down", which a browser's WebSocket API cannot (both are a bare 1006).
-    function json(status, obj, headers) {
-        return { status: status, type: "application/json",
-                 headers: headers || {}, body: JSON.stringify(obj) };
-    }
-    function originRefused(req) {
-        // Login and logout act on the session, so they get the upgrade's Origin
-        // rule; a request without an Origin (curl, a script) is accepted, since
-        // only a browser carries an ambient cookie a foreign page could abuse.
-        var got = shared.lowerHeaders(req.headers);
-        return !!got["origin"] && !shared.browserOriginOk(got);
-    }
-    function tokenFrom(req) {
-        var text = String(req.body || "");
-        try { var j = JSON.parse(text); if (j && typeof j.token === "string") return j.token; }
-        catch (e) {}
-        var m = /(?:^|&)token=([^&]*)/.exec(text);
-        if (!m) return "";
-        try { return decodeURIComponent(m[1].replace(/\+/g, " ")); } catch (e) { return ""; }
-    }
-    server.post("/_qore/login", function (req) {
-        if (originRefused(req)) return json(403, { error: "origin not allowed" });
-        if (!sessions.enabled) return json(404, { error: "no credentials configured" });
-        var ok = sessions.login(tokenFrom(req));
-        if (!ok) {
-            log("✋ login refused from", (req.headers && (req.headers["Origin"] || req.headers["origin"])) || "(no origin)");
-            // A failed guess costs the guesser a beat. Serial guessing only —
-            // this is not rate limiting (plans/remote-authz.md §7, deferred).
-            return new Promise(function (resolve) {
-                setTimeout(function () { resolve(json(401, { error: "unauthorized" })); }, 300);
-            });
-        }
-        log("● login", ok.entry.principal, "(role " + ok.entry.role + ")");
-        return json(200, { principal: ok.entry.principal, role: ok.entry.role },
-                    { "Set-Cookie": ok.setCookie, "Cache-Control": "no-store" });
-    });
-    server.post("/_qore/logout", function (req) {
-        if (originRefused(req)) return json(403, { error: "origin not allowed" });
-        return json(200, { ok: true },
-                    { "Set-Cookie": sessions.clearCookie(), "Cache-Control": "no-store" });
-    });
-    server.get("/_qore/session", function (req) {
-        if (!sessions.enabled) return json(200, { auth: "none" });
-        var e = sessions.verify(shared.lowerHeaders(req.headers)["cookie"]);
-        if (!e) return json(401, { auth: "required" }, { "Cache-Control": "no-store" });
-        return json(200, { auth: "session", principal: e.principal, role: e.role },
-                    { "Cache-Control": "no-store" });
-    });
+    // Browser login: POST /_qore/login, POST /_qore/logout, GET /_qore/session
+    // (see remote-shared.js installWebLogin). Explicit routes beat the /_qore/
+    // static mount.
+    shared.installWebLogin(server, sessions, log);
 
     var listener = shared.listenOn(server, host, port);
     var bound = listener.port;

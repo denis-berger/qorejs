@@ -56,6 +56,10 @@ static void printHelp()
         << "                                 WebSocket (default 0.0.0.0:4242), plus\n"
         << "                                 a browser UI at / (auto page unless\n"
         << "                                 --web-root or the doc's _webRoot)\n"
+        << "  qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]\n"
+        << "                                 Serve a Wui (import Wui) document to\n"
+        << "                                 browsers, one session per connection\n"
+        << "                                 (default 0.0.0.0:4242)\n"
         << "  qorejs --remote-state <host:port> <app.qml>\n"
         << "                                 Run app.qml against a remote\n"
         << "                                 --serve-state device\n"
@@ -154,6 +158,19 @@ int main(int argc, char** argv)
         // Passed through verbatim; the host script parses positionals + flags.
         Runtime rt = makeRuntime(QStringLiteral("<serve-state>"), args.mid(1));
         int immediate = runServeState(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--serve-web") {
+        // args: --serve-web <app.qml> [host:port] [--web-root <dir>]
+        if (args.size() < 2) {
+            QTextStream(stderr) << "qorejs: --serve-web requires a .qml path\n";
+            return 1;
+        }
+        Runtime rt = makeRuntime(QStringLiteral("<serve-web>"), args.mid(1));
+        int immediate = runServeWeb(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

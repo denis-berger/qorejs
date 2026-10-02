@@ -1,0 +1,105 @@
+#pragma once
+
+#include <QList>
+#include <QObject>
+#include <QQmlListProperty>
+#include <QQmlParserStatus>
+#include <QStringList>
+#include <QVariant>
+#include <QVariantMap>
+#include <QtQmlIntegration>
+
+// One HTML element, server side (plans/wui.md §5.1, §9.4a band 1). A near-empty
+// property bag: the browser renders, this only holds state the sync core
+// (WuiSync) mirrors. Registered as `Element` — the escape hatch for an
+// unmirrored tag (`Element { tag: "dialog" }`) AND the base every generated
+// element file extends (`Div.qml` = `Element { tag: "div" }`, see codegen.js).
+//
+// Children route like TuiItem (quirk #27): an Element child joins the visual
+// tree, anything else (Timer, Connections, a Qore binding) is a resource.
+class WuiElement : public QObject, public QQmlParserStatus {
+    Q_OBJECT
+    Q_INTERFACES(QQmlParserStatus)
+    QML_NAMED_ELEMENT(Element)
+
+    Q_PROPERTY(QString tag MEMBER m_tag NOTIFY tagChanged)
+    // band 1 — the global attributes (§9.4a). Every one of these is mirrored;
+    // their wire routes live in wui-schema.json's "base".
+    Q_PROPERTY(QString text MEMBER m_text NOTIFY textChanged)
+    Q_PROPERTY(QStringList classes MEMBER m_classes NOTIFY classesChanged)
+    Q_PROPERTY(bool visible MEMBER m_visible NOTIFY visibleChanged)
+    Q_PROPERTY(QString title MEMBER m_title NOTIFY titleChanged)
+    Q_PROPERTY(QVariant tabIndex MEMBER m_tabIndex NOTIFY tabIndexChanged)
+    Q_PROPERTY(QVariantMap css MEMBER m_css NOTIFY cssChanged)
+    Q_PROPERTY(QVariantMap attrs MEMBER m_attrs NOTIFY attrsChanged)
+    Q_PROPERTY(QString hook MEMBER m_hook NOTIFY hookChanged)   // §9.8a, reserved
+
+    Q_PROPERTY(QQmlListProperty<QObject> data READ data)
+    Q_CLASSINFO("DefaultProperty", "data")
+
+public:
+    explicit WuiElement(QObject* parent = nullptr);
+    ~WuiElement() override;
+
+    QString tag() const { return m_tag; }
+    bool isVisible() const { return m_visible; }
+
+    QQmlListProperty<QObject> data();
+    const QList<WuiElement*>& childElements() const { return m_children; }
+    WuiElement* parentElement() const { return m_parentElement; }
+
+    // Does the document handle this signal? A QML `onClicked:` handler is a
+    // declarative connection, which isSignalConnected() counts — and it is
+    // protected, hence this forwarder. It drives both the browser's listener
+    // set (§9.5a rule 1: no handler, no listener, no traffic) and the inbound
+    // whitelist (§9.9b rule 2: a forged event for an unhandled signal is
+    // refused).
+    bool hasHandler(const QMetaMethod& signal) const { return isSignalConnected(signal); }
+
+    bool isComplete() const { return m_complete; }
+
+    void classBegin() override {}
+    void componentComplete() override;
+
+signals:
+    void tagChanged();
+    void textChanged();
+    void classesChanged();
+    void visibleChanged();
+    void titleChanged();
+    void tabIndexChanged();
+    void cssChanged();
+    void attrsChanged();
+    void hookChanged();
+
+    // band-1 events (§9.5a) — Qt past tense (§9.10a)
+    void clicked();
+    void doubleClicked();
+    void keyPressed(const QString& key, int modifiers);
+    void focused();
+    void blurred();
+
+    // The child list changed after creation (the sync core diffs it).
+    void childElementsChanged();
+
+private:
+    static void appendData(QQmlListProperty<QObject>* list, QObject* obj);
+    static qsizetype dataCount(QQmlListProperty<QObject>* list);
+    static QObject* dataAt(QQmlListProperty<QObject>* list, qsizetype i);
+    void childGone(QObject* child);
+
+    QString m_tag;
+    QString m_text;
+    QStringList m_classes;
+    bool m_visible = true;
+    QString m_title;
+    QVariant m_tabIndex;
+    QVariantMap m_css;
+    QVariantMap m_attrs;
+    QString m_hook;
+
+    QList<WuiElement*> m_children;
+    QList<QObject*> m_resources;
+    WuiElement* m_parentElement = nullptr;
+    bool m_complete = false;
+};

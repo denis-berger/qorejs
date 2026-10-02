@@ -3,14 +3,15 @@
 qorejs is a standalone `#!/usr/bin/env qorejs` interpreter built on Qt6's
 `QQmlEngine` (the V4 engine) — a JavaScript/QML runtime for system scripting on
 embedded Linux, with **zero marginal footprint** on systems already shipping Qt6.
-It also carries `Tui`, a host-agnostic terminal-UI toolkit.
+It also carries `Tui`, a host-agnostic terminal-UI toolkit, and `Wui`, its web
+sibling.
 
 > **The JS API surface is Qt's API surface.** Scripts use `new QFile(path)`,
 > `new QProcess()`, `QSysInfo.kernelVersion()`, signals via `.connect()`. Qt's
 > documentation IS the scripting manual; these docs cover only what Qt + JS/QML
 > don't already give you.
 
-The docs come in two suites:
+The docs come in three suites:
 
 ## [The qorejs runtime →](qorejs/README.md)
 
@@ -43,6 +44,13 @@ on qorejs core, so any QML host can `import Tui`.
 - **[Custom widgets](tui/10-custom-widgets.md)** · **[Theming](tui/11-theming.md)**
   · **[Skins](tui/12-skins.md)** · **[Running & testing](tui/13-running-and-testing.md)**
 
+## [The `Wui` toolkit →](wui/README.md)
+
+Web UIs in QML: HTML elements as QML types (`Page { H1 {} Button {} Input {} }`),
+run on the device and rendered by a browser over a WebSocket —
+`qorejs --serve-web app.qml`. State and privileged code stay on the device;
+every inbound frame is checked against what the page actually offers.
+
 ## [Internals (contributors) →](internals/README.md)
 
 For hacking on qorejs **itself** — architecture, adding a Qt binding, the
@@ -57,6 +65,7 @@ the build/test harness. The readable companion to `CLAUDE.md`.
 ## Beyond the docs
 
 - **Runnable examples** — [`examples/`](../examples/) (scripts) and
-  [`examples/tui/`](../examples/tui/) (40+ TUI documents).
+  [`examples/tui/`](../examples/tui/) (40+ TUI documents),
+  [`examples/wui/`](../examples/wui/) (web UIs).
 - **Design notes** — [`plans/`](../plans/) (active) and `plans/done/` (archived).
 - **Architecture & roadmap** — the top-level `CLAUDE.md`.

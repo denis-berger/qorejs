@@ -96,3 +96,12 @@ int runRemoteState(QQmlEngine& engine, EventTracker& tracker)
     return runEmbeddedJsHost(engine,
                              QStringLiteral(":/qorejs/remote-state-host.js"));
 }
+
+// -----------------------------------------------------------------------------
+
+int runServeWeb(QQmlEngine& engine, EventTracker& tracker)
+{
+    // Same long-lived-actor contract as the other serving modes.
+    tracker.disableAutoQuit();
+    return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/serve-web-host.js"));
+}

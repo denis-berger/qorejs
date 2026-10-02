@@ -1,0 +1,422 @@
+{
+  "_doc": [
+    "The Wui codegen table (plans/wui.md §9.4a/§9.5a) — the ONE source of truth for the",
+    "element vocabulary. Three consumers: codegen.js writes the element .qml files from it;",
+    "WuiSync (C++) loads it at runtime for the inbound whitelist (§9.9b: which props a client",
+    "may write, which events exist and what they carry) and the enum->string mapping; and",
+    "WuiSync sends it to the browser as the first frame, so the patcher holds no table of",
+    "its own. Edit here, then run `qorejs lib/wui/codegen.js` (a test checks it was run).",
+    "",
+    "prop.type   string | bool | int | real | enum | list | map | var",
+    "prop.route  how the patcher applies it: prop (DOM property el[name]), attr",
+    "            (setAttribute(attrName || lowercase(name))), and the base specials text,",
+    "            class, visible, css, attrs, none (server-side only)",
+    "prop.owned  input-owned (§9.1a): the client may write it back; the browser is",
+    "            authoritative while the user edits",
+    "event.dom   DOM event the patcher listens for (only when the QML side has a handler)",
+    "event.key   only relay a keydown for this key",
+    "event.args  [name, type] in signal order; the patcher fills each from a named",
+    "            extractor (value, checked, key, modifiers)",
+    "page        props only the root Page has (the patcher applies them to the document)"
+  ],
+  "base": {
+    "props": {
+      "text": {
+        "type": "string",
+        "route": "text"
+      },
+      "classes": {
+        "type": "list",
+        "route": "class"
+      },
+      "visible": {
+        "type": "bool",
+        "route": "visible",
+        "default": true
+      },
+      "title": {
+        "type": "string",
+        "route": "attr"
+      },
+      "tabIndex": {
+        "type": "var",
+        "route": "prop"
+      },
+      "css": {
+        "type": "map",
+        "route": "css"
+      },
+      "attrs": {
+        "type": "map",
+        "route": "attrs"
+      },
+      "hook": {
+        "type": "string",
+        "route": "none"
+      }
+    },
+    "events": {
+      "clicked": {
+        "dom": "click",
+        "args": []
+      },
+      "doubleClicked": {
+        "dom": "dblclick",
+        "args": []
+      },
+      "keyPressed": {
+        "dom": "keydown",
+        "args": [
+          [
+            "key",
+            "string"
+          ],
+          [
+            "modifiers",
+            "int"
+          ]
+        ]
+      },
+      "focused": {
+        "dom": "focus",
+        "args": []
+      },
+      "blurred": {
+        "dom": "blur",
+        "args": []
+      }
+    }
+  },
+  "page": {
+    "props": {
+      "stylesheets": {
+        "type": "list",
+        "route": "none"
+      }
+    }
+  },
+  "elements": {
+    "Div": {
+      "tag": "div"
+    },
+    "Span": {
+      "tag": "span"
+    },
+    "P": {
+      "tag": "p"
+    },
+    "H1": {
+      "tag": "h1"
+    },
+    "H2": {
+      "tag": "h2"
+    },
+    "H3": {
+      "tag": "h3"
+    },
+    "H4": {
+      "tag": "h4"
+    },
+    "Strong": {
+      "tag": "strong"
+    },
+    "Em": {
+      "tag": "em"
+    },
+    "Small": {
+      "tag": "small"
+    },
+    "Code": {
+      "tag": "code"
+    },
+    "Pre": {
+      "tag": "pre"
+    },
+    "Hr": {
+      "tag": "hr"
+    },
+    "Section": {
+      "tag": "section"
+    },
+    "Article": {
+      "tag": "article"
+    },
+    "Header": {
+      "tag": "header"
+    },
+    "Footer": {
+      "tag": "footer"
+    },
+    "Main": {
+      "tag": "main"
+    },
+    "Nav": {
+      "tag": "nav"
+    },
+    "Aside": {
+      "tag": "aside"
+    },
+    "Ul": {
+      "tag": "ul"
+    },
+    "Ol": {
+      "tag": "ol"
+    },
+    "Li": {
+      "tag": "li"
+    },
+    "Table": {
+      "tag": "table"
+    },
+    "Thead": {
+      "tag": "thead"
+    },
+    "Tbody": {
+      "tag": "tbody"
+    },
+    "Tr": {
+      "tag": "tr"
+    },
+    "Th": {
+      "tag": "th",
+      "props": {
+        "colSpan": {
+          "type": "int",
+          "route": "prop",
+          "default": 1
+        }
+      }
+    },
+    "Td": {
+      "tag": "td",
+      "props": {
+        "colSpan": {
+          "type": "int",
+          "route": "prop",
+          "default": 1
+        }
+      }
+    },
+    "A": {
+      "tag": "a",
+      "props": {
+        "href": {
+          "type": "string",
+          "route": "attr"
+        },
+        "target": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Img": {
+      "tag": "img",
+      "props": {
+        "src": {
+          "type": "string",
+          "route": "attr"
+        },
+        "alt": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Label": {
+      "tag": "label",
+      "props": {
+        "htmlFor": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "for"
+        }
+      }
+    },
+    "Button": {
+      "tag": "button",
+      "props": {
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        }
+      }
+    },
+    "Form": {
+      "tag": "form",
+      "events": {
+        "submitted": {
+          "dom": "submit",
+          "args": []
+        }
+      }
+    },
+    "Input": {
+      "tag": "input",
+      "props": {
+        "type": {
+          "type": "enum",
+          "route": "prop",
+          "values": [
+            "Text",
+            "Password",
+            "Email",
+            "Number",
+            "Search",
+            "Tel",
+            "Url",
+            "Checkbox",
+            "Radio",
+            "Range",
+            "Date",
+            "Time",
+            "Color"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "route": "prop",
+          "owned": true
+        },
+        "checked": {
+          "type": "bool",
+          "route": "prop",
+          "owned": true
+        },
+        "placeholder": {
+          "type": "string",
+          "route": "attr"
+        },
+        "name": {
+          "type": "string",
+          "route": "attr"
+        },
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        },
+        "readOnly": {
+          "type": "bool",
+          "route": "prop"
+        },
+        "min": {
+          "type": "string",
+          "route": "attr"
+        },
+        "max": {
+          "type": "string",
+          "route": "attr"
+        },
+        "step": {
+          "type": "string",
+          "route": "attr"
+        },
+        "maxLength": {
+          "type": "var",
+          "route": "prop"
+        }
+      },
+      "events": {
+        "changed": {
+          "dom": "change",
+          "args": [
+            [
+              "value",
+              "string"
+            ],
+            [
+              "checked",
+              "bool"
+            ]
+          ]
+        },
+        "enterPressed": {
+          "dom": "keydown",
+          "key": "Enter",
+          "args": [
+            [
+              "value",
+              "string"
+            ]
+          ]
+        }
+      }
+    },
+    "Textarea": {
+      "tag": "textarea",
+      "props": {
+        "value": {
+          "type": "string",
+          "route": "prop",
+          "owned": true
+        },
+        "placeholder": {
+          "type": "string",
+          "route": "attr"
+        },
+        "rows": {
+          "type": "int",
+          "route": "prop",
+          "default": 2
+        },
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        },
+        "readOnly": {
+          "type": "bool",
+          "route": "prop"
+        }
+      },
+      "events": {
+        "changed": {
+          "dom": "change",
+          "args": [
+            [
+              "value",
+              "string"
+            ]
+          ]
+        }
+      }
+    },
+    "Select": {
+      "tag": "select",
+      "props": {
+        "value": {
+          "type": "string",
+          "route": "prop",
+          "owned": true
+        },
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        }
+      },
+      "events": {
+        "changed": {
+          "dom": "change",
+          "args": [
+            [
+              "value",
+              "string"
+            ]
+          ]
+        }
+      }
+    },
+    "Option": {
+      "tag": "option",
+      "props": {
+        "value": {
+          "type": "string",
+          "route": "attr"
+        },
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        }
+      }
+    }
+  }
+}

@@ -39,3 +39,9 @@ int runServeState(QQmlEngine& engine, EventTracker& tracker);
 // script-level setInterval keep-alive the example host carried: a dropped link
 // must freeze the UI (plans/tui-remote.md §10.8), not end the process.
 int runRemoteState(QQmlEngine& engine, EventTracker& tracker);
+
+// `qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]` — serve a Wui
+// document (plans/wui.md) to browsers: one Session per WebSocket connection,
+// the socket handed to the document's root Page as its sync channel. argv is
+// passed through verbatim; the host script parses it.
+int runServeWeb(QQmlEngine& engine, EventTracker& tracker);
