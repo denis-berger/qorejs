@@ -90,10 +90,13 @@ function installAuth(server, warn) {
         var origin = got["origin"] || "";
         // A PRESENT origin must be listed — but ONLY when a list exists. With no
         // QOREJS_ALLOW_ORIGIN the list is not "deny everything", it is "this
-        // knob is not in use": a token-holding browser peer is then authorized
-        // by its token, exactly like a qorejs one. (The previous form refused
-        // every Origin-sending peer whenever the list was empty, which made
-        // token-only configuration unusable from a browser.)
+        // knob is not in use": an Origin-sending peer (some non-browser
+        // WebSocket libraries send one) is then authorized by its token alone.
+        // Note this does NOT make token auth usable from a BROWSER: the
+        // browser WebSocket API cannot set an Authorization header on the
+        // handshake, so a browser can only pass this gate when no token is
+        // configured (allow-list only). Browser auth needs a cookie policy —
+        // see plans/wui.md §9.9a.
         // An ABSENT origin is only tolerated when a token is in force — the
         // token is then what authenticates the peer, and a qorejs client (which
         // sends no Origin) still gets in. With an allow-list as the ONLY gate,

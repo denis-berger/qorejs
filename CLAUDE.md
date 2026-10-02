@@ -1594,7 +1594,9 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 - **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
   (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
   Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +
-  `Repeater`/`Router`/`Fetch`/`Viewport`. Chosen architecture: server-side
+  `Repeater`/`Router`/`Viewport` (`Fetch` dropped 2026-10 — `Qore.Network`'s
+  declarative `NetworkAccessManager` is the fetch story; `Viewport` relays a
+  discrete `breakpoint`, never a continuous `width`). Chosen architecture: server-side
   qorejs document + WebSocket tree-sync + thin framework-free JS DOM patcher
   (LiveView/Blazor-Server model) — structurally tui-remote's rung-4 scene seam
   with a second vocabulary (no layout engine needed: Yoga ≡ CSS flexbox).
@@ -1608,6 +1610,25 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   client-side form recovery), named client hooks (LiveView-style), naming
   (`Wui`, tag-verbatim elements, DOM-property attrs, Qt past-tense signals).
   Transport already exists (`Qore.HttpServer` ws/serveStatic/listenTls).
+  **2026-10 refresh (§11):** the substrate it assumed "later" landed for the
+  tui-remote seams — `Session`, the state seam's JSON `t:` frames, multi-client
+  fan-out, per-peer authz, `setWebSocketAuth`. Consequences: (a) **the sync core
+  is C++ inside the document's engine**, owned by `Page`, behind a duck-typed
+  channel passed as an initial property (the screen seam's `ttyDevice` shape) —
+  `Session` forbids the host from walking a per-connection graph, and the channel
+  keeps `Wui` from linking `Qore.HttpServer`; host = a `--serve-web` sibling of
+  `serve-host.js`; tree frames extend the `t:` vocabulary (`ins`/`rm`/`mv`).
+  (b) **browser auth is still owed**: the shipped `installAuth` policy is an
+  `Authorization: Bearer` header a browser cannot send on a WebSocket handshake —
+  WUI needs a cookie policy through the same hook, plus the upgrade request
+  exposed on the server-side socket wrapper (today it has only `send`) so the
+  principal reaches `Session.load(url, {principal})`. (c) proposed **rung 0
+  first**: a ~200-line browser client for the EXISTING `--serve-state`
+  protocol + plain HTML — niche value now, and it burns down cookie auth, qrc
+  serving and reconnect before any tree-sync exists. Also: a testing story
+  (in-qorejs mirror client + env-gated headless-Chromium smoke), and the TodoMVC
+  sketch fixed where it broke its own rules (`visible` name clash, no
+  `keyField`, handler reading the server mirror instead of the payload).
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

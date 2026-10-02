@@ -8,6 +8,17 @@
 > `Qore.HttpServer`. The TodoMVC sketch (§7) is the working vocabulary
 > test, V4-probed. Written to be readable by a non-web engineer — §2 is
 > a primer on what the browser platform actually is.
+>
+> **2026-10 refresh (§11).** Much of the substrate this plan assumed
+> "later" has since landed for the tui-remote seams: `Session` (per-
+> connection engines), the state seam's JSON frame vocabulary + multi-
+> client fan-out + per-peer authz, `HttpServer.setWebSocketAuth`, TLS on
+> both seams. §11 records what that changes here: where the sync core must
+> live (C++, inside the document's engine — `Session` forbids the host from
+> walking the tree), the browser-auth gap in the shipped policy, a few
+> internal contradictions fixed in place (§5.3 `Fetch`/`Viewport`, the §7
+> sketch), and a proposed **rung 0** that puts a browser on the existing
+> state seam before any tree-sync is built.
 
 The idea: a **third QML widget world** — `import Wui` — whose render target
 is the browser DOM, the way `Tui`'s target is a terminal cell grid and
@@ -175,7 +186,8 @@ The design obligation it imposes *today* is cheap and singular: keep
 Layer-1 items' render side behind a small backend interface (property
 bag → wire relay under C; `emscripten::val` → DOM under A), so the WASM
 host later slots in under the same module — the same seam
-`tui-terminal-abstraction` proposes for Screen. A class-design decision,
+`tui-terminal-abstraction` built for Screen (`TuiAnsiTty`/`TuiTerminal`,
+landed: local, headless, buffer and stream impls under one `Screen`). A class-design decision,
 not an implementation effort; everything else about A is deferred.
 
 ### 3.2 Option B split — compile-to-JS is not qmlweb
@@ -279,6 +291,15 @@ Two deltas vs the Tui scene seam:
 If the sync layer is built once, vocabulary-neutral, both Tui-remote and
 WUI get it — and having two renderers is what keeps the protocol honest.
 
+> **2026-10 status:** the Tui scene seam (rung 4) is still unbuilt, and its
+> demand has *weakened*: Tui's remote needs were met by the two seams that
+> did land — the screen seam (`--serve`/`--remote-ui`, ANSI over a
+> WebSocket) and the state seam (`--serve-state`/`--remote-state`, rung 5).
+> So WUI is now not merely the *first* consumer of a tree-sync but plausibly
+> the *only* one for a long while. Consequence (§11.2): build it WUI-first;
+> keep it vocabulary-neutral only where neutrality is free (ids, frame
+> shapes, the inbound whitelist), don't pay for a hypothetical Tui client.
+
 ### 4.1 The home axis — and which home to start with (decided)
 
 Options A and C are the two ends of tui-remote's object-location axis,
@@ -363,19 +384,35 @@ abstraction; CSS is the theming abstraction (§2.2).
    design systems, Tailwind-style utility CSS. A web dev walks away
    without this tier.
 
-### 5.3 The app-level quartet (the genuinely new elements)
+### 5.3 The app-level trio (the genuinely new elements)
 
 - **`Repeater`** — DOM-aware model/delegate sibling of QtQml's
   `Instantiator`. React's `.map()` as a language feature; table stakes.
 - **`Router` / `Route`** — URL ↔ component over the History API (§2.4),
   back-button correctness. No QML precedent; an SPA is not credible
   without it.
-- **`Fetch`** (or promise API) — declarative data fetching. Under option
-  C it runs server-side via NAM: no CORS, credentials stay server-side —
-  arguably better than browser fetch (§2.6 bucket 3).
-- **`Viewport`** singleton — `width` / `breakpoint` so media queries
-  become ordinary bindings:
-  `flexDirection: Viewport.width < 600 ? "column" : "row"`.
+- ~~**`Fetch`**~~ — **dropped (2026-10).** Data fetching under option C
+  runs server-side via NAM (no CORS, credentials stay server-side — §2.6
+  bucket 3), but NAM lives in the dlopen'd `Qore.Network` plugin, and §8
+  step 3 promises a `Wui` module that is pure Core+Qml. A `Fetch` element
+  would break that promise for a convenience the project's design rule
+  already answers: "the JS API surface is Qt's API surface" —
+  `import Qore.Network` + `NetworkAccessManager {}` (already a declarative
+  `QML_NAMED_ELEMENT`) is the fetch story. Revisit only as a Layer-2 QML
+  composition in a separate module that may import `Qore.Network`.
+- **`Viewport`** singleton — **`breakpoint` only, not `width`.** A bound
+  `Viewport.width` crosses the wire on every resize step (the patcher would
+  have to relay a continuous event — §9.5a rule 4 forbids exactly that) and
+  re-lays out one RTT late, contradicting §4's "window resize costs zero
+  traffic". Instead the app declares named breakpoints, the patcher
+  evaluates them client-side with `matchMedia`, and only a *crossing*
+  relays (a discrete event):
+  `flexDirection: Viewport.breakpoint === Viewport.Narrow ? "column" : "row"`.
+  Pure-styling responsiveness stays in tier-2/3 CSS `@media` rules and
+  costs nothing; `Viewport` is for when the *tree* must differ (drop a
+  sidebar), not when the style must.
+
+So the quartet is a **trio**: `Repeater`, `Router`/`Route`, `Viewport`.
 
 Plus **page chrome**: `Page { title; stylesheets; meta }` as root.
 
@@ -492,7 +529,7 @@ Page {
     property var todos: []               // [{ id, text, done }]
     property int nextId: 1
 
-    readonly property var visible:
+    readonly property var shown:         // NOT `visible` — that's a band-1 prop every element (Page too) inherits
         router.filter === "active"    ? todos.filter(t => !t.done)
       : router.filter === "completed" ? todos.filter(t =>  t.done)
       :                                 todos
@@ -521,20 +558,24 @@ Page {
             Input {
                 classes: ["new-todo"]
                 placeholder: "What needs to be done?"
-                onEnterPressed: { page.add(value); value = "" }   // value: client-authoritative
+                // read the PAYLOAD, never `value` (server mirror is eventually
+                // consistent — §9.1a rule 3); `value = ""` is a deliberate,
+                // epoch-bumped server write (§9.1a rule 2)
+                onEnterPressed: (text) => { page.add(text); value = "" }
             }
         }
 
         Ul {
             classes: ["todo-list"]
             Repeater {
-                model: page.visible
+                model: page.shown
+                keyField: "id"                // §6.5 — without it, a toggle re-keys by index
                 delegate: Li {
                     classes: modelData.done ? ["completed"] : []
                     Input {
                         type: Input.Checkbox; classes: ["toggle"]   // enum, not string (§9.4a)
                         checked: modelData.done
-                        onChanged: page.toggle(modelData.id)
+                        onChanged: (checked) => page.toggle(modelData.id)   // payload carries the value (§9.5a)
                     }
                     Label { text: modelData.text }
                     Button { classes: ["destroy"]; onClicked: page.remove(modelData.id) }
@@ -570,7 +611,7 @@ Page {
 First reading of the test:
 
 - **Reads naturally**: state-as-properties, derived state as `readonly
-  property` bindings (`visible`, `remaining` — no selectors/memoization),
+  property` bindings (`shown`, `remaining` — no selectors/memoization),
   `Repeater` over a filtered array, filter links as bound `classes`,
   visibility as a bound `visible`.
 - **Fights**: immutability reassignment (§6.4) — and V4 has no object
@@ -579,6 +620,17 @@ First reading of the test:
   and its clear-after-submit (§6.2); the edit-on-double-click TodoMVC
   feature (omitted — needs per-row edit state AND keyed delegate identity
   §6.5, a good second test); `markup` vs real inline HTML (§6.1).
+- **Fixed in the 2026-10 refresh — the sketch broke its own decided
+  rules**, which is the strongest argument for running every rule past a
+  sketch: (a) `readonly property var visible` on `Page` collided with the
+  band-1 `visible` every element inherits (§9.4a) — renamed `shown`;
+  (b) the `Repeater` had no `keyField`, so the §6.5 acceptance test could
+  not pass on the sketch itself; (c) `onEnterPressed` read `value` — the
+  server's eventually-consistent mirror — which §9.1a rule 3 forbids; it
+  now takes the payload. Remaining known gap: `markup:` in the footer
+  still uses Tui BBCode while §9.2 leans to sanitized `html:` — left until
+  9.2 is decided, since TodoMVC's `<strong>N</strong> items left` is
+  precisely the inline-content case that decides it.
 - **Probed against real V4 (6.8.2)**: the sketch's JS bodies were run
   through `qorejs -e`. Arrows, `filter`/`map`/`concat`, template
   literals, `?.`, `??`, array spread: all fine. Object spread: rejected
@@ -598,19 +650,29 @@ Layered build order:
    further.
 2. **Vocabulary-neutral tree-sync layer** — the rung-4 core from
    `tui-remote.md` §9 (ids, NOTIFY relay, frames). Shared with the future
-   Tui scene seam.
+   Tui scene seam. **Placement now decided: C++ inside the document's
+   engine, owned by `Page`, talking through a duck-typed channel** (§11.2).
 3. **`Wui` module** — Layer 1 elements + the quartet. Server-side items
    are near-empty QObjects; `qt_add_qml_module`, pure Core+Qml, zero
    QtQuick, zero qore-core (host-agnostic like `Tui`).
 4. **Browser runtime** — one framework-free JS file: WebSocket client,
    frame decoder, type→tagName table, DOM patcher, event encoder,
-   client-authoritative input handling.
+   client-authoritative input handling. Its transport/auth/reconnect half
+   is built and tested first as the rung-0 state-seam client (§11.1).
 
 Wire format: JSON (native to both the browser and V4; quirk #26 precedent).
+**Confirmed in practice (2026-10):** the state seam ships exactly this —
+`{t:"iface"|"dump"|"prop"|"sig"|"ret"|"error"|"log"}` down,
+`{t:"hello"|"call"|"set"|"logfilter"}` up, every frame already carrying an
+object `id` (`app/qorejs/serve-state-host.js` header). The tree frames are
+that vocabulary plus three structural kinds (`ins`/`rm`/`mv`), not the
+protobuf names of tui-remote §9.5 — see §11.2.
 
-Sessions: each browser connection = its own document instance → the
-per-connection engine/thread question shared with `interactive-hosting.md`
-item C's production socket REPL. Same infrastructure when it lands.
+Sessions: **landed** — the `Session` global (per-connection `QQmlEngine`
+over the one process tracker, live-engine cap, invalid-not-throw refusal)
+already serves `--serve` and the socket REPL. It also imposes the rule that
+places the sync core (§11.2): no `QJSValue` and no host pointer crosses into
+a session's object graph.
 
 ## 9. Open questions
 
@@ -701,8 +763,23 @@ an `attrs: {}` escape hatch must exist regardless; the question is only
 how much typed coverage rides on top. Three bands:
 
 1. **Global attributes, typed once** on the base `WuiElement` every
-   element inherits: `classes`, `title`, `tabindex`, `hidden`, plus the
-   §5.2 styling tiers.
+   element inherits: `classes`, `title`, `tabIndex` (§9.10a casing),
+   `visible`, `text`, `hook` (§9.8a reservation), plus the §5.2 styling
+   tiers. Two need a stated semantic (2026-10, the §7 sketch used both
+   without one):
+   - **`visible`, not `hidden`** — QML muscle memory, and §9.9b rule 3
+     already reasons in `visible`. The patcher implements `visible: false`
+     as inline `style.display = "none"`, NOT the `hidden` attribute: the
+     UA rule behind `[hidden]` is an ordinary `display: none` that any
+     author rule like `.footer { display: flex }` silently overrides — the
+     classic web bug, and tier-3 stylesheets (TodoMVC's own CSS) are
+     exactly where it bites. The subtree stays in the DOM (`v-show`, not
+     `v-if`); a `Loader`-ish element is the answer when it must not exist.
+   - **`text`** = one leading text node the patcher owns, NOT
+     `el.textContent` (which would wipe element children). So `text` and
+     children coexist — `text` renders first — and updating `text` touches
+     only that node. Text *between* children is mixed inline content,
+     §6.1's problem, not `text`'s.
 2. **Per-element typed set.** Part of it is *mandatory*, not
    ergonomics: the DOM distinguishes attributes from properties —
    `setAttribute("value", …)` sets the initial value; the live value is
@@ -804,6 +881,19 @@ Two independent axes.
   multi-viewer thing: the originating connection is not echoed, all
   *other* viewers see the update. Nearly free once per-connection
   works.
+
+  **2026-10: the state seam already built and debugged this shape** (its
+  multi-client, tui-remote §10.5a). Lessons to inherit, not rediscover:
+  NOTIFY/signal connections are hoisted to *document* lifetime and fanned
+  out to a peer list — per-peer connections fire each NOTIFY N times and
+  leak one connection per peer ever seen; provenance is a per-apply
+  `writer` naming the originating peer; a send failure and `closed` funnel
+  into one idempotent `dropPeer` (a socket wrapper can die without
+  `closed`); the server object must be GC-safe (the `GcPin` wedge — a
+  collected `HttpServer` killed every socket without `closed`). And a
+  test rule: a broadcast test may only assert *peer-local* invariants —
+  two peers mutating shared state legitimately interleave (the
+  `test-rung5-multiclient` false flake).
 
 **Threading (v1: everything on the main thread):**
 
@@ -932,6 +1022,38 @@ callback on the WUI server object, wired into the upgrade verifier
 (default policy: Origin must match, else reject), plus a helper for the
 login-page/cookie dance. Everything else already exists (`listenTls`,
 upgrade verifier, `serveStatic` for the login page).
+
+**2026-10: the seam landed, the browser policy did not.**
+`HttpServer.setWebSocketAuth(fn)` IS the `authenticate(request)` above —
+evaluated inside the upgrade verifier, request headers visible, fail-closed
+on throw, refusal before any socket/engine/`Session`. But the shipped
+policy (`installAuth` in `app/qorejs/remote-shared.js`) checks an
+`Authorization: Bearer` header, which **a browser cannot send** on a
+WebSocket handshake (the very constraint this section opens with). Its
+comment claiming token-only config is "usable from a browser" is wrong for
+the same reason. So WUI still owes:
+
+1. **A cookie policy through the same hook** — parse `Cookie`, verify a
+   session cookie issued by the login route (HMAC-signed, `HttpOnly`,
+   `SameSite=Strict`, `Secure` under TLS), Origin mandatory (not optional
+   as in `installAuth`, where a qorejs peer legitimately sends none — a
+   browser always does).
+2. **Upgrade identity → socket correlation.** The state/screen seams
+   sidestep this with an in-band `hello` frame carrying the token
+   (bounded pre-auth by `QOREJS_MAX_PENDING` + a 5 s timeout — a
+   pragmatic answer to this section's "first-message auth leaves the
+   socket open" objection). A browser has no token to put in `hello`
+   without exposing it to page JS. The cookie therefore has to reach the
+   connection: the server-side socket wrapper (`JsWebSocket` in
+   `js-http-server.cpp`) exposes only `send` today — it needs the upgrade
+   request (`QWebSocket::request()` headers, or the verdict object
+   returned by the auth hook, attached to the socket) so the host can
+   resolve the principal and hand it to `Session.load(url, {principal})`
+   — the screen seam's per-principal document path, reused unchanged.
+3. **Principal plumbing is reused, not redesigned**: `lookupPrincipal`
+   (null-prototype table — the `constructor`-token bypass already fixed
+   once), roles, `QOREJS_REMOTE_ACL` with per-principal `doc`, and the
+   log-grant clamp all come from `plans/remote-authz.md` as-is.
 
 ### 9.9b Authorization — the inbound whitelist (decided)
 
@@ -1106,8 +1228,135 @@ first paint, which is the same adopt path fed from serialized HTML.
    and C is the prefix of the mix — hence start with C, keep the item
    render side behind a backend seam, design the sync core around
    per-object home from day one.
+11. **`Session` decides where the sync core lives** (§11.2): the host
+   cannot walk a per-connection document, so the tree-sync is C++ inside
+   the document's engine, behind a channel passed as an initial property —
+   the screen seam's `ttyDevice` shape, which kept `lib/tui` ignorant of
+   WebSockets and will keep `Wui` ignorant of `Qore.HttpServer`.
+12. **The browser's first step is rung 0, not rung 4** (§11.1): the
+   landed state seam already speaks JSON-over-WebSocket with authz; a
+   browser client for it ships niche value now and burns down every
+   browser-side unknown (cookie auth, qrc serving, reconnect) before the
+   tree-sync is written.
 
-## 11. Related
+## 11. 2026-10 refresh — what the landed seams change
+
+### 11.1 Rung 0 — a browser on the EXISTING state seam (proposed, do first)
+
+The state seam (`--serve-state device.qml`) already publishes any QML
+object's properties, methods and signals as JSON over a WebSocket, with
+multi-client fan-out, per-peer ACLs, TLS and a log channel. A browser can
+speak that protocol *today* with one small client library —
+`wui/device-client.js` (~200 lines: `hello`, `iface`/`dump` →
+a plain JS object with `on("prop", …)`, `set(name, v)`, `call(m, …args)
+→ Promise`, auto-reconnect with the same-hash resume rule) — and a plain
+HTML/CSS page (or Alpine/petite-vue for binding sugar) against it.
+
+That is not QML in the browser, and it doesn't replace WUI. It is the
+**mix** end of §4.1's home axis, pre-built: state homed on the device,
+the whole UI homed on the browser. Why it should come first:
+
+1. **Immediate niche value** — a CM4 config/dashboard UI for any existing
+   `device.qml`, with zero new server code.
+2. **It de-risks every browser-side unknown WUI shares**, before the
+   tree-sync exists: cookie auth through `setWebSocketAuth` (§9.9a gap 1),
+   upgrade-identity correlation (gap 2), serving the client from qrc (no
+   installed `lib/*.js` — the deployment hole the state seam already hit
+   once), reconnect/veil UX (§9.13a), Origin enforcement, wss with a
+   device-generated CA.
+3. **It hardens the state seam against a non-qorejs client** — a second
+   implementation of the protocol is what keeps it honest (§4's own
+   argument, applied one rung up).
+
+Cost: the same one-file JS runtime §8 step 4 needs anyway gets its
+transport/auth/reconnect half written and tested first; the patcher half
+is added on top.
+
+### 11.2 Where the sync core lives — decided by `Session`
+
+§8 step 2 left the sync core's home open; `Session` now closes it. A
+per-connection document runs in its own engine, and the host may hold
+neither a `QJSValue` nor a pointer into that graph (`Session` exposes only
+`get/set/invoke/on` over `QVariant`). A host-side JS sync layer walking
+the tree — the way `serve-state-host.js` walks its single device object in
+the HOST engine — is therefore impossible for per-connection WUI.
+
+**So the sync core is C++, owned by the document's root (`Page`), inside
+the session engine,** and talks to the outside through a channel object
+passed as an initial property — exactly the screen seam's
+`Session.load(url, {ttyDevice})` shape, where `lib/tui` never learned
+about WebSockets:
+
+```
+host (JS, qorejs)                      session engine
+  ws(path, handler) ──socket──▶  Session.load("app.qml",
+                                   {channel: socket, principal})
+                                       Page { … } ── C++ WuiSync:
+                                         walk tree, connect NOTIFY,
+                                         childEvent → ins/rm/mv,
+                                         inbound whitelist (§9.9b)
+```
+
+`channel` is duck-typed by metaobject (`send(QString)` + a
+`message(QString)` signal, invoked dynamically) so the `Wui` plugin does
+NOT link `Qore.HttpServer` and stays pure Core+Qml. Broadcast mode is the
+same `WuiSync` holding a peer list instead of one channel (§9.6a lessons).
+The host shrinks to a `serve-host.js` sibling — hence a fourth remote
+mode in the established pattern: **`qorejs --serve-web <app.qml>
+[host:port]`**, qrc-embedded host + patcher + `index.html`, served by a
+route that reads `:/` (not `serveStatic`, which needs a disk dir).
+
+Frames: extend the state seam's lowercase `t:` vocabulary rather than
+transliterating tui-remote §9.5's protobuf names —
+`{t:"ins",id,type,parent,index,props,listen}` (`listen` = §9.5a's
+subscribed-signal set), `{t:"rm",id}`, `{t:"mv",id,parent,index}`, then
+the existing `prop`/`sig`/`set` with `id` = node id. One protocol family,
+one browser client (§11.1) growing a patcher.
+
+Neutrality (§4 status note): keep ids, frame shapes and the whitelist
+vocabulary-free — they cost nothing — but don't abstract `WuiSync` for a
+Tui client nobody has asked for. If rung 4 is ever built, it extracts.
+
+### 11.3 Element classes — consider generating QML, not C++
+
+§9.4a's codegen table can emit **tiny `.qml` element files** over one C++
+`WuiElement` base (`Ul.qml` = `WuiElement { tag: "ul" }`, `Input.qml`
+adding `property string value`, QML `enum Type {…}`) instead of ~40 C++
+classes — the `lib/log-view` pure-QML-plugin precedent. The patcher's
+behavior table could then be *derived at connect time* from the live
+metaobjects (the `repl.interfaceOf` → `iface` frame precedent), with only
+the facts a metaobject can't carry (attribute-vs-property route,
+input-owned flag, HTML enum strings) kept in the table. Trade: QML-defined
+types instantiate slower than C++ — irrelevant at form/dashboard scale,
+worth one measurement on a CM3+ before committing. Either way the table
+stays the single source of truth.
+
+### 11.4 Testing story (absent until now)
+
+The plan had none, and the browser is the hard part to test headless. Two
+tiers, mirroring how the remote seams are tested:
+
+1. **Mirror client in qorejs** — a JS frame-applier that maintains a
+   plain-object DOM (`{tag, attrs, props, children}`) and speaks the
+   inbound side, driven like `tests/tui/rung5-check.qml`. Covers the
+   tree-sync, keyed reconciliation (the §6.5 acceptance test as an
+   assertion on node *identity* across a toggle), the §9.1a races (with
+   an injected delay), and the §9.9b whitelist (a hostile raw client, the
+   `rung5-acl.js` pattern). No browser needed; runs in CI.
+2. **Real-browser smoke**, env-gated like the Bluetooth live tier: a
+   headless Chromium, if present, loads TodoMVC and checks the DOM. Only
+   the patcher's DOM-specific behavior (property-vs-attribute routing,
+   focused-input caret, `display:none` vs `[hidden]`) needs this tier.
+
+### 11.5 Smaller corrections made in place
+
+`Fetch` dropped and `Viewport` narrowed to `breakpoint` (§5.3); band-1
+`visible`/`text`/`hook` given semantics and `tabindex` → `tabIndex`
+(§9.4a); three sketch-vs-rule bugs fixed (§7); `Session`, JSON frames and
+the auth hook marked landed (§8, §9.6a, §9.9a); the Tui scene seam's
+weakened demand noted (§4).
+
+## 12. Related
 
 - `plans/tui-remote.md` — §2.4 (the asymptote this plan takes seriously),
   §9 (the scene seam WUI reuses), §10.7/10.17 (shared open questions on
@@ -1116,7 +1365,11 @@ first paint, which is the same adopt path fed from serialized HTML.
 - `plans/tui-terminal-abstraction.md` — orthogonal (rendering ladder for
   terminals); WUI shares nothing below the sync layer.
 - `plans/interactive-hosting.md` item C — per-connection engine/session
-  infrastructure, shared with §9.6.
+  infrastructure, shared with §9.6 (landed as the `Session` global).
+- `plans/remote-authz.md` — principals, roles, `_acl`, per-principal
+  documents; the identity layer §9.9a reuses (§11.1/§9.9a gap 2).
+- `app/qorejs/serve-host.js` / `serve-state-host.js` / `remote-shared.js` —
+  the two landed hosts a `--serve-web` host is a sibling of (§11.2).
 - TuiQml experiment — the widgets-as-QML-over-primitives precedent for
   Layer 2.
 - Prior art: Phoenix LiveView / Blazor Server (option C's architecture),
