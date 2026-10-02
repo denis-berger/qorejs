@@ -27,44 +27,66 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 `qorejs --serve-web` is the host that connects it to browsers. Design notes:
 `plans/wui.md`.
 
-> **Status — rung 1, slice 2.** Elements, the tree-sync, events, input-owned
-> values, the inbound whitelist, login, the keyed `Repeater`, `focus()`.
-> TodoMVC runs (`examples/wui/todo.qml`). **Not yet:** `Router`, `Viewport`,
-> surviving a reconnect (a reload is a fresh instance), broadcast mode,
-> client-side hooks.
+> **Status — rung 1 complete.** Elements, the tree-sync, events, input-owned
+> values, the inbound whitelist, login, the keyed `Repeater`, `focus()`,
+> `Router`/`Route`, `Viewport`, sanitized `html`, reconnect with form
+> recovery, broadcast mode. TodoMVC runs (`examples/wui/todo.qml`). **Not
+> yet:** client-side hooks, server-side first paint (SSR).
 
 ## Running
 
 ```bash
-qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
 ```
 
 | Path | Serves |
 |---|---|
 | `/` | the shell page: an empty `<div id="wui">`, the outage veil, the login form |
 | `/_qore/wui.js` | the DOM patcher |
-| `ws /wui` | one session per connection |
+| `ws /wui` | one session per browser tab (or one shared document: `--broadcast`) |
 | `/_qore/login`, `/_qore/logout`, `/_qore/session` | [browser login](../tui/15-device-state.md#browser-login), same as `--serve-state` |
-| anything else | the `--web-root` directory, if you gave one (stylesheets, images) |
+| anything else | the `--web-root` directory, if you gave one (stylesheets, images). Any other path a browser navigates to gets the shell, so a deep link into a [`Router`](#routing) app works |
 
-**One browser connection gets one instance of the document** (one `Session`, an
+**Each browser tab gets its own instance of the document** (one `Session`, an
 isolated engine). Two tabs do not share state; put shared state in `Sql`/`Fs`.
 `QOREJS_MAX_SESSIONS` caps live engines. Every engine runs on one thread, so a
 handler that blocks (a long synchronous `Sql` query) stalls every browser. Move
 that work to a `Worker`.
+
+**A tab that reconnects gets its instance back.** A wifi blip, a server-side
+socket reset or a reload all count. The instance outlives its connection by a
+grace period: `QOREJS_WEB_GRACE` seconds, 30 by default, and 0 ends it at once.
+The tab keeps a session id in `sessionStorage` and presents it when it
+reconnects. Within the grace period, the same login gets the same instance and
+its whole state. The browser rebuilds the page from a full re-dump. Anything
+the user half-typed is put back, and so is the focused field and its caret.
+If the document itself changed that field while the tab was away, the
+document's value wins. After the grace period, a reconnect is a fresh instance.
+A detached instance still counts against `QOREJS_MAX_SESSIONS`. During an
+outage the page is veiled, and clicks are dropped, not queued.
+
+**`--broadcast`** serves ONE instance to every browser: a dashboard, a kiosk,
+a status board. Every viewer sees the same state and can drive it, and one
+viewer's typing shows up on the others. In this mode `Page.broadcast` is true,
+`Page.viewers` counts the browsers, and `Page.principal` is empty, since there
+is no single viewer to name. The route is shared too: a newcomer is moved to the
+document's current path. `Viewport` stays at its fallback, because there is no
+single window to follow.
 
 Keep `--web-root` to assets only. The document's source is never served unless
 you put it there.
 
 ## Elements
 
-The root is always `Page { title; stylesheets; principal }`. Its children are
+The root is always `Page { title; stylesheets; principal; viewers; broadcast }`.
+Its children are
 HTML elements, one QML type per tag, named after the tag:
 
 `Div`, `Span`, `P`, `H1`, `H2`, `H3`, `H4`, `Strong`, `Em`, `Small`, `Code`, `Pre`, `Hr`, `Section`, `Article`, `Header`, `Footer`, `Main`, `Nav`, `Aside`, `Ul`, `Ol`, `Li`, `Table`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`, `A`, `Img`, `Label`, `Button`, `Form`, `Input`, `Textarea`, `Select`, `Option`.
 
-…and `Element { tag: "dialog" }` for anything not on the list, and `Repeater`
-for lists (below). Non-element
+…and `Element { tag: "dialog" }` for anything not on the list. `Repeater`
+(lists), `Route` (pages), `Router` and `Viewport` are not elements; they are
+described below. Non-element
 children (`Timer`, `Connections`, `NetworkAccessManager`, …) nest anywhere, as in
 Tui.
 
@@ -73,6 +95,7 @@ Tui.
 | Property | |
 |---|---|
 | `text` | a leading text node: rendered **before** the element's children, and only that node changes when it updates |
+| `html` | [inline markup](#inline-markup-html), sanitized; rendered after `text` and before the children |
 | `classes` | `["note", "big"]` becomes `class="note big"` |
 | `visible` | `false` is an inline `display: none` (never `[hidden]`, which an author `display:` rule overrides). The subtree stays in the DOM |
 | `css` | an inline-style map: `({ color: "red", gap: "1rem" })` |
@@ -139,6 +162,74 @@ A delegate may declare `required property var modelData` / `required property
 int index` instead of reading the context names. Delegates belong to the
 `Repeater`: `destroy()` on one is refused, so change the model instead.
 
+## Routing
+
+```qml
+Router { id: router }                       // the URL as state: #/todo/7 -> path "/todo/7"
+
+Nav {
+    A { href: "#/";        text: "Home" }   // plain links: the browser navigates
+    A { href: "#/todo/7";  text: "Todo 7" }
+}
+Route { path: "/";          delegate: Home {} }
+Route { path: "/todo/:id";  delegate: Div { text: "todo " + params.id } }
+Button { text: "Next"; onClicked: router.navigate("/todo/8") }
+```
+
+`Router` has `path` (without the query) and `query` (a map). Links, the back
+and forward buttons, a reload and a pasted link all move it.
+`navigate(path)` and `replace(path)` move it from the document, and `back()`
+goes back. `match("/todo/:id")` returns the captures, or `null` when the path
+does not match. A final `*` captures the rest. A `Route` creates its delegate
+only while its pattern matches, so a page the user is not on costs nothing. A
+Route sits among its parent's children the way a `Repeater` does. Its
+delegate reads the captures as `params`, and moving between two matching paths
+(`/todo/1` to `/todo/2`) keeps the delegate and updates `params`. Routes are
+independent of each other: if two match, both show.
+
+The default is hash URLs (`#/todo/7`), which need nothing from the server.
+`Router { mode: Router.Path }` uses real paths (`/todo/7`). The browser then
+turns a plain same-origin link into a history entry instead of a page load, and
+`--serve-web` answers a deep link with the shell. Either way, the browser's
+location reaches the document before the first paint, so a deep link renders
+the right page straight away. One `Router` per page.
+
+## Viewport
+
+```qml
+Viewport { id: vp }     // "narrow" up to 599px, "medium" up to 1023px, else "wide"
+Aside { visible: vp.breakpoint === "wide"; … }
+```
+
+`Viewport` is for when the **tree** must differ by screen size: dropping a
+sidebar, or showing cards instead of a table. If only the styling differs, use
+an `@media` rule in your stylesheet, which costs nothing. `breakpoints` takes
+your own list (`[{ name: "phone", media: "(max-width: 480px)" }, …]`), and
+`breakpoint` is the name of the first one that matches, or else `fallback`.
+The browser evaluates the media queries itself. It reports only when the
+window crosses into another breakpoint, never on every resize step. One
+`Viewport` per page.
+
+## Inline markup: `html`
+
+Prose is not tree structure. `P { html: "See the <a href=\"/docs\">docs</a>" }`
+reads better than nested elements. The browser sanitizes the string before
+building it:
+
+- **Allowed tags:** inline formatting only (`b strong i em u s small mark code
+  kbd sub sup br span abbr q cite del ins wbr a`). Allowed attributes: `class`,
+  `title`, `lang`, `dir`, and an `a`'s `href` with an http(s), mailto, tel or
+  relative target.
+- **Removed:** `script`, `style` and similar elements are dropped with their
+  content. Any other unknown tag is dropped and its text kept. Event-handler
+  attributes and `javascript:` links are removed.
+- **Never `innerHTML`.** The markup is parsed by the patcher and built one node
+  at a time, so nothing in the string can run.
+
+When the markup includes data, escape the data:
+`html: "<b>" + escapeHtml(name) + "</b>"`. Otherwise a user named
+`<i>x</i>` changes your formatting. The sanitizer still keeps it from running.
+
 ## Focus
 
 `focus()` on any element moves the browser's keyboard focus there. It works from
@@ -202,10 +293,25 @@ the rendered page could legitimately send:
 4. a write targets an input-owned property (`value`, `checked`) and nothing else;
 5. arguments have the declared count and types, and strings are capped at 64 KiB;
 6. at most 100 frames/s (bursts of 200). After 20 refused frames the device
-   closes the connection.
+   closes the connection, and ends the session without a grace period.
+
+A reported location must be a string of at most 2 KiB on a page that has a
+`Router`. A breakpoint must be an index into the `Viewport`'s list. In
+broadcast mode, every viewer is checked and rate-limited on its own.
 
 So `disabled: !page.confirmed` is enforced on the device, not just drawn. You
 write no security code for this.
+
+A session id resumes a session only for the same login. Sometimes a
+connection presents the id of a session that still looks connected: either
+the old socket died and the server has not noticed yet, or a duplicated tab
+copied the id. The server pings the old socket to tell the two apart:
+- **It answers:** the old tab is alive, and the newcomer gets its own fresh
+  instance.
+- **It stays silent:** the newcomer takes the session over. The old socket is
+  closed with code 4002. If that tab comes back, it shows "continued in another
+  window" and does not reconnect, so two tabs never pass a session back and
+  forth.
 
 **Who may connect** works as on `--serve-state`. With `QOREJS_REMOTE_TOKEN`,
 `_TOKENS` or `_ACL` set, the browser logs in once and holds an HttpOnly session
@@ -216,10 +322,17 @@ refused. Use `QOREJS_TLS_CERT`/`_KEY` (https) whenever a login is involved. See
 ## Testing
 
 `tests/tui/test-wui-rung1.sh` runs the real `wui.js` inside qorejs against a fake
-DOM (`tests/tui/wui-dom-check.js`), plus a hostile raw client. It also drives
-TodoMVC through its own class names, including the edit-in-place test: a
-half-typed edit has to survive another row being toggled and removed. With
-`QOREJS_WEB_SMOKE=1` it renders the fixture and TodoMVC in headless Chrome.
+DOM and a fake window (`tests/tui/wui-dom-check.js`), plus a hostile raw
+client. It covers:
+- TodoMVC, driven through its own class names, including the edit-in-place
+  test: a half-typed edit has to survive another row being toggled and
+  removed;
+- routing in both modes;
+- resume and grace;
+- broadcast.
+
+With `QOREJS_WEB_SMOKE=1` it renders the fixture, TodoMVC and a path-mode deep
+link in headless Chrome.
 
 ## Adding an element
 

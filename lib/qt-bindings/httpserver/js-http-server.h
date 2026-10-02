@@ -95,8 +95,13 @@ public:
     // Path-traversal outside rootDir is refused (canonical-prefix check).
     // Registered as the server's missing-handler, so explicit routes win;
     // multiple mounts stack (checked most-recent first).
+    // `fallback` (a file under rootDir) is the single-page-app fallback: a GET
+    // under the prefix that no mount has a file for, from a browser navigating
+    // (Accept: text/html), gets that file instead of a 404 — a deep link to a
+    // client-routed path. A missing script or stylesheet still 404s.
     Q_INVOKABLE void serveStatic(const QString& rootDir,
-                                 const QString& urlPrefix = QStringLiteral("/"));
+                                 const QString& urlPrefix = QStringLiteral("/"),
+                                 const QString& fallback = QString());
 
     // Binds a fresh QTcpServer on host:port (0 = any available) and returns the
     // bound port. Retains the auto-quit tracker while listening.
@@ -182,7 +187,8 @@ private:
     // (urlPrefix, rootDir) static mounts, newest first; served by the
     // missing-handler once serveStatic() installs it.
     void installMissingHandler();
-    QList<QPair<QString, QString>> m_staticMounts;
+    struct StaticMount { QString prefix, root, fallback; };
+    QList<StaticMount> m_staticMounts;
     bool m_missingHandlerInstalled = false;
 
     // WebSocket endpoints, keyed by exact request path. Installed lazily on the

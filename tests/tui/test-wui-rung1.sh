@@ -18,7 +18,14 @@
 #      focus(), duplicate keys, count + unkeyed models — and TodoMVC (… todo,
 #      examples/wui/todo.qml), whose edit-in-place row surviving other rows'
 #      updates is the plans/wui.md §6.5 acceptance test;
-#   9. QOREJS_WEB_SMOKE=1: the fixture and TodoMVC in a real headless Chrome.
+#   9. Router/Route/Viewport, hash and path mode, incl. the deep-link shell
+#      fallback (… route / path); a tab resuming its session within the grace
+#      period — drafts, focus, caret back, a server write during the outage
+#      wins — a frozen client's silent socket taken over (… hold / takeover),
+#      and a fresh instance after the grace period (… grace); two viewers of a
+#      --broadcast document (… broadcast);
+#  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC and a path-mode deep link in a
+#      real headless Chrome.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -27,7 +34,12 @@ command -v curl >/dev/null || { echo "SKIP: curl not installed"; exit 0; }
 
 tmp=$(mktemp -d)
 srv_pid=""
-cleanup() { [ -n "$srv_pid" ] && kill "$srv_pid" 2>/dev/null; rm -rf "$tmp"; }
+hold_pid=""
+cleanup() {
+    [ -n "$srv_pid" ] && kill "$srv_pid" 2>/dev/null
+    [ -n "$hold_pid" ] && { kill -CONT "$hold_pid"; kill "$hold_pid"; } 2>/dev/null
+    rm -rf "$tmp"
+}
 trap cleanup EXIT
 die() { echo "FAIL: $*"; [ -f "$tmp/srv.log" ] && sed 's/^/  srv| /' "$tmp/srv.log"; exit 1; }
 
@@ -134,7 +146,49 @@ check todo 'TODO OK'
 stop_server
 echo "ok: keyed Repeater; TodoMVC incl. edit-in-place surviving other rows"
 
-# --- 9. real browser, opt-in ------------------------------------------------------------
+# --- 9. routing, resume, broadcast -------------------------------------------------------
+start_server fixtures/wui-route.qml 127.0.0.1:0
+check route 'ROUTE OK'
+grep -q 'bad location' "$tmp/srv.log" || die "an oversized location was not refused"
+grep -q 'bad breakpoint' "$tmp/srv.log" || die "an out-of-range breakpoint was not refused"
+stop_server
+start_server fixtures/wui-route-path.qml 127.0.0.1:0
+check path 'ROUTE OK'
+out=$(curl -s -o "$tmp/body" -w '%{http_code}' -H 'Accept: text/html' "http://127.0.0.1:$port/todo/3?q=x")
+[ "$out" = 200 ] && grep -q '/_qore/wui.js' "$tmp/body" || die "deep link did not get the shell ($out)"
+out=$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: text/css' "http://127.0.0.1:$port/missing.css")
+[ "$out" = 404 ] || die "a missing stylesheet got $out, not 404"
+stop_server
+echo "ok: Router (hash + path, deep link), Route, Viewport"
+
+start_server "$APP" 127.0.0.1:0
+check resume 'RESUME OK'
+grep -q 'w1 resumed' "$tmp/srv.log" || die "no resume logged"
+stop_server
+# A blip the server has not noticed: the old socket is open but silent (its
+# client frozen). A resume pings it, hears nothing, and takes over.
+start_server "$APP" 127.0.0.1:0
+"$BIN" wui-dom-check.js hold "127.0.0.1:$port" >"$tmp/hold.log" 2>&1 &   # no `timeout`: SIGSTOP must reach qorejs
+hold_pid=$!
+for _ in $(seq 1 100); do grep -q '^SID ' "$tmp/hold.log" && break; sleep 0.05; done
+sid=$(sed -n 's/^SID //p' "$tmp/hold.log")
+[ -n "$sid" ] || { cat "$tmp/hold.log"; die "hold client printed no session id"; }
+kill -STOP "$hold_pid"
+check takeover 'TAKEOVER OK' "$sid"
+kill -CONT "$hold_pid"; kill "$hold_pid" 2>/dev/null; wait "$hold_pid" 2>/dev/null; hold_pid=""
+grep -q 'taken over' "$tmp/srv.log" || die "takeover not logged"
+stop_server
+QOREJS_WEB_GRACE=1 start_server "$APP" 127.0.0.1:0
+check grace 'GRACE OK'
+grep -q 'ended (no reconnect)' "$tmp/srv.log" || die "grace expiry not logged"
+stop_server
+start_server "$APP" 127.0.0.1:0 --broadcast
+grep -q ', broadcast' "$tmp/srv.log" || die "broadcast not announced"
+check broadcast 'BROADCAST OK'
+stop_server
+echo "ok: resume within the grace period, fresh after it; broadcast"
+
+# --- 10. real browser, opt-in ------------------------------------------------------------
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
     if [ -z "$chrome" ]; then
@@ -156,6 +210,9 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
             || die "visible:false not rendered as display:none"
         grep -q '<input data-k="flag" type="checkbox">' "$tmp/dom.html" || die "enum type not applied"
         grep -q '<title>fixture</title>' "$tmp/dom.html" || die "document title"
+        grep -q '<p data-k="rich">lead <b>bold</b> <a>bad</a> <a href="https://example.com/?a=1&amp;b=2" class="ext">ok</a>' \
+            "$tmp/dom.html" || die "html not rendered as sanitized markup"
+        grep -q 'alert(1)' "$tmp/dom.html" && die "html let a script/handler through"
         stop_server
         echo "ok: the fixture renders in headless Chrome"
 
@@ -173,6 +230,19 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<link rel="stylesheet" href="todo.css">' "$tmp/dom.html" || die "todo.css link"
         stop_server
         echo "ok: TodoMVC renders in headless Chrome"
+
+        start_server fixtures/wui-route-path.qml 127.0.0.1:0
+        for attempt in 1 2 3; do
+            rm -rf "$tmp/chrome"
+            timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
+                --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
+                --dump-dom "http://127.0.0.1:$port/todo/3?q=x" >"$tmp/dom.html" 2>/dev/null
+            grep -q 'data-wui-status="open"' "$tmp/dom.html" && break
+        done
+        grep -q '<p data-k="todo">todo 3</p>' "$tmp/dom.html" || die "path-mode deep link not routed"
+        grep -q '<span data-k="path">/todo/3?q=x</span>' "$tmp/dom.html" || die "path/query"
+        stop_server
+        echo "ok: a path-mode deep link routes in headless Chrome"
     fi
 fi
 

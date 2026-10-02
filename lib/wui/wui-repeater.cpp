@@ -3,18 +3,18 @@
 #include "wui-reconcile.h"
 
 #include <QQmlContext>
-#include <QQmlEngine>
 #include <QSet>
 #include <QtDebug>
 
-WuiRepeater::WuiRepeater(QObject* parent) : QObject(parent) {}
+WuiRepeater::WuiRepeater(QObject* parent) : WuiSlot(parent) {}
 
 WuiRepeater::~WuiRepeater()
 {
     // Leave the host's slot list FIRST: from ~QObject on this is no longer a
-    // WuiRepeater, and the host re-expands its slots with qobject_cast.
+    // slot, and the host re-expands its slots with qobject_cast.
     if (m_host)
-        m_host->dropRepeater(this);
+        m_host->dropSlot(this);
+    setHost(nullptr);
     // Delegates before their contexts — the reverse would invalidate every
     // binding of a still-living object.
     for (Row& r : m_rows)
@@ -55,11 +55,6 @@ void WuiRepeater::setDelegate(QQmlComponent* d)
     sync();
 }
 
-void WuiRepeater::setHost(WuiElement* host)
-{
-    m_host = host;
-}
-
 QObject* WuiRepeater::itemAt(int index) const
 {
     return (index >= 0 && index < m_rows.size()) ? m_rows.at(index).item : nullptr;
@@ -78,10 +73,9 @@ void WuiRepeater::clear()
     QList<Row> gone;
     gone.swap(m_rows);
     m_items.clear();
-    if (m_host)
-        m_host->rebuildChildren();
+    itemsChanged();
     for (Row& r : gone)
-        destroyRow(r);
+        retire(r.item, r.ctx);
     emit countChanged();
 }
 
@@ -96,70 +90,21 @@ void WuiRepeater::itemDestroyed(QObject* obj)
         m_items.removeAt(i);
         for (qsizetype j = i; j < m_rows.size(); ++j)
             setIndex(m_rows[j], int(j));
-        if (m_host)
-            m_host->rebuildChildren();
+        itemsChanged();
         emit countChanged();
         return;
     }
 }
 
-void WuiRepeater::destroyRow(Row& row)
-{
-    // Deferred: the row is often removed from inside its OWN handler
-    // (`Button { onClicked: page.remove(modelData.id) }`), and deleting an
-    // object whose signal is mid-emission crashes. It is already out of the
-    // host's child list, so the browser has its `rm`.
-    if (row.item) {
-        disconnect(row.item, &QObject::destroyed, this, &WuiRepeater::itemDestroyed);
-        row.item->m_parentElement = nullptr;
-        row.item->deleteLater();
-    }
-    if (row.ctx)
-        row.ctx->deleteLater();    // posted after the item, so deleted after it
-}
-
 bool WuiRepeater::create(Row& row)
 {
-    QQmlContext* parentCtx = m_delegate->creationContext();
-    if (!parentCtx)
-        parentCtx = qmlContext(this);
-    if (!parentCtx)
+    QQmlContext* ctx = nullptr;
+    WuiElement* el = instantiate(m_delegate,
+                                 {{QStringLiteral("modelData"), QVariant::fromValue(row.data)},
+                                  {QStringLiteral("index"), row.index}},
+                                 &ctx, &row.declared);
+    if (!el)
         return false;
-    auto* ctx = new QQmlContext(parentCtx, this);
-    ctx->setContextProperty(QStringLiteral("modelData"), QVariant::fromValue(row.data));
-    ctx->setContextProperty(QStringLiteral("index"), row.index);
-
-    QObject* obj = m_delegate->beginCreate(ctx);
-    if (!obj) {
-        qWarning().noquote() << "Wui: Repeater delegate failed:" << m_delegate->errorString();
-        delete ctx;
-        return false;
-    }
-    QVariantMap init;
-    row.dataProp = obj->metaObject()->indexOfProperty("modelData") >= 0;
-    row.indexProp = obj->metaObject()->indexOfProperty("index") >= 0;
-    if (row.dataProp)
-        init.insert(QStringLiteral("modelData"), QVariant::fromValue(row.data));
-    if (row.indexProp)
-        init.insert(QStringLiteral("index"), row.index);
-    if (!init.isEmpty())
-        m_delegate->setInitialProperties(obj, init);
-    m_delegate->completeCreate();
-
-    auto* el = qobject_cast<WuiElement*>(obj);
-    if (!el) {
-        qWarning("Wui: a Repeater delegate must be a Wui element (Li, Div, …), not %s",
-                 obj->metaObject()->className());
-        delete obj;
-        delete ctx;
-        return false;
-    }
-    QQmlEngine::setObjectOwnership(el, QQmlEngine::CppOwnership);
-    el->setParent(this);
-    // CppOwnership makes a QML `destroy()` of a delegate refused (as with
-    // QtQuick's Repeater); a C++ delete still takes the row with it rather
-    // than leaving a dangling item behind.
-    connect(el, &QObject::destroyed, this, &WuiRepeater::itemDestroyed);
     row.item = el;
     row.ctx = ctx;
     return true;
@@ -171,7 +116,7 @@ void WuiRepeater::setData(Row& row, const QJSValue& data)
     if (row.data.strictlyEquals(data))
         return;
     row.data = data;
-    if (row.dataProp)
+    if (row.declared.contains(QStringLiteral("modelData")))
         row.item->setProperty("modelData", QVariant::fromValue(data));
     else
         row.ctx->setContextProperty(QStringLiteral("modelData"), QVariant::fromValue(data));
@@ -182,7 +127,7 @@ void WuiRepeater::setIndex(Row& row, int index)
     if (row.index == index)
         return;
     row.index = index;
-    if (row.indexProp)
+    if (row.declared.contains(QStringLiteral("index")))
         row.item->setProperty("index", index);
     else
         row.ctx->setContextProperty(QStringLiteral("index"), index);
@@ -296,10 +241,9 @@ void WuiRepeater::syncOnce()
         m_items.append(r.item);
     // ONE child-list change for the whole update: the sync core diffs it
     // into rm / ins / mv frames.
-    if (m_host)
-        m_host->rebuildChildren();
+    itemsChanged();
     for (Row& r : gone)
-        destroyRow(r);
+        retire(r.item, r.ctx);
 
     if (m_rows.size() != oldCount)
         emit countChanged();

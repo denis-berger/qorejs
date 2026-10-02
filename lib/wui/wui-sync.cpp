@@ -1,12 +1,15 @@
 #include "wui-sync.h"
 #include "wui-element.h"
 #include "wui-page.h"
+#include "wui-router.h"
+#include "wui-viewport.h"
 
 #include <QFile>
 #include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMetaProperty>
+#include <QTimer>
 #include <QtDebug>
 
 namespace {
@@ -15,6 +18,8 @@ constexpr int kMaxString = 64 * 1024;     // §9.9b rule 5: a form field, not a 
 constexpr double kRatePerSec = 100;       // §9.9b rule 6: sustained inbound frames/s
 constexpr double kRateBurst = 200;
 constexpr int kMaxViolations = 20;
+constexpr int kMaxHref = 2048;            // a location the browser reports
+constexpr int kEnvTimeoutMs = 2000;       // a peer that never answers `env` gets defaults
 
 // ------------------------------------------------------------------ schema --
 
@@ -142,9 +147,79 @@ bool fromWire(const QJsonValue& v, const QString& type, QVariant* out)
 
 // -----------------------------------------------------------------------------
 
-WuiSync::WuiSync(WuiPage* page, QObject* channel)
-    : QObject(nullptr), m_page(page), m_channel(channel)
+WuiSync::WuiSync(WuiPage* page) : QObject(nullptr), m_page(page) {}
+
+WuiSync::~WuiSync()
 {
+    for (Peer* p : std::as_const(m_peers)) {
+        if (p->ch)
+            disconnect(p->ch, nullptr, this, nullptr);
+        delete p->envTimer;
+        delete p;
+    }
+    qDeleteAll(m_byId);
+}
+
+void WuiSync::start()
+{
+    if (m_started)
+        return;
+    m_started = true;
+    registerSubtree(m_page, 0, 0);
+    const auto waiting = m_waiting;
+    m_waiting.clear();
+    for (const QPointer<QObject>& ch : waiting)
+        if (ch)
+            attach(ch);
+}
+
+int WuiSync::viewers() const
+{
+    int n = 0;
+    for (Peer* p : m_peers)
+        n += p->live ? 1 : 0;
+    return n;
+}
+
+bool WuiSync::anyLive() const
+{
+    for (Peer* p : m_peers)
+        if (p->live)
+            return true;
+    return false;
+}
+
+WuiSync::Peer* WuiSync::peerOf(QObject* ch) const
+{
+    for (Peer* p : m_peers)
+        if (p->key == ch)
+            return p;
+    return nullptr;
+}
+
+// ------------------------------------------------------------------- peers --
+
+void WuiSync::attach(QObject* channel)
+{
+    if (!channel || peerOf(channel))
+        return;
+    if (!m_started) {
+        m_waiting.append(channel);
+        return;
+    }
+    // One document, one browser — unless it is a broadcast document. A second
+    // peer replaces the first (the host only re-attaches after the first is
+    // gone; this is the backstop).
+    if (!m_page->isBroadcast()) {
+        for (Peer* old : QList<Peer*>(m_peers))
+            closePeer(old, 4002, QStringLiteral("replaced by a newer connection"));
+    }
+
+    auto* p = new Peer;
+    p->key = channel;
+    p->ch = channel;
+    p->clock.start();
+    p->tokens = kRateBurst;
     const QMetaObject* mo = channel->metaObject();
     for (int i = 0; i < mo->methodCount(); ++i) {
         const QMetaMethod m = mo->method(i);
@@ -153,9 +228,9 @@ WuiSync::WuiSync(WuiPage* page, QObject* channel)
             // The server-side WebSocket wrapper takes a QJSValue; a QML-declared
             // `function send(t)` (a test channel) takes a QVariant.
             const QMetaType pt = m.parameterMetaType(0);
-            if (pt == QMetaType::fromType<QString>()) { m_send = m; m_sendArg = 0; }
-            else if (pt == QMetaType::fromType<QJSValue>()) { m_send = m; m_sendArg = 1; }
-            else if (pt == QMetaType::fromType<QVariant>()) { m_send = m; m_sendArg = 2; }
+            if (pt == QMetaType::fromType<QString>()) { p->send = m; p->sendArg = 0; }
+            else if (pt == QMetaType::fromType<QJSValue>()) { p->send = m; p->sendArg = 1; }
+            else if (pt == QMetaType::fromType<QVariant>()) { p->send = m; p->sendArg = 2; }
         }
         if (m.methodType() != QMetaMethod::Signal)
             continue;
@@ -168,48 +243,126 @@ WuiSync::WuiSync(WuiPage* page, QObject* channel)
                     metaObject()->method(metaObject()->indexOfSlot("onChannelClosed()")));
         }
     }
-    if (!m_send.isValid())
-        qWarning("Wui: Page.channel has no send(text) method — nothing will reach the browser");
-    connect(channel, &QObject::destroyed, this, &WuiSync::onChannelClosed);
-    m_rateClock.start();
-    m_tokens = kRateBurst;
-}
+    if (!p->send.isValid())
+        qWarning("Wui: Page channel has no send(text) method — nothing will reach the browser");
+    connect(channel, &QObject::destroyed, this, &WuiSync::onChannelDestroyed);
+    m_peers.append(p);
 
-WuiSync::~WuiSync()
-{
-    qDeleteAll(m_byId);
-}
-
-void WuiSync::start()
-{
-    if (m_started || m_closed)
+    sendTo(p, {{"t", "schema"}, {"schema", schema().wire}});
+    WuiRouter* router = m_page->router();
+    WuiViewport* vp = m_page->viewport();
+    if (!router && !vp) {
+        dump(p);
         return;
-    m_started = true;
-    send({{"t", "schema"}, {"schema", schema().wire}});
-    send({{"t", "reset"}});
-    insertSubtree(m_page, 0, 0);
-    send({{"t", "ready"}});
+    }
+    // The env handshake: the browser's location and breakpoint, applied before
+    // the first dump so its first paint is already right.
+    QJsonObject env{{"t", "env"}};
+    if (router)
+        env.insert("route", router->mode() == WuiRouter::Path ? "path" : "hash");
+    if (vp)
+        env.insert("media", QJsonArray::fromStringList(vp->media()));
+    sendTo(p, env);
+    p->envTimer = new QTimer(this);
+    p->envTimer->setSingleShot(true);
+    connect(p->envTimer, &QTimer::timeout, this, [this, p] {
+        if (m_peers.contains(p) && !p->live)
+            dump(p);
+    });
+    p->envTimer->start(kEnvTimeoutMs);
 }
 
-void WuiSync::send(const QJsonObject& frame)
+void WuiSync::dump(Peer* p)
 {
-    if (m_closed || !m_channel || !m_send.isValid())
+    if (p->envTimer) {
+        p->envTimer->deleteLater();
+        p->envTimer = nullptr;
+    }
+    sendTo(p, {{"t", "reset"}});
+    if (Node* root = m_byObj.value(m_page))
+        sendSubtree(p, root, 0);
+    sendTo(p, {{"t", "ready"}});
+    p->live = true;
+    emit viewersChanged();
+    // A broadcast document's route is shared: the newcomer follows it.
+    if (m_page->isBroadcast() && m_page->router())
+        sendTo(p, {{"t", "nav"}, {"href", m_page->router()->href()}, {"replace", true}});
+    flushFocus();
+}
+
+void WuiSync::sendSubtree(Peer* p, Node* n, int index)
+{
+    sendTo(p, insFrame(n, index));
+    for (int i = 0; i < n->children.size(); ++i)
+        if (Node* c = m_byId.value(n->children.at(i)))
+            sendSubtree(p, c, i);
+}
+
+void WuiSync::sendTo(Peer* p, const QJsonObject& frame)
+{
+    if (!p->ch || !p->send.isValid())
         return;
     const QString text = QString::fromUtf8(QJsonDocument(frame).toJson(QJsonDocument::Compact));
-    if (m_sendArg == 1)
-        m_send.invoke(m_channel, Qt::DirectConnection, Q_ARG(QJSValue, QJSValue(text)));
-    else if (m_sendArg == 2)
-        m_send.invoke(m_channel, Qt::DirectConnection, Q_ARG(QVariant, QVariant(text)));
+    if (p->sendArg == 1)
+        p->send.invoke(p->ch, Qt::DirectConnection, Q_ARG(QJSValue, QJSValue(text)));
+    else if (p->sendArg == 2)
+        p->send.invoke(p->ch, Qt::DirectConnection, Q_ARG(QVariant, QVariant(text)));
     else
-        m_send.invoke(m_channel, Qt::DirectConnection, Q_ARG(QString, text));
+        p->send.invoke(p->ch, Qt::DirectConnection, Q_ARG(QString, text));
+}
+
+void WuiSync::broadcast(const QJsonObject& frame, Peer* except)
+{
+    for (Peer* p : QList<Peer*>(m_peers))
+        if (p->live && p != except)
+            sendTo(p, frame);
 }
 
 void WuiSync::onChannelClosed()
 {
-    if (m_closed)
+    if (Peer* p = peerOf(sender()))
+        dropPeer(p, false);
+}
+
+void WuiSync::onChannelDestroyed(QObject* obj)
+{
+    // A socket wrapper may die without `closed` (the state seam's lesson).
+    if (Peer* p = peerOf(obj))
+        dropPeer(p, false);
+}
+
+void WuiSync::dropPeer(Peer* p, bool refused)
+{
+    if (!m_peers.removeOne(p))
         return;
-    m_closed = true;
-    emit closed();
+    if (p->ch)
+        disconnect(p->ch, nullptr, this, nullptr);
+    if (m_applyingPeer == p) m_applyingPeer = nullptr;
+    if (m_actingPeer == p) m_actingPeer = nullptr;
+    const bool wasLive = p->live;
+    delete p->envTimer;
+    delete p;
+    if (wasLive)
+        emit viewersChanged();
+    if (refused)
+        emit peerRefused();
+    emit peerClosed();
+}
+
+void WuiSync::closePeer(Peer* p, int code, const QString& reason)
+{
+    // Close first, THEN tell the page: the host reacts to the drop by ending
+    // the session, which must not beat this close code onto the wire. The
+    // channel's own `closed` (possibly synchronous) is cut off beforehand.
+    QPointer<QObject> ch = p->ch;
+    if (ch) {
+        disconnect(ch, nullptr, this, nullptr);
+        const int ci = ch->metaObject()->indexOfMethod("close(int,QString)");
+        if (ci >= 0)
+            ch->metaObject()->method(ci).invoke(ch, Qt::DirectConnection,
+                                                Q_ARG(int, code), Q_ARG(QString, reason));
+    }
+    dropPeer(p, code == 1008);
 }
 
 // ----------------------------------------------------------------- outbound --
@@ -231,7 +384,7 @@ QJsonObject WuiSync::propsOf(Node* n, bool omitDefaults) const
     QJsonObject out;
     for (const QString& name : n->spec->propOrder) {
         const PropSpec& s = n->spec->props[name];
-        const QJsonValue v = wireValue(n, name);
+        const QJsonValue v = n->sent.value(name);
         if (omitDefaults) {
             if (s.def.isValid()) {
                 if (v == QJsonValue::fromVariant(s.def)) continue;
@@ -262,7 +415,24 @@ QStringList WuiSync::listenedEvents(Node* n) const
     return out;
 }
 
-void WuiSync::insertSubtree(WuiElement* el, int parent, int index)
+QJsonObject WuiSync::insFrame(Node* n, int index) const
+{
+    QJsonArray listen;
+    for (const QString& e : listenedEvents(n)) listen.append(e);
+    QJsonObject f{{"t", "ins"}, {"id", n->id}, {"parent", n->parent}, {"index", index},
+                  {"tag", n->el->tag()}, {"props", propsOf(n, true)}, {"listen", listen}};
+    // The epochs travel with the node, so a browser re-dumped after an outage
+    // can tell its recovered draft from a server write it missed (§9.13a).
+    QJsonObject epochs;
+    for (auto it = n->epoch.begin(); it != n->epoch.end(); ++it)
+        if (it.value() > 0)
+            epochs.insert(it.key(), it.value());
+    if (!epochs.isEmpty())
+        f.insert("epochs", epochs);
+    return f;
+}
+
+WuiSync::Node* WuiSync::registerSubtree(WuiElement* el, int parent, int index)
 {
     auto* n = new Node;
     n->id = m_nextId++;
@@ -290,37 +460,19 @@ void WuiSync::insertSubtree(WuiElement* el, int parent, int index)
         if (n->spec->props[name].owned)
             n->epoch.insert(name, 0);
     }
+    for (const QString& name : n->spec->propOrder)
+        n->sent.insert(name, wireValue(n, name));
     connect(el, &WuiElement::childElementsChanged, this, &WuiSync::onChildrenChanged);
     connect(el, &QObject::destroyed, this, &WuiSync::onNodeDestroyed);
 
-    QJsonArray listen;
-    for (const QString& e : listenedEvents(n)) listen.append(e);
-    for (const QString& name : n->spec->propOrder)
-        n->sent.insert(name, wireValue(n, name));
-    send({{"t", "ins"}, {"id", n->id}, {"parent", parent}, {"index", index},
-          {"tag", el->tag()}, {"props", propsOf(n, true)}, {"listen", listen}});
-
     const QList<WuiElement*>& kids = el->childElements();
     for (int i = 0; i < kids.size(); ++i)
-        insertSubtree(kids.at(i), n->id, i);
-    // A focus() made before the element reached the browser (a delegate's
+        registerSubtree(kids.at(i), n->id, i);
+    // A focus() made before the element was registered (a delegate's
     // Component.onCompleted, or before the first dump).
     if (el->takeFocusRequest())
-        sendFocus(n);
-}
-
-void WuiSync::deliverFocus(WuiElement* el)
-{
-    Node* n = m_byObj.value(el);
-    if (!n || !m_started)
-        return;           // kept on the element; insertSubtree sends it
-    el->takeFocusRequest();
-    sendFocus(n);
-}
-
-void WuiSync::sendFocus(Node* n)
-{
-    send({{"t", "focus"}, {"id", n->id}});
+        m_pendingFocus = el;
+    return n;
 }
 
 void WuiSync::unregisterSubtree(int id)
@@ -335,6 +487,51 @@ void WuiSync::unregisterSubtree(int id)
     delete n;
 }
 
+void WuiSync::deliverFocus(WuiElement* el)
+{
+    el->takeFocusRequest();
+    m_pendingFocus = el;
+    flushFocus();
+}
+
+void WuiSync::flushFocus()
+{
+    if (!m_pendingFocus)
+        return;
+    Node* n = m_byObj.value(m_pendingFocus);
+    if (!n || !anyLive())
+        return;          // held until the element is registered and someone watches
+    m_pendingFocus = nullptr;
+    const QJsonObject f{{"t", "focus"}, {"id", n->id}};
+    // A focus() in answer to a viewer's event is that viewer's.
+    if (m_actingPeer && m_actingPeer->live)
+        sendTo(m_actingPeer, f);
+    else
+        broadcast(f);
+}
+
+void WuiSync::navigated(const QString& href, bool replace)
+{
+    broadcast({{"t", "nav"}, {"href", href}, {"replace", replace}});
+}
+
+void WuiSync::back()
+{
+    const QJsonObject f{{"t", "back"}};
+    if (m_actingPeer && m_actingPeer->live && !m_page->isBroadcast())
+        sendTo(m_actingPeer, f);
+    else
+        broadcast(f);
+}
+
+void WuiSync::mediaChanged()
+{
+    WuiViewport* vp = m_page->viewport();
+    if (!vp)
+        return;
+    broadcast({{"t", "env"}, {"media", QJsonArray::fromStringList(vp->media())}});
+}
+
 void WuiSync::onNotify()
 {
     Node* n = m_byObj.value(sender());
@@ -343,14 +540,7 @@ void WuiSync::onNotify()
     const QStringList props = n->propsBySignal.value(senderSignalIndex());
     for (const QString& name : props) {
         const QJsonValue v = wireValue(n, name);
-        // Provenance (§9.1a mechanism 1): the value this connection just wrote
-        // is not echoed back to it — the echo is an RTT stale. The browser
-        // has it, though.
-        if (n == m_applyingNode && name == m_applyingProp) {
-            n->sent.insert(name, v);
-            continue;
-        }
-        // A NOTIFY that did not change what the browser shows is not news: a
+        // A NOTIFY that did not change what the browsers show is not news: a
         // re-run row binding (a Repeater reassigning modelData, §6.5.5) or a
         // QML `var` property, which notifies on every assignment.
         auto prev = n->sent.constFind(name);
@@ -358,11 +548,20 @@ void WuiSync::onNotify()
             continue;
         n->sent.insert(name, v);
         QJsonObject f{{"t", "prop"}, {"id", n->id}, {"name", name}, {"value", v}};
+        // Provenance (§9.1a mechanism 1): the value a peer just wrote is not
+        // echoed back to it — the echo is an RTT stale. Every other peer gets
+        // it, without an epoch: one viewer's typing is not a server write.
+        if (n == m_applyingNode && name == m_applyingProp) {
+            broadcast(f, m_applyingPeer);
+            continue;
+        }
         // Every other change to an input-owned property is a deliberate server
-        // write (mechanism 2): it gets a new epoch and wins over the client.
+        // write (mechanism 2): it gets a new epoch and wins over the browser —
+        // also while no browser is attached, so it wins over a draft the
+        // browser recovers on resume.
         if (n->epoch.contains(name))
             f.insert("epoch", ++n->epoch[name]);
-        send(f);
+        broadcast(f);
     }
 }
 
@@ -381,7 +580,7 @@ void WuiSync::onChildrenChanged()
         Node* cn = m_byId.value(cid);
         if (cn && keep.contains(cn)) continue;
         n->children.removeAll(cid);
-        send({{"t", "rm"}, {"id", cid}});
+        broadcast({{"t", "rm"}, {"id", cid}});
         unregisterSubtree(cid);
     }
     // A simple walk of the new order (plans/wui.md §6.5.6 v1): insert the new,
@@ -389,15 +588,19 @@ void WuiSync::onChildrenChanged()
     for (int i = 0; i < now.size(); ++i) {
         Node* cn = m_byObj.value(now.at(i));
         if (!cn) {
-            insertSubtree(now.at(i), n->id, i);
+            Node* added = registerSubtree(now.at(i), n->id, i);
+            for (Peer* p : QList<Peer*>(m_peers))
+                if (p->live)
+                    sendSubtree(p, added, i);
             continue;
         }
         if (n->children.value(i) == cn->id)
             continue;
         n->children.removeAll(cn->id);
         n->children.insert(qMin(i, int(n->children.size())), cn->id);
-        send({{"t", "mv"}, {"id", cn->id}, {"parent", n->id}, {"index", i}});
+        broadcast({{"t", "mv"}, {"id", cn->id}, {"parent", n->id}, {"index", i}});
     }
+    flushFocus();
 }
 
 void WuiSync::onNodeDestroyed(QObject* obj)
@@ -407,28 +610,21 @@ void WuiSync::onNodeDestroyed(QObject* obj)
         return;      // already dropped through its parent's child-list change
     if (Node* p = m_byId.value(n->parent))
         p->children.removeAll(n->id);
-    send({{"t", "rm"}, {"id", n->id}});
+    broadcast({{"t", "rm"}, {"id", n->id}});
     unregisterSubtree(n->id);
 }
 
 // ------------------------------------------------------------------ inbound --
 
-void WuiSync::violation(const QString& why)
+bool WuiSync::violation(Peer* p, const QString& why)
 {
-    ++m_violations;
+    ++p->violations;
     qWarning("Wui: refused inbound frame — %s", qPrintable(why));
-    if (m_violations <= kMaxViolations || m_closed)
-        return;
-    qWarning("Wui: %d refused frames — closing the connection", m_violations);
-    m_closed = true;
-    if (m_channel) {
-        const int ci = m_channel->metaObject()->indexOfMethod("close(int,QString)");
-        if (ci >= 0)
-            m_channel->metaObject()->method(ci).invoke(
-                m_channel, Qt::DirectConnection, Q_ARG(int, 1008),
-                Q_ARG(QString, QStringLiteral("policy violation")));
-    }
-    emit closed();
+    if (p->violations <= kMaxViolations)
+        return false;
+    qWarning("Wui: %d refused frames — closing the connection", p->violations);
+    closePeer(p, 1008, QStringLiteral("policy violation"));
+    return true;
 }
 
 bool WuiSync::interactive(Node* n) const
@@ -443,52 +639,133 @@ bool WuiSync::interactive(Node* n) const
 
 void WuiSync::onMessage(const QString& text)
 {
-    if (m_closed || !m_started)
+    Peer* p = peerOf(sender());
+    if (!p)
         return;
     // Rule 6: a token bucket. Refilled by elapsed time, so a quiet connection
     // can still burst (a paste, a fast double click).
-    m_tokens = qMin(kRateBurst, m_tokens + m_rateClock.restart() * kRatePerSec / 1000.0);
-    if (m_tokens < 1) {
-        violation(QStringLiteral("rate limit"));
+    p->tokens = qMin(kRateBurst, p->tokens + p->clock.restart() * kRatePerSec / 1000.0);
+    if (p->tokens < 1) {
+        violation(p, QStringLiteral("rate limit"));
         return;
     }
-    m_tokens -= 1;
+    p->tokens -= 1;
 
     if (text.size() > 2 * kMaxString) {
-        violation(QStringLiteral("oversized frame"));
+        violation(p, QStringLiteral("oversized frame"));
         return;
     }
     const QJsonObject f = QJsonDocument::fromJson(text.toUtf8()).object();
     const QString t = f.value("t").toString();
-    if (t != "ev" && t != "set") {
-        violation(QStringLiteral("unknown frame type '%1'").arg(t.left(32)));
+    if (t == "env") {
+        if (p->live || !p->envTimer) {
+            violation(p, QStringLiteral("unexpected env"));
+            return;
+        }
+        handleEnv(p, f);
         return;
     }
-    // Rule 1: a node of THIS connection's tree, still alive.
+    if (!p->live) {
+        violation(p, QStringLiteral("'%1' before the dump").arg(t.left(32)));
+        return;
+    }
+    if (t == "loc") {
+        if (!m_page->router()) {
+            violation(p, QStringLiteral("loc without a Router"));
+            return;
+        }
+        if (applyLocation(p, f.value("href")) && m_page->isBroadcast())
+            broadcast({{"t", "nav"}, {"href", m_page->router()->href()}, {"replace", false}}, p);
+        return;
+    }
+    if (t == "bp") {
+        if (!m_page->viewport()) {
+            violation(p, QStringLiteral("bp without a Viewport"));
+            return;
+        }
+        applyBreakpoint(p, f.value("index"));
+        return;
+    }
+    if (t != "ev" && t != "set") {
+        violation(p, QStringLiteral("unknown frame type '%1'").arg(t.left(32)));
+        return;
+    }
+    // Rule 1: a node of THIS document's tree, still alive.
     Node* n = m_byId.value(f.value("id").toInt(-1));
     if (!n) {
-        violation(QStringLiteral("unknown node %1").arg(f.value("id").toInt(-1)));
+        violation(p, QStringLiteral("unknown node %1").arg(f.value("id").toInt(-1)));
         return;
     }
     if (t == "ev")
-        handleEvent(n, f);
+        handleEvent(p, n, f);
     else
-        handleSet(n, f);
+        handleSet(p, n, f);
 }
 
-void WuiSync::handleEvent(Node* n, const QJsonObject& f)
+void WuiSync::handleEnv(Peer* p, const QJsonObject& f)
+{
+    // A refused value counts as a violation — which may close (and delete) the
+    // peer: check it is still there before every further use.
+    if (f.contains("loc") && m_page->router()) {
+        applyLocation(p, f.value("loc"));
+        if (!m_peers.contains(p))
+            return;
+    }
+    if (f.contains("bp") && m_page->viewport()) {
+        applyBreakpoint(p, f.value("bp"));
+        if (!m_peers.contains(p))
+            return;
+    }
+    dump(p);
+}
+
+bool WuiSync::applyLocation(Peer* p, const QJsonValue& href)
+{
+    if (!href.isString() || href.toString().size() > kMaxHref) {
+        violation(p, QStringLiteral("bad location"));
+        return false;
+    }
+    // A broadcast document's route is shared: a newcomer follows it (dump()
+    // sends it) rather than moving everyone to where it happened to land.
+    if (m_page->isBroadcast() && !p->live)
+        return true;
+    m_page->router()->applyLocation(href.toString());
+    return true;
+}
+
+bool WuiSync::applyBreakpoint(Peer* p, const QJsonValue& index)
+{
+    WuiViewport* vp = m_page->viewport();
+    const double d = index.toDouble(-2);
+    if (!index.isDouble() || d != double(int(d)) || d < -1 || d >= vp->count()) {
+        violation(p, QStringLiteral("bad breakpoint"));
+        return false;
+    }
+    if (m_page->isBroadcast()) {
+        if (!m_warnedSharedViewport) {
+            m_warnedSharedViewport = true;
+            qWarning("Wui: a broadcast document has no one window to follow — "
+                     "Viewport stays at its fallback");
+        }
+        return true;
+    }
+    vp->applyIndex(int(d));
+    return true;
+}
+
+void WuiSync::handleEvent(Peer* p, Node* n, const QJsonObject& f)
 {
     const QString name = f.value("name").toString();
     auto it = n->spec->events.constFind(name);
     if (it == n->spec->events.constEnd()) {
-        violation(QStringLiteral("no event '%1' on <%2>").arg(name.left(32), n->el->tag()));
+        violation(p, QStringLiteral("no event '%1' on <%2>").arg(name.left(32), n->el->tag()));
         return;
     }
     // Rule 2: only an event the document handles. A forged `clicked` for a
     // button with no onClicked has nothing to do and is refused.
     const QMetaMethod sig = findSignal(n->el, name);
     if (!sig.isValid() || !n->el->hasHandler(sig)) {
-        violation(QStringLiteral("unhandled event '%1'").arg(name));
+        violation(p, QStringLiteral("unhandled event '%1'").arg(name));
         return;
     }
     // Rule 3: a real browser fires nothing on a disabled or hidden node; a
@@ -500,14 +777,14 @@ void WuiSync::handleEvent(Node* n, const QJsonObject& f)
     const QJsonArray args = f.value("args").toArray();
     const QStringList& types = it.value().argTypes;
     if (args.size() != types.size() || types.size() != sig.parameterCount()) {
-        violation(QStringLiteral("'%1' takes %2 argument(s)").arg(name).arg(types.size()));
+        violation(p, QStringLiteral("'%1' takes %2 argument(s)").arg(name).arg(types.size()));
         return;
     }
     QVariantList vals;
     for (int i = 0; i < types.size(); ++i) {
         QVariant v;
         if (!fromWire(args.at(i), types.at(i), &v)) {
-            violation(QStringLiteral("'%1' argument %2 is not a %3").arg(name).arg(i).arg(types.at(i)));
+            violation(p, QStringLiteral("'%1' argument %2 is not a %3").arg(name).arg(i).arg(types.at(i)));
             return;
         }
         v.convert(sig.parameterMetaType(i));
@@ -517,34 +794,40 @@ void WuiSync::handleEvent(Node* n, const QJsonObject& f)
     argv.append(nullptr);
     for (QVariant& v : vals)
         argv.append(v.data());
+    m_actingPeer = p;
     QMetaObject::metacall(n->el, QMetaObject::InvokeMetaMethod, sig.methodIndex(), argv.data());
+    m_actingPeer = nullptr;
 }
 
-void WuiSync::handleSet(Node* n, const QJsonObject& f)
+void WuiSync::handleSet(Peer* p, Node* n, const QJsonObject& f)
 {
     const QString name = f.value("name").toString();
     // Rule 4: only an input-owned property — the rest of the tree is the
     // server's, whatever the payload says.
     auto it = n->spec->props.constFind(name);
     if (it == n->spec->props.constEnd() || !it.value().owned) {
-        violation(QStringLiteral("'%1' is not client-writable on <%2>").arg(name.left(32), n->el->tag()));
+        violation(p, QStringLiteral("'%1' is not client-writable on <%2>").arg(name.left(32), n->el->tag()));
         return;
     }
     QVariant v;
     if (!fromWire(f.value("value"), it.value().type, &v)) {
-        violation(QStringLiteral("'%1' is not a %2").arg(name, it.value().type));
+        violation(p, QStringLiteral("'%1' is not a %2").arg(name, it.value().type));
         return;
     }
     if (!interactive(n))
         return;
-    // Server wins (§9.1a mechanism 2): an edit made before the client saw the
+    // Server wins (§9.1a mechanism 2): an edit made before the browser saw the
     // server's latest deliberate write is stale — drop it, quietly.
     if (f.value("epoch").toInt(-1) < n->epoch.value(name))
         return;
 
+    m_applyingPeer = p;
     m_applyingNode = n;
     m_applyingProp = name;
+    m_actingPeer = p;
     n->el->setProperty(name.toUtf8().constData(), v);
+    m_applyingPeer = nullptr;
     m_applyingNode = nullptr;
     m_applyingProp.clear();
+    m_actingPeer = nullptr;
 }

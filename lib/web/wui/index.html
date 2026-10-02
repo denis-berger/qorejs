@@ -47,7 +47,8 @@
     var TEXT = {
         connecting: "Connecting…",
         closed: "Disconnected — reconnecting…",
-        unauthorized: "Not authorized."
+        unauthorized: "Not authorized.",
+        replaced: "This page continued in another window — reload to take it back."
     };
     app.on("status", function (s) {
         document.documentElement.setAttribute("data-wui-status", s);

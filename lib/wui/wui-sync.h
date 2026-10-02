@@ -10,42 +10,64 @@
 #include <QStringList>
 #include <QVector>
 
+class QTimer;
 class WuiElement;
 class WuiPage;
 
 // The tree-sync core (plans/wui.md §8 step 2, §11.2): lives INSIDE the
-// document's engine, owned by its Page, and speaks JSON text frames over a
-// duck-typed channel (see WuiPage). Vocabulary-neutral in its frames — ids,
+// document's engine, owned by its Page, and speaks JSON text frames over
+// duck-typed channels (see WuiPage). Vocabulary-neutral in its frames — ids,
 // ins/rm/mv/prop down, ev/set up — while the vocabulary itself comes from
 // wui-schema.json.
 //
-// Down:  {t:"schema",schema}  {t:"reset"}  {t:"ready"}
-//        {t:"ins",id,parent,index,tag,props,listen}  {t:"rm",id}
+// Down:  {t:"schema",schema}  {t:"env",route?,media?}  {t:"reset"}  {t:"ready"}
+//        {t:"ins",id,parent,index,tag,props,listen[,epochs]}  {t:"rm",id}
 //        {t:"mv",id,parent,index}  {t:"prop",id,name,value[,epoch]}
-//        {t:"focus",id}
+//        {t:"focus",id}  {t:"nav",href,replace}  {t:"back"}
 // `mv` is "take it out, then insert it at `index` of `parent`" — same parent
 // for a reorder (the keyed Repeater, §6.5.7).
 // Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}
+//        {t:"env",loc,bp}  {t:"loc",href}  {t:"bp",index}
+//
+// The registry (node ids, the values the browser has, the §9.1a epochs) is the
+// DOCUMENT's and outlives every connection: a channel is a PEER that is dumped
+// the registry on arrival and fanned out every change after. That one shape
+// serves the per-connection default (one peer at a time; a reconnect within the
+// grace period re-attaches and gets a full re-dump with the same ids and
+// epochs, so the browser can put back a half-typed draft — §9.13a) and
+// broadcast (N peers on one document, §9.6a). While no peer is attached the
+// registry keeps tracking, so a server write during an outage still bumps its
+// epoch and wins over the recovered draft.
+//
+// `env` is a per-peer handshake before the dump, only when the page has a
+// Router or a Viewport: the browser's location and breakpoint apply BEFORE the
+// first dump, so the first paint is already the right route and layout.
 //
 // Three §9.1a mechanisms: a client write is applied with the echo to THAT
-// connection suppressed (provenance); every server-originated change to an
-// input-owned property bumps a per-property epoch and crosses even into a
-// focused input (server wins), and a client write carrying an older epoch is
-// dropped; discrete input events carry the value as a signal argument.
+// peer suppressed (provenance — every other peer gets it); every
+// server-originated change to an input-owned property bumps a per-property
+// epoch and crosses even into a focused input (server wins), and a client write
+// carrying an older epoch is dropped; discrete input events carry the value as
+// a signal argument.
 //
-// Inbound is hostile by default (§9.9b): node must exist (1), the event must be
-// a schema event the document HANDLES (2), the node and its ancestors must be
-// visible and the node not disabled (3), a write must target an input-owned
-// property (4), payloads are type-checked and capped (5), and a flood or
-// repeated violations close the connection (6).
+// Inbound is hostile by default (§9.9b), per peer: node must exist (1), the
+// event must be a schema event the document HANDLES (2), the node and its
+// ancestors must be visible and the node not disabled (3), a write must target
+// an input-owned property (4), payloads are type-checked and capped (5), and a
+// flood or repeated violations close that peer's connection (6).
 class WuiSync : public QObject {
     Q_OBJECT
 public:
-    WuiSync(WuiPage* page, QObject* channel);
+    explicit WuiSync(WuiPage* page);
     ~WuiSync() override;
 
-    void start();
-    void deliverFocus(WuiElement* el);    // WuiElement::focus()
+    void start();                          // build the registry, serve waiting peers
+    void attach(QObject* channel);         // a new peer
+    int viewers() const;                   // peers past the dump
+    void deliverFocus(WuiElement* el);     // WuiElement::focus()
+    void navigated(const QString& href, bool replace);   // Router.navigate()/replace()
+    void back();                           // Router.back()
+    void mediaChanged();                   // Viewport.breakpoints reassigned
 
     struct PropSpec {
         QString type;          // string bool int real enum list map var
@@ -63,7 +85,9 @@ public:
     };
 
 signals:
-    void closed();
+    void peerClosed();       // a peer went away, for any reason
+    void peerRefused();      // … because of repeated violations (rule 6)
+    void viewersChanged();
 
 private slots:
     void onNotify();
@@ -71,6 +95,7 @@ private slots:
     void onNodeDestroyed(QObject* obj);
     void onMessage(const QString& text);
     void onChannelClosed();
+    void onChannelDestroyed(QObject* obj);
 
 private:
     struct Node {
@@ -78,41 +103,62 @@ private:
         int parent = 0;
         WuiElement* el = nullptr;
         const TagSpec* spec = nullptr;
-        QVector<int> children;                 // the client's order
+        QVector<int> children;                 // the browser's order
         QHash<int, QStringList> propsBySignal; // NOTIFY index -> props
         QHash<QString, int> epoch;             // input-owned props only
-        QHash<QString, QJsonValue> sent;       // what the browser has, per prop
+        QHash<QString, QJsonValue> sent;       // what the browsers have, per prop
+    };
+    struct Peer {
+        QObject* key = nullptr;                // the channel, also after it dies
+        QPointer<QObject> ch;
+        QMetaMethod send;
+        int sendArg = 0;                       // 0 QString, 1 QJSValue, 2 QVariant
+        bool live = false;                     // dumped; receives the fan-out
+        QTimer* envTimer = nullptr;            // waiting for the env reply
+        QElapsedTimer clock;                   // §9.9b rule 6
+        double tokens = 0;
+        int violations = 0;
     };
 
-    void send(const QJsonObject& frame);
-    void sendFocus(Node* n);
-    void insertSubtree(WuiElement* el, int parent, int index);
+    Peer* peerOf(QObject* ch) const;
+    void sendTo(Peer* p, const QJsonObject& frame);
+    void broadcast(const QJsonObject& frame, Peer* except = nullptr);
+    bool anyLive() const;
+    void dump(Peer* p);
+    void sendSubtree(Peer* p, Node* n, int index);
+    void dropPeer(Peer* p, bool refused);
+    void closePeer(Peer* p, int code, const QString& reason);
+
+    Node* registerSubtree(WuiElement* el, int parent, int index);
     void unregisterSubtree(int id);
+    QJsonObject insFrame(Node* n, int index) const;
     QJsonObject propsOf(Node* n, bool omitDefaults) const;
     QJsonValue wireValue(Node* n, const QString& prop) const;
     QStringList listenedEvents(Node* n) const;
     bool interactive(Node* n) const;
-    void violation(const QString& why);
-    void handleEvent(Node* n, const QJsonObject& f);
-    void handleSet(Node* n, const QJsonObject& f);
+    void flushFocus();
+
+    bool violation(Peer* p, const QString& why);   // true when the peer was closed
+    void handleEvent(Peer* p, Node* n, const QJsonObject& f);
+    void handleSet(Peer* p, Node* n, const QJsonObject& f);
+    void handleEnv(Peer* p, const QJsonObject& f);
+    bool applyLocation(Peer* p, const QJsonValue& href);
+    bool applyBreakpoint(Peer* p, const QJsonValue& index);
 
     WuiPage* m_page;
-    QPointer<QObject> m_channel;
-    QMetaMethod m_send;
-    int m_sendArg = 0;            // 0 QString, 1 QJSValue, 2 QVariant
     bool m_started = false;
-    bool m_closed = false;
+    QList<QPointer<QObject>> m_waiting;    // attached before start()
+    QList<Peer*> m_peers;
 
     QHash<int, Node*> m_byId;
     QHash<QObject*, Node*> m_byObj;
     int m_nextId = 1;
 
-    // provenance: the (node, prop) a client write is being applied to
+    // provenance: the (peer, node, prop) a client write is being applied to
+    Peer* m_applyingPeer = nullptr;
     Node* m_applyingNode = nullptr;
     QString m_applyingProp;
-
-    // §9.9b rule 6
-    QElapsedTimer m_rateClock;
-    double m_tokens = 0;
-    int m_violations = 0;
+    Peer* m_actingPeer = nullptr;          // whose event is being handled
+    QPointer<WuiElement> m_pendingFocus;
+    bool m_warnedSharedViewport = false;
 };

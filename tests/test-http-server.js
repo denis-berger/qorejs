@@ -107,6 +107,9 @@ writeFile(root + '/index.html', '<h1>home</h1>');
 writeFile(root + '/app.css', 'body{}');
 writeFile(root + '/sub/page.html', 'nested');
 server.serveStatic(root, '/static');
+// A single-page-app mount: a browser navigating to a path with no file gets
+// the fallback file; anything else still 404s.
+server.serveStatic(root, '/app', 'index.html');
 // Explicit route under the same prefix must win over a same-named file.
 writeFile(root + '/override', 'FILE');
 server.get('/static/override', function (req) { return 'ROUTE'; });
@@ -118,7 +121,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 18;
+var total = 20;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { Fs.removeTree(root); console.log('OK: http_server'); exit(0); }
@@ -257,6 +260,27 @@ function onReply(cb) {
     signalToPromise(reply, 'finished').then(function () {
         assert(reply.statusCode() === 404, '/static missing 404: ' + reply.statusCode());
         finish('static 404');
+    });
+})();
+
+(function () {  // SPA fallback: a navigation (Accept: text/html) to a missing path
+    var req = new QNetworkRequest(base + '/app/deep/link');
+    req.setRawHeader('Accept', 'text/html,application/xhtml+xml');
+    var reply = nam.get(req);
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 200, '/app deep link 200: ' + reply.statusCode());
+        assert(reply.readAll().toString() === '<h1>home</h1>', '/app deep link gets the fallback');
+        finish('static spa fallback');
+    });
+})();
+
+(function () {  // … but a missing asset under the same mount is still a 404
+    var req = new QNetworkRequest(base + '/app/missing.js');
+    req.setRawHeader('Accept', '*/*');
+    var reply = nam.get(req);
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.statusCode() === 404, '/app missing asset 404: ' + reply.statusCode());
+        finish('static spa fallback leaves assets 404');
     });
 })();
 

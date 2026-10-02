@@ -349,9 +349,14 @@ server.get("/a/<arg>/b/<arg>",    (req, x, y) => `${x}-${y}`)   // also req.para
 for any request path beginning with `urlPrefix` that no explicit route claimed
 (explicit routes always win — it's a fallback). Auto-mime; a directory request
 serves `index.html`; traversal outside `dir` is refused. Mounts stack.
+A third argument names a single-page-app fallback. A browser navigating to a
+path under the prefix that has no file (the request accepts `text/html`) gets
+that file instead of a 404. This serves a deep link into a client-routed
+app. A missing script or stylesheet still gets a 404.
 
 ```js
 server.serveStatic("/var/www", "/static")   // GET /static/app.css -> /var/www/app.css
+server.serveStatic("/var/www/app", "/", "index.html")   // GET /settings (a page) -> index.html
 ```
 
 **Streaming** (chunked transfer). `stream(method, path, handler)` hands the

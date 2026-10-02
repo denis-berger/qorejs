@@ -1,12 +1,9 @@
 #pragma once
 
+#include "wui-slot.h"
+
 #include <QJSValue>
-#include <QList>
-#include <QObject>
-#include <QPointer>
 #include <QQmlComponent>
-#include <QQmlParserStatus>
-#include <QtQmlIntegration>
 
 class QQmlContext;
 class WuiElement;
@@ -29,9 +26,8 @@ class WuiElement;
 // object (`todos.map(t => t.id === id ? changed : t)` keeps the others) is not
 // touched at all; a changed entry is reassigned whole and the row's bindings
 // re-run (§6.5.5) — the sync core sends only values that actually changed.
-class WuiRepeater : public QObject, public QQmlParserStatus {
+class WuiRepeater : public WuiSlot {
     Q_OBJECT
-    Q_INTERFACES(QQmlParserStatus)
     QML_NAMED_ELEMENT(Repeater)
 
     Q_PROPERTY(QJSValue model READ model WRITE setModel NOTIFY modelChanged)
@@ -54,10 +50,6 @@ public:
 
     Q_INVOKABLE QObject* itemAt(int index) const;
 
-    const QList<WuiElement*>& items() const { return m_items; }
-    void setHost(WuiElement* host);
-
-    void classBegin() override {}
     void componentComplete() override;
 
 signals:
@@ -73,8 +65,7 @@ private:
         int index = 0;
         WuiElement* item = nullptr;
         QQmlContext* ctx = nullptr;
-        bool dataProp = false;     // the delegate declares `modelData`
-        bool indexProp = false;    // … `index`
+        QSet<QString> declared;    // `modelData`/`index` the delegate declares itself
     };
 
     void sync();
@@ -83,15 +74,12 @@ private:
     bool create(Row& row);
     void setData(Row& row, const QJSValue& data);
     void setIndex(Row& row, int index);
-    void destroyRow(Row& row);
-    void itemDestroyed(QObject* obj);
+    void itemDestroyed(QObject* obj) override;
 
     QJSValue m_model;
     QString m_keyField;
     QPointer<QQmlComponent> m_delegate;
-    QPointer<WuiElement> m_host;
     QList<Row> m_rows;
-    QList<WuiElement*> m_items;
     bool m_complete = false;
     bool m_syncing = false;
     bool m_dirty = false;

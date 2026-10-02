@@ -17,9 +17,9 @@
 //
 // Children route like TuiItem (quirk #27): an Element child joins the visual
 // tree, anything else (Timer, Connections, a Qore binding) is a resource. A
-// Repeater child is a SLOT: its delegates take its place among the element's
-// children, in declaration order (`Ul { Li {}  Repeater {}  Li {} }`).
-class WuiRepeater;
+// Repeater or Route child is a SLOT: its delegates take its place among the
+// element's children, in declaration order (`Ul { Li {}  Repeater {}  Li {} }`).
+class WuiSlot;
 
 class WuiElement : public QObject, public QQmlParserStatus {
     Q_OBJECT
@@ -30,6 +30,7 @@ class WuiElement : public QObject, public QQmlParserStatus {
     // band 1 — the global attributes (§9.4a). Every one of these is mirrored;
     // their wire routes live in wui-schema.json's "base".
     Q_PROPERTY(QString text MEMBER m_text NOTIFY textChanged)
+    Q_PROPERTY(QString html MEMBER m_html NOTIFY htmlChanged)
     Q_PROPERTY(QStringList classes MEMBER m_classes NOTIFY classesChanged)
     Q_PROPERTY(bool visible MEMBER m_visible NOTIFY visibleChanged)
     Q_PROPERTY(QString title MEMBER m_title NOTIFY titleChanged)
@@ -64,6 +65,10 @@ public:
 
     bool isComplete() const { return m_complete; }
 
+    // `text` with the HTML specials escaped, for building `html` from data:
+    // `html: "<b>" + escapeHtml(name) + "</b>"`.
+    Q_INVOKABLE QString escapeHtml(const QString& text) const { return text.toHtmlEscaped(); }
+
     // Move the browser's keyboard focus here — an imperative DOM call the
     // tree cannot express (plans/wui.md §9.8a names it hook territory; this
     // one is common enough to be built in). Not yet in the browser (just
@@ -78,6 +83,7 @@ public:
 signals:
     void tagChanged();
     void textChanged();
+    void htmlChanged();
     void classesChanged();
     void visibleChanged();
     void titleChanged();
@@ -101,12 +107,15 @@ private:
     static qsizetype dataCount(QQmlListProperty<QObject>* list);
     static QObject* dataAt(QQmlListProperty<QObject>* list, qsizetype i);
     void childGone(QObject* child);
+    friend class WuiSlot;
     friend class WuiRepeater;
+    friend class WuiRoute;
     void rebuildChildren();       // re-expand m_slots; emits childElementsChanged
-    void dropRepeater(WuiRepeater* r);
+    void dropSlot(WuiSlot* s);
 
     QString m_tag;
     QString m_text;
+    QString m_html;
     QStringList m_classes;
     bool m_visible = true;
     QString m_title;
@@ -115,7 +124,7 @@ private:
     QVariantMap m_attrs;
     QString m_hook;
 
-    QList<QObject*> m_slots;           // declared elements + Repeaters, in order
+    QList<QObject*> m_slots;           // declared elements + slots (Repeater, Route), in order
     QList<WuiElement*> m_children;     // m_slots expanded
     QList<QObject*> m_resources;
     WuiElement* m_parentElement = nullptr;

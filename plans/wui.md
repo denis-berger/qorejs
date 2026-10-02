@@ -1,9 +1,11 @@
 # WUI — web apps written in QML
 
-> **Status: designed; being implemented (§11).** Landed so far: rung 0 (a
-> browser on the state seam + cookie login, §11.1), rung 1 slices 1–2
-> (`--serve-web`, the `Wui` plugin, the keyed `Repeater`, TodoMVC — §11.6,
-> §11.7). The 2026-07 review pass decided
+> **Status: rung 0 and rung 1 implemented (§11).** Landed: rung 0 (a
+> browser on the state seam + cookie login, §11.1) and rung 1 in three slices
+> (`--serve-web`, the `Wui` plugin, the keyed `Repeater`, TodoMVC, `Router`/
+> `Route`, `Viewport`, `html`, resume, broadcast — §11.6–§11.8). Open: hooks
+> (§9.8a), SSR + adopt-and-patch (§9.13a), thread-per-connection (§9.6a).
+> The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
 > parked until real apps force them). Keyed Repeater reconciliation is
@@ -413,7 +415,8 @@ abstraction; CSS is the theming abstraction (§2.2).
   `flexDirection: Viewport.breakpoint === Viewport.Narrow ? "column" : "row"`.
   Pure-styling responsiveness stays in tier-2/3 CSS `@media` rules and
   costs nothing; `Viewport` is for when the *tree* must differ (drop a
-  sidebar), not when the style must.
+  sidebar), not when the style must. *(Built as an instance with app-named
+  breakpoints, not this singleton-with-enums — §11.8.)*
 
 So the quartet is a **trio**: `Repeater`, `Router`/`Route`, `Viewport`.
 
@@ -686,7 +689,7 @@ a session's object graph.
 | # | Question | Notes |
 |---|----------|-------|
 | 9.1 | Two-way input idiom | **DECIDED** → §9.1a: onChanged-writes-back convention, no sugar; the real work is three wire mechanisms in the sync core (tui-remote §10.18 twin) |
-| 9.2 | Inline content | `markup` (BBCode, Tui precedent) vs sanitized `html:` vs both. Lean: sanitized `html:` — the target audience writes HTML natively, and BBCode fights insight 2 (embrace-HTML frameworks win); `markup` only if Tui-sharing ever matters |
+| 9.2 | Inline content | **DECIDED** (§11.8): sanitized `html` — a band-1 property, an allow-list tokenizer in the patcher that builds nodes with `createElement` (never `innerHTML`), plus `escapeHtml()` for data. No `markup`: the target audience writes HTML natively, and BBCode fights insight 2 |
 | 9.3 | Array state ergonomics | **superseded by §6.5**: keyed Repeater reconciliation (`keyField`) is required regardless; the residual question is only whether a `ListModel`-ish element is *also* offered for granular sync |
 | 9.4 | Attribute coverage | **DECIDED** → §9.4a: three bands — global attrs typed once, per-element typed set (interactive attrs mandatory), `attrs: {}` map for the tail; enums for enum-valued attrs; codegen table decided before element #3 |
 | 9.5 | Event payloads | **DECIDED** → §9.5a: subscription-driven listeners, minimal typed payloads from the §9.4a codegen table, typed positional signal params, continuous events client-local, handler-implies-preventDefault |
@@ -1557,8 +1560,111 @@ emits them).
   localStorage. The footer count is `Strong` + `Span`, which avoids `markup`,
   so §9.2 is still open.
 
-**Next slice (3):** `Router`, `Viewport`, grace timeout + resume + form
-recovery (§9.13a), broadcast mode (§9.6a), the §9.2 inline-content decision.
+### 11.8 Rung 1, slice 3 — LANDED 2026-10-02: routing, viewport, resume, broadcast, html
+
+Everything §11.7 left for this slice. One restructuring made three of the five
+features small.
+
+- **The registry belongs to the document, and a channel is a PEER.**
+  `WuiSync` used to be created per channel and to die with it. Now it lives
+  as long as the Page. It holds the node ids, the last-sent value of every
+  property and the §9.1a epochs. Channels are peers attached to it. A
+  joining peer is dumped the registry; every later change is fanned out to
+  the live peers. With no peer attached, the registry keeps tracking, so
+  epochs still bump. Three of this slice's features follow from that shape:
+  - **resume** is `attach()` of a new socket to the same Page. The re-dump
+    carries the same ids and the current epochs (`ins.epochs`).
+  - **broadcast** is N peers on one Page.
+  - **a server write during an outage** still bumps its epoch, which is
+    exactly what §9.13a item 4 needs: the draft recovered client-side loses
+    to a server write the tab never saw.
+
+  The state seam's §10.5a lessons carried over as planned. The NOTIFY
+  connections belong to the document and are not made per peer.
+  Provenance is per peer: the writer is not echoed, every other peer gets
+  the value *without* an epoch, because one viewer's typing is not a server
+  write. `closed`/destroyed/violation all funnel into one idempotent
+  `dropPeer`. Rate limits and violation counts are per peer. One ordering
+  bug surfaced on the way: a policy close must go on the wire BEFORE the page
+  reports the drop. The host ends the session on that report and would
+  otherwise close the socket with 1000 first.
+- **The `env` handshake.** When a Page has a Router or a Viewport, a joining
+  peer gets `{t:"env",route,media}` before the dump. It answers
+  `{t:"env",loc,bp}` (2 s timeout, then defaults). Both apply BEFORE the
+  dump, so a deep link in a narrow window paints the right route and layout
+  the first time. The test asserts that no `prop`/`ins` frame follows
+  `ready`. The cost is one round trip, and only for pages that use either
+  element. Later changes are `{t:"loc",href}` (popstate, hashchange, an
+  intercepted path-mode link) and `{t:"bp",index}` (on a crossing only).
+  Both are validated as rule-5 payloads. Server-initiated navigation is
+  `{t:"nav",href,replace}` / `{t:"back"}`. `pushState` fires nothing, so
+  there is no echo to suppress.
+- **`Router`** is a plain instance, `Router { mode: Router.Hash|Router.Path }`
+  (hash by default), with `path`/`query`/`href`, `navigate`/`replace`/`back`
+  and `match(pattern)` (`:name` captures, a final `*`). **`Route`** is a
+  slot, like `Repeater`. A shared base class, `WuiSlot`, was extracted: the
+  delegate instantiation, the host wiring and the deferred retirement. A
+  Route instantiates its delegate only while its pattern matches, and keeps
+  it across a params change. In path mode the patcher turns plain same-origin
+  links into history entries. `HttpServer.serveStatic(dir, prefix,
+  fallback)` gained a single-page-app fallback: a navigation (`Accept:
+  text/html`) to a path with no file gets the shell, and a missing asset
+  still 404s.
+- **`Viewport` is an instance, not the §5.3 singleton.** A per-engine
+  singleton cannot tell which Page it belongs to, and the named enums of the
+  sketch (`Viewport.Narrow`) would freeze the breakpoint set. Breakpoints are
+  the app's: `breakpoints: [{name, media}]` plus `fallback` (defaults:
+  narrow < 600, medium < 1024, wide). The patcher runs `matchMedia` and
+  reports only the index of the first match, once per crossing. The test
+  asserts one frame across three resize steps.
+- **Resume (§9.13a items 2–4).** The host's first frame is
+  `{t:"session",id,resumed}`. The tab keeps the id in `sessionStorage` and
+  reconnects with `?resume=<id>`. The same principal within
+  `QOREJS_WEB_GRACE` (30 s) re-attaches. A session that still LOOKS attached
+  is ambiguous. It may be a wifi blip: the old socket is dead, but TCP has
+  not told the server yet. Or it may be a duplicated tab, which copies
+  `sessionStorage`, id included. The host pings the old socket for 1 s. A pong
+  means a live duplicate, which gets a fresh instance. Silence means a dead
+  socket: the newcomer takes over, and the old socket is closed with 4002,
+  which the patcher treats as stop ("replaced", no reconnect), so two tabs
+  cannot ping-pong a session. Tested for real by SIGSTOPping a connected
+  client. Form recovery runs only on a
+  resumed session, since ids from a different instance mean nothing.
+  Before `reset` the patcher snapshots every input-owned value that differs
+  from what the server last sent, with its epoch, plus focus and caret.
+  After `ready` it re-applies the snapshot wherever the re-dumped epoch is
+  not higher, and sends the drafts as ordinary `set`s.
+- **Broadcast (§9.6a)** is `--serve-web --broadcast`: one Session loaded with
+  `broadcast: true`, where every socket is `attach()`ed. `Page.viewers`
+  counts the browsers. `principal` is empty, because there is no single
+  viewer to name. Sharing the route, but not the viewport, is deliberate.
+  A newcomer follows the document's route (`nav` replace after its dump),
+  and any viewer's navigation moves everyone. A shared document has no one
+  window to follow, so `Viewport` stays at `fallback` (warned once).
+  Per the test rule, the broadcast test asserts only peer-local
+  invariants.
+- **§9.2 decided: sanitized `html`.** It is a band-1 string property. The
+  patcher builds it with its own allow-list tokenizer and `createElement`,
+  never `innerHTML`, so the safety property holds by construction. That
+  also makes it testable in the fake DOM; the Chrome smoke checks the same
+  string in a real browser.
+  - **Allowed:** inline tags, `class/title/lang/dir`, and `a href` limited to
+    http(s), mailto, tel and relative targets.
+  - **Removed:** `script`/`style`/… are dropped with their content; other
+    unknown tags keep their text.
+  - **Placement:** it is rendered between the leading `text` and the
+    children. An update replaces only its own nodes.
+  - **Escaping:** `escapeHtml()` on every element covers data interpolation.
+
+  TodoMVC's footer count is now `html: "<strong>" + n + "</strong> items
+  left"`, and its filters are plain `#/active` links read by a `Router`. The
+  back button works with no navigation code in the app.
+
+Tests: `wui-dom-check.js` gained a fake window (location, history,
+matchMedia, sessionStorage), and modes `route`/`path`, `resume`, `grace` and
+`broadcast`. `dom` checks the sanitizer, `todo` follows hash links and the
+back button, and the Chrome smoke adds a path-mode deep link and the
+sanitized markup. `test-http-server.js` covers the SPA fallback.
 
 ## 12. Related
 

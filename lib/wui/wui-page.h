@@ -1,6 +1,8 @@
 #pragma once
 
 #include "wui-element.h"
+#include "wui-router.h"
+#include "wui-viewport.h"
 
 #include <QPointer>
 
@@ -13,10 +15,16 @@ class WuiSync;
 // QObject with a `send(text)` method and a `message(QString)` signal will do —
 // in practice the server-side WebSocket wrapper `--serve-web` hands each
 // session as an INITIAL property (the screen seam's ttyDevice shape). An
-// optional `closed(...)` signal stops the sync and is re-emitted as `closed()`.
+// optional `closed(...)` signal ends that peer; the document lives on.
+//
+// `attach(channel)` adds a peer later: a browser resuming a session within the
+// host's grace period (it gets a full re-dump — same node ids, same epochs), or
+// one more viewer of a `broadcast` document (one document, every viewer sees
+// and drives it). Without `broadcast`, a new peer replaces the old one.
 //
 // `principal` is who the connection authenticated as (empty when the host has
-// no credentials configured) — the document branches on it.
+// no credentials configured, and in broadcast mode) — the document branches on
+// it. `viewers` counts the browsers currently showing the page.
 class WuiPage : public WuiElement {
     Q_OBJECT
     QML_NAMED_ELEMENT(Page)
@@ -24,6 +32,8 @@ class WuiPage : public WuiElement {
     Q_PROPERTY(QStringList stylesheets MEMBER m_stylesheets NOTIFY stylesheetsChanged)
     Q_PROPERTY(QObject* channel READ channel WRITE setChannel NOTIFY channelChanged)
     Q_PROPERTY(QString principal MEMBER m_principal NOTIFY principalChanged)
+    Q_PROPERTY(bool broadcast MEMBER m_broadcast NOTIFY broadcastChanged)
+    Q_PROPERTY(int viewers READ viewers NOTIFY viewersChanged)
 
 public:
     explicit WuiPage(QObject* parent = nullptr);
@@ -31,25 +41,42 @@ public:
 
     QObject* channel() const { return m_channel; }
     void setChannel(QObject* ch);
+    Q_INVOKABLE void attach(QObject* channel);
+    bool isBroadcast() const { return m_broadcast; }
+    int viewers() const;
 
     void componentComplete() override;
 
-    // WuiElement::focus() of an element under this page.
-    void deliverFocus(WuiElement* el);
+    // Wiring for the non-node helpers (each registers itself on completion).
+    WuiRouter* router() const { return m_router; }
+    void setRouter(WuiRouter* r);
+    WuiViewport* viewport() const { return m_viewport; }
+    void setViewport(WuiViewport* v);
+    void deliverFocus(WuiElement* el);                    // WuiElement::focus()
+    void navigated(const QString& href, bool replace);    // Router.navigate()
+    void historyBack();                                   // Router.back()
+    void mediaChanged();                                  // Viewport.breakpoints
 
 signals:
     void stylesheetsChanged();
     void channelChanged();
     void principalChanged();
-    // The channel closed (the browser went away). The host tears the session
-    // down; a document may also react.
+    void broadcastChanged();
+    void viewersChanged();
+    // A browser connection closed (any reason). The document lives on: the
+    // host decides when it ends (grace period, broadcast).
     void closed();
+    // … closed by the page itself after repeated protocol violations (§9.9b
+    // rule 6): the host ends the session at once, no grace.
+    void refused();
+    void routerChanged();
 
 private:
-    void maybeStart();
-
     QStringList m_stylesheets;
     QPointer<QObject> m_channel;
     QString m_principal;
+    bool m_broadcast = false;
     WuiSync* m_sync = nullptr;
+    QPointer<WuiRouter> m_router;
+    QPointer<WuiViewport> m_viewport;
 };

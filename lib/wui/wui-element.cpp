@@ -1,6 +1,6 @@
 #include "wui-element.h"
 #include "wui-page.h"
-#include "wui-repeater.h"
+#include "wui-slot.h"
 
 WuiElement::WuiElement(QObject* parent) : QObject(parent) {}
 
@@ -12,7 +12,7 @@ WuiElement::~WuiElement()
         if (c->m_parentElement == this)
             c->m_parentElement = nullptr;
     for (QObject* s : std::as_const(m_slots))
-        if (auto* r = qobject_cast<WuiRepeater*>(s))
+        if (auto* r = qobject_cast<WuiSlot*>(s))
             r->setHost(nullptr);
 }
 
@@ -33,7 +33,7 @@ void WuiElement::appendData(QQmlListProperty<QObject>* list, QObject* obj)
         // child is dropped from the list instead.
         connect(el, &QObject::destroyed, self, &WuiElement::childGone);
         self->rebuildChildren();
-    } else if (auto* r = qobject_cast<WuiRepeater*>(obj)) {
+    } else if (auto* r = qobject_cast<WuiSlot*>(obj)) {
         self->m_slots.append(r);
         r->setHost(self);
         self->rebuildChildren();
@@ -60,7 +60,7 @@ void WuiElement::rebuildChildren()
 {
     QList<WuiElement*> next;
     for (QObject* s : std::as_const(m_slots)) {
-        if (auto* r = qobject_cast<WuiRepeater*>(s)) {
+        if (auto* r = qobject_cast<WuiSlot*>(s)) {
             for (WuiElement* d : r->items()) {
                 d->m_parentElement = this;
                 next.append(d);
@@ -78,7 +78,7 @@ void WuiElement::rebuildChildren()
         emit childElementsChanged();
 }
 
-void WuiElement::dropRepeater(WuiRepeater* r)
+void WuiElement::dropSlot(WuiSlot* r)
 {
     if (m_slots.removeAll(r))
         rebuildChildren();

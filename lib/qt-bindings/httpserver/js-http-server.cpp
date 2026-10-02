@@ -705,13 +705,14 @@ QHttpServerResponse JsHttpServer::buildResponse(const QJSValue& result)
 
 // -----------------------------------------------------------------------------
 
-void JsHttpServer::serveStatic(const QString& rootDir, const QString& urlPrefix)
+void JsHttpServer::serveStatic(const QString& rootDir, const QString& urlPrefix,
+                               const QString& fallback)
 {
     const QString root = QFileInfo(rootDir).absoluteFilePath();
     QString prefix = urlPrefix.isEmpty() ? QStringLiteral("/") : urlPrefix;
     if (!prefix.startsWith(u'/'))
         prefix.prepend(u'/');
-    m_staticMounts.prepend({prefix, root});   // newest first
+    m_staticMounts.prepend({prefix, root, fallback});   // newest first
     installMissingHandler();
 }
 
@@ -727,12 +728,15 @@ void JsHttpServer::installMissingHandler()
         [this](const QHttpServerRequest& req, QHttpServerResponder& responder) {
             using SC = QHttpServerResponse::StatusCode;
             const QString path = req.url().path();
+            const StaticMount* spa = nullptr;
 
             for (const auto& mount : std::as_const(m_staticMounts)) {
-                const QString& prefix = mount.first;
-                const QString& root   = mount.second;
+                const QString& prefix = mount.prefix;
+                const QString& root   = mount.root;
                 if (!path.startsWith(prefix))
                     continue;
+                if (!spa && !mount.fallback.isEmpty())
+                    spa = &mount;
 
                 QString rel = path.mid(prefix.size());
                 while (rel.startsWith(u'/'))
@@ -757,6 +761,14 @@ void JsHttpServer::installMissingHandler()
 
                 responder.sendResponse(QHttpServerResponse::fromFile(canon));
                 return;
+            }
+            if (spa && req.method() == QHttpServerRequest::Method::Get
+                && req.value("Accept").contains("text/html")) {
+                const QString f = QDir(spa->root).filePath(spa->fallback);
+                if (QFileInfo(f).isFile()) {
+                    responder.sendResponse(QHttpServerResponse::fromFile(f));
+                    return;
+                }
             }
             responder.sendResponse(QHttpServerResponse(SC::NotFound));
         });

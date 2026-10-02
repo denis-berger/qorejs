@@ -1,7 +1,9 @@
 // The Wui fixture the rung-1 tests drive (tests/tui/test-wui-rung1.sh): one of
 // each mechanism — a bound text, a handled and an unhandled button, an
 // input-owned value with a discrete Enter event, a checkbox, visibility, a
-// disabled control, and a child the server destroys.
+// disabled control, a child the server destroys, sanitized `html`, a server
+// write that lands while the browser is away (resume), and the viewer count
+// (broadcast).
 import QtQml
 import Wui
 
@@ -39,4 +41,17 @@ Page {
     }
     Button { attrs: ({ "data-k": "kill" }); text: "kill"; onClicked: victim.destroy() }
     Small { attrs: ({ "data-k": "who" }); text: "principal=" + page.principal }
+    Small { attrs: ({ "data-k": "viewers" }); text: "viewers=" + page.viewers }
+    P {
+        attrs: ({ "data-k": "rich" })
+        text: "lead "
+        html: page.clicks >= 5 ? "<i>changed</i>"
+            : "<b>bold</b> <script>alert(1)</script><img src=x onerror=alert(1)>"
+            + "<a href=\"javascript:alert(1)\" onclick=\"x()\">bad</a> "
+            + "<a href=\"https://example.com/?a=1&amp;b=2\" class=\"ext\">ok</a> &lt;3 <em>a<i>b</em>c"
+        Span { text: "child" }
+    }
+    Span { attrs: ({ "data-k": "esc" }); html: "<b>" + escapeHtml(page.entered) + "</b>" }
+    Timer { id: later; interval: 300; onTriggered: page.draft = "server" }
+    Button { attrs: ({ "data-k": "later" }); text: "later"; onClicked: later.start() }
 }

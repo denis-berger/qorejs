@@ -6,9 +6,9 @@
 // Double-click a todo to edit it in place — the keyed Repeater (§6.5) is what
 // lets an edit survive other rows being toggled or removed meanwhile.
 //
-// Differences from the spec: the todos live in this instance (one per browser
-// tab, gone on reload) rather than localStorage, and the filters are state, not
-// URL routes, until Wui has a Router.
+// One difference from the spec: the todos live in this instance (one per
+// browser tab — a reload within the host's grace period resumes it, a new tab
+// starts empty) rather than in localStorage.
 import QtQml
 import Wui
 
@@ -20,7 +20,12 @@ Page {
     // --- state: plain properties ARE the store ------------------------------
     property var todos: []                  // [{ id, title, done }]
     property int nextId: 1
-    property string filter: "all"           // all | active | completed
+
+    // The filter is the URL (#/, #/active, #/completed): links, back/forward
+    // and a reload all work without a line of navigation code.
+    Router { id: router }
+    readonly property string filter:
+        router.path === "/active" ? "active" : router.path === "/completed" ? "completed" : "all"
 
     readonly property var shown:
         filter === "active"    ? todos.filter(t => !t.done)
@@ -132,17 +137,13 @@ Page {
 
             Span {
                 classes: ["todo-count"]
-                Strong { text: String(page.remaining) }
-                Span { text: page.remaining === 1 ? " item left" : " items left" }
+                html: "<strong>" + page.remaining + "</strong> item" + (page.remaining === 1 ? "" : "s") + " left"
             }
             Ul {
                 classes: ["filters"]
-                Li { A { href: "#/"; text: "All"; classes: page.filter === "all" ? ["selected"] : []
-                         onClicked: page.filter = "all" } }
-                Li { A { href: "#/active"; text: "Active"; classes: page.filter === "active" ? ["selected"] : []
-                         onClicked: page.filter = "active" } }
-                Li { A { href: "#/completed"; text: "Completed"; classes: page.filter === "completed" ? ["selected"] : []
-                         onClicked: page.filter = "completed" } }
+                Li { A { href: "#/"; text: "All"; classes: page.filter === "all" ? ["selected"] : [] } }
+                Li { A { href: "#/active"; text: "Active"; classes: page.filter === "active" ? ["selected"] : [] } }
+                Li { A { href: "#/completed"; text: "Completed"; classes: page.filter === "completed" ? ["selected"] : [] } }
             }
             Button {
                 classes: ["clear-completed"]

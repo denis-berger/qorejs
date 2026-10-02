@@ -10,6 +10,17 @@
 //   qorejs wui-dom-check.js todo <host:port>      TodoMVC (examples/wui/todo.qml), incl. the
 //                                                 §6.5 acceptance test: an edit in progress
 //                                                 survives other rows' toggle/remove
+//   qorejs wui-dom-check.js route|path <host:port>  Router/Route/Viewport, hash and path
+//                                                 mode (fixtures/wui-route{,-path}.qml)
+//   qorejs wui-dom-check.js resume <host:port>    a tab reconnecting within the grace
+//                                                 period: same document, drafts back
+//   qorejs wui-dom-check.js grace <host:port>     … after it (QOREJS_WEB_GRACE=1): fresh
+//   qorejs wui-dom-check.js broadcast <host:port> two viewers of a --broadcast document
+//   qorejs wui-dom-check.js hold <host:port>      connect, click twice, print the session
+//                                                 id, then sit (the runner SIGSTOPs it)
+//   qorejs wui-dom-check.js takeover <host:port> <id>
+//                                                 resume that id while its socket is
+//                                                 silent: the newcomer takes over
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -83,6 +94,7 @@ Elem.prototype.focus = function () {
     if (prev) prev.dispatch("blur");
     this.dispatch("focus");
 };
+Elem.prototype.setSelectionRange = function (a, b) { this.selectionStart = a; this.selectionEnd = b; };
 Elem.prototype.text = function () {
     return this.childNodes.map(function (c) { return c.nodeType === 3 ? c.data : c.text(); }).join("");
 };
@@ -93,7 +105,87 @@ function FakeDocument() {
     this.root = new Elem("div");
     this.body.appendChild(this.root);
 }
+Object.defineProperty(FakeDocument.prototype, "activeElement", {
+    get: function () { return focusedEl; }
+});
 FakeDocument.prototype.createElement = function (t) { return new Elem(t); };
+
+// --- a fake window: location + history + matchMedia + sessionStorage ----------
+// Enough of the browser's navigation model for wui.js: pushState/replaceState
+// fire nothing (as in a browser), back() fires popstate, a native hash link is
+// `followHash` (hashchange), and `resize` flips the max-width queries whose
+// answer changed, firing their `change` listeners.
+function FakeWindow(href, width) {
+    var self = this, store = {};
+    this.listeners = {};
+    this.location = { pathname: "/", search: "", hash: "" };
+    this.width = width || 1000;
+    this.mqls = [];
+    this.sessionStorage = {
+        getItem: function (k) { return k in store ? store[k] : null; },
+        setItem: function (k, v) { store[k] = String(v); },
+        removeItem: function (k) { delete store[k]; }
+    };
+    var snap = function () {
+        return { pathname: self.location.pathname, search: self.location.search, hash: self.location.hash };
+    };
+    this._set = function (h) {
+        if (h.charAt(0) === "#") { self.location.hash = h; return; }
+        var i = h.indexOf("#"), before = i < 0 ? h : h.slice(0, i);
+        self.location.hash = i < 0 ? "" : h.slice(i);
+        var q = before.indexOf("?");
+        self.location.pathname = q < 0 ? before : before.slice(0, q);
+        self.location.search = q < 0 ? "" : before.slice(q);
+    };
+    this.entries = [];
+    this.at = -1;
+    this.history = {
+        pushState: function (st, t, h) {
+            self._set(h);
+            self.entries.length = self.at + 1;
+            self.entries.push(snap());
+            self.at++;
+        },
+        replaceState: function (st, t, h) { self._set(h); self.entries[self.at] = snap(); },
+        back: function () {
+            if (self.at <= 0) return;
+            self.at--;
+            var e = self.entries[self.at];
+            self.location.pathname = e.pathname; self.location.search = e.search; self.location.hash = e.hash;
+            setTimeout(function () { self.dispatch("popstate"); }, 0);
+        }
+    };
+    this.matchMedia = function (q) {
+        var m = /max-width:\s*(\d+)px/.exec(q);
+        var l = { media: q, max: m ? Number(m[1]) : Infinity, fns: [],
+                  addEventListener: function (t, fn) { this.fns.push(fn); } };
+        l.matches = self.width <= l.max;
+        self.mqls.push(l);
+        return l;
+    };
+    this._set(href || "/");
+    this.entries.push(snap());
+    this.at = 0;
+}
+FakeWindow.prototype.addEventListener = function (t, fn) {
+    (this.listeners[t] || (this.listeners[t] = [])).push(fn);
+};
+FakeWindow.prototype.dispatch = function (t) {
+    (this.listeners[t] || []).slice().forEach(function (fn) { fn({ type: t }); });
+};
+FakeWindow.prototype.followHash = function (h) {
+    this.history.pushState(null, "", h);
+    this.dispatch("hashchange");
+};
+FakeWindow.prototype.resize = function (w) {
+    this.width = w;
+    this.mqls.forEach(function (l) {
+        var now = w <= l.max;
+        if (now === l.matches) return;
+        l.matches = now;
+        l.fns.forEach(function (fn) { fn({ matches: now }); });
+    });
+};
 FakeDocument.prototype.createTextNode = function (d) { return new Text(d); };
 FakeDocument.prototype.getElementById = function () { return this.root; };
 
@@ -221,6 +313,8 @@ if (mode === "dom") {
             return app.nodes[id].el === k("draft"); })[0]];
         if (!(n.epoch.value >= 1)) throw new Error("server write carried no epoch");
         pass("Enter: value in the payload, deliberate server write wins (epoch " + n.epoch.value + ")");
+        if (k("esc").text() !== "submitted text" || all(k("esc"), function (e) { return e.tagName === "B"; }).length !== 1)
+            throw new Error("escapeHtml: " + k("esc").text());
 
         // --- a keydown that is not Enter is not relayed --------------------
         sent = 0;
@@ -245,6 +339,25 @@ if (mode === "dom") {
         });
     }).then(function () {
         pass("disabled control: click dropped server-side");
+
+        // --- html: sanitized, built node by node, children after it --------
+        var rich = k("rich");
+        if (rich.text() !== "lead bold bad ok <3 abcchild") throw new Error("html text: " + rich.text());
+        var tags = all(rich, function () { return true; }).map(function (e) { return e.tagName; }).join(",");
+        if (tags !== "P,B,A,A,EM,I,SPAN") throw new Error("html tags: " + tags);
+        var as = all(rich, function (e) { return e.tagName === "A"; });
+        if ("href" in as[0].attributes || "onclick" in as[0].attributes)
+            throw new Error("javascript: href / onclick survived");
+        if (as[1].attributes.href !== "https://example.com/?a=1&b=2" || as[1].attributes["class"] !== "ext")
+            throw new Error("allowed link attrs: " + JSON.stringify(as[1].attributes));
+        if (kids(rich)[kids(rich).length - 1].tagName !== "SPAN") throw new Error("children not after html");
+        // An update replaces the markup in place; the child stays last.
+        for (var c = 0; c < 4; c++) k("inc").dispatch("click");
+        return until("html update", function () { return k("rich").text() === "lead changedchild"; });
+    }).then(function () {
+        if (kids(k("rich")).map(function (e) { return e.tagName; }).join(",") !== "I,SPAN")
+            throw new Error("html update left nodes behind");
+        pass("html: allow-list sanitized (script/img/onclick/javascript: gone), updates in place");
 
         // --- a node the server destroys --------------------------------------
         k("kill").dispatch("click");
@@ -446,8 +559,9 @@ if (mode === "dom") {
     // TodoMVC (examples/wui/todo.qml) through its own class names — the §6.5
     // acceptance test is the editing row surviving the other rows' updates.
     var docT = new FakeDocument();
+    var winT = new FakeWindow("/");
     var appT = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docT, root: docT.root,
-                             debounce: 40 });
+                             window: winT, debounce: 40 });
     var q = function (c) { return byClass(docT.root, c)[0]; };
     var rows = function () { return kids(q("todo-list")); };
     var labelOf = function (li) {
@@ -487,6 +601,8 @@ if (mode === "dom") {
         if (titles() !== "buy milk|walk dog|write tests") throw new Error("titles " + titles());
         if (q("new-todo").value !== "") throw new Error("new-todo not cleared");
         if (countText() !== "3 items left") throw new Error("count " + countText());
+        if (kids(q("todo-count")).map(function (e) { return e.tagName; }).join() !== "STRONG")
+            throw new Error("count markup");
         pass("add three: Enter carries the text, the server clears the input");
 
         walk = rows()[1];
@@ -545,20 +661,26 @@ if (mode === "dom") {
     }).then(function () {
         pass("blur commits (the pending input is flushed before the event)");
 
+        // The filters are plain hash links: the browser navigates natively
+        // (the fake window's followHash), the Router follows.
         var links = all(q("filters"), function (e) { return e.tagName === "A"; });
         var e = links[1].dispatch("click");
-        if (!e.defaultPrevented) throw new Error("a handled link click navigated");
+        if (e.defaultPrevented || links[1].listeners.click) throw new Error("a plain link was intercepted");
+        winT.followHash(links[1].attributes.href);
         return until("active filter", function () {
             return titles() === "walk the cat" && hasClass(links[1], "selected") && !hasClass(links[0], "selected");
         }).then(function () {
-            links[2].dispatch("click");
+            winT.followHash(links[2].attributes.href);
             return until("completed filter", function () { return titles() === "buy milk"; });
         }).then(function () {
-            links[0].dispatch("click");
+            winT.history.back();                     // back to #/active
+            return until("back", function () { return titles() === "walk the cat"; });
+        }).then(function () {
+            winT.followHash(links[0].attributes.href);
             return until("all filter", function () { return titles() === "buy milk|walk the cat"; });
         });
     }).then(function () {
-        pass("filters: Active / Completed / All");
+        pass("filters are URLs: #/active, #/completed, the back button, #/");
 
         q("clear-completed").dispatch("click");
         return until("cleared", function () {
@@ -594,6 +716,248 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "route" || mode === "path") {
+    var pathMode = mode === "path";
+    // Arrive by a deep link, in a narrow window: the FIRST dump must already be
+    // on the right route and breakpoint (the env handshake).
+    var winQ = new FakeWindow(pathMode ? "/todo/3?q=x" : "/#/todo/3?q=x", 500);
+    var docQ = new FakeDocument();
+    var framesQ = [];
+    var appQ = new Wui.App({ url: WS_URL, WebSocket: BrowserWS, document: docQ, root: docQ.root,
+                             window: winQ });
+    var origQ = appQ._frame;
+    appQ._frame = function (f) { framesQ.push(f); return origQ.call(this, f); };
+    appQ.open();
+    var kq = function (key) { return byKey(docQ.root, key); };
+    var loc = function () { return winQ.location.pathname + winQ.location.search + winQ.location.hash; };
+    var todoEl;
+
+    until("open", function () { return appQ.status === "open"; }).then(function () {
+        var ready = framesQ.map(function (f) { return f.t; }).indexOf("ready");
+        var later = framesQ.slice(ready).filter(function (f) { return f.t === "prop" || f.t === "ins"; });
+        if (later.length) throw new Error("the route/breakpoint changed AFTER the first dump");
+        if (kq("path").text() !== "/todo/3?q=x") throw new Error("path " + kq("path").text());
+        if (!kq("todo") || kq("todo").text() !== "todo 3" || kq("home")) throw new Error("route");
+        if (kq("bp").text() !== "narrow" || kq("wide-only").style.display !== "none")
+            throw new Error("breakpoint " + kq("bp").text());
+        pass("deep link + narrow window: right route, params, query and breakpoint in the first dump");
+        todoEl = kq("todo");
+
+        if (pathMode) {
+            var e = docQ.root.dispatch("click", { target: kq("to-b"), button: 0 });
+            if (!e.defaultPrevented) throw new Error("a same-origin link was not intercepted");
+        } else {
+            winQ.followHash("#/b");
+        }
+        return until("page b", function () { return kq("b") && !kq("todo"); });
+    }).then(function () {
+        if (loc() !== (pathMode ? "/b" : "/#/b")) throw new Error("location " + loc());
+        pass(pathMode ? "a plain link: intercepted, pushed, routed — no reload"
+                      : "a hash link: hashchange -> route");
+
+        kq("go").dispatch("click");
+        return until("navigate()", function () { return kq("todo") && kq("todo").text() === "todo 7"; });
+    }).then(function () {
+        if (loc() !== (pathMode ? "/todo/7" : "/#/todo/7")) throw new Error("nav location " + loc());
+        pass("Router.navigate() -> nav frame -> pushState");
+        todoEl = kq("todo");
+        if (pathMode) {
+            winQ.history.pushState(null, "", "/todo/8");
+            winQ.dispatch("popstate");
+        } else {
+            winQ.followHash("#/todo/8");
+        }
+        return until("todo 8", function () { return kq("todo") && kq("todo").text() === "todo 8"; });
+    }).then(function () {
+        if (kq("todo") !== todoEl) throw new Error("a params change recreated the route's delegate");
+        pass("params change keeps the delegate");
+
+        kq("back").dispatch("click");
+        return until("back", function () { return kq("todo") && kq("todo").text() === "todo 7"; });
+    }).then(function () {
+        pass("Router.back() -> history.back() -> popstate -> route");
+
+        var before = framesQ.length;
+        winQ.resize(1300);
+        return until("wide", function () {
+            return kq("bp").text() === "wide" && kq("wide-only").style.display === "";
+        }).then(function () {
+            var sent = 0, orig = appQ._send;
+            appQ._send = function (f) { if (f.t === "bp") sent++; return orig.call(this, f); };
+            winQ.resize(1400);                  // no crossing: nothing to say
+            winQ.resize(800);                   // one crossing: medium
+            return until("medium", function () { return kq("bp").text() === "medium"; }).then(function () {
+                appQ._send = orig;
+                if (sent !== 1) throw new Error(sent + " bp frames for one crossing");
+            });
+        });
+    }).then(function () {
+        pass("Viewport: one frame per breakpoint crossing, none per resize step");
+
+        appQ._ws.send(JSON.stringify({ t: "loc", href: new Array(3000).join("x") }));
+        appQ._ws.send(JSON.stringify({ t: "bp", index: 99 }));
+        return sleep(150);
+    }).then(function () {
+        clearTimeout(guard);
+        print("ROUTE OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "resume" || mode === "grace") {
+    var winS = new FakeWindow("/");
+    var docS = new FakeDocument();
+    var appS = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docS, root: docS.root,
+                             window: winS, debounce: 5000, minDelay: 100, maxDelay: 200 });
+    var ks = function (key) { return byKey(docS.root, key); };
+    var titleS = function () { return ks("title").text(); };
+    var key = "wui-session:" + WS_URL;
+    var sid, oldInput;
+    var bounce = function (ms) {
+        appS.close();
+        return sleep(ms).then(function () {
+            appS.open();
+            return until("reopened", function () { return appS.status === "open"; });
+        });
+    };
+
+    until("open", function () { return appS.status === "open"; }).then(function () {
+        sid = winS.sessionStorage.getItem(key);
+        if (!/^[0-9a-f]{32}$/.test(sid || "")) throw new Error("no session id stored: " + sid);
+        ks("inc").dispatch("click");
+        return until("clicks=1", function () { return titleS() === "clicks=1 draft=seed"; });
+    }).then(function () {
+        if (mode === "grace") {
+            return bounce(1600).then(function () {
+                if (titleS() !== "clicks=0 draft=seed") throw new Error("not a fresh instance: " + titleS());
+                if (winS.sessionStorage.getItem(key) === sid) throw new Error("kept the expired id");
+                pass("reconnect after the grace period: a fresh instance, a new id");
+                clearTimeout(guard);
+                print("GRACE OK");
+                exit(0);
+                return null;
+            });
+        }
+        // A half-typed draft (still debounced), focused, caret mid-word.
+        oldInput = ks("draft");
+        oldInput.focus();
+        oldInput.value = "half";
+        oldInput.dispatch("input");
+        oldInput.setSelectionRange(2, 2);
+        return bounce(200).then(function () {
+            return until("draft recovered", function () {
+                return titleS() === "clicks=1 draft=half" && ks("draft").value === "half";
+            });
+        }).then(function () {
+            var inp = ks("draft");
+            if (inp === oldInput) throw new Error("the DOM was not rebuilt");
+            if (focusedEl !== inp) throw new Error("focus not restored");
+            if (inp.selectionStart !== 2) throw new Error("caret not restored");
+            pass("resume: the SAME document (clicks=1), the draft, focus and caret come back");
+
+            // A server write while the tab is away beats the recovered draft.
+            inp.value = "mine";
+            inp.dispatch("input");                  // pending
+            ks("later").dispatch("click");          // the server sets draft in 300 ms
+            return sleep(50).then(function () { return bounce(600); });
+        }).then(function () {
+            return until("server value", function () {
+                return ks("draft").value === "server" && titleS() === "clicks=1 draft=server";
+            });
+        }).then(function () {
+            pass("a server write during the outage wins over the draft (epoch in the re-dump)");
+
+            // A duplicated tab carries the same id — while the original is
+            // attached it gets its own instance.
+            var winD = new FakeWindow("/");
+            winD.sessionStorage.setItem(key, winS.sessionStorage.getItem(key));
+            var docD = new FakeDocument();
+            var appD = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docD, root: docD.root,
+                                     window: winD });
+            return until("dup open", function () { return appD.status === "open"; }).then(function () {
+                if (byKey(docD.root, "title").text() !== "clicks=0 draft=seed")
+                    throw new Error("a duplicated tab took over the session");
+                if (titleS() !== "clicks=1 draft=server" || appS.status !== "open")
+                    throw new Error("the original tab was disturbed");
+                appD.close();
+                pass("a duplicated tab (same id, original still attached) gets its own instance");
+            });
+        }).then(function () {
+            clearTimeout(guard);
+            print("RESUME OK");
+            exit(0);
+        });
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "broadcast") {
+    var mk = function () {
+        var d = new FakeDocument();
+        var a = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root,
+                              window: new FakeWindow("/"), debounce: 40 });
+        a.doc_ = d;
+        a.k = function (key) { return byKey(d.root, key); };
+        a.props = 0;
+        var orig = a._frame;
+        a._frame = function (f) { if (f.t === "prop") a.props++; return orig.call(this, f); };
+        return a;
+    };
+    var A = mk(), B = mk();
+    until("both open", function () { return A.status === "open" && B.status === "open"; }).then(function () {
+        return until("viewers=2", function () {
+            return A.k("viewers").text() === "viewers=2" && B.k("viewers").text() === "viewers=2";
+        });
+    }).then(function () {
+        if (A.k("who").text() !== "principal=") throw new Error("principal in broadcast");
+        pass("two viewers, one document: Page.viewers = 2 on both");
+        A.k("inc").dispatch("click");
+        return until("B sees A's click", function () { return B.k("title").text() === "clicks=1 draft=seed"; });
+    }).then(function () {
+        pass("a click on one viewer changes what the other sees");
+        var inp = A.k("draft");
+        inp.value = "shared";
+        inp.dispatch("input");
+        A.props = 0;
+        return until("B gets A's typing", function () { return B.k("draft").value === "shared"; });
+    }).then(function () {
+        return sleep(100);
+    }).then(function () {
+        if (A.k("draft").value !== "shared") throw new Error("A's input clobbered");
+        // A gets the TITLE update (draft is bound into it) but no echo of its own write.
+        if (A.props !== 1) throw new Error("A got " + A.props + " prop frames, want 1 (title, no echo)");
+        pass("one viewer's typing reaches the others, not echoed to itself");
+        B.close();
+        return until("viewers=1", function () { return A.k("viewers").text() === "viewers=1"; });
+    }).then(function () {
+        pass("a viewer leaving: viewers=1, the document lives on");
+        clearTimeout(guard);
+        print("BROADCAST OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "hold" || mode === "takeover") {
+    var winH = new FakeWindow("/");
+    if (mode === "takeover") winH.sessionStorage.setItem("wui-session:" + WS_URL, cookieArg);
+    var docH = new FakeDocument();
+    var appH = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docH, root: docH.root,
+                             window: winH });
+    var kh = function (key) { return byKey(docH.root, key); };
+    until("open", function () { return appH.status === "open"; }).then(function () {
+        if (mode === "takeover") {
+            if (kh("title").text() !== "clicks=2 draft=seed") throw new Error("not resumed: " + kh("title").text());
+            pass("a silent socket is taken over: the newcomer resumes the same document");
+            clearTimeout(guard);
+            print("TAKEOVER OK");
+            exit(0);
+            return null;
+        }
+        kh("inc").dispatch("click");
+        kh("inc").dispatch("click");
+        return until("clicks=2", function () { return kh("title").text() === "clicks=2 draft=seed"; })
+            .then(function () {
+                clearTimeout(guard);
+                print("SID " + winH.sessionStorage.getItem("wui-session:" + WS_URL));
+            });
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -627,6 +991,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|render|login <host:port> [cookie]");
     exit(2);
 }

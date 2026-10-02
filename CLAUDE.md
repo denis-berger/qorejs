@@ -101,8 +101,10 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   handlers may be sync OR return a Promise (async — the connection stays open
   until it settles, a rejected Promise → 500, via a functor that always returns
   `QFuture<QHttpServerResponse>`); `<arg>` path captures arrive as extra handler
-  args + `req.params`; `serveStatic(dir, urlPrefix)` serves files for unmatched
-  paths via a missing-handler, so explicit routes win; `stream(method, path,
+  args + `req.params`; `serveStatic(dir, urlPrefix, fallback)` serves files for
+  unmatched paths via a missing-handler, so explicit routes win (`fallback` = a
+  single-page-app file for a navigation — `Accept: text/html` — to a path with
+  no file; assets still 404); `stream(method, path,
   handler)` gives the handler a chunked responder — `res.writeHead`/`write`/`end`
   — for incremental streaming, `<arg>` captures like `route`; `ws(path, handler)`
   registers a WebSocket endpoint (QWebSocket via `addWebSocketUpgradeVerifier` +
@@ -162,9 +164,10 @@ qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
                                              # STATE seam: expose a device's state (ws)
                                              #   + a browser UI on the same port (WUI rung 0)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
-qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
                                              # WUI: a `import Wui` document rendered by
-                                             #   browsers, one Session per connection
+                                             #   browsers, one Session per tab (resumable
+                                             #   for QOREJS_WEB_GRACE s), or one shared
 ```
 
 All modes share the same engine instance and binding globals.
@@ -1694,8 +1697,33 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   cannot exist without it; other imperative calls stay §9.8a hooks.
   `Input.escapePressed(value)` added. The §6.5 acceptance test is
   `wui-dom-check.js todo` against `examples/wui/todo.qml`: a half-typed edit
-  survives other rows' toggle/remove (node, value, focus). Next:
-  Router/Viewport/resume/broadcast.
+  survives other rows' toggle/remove (node, value, focus).
+  **Rung 1 slice 3 LANDED (2026-10-02) — routing, viewport, resume, broadcast,
+  `html` (§11.8); rung 1 is complete.** The restructuring that carried it:
+  **`WuiSync` is the DOCUMENT's (created with the Page, lives as long), and a
+  channel is a PEER** — the registry (ids, last-sent values, epochs) keeps
+  tracking with no peer attached, a joining peer is dumped it, changes fan out.
+  So resume = `Page.attach(newSocket)` (same ids, `ins.epochs` ⇒ the browser's
+  recovered draft loses to a server write it missed), broadcast = N peers
+  (`--broadcast`, `Page.viewers`; provenance per peer, the others get the write
+  WITHOUT an epoch), and one idempotent `dropPeer`. A policy close must hit the
+  wire BEFORE the page reports the drop (the host's teardown would close with
+  1000 first). `{t:"env"}` handshake before the dump when a Router/Viewport
+  exists, so a deep link in a narrow window paints right the first time.
+  `Router` (hash default / `Router.Path` with link interception + the new
+  `serveStatic` SPA fallback) and `Route` (lazy slot; shares the new `WuiSlot`
+  base with `Repeater`); `Viewport` is an INSTANCE with app-named breakpoints
+  (`matchMedia` in the browser, one frame per crossing), not §5.3's singleton.
+  Host: `{t:"session",id,resumed}` → `sessionStorage` → `?resume=` within
+  `QOREJS_WEB_GRACE` (30 s) for the same principal; a session that still looks
+  attached is PINGED (pong ⇒ a live duplicated tab ⇒ fresh instance; silence ⇒
+  a blip the server missed ⇒ takeover, old socket closed 4002 ⇒ that tab stops,
+  no ping-pong — tested by SIGSTOPping a client); violations end the session
+  without grace. §9.2 decided: sanitized **`html`** (band 1) built by an
+  allow-list tokenizer with `createElement`, never `innerHTML`, plus
+  `escapeHtml()`. Tests: `wui-dom-check.js` fake window + `route`/`path`/
+  `resume`/`grace`/`broadcast` modes; Chrome smoke adds a path-mode deep link.
+  Next (rung 2+): hooks (§9.8a), SSR/adopt-and-patch, thread-per-connection.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

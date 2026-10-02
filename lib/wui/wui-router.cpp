@@ -1,0 +1,132 @@
+#include "wui-router.h"
+#include "wui-page.h"
+
+#include <QUrl>
+#include <QUrlQuery>
+#include <QtDebug>
+
+namespace {
+
+QString normalized(QString p)
+{
+    if (!p.startsWith(u'/'))
+        p.prepend(u'/');
+    while (p.size() > 1 && p.endsWith(u'/'))
+        p.chop(1);
+    return p;
+}
+
+QStringList segments(const QString& p)
+{
+    return normalized(p).split(u'/', Qt::SkipEmptyParts);
+}
+
+} // namespace
+
+WuiRouter::WuiRouter(QObject* parent) : QObject(parent) {}
+
+WuiRouter::~WuiRouter()
+{
+    if (m_page && m_page->router() == this)
+        m_page->setRouter(nullptr);
+}
+
+void WuiRouter::setMode(Mode m)
+{
+    if (m_mode == m)
+        return;
+    m_mode = m;
+    emit modeChanged();
+}
+
+void WuiRouter::componentComplete()
+{
+    for (QObject* p = parent(); p; p = p->parent()) {
+        if (auto* page = qobject_cast<WuiPage*>(p)) {
+            m_page = page;
+            break;
+        }
+    }
+    if (!m_page) {
+        qWarning("Wui: a Router must be inside a Page");
+        return;
+    }
+    if (m_page->router()) {
+        qWarning("Wui: a Page has one Router — this one is ignored");
+        return;
+    }
+    m_page->setRouter(this);
+}
+
+QString WuiRouter::href() const
+{
+    const QString pq = m_rawQuery.isEmpty() ? m_path : m_path + u'?' + m_rawQuery;
+    return m_mode == Hash ? u'#' + pq : pq;
+}
+
+bool WuiRouter::setLocation(const QString& pathAndQuery)
+{
+    const int q = pathAndQuery.indexOf(u'?');
+    const QString rawPath = q < 0 ? pathAndQuery : pathAndQuery.left(q);
+    const QString rawQuery = q < 0 ? QString() : pathAndQuery.mid(q + 1);
+    const QString path = normalized(QUrl::fromPercentEncoding(rawPath.toUtf8()));
+    if (path == m_path && rawQuery == m_rawQuery)
+        return false;
+    m_path = path;
+    m_rawQuery = rawQuery;
+    m_query.clear();
+    const QUrlQuery uq(rawQuery);
+    for (const auto& item : uq.queryItems(QUrl::FullyDecoded))
+        m_query.insert(item.first, item.second);
+    emit pathChanged();
+    return true;
+}
+
+void WuiRouter::applyLocation(const QString& loc)
+{
+    const int h = loc.indexOf(u'#');
+    if (m_mode == Hash)
+        setLocation(h < 0 ? QString() : loc.mid(h + 1));
+    else
+        setLocation(h < 0 ? loc : loc.left(h));
+}
+
+void WuiRouter::go(const QString& to, bool replace)
+{
+    if (!setLocation(to) && !replace)
+        return;
+    if (m_page)
+        m_page->navigated(href(), replace);
+}
+
+void WuiRouter::navigate(const QString& to) { go(to, false); }
+void WuiRouter::replace(const QString& to) { go(to, true); }
+
+void WuiRouter::back()
+{
+    if (m_page)
+        m_page->historyBack();
+}
+
+QVariant WuiRouter::match(const QString& pattern) const
+{
+    const QStringList pat = segments(pattern);
+    const QStringList got = segments(m_path);
+    QVariantMap params;
+    for (int i = 0; i < pat.size(); ++i) {
+        const QString& p = pat.at(i);
+        if (p == u'*' && i == pat.size() - 1) {
+            params.insert(QStringLiteral("*"), QStringList(got.mid(i)).join(u'/'));
+            return params;
+        }
+        if (i >= got.size())
+            return {};
+        if (p.startsWith(u':'))
+            params.insert(p.mid(1), got.at(i));
+        else if (p != got.at(i))
+            return {};
+    }
+    if (got.size() != pat.size())
+        return {};
+    return params;
+}
