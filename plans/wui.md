@@ -1257,7 +1257,8 @@ That is not QML in the browser, and it doesn't replace WUI. It is the
 the whole UI homed on the browser. Why it should come first:
 
 1. **Immediate niche value** — a CM4 config/dashboard UI for any existing
-   `device.qml`, with zero new server code.
+   `device.qml`, with zero changes to the device document (the host gains
+   HTTP routes + the cookie policy; the document gains nothing).
 2. **It de-risks every browser-side unknown WUI shares**, before the
    tree-sync exists: cookie auth through `setWebSocketAuth` (§9.9a gap 1),
    upgrade-identity correlation (gap 2), serving the client from qrc (no
@@ -1267,6 +1268,41 @@ the whole UI homed on the browser. Why it should come first:
 3. **It hardens the state seam against a non-qorejs client** — a second
    implementation of the protocol is what keeps it honest (§4's own
    argument, applied one rung up).
+
+**Where the page comes from (decided 2026-10)** — three sources, first
+present wins:
+
+1. **`--web-root <dir>` flag** — deployment overrides the document,
+   the same split as `remote-authz` (deployment says *who*, document
+   says *what*).
+2. **`_webRoot` document property**, resolved relative to the
+   document's directory — the document's own default UI. The `_` prefix
+   is load-bearing: the state seam publishes every non-`_` member, so a
+   plain `webRoot` would stream to every peer (and be peer-writable
+   unless `readonly`).
+3. **Auto-generated page** — rendered client-side from the `iface`
+   frame: a form over the device's properties (typed inputs; writable
+   ones editable, gated by the peer's ACL projection), a button per
+   method, a live signal/log tail. The `cli.qobject` move, for a
+   browser: any `device.qml` is browser-usable with zero HTML.
+
+Rules:
+
+- **A named root is authoritative.** A flag/property naming a missing
+  directory, or one with no `index.html`, fails startup with a clear
+  error — never a silent fall-through to the auto page (that would mask a
+  typo behind a working-but-wrong UI). Same rule as the JLink plugin's
+  explicitly named library path.
+- **The auto page stays reachable at `/_auto/`** even when a custom root
+  is set — the debug/rescue panel when the custom page breaks.
+- **Static assets are public; data is gated.** HTML, `device-client.js`
+  and the auto page carry no device data — everything arrives over the
+  WebSocket, which sits behind the cookie + Origin gate (§9.9a). The
+  login page must be public anyway, so only the upgrade is gated.
+- Client library + auto page + login page are qrc-embedded (the
+  deployment-hole lesson); a custom root is served from disk.
+- Deferred: a per-principal web root (the screen seam's per-principal
+  `doc` map, applied to pages) — only if a deployment asks.
 
 Cost: the same one-file JS runtime §8 step 4 needs anyway gets its
 transport/auth/reconnect half written and tested first; the patcher half
