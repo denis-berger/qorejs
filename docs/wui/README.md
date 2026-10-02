@@ -27,10 +27,11 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 `qorejs --serve-web` is the host that connects it to browsers. Design notes:
 `plans/wui.md`.
 
-> **Status — rung 1, slice 1.** Elements, the tree-sync, events, input-owned
-> values, the inbound whitelist, login. **Not yet:** a keyed `Repeater` (and so
-> lists of rows), `Router`, `Viewport`, surviving a reconnect (a reload is a
-> fresh instance), broadcast mode, client-side hooks.
+> **Status — rung 1, slice 2.** Elements, the tree-sync, events, input-owned
+> values, the inbound whitelist, login, the keyed `Repeater`, `focus()`.
+> TodoMVC runs (`examples/wui/todo.qml`). **Not yet:** `Router`, `Viewport`,
+> surviving a reconnect (a reload is a fresh instance), broadcast mode,
+> client-side hooks.
 
 ## Running
 
@@ -62,7 +63,8 @@ HTML elements, one QML type per tag, named after the tag:
 
 `Div`, `Span`, `P`, `H1`, `H2`, `H3`, `H4`, `Strong`, `Em`, `Small`, `Code`, `Pre`, `Hr`, `Section`, `Article`, `Header`, `Footer`, `Main`, `Nav`, `Aside`, `Ul`, `Ol`, `Li`, `Table`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`, `A`, `Img`, `Label`, `Button`, `Form`, `Input`, `Textarea`, `Select`, `Option`.
 
-…and `Element { tag: "dialog" }` for anything not on the list. Non-element
+…and `Element { tag: "dialog" }` for anything not on the list, and `Repeater`
+for lists (below). Non-element
 children (`Timer`, `Connections`, `NetworkAccessManager`, …) nest anywhere, as in
 Tui.
 
@@ -91,6 +93,63 @@ document has a handler for. A `Div` with no `onClicked` sends nothing when it is
 clicked. A handled `click`, `submit` or Enter key also has its browser default
 cancelled: a `Form { onSubmitted: … }` must not navigate away.
 
+## Lists: `Repeater`
+
+```qml
+property var todos: []                 // [{ id, title, done }]
+
+Ul {
+    Repeater {
+        model: page.todos
+        keyField: "id"
+        delegate: Li {
+            classes: modelData.done ? ["completed"] : []
+            text: modelData.title
+        }
+    }
+}
+```
+
+The delegates take the `Repeater`'s place among its parent's children, so
+static siblings can sit before and after it. A delegate reads `modelData` (the
+array entry) and `index`. `model` is an array, or a number for a count.
+
+**Set `keyField`.** State updates reassign the array (`todos =
+todos.concat(x)`; a mutated array notifies nothing), so the `Repeater` receives
+a new array on every change. `keyField` names the field that identifies a row
+across arrays:
+
+- A row that survives keeps its delegate, and the browser keeps its DOM node:
+  focus, caret, scroll position, a running CSS transition, and any state you
+  put on the delegate (`property bool editing`).
+- A moved row is moved, a removed row is removed, and only a new row is
+  created. Toggling one todo costs one property update on the wire.
+- An entry that is the **same object** as before is not touched at all. So
+  update with `map` and return the untouched entries as they are:
+  `todos.map(t => t.id === id ? Object.assign({}, t, { done: true }) : t)`.
+  V4 has no object spread, so `Object.assign` stands in for `{...t}`.
+
+Without `keyField`, rows are matched by position. That is fine for a list that
+only grows or shrinks at the end. A reorder or a mid-list insert then reuses
+the wrong delegates, so the browser's per-row state ends up on the wrong row.
+A key that appears twice is warned about once, and the last row with that key
+wins.
+
+A delegate may declare `required property var modelData` / `required property
+int index` instead of reading the context names. Delegates belong to the
+`Repeater`: `destroy()` on one is refused, so change the model instead.
+
+## Focus
+
+`focus()` on any element moves the browser's keyboard focus there. It works from
+`Component.onCompleted` too, since the call waits until the element reaches the
+browser. TodoMVC uses it for the new-todo field and for the edit field a
+double-click opens:
+
+```qml
+Label { text: modelData.title; onDoubleClicked: { row.editing = true; edit.focus() } }
+```
+
 ## Forms: the two-way idiom
 
 Bind the value down and write it back up. This is the same pair as QtQuick's
@@ -113,9 +172,13 @@ Three rules make this behave over a network:
   reaches the input even while it has focus, and discards any edit still in
   flight.
 - **Read event payloads, not `value`.** The device's copy of an input lags by the
-  debounce. `enterPressed(value)`, `Input.changed(value, checked)`,
-  `Textarea.changed(value)` and `Select.changed(value)` carry what the user
-  actually submitted.
+  debounce. `enterPressed(value)`, `escapePressed(value)`,
+  `Input.changed(value, checked)`, `Textarea.changed(value)` and
+  `Select.changed(value)` carry what the user actually submitted. There is
+  one exception: before relaying an event, the browser sends that same
+  element's pending value first. So inside a handler on the input itself,
+  `value` is current. That is how `onBlurred: commit(edit.value)` works,
+  since `blurred` carries no payload.
 
 Never reformat a value while it is being typed (an `onValueChanged` that writes
 back something different). Every such write moves the caret.
@@ -153,8 +216,10 @@ refused. Use `QOREJS_TLS_CERT`/`_KEY` (https) whenever a login is involved. See
 ## Testing
 
 `tests/tui/test-wui-rung1.sh` runs the real `wui.js` inside qorejs against a fake
-DOM (`tests/tui/wui-dom-check.js`), plus a hostile raw client. With
-`QOREJS_WEB_SMOKE=1` it also renders the fixture in headless Chrome.
+DOM (`tests/tui/wui-dom-check.js`), plus a hostile raw client. It also drives
+TodoMVC through its own class names, including the edit-in-place test: a
+half-typed edit has to survive another row being toggled and removed. With
+`QOREJS_WEB_SMOKE=1` it renders the fixture and TodoMVC in headless Chrome.
 
 ## Adding an element
 

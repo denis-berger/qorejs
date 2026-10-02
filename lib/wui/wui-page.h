@@ -34,6 +34,9 @@ public:
 
     void componentComplete() override;
 
+    // WuiElement::focus() of an element under this page.
+    void deliverFocus(WuiElement* el);
+
 signals:
     void stylesheetsChanged();
     void channelChanged();

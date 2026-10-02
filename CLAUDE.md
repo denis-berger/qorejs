@@ -1676,7 +1676,26 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   whitelist), and a C++ `setProperty` keeps a `value: page.draft` binding.
   Tests: `tests/tui/test-wui-rung1.sh` (the real `wui.js` against a fake DOM in
   qorejs, a hostile raw client, login, Chrome smoke). Docs: `docs/wui/`.
-  Next: keyed `Repeater` + TodoMVC, then Router/Viewport/resume/broadcast.
+  **Rung 1 slice 2 LANDED (2026-10-02) — keyed `Repeater` + TodoMVC (§11.7):**
+  `WuiRepeater` (`Repeater`, a QObject, not a node) over a pure reconciler
+  (`lib/wui/wui-reconcile.h`); an element's `data` keeps SLOTS (elements +
+  Repeaters, in order) and `childElements()` is their expansion, so delegates
+  sit between static siblings and one model change is one child-list diff.
+  Four findings worth keeping. (a) **`model` is a `QJSValue` property** — a
+  `QVariant` one would turn the JS array into a `QVariantList` and lose object
+  identity; with it, `strictlyEquals` skips untouched entries entirely (the
+  `map`-returns-the-others idiom ⇒ a toggle costs ONE `prop` frame). (b) The
+  sync core now **dedups by value** per node/prop (a re-run row binding or a
+  QML `var` property notifies without changing anything); a client write
+  updates the cache too. (c) Delegates are `deleteLater`'d (a row is removed
+  from inside its own handler) and CppOwnership (QML `destroy()` refused, as in
+  QtQuick). (d) **`Element.focus()` is built in** (down frame `{t:"focus",id}`,
+  held until the element's `ins` when called early) — TodoMVC's edit field
+  cannot exist without it; other imperative calls stay §9.8a hooks.
+  `Input.escapePressed(value)` added. The §6.5 acceptance test is
+  `wui-dom-check.js todo` against `examples/wui/todo.qml`: a half-typed edit
+  survives other rows' toggle/remove (node, value, focus). Next:
+  Router/Viewport/resume/broadcast.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

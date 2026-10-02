@@ -1,14 +1,19 @@
 #include "wui-element.h"
+#include "wui-page.h"
+#include "wui-repeater.h"
 
 WuiElement::WuiElement(QObject* parent) : QObject(parent) {}
 
 WuiElement::~WuiElement()
 {
     // A child outliving this element (reparented elsewhere) must not keep a
-    // dangling parent pointer.
+    // dangling parent pointer; nor may a Repeater slot.
     for (WuiElement* c : std::as_const(m_children))
         if (c->m_parentElement == this)
             c->m_parentElement = nullptr;
+    for (QObject* s : std::as_const(m_slots))
+        if (auto* r = qobject_cast<WuiRepeater*>(s))
+            r->setHost(nullptr);
 }
 
 QQmlListProperty<QObject> WuiElement::data()
@@ -19,17 +24,19 @@ QQmlListProperty<QObject> WuiElement::data()
 void WuiElement::appendData(QQmlListProperty<QObject>* list, QObject* obj)
 {
     auto* self = static_cast<WuiElement*>(list->data);
+    if (self->m_slots.contains(obj))
+        return;
     if (auto* el = qobject_cast<WuiElement*>(obj)) {
-        if (self->m_children.contains(el))
-            return;
-        self->m_children.append(el);
-        el->m_parentElement = self;
+        self->m_slots.append(el);
         // No setParent() here: this runs mid-creation inside the QML object
         // creator, which owns parenting (the DBus export lesson). A destroyed
         // child is dropped from the list instead.
         connect(el, &QObject::destroyed, self, &WuiElement::childGone);
-        if (self->m_complete)
-            emit self->childElementsChanged();
+        self->rebuildChildren();
+    } else if (auto* r = qobject_cast<WuiRepeater*>(obj)) {
+        self->m_slots.append(r);
+        r->setHost(self);
+        self->rebuildChildren();
     } else {
         self->m_resources.append(obj);
     }
@@ -38,29 +45,62 @@ void WuiElement::appendData(QQmlListProperty<QObject>* list, QObject* obj)
 qsizetype WuiElement::dataCount(QQmlListProperty<QObject>* list)
 {
     auto* self = static_cast<WuiElement*>(list->data);
-    return self->m_children.size() + self->m_resources.size();
+    return self->m_slots.size() + self->m_resources.size();
 }
 
 QObject* WuiElement::dataAt(QQmlListProperty<QObject>* list, qsizetype i)
 {
     auto* self = static_cast<WuiElement*>(list->data);
-    if (i < self->m_children.size())
-        return self->m_children.at(i);
-    return self->m_resources.value(i - self->m_children.size());
+    if (i < self->m_slots.size())
+        return self->m_slots.at(i);
+    return self->m_resources.value(i - self->m_slots.size());
+}
+
+void WuiElement::rebuildChildren()
+{
+    QList<WuiElement*> next;
+    for (QObject* s : std::as_const(m_slots)) {
+        if (auto* r = qobject_cast<WuiRepeater*>(s)) {
+            for (WuiElement* d : r->items()) {
+                d->m_parentElement = this;
+                next.append(d);
+            }
+        } else {
+            auto* el = static_cast<WuiElement*>(s);
+            el->m_parentElement = this;
+            next.append(el);
+        }
+    }
+    if (next == m_children)
+        return;
+    m_children = next;
+    if (m_complete)
+        emit childElementsChanged();
+}
+
+void WuiElement::dropRepeater(WuiRepeater* r)
+{
+    if (m_slots.removeAll(r))
+        rebuildChildren();
 }
 
 void WuiElement::childGone(QObject* child)
 {
-    // Called from ~QObject: the object is no longer a WuiElement, compare by
-    // address only.
-    for (qsizetype i = 0; i < m_children.size(); ++i) {
-        if (static_cast<QObject*>(m_children.at(i)) == child) {
-            m_children.removeAt(i);
-            if (m_complete)
-                emit childElementsChanged();
-            return;
-        }
-    }
+    // Called from ~QObject: the object is no longer a WuiElement, so it is
+    // matched by address only, and dropped from the slots BEFORE the
+    // re-expansion casts anything.
+    if (m_slots.removeAll(child))
+        rebuildChildren();
+}
+
+void WuiElement::focus()
+{
+    m_focusRequested = true;
+    WuiElement* root = this;
+    while (root->m_parentElement)
+        root = root->m_parentElement;
+    if (auto* page = qobject_cast<WuiPage*>(root))
+        page->deliverFocus(this);
 }
 
 void WuiElement::componentComplete()

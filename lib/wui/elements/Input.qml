@@ -16,4 +16,5 @@ Element {
     property var maxLength
     signal changed(string value, bool checked)
     signal enterPressed(string value)
+    signal escapePressed(string value)
 }

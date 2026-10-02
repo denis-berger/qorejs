@@ -46,3 +46,9 @@ void WuiPage::maybeStart()
     QPointer<WuiSync> sync = m_sync;
     QTimer::singleShot(0, this, [sync] { if (sync) sync->start(); });
 }
+
+void WuiPage::deliverFocus(WuiElement* el)
+{
+    if (m_sync)
+        m_sync->deliverFocus(el);
+}

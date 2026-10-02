@@ -295,12 +295,32 @@ void WuiSync::insertSubtree(WuiElement* el, int parent, int index)
 
     QJsonArray listen;
     for (const QString& e : listenedEvents(n)) listen.append(e);
+    for (const QString& name : n->spec->propOrder)
+        n->sent.insert(name, wireValue(n, name));
     send({{"t", "ins"}, {"id", n->id}, {"parent", parent}, {"index", index},
           {"tag", el->tag()}, {"props", propsOf(n, true)}, {"listen", listen}});
 
     const QList<WuiElement*>& kids = el->childElements();
     for (int i = 0; i < kids.size(); ++i)
         insertSubtree(kids.at(i), n->id, i);
+    // A focus() made before the element reached the browser (a delegate's
+    // Component.onCompleted, or before the first dump).
+    if (el->takeFocusRequest())
+        sendFocus(n);
+}
+
+void WuiSync::deliverFocus(WuiElement* el)
+{
+    Node* n = m_byObj.value(el);
+    if (!n || !m_started)
+        return;           // kept on the element; insertSubtree sends it
+    el->takeFocusRequest();
+    sendFocus(n);
+}
+
+void WuiSync::sendFocus(Node* n)
+{
+    send({{"t", "focus"}, {"id", n->id}});
 }
 
 void WuiSync::unregisterSubtree(int id)
@@ -322,12 +342,22 @@ void WuiSync::onNotify()
         return;
     const QStringList props = n->propsBySignal.value(senderSignalIndex());
     for (const QString& name : props) {
+        const QJsonValue v = wireValue(n, name);
         // Provenance (§9.1a mechanism 1): the value this connection just wrote
-        // is not echoed back to it — the echo is an RTT stale.
-        if (n == m_applyingNode && name == m_applyingProp)
+        // is not echoed back to it — the echo is an RTT stale. The browser
+        // has it, though.
+        if (n == m_applyingNode && name == m_applyingProp) {
+            n->sent.insert(name, v);
             continue;
-        QJsonObject f{{"t", "prop"}, {"id", n->id}, {"name", name},
-                      {"value", wireValue(n, name)}};
+        }
+        // A NOTIFY that did not change what the browser shows is not news: a
+        // re-run row binding (a Repeater reassigning modelData, §6.5.5) or a
+        // QML `var` property, which notifies on every assignment.
+        auto prev = n->sent.constFind(name);
+        if (prev != n->sent.constEnd() && prev.value() == v)
+            continue;
+        n->sent.insert(name, v);
+        QJsonObject f{{"t", "prop"}, {"id", n->id}, {"name", name}, {"value", v}};
         // Every other change to an input-owned property is a deliberate server
         // write (mechanism 2): it gets a new epoch and wins over the client.
         if (n->epoch.contains(name))

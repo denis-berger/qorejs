@@ -1,6 +1,9 @@
 # WUI — web apps written in QML
 
-> **Status: designed, not implemented.** The 2026-07 review pass decided
+> **Status: designed; being implemented (§11).** Landed so far: rung 0 (a
+> browser on the state seam + cookie login, §11.1), rung 1 slices 1–2
+> (`--serve-web`, the `Wui` plugin, the keyed `Repeater`, TodoMVC — §11.6,
+> §11.7). The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
 > parked until real apps force them). Keyed Repeater reconciliation is
@@ -515,6 +518,8 @@ prompts, §2.4).
 
 TodoMVC exists in every JS framework precisely for comparison. Where this
 file reads naturally the vocabulary is right; where it fights, a gap.
+(Built since as `examples/wui/todo.qml`, edit-in-place included — §11.7
+lists where the real file departs from this sketch.)
 
 ```qml
 // todo.qml — TodoMVC against the imagined Wui vocabulary
@@ -1461,8 +1466,8 @@ as one thin vertical slice. What was built, and what it decided:
   listen}`, `rm`, `mv`, `prop{id,name,value[,epoch]}`, `ready` down; `ev`,
   `set` up. One `onNotify` slot for every mirrored property
   (`senderSignalIndex` names it). Child-list diffs (rm first, then a simple
-  walk: ins new / mv misplaced) are in, but only `destroy()` exercises them
-  until the keyed `Repeater`.
+  walk: ins new / mv misplaced) are in. At this slice only `destroy()`
+  exercised them; the keyed `Repeater` (§11.7) uses them since.
 - **Two findings worth keeping.** (a) `QObject::isSignalConnected` DOES see a
   QML `onClicked:` handler (a declarative connection) — that one protected
   call is the whole §9.5a listener set AND the §9.9b rule-2 whitelist, as the
@@ -1492,10 +1497,68 @@ as one thin vertical slice. What was built, and what it decided:
   `QOREJS_WEB_SMOKE=1` headless Chrome (retried: `--dump-dom` snapshots before
   the script ~1 in 6 cold starts). Docs: `docs/wui/README.md`.
 
-**Next slices:** (2) keyed `Repeater` (§6.5, reconciler as a pure function) +
-TodoMVC as the acceptance test incl. edit-in-place; (3) `Router`,
-`Viewport`, grace timeout + resume + form recovery (§9.13a), broadcast mode
-(§9.6a), the §9.2 inline-content decision.
+### 11.7 Rung 1, slice 2 — LANDED 2026-10-02: keyed `Repeater` + TodoMVC
+
+§6.5 built as decided, item by item. 1: `model` is a JS array (or any
+sequence) or a count, with no `ListModel`. 2: `keyField` is a string. 3:
+without it, rows are keyed by position. 4: a duplicate key is warned once
+and the last row wins. 5: whole-entry reassignment. 6: the simple walk. 7:
+same-parent `mv`, no new frame. 8: `index` is exposed. 9: the reconciler is
+a pure header, `lib/wui/wui-reconcile.h` (old keys + new keys → `source`
+per new row + `dropped`; moves are implied, and the sync core's child walk
+emits them).
+
+- **`WuiRepeater`** (`Repeater`) is a `QObject`, not an element. The browser
+  never sees it. An element's `data` now keeps SLOTS (declared elements and
+  Repeaters, in order), and `childElements()` is the expansion. So
+  `Ul { Li{} Repeater{} Li{} }` puts the delegates between the two `Li`, and
+  one model change is ONE `childElementsChanged`. The sync core turns that
+  into rm/ins/mv frames.
+- **Identity is cheaper than the plan assumed.** `model` is a `QJSValue`
+  property, not a `QVariant`. A `QVariant` property would turn a JS array into
+  a `QVariantList` and lose object identity. With `QJSValue`, `strictlyEquals`
+  tells which entries are the SAME object, and the `map`-returns-the-others
+  idiom leaves those rows completely untouched. Their bindings do not even
+  re-run. Measured (`wui-dom-check.js list`): toggling one row costs exactly
+  one `prop` frame, a reverse of three rows costs 2 `mv`, and an append costs
+  the new row's `ins` frames.
+- **The sync core dedups by value.** Each node keeps the last value it sent
+  per property, and a NOTIFY that changes nothing on the wire is dropped.
+  This covers a row binding that re-ran, and a QML `var` property, which
+  notifies on every assignment. This is §6.5.5's "equality guards keep the
+  wire quiet", enforced once in the core instead of trusted to every setter.
+  A client write updates the cache too, so a later server write back to the
+  OLD value is still sent.
+- **Delegates are `deleteLater`'d.** A row is usually removed from inside its
+  own handler (`onClicked: page.remove(modelData.id)`), and deleting an object
+  mid-emission crashes. Delegates are CppOwnership, so a QML `destroy()` is
+  refused, as with QtQuick's Repeater.
+- **`focus()` became built-in.** §9.8a filed "focus this input" under
+  post-v1 hooks. TodoMVC cannot be built without it: the edit field must take
+  focus on double-click. So `Element.focus()` (a `Q_INVOKABLE`) sends a new
+  down frame `{t:"focus",id}`. A call made before the element reaches the
+  browser (from `Component.onCompleted`, or before the first dump) is held on
+  the element and sent right after its `ins`. The other imperative calls
+  (scroll, select) stay hook territory. Input also gained `escapePressed(value)`
+  (keydown Escape, the `enterPressed` pattern) for TodoMVC's cancel.
+- **The event-payload rule has an exception, now written down.** The patcher
+  flushes a node's pending writes before relaying any event from that node. So
+  a handler on the input itself may read `value`, and payload-less
+  `onBlurred: commit(edit.value)` is correct. §9.1a rule 3 still holds across
+  nodes.
+- **TodoMVC** (`examples/wui/todo.qml` + `web/todo.css`, using TodoMVC class
+  names) is the acceptance test. `wui-dom-check.js todo` double-clicks a row,
+  half-types an edit, and then toggles one row and removes another. The
+  editing row must keep its `<li>`, its `<input>`, the typed value and focus.
+  It then commits with Enter, cancels with Escape, commits on blur, and runs
+  filters, clear completed, toggle-all, and a blank rename (which removes the
+  todo). Two of the spec's features are deviations, deliberately: filters are
+  state, not URL routes, until `Router` lands; and todos are per-instance, not
+  localStorage. The footer count is `Strong` + `Span`, which avoids `markup`,
+  so §9.2 is still open.
+
+**Next slice (3):** `Router`, `Viewport`, grace timeout + resume + form
+recovery (§9.13a), broadcast mode (§9.6a), the §9.2 inline-content decision.
 
 ## 12. Related
 

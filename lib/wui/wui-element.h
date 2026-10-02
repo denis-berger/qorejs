@@ -16,7 +16,11 @@
 // element file extends (`Div.qml` = `Element { tag: "div" }`, see codegen.js).
 //
 // Children route like TuiItem (quirk #27): an Element child joins the visual
-// tree, anything else (Timer, Connections, a Qore binding) is a resource.
+// tree, anything else (Timer, Connections, a Qore binding) is a resource. A
+// Repeater child is a SLOT: its delegates take its place among the element's
+// children, in declaration order (`Ul { Li {}  Repeater {}  Li {} }`).
+class WuiRepeater;
+
 class WuiElement : public QObject, public QQmlParserStatus {
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
@@ -45,6 +49,8 @@ public:
     bool isVisible() const { return m_visible; }
 
     QQmlListProperty<QObject> data();
+    // The effective children: declared elements with every Repeater slot
+    // expanded to its current delegates.
     const QList<WuiElement*>& childElements() const { return m_children; }
     WuiElement* parentElement() const { return m_parentElement; }
 
@@ -57,6 +63,14 @@ public:
     bool hasHandler(const QMetaMethod& signal) const { return isSignalConnected(signal); }
 
     bool isComplete() const { return m_complete; }
+
+    // Move the browser's keyboard focus here — an imperative DOM call the
+    // tree cannot express (plans/wui.md §9.8a names it hook territory; this
+    // one is common enough to be built in). Not yet in the browser (just
+    // created, or the connection has not started): it is sent right after the
+    // element's insertion.
+    Q_INVOKABLE void focus();
+    bool takeFocusRequest() { const bool f = m_focusRequested; m_focusRequested = false; return f; }
 
     void classBegin() override {}
     void componentComplete() override;
@@ -87,6 +101,9 @@ private:
     static qsizetype dataCount(QQmlListProperty<QObject>* list);
     static QObject* dataAt(QQmlListProperty<QObject>* list, qsizetype i);
     void childGone(QObject* child);
+    friend class WuiRepeater;
+    void rebuildChildren();       // re-expand m_slots; emits childElementsChanged
+    void dropRepeater(WuiRepeater* r);
 
     QString m_tag;
     QString m_text;
@@ -98,8 +115,10 @@ private:
     QVariantMap m_attrs;
     QString m_hook;
 
-    QList<WuiElement*> m_children;
+    QList<QObject*> m_slots;           // declared elements + Repeaters, in order
+    QList<WuiElement*> m_children;     // m_slots expanded
     QList<QObject*> m_resources;
     WuiElement* m_parentElement = nullptr;
     bool m_complete = false;
+    bool m_focusRequested = false;
 };

@@ -6,6 +6,10 @@
 //
 //   qorejs wui-dom-check.js dom <host:port>       the patcher end to end
 //   qorejs wui-dom-check.js hostile <host:port>   raw frames vs the §9.9b whitelist
+//   qorejs wui-dom-check.js list <host:port>      the keyed Repeater (fixtures/wui-list.qml)
+//   qorejs wui-dom-check.js todo <host:port>      TodoMVC (examples/wui/todo.qml), incl. the
+//                                                 §6.5 acceptance test: an edit in progress
+//                                                 survives other rows' toggle/remove
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -69,6 +73,16 @@ Elem.prototype.dispatch = function (type, init) {
     (this.listeners[type] || []).slice().forEach(function (fn) { fn(e); });
     return e;
 };
+// Focus, as far as wui.js can observe it: one focused element per process
+// (each mode drives one document), blur/focus events on the change.
+var focusedEl = null;
+Elem.prototype.focus = function () {
+    if (focusedEl === this) return;
+    var prev = focusedEl;
+    focusedEl = this;
+    if (prev) prev.dispatch("blur");
+    this.dispatch("focus");
+};
 Elem.prototype.text = function () {
     return this.childNodes.map(function (c) { return c.nodeType === 3 ? c.data : c.text(); }).join("");
 };
@@ -82,6 +96,17 @@ function FakeDocument() {
 FakeDocument.prototype.createElement = function (t) { return new Elem(t); };
 FakeDocument.prototype.createTextNode = function (d) { return new Text(d); };
 FakeDocument.prototype.getElementById = function () { return this.root; };
+
+function hasClass(el, c) { return (" " + el.className + " ").indexOf(" " + c + " ") >= 0; }
+function all(el, pred, out) {
+    out = out || [];
+    if (el.nodeType !== 1) return out;
+    if (pred(el)) out.push(el);
+    el.childNodes.forEach(function (c) { all(c, pred, out); });
+    return out;
+}
+function byClass(el, c) { return all(el, function (e) { return hasClass(e, c); }); }
+function kids(el) { return el.childNodes.filter(function (c) { return c.nodeType === 1; }); }
 
 function byKey(el, k) {
     if (el.nodeType !== 1) return null;
@@ -307,6 +332,268 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "list") {
+    // The keyed Repeater on the wire: which frames each kind of update costs,
+    // and that the browser's DOM nodes — with an edit in progress — survive.
+    var docK = new FakeDocument();
+    var appK = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docK, root: docK.root,
+                             debounce: 40 });
+    var kk = function (key) { return byKey(docK.root, key); };
+    var frames = [];
+    var origFrame = appK._frame;
+    appK._frame = function (f) { frames.push(f); return origFrame.call(this, f); };
+    var types = function () {
+        var c = {};
+        frames.forEach(function (f) { c[f.t] = (c[f.t] || 0) + 1; });
+        return c;
+    };
+    var order = function () {
+        return kids(kk("list")).map(function (e) { return e.attributes["data-k"]; }).join(",");
+    };
+    var edit2, label3;
+    var survived = function (where) {
+        if (kk("edit2") !== edit2) throw new Error(where + ": the edited row's input was recreated");
+        if (edit2.value !== "half-typed") throw new Error(where + ": edit value " + edit2.value);
+        if (focusedEl !== edit2) throw new Error(where + ": focus lost");
+    };
+
+    until("open", function () { return appK.status === "open"; }).then(function () {
+        if (order() !== "head,row1,row2,row3,row4,tail") throw new Error("order " + order());
+        if (kk("label2").text() !== "1:two") throw new Error("label2 " + kk("label2").text());
+        pass("first dump: delegates in the Repeater's slot, between static siblings");
+
+        edit2 = kk("edit2");
+        kk("label2").dispatch("dblclick");
+        return until("focus frame", function () { return focusedEl === edit2; });
+    }).then(function () {
+        pass("Element.focus() -> focus frame -> the browser focuses the row's input");
+
+        edit2.value = "half-typed";
+        edit2.dispatch("input");                     // still pending (debounced)
+        frames = [];
+        kk("toggle1").dispatch("click");
+        return until("row1 done", function () { return hasClass(kk("row1"), "done"); });
+    }).then(function () {
+        var c = types();
+        if (c.ins || c.rm || c.mv) throw new Error("a toggle touched the node set: " + JSON.stringify(c));
+        if (c.prop !== 1) throw new Error("a toggle cost " + c.prop + " prop frames, want 1");
+        survived("toggle");
+        pass("toggle another row: ONE prop frame; the edit in progress survives (node, value, focus)");
+
+        frames = [];
+        label3 = Object.keys(appK.nodes).filter(function (id) {
+            return appK.nodes[id].el === kk("label3"); })[0];
+        kk("remove3").dispatch("click");
+        return until("row3 gone", function () { return !kk("row3"); });
+    }).then(function () {
+        // A removed row's node id is dead server-side (rule 1) — the runner
+        // greps the refusal.
+        appK._ws.send(JSON.stringify({ t: "ev", id: Number(label3), name: "doubleClicked", args: [] }));
+        var c = types();
+        if (c.rm !== 1 || c.ins || c.mv) throw new Error("remove cost " + JSON.stringify(c));
+        if (order() !== "head,row1,row2,row4,tail") throw new Error("order " + order());
+        if (kk("label4").text() !== "2:four") throw new Error("index not updated: " + kk("label4").text());
+        survived("remove");
+        pass("remove another row: one rm, later indices update, the edit survives");
+
+        frames = [];
+        kk("reverse").dispatch("click");
+        return until("reversed", function () { return order() === "head,row4,row2,row1,tail"; });
+    }).then(function () {
+        var c = types();
+        if (c.ins || c.rm || !c.mv) throw new Error("reverse cost " + JSON.stringify(c));
+        if (kk("label4").text() !== "0:four" || kk("label1").text() !== "2:one")
+            throw new Error("indices after reverse");
+        survived("reverse");
+        pass("reorder: " + c.mv + " mv, no ins/rm — DOM nodes move, the edit survives");
+
+        edit2.dispatch("keydown", { key: "Enter" });
+        return until("commit", function () { return kk("committed").text() === "2=half-typed"; });
+    }).then(function () {
+        pass("the edit commits from its row afterwards");
+
+        frames = [];
+        kk("add").dispatch("click");
+        return until("row5", function () { return kk("row5"); });
+    }).then(function () {
+        var c = types();
+        if (c.rm || c.mv || c.ins !== 3) throw new Error("append cost " + JSON.stringify(c));
+        if (order() !== "head,row4,row2,row1,row5,tail") throw new Error("order " + order());
+        pass("append: one row (3 nodes) inserted before the static tail");
+
+        kk("dup").dispatch("click");
+        return until("dup", function () { return kk("label2") && kk("label2").text() === "3:dup"; });
+    }).then(function () {
+        if (order() !== "head,row4,row1,row5,row2,tail") throw new Error("order " + order());
+        if (kk("edit2") !== edit2) throw new Error("a duplicate key recreated the row");
+        pass("duplicate key: the last row wins, the delegate is kept");
+
+        kk("more").dispatch("click");
+        return until("n=3", function () { return kk("count").text() === "n0n1n2"; });
+    }).then(function () {
+        pass("count model");
+        if (kk("words").text() !== "0=alpha1=beta") throw new Error("words " + kk("words").text());
+        kk("push").dispatch("click");
+        return until("gamma", function () { return kk("words").text() === "0=alpha1=beta2=gamma"; });
+    }).then(function () {
+        pass("unkeyed list + a delegate with required modelData/index");
+        clearTimeout(guard);
+        print("LIST OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "todo") {
+    // TodoMVC (examples/wui/todo.qml) through its own class names — the §6.5
+    // acceptance test is the editing row surviving the other rows' updates.
+    var docT = new FakeDocument();
+    var appT = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docT, root: docT.root,
+                             debounce: 40 });
+    var q = function (c) { return byClass(docT.root, c)[0]; };
+    var rows = function () { return kids(q("todo-list")); };
+    var labelOf = function (li) {
+        return all(li, function (e) { return e.tagName === "LABEL"; })[0];
+    };
+    var titles = function () { return rows().map(function (li) { return labelOf(li).text(); }).join("|"); };
+    var countText = function () { return q("todo-count").text(); };
+    var enter = function (input, text) {
+        input.value = text;
+        input.dispatch("input");
+        return input.dispatch("keydown", { key: "Enter" });
+    };
+    var add = function (text) {
+        var n = rows().length;
+        enter(q("new-todo"), text);
+        return until("added " + text, function () { return rows().length === n + 1; });
+    };
+    var walk, walkEdit;
+    var stillEditing = function (where) {
+        if (rows().indexOf(walk) < 0) throw new Error(where + ": the editing row was recreated");
+        if (!hasClass(walk, "editing")) throw new Error(where + ": left editing mode");
+        if (byClass(walk, "edit")[0] !== walkEdit) throw new Error(where + ": edit input recreated");
+        if (walkEdit.value !== "walk the dog") throw new Error(where + ": edit value " + walkEdit.value);
+        if (focusedEl !== walkEdit) throw new Error(where + ": focus lost");
+    };
+
+    until("open", function () { return appT.status === "open"; }).then(function () {
+        if (docT.title !== "Wui • TodoMVC") throw new Error("title " + docT.title);
+        if (focusedEl !== q("new-todo")) throw new Error("new-todo not focused at start");
+        if (q("main").style.display !== "none" || q("footer").style.display !== "none")
+            throw new Error("main/footer shown with no todos");
+        pass("start: empty list, main + footer hidden, the new-todo input focused");
+        return add("buy milk");
+    }).then(function () { return add("walk dog"); })
+      .then(function () { return add("write tests"); })
+      .then(function () {
+        if (titles() !== "buy milk|walk dog|write tests") throw new Error("titles " + titles());
+        if (q("new-todo").value !== "") throw new Error("new-todo not cleared");
+        if (countText() !== "3 items left") throw new Error("count " + countText());
+        pass("add three: Enter carries the text, the server clears the input");
+
+        walk = rows()[1];
+        walkEdit = byClass(walk, "edit")[0];
+        labelOf(walk).dispatch("dblclick");
+        return until("editing", function () {
+            return hasClass(walk, "editing") && focusedEl === walkEdit && walkEdit.value === "walk dog";
+        });
+    }).then(function () {
+        pass("double-click: the row enters editing, its input is filled and focused");
+        walkEdit.value = "walk the dog";
+        walkEdit.dispatch("input");
+
+        var t = byClass(rows()[0], "toggle")[0];
+        t.checked = true;
+        t.dispatch("change");
+        return until("first done", function () { return hasClass(rows()[0], "completed"); });
+    }).then(function () {
+        stillEditing("toggle");
+        if (countText() !== "2 items left") throw new Error("count " + countText());
+        pass("ACCEPTANCE: another row toggled — the edit in progress survives");
+
+        byClass(rows()[2], "destroy")[0].dispatch("click");
+        return until("third removed", function () { return rows().length === 2; });
+    }).then(function () {
+        stillEditing("remove");
+        pass("ACCEPTANCE: another row removed — the edit in progress survives");
+
+        walkEdit.dispatch("keydown", { key: "Enter" });
+        return until("renamed", function () {
+            return titles() === "buy milk|walk the dog" && !hasClass(walk, "editing");
+        });
+    }).then(function () {
+        pass("Enter commits the edit");
+
+        labelOf(walk).dispatch("dblclick");
+        return until("editing again", function () { return hasClass(walk, "editing"); });
+    }).then(function () {
+        walkEdit.value = "zzz";
+        walkEdit.dispatch("input");
+        walkEdit.dispatch("keydown", { key: "Escape" });
+        return until("cancelled", function () { return !hasClass(walk, "editing"); });
+    }).then(function () {
+        if (titles() !== "buy milk|walk the dog") throw new Error("Escape kept the edit: " + titles());
+        pass("Escape discards the edit");
+
+        labelOf(walk).dispatch("dblclick");
+        return until("editing a third time", function () {
+            return hasClass(walk, "editing") && walkEdit.value === "walk the dog";
+        });
+    }).then(function () {
+        walkEdit.value = "walk the cat";
+        walkEdit.dispatch("input");
+        q("new-todo").focus();                       // blur the edit
+        return until("blur commit", function () { return titles() === "buy milk|walk the cat"; });
+    }).then(function () {
+        pass("blur commits (the pending input is flushed before the event)");
+
+        var links = all(q("filters"), function (e) { return e.tagName === "A"; });
+        var e = links[1].dispatch("click");
+        if (!e.defaultPrevented) throw new Error("a handled link click navigated");
+        return until("active filter", function () {
+            return titles() === "walk the cat" && hasClass(links[1], "selected") && !hasClass(links[0], "selected");
+        }).then(function () {
+            links[2].dispatch("click");
+            return until("completed filter", function () { return titles() === "buy milk"; });
+        }).then(function () {
+            links[0].dispatch("click");
+            return until("all filter", function () { return titles() === "buy milk|walk the cat"; });
+        });
+    }).then(function () {
+        pass("filters: Active / Completed / All");
+
+        q("clear-completed").dispatch("click");
+        return until("cleared", function () {
+            return titles() === "walk the cat" && q("clear-completed").style.display === "none";
+        });
+    }).then(function () {
+        pass("Clear completed");
+
+        add("one more");
+        return until("two rows", function () { return rows().length === 2; });
+    }).then(function () {
+        var all_ = q("toggle-all");
+        all_.checked = true;
+        all_.dispatch("change");
+        return until("all done", function () {
+            return rows().every(function (li) { return hasClass(li, "completed"); }) &&
+                   countText() === "0 items left";
+        });
+    }).then(function () {
+        pass("toggle-all");
+
+        walk = rows()[0];
+        walkEdit = byClass(walk, "edit")[0];
+        labelOf(walk).dispatch("dblclick");
+        return until("editing to empty", function () { return hasClass(walk, "editing"); });
+    }).then(function () {
+        enter(walkEdit, "   ");
+        return until("emptied", function () { return titles() === "one more"; });
+    }).then(function () {
+        pass("an edit to blank removes the todo");
+        clearTimeout(guard);
+        print("TODO OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -340,6 +627,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|render|login <host:port> [cookie]");
     exit(2);
 }

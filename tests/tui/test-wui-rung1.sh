@@ -14,7 +14,11 @@
 #   6. a credentialed host: login cookie -> Page.principal (… login);
 #   7. a document not rooted in a Page is refused per connection, and the
 #      shipped example renders;
-#   8. QOREJS_WEB_SMOKE=1: the fixture in a real headless Chrome.
+#   8. the keyed Repeater (… list): frames per update kind, DOM node identity,
+#      focus(), duplicate keys, count + unkeyed models — and TodoMVC (… todo,
+#      examples/wui/todo.qml), whose edit-in-place row surviving other rows'
+#      updates is the plans/wui.md §6.5 acceptance test;
+#   9. QOREJS_WEB_SMOKE=1: the fixture and TodoMVC in a real headless Chrome.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -119,7 +123,18 @@ printf '%s' "$out" | grep -q 'Hello, world' || { echo "$out"; die "example h1"; 
 stop_server
 echo "ok: examples/wui/hello.qml renders"
 
-# --- 8. real browser, opt-in ------------------------------------------------------------
+# --- 8. keyed Repeater + TodoMVC --------------------------------------------------------
+start_server fixtures/wui-list.qml 127.0.0.1:0
+check list 'LIST OK'
+grep -q "Repeater key '2' appears twice" "$tmp/srv.log" || die "duplicate key not warned"
+grep -q 'unknown node' "$tmp/srv.log" || die "an event for a removed row was not refused"
+stop_server
+start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+check todo 'TODO OK'
+stop_server
+echo "ok: keyed Repeater; TodoMVC incl. edit-in-place surviving other rows"
+
+# --- 9. real browser, opt-in ------------------------------------------------------------
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
     if [ -z "$chrome" ]; then
@@ -143,6 +158,21 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<title>fixture</title>' "$tmp/dom.html" || die "document title"
         stop_server
         echo "ok: the fixture renders in headless Chrome"
+
+        start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+        for attempt in 1 2 3; do
+            rm -rf "$tmp/chrome"
+            timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
+                --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
+                --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>/dev/null
+            grep -q 'data-wui-status="open"' "$tmp/dom.html" && break
+        done
+        grep -q '<section class="todoapp">' "$tmp/dom.html" || die "TodoMVC not rendered"
+        grep -q '<input class="new-todo" placeholder="What needs to be done?">' "$tmp/dom.html" \
+            || die "new-todo input"
+        grep -q '<link rel="stylesheet" href="todo.css">' "$tmp/dom.html" || die "todo.css link"
+        stop_server
+        echo "ok: TodoMVC renders in headless Chrome"
     fi
 fi
 

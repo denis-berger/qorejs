@@ -1,0 +1,57 @@
+/* A small stand-in for todomvc-app-css (examples/wui/todo.qml uses the TodoMVC
+   class names, so the upstream stylesheet drops in unchanged). */
+body { font: 16px/1.4 system-ui, sans-serif; margin: 0; background: #f5f5f5; color: #111; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.todoapp {
+    max-width: 550px; margin: 40px auto 0; background: #fff; position: relative;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 25px 50px rgba(0, 0, 0, .1);
+}
+.todoapp h1 {
+    position: absolute; top: -110px; width: 100%; margin: 0; text-align: center;
+    font-size: 80px; font-weight: 200; color: #b83f45;
+}
+#wui { padding-top: 90px; }
+.new-todo, .edit {
+    box-sizing: border-box; width: 100%; font: inherit; font-size: 22px; margin: 0;
+    padding: 14px 16px 14px 60px; border: 0; outline: none;
+}
+.new-todo { background: rgba(0, 0, 0, .003); box-shadow: inset 0 -2px 1px rgba(0, 0, 0, .03); }
+.new-todo::placeholder { font-style: italic; color: rgba(0, 0, 0, .4); }
+
+.main { position: relative; border-top: 1px solid #e6e6e6; }
+.toggle-all { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.toggle-all + label {
+    position: absolute; top: -52px; left: 0; width: 60px; height: 34px; padding-top: 18px;
+    font-size: 0; text-align: center; cursor: pointer;
+}
+.toggle-all + label::before { content: "❯"; display: inline-block; font-size: 22px; color: #949494; transform: rotate(90deg); }
+.toggle-all:checked + label::before { color: #484848; }
+
+.todo-list { margin: 0; padding: 0; list-style: none; }
+.todo-list li { position: relative; font-size: 22px; border-bottom: 1px solid #ededed; }
+.todo-list li .view { display: flex; align-items: center; }
+.todo-list li .toggle { width: 30px; height: 30px; margin: 0 15px; accent-color: #3ea390; }
+.todo-list li label { flex: 1; padding: 15px 15px 15px 0; word-break: break-all; transition: color .3s; }
+.todo-list li.completed label { color: #949494; text-decoration: line-through; }
+.todo-list li .destroy { width: 40px; height: 40px; margin-right: 10px; font-size: 30px; color: #949494; opacity: 0; }
+.todo-list li .destroy::after { content: "×"; }
+.todo-list li:hover .destroy { opacity: 1; }
+.todo-list li .destroy:hover { color: #c18585; }
+.todo-list li .edit { display: none; }
+.todo-list li.editing { border-bottom: none; padding: 0; }
+.todo-list li.editing .edit { display: block; width: calc(100% - 43px); margin-left: 43px; padding: 12px 16px; border: 1px solid #999; box-shadow: inset 0 -1px 5px rgba(0, 0, 0, .2); }
+.todo-list li.editing .view { display: none; }
+
+.footer {
+    display: flex; align-items: center; gap: 12px; padding: 10px 15px; font-size: 15px;
+    color: #111; border-top: 1px solid #e6e6e6;
+}
+.todo-count { flex: 1; }
+.filters { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.filters a { color: inherit; text-decoration: none; padding: 3px 7px; border: 1px solid transparent; border-radius: 3px; }
+.filters a:hover { border-color: #db7676; }
+.filters a.selected { border-color: #ce4646; }
+.clear-completed:hover { text-decoration: underline; }
+
+.info { margin: 65px auto 0; color: #4d4d4d; font-size: 11px; text-align: center; }
+.info p { margin: 4px 0; }

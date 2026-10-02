@@ -22,6 +22,9 @@ class WuiPage;
 // Down:  {t:"schema",schema}  {t:"reset"}  {t:"ready"}
 //        {t:"ins",id,parent,index,tag,props,listen}  {t:"rm",id}
 //        {t:"mv",id,parent,index}  {t:"prop",id,name,value[,epoch]}
+//        {t:"focus",id}
+// `mv` is "take it out, then insert it at `index` of `parent`" — same parent
+// for a reorder (the keyed Repeater, §6.5.7).
 // Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}
 //
 // Three §9.1a mechanisms: a client write is applied with the echo to THAT
@@ -42,6 +45,7 @@ public:
     ~WuiSync() override;
 
     void start();
+    void deliverFocus(WuiElement* el);    // WuiElement::focus()
 
     struct PropSpec {
         QString type;          // string bool int real enum list map var
@@ -77,9 +81,11 @@ private:
         QVector<int> children;                 // the client's order
         QHash<int, QStringList> propsBySignal; // NOTIFY index -> props
         QHash<QString, int> epoch;             // input-owned props only
+        QHash<QString, QJsonValue> sent;       // what the browser has, per prop
     };
 
     void send(const QJsonObject& frame);
+    void sendFocus(Node* n);
     void insertSubtree(WuiElement* el, int parent, int index);
     void unregisterSubtree(int id);
     QJsonObject propsOf(Node* n, bool omitDefaults) const;

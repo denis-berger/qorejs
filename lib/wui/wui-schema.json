@@ -339,6 +339,16 @@
               "string"
             ]
           ]
+        },
+        "escapePressed": {
+          "dom": "keydown",
+          "key": "Escape",
+          "args": [
+            [
+              "value",
+              "string"
+            ]
+          ]
         }
       }
     },
