@@ -33,6 +33,16 @@ qt_add_resources(qorejs "qorejs_state_assets"
           "${CMAKE_SOURCE_DIR}/lib/device-remote.qml"
           "${CMAKE_SOURCE_DIR}/lib/modal-host.js")
 
+# The --serve-state host's browser assets (plans/wui.md §11.1): the client
+# library and the auto-generated page, served at /_qore/ and /_auto/ straight
+# out of qrc (:/qorejs/web/...). Globbed so a new asset needs no edit here.
+file(GLOB_RECURSE QOREJS_WEB_ASSETS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/lib/web/*")
+qt_add_resources(qorejs "qorejs_web_assets"
+    PREFIX "/qorejs"
+    BASE "${CMAKE_SOURCE_DIR}/lib"
+    FILES ${QOREJS_WEB_ASSETS})
+
 # Emit to the build root (build/qorejs) — tests, examples and docs reference it.
 set_target_properties(qorejs PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 target_link_libraries(qorejs PRIVATE qore-runtime)

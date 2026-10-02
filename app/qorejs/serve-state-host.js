@@ -6,9 +6,14 @@
 // Qore.HttpServer WebSocket. Streams property changes, relays a signal, answers
 // method calls, and accepts property writes. No UI here — the client renders.
 //
-// argv (set by runServeState): argv[1] = device .qml, argv[2] = optional
-// host:port (default 0.0.0.0:4242). Needs the OPTIONAL Qore.HttpServer plugin —
-// a build without QOREJS_BUILD_HTTPSERVER throws at the require below.
+// argv (set by runServeState): <device.qml> [host:port] [--web-root <dir>]
+// (host:port defaults to 0.0.0.0:4242). Needs the OPTIONAL Qore.HttpServer
+// plugin — a build without QOREJS_BUILD_HTTPSERVER throws at the require below.
+//
+// The same server also answers plain HTTP for a BROWSER client (plans/wui.md
+// §11.1, "rung 0"): `/` is the device's web UI, `/_auto/` the page generated
+// from the interface, `/_qore/device-client.js` the client library both use.
+// See resolveWebRoot below for where `/` comes from.
 //
 // Wire (JSON text frames, one message = one frame):
 //   down: {t:"iface",id,name,hash,iface}  {t:"dump",id,props}
@@ -99,11 +104,57 @@ function readSourceBundle() {
     return { entry: entry, files: files };
 }
 
+// --- web UI (plans/wui.md §11.1) ----------------------------------------------
+// Where `/` comes from — first present wins:
+//   1. --web-root <dir>    deployment overrides the document (relative to CWD)
+//   2. `_webRoot` property the document's own default UI (relative to the
+//                          document's directory). The `_` keeps it off the wire —
+//                          a plain `webRoot` would stream to every peer.
+//   3. the auto page       generated client-side from the `iface` frame
+// A NAMED root is authoritative: missing, or no index.html, fails startup
+// rather than falling through to the auto page — a typo must not hide behind a
+// working-but-wrong UI (the same rule as the JLink plugin's named library path).
+//
+// Everything served here is public by design: the pages and the client library
+// carry no device data — that only flows over the WebSocket, behind the upgrade
+// gate. The built-in assets are qrc-embedded, so an installed qorejs serves them
+// with nothing on disk; a custom root is served from disk.
+var WEB_ASSETS = ":/qorejs/web";
+function resolveWebRoot(flagDir, device, qmlPath) {
+    var dir = null, source = "auto";
+    if (flagDir) {
+        dir = new QFileInfo(flagDir).absoluteFilePath();
+        source = "--web-root";
+    } else if (typeof device._webRoot === "string" && device._webRoot) {
+        var docDir = new QFileInfo(qmlPath).absolutePath();
+        dir = new QFileInfo(device._webRoot.charAt(0) === "/" ? device._webRoot
+                            : docDir + "/" + device._webRoot).absoluteFilePath();
+        source = "_webRoot";
+    }
+    if (!dir) return { dir: WEB_ASSETS + "/auto", source: source };
+    var info = new QFileInfo(dir);
+    if (!info.isDir())
+        return { error: "web root (" + source + ") is not a directory: " + dir };
+    if (!new QFileInfo(dir + "/index.html").isFile())
+        return { error: "web root (" + source + ") has no index.html: " + dir };
+    return { dir: dir, source: source };
+}
+
 function main() {
     // --- args ---
-    var qmlName = argv[1] || "";
-    if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port]");
-    var bind = argv[2] || "0.0.0.0:4242";
+    // Positional <device.qml> [host:port], plus --web-root <dir> anywhere after.
+    var pos = [], webRootFlag = "";
+    for (var ai = 1; ai < argv.length; ai++) {
+        if (argv[ai] === "--web-root") {
+            webRootFlag = argv[++ai] || "";
+            if (!webRootFlag) return fail("--web-root requires a directory");
+        } else {
+            pos.push(argv[ai]);
+        }
+    }
+    var qmlName = pos[0] || "";
+    if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]");
+    var bind = pos[1] || "0.0.0.0:4242";
     var colon = bind.lastIndexOf(":");
     var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
     var port = parseInt((colon >= 0) ? bind.slice(colon + 1) : bind, 10);
@@ -123,6 +174,11 @@ function main() {
         return fail("cannot load " + qmlName + ": " + comp.errorString());
     var device = comp.createObject(null);
     if (!device) return fail("createObject failed: " + comp.errorString());
+
+    // Resolved now (it may read the document's `_webRoot`) and validated before
+    // the bind, so a bad root never prints the "serving …" readiness line.
+    var web = resolveWebRoot(webRootFlag, device, qmlName);
+    if (web.error) return fail(web.error);
 
     // --- introspect: the QMetaObject IS the interface AND the ACL (§10.7) ---
     // repl.interfaceOf gives the full InterfaceDesc — properties WITH their real
@@ -632,6 +688,17 @@ function main() {
             "the port may open a socket and attempt a hello (set QOREJS_REMOTE_TOKEN",
             "as well, or QOREJS_ALLOW_ORIGIN, to gate the upgrade itself)");
 
+    // Static mounts are checked newest first, so the fixed paths go on AFTER
+    // `/` and shadow a same-named directory in a custom root.
+    server.serveStatic(web.dir, "/");
+    server.serveStatic(WEB_ASSETS + "/auto", "/_auto/");
+    server.serveStatic(WEB_ASSETS, "/_qore/");
+    // The page's relative URLs need the slash; a bare /_auto would otherwise
+    // fall through to the `/` mount and 404.
+    server.get("/_auto", function () {
+        return { status: 301, headers: { "Location": "/_auto/" }, body: "" };
+    });
+
     var listener = shared.listenOn(server, host, port);
     var bound = listener.port;
     if (!bound || bound < 0)
@@ -641,6 +708,10 @@ function main() {
     // Only ever printed on a live listener — see fail() above.
     print("serving " + qmlName + " on " + host + ":" + bound +
           " (" + listener.scheme + ") — waiting for clients");
+    print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
+          (host === "0.0.0.0" ? "<this-host>" : host) + ":" + bound + "/ (" +
+          (web.source === "auto" ? "auto page" : web.source + " " + web.dir) +
+          "; generated page at /_auto/)");
 }
 
 main();

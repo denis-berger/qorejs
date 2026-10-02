@@ -1241,7 +1241,30 @@ first paint, which is the same adopt path fed from serialized HTML.
 
 ## 11. 2026-10 refresh — what the landed seams change
 
-### 11.1 Rung 0 — a browser on the EXISTING state seam (proposed, do first)
+### 11.1 Rung 0 — a browser on the EXISTING state seam (slice 1 LANDED 2026-10-02)
+
+> **Status (2026-10-02): slice 1 landed** — everything below except browser
+> auth. `lib/web/device-client.js` (served at `/_qore/`) + the generated page
+> `lib/web/auto/index.html` (`/_auto/`, and `/` by default), both qrc-embedded;
+> the three page sources with the fail-fast rule; the veil; reconnect with
+> same-hash resume / stop on change / stop on 4001-`unauthorized`. The plan's
+> `hello` was NOT put in the client (a browser has nowhere safe to keep the
+> token — that is slice 2's cookie). Two things landed that the text below
+> did not anticipate: (a) **every host now refuses a foreign `Origin`, even
+> zero-config** (`installAuth`, both seams) — a device page made CSWSH
+> concrete; the device's own page passes only when addressed by **IP literal
+> or `localhost`**, because DNS rebinding forges a matching `Host` for a name
+> (a `cm4.local` deployment lists itself in `QOREJS_ALLOW_ORIGIN`); (b)
+> `serveStatic` serves `:/` roots as-is — no C++ was needed. Tests:
+> `tests/tui/test-wui-rung0.sh` + `wui-client-check.js` (the library run in
+> qorejs through a browser-WebSocket shim — §11.4 tier 1) +
+> `QOREJS_WEB_SMOKE=1` headless Chrome. Docs: `docs/tui/15-device-state.md`
+> "Browser UI".
+> **Slice 2 (next): cookie auth** — §9.9a gaps 1+2: a login route issuing an
+> HMAC-signed `HttpOnly`/`SameSite=Strict` cookie, a cookie policy in
+> `setWebSocketAuth`, and the upgrade identity reaching the peer (the
+> server-side `JsWebSocket` exposes no request headers today — C++), so the
+> principal resolves without a page-visible token.
 
 The state seam (`--serve-state device.qml`) already publishes any QML
 object's properties, methods and signals as JSON over a WebSocket, with

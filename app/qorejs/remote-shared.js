@@ -57,8 +57,9 @@ function clientOptions() {
 //                          Authorization header, so no third-party page can
 //                          supply it).
 //
-// With no knobs set, nothing is installed — reachable on the port stays the only
-// gate, as before (and the hosts warn about it where it matters).
+// With no knobs set, reachable on the port stays the only ADMISSION gate (the
+// hosts warn about it where it matters) — only the foreign-origin refusal below
+// applies.
 // Compare two strings without leaking WHERE they diverge through timing: every
 // byte of an equal-length pair is compared, with no early exit. Two honest
 // limits — the length difference is still observable (unavoidable without
@@ -74,12 +75,39 @@ function constantTimeEqual(a, b) {
     return diff === 0;
 }
 
+// Is `origin` the page this very server served, reached by an address no DNS
+// rebinding can forge? Same-origin means the Origin's host[:port] equals the
+// request's Host header — but a rebinding attack makes exactly that true for an
+// attacker's NAME (evil.example resolves to the device, so Origin and Host both
+// say evil.example). It cannot make the Host an IP literal or `localhost`: the
+// browser sends the hostname from the page URL. So only those count as
+// self-evidently same-origin; a device reached by name (cm4.local) must be put
+// on QOREJS_ALLOW_ORIGIN explicitly.
+function sameOriginLiteral(origin, hostHeader) {
+    var m = /^[a-z][a-z0-9+.-]*:\/\/([^/]+)$/i.exec(origin);
+    if (!m || !hostHeader) return false;
+    var authority = m[1].toLowerCase();
+    if (authority !== String(hostHeader).toLowerCase()) return false;
+    var hostname = authority.charAt(0) === "["
+        ? authority.slice(1, authority.indexOf("]"))            // [v6]:port
+        : authority.replace(/:\d+$/, "");
+    return hostname === "localhost"
+        || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
+        || hostname.indexOf(":") >= 0;                          // an IPv6 literal
+}
+
+// The gate is installed on every host, even with no knobs set, for ONE rule: a
+// browser peer from a FOREIGN origin is refused. Without it, any web page the
+// operator happens to visit can open a WebSocket to a LAN device and drive it
+// (cross-site WebSocket hijacking) — the browser is the pivot onto a network
+// the attacker cannot reach. A peer that sends no Origin (every qorejs client)
+// is untouched. Returns true only when a real admission gate (token or
+// allow-list) is configured — the hosts warn on `false`.
 function installAuth(server, warn) {
     var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
     var origins = (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
                     .map(function (s) { return s.trim(); })
                     .filter(function (s) { return s.length > 0; });
-    if (!token && origins.length === 0) return false;
 
     server.setWebSocketAuth(function (req) {
         var h = req.headers || {};
@@ -88,6 +116,14 @@ function installAuth(server, warn) {
         for (var k in h) got[String(k).toLowerCase()] = h[k];
 
         var origin = got["origin"] || "";
+        // A browser on the device's own page, addressed by IP literal or
+        // localhost: always allowed (Origin-wise — a token still applies).
+        var ownPage = origin && sameOriginLiteral(origin, got["host"]);
+        if (origin && !ownPage && !token && origins.length === 0) {
+            if (warn) warn("refused upgrade: foreign origin " + origin +
+                           " (add it to QOREJS_ALLOW_ORIGIN to allow it)");
+            return { status: 403, reason: "origin not allowed" };
+        }
         // A PRESENT origin must be listed — but ONLY when a list exists. With no
         // QOREJS_ALLOW_ORIGIN the list is not "deny everything", it is "this
         // knob is not in use": an Origin-sending peer (some non-browser
@@ -103,7 +139,7 @@ function installAuth(server, warn) {
         // omitting the header would otherwise bypass it entirely, which is
         // exactly the request a curl/script peer makes.
         if (origin && origins.length > 0) {
-            if (origins.indexOf(origin) < 0) {
+            if (!ownPage && origins.indexOf(origin) < 0) {
                 if (warn) warn("refused upgrade: origin " + origin);
                 return { status: 403, reason: "origin not allowed" };
             }
@@ -121,7 +157,7 @@ function installAuth(server, warn) {
         }
         return true;
     });
-    return true;
+    return !!token || origins.length > 0;
 }
 
 // ------------------------------------------------------------------ identity --

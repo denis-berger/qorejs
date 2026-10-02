@@ -1,0 +1,382 @@
+<!doctype html>
+<!--
+  The auto-generated device page (plans/wui.md §11.1, page source 3): rendered
+  entirely client-side from the device's `iface` frame — a form over its
+  properties, a button per method, live signal and log tails. Served from qrc
+  at `/` when the device names no web root, and always at `/_auto/` (the
+  rescue panel when a custom page breaks). Carries no device data itself:
+  everything arrives over the WebSocket.
+
+  Every device-supplied string goes in via textContent, never innerHTML — the
+  values are data from the device, and a log message is attacker-reachable on
+  any device that logs what it is sent.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device</title>
+<style>
+:root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #677085;
+    --line: #e2e5eb; --accent: #2f6fde; --ok: #1f8a4c; --warn: #b26a00;
+    --bad: #c33a32; --on-accent: #ffffff; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #14171d; --panel: #1c2028; --text: #e3e6ec; --muted: #8b93a5;
+        --line: #2c313c; --accent: #6b9cff; --ok: #4cc27f; --warn: #e0a13a;
+        --bad: #f0706a; --on-accent: #0d1424; color-scheme: dark;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+header .who { color: var(--muted); font-size: 13px; }
+.pill {
+    font-size: 12px; padding: 2px 9px; border-radius: 999px;
+    border: 1px solid currentColor; color: var(--muted);
+}
+.pill.open { color: var(--ok); }
+.pill.connecting, .pill.closed { color: var(--warn); }
+.pill.unauthorized, .pill.changed { color: var(--bad); }
+main {
+    display: grid; gap: 16px; padding: 16px; max-width: 1100px; margin: 0 auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+}
+section {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    min-width: 0; display: flex; flex-direction: column;
+}
+section h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.empty { color: var(--muted); padding: 12px 14px; margin: 0; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 7px 14px; border-top: 1px solid var(--line); vertical-align: middle; }
+tr:first-child td { border-top: 0; }
+td.name { font-family: var(--mono); font-size: 13px; white-space: nowrap; width: 1%; }
+td.type { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; width: 1%; }
+td.value { overflow-wrap: anywhere; }
+input[type=text], input[type=number], select {
+    font: inherit; color: inherit; background: var(--bg); width: 100%; min-width: 0;
+    border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px;
+}
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+output { font-family: var(--mono); font-size: 13px; }
+.method { padding: 10px 14px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.method:first-of-type { border-top: 0; }
+.method .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.method .row input { flex: 1 1 120px; width: auto; }
+.method code { font-family: var(--mono); font-size: 13px; }
+button {
+    font: inherit; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 5px;
+    padding: 4px 12px; cursor: pointer;
+}
+button:disabled { opacity: .5; cursor: default; }
+.result { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.result.err, .bad { color: var(--bad); }
+.tail {
+    font-family: var(--mono); font-size: 12px; margin: 0; padding: 6px 14px;
+    max-height: 280px; overflow: auto; list-style: none;
+}
+.tail li { padding: 2px 0; border-top: 1px dashed var(--line); overflow-wrap: anywhere; }
+.tail li:first-child { border-top: 0; }
+.tail:empty::before { content: attr(data-empty); color: var(--muted); font-family: system-ui, sans-serif; }
+.tail .t { color: var(--muted); margin-right: 6px; }
+.tail .lv { display: inline-block; min-width: 2.6em; font-weight: 600; }
+.lv.dbg { color: var(--muted); } .lv.inf { color: var(--ok); }
+.lv.wrn { color: var(--warn); } .lv.err { color: var(--bad); }
+h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none; letter-spacing: 0; }
+#veil {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(1px);
+}
+#veil.on { display: flex; }
+#veil div {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px 18px; max-width: min(90vw, 420px); text-align: center;
+}
+#veil .bad { font-weight: 600; }
+#error { color: var(--bad); font-size: 13px; }
+@media (max-width: 480px) {
+    td.type { display: none; }
+    td { padding: 7px 10px; }
+}
+</style>
+</head>
+<body>
+<header>
+    <h1 id="title">Device</h1>
+    <span id="status" class="pill">connecting</span>
+    <span id="who" class="who"></span>
+    <span id="error" role="status"></span>
+</header>
+<main>
+    <section><h2>Properties</h2><table><tbody id="props"></tbody></table>
+        <p class="empty" id="props-empty" hidden>No published properties.</p></section>
+    <section><h2>Methods</h2><div id="methods"></div>
+        <p class="empty" id="methods-empty" hidden>No published methods.</p></section>
+    <section><h2>Signals</h2><ul class="tail" id="signals" data-empty="No signals yet."></ul></section>
+    <section><h2>Log
+        <select id="loglevel" aria-label="Log level">
+            <option value="dbg">debug</option><option value="inf" selected>info</option>
+            <option value="wrn">warning</option><option value="err">error</option>
+            <option value="off">off</option>
+        </select></h2><ul class="tail" id="log" data-empty="No log records yet."></ul></section>
+</main>
+<div id="veil" class="on" aria-live="polite"><div id="veil-text">Connecting…</div></div>
+
+<script src="/_qore/device-client.js"></script>
+<script>
+(function () {
+    "use strict";
+    var $ = function (id) { return document.getElementById(id); };
+    var TAIL_MAX = 200;
+
+    var INT_TYPES = ["int", "uint", "short", "ushort", "long", "ulong",
+                     "qlonglong", "qulonglong", "char", "uchar"];
+    var REAL_TYPES = ["double", "float"];
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    }
+    function clock(ms) {
+        var d = ms ? new Date(ms) : new Date();
+        return d.toTimeString().slice(0, 8);
+    }
+    function show(v) {
+        if (v === undefined) return "(no value)";
+        return typeof v === "string" ? v : JSON.stringify(v);
+    }
+    function flashError(msg) {
+        $("error").textContent = msg;
+        clearTimeout(flashError.t);
+        flashError.t = setTimeout(function () { $("error").textContent = ""; }, 6000);
+    }
+    function pushTail(list, li) {
+        list.insertBefore(li, list.firstChild);
+        while (list.children.length > TAIL_MAX) list.removeChild(list.lastChild);
+    }
+
+    var dev = DeviceClient.connect({ logFilter: { "default": "inf", filters: {} } });
+    var controls = {};       // property name -> {kind, node, desc}
+    var builtFor = "";       // interface hash the DOM was built from
+
+    // --- property controls -------------------------------------------------
+    // The control kind comes from the DECLARED metaobject type. A QML `var`
+    // property is declared QVariant, which says nothing — those fall back to the
+    // live value's JS type, the same test the device host uses to stream it.
+    function kindOf(p, v) {
+        if (p.values && p.values.length) return "enum";
+        if (p.type === "bool") return "bool";
+        if (INT_TYPES.indexOf(p.type) >= 0) return "int";
+        if (REAL_TYPES.indexOf(p.type) >= 0) return "real";
+        if (p.type === "QVariant") {
+            if (typeof v === "boolean") return "bool";
+            if (typeof v === "number") return "real";
+        }
+        return "text";
+    }
+
+    function makeControl(p, v) {
+        var kind = kindOf(p, v), node;
+        if (!p.writable) {
+            node = el("output");
+        } else if (kind === "bool") {
+            node = el("input"); node.type = "checkbox";
+            node.addEventListener("change", function () { write(p.name, node.checked); });
+        } else if (kind === "enum") {
+            node = el("select");
+            p.values.forEach(function (key, i) {
+                var o = el("option", "", key);
+                o.value = String(p.numbers ? p.numbers[i] : i);
+                node.appendChild(o);
+            });
+            node.addEventListener("change", function () { write(p.name, Number(node.value)); });
+        } else {
+            node = el("input");
+            node.type = (kind === "int" || kind === "real") ? "number" : "text";
+            if (kind === "int") node.step = "1";
+            if (kind === "real") node.step = "any";
+            node.addEventListener("change", function () {
+                if (kind === "text") return write(p.name, node.value);
+                var n = Number(node.value);
+                if (node.value === "" || isNaN(n)) { flashError(p.name + ": not a number"); return sync(p.name); }
+                write(p.name, kind === "int" ? Math.trunc(n) : n);
+            });
+            // Re-sync a field the device changed while the operator was in it.
+            node.addEventListener("blur", function () { sync(p.name); });
+        }
+        node.setAttribute("aria-label", p.name);
+        return { kind: kind, node: node, desc: p };
+    }
+
+    function write(name, value) {
+        try { dev.set(name, value); }
+        catch (e) { flashError(String(e.message || e)); sync(name); }
+    }
+
+    function sync(name) {
+        var c = controls[name];
+        if (!c) return;
+        var v = dev.state[name];
+        var n = c.node;
+        if (n.tagName === "OUTPUT") {
+            if (c.kind === "enum" && c.desc.numbers) {
+                var i = c.desc.numbers.indexOf(v);
+                n.textContent = i >= 0 ? c.desc.values[i] : show(v);
+            } else {
+                n.textContent = show(v);
+            }
+            return;
+        }
+        // Client-authoritative while focused (wui §9.1a): never yank a field
+        // out from under the operator's cursor; blur re-syncs it.
+        if (document.activeElement === n && n.tagName === "INPUT" && n.type !== "checkbox") return;
+        if (c.kind === "bool") n.checked = !!v;
+        else n.value = (v === undefined || v === null) ? "" : String(v);
+    }
+
+    function buildProps(iface) {
+        var body = $("props");
+        body.textContent = "";
+        controls = {};
+        iface.properties.forEach(function (p) {
+            var c = makeControl(p, dev.state[p.name]);
+            controls[p.name] = c;
+            var tr = el("tr");
+            tr.appendChild(el("td", "name", p.name));
+            var td = el("td", "value"); td.appendChild(c.node); tr.appendChild(td);
+            tr.appendChild(el("td", "type", p.enumType || p.type));
+            body.appendChild(tr);
+            sync(p.name);
+        });
+        $("props-empty").hidden = iface.properties.length > 0;
+    }
+
+    // --- methods -----------------------------------------------------------
+    // QML functions are QVariant-typed end to end, so an argument field takes
+    // JSON (42, true, "x", [1,2]) and falls back to the raw text — typing `on`
+    // means the string "on", not a parse error.
+    function parseArg(text, type) {
+        if (INT_TYPES.indexOf(type) >= 0 || REAL_TYPES.indexOf(type) >= 0) return Number(text);
+        if (type === "bool") return text === "true" || text === "1";
+        if (type === "QString") return text;
+        try { return JSON.parse(text); } catch (e) { return text; }
+    }
+
+    function buildMethods(iface) {
+        var box = $("methods");
+        box.textContent = "";
+        iface.methods.forEach(function (m) {
+            var div = el("div", "method");
+            var row = el("div", "row");
+            row.appendChild(el("code", "", m.name + "("));
+            var inputs = (m.args || []).map(function (a, i) {
+                var inp = el("input"); inp.type = "text";
+                inp.placeholder = (a.name || "a" + i) + (a.type && a.type !== "QVariant" ? ": " + a.type : "");
+                inp.setAttribute("aria-label", m.name + " " + (a.name || "argument " + (i + 1)));
+                row.appendChild(inp);
+                return inp;
+            });
+            row.appendChild(el("code", "", ")"));
+            var btn = el("button", "", "Call");
+            row.appendChild(btn);
+            var out = el("div", "result");
+            btn.addEventListener("click", function () {
+                var args = inputs.map(function (inp, i) { return parseArg(inp.value, m.args[i].type); });
+                btn.disabled = true;
+                out.className = "result"; out.textContent = "…";
+                dev.call.apply(dev, [m.name].concat(args)).then(function (v) {
+                    out.textContent = "→ " + show(v);
+                }, function (e) {
+                    out.className = "result err"; out.textContent = "✗ " + (e.message || e);
+                }).then(function () { btn.disabled = false; });
+            });
+            div.appendChild(row);
+            div.appendChild(out);
+            box.appendChild(div);
+        });
+        $("methods-empty").hidden = iface.methods.length > 0;
+    }
+
+    // --- wiring ------------------------------------------------------------
+    var STATUS_TEXT = {
+        connecting: "Connecting…",
+        closed: "Disconnected — reconnecting…",
+        unauthorized: "Not authorized. The device refused this connection.",
+        changed: "The device's interface changed — reloading…"
+    };
+    dev.on("status", function (s) {
+        var pill = $("status");
+        pill.textContent = s; pill.className = "pill " + s;
+        // Veil + drop (wui §9.13a): nothing typed during an outage is queued,
+        // so the page must not look interactive while disconnected.
+        var veil = $("veil");
+        veil.className = (s === "open") ? "" : "on";
+        $("veil-text").textContent = STATUS_TEXT[s] || s;
+        $("veil-text").className = (s === "unauthorized") ? "bad" : "";
+    });
+
+    dev.on("welcome", function (w) {
+        $("who").textContent = w.principal ? "as " + w.principal : "";
+    });
+
+    dev.on("ready", function (iface) {
+        var title = dev.name || iface.typeName || "Device";
+        $("title").textContent = title;
+        document.title = title;
+        if (builtFor !== dev.hash) {
+            buildProps(iface);
+            buildMethods(iface);
+            builtFor = dev.hash;
+        } else {
+            Object.keys(controls).forEach(sync);   // resume: values only
+        }
+    });
+
+    dev.on("prop", function (name) { sync(name); });
+
+    dev.on("signal", function (name, args) {
+        var li = el("li");
+        li.appendChild(el("span", "t", clock()));
+        li.appendChild(document.createTextNode(name + "(" + args.map(show).join(", ") + ")"));
+        pushTail($("signals"), li);
+    });
+
+    dev.on("log", function (r) {
+        var li = el("li");
+        li.appendChild(el("span", "t", clock(r.time)));
+        li.appendChild(el("span", "lv " + r.level, r.level));
+        li.appendChild(document.createTextNode(" " + (r.category ? "[" + r.category + "] " : "") + r.msg));
+        pushTail($("log"), li);
+    });
+
+    dev.on("error", function (e) { flashError(e.msg || e.code || "error"); });
+
+    // The controls were built for the old interface; the page is regenerated
+    // from the new one by simply loading again.
+    dev.on("interfaceChanged", function () { setTimeout(function () { location.reload(); }, 800); });
+
+    $("loglevel").addEventListener("change", function () {
+        try { dev.logFilter($("loglevel").value, {}); } catch (e) { flashError(String(e.message || e)); }
+    });
+})();
+</script>
+</body>
+</html>

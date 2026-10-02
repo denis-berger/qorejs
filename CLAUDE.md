@@ -158,7 +158,9 @@ qorejs --version / --help
 # loaded by app/qorejs/remote-mode.cpp; network lives in the dlopen'd plugins):
 qorejs --serve <app.qml> [[ws://|tcp://]host:port]   # SCREEN seam: serve a Screen
 qorejs --remote-ui [[ws://|wss://|tcp://]host:port]  #   render a remote Screen locally
-qorejs --serve-state <device.qml> [host:port]# STATE seam: expose a device's state (ws)
+qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
+                                             # STATE seam: expose a device's state (ws)
+                                             #   + a browser UI on the same port (WUI rung 0)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
 ```
 
@@ -1629,6 +1631,21 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (in-qorejs mirror client + env-gated headless-Chromium smoke), and the TodoMVC
   sketch fixed where it broke its own rules (`visible` name clash, no
   `keyField`, handler reading the server mirror instead of the payload).
+  **Rung 0 slice 1 LANDED (2026-10-02)** — a browser on the state seam: the
+  `--serve-state` port also answers HTTP. `/_qore/device-client.js`
+  (`lib/web/`, a framework-free client: `state`/`watch`/`set`/`call`→Promise/
+  `logFilter`, jittered reconnect, same-hash resume, stop on a changed interface
+  or 4001) and `/_auto/` (a page generated from the `iface` frame) ship in qrc;
+  `/` is `--web-root` > the document's `_webRoot` > the generated page, and a
+  NAMED root that is missing/has no `index.html` fails startup. Two findings:
+  (a) **every host now refuses a foreign `Origin`, zero-config included**
+  (`installAuth`, both seams — CSWSH); the host's own page passes only when
+  addressed by IP literal or `localhost`, since DNS rebinding forges a matching
+  `Host` for a NAME; (b) `serveStatic` serves a `:/` root unchanged — no C++.
+  Tests: `tests/tui/test-wui-rung0.sh` (+ `wui-client-check.js`, the library
+  run in qorejs over a browser-WebSocket shim; `QOREJS_WEB_SMOKE=1` adds
+  headless Chrome). Next: slice 2, cookie auth (§9.9a gaps 1+2 — needs the
+  upgrade request exposed on the server-side socket wrapper).
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

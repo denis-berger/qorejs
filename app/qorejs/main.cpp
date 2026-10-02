@@ -51,9 +51,11 @@ static void printHelp()
         << "                                 Serve a Screen-rooted .qml over TCP\n"
         << "                                 (default 0.0.0.0:4242)\n"
         << "  qorejs --remote-ui <host:port> Render a remote --serve Screen locally\n"
-        << "  qorejs --serve-state <device.qml> [host:port]\n"
+        << "  qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]\n"
         << "                                 Expose a device .qml's state over a\n"
-        << "                                 WebSocket (default 0.0.0.0:4242)\n"
+        << "                                 WebSocket (default 0.0.0.0:4242), plus\n"
+        << "                                 a browser UI at / (auto page unless\n"
+        << "                                 --web-root or the doc's _webRoot)\n"
         << "  qorejs --remote-state <host:port> <app.qml>\n"
         << "                                 Run app.qml against a remote\n"
         << "                                 --serve-state device\n"
@@ -143,13 +145,13 @@ int main(int argc, char** argv)
     }
 
     if (first == "--serve-state") {
-        // args: --serve-state <device.qml> [host:port]
+        // args: --serve-state <device.qml> [host:port] [--web-root <dir>]
         if (args.size() < 2) {
             QTextStream(stderr)
                 << "qorejs: --serve-state requires a .qml path\n";
             return 1;
         }
-        // argv[1] = device.qml, argv[2] = host:port (the host script reads both).
+        // Passed through verbatim; the host script parses positionals + flags.
         Runtime rt = makeRuntime(QStringLiteral("<serve-state>"), args.mid(1));
         int immediate = runServeState(*rt.engine, *rt.tracker);
         if (immediate >= 0)

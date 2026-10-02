@@ -139,7 +139,7 @@ Every knob is an environment variable — on the **host** unless noted.
 |---|---|
 | `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | PEM cert + key; the host binds TLS and the address becomes `wss` (`QOREJS_TLS_KEY_ALGO`, default `rsa`, and `QOREJS_TLS_PASS` for an encrypted key) |
 | `QOREJS_REMOTE_TOKEN` | shared secret. The host refuses any upgrade without `Authorization: Bearer <token>`; a client with the same variable set sends it. Refused peers never reach a `Session` |
-| `QOREJS_ALLOW_ORIGIN` | comma-separated allow-list for browser peers. When set, an `Origin` not on the list is refused, and a *missing* one is refused too unless a token is also in force; when unset the header is not consulted (a browser cannot forge a bearer header). A qorejs client sends no `Origin` |
+| `QOREJS_ALLOW_ORIGIN` | comma-separated allow-list for browser peers. Always on, even unset: a *foreign* `Origin` is refused unless a token is in force (a browser cannot forge a bearer header) — only the host's own page addressed by IP literal or `localhost` passes, since DNS rebinding can forge a matching `Host` for a name. When set, listed origins pass too, and a *missing* `Origin` is refused unless a token is also in force. A qorejs client sends no `Origin` |
 | `QOREJS_TLS_INSECURE=1` *(client)* | accept any server certificate — for a self-signed device |
 | `QOREJS_TLS_CA` *(client)* | PEM bundle that **replaces** the system trust anchors (pinning). An unreadable file leaves the trust set empty — the handshake fails rather than falling back |
 | `QOREJS_CONNECT_TIMEOUT` *(client)* | ms to wait for the host before giving up (default 3000) |

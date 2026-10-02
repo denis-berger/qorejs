@@ -162,11 +162,80 @@ alt-screen.
 qorejs --serve-state device.qml                  # 0.0.0.0:4242 (default)
 qorejs --serve-state device.qml 127.0.0.1:9000   # explicit bind + port
 qorejs --serve-state device.qml 0.0.0.0:0        # ephemeral port (printed)
+qorejs --serve-state device.qml --web-root ./ui    # browser UI from a directory
 qorejs --remote-state host:4242 app.qml
 qorejs --remote-state host app.qml               # port defaults to 4242
 qorejs --remote-state host:4242                  # no document: run the device's own
 qorejs --remote-state wss://host:4242 app.qml    # TLS
 ```
+
+## Browser UI
+
+The same port answers plain HTTP, so a browser is a client too — no qorejs on
+the operator's machine (plans/wui.md §11.1, "rung 0"). State stays on the
+device; the whole UI runs in the browser.
+
+| Path | Serves |
+|---|---|
+| `/` | the device's web UI — see below for which one |
+| `/_auto/` | a page **generated from the interface**: a typed form over the properties (writable ones editable), a button per method, live signal and log tails. Always available — the rescue panel when a custom page breaks |
+| `/_qore/device-client.js` | the browser client library both pages use |
+
+`/` comes from the first of these that is present:
+
+1. `--web-root <dir>` on the command line (relative to the working directory);
+2. a `_webRoot` property on the device document (relative to the document's
+   directory) — `property string _webRoot: "web"`. The leading `_` keeps it
+   off the wire, like any internal member;
+3. the generated page.
+
+A **named** root that is missing, or has no `index.html`, fails startup — it
+never falls back to the generated page, which would hide a typo behind a
+working-but-wrong UI. The built-in pages and the library ship inside the
+binary; a custom root is served from disk. Nothing served over HTTP carries
+device data — that only flows over the WebSocket, behind the upgrade gate.
+
+A custom page loads the library and builds on it:
+
+```html
+<script src="/_qore/device-client.js"></script>
+<script>
+var dev = DeviceClient.connect();               // ws(s)://<this host>/device
+dev.watch("cpuTemperature", function (v) { temp.textContent = v; });
+dev.on("signal", function (name, args) { /* temperatureAlarm, ... */ });
+toggle.onclick = function () { dev.call("toggleLed"); };
+led.onchange = function () { dev.set("ledOn", led.checked); };
+</script>
+```
+
+| Member | Meaning |
+|---|---|
+| `state`, `iface`, `name`, `status` | current values, the published interface, the device's type name, `connecting`/`open`/`closed`/`unauthorized`/`changed` |
+| `on(evt, fn) → off` | `ready(iface, state)` on every (re)connect, `prop(name, value, fromServer)`, `signal(name, args)`, `log(rec)`, `error({code,name,msg})`, `status(s)`, `welcome(w)`, `interfaceChanged(new, old)` |
+| `watch(name, fn) → off` | one property: called now if known, then on every change |
+| `set(name, value)` | write; throws on a property the interface marks read-only. Optimistic — the device does not echo a peer's own write |
+| `call(method, ...args) → Promise` | rejects with the device's error, on an undeclared method, or on disconnect |
+| `logFilter(level, filters)` | narrow this page's log subscription at the device; re-sent on reconnect |
+
+It reconnects on its own (jittered backoff). Reconnecting onto the **same**
+interface resumes — the dump refreshes `state` and `ready` fires again; a
+**changed** interface stops it with status `changed` (the generated page
+reloads itself), and so does an identity refusal (`unauthorized`).
+
+**Origin.** Every host — this one and `--serve` — refuses a WebSocket upgrade
+from a *foreign* page: otherwise any website the operator visits could drive a
+device on their LAN (cross-site WebSocket hijacking). The device's own page is
+accepted when it is addressed by **IP literal or `localhost`**; a device reached
+by **name** (`http://cm4.local:4242`) must be listed in `QOREJS_ALLOW_ORIGIN`,
+because DNS rebinding can forge a matching `Host` for a name but never for an IP
+address. A peer that sends no `Origin` (every qorejs client) is unaffected.
+
+**Not yet:** browser *authentication*. A browser cannot send the bearer header
+`QOREJS_REMOTE_TOKEN` checks, and the in-band `hello` would put the credential
+in page JavaScript — so a token host refuses the page's upgrade (it stays on
+its "disconnected" veil, retrying), and an authz host drops it for never saying
+`hello` (status `unauthorized`, no retry). A cookie login is the next step (plans/wui.md §9.9a). Until
+then, a browser UI belongs on a trusted network or behind an SSH tunnel.
 
 ## Source serving
 
@@ -198,7 +267,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_ACL=<file.json>` | device | per-peer authz, JSON form (supersedes the env list); carries per-principal log grants and the `src` capability the env form cannot express |
 | `QOREJS_REMOTE_PRINCIPAL_TOKEN=<c>` | client | this peer's identity for the in-band `hello`, when the admission secret above is shared across peers. Defaults to `QOREJS_REMOTE_TOKEN` |
 | `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
-| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers. Set: an unlisted `Origin` is refused, and a missing one is refused unless a token is also in force. Unset: the header is not consulted (a qorejs client sends none) |
+| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own IP-literal page is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
 | `QOREJS_TLS_CA=<pem>` | client | PEM bundle that **replaces** the system trust anchors (pinning); an unreadable file fails the handshake rather than falling back |
 | `QOREJS_SERVE_SOURCE=<path>` | device | serve this app document (or directory) to a client that has none |
