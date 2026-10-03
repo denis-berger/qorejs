@@ -138,74 +138,113 @@ static int cellWidth(const QString& s)
 
 // -----------------------------------------------------------------------------
 
+// One wrapped line: a contiguous slice [start, start+length) of the label text,
+// so `spans` (UTF-16 offsets into the whole text) map onto it by subtracting
+// `start`. The '\n' and the break space between lines belong to no line.
+struct WrapLine {
+    int start  = 0;
+    int length = 0;
+};
+
 // Greedy word-wrap of `text` into lines that each fit within `maxW` cells.
 // Honors explicit '\n' breaks. A word longer than `maxW` is hard-broken across
-// cells (never splitting a double-width cell). `maxW <= 0` ⇒ the text is
-// returned unwrapped (one line per '\n'-delimited segment).
-static QStringList wrapLines(const QString& text, int maxW)
+// cells (never splitting a double-width cell or a surrogate pair). `maxW <= 0`
+// ⇒ the text is returned unwrapped (one line per '\n'-delimited segment).
+// Spaces collapse only at a break: runs inside a line are kept verbatim.
+static QList<WrapLine> wrapLines(const QString& text, int maxW)
 {
-    QStringList lines;
-    const QStringList paragraphs = text.split(QLatin1Char('\n'));
-    for (const QString& para : paragraphs) {
+    QList<WrapLine> lines;
+    const int n = text.size();
+    int paraStart = 0;
+    while (true) {
+        int paraEnd = text.indexOf(QLatin1Char('\n'), paraStart);
+        if (paraEnd < 0)
+            paraEnd = n;
+
         if (maxW <= 0) {
-            lines.append(para);
-            continue;
-        }
-
-        QString line;
-        int lineW = 0;
-        const QStringList words = para.split(QLatin1Char(' '));
-        for (int wi = 0; wi < words.size(); ++wi) {
-            QString word = words[wi];
-            int wordW = cellWidth(word);
-            int sepW = line.isEmpty() ? 0 : 1;  // single space between words
-
-            if (!line.isEmpty() && lineW + sepW + wordW > maxW) {
-                lines.append(line);
-                line.clear();
+            lines.append({paraStart, paraEnd - paraStart});
+        } else {
+            int lineStart = paraStart, lineEnd = paraStart, lineW = 0;
+            auto emitLine = [&](int nextStart) {
+                lines.append({lineStart, lineEnd - lineStart});
+                lineStart = lineEnd = nextStart;
                 lineW = 0;
-                sepW = 0;
-            }
+            };
+            int wordStart = paraStart;
+            while (true) {
+                int wordEnd = text.indexOf(QLatin1Char(' '), wordStart);
+                if (wordEnd < 0 || wordEnd > paraEnd)
+                    wordEnd = paraEnd;
+                const int wordW = cellWidth(text.mid(wordStart, wordEnd - wordStart));
+                const bool empty = lineEnd == lineStart;
+                const int sepW = empty ? 0 : 1;   // single space between words
 
-            // A single word too wide for the line: hard-break it by cells.
-            if (wordW > maxW) {
-                if (!line.isEmpty()) {
-                    lines.append(line);
-                    line.clear();
-                    lineW = 0;
-                }
-                QString chunk;
-                int chunkW = 0;
-                for (uint32_t cp : tui::ucs4FromQString(word)) {
-                    int cw = tui::charWidth(cp);
-                    if (cw < 0)
-                        continue;
-                    if (chunkW + cw > maxW && !chunk.isEmpty()) {
-                        lines.append(chunk);
-                        chunk.clear();
-                        chunkW = 0;
+                if (!empty && lineW + sepW + wordW > maxW)
+                    emitLine(wordStart);
+
+                if (wordW > maxW) {
+                    // A single word too wide for the line: hard-break it by cells.
+                    if (lineEnd != lineStart)
+                        emitLine(wordStart);
+                    lineStart = wordStart;
+                    int chunkW = 0;
+                    for (int i = wordStart; i < wordEnd;) {
+                        const int step = (text.at(i).isHighSurrogate() && i + 1 < wordEnd
+                                          && text.at(i + 1).isLowSurrogate()) ? 2 : 1;
+                        const char32_t cp = step == 2
+                            ? QChar::surrogateToUcs4(text.at(i), text.at(i + 1))
+                            : text.at(i).unicode();
+                        const int cw = qMax(0, tui::charWidth(cp));
+                        if (chunkW + cw > maxW && i > lineStart) {
+                            lineEnd = i;
+                            emitLine(i);
+                            chunkW = 0;
+                        }
+                        chunkW += cw;
+                        i += step;
                     }
-                    char32_t c = cp;
-                    chunk += QString::fromUcs4(&c, 1);
-                    chunkW += cw;
+                    lineEnd = wordEnd;
+                    lineW = chunkW;
+                } else if (lineEnd == lineStart) {
+                    lineStart = wordStart;        // drop spaces left at a break
+                    lineEnd = wordEnd;
+                    lineW = wordW;
+                } else {
+                    lineEnd = wordEnd;            // includes the separating space(s)
+                    lineW += 1 + wordW;
                 }
-                line = chunk;
-                lineW = chunkW;
-                continue;
-            }
 
-            if (sepW) {
-                line += QLatin1Char(' ');
-                lineW += 1;
+                if (wordEnd >= paraEnd)
+                    break;
+                wordStart = wordEnd + 1;
             }
-            line += word;
-            lineW += wordW;
+            lines.append({lineStart, lineEnd - lineStart});  // trailing (possibly empty)
         }
-        lines.append(line);  // trailing (possibly empty) line of the paragraph
+
+        if (paraEnd >= n)
+            break;
+        paraStart = paraEnd + 1;
     }
-    if (lines.isEmpty())
-        lines.append(QString());
     return lines;
+}
+
+// Paint wrapped `lines` of `text` with `spans` rebased onto each line.
+static void paintWrapped(TuiPainter* p, const QString& text, const QList<WrapLine>& lines,
+                         const tui::Style& s, const QList<TuiPainter::StyleSpan>& spans,
+                         int height)
+{
+    QList<TuiPainter::StyleSpan> local;
+    for (int r = 0; r < lines.size() && r < height; ++r) {
+        const WrapLine& l = lines[r];
+        local.clear();
+        for (TuiPainter::StyleSpan sp : spans) {
+            if (sp.start + sp.length <= l.start || sp.start >= l.start + l.length)
+                continue;
+            sp.start -= l.start;              // styledText clips to the line
+            local.append(sp);
+        }
+        p->styledText(0, r, text.mid(l.start, l.length), s, local);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -224,10 +263,11 @@ static YGSize sizeLabel(TuiLabel* host, float availW, YGMeasureMode wMode)
         return {static_cast<float>(cellWidth(host->text())), 1.0f};
     }
     int maxW = (wMode == YGMeasureModeUndefined) ? 0 : static_cast<int>(availW);
-    QStringList lines = wrapLines(host->text(), maxW);
+    const QString& text = host->text();
+    const QList<WrapLine> lines = wrapLines(text, maxW);
     int usedW = 0;
-    for (const QString& l : lines)
-        usedW = qMax(usedW, cellWidth(l));
+    for (const WrapLine& l : lines)
+        usedW = qMax(usedW, cellWidth(text.mid(l.start, l.length)));
     host->setLineCount(lines.size());
     return {static_cast<float>(usedW), static_cast<float>(lines.size())};
 }
@@ -257,9 +297,8 @@ public:
             p->styledText(0, 0, m_host->text(), s, m_host->resolvedSpans());
             return;
         }
-        const QStringList lines = wrapLines(m_host->text(), width());
-        for (int r = 0; r < lines.size() && r < height(); ++r)
-            p->text(0, r, lines[r], s.fg, s.bg, s.attrs);
+        paintWrapped(p, m_host->text(), wrapLines(m_host->text(), width()), s,
+                     m_host->resolvedSpans(), height());
     }
 
     TuiLabel* m_host;
@@ -356,11 +395,6 @@ void TuiLabel::setWrap(bool v)
     if (m_wrap == v)
         return;
     m_wrap = v;
-    // Symmetric to setSpans: enabling wrap on a Label that already has spans
-    // silently drops them (wrap-aware offsets are unimplemented) — warn here too.
-    if (m_wrap && !m_spans.isEmpty())
-        qWarning("Tui.Label: `spans` are ignored while `wrap` is true "
-                 "(wrap-aware span offsets are unimplemented)");
     if (m_appearance) {
         markAppearanceDirty();
     } else {
@@ -402,12 +436,6 @@ void TuiLabel::setSpans(const QVariantList& v)
         return;
     m_spansRaw = v;
     m_spans = parseSpans(v);   // parse once on assignment; paint stays cheap
-    // spans only apply to the single-line (non-wrap) paint path; with wrap,
-    // offsets across wrapped lines are unimplemented, so warn rather than
-    // silently drop the emphasis (a wrap + spans Label would otherwise show none).
-    if (!m_spans.isEmpty() && m_wrap)
-        qWarning("Tui.Label: `spans` are ignored while `wrap` is true "
-                 "(wrap-aware span offsets are unimplemented)");
     emit spansChanged();
     if (m_appearance)
         markAppearanceDirty();
@@ -463,7 +491,5 @@ void TuiLabel::paint(tui::CellBuffer& buf, tui::ColorTier)
         p->styledText(0, 0, m_text, s, m_spans);   // m_spans empty ⇒ plain path
         return;
     }
-    const QStringList lines = wrapLines(m_text, width());
-    for (int r = 0; r < lines.size() && r < height(); ++r)
-        p->text(0, r, lines[r], s.fg, s.bg, s.attrs);
+    paintWrapped(p, m_text, wrapLines(m_text, width()), s, m_spans, height());
 }

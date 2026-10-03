@@ -472,9 +472,8 @@ lists and history live in the pointed plan's "Status record" section.
   style runs: Layer 1 (`Label.spans`, `List.highlightRanges`,
   `TuiPainter::styledText`) + Layer 2 (`Label.markup` compiles BBCode
   `[b][dim][i][u][rev]`/`[fg=#RRGGBB]`/`[/]` to `text`+`spans` on assignment;
-  the TuiQml default skin reads those host props unchanged). Known limitation:
-  spans are ignored when `wrap: true` (offsets across wrapped lines is a TODO —
-  see `plans/tui-additional-widgets.md` §7).
+  the TuiQml default skin reads those host props unchanged). Spans also apply
+  under `wrap: true` (offsets index the whole text, rebased per wrapped line).
 - **Scroll widgets sharing a bounded axis** — `plans/done/tui-scroll-fill.md`:
   **DONE (2026-06-30).** `fillHeight`/`fillWidth` scroll widgets share the
   bounded axis with siblings (header/body/footer) via **axis-aware measure**

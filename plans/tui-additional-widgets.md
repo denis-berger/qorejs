@@ -351,10 +351,11 @@ field survey (`tui.md:183–191`).
   and roles to that inventory** so the theme work stays a single source of
   truth. New glyphs (radio `(•)`, tree `▸`, switch `●`) need ASCII
   fallbacks for `unicode:false`.
-- **Styled-text wrap TODO** (inherited from `plans/done/tui-styled-text.md`):
-  `Label.spans` are ignored when `wrap: true` — mapping span offsets across
-  wrapped lines is unimplemented. Whoever touches `Label` wrapping next should
-  consider closing this.
+- **Styled-text wrap** — DONE (2026-10-04): `wrapLines` returns `{start,
+  length}` slices of the text, so `Label.spans` are rebased per wrapped line
+  (`tests/tui/test-tui-styled-text-wrap.sh`). The TuiQml default skin
+  (`lib/tui-qml/Label.qml`) still renders single-line only — no wrap at all,
+  spans or not.
 - **InlineRegion:** widgets that open overlays (`Select`) inherit `Popup`'s
   fullscreen-only constraint — degrade gracefully, don't `throwError` in
   `componentComplete` (quirk #28).

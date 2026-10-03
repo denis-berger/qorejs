@@ -72,8 +72,9 @@ Label {
 }
 ```
 
-`spans` is honored on the single-line path; with `wrap: true` it is currently
-ignored (offsets across wrapped lines aren't tracked).
+With `wrap: true`, span offsets still index the whole `text`: a span that
+crosses a line break continues on the next line, and the break itself (the
+`\n` or the space wrapped at) is never painted.
 [`List.highlightRanges`](#highlighting-matched-characters) builds on the same
 span model.
 
