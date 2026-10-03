@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-QOREJS_VERSION = 0.11.0
+QOREJS_VERSION = 0.12.0
 QOREJS_SITE = $(BR2_EXTERNAL_QOREJS_PATH)
 QOREJS_SITE_METHOD = local
 
