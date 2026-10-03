@@ -29,8 +29,8 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 
 > **Status — rung 1 complete.** Elements, the tree-sync, events, input-owned
 > values, the inbound whitelist, login, the keyed `Repeater`, `focus()`,
-> `Router`/`Route`, `Viewport`, sanitized `html`, reconnect with form
-> recovery, broadcast mode, client hooks. TodoMVC runs
+> `Router`/`Route`, `Viewport`, sanitized `html`, reconnect that keeps the
+> page in place, broadcast mode, client hooks. TodoMVC runs
 > (`examples/wui/todo.qml`). **Not yet:** server-side first paint (SSR).
 
 ## Examples
@@ -75,10 +75,14 @@ socket reset or a reload all count. The instance outlives its connection by a
 grace period: `QOREJS_WEB_GRACE` seconds, 30 by default, and 0 ends it at once.
 The tab keeps a session id in `sessionStorage` and presents it when it
 reconnects. Within the grace period, the same login gets the same instance and
-its whole state. The browser rebuilds the page from a full re-dump. Anything
-the user half-typed is put back, and so is the focused field and its caret.
-If the document itself changed that field while the tab was away, the
-document's value wins. After the grace period, a reconnect is a fresh instance.
+its whole state. The server re-sends the whole tree and the browser **keeps
+its page**: it matches the re-send to the elements it has by id and changes
+only what differs, so the focused field, its caret, half-typed text, scroll
+positions and mounted [hooks](#client-hooks) are untouched. What the document
+changed meanwhile is patched in. If it changed a field the user was typing in,
+the document's value wins. A reload starts a new page, so it rebuilds from the
+re-send; there the focused field, its caret and the draft are put back by hand.
+After the grace period, a reconnect is a fresh instance.
 A detached instance still counts against `QOREJS_MAX_SESSIONS`. During an
 outage the page is veiled, and clicks are dropped, not queued.
 
@@ -301,7 +305,7 @@ definition), with `this.el` (the DOM node) and `this.emit(signal, data)`:
 |---|---|
 | `mounted()` | the node is in the DOM, with its children |
 | `updated()` | its properties or children changed. Batched: once per animation frame, after the changes |
-| `destroyed()` | the node left the DOM (removed, or the page reset on a reconnect) |
+| `destroyed()` | the node left the DOM. A reconnect within the grace period keeps the page, so it does not count; a reload or a fresh instance does |
 | `received(name, data)` | the document called `element.push(name, data)` |
 
 The two directions are deliberately asymmetric:

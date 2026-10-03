@@ -241,8 +241,28 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<input class="new-todo" placeholder="What needs to be done?">' "$tmp/dom.html" \
             || die "new-todo input"
         grep -q '<link rel="stylesheet" href="todo.css">' "$tmp/dom.html" || die "todo.css link"
+        # A dropped socket (window.wui is the shell's app): the resumed re-dump
+        # is adopted, so the focused input is the SAME element, never blurred,
+        # its draft and caret untouched.
+        cdp_dom / 1280x800 "(function () {
+                var w = window, i = document.querySelector('.new-todo');
+                if (!i || !w.wui || w.wui.status !== 'open' && !w.__s) return false;
+                if (!w.__s) {
+                    w.__s = 1; w.__seen = []; w.__blur = 0; w.__el = i;
+                    w.wui.on('status', function (s) { w.__seen.push(s); });
+                    i.addEventListener('blur', function () { w.__blur++; });
+                    i.focus(); i.value = 'half';
+                    i.dispatchEvent(new Event('input', { bubbles: true }));
+                    i.setSelectionRange(2, 2);
+                    w.wui._ws.close();
+                    return false;
+                }
+                return w.__seen.indexOf('open') >= 0 && w.wui.status === 'open'
+                    && document.querySelector('.new-todo') === w.__el && document.activeElement === w.__el
+                    && w.__el.value === 'half' && w.__el.selectionStart === 2 && w.__blur === 0;
+            })()" || die "TodoMVC: the focused draft did not survive a reconnect in place"
         stop_server
-        echo "ok: TodoMVC renders in headless Chrome"
+        echo "ok: TodoMVC renders in headless Chrome; a reconnect keeps the focused draft in place"
 
         start_server fixtures/wui-route-path.qml 127.0.0.1:0
         cdp_dom '/todo/3?q=x' 1280x800 || die "deep link never reached open"
@@ -280,8 +300,26 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
                     && log.scrollHeight - log.scrollTop - log.clientHeight < 24
                     && /picked sample/.test(document.body.innerText);
             })()" 30000 || die "hooks: the log did not follow, or the chart click never came back"
+        # A reconnect keeps the page: the reader's scroll position in the log
+        # and the hooked elements themselves (no remount) survive it.
+        cdp_dom / 900x760 "(function () {
+                var w = window, log = document.querySelector('.log'), c = document.querySelector('canvas');
+                if (!log || !w.wui) return false;
+                if (!w.__s) {
+                    if (log.children.length < 20) return false;
+                    w.__s = 1; w.__seen = [];
+                    w.wui.on('status', function (s) { w.__seen.push(s); });
+                    log.scrollTop = 40; log.dispatchEvent(new Event('scroll'));
+                    w.__top = log.scrollTop; w.__log = log; w.__c = c; w.__n = log.children.length;
+                    w.wui._ws.close();
+                    return false;
+                }
+                return w.__seen.indexOf('open') >= 0 && w.wui.status === 'open'
+                    && log === w.__log && c === w.__c && log.children.length > w.__n
+                    && log.scrollTop === w.__top;
+            })()" 30000 || die "hooks: a reconnect lost the log's scroll position or rebuilt the hooked nodes"
         stop_server
-        echo "ok: client hooks (tail, chart emit) in headless Chrome"
+        echo "ok: client hooks (tail, chart emit) in headless Chrome; a reconnect keeps scroll + hooks"
     fi
 fi
 

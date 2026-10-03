@@ -3,7 +3,8 @@
 // input-owned value with a discrete Enter event, a checkbox, visibility, a
 // disabled control, a child the server destroys, sanitized `html`, a server
 // write that lands while the browser is away (resume), and the viewer count
-// (broadcast).
+// (broadcast), and a subtree that changes while the browser is away (adopt-and-
+// patch on resume: one child swapped, a hooked sibling kept).
 import QtQml
 import Wui
 
@@ -15,6 +16,7 @@ Page {
     property string draft: "seed"
     property string entered: ""
     property bool flag: false
+    property bool away: false
 
     H1 { attrs: ({ "data-k": "title" }); text: "clicks=" + page.clicks + " draft=" + page.draft }
     Button { attrs: ({ "data-k": "inc" }); text: "inc"; onClicked: page.clicks++ }
@@ -52,6 +54,17 @@ Page {
         Span { text: "child" }
     }
     Span { attrs: ({ "data-k": "esc" }); html: "<b>" + escapeHtml(page.entered) + "</b>" }
-    Timer { id: later; interval: 300; onTriggered: page.draft = "server" }
+    Timer { id: later; interval: 300; onTriggered: { page.draft = "server"; page.away = true } }
+    Div {
+        attrs: ({ "data-k": "swap" })
+        hook: "keeper"
+        // classes back to the default ([]) — the re-dump omits it altogether
+        Span { attrs: ({ "data-k": "keep" }); text: page.away ? "kept, updated" : "kept"; classes: page.away ? [] : ["was"] }
+        Repeater {
+            model: page.away ? [{ k: "in" }, { k: "b" }, { k: "a" }] : [{ k: "out" }, { k: "a" }, { k: "b" }]
+            keyField: "k"                        // keyed: a swap is an rm + an ins, not a patch
+            delegate: Span { attrs: ({ "data-k": "swap-" + modelData.k }); text: modelData.k }
+        }
+    }
     Button { attrs: ({ "data-k": "later" }); text: "later"; onClicked: later.start() }
 }

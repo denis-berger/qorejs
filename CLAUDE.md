@@ -1745,7 +1745,16 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   `Wui.hook()` mounts waiting nodes. Example: `examples/wui/hooks.qml`
   (log tail, canvas chart, clipboard). Tests: `wui-dom-check.js
   hooks`/`hooks-hostile`, Chrome smoke.
-  Next: SSR/adopt-and-patch, thread-per-connection.
+  **Rung 2 slice 2 LANDED (2026-10-03) — adopt-and-patch resume (§9.13a →
+  §11.10), browser-only:** a resumed re-dump (same ids) is matched to the kept
+  DOM by id+tag instead of rebuilding — only differing props applied (absent =
+  default, `defaultOf(spec)`), listeners diffed, an in-place element never
+  moved (moving blurs), unclaimed nodes swept at `ready`. Focus, caret,
+  drafts, scroll and mounted hooks survive a reconnect; a newer epoch still
+  wins over a draft; `_snapshot`/`_recover` remains for reloads. Shell exposes
+  `window.wui`. Tests: `resume` mode (same element, no blur, swap/reorder/
+  default-reset patched), Chrome smoke (TodoMVC focused draft, hooks log scroll).
+  Next: SSR first paint (the adopt path's second caller), thread-per-connection.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

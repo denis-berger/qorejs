@@ -4,8 +4,9 @@
 > browser on the state seam + cookie login, §11.1) and rung 1 in three slices
 > (`--serve-web`, the `Wui` plugin, the keyed `Repeater`, TodoMVC, `Router`/
 > `Route`, `Viewport`, `html`, resume, broadcast — §11.6–§11.8) and rung 2's
-> first slice, client hooks (§9.8a → §11.9). Open: SSR + adopt-and-patch
-> (§9.13a), thread-per-connection (§9.6a).
+> first two slices, client hooks (§9.8a → §11.9) and adopt-and-patch resume
+> (§9.13a → §11.10). Open: SSR first paint (§9.13a), thread-per-connection
+> (§9.6a).
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
@@ -701,7 +702,7 @@ a session's object graph.
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt. Lean (§9.8a): a hook handing the `<canvas>` to a JS chart library is the practical v1 answer; a draw-op protocol only if a real app needs server-driven drawing |
 | 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
-| 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + dumb full re-dump + client-side form recovery; adopt-and-patch (shared with SSR-hydrate) deferred as one combined later feature |
+| 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10** (SSR-hydrate, which reuses it, still open) |
 
 ### 9.1a Two-way input idiom (decided)
 
@@ -1732,6 +1733,58 @@ mount) and `hooks-hostile` (raw frames: unhooked node, schema event, NOTIFY,
 C++ signal, two-arg, typed-arg, unhandled, unknown — then the good one, then
 rule 6). Chrome smoke: `examples/wui/hooks.qml` — an overflowing log stays at
 the bottom, a canvas click returns as `picked`.
+
+### 11.10 Rung 2, slice 2 — LANDED 2026-10-03: adopt-and-patch resume (§9.13a)
+
+The half of §9.13a's "one combined feature" that reconnect needs, built
+first and on its own: SSR first paint will be a second caller of the same
+adopt path, fed from serialized HTML instead of a live DOM. **Browser-only**,
+with no server or wire change: a resumed re-dump already carries the same ids
+(and §11.8 put the epochs in `ins`), so it can be matched against the DOM.
+
+On a resumed session's `reset` the patcher **pools** its nodes instead of
+discarding them. Each `ins` whose id AND tag match a pooled node takes it
+back, with its element, listeners, text node, pending-write bookkeeping and
+hook instance. Only props whose value differs are applied. A prop absent from
+the `ins` is at its default (the server omits defaults), so it is compared
+against `defaultOf(spec)`, which is how a value reset while away is caught. Listeners are
+diffed (they are kept per name now, so `removeEventListener` works), and the
+owned-value wiring runs once per element. `ready` **sweeps** whatever is still
+pooled: the node is gone from the document, its hook is destroyed and its
+element removed.
+
+Placement is the subtle part. Moving a DOM node blurs it, so an adopted element
+is left where it is when the sibling before it among the parent's CURRENT
+children (`_prevKid`: skipping text, `html` markup and unswept stale nodes)
+is the one it should follow. Otherwise it is inserted right after that
+sibling (or before the parent's first child when it is the first child), and
+stale siblings in between do not matter. A change while away is therefore
+one in-place patch, and only rows that really moved are moved.
+
+Drafts keep the §9.1a rules. If an owned property's DOM value differs from
+what the browser last had from the server, and the re-dump's epoch is not
+newer, the DOM is left alone: the draft stays, focused, caret and all. The
+existing `_snapshot`/`_recover` still runs and re-sends it as a `set` (for an
+adopted element, re-assigning the same value is a no-op). A newer epoch
+overwrites it. `_recover` is still the whole story for a reload, which has no
+DOM to adopt. A dump cut short by another drop is merged back
+into the pool (`_unpool`) before the next `reset`.
+
+Hooks fall out: an adopted node keeps its instance, so a reconnect is no
+longer `destroyed`+`mounted` but at most one `updated`.
+
+The shell exposes its app as `window.wui` (for the console, and for the CDP
+smoke, which forces a drop with `wui._ws.close()`).
+
+Tests: `wui-dom-check.js resume` now asserts the opposite of before: the
+input is the SAME element, never blurred, with listeners not doubled, and the
+hook not remounted. A subtree changed while away (`fixtures/wui-app.qml`'s
+`swap`: a keyed row swapped, two rows reordered, a sibling's text patched and
+its `classes` reset to the default) is patched in place. Chrome smoke:
+TodoMVC's focused half-typed field survives a dropped socket as the same
+element with the caret where it was, and `hooks.qml`'s log keeps a reader's
+scroll position and its hooked nodes. With adoption switched off, the resume
+test fails.
 
 ## 12. Related
 

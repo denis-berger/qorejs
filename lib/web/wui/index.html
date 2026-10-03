@@ -47,7 +47,7 @@
 (function () {
     "use strict";
     var $ = function (id) { return document.getElementById(id); };
-    var app = Wui.connect({ root: $("wui") });
+    var app = window.wui = Wui.connect({ root: $("wui") });   // window.wui: for the console and tests
     var TEXT = {
         connecting: "Connecting…",
         closed: "Disconnected — reconnecting…",

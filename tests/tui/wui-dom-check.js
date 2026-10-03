@@ -66,6 +66,16 @@ Elem.prototype.insertBefore = function (n, ref) {
     return n;
 };
 Elem.prototype.appendChild = function (n) { return this.insertBefore(n, null); };
+[Elem.prototype, Text.prototype].forEach(function (proto) {
+    Object.defineProperty(proto, "previousSibling", { get: function () {
+        var s = this.parentNode ? this.parentNode.childNodes : [], i = s.indexOf(this);
+        return i > 0 ? s[i - 1] : null;
+    } });
+    Object.defineProperty(proto, "nextSibling", { get: function () {
+        var s = this.parentNode ? this.parentNode.childNodes : [], i = s.indexOf(this);
+        return i >= 0 && i + 1 < s.length ? s[i + 1] : null;
+    } });
+});
 Elem.prototype.removeChild = function (n) {
     var i = this.childNodes.indexOf(n);
     if (i >= 0) this.childNodes.splice(i, 1);
@@ -80,6 +90,10 @@ Elem.prototype.removeAttribute = function (k) {
 Elem.prototype.getAttribute = function (k) { return k in this.attributes ? this.attributes[k] : null; };
 Elem.prototype.addEventListener = function (type, fn) {
     (this.listeners[type] || (this.listeners[type] = [])).push(fn);
+};
+Elem.prototype.removeEventListener = function (type, fn) {
+    var l = this.listeners[type] || [], i = l.indexOf(fn);
+    if (i >= 0) l.splice(i, 1);
 };
 Elem.prototype.dispatch = function (type, init) {
     var e = { type: type, defaultPrevented: false,
@@ -816,7 +830,12 @@ if (mode === "dom") {
     var ks = function (key) { return byKey(docS.root, key); };
     var titleS = function () { return ks("title").text(); };
     var key = "wui-session:" + WS_URL;
-    var sid, oldInput;
+    var sid, oldInput, oldKeep, oldA, oldB, blurs = 0, hookLog = [];
+    Wui.hook("keeper", {
+        mounted: function () { hookLog.push("mounted"); },
+        updated: function () { hookLog.push("updated"); },
+        destroyed: function () { hookLog.push("destroyed"); }
+    });
     var bounce = function (ms) {
         appS.close();
         return sleep(ms).then(function () {
@@ -844,7 +863,11 @@ if (mode === "dom") {
         }
         // A half-typed draft (still debounced), focused, caret mid-word.
         oldInput = ks("draft");
+        oldKeep = ks("keep");
+        oldA = ks("swap-a"); oldB = ks("swap-b");
+        if (oldKeep.className !== "was") throw new Error("keep classes " + oldKeep.className);
         oldInput.focus();
+        oldInput.addEventListener("blur", function () { blurs++; });
         oldInput.value = "half";
         oldInput.dispatch("input");
         oldInput.setSelectionRange(2, 2);
@@ -854,10 +877,15 @@ if (mode === "dom") {
             });
         }).then(function () {
             var inp = ks("draft");
-            if (inp === oldInput) throw new Error("the DOM was not rebuilt");
-            if (focusedEl !== inp) throw new Error("focus not restored");
-            if (inp.selectionStart !== 2) throw new Error("caret not restored");
-            pass("resume: the SAME document (clicks=1), the draft, focus and caret come back");
+            // Adopt-and-patch: the re-dump is matched to the DOM by id — the
+            // elements are the same objects, never moved, so focus never left.
+            if (inp !== oldInput) throw new Error("the input was rebuilt, not adopted");
+            if (blurs !== 0) throw new Error("the focused input was blurred " + blurs + "x");
+            if (focusedEl !== inp) throw new Error("focus lost");
+            if (inp.selectionStart !== 2) throw new Error("caret moved");
+            if ((inp.listeners.input || []).length !== 1) throw new Error("listeners doubled on adopt");
+            if (hookLog.join() !== "mounted") throw new Error("hook lifecycle across resume: " + hookLog.join());
+            pass("resume: the SAME document (clicks=1), adopted in place — draft, focus, caret, hook untouched");
 
             // A server write while the tab is away beats the recovered draft.
             inp.value = "mine";
@@ -870,6 +898,18 @@ if (mode === "dom") {
             });
         }).then(function () {
             pass("a server write during the outage wins over the draft (epoch in the re-dump)");
+            return until("swap patched", function () { return ks("swap-in") && hookLog.indexOf("updated") >= 0; });
+        }).then(function () {
+            if (ks("swap-out")) throw new Error("a node gone from the document was not swept");
+            if (ks("keep") !== oldKeep || ks("keep").text() !== "kept, updated")
+                throw new Error("the kept sibling was rebuilt or not patched");
+            if (oldKeep.className !== "") throw new Error("a prop back at its default kept " + oldKeep.className);
+            var sw = kids(ks("swap"));
+            if (sw.map(function (e) { return e.attributes["data-k"]; }).join() !== "keep,swap-in,swap-b,swap-a")
+                throw new Error("swap children order " + sw.map(function (e) { return e.attributes["data-k"]; }).join());
+            if (sw[0] !== oldKeep || sw[2] !== oldB || sw[3] !== oldA) throw new Error("reordered rows were rebuilt");
+            if (hookLog.join() !== "mounted,updated") throw new Error("hook lifecycle: " + hookLog.join());
+            pass("changes made while away: gone node swept, new one inserted, rows reordered and a sibling patched — in place");
 
             // A duplicated tab carries the same id — while the original is
             // attached it gets its own instance.
