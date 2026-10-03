@@ -22,6 +22,12 @@
 //                                                 resume that id while its socket is
 //                                                 silent: the newcomer takes over
 //   qorejs wui-dom-check.js dashboard <host:port> examples/wui/dashboard.qml end to end
+//   qorejs wui-dom-check.js cli <host:port>      CliWeb read path (fixtures/cli-web.qml):
+//                                                 deep link, nav, table, bool tint, help,
+//                                                 push, and the poll-storm zero-frame check
+//   qorejs wui-dom-check.js cli-hostile <host:port> <cookie>
+//                                                 readOnly viewer: zero write controls in
+//                                                 the dump (readOnly = never created)
 //   qorejs wui-dom-check.js hooks <host:port>     client hooks (fixtures/wui-hooks.qml):
 //                                                 lifecycle, emit, push, a late Wui.hook
 //   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
@@ -1207,6 +1213,151 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "cli") {
+    // CliWeb read path against fixtures/cli-web.qml (plans/cli-wui.md slice 2):
+    // deep link, nav, table rows = print, bool tint classes, container index,
+    // help pane, stale link, push (qobject NOTIFY), and the poll-storm check
+    // (pollMs over an unchanged backend sends ZERO frames after the dump —
+    // keyed Repeater identity + the sync core's value dedup).
+    var docC = new FakeDocument();
+    var winC = new FakeWindow("/#/net/interface");
+    var appC = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docC, root: docC.root,
+                             window: winC, debounce: 40 });
+    var qc = function (c) { return byClass(docC.root, c)[0]; };
+    var h2 = function () {
+        return all(docC.root, function (e) { return e.tagName === "H2"; })[0].text();
+    };
+    var navHrefs = function () {
+        return all(qc("cliweb-nav"), function (e) { return e.tagName === "A"; })
+            .map(function (a) { return a.attributes.href; });
+    };
+    var onOff = function () {
+        var cells = all(docC.root, function (e) {
+            return e.tagName === "TD" && (hasClass(e, "on") || hasClass(e, "off"));
+        });
+        return cells.map(function (c) { return hasClass(c, "on") ? "on" : "off"; }).join(",");
+    };
+
+    until("deep-linked table", function () {
+        var t = qc("cliweb-table");
+        return t && /eth0/.test(t.text()) && /65536/.test(t.text());
+    }).then(function () {
+        if (h2() !== "/net/interface") throw new Error("deep link landed on " + h2());
+        var txt = qc("cliweb-table").text();
+        if (!/usb0/.test(txt) || !/127\.0\.0\.1/.test(txt)) throw new Error("rows: " + txt);
+        pass("deep link #/net/interface: table rows = exec('print')");
+
+        var want = ["#/net", "#/net/interface", "#/net/link", "#/device", "#/device/system"];
+        if (navHrefs().join(" ") !== want.join(" ")) throw new Error("nav: " + navHrefs().join(" "));
+        var sel = byClass(qc("cliweb-nav"), "selected");
+        if (sel.length !== 1 || sel[0].text() !== "interface")
+            throw new Error("selected: " + sel.length);
+        pass("nav: the whole tree as links, the current node selected");
+
+        if (onOff() !== "on,off,on") throw new Error("bool cells: " + onOff());
+        pass("bool cells: on/off classes (true/false), tint by CSS");
+
+        var help = qc("cliweb-help");
+        if (!help || !/mtu/.test(help.text()) || !/name/.test(help.text()))
+            throw new Error("help pane");
+        pass("help pane: the node's field list");
+        return null;
+    }).then(function () {
+        // Poll storm: pollMs=200 in the fixture, nothing changing. Count EVERY
+        // inbound frame for 700ms after the dump settled — want zero (the
+        // fixture's push Timer fires at 1600ms, safely after this window).
+        var frames = [];
+        var orig = appC._frame;
+        appC._frame = function (f) { frames.push(f); return orig.call(this, f); };
+        return sleep(700).then(function () {
+            appC._frame = orig;
+            if (frames.length) throw new Error(frames.length + " frames during idle polls: " +
+                                              JSON.stringify(frames.slice(0, 3)));
+            pass("poll over an unchanged backend: ZERO frames after the dump");
+        });
+    }).then(function () {
+        // Container: child links keep the URL as the navigation model.
+        winC.followHash("#/net");
+        return until("container view", function () {
+            return h2() === "/net" &&
+                   /interface/.test(qc("cliweb-children").text()) &&
+                   /link/.test(qc("cliweb-children").text());
+        });
+    }).then(function () {
+        // visible:false is an inline display:none (§9.4a): the resource pane
+        // must HIDE on a container node, not keep drawing the stale table.
+        if (qc("cliweb-tablepane").style.display !== "none")
+            throw new Error("table pane still shown on a container");
+        pass("container: child index of links, the table pane hidden");
+
+        // Singleton + push: the qobject's load is written OUT-OF-BAND by the
+        // fixture (Timer at 1600ms) — the cell must update with no user action.
+        winC.followHash("#/device/system");
+        return until("singleton table", function () {
+            var t = qc("cliweb-table");
+            // load=3 but .text() concatenates cells ("box-7" + "3" = "box-73"),
+            // so assert the joined cell text, not a number-in-text regex.
+            var cells = all(docC.root, function (e) { return e.tagName === "TD"; })
+                .map(function (c) { return c.text(); });
+            return t && cells.indexOf("box-7") >= 0 && cells.indexOf("3") >= 0;
+        });
+    }).then(function () {
+        pass("singleton: one-row table");
+        return until("push", function () {
+            return all(docC.root, function (e) { return e.tagName === "TD"; })
+                .some(function (c) { return c.text() === "9"; });
+        }, 4000);
+    }).then(function () {
+        pass("push: a direct JS write updates the cell, no user action");
+
+        // Stale deep link: said so, no table, no crash.
+        winC.followHash("#/nope");
+        return until("stale link", function () {
+            return /no such node/.test(docC.root.text());
+        });
+    }).then(function () {
+        pass("stale deep link: 'no such node', no table");
+        clearTimeout(guard);
+        print("CLI OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "cli-hostile") {
+    // readOnly:true (principal "viewer") — the write controls must never be
+    // CREATED (plans/cli-wui.md §2.4): a raw dump with zero button/input/
+    // form/select/textarea nodes is the access check. Needs the login cookie
+    // (argv[3]) + an Origin, like `login`.
+    shimOrigin = "http://" + bind;
+    shimCookie = cookieArg;
+    var wsCH = new Q.WebSocket();
+    var framesCH = [];
+    wsCH.message.connect(function (t) { framesCH.push(JSON.parse(t)); });
+    wsCH.open(WS_URL, { headers: { "Origin": shimOrigin, "Cookie": shimCookie } });
+
+    until("dump", function () { return framesCH.some(function (f) { return f.t === "ready"; }); }).then(function () {
+        var tags = {};
+        framesCH.forEach(function (f) {
+            if (f.t === "ins") tags[f.tag] = (tags[f.tag] || 0) + 1;
+        });
+        ["button", "input", "form", "select", "textarea"].forEach(function (t) {
+            if (tags[t]) throw new Error("readOnly doc contains " + tags[t] + " <" + t + ">");
+        });
+        if (!tags["table"] || !tags["a"]) throw new Error("read view missing: " + JSON.stringify(tags));
+        pass("readOnly viewer: full read view, zero write controls in the dump");
+
+        // A forged click on an existing node: not listening -> ignored (§9.9b).
+        var someId = framesCH.filter(function (f) { return f.t === "ins"; })[0].id;
+        wsCH.send(JSON.stringify({ t: "ev", id: someId, name: "clicked", args: [] }));
+        return sleep(300);
+    }).then(function () {
+        var closed = framesCH.some(function (f) { return f.t === "close"; });
+        if (closed) throw new Error("connection closed by an ignored frame");
+        pass("forged event on a non-listening node: ignored, connection alive");
+        clearTimeout(guard);
+        print("CLI-HOSTILE OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -1240,6 +1391,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-hostile|render|login <host:port> [cookie]");
     exit(2);
 }

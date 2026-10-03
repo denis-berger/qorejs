@@ -1,0 +1,63 @@
+#!/bin/bash
+# CliWeb read path (plans/cli-wui.md slice 2): the pure-QML `CliWeb` module
+# over lib/cli.js, served by --serve-web and driven two ways —
+#   1. `cli`        the real wui.js patcher against the fake DOM (deep link,
+#                   nav, table = print, bool tint, help, push, poll-storm)
+#   2. `cli-hostile` a viewer-principal raw client: readOnly must mean the
+#                   write controls are never CREATED (zero button/input/form
+#                   in the dump), not hidden
+# The fixture (fixtures/cli-web.qml) builds its own core in the session
+# engine (a QJSValue never crosses engines) over array/live/qobject backends.
+cd "$(dirname "$0")" || exit 1
+
+BIN="${QOREJS_BIN:-../../build/qorejs}"
+APP="fixtures/cli-web.qml"
+tmp=$(mktemp -d)
+srv_pid=""
+cleanup() {
+    [ -n "$srv_pid" ] && kill "$srv_pid" 2>/dev/null
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+die() { echo "FAIL: $*"; [ -f "$tmp/srv.log" ] && sed 's/^/  srv| /' "$tmp/srv.log" | tail -15; exit 1; }
+
+start_server() {
+    : >"$tmp/srv.log"
+    "$BIN" --serve-web "$@" >"$tmp/srv.log" 2>&1 &
+    srv_pid=$!
+    port=""
+    for _ in $(seq 1 100); do
+        port=$(sed -n 's/.*on 127\.0\.0\.1:\([0-9]\+\).*/\1/p' "$tmp/srv.log" | head -1)
+        [ -n "$port" ] && return 0
+        kill -0 "$srv_pid" 2>/dev/null || die "server exited early"
+        sleep 0.05
+    done
+    die "server never announced a port"
+}
+stop_server() { kill "$srv_pid" 2>/dev/null; wait "$srv_pid" 2>/dev/null; srv_pid=""; }
+check() {   # <mode> <marker> [args...]
+    local m="$1" want="$2"; shift 2
+    local out
+    out=$(timeout 40 "$BIN" wui-dom-check.js "$m" "127.0.0.1:$port" "$@" 2>&1)
+    printf '%s\n' "$out" | grep '^PASS' | sed 's/^/  /'
+    printf '%s' "$out" | grep -q "$want" || { echo "$out"; die "$m: no '$want'"; }
+}
+
+# --- 1. the read path -------------------------------------------------------------
+start_server "$APP" 127.0.0.1:0
+check cli 'CLI OK'
+stop_server
+echo "ok: CliWeb read path — deep link, nav, table, tint, help, push, poll-storm"
+
+# --- 2. readOnly viewer: write controls never created ------------------------------
+QOREJS_REMOTE_TOKENS="viewer:vtoken" start_server "$APP" 127.0.0.1:0
+curl -s -o /dev/null -c "$tmp/jar" -X POST -H "Origin: http://127.0.0.1:$port" \
+     -H 'Content-Type: application/json' --data '{"token":"vtoken"}' \
+     "http://127.0.0.1:$port/_qore/login"
+cookie=$(awk '$6 ~ /^qore_session_/ { print $6 "=" $7 }' "$tmp/jar" | tail -1)
+[ -n "$cookie" ] || die "no session cookie"
+check cli-hostile 'CLI-HOSTILE OK' "$cookie"
+stop_server
+echo "ok: readOnly viewer — zero write controls in the dump"
+
+echo "PASS: test-wui-cliweb.sh"

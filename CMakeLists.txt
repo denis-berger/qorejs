@@ -159,6 +159,7 @@ add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
 add_subdirectory(lib/wui)       # web-UI widget world (plans/wui.md), pure Core+Qml
+add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/cli-wui.md)
 add_subdirectory(app/qorejs)
 add_subdirectory(app/qoreml)
 if(QOREJS_BUILD_EXAMPLES)

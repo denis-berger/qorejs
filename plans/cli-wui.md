@@ -1,7 +1,7 @@
 # CLI → Wui projection — the third front-end over `lib/cli.js`
 
-> **Status: slice 1 LANDED (2026-10-03) — the `ids` selector (§4.1); slices
-> 2–4 open.** The last open item of
+> **Status: slices 1–2 LANDED (2026-10-03) — the `ids` selector (§4.1) and the
+> read path (the `CliWeb` module); slices 3–4 open.** The last open item of
 > `plans/hierarchical-cli.md` (§Projections, step 6's "Wui projection
 > remains"). WUI rung 1 + rung 2 slices 1–2 have landed (`plans/wui.md` §11), so
 > nothing upstream blocks it. It is also the first real app built on WUI
@@ -230,9 +230,26 @@ All in the existing WUI harness (`tests/tui/test-wui-rung1.sh` style:
    `tests/test-cli.js`; `tests/fixtures/cli-view-headless.js` #3 (a row deleted
    above the cursor without a redraw — fails 4/4 checks on the old code: the
    form pre-filled AND wrote the neighbour).
-2. **Read path:** the `CliWeb` module, nav/table/singleton view,
-   help pane, live refresh (push + poll), deep links, `readOnly`. Fixture +
-   `cli` mode (read-only half) + `cli-hostile`.
+2. **Read path** *(LANDED 2026-10-03)*: `lib/cli-web/` — a pure-QML `CliWeb`
+   module (the LogView packaging: `qt_add_qml_module`, zero C++) holding one
+   `CliView.qml` over `Wui` elements; API `core`/`path`/`linkPrefix`/
+   `readOnly`/`pollMs` (+ `verbs` declared, consumed by slice 3). Nav = plain
+   `<a>` links (the cli path IS the URL; hash or Path mode via `linkPrefix`),
+   resource/singleton = keyed-Repeater table over `exec('print')` (bool cells
+   carry `on`/`off` classes — tint by CSS), container = child link index, help
+   pane = `core.help(path)` in a `Pre`; refresh via `subscribe` push + opt-in
+   poll. Fixture `tests/tui/fixtures/cli-web.qml` (array/live/qobject +
+   singleton + custom verb; the doc builds its own core by `require`); tests
+   `tests/tui/test-wui-cliweb.sh` — `wui-dom-check.js cli` (deep link, nav,
+   table=print, tint, help, stale link, push, and the poll-storm check:
+   pollMs=200 over an unchanged backend sends ZERO frames after the dump) and
+   `cli-hostile` (viewer principal via login cookie: readOnly = zero
+   button/input/form/select/textarea in the DUMP — never created, §2.4 — plus
+   a forged event on a non-listening node ignored). Findings: (a) a plain QML
+   `QtObject` has NO default property, so a `Timer` cannot nest inside it —
+   the fixture's push Timer sits beside it; (b) `visible: false` is an inline
+   `display:none` (§9.4a), so the table pane HIDES on a container node instead
+   of leaving the stale table drawn — asserted in `cli` mode.
 3. **Write path:** set/add forms, field errors, remove with inline confirm,
    custom verbs (settle §4.2), export `Pre`. Rest of the `cli` mode.
 4. **Example + docs:** `examples/wui/cli-admin.qml` over a tree mixing
