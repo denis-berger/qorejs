@@ -41,6 +41,7 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 | `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
 | `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a notice board shared by every viewer under `--broadcast` |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
+| `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
 
 ```bash
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
@@ -354,10 +355,11 @@ Three rules make this behave over a network:
   debounce. `enterPressed(value)`, `escapePressed(value)`,
   `Input.changed(value, checked)`, `Textarea.changed(value)` and
   `Select.changed(value)` carry what the user actually submitted. There is
-  one exception: before relaying an event, the browser sends that same
-  element's pending value first. So inside a handler on the input itself,
-  `value` is current. That is how `onBlurred: commit(edit.value)` works,
-  since `blurred` carries no payload.
+  one exception: before relaying ANY event, the browser sends every pending
+  value first (an event's causes arrive before it). So inside any handler,
+  the inputs' `value`s are current: `onBlurred: commit(edit.value)` works
+  (`blurred` carries no payload), and so does a Save button that reads
+  several fields: `onClicked: save(name.value, mtu.value)`.
 
 Never reformat a value while it is being typed (an `onValueChanged` that writes
 back something different). Every such write moves the caret.

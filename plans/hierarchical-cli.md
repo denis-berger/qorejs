@@ -291,9 +291,9 @@ What the projections demand of the core — the reason for the layer split:
   attach later without reshaping (open question #12).
 
 Explicit v1 scope: the framework ships the **model contract** the projections
-consume, plus the grammar + line renderer. The TUI/Wui documents themselves
-are follow-up work (`wui.md` is designed, not implemented) — but the contract
-must be projection-ready first.
+consume, plus the grammar + line renderer. The TUI and Wui documents came as
+follow-ups (sequencing steps 6 and 7), and neither needed the contract
+reshaped — only additions (`subscribe`, `ids`, typed verb params, `caps`).
 
 ## Sequencing — explorer first
 
@@ -371,8 +371,26 @@ must be projection-ready first.
    tints bool cells green/red to match the line renderer's open-q #8 coloring
    (`lib/tui/widgets/table.cpp` `styledCell()`, both paint paths). Covered by
    `examples/cli-view.js` + pty-driven `tests/test-cli-view.sh`, and
-   `tests/tui/test-tui-table-styled.sh` for the per-cell colors. Wui projection
-   remains, once `wui.md` is implemented.
+   `tests/tui/test-tui-table-styled.sh` for the per-cell colors.
+7. **Wui projection** *(LANDED 2026-10-03 — `plans/done/cli-wui.md`)* — the
+   third front-end: a pure-QML `CliWeb` module (`lib/cli-web/CliView.qml`,
+   `import CliWeb`) served by `qorejs --serve-web`. The served DOCUMENT builds
+   the core (a `QJSValue` never crosses session engines) and binds `CliView`'s
+   `path` to its `Router`, so the cli path IS the URL. Nav links, a keyed-
+   Repeater table per resource/singleton, a schema-driven form for add/set and
+   typed verbs (only dirty fields on set), inline remove confirm, a button per
+   custom verb, export. Security: the view calls `core.exec` only — `js` and
+   `import` are unreachable from a browser — and `readOnly` (from
+   `Page.principal`) means the write controls are never created. Core
+   additions on the way: the `ids` selector (a row named by the id the view
+   rendered, never an index — fixed the same latent race in `cli-view.qml`),
+   **typed custom-verb params** (a schema-shaped `params` is validated +
+   coerced + defaulted before `run()` on every front-end), and a backend
+   **`caps`** hint (`cli.live` declares add/remove off). Example: one tree
+   (`examples/wui/admin-tree.js` — live `/proc`, SQLite, a QObject singleton)
+   behind `examples/wui/cli-admin.qml` (web) and `examples/cli-admin.js`
+   (line / `--view` / one-shot). Docs: `docs/wui/cli-web.md`. Tests:
+   `tests/tui/test-wui-cliweb.sh`.
 
 ## Open questions
 

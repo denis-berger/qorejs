@@ -1,5 +1,5 @@
 // CliWeb read-path fixture (wui-dom-check.js `cli` and `cli-hostile`).
-// The document builds its own core (plans/cli-wui.md §2.1: a QJSValue never
+// The document builds its own core (plans/done/cli-wui.md §2.1: a QJSValue never
 // crosses session engines, so the served doc `require`s cli.js itself — its
 // session root dir is this file's directory), then hands it to CliView with
 // the Router's path. The tree covers every node kind + backend:

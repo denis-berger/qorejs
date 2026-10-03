@@ -105,6 +105,12 @@ var examples = [
                   "all sessions served by one process"] },
     { file: "examples/cli-explorer.js",
       stdoutHas: ["[cli] /interface> ", "eth0", "wlan0", "eth1", "running"] },
+    // The shared admin tree (examples/wui/admin-tree.js) one-shot: a typed
+    // verb with its default, then a refused line exits 1 with the field error.
+    { file: "examples/cli-admin.js", args: ["/config/device", "restart", "service=ntp"],
+      stdoutHas: ["would restart ntp now (demo)"] },
+    { file: "examples/cli-admin.js", args: ["/config/device", "set", "brightness=150"],
+      exitCode: 1, stdoutHas: ["brightness", "above max 100"] },
 ];
 
 function runExample(spec) {

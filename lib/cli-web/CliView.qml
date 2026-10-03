@@ -1,4 +1,4 @@
-// CliView — the web projection of a CLI core (plans/cli-wui.md), the third
+// CliView — the web projection of a CLI core (plans/done/cli-wui.md), the third
 // front-end over lib/cli.js after the line host (cli-tui.qml) and the terminal
 // view (cli-view.qml). Pure QML over `Wui` elements — zero C++, zero
 // `require` of cli.js: it only talks to the core's public surface
@@ -34,7 +34,7 @@
 // The view drives the MODEL only: core.exec(path, verb, opts), never the line
 // grammar (dispatch). That keeps `js` (a grammar verb that evals arbitrary JS)
 // unreachable from a browser by construction — a security boundary, not a
-// style choice (plans/cli-wui.md §2.3).
+// style choice (plans/done/cli-wui.md §2.3).
 import QtQml
 import Wui
 
@@ -80,6 +80,18 @@ Div {
         return cvs.filter(function (cv) { return verbs.indexOf(cv.name) >= 0 })
     }
     property bool hasFreeVerb: verbList.some(function (cv) { return !cv.schema })
+
+    // The backend's optional `caps` hint ({add, update, remove}; absent =
+    // supported): a read-only live node gets no add/edit/remove controls at
+    // all, instead of controls whose every use fails.
+    function can(verb) {
+        var c = current && current.backend ? current.backend.caps : null
+        return !c || c[verb] !== false
+    }
+    property bool canAdd: !!current && current.kind === 'resource' && can("add")
+    property bool canEdit: !!current && current.kind !== 'container' && can("update")
+    property bool canRemove: !!current && current.kind === 'resource' && can("remove")
+    property bool rowActions: writable && (canEdit || canRemove) && !!current && current.kind === 'resource'
 
     onCoreChanged: buildNav()
     onCurrentChanged: reselect()
@@ -298,17 +310,21 @@ Div {
                 model: root.writable && root.current ? 1 : 0
                 delegate: Div {
                     classes: ["cliweb-toolbar"]
-                    Button {
-                        classes: ["cliweb-add"]
-                        visible: root.current && root.current.kind === 'resource'
-                        text: "add"
-                        onClicked: root.openAdd()
+                    Repeater {
+                        model: root.canAdd ? 1 : 0
+                        delegate: Button {
+                            classes: ["cliweb-add"]
+                            text: "add"
+                            onClicked: root.openAdd()
+                        }
                     }
-                    Button {
-                        classes: ["cliweb-edit"]
-                        visible: root.current && root.current.kind === 'singleton'
-                        text: "edit"
-                        onClicked: root.openSet(root.items.length ? root.items[0] : null)
+                    Repeater {
+                        model: root.canEdit && root.current.kind === 'singleton' ? 1 : 0
+                        delegate: Button {
+                            classes: ["cliweb-edit"]
+                            text: "edit"
+                            onClicked: root.openSet(root.items.length ? root.items[0] : null)
+                        }
                     }
                     Repeater {
                         model: root.verbList
@@ -335,7 +351,7 @@ Div {
             }
 
             // resource + singleton: the table. Rows are exec('print').items
-            // keyed by row id (plans/cli-wui.md §4.1) — an untouched row costs
+            // keyed by row id (plans/done/cli-wui.md §4.1) — an untouched row costs
             // nothing on a re-print, and a write names its row by id, never an
             // index into this table.
             Div {
@@ -351,7 +367,7 @@ Div {
                                 delegate: Th { text: modelData.name }
                             }
                             Repeater {
-                                model: root.writable && root.current && root.current.kind === 'resource' ? 1 : 0
+                                model: root.rowActions ? 1 : 0
                                 delegate: Th { text: "" }
                             }
                         }
@@ -383,35 +399,43 @@ Div {
                                     }
                                 }
                                 Repeater {
-                                    model: root.writable && root.current && root.current.kind === 'resource' ? 1 : 0
+                                    model: root.rowActions ? 1 : 0
                                     delegate: Td {
                                         classes: ["cliweb-actions"]
-                                        Button {
-                                            classes: ["cliweb-rowedit"]
-                                            visible: !row.confirming
-                                            text: "edit"
-                                            onClicked: root.openSet(row.rowData)
+                                        Repeater {
+                                            model: root.canEdit ? 1 : 0
+                                            delegate: Button {
+                                                classes: ["cliweb-rowedit"]
+                                                visible: !row.confirming
+                                                text: "edit"
+                                                onClicked: root.openSet(row.rowData)
+                                            }
                                         }
-                                        Button {
-                                            classes: ["cliweb-remove"]
-                                            visible: !row.confirming
-                                            text: "remove"
-                                            onClicked: row.confirming = true
-                                        }
-                                        Span { visible: row.confirming; text: "remove?" }
-                                        Button {
-                                            classes: ["cliweb-yes"]
-                                            visible: row.confirming
-                                            text: "yes"
-                                            // A forged click without the confirm
-                                            // step does nothing.
-                                            onClicked: if (row.confirming) { row.confirming = false; root.removeRow(row.rowData) }
-                                        }
-                                        Button {
-                                            classes: ["cliweb-no"]
-                                            visible: row.confirming
-                                            text: "no"
-                                            onClicked: row.confirming = false
+                                        Repeater {
+                                            model: root.canRemove ? 1 : 0
+                                            delegate: Span {
+                                                Button {
+                                                    classes: ["cliweb-remove"]
+                                                    visible: !row.confirming
+                                                    text: "remove"
+                                                    onClicked: row.confirming = true
+                                                }
+                                                Span { visible: row.confirming; text: "remove?" }
+                                                Button {
+                                                    classes: ["cliweb-yes"]
+                                                    visible: row.confirming
+                                                    text: "yes"
+                                                    // A forged click without the confirm
+                                                    // step does nothing.
+                                                    onClicked: if (row.confirming) { row.confirming = false; root.removeRow(row.rowData) }
+                                                }
+                                                Button {
+                                                    classes: ["cliweb-no"]
+                                                    visible: row.confirming
+                                                    text: "no"
+                                                    onClicked: row.confirming = false
+                                                }
+                                            }
                                         }
                                     }
                                 }

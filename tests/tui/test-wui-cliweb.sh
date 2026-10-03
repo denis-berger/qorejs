@@ -1,6 +1,6 @@
 #!/bin/bash
-# CliWeb (plans/cli-wui.md slices 2-3): the pure-QML `CliWeb` module over
-# lib/cli.js, served by --serve-web and driven three ways —
+# CliWeb (plans/done/cli-wui.md slices 2-4): the pure-QML `CliWeb` module over
+# lib/cli.js, served by --serve-web and driven four ways —
 #   1. `cli`        the real wui.js patcher against the fake DOM (deep link,
 #                   nav, table = print, bool tint, help, push, poll-storm)
 #   1b.`cli-write`  the write path: dirty-only set, field errors, add, remove
@@ -8,6 +8,7 @@
 #   2. `cli-hostile` a viewer-principal raw client: readOnly must mean the
 #                   write controls are never CREATED (zero button/input/form
 #                   in the dump), not hidden
+#   3. `cli-admin`  examples/wui/cli-admin.qml end to end (sql/qobject/live)
 # The fixture (fixtures/cli-web.qml) builds its own core in the session
 # engine (a QJSValue never crosses engines) over array/live/qobject backends.
 cd "$(dirname "$0")" || exit 1
@@ -48,10 +49,10 @@ check() {   # <mode> <marker> [args...]
 # --- 1. the read path -------------------------------------------------------------
 start_server "$APP" 127.0.0.1:0
 check cli 'CLI OK'
+echo "ok: CliWeb read path — deep link, nav, table, tint, help, push, poll-storm"
 check cli-write 'CLI-WRITE OK'
 echo "ok: CliWeb write path — set/add/remove/verbs/export"
 stop_server
-echo "ok: CliWeb read path — deep link, nav, table, tint, help, push, poll-storm"
 
 # --- 2. readOnly viewer: write controls never created ------------------------------
 QOREJS_REMOTE_TOKENS="viewer:vtoken" start_server "$APP" 127.0.0.1:0
@@ -63,5 +64,12 @@ cookie=$(awk '$6 ~ /^qore_session_/ { print $6 "=" $7 }' "$tmp/jar" | tail -1)
 check cli-hostile 'CLI-HOSTILE OK' "$cookie"
 stop_server
 echo "ok: readOnly viewer — zero write controls in the dump"
+
+# --- 3. the example: examples/wui/cli-admin.qml over a scratch SQLite file ---------
+export QORE_ADMIN_DB="$tmp/admin.sqlite"
+start_server ../../examples/wui/cli-admin.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+check cli-admin 'CLI-ADMIN OK'
+stop_server
+echo "ok: examples/wui/cli-admin.qml — sql, qobject, live over one tree"
 
 echo "PASS: test-wui-cliweb.sh"

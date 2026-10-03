@@ -28,6 +28,8 @@
 //   qorejs wui-dom-check.js cli-write <host:port> CliWeb write path: dirty-only set,
 //                                                 field errors, add, remove w/ confirm
 //                                                 across a reorder, typed + free verbs
+//   qorejs wui-dom-check.js cli-admin <host:port> examples/wui/cli-admin.qml: sql add/remove
+//                                                 via the forms, qobject set, live /proc
 //   qorejs wui-dom-check.js cli-hostile <host:port> <cookie>
 //                                                 readOnly viewer: zero write controls in
 //                                                 the dump (readOnly = never created)
@@ -1227,7 +1229,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli") {
-    // CliWeb read path against fixtures/cli-web.qml (plans/cli-wui.md slice 2):
+    // CliWeb read path against fixtures/cli-web.qml (plans/done/cli-wui.md slice 2):
     // deep link, nav, table rows = print, bool tint classes, container index,
     // help pane, stale link, push (qobject NOTIFY), and the poll-storm check
     // (pollMs over an unchanged backend sends ZERO frames after the dump —
@@ -1337,7 +1339,7 @@ if (mode === "dom") {
 
 } else if (mode === "cli-hostile") {
     // readOnly:true (principal "viewer") — the write controls must never be
-    // CREATED (plans/cli-wui.md §2.4): a raw dump with zero button/input/
+    // CREATED (plans/done/cli-wui.md §2.4): a raw dump with zero button/input/
     // form/select/textarea nodes is the access check. Needs the login cookie
     // (argv[3]) + an Origin, like `login`.
     shimOrigin = "http://" + bind;
@@ -1372,12 +1374,12 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli-write") {
-    // CliWeb write path against fixtures/cli-web.qml (plans/cli-wui.md slice 3):
+    // CliWeb write path against fixtures/cli-web.qml (plans/done/cli-wui.md slice 3):
     // dirty-only set (a concurrent push survives), field errors, add (+ a
     // required error), remove behind an inline confirm that survives a reorder
     // and hits exactly the clicked id, a forged "yes" with no confirm, a typed
     // verb form, a free-form verb's args line, export, a read-only backend's
-    // refusal surfaced on the form.
+    // controls left out (backend caps).
     var docW = new FakeDocument();
     var winW = new FakeWindow("/#/device/system");
     var appW = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docW, root: docW.root,
@@ -1545,22 +1547,96 @@ if (mode === "dom") {
         go("#/net/link");
         return until("link", function () { return names() === "enp0,enp1"; });
     }).then(function () {
-        click("cliweb-add");
-        return until("link add form", function () { return form() && field("label"); });
-    }).then(function () {
-        type("label", "x");
-        click("cliweb-submit");
-        return until("refused", function () {
-            var e = qw("cliweb-formerr");
-            return e && shownW(e) && /read-only/.test(e.text());
+        // cli.live declares caps {add,remove,update:false}: the controls are
+        // not offered at all (verbs/export still are).
+        ["cliweb-add", "cliweb-rowedit", "cliweb-remove", "cliweb-yes", "cliweb-actions"].forEach(function (c) {
+            if (qw(c)) throw new Error("read-only backend offers ." + c);
         });
+        if (!qw("cliweb-export")) throw new Error("export missing");
+        // And a form that IS open is closed by cancel, untouched.
+        go("#/net/interface");
+        return until("interface again", function () { return qw("cliweb-add"); });
+    }).then(function () {
+        click("cliweb-add");
+        return until("add form", function () { return form(); });
     }).then(function () {
         click("cliweb-cancel");
         return until("closed", function () { return !form(); });
     }).then(function () {
-        pass("read-only backend: refusal shown on the form, cancel closes it");
+        pass("read-only backend (caps): no add/edit/remove created; cancel closes a form");
         clearTimeout(guard);
         print("CLI-WRITE OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "cli-admin") {
+    // examples/wui/cli-admin.qml end to end: the shared admin-tree.js over
+    // /proc (live), SQLite (sql) and AdminDevice (qobject) — deep link, a
+    // user added through the form, removed through the confirm, a device set.
+    var docA = new FakeDocument();
+    var winA = new FakeWindow("/#/config/user");
+    var appA = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docA, root: docA.root,
+                             window: winA, debounce: 40 });
+    var qa = function (c, under) { return byClass(under || docA.root, c)[0]; };
+    var cellsA = function (tr) {
+        return kids(tr).filter(function (e) { return e.tagName === "TD" && !hasClass(e, "cliweb-actions"); })
+            .map(function (c) { return c.text(); });
+    };
+    var rowsA = function () {
+        var tb = all(docA.root, function (e) { return e.tagName === "TBODY"; })[0];
+        return tb ? kids(tb) : [];
+    };
+    var namesA = function () { return rowsA().map(function (tr) { return cellsA(tr)[0]; }).join(","); };
+    var fieldA = function (name) {
+        return all(qa("cliweb-form"), function (e) {
+            return (e.tagName === "INPUT" || e.tagName === "SELECT") && e.attributes.name === name;
+        })[0];
+    };
+    until("users", function () { return appA.status === "open" && namesA() === "root,ops,guest"; }, 5000).then(function () {
+        if (docA.title !== "box-1 — admin") throw new Error("title " + docA.title);
+        pass("deep link #/config/user: the SQLite rows");
+        qa("cliweb-add").dispatch("click");
+        return until("form", function () { return qa("cliweb-form") && fieldA("name"); });
+    }).then(function () {
+        if (fieldA("role").value !== "viewer" || fieldA("shell").value !== "/bin/sh") throw new Error("defaults not pre-filled");
+        var n = fieldA("name"); n.value = "Bad Name"; n.dispatch("input");
+        qa("cliweb-submit").dispatch("click");
+        return until("validate", function () { var e = qa("cliweb-fielderr"); return e && /lowercase/.test(e.text()); });
+    }).then(function () {
+        var n = fieldA("name"); n.value = "alice"; n.dispatch("input");
+        var r = fieldA("role"); r.value = "operator"; r.dispatch("change");
+        qa("cliweb-submit").dispatch("click");
+        return until("alice", function () { return namesA() === "root,ops,guest,alice" && !qa("cliweb-form"); });
+    }).then(function () {
+        var alice = rowsA()[3];
+        if (cellsA(alice).join() !== "alice,operator,/bin/sh,enabled") throw new Error("row " + cellsA(alice).join());
+        pass("add through the form: a schema validator's error, then a row in SQLite");
+        qa("cliweb-remove", alice).dispatch("click");
+        return until("confirm", function () { return hasClass(alice, "confirming"); }).then(function () {
+            qa("cliweb-yes", alice).dispatch("click");
+            return until("gone", function () { return namesA() === "root,ops,guest"; });
+        });
+    }).then(function () {
+        pass("remove through the inline confirm");
+        winA.followHash("#/config/device");
+        return until("device", function () { return rowsA().length === 1 && cellsA(rowsA()[0]).join() === "box-1,true,60"; });
+    }).then(function () {
+        qa("cliweb-edit").dispatch("click");
+        return until("device form", function () { return qa("cliweb-form") && fieldA("hostname"); });
+    }).then(function () {
+        var h = fieldA("hostname"); h.value = "box-2"; h.dispatch("input");
+        qa("cliweb-submit").dispatch("click");
+        return until("renamed", function () { return docA.title === "box-2 — admin" && cellsA(rowsA()[0])[0] === "box-2"; });
+    }).then(function () {
+        pass("qobject set: the cell AND the page title (bound to the object) follow");
+        winA.followHash("#/system/status");
+        return until("status", function () {
+            return rowsA().length === 1 && /^\d+$/.test(cellsA(rowsA()[0])[0]) && Number(cellsA(rowsA()[0])[3]) > 0;
+        });
+    }).then(function () {
+        pass("live /proc singleton");
+        clearTimeout(guard);
+        print("CLI-ADMIN OK");
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
@@ -1597,6 +1673,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-hostile|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-admin|cli-hostile|render|login <host:port> [cookie]");
     exit(2);
 }

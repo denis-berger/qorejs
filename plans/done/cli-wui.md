@@ -1,7 +1,8 @@
 # CLI → Wui projection — the third front-end over `lib/cli.js`
 
-> **Status: slices 1–3 LANDED (2026-10-03) — the `ids` selector (§4.1), the
-> read path (the `CliWeb` module) and the write path; slice 4 open.** The last open item of
+> **Status: DONE (2026-10-03) — all four slices landed: the `ids` selector
+> (§4.1), the read path (the `CliWeb` module), the write path, and the example
+> + docs. Archived.** The last open item of
 > `plans/hierarchical-cli.md` (§Projections, step 6's "Wui projection
 > remains"). WUI rung 1 + rung 2 slices 1–2 have landed (`plans/wui.md` §11), so
 > nothing upstream blocks it. It is also the first real app built on WUI
@@ -177,7 +178,8 @@ once a real verb wants it.
 
 ## 5. Open questions
 
-1. **`--broadcast` + navigation.** Under broadcast the document is shared;
+1. **`--broadcast` + navigation.** *(ANSWERED in slice 4: shared by design —
+   every viewer follows one click; documented, nothing built.)* Under broadcast the document is shared;
    `Viewport` stays at its fallback (dashboard notes). Need to check what a
    shared `Router` does with N peers on different URLs. If navigation is
    shared state, CliView under broadcast navigates every viewer together. In
@@ -188,7 +190,7 @@ once a real verb wants it.
    source tree. `/usr/lib/qorejs/js` is already on the require search path.
    Installing `lib/cli.js` (+ its helpers) there would fix it for every cli
    front-end, not just this one. Small, but separate.
-3. **Styling.** Stylesheets come from `--web-root`, and the module can't ship
+3. **Styling.** *(Recorded as `wui.md` §9.14.)* Stylesheets come from `--web-root`, and the module can't ship
    one through that path. v1 uses semantic markup plus stable class names, and
    an example `cli.css`. Should the Wui `Page` gain module-provided assets
    (served from qrc like `/_qore/`)? That's a vocabulary finding to record, not
@@ -287,8 +289,29 @@ All in the existing WUI harness (`tests/tui/test-wui-rung1.sh` style:
    flag, so `add`/`edit` are offered on it and the core's "read-only" refusal
    lands on the form; a backend `writable` hint would let the view omit them
    (core follow-up, not built).
-4. **Example + docs:** `examples/wui/cli-admin.qml` over a tree mixing
-   `/proc` (live), a sql resource and a qobject singleton, plus
-   `examples/wui/web/cli.css`. Also a `docs/wui/` page,
-   `hierarchical-cli.md` step 7, and a CLAUDE.md entry. Record every
-   vocabulary gap hit on the way (§5.3 and anything else) in `wui.md` §9.
+4. **Example + docs** *(LANDED 2026-10-03)*: one tree,
+   `examples/wui/admin-tree.js` (`/system/status` + `/system/mounts` +
+   `/net/interface` live over `/proc`, `/config/user` over a SQLite FILE,
+   `/config/device` a qobject singleton over `examples/wui/AdminDevice.qml`,
+   a typed and a free-form verb), behind `examples/wui/cli-admin.qml` +
+   `examples/wui/web/cli.css` (light/dark, phone layout) and
+   `examples/cli-admin.js` (line shell, `--view`, one-shot `<line>` with the
+   envelope's exit code). Docs: `docs/wui/cli-web.md`, `hierarchical-cli.md`
+   step 7, a CLAUDE.md entry; vocabulary gaps recorded in `wui.md` §9.14–9.18.
+   Tests: `wui-dom-check.js cli-admin` (deep link onto SQLite rows, add with a
+   schema `validate` error, remove via confirm, a qobject set that the page
+   title follows, a live `/proc` singleton) in `test-wui-cliweb.sh` §3 over a
+   scratch DB; `test-examples.js` runs the one-shot CLI (a typed verb's
+   default; a refused line exits 1). Findings: (a) the first real-browser look
+   showed `add`/`edit`/`remove` on read-only live nodes (slice 3's finding c)
+   — so the backend **`caps` hint** was built after all: `cli.live` declares
+   `{add:false, remove:false, update:!!opts.update}`, `CliView` creates no
+   control whose cap is false (`cli-write` now asserts their ABSENCE on
+   `/net/link`); (b) §5.1 answered — under `--broadcast` navigation is
+   shared state by design (`WuiSync` rebroadcasts a peer's `loc` as `nav`), so
+   every viewer follows one click; documented as "a shared screen, not
+   independent admins", no per-peer state built; (c) the help pane shows the
+   LINE help, which lists `js`/`import` though the page never offers them —
+   documented as a limit; (d) `docs/wui/README.md`'s two-way-idiom rule still
+   described the slice-3 patcher bug as the contract ("that same element's
+   pending value first") — corrected to "every pending value".

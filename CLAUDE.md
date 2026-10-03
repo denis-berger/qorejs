@@ -56,9 +56,10 @@ blanket "no plugin/dlopen modules" rule for first-party plugins only.
   `qt-bindings`, tying them onto a `QQmlEngine` via
   `installRuntimeOn`/`makeRuntime`. So `qore-runtime → { qt-bindings →
   libqore-core.so }`; `app/qorejs → qore-runtime`; `app/qoreml` links Qt only;
-  `lib/tui` + `lib/tui-qml` + `lib/log-view` + `lib/wui` are standalone QML plugins
-  (`lib/log-view` is pure-QML — `import LogView` — composing `Tui` + `Log`, no
-  C++). (Moving `worker` into
+  `lib/tui` + `lib/tui-qml` + `lib/log-view` + `lib/wui` + `lib/cli-web` are
+  standalone QML plugins (`lib/log-view` is pure-QML — `import LogView` —
+  composing `Tui` + `Log`, no C++; `lib/cli-web` likewise — `import CliWeb` —
+  composing `Wui` over a `lib/cli.js` core). (Moving `worker` into
   `qore-runtime` — which already links `qt-bindings` — makes the
   `JsWorker::s_registrar` cycle-breaker redundant; it is kept for now but no
   longer load-bearing.) A third-party Qt app embeds the runtime by linking
@@ -1598,7 +1599,43 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   can hand the front-end a fullscreen document over the CLI's own prompt, the
   `plans/tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
   never `Qt.quit()`) with no C++ — see the RTT entry for the first user.
-  Remaining: the Wui projection (once `wui.md` is built).
+  **Wui projection LANDED (2026-10-03, `plans/done/cli-wui.md`)** — the third
+  front-end: the pure-QML **`CliWeb`** module (`lib/cli-web/CliView.qml`,
+  `import CliWeb`, zero C++ — the LogView packaging) over `qorejs --serve-web`.
+  The served DOCUMENT builds the core by `require` (a `QJSValue` never crosses
+  session engines) and binds `CliView { core; path: router.path }` — the cli
+  path IS the URL (plain `<a href="#/net/...">`, deep links/back work). Nav,
+  keyed-Repeater tables (`exec('print')`, bool cells `on`/`off` classes), a
+  schema-driven `Form` for add/set/typed verbs (dirty-only set, field errors
+  under the field), inline remove confirm on the keyed delegate, a button per
+  custom verb (+ an args line for free-form ones), export; live via
+  `subscribe` push + opt-in `pollMs` (an unchanged re-read costs ZERO frames —
+  keyed identity + the sync core's value dedup). Two security rules: the view
+  calls `core.exec` only, never `dispatch`, so `js`/`import` are unreachable
+  from a browser; and `readOnly` (from `Page.principal`) means the write
+  controls are never CREATED — every write subtree sits behind a count-model
+  `Repeater`, since a hidden control is clickable by a hostile client and an
+  absent one is not. Core additions it forced: **`opts.ids`** on set/remove (a
+  row named by the id the view rendered — exact `String(id)` match, a missing
+  id fails the call; fixed the same index race in `cli-view.qml`), **typed
+  custom-verb params** (a schema-shaped `params` object is validated + coerced
+  + defaulted before `run()` on every front-end; an array stays free-form),
+  and a backend **`caps`** hint (`cli.live` declares add/remove off; the view
+  omits those controls — a hint, the throws stay the enforcement). One WUI
+  patcher defect fell out: an event flushed only ITS OWN node's pending
+  write-backs, so a Save button clicked within the debounce window after
+  typing in another field beat the typed value — `lib/web/wui.js` now
+  `_flushAll()`s before every event and hook emit (wui.md §9.16). Under
+  `--broadcast` navigation is shared (one click moves every viewer) — a shared
+  screen, not independent admins. Example: ONE tree,
+  `examples/wui/admin-tree.js` (live `/proc`, a SQLite file, a qobject
+  singleton over `examples/wui/AdminDevice.qml`), behind
+  `examples/wui/cli-admin.qml` + `web/cli.css` AND `examples/cli-admin.js`
+  (line shell / `--view` / one-shot). Docs: `docs/wui/cli-web.md`. Tests:
+  `tests/tui/test-wui-cliweb.sh` (`wui-dom-check.js` modes `cli`,
+  `cli-write`, `cli-hostile`, `cli-admin`). Gaps recorded in wui.md
+  §9.14–9.18 (module-provided assets, dialog, default-valued `Option`,
+  per-viewer state under broadcast).
 - **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
   (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
   Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +

@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# CliWeb — the web projection of a CLI core (plans/cli-wui.md), as a pure-QML
+# CliWeb — the web projection of a CLI core (plans/done/cli-wui.md), as a pure-QML
 # composition over the `Wui` widget world. Zero C++: it ships only CliView.qml
 # (`import Wui`), the same packaging as LogView (over Tui+Log). The served
 # document builds its own cli.js core (a QJSValue never crosses session

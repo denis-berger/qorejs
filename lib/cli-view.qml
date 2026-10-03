@@ -164,7 +164,7 @@ Screen {
         // styledItems copies `id` through untouched), and the raw values are
         // looked up by that id. Indexing the fresh print by tbl.currentIndex
         // would edit a neighbour if the list changed since the table was
-        // drawn; the id also rides to submit (`ids`, plans/cli-wui.md §4.1),
+        // drawn; the id also rides to submit (`ids`, plans/done/cli-wui.md §4.1),
         // so a change between open and OK cannot retarget the write either.
         var env = core.exec(root.currentPath, 'print', {})
         var items = (env && env.ok) ? env.items : []

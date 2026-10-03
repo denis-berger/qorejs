@@ -532,7 +532,7 @@ t.run("remove by name", function () {
     t.equal(d.exec('/interface', 'print').items.length, 0, 'none remain');
 });
 
-// ---- ids selector: a view names the row it rendered (plans/cli-wui.md §4.1)
+// ---- ids selector: a view names the row it rendered (plans/done/cli-wui.md §4.1)
 
 t.run("set by id (no prior print needed)", function () {
     var d = crudTree();
@@ -609,6 +609,16 @@ t.run("empty ids matches nothing", function () {
     var env = d.exec('/interface', 'remove', { ids: [] });
     t.equal(env.ok, false, 'rejected');
     t.match(env.errors[0].msg, /no items match/, 'empty message');
+});
+
+t.run("live backend declares caps (a projection hint)", function () {
+    var ro = cli.live(function () { return []; });
+    t.equal(ro.caps.add, false, 'no add');
+    t.equal(ro.caps.remove, false, 'no remove');
+    t.equal(ro.caps.update, false, 'no update without opts.update');
+    var rw = cli.live(function () { return []; }, { update: function () { return {}; } });
+    t.equal(rw.caps.update, true, 'update with opts.update');
+    t.equal(cli.array([]).caps, undefined, 'array: no caps = everything supported');
 });
 
 t.run("id-less rows are unnameable, not named \"undefined\"", function () {
