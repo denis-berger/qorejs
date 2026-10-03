@@ -4,9 +4,9 @@
 // tests/test-cli-sql.js — cli.sql backend (lib/cli.js sequencing step 3a).
 // Wires a SQLite table behind cli.resource + cli.sql and exercises print/find/
 // add/set/remove + selectors + export through the SAME model/grammar path the
-// Array backend uses — proving the backend seam is interchangeable. Avoids BOOL
-// fields (documented v1 limit: SQLite stores 0/1, framework-side filter
-// mismatches 'true'); uses name/type/age which round-trip cleanly.
+// Array backend uses — proving the backend seam is interchangeable. Also BOOL
+// fields (SQLite stores 0/1; bindSchema maps them back to true/false) and a
+// natural-key table (opts.key names a TEXT primary key).
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');
@@ -134,6 +134,91 @@ t.run("sql export emits add lines", function () {
     t.match(env.text, /\/interface add/, 'emits a path add line');
     t.match(env.text, /name=eth0/, 'emits a schema field, not the pk id');
     t.ok(!/id=/.test(env.text), 'pk id not leaked (id not in schema)');
+});
+
+// ---- bool fields round-trip ----------------------------------------------
+
+function makeBoolTree(db) {
+    var q = new QSqlQuery(db);
+    q.exec("CREATE TABLE port (id INTEGER PRIMARY KEY, name TEXT, running BOOL)");
+    q.exec("INSERT INTO port (name, running) VALUES ('p1', 1)");
+    q.exec("INSERT INTO port (name, running) VALUES ('p2', 0)");
+    return cli.tree({
+        port: cli.resource({
+            schema: { name: 'string', running: 'bool' },
+            backend: cli.sql(db, 'port')
+        })
+    });
+}
+
+t.run("sql bool column reads back as a boolean", function () {
+    var b = makeBoolTree(openDb());
+    var env = b.exec('/port', 'print');
+    t.equal(env.items[0].running, true, '1 -> true');
+    t.equal(env.items[1].running, false, '0 -> false');
+});
+
+t.run("sql bool where/find matches 'true'", function () {
+    var b = makeBoolTree(openDb());
+    var env = b.exec('/port', 'find', { where: { running: 'true' } });
+    t.equal(env.items.length, 1, 'one running port');
+    t.equal(env.items[0].name, 'p1', 'p1 is running');
+});
+
+t.run("sql bool add/set write and read back", function () {
+    var b = makeBoolTree(openDb());
+    var add = b.exec('/port', 'add', { params: { name: 'p3', running: 'yes' } });
+    t.equal(add.ok, true, 'add ok');
+    t.equal(add.items[0].running, true, 'added row echoes true');
+    var set = b.exec('/port', 'set', { selector: 'p1', params: { running: 'false' } });
+    t.equal(set.items[0].running, false, 'set echoes false');
+    t.equal(b.exec('/port', 'find', { where: { running: 'false' } }).items.length, 2,
+            'p1 + p2 now stopped');
+});
+
+t.run("sql bool export round-trips through import", function () {
+    var b = makeBoolTree(openDb());
+    var text = b.exec('/port', 'export').text;
+    t.match(text, /name=p1 running=true/, 'export writes true, not 1');
+    var c = makeBoolTree(openDb());
+    c.exec('/port', 'remove', { selector: 'p1' });
+    c.exec('/port', 'remove', { selector: 'p2' });
+    c.replay(text);
+    t.deepEqual(c.exec('/port', 'print').items.map(function (r) { return r.running; }),
+                [true, false], 'replayed rows keep their bools');
+});
+
+// ---- natural-key primary key ---------------------------------------------
+
+function makeHostTree(db) {
+    var q = new QSqlQuery(db);
+    q.exec("CREATE TABLE host (name TEXT PRIMARY KEY, addr TEXT)");
+    q.exec("INSERT INTO host VALUES ('alpha', '10.0.0.1')");
+    return cli.tree({
+        host: cli.resource({
+            schema: { name: { type: 'string', required: true }, addr: 'string' },
+            backend: cli.sql(db, 'host', { key: 'name' })
+        })
+    });
+}
+
+t.run("sql natural key: add returns the supplied key", function () {
+    var h = makeHostTree(openDb());
+    var env = h.exec('/host', 'add', { params: { name: 'beta', addr: '10.0.0.2' } });
+    t.equal(env.ok, true, 'add ok');
+    t.equal(env.items.length, 1, 'added row echoed');
+    t.equal(env.items[0].id, 'beta', 'id is the natural key, not a rowid');
+    t.equal(env.items[0].addr, '10.0.0.2', 'echoed row is the new one');
+});
+
+t.run("sql natural key: set renames the key and echoes the row", function () {
+    var h = makeHostTree(openDb());
+    var env = h.exec('/host', 'set', { selector: 'alpha', params: { name: 'gamma' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items[0].name, 'gamma', 'row re-read under the new key');
+    t.equal(h.exec('/host', 'find', { where: { name: 'alpha' } }).items.length, 0, 'old key gone');
+    var rm = h.exec('/host', 'remove', { selector: 'gamma' });
+    t.equal(rm.ok, true, 'renamed row removable by its new key');
 });
 
 t.summary();

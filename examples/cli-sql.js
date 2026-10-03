@@ -7,9 +7,8 @@
 // added last time are still there. The backend is interchangeable with
 // cli.array — one declaration change, same print/add/set/remove/find/export.
 //
-// v1 note: BOOL fields don't round-trip through SQL (SQLite stores 0/1; the
-// framework-side where/find filter mismatches 'true'), so this schema uses an
-// enum `state` instead of a boolean `enabled`. See lib/cli.js sqlBackend docs.
+// `state` is an enum; a `bool` field would work too (the backend maps SQLite's
+// 0/1 back to true/false). See lib/cli.js sqlBackend docs.
 //
 // Usage: qorejs examples/cli-sql.js [db-path]   (default /tmp/qorejs-cli.sqlite)
 // argv[0] is the script name (Node process.argv style, minus the binary);

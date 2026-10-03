@@ -22,10 +22,11 @@
 > `row.id` decorated; lazy `require('qore:sql')` so the module stays QtCore-pure
 > unless a SQL backend is wired); `runVerb` now catches backend throws so a SQL
 > error renders as a `failure — ...` envelope (design #13 — dispatch never
-> throws). v1 limits: auto-INTEGER PK only (id = `lastInsertId()`; natural-key
-> pk unsupported), and BOOL fields don't round-trip (SQLite stores 0/1; the
-> framework-side where/find filter then mismatches `'true'` — use a string/enum
-> column). Covered by `tests/test-cli-sql.js` (`// requires: sql`) +
+> throws). Keys: auto-INTEGER (id = `lastInsertId()`) or natural (`opts.key`
+> names a schema column; `add` supplies it, a `set` that changes it re-reads
+> under the new key). BOOL fields round-trip: the tree builder calls the
+> optional backend hook `bindSchema(schema)`, and `cli.sql` maps SQLite's 0/1
+> back to true/false on read (2026-10-04). Covered by `tests/test-cli-sql.js` (`// requires: sql`) +
 > `examples/cli-sql.js` (file-backed SQLite, persists across runs). The QObject
 > backend (step 3b — `cli.qobject(obj)`, a LIVE view of one QObject) LANDED:
 > schema is reflected from the `QMetaObject` via `repl.schemaOf` (a new
