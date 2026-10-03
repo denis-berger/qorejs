@@ -72,3 +72,35 @@ Designed elsewhere; this doc just records the join:
 A socket *REPL* (Remainder 1) covers most "connect in and poke at it" needs
 without any of this; the TUI-over-transport refactor is its own milestone only
 if a remote/multiplexed TUI is genuinely wanted.
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **Interactive hosting** — `plans/interactive-hosting.md`: A (CLI REPL) and
+  B (embed `installRuntimeOn` + shared-tracker multi-engine) both LANDED; the
+  REPL is `qorejs -i` over the shared `Repl` core (exposed to JS as the global
+  `repl`, so a telnet/Tui front-end reuses the same `evaluate`/`evaluateLogged`).
+  C's **socket-REPL sample** landed as two interchangeable front-ends over that
+  core: `examples/telnet-repl.js` (JS, via the `QTcpServer` binding) and
+  `examples/embed/console-server.cpp` (C++, plain `QTcpServer` +
+  `installRuntimeOn`). Both echo synchronous results AND console.log/print over
+  the socket via `repl.evaluateLogged` (captures Qt messages per eval; only
+  later async settlement still hits host stdout). Covered by
+  `tests/test-telnet-repl.js` + `tests/test-console-server.js`. **D's local
+  slice LANDED (2026-06):** `qorejs -i` on an interactive TTY now loads a Tui
+  front-end (`app/qorejs/repl-tui.qml`) for line editing + Up/Down history +
+  multi-line, over the same `repl` core (`repl.isComplete` shares the balancer);
+  cooked-mode remains the piped/non-TTY fallback (see the REPL section above).
+  **C's production shape LANDED (2026-07-27), main-thread variant:** every
+  connection gets its own engine over the one process tracker —
+  `examples/telnet-repl.js` through the new `Session` global,
+  `examples/embed/console-server.cpp` by calling `installRuntimeOn` per
+  `ConsoleSession` (the C++ shape an embedder copies). A global set on one `nc`
+  session is invisible on the other; dropping one leaves the other usable
+  (`tests/test-telnet-repl-isolation.js`, extended `test-console-server.js`).
+  Remaining: thread-per-connection (deferred with wui §9.6a — build it once, for
+  both); D's remote/multiplexed transport half (telnet IAC; the Screen-guard
+  half of that is done — see the terminal-abstraction entry).

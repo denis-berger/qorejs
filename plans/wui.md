@@ -1812,3 +1812,177 @@ test fails.
   proof — AOT QML-dialect→JS compiler, §3.2), Qt for WebAssembly +
   Canonical's QML-in-browser effort (option A family), TodoMVC (the
   comparison rig).
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **WUI — web apps in QML** — `plans/wui.md`: a third QML widget world
+  (`import Wui`) targeting the browser DOM, as `Tui` targets the terminal.
+  Reuse the language, not QtQuick: Layer-1 HTML-mirroring elements +
+  `Repeater`/`Router`/`Viewport` (`Fetch` dropped 2026-10 — `Qore.Network`'s
+  declarative `NetworkAccessManager` is the fetch story; `Viewport` relays a
+  discrete `breakpoint`, never a continuous `width`). Chosen architecture: server-side
+  qorejs document + WebSocket tree-sync + thin framework-free JS DOM patcher
+  (LiveView/Blazor-Server model) — structurally tui-remote's rung-4 scene seam
+  with a second vocabulary (no layout engine needed: Yoga ≡ CSS flexbox).
+  TodoMVC sketch as vocabulary test (V4-probed — no object spread, quirk #37).
+  **Designed, not implemented** (2026-07): most §9 questions decided — keyed
+  Repeater reconciliation (reusing tui-remote's `NodeReparent` for reorder),
+  attribute/event codegen table + enums, sessions (per-connection default +
+  broadcast, main-thread engines over one shared tracker), auth (cookie at
+  upgrade via the existing `addWebSocketUpgradeVerifier` + Origin check) +
+  seven-rule inbound whitelist, reconnect (grace timeout + dumb re-dump +
+  client-side form recovery), named client hooks (LiveView-style), naming
+  (`Wui`, tag-verbatim elements, DOM-property attrs, Qt past-tense signals).
+  Transport already exists (`Qore.HttpServer` ws/serveStatic/listenTls).
+  **2026-10 refresh (§11):** the substrate it assumed "later" landed for the
+  tui-remote seams — `Session`, the state seam's JSON `t:` frames, multi-client
+  fan-out, per-peer authz, `setWebSocketAuth`. Consequences: (a) **the sync core
+  is C++ inside the document's engine**, owned by `Page`, behind a duck-typed
+  channel passed as an initial property (the screen seam's `ttyDevice` shape) —
+  `Session` forbids the host from walking a per-connection graph, and the channel
+  keeps `Wui` from linking `Qore.HttpServer`; host = a `--serve-web` sibling of
+  `serve-host.js`; tree frames extend the `t:` vocabulary (`ins`/`rm`/`mv`).
+  (b) **browser auth is still owed**: the shipped `installAuth` policy is an
+  `Authorization: Bearer` header a browser cannot send on a WebSocket handshake —
+  WUI needs a cookie policy through the same hook, plus the upgrade request
+  exposed on the server-side socket wrapper (today it has only `send`) so the
+  principal reaches `Session.load(url, {principal})`. (c) proposed **rung 0
+  first**: a ~200-line browser client for the EXISTING `--serve-state`
+  protocol + plain HTML — niche value now, and it burns down cookie auth, qrc
+  serving and reconnect before any tree-sync exists. Also: a testing story
+  (in-qorejs mirror client + env-gated headless-Chromium smoke), and the TodoMVC
+  sketch fixed where it broke its own rules (`visible` name clash, no
+  `keyField`, handler reading the server mirror instead of the payload).
+  **Rung 0 slice 1 LANDED (2026-10-02)** — a browser on the state seam: the
+  `--serve-state` port also answers HTTP. `/_qore/device-client.js`
+  (`lib/web/`, a framework-free client: `state`/`watch`/`set`/`call`→Promise/
+  `logFilter`, jittered reconnect, same-hash resume, stop on a changed interface
+  or 4001) and `/_auto/` (a page generated from the `iface` frame) ship in qrc;
+  `/` is `--web-root` > the document's `_webRoot` > the generated page, and a
+  NAMED root that is missing/has no `index.html` fails startup. Two findings:
+  (a) **every host now refuses a foreign `Origin`, zero-config included**
+  (`installAuth`, both seams — CSWSH); the host's own page passes only when
+  addressed by IP literal or `localhost`, since DNS rebinding forges a matching
+  `Host` for a NAME; (b) `serveStatic` serves a `:/` root unchanged — no C++.
+  Tests: `tests/tui/test-wui-rung0.sh` (+ `wui-client-check.js`, the library
+  run in qorejs over a browser-WebSocket shim; `QOREJS_WEB_SMOKE=1` adds
+  headless Chrome). **Slice 2 LANDED (2026-10-02) — browser login**:
+  `/_qore/login` trades an existing deployment token for an `HttpOnly`/
+  `SameSite=Strict` cookie `qore_session_<port>` (HMAC-SHA256 over principal +
+  expiry + the principal's CURRENT token, key `QOREJS_WEB_SECRET` or random per
+  process); `installAuth(server, warn, sessions)` takes the cookie only beside an
+  acceptable Origin and 401s a cookie-less browser on any credentialed host; the
+  authz host reads the principal off the new **`JsWebSocket.requestHeaders()`**
+  (Qt keeps the handshake headers on the accepted socket — the hook/handler
+  correlation needed nothing stashed) and skips `hello`. The client probes
+  `/_qore/session` after a pre-frame failure (refused and down are the same 1006
+  in a browser). Side findings: a route descriptor's `headers` used to REPLACE
+  the header set, dropping `type`'s Content-Type (fixed); new
+  `QMessageAuthenticationCode` global (HMAC). Tests: `test-wui-rung0.sh` §5,
+  `test-qmessageauthenticationcode.js`, `test-httpserver-descriptor.js`.
+  **Rung 1 slice 1 LANDED (2026-10-02) — `qorejs --serve-web` (§11.6):** the
+  `Wui` plugin (`lib/wui/`, pure Core+Qml, `import Wui`): ONE C++ base
+  `WuiElement` (= `Element`) + `Page` + the C++ sync core `WuiSync` (inside the
+  session engine, over a duck-typed `channel`, §11.2); every other element is a
+  GENERATED `.qml` file (`lib/wui/elements/`, `qorejs lib/wui/codegen.js` from
+  `lib/wui/wui-schema.json` — the §9.4a table, also embedded for the whitelist
+  and sent to the browser as the first frame). Host
+  `app/qorejs/serve-web-host.js` (one `Session` per WebSocket, socket = the
+  Page's initial `channel`, principal from the session cookie); browser
+  patcher `lib/web/wui.js` + shell `lib/web/wui/index.html`. §9.1a mechanisms
+  (provenance, epochs, payload values) and §9.9b rules 1–6 are in. Two findings:
+  `isSignalConnected` sees QML `onX:` handlers (= the listener set AND the
+  whitelist), and a C++ `setProperty` keeps a `value: page.draft` binding.
+  Tests: `tests/tui/test-wui-rung1.sh` (the real `wui.js` against a fake DOM in
+  qorejs, a hostile raw client, login, Chrome smoke). Docs: `docs/wui/`.
+  **Rung 1 slice 2 LANDED (2026-10-02) — keyed `Repeater` + TodoMVC (§11.7):**
+  `WuiRepeater` (`Repeater`, a QObject, not a node) over a pure reconciler
+  (`lib/wui/wui-reconcile.h`); an element's `data` keeps SLOTS (elements +
+  Repeaters, in order) and `childElements()` is their expansion, so delegates
+  sit between static siblings and one model change is one child-list diff.
+  Four findings worth keeping. (a) **`model` is a `QJSValue` property** — a
+  `QVariant` one would turn the JS array into a `QVariantList` and lose object
+  identity; with it, `strictlyEquals` skips untouched entries entirely (the
+  `map`-returns-the-others idiom ⇒ a toggle costs ONE `prop` frame). (b) The
+  sync core now **dedups by value** per node/prop (a re-run row binding or a
+  QML `var` property notifies without changing anything); a client write
+  updates the cache too. (c) Delegates are `deleteLater`'d (a row is removed
+  from inside its own handler) and CppOwnership (QML `destroy()` refused, as in
+  QtQuick). (d) **`Element.focus()` is built in** (down frame `{t:"focus",id}`,
+  held until the element's `ins` when called early) — TodoMVC's edit field
+  cannot exist without it; other imperative calls stay §9.8a hooks.
+  `Input.escapePressed(value)` added. The §6.5 acceptance test is
+  `wui-dom-check.js todo` against `examples/wui/todo.qml`: a half-typed edit
+  survives other rows' toggle/remove (node, value, focus).
+  **Rung 1 slice 3 LANDED (2026-10-02) — routing, viewport, resume, broadcast,
+  `html` (§11.8); rung 1 is complete.** The restructuring that carried it:
+  **`WuiSync` is the DOCUMENT's (created with the Page, lives as long), and a
+  channel is a PEER** — the registry (ids, last-sent values, epochs) keeps
+  tracking with no peer attached, a joining peer is dumped it, changes fan out.
+  So resume = `Page.attach(newSocket)` (same ids, `ins.epochs` ⇒ the browser's
+  recovered draft loses to a server write it missed), broadcast = N peers
+  (`--broadcast`, `Page.viewers`; provenance per peer, the others get the write
+  WITHOUT an epoch), and one idempotent `dropPeer`. A policy close must hit the
+  wire BEFORE the page reports the drop (the host's teardown would close with
+  1000 first). `{t:"env"}` handshake before the dump when a Router/Viewport
+  exists, so a deep link in a narrow window paints right the first time.
+  `Router` (hash default / `Router.Path` with link interception + the new
+  `serveStatic` SPA fallback) and `Route` (lazy slot; shares the new `WuiSlot`
+  base with `Repeater`); `Viewport` is an INSTANCE with app-named breakpoints
+  (`matchMedia` in the browser, one frame per crossing), not §5.3's singleton.
+  Host: `{t:"session",id,resumed}` → `sessionStorage` → `?resume=` within
+  `QOREJS_WEB_GRACE` (30 s) for the same principal; a session that still looks
+  attached is PINGED (pong ⇒ a live duplicated tab ⇒ fresh instance; silence ⇒
+  a blip the server missed ⇒ takeover, old socket closed 4002 ⇒ that tab stops,
+  no ping-pong — tested by SIGSTOPping a client); violations end the session
+  without grace. §9.2 decided: sanitized **`html`** (band 1) built by an
+  allow-list tokenizer with `createElement`, never `innerHTML`, plus
+  `escapeHtml()`. Tests: `wui-dom-check.js` fake window + `route`/`path`/
+  `resume`/`grace`/`broadcast` modes; Chrome smoke adds a path-mode deep link.
+  Example: `examples/wui/dashboard.qml` (live `/proc`, path routes, deep links,
+  Viewport, a `--broadcast` notice board), whose first real-browser look found
+  two defects: relative stylesheets broke on deep links (fixed: `<base
+  href="/">` in the shell) and `Router.match()` returned `undefined` (an invalid
+  `QVariant` is undefined in JS, not null). **Chrome smoke runs over CDP now**
+  (`tests/tui/chrome-cdp.js`): `--dump-dom --virtual-time-budget` does not wait
+  for WebSocket traffic, so it snapshotted round-trip pages empty — a flake the
+  old retry loop hid.
+  **Rung 2 slice 1 LANDED (2026-10-03) — client hooks (§9.8a → §11.9):**
+  `Element { hook: "name" }` + `Page.scripts: ["hooks.js"]`, where
+  `Wui.hook(name, {mounted, updated, destroyed, received})` registers a
+  per-node template (`Object.create`, `this.el`, `this.emit`). Document → hook:
+  state via props (`attrs`), events via `Element.push(name, data)` (`{t:"push"}`,
+  broadcast to live peers, dropped with nobody watching — incl. everything
+  pushed while the document was built). Hook → document: `this.emit(sig,
+  data)` (`{t:"hook"}`), rule 7: a signal declared above every C++ level of
+  the element's class, not a schema event, not a NOTIFY, handled, ≤1 `var`
+  arg. Object payloads lose key order (`QVariantMap`). `mounted`/`updated`
+  batch per animation frame, held until `ready` during a dump; a late
+  `Wui.hook()` mounts waiting nodes. Example: `examples/wui/hooks.qml`
+  (log tail, canvas chart, clipboard). Tests: `wui-dom-check.js
+  hooks`/`hooks-hostile`, Chrome smoke.
+  **Rung 2 slice 2 LANDED (2026-10-03) — adopt-and-patch resume (§9.13a →
+  §11.10), browser-only:** a resumed re-dump (same ids) is matched to the kept
+  DOM by id+tag instead of rebuilding — only differing props applied (absent =
+  default, `defaultOf(spec)`), listeners diffed, an in-place element never
+  moved (moving blurs), unclaimed nodes swept at `ready`. Focus, caret,
+  drafts, scroll and mounted hooks survive a reconnect; a newer epoch still
+  wins over a draft; `_snapshot`/`_recover` remains for reloads. Shell exposes
+  `window.wui`. Tests: `resume` mode (same element, no blur, swap/reorder/
+  default-reset patched), Chrome smoke (TodoMVC focused draft, hooks log scroll).
+  **Module-provided stylesheets LANDED (2026-10-03, wui.md §9.14):** any
+  element takes `styles: [urls]`; the patcher merges every live element's
+  `styles` into `<head>` before `Page.stylesheets` (app rules win), dropping a
+  sheet with its last element and reconciling `<link>`s by href (no unstyled
+  flash, resume keeps them). `--serve-web` mounts the `web/` folder of every
+  module its startup compile loaded at `/_qore/mod/<URI path>/`
+  (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`) —
+  that folder only, never the module's QML. So a Wui component library ships
+  its look with its markup. Tests: `wui-dom-check.js dom` (order, dedup,
+  removal, identity of an unchanged link), `resume` (sheets survive adopt),
+  `test-wui-cliweb.sh` (served / not-served URLs, CliView's sheet in `<head>`).
+  Next: SSR first paint (the adopt path's second caller), thread-per-connection.

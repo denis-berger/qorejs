@@ -1452,3 +1452,322 @@ orthogonal axes:
 `interactive-hosting.md` item **D** ("TUI over a transport") is the join: its
 remote half is this doc, its local half is `tui-from-repl`. The family diagram
 lives in `tui-from-repl.md`'s Related section.
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
+  one QML document runs local, `--serve` (state only), or `--remote-ui`
+  (renders against a remote device). The rung-5
+  core design is **decided** (2026-07-16, two probes on 6.8.x): client proxies
+  are **synthesized QML** codegen'd from `InterfaceDesc` (no private
+  `QMetaObjectBuilder`; QML `function`s DO land in the runtime metaobject,
+  `QVariant`-typed), relay singleton via `qmlRegisterSingletonInstance`;
+  transport is **JSON frames over one `Qore.HttpServer` WebSocket** (framing/
+  TLS/auth free, shared with wui's sync channel; protobuf deferred to MCU);
+  MVP slice = `--serve`+`--remote-ui`, fixed `Device` module, single client,
+  full dump, freeze-on-disconnect + `Device.Remote.connected`,
+  promise-returning methods, `InterfaceDesc`-hash version guard.
+  **Rung-5 POC LANDED (`examples/device/`):** proved
+  the whole state seam first with a hand-written `Device` QML module
+  (since replaced by codegen, see below) resolved via `$QML_IMPORT_PATH`, a headless
+  device host (now `--serve-state`) exposing a real `device.qml`'s metaobject state over
+  `HttpServer.ws('/device')`, and a
+  transport-unaware `app.qml` (`import Tui; import Device`). All four mechanics
+  green: property streaming (device NOTIFY → proxy binding), method call →
+  `.then()` Promise (correlated `MethodReturn`, resolve fires from the
+  `ws.message` handler so microtasks drain, quirks #4/#33), signal → `onXyz`,
+  two-way write with single-client provenance suppression (device skips echoing
+  the client's own write, wui §9.1a mech 1). Single-client refusal works.
+  Covered by `tests/tui/test-rung5-poc.sh` (headless `rung5-check.qml` mechanics +
+  buffer-TTY `fixtures/rung5-tui.qml` render).
+  **`InterfaceDesc` introspection LANDED (slice 1 step 1):** `repl.interfaceOf(obj,
+  includeInherited?)` serializes a whole QMetaObject to the §7 descriptor —
+  `{typeName, properties:[{name,type,writable,constant,notify?,enumType?,values?,
+  numbers?}], signals, methods, enums}`, arrays in declaration order (deterministic
+  `JSON.stringify`, hashable for the version guard). Distinct from `schemaOf`,
+  which stays on the cli field-type vocabulary: `interfaceOf` reports RAW
+  metaobject type names (`QString`/`double`/`QVariant`), since mapping to a QML
+  keyword is the client codegen's job. `signals` EXCLUDES property NOTIFY signals
+  (implied by `properties[].notify`; emitting both would make codegen declare a
+  signal beside the property that generates it), and the walk is **declared-only**
+  by default (`propertyOffset`/`methodOffset`/`enumeratorOffset`) so QObject noise
+  never reaches the wire — `includeInherited` opts into the full walk a C++
+  wrapper needs. The device host derives its streamed-property set (by
+  declared type, `QVariant` falling back to a live-value check), its signal list,
+  and a **method allow-list** from it, sends `{t:"iface"}` as the first frame, and
+  warns on a non-CONSTANT NOTIFY-less property. Tests:
+  `tests/test-repl-interface.js`.
+  **Proxy codegen + version guard LANDED (slice 1 step 2):** the client now
+  SYNTHESIZES the proxy module from the `iface` frame — `lib/device-proxy.js`
+  (`generateType`/`generateQmldir`/`writeModule`: metaobject type → QML keyword,
+  `a0`/`a1` for moc-stripped param names, `set<Name>()` per writable property —
+  a function, not a binding, or a streamed update loops back into a write; a
+  device-side `readonly` property is still a writable proxy property, since the
+  relay assigns it externally). **A QML object has ONE name space and a keyword
+  set the device does not share**, so codegen claims names in precedence order
+  (properties → signals → methods → generated setters) and DROPS whatever loses,
+  recording it as a `// dropped:` line in the generated source; parameter names
+  are uniquified for the same reason (a synthesized `a1` can collide with a real
+  one). Dropping degrades one member; emitting a duplicate or a keyword
+  (`property bool function`) fails to compile the module, and no module means no
+  types and therefore no UI at all. Plus the hand-written relay `lib/device-remote.qml`
+  (transport, not interface — copied verbatim into every generated module).
+  the client host (now `qorejs --remote-state <host:port> <app.qml>`) does:
+  connect → codegen into a `QTemporaryDir` → `addImportPath` → hand the LIVE
+  socket to the relay (`Remote.adopt`, so a single-client device sees one
+  connection) → load the app. Three consequences worth knowing: (a) `import
+  Device` resolves at app-document COMPILE time, so a host script must precede it
+  — hence the **new `addImportPath(dir)` global** (`lib/qore-runtime/import-path.*`;
+  the startup import path list is otherwise fixed); (b) **no connection ⇒ no types
+  ⇒ no UI** — an unreachable device exits nonzero instead of rendering (freeze on
+  disconnect, §10.8, still applies once connected); (c) the relay **caches applied
+  values and replays them on `register()`**, because proxies register when the app
+  loads, i.e. after the connect-time dump. The device host sends the FILTERED
+  projection (the client cannot reproduce the streamable test — it needs live
+  values) plus `name` (the proxy type name, from the device's `objectName`; a QML
+  document's own metaobject is `QObject_QML_<n>`) and `hash` (§10.14: a reconnect
+  onto a changed interface logs, fires `Remote.interfaceChanged()`, closes and
+  freezes — compiled proxy types cannot be regenerated in place). Tests:
+  `tests/test-device-codegen.js`, `tests/tui/test-rung5-guard.sh`.
+  **Binary modes LANDED (slice 1 step 3):** `qorejs --serve-state <device.qml>
+  [host:port]` + `--remote-state <host:port> <app.qml>` are first-class flags
+  (`runServeState`/`runRemoteState` in `app/qorejs/remote-mode.cpp`, alongside the
+  screen seam's `runServe`/`runRemoteUi`, all four now sharing one
+  `runEmbeddedJsHost`). The two example scripts MOVED to
+  `app/qorejs/{serve,remote}-state-host.js` and are qrc-embedded; so are
+  `lib/device-proxy.js` + `lib/device-remote.qml`, referenced BY PATH via
+  `qt_add_resources(... BASE lib/ ...)` (one source of truth — the generator is
+  still `require`d from disk by `tests/test-device-codegen.js`). Two findings
+  worth keeping: (a) **the relay is copied out of qrc**, because a `qrc:`/`:/`
+  require gives the module `__dirname == ":/qorejs"` — so
+  `writeModule`'s `Fs.copy(__dirname + "/device-remote.qml")` is seam-agnostic
+  and needed no change; the resource copy lands 0444, which makes its
+  `Fs.remove`-before-copy load-bearing on a regeneration. (b) the C++
+  `tracker.disableAutoQuit()` **replaced** the client script's 1-hour
+  `setInterval` keep-alive. This also fixes a latent deployment hole: nothing
+  installs `lib/*.js`, so before this the state seam only worked from a source
+  checkout. Tests: `tests/test-qrc-require.js`, the three `test-rung5-*.sh`
+  re-pointed at the flags, `tests/tui/test-remote-args.sh` extended. Docs:
+  `docs/tui/15-device-state.md`.
+  **Coverage + examples round:** two defects fell out of writing them. (a) **the
+  `_`-prefix convention covered properties only** — the method allow-list was
+  `iface.methods` verbatim, so a device's private helpers were callable by any
+  peer (`proc-device.qml` published `_readText(path)`, an arbitrary-file read);
+  the filter is now shared by properties/methods/signals, and only a RAW client
+  can provoke it (the codegen drops `_` names), which is why
+  `tests/tui/rung5-acl.js` speaks the wire by hand. (b) **the connect-time dump
+  lands AFTER the app document loads** — proxies register during the load while
+  the frame is in flight, so an imperative read in `Component.onCompleted` sees
+  the zero value; bindings are unaffected (the relay replays on `register`), so
+  it stayed invisible. Documented, not "fixed". Note `repl.interfaceOf` stays
+  RAW: the `_` rule is the device host's publishing policy, not the descriptor's.
+  New coverage: `test-rung5-acl.sh` (hostile raw client + single-client refusal),
+  `test-rung5-reconnect.sh` (same-hash reconnect must RESUME — the guard test
+  alone couldn't tell that from "refuses every reconnect"),
+  `test-rung5-hostile.sh` (name collisions e2e), `test-rung5-standalone.sh`
+  (binary + `qml/` copied out, run from `/` — the deployment claim),
+  `fixtures/rung5-negative.qml`. Examples, each a composition test:
+  `examples/device/proc-{device,app}.qml` (a real `/proc` device),
+  `cli-app.qml` + `cli-tree.js` (`lib/cli.js` over a proxy — `cli.qobject`
+  reflects any `Q_PROPERTY`+NOTIFY object and a generated proxy is one; only the
+  write path needed an adapter, since assigning a proxy property stays
+  client-side), and `local/Device/` (a hand-written module the REMOTE fixtures
+  run against unchanged — the "same document runs locally" claim). `cli.verb`
+  gained singleton support on the way (it was resource-only).
+  **Log channel LANDED (§6.4) — slice 1 complete:** the device's log records ride
+  the SAME state WebSocket (`{t:"log",rec}`), and the client narrows the
+  subscription at the DEVICE with `{t:"logfilter",default,filters}`
+  (`QOREJS_REMOTE_LOG`). Two new `Log` primitives carry it, and they are inverses:
+  **`Log.callbackBackend(fn)`** (a deferred `LogBackend` whose sink is a JS
+  function — a transport the plugin knows nothing about needs no new C++; the
+  factory passes the engine in, since `QJSValue` has no public `engine()`) and
+  **`Log.inject(rec)`** (a record from ANOTHER process entering the dispatch plane
+  where `handler()` does — ring/stderr/backends/`logged()` — deliberately NOT
+  re-emitted through `QLoggingCategory`, which would need a local category named
+  after the remote's and let the local gate drop what the device chose to send).
+  Client categories are `dev.`-prefixed. The relay stays transport-only: the
+  client host connects its OWN `ws.message` slot beside the adopted relay.
+  Two findings: shipping the device host's `▶`/`◀` frame echoes makes every frame
+  log a frame (unbounded, one turn per hop) — muted per-category, plus an
+  `m_inCallback` guard in `CallbackBackend`; and that category is NOT `"default"`
+  but the host FILE's stem (qrc JS records get inferred too, quirk #35), so the
+  mute is discovered at startup (log one record, read the ring tail) instead of
+  hardcoded. `LogBackend::clearFilters()` is new (rules are additive; a per-peer
+  subscription must reset). Tests: `tests/test-log-callback.js`,
+  `tests/tui/test-rung5-log.sh`. Docs: `docs/tui/15-device-state.md`,
+  `docs/qorejs/14-logging.md`.
+  Deferred then: multi-client, TLS/auth, the same channel for the SCREEN seam
+  (`--serve`/`--remote-ui`) — all three since LANDED (see below).
+  **The multi-client blocker is FIXED (2026-07-27) —
+  `plans/tui-remote.md` §10.5a.** It was never a V4 exception and never
+  multi-client-specific: `new HttpServer()` is JavaScriptOwnership and
+  `serve-state-host.js` holds it only in a local of `main()`, so a V4 GC pass
+  destroyed the server — closing the listener and deleting every child
+  `JsWebSocket` wrapper WITHOUT a `closed` signal, after which `ws.send` threw a
+  `TypeError` inside a NOTIFY handler and that escaping throw wedged Qt signal→JS
+  dispatch. Extra peers only supplied the allocation churn that triggered GC.
+  Fix: **`GcPin` (`lib/qore-core/gc-pin.h`)** — "retained the tracker ⇒ holds a
+  live resource ⇒ not collectable", applied inside every binding's
+  `retainTracker`/`releaseTracker` pair (plus `JsFileSystemWatcher::syncTracker`
+  and in-flight `JsNetworkAccessManager` requests); it remembers prior ownership
+  so an already-`CppOwnership` server-side wrapper is never flipped. Regression:
+  `tests/test-gc-pin.js`. **Multi-client LANDED on top of it** (§10.5 revised to
+  shared-broadcast): the refusal is gone, `serve-state-host.js` keeps a `peers`
+  list, and the device's NOTIFY/signal connections are **hoisted to process
+  lifetime** and fanned out (per-peer connections would fire each NOTIFY once
+  per client and leak a connection per client ever seen). Provenance suppression
+  is per-peer (a `writer` naming the peer whose `set` is being applied — every
+  OTHER peer still gets the update), and so is the log subscription: one
+  `CallbackBackend` per peer, which needed a new **`Log.removeBackend`**
+  (addBackend takes ownership, so a transient owner had no way to give it back).
+  `sendTo` catches and `dropPeer` is the single idempotent exit, reached from
+  `closed` AND from a failed send — a socket wrapper can die without emitting
+  `closed`. Tests: `tests/tui/test-rung5-multiclient.sh`.
+  The SCREEN seam's per-connection isolation (`Session`, §7.3) is unaffected.
+  **Screen-seam session channel + TLS/auth + source serving LANDED (2026-07-28)**
+  — one move, three deliverables. `--serve`/`--remote-ui` gained a **WebSocket
+  transport, now the default** (`tcp://` opts back into the raw byte stream, kept
+  for a peer that must not need the `Qore.HttpServer` plugin): a BINARY message
+  carries the tty stream, a TEXT message the state seam's control vocabulary. The
+  §7.1 framing rides unchanged inside the binary messages, so **`lib/tui` did not
+  change at all** — the new piece is `WebSocketDevice`
+  (`lib/qt-bindings/httpserver/web-socket-device.*`), a `QIODevice` view of a
+  socket's binary channel handed to a `Session` as `ttyDevice` while the HOST
+  keeps the socket, which is why the control channel needed no `Session` plumbing
+  and no new `Screen` forwarders. On top of it: (a) the **log channel** (§6.4),
+  opt-in via `QOREJS_SERVE_LOG` because `LogCore` is process-global — one engine
+  per client, but a record carries no session identity, so a subscriber sees
+  EVERY session's records (a disclosure between clients; true attribution would
+  need a `LogRecord` origin field, not built); (b) **TLS** on both seams via the
+  existing `listenTls` (`QOREJS_TLS_CERT`/`_KEY`) plus a new client-side
+  `WebSocket.open(url, {headers, caFile, insecure})` — a credential belongs in a
+  handshake header, never a URL; (c) **auth** as one hook,
+  `HttpServer.setWebSocketAuth(fn)`, evaluated inside the EXISTING upgrade
+  verifier, so a refused peer never reaches a socket wrapper, an engine or a
+  `Session`; shipped policy is a bearer token (`QOREJS_REMOTE_TOKEN`) + an
+  `Origin` allow-list (`QOREJS_ALLOW_ORIGIN`); (d) **source serving** (§10.3) —
+  `--remote-state host:port` with NO document asks `{t:"srcget"}` and runs the
+  reply, over the socket rather than `serveStatic` (an HTTP route would need its
+  own auth check and TLS trust path). One finding worth keeping:
+  `discoverOwnCategory` CANNOT be shared verbatim between hosts — the category is
+  inferred from the emitting frame's file (quirk #35), so the probe must be a
+  closure defined in the calling host; extracting it put the host's narration back
+  on the wire. Shared halves live in `app/qorejs/remote-shared.js` (qrc). Tests:
+  `tests/test-httpserver-{wsdevice,wsauth}.js`,
+  `tests/tui/test-serve-{ws,log}.sh`, `test-remote-{auth,tls}.sh`,
+  `test-rung5-source.sh`.
+  **Per-session log attribution LANDED (2026-07-28)** — closes the screen seam's
+  cross-tenant disclosure (one process-global `LogCore`, one engine per client).
+  `LogRecord` gained an `origin`, stamped when a host opts in via
+  `Log.trackOrigins(true)` — which `serve-host.js` now does UNCONDITIONALLY at
+  startup, not inside the `QOREJS_SERVE_LOG` branch: gating it on the wire
+  channel left an on-screen `LogView` unscoped in the default configuration
+  (`Log.origin` empty ⇒ inert filter ⇒ every pane showed every client), the
+  regression `tests/tui/test-serve-logview.sh` now pins; a per-peer backend narrows with
+  `LogBackend::setOriginFilter` — kept OUT of `LogFilter` and NOT reset by
+  `clearFilters()`, because the category rules are the peer's subscription while
+  the origin is the host's containment. The mechanism worth remembering: the
+  origin reaches the emission path as a **plain dynamic property**, so
+  `qore-runtime` still does not link the dlopen'd host-portable `Log` plugin —
+  `JsSession::setOrigin` writes `logOrigin` on the session's `QQmlEngine` and a
+  qApp event filter in `LogCore` reads it off `qmlEngine(receiver)` before each
+  delivery (the only thing that covers ASYNC records — a Timer/signal/promise
+  callback has no host frame), while an RAII `OriginScope` parks the name on a
+  qApp property around direct `load`/`evaluate`/`invoke` calls, which have no
+  event at all. The INPUT path needed a third scope (found by writing the
+  example, not by review): a served `Screen`'s `ttyDevice` is the HOST's socket,
+  so a key handler's records were attributed to the host and silently dropped —
+  `load()` now brackets the `readyRead` of any `QIODevice` initial property,
+  connecting set-scope BEFORE the document exists and restore-scope after (Qt
+  runs slots in connection order). Remaining limit is lossy, never leaky: a
+  record emitted during an event delivered to some other host-owned object is
+  attributed to the host. Test: `tests/tui/test-serve-origin.sh`. The same leak existed one layer up:
+  **`LogView` binds `Log.history()`, the PROCESS ring, not a backend**, so a
+  viewer inside a served document saw every other tenant; it gained
+  `originFilter`, defaulting to the new per-engine `Log.origin` (a QML singleton
+  is per-engine, so a served document reads its OWN session's name; empty — hence
+  inert — in a single-engine host or with tracking off). Test:
+  `tests/tui/test-logview-origin.sh` (headless, `QOREJS_TTY=buffer`, asserts on
+  the view's `rows` so it needs no pty/pyte — note a fixture that calls
+  `Log.muteChain(true)` also mutes its own `print`). Example:
+  `examples/tui/remote-logview.qml` — a served TUI with its own log pane, which
+  is where a log viewer has to live on THIS seam (the `--remote-ui` client is a
+  dumb ANSI renderer with no local widget tree); it needs no env var, since
+  `QOREJS_SERVE_LOG` governs only the WIRE channel.
+  **`test-rung5-multiclient.sh` flake FIXED (2026-07-28) — it was the fixture,
+  not the seam.** `ledOn` is one property on one shared device object and
+  `toggleLed()` mutates it, so `rung5-check.qml`'s `toggleLed() === true` +
+  read-back assertions assume exclusive ownership; two peers interleave and the
+  second one back legitimately gets `false`. The device executed both calls and
+  each peer got its own call's value — nothing lost, nothing misrouted (the
+  earlier "connect/reply race" diagnosis was wrong). Rule: **a multi-client test
+  may only assert peer-LOCAL invariants** — shared read-only state and broadcasts
+  are fine, mutating shared device state is not. New
+  `tests/tui/rung5-check-concurrent.qml` keeps stream+signal and swaps the method
+  mechanic to `echo(token,"x")` with a per-peer random token (pure, and a
+  stronger check: a misrouted or miscorrelated reply now fails it);
+  `rung5-check.qml` keeps toggle/write for the single-client tests.
+  **Per-peer authorization LANDED on the STATE seam (2026-07-29) —
+  `plans/remote-authz.md` §1–§5:** in-band `hello`/`welcome` identity (the device
+  withholds `iface` until the peer identifies), a deployment principal table
+  (`QOREJS_REMOTE_TOKENS` env / `QOREJS_REMOTE_ACL` JSON, principal == role), and
+  a document `_acl` (member → required role, string/array/`{read,write,signal,
+  call}` object form; flat roles, no hierarchy; `_authorize` escape hatch narrows
+  only). Four enforcement points: per-principal `iface` projection (+ projected
+  `hash`), NOTIFY/signal fan-out filter, inbound `set`/`call` re-check (read-
+  denied ⇒ hidden; write/exec-denied-on-readable ⇒ `{t:"error",code:"forbidden",
+  name}`), and the per-peer `logfilter` clamped to the principal's category grant.
+  `srcget` is its own `src` capability. Zero-config + legacy single-token paths
+  unchanged (full surface, no `hello` wait). The client presents its credential
+  in-band as `{t:"hello",token,proto:1}` (ignored by a non-authz host). Tests:
+  `tests/tui/rung5-authz.js` + `rung5-authz-log.js` (raw-wire, per-role) under
+  `tests/tui/test-rung5-authz{,-log}.sh`; fixture `fixtures/device-authz.qml`.
+  **Review follow-ups (2026-07-30), four of them security-relevant.** (a) The
+  principal table was a plain `{}` keyed by the peer's token, so a token of
+  `constructor`/`toString`/`__proto__` hit an INHERITED member: truthy ⇒ welcomed
+  with an undefined role, hello timeout cleared, and a log backend attached with
+  an undefined (⇒ unrestricted) grant — an unauthenticated peer receiving the
+  device's whole log stream, verified live. The table is now null-prototype and
+  every resolution goes through `shared.lookupPrincipal` (own-property + shape
+  check). (b) The `@` full-surface principal was documented but never created,
+  and the two layers are independent — `QOREJS_REMOTE_TOKENS` alone installs NO
+  upgrade gate, while adding `QOREJS_REMOTE_TOKEN` for the gate then rejected
+  every peer at `hello`. The legacy token is now admitted as `@` when it sits
+  beside the table, and since the gate secret is SHARED it cannot also name a
+  peer: a client sends it in the header and its identity in the new
+  `QOREJS_REMOTE_PRINCIPAL_TOKEN` (defaults to the old var). Host warns when
+  authz runs with no upgrade gate. (c) A grant glob's `.` was unescaped, so
+  `dev.net` covered `devXnet` — over-grant, the leak direction. (d) The per-role
+  projection cache froze a dynamic `_authorize` at first connect while the other
+  three enforcement points stayed live; the cache is now disabled when the
+  document defines one. Plus: enums are projected like readable members
+  (`iface.enums` used to reach every role), `_acl` lookups are own-property,
+  malformed principal entries warn instead of vanishing, and unidentified peers
+  are capped (`QOREJS_MAX_PENDING`, default 8). One test-harness trap found on
+  the way: `exit(1)` is DEFERRED (quirk #7), so a raw-wire client that did not
+  `return` after it still printed its `ALL PASS` line and the shell grep read a
+  false green — that is what hid (c). New coverage: `proto` mode (prototype-key
+  token), the gated/`@` combined config, the near-miss category grant.
+  **SCREEN-seam authorization LANDED (2026-08-05, `plans/remote-authz.md` §6).**
+  The screen seam has no metaobject to gate, so identity arrives as a `hello`
+  TEXT frame (the same `{t:"hello",token,proto:1}` the state seam uses, ignored
+  by a non-authz host), resolved through the shared `lookupPrincipal`; the host
+  withholds the `Session` until hello (pending cap `QOREJS_MAX_PENDING`, 5 s
+  timeout), then `Session.load`s it with `principal` as an initial property (a
+  document branches on it during creation) and an optional `principal → app.qml`
+  map (`QOREJS_SERVE_DOCS` env / `doc` field on a `QOREJS_REMOTE_ACL` JSON entry,
+  JSON supersedes env, unmapped ⇒ argv fallback). The principal's category grant
+  clamps the `QOREJS_SERVE_LOG` channel via the same seam-agnostic
+  `attachLogBackend`/`applyLogFilter`. `tcp://` is refused under authz — it
+  bypasses `HttpServer`/`installAuth` entirely, so it carries neither a hello nor
+  an upgrade gate. The client (`remote-client.qml`) sends hello in `onLink`
+  before the §7.1 binary handshake; the host consumes the buffered binary
+  (`0x03` + keys) once the session exists. Tests:
+  `tests/tui/test-serve-authz{,-doc,-log}.sh` (+ `fixtures/serve-authz-{app,
+  doc-a,doc-b}.qml`, `serve-authz-client.js`).
+  Still deferred: finer-than-role (§7 — revocation, audit trail, rate limiting
+  beyond the pending cap).

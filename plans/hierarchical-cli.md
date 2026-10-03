@@ -454,3 +454,67 @@ reshaped — only additions (`subscribe`, `ids`, typed verb params, `caps`).
 - **The `Tui` widget set** — `Tree`/`List`/`Table`/`Input`/`Checkbox`/
   `RadioSet`/`SelectionList` already cover the TUI projection's widget needs;
   no new widgets required for a first schema-driven TUI.
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **Hierarchical CLI framework** — `plans/hierarchical-cli.md`: a RouterOS-style
+  modal command interface (navigate the command tree like a filesystem; context
+  `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable
+  array/SQL/QObject/live backends; `cli.verb` works on resource AND singleton
+  nodes) as a pure-JS module (`lib/cli.js`) — a
+  front-end-agnostic peer to the `repl` core, hostable by the same line/TUI
+  front-ends. Largely LANDED: tree + CRUD verbs + selector grammar, the four
+  backends, `js` REPL interop, `export`/`import` round-trip, the Tui line host
+  (`cli.runTui` + opt-in ANSI coloring), change notification
+  (`core.subscribe` + backend `onChanged`; the qobject backend wires `Q_PROPERTY`
+  NOTIFY signals surfaced by `Repl::schemaOf`), and the schema-driven TUI
+  projection (`cli.runView` / `lib/cli-view.qml`: fullscreen tree + table + form
+  over the model, live-refreshed via `subscribe`; ships with per-cell-styled
+  `Tui.Table` — a cell may be `{text, fg?, bg?, attrs?}`), and the **modal seam**
+  (`core.openModal`/`setModalHandler` + the `lib/cli-tui.qml` handler): a verb
+  can hand the front-end a fullscreen document over the CLI's own prompt, the
+  `plans/tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
+  never `Qt.quit()`) with no C++ — see the RTT entry for the first user.
+  **Wui projection LANDED (2026-10-03, `plans/done/cli-wui.md`)** — the third
+  front-end: the pure-QML **`CliWeb`** module (`lib/cli-web/CliView.qml`,
+  `import CliWeb`, zero C++ — the LogView packaging) over `qorejs --serve-web`.
+  The served DOCUMENT builds the core by `require` (a `QJSValue` never crosses
+  session engines) and binds `CliView { core; path: router.path }` — the cli
+  path IS the URL (plain `<a href="#/net/...">`, deep links/back work). Nav,
+  keyed-Repeater tables (`exec('print')`, bool cells `on`/`off` classes), a
+  schema-driven `Form` for add/set/typed verbs (dirty-only set, field errors
+  under the field), inline remove confirm on the keyed delegate, a button per
+  custom verb (+ an args line for free-form ones), export; live via
+  `subscribe` push + opt-in `pollMs` (an unchanged re-read costs ZERO frames —
+  keyed identity + the sync core's value dedup). Two security rules: the view
+  calls `core.exec` only, never `dispatch`, so `js`/`import` are unreachable
+  from a browser; and `readOnly` (from `Page.principal`) means the write
+  controls are never CREATED — every write subtree sits behind a count-model
+  `Repeater`, since a hidden control is clickable by a hostile client and an
+  absent one is not. Core additions it forced: **`opts.ids`** on set/remove (a
+  row named by the id the view rendered — exact `String(id)` match, a missing
+  id fails the call; fixed the same index race in `cli-view.qml`), **typed
+  custom-verb params** (a schema-shaped `params` object is validated + coerced
+  + defaulted before `run()` on every front-end; an array stays free-form),
+  and a backend **`caps`** hint (`cli.live` declares add/remove off; the view
+  omits those controls — a hint, the throws stay the enforcement). One WUI
+  patcher defect fell out: an event flushed only ITS OWN node's pending
+  write-backs, so a Save button clicked within the debounce window after
+  typing in another field beat the typed value — `lib/web/wui.js` now
+  `_flushAll()`s before every event and hook emit (wui.md §9.16). Under
+  `--broadcast` navigation is shared (one click moves every viewer) — a shared
+  screen, not independent admins. Example: ONE tree,
+  `examples/wui/admin-tree.js` (live `/proc`, a SQLite file, a qobject
+  singleton over `examples/wui/AdminDevice.qml`), behind
+  `examples/wui/cli-admin.qml` AND `examples/cli-admin.js`
+  (line shell / `--view` / one-shot). **The module brings its own CSS**
+  (`lib/cli-web/web/cli.css`, scoped under `.cliweb`, themed by `--cliweb-*`)
+  through the general mechanism below. Docs: `docs/wui/cli-web.md`. Tests:
+  `tests/tui/test-wui-cliweb.sh` (`wui-dom-check.js` modes `cli`,
+  `cli-write`, `cli-hostile`, `cli-admin`). Gaps recorded in wui.md
+  §9.14–9.18 (module-provided assets, dialog, default-valued `Option`,
+  per-viewer state under broadcast).

@@ -302,3 +302,45 @@ Beyond the rendering stack: the concrete **command-interface framework**
 (RouterOS-style modal CLI) is `plans/hierarchical-cli.md` — not part of the
 family above, but the realization of this doc's "custom command interface,"
 hostable via approaches #2 (dot-commands) and #3 (modal TUI).
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **TUI from the REPL** — `plans/tui-from-repl.md`: **LANDED (2026-07-28)**, the
+  local half of interactive-hosting D. A modal TUI launched *from inside*
+  `qorejs -i` as a front-end modal, not fd seizure: the new **`tui` global**
+  (`app/qorejs/tui-host.{h,cpp}`, installed ONLY by `runReplTui` — cooked-mode/
+  telnet/embedded hosts leave it undefined, which is the feature-detect) gives
+  `open(url[, props]) -> Promise` / `close()` / `busy()`. `Repl::evaluate` is
+  SYNCHRONOUS inside the submit handler, so `open` cannot block: it stores
+  resolve/reject (a JS Promise shim, the `QHostInfo` pattern — no signal in this
+  tree carries a `QJSValue`) and emits `modalRequested(url, props)` QUEUED, so
+  `repl-tui.qml` swaps its prompt only after the whole evaluate unwinds. The
+  modal contract is `examples/dialog.qml`'s: `signal done(var result)`, one close
+  funnel, never `Qt.quit()`. Nesting rejects; Ctrl-C cancels the modal, not the
+  session; a document with no `done` is refused rather than wedging the prompt;
+  bare names resolve CWD-then-import-path (no `__filename` at a prompt).
+  **The fullscreen tier came from the terminal layer, not from a second Screen**
+  (which the one-controlling-terminal guard would refuse):
+  `TuiTerminal::setPlacement()` flips Fullscreen↔InlineBottom live — alt-screen
+  enter/leave, `setAltScreen` on the tty so LocalTty's signal-safe restore stays
+  correct mid-modal, forced full re-emit at the new `originRow` — surfaced as
+  `InlineRegion.fullscreen`. `overlaysSupported()` is now a TERMINAL capability
+  (`supportsOverlays()`), so a `Popup` works while the region holds the screen
+  and is refused again when it returns; `log()` buffers while fullscreen (no
+  scrollback) and replays on the way back. Two defects fell out of building it:
+  **`~TuiItem` never cleared the screen's raw `m_focusedItem`/`m_mouseGrabber`**,
+  so destroying a focused item — exactly a modal's teardown — segfaulted the next
+  key dispatch (`TuiScreenBase::itemDestroyed`; `test-tui-focus-destroy.sh`
+  reproduces the crash without the fix), and **`createObject(parent)` only sets
+  the QObject parent** — the declarative `data` default property is what routes
+  an item into the visual child list — hence `TuiItem::adopt()` + a public
+  `grantInitialFocus()` (a dynamically created item has no screen when its
+  `focus: true` is applied). Tests: `tests/tui/test-repl-modal.sh` (pty),
+  `test-tui-placement.sh`, `test-tui-focus-destroy.sh`. Example:
+  `examples/repl-picker.qml`. Docs: `docs/qorejs/08-repl.md`.
+  Remaining: nested modals (refused, not stacked) and the cooked-mode upgrade
+  (deliberately not built — feature-detect instead).

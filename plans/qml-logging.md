@@ -771,3 +771,48 @@ default levels; console integration → free, no redirect (§3.3).)
    to stock `LoggingCategory` + `console.info(cat,…)`, losing the ergonomics
    but nothing in the model. The `LOG.module:` attached property (for
    module/cascade inference) still works and can stay.
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
+  (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
+  handler slot as the dispatch plane over `QLoggingCategory` (the emission
+  plane). LANDED: dispatch spine + JS `Log.get("net").inf(...)` factory,
+  file→category inference, `Log.history()` ring, `log.hexdump()`, `LogBackend` +
+  `FileBackend` + per-backend filters + `timestampMs`, and slice 4 — the
+  **deferred flush** (coalesced main-thread `flushDeferred` per loop turn drains
+  `deferred()` backends + fires a `logged()` change signal; synchronous backends
+  still fire inline in the handler; `aboutToQuit` drains on exit) plus
+  **`LogView`** (`lib/log-view/`, a **pure-QML** plugin — `import LogView` —
+  composing `Tui.ScrollView` bound to `Log.history()` via `Log.onLogged`, NOT a
+  C++ Tui subclass, so no cross-plugin C++ linkage; level-colored, category/
+  level-filterable, auto-tailing). Fullscreen apps call **`Log.muteChain(true)`**
+  so the stderr chain doesn't corrupt the alt-screen (records still reach the
+  ring/backends/LogView); making that swap automatic is the §7 terminal-
+  abstraction work. Wildcard per-backend filters LANDED (`setFilter` takes a
+  glob key like `js.*`/`*`; exact beats glob, most-specific glob wins).
+  Network backend (a) LANDED as the dlopen'd **`Qore.LogNet`** plugin
+  (`lib/qt-bindings/lognet/`, `import Qore.LogNet` / `require('qore:lognet')`) —
+  a `NetworkBackend : LogBackend` (`deferred()`), three axes: transport ROLE
+  (`connect` dials a collector / `listen` binds + broadcasts to `nc`-style
+  tailers), wire FORMAT (`line`/`json`/`syslog` RFC 5424 — `facility` prop,
+  direct severity table, derived host/app/procid, category in STRUCTURED-DATA),
+  FILTER (static
+  per-backend + per-connection dynamic — a listen client sends a newline-framed
+  JSON control line `{"default":"off","filters":{...}}` driving its own
+  `LogFilter`, two-stage broadcast). Links `log-module` cross-`.so` for the
+  `LogBackend` base (`$ORIGIN/../../Log` rpath), NOT `qore-core` — passive sink,
+  host-portable (loads under qoreml). The filter matcher was extracted to a
+  reusable `LogFilter` value (`lib/log/log-filter.*`, gained an `off`/`none`
+  level). Tests: `tests/test-lognet{,-listen,-filter,-syslog,-syslog-udp}.js`.
+  Remaining:
+  (b) streaming over the SCREEN-seam session channel LANDED (2026-07-28, same
+  as the state seam): records ride the served Screen's WebSocket as a TEXT
+  frame beside the tty binary stream, opt-in via `QOREJS_SERVE_LOG`, with
+  per-session attribution (`Log.trackOrigins` + `LogBackend::setOriginFilter`).
+  `Log.callbackBackend(fn)` ships, `Log.inject(rec)` receives (see the
+  tui-remote entry).

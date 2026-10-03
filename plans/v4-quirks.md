@@ -345,3 +345,391 @@ assume — this list is a starting hypothesis, not a verdict):
   through `eval()` of a STRING (not a literal in the file), so the `SyntaxError`
   it throws is caught and asserted rather than breaking the test file's own
   parse; array spread + `Object.assign` are asserted working in the same block.
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **V4 quirks audit** — `plans/v4-quirks.md`: **the sweep is DONE (2026-07, Qt
+  6.8.2)** — all 36 numbered quirks addressed: 24 re-probed with throwaway
+  `probe-quirk*.h` classes (reverted before commit) or `qorejs -e` probes, 11
+  coverage-mapped to the existing green test that re-checks them on a Qt bump
+  (#4, #18/#19, #22, #24, #25, #27, #30, #31, #33, #36), 1 skipped (#34 —
+  re-probing needs a throwaway `QML_ATTACHED` plugin and no shipped code calls
+  an attached method since the `LOG.INF` sugar was killed). The premise held:
+  four notes were REFUTED or merged (#1 inherited `Q_ENUM`s DO propagate, #3
+  `.connect(fn)` DOES get all args, #9 merged into #32) and four sharpened (#10
+  full `Array.prototype`, #15, #26, #28) — each had been costing a real design
+  tax in mirrors, forwarders and renames. Regression: `tests/test-v4-quirks.js`.
+  A doc sweep corrected the stale restatements of #1/#3/#9/#10/#26 across
+  `docs/`. Not in the plan's Done list: **#37** (object spread rejected, array
+  spread works), verified at discovery on 6.8.2 after the audit closed. What
+  remains is standing, not scheduled: **re-probe on every Qt bump** — #2
+  (`async`/`await`, QTBUG-58620) is the one worth watching, since it gates the
+  `.then()`-chain discipline the whole tree is written in.
+
+
+## Full quirk notes (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md quirk list before it was condensed to rules.
+CLAUDE.md numbering is unchanged.
+
+These cost real time to discover; reading them first saves a build cycle
+per quirk. **Caveat: some may be stale or over-broad** — observed once and
+generalized, or fixed in a later Qt. Before letting a quirk constrain a design,
+consider verifying its exact scope (see `plans/v4-quirks.md` for the audit
+method; #11 was rewritten this way on Qt 6.8.2).
+
+1. **Inherited `Q_ENUM`s DO propagate through `newQMetaObject()` (verified
+   Qt 6.8.2 — refutes the old blanket rule).** A wrapper that *subclasses*
+   the enum-owning Qt class surfaces that class's `Q_ENUM`s unmirrored, at
+   least 2 inheritance hops deep (probe: `ProbeDerived.BOne` inherited from
+   `ProbeBase`, and `ProbeProcNoMirror.NotRunning/Running/Starting`
+   inherited from `QProcess` — all correct). The QML metaobject wrapper
+   walks the inheritance chain for enum resolution, even though bare
+   `QMetaObject::indexOfEnumerator` does NOT search parents. So: **prefer
+   subclassing the Qt class and inheriting its enums; don't mirror
+   reflexively.** The mirror is still required when there is NO inheritance
+   relationship — `JsIoDevice` (an enum-only stub that does not subclass
+   `QIODevice`) and `JsKeys` (mirrors the plain-namespace `tui::Key`/
+   `tui::Modifier`, which live on no `QObject`). `JsProcess`'s
+   `ProcessState`/`ExitStatus`/`ProcessError`/`ProcessChannelMode` mirrors
+   are unnecessary on 6.8.2 (left in place — harmless). **The broader
+   cleanup landed (2026-07):** the socket/serial/settings wrappers had their
+   hand-written enum mirrors removed and now resolve inheritance-only — the
+   only mirrors KEPT are genuinely load-bearing: `BindMode` on the sockets
+   and `OpenModeFlag` on `JsSerialPort` (Qt declares these without any
+   `Q_ENUM`/`Q_FLAG` at all, so there is nothing to inherit), `SslProtocol`
+   on `JsSslSocket` (it's `Q_ENUM_NS` on the `QSsl` namespace, not on the
+   class), and `Operation` on `JsNetworkAccessManager` (declared without
+   `Q_ENUM`). Regression: `tests/test-v4-quirks.js` (asserts 44 inherited
+   names resolve across `QSettings`/`QTcpSocket`/`QUdpSocket`/`QSslSocket`/
+   `QSerialPort`).
+
+2. **V4 in Qt 6.8 does NOT accept `async`/`await` syntax.** Use
+   `.then()` chains. Promise itself works fine. Rechecked on 6.8.2 (still
+   `Uncaught SyntaxError: Expected token ','`); upstream is QTBUG-58620
+   ("Add async/await support to V4"), unmoved for 6+ years. Re-check on each
+   Qt bump — this gates `.then`-chain ergonomics, so the moment it lands is
+   worth a probe.
+
+3. **JS signal handlers receive ALL arguments of a multi-arg Qt signal via
+   `.connect(fn)` (verified Qt 6.8.2 — refutes the old blanket rule).**
+   Probe: a 3-arg `sig.connect(function(a,b,c){...})` handler saw `[7,8,9]`
+   with `arguments.length === 3`. The historical "only the first arg"
+   applied to the *deprecated QML implicit parameter injection*
+   (`onSignal: doStuff(p1,p2)` with no formal params), not to JS `.connect()`
+   callbacks. `signalToPromise` already relies on this — it does
+   `resolve(Array.prototype.slice.call(arguments))`, i.e. resolves with the
+   FULL arg list for any arity (the `tui-dialog` example unwraps `[0]`
+   because its `done` signal happens to be single-arg, not from a hard
+   limit). For QML declarative handlers, use explicit formal params
+   (`onSignal: (a,b) => ...`); do not rely on deprecated implicit injection.
+   Regression: `tests/test-v4-quirks.js`.
+
+4. **`signalToPromise` releases its tracker via `inner.then(release)`,
+   not inside the signal handler.** V4 doesn't drain microtasks before
+   the next Qt event. Don't undo this in `lib/qore-core/promise.cpp`.
+
+5. **Auto-quit uses a 5 ms `QTimer::singleShot`, not 0 ms (decisively
+   reverified 6.8.2).** Flipping the constant to 0 and running a 50-hop pure-
+   microtask chain (`p.then(v=>Promise.resolve(v+1))` with no `exit()`,
+   auto-quit the only terminator) killed the loop mid-chain — "FINAL" never
+   printed in 5/5 trials; with 5 ms it printed `FINAL v=50` every trial. Short
+   chains (≤5 hops) drain within the same tick and don't reproduce it; the
+   race needs enough microtask hops that the 0-shot timer event interleaves
+   before the chain drains. Don't drop the delay. See
+   `lib/qore-core/event-tracker.cpp::maybeQuit`.
+
+6. **`exit()` is sticky — first call wins (verified 6.8.2).** `exit(7);
+   exit(0)` exits with code 7. See `lib/qore-runtime/exit.cpp`.
+
+7. **`QCoreApplication::exit()` is a no-op if the event loop isn't running
+   yet (reconfirmed 6.8.2; still current Qt 6.x).** Code after `exit()` in the
+   same evaluate runs (`exit(0); console.log("X")` prints X) because our
+   `exit()` defers via `QTimer::singleShot(0, ...)` — the canonical Qt
+   workaround (the raw `QCoreApplication::exit()`/`quit()` only signals an
+   already-running loop). Note: `QCommandLineParser.process()` needs TERMINAL
+   behavior (unwinds evaluate immediately), so it throws a hard-exit sentinel
+   instead — see `plans/done/hard-exit.md`; `exit()` itself stays deferred.
+
+8. **`console.log` goes to stderr by default in Qt (verified 6.8.2).** We
+   install a message handler in `main.cpp` routing debug/info to stdout,
+   warn/error to stderr (probe: `console.log` survives `2>/dev/null`,
+   `console.warn` only appears on stderr).
+
+9. **V4 has no `globalThis` (see #32), but JS-side global mutation DOES
+   reach the engine global (refutes the old "doesn't mutate" claim —
+   verified Qt 6.8.2).** `(function(){return this})()` returns the engine
+   global object — the SAME one `engine.globalObject()` writes to (it has
+   `exit`/`argv`/`console`/`QFile`). Mutations via `(function(){return
+   this})().X=`, implicit `X=`, or top-level `var X` all persist to it
+   across `evaluate` boundaries (a later `setTimeout`/REPL line sees them).
+   So the original "globalThis.X doesn't mutate" was just #32 in disguise:
+   `globalThis` is literally undefined (ReferenceError). From C++ use
+   `engine.globalObject().setProperty(...)` for explicit control; from JS
+   use `(function(){return this})()` or a plain assignment.
+
+10. **`QStringList` from `Q_INVOKABLE` is NOT `Array.isArray` — but it carries
+    the full `Array.prototype` API (verified Qt 6.8.2).** `Array.isArray()`
+    returns `false`, yet `.length`, `.forEach`, `.map`, `.filter`, `.join`,
+    `.indexOf` all work, and `.map()`/`.filter()` return a real `Array`. So
+    you can iterate/transform directly; only reach for
+    `Array.prototype.slice.call(list)` (or `Array.from`) when something
+    strictly checks `Array.isArray`. (e.g. `QStandardPaths.
+    standardLocations(...)` returns one.) Regression: `tests/test-v4-quirks.js`.
+
+11. **Same-name overload resolution is mostly fine on 6.8.2, but verify.**
+    Empirically (probe over `Sys`, Qt 6.8.2): different-arity overloads
+    dispatch correctly by argument count — `0/1/2/3` args, including
+    `0-vs-1` and `1-vs-2`, and same-arity overloads disambiguated by param
+    type (`int` vs `QString`) also resolve right. Passing more args than
+    any overload picks the longest and warns ("Too many arguments").
+    The historical failure ("V4 always calls the shorter one") motivated
+    renaming `QDateTime`'s `toString(fmt)` to `format(fmt)` (`js-date-time.h`);
+    that simple `toString()`-vs-`toString(QString)` shape does NOT reproduce
+    on 6.8.2, so the trigger was narrower (likely the three-way C++ overload
+    set with the `Qt::DateFormat` enum variant) or a now-fixed patch-level
+    bug. Bottom line: prefer distinct arities/types and add a test exercising
+    each overload; only rename (`format(fmt)`) if a test shows misdispatch.
+    **Corollary (verified, `JsLocale`, Qt 6.8):** a `qint64`-vs-`double`
+    overload pair at arity 1 is NOT disambiguable from JS — V4 has no integer
+    type, so every JS number is a double and the `double` overload always wins
+    (integer `1234567` → double → `'g'` scientific). Don't expose a qint64
+    number overload; route integer-valued doubles to the qint64 formatter
+    inside the one double overload (`js-locale.h::formatNumber`). Also: V4
+    resolves `Object.prototype.toString` over a same-named Q_INVOKABLE, so
+    don't name a wrapper method `toString` — call it `format`/`formatNumber`
+    (the `JsDateTime::toString→format` rename above is the same clash).
+
+12. **V4 can't pass wrapper objects as typed C++ reference parameters
+    (verified Qt 6.8.2).** A `Q_INVOKABLE QString foo(const JsFoo& x)`
+    throws `TypeError: Passing incompatible arguments to C++ functions from
+    JavaScript is not allowed.` — V4 routes the conversion through
+    `QVariant`, whose metatype for a `QObject`-derived wrapper "does not
+    support destruction and copy construction", so the ref conversion
+    fails; a `foo(JsFoo*)` overload works. Use `QObject*`, `QString`, or
+    primitives for wrapper-typed params; never `const JsFoo&`. Regression:
+    `tests/test-v4-quirks.js`.
+
+13. **Q_PROPERTY shadows same-name Q_INVOKABLE methods (verified Qt 6.8.2).**
+    A `Q_PROPERTY(QString foo READ foo)` makes `obj.foo` read the *property*
+    (a string), and a same-name `Q_INVOKABLE QString foo(int)` becomes
+    unreachable — `obj.foo(5)` throws `TypeError: ... is not a function`.
+    The property wins; use one or the other, never both for the same name.
+    (`JsTimer::interval` is property-only for this reason.) Regression:
+    `tests/test-v4-quirks.js`.
+
+14. **`QFile::atEnd()` returns `true` immediately on `/proc` files (verified
+    6.8.2, kernel 6.18).** Don't gate reads on `atEnd()`. `readLine()` and
+    `readAll()` still work fine on a `/proc` file regardless — drive a
+    `readLine()` loop on a string-length check (`String(line).length > 0`),
+    not `while (!atEnd())`. (Probe got 56 lines from `/proc/meminfo` this way;
+    `readAll()` returns the whole thing as an `ArrayBuffer`.)
+
+15. **`QTimer::start()` with no arguments is a separate overload, and both
+    dispatch fine (verified Qt 6.8.2).** This is a specialization of #11
+    (0-vs-1-arg overload dispatch works), not a V4 dispatch bug: a live
+    `QTimer` fired on both `start(5)` and `start()`. The rule is a
+    *declaration reminder* — if you forward `start()` on a wrapper, declare
+    BOTH `Q_INVOKABLE start(int)` and `Q_INVOKABLE start()` (see `js-timer.h`);
+    inheriting `QTimer`'s `start` unmirrored surfaces both anyway.
+
+16. **V4 only exposes slots and `Q_PROPERTY` on a raw `QObject*` returned
+    from `Q_INVOKABLE` — regular public methods are invisible (verified Qt
+    6.8.2).** Probe: on a returned `QObject*`, the own `Q_SLOT` `slotM()`
+    was callable; the non-invokable `publicMethod()` read `undefined`.
+    Create a thin wrapper re-exposing needed public methods as `Q_INVOKABLE`
+    (see `JsNetworkReplyWrapper`). Regression: `tests/test-v4-quirks.js`.
+
+17. **Uncaught exceptions inside `.then()` callbacks are silently swallowed
+    by V4 (verified Qt 6.8.2).** `Promise.resolve(1).then(function(){ throw new
+    Error("boom") })` prints nothing — no stderr, no nonzero exit; the process
+    continues as if the callback succeeded. The promise rejects but V4 never
+    reports it. Always end `.then()` chains with an explicit `exit(0)` (or a
+    terminal `.catch`) so a swallowed throw doesn't masquerade as success.
+
+18. **`QDBusArgument::operator>>(QVariant&)` only works for D-Bus variant
+    type ('v').** For plain elements use typed `operator>>`. See
+    `convertDbusArgument()` in `js-dbus-interface.cpp`.
+
+19. **Don't subclass `QDBusInterface` — its dynamic meta-object crashes V4.**
+    Use composition. See `js-dbus-interface.h`.
+
+20. **Inherited `QObject` slots are NOT surfaced through `newQMetaObject()`,
+    but inherited `Q_PROPERTY`s ARE (verified Qt 6.8.2).** Probe on a
+    `QObject`-derived instance: inherited `QObject::deleteLater` (a slot)
+    read `undefined`, while inherited `QObject::objectName` (a `Q_PROPERTY`)
+    read back as a string. Re-expose any inherited slot you need as a
+    `Q_INVOKABLE` forwarder; inherited properties come through unaided.
+    Regression: `tests/test-v4-quirks.js`.
+
+21. **`Q_ENUM`s on singletons registered via `newQObject()` are NOT
+    auto-surfaced (verified Qt 6.8.2).** A `newQObject(instance)` of a class
+    with its own `Q_ENUM` exposes `Q_INVOKABLE` methods but NOT the enum
+    values (probe: `ProbeSing.hi()` worked, `ProbeSing.POne` was `undefined`).
+    Contrast with `newQMetaObject()` (#1), which DOES surface `Q_ENUM`s. Use
+    `copyEnumsToJsValue()` from `register-all.cpp` (as `QStandardPaths` does).
+
+22. **Bindings that retain `EventTracker` must store the pointer as
+    `thread_local`** (Worker threads run their own engine + tracker). The
+    tracker is therefore a **per-thread**, not per-engine, resource: to run
+    several `QQmlEngine`s on one thread (e.g. an embedded REPL beside a host
+    engine), construct **one** `EventTracker` and pass it to every engine —
+    binding two different trackers on a thread silently mis-accounts async ops
+    (`registerQtBindings` warns on this). The embedding entry point is
+    `installRuntimeOn(engine, tracker, opts)` in `lib/qore-runtime`
+    (`makeRuntime` is the single-engine CLI wrapper); see
+    `examples/embed/shared-tracker.cpp` and `plans/interactive-hosting.md`.
+
+23. **`QJSEngine::importModule()` is the only way to run ES module code
+    (verified 6.8.2).** `engine.evaluate()` rejects `import`/`export` as
+    `SyntaxError: Unexpected token 'import'`/`'export'`. Errors come back as a
+    value (`ns.isError()`), not thrown; a clean load returns the namespace
+    synchronously (probe: `importModule(path).val === 42`).
+
+24. **Worker thread's `QQmlEngine` must be constructed inside the thread's
+    started-lambda, not moved via `moveToThread()`.** V4 ties handles to
+    the constructing thread.
+
+25. **`Worker::terminate()` must NOT chain `finished -> deleteLater`.**
+    Races with dispatch and segfaults. See `JsWorker::terminate()`.
+
+26. **Cross-thread Worker messages are JSON-serialized via the engine's
+    `JSON.stringify`/`JSON.parse` (verified, refined 6.8.2).** The old
+    "non-serializable payloads raise TypeError" was over-broad — the behavior
+    splits by what `JSON.stringify` actually does: **circular structures throw
+    `TypeError: Cannot convert circular structure to JSON`** from `postMessage`,
+    but **functions / `undefined` / `Symbol` values are silently DROPPED**
+    (stringify skips them, so `postMessage({fn: function(){}})` arrives as
+    `{}` — no error). Only JSON types survive (no `Date`/`Map`/`Set`/`QObject`
+    — they stringify to `{}` or arrays). Verify round-trips; don't assume a
+    missing field is a worker bug.
+
+27. **TuiItem's default property is `data`, not `children`.** It routes
+    `TuiItem*` to `children` (visual tree) and other `QObject*` to
+    `resources`. This allows non-visual QtQml elements (`Timer`,
+    `Binding`, `Connections`) and registered Qt bindings (`Process`,
+    `TcpSocket`, etc.) to be placed directly inside `Screen { ... }`.
+
+28. **`eng->throwError()` during `componentComplete()` leaves a pending
+    JS exception that blocks V4 timer/signal dispatch.** Use `qWarning()`
+    for non-fatal Screen init failures (non-TTY stdout, etc.) instead of
+    `throwError()`. Only `throwError()` for genuine programmer errors
+    (double Screen, wrong thread). (Scope note, 6.8.2: this is the C++
+    `eng->throwError()`-during-`componentComplete` path specifically — a JS
+    `throw` inside `Component.onCompleted` is the OTHER path and does NOT
+    block dispatch: the engine reports it and a later `Timer` still fires.
+    The C++ blocking path is already mitigated in `tui-screen-base.cpp` via
+    `qWarning`; not re-probed — re-introducing the `throwError` is invasive.)
+
+29. **Multiple `Binding {}` elements on the same property is unsupported
+    by the QML engine** (not V4-specific — `qmllint` flags it as
+    "duplicate bindings"; runtime also rejects the analogous duplicate
+    property declaration with "Duplicate property name", verified 6.8.2).
+    Use property expressions for multi-state. Single-condition `Binding`
+    works correctly.
+
+30. **Property bindings fire during QML component creation, before
+    `componentComplete()`.** `TuiScreen::scheduleRender()` guards with
+    `m_renderPending` in the `singleShot` callback so a direct
+    `doRender()` in `componentComplete()` cancels the spurious
+    scheduled render. Without the guard, the scheduled render overwrites
+    `m_lastOutput` with a no-op diff frame.
+
+31. **A Worker with an `onmessage` handler must NOT use the idle auto-quit.**
+    The worker's `EventTracker` idle-quit (`topLevelFinished()` → 5 ms
+    `loop.quit()`, quirk #5) fires once the worker's top level finishes and
+    its async refcount is 0 — but a message handler holds no refcount, so the
+    loop self-destructs ~5 ms after start. When idle this is invisible (all
+    round-trips finish first); **under CPU load the loop quits mid-conversation
+    and later cross-thread `deliver` events hit a dead loop**, stalling the main
+    script forever (it never reaches `exit(0)`). Surfaced as a flaky
+    `test-sql-worker.js` hang (~45% under parallel load; pipe-vs-file stdout was
+    a red herring — both hang). Fix: a worker that registered `onmessage`
+    `tracker.retain()`s (long-lived actor, Web Worker semantics —
+    `worker-idle.js`: "sits until terminated"); `terminate()` ends the loop
+    directly via `m_loop->quit()`. Fire-and-forget workers (no handler) still
+    auto-quit when their work drains. See `lib/qore-runtime/worker.cpp`.
+
+32. **V4 (Qt 6.8) has no `globalThis` (reconfirmed 6.8.2).** `typeof
+    globalThis` is `undefined`; referencing it throws `ReferenceError`. Reach
+    the engine global object from JS via `(function(){return this})()` — the
+    SAME object `engine.globalObject()` writes to (verified: it carries
+    `exit`/`argv`/`console`/`QFile`). See #9 for why this matters.
+    Used by `test-binding-load.js` to assert
+    the `require('qore:<name>')` loader installs no globals.
+
+33. **V4 only registers a *firing* Promise reaction when `.then` is called from
+    inside a JS script (`engine.evaluate`).** A post-evaluate C++ call
+    `r.property("then").call({...})` on a held `QJSValue` promise registers
+    nothing that ever fires — the resolve/reject handler is silently dropped,
+    even for an already-resolved promise, and even if you retain the promise +
+    handler `QJSValue`s so GC isn't the cause. Promise microtask drain is tied
+    to `evaluate` boundaries (cf. #4), so `.then` must execute within one. To
+    attach a handler from C++, route the promise through a temp global and
+    `.then` it inside a fresh `evaluate` (mirrors the user's own inline
+    `.then(...)`, which works for both immediate and delayed settlement). See
+    `Repl::evaluate` in `lib/qore-runtime/repl.cpp`.
+
+34. **V4 attached-type wrappers forward only property reads, not methods.**
+    Accessing an attached type by name in JS (`Foo.bar` where `Foo` is a
+    `QML_ATTACHED` type) resolves `bar` only if it's a value/`QObject*`-typed
+    `Q_PROPERTY` on the attached object — methods, slots, and function-valued
+    (`QJSValue`) properties all read back `undefined`. So `LOG.module` (a
+    property) works but `LOG.INF(...)` (a method/slot) cannot; reach the same
+    object through a `QObject*`-valued property (`LOG.self.INF(...)`) and the
+    slot is callable. The forwarding lives in `QQmlTypeWrapper::virtualGet`, so
+    declarative vs imperative registration does not change it (verified Qt
+    6.8.2). Killed the attached-`LOG.INF` sugar in `plans/qml-logging.md` §3.2.
+35. **QML `console.*` fills `QMessageLogContext` independent of
+    `QT_MESSAGELOGCONTEXT` — C++ `qC*` does not.** A `qInstallMessageHandler`
+    callback receives `file`/`line`/`function` for every QML `console.log`/
+    `info`/`warn`/`error` call — `file` is the emitting `.qml` source URL,
+    `function` is `"expression for <handler>"` — and this survives a
+    Release/RelWithDebInfo build with **no** `QT_MESSAGELOGCONTEXT` define.
+    C++ `qCInfo(cat) << …` is the opposite: its context is macro-captured
+    (`__FILE__`/`__LINE__`/`Q_FUNC_INFO`) and strips to `<null>`/`0` in
+    non-debug builds unless `QT_MESSAGELOGCONTEXT` is defined. The QML engine
+    sets the context from its own V4 frame tracking, bypassing the macro path.
+    `context.category` is `"qml"` for bare console calls, or the
+    `LoggingCategory` name when passed as the first arg (`console.info(cat,…)`).
+    Load-bearing for `plans/qml-logging.md`: file→category inference works under
+    stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe);
+    regression: `tests/test-log-inference.qml`. (Note: qorejs's own
+    `scriptMessageHandler` in `main.cpp` ignores the context and prints `msg`
+    only — #35 matters for the `Log` plugin's handler, which DOES use
+    `context.file` for inference.)
+    **Corollary (cost real time, 2026-07-28):** because the category follows the
+    EMITTING frame's file, a helper that logs a probe record on a caller's behalf
+    discovers ITS OWN category, not the caller's. Moving
+    `discoverOwnCategory()` into a shared module (`app/qorejs/remote-shared.js`)
+    therefore muted the wrong category and put the remote hosts' own narration
+    back on the wire. Pass a probe CLOSURE defined in the calling file
+    (`shared.discoverOwnCategory(function () { print(""); })`) — the closure's
+    frame is what inference reads. Regression: `tests/tui/test-rung5-log.sh`.
+
+36. **`QLoggingCategory(const char*)` does NOT copy the name — it stores the
+    pointer verbatim.** Qt's design assumes the `Q_LOGGING_CATEGORY` macro's
+    string-literal storage (static duration). Constructing a runtime category
+    from a temporary (`new QLoggingCategory(name.toUtf8().constData())`) leaves
+    a **dangling name pointer**: `categoryName()` and the handler's
+    `context.category` read freed memory. A 1-char name (`"n"`) survives by
+    luck (the freed byte isn't reused yet); a 3-char one (`"net"`) corrupts.
+    Own the UTF-8 for process lifetime and pass a stable pointer —
+    `LogCore::acquireCategory` keeps a `QList<QByteArray>` of names and passes
+    `last().constData()` (the implicitly-shared buffer is stable even as the
+    list reallocates and moves the QByteArray handles). Cost real time to find
+    (the "n" test hid it); verify any future runtime `QLoggingCategory` the
+    same way. Verified Qt 6.8.x.
+
+37. **V4 (Qt 6.8.2) rejects object spread (`{...t, x: 1}`) —
+    `SyntaxError: Unexpected token '...'` — while ARRAY spread
+    (`[...a, x]`) works.** Also verified working: arrows, template
+    literals, optional chaining `?.`, nullish coalescing `??`,
+    `Object.assign`. Write immutable-update code as
+    `Object.assign({}, t, {x: 1})`. Sibling of quirk #2 (no
+    `async`/`await`); re-probe on Qt bumps. Bites the React-style
+    state idiom in `plans/wui.md` §6.4.

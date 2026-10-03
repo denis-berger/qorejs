@@ -535,3 +535,93 @@ the Placement work (InlineRegion "probably works" — its §10.15). The two
 consumers compose — a REPL-launched modal can be a remote rung-5 view — and
 `interactive-hosting.md` item **D** ("TUI over a transport") is the join of
 them. The family diagram lives in `tui-from-repl.md`'s Related section.
+
+
+## Status record (moved from CLAUDE.md, 2026-10-04)
+
+Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
+CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
+
+- **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
+  Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
+  interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
+  `local-ansi-tty.{h,cpp}` + header-only `headless-ansi-tty.h` +
+  `buffer-ansi-tty.h`): `TuiAnsiTty` interface + three impls; the
+  `TuiScreenBase` ctor picks `LocalTtyAnsiTty` (interactive) or `HeadlessTty`
+  (piped/non-tty: fixed 80×24, fd-1 pass-through, no raw/signal/stdin) on
+  `isatty(stdout)`, or `BufferAnsiTty` (test double: captures writes, scripts
+  `sendInput`/`sendResize`, `isInteractive()==true` so the input pipeline runs)
+  under `QOREJS_TTY=buffer`, and `Screen`/`InlineRegion` route all fd/signal I/O
+  through `m_tty` (behavior-identical, tests green). `Screen` exposes
+  `Q_INVOKABLE ttySendInput`/`ttyResize`/`ttyCapturedOutput` forwarders so a QML
+  fixture or JS driver can pilot a TUI headless — no PTY. The headless split
+  means `LocalTtyAnsiTty` is interactive-only. **Slice B (the `TuiTerminal`
+  cell layer) LANDED:** owns the tty + front/back `CellBuffer`s + `ColorTier` +
+  `KeyParser` + escape timer + diff/force; `TuiScreenBase` parses bytes→events
+  and renders cells→ANSI via `present()`. **§5.2 LANDED:** `log()` routes its
+  post-scroll redraw through `present()` via `m_forceFull` (visually-identical,
+  not byte-identical) — one flag unifies first-frame/resize/log. **§5 LANDED:**
+  the two ~90% copy-paste `doRender` bodies collapsed into one concrete
+  `TuiScreenBase::doRender()`; placement hooks are `overlaysSupported()` (gates
+  `paintOverlays`) + `prepareRegion(termRows)` (inline clamp); `resized()` fires
+  on the back/region dimension mismatch. Behavior-identical, tests green. **§7.1
+  LANDED (StreamTty client handshake):** `StreamTty` parses a length-prefixed
+  control protocol off `readyRead` (`0x01` keys / `0x02` resize / `0x03`
+  handshake-JSON `{cols,rows,tier}`); the handshake sets size + colorTier +
+  `TuiAnsiTty::ready()` (default true) and writes `kEnterAlt` at handshake time
+  (not `start()` — the socket is unconnected at componentComplete in the loopback
+  topology); `ready()` gates `TuiScreenBase::doRender()` so the first frame
+  renders on the handshake's `sizeChanged` (no stale 80×24); `colorTierChanged()`
+  refreshes the cached tier + forces a full re-emit. Peer is qorejs-speaking;
+  raw-terminal/NAWS bridging stays the tui-remote WebSocket rung. Covered by
+  `tests/tui/test-tui-streamtty{,-restore,-closed,-resize}.sh`. **`LocalTerminal`**
+  (QML_NAMED_ELEMENT, `import Tui`) is the script-facing handle on the LOCAL
+  controlling terminal for a non-`Screen` program — it composes `LocalTtyAnsiTty`
+  (RawMode termios + alt-screen + crash-safe atexit/signal restore + stdin
+  QSocketNotifier + SIGWINCH) and re-exposes it as `start`/`stop`/`cols`/`rows`/
+  `write` + a binary-safe `frame(type,payload)` + `input`/`resized`/`closed`
+  signals — the pieces a script needs that qorejs doesn't expose to JS (raw
+  termios, async byte-stdin, raw stdout). Used by `examples/tui/remote-screen-
+  client.qml` to drive a `remote-screen.js --serve` host interactively.
+  **§7.4 host plumbing LANDED:** qorejs `--serve <app.qml> [host:port]` (default
+  `0.0.0.0:4242`) + `--remote-ui <host:port>` are first-class binary modes —
+  embedded qrc docs (`app/qorejs/serve-host.js` + `remote-client.qml`, mirroring
+  `repl-tui.qml`) loaded by thin `runServe`/`runRemoteUi` (`app/qorejs/remote-mode.cpp`);
+  network stays in the dlopen'd `Qore.Network` plugin so the host still links only
+  Core+Qml. Covered by `tests/tui/test-serve-remote-ui.sh`.
+  **§6 registry LANDED earlier** (the doc's status block is authoritative):
+  `s_active` is gone — `tui-screen-base.h` holds a `QSet<TuiScreenBase*> s_screens`
+  plus a dedicated `s_consoleScreen`, and the guard is relaxed to
+  one-CONTROLLING-TERMINAL-per-process (`TuiAnsiTty::ownsControllingTerminal()`),
+  so StreamTty/Buffer/Headless screens multiply on one loop.
+  **§7.3 LANDED (2026-07-27) — per-connection engine isolation, main-thread
+  multi-engine.** New JS global `Session` (`lib/qore-runtime/session.{h,cpp}`,
+  registered beside `Worker` in `runtime-setup.cpp` — only qore-runtime knows
+  `installRuntimeOn`): an isolated `QQmlEngine` per connection over the host's ONE
+  `EventTracker` (quirk #22), `installExitGlobal`/`installPosixSignals` off so a
+  session cannot kill the host, and a live-engine cap
+  (`RuntimeOptions::maxSessions`, env `QOREJS_MAX_SESSIONS`) that yields an
+  INVALID session + `errorString` rather than throwing, so a server refuses a
+  connection gracefully. `--serve` gives every client its own session
+  (`serve-host.js`; a `QQmlComponent` is engine-bound, so each session compiles
+  the document — the startup fail-fast is `Session.compile`). Three rules the
+  design turns on: (a) **a `QJSValue` never crosses engines** — `Repl` returns
+  `QJSValue`, so `Session` forwards `evaluate`/`evaluateLogged`/`complete`/
+  `signature` through `QVariant` instead of exposing its `Repl`; (b) the host
+  never holds a pointer into the session's object graph — a document's signals
+  arrive through a generic `on(name, cb)` relay (a moc-less `qt_metacall`
+  override, QQmlBoundSignal in miniature), and `load()` applies props via
+  `createWithInitialProperties` so a `Screen` sees `ttyDevice` BEFORE
+  `componentComplete`; (c) `destroy()` defers teardown one loop turn (it is
+  normally called from inside a relay callback, i.e. inside a signal emitted by
+  the graph being deleted) and the host MUST keep a reference to every live
+  session (JS ownership). Cost, documented not engineered around (wui §9.6a):
+  one session's SYNCHRONOUS work stalls all of them. Also made explicit: a Screen
+  only exits the process on Ctrl-C when its tty `ownsControllingTerminal()` — a
+  served client's Ctrl-C ends its own session, and a served document with no
+  `done()` falls back to `interrupted`. Tests: `tests/test-session.js`,
+  `test-session-cap.sh`, `tests/tui/test-serve-multiclient.sh`.
+  Remaining: worker-guard dissolution (§6, moot while main-thread-only),
+  thread-per-connection (§7.3's other half, deferred with wui §9.6a), and §5's
+  deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,
+  `overlaysSupported()` → terminal capability — no dedup gain).
