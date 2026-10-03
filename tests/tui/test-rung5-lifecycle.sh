@@ -32,7 +32,7 @@ trap cleanup EXIT
 start_server() {
     local log="$1"; shift
     "$BIN" "$@" 127.0.0.1:0 >"$log" 2>&1 &
-    local pid=$!; pids="$pids $pid"
+    local pid=$!   # runs in $(...): caller must add pid to $pids
     local port=""
     for _ in $(seq 1 60); do
         port=$(sed -n 's/.*on 127\.0\.0\.1:\([0-9]\+\).*/\1/p' "$log" | head -1)
@@ -46,7 +46,7 @@ start_server() {
 
 # --- wire behaviors + disconnect cleanup (#1..#7, #9, #11, #2) ---
 slog="$tmpd/serve1.log"
-sp=$(start_server "$slog" "$SERVE" "$DEVICE"); spid=${sp%:*}; sport=${sp#*:}
+sp=$(start_server "$slog" "$SERVE" "$DEVICE"); spid=${sp%:*}; sport=${sp#*:}; pids="$pids $spid"
 
 wout=$("$BIN" fixtures/rung5-wire.js "127.0.0.1:$sport" 2>&1)
 printf '%s' "$wout" | grep -q 'RUNG5_WIRE_OK' || { echo "FAIL: wire behaviors"; echo "$wout"; exit 1; }
@@ -60,7 +60,7 @@ kill "$spid" 2>/dev/null
 
 # --- freeze on disconnect (#8) ---
 flog="$tmpd/serve2.log"
-fp=$(start_server "$flog" "$SERVE" "$DEVICE"); fpid=${fp%:*}; fport=${fp#*:}
+fp=$(start_server "$flog" "$SERVE" "$DEVICE"); fpid=${fp%:*}; fport=${fp#*:}; pids="$pids $fpid"
 
 ferr="$tmpd/freeze.err"
 "$BIN" "$CLIENT" "127.0.0.1:$fport" fixtures/rung5-freeze.qml 2>"$ferr" &
@@ -72,7 +72,7 @@ grep -q 'RUNG5_FREEZE_OK' "$ferr" || { echo "FAIL: freeze on disconnect"; cat "$
 
 # --- pending call rejects on disconnect (Remote._failPending) ---
 hlog="$tmpd/hang.log"
-hp=$(start_server "$hlog" fixtures/rung5-hang-server.js); hport=${hp#*:}
+hp=$(start_server "$hlog" fixtures/rung5-hang-server.js); hpid=${hp%:*}; hport=${hp#*:}; pids="$pids $hpid"
 
 perr="$tmpd/pending.err"
 "$BIN" "$CLIENT" "127.0.0.1:$hport" fixtures/rung5-pending.qml 2>"$perr"
