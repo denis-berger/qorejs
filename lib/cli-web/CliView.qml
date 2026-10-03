@@ -41,6 +41,10 @@ import Wui
 Div {
     id: root
     classes: ["cliweb"]
+    // The module's own stylesheet, embedded in the plugin and served by the
+    // --serve-web host (plans/wui.md §9.14). Retune via --cliweb-* custom
+    // properties in the app's stylesheet; `styles: []` drops it entirely.
+    styles: ["_qore/mod/CliWeb/cli.css"]
 
     // ---- API ---------------------------------------------------------------
     property var core: null

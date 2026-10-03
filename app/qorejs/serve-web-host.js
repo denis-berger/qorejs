@@ -15,6 +15,7 @@
 //   GET  /_qore/wui.js     the DOM patcher (lib/web/wui.js)
 //   WS   /wui              one session per browser tab (or, --broadcast, ONE
 //                          document every connection shares)
+//   /_qore/mod/<URI>/...  a loaded QML module's web/ folder (CliWeb's CSS)
 //   /_qore/login|logout|session   browser login (remote-shared.js)
 //   anything else          the --web-root directory, if given (stylesheets,
 //                          images — Page { stylesheets: ["app.css"] })
@@ -270,6 +271,15 @@ function main() {
     // the shell; the Router reads the path from the address bar.
     server.serveStatic(WEB_ASSETS + "/wui", "/", "index.html");
     server.serveStatic(WEB_ASSETS, "/_qore/");
+    // Module-provided assets (plans/wui.md §9.14): a QML module that ships a
+    // `web/` folder in its resources (qt_add_qml_module RESOURCES web/...)
+    // has it served at /_qore/mod/<URI as a path>/ — CliWeb's stylesheet is
+    // /_qore/mod/CliWeb/cli.css. Only that folder is mounted, never the
+    // module's QML. A plugin's resources exist once it is loaded, which the
+    // startup compile above did for every module the document imports.
+    var mods = moduleWebDirs(":/qt/qml");
+    mods.forEach(function (m) { server.serveStatic(m.dir, "/_qore/mod/" + m.uri + "/"); });
+    if (mods.length) log("module assets:", mods.map(function (m) { return m.uri; }).join(", "));
     server.get("/", function () {
         return { status: 200, type: "text/html; charset=utf-8",
                  headers: { "Cache-Control": "no-cache" }, body: shell };
@@ -289,6 +299,25 @@ function main() {
     if (sessions.enabled && listener.scheme !== "wss")
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
+}
+
+// Every module directory under `root` (it has a qmldir) that carries a web/
+// folder -> { uri: "Qore/Network", dir: ":/qt/qml/Qore/Network/web" }.
+function moduleWebDirs(root) {
+    var out = [];
+    (function walk(dir, rel, depth) {
+        if (depth > 6) return;
+        var d = new QDir(dir);
+        var names = d.entryList();
+        if (rel && names.indexOf("qmldir") >= 0 && names.indexOf("web") >= 0 &&
+            new QFileInfo(dir + "/web").isDir())
+            out.push({ uri: rel, dir: dir + "/web" });
+        names.forEach(function (n) {
+            if (n === "." || n === ".." || n === "web") return;
+            if (new QFileInfo(dir + "/" + n).isDir()) walk(dir + "/" + n, rel ? rel + "/" + n : n, depth + 1);
+        });
+    })(root, "", 0);
+    return out;
 }
 
 main();

@@ -57,6 +57,7 @@ qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
 |---|---|
 | `/` | the shell page: an empty `<div id="wui">`, the outage veil, the login form |
 | `/_qore/wui.js` | the DOM patcher |
+| `/_qore/mod/<URI>/…` | the `web/` folder of a QML module the document imports (e.g. `/_qore/mod/CliWeb/cli.css`) — see [Styling](#styling) |
 | `ws /wui` | one session per browser tab (or one shared document: `--broadcast`) |
 | `/_qore/login`, `/_qore/logout`, `/_qore/session` | [browser login](../tui/15-device-state.md#browser-login), same as `--serve-state` |
 | anything else | the `--web-root` directory, if you gave one (stylesheets, images). Any other path a browser navigates to gets the shell, so a deep link into a [`Router`](#routing) app works |
@@ -371,6 +372,38 @@ Use CSS. Put your stylesheets in `--web-root` and list them in
 dynamic. `css` is there for one-off values. `:hover`, `:focus` and transitions
 belong in the stylesheet, never in a binding: a binding would cross the network
 on every mouse move.
+
+**A component can bring its own stylesheet.** Any element takes `styles: [...]`,
+a list of stylesheet URLs it needs. The browser puts every live element's
+`styles` in `<head>`, once each, in the order the elements first appear, and
+**before** `Page.stylesheets`, so the app's own rules win on equal
+specificity. A sheet leaves `<head>` when the last element naming it is gone.
+
+That is how a QML module ships CSS with its markup. A module puts files in a
+`web/` folder of its resources:
+
+```cmake
+qt_add_qml_module(mywidgets-module
+    URI MyWidgets
+    QML_FILES Gauge.qml
+    RESOURCES web/gauge.css)
+```
+
+`qorejs --serve-web` serves that folder at `/_qore/mod/MyWidgets/` (a dotted
+URI becomes a path: `My.Widgets` → `/_qore/mod/My/Widgets/`), and the
+component names it:
+
+```qml
+Div { classes: ["gauge"]; styles: ["_qore/mod/MyWidgets/gauge.css"] }
+```
+
+Only the `web/` folder is served, never the module's QML. The host finds the
+modules when it compiles the document at startup, so a module must be imported
+by the document (directly or through another module) to have its folder
+served. A page that wants the component without its look sets `styles: []` on
+it. Write module CSS so an app can retune it: scope every rule under the
+component's root class, and take colours from custom properties the app can
+override (`CliWeb` uses `--cliweb-*`).
 
 ## Security
 

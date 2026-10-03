@@ -1630,8 +1630,10 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   screen, not independent admins. Example: ONE tree,
   `examples/wui/admin-tree.js` (live `/proc`, a SQLite file, a qobject
   singleton over `examples/wui/AdminDevice.qml`), behind
-  `examples/wui/cli-admin.qml` + `web/cli.css` AND `examples/cli-admin.js`
-  (line shell / `--view` / one-shot). Docs: `docs/wui/cli-web.md`. Tests:
+  `examples/wui/cli-admin.qml` AND `examples/cli-admin.js`
+  (line shell / `--view` / one-shot). **The module brings its own CSS**
+  (`lib/cli-web/web/cli.css`, scoped under `.cliweb`, themed by `--cliweb-*`)
+  through the general mechanism below. Docs: `docs/wui/cli-web.md`. Tests:
   `tests/tui/test-wui-cliweb.sh` (`wui-dom-check.js` modes `cli`,
   `cli-write`, `cli-hostile`, `cli-admin`). Gaps recorded in wui.md
   §9.14–9.18 (module-provided assets, dialog, default-valued `Option`,
@@ -1791,6 +1793,17 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   wins over a draft; `_snapshot`/`_recover` remains for reloads. Shell exposes
   `window.wui`. Tests: `resume` mode (same element, no blur, swap/reorder/
   default-reset patched), Chrome smoke (TodoMVC focused draft, hooks log scroll).
+  **Module-provided stylesheets LANDED (2026-10-03, wui.md §9.14):** any
+  element takes `styles: [urls]`; the patcher merges every live element's
+  `styles` into `<head>` before `Page.stylesheets` (app rules win), dropping a
+  sheet with its last element and reconciling `<link>`s by href (no unstyled
+  flash, resume keeps them). `--serve-web` mounts the `web/` folder of every
+  module its startup compile loaded at `/_qore/mod/<URI path>/`
+  (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`) —
+  that folder only, never the module's QML. So a Wui component library ships
+  its look with its markup. Tests: `wui-dom-check.js dom` (order, dedup,
+  removal, identity of an unchanged link), `resume` (sheets survive adopt),
+  `test-wui-cliweb.sh` (served / not-served URLs, CliView's sheet in `<head>`).
   Next: SSR first paint (the adopt path's second caller), thread-per-connection.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-

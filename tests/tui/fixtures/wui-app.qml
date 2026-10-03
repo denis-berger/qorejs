@@ -4,7 +4,8 @@
 // disabled control, a child the server destroys, sanitized `html`, a server
 // write that lands while the browser is away (resume), and the viewer count
 // (broadcast), and a subtree that changes while the browser is away (adopt-and-
-// patch on resume: one child swapped, a hooked sibling kept).
+// patch on resume: one child swapped, a hooked sibling kept), and element
+// `styles` merged into <head> before Page.stylesheets.
 import QtQml
 import Wui
 
@@ -38,8 +39,10 @@ Page {
     Span { attrs: ({ "data-k": "entered" }); text: page.entered; css: ({ color: "red" }) }
     Div {
         attrs: ({ "data-k": "box" })
-        Span { id: victim; attrs: ({ "data-k": "victim" }); text: "doomed" }
-        Span { text: "survivor" }
+        // Element.styles: the victim and the survivor share one sheet; the
+        // victim's own sheet must leave <head> with it, the shared one stay.
+        Span { id: victim; attrs: ({ "data-k": "victim" }); text: "doomed"; styles: ["victim.css", "shared.css"] }
+        Span { text: "survivor"; styles: ["shared.css"] }
     }
     Button { attrs: ({ "data-k": "kill" }); text: "kill"; onClicked: victim.destroy() }
     Small { attrs: ({ "data-k": "who" }); text: "principal=" + page.principal }

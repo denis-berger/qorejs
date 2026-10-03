@@ -49,6 +49,15 @@ check() {   # <mode> <marker> [args...]
 # --- 1. the read path -------------------------------------------------------------
 start_server "$APP" 127.0.0.1:0
 check cli 'CLI OK'
+# The module's web/ folder is served — and ONLY it (never its QML).
+code() { curl -s -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1:$port$1"; }
+[ "$(code /_qore/mod/CliWeb/cli.css)" = "200 text/css" ] || die "module stylesheet not served: $(code /_qore/mod/CliWeb/cli.css)"
+for p in /_qore/mod/CliWeb/CliView.qml /_qore/mod/CliWeb/qmldir /_qore/mod/CliWeb/web/cli.css \
+         /_qore/mod/Wui/Div.qml /_qore/mod/; do
+    case "$(code "$p")" in 200*) die "served $p";; esac
+done
+grep -q "module assets: CliWeb" "$tmp/srv.log" || die "no module-assets line"
+echo "ok: /_qore/mod/CliWeb/cli.css served; module QML/qmldir are not"
 echo "ok: CliWeb read path — deep link, nav, table, tint, help, push, poll-storm"
 check cli-write 'CLI-WRITE OK'
 echo "ok: CliWeb write path — set/add/remove/verbs/export"

@@ -281,7 +281,13 @@ function until(what, pred, ms) {
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 // -----------------------------------------------------------------------------
+function sheets(d) {
+    return d.head.childNodes.filter(function (c) { return c.tagName === "LINK"; })
+        .map(function (l) { return l.attributes.href; }).join(",");
+}
+
 if (mode === "dom") {
+    var appLink = null;
     var doc = new FakeDocument();
     var app = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: doc, root: doc.root,
                             debounce: 40, minDelay: 100, maxDelay: 200 });
@@ -296,8 +302,9 @@ if (mode === "dom") {
     until("ready", function () { return app.status === "open"; }).then(function () {
         // --- the first dump -------------------------------------------------
         if (doc.title !== "fixture") throw new Error("document.title " + doc.title);
-        if (doc.head.childNodes.length !== 1 || doc.head.childNodes[0].attributes.href !== "app.css")
-            throw new Error("stylesheet link");
+        // Element styles first (first use first, deduplicated), then the page's.
+        if (sheets(doc) !== "victim.css,shared.css,app.css") throw new Error("stylesheets: " + sheets(doc));
+        appLink = doc.head.childNodes[2];
         if (title() !== "clicks=0 draft=seed") throw new Error("h1 " + title());
         if (k("draft").value !== "seed") throw new Error("input value " + k("draft").value);
         if (k("flag").type !== "checkbox") throw new Error("enum type -> " + k("flag").type);
@@ -308,7 +315,7 @@ if (mode === "dom") {
         if (k("inert").listeners.click) throw new Error("a listener on a button with no handler");
         if (!k("inc").listeners.click) throw new Error("no listener on the handled button");
         if (k("box").childNodes.length !== 2) throw new Error("box children");
-        pass("first dump: tree, text, attrs, props, enum, css, classes, visible, listeners");
+        pass("first dump: tree, text, attrs, props, enum, css, classes, visible, listeners, stylesheets");
 
         // --- an event round trip ------------------------------------------
         var e = k("inc").dispatch("click");
@@ -405,6 +412,9 @@ if (mode === "dom") {
         });
     }).then(function () {
         pass("server-side destroy -> rm");
+        if (sheets(doc) !== "shared.css,app.css") throw new Error("after destroy: " + sheets(doc));
+        if (doc.head.childNodes[1] !== appLink) throw new Error("an unchanged stylesheet was re-added");
+        pass("element styles: removed with their last element, shared ones and page sheets untouched");
         if (k("who").text() !== "principal=") throw new Error("principal " + k("who").text());
 
         // --- isolation: a second connection is a separate instance ---------
@@ -906,7 +916,8 @@ if (mode === "dom") {
             if (inp.selectionStart !== 2) throw new Error("caret moved");
             if ((inp.listeners.input || []).length !== 1) throw new Error("listeners doubled on adopt");
             if (hookLog.join() !== "mounted") throw new Error("hook lifecycle across resume: " + hookLog.join());
-            pass("resume: the SAME document (clicks=1), adopted in place — draft, focus, caret, hook untouched");
+            if (sheets(docS) !== "victim.css,shared.css,app.css") throw new Error("sheets after resume: " + sheets(docS));
+            pass("resume: the SAME document (clicks=1), adopted in place — draft, focus, caret, hook, stylesheets untouched");
 
             // A server write while the tab is away beats the recovered draft.
             inp.value = "mine";
@@ -1261,6 +1272,8 @@ if (mode === "dom") {
         var txt = qc("cliweb-table").text();
         if (!/usb0/.test(txt) || !/127\.0\.0\.1/.test(txt)) throw new Error("rows: " + txt);
         pass("deep link #/net/interface: table rows = exec('print')");
+        if (sheets(docC) !== "_qore/mod/CliWeb/cli.css") throw new Error("module stylesheet: " + sheets(docC));
+        pass("CliView brings its own stylesheet (Element.styles -> /_qore/mod/CliWeb/)");
 
         var want = ["#/net", "#/net/interface", "#/net/link", "#/device", "#/device/system"];
         if (navHrefs().join(" ") !== want.join(" ")) throw new Error("nav: " + navHrefs().join(" "));

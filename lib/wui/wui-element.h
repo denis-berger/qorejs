@@ -41,6 +41,13 @@ class WuiElement : public QObject, public QQmlParserStatus {
     // Wui.hook(name, {...}) in a script listed in Page.scripts). The browser
     // runs its mounted/updated/destroyed/received around this node.
     Q_PROPERTY(QString hook MEMBER m_hook NOTIFY hookChanged)
+    // Stylesheets this element needs (URLs, relative to the app root). The
+    // browser puts every live element's `styles` in <head> — first use first,
+    // before Page.stylesheets so the app's own rules win — and drops one when
+    // no live element names it any more. How a component (a module's
+    // `CliView`) brings its own CSS: `styles: ["_qore/mod/CliWeb/cli.css"]`,
+    // served from the module's qrc `web/` folder (plans/wui.md §9.14).
+    Q_PROPERTY(QStringList styles MEMBER m_styles NOTIFY stylesChanged)
 
     Q_PROPERTY(QQmlListProperty<QObject> data READ data)
     Q_CLASSINFO("DefaultProperty", "data")
@@ -108,6 +115,7 @@ signals:
     void cssChanged();
     void attrsChanged();
     void hookChanged();
+    void stylesChanged();
 
     // band-1 events (§9.5a) — Qt past tense (§9.10a)
     void clicked();
@@ -138,6 +146,7 @@ private:
     QString m_title;
     QVariant m_tabIndex;
     QVariantMap m_css;
+    QStringList m_styles;
     QVariantMap m_attrs;
     QString m_hook;
 

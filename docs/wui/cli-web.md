@@ -15,7 +15,7 @@ import CliWeb
 Page {
     id: page
     title: "box admin"
-    stylesheets: ["cli.css"]
+    stylesheets: ["app.css"]        // your page; CliView brings its own CSS
     Router { id: router }
 
     property var core: null
@@ -144,12 +144,21 @@ shared screen, not for independent admins.
 
 ## Styling
 
-`CliView` ships markup only, with stable class names (all prefixed `cliweb-`:
-`cliweb-nav`, `cliweb-table`, `cliweb-form`, `cliweb-field`, `cliweb-output`,
-…; bool cells carry `on`/`off`, an invalid field `invalid`, a row awaiting
-remove `confirming`). `examples/wui/web/cli.css` styles all of them, in light
-and dark. Serve your stylesheet with `--web-root` and list it in
-`Page.stylesheets`.
+`CliView` brings its own stylesheet: `lib/cli-web/web/cli.css`, embedded in
+the plugin and served by `--serve-web` at `/_qore/mod/CliWeb/cli.css` (see
+[Styling](README.md#styling)). It handles light and dark mode and a phone
+layout, and every rule is scoped under `.cliweb`, so it doesn't touch the rest
+of your page. Your page needs no CSS for the view itself.
+
+- **Retune it** by overriding its custom properties in your own stylesheet,
+  which loads after it: `:root { --cliweb-accent: #b0006d; }`. The full list is
+  at the top of `cli.css` (`--cliweb-bg`, `-panel`, `-ink`, `-muted`, `-line`,
+  `-accent`, `-on`, `-off`, `-bad`, `-mono`).
+- **Restyle it** through its stable class names (all prefixed `cliweb-`:
+  `cliweb-nav`, `cliweb-table`, `cliweb-form`, `cliweb-field`,
+  `cliweb-output`, …; bool cells carry `on`/`off`, an invalid field `invalid`,
+  a row awaiting remove `confirming`).
+- **Replace it** with `CliView { styles: [] }` and your own sheet.
 
 ## Limits
 

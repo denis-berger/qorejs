@@ -33,7 +33,7 @@ import CliWeb
 Page {
     id: page
     title: device.hostname + " — admin"
-    stylesheets: ["cli.css"]
+    stylesheets: ["cli-admin.css"]   // the page chrome; CliView brings its own CSS
 
     Router { id: router }
     AdminDevice { id: device }

@@ -9,6 +9,11 @@
 # ----------------------------------------------------------------------------
 file(GLOB CLIWEB_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.qml")
+# Browser-side assets (plans/wui.md §9.14): embedded at :/qt/qml/CliWeb/web/,
+# which `qorejs --serve-web` serves at /_qore/mod/CliWeb/ — only a module's
+# `web/` folder is ever served, never its QML.
+file(GLOB CLIWEB_WEB RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/*")
 
 qt_add_library(cliweb-module SHARED)
 qt_add_qml_module(cliweb-module
@@ -17,6 +22,7 @@ qt_add_qml_module(cliweb-module
     PLUGIN_TARGET cliweb-module
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/CliWeb
     QML_FILES ${CLIWEB_FILES}
+    RESOURCES ${CLIWEB_WEB}
 )
 install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/CliWeb/"
         DESTINATION "${QML_INSTALL_DIR}/CliWeb"

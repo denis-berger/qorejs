@@ -1,0 +1,15 @@
+/* examples/wui/cli-admin.qml — the PAGE's styling only: the body and its own
+   header. Everything inside CliView comes with the module
+   (/_qore/mod/CliWeb/cli.css, loaded by CliView itself). The app can retune
+   it by overriding --cliweb-* here, since this sheet loads after it. */
+:root { --page-bg: #f4f5f7; --page-panel: #fff; --page-line: #e3e6ec; --page-muted: #667085; }
+@media (prefers-color-scheme: dark) {
+    :root { --page-bg: #12151b; --page-panel: #1b2029; --page-line: #2a313d; --page-muted: #94a0b4;
+            color-scheme: dark; }
+}
+body { margin: 0; background: var(--page-bg); color: var(--cliweb-ink); font: 15px/1.45 system-ui, sans-serif; }
+
+.admin-head { display: flex; align-items: baseline; gap: 1rem; padding: .8rem 1.25rem;
+              background: var(--page-panel); border-bottom: 1px solid var(--page-line); }
+.admin-head h1 { margin: 0; font-size: 1.2rem; }
+.admin-head small { margin-left: auto; color: var(--page-muted); }

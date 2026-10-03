@@ -11,7 +11,9 @@
     "prop.route  how the patcher applies it: prop (DOM property el[name]), attr",
     "            (setAttribute(attrName || lowercase(name))), and the base specials text,",
     "            class, visible, css, attrs, html (sanitized inline markup), hook (the client",
-    "            hook's name, §9.8a), none (applied to the document, or server-side only)",
+    "            hook's name, §9.8a), styles (stylesheets the element needs, merged",
+    "            into <head> before Page.stylesheets), none (applied to the document, or",
+    "            server-side only)",
     "prop.owned  input-owned (§9.1a): the client may write it back; the browser is",
     "            authoritative while the user edits",
     "event.dom   DOM event the patcher listens for (only when the QML side has a handler)",
@@ -58,6 +60,10 @@
       "hook": {
         "type": "string",
         "route": "hook"
+      },
+      "styles": {
+        "type": "list",
+        "route": "styles"
       }
     },
     "events": {
