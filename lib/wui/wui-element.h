@@ -37,7 +37,10 @@ class WuiElement : public QObject, public QQmlParserStatus {
     Q_PROPERTY(QVariant tabIndex MEMBER m_tabIndex NOTIFY tabIndexChanged)
     Q_PROPERTY(QVariantMap css MEMBER m_css NOTIFY cssChanged)
     Q_PROPERTY(QVariantMap attrs MEMBER m_attrs NOTIFY attrsChanged)
-    Q_PROPERTY(QString hook MEMBER m_hook NOTIFY hookChanged)   // §9.8a, reserved
+    // §9.8a: the name of a client hook (a JS object the app registers with
+    // Wui.hook(name, {...}) in a script listed in Page.scripts). The browser
+    // runs its mounted/updated/destroyed/received around this node.
+    Q_PROPERTY(QString hook MEMBER m_hook NOTIFY hookChanged)
 
     Q_PROPERTY(QQmlListProperty<QObject> data READ data)
     Q_CLASSINFO("DefaultProperty", "data")
@@ -76,6 +79,20 @@ public:
     // element's insertion.
     Q_INVOKABLE void focus();
     bool takeFocusRequest() { const bool f = m_focusRequested; m_focusRequested = false; return f; }
+
+    // Send `name` + `data` to this element's client hook — its
+    // received(name, data) runs in every browser showing the page (§9.8a).
+    // An event, not state: nobody watching, nobody gets it; a page that
+    // needs the browser to KNOW something puts it in a property (attrs) the
+    // hook reads in mounted()/updated() — that includes anything pushed while
+    // the document was being built. Made by an element created on a live
+    // page (a new delegate's Component.onCompleted), it is sent right after
+    // the element's insertion.
+    Q_INVOKABLE void push(const QString& name, const QVariant& data = QVariant());
+    struct Push { QString name; QVariant data; };
+    QList<Push> takePushes() { return std::exchange(m_pushes, {}); }
+    bool hasPushes() const { return !m_pushes.isEmpty(); }
+    QString hookName() const { return m_hook; }
 
     void classBegin() override {}
     void componentComplete() override;
@@ -130,4 +147,5 @@ private:
     WuiElement* m_parentElement = nullptr;
     bool m_complete = false;
     bool m_focusRequested = false;
+    QList<Push> m_pushes;
 };

@@ -73,6 +73,12 @@ void WuiPage::deliverFocus(WuiElement* el)
         m_sync->deliverFocus(el);
 }
 
+void WuiPage::deliverPushes(WuiElement* el)
+{
+    if (m_sync)
+        m_sync->deliverPushes(el);
+}
+
 void WuiPage::navigated(const QString& href, bool replace)
 {
     if (m_sync)

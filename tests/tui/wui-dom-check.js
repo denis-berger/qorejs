@@ -22,6 +22,9 @@
 //                                                 resume that id while its socket is
 //                                                 silent: the newcomer takes over
 //   qorejs wui-dom-check.js dashboard <host:port> examples/wui/dashboard.qml end to end
+//   qorejs wui-dom-check.js hooks <host:port>     client hooks (fixtures/wui-hooks.qml):
+//                                                 lifecycle, emit, push, a late Wui.hook
+//   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -1033,6 +1036,134 @@ if (mode === "dom") {
         pass("notice: viewer text inside html, escaped");
         clearTimeout(guard);
         print("DASHBOARD OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "hooks") {
+    var doc = new FakeDocument();
+    var log = [], insts = {};
+    var kOf = function (el) { return el.attributes["data-k"]; };
+    var has = function (line) { return log.indexOf(line) >= 0; };
+    var countOf = function (line) { return log.filter(function (l) { return l === line; }).length; };
+    // Registered BEFORE connecting, as a script listed in Page.scripts would be
+    // by the time the dump arrives — except "late", registered mid-test.
+    Wui.hook("probe", {
+        mounted: function () {
+            insts[kOf(this.el)] = this;
+            log.push("mounted " + kOf(this.el) + " kids=" + kids(this.el).length);
+        },
+        updated: function () { log.push("updated " + kOf(this.el)); },
+        destroyed: function () { log.push("destroyed " + kOf(this.el)); },
+        received: function (name, data) {
+            log.push("received " + kOf(this.el) + " " + name + " " + JSON.stringify(data));
+        }
+    });
+    var app = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: doc, root: doc.root,
+                            minDelay: 100, maxDelay: 200 });
+    var k = function (key) { return byKey(doc.root, key); };
+    var got = function () { return k("got").text(); };
+
+    until("mounted", function () {
+        return app.status === "open" && has("mounted probe kids=0") && has("mounted list kids=1")
+            && has("mounted doomed kids=0");
+    }).then(function () {
+        var sc = doc.head.childNodes.filter(function (c) { return c.tagName === "SCRIPT"; });
+        if (sc.length !== 1 || sc[0].attributes.src !== "hooks.js") throw new Error("Page.scripts not loaded");
+        if (countOf("mounted probe kids=0") !== 1) throw new Error("mounted twice: " + log.join(" | "));
+        if (log.some(function (l) { return l.indexOf("updated") === 0; }))
+            throw new Error("updated during the dump: " + log.join(" | "));
+        if (log.some(function (l) { return l.indexOf("received doomed") === 0; }))
+            throw new Error("a push made while the document was built reached the browser");
+        if (app.nodes[Object.keys(app.nodes).filter(function (id) {
+                return app.nodes[id].el === k("late"); })[0]].hook.inst)
+            throw new Error("an unregistered hook was mounted");
+        pass("Page.scripts; mounted once per hooked node after its children; no updated during the dump");
+
+        if (insts.probe.emit("poked", { a: 1, s: "x" }) !== true) throw new Error("emit not sent");
+        return until("emit handled", function () {
+            return got() === 'got={"a":1,"s":"x"} bad=false' && k("probe").text() === "n=1" && has("updated probe");
+        });
+    }).then(function () {
+        pass("emit -> declared signal handler; the prop change -> updated");
+        k("grow").dispatch("click");
+        return until("children updated", function () { return has("updated list") && kids(k("list")).length === 2; });
+    }).then(function () {
+        pass("a child inserted under a hooked node -> updated");
+        k("ping").dispatch("click");
+        return until("push", function () { return has('received probe ping {"list":[1,2],"n":1}'); });
+    }).then(function () {
+        pass("Element.push -> received(name, data)");
+        Wui.hook("late", { mounted: function () { log.push("mounted " + kOf(this.el)); } });
+        return until("late mount", function () { return has("mounted late"); });
+    }).then(function () {
+        pass("a hook registered after the dump mounts the nodes waiting for it");
+        var old = insts.doomed;
+        k("drop").dispatch("click");
+        return until("destroyed", function () { return has("destroyed doomed") && !k("doomed"); }).then(function () {
+            if (old.emit("poked", {}) !== false) throw new Error("a destroyed hook could still emit");
+            k("drop").dispatch("click");
+            return until("remounted + early push", function () {
+                return countOf("mounted doomed kids=0") === 2 && has('received doomed hello {"early":true}');
+            });
+        });
+    }).then(function () {
+        var m = log.lastIndexOf("mounted doomed kids=0"), r = log.indexOf('received doomed hello {"early":true}');
+        if (r < m) throw new Error("received before mounted: " + log.join(" | "));
+        pass("removed -> destroyed (emit refused after); a push from a new delegate arrives after its mount");
+        if (got().indexOf("bad=false") < 0) throw new Error(got());
+        clearTimeout(guard);
+        print("HOOKS OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "hooks-hostile") {
+    // Raw hook frames — what a hand-written client could send (rule 7).
+    var ws = new Q.WebSocket();
+    var frames = [], closedCode = -1;
+    ws.message.connect(function (t) { frames.push(JSON.parse(t)); });
+    ws.closed.connect(function (code) { closedCode = code; });
+    function id(key) {
+        var f = frames.filter(function (x) {
+            return x.t === "ins" && x.props && x.props.attrs && x.props.attrs["data-k"] === key; })[0];
+        return f ? f.id : -1;
+    }
+    function textOf(key) {
+        var i = id(key), v = null;
+        frames.forEach(function (f) {
+            if (f.t === "ins" && f.id === i) v = f.props.text;
+            if (f.t === "prop" && f.id === i && f.name === "text") v = f.value;
+        });
+        return v;
+    }
+    function raw(o) { ws.send(JSON.stringify(o)); }
+    ws.open(WS_URL, {});
+
+    until("dump", function () { return frames.some(function (f) { return f.t === "ready"; }); }).then(function () {
+        var probe = id("probe");
+        if (frames.filter(function (f) { return f.t === "ins" && f.id === probe; })[0].props.hook !== "probe")
+            throw new Error("hook name not on the wire");
+        raw({ t: "hook", id: id("plain"), name: "poked", data: 1 });          // node has no hook
+        raw({ t: "hook", id: probe, name: "clicked", data: null });          // a schema event
+        raw({ t: "hook", id: probe, name: "dummyChanged", data: null });     // a property NOTIFY
+        raw({ t: "hook", id: probe, name: "childElementsChanged", data: null }); // C++ signal
+        raw({ t: "hook", id: probe, name: "textChanged", data: null });      // C++ NOTIFY
+        raw({ t: "hook", id: probe, name: "twoArgs", data: [1, 2] });        // not hook-shaped
+        raw({ t: "hook", id: probe, name: "typed", data: "s" });             // typed parameter
+        raw({ t: "hook", id: probe, name: "ignored", data: 1 });             // no handler
+        raw({ t: "hook", id: probe, name: "nope", data: 1 });                // no such signal
+        raw({ t: "hook", id: probe, name: "poked", data: { ok: [1, "two"] } }); // the good one
+        return until("the good hook frame", function () {
+            return textOf("got") === 'got={"ok":[1,"two"]} bad=false';
+        });
+    }).then(function () {
+        pass("rule 7: only a declared, handled, var-shaped signal on a hooked node");
+        for (var i = 0; i < 25; i++) raw({ t: "hook", id: id("plain"), name: "poked", data: 1 });
+        return until("closed by policy", function () { return closedCode >= 0; });
+    }).then(function () {
+        if (closedCode !== 1008) throw new Error("close code " + closedCode);
+        pass("repeated hook violations close the connection (1008)");
+        clearTimeout(guard);
+        print("HOOKS-HOSTILE OK");
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 

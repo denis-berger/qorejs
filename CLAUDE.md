@@ -1731,7 +1731,21 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   (`tests/tui/chrome-cdp.js`): `--dump-dom --virtual-time-budget` does not wait
   for WebSocket traffic, so it snapshotted round-trip pages empty — a flake the
   old retry loop hid.
-  Next (rung 2+): hooks (§9.8a), SSR/adopt-and-patch, thread-per-connection.
+  **Rung 2 slice 1 LANDED (2026-10-03) — client hooks (§9.8a → §11.9):**
+  `Element { hook: "name" }` + `Page.scripts: ["hooks.js"]`, where
+  `Wui.hook(name, {mounted, updated, destroyed, received})` registers a
+  per-node template (`Object.create`, `this.el`, `this.emit`). Document → hook:
+  state via props (`attrs`), events via `Element.push(name, data)` (`{t:"push"}`,
+  broadcast to live peers, dropped with nobody watching — incl. everything
+  pushed while the document was built). Hook → document: `this.emit(sig,
+  data)` (`{t:"hook"}`), rule 7: a signal declared above every C++ level of
+  the element's class, not a schema event, not a NOTIFY, handled, ≤1 `var`
+  arg. Object payloads lose key order (`QVariantMap`). `mounted`/`updated`
+  batch per animation frame, held until `ready` during a dump; a late
+  `Wui.hook()` mounts waiting nodes. Example: `examples/wui/hooks.qml`
+  (log tail, canvas chart, clipboard). Tests: `wui-dom-check.js
+  hooks`/`hooks-hostile`, Chrome smoke.
+  Next: SSR/adopt-and-patch, thread-per-connection.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission

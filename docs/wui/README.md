@@ -30,8 +30,8 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 > **Status — rung 1 complete.** Elements, the tree-sync, events, input-owned
 > values, the inbound whitelist, login, the keyed `Repeater`, `focus()`,
 > `Router`/`Route`, `Viewport`, sanitized `html`, reconnect with form
-> recovery, broadcast mode. TodoMVC runs (`examples/wui/todo.qml`). **Not
-> yet:** client-side hooks, server-side first paint (SSR).
+> recovery, broadcast mode, client hooks. TodoMVC runs
+> (`examples/wui/todo.qml`). **Not yet:** server-side first paint (SSR).
 
 ## Examples
 
@@ -40,6 +40,7 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 | `examples/wui/hello.qml` | the basics: bound text, a button, the two-way input idiom |
 | `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
 | `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a notice board shared by every viewer under `--broadcast` |
+| `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 
 ```bash
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
@@ -257,6 +258,73 @@ double-click opens:
 Label { text: modelData.title; onDoubleClicked: { row.editing = true; edit.focus() } }
 ```
 
+## Client hooks
+
+Some jobs only browser code can do: keep a log scrolled to the bottom, hand a
+`<canvas>` to a chart library, use the clipboard. A **hook** is a named JS
+object, registered in a script the page lists in `Page.scripts` (served from
+`--web-root`), and attached to an element by name:
+
+```qml
+Page {
+    scripts: ["hooks.js"]
+    Ol {
+        id: log
+        hook: "tail"
+        signal copied(var result)                  // what the hook may send back
+        onCopied: (result) => page.toast = "copied " + result.chars
+        Repeater { model: page.lines; keyField: "seq"; delegate: Li { text: modelData.text } }
+    }
+    Button { text: "Copy"; onClicked: log.push("copy") }
+}
+```
+
+```js
+// web/hooks.js
+Wui.hook("tail", {
+    mounted:   function () { this.el.scrollTop = this.el.scrollHeight; },
+    updated:   function () { this.el.scrollTop = this.el.scrollHeight; },
+    destroyed: function () {},
+    received:  function (name, data) {
+        var self = this, text = this.el.innerText;
+        if (name === "copy") navigator.clipboard.writeText(text).then(function () {
+            self.emit("copied", { chars: text.length });
+        });
+    }
+});
+```
+
+Every node with that `hook` gets its own instance (`Object.create` of the
+definition), with `this.el` (the DOM node) and `this.emit(signal, data)`:
+
+| Callback | Runs when |
+|---|---|
+| `mounted()` | the node is in the DOM, with its children |
+| `updated()` | its properties or children changed. Batched: once per animation frame, after the changes |
+| `destroyed()` | the node left the DOM (removed, or the page reset on a reconnect) |
+| `received(name, data)` | the document called `element.push(name, data)` |
+
+The two directions are deliberately asymmetric:
+
+- **Document → hook.** State goes through properties, usually `attrs` (`"data-points":
+  JSON.stringify(samples)`), which the hook reads in `mounted()`/`updated()`.
+  A reconnect, or a second viewer, then shows the same thing. `push(name, data)`
+  is for *events* with no state behind them ("scroll to the latest", "copy").
+  It reaches every browser showing the page right now. If no browser is
+  connected, nobody gets it, and that includes pushes made while the document
+  is being built. A push from an element created on a live page (a new row's
+  `Component.onCompleted`) arrives after that row's `mounted()`.
+- **Hook → document.** `this.emit(name, data)` fires a signal that the document
+  declared on that element: `signal picked(var point)`, with zero arguments or
+  one `var`. The data is plain JSON (object keys arrive sorted). The device
+  checks it like any event (see [Security](#security)). A hook cannot write a
+  property, and it cannot fire a built-in signal (`clicked`), a property-change
+  signal, or a signal with no handler.
+
+A hook registered after its node arrived (its script was still loading)
+mounts that node when `Wui.hook()` runs. An exception in a hook is logged to
+the browser console; the page keeps working.
+
 ## Forms: the two-way idiom
 
 Bind the value down and write it back up. This is the same pair as QtQuick's
@@ -309,7 +377,10 @@ the rendered page could legitimately send:
 4. a write targets an input-owned property (`value`, `checked`) and nothing else;
 5. arguments have the declared count and types, and strings are capped at 64 KiB;
 6. at most 100 frames/s (bursts of 200). After 20 refused frames the device
-   closes the connection, and ends the session without a grace period.
+   closes the connection, and ends the session without a grace period;
+7. a [hook](#client-hooks)'s `emit` must come from a node that has a `hook`,
+   and must name a signal the document declared on that element itself, with
+   a handler and at most one `var` argument.
 
 A reported location must be a string of at most 2 KiB on a page that has a
 `Router`. A breakpoint must be an index into the `Viewport`'s list. In

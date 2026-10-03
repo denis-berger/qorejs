@@ -23,10 +23,10 @@ class WuiPage;
 // Down:  {t:"schema",schema}  {t:"env",route?,media?}  {t:"reset"}  {t:"ready"}
 //        {t:"ins",id,parent,index,tag,props,listen[,epochs]}  {t:"rm",id}
 //        {t:"mv",id,parent,index}  {t:"prop",id,name,value[,epoch]}
-//        {t:"focus",id}  {t:"nav",href,replace}  {t:"back"}
+//        {t:"focus",id}  {t:"push",id,name,data}  {t:"nav",href,replace}  {t:"back"}
 // `mv` is "take it out, then insert it at `index` of `parent`" — same parent
 // for a reorder (the keyed Repeater, §6.5.7).
-// Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}
+// Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}   {t:"hook",id,name,data}
 //        {t:"env",loc,bp}  {t:"loc",href}  {t:"bp",index}
 //
 // The registry (node ids, the values the browser has, the §9.1a epochs) is the
@@ -54,7 +54,10 @@ class WuiPage;
 // event must be a schema event the document HANDLES (2), the node and its
 // ancestors must be visible and the node not disabled (3), a write must target
 // an input-owned property (4), payloads are type-checked and capped (5), and a
-// flood or repeated violations close that peer's connection (6).
+// flood or repeated violations close that peer's connection (6). A client
+// hook's `emit` (§9.8a, rule 7) rides the same checks: a hooked node, a signal
+// the document declared on that element itself (never a schema event, a
+// property NOTIFY or a C++ signal) that it handles, at most one `var` argument.
 class WuiSync : public QObject {
     Q_OBJECT
 public:
@@ -65,6 +68,7 @@ public:
     void attach(QObject* channel);         // a new peer
     int viewers() const;                   // peers past the dump
     void deliverFocus(WuiElement* el);     // WuiElement::focus()
+    void deliverPushes(WuiElement* el);    // WuiElement::push()
     void navigated(const QString& href, bool replace);   // Router.navigate()/replace()
     void back();                           // Router.back()
     void mediaChanged();                   // Viewport.breakpoints reassigned
@@ -137,10 +141,13 @@ private:
     QStringList listenedEvents(Node* n) const;
     bool interactive(Node* n) const;
     void flushFocus();
+    void flushPushes();
+    bool isHookSignal(Node* n, const QMetaMethod& sig) const;
 
     bool violation(Peer* p, const QString& why);   // true when the peer was closed
     void handleEvent(Peer* p, Node* n, const QJsonObject& f);
     void handleSet(Peer* p, Node* n, const QJsonObject& f);
+    void handleHook(Peer* p, Node* n, const QJsonObject& f);
     void handleEnv(Peer* p, const QJsonObject& f);
     bool applyLocation(Peer* p, const QJsonValue& href);
     bool applyBreakpoint(Peer* p, const QJsonValue& index);
@@ -160,5 +167,6 @@ private:
     QString m_applyingProp;
     Peer* m_actingPeer = nullptr;          // whose event is being handled
     QPointer<WuiElement> m_pendingFocus;
+    QList<QPointer<WuiElement>> m_pushers; // elements with push()es not yet sent
     bool m_warnedSharedViewport = false;
 };

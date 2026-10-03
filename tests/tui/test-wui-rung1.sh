@@ -147,6 +147,21 @@ check todo 'TODO OK'
 stop_server
 echo "ok: keyed Repeater; TodoMVC incl. edit-in-place surviving other rows"
 
+# --- 8b. client hooks ----------------------------------------------------------------------
+start_server fixtures/wui-hooks.qml 127.0.0.1:0
+check hooks 'HOOKS OK'
+check hooks-hostile 'HOOKS-HOSTILE OK'
+grep -q "hook frame for <div> without a hook" "$tmp/srv.log" || die "hook frame on an unhooked node not refused"
+grep -q "'dummyChanged' is not a hook signal" "$tmp/srv.log" || die "a NOTIFY via hook not refused"
+grep -q "unhandled hook signal 'ignored'" "$tmp/srv.log" || die "an unhandled hook signal not refused"
+stop_server
+start_server ../../examples/wui/hooks.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)
+printf '%s' "$out" | grep -q 'TITLE hooks' || { echo "$out"; die "hooks example title"; }
+printf '%s' "$out" | grep -q 'click the chart' || { echo "$out"; die "hooks example body"; }
+stop_server
+echo "ok: client hooks — lifecycle, emit, push, rule 7; examples/wui/hooks.qml renders"
+
 # --- 9. routing, resume, broadcast -------------------------------------------------------
 start_server fixtures/wui-route.qml 127.0.0.1:0
 check route 'ROUTE OK'
@@ -248,6 +263,25 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
             || die "dashboard /proc/1 not routed"
         stop_server
         echo "ok: the dashboard deep-links (phone + desktop) in headless Chrome"
+
+        # Client hooks in a real browser (examples/wui/hooks.qml): the "tail"
+        # hook keeps an OVERFLOWING log at the bottom, and a click on the
+        # "chart" hook's <canvas> comes back as the document's `picked` signal.
+        start_server ../../examples/wui/hooks.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+        cdp_dom / 900x760 "(function () {
+                var c = document.querySelector('canvas'), log = document.querySelector('.log');
+                if (!c || !log) return false;
+                if (!window.__clicked && log.children.length > 4) {
+                    window.__clicked = 1;
+                    var r = c.getBoundingClientRect();
+                    c.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + 20, bubbles: true }));
+                }
+                return log.scrollHeight > log.clientHeight + 40
+                    && log.scrollHeight - log.scrollTop - log.clientHeight < 24
+                    && /picked sample/.test(document.body.innerText);
+            })()" 30000 || die "hooks: the log did not follow, or the chart click never came back"
+        stop_server
+        echo "ok: client hooks (tail, chart emit) in headless Chrome"
     fi
 fi
 

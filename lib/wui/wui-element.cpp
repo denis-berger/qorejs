@@ -103,6 +103,16 @@ void WuiElement::focus()
         page->deliverFocus(this);
 }
 
+void WuiElement::push(const QString& name, const QVariant& data)
+{
+    m_pushes.append({name, data});
+    WuiElement* root = this;
+    while (root->m_parentElement)
+        root = root->m_parentElement;
+    if (auto* page = qobject_cast<WuiPage*>(root))
+        page->deliverPushes(this);
+}
+
 void WuiElement::componentComplete()
 {
     m_complete = true;

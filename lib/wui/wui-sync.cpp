@@ -166,6 +166,7 @@ void WuiSync::start()
         return;
     m_started = true;
     registerSubtree(m_page, 0, 0);
+    flushPushes();       // made while the document was built: nobody was watching
     const auto waiting = m_waiting;
     m_waiting.clear();
     for (const QPointer<QObject>& ch : waiting)
@@ -288,6 +289,7 @@ void WuiSync::dump(Peer* p)
     if (m_page->isBroadcast() && m_page->router())
         sendTo(p, {{"t", "nav"}, {"href", m_page->router()->href()}, {"replace", true}});
     flushFocus();
+    flushPushes();
 }
 
 void WuiSync::sendSubtree(Peer* p, Node* n, int index)
@@ -472,6 +474,8 @@ WuiSync::Node* WuiSync::registerSubtree(WuiElement* el, int parent, int index)
     // Component.onCompleted, or before the first dump).
     if (el->takeFocusRequest())
         m_pendingFocus = el;
+    if (el->hasPushes() && !m_pushers.contains(el))
+        m_pushers.append(el);       // push()es made before registration
     return n;
 }
 
@@ -508,6 +512,37 @@ void WuiSync::flushFocus()
         sendTo(m_actingPeer, f);
     else
         broadcast(f);
+}
+
+void WuiSync::deliverPushes(WuiElement* el)
+{
+    if (!m_pushers.contains(el))
+        m_pushers.append(el);
+    flushPushes();
+}
+
+void WuiSync::flushPushes()
+{
+    for (int i = 0; i < m_pushers.size(); ) {
+        WuiElement* el = m_pushers.at(i);
+        Node* n = el ? m_byObj.value(el) : nullptr;
+        if (el && !n) {
+            ++i;         // not in the browser yet: sent after its insertion
+            continue;
+        }
+        m_pushers.removeAt(i);
+        if (!el)
+            continue;
+        // An event, not state: with nobody watching it is dropped. To every
+        // viewer, also in answer to one viewer's event — what a hook does with
+        // it is the page's business, not a reply.
+        const QList<WuiElement::Push> pushes = el->takePushes();
+        if (!anyLive())
+            continue;
+        for (const WuiElement::Push& push : pushes)
+            broadcast({{"t", "push"}, {"id", n->id}, {"name", push.name},
+                       {"data", QJsonValue::fromVariant(plain(push.data))}});
+    }
 }
 
 void WuiSync::navigated(const QString& href, bool replace)
@@ -601,6 +636,7 @@ void WuiSync::onChildrenChanged()
         broadcast({{"t", "mv"}, {"id", cn->id}, {"parent", n->id}, {"index", i}});
     }
     flushFocus();
+    flushPushes();
 }
 
 void WuiSync::onNodeDestroyed(QObject* obj)
@@ -686,7 +722,7 @@ void WuiSync::onMessage(const QString& text)
         applyBreakpoint(p, f.value("index"));
         return;
     }
-    if (t != "ev" && t != "set") {
+    if (t != "ev" && t != "set" && t != "hook") {
         violation(p, QStringLiteral("unknown frame type '%1'").arg(t.left(32)));
         return;
     }
@@ -698,8 +734,10 @@ void WuiSync::onMessage(const QString& text)
     }
     if (t == "ev")
         handleEvent(p, n, f);
-    else
+    else if (t == "set")
         handleSet(p, n, f);
+    else
+        handleHook(p, n, f);
 }
 
 void WuiSync::handleEnv(Peer* p, const QJsonObject& f)
@@ -829,5 +867,55 @@ void WuiSync::handleSet(Peer* p, Node* n, const QJsonObject& f)
     m_applyingPeer = nullptr;
     m_applyingNode = nullptr;
     m_applyingProp.clear();
+    m_actingPeer = nullptr;
+}
+
+bool WuiSync::isHookSignal(Node* n, const QMetaMethod& sig) const
+{
+    // Declared by the document on this element (`Div { signal picked(var p) }`
+    // or a component built on one): above every C++ level of the class chain…
+    const QMetaObject* cpp = n->el->metaObject();
+    while (cpp && cpp != &WuiElement::staticMetaObject && cpp != &WuiPage::staticMetaObject)
+        cpp = cpp->superClass();
+    if (!cpp || sig.methodIndex() < cpp->methodCount())
+        return false;
+    // … and not a schema event (those carry typed, extracted arguments) …
+    if (n->spec->events.contains(QString::fromUtf8(sig.name())))
+        return false;
+    // … nor a property's change signal (a QML `property` declares one).
+    const QMetaObject* mo = n->el->metaObject();
+    for (int i = 0; i < mo->propertyCount(); ++i)
+        if (mo->property(i).notifySignalIndex() == sig.methodIndex())
+            return false;
+    return sig.parameterCount() == 0
+        || (sig.parameterCount() == 1 && sig.parameterMetaType(0) == QMetaType::fromType<QVariant>());
+}
+
+void WuiSync::handleHook(Peer* p, Node* n, const QJsonObject& f)
+{
+    // Rule 7 (§9.9b): a hook's emit is an event like any other — on a node that
+    // has a hook, naming a signal the document declared for it and handles.
+    if (n->el->hookName().isEmpty()) {
+        violation(p, QStringLiteral("hook frame for <%1> without a hook").arg(n->el->tag()));
+        return;
+    }
+    const QString name = f.value("name").toString();
+    const QMetaMethod sig = findSignal(n->el, name);
+    if (!sig.isValid() || !isHookSignal(n, sig)) {
+        violation(p, QStringLiteral("'%1' is not a hook signal of <%2>").arg(name.left(32), n->el->tag()));
+        return;
+    }
+    if (!n->el->hasHandler(sig)) {
+        violation(p, QStringLiteral("unhandled hook signal '%1'").arg(name));
+        return;
+    }
+    if (!interactive(n))
+        return;
+    // The payload is free-form JSON (a chart's point, a map's bounds), capped
+    // by the frame size; the handler gets it as plain JS data.
+    QVariant data = f.value("data").toVariant();
+    void* argv[] = {nullptr, &data};
+    m_actingPeer = p;
+    QMetaObject::metacall(n->el, QMetaObject::InvokeMetaMethod, sig.methodIndex(), argv);
     m_actingPeer = nullptr;
 }

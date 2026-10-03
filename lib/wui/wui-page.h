@@ -30,6 +30,10 @@ class WuiPage : public WuiElement {
     QML_NAMED_ELEMENT(Page)
 
     Q_PROPERTY(QStringList stylesheets MEMBER m_stylesheets NOTIFY stylesheetsChanged)
+    // Scripts the browser loads beside the patcher — where client hooks are
+    // registered (§9.8a). Relative to the web root, like stylesheets. A script
+    // cannot be unloaded: dropping one from the list stops nothing.
+    Q_PROPERTY(QStringList scripts MEMBER m_scripts NOTIFY scriptsChanged)
     Q_PROPERTY(QObject* channel READ channel WRITE setChannel NOTIFY channelChanged)
     Q_PROPERTY(QString principal MEMBER m_principal NOTIFY principalChanged)
     Q_PROPERTY(bool broadcast MEMBER m_broadcast NOTIFY broadcastChanged)
@@ -53,12 +57,14 @@ public:
     WuiViewport* viewport() const { return m_viewport; }
     void setViewport(WuiViewport* v);
     void deliverFocus(WuiElement* el);                    // WuiElement::focus()
+    void deliverPushes(WuiElement* el);                   // WuiElement::push()
     void navigated(const QString& href, bool replace);    // Router.navigate()
     void historyBack();                                   // Router.back()
     void mediaChanged();                                  // Viewport.breakpoints
 
 signals:
     void stylesheetsChanged();
+    void scriptsChanged();
     void channelChanged();
     void principalChanged();
     void broadcastChanged();
@@ -73,6 +79,7 @@ signals:
 
 private:
     QStringList m_stylesheets;
+    QStringList m_scripts;
     QPointer<QObject> m_channel;
     QString m_principal;
     bool m_broadcast = false;

@@ -3,8 +3,9 @@
 > **Status: rung 0 and rung 1 implemented (§11).** Landed: rung 0 (a
 > browser on the state seam + cookie login, §11.1) and rung 1 in three slices
 > (`--serve-web`, the `Wui` plugin, the keyed `Repeater`, TodoMVC, `Router`/
-> `Route`, `Viewport`, `html`, resume, broadcast — §11.6–§11.8). Open: hooks
-> (§9.8a), SSR + adopt-and-patch (§9.13a), thread-per-connection (§9.6a).
+> `Route`, `Viewport`, `html`, resume, broadcast — §11.6–§11.8) and rung 2's
+> first slice, client hooks (§9.8a → §11.9). Open: SSR + adopt-and-patch
+> (§9.13a), thread-per-connection (§9.6a).
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
@@ -695,7 +696,7 @@ a session's object graph.
 | 9.5 | Event payloads | **DECIDED** → §9.5a: subscription-driven listeners, minimal typed payloads from the §9.4a codegen table, typed positional signal params, continuous events client-local, handler-implies-preventDefault |
 | 9.6 | Sessions | **DECIDED** → §9.6a: two instance modes (per-connection default + broadcast), v1 all-on-main-thread over one shared `EventTracker` (`installRuntimeOn`, quirk #22); thread-per-connection deferred, shared with interactive-hosting C |
 | 9.7 | SSR / first paint | **DECIDED** → §9.13a: v1 blank-until-connected (LAN handshake+dump = tens of ms, imperceptible in the niche); SSR-hydrate later, sharing §9.13a's adopt-and-patch path |
-| 9.8 | Client-side JS escape hatch | **DECIDED** → §9.8a: named hooks shipped statically (LiveView model), code-over-wire rejected; post-v1 feature, but the `hook` property + patcher lifecycle points are reserved now |
+| 9.8 | Client-side JS escape hatch | **DECIDED** → §9.8a: named hooks shipped statically (LiveView model), code-over-wire rejected — **LANDED §11.9** |
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt. Lean (§9.8a): a hook handing the `<canvas>` to a JS chart library is the practical v1 answer; a draw-op protocol only if a real app needs server-driven drawing |
@@ -1685,6 +1686,52 @@ matchMedia, sessionStorage), and modes `route`/`path`, `resume`, `grace` and
 `broadcast`, plus `dashboard` for the example. `dom` checks the sanitizer, `todo` follows hash links and the
 back button, and the Chrome smoke adds a path-mode deep link and the
 sanitized markup. `test-http-server.js` covers the SPA fallback.
+
+### 11.9 Rung 2, slice 1 — LANDED 2026-10-03: client hooks (§9.8a)
+
+As §9.8a sketched, with three additions the sketch did not have:
+
+- **`Page.scripts`** — where `hooks.js` comes from. The shell is the
+  framework's (qrc), so an app cannot add a `<script>` to it. The patcher
+  appends each listed script once and never removes one: a script cannot be
+  unloaded.
+- **`Element.push(name, data)` → `received(name, data)`** — the
+  document → hook imperative channel (LiveView's `push_event`). It is an
+  event, not state: it is broadcast to the peers live at that moment, and is
+  dropped with nobody watching, which includes everything pushed while the
+  document was built (`start()` flushes the queue before any peer exists).
+  A push from an element not yet registered is held until its `ins`, like
+  `focus()`. State the hook needs is a property (`attrs: {"data-points":
+  …}`), read in `mounted()`/`updated()`, so a reconnect redraws correctly.
+- **A late `Wui.hook()`** — the node waits with no instance and is mounted
+  on registration, so script load order never matters.
+
+Rule 7 turned out to need a definition of "declared signals on the hook's
+element". The rule: a hook may fire a signal declared **above every C++ level** of
+the element's class chain (`WuiElement`/`WuiPage`), so `childElementsChanged`
+or Page's `refused` are out. It must not be a schema event (those carry
+typed, extracted arguments), nor any property's NOTIFY (a QML `property`
+declares one), and it takes zero arguments or one `var`. As for every event,
+it also needs a handler. The payload crosses as `QVariant`, so an object's
+key order is lost (`QVariantMap` sorts) — documented, not engineered around.
+
+`mounted`/`updated` are batched on the next animation frame
+(`setTimeout(0)` without one) and held during a dump until `ready`, so a
+hook sees its node WITH its children and one `updated` covers a burst of
+frames. `received` runs immediately, unless a mount or update is pending,
+in which case it runs after that. Hook exceptions are caught and logged so
+one bad hook cannot stop the patcher.
+
+`hook`'s schema route went from `none` to `hook` (the reservation became a
+wire property); no codegen change, since it is a base prop.
+
+Tests: `fixtures/wui-hooks.qml` + `wui-dom-check.js hooks` (lifecycle order,
+emit, an update from a prop and from a child, push, a late registration,
+destroy + emit refused after, a new delegate's early push arriving after its
+mount) and `hooks-hostile` (raw frames: unhooked node, schema event, NOTIFY,
+C++ signal, two-arg, typed-arg, unhandled, unknown — then the good one, then
+rule 6). Chrome smoke: `examples/wui/hooks.qml` — an overflowing log stays at
+the bottom, a canvas click returns as `picked`.
 
 ## 12. Related
 
