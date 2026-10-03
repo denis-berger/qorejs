@@ -36,6 +36,8 @@ Screen {
     // and for headless driving (the cursor an out-of-process test asserts on).
     property int tableRow: tbl.currentIndex
     function setTableRow(i) { tbl.currentIndex = i }
+    // The detail line's text, for headless driving (e.g. the set-refusal hint).
+    property alias hint: detailHint.text
 
     // Modal form state (set/add share one Popup).
     property var formSchema: []
@@ -43,7 +45,7 @@ Screen {
     property var formDirty: ({})        // per-field: true once the user touches it
     property var formErrors: ({})
     property string formTitle: ""
-    property string formSelector: ""    // resource set only
+    property var formIds: null          // resource set only: [id] of the row being edited
     property var submitCb: null         // (values) -> envelope
 
     // ---- navigation Tree model: walk core.root once ------------------------
@@ -157,9 +159,28 @@ Screen {
         // Read the RAW item (exec('print')), not tbl.currentItem: the table
         // holds styled rows (bool -> {text,fg}), which would corrupt the form
         // values and fail validation on submit.
+        //
+        // The row's IDENTITY comes from what the user sees (tbl.currentItem —
+        // styledItems copies `id` through untouched), and the raw values are
+        // looked up by that id. Indexing the fresh print by tbl.currentIndex
+        // would edit a neighbour if the list changed since the table was
+        // drawn; the id also rides to submit (`ids`, plans/cli-wui.md §4.1),
+        // so a change between open and OK cannot retarget the write either.
         var env = core.exec(root.currentPath, 'print', {})
         var items = (env && env.ok) ? env.items : []
-        var row = items[tbl.currentIndex] || ({})
+        var seen = tbl.currentItem
+        var rowId = seen ? seen.id : undefined
+        // A resource row with no id cannot be targeted by `set` at all (the
+        // ids selector skips id-less rows on purpose). Fail loud at OPEN with
+        // the reason, instead of submitting ids: [] and dying on a generic
+        // "no items match selector" after the user typed the edit.
+        if (root.current.kind === 'resource' && rowId === undefined) {
+            detailHint.text = "set unavailable: row has no id (backend rows missing the key field?)"
+            return
+        }
+        var row = ({})
+        for (var r = 0; r < items.length; r++)
+            if (rowId !== undefined && String(items[r].id) === String(rowId)) { row = items[r]; break }
         var vals = ({})
         for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = row ? row[n] : undefined }
         root.formSchema = schema.filter(function (f) { return !f.readOnly })
@@ -167,10 +188,10 @@ Screen {
         root.formDirty = ({})
         root.formErrors = ({})
         root.formTitle = "set " + root.currentPath
-        root.formSelector = root.current.kind === 'resource' ? String(tbl.currentIndex) : ""
+        root.formIds = root.current.kind === 'resource' ? [rowId] : null
         root.submitCb = function (v) {
             var opts = root.current.kind === 'resource'
-                ? { selector: root.formSelector, params: v }
+                ? { ids: root.formIds || [], params: v }
                 : { params: v }
             return core.exec(root.currentPath, 'set', opts)
         }

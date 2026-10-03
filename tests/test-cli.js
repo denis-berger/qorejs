@@ -532,6 +532,106 @@ t.run("remove by name", function () {
     t.equal(d.exec('/interface', 'print').items.length, 0, 'none remain');
 });
 
+// ---- ids selector: a view names the row it rendered (plans/cli-wui.md §4.1)
+
+t.run("set by id (no prior print needed)", function () {
+    var d = crudTree();
+    var id = d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet' } }).items[0].id;
+    var env = d.exec('/interface', 'set', { ids: [id], params: { mtu: '1400' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items.length, 1, 'one row');
+    t.equal(env.items[0].name, 'eth1', 'the named row');
+    t.equal(env.items[0].mtu, 1400, 'mtu updated');
+});
+
+t.run("id survives a list change that shifts indices", function () {
+    // The race an index selector loses: the view printed [eth0, eth1], the
+    // user picked row 1 (eth1), then eth0 vanished before the click landed.
+    var d = crudTree();
+    var eth1 = d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet' } }).items[0].id;
+    d.exec('/interface', 'print', {});
+    d.exec('/interface', 'remove', { selector: 'eth0' });
+    var env = d.exec('/interface', 'remove', { ids: [eth1] });
+    t.equal(env.ok, true, 'remove ok');
+    t.equal(env.items[0].name, 'eth1', 'removed the row the id named');
+    t.equal(d.exec('/interface', 'print').items.length, 0, 'none remain');
+});
+
+t.run("ids match opaque ids by string", function () {
+    var d = crudTree();
+    var id = d.exec('/interface', 'print').items[0].id;
+    var env = d.exec('/interface', 'set', { ids: [String(id)], params: { running: 'no' } });
+    t.equal(env.ok, true, 'string form of a numeric id matches');
+    t.equal(env.items[0].running, false, 'updated');
+});
+
+t.run("missing id fails, never hits a neighbour", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'remove', { ids: [999] });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /no longer exists/, 'missing-row message');
+    t.equal(d.exec('/interface', 'print').items.length, 1, 'nothing removed');
+});
+
+t.run("one missing id fails the whole call", function () {
+    var d = crudTree();
+    var id = d.exec('/interface', 'print').items[0].id;
+    var env = d.exec('/interface', 'remove', { ids: [id, 999] });
+    t.equal(env.ok, false, 'rejected');
+    t.equal(d.exec('/interface', 'print').items.length, 1, 'nothing removed');
+});
+
+t.run("duplicate ids collapse", function () {
+    var d = crudTree();
+    var id = d.exec('/interface', 'print').items[0].id;
+    var env = d.exec('/interface', 'set', { ids: [id, id], params: { mtu: '1400' } });
+    t.equal(env.ok, true, 'set ok');
+    t.equal(env.items.length, 1, 'one row, not two');
+});
+
+t.run("ids and selector together are rejected", function () {
+    var d = crudTree();
+    var id = d.exec('/interface', 'print').items[0].id;
+    var env = d.exec('/interface', 'set', { ids: [id], selector: '0', params: { mtu: '1400' } });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /not both/, 'ambiguity message');
+});
+
+t.run("ids must be an array", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'remove', { ids: 1 });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /array/, 'shape message');
+});
+
+t.run("empty ids matches nothing", function () {
+    var d = crudTree();
+    var env = d.exec('/interface', 'remove', { ids: [] });
+    t.equal(env.ok, false, 'rejected');
+    t.match(env.errors[0].msg, /no items match/, 'empty message');
+});
+
+t.run("id-less rows are unnameable, not named \"undefined\"", function () {
+    // A liveBackend whose rows lack the key field yields rows with no id.
+    // String(id-less) is "undefined", so an ids entry of undefined or the
+    // literal "undefined" must NOT target the first such row (a silent
+    // wrong-row remove) — it is an honest miss.
+    var rows = [{ name: 'x' }, { name: 'y' }];
+    var d = cli.tree({
+        thing: cli.resource({
+            schema: { name: 'string' },
+            backend: cli.live(function () { return rows; })
+        })
+    });
+    var env = d.exec('/thing', 'remove', { ids: [undefined] });
+    t.equal(env.ok, false, 'undefined entry rejected');
+    t.match(env.errors[0].msg, /no longer exists/, 'an honest miss, not the read-only throw');
+    t.equal(d.exec('/thing', 'print').items.length, 2, 'nothing removed');
+    env = d.exec('/thing', 'remove', { ids: ['undefined'] });
+    t.equal(env.ok, false, 'literal "undefined" rejected');
+    t.equal(d.exec('/thing', 'print').items.length, 2, 'still nothing removed');
+});
+
 // ---- CRUD rung C: find + grammar wiring (dispatch) ----------------------
 
 t.run("find filters and sets indices for later set", function () {

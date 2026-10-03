@@ -12,6 +12,14 @@
 //   #2 a `set` submits only DIRTY fields. Old code re-sent the whole pre-filled
 //      row, re-firing NOTIFY on every untouched qobject prop and clobbering a
 //      concurrent edit to a field the user never touched.
+//   #3 a `set` targets the row the user SEES, by id (plans/cli-wui.md §4.1).
+//      Old code indexed a fresh print by tbl.currentIndex, so a row vanishing
+//      above the cursor between draw and edit pre-filled AND wrote the
+//      neighbour below it.
+//   #4 `set` on an id-less row (a live backend whose rows lack the key field)
+//      is refused at form-open with a hint naming the id problem — old code
+//      opened the form, submitted ids: [], and died on a generic
+//      "no items match selector" after the user typed the edit.
 //
 // Run under QOREJS_TTY=buffer (the wrapper test-cli-view-headless.sh sets it) so
 // the Screen renders into the buffer test double, not stdout. No input is sent:
@@ -38,6 +46,14 @@ var tree = cli.tree({
                 mtu:     "int",
                 mac:     { type: "string", readOnly: true }
             }
+        }),
+        // Degenerate live backend: rows lack the key field, so they carry no
+        // id and cannot be targeted by set at all (#4).
+        raw: cli.resource({
+            backend: cli.live(function () {
+                return [{ label: "a" }, { label: "b" }];
+            }),
+            schema: { label: "string" }
         })
     }
 });
@@ -45,8 +61,12 @@ var tree = cli.tree({
 // Spy on the core's set verb BEFORE the Screen copies it (see header note).
 var origExec = tree.exec;
 var setPatch = null;
+var setOpts = null;
 tree.exec = function (path, verb, opts) {
-    if (verb === "set") setPatch = Object.assign({}, (opts && opts.params) || {});
+    if (verb === "set") {
+        setPatch = Object.assign({}, (opts && opts.params) || {});
+        setOpts = opts;
+    }
     return origExec.call(tree, path, verb, opts);
 };
 
@@ -97,6 +117,42 @@ setTimeout(function () {
             check("#2 dirty value correct", setPatch.name === "renamed",
                   "name=" + setPatch.name);
         }
+
+        // ---- #3: set targets the row by id, not by index --------------------
+        // Resync the table, put the cursor on row 1 (wlan0 — now "renamed"),
+        // then delete eth0 straight in the backend WITHOUT a refresh: the table
+        // still draws [eth0, renamed, lo], the backend holds [renamed, lo].
+        screen.refresh();
+        screen.setTableRow(1);
+        var before = ifaces.list();
+        var wlanId = before[1].id, loId = before[2].id;
+        ifaces.remove(before[0].id);
+        screen.openSetForm();
+        check("#3 form pre-filled from the seen row",
+              screen.formValues.name === "renamed",
+              "name=" + screen.formValues.name + " (lo = the bug)");
+        screen.setField("mtu", "9000");
+        setOpts = null;
+        screen.submitForm();
+        check("#3 set sent ids, not a selector",
+              setOpts && setOpts.ids && setOpts.ids.length === 1 && !setOpts.selector,
+              "opts=" + JSON.stringify(setOpts));
+        var after = ifaces.list();
+        var byId = {};
+        for (var i = 0; i < after.length; i++) byId[String(after[i].id)] = after[i];
+        check("#3 seen row written", byId[String(wlanId)] && byId[String(wlanId)].mtu === 9000,
+              "wlan mtu=" + (byId[String(wlanId)] || {}).mtu);
+        check("#3 neighbour untouched", byId[String(loId)] && byId[String(loId)].mtu === 65536,
+              "lo mtu=" + (byId[String(loId)] || {}).mtu + " (9000 = the bug)");
+
+        // ---- #4: set on an id-less row is refused at OPEN, with a hint ----
+        screen.selectNode("/system/raw");
+        screen.submitCb = null;               // #3 left one behind; refusal must not
+        screen.openSetForm();
+        check("#4 form not opened", screen.submitCb === null,
+              "submitCb set = the bug (submit would die on 'no items match selector')");
+        check("#4 hint names the id problem", /no id/.test(screen.hint),
+              "hint=" + screen.hint);
     } catch (e) {
         fails.push("threw: " + (e && e.message ? e.message : String(e)));
     }
@@ -105,7 +161,7 @@ setTimeout(function () {
         console.error("FAIL:\n  " + fails.join("\n  "));
         exit(1);
     } else {
-        console.log("OK: cli-view regressions (#1 cursor preserve, #2 dirty-only set)");
+        console.log("OK: cli-view regressions (#1 cursor preserve, #2 dirty-only set, #3 id-targeted set, #4 id-less set refused)");
         exit(0);
     }
 }, 120);
