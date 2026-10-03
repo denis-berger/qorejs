@@ -1497,8 +1497,8 @@ as one thin vertical slice. What was built, and what it decided:
 - **Tests** (§11.4 tier 1 as planned, but stronger): `wui.js` itself runs in
   qorejs against a ~60-line fake DOM — `tests/tui/test-wui-rung1.sh` +
   `wui-dom-check.js` (dom / hostile / login / render), plus
-  `QOREJS_WEB_SMOKE=1` headless Chrome (retried: `--dump-dom` snapshots before
-  the script ~1 in 6 cold starts). Docs: `docs/wui/README.md`.
+  `QOREJS_WEB_SMOKE=1` headless Chrome (then retried `--dump-dom`; since §11.8
+  driven over CDP). Docs: `docs/wui/README.md`.
 
 ### 11.7 Rung 1, slice 2 — LANDED 2026-10-02: keyed `Repeater` + TodoMVC
 
@@ -1676,8 +1676,9 @@ The Chrome smoke also turned out to be quietly flaky. `--dump-dom
 --virtual-time-budget` does not wait for WebSocket traffic, so a page that
 renders after a round trip is snapshotted empty. The retry loop hid this
 until the env handshake made it common. The smoke now drives Chrome over CDP
-(`tests/tui/chrome-cdp.js`, in qorejs) and waits for the page's own `open`
-status.
+(`tests/tui/chrome-cdp.js`, in qorejs; shell side `chrome-cdp.sh`, sourced by
+both rung tests — rung 0's smoke moved too) and waits for a page-specific
+readiness expression (default: the shell's `open` status).
 
 Tests: `wui-dom-check.js` gained a fake window (location, history,
 matchMedia, sessionStorage), and modes `route`/`path`, `resume`, `grace` and

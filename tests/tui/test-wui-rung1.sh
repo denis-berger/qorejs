@@ -200,26 +200,8 @@ stop_server
 echo "ok: examples/wui/dashboard.qml, per tab and broadcast"
 
 # --- 10. real browser, opt-in ------------------------------------------------------------
-# Driven over the DevTools protocol (chrome-cdp.js), in real time: --dump-dom
-# with --virtual-time-budget does not wait for WebSocket traffic, so a page that
-# renders after a round trip (the env handshake, a deep link) was snapshotted
-# before it existed — a flake the old retry loop only hid.
-cdp_dom() {   # <path> <WxH> [until-js]  ->  $tmp/dom.html
-    rm -rf "$tmp/cdp"; mkdir -p "$tmp/cdp"
-    "$chrome" --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
-        --remote-debugging-port=0 --remote-allow-origins='*' \
-        --user-data-dir="$tmp/cdp" about:blank >/dev/null 2>&1 &
-    local cpid=$! dport="" wsu="" rc
-    for _ in $(seq 1 100); do [ -s "$tmp/cdp/DevToolsActivePort" ] && break; sleep 0.1; done
-    dport=$(head -1 "$tmp/cdp/DevToolsActivePort" 2>/dev/null)
-    wsu=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
-          | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
-    timeout 40 "$BIN" chrome-cdp.js "$wsu" "http://127.0.0.1:$port$1" "$2" - "${3:-}" >"$tmp/cdp.out" 2>&1
-    rc=$?
-    kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
-    sed -n '/^DOM-BEGIN$/,/^DOM-END$/p' "$tmp/cdp.out" | sed '1d;$d' >"$tmp/dom.html"
-    [ "$rc" = 0 ] || { grep '^CDP' "$tmp/cdp.out"; return 1; }
-}
+# Driven over the DevTools protocol in real time (chrome-cdp.sh / chrome-cdp.js).
+. ./chrome-cdp.sh
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
     if [ -z "$chrome" ]; then

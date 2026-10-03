@@ -349,7 +349,8 @@ client. It covers:
 
 With `QOREJS_WEB_SMOKE=1` it also loads the fixture, TodoMVC, a path-mode deep
 link and the dashboard in headless Chrome. `tests/tui/chrome-cdp.js` drives
-Chrome over the DevTools protocol and waits for the page to open. It does not
+Chrome over the DevTools protocol (shell helper `chrome-cdp.sh`, shared with
+the rung 0 smoke) and waits for the page to open. It does not
 use `--dump-dom`: that captures the page before the WebSocket round trips
 complete.
 

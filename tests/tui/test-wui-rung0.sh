@@ -264,15 +264,16 @@ if command -v openssl >/dev/null 2>&1 &&
 fi
 
 # --- 6. real browser, opt-in ----------------------------------------------------
+# Driven over the DevTools protocol in real time (chrome-cdp.sh / chrome-cdp.js).
+. ./chrome-cdp.sh
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
     if [ -z "$chrome" ]; then
         echo "SKIP: QOREJS_WEB_SMOKE=1 but no Chrome/Chromium found"
     else
         start_server "$DEVICE" 127.0.0.1:0
-        timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
-            --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
-            --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>/dev/null
+        cdp_dom / 1280x800 "document.querySelector('.pill.open') && (document.querySelector('output[aria-label=model]') || {}).textContent === 'CM4'" \
+            || die "browser never reached open"
         grep -q 'class="pill open">open<' "$tmp/dom.html" || die "browser never reached open"
         for p in systemDescription cpuTemperature model ledOn; do
             grep -q "<td class=\"name\">$p<" "$tmp/dom.html" || die "browser page lacks $p"
@@ -284,11 +285,9 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         # A credentialed device: the refused upgrade must turn into the login
         # form (probe -> 401 -> "required"), not an endless "reconnecting" veil.
         QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" 127.0.0.1:0
-        timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
-            --user-data-dir="$tmp/chrome2" --virtual-time-budget=4000 \
-            --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom2.html" 2>/dev/null
-        grep -q '<form id="login">' "$tmp/dom2.html" || die "browser did not offer the login form"
-        grep -q 'class="pill unauthorized"' "$tmp/dom2.html" || die "browser status not unauthorized"
+        cdp_dom / 1280x800 "document.querySelector('.pill.unauthorized')" \
+            || die "browser status never reached unauthorized"
+        grep -q '<form id="login">' "$tmp/dom.html" || die "browser did not offer the login form"
         stop_server
         echo "ok: credentialed device shows the login form in headless Chrome"
     fi
