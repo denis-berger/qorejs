@@ -1,7 +1,7 @@
 # CLI → Wui projection — the third front-end over `lib/cli.js`
 
-> **Status: slices 1–2 LANDED (2026-10-03) — the `ids` selector (§4.1) and the
-> read path (the `CliWeb` module); slices 3–4 open.** The last open item of
+> **Status: slices 1–3 LANDED (2026-10-03) — the `ids` selector (§4.1), the
+> read path (the `CliWeb` module) and the write path; slice 4 open.** The last open item of
 > `plans/hierarchical-cli.md` (§Projections, step 6's "Wui projection
 > remains"). WUI rung 1 + rung 2 slices 1–2 have landed (`plans/wui.md` §11), so
 > nothing upstream blocks it. It is also the first real app built on WUI
@@ -148,7 +148,7 @@ is unchanged: ids are opaque and not something to type.
 `cli-view.qml` has the same latent race: it uses `String(tbl.currentIndex)`
 after a re-print. It switches to `ids` in the same slice.
 
-### 4.2 Typed custom-verb params (an open question: decide in slice 3)
+### 4.2 Typed custom-verb params (DECIDED in slice 3: (a) + (b) fallback)
 
 `cli.verb(name, run, params, help)` takes `params`, but the framework never
 reads it (rtt-cli passes `[]` and parses `opts.args` itself). For the web
@@ -159,8 +159,12 @@ there are two options:
 - **(b)** Bare button plus one free-text "args" `Input`, split like the line
   grammar into `opts.args`/`opts.params`.
 
-Leaning (a) + (b) fallback. (a) gives verbs the same typed-validation story as
-`set`.
+Decided: (a) + (b) fallback. `cli.verb`'s `params` is schema-shaped when it is
+a non-array object: normalized at declaration (`cv.schema`), and
+`execCustomVerb` validates + coerces + defaults `opts.params` like `add` BEFORE
+`run()` — in the core, so a typed line (`/box reboot mode=warm`) gets the same
+field errors as the web form. An array (rtt-cli's `[]`) stays free-form: a bare
+button plus the shared args line.
 
 ### 4.3 Not changed
 
@@ -250,8 +254,39 @@ All in the existing WUI harness (`tests/tui/test-wui-rung1.sh` style:
    the fixture's push Timer sits beside it; (b) `visible: false` is an inline
    `display:none` (§9.4a), so the table pane HIDES on a container node instead
    of leaving the stale table drawn — asserted in `cli` mode.
-3. **Write path:** set/add forms, field errors, remove with inline confirm,
-   custom verbs (settle §4.2), export `Pre`. Rest of the `cli` mode.
+3. **Write path** *(LANDED 2026-10-03)*: in `CliView.qml` — a toolbar (`add`
+   on a resource, `edit` on a singleton, one button per custom verb filtered by
+   `verbs`, the args line when a free-form verb exists, `export`), per-row
+   `edit`/`remove` with an inline confirm (`confirming` on the keyed delegate,
+   so it survives re-prints; `yes` re-checks it, so a forged click without the
+   confirm step does nothing), and one schema-driven `Form` for add/set/typed
+   verb: string/int/float → `Input` (`Number` for numbers), bool → checkbox,
+   enum → `Select` (a blank first option when unset), readOnly → shown
+   disabled, never submitted; set submits only DIRTY fields (vs the pre-fill),
+   add skips empty ones; field errors render under their field (`invalid`
+   class), field-less ones on the form; verb/export/remove output in a `Pre`.
+   Every write subtree sits behind a count-model `Repeater` (0 when readOnly) —
+   the slice-2 hostile check still sees zero write controls. Deviation from
+   §1's table: a singleton keeps its one-row table and gets `edit` (one form
+   path for both kinds) instead of a form as the page body. §4.2 settled
+   (above). Tests: `wui-dom-check.js cli-write` (dirty-only set — a form
+   opened before the fixture's push, submitted after it, must not write
+   `load` back; field error then fix; add with a required error; forged `yes`;
+   remove with confirm across a reorder by the fixture's `rotate` verb, hitting
+   exactly the clicked id; typed verb form; free-form args line; export; a
+   live backend's refusal on the form), `tests/test-cli.js` typed-verb case.
+   Findings: (a) **a WUI patcher defect** — an event flushed only ITS OWN
+   node's pending write-backs, so a Save button clicked within the debounce
+   window after typing in a field reached the document BEFORE the typed value
+   (any form with a submit button raced). `lib/web/wui.js` now keeps a dirty
+   registry and `_flushAll()`s before every event and hook emit; regression in
+   the generic `dom` mode (`fixtures/wui-app.qml` save button — fails on the
+   old patcher). (b) `value: ""` is a schema default and never reaches the
+   DOM, so a blank `<option>` must also have EMPTY text — an option with no
+   value attribute submits its text. (c) a live backend has no capability
+   flag, so `add`/`edit` are offered on it and the core's "read-only" refusal
+   lands on the form; a backend `writable` hint would let the view omit them
+   (core follow-up, not built).
 4. **Example + docs:** `examples/wui/cli-admin.qml` over a tree mixing
    `/proc` (live), a sql resource and a qobject singleton, plus
    `examples/wui/web/cli.css`. Also a `docs/wui/` page,

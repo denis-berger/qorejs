@@ -1,8 +1,10 @@
 #!/bin/bash
-# CliWeb read path (plans/cli-wui.md slice 2): the pure-QML `CliWeb` module
-# over lib/cli.js, served by --serve-web and driven two ways —
+# CliWeb (plans/cli-wui.md slices 2-3): the pure-QML `CliWeb` module over
+# lib/cli.js, served by --serve-web and driven three ways —
 #   1. `cli`        the real wui.js patcher against the fake DOM (deep link,
 #                   nav, table = print, bool tint, help, push, poll-storm)
+#   1b.`cli-write`  the write path: dirty-only set, field errors, add, remove
+#                   with confirm across a reorder, typed + free verbs, export
 #   2. `cli-hostile` a viewer-principal raw client: readOnly must mean the
 #                   write controls are never CREATED (zero button/input/form
 #                   in the dump), not hidden
@@ -46,6 +48,8 @@ check() {   # <mode> <marker> [args...]
 # --- 1. the read path -------------------------------------------------------------
 start_server "$APP" 127.0.0.1:0
 check cli 'CLI OK'
+check cli-write 'CLI-WRITE OK'
+echo "ok: CliWeb write path — set/add/remove/verbs/export"
 stop_server
 echo "ok: CliWeb read path — deep link, nav, table, tint, help, push, poll-storm"
 

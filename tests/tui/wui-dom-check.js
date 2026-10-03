@@ -25,6 +25,9 @@
 //   qorejs wui-dom-check.js cli <host:port>      CliWeb read path (fixtures/cli-web.qml):
 //                                                 deep link, nav, table, bool tint, help,
 //                                                 push, and the poll-storm zero-frame check
+//   qorejs wui-dom-check.js cli-write <host:port> CliWeb write path: dirty-only set,
+//                                                 field errors, add, remove w/ confirm
+//                                                 across a reorder, typed + free verbs
 //   qorejs wui-dom-check.js cli-hostile <host:port> <cookie>
 //                                                 readOnly viewer: zero write controls in
 //                                                 the dump (readOnly = never created)
@@ -322,6 +325,16 @@ if (mode === "dom") {
         if (sent !== 1) throw new Error("two keystrokes sent " + sent + " frames (debounce)");
         if (k("draft").value !== "hello") throw new Error("echo clobbered the input");
         pass("typing: one debounced set, page state follows, no echo");
+
+        // --- a click on ANOTHER node flushes this one's pending write first
+        var inp0 = k("draft");
+        inp0.value = "racy";
+        inp0.dispatch("input");                      // pending (debounced)
+        k("save").dispatch("click");                 // at once — no wait
+        return until("save saw the typed value", function () { return k("saved").text() !== ""; });
+    }).then(function () {
+        if (k("saved").text() !== "racy") throw new Error("Save saw " + k("saved").text() + " (click overtook the typing)");
+        pass("an event flushes EVERY node's pending write first (Save after typing)");
 
         // --- Enter: the payload carries the value, the server clears it ----
         var inp = k("draft");
@@ -1358,6 +1371,199 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "cli-write") {
+    // CliWeb write path against fixtures/cli-web.qml (plans/cli-wui.md slice 3):
+    // dirty-only set (a concurrent push survives), field errors, add (+ a
+    // required error), remove behind an inline confirm that survives a reorder
+    // and hits exactly the clicked id, a forged "yes" with no confirm, a typed
+    // verb form, a free-form verb's args line, export, a read-only backend's
+    // refusal surfaced on the form.
+    var docW = new FakeDocument();
+    var winW = new FakeWindow("/#/device/system");
+    var appW = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docW, root: docW.root,
+                             window: winW, debounce: 40 });
+    var qw = function (c, under) { return byClass(under || docW.root, c)[0]; };
+    var shownW = function (e) {
+        for (; e && e !== docW.root; e = e.parentNode) if (e.style && e.style.display === "none") return false;
+        return !!e;
+    };
+    var cellsOf = function (tr) {
+        return kids(tr).filter(function (e) { return e.tagName === "TD" && !hasClass(e, "cliweb-actions"); })
+            .map(function (c) { return c.text(); });
+    };
+    var rowsW = function () {
+        var tb = all(docW.root, function (e) { return e.tagName === "TBODY"; })[0];
+        return tb ? kids(tb) : [];
+    };
+    var rowNamed = function (n) { return rowsW().filter(function (tr) { return cellsOf(tr)[0] === n; })[0]; };
+    var names = function () { return rowsW().map(function (tr) { return cellsOf(tr)[0]; }).join(","); };
+    var form = function () { return qw("cliweb-form"); };
+    var field = function (name) {
+        return all(form(), function (e) {
+            return (e.tagName === "INPUT" || e.tagName === "SELECT") && e.attributes.name === name;
+        })[0];
+    };
+    var fieldErr = function (name) {
+        var box = field(name).parentNode, s = qw("cliweb-fielderr", box);
+        return s && shownW(s) ? s.text() : "";
+    };
+    var type = function (name, v) { var el = field(name); el.value = v; el.dispatch("input"); };
+    var choose = function (name, v) { var el = field(name); el.value = v; el.dispatch("change"); };
+    var click = function (c, under) { return qw(c, under).dispatch("click"); };
+    var out = function () { var o = qw("cliweb-output"); return o && shownW(o) ? o.text() : ""; };
+    var go = function (h) { winW.followHash(h); };
+
+    until("singleton", function () {
+        return appW.status === "open" && rowsW().length === 1 && cellsOf(rowsW()[0]).join() === "box-7,3";
+    }).then(function () {
+        // --- set on a singleton, dirty-only: open the form BEFORE the
+        // fixture's push (load 3 -> 9 at 1600ms), submit only hostname after
+        // it. Echoing the whole form would write load=3 back over the push.
+        click("cliweb-edit");
+        return until("form", function () { return form() && field("hostname") && field("hostname").value === "box-7"; });
+    }).then(function () {
+        if (field("load").value !== "3" || field("load").type !== "number") throw new Error("load pre-fill/type");
+        pass("singleton edit: form pre-filled from the row, int -> number input");
+        return until("push lands", function () { return cellsOf(rowsW()[0])[1] === "9"; }, 4000);
+    }).then(function () {
+        type("hostname", "box-8");
+        click("cliweb-submit");
+        return until("set applied", function () { return cellsOf(rowsW()[0]).join() === "box-8,9" && !form(); });
+    }).then(function () {
+        pass("set submits only the dirty field: a concurrent push (load=9) survives");
+
+        // --- free-form verb: the args line
+        var args = qw("cliweb-args");
+        if (!shownW(args)) throw new Error("args line hidden for a free-form verb");
+        args.value = "now force";
+        args.dispatch("input");
+        all(docW.root, function (e) { return e.attributes && e.attributes["data-verb"] === "reboot"; })[0].dispatch("click");
+        return until("verb output", function () { return out() === "rebooting now force"; });
+    }).then(function () {
+        pass("free-form verb: button + args line -> envelope text in the output pane");
+
+        go("#/net/interface");
+        return until("interface", function () { return names() === "eth0,usb0,lo"; });
+    }).then(function () {
+        if (out() !== "") throw new Error("output pane survived navigation");
+        // --- set on a resource row: field error, then fixed
+        click("cliweb-rowedit", rowNamed("eth0"));
+        return until("eth0 form", function () { return form() && field("name") && field("name").value === "eth0"; });
+    }).then(function () {
+        var addr = field("address");
+        if (!addr.disabled || addr.value !== "10.0.0.4") throw new Error("readOnly field not shown disabled");
+        if (field("kind").tagName !== "SELECT" || field("kind").value !== "ether") throw new Error("enum select");
+        if (field("up").type !== "checkbox" || field("up").checked !== true) throw new Error("bool checkbox");
+        if (all(field("kind"), function (e) { return e.tagName === "OPTION"; }).length !== 2)
+            throw new Error("enum options");
+        pass("row edit: string/enum/bool/int widgets, readOnly shown disabled");
+        type("mtu", "100");
+        click("cliweb-submit");
+        return until("field error", function () { return /below min/.test(fieldErr("mtu")); });
+    }).then(function () {
+        if (!hasClass(field("mtu").parentNode, "invalid")) throw new Error("no invalid class");
+        if (cellsOf(rowNamed("eth0"))[3] !== "1500") throw new Error("bad value written");
+        pass("validation error renders on its field, nothing written");
+        type("mtu", "9000");
+        var up = field("up"); up.checked = false; up.dispatch("change");
+        click("cliweb-submit");
+        return until("eth0 updated", function () {
+            var c = rowNamed("eth0") && cellsOf(rowNamed("eth0"));
+            return c && c[3] === "9000" && c[2] === "false" && !form();
+        });
+    }).then(function () {
+        pass("fixed + resubmitted: written by id, form closed");
+
+        // --- add: required error, then a real row
+        click("cliweb-add");
+        return until("add form", function () { return form() && field("mtu") && field("mtu").value === "1500"; });
+    }).then(function () {
+        // value "" is the default (never sent); a real <select> then shows its
+        // first option — which must be the blank one (no value attr, no text:
+        // an option without a value attribute submits its text).
+        var opt0 = all(field("kind"), function (e) { return e.tagName === "OPTION"; })[0];
+        if (field("kind").value || opt0.attributes.value || opt0.text() !== "")
+            throw new Error("unset enum not blank");
+        click("cliweb-submit");
+        return until("required", function () { return /required/.test(fieldErr("name")); });
+    }).then(function () {
+        type("name", "wlan0");
+        choose("kind", "ether");
+        click("cliweb-submit");
+        return until("added", function () { return names() === "eth0,usb0,lo,wlan0" && !form(); });
+    }).then(function () {
+        if (cellsOf(rowNamed("wlan0")).join() !== "wlan0,ether,false,1500,")
+            throw new Error("added row " + cellsOf(rowNamed("wlan0")).join());
+        pass("add: required error on its field, then a row with the default applied");
+
+        // --- a forged "yes" with no confirm step: nothing removed
+        click("cliweb-yes", rowNamed("eth0"));
+        return sleep(200);
+    }).then(function () {
+        if (names() !== "eth0,usb0,lo,wlan0") throw new Error("a forged yes removed: " + names());
+        pass("forged yes (no confirm): ignored");
+
+        // --- remove with confirm, list reordered underneath
+        var usb = rowNamed("usb0");
+        click("cliweb-remove", usb);
+        return until("confirming", function () { return hasClass(usb, "confirming"); }).then(function () {
+            if (!shownW(qw("cliweb-yes", usb)) || shownW(qw("cliweb-remove", usb)))
+                throw new Error("confirm controls");
+            all(docW.root, function (e) { return e.attributes && e.attributes["data-verb"] === "rotate"; })[0]
+                .dispatch("click");
+            return until("rotated", function () { return names() === "usb0,lo,wlan0,eth0"; });
+        }).then(function () {
+            if (rowNamed("usb0") !== usb || !hasClass(usb, "confirming"))
+                throw new Error("the confirming row did not survive the reorder");
+            click("cliweb-yes", usb);
+            return until("removed", function () { return names() === "lo,wlan0,eth0"; });
+        });
+    }).then(function () {
+        pass("remove: inline confirm survives a reorder, drops exactly the clicked id");
+
+        // --- typed verb: a form, its own validation
+        all(docW.root, function (e) { return e.attributes && e.attributes["data-verb"] === "ping"; })[0]
+            .dispatch("click");
+        return until("verb form", function () { return form() && field("count") && field("count").value === "3"; });
+    }).then(function () {
+        click("cliweb-submit");
+        return until("host required", function () { return /required/.test(fieldErr("host")); });
+    }).then(function () {
+        type("host", "gw");
+        click("cliweb-submit");
+        return until("ping out", function () { return out() === "ping gw x3" && !form(); });
+    }).then(function () {
+        pass("typed verb: schema form, field error, envelope text out");
+
+        click("cliweb-export");
+        return until("export", function () { return /\/net\/interface add name=lo/.test(out()); });
+    }).then(function () {
+        if (/address=/.test(out())) throw new Error("export leaked a readOnly field");
+        pass("export: the node's replay script in the output pane");
+
+        // --- a read-only backend: the core's refusal on the form
+        go("#/net/link");
+        return until("link", function () { return names() === "enp0,enp1"; });
+    }).then(function () {
+        click("cliweb-add");
+        return until("link add form", function () { return form() && field("label"); });
+    }).then(function () {
+        type("label", "x");
+        click("cliweb-submit");
+        return until("refused", function () {
+            var e = qw("cliweb-formerr");
+            return e && shownW(e) && /read-only/.test(e.text());
+        });
+    }).then(function () {
+        click("cliweb-cancel");
+        return until("closed", function () { return !form(); });
+    }).then(function () {
+        pass("read-only backend: refusal shown on the form, cancel closes it");
+        clearTimeout(guard);
+        print("CLI-WRITE OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -1391,6 +1597,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-hostile|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-hostile|render|login <host:port> [cookie]");
     exit(2);
 }

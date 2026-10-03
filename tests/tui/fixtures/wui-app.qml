@@ -67,4 +67,9 @@ Page {
         }
     }
     Button { attrs: ({ "data-k": "later" }); text: "later"; onClicked: later.start() }
+    // A Save button reading ANOTHER node's input-owned value: the click must
+    // arrive after that input's pending (debounced) write-back.
+    property string saved: ""
+    Button { attrs: ({ "data-k": "save" }); text: "save"; onClicked: page.saved = page.draft }
+    Span { attrs: ({ "data-k": "saved" }); text: page.saved }
 }

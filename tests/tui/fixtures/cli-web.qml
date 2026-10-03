@@ -7,7 +7,8 @@
 //   /net/link     — resource over live (read-only /proc-style rows)
 //   /device/system — singleton over a qobject (NOTIFY push; the Timer below
 //                    writes a property directly — the "out-of-band JS write"
-//                    push check), plus a custom verb for slice 3.
+//                    push check), plus a FREE-FORM custom verb (args line);
+//                    /net/interface carries a TYPED one (a form).
 // readOnly follows the principal (§2.4): served as "viewer", the write
 // controls must never be created.
 import QtQml
@@ -36,7 +37,26 @@ Page {
                         { name: "eth0", kind: "ether",    up: true,  mtu: 1500,  address: "10.0.0.4" },
                         { name: "usb0", kind: "ether",    up: false, mtu: 1500,  address: "" },
                         { name: "lo",   kind: "loopback", up: true,  mtu: 65536, address: "127.0.0.1" }
-                    ])
+                    ]),
+                    // A TYPED verb (schema-shaped params, §4.2): the view
+                    // renders a form, the core validates before run().
+                    verbs: [ cli.verb("ping", function (n, o) {
+                        return "ping " + o.params.host + " x" + o.params.count;
+                    }, { host: { type: "string", required: true },
+                         count: { type: "int", min: 1, max: 10, default: 3 } }, "ping a host"),
+                    // Free-form: move the first row to the end (re-added, so
+                    // it gets a new id) — reorders the list UNDER a pending
+                    // remove confirm, the §4.1 regression.
+                    cli.verb("rotate", function (n) {
+                        var rows = n.backend.list();
+                        if (!rows.length) return "empty";
+                        var first = rows[0];
+                        n.backend.remove(first.id);
+                        var copy = Object.assign({}, first);
+                        delete copy.id;
+                        n.backend.add(copy);
+                        return "rotated " + first.name;
+                    }, [], "move the first row to the end") ]
                 }),
                 link: cli.resource({
                     schema: { label: "string", speed: "int" },
@@ -49,7 +69,9 @@ Page {
                 system: cli.singleton({
                     schema: { hostname: "string", load: "int" },
                     backend: cli.qobject(sysobj),
-                    verbs: [ cli.verb("reboot", function () { return "rebooting"; }, [], "restart the box") ]
+                    verbs: [ cli.verb("reboot", function (n, o) {
+                        return ("rebooting " + (o.args || []).join(" ")).trim();
+                    }, [], "restart the box") ]
                 })
             }
         });

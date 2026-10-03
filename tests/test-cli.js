@@ -632,6 +632,41 @@ t.run("id-less rows are unnameable, not named \"undefined\"", function () {
     t.equal(d.exec('/thing', 'print').items.length, 2, 'still nothing removed');
 });
 
+t.run("typed verb params: schema-shaped params validate + coerce + default", function () {
+    var seen = null;
+    var d = cli.tree({
+        box: cli.singleton({
+            schema: { hostname: 'string' },
+            backend: cli.array([{ hostname: 'h' }]),
+            verbs: [
+                cli.verb('reboot', function (n, opts) { seen = opts.params; return 'in ' + opts.params.delay; },
+                         { delay: { type: 'int', min: 0, max: 60, default: 5 },
+                           mode: { type: 'enum', values: ['soft', 'hard'], required: true } },
+                         'restart the box'),
+                cli.verb('free', function (n, opts) { return (opts.args || []).join(' '); }, [])
+            ]
+        })
+    });
+    var env = d.exec('/box', 'reboot', { params: { delay: '99' } });
+    t.equal(env.ok, false, 'bad params rejected before run');
+    t.equal(seen, null, 'run never called');
+    var fields = env.errors.map(function (e) { return e.field; }).sort().join(',');
+    t.equal(fields, 'delay,mode', 'every field error reported, field-tagged');
+    env = d.exec('/box', 'reboot', { params: { mode: 'soft' } });
+    t.equal(env.ok, true, 'valid call runs');
+    t.equal(env.text, 'in 5', 'default applied');
+    env = d.exec('/box', 'reboot', { params: { mode: 'hard', delay: '7' } });
+    t.equal(seen.delay, 7, 'coerced to int');
+    // The line grammar gets the same validation (one model path).
+    env = d.dispatch('/box reboot mode=warm');
+    t.match(env, /not in/, 'typed line rejected with the enum error');
+    // A free-form verb is unchanged: args through, nothing validated.
+    t.equal(d.exec('/box', 'free', { args: ['a', 'b=c'] }).text, 'a b=c', 'free-form verb untouched');
+    var nodeV = d.node('/box').customVerbs;
+    t.ok(nodeV[0].schema && nodeV[0].schema.length === 2, 'typed verb exposes a normalized schema');
+    t.equal(nodeV[1].schema, null, 'free-form verb has no schema');
+});
+
 // ---- CRUD rung C: find + grammar wiring (dispatch) ----------------------
 
 t.run("find filters and sets indices for later set", function () {
