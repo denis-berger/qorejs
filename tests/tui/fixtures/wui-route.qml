@@ -12,6 +12,7 @@ Page {
 
     Span { attrs: ({ "data-k": "path" }); text: router.path + (router.query.q ? "?q=" + router.query.q : "") }
     Span { attrs: ({ "data-k": "bp" }); text: vp.breakpoint }
+    Span { attrs: ({ "data-k": "nomatch" }); text: router.path + (router.match("/nowhere") === null ? " null" : " NOT-NULL") }
     Nav {
         A { attrs: ({ "data-k": "to-b" }); href: router.mode === Router.Path ? "/b" : "#/b"; text: "b" }
         A { attrs: ({ "data-k": "to-todo" }); href: "/todo/5"; text: "todo 5" }

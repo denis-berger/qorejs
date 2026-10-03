@@ -33,6 +33,18 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 > recovery, broadcast mode. TodoMVC runs (`examples/wui/todo.qml`). **Not
 > yet:** client-side hooks, server-side first paint (SSR).
 
+## Examples
+
+| | |
+|---|---|
+| `examples/wui/hello.qml` | the basics: bound text, a button, the two-way input idiom |
+| `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
+| `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a notice board shared by every viewer under `--broadcast` |
+
+```bash
+qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
+```
+
 ## Running
 
 ```bash
@@ -46,6 +58,10 @@ qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
 | `ws /wui` | one session per browser tab (or one shared document: `--broadcast`) |
 | `/_qore/login`, `/_qore/logout`, `/_qore/session` | [browser login](../tui/15-device-state.md#browser-login), same as `--serve-state` |
 | anything else | the `--web-root` directory, if you gave one (stylesheets, images). Any other path a browser navigates to gets the shell, so a deep link into a [`Router`](#routing) app works |
+
+Relative URLs in the document (`stylesheets: ["app.css"]`, `Img { src: "logo.png" }`)
+resolve against the app root (the shell sets `<base href="/">`). So they keep
+working on a deep link like `/proc/1`.
 
 **Each browser tab gets its own instance of the document** (one `Session`, an
 isolated engine). Two tabs do not share state; put shared state in `Sql`/`Fs`.
@@ -331,8 +347,11 @@ client. It covers:
 - resume and grace;
 - broadcast.
 
-With `QOREJS_WEB_SMOKE=1` it renders the fixture, TodoMVC and a path-mode deep
-link in headless Chrome.
+With `QOREJS_WEB_SMOKE=1` it also loads the fixture, TodoMVC, a path-mode deep
+link and the dashboard in headless Chrome. `tests/tui/chrome-cdp.js` drives
+Chrome over the DevTools protocol and waits for the page to open. It does not
+use `--dump-dom`: that captures the page before the WebSocket round trips
+complete.
 
 ## Adding an element
 

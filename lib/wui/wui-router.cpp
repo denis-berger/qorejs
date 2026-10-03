@@ -110,23 +110,28 @@ void WuiRouter::back()
 
 QVariant WuiRouter::match(const QString& pattern) const
 {
+    QVariantMap params;
+    // An invalid QVariant would reach JS as `undefined`; the contract is null.
+    return matches(pattern, &params) ? QVariant(params) : QVariant::fromValue(nullptr);
+}
+
+bool WuiRouter::matches(const QString& pattern, QVariantMap* params) const
+{
     const QStringList pat = segments(pattern);
     const QStringList got = segments(m_path);
-    QVariantMap params;
+    params->clear();
     for (int i = 0; i < pat.size(); ++i) {
         const QString& p = pat.at(i);
         if (p == u'*' && i == pat.size() - 1) {
-            params.insert(QStringLiteral("*"), QStringList(got.mid(i)).join(u'/'));
-            return params;
+            params->insert(QStringLiteral("*"), QStringList(got.mid(i)).join(u'/'));
+            return true;
         }
         if (i >= got.size())
-            return {};
+            return false;
         if (p.startsWith(u':'))
-            params.insert(p.mid(1), got.at(i));
+            params->insert(p.mid(1), got.at(i));
         else if (p != got.at(i))
-            return {};
+            return false;
     }
-    if (got.size() != pat.size())
-        return {};
-    return params;
+    return got.size() == pat.size();
 }

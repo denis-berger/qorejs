@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Relative URLs (Page.stylesheets, Img.src) resolve against the app root,
+     where --web-root serves them — also when a path-mode Router deep link
+     (/proc/1) served this shell. -->
+<base href="/">
 <title>…</title>
 <!-- The shell `qorejs --serve-web` serves at `/` (plans/wui.md). Everything the
      user sees is built inside #wui by /_qore/wui.js from the server's frames;

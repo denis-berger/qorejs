@@ -1723,6 +1723,14 @@ Ideas and explorations — see `plans/` for details. No version assignment.
   allow-list tokenizer with `createElement`, never `innerHTML`, plus
   `escapeHtml()`. Tests: `wui-dom-check.js` fake window + `route`/`path`/
   `resume`/`grace`/`broadcast` modes; Chrome smoke adds a path-mode deep link.
+  Example: `examples/wui/dashboard.qml` (live `/proc`, path routes, deep links,
+  Viewport, a `--broadcast` notice board), whose first real-browser look found
+  two defects: relative stylesheets broke on deep links (fixed: `<base
+  href="/">` in the shell) and `Router.match()` returned `undefined` (an invalid
+  `QVariant` is undefined in JS, not null). **Chrome smoke runs over CDP now**
+  (`tests/tui/chrome-cdp.js`): `--dump-dom --virtual-time-budget` does not wait
+  for WebSocket traffic, so it snapshotted round-trip pages empty — a flake the
+  old retry loop hid.
   Next (rung 2+): hooks (§9.8a), SSR/adopt-and-patch, thread-per-connection.
 - **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-

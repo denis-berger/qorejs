@@ -744,8 +744,8 @@ bool WuiSync::applyBreakpoint(Peer* p, const QJsonValue& index)
     if (m_page->isBroadcast()) {
         if (!m_warnedSharedViewport) {
             m_warnedSharedViewport = true;
-            qWarning("Wui: a broadcast document has no one window to follow — "
-                     "Viewport stays at its fallback");
+            qInfo("Wui: broadcast — Viewport follows no single window and stays at "
+                  "its fallback (style per window with CSS @media)");
         }
         return true;
     }

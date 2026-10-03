@@ -1660,9 +1660,28 @@ features small.
   left"`, and its filters are plain `#/active` links read by a `Router`. The
   back button works with no navigation code in the app.
 
+**The dashboard example** (`examples/wui/dashboard.qml`) found three defects
+the fixtures had not:
+- Relative stylesheets broke on every path-mode deep link (`/proc/1` asked for
+  `/proc/dashboard.css`). The shell now sets `<base href="/">`.
+- `Router.match()` returned `undefined` on a miss: an invalid `QVariant`
+  reaches JS as undefined, not null. It now returns null, and Route uses an
+  internal bool matcher.
+- It suggested `--broadcast` while relying on `Viewport` for its phone
+  layout, which broadcast cannot have. The sidebar-to-tab-bar change moved to
+  an `@media` rule, which is the plan's own rule (§5.3: restyling is CSS), and
+  `Viewport` keeps only real tree changes.
+
+The Chrome smoke also turned out to be quietly flaky. `--dump-dom
+--virtual-time-budget` does not wait for WebSocket traffic, so a page that
+renders after a round trip is snapshotted empty. The retry loop hid this
+until the env handshake made it common. The smoke now drives Chrome over CDP
+(`tests/tui/chrome-cdp.js`, in qorejs) and waits for the page's own `open`
+status.
+
 Tests: `wui-dom-check.js` gained a fake window (location, history,
 matchMedia, sessionStorage), and modes `route`/`path`, `resume`, `grace` and
-`broadcast`. `dom` checks the sanitizer, `todo` follows hash links and the
+`broadcast`, plus `dashboard` for the example. `dom` checks the sanitizer, `todo` follows hash links and the
 back button, and the Chrome smoke adds a path-mode deep link and the
 sanitized markup. `test-http-server.js` covers the SPA fallback.
 

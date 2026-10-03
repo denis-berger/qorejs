@@ -51,7 +51,8 @@ public:
     Q_INVOKABLE void navigate(const QString& to);   // push a history entry
     Q_INVOKABLE void replace(const QString& to);    // … or replace the current one
     Q_INVOKABLE void back();
-    Q_INVOKABLE QVariant match(const QString& pattern) const;
+    Q_INVOKABLE QVariant match(const QString& pattern) const;   // captures, or null
+    bool matches(const QString& pattern, QVariantMap* params) const;
 
     // The browser's location (pathname + search + hash), from the sync core.
     void applyLocation(const QString& loc);

@@ -1,0 +1,338 @@
+// A device dashboard — the Wui features a single-page app needs, in one file:
+//
+//   qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
+//
+// then open http://<device>:4242/ in as many browsers as you like.
+//
+//  - --broadcast: ONE document for every viewer. They all see the same live
+//    numbers, the viewer counter, and a notice any of them posts. Without the
+//    flag every tab gets its own instance (and its own notice) — try both.
+//  - Router { mode: Router.Path }: real URLs. /processes and /proc/1 are deep
+//    links; the address bar, back/forward and reload all work.
+//  - Route: each page is built only while its URL matches — nothing on the
+//    process table costs anything while you look at the overview, and the
+//    /proc scan runs only while someone is on that page.
+//  - Viewport vs CSS: the sidebar turning into a tab bar on a phone is pure
+//    restyling, so it is an @media rule in dashboard.css and works everywhere.
+//    Viewport is for when the TREE must differ: a narrow tab drops the load
+//    sparkline and the State column. It follows each viewer's window — so
+//    under --broadcast, one shared tree, it stays at its fallback ("wide").
+//  - The keyed Repeater: the load history shifts every second, but a tick is
+//    one new bar in and one old bar out — the other 29 bars are not touched.
+//  - html + escapeHtml(): the notice banner is markup around viewer-typed text.
+//
+// Reads /proc and /sys, so Linux only. It uses the qorejs globals (QFile, Fs,
+// QSysInfo): a --serve-web document runs in a qorejs engine.
+import QtQml
+import Wui
+
+Page {
+    id: page
+    title: hostname + " — dashboard"
+    stylesheets: ["dashboard.css"]
+
+    Router { id: router; mode: Router.Path }
+    Viewport { id: vp }
+    readonly property bool narrow: vp.breakpoint === "narrow"
+
+    // --- identity, read once ---------------------------------------------------
+    readonly property string hostname: QSysInfo.machineHostName()
+    readonly property string kernel: QSysInfo.kernelType() + " " + QSysInfo.kernelVersion()
+    property int cores: 1
+    property string zone: ""                 // a thermal zone, if the host has one
+
+    // --- live state: plain properties ARE the store ------------------------------
+    property real uptime: 0
+    property var load: [0, 0, 0]
+    property int memTotalKb: 0
+    property int memAvailKb: 0
+    property real tempC: -1
+    property int procCount: 0
+    property var history: []                 // [{ seq, v }] — the last 30 load samples
+    property int seq: 0
+    property var procs: []                   // top processes by memory: [{ pid, name, state, rssKb }]
+    property string notice: ""
+
+    readonly property real memUsedPct: memTotalKb ? 100 * (1 - memAvailKb / memTotalKb) : 0
+    // The sparkline's full scale: the next power of two above the busiest
+    // sample. It moves rarely, so a tick normally restyles nothing but the
+    // newest bar; when it does move, every bar is restyled once.
+    readonly property real sparkScale:
+        Math.pow(2, Math.ceil(Math.log2(Math.max(1, ...history.map(h => h.v)))))
+
+    // --- reading /proc -------------------------------------------------------------
+    function readText(path) {
+        var f = new QFile(path);
+        if (!f.open(QIODevice.ReadOnly)) return "";
+        var s = String(f.readAll());         // readAll, never atEnd(), on /proc (quirk #14)
+        f.close();
+        return s;
+    }
+    function fields(text) {                  // "Key:   value" lines -> { Key: "value" }
+        var out = {};
+        text.split("\n").forEach(l => {
+            var i = l.indexOf(":");
+            if (i > 0) out[l.slice(0, i)] = l.slice(i + 1).trim();
+        });
+        return out;
+    }
+    function kb(s) { return parseInt(s, 10) || 0 }
+
+    function sample() {
+        uptime = parseFloat(readText("/proc/uptime")) || 0;
+        var la = readText("/proc/loadavg").split(" ");
+        load = [parseFloat(la[0]) || 0, parseFloat(la[1]) || 0, parseFloat(la[2]) || 0];
+        procCount = parseInt((la[3] || "").split("/")[1], 10) || 0;
+        var m = fields(readText("/proc/meminfo"));
+        memTotalKb = kb(m.MemTotal);
+        memAvailKb = kb(m.MemAvailable);
+        if (zone) {
+            var t = parseFloat(readText(zone));
+            tempC = t > 1000 ? t / 1000 : t;
+        }
+        // Reassign, never mutate (a mutated array notifies nothing).
+        history = history.concat({ seq: ++seq, v: load[0] }).slice(-30);
+    }
+
+    // A pid is a URL segment — i.e. user input. Never let it pick the file.
+    function procInfo(pid) {
+        if (!/^[0-9]+$/.test(String(pid))) return null;
+        var st = fields(readText("/proc/" + pid + "/status"));
+        if (!st.Name) return null;
+        var cmd = readText("/proc/" + pid + "/cmdline").replace(/\u0000/g, " ").trim();
+        return { pid: Number(pid), name: st.Name, state: st.State || "", rssKb: kb(st.VmRSS),
+                 threads: parseInt(st.Threads, 10) || 0, ppid: parseInt(st.PPid, 10) || 0,
+                 cmdline: cmd || "[" + st.Name + "]" };
+    }
+    function scanProcs() {
+        var all = Fs.list("/proc").filter(n => /^[0-9]+$/.test(n)).map(pid => {
+            var st = fields(readText("/proc/" + pid + "/status"));
+            return { pid: Number(pid), name: st.Name || "?", state: (st.State || "").charAt(0),
+                     rssKb: kb(st.VmRSS) };
+        });
+        all.sort((a, b) => b.rssKb - a.rssKb);
+        procs = all.slice(0, 15);
+    }
+
+    function duration(s) {
+        var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+        return (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m";
+    }
+    function mib(k) { return (k / 1024).toFixed(k < 102400 ? 1 : 0) + " MiB" }
+
+    Timer { interval: 1000; running: true; repeat: true; onTriggered: page.sample() }
+    // The scan reads every /proc/<pid>/status: only while someone looks at it.
+    Timer {
+        interval: 2000; repeat: true; triggeredOnStart: true
+        running: router.path === "/processes"
+        onTriggered: page.scanProcs()
+    }
+    Component.onCompleted: {
+        cores = Math.max(1, (readText("/proc/cpuinfo").match(/^processor\s*:/mg) || []).length);
+        var zones = Fs.glob("/sys/class/thermal/thermal_zone*/temp");
+        if (zones.length) zone = zones[0];
+        sample();
+    }
+
+    // --- chrome ----------------------------------------------------------------------
+    Header {
+        classes: ["top"]
+        H1 { text: page.hostname }
+        Small { text: page.kernel + " · up " + page.duration(page.uptime) }
+        Small {
+            classes: ["watching"]
+            visible: page.broadcast
+            text: page.viewers + (page.viewers === 1 ? " viewer" : " viewers")
+        }
+    }
+
+    // Shared with every viewer in broadcast mode: viewer-typed text inside
+    // markup, so it is escaped.
+    Div {
+        classes: ["notice"]
+        visible: page.notice !== ""
+        html: "<strong>Notice</strong> " + escapeHtml(page.notice) + " "
+        Button { text: "dismiss"; onClicked: page.notice = "" }
+    }
+
+    Div {
+        classes: ["layout"]
+
+        // A sidebar on a wide screen, a tab bar on a narrow one — the same
+        // nodes, restyled by an @media rule (dashboard.css): no traffic, and it
+        // works in broadcast mode too.
+        Nav {
+            A { href: "/"; text: "Overview"; classes: router.path === "/" ? ["on"] : [] }
+            A { href: "/processes"; text: "Processes"; classes: router.path === "/processes" ? ["on"] : [] }
+            A { href: "/about"; text: "About"; classes: router.path === "/about" ? ["on"] : [] }
+        }
+
+        Main {
+            Route {
+                path: "/"
+                delegate: Section {
+                    classes: ["cards"]
+
+                    Article {
+                        classes: ["card"]
+                        H2 { text: "Load" }
+                        P { classes: ["big"]; text: page.load[0].toFixed(2) }
+                        Small { text: "5 min " + page.load[1].toFixed(2) + " · 15 min " + page.load[2].toFixed(2)
+                                      + " · " + page.cores + " cores"
+                                      + (page.narrow ? "" : " · graph 0–" + page.sparkScale) }
+                        // One bar per sample, keyed by its sequence number: a tick
+                        // adds one and drops one, nothing else moves on the wire.
+                        Div {
+                            classes: ["spark"]
+                            visible: !page.narrow
+                            Repeater {
+                                model: page.history
+                                keyField: "seq"
+                                delegate: Span {
+                                    css: ({ height: Math.round(100 * modelData.v / page.sparkScale) + "%" })
+                                    title: modelData.v.toFixed(2)
+                                }
+                            }
+                        }
+                    }
+                    Article {
+                        classes: ["card"]
+                        H2 { text: "Memory" }
+                        P { classes: ["big"]; text: Math.round(page.memUsedPct) + "%" }
+                        Div { classes: ["meter"]; Span { css: ({ width: page.memUsedPct.toFixed(1) + "%" }) } }
+                        Small { text: page.mib(page.memTotalKb - page.memAvailKb) + " of " + page.mib(page.memTotalKb) }
+                    }
+                    Article {
+                        classes: ["card"]
+                        H2 { text: "Temperature" }
+                        P { classes: ["big"]; text: page.tempC < 0 ? "—" : page.tempC.toFixed(1) + " °C" }
+                        Small { text: page.zone ? page.zone.split("/").slice(-2, -1)[0] : "no thermal zone" }
+                    }
+                    Article {
+                        classes: ["card"]
+                        H2 { text: "Processes" }
+                        P { classes: ["big"]; text: String(page.procCount) }
+                        Small { A { href: "/processes"; text: "top by memory →" } }
+                    }
+                    Article {
+                        classes: ["card", "wide"]
+                        H2 { text: "Notice" }
+                        Input {
+                            placeholder: page.broadcast ? "Post a notice to every viewer — Enter"
+                                                        : "Post a notice — Enter"
+                            maxLength: 200
+                            onEnterPressed: (text) => { page.notice = text.trim(); value = "" }
+                        }
+                    }
+                }
+            }
+
+            Route {
+                path: "/processes"
+                delegate: Section {
+                    H2 { text: "Top processes by memory" }
+                    Table {
+                        Thead {
+                            Tr {
+                                Th { text: "PID" }
+                                Th { text: "Name" }
+                                Th { text: "State"; visible: !page.narrow }
+                                Th { text: "Memory"; classes: ["num"] }
+                            }
+                        }
+                        Tbody {
+                            // Keyed by pid: a re-sort moves rows, it does not rebuild them.
+                            Repeater {
+                                model: page.procs
+                                keyField: "pid"
+                                delegate: Tr {
+                                    Td { text: String(modelData.pid) }
+                                    Td { A { href: "/proc/" + modelData.pid; text: modelData.name } }
+                                    Td { text: modelData.state; visible: !page.narrow }
+                                    Td { classes: ["num"]; text: page.mib(modelData.rssKb) }
+                                }
+                            }
+                        }
+                    }
+                    Small { visible: page.procs.length === 0; text: "scanning…" }
+                }
+            }
+
+            Route {
+                path: "/proc/:pid"
+                delegate: Section {
+                    id: detail
+                    // Re-read every 2 s, and whenever the URL moves to another pid
+                    // (the delegate is kept; `params` changes under it).
+                    property int tick: 0
+                    readonly property var info: (tick, page.procInfo(params.pid))
+                    Timer { interval: 2000; running: true; repeat: true; onTriggered: detail.tick++ }
+
+                    H2 { text: detail.info ? detail.info.name + " · " + params.pid
+                                           : "Process " + params.pid + " is gone" }
+                    Table {
+                        visible: !!detail.info
+                        Tbody {
+                            Tr {
+                                Th { text: "Command" }
+                                Td { Code { text: detail.info ? detail.info.cmdline : "" } }
+                            }
+                            Tr {
+                                Th { text: "State" }
+                                Td { text: detail.info ? detail.info.state : "" }
+                            }
+                            Tr {
+                                Th { text: "Memory" }
+                                Td { text: detail.info ? page.mib(detail.info.rssKb) : "" }
+                            }
+                            Tr {
+                                Th { text: "Threads" }
+                                Td { text: detail.info ? String(detail.info.threads) : "" }
+                            }
+                            Tr {
+                                Th { text: "Parent" }
+                                Td {
+                                    // pid 1's parent is 0, the kernel: nothing to link to
+                                    text: detail.info && detail.info.ppid > 0 ? "" : "—"
+                                    A {
+                                        visible: !!detail.info && detail.info.ppid > 0
+                                        href: detail.info ? "/proc/" + detail.info.ppid : "/"
+                                        text: detail.info ? String(detail.info.ppid) : ""
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    P { A { href: "/processes"; text: "← all processes" } }
+                }
+            }
+
+            Route {
+                path: "/about"
+                delegate: Section {
+                    classes: ["about"]
+                    H2 { text: "About this page" }
+                    P { html: "A <strong>Wui</strong> document: QML that runs <em>on the device</em> and is "
+                              + "rendered by your browser. The browser holds no state and no code of the app — "
+                              + "every number here was read from <code>/proc</code> by the device." }
+                    P { html: page.broadcast
+                              ? "This server runs with <code>--broadcast</code>: every viewer shares this one "
+                                + "document — " + page.viewers + " right now."
+                              : "Each browser tab has its own instance of this document. Restart the server "
+                                + "with <code>--broadcast</code> to share one." }
+                    P { html: "Try <a href=\"/proc/1\">/proc/1</a> as a deep link, the back button, a "
+                              + "narrow window, or a reload — and look at the source: "
+                              + "<code>examples/wui/dashboard.qml</code>." }
+                }
+            }
+
+            // Routes are independent: "not found" is simply none of them matching.
+            Section {
+                visible: router.path !== "/" && router.path !== "/processes" && router.path !== "/about"
+                         && router.match("/proc/:pid") === null
+                H2 { text: "Nothing at " + router.path }
+                P { A { href: "/"; text: "← overview" } }
+            }
+        }
+    }
+}

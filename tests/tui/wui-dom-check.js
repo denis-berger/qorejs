@@ -21,6 +21,7 @@
 //   qorejs wui-dom-check.js takeover <host:port> <id>
 //                                                 resume that id while its socket is
 //                                                 silent: the newcomer takes over
+//   qorejs wui-dom-check.js dashboard <host:port> examples/wui/dashboard.qml end to end
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -740,6 +741,7 @@ if (mode === "dom") {
         if (!kq("todo") || kq("todo").text() !== "todo 3" || kq("home")) throw new Error("route");
         if (kq("bp").text() !== "narrow" || kq("wide-only").style.display !== "none")
             throw new Error("breakpoint " + kq("bp").text());
+        if (kq("nomatch").text() !== "/todo/3 null") throw new Error("match() miss: " + kq("nomatch").text());
         pass("deep link + narrow window: right route, params, query and breakpoint in the first dump");
         todoEl = kq("todo");
 
@@ -958,6 +960,82 @@ if (mode === "dom") {
             });
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "dashboard") {
+    // examples/wui/dashboard.qml, per-tab: deep link, a row link (path mode),
+    // a hostile pid, not-found, the keyed sparkline, Viewport, the notice.
+    var winB = new FakeWindow("/processes", 1000);
+    var docB = new FakeDocument();
+    var appB = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docB, root: docB.root,
+                             window: winB, debounce: 40 });
+    var tag = function (t, under) {
+        return all(under || docB.root, function (e) { return e.tagName === t; });
+    };
+    var shown = function (e) {
+        for (; e && e !== docB.root; e = e.parentNode) if (e.style && e.style.display === "none") return false;
+        return true;
+    };
+    var h2 = function () {
+        var v = tag("H2").filter(shown);
+        return v.length ? v[0].text() : "";
+    };
+    var go = function (path) { winB.history.pushState(null, "", path); winB.dispatch("popstate"); };
+    var pid;
+
+    until("process table", function () {
+        return appB.status === "open" && tag("TBODY").length && kids(tag("TBODY")[0]).length > 0;
+    }, 8000).then(function () {
+        if (h2() !== "Top processes by memory") throw new Error("deep link landed on " + h2());
+        var link = tag("A", tag("TBODY")[0])[0];
+        pid = link.attributes.href.split("/").pop();
+        var e = docB.root.dispatch("click", { target: link, button: 0 });
+        if (!e.defaultPrevented) throw new Error("row link not intercepted");
+        pass("deep link /processes: the table fills; a row link is a history entry");
+        return until("detail", function () { return h2().indexOf(" · " + pid) > 0; });
+    }).then(function () {
+        if (winB.location.pathname !== "/proc/" + pid) throw new Error("location " + winB.location.pathname);
+        pass("/proc/" + pid + ": " + h2());
+        go("/proc/..");
+        return until("hostile pid", function () { return h2() === "Process .. is gone"; });
+    }).then(function () {
+        pass("a non-numeric pid reads nothing");
+        go("/nope");
+        return until("not found", function () { return h2() === "Nothing at /nope"; });
+    }).then(function () {
+        pass("no route matches: not found");
+        go("/");
+        var spark = function () { return byClass(docB.root, "spark")[0]; };
+        return until("two samples", function () { return spark() && kids(spark()).length >= 2; }, 5000)
+            .then(function () {
+                var first = kids(spark())[kids(spark()).length - 1];
+                var n = kids(spark()).length;
+                return until("one more", function () { return kids(spark()).length === n + 1; }, 3000)
+                    .then(function () {
+                        if (kids(spark()).indexOf(first) < 0) throw new Error("a tick rebuilt the bars");
+                    });
+            });
+    }).then(function () {
+        pass("overview: a sample adds one bar, existing bars stay");
+        winB.resize(500);
+        return until("narrow", function () { return !shown(byClass(docB.root, "spark")[0]); });
+    }).then(function () {
+        pass("narrow window: the sparkline leaves the tree's visible part");
+        var input = tag("INPUT").filter(shown)[0];
+        input.value = "<b>reboot</b> at 5";
+        input.dispatch("input");
+        input.dispatch("keydown", { key: "Enter" });
+        return until("notice", function () {
+            var n = byClass(docB.root, "notice")[0];
+            return n && shown(n) && n.text().indexOf("<b>reboot</b> at 5") >= 0;
+        });
+    }).then(function () {
+        var n = byClass(docB.root, "notice")[0];
+        if (tag("B", n).length) throw new Error("viewer text became markup");
+        pass("notice: viewer text inside html, escaped");
+        clearTimeout(guard);
+        print("DASHBOARD OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -991,6 +1069,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|render|login <host:port> [cookie]");
     exit(2);
 }

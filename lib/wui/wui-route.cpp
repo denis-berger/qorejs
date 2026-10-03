@@ -71,12 +71,11 @@ void WuiRoute::evaluate()
 {
     if (!m_complete)
         return;
-    const QVariant m = (m_router && m_delegate) ? m_router->match(m_path) : QVariant();
-    if (!m.isValid()) {
+    QVariantMap params;
+    if (!m_router || !m_delegate || !m_router->matches(m_path, &params)) {
         drop();
         return;
     }
-    const QVariantMap params = m.toMap();
     if (m_item) {
         if (params == m_params)
             return;

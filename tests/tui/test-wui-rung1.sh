@@ -23,9 +23,10 @@
 #      period — drafts, focus, caret back, a server write during the outage
 #      wins — a frozen client's silent socket taken over (… hold / takeover),
 #      and a fresh instance after the grace period (… grace); two viewers of a
-#      --broadcast document (… broadcast);
-#  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC and a path-mode deep link in a
-#      real headless Chrome.
+#      --broadcast document (… broadcast); examples/wui/dashboard.qml in both
+#      modes (… dashboard);
+#  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC, a path-mode deep link and the
+#      dashboard (phone + desktop) in a real headless Chrome, over CDP.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -188,23 +189,44 @@ check broadcast 'BROADCAST OK'
 stop_server
 echo "ok: resume within the grace period, fresh after it; broadcast"
 
+start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+check dashboard 'DASHBOARD OK'
+stop_server
+start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web --broadcast
+out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)
+printf '%s' "$out" | grep -q 'TITLE .* — dashboard' || { echo "$out"; die "dashboard title"; }
+printf '%s' "$out" | grep -q '1 viewer' || { echo "$out"; die "dashboard viewer count"; }
+stop_server
+echo "ok: examples/wui/dashboard.qml, per tab and broadcast"
+
 # --- 10. real browser, opt-in ------------------------------------------------------------
+# Driven over the DevTools protocol (chrome-cdp.js), in real time: --dump-dom
+# with --virtual-time-budget does not wait for WebSocket traffic, so a page that
+# renders after a round trip (the env handshake, a deep link) was snapshotted
+# before it existed — a flake the old retry loop only hid.
+cdp_dom() {   # <path> <WxH> [until-js]  ->  $tmp/dom.html
+    rm -rf "$tmp/cdp"; mkdir -p "$tmp/cdp"
+    "$chrome" --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
+        --remote-debugging-port=0 --remote-allow-origins='*' \
+        --user-data-dir="$tmp/cdp" about:blank >/dev/null 2>&1 &
+    local cpid=$! dport="" wsu="" rc
+    for _ in $(seq 1 100); do [ -s "$tmp/cdp/DevToolsActivePort" ] && break; sleep 0.1; done
+    dport=$(head -1 "$tmp/cdp/DevToolsActivePort" 2>/dev/null)
+    wsu=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
+          | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
+    timeout 40 "$BIN" chrome-cdp.js "$wsu" "http://127.0.0.1:$port$1" "$2" - "${3:-}" >"$tmp/cdp.out" 2>&1
+    rc=$?
+    kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
+    sed -n '/^DOM-BEGIN$/,/^DOM-END$/p' "$tmp/cdp.out" | sed '1d;$d' >"$tmp/dom.html"
+    [ "$rc" = 0 ] || { grep '^CDP' "$tmp/cdp.out"; return 1; }
+}
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
     if [ -z "$chrome" ]; then
         echo "SKIP: QOREJS_WEB_SMOKE=1 but no Chrome/Chromium found"
     else
         start_server "$APP" 127.0.0.1:0
-        # --dump-dom occasionally snapshots before the page script has run
-        # (seen ~1 in 6 on a cold profile); retry rather than flake.
-        for attempt in 1 2 3; do
-            rm -rf "$tmp/chrome"
-            timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
-                --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
-                --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>/dev/null
-            grep -q 'data-wui-status="open"' "$tmp/dom.html" && break
-        done
-        grep -q 'data-wui-status="open"' "$tmp/dom.html" || die "browser never reached open"
+        cdp_dom / 1280x800 || die "browser never reached open"
         grep -q '<h1 data-k="title">clicks=0 draft=seed</h1>' "$tmp/dom.html" || die "h1 not rendered"
         grep -q '<p data-k="shown" class="note big" style="display: none;">' "$tmp/dom.html" \
             || die "visible:false not rendered as display:none"
@@ -217,13 +239,7 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         echo "ok: the fixture renders in headless Chrome"
 
         start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
-        for attempt in 1 2 3; do
-            rm -rf "$tmp/chrome"
-            timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
-                --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
-                --dump-dom "http://127.0.0.1:$port/" >"$tmp/dom.html" 2>/dev/null
-            grep -q 'data-wui-status="open"' "$tmp/dom.html" && break
-        done
+        cdp_dom / 1280x800 || die "TodoMVC never reached open"
         grep -q '<section class="todoapp">' "$tmp/dom.html" || die "TodoMVC not rendered"
         grep -q '<input class="new-todo" placeholder="What needs to be done?">' "$tmp/dom.html" \
             || die "new-todo input"
@@ -232,17 +248,24 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         echo "ok: TodoMVC renders in headless Chrome"
 
         start_server fixtures/wui-route-path.qml 127.0.0.1:0
-        for attempt in 1 2 3; do
-            rm -rf "$tmp/chrome"
-            timeout 60 "$chrome" --headless=new --disable-gpu --no-sandbox \
-                --user-data-dir="$tmp/chrome" --virtual-time-budget=3000 \
-                --dump-dom "http://127.0.0.1:$port/todo/3?q=x" >"$tmp/dom.html" 2>/dev/null
-            grep -q 'data-wui-status="open"' "$tmp/dom.html" && break
-        done
+        cdp_dom '/todo/3?q=x' 1280x800 || die "deep link never reached open"
         grep -q '<p data-k="todo">todo 3</p>' "$tmp/dom.html" || die "path-mode deep link not routed"
         grep -q '<span data-k="path">/todo/3?q=x</span>' "$tmp/dom.html" || die "path/query"
         stop_server
         echo "ok: a path-mode deep link routes in headless Chrome"
+
+        # The dashboard on a phone, by deep link: the route renders, its relative
+        # stylesheet still applies (the shell's <base href="/">), and Viewport
+        # dropped the State column.
+        start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+        cdp_dom /processes 390x800 \
+            "document.querySelector('tbody tr') && getComputedStyle(document.querySelector('table')).borderCollapse === 'collapse'" \
+            || die "dashboard deep link: no table, or dashboard.css did not apply"
+        grep -q '<th style="display: none;">State</th>' "$tmp/dom.html" || die "narrow: State column kept"
+        cdp_dom /proc/1 1280x800 "/ · 1$/.test(document.querySelector('h2') && document.querySelector('h2').textContent)" \
+            || die "dashboard /proc/1 not routed"
+        stop_server
+        echo "ok: the dashboard deep-links (phone + desktop) in headless Chrome"
     fi
 fi
 
