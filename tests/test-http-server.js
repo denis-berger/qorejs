@@ -14,6 +14,7 @@ var server = new HttpServer();
 server.get('/text', function (req) {
     assert(req.method === 'GET', 'req.method is GET');
     assert(req.path === '/text', 'req.path is /text: ' + req.path);
+    assert(req.remoteAddress === '127.0.0.1', 'req.remoteAddress: ' + req.remoteAddress);
     return 'hello';
 });
 

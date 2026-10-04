@@ -1242,7 +1242,8 @@ The page request renders the document; the socket then resumes it.
    HTML with `data-wid` stamps in `#wui`, the stylesheets in `<head>`, and a
    `#wui-boot` JSON with the session id and the hydration state (the schema
    and the dump's `ins` frames). The session then waits for its socket like a
-   detached one, for max(grace, 10) s.
+   detached one, for 10 s. Rendering is budgeted (§11.11 "SSR budget"): only a
+   browser navigation, at most 4 waiting per peer, half the engine cap in all.
 2. **Hydrate = replay the dump against existing DOM.** The patcher runs the
    embedded `ins` frames through its normal path, taking each element by
    `data-wid` instead of creating it, and re-applies every prop. The server
@@ -1918,6 +1919,28 @@ breakpoint; a wider window patched in place), `ssr-broadcast`; runner §11:
 the fixture hydrates (no stamps left, first connect resumed in a fresh
 profile), then a click and a real reload render the same session.
 `test-http-server.js`: function fallback, sync and Promise.
+
+**SSR budget (2026-10-04).** A page request cost an engine whoever asked,
+and an unclaimed one held it for max(grace, 10) s — a crawler or a `curl`
+loop could fill `QOREJS_MAX_SESSIONS` and leave real tabs the empty shell (or
+none, at the cap). Now:
+
+- **Only a navigation renders.** `GET` with `Sec-Fetch-Mode: navigate` where
+  the browser sends it, else an `Accept` naming `text/html` (curl's `*/*`
+  does not); never a prefetch (`Sec-Purpose`/`Purpose`). Anything else gets
+  the empty shell, which costs an engine only if its script connects.
+- **Unclaimed renders are capped:** 4 per peer address
+  (`req.remoteAddress`, new on HttpServer requests) and half of
+  `QOREJS_MAX_SESSIONS` in all, so sockets always keep room. A render leaves
+  the budget when its socket attaches. Over budget: the empty shell.
+- **Pickup is a fixed 10 s**, no longer tied to the grace period.
+
+A spoofed `Accept` still renders, within the per-peer cap: the budget bounds
+what one peer can hold, not what it can request. Many peers can still use
+half the engines. That bound is deliberate, and `--no-ssr` remains the switch.
+Runner §11b: curl, fetch, prefetch and HEAD are not rendered; the per-peer
+cap (another peer still renders); the overall cap; a claim (`wui-dom-check.js
+claim`) frees a slot; sockets still connect at the cap.
 
 ## 12. Related
 

@@ -33,6 +33,9 @@
 #      socket resumes the rendered session, reload-resume by cookie, deep link
 #      + remembered breakpoint, broadcast; --no-ssr, a login host without and
 #      with its cookie, and the DNS-rebinding refusal get the empty shell;
+#      the render budget: only a navigation is rendered (not curl's */*, a
+#      fetch, a prefetch, a HEAD), at most 4 unclaimed per peer and half of
+#      QOREJS_MAX_SESSIONS in all, claimed renders freeing their slot;
 #  12. the §9.6a one-thread hazard, characterized (… stall): tab B's round trip
 #      waits out tab A's synchronous handler.
 set -u
@@ -71,6 +74,11 @@ get() {
     out=$(curl -s --path-as-is -o "$tmp/body" -w '%{http_code} %{content_type}' "http://127.0.0.1:$port$1")
     code=${out%% *}; ctype=${out#* }
 }
+page() {    # <path> [curl args...] — a page load as a browser asks for it
+    local p="$1"; shift
+    curl -s -o "$tmp/body" -H 'Accept: text/html' "$@" "http://127.0.0.1:$port$p"
+}
+rendered() { grep -q 'data-wid' "$tmp/body"; }
 check() {   # <mode> <marker> [args...]
     local m="$1" want="$2"; shift 2
     local out
@@ -235,25 +243,65 @@ start_server "$APP" 127.0.0.1:0 --broadcast
 check ssr-broadcast 'SSR-BROADCAST OK'
 stop_server
 start_server "$APP" 127.0.0.1:0 --no-ssr
-get /
-grep -q 'data-wid' "$tmp/body" && die "--no-ssr rendered the document"
+page /
+rendered && die "--no-ssr rendered the document"
 grep -q '"ssr":false' "$tmp/body" || die "--no-ssr boot"
 grep -q 'no server render' "$tmp/srv.log" || die "--no-ssr not announced"
 grep -q ' rendered' "$tmp/srv.log" && die "--no-ssr made a session for a page request"
 stop_server
 QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$APP" 127.0.0.1:0
-get /
-grep -q 'data-wid' "$tmp/body" && die "a login host rendered the document without a session"
+page /
+rendered && die "a login host rendered the document without a session"
 curl -s -o /dev/null -c "$tmp/jar" -X POST -H "Origin: http://127.0.0.1:$port" \
      -H 'Content-Type: application/json' --data '{"token":"s3cr3t"}' \
      "http://127.0.0.1:$port/_qore/login"
 cookie=$(awk '$6 ~ /^qore_session_/ { print $6 "=" $7 }' "$tmp/jar" | tail -1)
-curl -s -o "$tmp/body" -H "Cookie: $cookie" "http://127.0.0.1:$port/"
+page / -H "Cookie: $cookie"
 grep -q '>principal=ops<' "$tmp/body" || die "the logged-in page request did not render for ops"
-curl -s -o "$tmp/body" -H "Cookie: $cookie" -H "Origin: http://evil.example" "http://127.0.0.1:$port/"
-grep -q 'data-wid' "$tmp/body" && die "a foreign Origin got the document"
+page / -H "Cookie: $cookie" -H "Origin: http://evil.example"
+rendered && die "a foreign Origin got the document"
 stop_server
 echo "ok: server-side first paint — render, hydrate, resume, reload, deep link, broadcast, refusals"
+
+# --- 11b. the SSR budget: an engine only for a browser's page load, capped ----------------
+QOREJS_MAX_SESSIONS=10 start_server "$APP" 127.0.0.1:0
+curl -s -o "$tmp/body" "http://127.0.0.1:$port/"
+rendered && die "curl's */* got a server render"
+page / -H 'Sec-Fetch-Mode: cors'
+rendered && die "a fetch() got a server render"
+page / -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Purpose: prefetch'
+rendered && die "a prefetch got a server render"
+curl -s -o /dev/null -I -H 'Accept: text/html' "http://127.0.0.1:$port/"
+grep -q ' rendered' "$tmp/srv.log" && die "a non-navigation made a session"
+stop_server
+# 10 engines: at most 5 renders waiting for their socket, at most 4 per peer
+# (the loopback answers any 127/8 source address).
+QOREJS_MAX_SESSIONS=10 start_server "$APP" 127.0.0.1:0
+for i in 1 2 3 4; do
+    page / -H 'Sec-Fetch-Mode: navigate'
+    rendered || die "navigation $i (within budget) not rendered"
+done
+page / -H 'Sec-Fetch-Mode: navigate'
+rendered && die "a 5th unclaimed render from one peer"
+page / --interface 127.0.0.2
+rendered || die "another peer refused by the first one's cap"
+stop_server
+# 6 engines: 3 renders waiting in all. A claimed render frees its slot, and
+# sockets still find room at the cap.
+QOREJS_MAX_SESSIONS=6 start_server "$APP" 127.0.0.1:0
+page / --interface 127.0.0.1
+sid=$(grep -o '"session":"[0-9a-f]\{32\}"' "$tmp/body" | cut -d'"' -f4)
+[ -n "$sid" ] || die "no session id in the page"
+page / --interface 127.0.0.1; rendered || die "render 2 not rendered"
+page / --interface 127.0.0.2; rendered || die "render 3 not rendered"
+page / --interface 127.0.0.2
+rendered && die "a render past the overall budget (half of QOREJS_MAX_SESSIONS)"
+check claim 'CLAIM OK' "$sid"
+page / --interface 127.0.0.2
+rendered || die "a claimed render did not free its slot"
+check dom 'DOM OK'
+stop_server
+echo "ok: SSR budget — navigations only; 4 waiting per peer, half the engines in all; claims free slots"
 
 # --- 12. the one-thread stall (§9.6a), characterized -----------------------------------
 # Not a feature: the documented hazard, pinned so a threading change shows up

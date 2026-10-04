@@ -313,7 +313,9 @@ const port = server.listen("127.0.0.1", 0)          // 0 -> ephemeral; returns t
 
 **The handler** is called `handler(req, ...captures)`. `req` carries `method`,
 `path`, `url`, `query` (object), `headers` (object), `body` (an `ArrayBuffer` —
-`.toString()` for UTF-8), and `params` (captured path segments, below).
+`.toString()` for UTF-8), `params` (captured path segments, below), and
+`remoteAddress` (the peer's IP; an IPv4-mapped IPv6 address comes back as
+plain IPv4).
 
 **Return-value contract** (also applies to a resolved Promise / streamed value):
 

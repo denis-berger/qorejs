@@ -604,6 +604,11 @@ QJSValue JsHttpServer::buildRequestObject(const QHttpServerRequest& req,
     obj.setProperty(QStringLiteral("method"), methodToString(req.method()));
     obj.setProperty(QStringLiteral("path"), req.url().path());
     obj.setProperty(QStringLiteral("url"), req.url().toString());
+    // The peer, an IPv4-mapped IPv6 address unwrapped ("::ffff:1.2.3.4" -> "1.2.3.4").
+    const QHostAddress peer = req.remoteAddress();
+    bool v4 = false;
+    const quint32 a4 = peer.toIPv4Address(&v4);
+    obj.setProperty(QStringLiteral("remoteAddress"), v4 ? QHostAddress(a4).toString() : peer.toString());
 
     // captured `<arg>` path segments, positional
     QJSValue paramsArr = s_engine->newArray(quint32(params.size()));

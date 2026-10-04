@@ -21,6 +21,8 @@
 //   qorejs wui-dom-check.js takeover <host:port> <id>
 //                                                 resume that id while its socket is
 //                                                 silent: the newcomer takes over
+//   qorejs wui-dom-check.js claim <host:port> <id>
+//                                                 connect, resuming a page-rendered session
 //   qorejs wui-dom-check.js dashboard <host:port> examples/wui/dashboard.qml end to end
 //   qorejs wui-dom-check.js cli <host:port>      CliWeb read path (fixtures/cli-web.qml):
 //                                                 deep link, nav, table, bool tint, help,
@@ -1136,6 +1138,21 @@ if (mode === "dom") {
             });
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "claim") {
+    // The socket of a page rendered elsewhere (curl, by the runner): resume
+    // the session id argv[3] — taking it off the SSR budget (§9.13b).
+    var winC = new FakeWindow("/");
+    winC.sessionStorage.setItem("wui-session:" + WS_URL, cookieArg);
+    var docC = new FakeDocument();
+    var appC = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docC, root: docC.root,
+                             window: winC });
+    until("open", function () { return appC.status === "open"; }).then(function () {
+        if (winC.sessionStorage.getItem("wui-session:" + WS_URL) !== cookieArg) throw new Error("not resumed");
+        clearTimeout(guard);
+        print("CLAIM OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "dashboard") {
     // examples/wui/dashboard.qml, per-tab: deep link, a row link (path mode),
     // a hostile pid, not-found, the keyed sparkline, Viewport, the notice.
@@ -2066,6 +2083,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login <host:port> [cookie]");
     exit(2);
 }

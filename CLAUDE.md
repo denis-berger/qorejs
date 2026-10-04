@@ -461,7 +461,9 @@ lists and history live in the pointed plan's "Status record" section.
 - **WUI** — `plans/wui.md`, docs `docs/wui/`: rung 0, rung 1, rung 2 (hooks,
   adopt-and-patch resume, SSR first paint), module stylesheets LANDED. Rules:
   every host refuses a foreign `Origin`; a page request gets document content
-  only by a trusted Host (`shared.trustedHost` — DNS rebinding); `Repeater.model`
+  only by a trusted Host (`shared.trustedHost` — DNS rebinding) and only for a
+  navigation, within the SSR budget (4 unclaimed per peer, half the engine cap
+  in all — wui.md §11.11); `Repeater.model`
   is a `QJSValue` (identity); flush all pending write-backs before any event;
   server HTML is first paint only — hydration re-applies every prop from the
   embedded frames. Thread-per-connection measured and parked (§9.6a:

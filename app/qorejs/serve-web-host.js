@@ -33,14 +33,18 @@
 // document already in it — a Session created for the request (or the tab's own,
 // on a reload), rendered to HTML with `data-wid` stamps (Page.render), plus the
 // dump frames the browser hydrates from. The session waits for its socket like
-// a detached one (max(grace, 10) s); the socket then RESUMES it by the id in
+// a detached one (10 s); the socket then RESUMES it by the id in
 // the page, and the adopt path patches whatever changed in between. A reload
 // finds its own document: the tab leaves its id in a 10 s cookie on pagehide
 // (wui_resume_<port>), and the page request renders THAT session. The empty
 // shell instead (today's blank-until-connected) for --no-ssr, a host that needs
 // a login and has no session cookie, a full QOREJS_MAX_SESSIONS, or a request
 // addressed by a name this host does not trust (DNS rebinding:
-// shared.trustedHost). A path-mode Router renders the requested path; a
+// shared.trustedHost). Rendering is budgeted, since each costs an engine: only
+// a browser navigation (Sec-Fetch-Mode: navigate, else Accept: text/html; no
+// prefetch) is rendered, and renders whose socket has not come yet are capped
+// at 4 per peer address and half of QOREJS_MAX_SESSIONS in all — past that,
+// the empty shell. A path-mode Router renders the requested path; a
 // Viewport the breakpoint the tab last reported (wui_bp_<port>), else its
 // fallback — a hash route or a different window is patched after `env`.
 //
@@ -83,7 +87,13 @@ function main() {
     var graceS = graceEnv === "" ? 30 : Number(graceEnv);
     if (!(graceS >= 0)) return fail("QOREJS_WEB_GRACE must be a number of seconds");
     // A server-rendered session waits this long for the page's socket.
-    var pickupS = Math.max(graceS, 10);
+    var pickupS = 10;
+    // The SSR budget: a page request costs an engine, so unclaimed renders (no
+    // socket yet) are capped per peer and in all — half the engine cap, so
+    // sockets always keep room. Over budget: the empty shell, which still works.
+    var maxSessionsEnv = parseInt(Sys.getenv("QOREJS_MAX_SESSIONS"), 10);
+    var renderBudget = Math.floor((maxSessionsEnv >= 0 ? maxSessionsEnv : 16) / 2);
+    var renderPerPeer = 4;
     var bind = pos[1] || "0.0.0.0:4242";
     var colon = bind.lastIndexOf(":");
     var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
@@ -149,6 +159,7 @@ function main() {
     function attach(entry, ws, resumed) {
         if (entry.grace) { clearTimeout(entry.grace); entry.grace = null; }
         entry.ws = ws;
+        entry.unclaimed = "";                            // off the SSR budget for good
         // The session id goes first: the tab stores it for a reconnect.
         ws.send(JSON.stringify({ t: "session", id: entry.id, resumed: resumed }));
         ws.closed.connect(function () { detach(entry, ws); });
@@ -301,8 +312,19 @@ function main() {
         return "";
     }
 
+    // Only a browser's page load is worth an engine. A fetch, a prefetch, curl,
+    // a HEAD get the shell, which costs an engine only if its script runs and
+    // connects. Sec-Fetch-Mode where the browser sends it, else an Accept that
+    // names HTML (curl's */* does not).
+    function isNavigation(req, h) {
+        if (req.method !== "GET") return false;
+        if (/prefetch/i.test(String(h["sec-purpose"] || h["purpose"] || ""))) return false;
+        if (h["sec-fetch-mode"] !== undefined) return h["sec-fetch-mode"] === "navigate";
+        return /\btext\/html\b/i.test(String(h["accept"] || ""));
+    }
+
     // The session a page request is rendered from, or null (empty shell).
-    function sessionFor(h) {
+    function sessionFor(h, peer) {
         if (!shared.trustedHost(h)) return null;      // DNS rebinding: no document in the page
         var principal = "";
         if (sessions.enabled) {
@@ -326,8 +348,15 @@ function main() {
                 return back;
             }
         }
+        var waiting = live.filter(function (x) { return x.unclaimed; });
+        if (waiting.length >= renderBudget
+            || waiting.filter(function (x) { return x.unclaimed === peer; }).length >= renderPerPeer) {
+            log("◇ no server render: unclaimed renders at the budget (" + waiting.length + " waiting)");
+            return null;
+        }
         var e = createEntry(principal, null);
         if (e.error) { log("◇ no server render:", e.error); return null; }
+        e.unclaimed = peer || "?";
         e.grace = setTimeout(function () { teardown(e, "page never connected"); }, pickupS * 1000);
         log("◇", e.name, "rendered", principal ? "for " + principal : "", "—", live.length, "live");
         return e;
@@ -343,7 +372,7 @@ function main() {
         if (cookieOf(h, "wui_resume" + cookieSuffix))   // spent: a later tab must not reuse it
             headers["Set-Cookie"] = "wui_resume" + cookieSuffix + "=; Path=/; Max-Age=0; SameSite=Strict";
         var boot = { cookies: cookieSuffix, ssr: ssr };
-        var r = null, entry = ssr ? sessionFor(h) : null;
+        var r = null, entry = ssr && isNavigation(req, h) ? sessionFor(h, req.remoteAddress) : null;
         if (entry) {
             var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
             r = entry.session.invoke("render", [pathOf(req), isNaN(bp) ? -2 : bp]);

@@ -122,9 +122,14 @@ this server does not trust. Only IP addresses, `localhost` and the names on
 DNS-rebinding page addressed by its own name could otherwise read the document.
 Under `--broadcast`, every page request renders the one shared instance.
 
-Every page request on a server-rendering host creates an engine (or reuses the
-tab's). A crawler or a prefetch costs one, for at most the grace period. Use
-`--no-ssr` if that matters more than the first paint.
+A server render costs an engine, so it is budgeted. Only a browser's page load
+gets one: a `GET` with `Sec-Fetch-Mode: navigate`, or, from a browser that
+does not send that header, an `Accept` naming `text/html`. A `fetch`, a
+prefetch, a `HEAD` or plain `curl` gets the empty shell. A rendered engine
+waits 10 s for its socket. At most 4 such engines wait per client address,
+and at most half of `QOREJS_MAX_SESSIONS` wait in all, so sockets always find
+room. Past that, the page is the empty shell, which still works. Use
+`--no-ssr` to turn rendering off altogether.
 
 **`--broadcast`** serves ONE instance to every browser: a dashboard, a kiosk,
 a status board. Every viewer sees the same state and can drive it, and one
