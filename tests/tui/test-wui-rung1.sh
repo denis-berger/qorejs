@@ -384,6 +384,48 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: TodoMVC renders in headless Chrome; a reconnect keeps the focused draft in place"
 
+        # Still on todo.qml — a hash route under a reload (§11.11 "Hash
+        # routes"): the tab leaves its href in wui_loc_<port>, and the page
+        # request renders THAT route: the first paint after the reload is the
+        # Active filter on the same session, not the default one.
+        start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+        # NB: sessionStorage values are STRINGS — compare phases quoted.
+        cdp_dom / 1280x800 "(function () {
+                var w = window, s = sessionStorage, i = document.querySelector('.new-todo');
+                if (!i || !w.wui || w.wui.status !== 'open' && !s.__h) return false;
+                var b = document.querySelectorAll('.toggle').length;
+                // One todo per round trip (a same-tick double Enter races the
+                // server's deliberate value clear, §9.1a — no human types that).
+                if (!s.__h) { s.__h = '1'; s.__sid = w.wui._sid; s.__t = 'one'; }
+                if (s.__t) {
+                    if (b !== Number(s.__h) - 1) return false;
+                    i.value = s.__t; i.dispatchEvent(new Event('input', { bubbles: true }));
+                    i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+                    s.__t = s.__h === '1' ? 'two' : ''; s.__h = String(Number(s.__h) + 1);
+                    return false;
+                }
+                if (s.__h === '3') {
+                    if (b !== 2) return false;
+                    document.querySelectorAll('.toggle')[0].click(); s.__h = '4';
+                    return false;
+                }
+                if (s.__h === '4') {
+                    if (!document.querySelector('li.completed')) return false;
+                    s.__h = '5'; document.querySelector('a[href=\"#/active\"]').click();
+                    return false;
+                }
+                if (s.__h === '5') {
+                    if (document.cookie.indexOf('%2Factive') < 0) return false;
+                    s.__h = '6'; location.reload(); return false;
+                }
+                return w.wui.status === 'open' && w.wui._sid === s.__sid
+                    && document.querySelectorAll('.todo-list li').length === 1
+                    && document.querySelector('a.selected').getAttribute('href') === '#/active';
+            })()" 30000 || die "hash route: the reload did not render the remembered filter"
+        grep -q 'rendered again (a reload)' "$tmp/srv.log" || die "the hash-route reload did not render the session"
+        stop_server
+        echo "ok: a hash route reloads in headless Chrome — the remembered location renders"
+
         start_server fixtures/wui-route-path.qml 127.0.0.1:0
         cdp_dom '/todo/3?q=x' 1280x800 || die "deep link never reached open"
         grep -q '<p data-k="todo">todo 3</p>' "$tmp/dom.html" || die "path-mode deep link not routed"
