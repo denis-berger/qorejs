@@ -26,7 +26,13 @@
 #      --broadcast document (… broadcast); examples/wui/dashboard.qml in both
 #      modes (… dashboard);
 #  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC, a path-mode deep link and the
-#      dashboard (phone + desktop) in a real headless Chrome, over CDP.
+#      dashboard (phone + desktop) in a real headless Chrome, over CDP — and
+#      the server-rendered page hydrated, resumed and reload-resumed there;
+#  11. server-side first paint (§9.13b, … ssr / ssr-path / ssr-broadcast): the
+#      page request carries the document, hydration adopts it in place, the
+#      socket resumes the rendered session, reload-resume by cookie, deep link
+#      + remembered breakpoint, broadcast; --no-ssr, a login host without and
+#      with its cookie, and the DNS-rebinding refusal get the empty shell.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -214,6 +220,39 @@ printf '%s' "$out" | grep -q '1 viewer' || { echo "$out"; die "dashboard viewer 
 stop_server
 echo "ok: examples/wui/dashboard.qml, per tab and broadcast"
 
+# --- 11. server-side first paint --------------------------------------------------------
+start_server "$APP" 127.0.0.1:0
+check ssr 'SSR OK'
+grep -q 'w1 resumed' "$tmp/srv.log" || die "the rendered session was not resumed by its socket"
+grep -q 'rendered again (a reload)' "$tmp/srv.log" || die "no reload render"
+stop_server
+start_server fixtures/wui-route-path.qml 127.0.0.1:0
+check ssr-path 'SSR-PATH OK'
+stop_server
+start_server "$APP" 127.0.0.1:0 --broadcast
+check ssr-broadcast 'SSR-BROADCAST OK'
+stop_server
+start_server "$APP" 127.0.0.1:0 --no-ssr
+get /
+grep -q 'data-wid' "$tmp/body" && die "--no-ssr rendered the document"
+grep -q '"ssr":false' "$tmp/body" || die "--no-ssr boot"
+grep -q 'no server render' "$tmp/srv.log" || die "--no-ssr not announced"
+grep -q ' rendered' "$tmp/srv.log" && die "--no-ssr made a session for a page request"
+stop_server
+QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$APP" 127.0.0.1:0
+get /
+grep -q 'data-wid' "$tmp/body" && die "a login host rendered the document without a session"
+curl -s -o /dev/null -c "$tmp/jar" -X POST -H "Origin: http://127.0.0.1:$port" \
+     -H 'Content-Type: application/json' --data '{"token":"s3cr3t"}' \
+     "http://127.0.0.1:$port/_qore/login"
+cookie=$(awk '$6 ~ /^qore_session_/ { print $6 "=" $7 }' "$tmp/jar" | tail -1)
+curl -s -o "$tmp/body" -H "Cookie: $cookie" "http://127.0.0.1:$port/"
+grep -q '>principal=ops<' "$tmp/body" || die "the logged-in page request did not render for ops"
+curl -s -o "$tmp/body" -H "Cookie: $cookie" -H "Origin: http://evil.example" "http://127.0.0.1:$port/"
+grep -q 'data-wid' "$tmp/body" && die "a foreign Origin got the document"
+stop_server
+echo "ok: server-side first paint — render, hydrate, resume, reload, deep link, broadcast, refusals"
+
 # --- 10. real browser, opt-in ------------------------------------------------------------
 # Driven over the DevTools protocol in real time (chrome-cdp.sh / chrome-cdp.js).
 . ./chrome-cdp.sh
@@ -232,8 +271,26 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<p data-k="rich">lead <b>bold</b> <a>bad</a> <a href="https://example.com/?a=1&amp;b=2" class="ext">ok</a>' \
             "$tmp/dom.html" || die "html not rendered as sanitized markup"
         grep -q 'alert(1)' "$tmp/dom.html" && die "html let a script/handler through"
+        # Server-rendered (§9.13b): a fresh profile has no stored session, so a
+        # resumed first connect can only be the page's own; hydration leaves no
+        # stamp behind. Then a click, a reload: the page request renders the
+        # SAME session (the pagehide cookie), still clicks=1.
+        cdp_dom / 1280x800 "(function () {
+                var s = sessionStorage, h = document.querySelector('h1[data-k=title]');
+                if (!window.wui || wui.status !== 'open' || !h) return false;
+                if (!s.__step) {
+                    if (!wui._resumed || document.querySelector('[data-wid],[data-wui-sheet]')) return false;   // (times out)
+                    s.__step = '1'; document.querySelector('[data-k=inc]').click(); return false;
+                }
+                if (s.__step === '1') {
+                    if (h.textContent !== 'clicks=1 draft=seed') return false;
+                    s.__step = '2'; s.__sid = wui._sid; location.reload(); return false;
+                }
+                return h.textContent === 'clicks=1 draft=seed' && wui._sid === s.__sid && wui._resumed;
+            })()" || die "server-rendered page: hydration, resume or reload-resume failed in Chrome"
+        grep -q 'rendered again (a reload)' "$tmp/srv.log" || die "Chrome's reload did not present the resume cookie"
         stop_server
-        echo "ok: the fixture renders in headless Chrome"
+        echo "ok: the fixture renders in headless Chrome, server-rendered and reload-resumed"
 
         start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
         cdp_dom / 1280x800 || die "TodoMVC never reached open"

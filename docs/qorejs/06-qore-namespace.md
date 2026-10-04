@@ -135,7 +135,8 @@ A `QNetworkAccessManager` (NAM) issues requests; each returns a `QNetworkReply`
 you wire signals to. The reply is **async** — connect `finished` / `errorOccurred`
 rather than blocking. Because a `QNetworkReply*` only surfaces slots and
 `Q_PROPERTY` to V4 (quirk #16), the reply is a thin re-exposed wrapper: read the
-body with `readAll()` and the HTTP status with `statusCode()`.
+body with `readAll()`, the HTTP status with `statusCode()`, and a response
+header with `rawHeader(name)` (text; `hasRawHeader(name)` tells whether it was sent).
 
 ```js
 const { QNetworkAccessManager, QNetworkRequest } = require("qore:network")
@@ -354,9 +355,15 @@ path under the prefix that has no file (the request accepts `text/html`) gets
 that file instead of a 404. This serves a deep link into a client-routed
 app. A missing script or stylesheet still gets a 404.
 
+The fallback can also be a function. It answers those navigations like a
+route handler (`handler(req)`, same return contract, sync or Promise), so the
+page can be built per request. `qorejs --serve-web` renders its document this
+way.
+
 ```js
 server.serveStatic("/var/www", "/static")   // GET /static/app.css -> /var/www/app.css
 server.serveStatic("/var/www/app", "/", "index.html")   // GET /settings (a page) -> index.html
+server.serveStatic("/var/www/app", "/", (req) => ({ type: "text/html", body: render(req.path) }))
 ```
 
 **Streaming** (chunked transfer). `stream(method, path, handler)` hands the

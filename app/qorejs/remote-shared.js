@@ -88,12 +88,35 @@ function sameOriginLiteral(origin, hostHeader) {
     if (!m || !hostHeader) return false;
     var authority = m[1].toLowerCase();
     if (authority !== String(hostHeader).toLowerCase()) return false;
+    return literalAuthority(authority);
+}
+
+// Is host[:port] an IP literal or localhost — a name no DNS rebinding can
+// forge?
+function literalAuthority(authority) {
     var hostname = authority.charAt(0) === "["
         ? authority.slice(1, authority.indexOf("]"))            // [v6]:port
         : authority.replace(/:\d+$/, "");
     return hostname === "localhost"
         || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
         || hostname.indexOf(":") >= 0;                          // an IPv6 literal
+}
+
+// May a page REQUEST (a navigation: no Origin header) be answered with the
+// document's own content? Same reasoning as sameOriginLiteral, for the Host
+// header alone: a rebinding attacker's page reads whatever its same-origin
+// fetch of http://evil.example:port/ returns, and that request carries
+// `Host: evil.example`. Served by IP literal, localhost, or a host named on
+// QOREJS_ALLOW_ORIGIN — anything else gets the empty shell, whose content
+// then arrives over the (Origin-checked) WebSocket. (plans/wui.md §9.13b)
+function trustedHost(got) {
+    var host = String(got["host"] || "").toLowerCase();
+    if (!host) return false;
+    if (literalAuthority(host)) return true;
+    return allowedOrigins().some(function (o) {
+        var m = /^[a-z][a-z0-9+.-]*:\/\/([^/]+)$/i.exec(o);
+        return !!m && m[1].toLowerCase() === host;
+    });
 }
 
 // QOREJS_ALLOW_ORIGIN, parsed. Read per call (cheap) so the gate and the
@@ -607,6 +630,7 @@ module.exports = {
     installWebLogin: installWebLogin,
     lowerHeaders: lowerHeaders,
     browserOriginOk: browserOriginOk,
+    trustedHost: trustedHost,
     loadPrincipals: loadPrincipals,
     lookupPrincipal: lookupPrincipal,
     grantAllows: grantAllows,

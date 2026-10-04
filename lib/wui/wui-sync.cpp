@@ -1,5 +1,6 @@
 #include "wui-sync.h"
 #include "wui-element.h"
+#include "wui-html.h"
 #include "wui-page.h"
 #include "wui-router.h"
 #include "wui-viewport.h"
@@ -8,6 +9,7 @@
 #include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QMetaProperty>
 #include <QTimer>
 #include <QtDebug>
@@ -36,6 +38,8 @@ void addProps(WuiSync::TagSpec& t, const QJsonObject& props)
         WuiSync::PropSpec s;
         s.type = p.value("type").toString();
         s.owned = p.value("owned").toBool();
+        s.route = p.value("route").toString();
+        s.attrName = p.value("attrName").toString();
         for (const QJsonValue& v : p.value("values").toArray())
             s.values << v.toString();
         if (p.contains("default"))
@@ -918,4 +922,195 @@ void WuiSync::handleHook(Peer* p, Node* n, const QJsonObject& f)
     m_actingPeer = p;
     QMetaObject::metacall(n->el, QMetaObject::InvokeMetaMethod, sig.methodIndex(), argv);
     m_actingPeer = nullptr;
+}
+
+// -------------------------------------------------------- server-side render --
+// plans/wui.md §9.13b. The HTML mirrors what the patcher builds from the same
+// `ins` frames (lib/web/wui.js _ins/_apply), so hydration finds every element
+// where the dump says it is: element first, then its `text`, its `html`
+// markup, its children. Every element carries `data-wid`; the browser takes
+// the element by it instead of creating one. Nothing here is a second source
+// of truth — a difference only costs a patch at hydration, never correctness:
+// the browser re-applies every prop from the embedded frames.
+
+namespace {
+
+// String(v), as the patcher's setAttribute would see it.
+QString jsString(const QJsonValue& v)
+{
+    if (v.isString()) return v.toString();
+    if (v.isBool()) return v.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    if (v.isDouble()) return QString::number(v.toDouble(), 'g', QLocale::FloatingPointShortest);
+    if (v.isArray()) {
+        QStringList parts;
+        for (const QJsonValue& e : v.toArray()) parts << jsString(e);
+        return parts.join(u',');
+    }
+    return {};
+}
+
+// One element's attributes, with setAttribute semantics (a later write of
+// the same name replaces the earlier one, as the patcher's would).
+struct Attrs {
+    QList<QPair<QString, QJsonValue>> list;
+    void set(const QString& name, const QJsonValue& v)
+    {
+        for (auto& p : list)
+            if (p.first == name) { p.second = v; return; }
+        list.append({name, v});
+    }
+    QString text() const
+    {
+        QString out;
+        for (const auto& p : list) {
+            const QJsonValue& v = p.second;
+            // setAttr(): null / false / "" remove the attribute, true is bare.
+            if (v.isNull() || v.isUndefined() || (v.isBool() && !v.toBool())
+                || (v.isString() && v.toString().isEmpty()))
+                continue;
+            out += u' ' + p.first;
+            if (!(v.isBool()))
+                out += QStringLiteral("=\"") + wuihtml::escape(jsString(v)) + u'"';
+        }
+        return out;
+    }
+};
+
+} // namespace
+
+QString WuiSync::renderAttrs(Node* n, bool root) const
+{
+    Attrs a;
+    QStringList style;
+    bool hidden = false;
+    const QString tag = n->el->tag().toLower();
+    // Only what the `ins` carries: the patcher never applies a default.
+    const QJsonObject props = propsOf(n, true);
+    for (const QString& name : n->spec->propOrder) {
+        if (!props.contains(name))
+            continue;
+        const PropSpec& s = n->spec->props[name];
+        const QJsonValue v = props.value(name);
+        if (s.route == "class") {
+            QStringList cls;
+            for (const QJsonValue& c : v.toArray()) cls << jsString(c);
+            a.set(QStringLiteral("class"), cls.join(u' '));
+        } else if (s.route == "visible") {
+            hidden = v.isBool() && !v.toBool();
+        } else if (s.route == "css") {
+            const QJsonObject css = v.toObject();
+            for (auto it = css.begin(); it != css.end(); ++it) {
+                const QString prop = wuihtml::cssName(it.key());
+                const QString val = jsString(it.value());
+                // A value that could close the declaration early is not emitted;
+                // the browser applies it at hydration.
+                if (!wuihtml::validName(prop.startsWith(u'-') ? prop.mid(1) : prop)
+                    || val.contains(u';') || val.isEmpty())
+                    continue;
+                style << prop + QStringLiteral(": ") + val;
+            }
+        } else if (s.route == "attrs") {
+            const QJsonObject m = v.toObject();
+            for (auto it = m.begin(); it != m.end(); ++it)
+                if (wuihtml::validName(it.key()) && it.key().toLower() != "data-wid")
+                    a.set(it.key().toLower(), it.value());
+        } else if (s.route == "attr") {
+            if (root && name == "title")
+                continue;                 // the page's title is the document's
+            a.set(s.attrName.isEmpty() ? name.toLower() : s.attrName, v);
+        } else if (s.route == "prop") {
+            if (name == "value" && (tag == "textarea" || tag == "select"))
+                continue;                 // content / the selected option: hydration
+            a.set(name.toLower(), v);
+        }
+    }
+    if (hidden) {                         // visible:false wins over css.display (§9.4a)
+        style.removeIf([](const QString& d) { return d.startsWith(QLatin1String("display:")); });
+        style << QStringLiteral("display: none");
+    }
+    if (!style.isEmpty())
+        a.set(QStringLiteral("style"), style.join(QStringLiteral("; ")) + u';');   // as CSSOM serializes it
+    if (root) {
+        for (qsizetype i = a.list.size() - 1; i >= 0; --i)
+            if (a.list.at(i).first == "id")
+                a.list.removeAt(i);       // #wui keeps its id
+    }
+    return a.text();
+}
+
+void WuiSync::renderNode(Node* n, QString& out) const
+{
+    const QString tag = n->el->tag().toLower();
+    if (n->el != m_page) {
+        // A tag the parser would not read back as this element, or one whose
+        // content is raw text: left out, the browser creates it at hydration.
+        if (!wuihtml::validName(tag) || wuihtml::isRawText(tag))
+            return;
+        out += u'<' + tag + QStringLiteral(" data-wid=\"") + QString::number(n->id) + u'"'
+               + renderAttrs(n, false) + u'>';
+        if (wuihtml::isVoid(tag))
+            return;
+    }
+    const QString text = n->sent.value("text").toString();
+    if (tag == "textarea")
+        out += wuihtml::escape(n->sent.value("value").toString());     // its value IS its content
+    else if (!text.isEmpty() && n->el != m_page)
+        out += wuihtml::escape(text);
+    const QString html = n->sent.value("html").toString();
+    if (!html.isEmpty())
+        out += wuihtml::sanitizeInline(html);
+    for (int c : n->children)
+        if (Node* cn = m_byId.value(c))
+            renderNode(cn, out);
+    if (n->el != m_page)
+        out += QStringLiteral("</") + tag + u'>';
+}
+
+void WuiSync::dumpFrames(Node* n, int index, QJsonArray& out) const
+{
+    out.append(insFrame(n, index));
+    for (int i = 0; i < n->children.size(); ++i)
+        if (Node* c = m_byId.value(n->children.at(i)))
+            dumpFrames(c, i, out);
+}
+
+QVariantMap WuiSync::render()
+{
+    start();
+    Node* root = m_byObj.value(m_page);
+    if (!root)
+        return {};
+    QString body;
+    renderNode(root, body);
+
+    // <head>: the order the patcher's _sheets() arrives at — every element's
+    // `styles` by node id, then Page.stylesheets, first use wins.
+    QStringList sheets;
+    QList<int> ids = m_byId.keys();
+    std::sort(ids.begin(), ids.end());
+    auto add = [&sheets](const QJsonValue& list) {
+        for (const QJsonValue& h : list.toArray()) {
+            const QString s = jsString(h);
+            if (!s.isEmpty() && !sheets.contains(s))
+                sheets << s;
+        }
+    };
+    for (int id : ids)
+        add(m_byId.value(id)->sent.value("styles"));
+    add(root->sent.value("stylesheets"));
+
+    QJsonArray frames;
+    dumpFrames(root, 0, frames);
+    const QJsonObject state{{"schema", schema().wire}, {"nodes", frames}};
+    // Inline in a <script type="application/json">: no `<` may survive, or a
+    // string holding "</script>" would end the element. JSON has `<` only
+    // inside strings, where < means the same.
+    QString json = QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact));
+    json.replace(u'<', QStringLiteral("\\u003c"));
+
+    return {{"html", body},
+            {"rootAttrs", renderAttrs(root, true)},
+            {"title", root->sent.value("title").toString()},
+            {"stylesheets", sheets},
+            {"state", json}};
 }

@@ -110,6 +110,11 @@ server.serveStatic(root, '/static');
 // A single-page-app mount: a browser navigating to a path with no file gets
 // the fallback file; anything else still 404s.
 server.serveStatic(root, '/app', 'index.html');
+// … or a function: the navigation is answered like a route (sync or Promise).
+server.serveStatic(root, '/fn', function (req) { return { status: 200, type: 'text/html', body: 'fn ' + req.path }; });
+server.serveStatic(root, '/later', function (req) {
+    return new Promise(function (resolve) { setTimeout(function () { resolve('later ' + req.path); }, 20); });
+});
 // Explicit route under the same prefix must win over a same-named file.
 writeFile(root + '/override', 'FILE');
 server.get('/static/override', function (req) { return 'ROUTE'; });
@@ -121,7 +126,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 20;
+var total = 23;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { Fs.removeTree(root); console.log('OK: http_server'); exit(0); }
@@ -271,6 +276,36 @@ function onReply(cb) {
         assert(reply.statusCode() === 200, '/app deep link 200: ' + reply.statusCode());
         assert(reply.readAll().toString() === '<h1>home</h1>', '/app deep link gets the fallback');
         finish('static spa fallback');
+    });
+})();
+
+(function () {  // a function fallback renders the page per request
+    var req = new QNetworkRequest(base + '/fn/deep?x=1');
+    req.setRawHeader('Accept', 'text/html');
+    var reply = nam.get(req);
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.readAll().toString() === 'fn /fn/deep', 'function fallback body');
+        finish('static spa fallback: function');
+    });
+})();
+
+(function () {  // … also when it answers with a Promise
+    var req = new QNetworkRequest(base + '/later/x');
+    req.setRawHeader('Accept', 'text/html');
+    var reply = nam.get(req);
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.readAll().toString() === 'later /later/x', 'async function fallback body');
+        finish('static spa fallback: Promise');
+    });
+})();
+
+(function () {  // … and still serves the mount's real files
+    var req = new QNetworkRequest(base + '/fn/app.css');
+    req.setRawHeader('Accept', 'text/html');
+    var reply = nam.get(req);
+    signalToPromise(reply, 'finished').then(function () {
+        assert(reply.readAll().toString() === 'body{}', 'a file under a function-fallback mount');
+        finish('static spa fallback: function leaves files');
     });
 })();
 

@@ -46,6 +46,13 @@ public:
     QObject* channel() const { return m_channel; }
     void setChannel(QObject* ch);
     Q_INVOKABLE void attach(QObject* channel);
+    // Server-side first paint (plans/wui.md §9.13b), for a host answering a
+    // browser's page request: the document as HTML + the state the browser
+    // hydrates it from — {html, rootAttrs, title, stylesheets, state}. `href`
+    // (the request's path + query) is applied to a path-mode Router first, and
+    // `breakpoint` (-1 none, -2 unknown) to a Viewport — both skipped in a
+    // broadcast document, whose route and layout are not one viewer's.
+    Q_INVOKABLE QVariantMap render(const QString& href, int breakpoint);
     bool isBroadcast() const { return m_broadcast; }
     int viewers() const;
 

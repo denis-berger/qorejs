@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
+#include <QVariantMap>
 #include <QVector>
 
 class QTimer;
@@ -72,12 +73,20 @@ public:
     void navigated(const QString& href, bool replace);   // Router.navigate()/replace()
     void back();                           // Router.back()
     void mediaChanged();                   // Viewport.breakpoints reassigned
+    // Server-side first paint (plans/wui.md §9.13b): the registry as HTML with
+    // `data-wid` stamps, plus what the browser needs to hydrate it — the dump
+    // it would have been sent (the schema and the `ins` frames). Starts the
+    // registry when the first dump has not run yet. Changes nothing: a peer
+    // that attaches later is dumped as usual, and the browser adopts.
+    QVariantMap render();
 
     struct PropSpec {
         QString type;          // string bool int real enum list map var
         bool owned = false;
         QStringList values;    // enum value names, index == QML enum value
         QVariant def;          // default (omitted from ins when equal)
+        QString route;         // how the browser applies it (wui-schema.json)
+        QString attrName;      // route "attr": the attribute, when not lowercase(name)
     };
     struct EventSpec {
         QStringList argTypes;
@@ -136,6 +145,9 @@ private:
     Node* registerSubtree(WuiElement* el, int parent, int index);
     void unregisterSubtree(int id);
     QJsonObject insFrame(Node* n, int index) const;
+    void dumpFrames(Node* n, int index, QJsonArray& out) const;
+    void renderNode(Node* n, QString& out) const;
+    QString renderAttrs(Node* n, bool root) const;
     QJsonObject propsOf(Node* n, bool omitDefaults) const;
     QJsonValue wireValue(Node* n, const QString& prop) const;
     QStringList listenedEvents(Node* n) const;

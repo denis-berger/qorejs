@@ -4,9 +4,9 @@
 > browser on the state seam + cookie login, §11.1) and rung 1 in three slices
 > (`--serve-web`, the `Wui` plugin, the keyed `Repeater`, TodoMVC, `Router`/
 > `Route`, `Viewport`, `html`, resume, broadcast — §11.6–§11.8) and rung 2's
-> first two slices, client hooks (§9.8a → §11.9) and adopt-and-patch resume
-> (§9.13a → §11.10). Open: SSR first paint (§9.13a), thread-per-connection
-> (§9.6a).
+> first three slices, client hooks (§9.8a → §11.9), adopt-and-patch resume
+> (§9.13a → §11.10) and server-side first paint (§9.13b → §11.11). Open:
+> thread-per-connection (§9.6a).
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
@@ -696,13 +696,13 @@ a session's object graph.
 | 9.4 | Attribute coverage | **DECIDED** → §9.4a: three bands — global attrs typed once, per-element typed set (interactive attrs mandatory), `attrs: {}` map for the tail; enums for enum-valued attrs; codegen table decided before element #3 |
 | 9.5 | Event payloads | **DECIDED** → §9.5a: subscription-driven listeners, minimal typed payloads from the §9.4a codegen table, typed positional signal params, continuous events client-local, handler-implies-preventDefault |
 | 9.6 | Sessions | **DECIDED** → §9.6a: two instance modes (per-connection default + broadcast), v1 all-on-main-thread over one shared `EventTracker` (`installRuntimeOn`, quirk #22); thread-per-connection deferred, shared with interactive-hosting C |
-| 9.7 | SSR / first paint | **DECIDED** → §9.13a: v1 blank-until-connected (LAN handshake+dump = tens of ms, imperceptible in the niche); SSR-hydrate later, sharing §9.13a's adopt-and-patch path |
+| 9.7 | SSR / first paint | **DECIDED** → §9.13a: v1 blank-until-connected; SSR-hydrate **LANDED §9.13b/§11.11**, sharing the adopt-and-patch path |
 | 9.8 | Client-side JS escape hatch | **DECIDED** → §9.8a: named hooks shipped statically (LiveView model), code-over-wire rejected — **LANDED §11.9** |
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt. Lean (§9.8a): a hook handing the `<canvas>` to a JS chart library is the practical v1 answer; a draw-op protocol only if a real app needs server-driven drawing |
 | 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
-| 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10** (SSR-hydrate, which reuses it, still open) |
+| 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). Open: on-disk (non-qrc) module folders, and module-provided `scripts` (hooks) — the same URL path works for them via `Page.scripts` today, an element-level twin is not built |
 | 9.15 | Confirm / dialog | found by `CliWeb`: there is no dialog element. Per-row confirm state on a keyed `Repeater` delegate works (it survives re-prints) and needs nothing new. A real `<dialog>` needs an imperative `showModal()` — a built-in like `focus()` (§11.7 d) or a hook. Wait for an app whose confirm cannot be inline |
 | 9.16 | Event vs pending write-back order | **DECIDED** (cli-wui slice 3, a fixed patcher defect): before relaying ANY event or hook emit, the patcher flushes EVERY node's pending (debounced) write-back, not just the event target's. A Save button clicked within the debounce window after typing in a field used to reach the document before the typed value. Regression: `wui-dom-check.js dom` (save button) |
@@ -1203,6 +1203,54 @@ That is what lets the grace timeout stay short and resume stay dumb.
 the DOM, diffs the re-dump against existing nodes by id, touches only
 mismatches (preserves focus/scroll/caret through resync) — plus SSR
 first paint, which is the same adopt path fed from serialized HTML.
+(Both landed: §11.10, then §9.13b/§11.11.)
+
+### 9.13b Server-side first paint (decided 2026-10-04)
+
+The page request renders the document; the socket then resumes it.
+
+1. **Render = a session made for the request.** The host creates the tab's
+   `Session` while answering the GET (no channel yet), calls
+   `Page.render(href, breakpoint)` and splices the result into the shell:
+   HTML with `data-wid` stamps in `#wui`, the stylesheets in `<head>`, and a
+   `#wui-boot` JSON with the session id and the hydration state (the schema
+   and the dump's `ins` frames). The session then waits for its socket like a
+   detached one, for max(grace, 10) s.
+2. **Hydrate = replay the dump against existing DOM.** The patcher runs the
+   embedded `ins` frames through its normal path, taking each element by
+   `data-wid` instead of creating it, and re-applies every prop. The server
+   HTML is therefore a first paint only and never has to be exact: a
+   difference costs a patch, not correctness. `html` markup is rebuilt by the
+   patcher's own sanitizer; raw-text tags (`script`, `style`, …) are not
+   server-rendered at all.
+3. **Connect = resume.** The page's session id is the tab's; the socket
+   presents it as `?resume=`, the host re-attaches, and adopt-and-patch
+   (§11.10) reconciles what changed between render and connect. A draft typed
+   before the socket opened is recovered by `_snapshot`/`_recover` as on any
+   resume.
+4. **Reload keeps the instance** (the user's call: reload-resume stays, as
+   §11.8 documented it). A GET cannot carry `sessionStorage`, so the tab
+   leaves its id in a 10 s `wui_resume_<port>` cookie on `beforeunload`
+   (Chrome sends the next request BEFORE `pagehide`) and `pagehide`; the GET
+   renders THAT session and spends the cookie. The cookie is per origin, not
+   per tab: two simultaneous reloads, or a new tab within 10 s of a closed
+   one, can pick the other's session — the existing ping (§11.8) and a
+   non-resumed reset turn that into a fresh instance or a harmless takeover.
+5. **What the server cannot know, it guesses; the browser corrects.** A
+   path-mode Router renders the requested path; a hash route cannot (the
+   fragment is not sent) and is patched after `env`. A Viewport renders the
+   index the tab reported last (`wui_bp_<port>` cookie), else its fallback.
+6. **When the shell stays empty:** `--no-ssr`; a credentialed host and no
+   valid session cookie (the login form needs the empty shell anyway);
+   `QOREJS_MAX_SESSIONS` reached; and a Host header that is not an IP
+   literal, `localhost` or on `QOREJS_ALLOW_ORIGIN`. The last is new
+   security surface: a page request carries no `Origin`, so a DNS-rebinding
+   page could read the document by a same-origin fetch to its own name —
+   before SSR the shell it got was empty and the Origin-checked socket the
+   only way to the content.
+7. **Broadcast** renders the shared document and gives it a fixed id; the
+   host now sends broadcast tabs a `session` frame too, so a reconnect of a
+   broadcast tab adopts instead of rebuilding.
 
 ## 10. Key insights
 
@@ -1791,6 +1839,59 @@ element with the caret where it was, and `hooks.qml`'s log keeps a reader's
 scroll position and its hooked nodes. With adoption switched off, the resume
 test fails.
 
+### 11.11 Rung 2, slice 3 — LANDED 2026-10-04: server-side first paint (§9.13b)
+
+As §9.13b decided. Pieces:
+
+- **`Page.render(href, breakpoint)`** → `WuiSync::render()`: starts the
+  registry if the first dump has not run, then serializes it — element,
+  `text`, sanitized `html`, children; `data-wid` on each; attributes from the
+  same `ins` props the patcher would apply (`propsOf(n, true)`, so no
+  default is ever written), mirroring the routes (`class`, `css`+`visible`
+  as `style` in CSSOM's own serialization `prop: v;` — Chrome keeps an
+  authored `style` attribute verbatim, so a different form would show up as
+  a DOM difference — `attrs`, `attr`, `prop` as attribute; textarea value as
+  content; select value left to hydration). `lib/wui/wui-html.*` holds the
+  escaping and a C++ port of the patcher's `html` allow-list, which
+  re-serializes from tokens (text decoded, then escaped), so no input reaches
+  the browser as markup unless the allow-list rebuilt it. The state JSON has
+  every `<` as `\u003c`, so a `</script>` in a string cannot end its element.
+- **`HttpServer.serveStatic(dir, prefix, fn)`**: the SPA fallback may be a
+  function answering like a route (sync or Promise; the missing-handler's
+  responder is moved into the continuation) — how deep links reach the render.
+  `QNetworkReply` gained `rawHeader`/`hasRawHeader` (for the test's
+  Set-Cookie check).
+- **Host** (`serve-web-host.js`): `page(req)` for `/` and the fallback;
+  `createEntry` shared by sockets and page requests; reload by cookie;
+  `shared.trustedHost` (remote-shared.js) for the rebinding rule; `--no-ssr`.
+  Responses are `no-store` (they carry a session id).
+- **Patcher**: `boot` option (the shell parses `#wui-boot`, then removes it);
+  `_hydrate` (walk `data-wid`, seed `_links` from the server's `<link
+  data-wui-sheet>`, replay frames with `_sheets` deferred to the end so no
+  link is dropped and re-added mid-way); `_claim` takes an element's leading
+  text node and treats every other non-element child as server markup;
+  `data-wid`/`data-wui-sheet` are removed, so the DOM equals a client build.
+  `app.hydrated` until the first `ready` (or a failure); the shell keeps the
+  veil off meanwhile, unless connecting takes over 3 s.
+
+Three findings: (a) the markup insertion point during hydration — `_html`
+inserts before the first REGISTERED child, and at a parent's hydration no
+child is registered yet, so the markup went after the server's children; it
+now looks for the first stamped child. (b) `pagehide` is too late for a
+reload cookie in Chrome (the request is already sent), hence `beforeunload`.
+(c) a test that compares child-node counts across parsed and built markup is
+wrong by construction: parsing merges adjacent text nodes, building does not.
+
+Tests: `wui-dom-check.js ssr` (page HTML incl. sanitized `html` and head
+sheets; hydration keeps every element, text node count, markup, listeners,
+links; resume + adopt; an early draft; reload-resume and the spent cookie; a
+fresh load; the rebinding refusal), `ssr-path` (deep link + remembered
+breakpoint; a wider window patched in place), `ssr-broadcast`; runner §11:
+`--no-ssr`, login host without / with cookie / foreign Origin. Chrome smoke:
+the fixture hydrates (no stamps left, first connect resumed in a fresh
+profile), then a click and a real reload render the same session.
+`test-http-server.js`: function fallback, sync and Promise.
+
 ## 12. Related
 
 - `plans/tui-remote.md` — §2.4 (the asymptote this plan takes seriously),
@@ -1985,4 +2086,13 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   its look with its markup. Tests: `wui-dom-check.js dom` (order, dedup,
   removal, identity of an unchanged link), `resume` (sheets survive adopt),
   `test-wui-cliweb.sh` (served / not-served URLs, CliView's sheet in `<head>`).
-  Next: SSR first paint (the adopt path's second caller), thread-per-connection.
+  **Server-side first paint LANDED (2026-10-04, wui.md §9.13b → §11.11):** the
+  page request renders the tab's Session (`Page.render` → HTML with
+  `data-wid` + the dump as `#wui-boot` JSON), the patcher hydrates it in place,
+  the socket resumes it (adopt-and-patch reconciles the gap). Reload keeps the
+  instance via a 10 s `wui_resume_<port>` cookie set on `beforeunload`;
+  `wui_bp_<port>` remembers the breakpoint; path routes render, hash routes
+  are patched. Empty shell for `--no-ssr`, login-without-session, the session
+  cap, and an untrusted Host (DNS rebinding — `shared.trustedHost`).
+  `serveStatic` fallback may be a function.
+  Next: thread-per-connection.

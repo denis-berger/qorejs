@@ -11,7 +11,8 @@
 // WebSockets — so this file is transport, auth and lifetime only.
 //
 //   GET  /                 the shell (lib/web/wui/index.html, from qrc) — also
-//                          for a browser deep link to a client-routed path
+//                          for a browser deep link to a client-routed path —
+//                          with the document server-rendered into it (below)
 //   GET  /_qore/wui.js     the DOM patcher (lib/web/wui.js)
 //   WS   /wui              one session per browser tab (or, --broadcast, ONE
 //                          document every connection shares)
@@ -28,6 +29,21 @@
 // back half-typed drafts), anything else gets a fresh instance. A detached
 // session still counts against QOREJS_MAX_SESSIONS.
 //
+// Server-side first paint (§9.13b): a page request gets the shell with the
+// document already in it — a Session created for the request (or the tab's own,
+// on a reload), rendered to HTML with `data-wid` stamps (Page.render), plus the
+// dump frames the browser hydrates from. The session waits for its socket like
+// a detached one (max(grace, 10) s); the socket then RESUMES it by the id in
+// the page, and the adopt path patches whatever changed in between. A reload
+// finds its own document: the tab leaves its id in a 10 s cookie on pagehide
+// (wui_resume_<port>), and the page request renders THAT session. The empty
+// shell instead (today's blank-until-connected) for --no-ssr, a host that needs
+// a login and has no session cookie, a full QOREJS_MAX_SESSIONS, or a request
+// addressed by a name this host does not trust (DNS rebinding:
+// shared.trustedHost). A path-mode Router renders the requested path; a
+// Viewport the breakpoint the tab last reported (wui_bp_<port>), else its
+// fallback — a hash route or a different window is patched after `env`.
+//
 // --broadcast (§9.6a): one document for every connection (a dashboard, a
 // kiosk) — every viewer sees and drives the same state. Page.broadcast is
 // true, Page.principal empty, Page.viewers counts the browsers.
@@ -37,7 +53,7 @@
 // QOREJS_TLS_CERT/_KEY for https; QOREJS_ALLOW_ORIGIN for a host reached by
 // name; QOREJS_MAX_SESSIONS caps live engines.
 //
-// argv (set by runServeWeb): <app.qml> [host:port] [--web-root <dir>] [--broadcast]
+// argv (set by runServeWeb): <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
 // No async/await (V4, quirk #2).
 var { HttpServer } = require('qore:httpserver');
 var shared = require(':/qorejs/remote-shared.js');
@@ -48,22 +64,26 @@ var WEB_ASSETS = ":/qorejs/web";
 
 function main() {
     // --- args ---
-    var pos = [], webRoot = "", broadcast = false;
+    var pos = [], webRoot = "", broadcast = false, ssr = true;
     for (var ai = 1; ai < argv.length; ai++) {
         if (argv[ai] === "--web-root") {
             webRoot = argv[++ai] || "";
             if (!webRoot) return fail("--web-root requires a directory");
         } else if (argv[ai] === "--broadcast") {
             broadcast = true;
+        } else if (argv[ai] === "--no-ssr") {
+            ssr = false;
         } else {
             pos.push(argv[ai]);
         }
     }
     var qmlName = pos[0] || "";
-    if (!qmlName) return fail("usage: qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]");
+    if (!qmlName) return fail("usage: qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]");
     var graceEnv = Sys.getenv("QOREJS_WEB_GRACE");
     var graceS = graceEnv === "" ? 30 : Number(graceEnv);
     if (!(graceS >= 0)) return fail("QOREJS_WEB_GRACE must be a number of seconds");
+    // A server-rendered session waits this long for the page's socket.
+    var pickupS = Math.max(graceS, 10);
     var bind = pos[1] || "0.0.0.0:4242";
     var colon = bind.lastIndexOf(":");
     var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
@@ -161,6 +181,7 @@ function main() {
             return fail(qmlName + " is not rooted in a Wui Page — nothing to render");
         shared1 = sb;
         globals.__wuiShared = sb;
+        var sharedId = Bytes.toHex(Crypto.randomBytes(16));
     }
 
     server.ws('/wui', function (ws) {
@@ -173,6 +194,10 @@ function main() {
 
         if (shared1) {
             watching++;
+            // The document's id, so a tab that comes back (or hydrated a
+            // server-rendered page) adopts its DOM instead of rebuilding it.
+            var bm = /[?&]resume=([0-9a-f]{32})(?:&|$)/.exec(ws.url());
+            ws.send(JSON.stringify({ t: "session", id: sharedId, resumed: !!bm && bm[1] === sharedId }));
             shared1.set("channel", ws);
             log("▲ viewer from", ws.peerAddress(), principal ? "as " + principal : "", "—",
                 watching, "connected");
@@ -218,40 +243,142 @@ function main() {
         log("▲", entry.name, how, "from", ws.peerAddress(), "—", live.length, "live");
     }
 
-    function fresh(ws, principal) {
+    // A new instance of the document — for a socket (`ws`) or, with none, for
+    // a page request to render (it then waits for its socket). Returns the
+    // entry, or { error, code } when it could not be made.
+    function createEntry(principal, ws) {
         var s = new Session();
-        if (!s.valid) {                                   // QOREJS_MAX_SESSIONS
-            log("✋ refused:", s.errorString);
-            try { ws.close(1013, "busy"); } catch (e) {}
-            return;
-        }
+        if (!s.valid) return { error: s.errorString, code: 1013, why: "busy" };   // QOREJS_MAX_SESSIONS
         var name = "w" + (++seq);
         s.origin = name;
         var e = { session: s, ws: null, name: name, principal: principal, grace: null,
                   id: Bytes.toHex(Crypto.randomBytes(16)) };
-        attach(e, ws, false);
+        if (ws) attach(e, ws, false);
         // `channel` MUST be an initial property: the Page starts syncing once
         // it is complete, so a later set would race the first dump.
-        if (!s.load(docUrl, { channel: ws, principal: principal })) {
-            log("could not load", qmlName, ":", s.errorString);
+        var props = { principal: principal };
+        if (ws) props.channel = ws;
+        if (!s.load(docUrl, props)) {
+            var err = s.errorString;
             s.destroy();
             e.ws = null;
-            try { ws.close(1011, "load failed"); } catch (x) {}
-            return;
+            return { error: "could not load " + qmlName + ": " + err, code: 1011, why: "load failed" };
         }
         if (s.get("tag") !== "page") {
-            log("✋", qmlName, "is not rooted in a Wui Page — nothing to render");
             s.destroy();
             e.ws = null;
-            try { ws.close(1011, "not a Wui document"); } catch (x) {}
-            return;
+            return { error: qmlName + " is not rooted in a Wui Page — nothing to render",
+                     code: 1011, why: "not a Wui document" };
         }
         live.push(e);
-        log("▲", name, "connected from", ws.peerAddress(),
-            principal ? "as " + principal : "", "—", live.length, "live");
         // The Page closes the socket itself after repeated protocol violations
         // (§9.9b rule 6): no grace for that.
         s.on("refused", function () { teardown(e, "policy violation"); });
+        return e;
+    }
+
+    function fresh(ws, principal) {
+        var e = createEntry(principal, ws);
+        if (e.error) {
+            log("✋", e.error);
+            try { ws.close(e.code, e.why); } catch (x) {}
+            return;
+        }
+        log("▲", e.name, "connected from", ws.peerAddress(),
+            principal ? "as " + principal : "", "—", live.length, "live");
+    }
+
+    // --- server-side first paint (§9.13b) ------------------------------------
+    var shellParts = null;          // the shell cut at its splice points (below)
+    var cookieSuffix = "";          // "_<port>", once listening
+
+    function cookieOf(h, name) {
+        var parts = String(h["cookie"] || "").split(";");
+        for (var i = 0; i < parts.length; i++) {
+            var p = parts[i].trim(), eq = p.indexOf("=");
+            if (eq > 0 && p.slice(0, eq) === name) return p.slice(eq + 1);
+        }
+        return "";
+    }
+
+    // The session a page request is rendered from, or null (empty shell).
+    function sessionFor(h) {
+        if (!shared.trustedHost(h)) return null;      // DNS rebinding: no document in the page
+        var principal = "";
+        if (sessions.enabled) {
+            // A navigation carries no Origin; one that does must be acceptable.
+            var who = shared.browserOriginOk(h) || !h["origin"] ? sessions.verify(h["cookie"]) : null;
+            if (!who) return null;                    // the login form, in the empty shell
+            principal = who.principal;
+        }
+        if (broadcast) return { session: shared1, id: sharedId, name: "shared" };
+        // A reload: the tab left its id behind on pagehide.
+        var rid = cookieOf(h, "wui_resume" + cookieSuffix);
+        if (/^[0-9a-f]{32}$/.test(rid)) {
+            var back = live.filter(function (x) { return x.id === rid; })[0];
+            if (back && back.principal === principal) {
+                if (!back.ws) {
+                    if (back.grace) clearTimeout(back.grace);
+                    back.grace = setTimeout(function () { teardown(back, "page never connected"); },
+                                            pickupS * 1000);
+                }
+                log("◇", back.name, "rendered again (a reload)");
+                return back;
+            }
+        }
+        var e = createEntry(principal, null);
+        if (e.error) { log("◇ no server render:", e.error); return null; }
+        e.grace = setTimeout(function () { teardown(e, "page never connected"); }, pickupS * 1000);
+        log("◇", e.name, "rendered", principal ? "for " + principal : "", "—", live.length, "live");
+        return e;
+    }
+
+    function pathOf(req) {
+        return String(req.url || "/").replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "") || "/";
+    }
+
+    function page(req) {
+        var h = shared.lowerHeaders(req.headers);
+        var headers = { "Cache-Control": "no-store" };
+        if (cookieOf(h, "wui_resume" + cookieSuffix))   // spent: a later tab must not reuse it
+            headers["Set-Cookie"] = "wui_resume" + cookieSuffix + "=; Path=/; Max-Age=0; SameSite=Strict";
+        var boot = { cookies: cookieSuffix, ssr: ssr };
+        var r = null, entry = ssr ? sessionFor(h) : null;
+        if (entry) {
+            var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
+            r = entry.session.invoke("render", [pathOf(req), isNaN(bp) ? -2 : bp]);
+            if (!r || typeof r.html !== "string") {
+                log("◇ render failed:", entry.session.errorString);
+                if (entry.session !== shared1 && !entry.ws) teardown(entry, "render failed");
+                r = null;
+            } else {
+                boot.session = entry.id;
+            }
+        }
+        return { status: 200, type: "text/html; charset=utf-8", headers: headers,
+                 body: shellPage(boot, r) };
+    }
+
+    // JSON in a <script>: no `<` may survive (a "</script>" in a string would
+    // end the element). The rendered state arrives escaped already.
+    function inlineJson(v) { return JSON.stringify(v).replace(/</g, "\\u003c"); }
+
+    function shellPage(boot, r) {
+        var p = shellParts;
+        var json = inlineJson(boot);
+        if (r) json = json.slice(0, -1) + ',"state":' + r.state + "}";
+        var head = "", body = "";
+        if (r) {
+            head = "<title>" + escapeHtml(r.title || "") + "</title>";
+            (r.stylesheets || []).forEach(function (href) {
+                head += '\n<link rel="stylesheet" data-wui-sheet href="' + escapeHtml(href) + '">';
+            });
+            body = r.html;
+        }
+        return p.beforeTitle + (r ? head : p.title) + p.beforeRoot +
+               '<div id="wui"' + (r ? r.rootAttrs : "") + ">" + body + "</div>" +
+               (r ? p.veilOff : p.veil) + p.beforeScript +
+               '<script type="application/json" id="wui-boot">' + json + "</script>\n" + p.rest;
     }
 
     shared.installAuth(server, function (why) { log("✋", why); }, sessions);
@@ -264,12 +391,29 @@ function main() {
         f.close();
         return t;
     })();
+    // Cut the shell where a page request splices in the rendered document.
+    shellParts = (function (t) {
+        var marks = ["<title>…</title>", '<div id="wui"></div>', '<div id="wui-veil" class="on"',
+                     '<script src="/_qore/wui.js"></script>'];
+        var at = marks.map(function (m) { return t.indexOf(m); });
+        for (var i = 0; i < at.length; i++) if (at[i] < 0 || (i && at[i] < at[i - 1])) return null;
+        return {
+            beforeTitle: t.slice(0, at[0]), title: marks[0],
+            beforeRoot: t.slice(at[0] + marks[0].length, at[1]),
+            veil: t.slice(at[1] + marks[1].length, at[2] + marks[2].length),
+            veilOff: t.slice(at[1] + marks[1].length, at[2]) + '<div id="wui-veil"',
+            beforeScript: t.slice(at[2] + marks[2].length, at[3]),
+            rest: t.slice(at[3])
+        };
+    })(shell);
+    if (!shellParts) return fail("the embedded Wui shell is missing its splice points");
     // Static mounts are checked newest first: the web root goes on first so the
     // built-in /_qore/ assets shadow a same-named directory in it.
     if (webRoot) server.serveStatic(webRoot, "/");
     // A deep link to a client-routed path (Router { mode: Router.Path }) gets
-    // the shell; the Router reads the path from the address bar.
-    server.serveStatic(WEB_ASSETS + "/wui", "/", "index.html");
+    // the page — rendered at that path, or the empty shell whose Router reads
+    // the address bar.
+    server.serveStatic(WEB_ASSETS + "/wui", "/", page);
     server.serveStatic(WEB_ASSETS, "/_qore/");
     // Module-provided assets (plans/wui.md §9.14): a QML module that ships a
     // `web/` folder in its resources (qt_add_qml_module RESOURCES web/...)
@@ -280,25 +424,28 @@ function main() {
     var mods = moduleWebDirs(":/qt/qml");
     mods.forEach(function (m) { server.serveStatic(m.dir, "/_qore/mod/" + m.uri + "/"); });
     if (mods.length) log("module assets:", mods.map(function (m) { return m.uri; }).join(", "));
-    server.get("/", function () {
-        return { status: 200, type: "text/html; charset=utf-8",
-                 headers: { "Cache-Control": "no-cache" }, body: shell };
-    });
+    server.get("/", page);
 
     var listener = shared.listenOn(server, host, port);
     if (!listener.port || listener.port < 0)
         return fail("listen failed on " + host + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
     sessions.setListener(listener.port, listener.scheme === "wss");
+    cookieSuffix = "_" + listener.port;
     print("serving " + qmlName + " on " + host + ":" + listener.port +
           " (" + listener.scheme + ")" + (broadcast ? ", broadcast" : "") + " — waiting for browsers");
     print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
           (host === "0.0.0.0" ? "<this-host>" : host) + ":" + listener.port + "/" +
           (sessions.enabled ? " (login required)" : "") +
-          (webRoot ? " — assets from " + webRoot : ""));
+          (webRoot ? " — assets from " + webRoot : "") + (ssr ? "" : " — no server render"));
     if (sessions.enabled && listener.scheme !== "wss")
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
+}
+
+function escapeHtml(t) {
+    return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
 }
 
 // Every module directory under `root` (it has a qmldir) that carries a web/

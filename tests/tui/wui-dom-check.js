@@ -36,6 +36,14 @@
 //   qorejs wui-dom-check.js hooks <host:port>     client hooks (fixtures/wui-hooks.qml):
 //                                                 lifecycle, emit, push, a late Wui.hook
 //   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
+//   qorejs wui-dom-check.js ssr <host:port>       server-side first paint (§9.13b): the page
+//                                                 request's HTML, hydration in place, the
+//                                                 socket resuming the rendered session, a
+//                                                 draft typed before it, reload-resume by
+//                                                 cookie, the DNS-rebinding refusal
+//   qorejs wui-dom-check.js ssr-path <host:port>  … a path-mode deep link + the remembered
+//                                                 breakpoint (fixtures/wui-route-path.qml)
+//   qorejs wui-dom-check.js ssr-broadcast <host:port>  … of a --broadcast document
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -279,6 +287,90 @@ function until(what, pred, ms) {
     });
 }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// --- a server-rendered page (§9.13b) -------------------------------------------
+// The page request as a browser makes it, and the page cut back into what the
+// browser would have parsed: <title>, the server's stylesheet links, #wui's
+// attributes and content, the #wui-boot JSON.
+var pageNam = null;
+function fetchPage(path, headers) {
+    var N = require('qore:network');
+    if (!pageNam) pageNam = new N.QNetworkAccessManager();
+    var req = new N.QNetworkRequest("http://" + bind + path);
+    req.setRawHeader("Accept", "text/html,application/xhtml+xml");
+    for (var h in (headers || {})) req.setRawHeader(h, headers[h]);
+    var reply = pageNam.get(req);
+    return signalToPromise(reply, "finished").then(function () {
+        return { status: reply.statusCode(), body: reply.readAll().toString(),
+                 setCookie: reply.rawHeader("Set-Cookie") };
+    });
+}
+function cutPage(html) {
+    var out = { title: "", links: [], boot: null, rootAttrs: "", inner: "" };
+    var t = /<title>([^<]*)<\/title>/.exec(html);
+    out.title = t ? unescapeHtml(t[1]) : "";
+    var re = /<link rel="stylesheet" data-wui-sheet href="([^"]*)">/g, m;
+    while ((m = re.exec(html))) out.links.push(unescapeHtml(m[1]));
+    var b = /<script type="application\/json" id="wui-boot">([\s\S]*?)<\/script>/.exec(html);
+    out.boot = b ? JSON.parse(b[1]) : null;
+    var start = html.indexOf('<div id="wui"'), veil = html.indexOf('<div id="wui-veil"');
+    var open = html.indexOf(">", start);
+    out.rootAttrs = html.slice(start + '<div id="wui"'.length, open);
+    out.inner = html.slice(open + 1, html.lastIndexOf("</div>", veil));
+    out.veiled = html.indexOf('<div id="wui-veil" class="on"') >= 0;
+    return out;
+}
+function unescapeHtml(t) {
+    return t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+}
+// The server's HTML is generated, hence regular: a tag is <name attr="v" bare>,
+// text is escaped, void elements have no end tag. Parsed into the fake DOM as a
+// browser would, including the properties its parser reflects.
+var VOIDS = { area: 1, base: 1, br: 1, col: 1, embed: 1, hr: 1, img: 1, input: 1, link: 1,
+              meta: 1, source: 1, track: 1, wbr: 1 };
+function parseHtml(doc, parent, html) {
+    var re = /<\/([a-zA-Z0-9-]+)\s*>|<([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>]+(?:="[^"]*")?)*)\s*>|([^<]+)/g;
+    var stack = [parent], m;
+    while ((m = re.exec(html))) {
+        var top = stack[stack.length - 1];
+        if (m[1]) {
+            for (var i = stack.length - 1; i > 0; i--)
+                if (stack[i].tagName === m[1].toUpperCase()) { stack.length = i; break; }
+        } else if (m[2]) {
+            var tag = m[2].toLowerCase(), el = doc.createElement(tag);
+            var ar = /([^\s=>]+)(?:="([^"]*)")?/g, a;
+            while ((a = ar.exec(m[3] || ""))) {
+                var name = a[1], val = unescapeHtml(a[2] === undefined ? "" : a[2]);
+                el.setAttribute(name, val);
+                if (name === "class") el.className = val;
+                else if (name === "style") val.split(";").forEach(function (d) {
+                    var c = d.indexOf(":");
+                    if (c > 0) el.style[d.slice(0, c).trim().replace(/-([a-z])/g, function (x, l) { return l.toUpperCase(); })] = d.slice(c + 1).trim();
+                });
+                else if (name === "value" || name === "type") el[name] = val;
+                else if (name === "disabled" || name === "checked") el[name] = true;
+            }
+            top.appendChild(el);
+            if (!VOIDS[tag]) stack.push(el);
+        } else {
+            top.appendChild(doc.createTextNode(unescapeHtml(m[4])));
+        }
+    }
+}
+// A fake document as the browser has it after parsing the page.
+function docFromPage(pg) {
+    var d = new FakeDocument();
+    d.title = pg.title;
+    pg.links.forEach(function (h) {
+        var l = d.createElement("link");
+        l.setAttribute("rel", "stylesheet"); l.setAttribute("data-wui-sheet", ""); l.setAttribute("href", h);
+        d.head.appendChild(l);
+    });
+    parseHtml(d, d.root, pg.inner);
+    return d;
+}
+function stamped(el) { return all(el, function (e) { return e.getAttribute("data-wid") !== null; }).length; }
 
 // -----------------------------------------------------------------------------
 function sheets(d) {
@@ -1653,6 +1745,171 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "ssr") {
+    // fixtures/wui-app.qml on a zero-config host (default grace).
+    var pg1, docS, appS, winS, before = {}, linksBefore;
+    var ks = function (key) { return byKey(docS.root, key); };
+    fetchPage("/").then(function (r) {
+        pg1 = cutPage(r.body);
+        if (r.status !== 200) throw new Error("page status " + r.status);
+        if (!pg1.boot || !pg1.boot.ssr || !/^[0-9a-f]{32}$/.test(pg1.boot.session || "") || !pg1.boot.state)
+            throw new Error("no server render in the page: " + JSON.stringify(pg1.boot).slice(0, 200));
+        if (pg1.veiled) throw new Error("a server-rendered page starts veiled");
+        if (pg1.title !== "fixture") throw new Error("title " + pg1.title);
+        if (pg1.links.join(",") !== "victim.css,shared.css,app.css") throw new Error("links " + pg1.links);
+        docS = docFromPage(pg1);
+        if (ks("title").text() !== "clicks=0 draft=seed") throw new Error("h1 " + ks("title").text());
+        if (ks("draft").getAttribute("value") !== "seed") throw new Error("input value attr");
+        if (ks("locked").getAttribute("disabled") !== "") throw new Error("disabled attr");
+        if (ks("shown").style.display !== "none" || ks("shown").className !== "note big") throw new Error("visible/classes");
+        if (ks("entered").style.color !== "red") throw new Error("css");
+        // `html` sanitized server-side too: the href-less <a>, no script.
+        var rich = ks("rich");
+        if (rich.text() !== "lead bold bad ok <3 abcchild") throw new Error("rich text " + JSON.stringify(rich.text()));
+        var anchors = all(rich, function (e) { return e.tagName === "A"; });
+        if (anchors.length !== 2 || anchors[0].getAttribute("href") !== null ||
+            anchors[1].getAttribute("href") !== "https://example.com/?a=1&b=2")
+            throw new Error("rich anchors");
+        if (pg1.inner.indexOf("<script") >= 0 || pg1.inner.indexOf("onerror") >= 0) throw new Error("unsanitized markup");
+        if (stamped(docS.root) < 20) throw new Error("data-wid stamps: " + stamped(docS.root));
+        pass("the page request returns the document: text, attrs, props, css, classes, visible, sanitized html, <head> sheets, data-wid");
+
+        ["inc", "draft", "rich", "title", "box"].forEach(function (k) { before[k] = ks(k); });
+        linksBefore = docS.head.childNodes.slice();
+        // Elements only: adjacent text nodes merge in parsed HTML, not when built.
+        var richNodes = kids(rich).length;
+        winS = new FakeWindow("/");
+        appS = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docS, root: docS.root,
+                             window: winS, boot: pg1.boot, debounce: 40, minDelay: 100, maxDelay: 200 });
+        if (!appS.hydrated || appS.status !== "connecting") throw new Error("not hydrated: " + appS.status);
+        for (var k in before) if (ks(k) !== before[k]) throw new Error("hydration replaced " + k);
+        if (ks("title").childNodes.length !== 1) throw new Error("text duplicated: " + ks("title").childNodes.length);
+        if (kids(rich).length !== richNodes || rich.text() !== "lead bold bad ok <3 abcchild")
+            throw new Error("html markup doubled or lost: " + kids(rich).length + "/" + richNodes + " " + JSON.stringify(rich.text()));
+        if (!ks("inc").listeners.click || ks("inert").listeners.click) throw new Error("listeners");
+        if (docS.head.childNodes.length !== 3 || docS.head.childNodes.some(function (l, i) { return l !== linksBefore[i]; }))
+            throw new Error("stylesheet links replaced: " + sheets(docS));
+        pass("hydrated in place before any frame: same elements, no doubled text/markup, listeners, links kept");
+        // The user types before the socket is up.
+        before.draft.value = "typed";
+        before.draft.dispatch("input");
+        return until("open", function () { return appS.status === "open"; });
+    }).then(function () {
+        if (!appS._resumed || appS._sid !== pg1.boot.session) throw new Error("the socket did not resume the rendered session");
+        for (var k in before) if (ks(k) !== before[k]) throw new Error("the first dump replaced " + k + " (not adopted)");
+        if (docS.head.childNodes.some(function (l, i) { return l !== linksBefore[i]; })) throw new Error("links churned");
+        if (appS.hydrated) throw new Error("still flagged hydrated after the dump");
+        return until("the early draft reached the document",
+                     function () { return ks("title").text() === "clicks=0 draft=typed"; });
+    }).then(function () {
+        pass("the socket resumes the rendered session and adopts it; a draft typed before it reaches the server");
+        ks("inc").dispatch("click");
+        return until("click", function () { return ks("title").text() === "clicks=1 draft=typed"; });
+    }).then(function () {
+        pass("interactive after the dump: click round trip");
+        // Reload: leaving the page leaves the id in a cookie for its request.
+        winS.dispatch("beforeunload");
+        var want = "wui_resume" + pg1.boot.cookies + "=" + pg1.boot.session;
+        if (String(docS.cookie || "").indexOf(want + ";") !== 0 || !/Max-Age=10/.test(docS.cookie))
+            throw new Error("pagehide cookie: " + docS.cookie);
+        appS.close();
+        return fetchPage("/", { "Cookie": want });
+    }).then(function (r) {
+        var pg2 = cutPage(r.body);
+        if (pg2.boot.session !== pg1.boot.session) throw new Error("a reload rendered another session");
+        var d2 = docFromPage(pg2);
+        if (byKey(d2.root, "title").text() !== "clicks=1 draft=typed") throw new Error("reload lost state: " + byKey(d2.root, "title").text());
+        if (!/^wui_resume_\d+=; .*Max-Age=0/.test(r.setCookie)) throw new Error("cookie not spent: " + r.setCookie);
+        pass("reload: the page request renders the tab's own session (state kept), the cookie is spent");
+        return fetchPage("/");
+    }).then(function (r) {
+        var pg3 = cutPage(r.body);
+        if (!pg3.boot.session || pg3.boot.session === pg1.boot.session) throw new Error("a new load reused a session");
+        if (byKey(docFromPage(pg3).root, "title").text() !== "clicks=0 draft=seed") throw new Error("fresh state");
+        pass("a page load without the cookie: a fresh instance");
+        return fetchPage("/", { "Host": "evil.example:" + bind.split(":")[1] });
+    }).then(function (r) {
+        var pg4 = cutPage(r.body);
+        if (pg4.inner !== "" || pg4.boot.session || pg4.boot.state || !pg4.veiled)
+            throw new Error("a rebinding name got the document");
+        pass("a request by a name this host does not trust gets the empty shell (DNS rebinding)");
+        clearTimeout(guard);
+        print("SSR OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "ssr-path") {
+    // fixtures/wui-route-path.qml: a deep link renders its route, and the
+    // breakpoint the tab reported last (wui_bp_<port>) its layout.
+    var pgP, docP, appP, winP, framesP = [], seenP = {};
+    var kp = function (key) { return byKey(docP.root, key); };
+    fetchPage("/").then(function (r) {
+        var suffix = cutPage(r.body).boot.cookies;
+        return fetchPage("/todo/5?q=x", { "Cookie": "wui_bp" + suffix + "=0" });
+    }).then(function (r) {
+        pgP = cutPage(r.body);
+        docP = docFromPage(pgP);
+        if (kp("path").text() !== "/todo/5?q=x") throw new Error("path " + kp("path").text());
+        if (!kp("todo") || kp("todo").text() !== "todo 5" || kp("home")) throw new Error("route not rendered");
+        if (kp("bp").text() !== "narrow" || kp("wide-only").style.display !== "none") throw new Error("breakpoint " + kp("bp").text());
+        pass("deep link: the route and the remembered breakpoint are server-rendered");
+        ["todo", "bp", "wide-only", "main"].forEach(function (k) { seenP[k] = kp(k); });
+        winP = new FakeWindow("/todo/5?q=x", 500);
+        appP = new Wui.App({ url: WS_URL, WebSocket: BrowserWS, document: docP, root: docP.root,
+                             window: winP, boot: pgP.boot });
+        var orig = appP._frame;
+        appP._frame = function (f) { framesP.push(f); return orig.call(this, f); };
+        appP.open();
+        return until("open", function () { return appP.status === "open"; });
+    }).then(function () {
+        for (var k in seenP) if (kp(k) !== seenP[k]) throw new Error("replaced " + k);
+        if (!framesP.some(function (f) { return f.t === "env"; })) throw new Error("no env handshake");
+        if (!/wui_bp_\d+=0;/.test(docP.cookie || "")) throw new Error("breakpoint not remembered: " + docP.cookie);
+        pass("the env handshake agrees: every element adopted, the breakpoint cookie kept");
+        // A different window than remembered: rendered narrow, patched wide.
+        return fetchPage("/b", { "Cookie": "wui_bp" + pgP.boot.cookies + "=0" });
+    }).then(function (r) {
+        var pgW = cutPage(r.body), dW = docFromPage(pgW);
+        if (!byKey(dW.root, "b") || byKey(dW.root, "bp").text() !== "narrow") throw new Error("second render");
+        var winW = new FakeWindow("/b", 1200);
+        var appW = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: dW, root: dW.root,
+                                 window: winW, boot: pgW.boot });
+        var bEl = byKey(dW.root, "b");
+        return until("patched to wide", function () {
+            return appW.status === "open" && byKey(dW.root, "bp").text() === "wide";
+        }).then(function () {
+            if (byKey(dW.root, "b") !== bEl) throw new Error("route element replaced");
+            if (byKey(dW.root, "wide-only").style.display === "none") throw new Error("wide-only still hidden");
+            pass("a window unlike the remembered one: rendered narrow, patched wide in place");
+            clearTimeout(guard);
+            print("SSR-PATH OK");
+            exit(0);
+        });
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "ssr-broadcast") {
+    var pgB, docB, appB, keepB = {};
+    var kb = function (key) { return byKey(docB.root, key); };
+    fetchPage("/").then(function (r) {
+        pgB = cutPage(r.body);
+        if (!pgB.boot.session || !pgB.boot.state) throw new Error("no render of the shared document");
+        docB = docFromPage(pgB);
+        ["title", "inc", "draft"].forEach(function (k) { keepB[k] = kb(k); });
+        appB = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docB, root: docB.root,
+                             boot: pgB.boot });
+        return until("open", function () { return appB.status === "open"; });
+    }).then(function () {
+        if (!appB._resumed) throw new Error("not adopted");
+        for (var k in keepB) if (kb(k) !== keepB[k]) throw new Error("replaced " + k);
+        return fetchPage("/");
+    }).then(function (r) {
+        if (cutPage(r.body).boot.session !== pgB.boot.session) throw new Error("the shared document has one id");
+        pass("broadcast: the shared document is server-rendered and adopted under its one id");
+        clearTimeout(guard);
+        print("SSR-BROADCAST OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -1686,6 +1943,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-admin|cli-hostile|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|render|login <host:port> [cookie]");
     exit(2);
 }

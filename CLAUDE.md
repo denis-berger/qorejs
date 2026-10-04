@@ -114,10 +114,11 @@ qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
                                              # STATE seam: expose a device's state (ws)
                                              #   + a browser UI on the same port (WUI rung 0)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
-qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
                                              # WUI: a `import Wui` document rendered by
                                              #   browsers, one Session per tab (resumable
-                                             #   for QOREJS_WEB_GRACE s), or one shared
+                                             #   for QOREJS_WEB_GRACE s), or one shared;
+                                             #   pages server-rendered + hydrated
 ```
 
 All modes share ONE `QQmlEngine` (plus per-connection `Session` engines in the
@@ -458,10 +459,12 @@ lists and history live in the pointed plan's "Status record" section.
   view calls `core.exec` only, never `dispatch`; write controls under
   `readOnly` are never CREATED (absent, not hidden).
 - **WUI** — `plans/wui.md`, docs `docs/wui/`: rung 0, rung 1, rung 2 (hooks,
-  adopt-and-patch resume), module stylesheets LANDED. Rules: every host refuses
-  a foreign `Origin`; `Repeater.model` is a `QJSValue` (identity); flush all
-  pending write-backs before any event. Next: SSR first paint,
-  thread-per-connection.
+  adopt-and-patch resume, SSR first paint), module stylesheets LANDED. Rules:
+  every host refuses a foreign `Origin`; a page request gets document content
+  only by a trusted Host (`shared.trustedHost` — DNS rebinding); `Repeater.model`
+  is a `QJSValue` (identity); flush all pending write-backs before any event;
+  server HTML is first paint only — hydration re-applies every prop from the
+  embedded frames. Next: thread-per-connection.
 - **QML logging** — `plans/qml-logging.md`, `docs/qorejs/14-logging.md`: `Log`
   plugin, `LogView`, `Qore.LogNet`, callback/inject, origin tracking LANDED.
   Rule: fullscreen apps call `Log.muteChain(true)`.

@@ -57,9 +57,11 @@ static void printHelp()
         << "                                 a browser UI at / (auto page unless\n"
         << "                                 --web-root or the doc's _webRoot)\n"
         << "  qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]\n"
+        << "                   [--no-ssr]\n"
         << "                                 Serve a Wui (import Wui) document to\n"
         << "                                 browsers, one session per tab (or one\n"
-        << "                                 shared by all: --broadcast)\n"
+        << "                                 shared by all: --broadcast); pages are\n"
+        << "                                 server-rendered unless --no-ssr\n"
         << "                                 (default 0.0.0.0:4242)\n"
         << "  qorejs --remote-state <host:port> <app.qml>\n"
         << "                                 Run app.qml against a remote\n"
@@ -165,7 +167,7 @@ int main(int argc, char** argv)
     }
 
     if (first == "--serve-web") {
-        // args: --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
+        // args: --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
         if (args.size() < 2) {
             QTextStream(stderr) << "qorejs: --serve-web requires a .qml path\n";
             return 1;

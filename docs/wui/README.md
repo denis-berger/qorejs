@@ -30,8 +30,8 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 > **Status — rung 1 complete.** Elements, the tree-sync, events, input-owned
 > values, the inbound whitelist, login, the keyed `Repeater`, `focus()`,
 > `Router`/`Route`, `Viewport`, sanitized `html`, reconnect that keeps the
-> page in place, broadcast mode, client hooks. TodoMVC runs
-> (`examples/wui/todo.qml`). **Not yet:** server-side first paint (SSR).
+> page in place, broadcast mode, client hooks, server-side first paint.
+> TodoMVC runs (`examples/wui/todo.qml`).
 
 ## Examples
 
@@ -50,17 +50,17 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 ## Running
 
 ```bash
-qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast]
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
 ```
 
 | Path | Serves |
 |---|---|
-| `/` | the shell page: an empty `<div id="wui">`, the outage veil, the login form |
+| `/` | the page: the document [rendered on the server](#first-paint) into `<div id="wui">`, the outage veil, the login form |
 | `/_qore/wui.js` | the DOM patcher |
 | `/_qore/mod/<URI>/…` | the `web/` folder of a QML module the document imports (e.g. `/_qore/mod/CliWeb/cli.css`) — see [Styling](#styling) |
 | `ws /wui` | one session per browser tab (or one shared document: `--broadcast`) |
 | `/_qore/login`, `/_qore/logout`, `/_qore/session` | [browser login](../tui/15-device-state.md#browser-login), same as `--serve-state` |
-| anything else | the `--web-root` directory, if you gave one (stylesheets, images). Any other path a browser navigates to gets the shell, so a deep link into a [`Router`](#routing) app works |
+| anything else | the `--web-root` directory, if you gave one (stylesheets, images). Any other path a browser navigates to gets the page, rendered at that path, so a deep link into a [`Router`](#routing) app works |
 
 Relative URLs in the document (`stylesheets: ["app.css"]`, `Img { src: "logo.png" }`)
 resolve against the app root (the shell sets `<base href="/">`). So they keep
@@ -82,11 +82,48 @@ its page**: it matches the re-send to the elements it has by id and changes
 only what differs, so the focused field, its caret, half-typed text, scroll
 positions and mounted [hooks](#client-hooks) are untouched. What the document
 changed meanwhile is patched in. If it changed a field the user was typing in,
-the document's value wins. A reload starts a new page, so it rebuilds from the
-re-send; there the focused field, its caret and the draft are put back by hand.
-After the grace period, a reconnect is a fresh instance.
+the document's value wins. A reload also gets the same instance: the server
+renders the page from it (below). After the grace period, a reconnect is a fresh
+instance.
 A detached instance still counts against `QOREJS_MAX_SESSIONS`. During an
 outage the page is veiled, and clicks are dropped, not queued.
+
+### First paint
+
+**The page arrives with the document already in it.** The server answers the
+page request by creating the tab's instance and rendering it to HTML. The
+browser shows that at once, styled (its stylesheets are in the `<head>`), before
+any script runs or any socket opens. The patcher then takes over the elements
+that are there instead of building new ones, and the socket picks up the
+instance the page was rendered from. Anything that changed in between is
+patched in place, like a reconnect. Text typed before the socket opened is kept
+and sent. Until the socket is open, clicks do nothing; the "Connecting…" veil
+appears only if that takes more than 3 seconds.
+
+A reload renders the tab's own instance, so its state survives: on the way out
+the tab leaves its session id in a 10-second cookie (`wui_resume_<port>`), and
+the page request presents it. A new tab, or a reload more than 10 seconds
+later, gets a fresh instance. An instance rendered for a page that never
+connects ends after `QOREJS_WEB_GRACE` seconds, but at least 10.
+
+What the server cannot know, it guesses and the browser corrects:
+- a `Router` in **path** mode renders the requested path; in **hash** mode the
+  fragment never reaches the server, so the page shows the current route, then
+  switches;
+- a `Viewport` renders the breakpoint the tab reported last
+  (`wui_bp_<port>` cookie), else its fallback, then follows the real window.
+
+You get the empty page instead (filled once the socket is open) with
+`--no-ssr`, when the app needs a login and the browser has no session, when
+`QOREJS_MAX_SESSIONS` is reached, and for a request addressed by a host name
+this server does not trust. Only IP addresses, `localhost` and the names on
+`QOREJS_ALLOW_ORIGIN` are trusted: a page request carries no `Origin`, and a
+DNS-rebinding page addressed by its own name could otherwise read the document.
+Under `--broadcast`, every page request renders the one shared instance.
+
+Every page request on a server-rendering host creates an engine (or reuses the
+tab's). A crawler or a prefetch costs one, for at most the grace period. Use
+`--no-ssr` if that matters more than the first paint.
 
 **`--broadcast`** serves ONE instance to every browser: a dashboard, a kiosk,
 a status board. Every viewer sees the same state and can drive it, and one
@@ -455,10 +492,13 @@ client. It covers:
   removed;
 - routing in both modes;
 - resume and grace;
-- broadcast.
+- broadcast;
+- server-side first paint: the page's HTML, hydration in place, the socket
+  resuming the rendered instance, reload-resume, a path-mode deep link with
+  the remembered breakpoint, and each case that gets the empty page.
 
-With `QOREJS_WEB_SMOKE=1` it also loads the fixture, TodoMVC, a path-mode deep
-link and the dashboard in headless Chrome. `tests/tui/chrome-cdp.js` drives
+With `QOREJS_WEB_SMOKE=1` it also loads the fixture (server-rendered, then
+reloaded), TodoMVC, a path-mode deep link and the dashboard in headless Chrome. `tests/tui/chrome-cdp.js` drives
 Chrome over the DevTools protocol (shell helper `chrome-cdp.sh`, shared with
 the rung 0 smoke) and waits for the page to open. It does not
 use `--dump-dom`: that captures the page before the WebSocket round trips

@@ -9,8 +9,10 @@
 <base href="/">
 <title>…</title>
 <!-- The shell `qorejs --serve-web` serves at `/` (plans/wui.md). Everything the
-     user sees is built inside #wui by /_qore/wui.js from the server's frames;
-     this file only adds the outage veil and the login form. The app's own
+     user sees is built inside #wui by /_qore/wui.js from the server's frames —
+     or arrives server-rendered in it, with the state to hydrate it from in
+     #wui-boot (spliced in by the host, §9.13b); this file only adds the outage
+     veil and the login form. The app's own
      styling comes from its Page { stylesheets } — these few rules are scoped to
      the shell's own ids. -->
 <style>
@@ -47,17 +49,30 @@
 (function () {
     "use strict";
     var $ = function (id) { return document.getElementById(id); };
-    var app = window.wui = Wui.connect({ root: $("wui") });   // window.wui: for the console and tests
+    // What the server put in the page (plans/wui.md §9.13b): the session the
+    // document was rendered from and the state to hydrate it with — absent when
+    // it sent the empty shell (or this file was opened as-is).
+    var boot = null;
+    try { boot = JSON.parse($("wui-boot").textContent); } catch (e) {}
+    if ($("wui-boot")) $("wui-boot").parentNode.removeChild($("wui-boot"));   // read once; it is the whole dump
+    var app = window.wui = Wui.connect({ root: $("wui"), boot: boot });   // window.wui: for the console and tests
+    var slow = null;
     var TEXT = {
         connecting: "Connecting…",
         closed: "Disconnected — reconnecting…",
         unauthorized: "Not authorized.",
         replaced: "This page continued in another window — reload to take it back."
     };
-    app.on("status", function (s) {
+    function onStatus(s) {
         document.documentElement.setAttribute("data-wui-status", s);
-        // Veil + drop (§9.13a): nothing is queued during an outage.
-        $("wui-veil").className = s === "open" ? "" : "on";
+        // Veil + drop (§9.13a): nothing is queued during an outage. A
+        // server-rendered page stays readable while its socket comes up (the
+        // veil only if that takes long); interaction waits for it.
+        if (slow) { clearTimeout(slow); slow = null; }
+        var quiet = s === "open" || (s === "connecting" && app.hydrated);
+        $("wui-veil").className = quiet ? "" : "on";
+        if (s === "connecting" && app.hydrated)
+            slow = setTimeout(function () { if (app.status === "connecting") $("wui-veil").className = "on"; }, 3000);
         $("wui-veil-text").textContent = TEXT[s] || s;
         $("wui-login").hidden = true;
         if (s === "unauthorized") {
@@ -68,7 +83,9 @@
                 $("wui-token").focus();
             });
         }
-    });
+    }
+    app.on("status", onStatus);
+    onStatus(app.status);          // the first "connecting" fired inside connect()
     $("wui-login").addEventListener("submit", function (ev) {
         ev.preventDefault();
         $("wui-login-error").textContent = "";

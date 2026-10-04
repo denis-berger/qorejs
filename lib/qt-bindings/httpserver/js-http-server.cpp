@@ -706,13 +706,16 @@ QHttpServerResponse JsHttpServer::buildResponse(const QJSValue& result)
 // -----------------------------------------------------------------------------
 
 void JsHttpServer::serveStatic(const QString& rootDir, const QString& urlPrefix,
-                               const QString& fallback)
+                               const QJSValue& fallbackArg)
 {
+    const bool fn = fallbackArg.isCallable();
+    const QString fallback = (fn || fallbackArg.isUndefined() || fallbackArg.isNull())
+                                 ? QString() : fallbackArg.toString();
     const QString root = QFileInfo(rootDir).absoluteFilePath();
     QString prefix = urlPrefix.isEmpty() ? QStringLiteral("/") : urlPrefix;
     if (!prefix.startsWith(u'/'))
         prefix.prepend(u'/');
-    m_staticMounts.prepend({prefix, root, fallback});   // newest first
+    m_staticMounts.prepend({prefix, root, fallback, fn ? fallbackArg : QJSValue()});   // newest first
     installMissingHandler();
 }
 
@@ -735,7 +738,7 @@ void JsHttpServer::installMissingHandler()
                 const QString& root   = mount.root;
                 if (!path.startsWith(prefix))
                     continue;
-                if (!spa && !mount.fallback.isEmpty())
+                if (!spa && (!mount.fallback.isEmpty() || mount.fallbackFn.isCallable()))
                     spa = &mount;
 
                 QString rel = path.mid(prefix.size());
@@ -764,6 +767,19 @@ void JsHttpServer::installMissingHandler()
             }
             if (spa && req.method() == QHttpServerRequest::Method::Get
                 && req.value("Accept").contains("text/html")) {
+                if (spa->fallbackFn.isCallable()) {
+                    QFuture<QHttpServerResponse> fut = dispatch(spa->fallbackFn, req, {});
+                    if (fut.isFinished()) {
+                        responder.sendResponse(fut.takeResult());
+                        return;
+                    }
+                    // A Promise: the responder holds the connection until it settles.
+                    auto held = std::make_shared<QHttpServerResponder>(std::move(responder));
+                    fut.then(this, [held](QHttpServerResponse r) {
+                        held->sendResponse(std::move(r));
+                    });
+                    return;
+                }
                 const QString f = QDir(spa->root).filePath(spa->fallback);
                 if (QFileInfo(f).isFile()) {
                     responder.sendResponse(QHttpServerResponse::fromFile(f));

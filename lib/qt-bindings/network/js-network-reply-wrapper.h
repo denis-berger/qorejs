@@ -31,6 +31,11 @@ public:
     Q_INVOKABLE int statusCode() const {
         return m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     }
+    // Response headers, as text (QByteArray would arrive as an ArrayBuffer).
+    Q_INVOKABLE bool hasRawHeader(const QString& name) const { return m_reply->hasRawHeader(name.toLatin1()); }
+    Q_INVOKABLE QString rawHeader(const QString& name) const {
+        return QString::fromLatin1(m_reply->rawHeader(name.toLatin1()));
+    }
     Q_INVOKABLE void abort() { m_reply->abort(); }
     Q_INVOKABLE void close() { m_reply->close(); }
 
