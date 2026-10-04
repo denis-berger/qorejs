@@ -5,7 +5,8 @@
 // write that lands while the browser is away (resume), and the viewer count
 // (broadcast), and a subtree that changes while the browser is away (adopt-and-
 // patch on resume: one child swapped, a hooked sibling kept), and element
-// `styles` merged into <head> before Page.stylesheets.
+// `styles` merged into <head> before Page.stylesheets, and `var` props whose
+// ""/0 are values, not absence (§9.17).
 import QtQml
 import Wui
 
@@ -75,4 +76,13 @@ Page {
     property string saved: ""
     Button { attrs: ({ "data-k": "save" }); text: "save"; onClicked: page.saved = page.draft }
     Span { attrs: ({ "data-k": "saved" }); text: page.saved }
+    // §9.17: value "" is value="" (submits ""), an unset value has no
+    // attribute (submits the text); tabIndex 0 is not tabIndex unset.
+    Select {
+        attrs: ({ "data-k": "pick" })
+        Option { attrs: ({ "data-k": "opt-blank" }); value: ""; text: "(none)" }
+        Option { attrs: ({ "data-k": "opt-text" }); text: "plain" }
+        Option { attrs: ({ "data-k": "opt-x" }); value: "x"; text: "ex" }
+    }
+    Div { attrs: ({ "data-k": "tab0" }); tabIndex: 0; text: "focusable" }
 }

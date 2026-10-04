@@ -394,6 +394,10 @@ QJsonObject WuiSync::propsOf(Node* n, bool omitDefaults) const
         if (omitDefaults) {
             if (s.def.isValid()) {
                 if (v == QJsonValue::fromVariant(s.def)) continue;
+            } else if (s.type == "var") {
+                // Unset is the only default: "" and 0 are values an HTML
+                // attribute's absence does not mean (§9.17).
+                if (v.isNull() || v.isUndefined()) continue;
             } else if (v.isNull() || v.isUndefined()
                        || (v.isString() && v.toString().isEmpty())
                        || (v.isBool() && !v.toBool())
@@ -952,23 +956,25 @@ QString jsString(const QJsonValue& v)
 // One element's attributes, with setAttribute semantics (a later write of
 // the same name replaces the earlier one, as the patcher's would).
 struct Attrs {
-    QList<QPair<QString, QJsonValue>> list;
-    void set(const QString& name, const QJsonValue& v)
+    struct Entry { QString name; QJsonValue v; bool keepEmpty; };
+    QList<Entry> list;
+    void set(const QString& name, const QJsonValue& v, bool keepEmpty = false)
     {
         for (auto& p : list)
-            if (p.first == name) { p.second = v; return; }
-        list.append({name, v});
+            if (p.name == name) { p.v = v; p.keepEmpty = keepEmpty; return; }
+        list.append({name, v, keepEmpty});
     }
     QString text() const
     {
         QString out;
         for (const auto& p : list) {
-            const QJsonValue& v = p.second;
-            // setAttr(): null / false / "" remove the attribute, true is bare.
+            const QJsonValue& v = p.v;
+            // setAttr(): null / false / "" remove the attribute (a `var` prop
+            // keeps "" — §9.17), true is bare.
             if (v.isNull() || v.isUndefined() || (v.isBool() && !v.toBool())
-                || (v.isString() && v.toString().isEmpty()))
+                || (v.isString() && v.toString().isEmpty() && !p.keepEmpty))
                 continue;
-            out += u' ' + p.first;
+            out += u' ' + p.name;
             if (!(v.isBool()))
                 out += QStringLiteral("=\"") + wuihtml::escape(jsString(v)) + u'"';
         }
@@ -1017,7 +1023,7 @@ QString WuiSync::renderAttrs(Node* n, bool root) const
         } else if (s.route == "attr") {
             if (root && name == "title")
                 continue;                 // the page's title is the document's
-            a.set(s.attrName.isEmpty() ? name.toLower() : s.attrName, v);
+            a.set(s.attrName.isEmpty() ? name.toLower() : s.attrName, v, s.type == "var");
         } else if (s.route == "prop") {
             if (name == "value" && (tag == "textarea" || tag == "select"))
                 continue;                 // content / the selected option: hydration
@@ -1032,7 +1038,7 @@ QString WuiSync::renderAttrs(Node* n, bool root) const
         a.set(QStringLiteral("style"), style.join(QStringLiteral("; ")) + u';');   // as CSSOM serializes it
     if (root) {
         for (qsizetype i = a.list.size() - 1; i >= 0; --i)
-            if (a.list.at(i).first == "id")
+            if (a.list.at(i).name == "id")
                 a.list.removeAt(i);       // #wui keeps its id
     }
     return a.text();

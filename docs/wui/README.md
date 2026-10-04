@@ -176,6 +176,10 @@ Per-element properties are typed and use DOM property names (`htmlFor`,
 (`type`, `value`, `checked`, `placeholder`, `name`, `disabled`, `readOnly`,
 `min`/`max`/`step`, `maxLength`), `Textarea`, `Select`/`Option`. An
 enum-valued attribute is a QML enum, not a string: `type: Input.Checkbox`.
+`Option.value`, `tabIndex` and `maxLength` are `var`: left unset there is no
+attribute, while `""` and `0` are real values. So `Option { value: ""; text:
+"(none)" }` submits `""`, and `Option { text: "plain" }` submits `plain`, as in
+HTML.
 
 **Only handled events cost anything.** The browser listens only for events your
 document has a handler for. A `Div` with no `onClicked` sends nothing when it is

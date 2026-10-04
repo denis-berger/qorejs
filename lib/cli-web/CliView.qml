@@ -515,10 +515,8 @@ Div {
                                     disabled: !!fieldBox.field.readOnly
                                     onValueChanged: root.formVals[fieldBox.fname] = value
                                     Repeater {
-                                        // An unset enum (add, no default) gets a blank choice.
-                                        // Its text stays EMPTY too: value "" is a default and
-                                        // never reaches the DOM, and an <option> with no value
-                                        // attribute submits its text.
+                                        // An unset enum (add, no default) gets a blank choice
+                                        // (Option.value is `var`: "" reaches the DOM as value="").
                                         model: (root.formOrig[fieldBox.fname] === "" ? [""] : [])
                                                .concat(fieldBox.field.values || [])
                                         delegate: Option { value: modelData; text: modelData }

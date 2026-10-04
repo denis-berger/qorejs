@@ -7,7 +7,8 @@
     "WuiSync sends it to the browser as the first frame, so the patcher holds no table of",
     "its own. Edit here, then run `qorejs lib/wui/codegen.js` (a test checks it was run).",
     "",
-    "prop.type   string | bool | int | real | enum | list | map | var",
+    "prop.type   string | bool | int | real | enum | list | map | var (unset = absent,",
+    "            so \"\" and 0 are sent and an attr keeps value=\"\" — §9.17)",
     "prop.route  how the patcher applies it: prop (DOM property el[name]), attr",
     "            (setAttribute(attrName || lowercase(name))), and the base specials text,",
     "            class, visible, css, attrs, html (sanitized inline markup), hook (the client",
@@ -434,7 +435,7 @@
       "tag": "option",
       "props": {
         "value": {
-          "type": "string",
+          "type": "var",
           "route": "attr"
         },
         "disabled": {

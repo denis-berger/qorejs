@@ -418,6 +418,10 @@ if (mode === "dom") {
         if (k("inert").listeners.click) throw new Error("a listener on a button with no handler");
         if (!k("inc").listeners.click) throw new Error("no listener on the handled button");
         if (k("box").childNodes.length !== 2) throw new Error("box children");
+        if (k("opt-blank").getAttribute("value") !== "") throw new Error("Option value \"\" dropped");
+        if (k("opt-text").getAttribute("value") !== null) throw new Error("unset Option value set");
+        if (k("opt-x").getAttribute("value") !== "x") throw new Error("Option value x");
+        if (k("tab0").tabIndex !== 0) throw new Error("tabIndex 0 dropped: " + k("tab0").tabIndex);
         pass("first dump: tree, text, attrs, props, enum, css, classes, visible, listeners, stylesheets");
 
         // --- an event round trip ------------------------------------------
@@ -1787,6 +1791,9 @@ if (mode === "dom") {
         if (ks("title").text() !== "clicks=0 draft=seed") throw new Error("h1 " + ks("title").text());
         if (ks("draft").getAttribute("value") !== "seed") throw new Error("input value attr");
         if (ks("locked").getAttribute("disabled") !== "") throw new Error("disabled attr");
+        if (ks("opt-blank").getAttribute("value") !== "" || ks("opt-text").getAttribute("value") !== null)
+            throw new Error("server-rendered Option values");
+        if (ks("tab0").getAttribute("tabindex") !== "0") throw new Error("server-rendered tabIndex 0");
         if (ks("shown").style.display !== "none" || ks("shown").className !== "note big") throw new Error("visible/classes");
         if (ks("entered").style.color !== "red") throw new Error("css");
         // `html` sanitized server-side too: the href-less <a>, no script.
