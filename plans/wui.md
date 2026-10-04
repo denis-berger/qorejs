@@ -937,6 +937,33 @@ the session infrastructure shared with `interactive-hosting.md` item
 C's production socket REPL (same per-connection engine/thread
 question; whichever lands first owns it).
 
+**Measured (2026-10-04, `tests/tui/wui-stall-probe.sh`; pinned by
+`test-wui-rung1.sh` §12).** Two kinds of slowness, and only one is a
+problem. Host: Ryzen Threadripper PRO 3945WX — re-run on a CM3+/CM4S, where
+expect roughly 10× every time below.
+
+| Case | Tab A | Tab B's ping RTT |
+|---|---|---|
+| idle | — | 0.1 ms median, 0.2 ms p95 |
+| spin 100 ms / 500 ms | 100 / 500 ms | 80 / 480 ms (from 20 ms in) |
+| SQLite insert 100k rows | 83 ms | 63 ms |
+| SQLite unindexed `LIKE` + `GROUP BY`, 100k rows | 16 ms | not stalled (B came 20 ms later) |
+| JSON round trip, 100k objects | 376 ms | 379 ms |
+
+- **Blocking: real, and exactly as long as the handler.** Every other tab
+  waits out all of it; there is no slicing.
+- **Load: not a problem.** One ping costs the server ~45–150 µs of CPU, so the
+  one thread's ceiling is about 7–20k events/s here (~1–2k/s on a board, an
+  extrapolation). 64 tabs at 50 events/s each (3.2k/s, far beyond human rates
+  and near the §9.9b per-connection limit of 100/s) used 14% of one core,
+  0.2–1.6 ms median RTT.
+
+**Verdict: stay parked.** Thread-per-connection would buy isolation from
+blocking handlers, not throughput, and the cure for blocking is still a
+`Worker` (or an async API) in the handler that blocks. Revisit when a real
+app's handler shows up in the first table: a sync query on a large unindexed
+table, or a big parse.
+
 Lifecycle: the server process must not idle-exit — the listening
 server object retains the tracker (quirk #31's long-lived-actor
 reasoning). Already the case: `JsHttpServer` retains the auto-quit
@@ -2095,4 +2122,5 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   are patched. Empty shell for `--no-ssr`, login-without-session, the session
   cap, and an untrusted Host (DNS rebinding — `shared.trustedHost`).
   `serveStatic` fallback may be a function.
-  Next: thread-per-connection.
+  **Stall probe (2026-10-04):** thread-per-connection measured and parked —
+  see §9.6a "Measured".

@@ -70,7 +70,8 @@ working on a deep link like `/proc/1`.
 isolated engine). Two tabs do not share state; put shared state in `Sql`/`Fs`.
 `QOREJS_MAX_SESSIONS` caps live engines. Every engine runs on one thread, so a
 handler that blocks (a long synchronous `Sql` query) stalls every browser. Move
-that work to a `Worker`.
+that work to a `Worker`. `tests/tui/wui-stall-probe.sh` measures both the stall
+and the per-event cost on your hardware.
 
 **A tab that reconnects gets its instance back.** A wifi blip, a server-side
 socket reset or a reload all count. The instance outlives its connection by a

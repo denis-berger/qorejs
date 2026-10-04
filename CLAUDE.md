@@ -464,7 +464,8 @@ lists and history live in the pointed plan's "Status record" section.
   only by a trusted Host (`shared.trustedHost` — DNS rebinding); `Repeater.model`
   is a `QJSValue` (identity); flush all pending write-backs before any event;
   server HTML is first paint only — hydration re-applies every prop from the
-  embedded frames. Next: thread-per-connection.
+  embedded frames. Thread-per-connection measured and parked (§9.6a:
+  load is cheap; only a synchronous handler stalls — cure it with a `Worker`).
 - **QML logging** — `plans/qml-logging.md`, `docs/qorejs/14-logging.md`: `Log`
   plugin, `LogView`, `Qore.LogNet`, callback/inject, origin tracking LANDED.
   Rule: fullscreen apps call `Log.muteChain(true)`.

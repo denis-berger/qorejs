@@ -32,7 +32,9 @@
 #      page request carries the document, hydration adopts it in place, the
 #      socket resumes the rendered session, reload-resume by cookie, deep link
 #      + remembered breakpoint, broadcast; --no-ssr, a login host without and
-#      with its cookie, and the DNS-rebinding refusal get the empty shell.
+#      with its cookie, and the DNS-rebinding refusal get the empty shell;
+#  12. the §9.6a one-thread hazard, characterized (… stall): tab B's round trip
+#      waits out tab A's synchronous handler.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -252,6 +254,14 @@ curl -s -o "$tmp/body" -H "Cookie: $cookie" -H "Origin: http://evil.example" "ht
 grep -q 'data-wid' "$tmp/body" && die "a foreign Origin got the document"
 stop_server
 echo "ok: server-side first paint — render, hydrate, resume, reload, deep link, broadcast, refusals"
+
+# --- 12. the one-thread stall (§9.6a), characterized -----------------------------------
+# Not a feature: the documented hazard, pinned so a threading change shows up
+# here (the assertion flips to "B stays near idle"). Numbers: wui-stall-probe.sh.
+start_server fixtures/wui-stall.qml 127.0.0.1:0
+check stall "STALL OK" 20000
+stop_server
+echo "ok: one thread — a tab's synchronous handler stalls the other tabs"
 
 # --- 10. real browser, opt-in ------------------------------------------------------------
 # Driven over the DevTools protocol in real time (chrome-cdp.sh / chrome-cdp.js).

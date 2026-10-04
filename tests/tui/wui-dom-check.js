@@ -44,6 +44,11 @@
 //   qorejs wui-dom-check.js ssr-path <host:port>  … a path-mode deep link + the remembered
 //                                                 breakpoint (fixtures/wui-route-path.qml)
 //   qorejs wui-dom-check.js ssr-broadcast <host:port>  … of a --broadcast document
+//   qorejs wui-dom-check.js stall <host:port> [rows]  §9.6a measured (fixtures/wui-stall.qml):
+//                                                 idle ping RTT, then tab B's RTT while tab
+//                                                 A's handler blocks (spin, sqlite, json)
+//   qorejs wui-dom-check.js stall-load <host:port> <tabs> <secs> <startAt> <rate>
+//                                                 paced pings, raw RTTs (wui-stall-probe.sh)
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -249,6 +254,7 @@ function byKey(el, k) {
 
 // --- browser WebSocket API over qore's ----------------------------------------
 var shimOrigin = "", shimCookie = "";
+var wsTaps = [];   // run after every frame is applied — the stall probe's stopwatch
 function BrowserWS(url) {
     var self = this, ws = new Q.WebSocket(), done = false;
     this.readyState = 0;
@@ -259,7 +265,10 @@ function BrowserWS(url) {
         if (self.onclose) self.onclose({ code: code, reason: reason || "" });
     }
     ws.connected.connect(function () { self.readyState = 1; if (self.onopen) self.onopen({}); });
-    ws.message.connect(function (t) { if (self.onmessage) self.onmessage({ data: t }); });
+    ws.message.connect(function (t) {
+        if (self.onmessage) self.onmessage({ data: t });
+        wsTaps.slice().forEach(function (fn) { fn(); });
+    });
     ws.closed.connect(function (code, reason) { closeOnce(code, reason); });
     ws.error.connect(function (e) {
         if (self.onerror) self.onerror({ message: e });
@@ -1910,6 +1919,120 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "stall" || mode === "stall-load") {
+    // plans/wui.md §9.6a's hazard, measured (fixtures/wui-stall.qml): every
+    // tab's Session shares the server's one thread, so tab A's synchronous
+    // handler holds tab B's round trip. A ping's RTT runs from the click to
+    // the frame that applied its answer (wsTaps, so not quantized by polling).
+    clearTimeout(guard);
+    var clk = new QElapsedTimer();
+    clk.start();
+    var nowMs = function () { return clk.nsecsElapsed() / 1e6; };
+    var tab = function () {
+        var d = new FakeDocument();
+        var a = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root, debounce: 0 });
+        return { doc: d, app: a, k: function (key) { return byKey(d.root, key); } };
+    };
+    var awaitFrame = function (what, pred, ms) {
+        return new Promise(function (resolve, reject) {
+            var timer = null, tap = null;
+            var done = function () { clearTimeout(timer); var i = wsTaps.indexOf(tap); if (i >= 0) wsTaps.splice(i, 1); };
+            timer = setTimeout(function () { done(); reject(new Error("never: " + what)); }, ms || 20000);
+            tap = function () { if (pred()) { done(); resolve(nowMs()); } };
+            wsTaps.push(tap);
+        });
+    };
+    var ping = function (t) {
+        var before = t.k("pings").text(), t0 = nowMs();
+        t.k("ping").dispatch("click");
+        return awaitFrame("ping answered", function () { return t.k("pings").text() !== before; })
+            .then(function (t1) { return t1 - t0; });
+    };
+    var pings = function (t, n, out) {
+        out = out || [];
+        if (out.length >= n) return Promise.resolve(out);
+        return ping(t).then(function (r) { out.push(r); return pings(t, n, out); });
+    };
+    var stats = function (xs) {
+        var s = xs.slice().sort(function (a, b) { return a - b; });
+        var q = function (p) { return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+        return { n: s.length, median: q(0.5), p95: q(0.95), max: s[s.length - 1] };
+    };
+    var fmt = function (x) { return x.toFixed(1); };
+    var setInput = function (t, key, v) { var el = t.k(key); el.value = String(v); el.dispatch("input"); };
+    // Start op on A, ping from B `lead` ms later; both answers awaited.
+    var op = function (A, B, name, lead) {
+        var before = A.k("last").text();
+        A.k(name).dispatch("click");
+        var serverMs = awaitFrame(name + " done", function () { return A.k("last").text() !== before; })
+            .then(function () { return Number(/=(\d+)#/.exec(A.k("last").text())[1]); });
+        var rtt = new Promise(function (r) { setTimeout(r, lead); }).then(function () { return ping(B); });
+        return Promise.all([serverMs, rtt]);
+    };
+    var rowsArg = Number(argv[3]) || 100000;
+
+    if (mode === "stall") {
+        var A = tab(), B = tab(), base, results = {};
+        var guardS = setTimeout(function () { fail("timeout in stall"); }, 60000);
+        until("open", function () { return A.app.status === "open" && B.app.status === "open"; }, 5000).then(function () {
+            setInput(A, "rows", rowsArg);
+            return pings(B, 5);                                        // warm-up
+        }).then(function () { return pings(B, 30); }).then(function (xs) {
+            base = stats(xs);
+            print("BASE ping rtt median=" + fmt(base.median) + "ms p95=" + fmt(base.p95) + "ms max=" + fmt(base.max) + "ms");
+            var steps = [["busy", 100], ["busy", 500], ["sql-setup"], ["sql"], ["json"]];
+            return steps.reduce(function (p, st) {
+                return p.then(function () {
+                    if (st[0] === "busy") setInput(A, "ms", st[1]);
+                    return op(A, B, st[0], 20);
+                }).then(function (r) {
+                    var label = st[0] + (st[1] ? "(" + st[1] + "ms)" : "(" + rowsArg + " rows)");
+                    results[label] = r;
+                    print("STALL " + label + ": A blocked " + r[0] + "ms, B ping rtt " + fmt(r[1]) + "ms");
+                });
+            }, Promise.resolve());
+        }).then(function () {
+            if (base.median >= 50) throw new Error("idle ping median " + fmt(base.median) + "ms");
+            var r = results["busy(500ms)"];
+            // The characterization: B waits out A's handler. When sessions get
+            // their own threads (§9.6a) this flips to "B stays near BASE".
+            if (r[1] < 400) throw new Error("B not stalled by A's 500ms handler: " + fmt(r[1]) + "ms");
+            pass("one thread: B's round trip waits out A's synchronous handler (" + fmt(r[1]) + "ms vs idle " + fmt(base.median) + "ms)");
+            clearTimeout(guardS);
+            print("STALL OK");
+            exit(0);
+        }).catch(function (e) { fail(String(e && e.message || e)); });
+    } else {
+        // Paced load: `tabs` tabs each ping `rate` times a second (under the
+        // §9.9b per-connection limit, 100 frames/s) from wall-clock `startAt`
+        // (epoch ms, so several client processes start together) for `secs`
+        // s; prints raw RTTs for wui-stall-probe.sh to merge.
+        var nTabs = Number(argv[3]) || 1, secs = Number(argv[4]) || 5;
+        var startAt = Number(argv[5]) || Date.now() + 2000, rate = Number(argv[6]) || 50;
+        var tabsL = [], all_ = [];
+        for (var i = 0; i < nTabs; i++) tabsL.push(tab());
+        var guardL = setTimeout(function () { fail("timeout in stall-load"); }, (secs + 60) * 1000);
+        until("open", function () { return tabsL.every(function (t) { return t.app.status === "open"; }); }, 30000).then(function () {
+            return Promise.all(tabsL.map(function (t) { return pings(t, 3); }));   // warm-up
+        }).then(function () {
+            return new Promise(function (r) { setTimeout(r, Math.max(0, startAt - Date.now())); });
+        }).then(function () {
+            var t0 = nowMs(), end = t0 + secs * 1000, period = 1000 / rate;
+            var loop = function (t, next) {
+                if (next >= end) return Promise.resolve();
+                return new Promise(function (r) { setTimeout(r, Math.max(0, next - nowMs())); })
+                    .then(function () { return ping(t); })
+                    .then(function (r) { all_.push(r); return loop(t, Math.max(next + period, nowMs())); });
+            };
+            // Stagger the tabs across one period, as independent users would be.
+            return Promise.all(tabsL.map(function (t, j) { return loop(t, t0 + period * j / tabsL.length); }));
+        }).then(function () {
+            print("RTTS " + all_.map(fmt).join(","));
+            clearTimeout(guardL);
+            exit(0);
+        }).catch(function (e) { fail(String(e && e.message || e)); });
+    }
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -1943,6 +2066,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login <host:port> [cookie]");
     exit(2);
 }
