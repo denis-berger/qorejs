@@ -52,7 +52,14 @@ public:
     // (the request's path + query) is applied to a path-mode Router first, and
     // `breakpoint` (-1 none, -2 unknown) to a Viewport — both skipped in a
     // broadcast document, whose route and layout are not one viewer's.
-    Q_INVOKABLE QVariantMap render(const QString& href, int breakpoint);
+    // `loc` (the remembered full href, from the tab's wui_loc cookie) is
+    // applied to a hash-mode Router: the fragment is never sent, so a hash
+    // route renders from the last location the browser reported — the `env`
+    // handshake corrects a stale guess after connect. A hash-mode result also
+    // carries `loc` (the route's href, "#/…"), which the patcher compares to
+    // the address bar and, on mismatch, holds the veil for.
+    Q_INVOKABLE QVariantMap render(const QString& href, int breakpoint,
+                                   const QString& loc = QString());
     bool isBroadcast() const { return m_broadcast; }
     int viewers() const;
 

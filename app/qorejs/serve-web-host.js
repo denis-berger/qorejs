@@ -46,7 +46,8 @@
 // at 4 per peer address and half of QOREJS_MAX_SESSIONS in all — past that,
 // the empty shell. A path-mode Router renders the requested path; a
 // Viewport the breakpoint the tab last reported (wui_bp_<port>), else its
-// fallback — a hash route or a different window is patched after `env`.
+// fallback; a hash route the location it last reported (wui_loc_<port>) —
+// anything stale in those guesses is patched after `env`.
 //
 // --broadcast (§9.6a): one document for every connection (a dashboard, a
 // kiosk) — every viewer sees and drives the same state. Page.broadcast is
@@ -375,13 +376,18 @@ function main() {
         var r = null, entry = ssr && isNavigation(req, h) ? sessionFor(h, req.remoteAddress) : null;
         if (entry) {
             var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
-            r = entry.session.invoke("render", [pathOf(req), isNaN(bp) ? -2 : bp]);
+            // The last hash the tab reported (wui_loc): a fragment never
+            // reaches a GET, so a hash-mode Router renders from this.
+            var loc = cookieOf(h, "wui_loc" + cookieSuffix) || "";
+            try { loc = decodeURIComponent(loc); } catch (e) {}
+            r = entry.session.invoke("render", [pathOf(req), isNaN(bp) ? -2 : bp, loc]);
             if (!r || typeof r.html !== "string") {
                 log("◇ render failed:", entry.session.errorString);
                 if (entry.session !== shared1 && !entry.ws) teardown(entry, "render failed");
                 r = null;
             } else {
                 boot.session = entry.id;
+                if (typeof r.loc === "string") boot.loc = r.loc;
             }
         }
         return { status: 200, type: "text/html; charset=utf-8", headers: headers,

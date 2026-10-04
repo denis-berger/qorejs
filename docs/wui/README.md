@@ -109,8 +109,10 @@ connects ends after `QOREJS_WEB_GRACE` seconds, but at least 10.
 
 What the server cannot know, it guesses and the browser corrects:
 - a `Router` in **path** mode renders the requested path; in **hash** mode the
-  fragment never reaches the server, so the page shows the current route, then
-  switches;
+  fragment never reaches the server, so the page renders the location the tab
+  reported last (`wui_loc_<port>` cookie, kept a year) — usually the right
+  route, and when the address bar disagrees the page stays veiled until the
+  socket corrects it, then switches;
 - a `Viewport` renders the breakpoint the tab reported last
   (`wui_bp_<port>` cookie), else its fallback, then follows the real window.
 

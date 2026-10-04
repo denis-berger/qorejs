@@ -42,20 +42,27 @@ void WuiPage::attach(QObject* ch)
         m_sync->attach(ch);
 }
 
-QVariantMap WuiPage::render(const QString& href, int breakpoint)
+QVariantMap WuiPage::render(const QString& href, int breakpoint, const QString& loc)
 {
     if (!m_sync)
         return {};
     if (!m_broadcast) {
         // A hash-mode location never reaches the server (the fragment is not
-        // sent): such a page renders its current route and is patched after
-        // the env handshake.
-        if (m_router && m_router->mode() == WuiRouter::Path && !href.isEmpty())
-            m_router->applyLocation(href);
+        // sent): it renders from the last location the browser reported (the
+        // wui_loc cookie), and the env handshake corrects a stale one.
+        if (m_router && m_router->mode() == WuiRouter::Path) {
+            if (!href.isEmpty())
+                m_router->applyLocation(href);
+        } else if (m_router && !loc.isEmpty()) {
+            m_router->applyLocation(loc);
+        }
         if (m_viewport && breakpoint >= -1 && breakpoint < m_viewport->count())
             m_viewport->applyIndex(breakpoint);
     }
-    return m_sync->render();
+    QVariantMap r = m_sync->render();
+    if (!m_broadcast && m_router && m_router->mode() == WuiRouter::Hash)
+        r.insert(QStringLiteral("loc"), m_router->href());
+    return r;
 }
 
 void WuiPage::componentComplete()

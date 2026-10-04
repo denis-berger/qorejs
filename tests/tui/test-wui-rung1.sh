@@ -28,10 +28,12 @@
 #  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC, a path-mode deep link and the
 #      dashboard (phone + desktop) in a real headless Chrome, over CDP — and
 #      the server-rendered page hydrated, resumed and reload-resumed there;
-#  11. server-side first paint (§9.13b, … ssr / ssr-path / ssr-broadcast): the
-#      page request carries the document, hydration adopts it in place, the
-#      socket resumes the rendered session, reload-resume by cookie, deep link
-#      + remembered breakpoint, broadcast; --no-ssr, a login host without and
+#  11. server-side first paint (§9.13b, … ssr / ssr-path / ssr-hash /
+#      ssr-broadcast): the page request carries the document, hydration adopts
+#      it in place, the socket resumes the rendered session, reload-resume by
+#      cookie, deep link + remembered breakpoint, a hash route by the
+#      remembered location (a stale guess veiled until env), broadcast;
+#      --no-ssr, a login host without and
 #      with its cookie, and the DNS-rebinding refusal get the empty shell;
 #      the render budget: only a navigation is rendered (not curl's */*, a
 #      fetch, a prefetch, a HEAD), at most 4 unclaimed per peer and half of
@@ -238,6 +240,9 @@ grep -q 'rendered again (a reload)' "$tmp/srv.log" || die "no reload render"
 stop_server
 start_server fixtures/wui-route-path.qml 127.0.0.1:0
 check ssr-path 'SSR-PATH OK'
+stop_server
+start_server fixtures/wui-route-hash.qml 127.0.0.1:0
+check ssr-hash 'SSR-HASH OK'
 stop_server
 start_server "$APP" 127.0.0.1:0 --broadcast
 check ssr-broadcast 'SSR-BROADCAST OK'

@@ -44,6 +44,9 @@
 //                                                 draft typed before it, reload-resume by
 //                                                 cookie, the DNS-rebinding refusal
 //   qorejs wui-dom-check.js ssr-path <host:port>  … a path-mode deep link + the remembered
+//                                                   breakpoint
+//   qorejs wui-dom-check.js ssr-hash <host:port>  … a hash route rendered from the
+//                                                   remembered location, env correcting
 //                                                 breakpoint (fixtures/wui-route-path.qml)
 //   qorejs wui-dom-check.js ssr-broadcast <host:port>  … of a --broadcast document
 //   qorejs wui-dom-check.js stall <host:port> [rows]  §9.6a measured (fixtures/wui-stall.qml):
@@ -1918,6 +1921,44 @@ if (mode === "dom") {
             print("SSR-PATH OK");
             exit(0);
         });
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "ssr-hash") {
+    // fixtures/wui-route-hash.qml: the fragment never reaches a GET, so the
+    // page renders from the tab's remembered location (wui_loc) — and when
+    // the address bar disagrees with the guess, the veil holds until `env`.
+    var pgH, docH, appH, winH, kh = function (key) { return byKey(docH.root, key); };
+    fetchPage("/").then(function (r) {
+        var suffix = cutPage(r.body).boot.cookies;
+        return fetchPage("/", { "Cookie": "wui_loc" + suffix + "=" + encodeURIComponent("/#/todo/5") });
+    }).then(function (r) {
+        pgH = cutPage(r.body);
+        docH = docFromPage(pgH);
+        if (pgH.boot.loc !== "#/todo/5") throw new Error("boot.loc " + pgH.boot.loc);
+        if (kh("path").text() !== "/todo/5") throw new Error("path " + kh("path").text());
+        if (!kh("todo") || kh("todo").text() !== "todo 5" || kh("home")) throw new Error("route not rendered");
+        pass("the remembered hash renders its route (boot.loc tells the browser what it got)");
+        return fetchPage("/");
+    }).then(function (r) {
+        // No cookie: the default route, and a browser whose hash differs keeps
+        // the veil — the render is a guess env will correct.
+        var pg2 = cutPage(r.body), d2 = docFromPage(pg2);
+        if (pg2.boot.loc !== "#/" || !byKey(d2.root, "home")) throw new Error("default route not rendered");
+        winH = new FakeWindow("/#/todo/9");
+        appH = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d2, root: d2.root,
+                             window: winH, boot: pg2.boot, debounce: 40 });
+        if (appH.hydrated || appH.status !== "connecting") throw new Error("a stale render counts as hydrated");
+        docH = d2; pgH = pg2;
+        return until("open", function () { return appH.status === "open"; });
+    }).then(function () {
+        if (!kh("todo") || kh("todo").text() !== "todo 9" || kh("home"))
+            throw new Error("env did not correct the route");
+        var want = "wui_loc" + pgH.boot.cookies + "=" + encodeURIComponent("/#/todo/9") + ";";
+        if (String(docH.cookie || "").indexOf(want) !== 0) throw new Error("loc not remembered: " + docH.cookie);
+        pass("a differing address bar: veil held, env patched the route, the location remembered");
+        clearTimeout(guard);
+        print("SSR-HASH OK");
+        exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "ssr-broadcast") {

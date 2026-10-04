@@ -8,7 +8,7 @@
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
 > Open: the §9 rows still marked open or leaned (9.11, 9.12, 9.14's remainder,
-> 9.15, 9.18), hash routes under SSR.
+> 9.15, 9.18). Hash routes render under SSR too (§11.11 "Hash routes").
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
@@ -1268,8 +1268,12 @@ The page request renders the document; the socket then resumes it.
    non-resumed reset turn that into a fresh instance or a harmless takeover.
 5. **What the server cannot know, it guesses; the browser corrects.** A
    path-mode Router renders the requested path; a hash route cannot (the
-   fragment is not sent) and is patched after `env`. A Viewport renders the
-   index the tab reported last (`wui_bp_<port>` cookie), else its fallback.
+   fragment is not sent), so it renders the location the tab reported last
+   (a `wui_loc_<port>` cookie, like the breakpoint's) and is patched after
+   `env` — with the veil held first when the address bar disagrees with the
+   guess (the render carries `loc`, the route's href, to compare). A Viewport
+   renders the index the tab reported last (`wui_bp_<port>` cookie), else its
+   fallback.
 6. **When the shell stays empty:** `--no-ssr`; a credentialed host and no
    valid session cookie (the login form needs the empty shell anyway);
    `QOREJS_MAX_SESSIONS` reached; and a Host header that is not an IP
@@ -1944,6 +1948,17 @@ Runner §11b: curl, fetch, prefetch and HEAD are not rendered; the per-peer
 cap (another peer still renders); the overall cap; a claim (`wui-dom-check.js
 claim`) frees a slot; sockets still connect at the cap.
 
+**Hash routes under SSR (2026-10-04).** The twin of the breakpoint cookie:
+the tab leaves its href in `wui_loc_<port>` (a year, written on the `env`
+reply, every location relay and every document-driven `nav`), and a page
+request renders a hash-mode Router from it — `Page.render(href, bp, loc)`,
+where `loc` is applied to the Router and the result carries `loc` (the
+route's href) in the boot JSON. The patcher compares `boot.loc` with the
+address bar: a mismatch means the render is a stale guess, so `hydrated`
+stays false (the veil holds) until `env` corrects the route. The cookie is
+per origin, not per tab — another tab's hash is the guess, never the truth.
+Tests: `wui-dom-check.js ssr-hash` (`fixtures/wui-route-hash.qml`).
+
 ## 12. Related
 
 - `plans/tui-remote.md` — §2.4 (the asymptote this plan takes seriously),
@@ -2144,7 +2159,9 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   the socket resumes it (adopt-and-patch reconciles the gap). Reload keeps the
   instance via a 10 s `wui_resume_<port>` cookie set on `beforeunload`;
   `wui_bp_<port>` remembers the breakpoint; path routes render, hash routes
-  are patched. Empty shell for `--no-ssr`, login-without-session, the session
+  render from the remembered `wui_loc_<port>` (§11.11 "Hash routes") and are
+  corrected by `env` when the guess was stale. Empty shell for `--no-ssr`,
+  login-without-session, the session
   cap, and an untrusted Host (DNS rebinding — `shared.trustedHost`).
   `serveStatic` fallback may be a function.
   **Stall probe (2026-10-04):** thread-per-connection measured and parked —
