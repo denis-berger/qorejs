@@ -32,6 +32,12 @@ class TuiScreenBase : public TuiItem {
     // host drive a Screen over a socket without the QML element knowing
     // transports exist. Null = the normal Local/Headless/Buffer auto-select.
     Q_PROPERTY(QObject* ttyDevice READ ttyDevice WRITE setTtyDevice NOTIFY ttyDeviceChanged)
+    // The wire protocol the wrapped ttyDevice speaks: "auto" (default — the
+    // FIRST inbound byte decides: IAC means a stock telnet client, anything
+    // else the §7.1 framed qorejs protocol), or an explicit "stream" /
+    // "telnet" to skip the sniff. Host-knob, set beside ttyDevice as an
+    // initial property.
+    Q_PROPERTY(QString ttyProtocol READ ttyProtocol WRITE setTtyProtocol NOTIFY ttyProtocolChanged)
 
 public:
     // App-wide mouse policy.  Drives terminal tracking (coupled: on for
@@ -83,6 +89,8 @@ public:
 
     QObject* ttyDevice() const { return m_ttyDevice; }
     void setTtyDevice(QObject* d);
+    QString ttyProtocol() const { return m_ttyProtocol; }
+    void setTtyProtocol(const QString& p);
 
     void requestFocus(TuiItem* item);
     void focusNext();
@@ -136,6 +144,7 @@ signals:
     void mouseModeChanged();
     void interceptCtrlCChanged();
     void ttyDeviceChanged();
+    void ttyProtocolChanged();
 
 protected:
     void initTerminal(bool altScreen);
@@ -177,6 +186,7 @@ protected:
     MouseMode                    m_mouseMode = None;
     bool                         m_interceptCtrlC = true;
     QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
+    QString                      m_ttyProtocol;      // "stream" (default) | "telnet"
     bool                         m_initDone = false; // initTerminal finished (tty is live)
     bool                         m_renderPending = false;
     // False until the first doRender() completes.  The first frame emits

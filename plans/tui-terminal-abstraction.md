@@ -621,6 +621,8 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   served client's Ctrl-C ends its own session, and a served document with no
   `done()` falls back to `interrupted`. Tests: `tests/test-session.js`,
   `test-session-cap.sh`, `tests/tui/test-serve-multiclient.sh`.
+  Telnet transport LANDED 2026-10-04: `TelnetTty` + default `AutoTty` wrapper
+  (`Screen.ttyProtocol`) — see `plans/interactive-hosting.md` Remainder 2.
   Remaining: worker-guard dissolution (§6, moot while main-thread-only),
   thread-per-connection (§7.3's other half, deferred with wui §9.6a), and §5's
   deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,

@@ -447,8 +447,11 @@ lists and history live in the pointed plan's "Status record" section.
   `Screen.ttySendInput`/`ttyResize`/`ttyCapturedOutput` pilot a TUI headless.
   Remaining: thread-per-connection, `TuiTerminalConfig` cleanups.
 - **Interactive hosting** — `plans/interactive-hosting.md`: A–C LANDED (REPL,
-  embed, per-connection `Session` socket REPL). Remaining: thread-per-
-  connection, telnet IAC transport.
+  embed, per-connection `Session` socket REPL) and telnet IAC transport
+  (`TelnetTty`; `AutoTty` default picks telnet vs §7.1 stream per peer on one
+  `tcp://` port) LANDED. Rule: any reader of a served `ttyDevice` must connect
+  before the document loads (between `JsSession`'s log brackets). Remaining:
+  thread-per-connection.
 - **TUI from the REPL** — `plans/tui-from-repl.md`: LANDED (2026-07-28). `tui`
   global (only under TTY `-i`), `InlineRegion.fullscreen`. Rules: dynamically
   created items need `TuiItem::adopt()` + `grantInitialFocus()`

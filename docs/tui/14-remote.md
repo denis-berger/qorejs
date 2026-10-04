@@ -48,6 +48,12 @@ pick the default for anything that leaves the box.
 - `--serve` hands each accepted socket to a `Screen` as its `ttyDevice`; the
   `Screen` wraps it in a `StreamTty` and renders out over the wire instead of to
   fd 1.
+- On `tcp://` a **stock telnet client** works too (`telnet host port`,
+  `nc host port`): the first byte the peer sends (`IAC`), or a second of
+  silence, picks the telnet wrapper — echo/line mode off, window size via NAWS,
+  colour tier via TTYPE. A qorejs `--remote-ui` peer on the same port is told
+  apart by its handshake. To skip the guess, a host sets
+  `ttyProtocol: "telnet"` or `"stream"` beside `ttyDevice`.
 - `--remote-ui` grabs the *local* terminal (raw mode, alt-screen, SIGWINCH, and
   crash-safe restore) via `LocalTerminal`, sends the handshake, mirrors the
   device's ANSI verbatim, and forwards local input.

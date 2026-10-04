@@ -26,7 +26,10 @@
 //   tcp://0.0.0.0:4242  -> raw TCP — the lean original path: one byte stream,
 //                                no control channel, no TLS, no auth. Refused
 //                                when per-peer authorization is configured
-//                                (tcp cannot carry a hello).
+//                                (tcp cannot carry a hello). A STOCK telnet
+//                                client may connect here too: the Screen's
+//                                AutoTty tells it from a qorejs peer by the
+//                                first byte (IAC) or by its silence.
 //
 // StreamTty is transport-blind (it wraps any QIODevice), so the §7.1 framing
 // (0x01 keys / 0x02 resize / 0x03 handshake) is IDENTICAL on both — on ws it
@@ -209,12 +212,13 @@ function servePeer(device, peer, refuse, closeTransport) {
     // LogView, and that pane reads `Log.origin` to scope itself to its own
     // client. Tying this to QOREJS_SERVE_LOG made every pane show every tenant.
     s.origin = "s" + (++peerSeq);
-    // ttyDevice must be an INITIAL property: the Screen swaps in the StreamTty
-    // during componentComplete, so a later set would be too late. `principal`
-    // (§6) reaches the document the same way — BEFORE componentComplete — so a
-    // served document can branch on it during creation. Only authz-served docs
-    // receive it; a doc that does not declare `property string principal` gets a
-    // harmless Qt warning, docs that branch declare it.
+    // ttyDevice must be an INITIAL property: the Screen swaps in the tty
+    // wrapper during componentComplete, so a later set would be too late.
+    // `principal` (§6) reaches the document the same way — BEFORE
+    // componentComplete — so a served document can branch on it during
+    // creation. Only authz-served docs receive it; a doc that does not declare
+    // `property string principal` gets a harmless Qt warning, docs that branch
+    // declare it.
     var props = { ttyDevice: device };
     if (peer && authzConfigured && peer.principal) props.principal = peer.principal;
     if (!s.load(docUrl, props)) {
@@ -266,9 +270,11 @@ if (!startupOk) {
     server.newConnection.connect(function () {
         var sock = server.nextPendingConnection();
         // tcp is non-authz by construction (refused at startup if authz is
-        // configured), so no peer record, no principal, no log channel.
-        if (!servePeer(sock, null, function () { sock.close(); }))
-            return;
+        // configured), so no peer record, no principal, no log channel. The
+        // ttyProtocol is the default "auto": the FIRST inbound byte tells a
+        // stock telnet client (IAC) from a qorejs stream peer, so one port
+        // serves both — the Screen's AutoTty decides where bytes are consumed.
+        servePeer(sock, null, function () { sock.close(); });
     });
 } else {
     // ws / wss — one HttpServer, one endpoint. The host keeps the socket and

@@ -88,6 +88,14 @@ public:
         });
     }
 
+    // Feed bytes that arrived BEFORE this tty was constructed (AutoTty's
+    // sniffed first read) through the normal parse path.
+    void inject(const QByteArray& rx)
+    {
+        m_rx += rx;
+        processRx();
+    }
+
     // Host-set from a parsed resize frame. Re-emits sizeChanged (drives a
     // re-clamp + re-render). Does NOT set ready — only the handshake does.
     void setSize(QSize s)

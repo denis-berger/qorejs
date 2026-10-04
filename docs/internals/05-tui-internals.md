@@ -61,7 +61,9 @@ interface (`terminal/ansi-tty.h`) with several implementations, selected in the
 | `LocalTtyAnsiTty` (`local-ansi-tty.*`) | `isatty(stdout)` | interactive terminal — raw mode, SIGWINCH, stdin. |
 | `HeadlessTty` (`headless-ansi-tty.h`) | stdout not a TTY | piped/CI — fixed 80×24, fd-1 pass-through, no raw/stdin. |
 | `BufferAnsiTty` (`buffer-ansi-tty.h`) | `QOREJS_TTY=buffer` | **test double** — captures writes, scripts `sendInput`/`sendResize`, `isInteractive()==true` so the input pipeline runs. |
-| `StreamTty` (`stream-ansi-tty.h`) | host sets `ttyDevice` | a `QIODevice` endpoint — socket/pipe (terminal-abstraction §5.3). |
+| `AutoTty` (`auto-ansi-tty.h`) | host sets `ttyDevice` (default `ttyProtocol: "auto"`) | reads the device, picks `TelnetTty` (first byte IAC, or 1 s silence) or `StreamTty`, then forwards. |
+| `StreamTty` (`stream-ansi-tty.h`) | `ttyProtocol: "stream"` / chosen by `AutoTty` | a `QIODevice` endpoint speaking the §7.1 frames — socket/pipe (terminal-abstraction §5.3). |
+| `TelnetTty` (`telnet-ansi-tty.h`) | `ttyProtocol: "telnet"` / chosen by `AutoTty` | a stock telnet client — IAC negotiation, NAWS size, TTYPE tier. |
 
 `LocalTtyAnsiTty` alone returns `ownsControllingTerminal() == true`: there is one
 controlling terminal per process, so at most one such `Screen` may exist. Every

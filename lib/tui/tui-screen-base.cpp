@@ -4,7 +4,9 @@
 #include "tui/terminal/headless-ansi-tty.h"
 #include "tui/terminal/local-ansi-tty.h"
 #include "tui/terminal/raw-mode.h"
+#include "tui/terminal/auto-ansi-tty.h"
 #include "tui/terminal/stream-ansi-tty.h"
+#include "tui/terminal/telnet-ansi-tty.h"
 #include "tui/render/unicode-width.h"
 
 #include <QQmlEngine>
@@ -72,6 +74,18 @@ void TuiScreenBase::setTtyDevice(QObject* d)
     emit ttyDeviceChanged();
 }
 
+void TuiScreenBase::setTtyProtocol(const QString& p)
+{
+    if (m_ttyProtocol == p)
+        return;
+    if (m_initDone) {
+        qWarning("Tui: ttyProtocol cannot be changed after the Screen has started");
+        return;
+    }
+    m_ttyProtocol = p;
+    emit ttyProtocolChanged();
+}
+
 // -----------------------------------------------------------------------------
 
 void TuiScreenBase::setMouseMode(MouseMode m)
@@ -133,16 +147,24 @@ void TuiScreenBase::initTerminal(bool altScreen)
     };
 
     // Host-supplied transport (§7.4): swap the ctor's stand-in tty for a
-    // StreamTty over the device BEFORE the guards, so both the one-controlling-
+    // tty-wrapper over the device BEFORE the guards, so both the one-controlling-
     // terminal check and isInteractive() see the real endpoint (a host-injected
-    // StreamTty must not be rejected as a "second controlling terminal"). No-op
+    // tty must not be rejected as a "second controlling terminal"). No-op
     // unless ttyDevice was set; the Local/Headless/Buffer auto-select paths are
-    // unchanged.
+    // unchanged. ttyProtocol picks the wrapper: "auto" (default — the first
+    // inbound byte decides telnet vs the framed stream), or explicit
+    // "stream"/"telnet".
     if (m_ttyDevice) {
-        if (auto* dev = qobject_cast<QIODevice*>(m_ttyDevice))
-            m_terminal->replaceTty(std::make_unique<StreamTty>(dev));
-        else
+        if (auto* dev = qobject_cast<QIODevice*>(m_ttyDevice)) {
+            if (m_ttyProtocol == QLatin1String("telnet"))
+                m_terminal->replaceTty(std::make_unique<TelnetTty>(dev));
+            else if (m_ttyProtocol == QLatin1String("stream"))
+                m_terminal->replaceTty(std::make_unique<StreamTty>(dev));
+            else
+                m_terminal->replaceTty(std::make_unique<AutoTty>(dev));
+        } else {
             qWarning("Tui: ttyDevice is not a QIODevice; ignoring");
+        }
     }
     // Relaxed one-per-process guard (§6): only the controlling terminal is a
     // singleton (one set of fds 0/1 + SIGWINCH + termios). StreamTty/Buffer

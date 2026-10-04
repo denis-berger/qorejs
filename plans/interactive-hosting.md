@@ -73,6 +73,39 @@ A socket *REPL* (Remainder 1) covers most "connect in and poke at it" needs
 without any of this; the TUI-over-transport refactor is its own milestone only
 if a remote/multiplexed TUI is genuinely wanted.
 
+**Telnet IAC transport LANDED (2026-10-04).** A stock `telnet`/`nc` client can
+connect to `qorejs --serve app.qml tcp://host:port` and get the served Screen.
+All of it lives in `lib/tui`; the host is untouched:
+
+- `TelnetTty` (`lib/tui/terminal/telnet-ansi-tty.h`) — `TuiAnsiTty` over a
+  `QIODevice` speaking RFC 854: offers `WILL ECHO`, `WILL SGA`, `DO NAWS`,
+  `DO TTYPE` lazily (first inbound byte, first write, or a 1.5 s fallback — never
+  in the ctor, the socket may still be connecting); NAWS sets the size and
+  readies the first frame; TTYPE maps `TERM` to a colour tier; refuses unasked
+  options (`WONT`/`DONT`), never answers a refusal (no loops); doubles payload
+  `0xFF`; holds a truncated IAC tail for the next read; `stop()` sends
+  `WONT ECHO`/`WONT SGA` before the restore sequence. Clients that never answer
+  `DO NAWS` render at 80×24 after the fallback.
+- `AutoTty` (`auto-ansi-tty.h`) — the DEFAULT `ttyDevice` wrapper. First
+  inbound byte `0xFF` ⇒ telnet; anything else ⇒ `StreamTty` (§7.1 frames are
+  0x01–0x03). Silence for 1 s ⇒ telnet (a passive client like busybox
+  `telnet` waits for the server; a qorejs peer always speaks first). One port
+  serves both. AutoTty keeps reading the device itself and injects into the
+  chosen tty: its `readyRead` slot was connected before the document existed,
+  so it sits between `JsSession`'s log-attribution brackets — the inner tty's
+  own reader (connected later, outside the brackets) would attribute key
+  handlers' log records to the host.
+- `Screen.ttyProtocol` — `"auto"` (default) | `"stream"` | `"telnet"`, an
+  initial property beside `ttyDevice` to skip the sniff.
+
+Why the decision lives in the tty and not the host: a host-side peek before
+the Screen existed raced the device's `readyRead` — the buffered first bytes
+were seen by nobody and stream clients hung.
+
+Tests: `tests/tui/test-tui-telnet.sh` (loopback fixture, negotiation + NAWS
+resize + keys), `tests/tui/test-serve-telnet.sh` (scripted telnet peer against
+`--serve tcp://`). Checked by hand with `nc` and `busybox telnet`.
+
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
 
@@ -102,5 +135,4 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   session is invisible on the other; dropping one leaves the other usable
   (`tests/test-telnet-repl-isolation.js`, extended `test-console-server.js`).
   Remaining: thread-per-connection (deferred with wui §9.6a — build it once, for
-  both); D's remote/multiplexed transport half (telnet IAC; the Screen-guard
-  half of that is done — see the terminal-abstraction entry).
+  both). D's telnet IAC transport LANDED 2026-10-04 (Remainder 2 above).
