@@ -360,6 +360,15 @@ Page {
 }
 ```
 
+Any element can also name the scripts it needs itself — the twin of
+`Element.styles`. Each src is loaded once, when first named, and never
+removed (a script cannot be unloaded), so a component brings its own hooks
+the same way it brings its own CSS:
+
+```qml
+CliView { scripts: ["_qore/mod/CliWeb/cli-hooks.js"] }
+```
+
 ```js
 // web/hooks.js
 Wui.hook("tail", {

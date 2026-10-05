@@ -14,6 +14,7 @@ Page {
     property var got: null
     property bool bad: false
     property bool showDoomed: true
+    property bool showMods: true
     property var items: [1]
 
     Div {
@@ -57,7 +58,19 @@ Page {
         }
     }
     P { attrs: ({ "data-k": "got" }); text: "got=" + JSON.stringify(page.got) + " bad=" + page.bad }
+    // §9.14 Element.scripts: both name mod1.js (a src loads once), and one
+    // lives in a toggle so its element can leave — the script element stays
+    // (a script cannot be unloaded).
+    Div { attrs: ({ "data-k": "mod1" }); scripts: ["mod1.js"] }
+    Div {
+        attrs: ({ "data-k": "modbox" })
+        Repeater {
+            model: page.showMods ? ["m"] : []
+            delegate: Div { scripts: ["mod1.js", "mod2.js"] }
+        }
+    }
     Button { attrs: ({ "data-k": "ping" }); text: "ping"; onClicked: probe.push("ping", { n: page.n, list: [1, 2] }) }
     Button { attrs: ({ "data-k": "grow" }); text: "grow"; onClicked: page.items = page.items.concat([page.items.length + 1]) }
     Button { attrs: ({ "data-k": "drop" }); text: "drop"; onClicked: page.showDoomed = !page.showDoomed }
+    Button { attrs: ({ "data-k": "mods" }); text: "mods"; onClicked: page.showMods = !page.showMods }
 }

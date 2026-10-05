@@ -1321,13 +1321,20 @@ if (mode === "dom") {
                             minDelay: 100, maxDelay: 200 });
     var k = function (key) { return byKey(doc.root, key); };
     var got = function () { return k("got").text(); };
+    var srcs = function () {
+        return doc.head.childNodes.filter(function (c) { return c.tagName === "SCRIPT"; })
+            .map(function (c) { return c.attributes.src; });
+    };
 
     until("mounted", function () {
         return app.status === "open" && has("mounted probe kids=0") && has("mounted list kids=1")
             && has("mounted doomed kids=0");
     }).then(function () {
-        var sc = doc.head.childNodes.filter(function (c) { return c.tagName === "SCRIPT"; });
-        if (sc.length !== 1 || sc[0].attributes.src !== "hooks.js") throw new Error("Page.scripts not loaded");
+        var sc = srcs();
+        if (sc.filter(function (s) { return s === "hooks.js"; }).length !== 1)
+            throw new Error("Page.scripts not loaded");
+        if (sc.filter(function (s) { return s === "mod1.js"; }).length !== 1 || sc.indexOf("mod2.js") < 0)
+            throw new Error("Element.scripts not loaded (or mod1.js twice): " + sc.join(","));
         if (countOf("mounted probe kids=0") !== 1) throw new Error("mounted twice: " + log.join(" | "));
         if (log.some(function (l) { return l.indexOf("updated") === 0; }))
             throw new Error("updated during the dump: " + log.join(" | "));
@@ -1369,6 +1376,15 @@ if (mode === "dom") {
         var m = log.lastIndexOf("mounted doomed kids=0"), r = log.indexOf('received doomed hello {"early":true}');
         if (r < m) throw new Error("received before mounted: " + log.join(" | "));
         pass("removed -> destroyed (emit refused after); a push from a new delegate arrives after its mount");
+        // §9.14: the element that named mod2.js leaves — the script stays.
+        k("mods").dispatch("click");
+        return until("mod element gone", function () { return kids(k("modbox")).length === 0; }).then(function () {
+            var sc = srcs();
+            if (sc.indexOf("mod1.js") < 0 || sc.indexOf("mod2.js") < 0)
+                throw new Error("an unloaded script was dropped: " + sc.join(","));
+            pass("Element.scripts: loaded once per src, kept after the naming element leaves");
+        });
+    }).then(function () {
         if (got().indexOf("bad=false") < 0) throw new Error(got());
         clearTimeout(guard);
         print("HOOKS OK");

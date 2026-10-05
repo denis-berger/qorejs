@@ -13,7 +13,9 @@
     "            (setAttribute(attrName || lowercase(name))), and the base specials text,",
     "            class, visible, css, attrs, html (sanitized inline markup), hook (the client",
     "            hook's name, §9.8a), styles (stylesheets the element needs, merged",
-    "            into <head> before Page.stylesheets), none (applied to the document, or",
+    "            into <head> before Page.stylesheets), scripts (client scripts the",
+    "            element needs, each loaded once when first named — never removed),",
+    "            none (applied to the document, or",
     "            server-side only)",
     "prop.owned  input-owned (§9.1a): the client may write it back; the browser is",
     "            authoritative while the user edits",
@@ -65,6 +67,10 @@
       "styles": {
         "type": "list",
         "route": "styles"
+      },
+      "scripts": {
+        "type": "list",
+        "route": "scripts"
       }
     },
     "events": {
