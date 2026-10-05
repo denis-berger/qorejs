@@ -7,10 +7,11 @@
 > three slices: client hooks (§9.8a → §11.9), adopt-and-patch resume
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
-> Open: the §9 rows still marked open or leaned (9.11, 9.12, 9.14's remainder).
+> Open: the §9 rows still marked open or leaned (9.11, 9.12).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
 > per-viewer navigation under broadcast) — both LANDED with the dashboard
-> "real app" slices (§11.12). Hash routes render
+> "real app" slices (§11.12); 9.14's remainder (Element.scripts + on-disk
+> module web/) LANDED §11.13. Hash routes render
 > under SSR too (§11.11 "Hash routes").
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
@@ -708,7 +709,7 @@ a session's object graph.
 | 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt. Lean (§9.8a): a hook handing the `<canvas>` to a JS chart library is the practical v1 answer; a draw-op protocol only if a real app needs server-driven drawing |
 | 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
-| 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). Open: on-disk (non-qrc) module folders, and module-provided `scripts` (hooks) — the same URL path works for them via `Page.scripts` today, an element-level twin is not built |
+| 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). The remainder LANDED 2026-10-05 (§11.13): `Element.scripts` (the hooks twin — each src loads once when first named, never removed), and on-disk module folders (the host walks the engine's import paths via the `importPaths()` global, not just qrc — build tree, installed reldir, `QML_IMPORT_PATH`) |
 | 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
 | 9.16 | Event vs pending write-back order | **DECIDED** (cli-wui slice 3, a fixed patcher defect): before relaying ANY event or hook emit, the patcher flushes EVERY node's pending (debounced) write-back, not just the event target's. A Save button clicked within the debounce window after typing in a field used to reach the document before the typed value. Regression: `wui-dom-check.js dom` (save button) |
 | 9.17 | Defaults never reach the DOM | **DECIDED (2026-10-04)**, found by `CliWeb`: a prop at its schema default is not sent (absent = default), so `Option { value: "" }` carried NO value attribute — and an `<option>` without one submits its TEXT. Making the attribute always present would break the opposite idiom (`Option { text: "x" }` submits "x"), so the fix is the prop TYPE: a `var` prop's only default is unset. `""` and `0` are sent, and on an `attr` route `""` is kept as `value=""` (patcher `setAttr`, SSR `Attrs`); null/undefined remove it. `Option.value` is now `var`; `tabIndex`/`maxLength` already were (so `tabIndex: 0` now reaches the DOM — it was dropped as a default). Rule for new attrs: one whose absence means something different from `""`/`0` is typed `var`. `Img.alt` stays `string` (an author who never set it should not declare the image decorative). Regression: `wui-dom-check.js dom`/`ssr` (`opt-*`, `tab0`) |
@@ -2069,6 +2070,27 @@ that app (`plans/robust-zooming-origami` execution, four slices).
   real `<dialog>` on `/proc/1` under `--broadcast`, the chart picks a click,
   and a tab keeps its own route across a reload (the two-tab simultaneity is
   pinned by `peerroute` fake-DOM — one Chrome per `cdp_dom`).
+
+### 11.13 §9.14 remainder — LANDED 2026-10-05: Element.scripts + on-disk module web/
+
+- **`Element.scripts`** — the twin of `Element.styles` for hooks: any element
+  names the client scripts it needs; each src loads once when first named and
+  is NEVER removed (a script cannot be unloaded), so no bookkeeping beyond
+  the patcher's `_scripts` src set — unlike `styles`, nothing is reconciled
+  or dropped. Schema base prop + `WuiElement` property + patcher route
+  `scripts`. How a component ships its own hooks:
+  `Div { scripts: ["_qore/mod/CliWeb/cli-hooks.js"] }`. Regression:
+  `wui-dom-check.js hooks` (loaded once across two naming elements, kept
+  after the naming element leaves).
+- **On-disk module `web/` folders** — `--serve-web` walks the engine's QML
+  import paths (new `importPaths()` global, `import-path.cpp` — the read
+  twin of `addImportPath`), not just qrc `:/qt/qml`, and mounts every module
+  directory with a `web/` folder at `/_qore/mod/<URI>/`. Covers the
+  build tree (`<build>/qml`), the installed reldir, and `QML_IMPORT_PATH`
+  entries. A URI found on both keeps its qrc copy (installed wins). Whether
+  the document imports the module was never a condition — the walk mounts
+  every module folder it finds; the README now says so. Regression:
+  `test-wui-cliweb.sh` 1b (a `DiskMod` under `QML_IMPORT_PATH`).
 
 ## 12. Related
 

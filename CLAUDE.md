@@ -202,6 +202,9 @@ importModule(path) -> namespace         // dynamic ES module load
 addImportPath(dir)                      // add dir to the engine's QML import path
                                         // (for a module GENERATED at runtime —
                                         // the startup path list is otherwise fixed)
+importPaths()                           // the engine's QML import path list (the
+                                        // reader twin of addImportPath; the
+                                        // serve-web host walks it for module web/)
 Session                                 // isolated QQmlEngine on THIS thread + tracker (quirk #22):
                                         // new Session() -> .valid/.errorString/.loaded,
                                         // compile(url), load(url, props), evaluate/evaluateLogged/
@@ -462,10 +465,11 @@ lists and history live in the pointed plan's "Status record" section.
   view calls `core.exec` only, never `dispatch`; write controls under
   `readOnly` are never CREATED (absent, not hidden).
 - **WUI** — `plans/wui.md`, docs `docs/wui/`: rung 0, rung 1, rung 2 (hooks,
-  adopt-and-patch resume, SSR first paint), module stylesheets, plus the
+  adopt-and-patch resume, SSR first paint), module assets (`Element.styles`
+  + `Element.scripts`, `/_qore/mod/` for qrc AND on-disk modules), plus the
   dashboard "real app" slices — `Dialog` + `showModal()`/`close()` (§9.15a)
   and `Router { perViewer: true }` per-viewer navigation under `--broadcast`
-  (§9.18a) — LANDED; open rows now only 9.11/9.12 leans + 9.14 remainder.
+  (§9.18a) — LANDED; open rows now only 9.11/9.12 leans.
   Rules: every host refuses a foreign `Origin`; a page request gets document content
   only by a trusted Host (`shared.trustedHost` — DNS rebinding) and only for a
   navigation, within the SSR budget (4 unclaimed per peer, half the engine cap

@@ -451,12 +451,21 @@ function main() {
     server.serveStatic(WEB_ASSETS + "/wui", "/", page);
     server.serveStatic(WEB_ASSETS, "/_qore/");
     // Module-provided assets (plans/wui.md §9.14): a QML module that ships a
-    // `web/` folder in its resources (qt_add_qml_module RESOURCES web/...)
-    // has it served at /_qore/mod/<URI as a path>/ — CliWeb's stylesheet is
-    // /_qore/mod/CliWeb/cli.css. Only that folder is mounted, never the
-    // module's QML. A plugin's resources exist once it is loaded, which the
-    // startup compile above did for every module the document imports.
+    // `web/` folder — in its resources (qt_add_qml_module RESOURCES web/...)
+    // or on disk under an import path (a module under development, or one
+    // QML_IMPORT_PATH points at) — has it served at /_qore/mod/<URI as a
+    // path>/ — CliWeb's stylesheet is /_qore/mod/CliWeb/cli.css. Only that
+    // folder is mounted, never the module's QML. A plugin's resources exist
+    // once it is loaded, which the startup compile above did for every module
+    // the document imports. A URI found on both wins for its qrc copy (the
+    // installed module is the load-bearing one).
     var mods = moduleWebDirs(":/qt/qml");
+    importPaths().forEach(function (p) {
+        if (p.indexOf(":") === 1 || !new QFileInfo(p).isDir()) return;   // qrc:/…, exe-relative
+        moduleWebDirs(p).forEach(function (m) {
+            if (!mods.some(function (seen) { return seen.uri === m.uri; })) mods.push(m);
+        });
+    });
     mods.forEach(function (m) { server.serveStatic(m.dir, "/_qore/mod/" + m.uri + "/"); });
     if (mods.length) log("module assets:", mods.map(function (m) { return m.uri; }).join(", "));
     server.get("/", page);

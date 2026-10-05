@@ -57,7 +57,7 @@ qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-
 |---|---|
 | `/` | the page: the document [rendered on the server](#first-paint) into `<div id="wui">`, the outage veil, the login form |
 | `/_qore/wui.js` | the DOM patcher |
-| `/_qore/mod/<URI>/…` | the `web/` folder of a QML module the document imports (e.g. `/_qore/mod/CliWeb/cli.css`) — see [Styling](#styling) |
+| `/_qore/mod/<URI>/…` | the `web/` folder of a QML module on the import path, qrc or disk (e.g. `/_qore/mod/CliWeb/cli.css`) — see [Styling](#styling) |
 | `ws /wui` | one session per browser tab (or one shared document: `--broadcast`) |
 | `/_qore/login`, `/_qore/logout`, `/_qore/session` | [browser login](../tui/15-device-state.md#browser-login), same as `--serve-state` |
 | anything else | the `--web-root` directory, if you gave one (stylesheets, images). Any other path a browser navigates to gets the page, rendered at that path, so a deep link into a [`Router`](#routing) app works |
@@ -481,13 +481,14 @@ component names it:
 Div { classes: ["gauge"]; styles: ["_qore/mod/MyWidgets/gauge.css"] }
 ```
 
-Only the `web/` folder is served, never the module's QML. The host finds the
-modules when it compiles the document at startup, so a module must be imported
-by the document (directly or through another module) to have its folder
-served. A page that wants the component without its look sets `styles: []` on
-it. Write module CSS so an app can retune it: scope every rule under the
-component's root class, and take colours from custom properties the app can
-override (`CliWeb` uses `--cliweb-*`).
+Only the `web/` folder is served, never the module's QML. The host walks the
+engine's QML import paths at startup — the compiled-in modules and any on-disk
+one (a module under development, or a `QML_IMPORT_PATH` entry) — so a folder
+is served whether or not the document imports its module. A page that wants
+the component without its look sets `styles: []` on it. Write module CSS so
+an app can retune it: scope every rule under the component's root class, and
+take colours from custom properties the app can override (`CliWeb` uses
+`--cliweb-*`).
 
 ## Security
 

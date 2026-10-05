@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QQmlEngine>
+#include <QStringList>
 
 void ImportPathHelper::add(const QString& path)
 {
@@ -10,15 +11,26 @@ void ImportPathHelper::add(const QString& path)
     m_engine.addImportPath(QDir(path).absolutePath());
 }
 
+QStringList ImportPathHelper::paths() const
+{
+    return m_engine.importPathList();
+}
+
 void installAddImportPath(QQmlEngine& engine)
 {
     auto* helper = new ImportPathHelper(engine, &engine);
     QJSValue helperJs = engine.newQObject(helper);
     QJSValue factory = engine.evaluate(QStringLiteral(R"JS(
         (function(h){
-            return function addImportPath(p){ h.add(p); };
+            return {
+                addImportPath: function(p){ h.add(p); },
+                importPaths: function(){ return h.paths(); }
+            };
         })
     )JS"));
+    const QJSValue globals = factory.call({ helperJs });
     engine.globalObject().setProperty(QStringLiteral("addImportPath"),
-                                      factory.call({ helperJs }));
+                                      globals.property(QStringLiteral("addImportPath")));
+    engine.globalObject().setProperty(QStringLiteral("importPaths"),
+                                      globals.property(QStringLiteral("importPaths")));
 }

@@ -63,6 +63,19 @@ check cli-write 'CLI-WRITE OK'
 echo "ok: CliWeb write path — set/add/remove/verbs/export"
 stop_server
 
+# --- 1b. an on-disk module's web/ folder is served too (§9.14) ----------------------
+mkdir -p "$tmp/mods/DiskMod/web"
+echo 'module DiskMod' >"$tmp/mods/DiskMod/qmldir"
+echo '.diskmod{}' >"$tmp/mods/DiskMod/web/disk.css"
+QML_IMPORT_PATH="$tmp/mods" start_server "$APP" 127.0.0.1:0
+[ "$(code /_qore/mod/DiskMod/disk.css)" = "200 text/css" ] \
+    || die "on-disk module stylesheet not served: $(code /_qore/mod/DiskMod/disk.css)"
+[ "$(curl -s "http://127.0.0.1:$port/_qore/mod/DiskMod/disk.css")" = ".diskmod{}" ] \
+    || die "on-disk module stylesheet content"
+grep -q "module assets: CliWeb, DiskMod" "$tmp/srv.log" || die "no DiskMod in the module-assets line"
+stop_server
+echo "ok: a module on disk (QML_IMPORT_PATH) has its web/ folder served"
+
 # --- 2. readOnly viewer: write controls never created ------------------------------
 QOREJS_REMOTE_TOKENS="viewer:vtoken" start_server "$APP" 127.0.0.1:0
 curl -s -o /dev/null -c "$tmp/jar" -X POST -H "Origin: http://127.0.0.1:$port" \
