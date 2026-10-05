@@ -41,9 +41,15 @@ Page {
     stylesheets: ["dashboard.css"]
     scripts: ["dashboard.js"]
 
-    Router { id: router; mode: Router.Path }
+    // perViewer: under --broadcast every viewer keeps its own location — one
+    // watches the overview while another digs into a process. Without
+    // --broadcast it is ignored (one viewer, nothing to diverge).
+    Router { id: router; mode: Router.Path; perViewer: true }
     Viewport { id: vp }
     readonly property bool narrow: vp.breakpoint === "narrow"
+    // §9.18a: routes are per viewer — things that depend on "the" path can't
+    // be server bindings then (the "nav" hook does them client-side).
+    readonly property bool perView: router.perViewer && page.broadcast
 
     // --- identity, read once ---------------------------------------------------
     readonly property string hostname: QSysInfo.machineHostName()
@@ -146,12 +152,9 @@ Page {
     }
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: page.sample() }
-    // The scan reads every /proc/<pid>/status: only while someone looks at it.
-    Timer {
-        interval: 2000; repeat: true; triggeredOnStart: true
-        running: router.path === "/processes"
-        onTriggered: page.scanProcs()
-    }
+    // The /proc scan's Timer lives inside the /processes Route below: under
+    // perViewer the document's path is not any single viewer's, but the route
+    // lives while SOMEONE is on it — which is exactly when the scan is wanted.
     Component.onCompleted: {
         cores = Math.max(1, (readText("/proc/cpuinfo").match(/^processor\s*:/mg) || []).length);
         var zones = Fs.glob("/sys/class/thermal/thermal_zone*/temp");
@@ -185,11 +188,14 @@ Page {
 
         // A sidebar on a wide screen, a tab bar on a narrow one — the same
         // nodes, restyled by an @media rule (dashboard.css): no traffic, and it
-        // works in broadcast mode too.
+        // works in broadcast mode too. With perViewer the address bar is not
+        // document state, so NO server-side binding can mark the current tab:
+        // the "nav" hook (web/dashboard.js) marks it client-side.
         Nav {
-            A { href: "/"; text: "Overview"; classes: router.path === "/" ? ["on"] : [] }
-            A { href: "/processes"; text: "Processes"; classes: router.path === "/processes" ? ["on"] : [] }
-            A { href: "/about"; text: "About"; classes: router.path === "/about" ? ["on"] : [] }
+            hook: "nav"
+            A { href: "/"; text: "Overview" }
+            A { href: "/processes"; text: "Processes" }
+            A { href: "/about"; text: "About" }
         }
 
         Main {
@@ -280,6 +286,14 @@ Page {
             Route {
                 path: "/processes"
                 delegate: Section {
+                    // The scan reads every /proc/<pid>/status: only while
+                    // someone looks at this page (the delegate — and its
+                    // Timer — exist only while a viewer is on the route).
+                    Timer {
+                        interval: 2000; repeat: true; triggeredOnStart: true
+                        running: true
+                        onTriggered: page.scanProcs()
+                    }
                     H2 { text: "Top processes by memory" }
                     Table {
                         Thead {
@@ -401,12 +415,21 @@ Page {
                     P { html: "Try <a href=\"/proc/1\">/proc/1</a> as a deep link, the back button, a "
                               + "narrow window, or a reload — and look at the source: "
                               + "<code>examples/wui/dashboard.qml</code>." }
+                    P { visible: page.broadcast
+                        html: "With <code>perViewer</code>, one viewer can be here while another "
+                              + "watches the chart — the document is shared, the routes are yours." }
                 }
             }
 
-            // Routes are independent: "not found" is simply none of them matching.
+            // Routes are independent: "not found" is simply none of them
+            // matching. Under perViewer that is a per-VIEWER fact (the
+            // address bar, not document state), so the "nav" hook shows and
+            // words it client-side; the server-side binding stands for the
+            // shared-route (non-perViewer) case.
             Section {
-                visible: router.path !== "/" && router.path !== "/processes" && router.path !== "/about"
+                attrs: ({ "data-k": "notfound" })
+                visible: !page.perView
+                         && router.path !== "/" && router.path !== "/processes" && router.path !== "/about"
                          && router.match("/proc/:pid") === null
                 H2 { text: "Nothing at " + router.path }
                 P { A { href: "/"; text: "← overview" } }

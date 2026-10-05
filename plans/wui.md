@@ -9,7 +9,8 @@
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
 > Open: the §9 rows still marked open or leaned (9.11, 9.12, 9.14's remainder).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
-> per-viewer navigation under broadcast). Hash routes render
+> per-viewer navigation under broadcast) — both LANDED with the dashboard
+> "real app" slices (§11.12). Hash routes render
 > under SSR too (§11.11 "Hash routes").
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
@@ -2044,6 +2045,31 @@ stays false (the veil holds) until `env` corrects the route. The cookie is
 per origin, not per tab — another tab's hash is the guess, never the truth.
 Tests: `wui-dom-check.js ssr-hash` (`fixtures/wui-route-hash.qml`).
 
+### 11.12 The "real app" slices — LANDED 2026-10-05: Dialog + per-viewer nav
+
+The parked rows §9.15 and §9.18 said "wait for a real app"; the dashboard IS
+that app (`plans/robust-zooming-origami` execution, four slices).
+
+- **§9.15a Dialog + `showModal()`/`close()`** (slices 1–2): the schema element
+  `<dialog>` with `closed`/`cancelled`, the `Element.showModal()`/`close()`
+  built-ins with focus()'s whole mechanics (down frame `{t:"modal",id,show}`,
+  held until `ins`, acting-peer-else-holders). No `open` prop — modality is a
+  per-viewer action. The dashboard's `/proc/:pid` kill confirm uses it: the
+  modal opens on the clicking viewer, the shared `killPid` lock is everyone's,
+  `doKill()` guards pid 1 and the dashboard itself. The overview's chart card
+  reuses the `"chart"` hook (`web/dashboard.js`), samples as `data-points`
+  state.
+- **§9.18a `Router { perViewer: true }`** (slices 3–4): union registry +
+  projected streams (§9.18a above for the design). On the dashboard: the nav
+  tab bar's `on` marker cannot be a server binding under perViewer (the
+  address bar is not document state), so the `"nav"` hook marks it
+  client-side — client-side presentation of client-side state, no property
+  writes.
+- Chrome smokes (`QOREJS_WEB_SMOKE=1`): the kill dialog opens/closes as a
+  real `<dialog>` on `/proc/1` under `--broadcast`, the chart picks a click,
+  and a tab keeps its own route across a reload (the two-tab simultaneity is
+  pinned by `peerroute` fake-DOM — one Chrome per `cdp_dom`).
+
 ## 12. Related
 
 - `plans/tui-remote.md` — §2.4 (the asymptote this plan takes seriously),
@@ -2251,3 +2277,14 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `serveStatic` fallback may be a function.
   **Stall probe (2026-10-04):** thread-per-connection measured and parked —
   see §9.6a "Measured".
+  **Dialog + per-viewer navigation LANDED (2026-10-05, wui.md §9.15a/§9.18a →
+  §11.12):** the dashboard "real app" slices. `Dialog` + `showModal()`/`close()`
+  (per-viewer modal, no `open` prop, acting-peer routing, held until `ins`) and
+  `Router { perViewer: true }` under `--broadcast` (union route registry, each
+  peer's stream a projection: holder-routed ins/rm/mv/prop/focus/modal/push,
+  per-peer mv indexes, rm by had-it tracking, no nav rebroadcast, newcomer env
+  loc picks its view, inbound view violation, SSR renders the request path's
+  own projection). Dashboard: chart card, kill confirm, the client-side `"nav"`
+  tab marker. Tests: `wui-dom-check.js dialog`/`peerroute`, dashboard mode
+  extended, rung1 SSR deep-path greps, Chrome smokes (dialog, chart pick,
+  per-viewer route across a reload).

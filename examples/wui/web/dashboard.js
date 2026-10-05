@@ -8,6 +8,40 @@
 //   destroyed()           it left the DOM
 //   received(name, data)  the document called element.push(name, data)
 
+// The nav tab bar under Router.perViewer: which tab is current is a per-viewer
+// fact the server cannot bind (the address bar is not document state), so the
+// browser marks it itself — client-side presentation of client-side state. No
+// property writes, no signals. Same for the "not found" banner: none of the
+// routes matching is a fact about THIS viewer's address bar.
+Wui.hook("nav", {
+    mounted: function () {
+        var self = this;
+        this.mark = function () {
+            var links = self.el.querySelectorAll("a[href]");
+            var known = false;
+            for (var i = 0; i < links.length; i++) {
+                var h = links[i].getAttribute("href");
+                var on = h === location.pathname;
+                links[i].classList[on ? "add" : "remove"]("on");
+                known = known || on;
+            }
+            known = known || /^\/proc\/\d+$/.test(location.pathname);
+            var nf = document.querySelector('[data-k="notfound"]');
+            if (nf) {
+                nf.style.display = known ? "none" : "";
+                if (!known)
+                    nf.querySelector("h2").textContent = "Nothing at " + location.pathname;
+            }
+        };
+        // A click through an intercepted link navigates after the event: mark
+        // on the next tick. Back/forward and reload land on popstate.
+        this.el.addEventListener("click", function () { setTimeout(self.mark, 0); });
+        window.addEventListener("popstate", this.mark);
+        this.mark();
+    },
+    destroyed: function () { window.removeEventListener("popstate", this.mark); }
+});
+
 // A <canvas> line chart. The data is state (data-points), so any viewer — or
 // the same one after a reconnect — draws the same thing; a click goes back as
 // the document's `picked` signal. (Copied verbatim from web/hooks.js.)

@@ -28,6 +28,8 @@
 #  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC, a path-mode deep link and the
 #      dashboard (phone + desktop) in a real headless Chrome, over CDP — and
 #      the server-rendered page hydrated, resumed and reload-resumed there;
+#      the dashboard under --broadcast: the kill dialog, the chart pick, a
+#      per-viewer route kept across a reload (§9.15a/§9.18a);
 #  11. server-side first paint (§9.13b, … ssr / ssr-path / ssr-hash /
 #      ssr-broadcast): the page request carries the document, hydration adopts
 #      it in place, the socket resumes the rendered session, reload-resume by
@@ -465,6 +467,63 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
             || die "dashboard /proc/1 not routed"
         stop_server
         echo "ok: the dashboard deep-links (phone + desktop) in headless Chrome"
+
+        # §9.15a + §9.18a on the dashboard, --broadcast + perViewer: the kill
+        # confirm opens as a REAL <dialog> on the clicking viewer; the chart
+        # card draws and picks; a tab keeps its own route across a reload (the
+        # two-tab divergence itself is pinned by `peerroute` — one Chrome per
+        # cdp_dom, so this is the single-tab form).
+        start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web --broadcast
+        cdp_dom /proc/1 1280x800 "(function () {
+                var w = window, s = sessionStorage;
+                if (!w.wui || w.wui.status !== 'open') return false;
+                var byText = function (t) {
+                    return Array.prototype.filter.call(document.querySelectorAll('button'), function (b) {
+                        return b.textContent === t; })[0];
+                };
+                var h2 = document.querySelector('h2');
+                if (!h2 || !/ · 1$/.test(h2.textContent)) return false;
+                if (!s.__d) {
+                    s.__d = '1';
+                    if (document.querySelector('dialog[open]')) return false;
+                    byText('Kill…').click();
+                    return false;
+                }
+                if (s.__d === '1') {
+                    var dlg = document.querySelector('dialog');
+                    if (!dlg || !dlg.open) return false;
+                    s.__d = '2';
+                    byText('Cancel').click();
+                    return false;
+                }
+                return !document.querySelector('dialog[open]')
+                    && byText('Kill…') && byText('Kill…').disabled === false;
+            })()" 30000 || die "dashboard broadcast: the kill dialog did not open/cleanly close"
+        cdp_dom / 1280x800 "(function () {
+                var w = window;
+                if (!w.wui || w.wui.status !== 'open') return false;
+                var c = document.querySelector('canvas');
+                if (!c) return false;
+                var pts = JSON.parse(c.getAttribute('data-points') || '[]');
+                if (pts.length < 2) return false;
+                if (!w.__p) {
+                    w.__p = 1;
+                    var r = c.getBoundingClientRect();
+                    c.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + 20, bubbles: true }));
+                    return false;
+                }
+                return /picked sample/.test(document.body.innerText);
+            })()" 30000 || die "dashboard broadcast: the chart did not draw or the click never picked"
+        cdp_dom /processes 1280x800 "(function () {
+                var w = window, s = sessionStorage;
+                if (!w.wui || w.wui.status !== 'open') return false;
+                if (!document.querySelector('tbody tr') || document.querySelector('canvas'))
+                    return false;
+                if (!s.__r) { s.__r = '1'; location.reload(); return false; }
+                return document.querySelector('tbody tr') && !document.querySelector('canvas');
+            })()" 30000 || die "dashboard broadcast: a tab did not keep its own route across a reload"
+        stop_server
+        echo "ok: dashboard broadcast in headless Chrome — kill dialog, chart pick, per-viewer route kept"
 
         # Client hooks in a real browser (examples/wui/hooks.qml): the "tail"
         # hook keeps an OVERFLOWING log at the bottom, and a click on the
