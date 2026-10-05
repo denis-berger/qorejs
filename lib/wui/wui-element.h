@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QQmlListProperty>
@@ -64,6 +65,10 @@ public:
     // expanded to its current delegates.
     const QList<WuiElement*>& childElements() const { return m_children; }
     WuiElement* parentElement() const { return m_parentElement; }
+    // Which slot (Repeater, Route) produced this child, or null for a declared
+    // element — registry bookkeeping only: how the sync core knows a subtree
+    // belongs to a Route's delegate (§9.18a).
+    WuiSlot* slotOf(WuiElement* child) const { return m_childSlot.value(child); }
 
     // Does the document handle this signal? A QML `onClicked:` handler is a
     // declarative connection, which isSignalConnected() counts — and it is
@@ -163,6 +168,7 @@ private:
 
     QList<QObject*> m_slots;           // declared elements + slots (Repeater, Route), in order
     QList<WuiElement*> m_children;     // m_slots expanded
+    QHash<WuiElement*, WuiSlot*> m_childSlot;   // expanded child -> the slot it came from (§9.18a)
     QList<QObject*> m_resources;
     WuiElement* m_parentElement = nullptr;
     bool m_complete = false;

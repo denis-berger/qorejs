@@ -2228,6 +2228,121 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "peerroute") {
+    // fixtures/wui-peerroute.qml under --broadcast (§9.18a): every viewer has
+    // its own location; the registry holds the union, each peer's stream is a
+    // projection of it. All assertions peer-local or cross-checked on both
+    // sides — the union itself is server state nobody can see directly.
+    var mkPeer = function (path) {
+        var d = new FakeDocument();
+        var w = new FakeWindow(path);
+        var a = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root,
+                              window: w, debounce: 40 });
+        a.doc = d;
+        a.win = w;
+        a.k = function (key) { return byKey(d.root, key); };
+        a.ids = function () { return Object.keys(a.nodes).map(Number).sort(function (x, y) { return x - y; }); };
+        return a;
+    };
+    var idOf = function (app, key) {
+        var ids = Object.keys(app.nodes);
+        for (var i = 0; i < ids.length; i++) {
+            var nd = app.nodes[ids[i]];
+            if (nd && nd.el && nd.el.attributes && nd.el.attributes["data-k"] === key)
+                return Number(ids[i]);
+        }
+        return -1;
+    };
+    var A = mkPeer("/"), B = mkPeer("/other"), C = null;
+    until("both open, each on its own route", function () {
+        return A.status === "open" && B.status === "open"
+            && A.k("home") && B.k("other") && B.k("chrome");
+    }).then(function () {
+        if (A.k("other") || A.k("item")) throw new Error("A sees /other's nodes");
+        if (B.k("home") || B.k("item")) throw new Error("B sees /'s nodes");
+        if (!A.k("chrome")) throw new Error("shared chrome missing from A");
+        pass("two viewers: each sees only its own route's subtree, both the shared chrome");
+
+        var bIds = B.ids();
+        A.win.history.pushState(null, "", "/item/7");
+        A.win.dispatch("popstate");
+        return until("A moved", function () { return A.k("item") && !A.k("home"); })
+            .then(function () {
+                if (A.k("item").text().indexOf("item 7") !== 0) throw new Error("params: " + A.k("item").text());
+                if (JSON.stringify(B.ids()) !== JSON.stringify(bIds))
+                    throw new Error("B's node set moved with A's navigation");
+                pass("A navigates to /item/7: A's view swaps, B's node set is untouched");
+                return bIds;
+            });
+    }).then(function (bIds) {
+        // A tick inside a route reaches the viewers of that route only.
+        var aItem = function () { return A.k("item") ? A.k("item").text() : ""; };
+        var bOther = function () { return B.k("other") ? B.k("other").text() : ""; };
+        var ai = aItem(), bo = bOther();
+        return until("ticks", function () { return aItem() !== ai && bOther() !== bo; })
+            .then(function () {
+                if (A.k("other")) throw new Error("a /other node reached A");
+                if (B.k("item") || B.k("home")) throw new Error("an /item node reached B");
+                pass("a tick inside a route reaches that route's viewers only (A /item, B /other)");
+                return bIds;
+            });
+    }).then(function (bIds) {
+        // The keyed Repeater's reorder inside B's route: an `mv` with B's index.
+        var rowParent = B.k("row-2").parentNode;
+        var oneBefore = B.k("row-1");
+        B.k("shuffle").dispatch("click");
+        return until("shuffled", function () {
+            var ks = kids(rowParent).map(function (e) { return e.attributes["data-k"]; });
+            return ks.join(",") === "row-2,row-3,row-1";
+        }).then(function () {
+            if (B.k("row-1") !== oneBefore) throw new Error("the reorder rebuilt a row");
+            pass("a keyed reorder inside a route: mv per peer, DOM node identity kept");
+            return bIds;
+        });
+    }).then(function (bIds) {
+        // A forged write for a node only B holds: outside A's view, refused.
+        var target = idOf(B, "other");
+        if (target < 0) throw new Error("no /other node id on B's side");
+        A._send({ t: "set", id: target, name: "text", value: "pwned" });
+        return sleep(200);
+    }).then(function () {
+        if (B.k("other").text().indexOf("pwned") >= 0) throw new Error("the cross-view write landed");
+        if (A.status !== "open" || B.status !== "open") throw new Error("a refused view violation closed a peer");
+        pass("a frame for a node outside the peer's view: refused (rule 1, §9.18a)");
+
+        // bp without a Viewport: still just a violation, not a close.
+        A._send({ t: "bp", index: 0 });
+        return sleep(150);
+    }).then(function () {
+        if (A.status !== "open") throw new Error("bp closed the connection");
+        pass("bp without a Viewport: ignored, the peer lives on");
+
+        // The document's own navigation moves EVERYONE.
+        A.k("allToItem").dispatch("click");
+        return until("everyone moved", function () {
+            return A.win.location.pathname === "/item/9" && B.win.location.pathname === "/item/9"
+                && A.k("item") && B.k("item");
+        });
+    }).then(function () {
+        if (A.k("home") || B.k("home")) throw new Error("the old route lingered");
+        pass("router.navigate(): the document moves every viewer, views re-project");
+
+        // A newcomer arrives on /other: its env location picks its own view —
+        // no nav-replace dragging it to the document's /item/9.
+        C = mkPeer("/other");
+        return until("C open on its own route", function () {
+            return C.status === "open" && C.k("other") && C.k("chrome");
+        });
+    }).then(function () {
+        if (C.win.location.pathname !== "/other")
+            throw new Error("a nav-replace moved the newcomer: " + C.win.location.pathname);
+        if (C.k("item") || C.k("home")) throw new Error("the newcomer got the document's route");
+        pass("a newcomer's env location picks its own view — no nav-replace, a filtered dump");
+        clearTimeout(guard);
+        print("PEERROUTE OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
@@ -2261,6 +2376,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login <host:port> [cookie]");
     exit(2);
 }

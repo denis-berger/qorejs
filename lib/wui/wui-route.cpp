@@ -62,8 +62,12 @@ void WuiRoute::bindRouter()
     if (m_router)
         disconnect(m_router, nullptr, this, nullptr);
     m_router = m_page ? m_page->router() : nullptr;
-    if (m_router)
+    if (m_router) {
         connect(m_router, &WuiRouter::pathChanged, this, &WuiRoute::evaluate);
+        // §9.18a: a route also lives while any viewer of a per-viewer router
+        // is on it — the union moved.
+        connect(m_router, &WuiRouter::locationsChanged, this, &WuiRoute::evaluate);
+    }
     evaluate();
 }
 
@@ -72,7 +76,22 @@ void WuiRoute::evaluate()
     if (!m_complete)
         return;
     QVariantMap params;
-    if (!m_router || !m_delegate || !m_router->matches(m_path, &params)) {
+    bool matched = false;
+    if (m_router && m_delegate) {
+        if (m_router->perViewerEffective()) {
+            // The document's path decides the params (the last navigation);
+            // any viewer's location keeps the route alive.
+            for (const QString& loc : m_router->locations()) {
+                if (m_router->matchesLoc(m_path, loc, &params)) {
+                    matched = true;
+                    break;
+                }
+            }
+        } else {
+            matched = m_router->matches(m_path, &params);
+        }
+    }
+    if (!matched) {
         drop();
         return;
     }

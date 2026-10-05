@@ -231,6 +231,20 @@ echo "ok: resume within the grace period, fresh after it; broadcast"
 start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web
 check dashboard 'DASHBOARD OK'
 stop_server
+# §9.18a: per-viewer navigation under --broadcast — the union registry, each
+# peer's stream a projection of it.
+start_server fixtures/wui-peerroute.qml 127.0.0.1:0 --broadcast
+check peerroute 'PEERROUTE OK'
+grep -q "not in this viewer's view" "$tmp/srv.log" || die "the cross-view write was not refused"
+# SSR: a deep path renders ITS OWN projection (the request's href joins the
+# union for the render, the document's path untouched).
+page /other
+grep -q 'other ticks' "$tmp/body" || die "a deep path did not render its own route under broadcast"
+grep -q 'home ticks' "$tmp/body" && die "another viewer's route rendered too"
+page /
+grep -q 'home ticks' "$tmp/body" || die "the overview did not render under broadcast"
+stop_server
+echo "ok: §9.18a per-viewer navigation — the union registry, projected streams, SSR per path"
 start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web --broadcast
 out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)
 printf '%s' "$out" | grep -q 'TITLE .* — dashboard' || { echo "$out"; die "dashboard title"; }

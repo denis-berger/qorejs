@@ -59,11 +59,13 @@ QObject* WuiElement::dataAt(QQmlListProperty<QObject>* list, qsizetype i)
 void WuiElement::rebuildChildren()
 {
     QList<WuiElement*> next;
+    QHash<WuiElement*, WuiSlot*> bySlot;
     for (QObject* s : std::as_const(m_slots)) {
         if (auto* r = qobject_cast<WuiSlot*>(s)) {
             for (WuiElement* d : r->items()) {
                 d->m_parentElement = this;
                 next.append(d);
+                bySlot.insert(d, r);       // §9.18a: the registry's route lookup
             }
         } else {
             auto* el = static_cast<WuiElement*>(s);
@@ -71,6 +73,7 @@ void WuiElement::rebuildChildren()
             next.append(el);
         }
     }
+    m_childSlot = bySlot;
     if (next == m_children)
         return;
     m_children = next;

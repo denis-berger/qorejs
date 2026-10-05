@@ -7,8 +7,9 @@
 > three slices: client hooks (§9.8a → §11.9), adopt-and-patch resume
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
-> Open: the §9 rows still marked open or leaned (9.11, 9.12, 9.14's remainder,
-> 9.18). Decided since: 9.15 (§9.15a, Dialog + showModal). Hash routes render
+> Open: the §9 rows still marked open or leaned (9.11, 9.12, 9.14's remainder).
+> Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
+> per-viewer navigation under broadcast). Hash routes render
 > under SSR too (§11.11 "Hash routes").
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
@@ -710,7 +711,7 @@ a session's object graph.
 | 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
 | 9.16 | Event vs pending write-back order | **DECIDED** (cli-wui slice 3, a fixed patcher defect): before relaying ANY event or hook emit, the patcher flushes EVERY node's pending (debounced) write-back, not just the event target's. A Save button clicked within the debounce window after typing in a field used to reach the document before the typed value. Regression: `wui-dom-check.js dom` (save button) |
 | 9.17 | Defaults never reach the DOM | **DECIDED (2026-10-04)**, found by `CliWeb`: a prop at its schema default is not sent (absent = default), so `Option { value: "" }` carried NO value attribute — and an `<option>` without one submits its TEXT. Making the attribute always present would break the opposite idiom (`Option { text: "x" }` submits "x"), so the fix is the prop TYPE: a `var` prop's only default is unset. `""` and `0` are sent, and on an `attr` route `""` is kept as `value=""` (patcher `setAttr`, SSR `Attrs`); null/undefined remove it. `Option.value` is now `var`; `tabIndex`/`maxLength` already were (so `tabIndex: 0` now reaches the DOM — it was dropped as a default). Rule for new attrs: one whose absence means something different from `""`/`0` is typed `var`. `Img.alt` stays `string` (an author who never set it should not declare the image decorative). Regression: `wui-dom-check.js dom`/`ssr` (`opt-*`, `tab0`) |
-| 9.18 | Per-viewer state under broadcast | found by `CliWeb`: under `--broadcast`, `Router` location is shared (a peer's `loc` is rebroadcast as `nav`), and `Viewport` stays at its fallback. So a broadcast admin page moves every viewer on one click. WUI has no per-peer state; documented as "broadcast = a shared screen". Build only if a real app needs independent navigation over shared state |
+| 9.18 | Per-viewer state under broadcast | **DECIDED → §9.18a** (2026-10-05, forced by the dashboard under `--broadcast`): `Router { perViewer: true }` — each viewer keeps its own location; the registry holds the UNION of active routes and each peer's frame stream is a PROJECTION of it. `Viewport` stays shared (style per window with CSS @media) |
 
 ### 9.1a Two-way input idiom (decided)
 
@@ -1322,6 +1323,53 @@ block cannot be built without showModal.
 Tests: `wui-dom-check.js dialog` (fixtures/wui-dialog.qml, under
 `--broadcast`: acting-peer routing, hold-until-ins, the later-peer miss,
 Escape's cancel-then-close, the non-dialog refusal).
+
+### 9.18a Per-viewer navigation (decided: Router.perViewer + a projected stream)
+
+Forced by the dashboard under `--broadcast` (one shared document, viewers who
+want different pages of it). `Router { perViewer: true }` — effective ONLY
+under broadcast, ignored otherwise (a per-connection page has one viewer
+already; its `loc` behaves exactly as before).
+
+- **The registry stays the document's; each peer's stream is a projection.**
+  Every `Peer` keeps its own `loc` (its env location on arrival, its `loc`
+  frames after). The ROUTES live on the UNION of the locations — the
+  document's path plus every peer's — so a route is instantiated while ANY
+  viewer, or the document, is on it (`WuiRouter::locations()` /
+  `setPeerLocations()`, maintained by the sync core; `WuiRoute::evaluate`
+  iterates the union, the document's path deciding the params).
+- **Projection rule**: a node knows the `WuiRoute` whose delegate subtree it
+  is (the registry reads it off the slot bookkeeping `WuiElement::slotOf`;
+  inherited down). `ins`/`rm`/`mv`/`prop`/`focus`/`modal`/`push` for that
+  subtree reach only the peers whose `loc` matches the route's pattern;
+  shared chrome (nodes under no route) reaches everyone as today. An `mv`'s
+  index is per peer — among the siblings IT holds. A `rm` reaches the peers
+  whose view HAD the node (each peer tracks the ids it was sent), so a route
+  dropping because its last viewer left still tells that viewer.
+- **`nav` is never rebroadcast.** A live peer's `loc` moves only that peer
+  (`syncPeerView` diffs its stream: `ins` for what the new location shows,
+  `rm` for what the old one had); the document's `path` follows the last
+  writer. A server `router.navigate()` still moves EVERYONE (every peer's loc
+  follows the nav frame its address bar just obeyed). A newcomer's env `loc`
+  picks its own view — the nav-replace of a shared-route broadcast page is
+  gone under perViewer, and its dump is view-filtered from the start.
+- **Inbound rule 1 extends**: an `ev`/`set`/`hook` for a node outside the
+  peer's view is a violation, however valid the frame itself is.
+- **SSR threads the request's href** (`WuiPage::render` → `WuiSync::render(
+  loc)`): a deep path renders ITS OWN projection — its route joins the union
+  for the render and leaves it after; the document's path and every live
+  viewer are untouched.
+- **Escape hatch, v1**: a Route nested inside another route's delegate is
+  DOCUMENT-routed — its nodes belong to the outer route's projection, and it
+  evaluates against the document's path (which may leave it inactive while
+  the outer route lives on a viewer's location alone).
+
+Tests: `wui-dom-check.js peerroute` (fixtures/wui-peerroute.qml, under
+`--broadcast`: the two-viewer split, A's move leaving B's node set untouched,
+a tick inside a route reaching only its viewers, the keyed-Repeater reorder
+with per-peer `mv`, the cross-view write refused, `bp` still ignored, the
+document `navigate()` moving everyone, the newcomer's own view); rung1 also
+greps the SSR deep path (`/other` renders only `/other`'s route).
 
 ## 10. Key insights
 

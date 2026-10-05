@@ -46,6 +46,7 @@ QVariantMap WuiPage::render(const QString& href, int breakpoint, const QString& 
 {
     if (!m_sync)
         return {};
+    QString renderLoc;      // §9.18a: this tab's own view, not the document's
     if (!m_broadcast) {
         // A hash-mode location never reaches the server (the fragment is not
         // sent): it renders from the last location the browser reported (the
@@ -58,8 +59,14 @@ QVariantMap WuiPage::render(const QString& href, int breakpoint, const QString& 
         }
         if (m_viewport && breakpoint >= -1 && breakpoint < m_viewport->count())
             m_viewport->applyIndex(breakpoint);
+    } else if (m_router && m_router->perViewerEffective()
+               && m_router->mode() == WuiRouter::Path && !href.isEmpty()) {
+        // A per-viewer broadcast page: the request's path renders its own
+        // projection. The document's path (and every other viewer) is left
+        // exactly as it was.
+        renderLoc = href;
     }
-    QVariantMap r = m_sync->render();
+    QVariantMap r = m_sync->render(renderLoc);
     if (!m_broadcast && m_router && m_router->mode() == WuiRouter::Hash)
         r.insert(QStringLiteral("loc"), m_router->href());
     return r;

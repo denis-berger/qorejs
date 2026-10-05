@@ -5,6 +5,8 @@
 #include <QUrlQuery>
 #include <QtDebug>
 
+#include <algorithm>
+
 namespace {
 
 QString normalized(QString p)
@@ -37,6 +39,43 @@ void WuiRouter::setMode(Mode m)
         return;
     m_mode = m;
     emit modeChanged();
+}
+
+void WuiRouter::setPerViewer(bool p)
+{
+    if (m_perViewer == p)
+        return;
+    m_perViewer = p;
+    emit perViewerChanged();
+}
+
+bool WuiRouter::perViewerEffective() const
+{
+    return m_perViewer && m_page && m_page->isBroadcast();
+}
+
+QStringList WuiRouter::locations() const
+{
+    QStringList out{m_path};
+    for (const QString& p : m_peerLocs)
+        if (!out.contains(p))
+            out.append(p);
+    return out;
+}
+
+void WuiRouter::setPeerLocations(const QStringList& paths)
+{
+    QStringList next;
+    for (const QString& p : paths) {
+        const QString norm = pathOf(p);
+        if (!norm.isEmpty() && !next.contains(norm))
+            next.append(norm);
+    }
+    std::sort(next.begin(), next.end());
+    if (next == m_peerLocs)
+        return;
+    m_peerLocs = next;
+    emit locationsChanged();
 }
 
 void WuiRouter::componentComplete()
@@ -117,8 +156,13 @@ QVariant WuiRouter::match(const QString& pattern) const
 
 bool WuiRouter::matches(const QString& pattern, QVariantMap* params) const
 {
+    return matchesLoc(pattern, m_path, params);
+}
+
+bool WuiRouter::matchesLoc(const QString& pattern, const QString& loc, QVariantMap* params) const
+{
     const QStringList pat = segments(pattern);
-    const QStringList got = segments(m_path);
+    const QStringList got = segments(loc);
     params->clear();
     for (int i = 0; i < pat.size(); ++i) {
         const QString& p = pat.at(i);
@@ -134,4 +178,17 @@ bool WuiRouter::matches(const QString& pattern, QVariantMap* params) const
             return false;
     }
     return got.size() == pat.size();
+}
+
+QString WuiRouter::pathOf(const QString& loc)
+{
+    // query and fragment off, percent-decoding as the browser would report it
+    QString p = loc;
+    const int h = p.indexOf(u'#');
+    if (h >= 0)
+        p.truncate(h);
+    const int q = p.indexOf(u'?');
+    if (q >= 0)
+        p.truncate(q);
+    return normalized(QUrl::fromPercentEncoding(p.toUtf8()));
 }

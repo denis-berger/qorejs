@@ -34,6 +34,11 @@ class WuiRouter : public QObject, public QQmlParserStatus {
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(QVariantMap query READ query NOTIFY pathChanged)
     Q_PROPERTY(QString href READ href NOTIFY pathChanged)
+    // §9.18a: each viewer of a --broadcast document keeps its own location.
+    // Effective only under broadcast (ignored otherwise); the sync core holds
+    // the UNION of the viewers' locations and projects each peer's frame
+    // stream to the routes it is on.
+    Q_PROPERTY(bool perViewer READ perViewer WRITE setPerViewer NOTIFY perViewerChanged)
 
 public:
     enum Mode { Hash, Path };
@@ -47,12 +52,29 @@ public:
     QString path() const { return m_path; }
     QVariantMap query() const { return m_query; }
     QString href() const;           // what the address bar shows for this location
+    bool perViewer() const { return m_perViewer; }
+    void setPerViewer(bool p);
 
     Q_INVOKABLE void navigate(const QString& to);   // push a history entry
     Q_INVOKABLE void replace(const QString& to);    // … or replace the current one
     Q_INVOKABLE void back();
     Q_INVOKABLE QVariant match(const QString& pattern) const;   // captures, or null
     bool matches(const QString& pattern, QVariantMap* params) const;
+    // `matches` against a location that is not the document's own path —
+    // a viewer's (§9.18a). `loc` is a full href or a path.
+    bool matchesLoc(const QString& pattern, const QString& loc, QVariantMap* params) const;
+
+    // The location a peer is on, reduced to the path `matchesLoc` takes.
+    static QString pathOf(const QString& loc);
+
+    // §9.18a: the union the ROUTES evaluate against — the document's path
+    // plus every viewer's, deduplicated. Maintained by the sync core
+    // (setPeerLocations); a route lives while ANY entry is on it.
+    QStringList locations() const;
+    void setPeerLocations(const QStringList& paths);
+    QStringList peerLocations() const { return m_peerLocs; }   // the viewer half only
+    // perViewer AND a broadcast page — what makes the union real.
+    bool perViewerEffective() const;
 
     // The browser's location (pathname + search + hash), from the sync core.
     void applyLocation(const QString& loc);
@@ -63,6 +85,8 @@ public:
 signals:
     void modeChanged();
     void pathChanged();
+    void perViewerChanged();
+    void locationsChanged();
 
 private:
     bool setLocation(const QString& pathAndQuery);   // true when it changed
@@ -72,5 +96,7 @@ private:
     QString m_path = QStringLiteral("/");
     QVariantMap m_query;
     QString m_rawQuery;
+    bool m_perViewer = false;
+    QStringList m_peerLocs;         // the union's viewer half (§9.18a)
     QPointer<WuiPage> m_page;
 };

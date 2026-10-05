@@ -283,6 +283,15 @@ turns a plain same-origin link into a history entry instead of a page load, and
 location reaches the document before the first paint, so a deep link renders
 the right page straight away. One `Router` per page.
 
+Under `--broadcast`, a `Router` is shared by default: every viewer's click
+moves every viewer. `Router { perViewer: true }` gives each viewer its own
+location instead — one viewer watches the overview while another digs into
+`/processes`. The document stays ONE document (shared state, shared chrome);
+only the routes are per viewer: a route is instantiated while any viewer (or
+the document) is on it, and each viewer's stream carries only the routes its
+own location matches. A server-side `router.navigate()` still moves everyone.
+Effective only under `--broadcast` — ignored otherwise.
+
 ## Viewport
 
 ```qml

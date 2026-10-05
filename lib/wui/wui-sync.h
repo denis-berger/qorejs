@@ -11,6 +11,8 @@
 #include <QVariantMap>
 #include <QVector>
 
+#include "wui-route.h"
+
 class QTimer;
 class WuiElement;
 class WuiPage;
@@ -40,6 +42,14 @@ class WuiPage;
 // broadcast (N peers on one document, §9.6a). While no peer is attached the
 // registry keeps tracking, so a server write during an outage still bumps its
 // epoch and wins over the recovered draft.
+//
+// §9.18a: under a `perViewer` Router on a broadcast page, the registry stays
+// the document's — but each peer's stream is a PROJECTION. Every peer keeps
+// its own location; the routes live on the UNION of the locations (a route is
+// instantiated while ANY viewer, or the document, is on it); and ins/rm/mv/
+// prop/focus/modal/push for a route's subtree reach only the peers whose
+// location matches that route. `nav` is never rebroadcast, and a newcomer's
+// env location picks its own view instead of following the document's.
 //
 // `env` is a per-peer handshake before the dump, only when the page has a
 // Router or a Viewport: the browser's location and breakpoint apply BEFORE the
@@ -80,7 +90,10 @@ public:
     // it would have been sent (the schema and the `ins` frames). Starts the
     // registry when the first dump has not run yet. Changes nothing: a peer
     // that attaches later is dumped as usual, and the browser adopts.
-    QVariantMap render();
+    // `renderLoc` (§9.18a): under a perViewer broadcast router, render the
+    // projection that location would see — its routes join the union for the
+    // render, and are restored after.
+    QVariantMap render(const QString& renderLoc = QString());
 
     struct PropSpec {
         QString type;          // string bool int real enum list map var
@@ -118,6 +131,7 @@ private:
         int parent = 0;
         WuiElement* el = nullptr;
         const TagSpec* spec = nullptr;
+        QPointer<WuiRoute> route;              // §9.18a: the route whose delegate subtree this is
         QVector<int> children;                 // the browser's order
         QHash<int, QStringList> propsBySignal; // NOTIFY index -> props
         QHash<QString, int> epoch;             // input-owned props only
@@ -129,6 +143,8 @@ private:
         QMetaMethod send;
         int sendArg = 0;                       // 0 QString, 1 QJSValue, 2 QVariant
         bool live = false;                     // dumped; receives the fan-out
+        QString loc;                           // §9.18a: this viewer's path
+        QSet<int> nodes;                       // §9.18a: the ids this peer has
         QTimer* envTimer = nullptr;            // waiting for the env reply
         QElapsedTimer clock;                   // §9.9b rule 6
         double tokens = 0;
@@ -143,6 +159,16 @@ private:
     void sendSubtree(Peer* p, Node* n, int index);
     void dropPeer(Peer* p, bool refused);
     void closePeer(Peer* p, int code, const QString& reason);
+    // --- §9.18a per-viewer projection ---
+    bool perViewer() const;                    // perViewer router on a broadcast page
+    bool visibleAt(const Node* n, const QString& loc) const;    // loc holds the node's route ("" = all)
+    bool visibleTo(const Peer* p, const Node* n) const;   // the peer's location holds the node's route
+    bool anyHolder(const Node* n) const;       // a live peer whose view has the node
+    void sendHolders(Node* n, const QJsonObject& frame, Peer* except = nullptr);
+    int peerIndex(const Peer* p, Node* parent, int child) const;  // index among the peer's held siblings
+    void refreshLocations();                   // the union follows the peers' locations
+    void syncPeerView(Peer* p);                // diff the peer's stream to its view
+    void dropFromPeers(int id);                // a subtree's ids leave every peer's view set
 
     Node* registerSubtree(WuiElement* el, int parent, int index);
     void unregisterSubtree(int id);
@@ -186,5 +212,6 @@ private:
     QPointer<WuiElement> m_pendingModal;   // + m_pendingModalShow (§9.15a)
     bool m_pendingModalShow = false;
     QList<QPointer<WuiElement>> m_pushers; // elements with push()es not yet sent
+    QString m_renderLoc;                   // §9.18a: render()'s projected location
     bool m_warnedSharedViewport = false;
 };

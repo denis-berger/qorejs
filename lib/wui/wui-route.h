@@ -39,6 +39,9 @@ public:
     void setDelegate(QQmlComponent* d);
     bool active() const { return m_item != nullptr; }
     QVariantMap params() const { return m_params; }
+    // The live delegate root, or null — the sync core maps a viewer's location
+    // to the subtree it projects (§9.18a).
+    WuiElement* delegateItem() const { return m_item; }
 
     void componentComplete() override;
 
