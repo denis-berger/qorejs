@@ -38,6 +38,8 @@
 //   qorejs wui-dom-check.js hooks <host:port>     client hooks (fixtures/wui-hooks.qml):
 //                                                 lifecycle, emit, push, a late Wui.hook
 //   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
+//   qorejs wui-dom-check.js dialog <host:port>   Dialog + showModal()/close()
+//                                                 (fixtures/wui-dialog.qml, --broadcast)
 //   qorejs wui-dom-check.js ssr <host:port>       server-side first paint (§9.13b): the page
 //                                                 request's HTML, hydration in place, the
 //                                                 socket resuming the rendered session, a
@@ -142,6 +144,28 @@ Elem.prototype.focus = function () {
     this.dispatch("focus");
 };
 Elem.prototype.setSelectionRange = function (a, b) { this.selectionStart = a; this.selectionEnd = b; };
+// <dialog>, as far as wui.js can observe it: showModal sets `open`, close
+// clears it and fires `close` (that event is what makes Dialog.closed
+// testable here). Only DIALOG elements get them — like a real browser, so
+// the patcher's typeof guard is exercised honestly.
+Object.defineProperty(Elem.prototype, "showModal", {
+    get: function () {
+        if (this.tagName !== "DIALOG") return undefined;
+        var self = this;
+        return function () { self.attributes.open = ""; };
+    }
+});
+Object.defineProperty(Elem.prototype, "close", {
+    get: function () {
+        if (this.tagName !== "DIALOG") return undefined;
+        var self = this;
+        return function () {
+            if (!("open" in self.attributes)) return;   // already closed: no-op, no event
+            delete self.attributes.open;
+            self.dispatch("close");
+        };
+    }
+});
 Elem.prototype.text = function () {
     return this.childNodes.map(function (c) { return c.nodeType === 3 ? c.data : c.text(); }).join("");
 };
@@ -2097,6 +2121,74 @@ if (mode === "dom") {
             exit(0);
         }).catch(function (e) { fail(String(e && e.message || e)); });
     }
+
+} else if (mode === "dialog") {
+    // fixtures/wui-dialog.qml under --broadcast (§9.15a). All assertions are
+    // peer-local: the early modal is documented as an ACTION (a later peer
+    // never sees it), and the click-answered modal is the clicker's only.
+    var mkDlg = function () {
+        var d = new FakeDocument();
+        var a = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root,
+                              window: new FakeWindow("/"), debounce: 40 });
+        a.k = function (key) { return byKey(d.root, key); };
+        return a;
+    };
+    var A = mkDlg(), B = mkDlg();
+    var isOpen = function (el) { return el && ("open" in el.attributes); };
+    until("both open + early modal", function () {
+        return A.status === "open" && B.status === "open" && isOpen(A.k("early"));
+    }).then(function () {
+        if (!isOpen(B.k("early")))
+            pass("a pre-dump showModal() is an action: the FIRST peer gets it after its ins, a later peer never does");
+        else
+            throw new Error("B saw A's early modal — it leaked as state");
+        if (isOpen(A.k("confirm")) || isOpen(B.k("confirm"))) throw new Error("confirm open before any click");
+        pass("the confirm starts closed on both");
+
+        A.k("open").dispatch("click");
+        return until("A's modal", function () { return isOpen(A.k("confirm")); });
+    }).then(function () {
+        return sleep(120);
+    }).then(function () {
+        if (isOpen(B.k("confirm"))) throw new Error("the click-answered modal reached the other viewer");
+        pass("showModal() in answer to A's click opens on A only");
+        A.k("cancel").dispatch("click");
+        return until("closed via close()", function () {
+            return !isOpen(A.k("confirm")) && A.k("state").text() === "state=closed cancels=0"
+                && B.k("state").text() === "state=closed cancels=0";
+        });
+    }).then(function () {
+        pass("close() -> the close event -> Dialog.closed; the shared state sees it");
+
+        A.k("open").dispatch("click");
+        return until("reopened", function () { return isOpen(A.k("confirm")); });
+    }).then(function () {
+        // Escape, as a browser plays it: cancel first, then close.
+        A.k("confirm").dispatch("cancel");
+        return until("cancel relayed", function () { return A.k("state").text() === "state=closed cancels=1"; });
+    }).then(function () {
+        A.k("confirm").close();
+        return until("closed after Escape", function () {
+            return !isOpen(A.k("confirm")) && A.k("state").text() === "state=closed cancels=1";
+        });
+    }).then(function () {
+        pass("Escape: cancel (informational) then close (the truth)");
+
+        A.k("open").dispatch("click");
+        return until("reopened again", function () { return isOpen(A.k("confirm")); });
+    }).then(function () {
+        A.k("ok").dispatch("click");
+        return until("confirmed", function () {
+            return !isOpen(A.k("confirm")) && A.k("state").text() === "state=done cancels=1";
+        });
+    }).then(function () {
+        if (!A.k("abuse") || isOpen(A.k("abuse")) || B.status !== "open")
+            throw new Error("showModal() on a non-dialog broke something");
+        pass("OK path; showModal() on a non-dialog: refused, everything alive");
+        clearTimeout(guard);
+        print("DIALOG OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "render") {
     // Any document: connect, wait for the first dump, print the page's text.

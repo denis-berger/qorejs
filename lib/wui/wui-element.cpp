@@ -103,6 +103,34 @@ void WuiElement::focus()
         page->deliverFocus(this);
 }
 
+void WuiElement::showModal()
+{
+    requestModal(true);
+}
+
+void WuiElement::close()
+{
+    requestModal(false);
+}
+
+void WuiElement::requestModal(bool show)
+{
+    if (m_tag != QLatin1String("dialog")) {
+        if (!m_modalWarned) {
+            m_modalWarned = true;
+            qWarning("Wui: showModal()/close() are for <dialog> elements (tag is '%s')",
+                     qPrintable(m_tag));
+        }
+        return;
+    }
+    m_modalRequested = show ? 1 : 0;
+    WuiElement* root = this;
+    while (root->m_parentElement)
+        root = root->m_parentElement;
+    if (auto* page = qobject_cast<WuiPage*>(root))
+        page->deliverModal(this, show);
+}
+
 void WuiElement::push(const QString& name, const QVariant& data)
 {
     m_pushes.append({name, data});

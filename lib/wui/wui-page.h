@@ -72,6 +72,7 @@ public:
     void setViewport(WuiViewport* v);
     void deliverFocus(WuiElement* el);                    // WuiElement::focus()
     void deliverPushes(WuiElement* el);                   // WuiElement::push()
+    void deliverModal(WuiElement* el, bool show);         // WuiElement::showModal()/close()
     void navigated(const QString& href, bool replace);    // Router.navigate()
     void historyBack();                                   // Router.back()
     void mediaChanged();                                  // Viewport.breakpoints

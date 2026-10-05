@@ -87,6 +87,16 @@ public:
     Q_INVOKABLE void focus();
     bool takeFocusRequest() { const bool f = m_focusRequested; m_focusRequested = false; return f; }
 
+    // Open/close this dialog modally (§9.15a) — imperative DOM calls beside
+    // focus(), and dialog-only: modality is a per-viewer action, never
+    // document state (no `open` property; the patcher guards the tag again).
+    // Same hold rule as focus(): sent right after the element's insertion
+    // when the browser does not have it yet.
+    Q_INVOKABLE void showModal();
+    Q_INVOKABLE void close();
+    // -1 none, 1 show, 0 close
+    int takeModalRequest() { const int m = m_modalRequested; m_modalRequested = -1; return m; }
+
     // Send `name` + `data` to this element's client hook — its
     // received(name, data) runs in every browser showing the page (§9.8a).
     // An event, not state: nobody watching, nobody gets it; a page that
@@ -137,6 +147,7 @@ private:
     friend class WuiRoute;
     void rebuildChildren();       // re-expand m_slots; emits childElementsChanged
     void dropSlot(WuiSlot* s);
+    void requestModal(bool show); // showModal()/close() common walk-to-Page
 
     QString m_tag;
     QString m_text;
@@ -156,5 +167,7 @@ private:
     WuiElement* m_parentElement = nullptr;
     bool m_complete = false;
     bool m_focusRequested = false;
+    int m_modalRequested = -1;
+    bool m_modalWarned = false;         // one tag-mismatch warning per element
     QList<Push> m_pushes;
 };

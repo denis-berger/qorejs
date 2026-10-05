@@ -23,7 +23,7 @@
 #      period — drafts, focus, caret back, a server write during the outage
 #      wins — a frozen client's silent socket taken over (… hold / takeover),
 #      and a fresh instance after the grace period (… grace); two viewers of a
-#      --broadcast document (… broadcast); examples/wui/dashboard.qml in both
+#      --broadcast document (… broadcast); Dialog/showModal (§9.15a); examples/wui/dashboard.qml in both
 #      modes (… dashboard);
 #  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC, a path-mode deep link and the
 #      dashboard (phone + desktop) in a real headless Chrome, over CDP — and
@@ -172,6 +172,12 @@ check hooks-hostile 'HOOKS-HOSTILE OK'
 grep -q "hook frame for <div> without a hook" "$tmp/srv.log" || die "hook frame on an unhooked node not refused"
 grep -q "'dummyChanged' is not a hook signal" "$tmp/srv.log" || die "a NOTIFY via hook not refused"
 grep -q "unhandled hook signal 'ignored'" "$tmp/srv.log" || die "an unhandled hook signal not refused"
+stop_server
+
+# --- 8c. modal dialog (§9.15a) -------------------------------------------------------------
+start_server fixtures/wui-dialog.qml 127.0.0.1:0 --broadcast
+check dialog 'DIALOG OK'
+grep -q "showModal()/close() are for <dialog>" "$tmp/srv.log" || die "a showModal() on a non-dialog not refused"
 stop_server
 start_server ../../examples/wui/hooks.qml 127.0.0.1:0 --web-root ../../examples/wui/web
 out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)

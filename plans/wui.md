@@ -8,7 +8,8 @@
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
 > Open: the §9 rows still marked open or leaned (9.11, 9.12, 9.14's remainder,
-> 9.15, 9.18). Hash routes render under SSR too (§11.11 "Hash routes").
+> 9.18). Decided since: 9.15 (§9.15a, Dialog + showModal). Hash routes render
+> under SSR too (§11.11 "Hash routes").
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
 > decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
@@ -706,7 +707,7 @@ a session's object graph.
 | 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). Open: on-disk (non-qrc) module folders, and module-provided `scripts` (hooks) — the same URL path works for them via `Page.scripts` today, an element-level twin is not built |
-| 9.15 | Confirm / dialog | found by `CliWeb`: there is no dialog element. Per-row confirm state on a keyed `Repeater` delegate works (it survives re-prints) and needs nothing new. A real `<dialog>` needs an imperative `showModal()` — a built-in like `focus()` (§11.7 d) or a hook. Wait for an app whose confirm cannot be inline |
+| 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
 | 9.16 | Event vs pending write-back order | **DECIDED** (cli-wui slice 3, a fixed patcher defect): before relaying ANY event or hook emit, the patcher flushes EVERY node's pending (debounced) write-back, not just the event target's. A Save button clicked within the debounce window after typing in a field used to reach the document before the typed value. Regression: `wui-dom-check.js dom` (save button) |
 | 9.17 | Defaults never reach the DOM | **DECIDED (2026-10-04)**, found by `CliWeb`: a prop at its schema default is not sent (absent = default), so `Option { value: "" }` carried NO value attribute — and an `<option>` without one submits its TEXT. Making the attribute always present would break the opposite idiom (`Option { text: "x" }` submits "x"), so the fix is the prop TYPE: a `var` prop's only default is unset. `""` and `0` are sent, and on an `attr` route `""` is kept as `value=""` (patcher `setAttr`, SSR `Attrs`); null/undefined remove it. `Option.value` is now `var`; `tabIndex`/`maxLength` already were (so `tabIndex: 0` now reaches the DOM — it was dropped as a default). Rule for new attrs: one whose absence means something different from `""`/`0` is typed `var`. `Img.alt` stays `string` (an author who never set it should not declare the image decorative). Regression: `wui-dom-check.js dom`/`ssr` (`opt-*`, `tab0`) |
 | 9.18 | Per-viewer state under broadcast | found by `CliWeb`: under `--broadcast`, `Router` location is shared (a peer's `loc` is rebroadcast as `nav`), and `Viewport` stays at its fallback. So a broadcast admin page moves every viewer on one click. WUI has no per-peer state; documented as "broadcast = a shared screen". Build only if a real app needs independent navigation over shared state |
@@ -1285,6 +1286,42 @@ The page request renders the document; the socket then resumes it.
 7. **Broadcast** renders the shared document and gives it a fixed id; the
    host now sends broadcast tabs a `session` frame too, so a reconnect of a
    broadcast tab adopts instead of rebuilding.
+
+### 9.15a Dialog (decided: element + built-in imperatives)
+
+Forced by the dashboard's kill-process confirm (a destructive action whose
+target comes from the URL, on a shared screen where an inline second click
+can race another viewer). Three shapes were on the table — inline keyed
+delegate (unchanged, still the default), a `showModal()` built-in like
+`focus()`, a hook — and the built-in wins for the same reason focus did
+(§11.7 d): TodoMVC could not be built without focus, and a confirm that must
+block cannot be built without showModal.
+
+- **`Dialog`** is a schema element (`tag: "dialog"`, events `closed` ← dom
+  `close`, `cancelled` ← dom `cancel`). Deliberately **no `open` property**:
+  modality is an imperative per-viewer action, not document state (§9.17's
+  mirror image — an `open` prop would make one viewer's confirm everyone's).
+  A non-modal always-open dialog remains `Element { tag: "dialog"; attrs:
+  ({ open: true }) }`.
+- **`Element.showModal()` / `close()`** sit beside `focus()` and follow its
+  whole mechanics: down frame `{t:"modal",id,show}`, held on the element
+  until its `ins` reaches a live peer, routed to the **acting peer** when the
+  call answers that viewer's event (the confirm that answers a click is the
+  clicker's) and broadcast when server-initiated. `WuiElement` refuses a
+  non-dialog tag with a one-time warning; the patcher guards
+  `typeof el.showModal === "function"` and never lets the call throw.
+- Consequence worth writing down: a document-initiated modal (a delegate's
+  `Component.onCompleted`) is an **action**, exactly like `push()` — the peers
+  live at that moment get it (the first peer's dump flushes it), a later peer
+  never does. A confirm that every JOINING viewer must see is document state
+  (a `visible` overlay), not a modal.
+- `cancelled` is informational: the patcher does not preventDefault the
+  `cancel` event (no veto), `closed` is the truth — it fires for Escape, the
+  Cancel button's `close()`, and `close()` from any handler.
+
+Tests: `wui-dom-check.js dialog` (fixtures/wui-dialog.qml, under
+`--broadcast`: acting-peer routing, hold-until-ins, the later-peer miss,
+Escape's cancel-then-close, the non-dialog refusal).
 
 ## 10. Key insights
 

@@ -443,6 +443,21 @@
           "route": "prop"
         }
       }
+    },
+    "Dialog": {
+      "tag": "dialog",
+      "_doc": "§9.15a: modal confirm. Deliberately NO `open` prop — modality is an imperative per-viewer action (showModal()), not document state; a non-modal always-open dialog is `Element { tag: \"dialog\"; attrs: ({ open: true }) }`. `cancelled` is informational (no preventDefault); `closed` is the truth (fires for Escape, the close button, and close()).",
+      "props": {},
+      "events": {
+        "closed": {
+          "dom": "close",
+          "args": []
+        },
+        "cancelled": {
+          "dom": "cancel",
+          "args": []
+        }
+      }
     }
   }
 }

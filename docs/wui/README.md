@@ -152,7 +152,24 @@ HTML elements, one QML type per tag, named after the tag:
 
 `Div`, `Span`, `P`, `H1`, `H2`, `H3`, `H4`, `Strong`, `Em`, `Small`, `Code`, `Pre`, `Hr`, `Section`, `Article`, `Header`, `Footer`, `Main`, `Nav`, `Aside`, `Ul`, `Ol`, `Li`, `Table`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`, `A`, `Img`, `Label`, `Button`, `Form`, `Input`, `Textarea`, `Select`, `Option`.
 
-…and `Element { tag: "dialog" }` for anything not on the list. `Repeater`
+Beside the tags above: `Dialog`, the modal confirm (§9.15a):
+
+```qml
+Button { text: "Kill"; onClicked: killConfirm.showModal() }
+Dialog {
+    id: killConfirm
+    onCancelled: …            // informational (Escape)
+    onClosed: …               // the truth: Escape, cancel, close()
+}
+```
+
+Modality is imperative — `showModal()`/`close()` are built-ins beside
+`focus()` (the confirm that answers a click opens on the clicking viewer
+only; there is deliberately no `open` property). A non-modal always-open
+dialog is `Element { tag: "dialog"; attrs: ({ open: true }) }`.
+
+…And `Element { tag: "canvas" }` (with a `hook`) for anything not on the
+list. `Repeater`
 (lists), `Route` (pages), `Router` and `Viewport` are not elements; they are
 described below. Non-element
 children (`Timer`, `Connections`, `NetworkAccessManager`, …) nest anywhere, as in

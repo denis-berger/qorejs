@@ -24,7 +24,8 @@ class WuiPage;
 // Down:  {t:"schema",schema}  {t:"env",route?,media?}  {t:"reset"}  {t:"ready"}
 //        {t:"ins",id,parent,index,tag,props,listen[,epochs]}  {t:"rm",id}
 //        {t:"mv",id,parent,index}  {t:"prop",id,name,value[,epoch]}
-//        {t:"focus",id}  {t:"push",id,name,data}  {t:"nav",href,replace}  {t:"back"}
+//        {t:"focus",id}  {t:"modal",id,show}  {t:"push",id,name,data}
+//        {t:"nav",href,replace}  {t:"back"}
 // `mv` is "take it out, then insert it at `index` of `parent`" — same parent
 // for a reorder (the keyed Repeater, §6.5.7).
 // Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}   {t:"hook",id,name,data}
@@ -70,6 +71,7 @@ public:
     int viewers() const;                   // peers past the dump
     void deliverFocus(WuiElement* el);     // WuiElement::focus()
     void deliverPushes(WuiElement* el);    // WuiElement::push()
+    void deliverModal(WuiElement* el, bool show);   // WuiElement::showModal()/close()
     void navigated(const QString& href, bool replace);   // Router.navigate()/replace()
     void back();                           // Router.back()
     void mediaChanged();                   // Viewport.breakpoints reassigned
@@ -153,6 +155,8 @@ private:
     QStringList listenedEvents(Node* n) const;
     bool interactive(Node* n) const;
     void flushFocus();
+    void setPendingModal(WuiElement* el, bool show);
+    void flushModal();
     void flushPushes();
     bool isHookSignal(Node* n, const QMetaMethod& sig) const;
 
@@ -179,6 +183,8 @@ private:
     QString m_applyingProp;
     Peer* m_actingPeer = nullptr;          // whose event is being handled
     QPointer<WuiElement> m_pendingFocus;
+    QPointer<WuiElement> m_pendingModal;   // + m_pendingModalShow (§9.15a)
+    bool m_pendingModalShow = false;
     QList<QPointer<WuiElement>> m_pushers; // elements with push()es not yet sent
     bool m_warnedSharedViewport = false;
 };

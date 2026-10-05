@@ -60,6 +60,24 @@ void addEvents(WuiSync::TagSpec& t, const QJsonObject& events)
     }
 }
 
+// `_doc` keys are authoring notes — wherever they sit, they never belong in
+// the schema frame or the SSR state blob.
+static void stripDocs(QJsonObject& o)
+{
+    for (auto it = o.begin(); it != o.end();) {
+        if (it.key() == QLatin1String("_doc")) {
+            it = o.erase(it);
+            continue;
+        }
+        QJsonObject child = it.value().toObject();
+        if (!child.isEmpty()) {
+            stripDocs(child);
+            it.value() = child;
+        }
+        ++it;
+    }
+}
+
 const Schema& schema()
 {
     static const Schema s = [] {
@@ -75,7 +93,7 @@ const Schema& schema()
         }
         if (out.wire.isEmpty())
             qWarning("Wui: wui-schema.json missing from the plugin resources");
-        out.wire.remove("_doc");
+        stripDocs(out.wire);
         const QJsonObject base = out.wire.value("base").toObject();
         addProps(out.base, base.value("props").toObject());
         addEvents(out.base, base.value("events").toObject());
@@ -293,6 +311,7 @@ void WuiSync::dump(Peer* p)
     if (m_page->isBroadcast() && m_page->router())
         sendTo(p, {{"t", "nav"}, {"href", m_page->router()->href()}, {"replace", true}});
     flushFocus();
+    flushModal();
     flushPushes();
 }
 
@@ -478,10 +497,15 @@ WuiSync::Node* WuiSync::registerSubtree(WuiElement* el, int parent, int index)
     const QList<WuiElement*>& kids = el->childElements();
     for (int i = 0; i < kids.size(); ++i)
         registerSubtree(kids.at(i), n->id, i);
-    // A focus() made before the element was registered (a delegate's
-    // Component.onCompleted, or before the first dump).
+    // A focus()/showModal() made before the element was registered (a
+    // delegate's Component.onCompleted, or before the first dump).
     if (el->takeFocusRequest())
         m_pendingFocus = el;
+    if (el->tag() == QLatin1String("dialog")) {
+        const int modal = el->takeModalRequest();
+        if (modal >= 0)
+            setPendingModal(el, modal == 1);
+    }
     if (el->hasPushes() && !m_pushers.contains(el))
         m_pushers.append(el);       // push()es made before registration
     return n;
@@ -516,6 +540,45 @@ void WuiSync::flushFocus()
     m_pendingFocus = nullptr;
     const QJsonObject f{{"t", "focus"}, {"id", n->id}};
     // A focus() in answer to a viewer's event is that viewer's.
+    if (m_actingPeer && m_actingPeer->live)
+        sendTo(m_actingPeer, f);
+    else
+        broadcast(f);
+}
+
+void WuiSync::setPendingModal(WuiElement* el, bool show)
+{
+    if (m_pendingModal && m_pendingModal != el)
+        qWarning("Wui: a second showModal()/close() before the first reached a viewer drops the first");
+    m_pendingModal = el;
+    m_pendingModalShow = show;
+}
+
+void WuiSync::deliverModal(WuiElement* el, bool show)
+{
+    if (el->tag() != QLatin1String("dialog")) {
+        el->takeModalRequest();           // WuiElement already warned; drop it
+        return;
+    }
+    // Consume the request: m_pendingModal carries the intent now, and a stale
+    // flag must not be replayed by a later unregister/re-register.
+    el->takeModalRequest();
+    setPendingModal(el, show);
+    flushModal();
+}
+
+void WuiSync::flushModal()
+{
+    if (!m_pendingModal)
+        return;
+    Node* n = m_byObj.value(m_pendingModal);
+    if (!n || !anyLive())
+        return;          // held until the element is registered and someone watches
+    m_pendingModal = nullptr;
+    const QJsonObject f{{"t", "modal"}, {"id", n->id}, {"show", m_pendingModalShow}};
+    // Same routing as focus(): a modal in answer to a viewer's event (the
+    // confirm that answers a click) is that viewer's; a server-initiated one
+    // is everyone's.
     if (m_actingPeer && m_actingPeer->live)
         sendTo(m_actingPeer, f);
     else
@@ -644,6 +707,7 @@ void WuiSync::onChildrenChanged()
         broadcast({{"t", "mv"}, {"id", cn->id}, {"parent", n->id}, {"index", i}});
     }
     flushFocus();
+    flushModal();
     flushPushes();
 }
 

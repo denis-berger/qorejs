@@ -102,6 +102,12 @@ void WuiPage::deliverPushes(WuiElement* el)
         m_sync->deliverPushes(el);
 }
 
+void WuiPage::deliverModal(WuiElement* el, bool show)
+{
+    if (m_sync)
+        m_sync->deliverModal(el, show);
+}
+
 void WuiPage::navigated(const QString& href, bool replace)
 {
     if (m_sync)
