@@ -232,7 +232,7 @@ Page {
                     // signal. Works on a narrow screen too, where the
                     // sparkline is dropped.
                     Article {
-                        classes: ["card"]
+                        classes: ["card", "wide"]
                         H2 { text: "Load, last 30 samples" }
                         Element {
                             tag: "canvas"

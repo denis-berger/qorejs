@@ -66,7 +66,12 @@ Wui.hook("chart", {
         var css = getComputedStyle(c);
         g.clearRect(0, 0, w, h);
         if (pts.length < 2) return;
-        var top = Math.max(1, Math.pow(2, Math.ceil(Math.log2(Math.max.apply(null, pts) || 1))));
+        // Full scale: the next power of two above the busiest sample — except
+        // sub-1 data (an idle load average), where that is 1 and the line
+        // hugs the axis: a quarter of headroom above the max instead.
+        var m = Math.max.apply(null, pts) || 0;
+        var top = m >= 1 ? Math.pow(2, Math.ceil(Math.log2(m)))
+                         : (Math.ceil(m * 125) / 100 || 0.01);
         var x = function (i) { return pad + i * (w - 2 * pad) / (pts.length - 1); };
         var y = function (v) { return h - pad - v / top * (h - 2 * pad); };
         g.lineWidth = 2;
