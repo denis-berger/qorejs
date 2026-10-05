@@ -1255,6 +1255,44 @@ if (mode === "dom") {
         var n = byClass(docB.root, "notice")[0];
         if (tag("B", n).length) throw new Error("viewer text became markup");
         pass("notice: viewer text inside html, escaped");
+        // The chart card: a <canvas> whose samples travel as state.
+        var cv = tag("CANVAS").filter(shown)[0];
+        if (!cv) throw new Error("no canvas on the overview");
+        var pts = JSON.parse(cv.attributes["data-points"] || "[]");
+        if (pts.length < 2) throw new Error("canvas data-points: " + cv.attributes["data-points"]);
+        pass("chart card: a canvas with data-points as state");
+        // The kill confirm (§9.15a) — on pid 1, the guarded pid, so the OK
+        // path kills nothing: it must be REFUSED.
+        go("/proc/1");
+        return until("pid 1 detail", function () { return h2().indexOf(" · 1") > 0; });
+    }).then(function () {
+        var outer = function () { return tag("BUTTON").filter(function (b) { return b.text().indexOf("Kill") === 0 || b.text().indexOf("kill pending") === 0; })[0]; };
+        var inDlg = function (label) {
+            return tag("BUTTON", tag("DIALOG")[0]).filter(function (b) { return b.text() === label; })[0];
+        };
+        var dlgOpen = function () { var d = tag("DIALOG")[0]; return d && ("open" in d.attributes); };
+        if (!outer()) throw new Error("no Kill button on /proc/1");
+        outer().dispatch("click");
+        return until("dialog open", function () { return dlgOpen(); }).then(function () {
+            if (outer().text() !== "kill pending…") throw new Error("button: " + outer().text());
+            pass("Kill… -> showModal(): the dialog opens, the shared button locks");
+            inDlg("Cancel").dispatch("click");
+            return until("cancelled", function () { return !dlgOpen() && outer().text() === "Kill…"; });
+        }).then(function () {
+            pass("Cancel -> close() -> Dialog.closed: cleared on every close path");
+            outer().dispatch("click");
+            return until("reopened", function () { return dlgOpen(); });
+        }).then(function () {
+            inDlg("Kill").dispatch("click");
+            return until("refused", function () {
+                var nn = byClass(docB.root, "notice")[0];
+                return !dlgOpen() && outer().text() === "Kill…"
+                    && nn && shown(nn) && nn.text().indexOf("refused to kill pid 1") >= 0;
+            });
+        }).then(function () {
+            pass("Kill on pid 1: guarded (pid 1 / self), notice set, dialog closed");
+        });
+    }).then(function () {
         clearTimeout(guard);
         print("DASHBOARD OK");
         exit(0);

@@ -20,6 +20,15 @@
 //  - The keyed Repeater: the load history shifts every second, but a tick is
 //    one new bar in and one old bar out — the other 29 bars are not touched.
 //  - html + escapeHtml(): the notice banner is markup around viewer-typed text.
+//  - a client hook: the overview chart is a <canvas> handed to the "chart"
+//    hook in web/dashboard.js (Page.scripts). The samples travel as STATE
+//    (data-points), so any viewer draws the same line; a click comes back as
+//    the element's `picked` signal.
+//  - Dialog + showModal() (§9.15a): the kill confirm. A modal, not an inline
+//    confirm, because the target comes from the URL and the screen may be
+//    shared (--broadcast) — an inline second click can race another viewer.
+//    Modality is per-viewer action: the confirm opens only on the viewer who
+//    clicked, while killPid (a kill is pending) is shared.
 //
 // Reads /proc and /sys, so Linux only. It uses the qorejs globals (QFile, Fs,
 // QSysInfo): a --serve-web document runs in a qorejs engine.
@@ -30,6 +39,7 @@ Page {
     id: page
     title: hostname + " — dashboard"
     stylesheets: ["dashboard.css"]
+    scripts: ["dashboard.js"]
 
     Router { id: router; mode: Router.Path }
     Viewport { id: vp }
@@ -52,6 +62,8 @@ Page {
     property int seq: 0
     property var procs: []                   // top processes by memory: [{ pid, name, state, rssKb }]
     property string notice: ""
+    property int killPid: 0                  // a kill is pending on this pid — shared (§9.15a)
+    property var picked: null                // { index, value } — a chart click
 
     readonly property real memUsedPct: memTotalKb ? 100 * (1 - memAvailKb / memTotalKb) : 0
     // The sparkline's full scale: the next power of two above the busiest
@@ -119,6 +131,19 @@ Page {
         return (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m";
     }
     function mib(k) { return (k / 1024).toFixed(k < 102400 ? 1 : 0) + " MiB" }
+
+    // The confirm's OK. pid 1 and ourselves are off limits — the guard lives
+    // HERE, not in the button, so it holds for every path that calls this.
+    function doKill() {
+        var pid = killPid;
+        var ok = pid > 1 && pid !== Sys.pid;
+        if (ok) {
+            var p = new QProcess();
+            p.start("kill", [String(pid)]);
+        }
+        notice = ok ? "killed process " + pid : "refused to kill pid " + pid;
+        killPid = 0;
+    }
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: page.sample() }
     // The scan reads every /proc/<pid>/status: only while someone looks at it.
@@ -193,6 +218,31 @@ Page {
                                     title: modelData.v.toFixed(2)
                                 }
                             }
+                        }
+                    }
+                    // The same history as the sparkline, as a real chart: the
+                    // canvas is drawn by the "chart" hook (web/dashboard.js),
+                    // the samples travel as state, the click comes back as a
+                    // signal. Works on a narrow screen too, where the
+                    // sparkline is dropped.
+                    Article {
+                        classes: ["card"]
+                        H2 { text: "Load, last 30 samples" }
+                        Element {
+                            tag: "canvas"
+                            hook: "chart"
+                            attrs: ({
+                                "width": 640, "height": 160,
+                                "data-points": JSON.stringify(page.history.map(h => h.v)),
+                                "data-mark": page.picked ? page.picked.index : -1
+                            })
+                            signal picked(var point)
+                            onPicked: (point) => page.picked = point
+                        }
+                        Small {
+                            text: page.picked
+                                  ? "picked sample " + page.picked.index + ": load " + page.picked.value.toFixed(2)
+                                  : "click the chart to pick a sample"
                         }
                     }
                     Article {
@@ -302,6 +352,34 @@ Page {
                                 }
                             }
                         }
+                    }
+                    // The kill confirm (§9.15a): a MODAL, not an inline
+                    // confirm, because the pid comes from the URL and the
+                    // screen may be shared — under --broadcast an inline
+                    // second click could race another viewer. showModal()
+                    // opens the dialog on the clicking VIEWER only; killPid
+                    // (a kill is pending) is document state, so co-viewers
+                    // see the Kill button lock while the clicker decides.
+                    Div {
+                        classes: ["bar"]
+                        visible: !!detail.info
+                        Button {
+                            text: page.killPid > 0 ? "kill pending…" : "Kill…"
+                            disabled: page.killPid > 0
+                            onClicked: { page.killPid = detail.info.pid; killConfirm.showModal() }
+                        }
+                    }
+                    Dialog {
+                        id: killConfirm
+                        H2 { text: "Kill process " + page.killPid + "?" }
+                        P { text: "SIGTERM, no undo. pid 1 and the dashboard itself are refused." }
+                        Div {
+                            classes: ["bar"]
+                            Button { text: "Cancel"; onClicked: killConfirm.close() }
+                            Button { text: "Kill"; onClicked: { page.doKill(); killConfirm.close() } }
+                        }
+                        // Every close path — Kill, Cancel, Escape — lands here.
+                        onClosed: page.killPid = 0
                     }
                     P { A { href: "/processes"; text: "← all processes" } }
                 }
