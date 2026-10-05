@@ -127,7 +127,7 @@ var base = 'http://127.0.0.1:' + port;
 var nam = new QNetworkAccessManager();
 
 var done = 0;
-var total = 23;
+var total = 25;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { Fs.removeTree(root); console.log('OK: http_server'); exit(0); }
@@ -240,6 +240,31 @@ function onReply(cb) {
         assert(reply.statusCode() === 200, '/static/app.css 200: ' + reply.statusCode());
         assert(reply.readAll().toString() === 'body{}', '/static/app.css body');
         finish('static file');
+        // Conditional requests: an If-None-Match for the served ETag is a 304
+        // with no body; after an edit (new mtime) the same tag is stale.
+        var tag = reply.rawHeader('ETag');
+        assert(/^"\d+-\d+"$/.test(tag), 'static ETag: ' + tag);
+        var req = new QNetworkRequest(base + '/static/app.css');
+        req.setRawHeader('If-None-Match', tag);
+        var r2 = nam.get(req);
+        signalToPromise(r2, 'finished').then(function () {
+            assert(r2.statusCode() === 304, 'revalidate 304: ' + r2.statusCode());
+            assert(r2.readAll().toString() === '', '304 has no body');
+            finish('static revalidate 304');
+            writeFile(root + '/app.css', 'body{color:red}');
+            // Same size, new mtime: wait past the filesystem's timestamp
+            // granularity before asking again.
+            setTimeout(function () {
+                var req2 = new QNetworkRequest(base + '/static/app.css');
+                req2.setRawHeader('If-None-Match', tag);
+                var r3 = nam.get(req2);
+                signalToPromise(r3, 'finished').then(function () {
+                    assert(r3.statusCode() === 200, 'edited file not stale: ' + r3.statusCode());
+                    assert(r3.readAll().toString() === 'body{color:red}', 'edited body served');
+                    finish('static edit invalidates');
+                });
+            }, 1200);
+        });
     });
 })();
 

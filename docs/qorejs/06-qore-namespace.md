@@ -362,6 +362,11 @@ route handler (`handler(req)`, same return contract, sync or Promise), so the
 page can be built per request. `qorejs --serve-web` renders its document this
 way.
 
+Every static answer carries an `ETag` (mtime+size), `Last-Modified` and
+`Cache-Control: no-cache`, and a matching `If-None-Match` is answered with a
+bodyless `304` — a reload revalidates instead of refetching the whole asset
+(an edit changes the ETag, so a stale file is never served).
+
 ```js
 server.serveStatic("/var/www", "/static")   // GET /static/app.css -> /var/www/app.css
 server.serveStatic("/var/www/app", "/", "index.html")   // GET /settings (a page) -> index.html

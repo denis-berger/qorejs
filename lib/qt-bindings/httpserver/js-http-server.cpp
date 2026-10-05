@@ -2,6 +2,7 @@
 #include "event-tracker.h"
 #include "web-socket-device.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QPointer>
 #include <QFileInfo>
@@ -767,7 +768,36 @@ void JsHttpServer::installMissingHandler()
                     return;
                 }
 
-                responder.sendResponse(QHttpServerResponse::fromFile(canon));
+                // Conditional requests: without a validator a reload refetches
+                // every asset whole (the WUI shell page is no-store by design;
+                // its JS/CSS must not be). The ETag is mtime+size — an edit
+                // changes it, so a stale cache is never served.
+                const QDateTime mtime = fi.lastModified().toUTC();
+                const QString etagStr = QStringLiteral("\"%1-%2\"")
+                                            .arg(mtime.toSecsSinceEpoch())
+                                            .arg(fi.size());
+                const QByteArray etag = etagStr.toLatin1();
+                if (req.value("If-None-Match").contains(etag)) {
+                    QHttpServerResponse notModified(QByteArray(), SC::NotModified);
+                    QHttpHeaders h = notModified.headers();
+                    h.removeAll(QHttpHeaders::WellKnownHeader::ContentType);
+                    h.append(QHttpHeaders::WellKnownHeader::ETag, etag);
+                    h.append(QHttpHeaders::WellKnownHeader::CacheControl, "no-cache");
+                    notModified.setHeaders(std::move(h));
+                    responder.sendResponse(std::move(notModified));
+                    return;
+                }
+                QHttpServerResponse file = QHttpServerResponse::fromFile(canon);
+                QHttpHeaders h = file.headers();
+                h.append(QHttpHeaders::WellKnownHeader::ETag, etag);
+                h.append(QHttpHeaders::WellKnownHeader::LastModified,
+                         (mtime.toString(QStringLiteral("ddd, dd MMM yyyy HH:mm:ss"))
+                          + QStringLiteral(" GMT")).toLatin1());
+                // Always revalidate (never a stale max-age): cheap 304s, and
+                // an embedded device's file is its own truth.
+                h.append(QHttpHeaders::WellKnownHeader::CacheControl, "no-cache");
+                file.setHeaders(std::move(h));
+                responder.sendResponse(std::move(file));
                 return;
             }
             if (spa && req.method() == QHttpServerRequest::Method::Get
