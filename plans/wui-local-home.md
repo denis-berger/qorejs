@@ -1,7 +1,8 @@
 # WUI local home — the engine on the phone
 
-Status: exploration (2026-10-05). Nothing landed. Continues `plans/wui.md`
-§3 (option A) and §4.1 (the home axis / "the mix").
+Status: §7 DECIDED (2026-10-06) — one source, three hosts; nothing landed
+yet. Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+mix").
 
 ## 1. Idea
 
@@ -142,13 +143,29 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf
   plugin app-side).
 
-## 7. Decision pending
+## 7. Decision (2026-10-06): one app, three hosts — not one artifact
 
-BLE-first changes the 3.A/3.B balance: under 3.A BLE is a new backend +
-iOS needs Capacitor anyway; under 3.B it already exists. Candidates:
+Chase single **source**, not single binary. The commitment:
 
-- **3.B first** — lowest risk for a BLE app; validates GATT on hardware.
-- **3.A + Capacitor BLE adapter** — one artifact everywhere; more new code.
+- One `app.qml` + `device.qml` pair (the import-is-the-seam rule), one
+  `Wui` vocabulary, one sync core / frame protocol / patcher — shared by
+  every home.
+- **No** single-WASM-artifact distribution in v1 (payload tax,
+  interpreter-only, no dlopen, asyncify surgery, BLE adapters anyway) and
+  **no** native Qt mobile shell in v1 (platform port before first user).
+
+Order:
+
+1. Ship what exists — device-hosted `--serve-web`; the browser on the
+   phone IS the mobile app (PWA wrap only if store presence is needed).
+2. Offline-tolerant `import Device` (§4) — needed by every future home.
+3. 3.B (native Qt) only when a BLE-first app demands it — `Qore.Bluetooth`
+   already exists there; validates the GATT tier on hardware.
+4. 3.A (WASM host) last, when "one artifact everywhere" justifies the tax.
+
+Guard rail: the §4.1 mix must not seduce into per-object homes early.
+Keep apps degenerate — all UI one home, all data the other — until
+something actually hurts.
 
 ## 8. Spikes (cheapest first)
 
