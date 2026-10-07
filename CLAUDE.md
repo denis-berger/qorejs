@@ -417,6 +417,20 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 Each entry: status + pointer + rules that bind new code. Full findings, test
 lists and history live in the pointed plan's "Status record" section.
 
+- **WUI native client** — `plans/wui-native-client.md`: IDEA (2026-10-07).
+  Render the Wui vocabulary without a browser — one native patcher + native
+  element implementations, two transports: thin client (ws frames from
+  `--serve-web`/`--serve-state`, the `--remote-ui` analogue for the WUI seam)
+  and fat local host (`app.qml` under a local engine, Wui = native items;
+  wui-local-home §7 step 3). Prerequisite either way: a written vocabulary
+  spec (elements/props/events/patches) as the contract, independent of the web
+  client's implementation. First host candidate: Tui (reuses `lib/tui`, SSH
+  story, smallest parity surface). Rules (once work starts): the spec is the
+  single description of a prop — no web/native duplication; write-back
+  flush-before-event and per-viewer modality routing hold in every host;
+  `Element.styles`/`Element.scripts` are web-only until a spec change says
+  otherwise.
+
 - **`Qore.Bluetooth`** — `plans/bluetooth.md`: BLE central v1 LANDED
   (2026-09-07). Scan tier validated live; **GATT tier NOT validated on
   hardware** — test read/write/notify on a board before trusting it. Rules:
