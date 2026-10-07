@@ -2391,6 +2391,40 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "devhome") {
+    // The local Device back (--device, plans/wui-local-home §2/§4): the app's
+    // `import Device` proxies bridged in-process to fixtures/devhome.qml — state
+    // mirrored live, a method call's Promise, a device signal forwarded.
+    var docD = new FakeDocument();
+    var appD = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docD, root: docD.root });
+    var page = function () { return docD.root.text(); };
+    var has = function (s) { return page().indexOf(s) >= 0; };
+    var cpu0 = null;
+    until("ready", function () { return appD.status === "open"; }).then(function () {
+        if (!has("link: connected")) throw new Error("Remote.connected not true: " + page());
+        if (!has("desc: synthetic device (local back)")) throw new Error("state not bridged: " + page());
+        if (has("_secret") || has("private")) throw new Error("a _-prefixed member leaked");
+        cpu0 = (page().match(/cpu: ([0-9.]+)/) || [])[1];
+        pass("first dump: Remote.connected, bridged state");
+        return until("cpu ramps", function () {
+            var c = (page().match(/cpu: ([0-9.]+)/) || [])[1];
+            return c && c !== cpu0;
+        });
+    }).then(function () {
+        pass("live state: a device-side write reaches the proxy");
+        byKey(docD.root, "toggle").dispatch("click");
+        return until("call resolves", function () { return has("call: toggleLed() -> true"); });
+    }).then(function () {
+        if (!has("led: ON")) throw new Error("method side effect not mirrored: " + page());
+        pass("method call: Promise resolved, side effect mirrored");
+        return until("alarm signal", function () { return has("alarm: ALARM: 80°C"); }, 10000);
+    }).then(function () {
+        pass("signal: the device's temperatureAlarm reached the app handler");
+        clearTimeout(guard);
+        print("DEVHOME OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "floor") {
     // The host's language-floor check (docs/wui/spec.md §3.2): connect once so
     // a document instance loads. The assertion is the SERVER's log — the
@@ -2408,6 +2442,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor|devhome <host:port> [cookie]");
     exit(2);
 }

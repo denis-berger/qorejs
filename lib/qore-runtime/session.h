@@ -100,6 +100,13 @@ public:
     // there is no such signal (a host can use that to pick a fallback).
     Q_INVOKABLE bool     on(const QString& signalName, const QJSValue& callback);
 
+    // Extend the session engine's QML import path — the runtime twin of the
+    // host-side addImportPath() global: a host that generates a module at
+    // runtime (the local `Device` back under --serve-web --device) must point
+    // each session's OWN engine at it before load(). No-op (false) once the
+    // engine is gone. Must run before load(): types resolve at compile time.
+    Q_INVOKABLE bool     addImportPath(const QString& dir);
+
     // Tear down: relays first, then (deferred to the top of the event loop)
     // root, component and engine. Idempotent — `done` and `closed` may both
     // fire. Deferral is load-bearing: destroy() is normally called from INSIDE

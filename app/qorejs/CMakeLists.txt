@@ -31,6 +31,7 @@ qt_add_resources(qorejs "qorejs_state_assets"
     PREFIX "/qorejs"
     BASE "${CMAKE_SOURCE_DIR}/lib"
     FILES "${CMAKE_SOURCE_DIR}/lib/device-proxy.js"
+          "${CMAKE_SOURCE_DIR}/lib/device-local.qml"
           "${CMAKE_SOURCE_DIR}/lib/device-remote.qml"
           "${CMAKE_SOURCE_DIR}/lib/modal-host.js")
 

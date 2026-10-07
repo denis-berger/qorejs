@@ -45,6 +45,10 @@
 #  13. the client-script language floor (docs/wui/spec.md §3.2, … floor): the
 #      host compiles every named script (V4 parse, never run) and warns on
 #      out-of-floor syntax — in-floor scripts stay silent, the document serves.
+#  14. the local Device back (--device, plans/wui-local-home §2/§4, … devhome):
+#      `import Device` bridged in-process to a device document — live state,
+#      method Promise, signal forwarding, `_` members hidden; a broken device
+#      document fails at startup.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -584,5 +588,15 @@ check floor "FLOOR OK"
 grep -q "outside the language floor" "$tmp/srv.log" && die "floor warning despite QOREJS_WUI_FLOOR=off"
 stop_server
 echo "ok: language floor — the out-of-floor script warned at load, in-floor ones silent, QOREJS_WUI_FLOOR=off silences"
+
+# --- 14. the local Device back -------------------------------------------------
+start_server fixtures/wui-device-app.qml 127.0.0.1:0 --device fixtures/devhome.qml
+check devhome "DEVHOME OK"
+stop_server
+printf 'import QtQml\nQtObject { property int x: nope( }\n' >"$tmp/Broken.qml"
+out=$(timeout 10 "$BIN" --serve-web fixtures/wui-device-app.qml 127.0.0.1:0 --device "$tmp/Broken.qml" 2>&1); rc=$?
+[ "$rc" -ne 0 ] || die "a broken --device document did not fail startup"
+printf '%s' "$out" | grep -q "could not load" || die "broken --device: no load error ($out)"
+echo "ok: local Device back — state, calls, signals bridged in-process; a broken device fails fast"
 
 echo "OK"

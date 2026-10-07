@@ -55,6 +55,18 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
 ```
 
+`--device <device.qml>` makes the app's `import Device` resolve to proxies of
+an in-process instance of that device document: the same app that runs
+against a remote device under `--remote-state` (see
+[device state](../tui/15-device-state.md)) runs on the device itself, no
+socket in between. The proxies are generated from the device's interface
+exactly as `--serve-state` publishes it (`_`-prefixed members stay private):
+properties mirror live, methods return Promises, signals are forwarded,
+writes go through `set<Name>()`. The device document must use module imports
+only (it is copied into a generated module). There is one device instance per
+session engine, so a device that owns exclusive hardware (a serial port, a
+J-Link) should run with `--broadcast`.
+
 | Path | Serves |
 |---|---|
 | `/` | the page: the document [rendered on the server](#first-paint) into `<div id="wui">`, the outage veil, the login form |

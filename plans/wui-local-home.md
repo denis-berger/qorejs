@@ -27,7 +27,7 @@ directly. Then the same pair deploys as:
 
 | Home | UI engine | Device link |
 |---|---|---|
-| device-hosted web | CM4, `--serve-web app.qml` | in-process `Device` (**missing**: `import Device` resolving to a local `device.qml` instance) |
+| device-hosted web | CM4, `--serve-web app.qml --device device.qml` | in-process `Device` — LANDED 2026-10-07: generated proxies over a local bridge relay (`lib/device-local.qml`) |
 | phone-local | phone (§3) | `--serve-state device.qml` over wss, or BLE (§5) |
 | desktop | browser (WASM) or native build | same as phone |
 
@@ -73,6 +73,12 @@ must start without the device. Options:
    version; check compatibility on connect.
 
 Freeze-on-disconnect (tui-remote §10.8) already covers after first connect.
+
+Status (2026-10-07): the device-HOSTED half landed — `--serve-web --device`
+generates the same proxies from the device document's interface (same wire
+projection as `--serve-state`) and binds them through `lib/device-local.qml`
+(state via `Qt.binding`, methods → resolved Promises, signals forwarded).
+Remaining for a phone home: options 1/2 above (start without the device).
 
 ## 5. Bluetooth — the first real app is BLE
 

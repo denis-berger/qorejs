@@ -69,11 +69,14 @@ var WEB_ASSETS = ":/qorejs/web";
 
 function main() {
     // --- args ---
-    var pos = [], webRoot = "", broadcast = false, ssr = true;
+    var pos = [], webRoot = "", broadcast = false, ssr = true, deviceName = "";
     for (var ai = 1; ai < argv.length; ai++) {
         if (argv[ai] === "--web-root") {
             webRoot = argv[++ai] || "";
             if (!webRoot) return fail("--web-root requires a directory");
+        } else if (argv[ai] === "--device") {
+            deviceName = argv[++ai] || "";
+            if (!deviceName) return fail("--device requires a document");
         } else if (argv[ai] === "--broadcast") {
             broadcast = true;
         } else if (argv[ai] === "--no-ssr") {
@@ -83,7 +86,7 @@ function main() {
         }
     }
     var qmlName = pos[0] || "";
-    if (!qmlName) return fail("usage: qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]");
+    if (!qmlName) return fail("usage: qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--device <device.qml>] [--broadcast] [--no-ssr]");
     var graceEnv = Sys.getenv("QOREJS_WEB_GRACE");
     var graceS = graceEnv === "" ? 30 : Number(graceEnv);
     if (!(graceS >= 0)) return fail("QOREJS_WEB_GRACE must be a number of seconds");
@@ -110,6 +113,19 @@ function main() {
     var abs = (qmlName.charAt(0) === "/") ? qmlName : new QDir(qmlName).absolutePath();
     var docUrl = "file://" + abs;
 
+    // --- the local Device back (--device, plans/wui-local-home.md §2/§4) ----
+    // The app document's `import Device` resolves to proxies bridged DIRECTLY
+    // to an in-process instance of the device document — the device-hosted
+    // web home, "the import is the seam" with no socket behind it. One device
+    // per ENGINE: right for pure-state devices in any mode; exclusive hardware
+    // (a serial port, a J-Link) wants --broadcast — one document, one device,
+    // many viewers.
+    var deviceTmp = null;
+    if (deviceName) {
+        deviceTmp = makeDeviceModule(deviceName);
+        if (deviceTmp.error) return fail(deviceTmp.error);
+    }
+
     function stamp() { return new Date().toISOString().slice(11, 23); }
     function log() { print(stamp(), Array.prototype.join.call(arguments, " ")); }
 
@@ -123,6 +139,7 @@ function main() {
     // engine-bound, so each connection compiles it again in its own engine.)
     var probe = new Session();
     if (!probe.valid) return fail("cannot start: " + probe.errorString);
+    if (deviceTmp) probe.addImportPath(deviceTmp.path());
     if (!probe.compile(docUrl)) return fail("could not load " + qmlName + ": " + probe.errorString);
     probe.destroy();
 
@@ -313,6 +330,7 @@ function main() {
         s.origin = name;
         var e = { session: s, ws: null, name: name, principal: principal, grace: null,
                   id: Bytes.toHex(Crypto.randomBytes(16)) };
+        if (deviceTmp) s.addImportPath(deviceTmp.path());
         if (ws) attach(e, ws, false);
         // `channel` MUST be an initial property: the Page starts syncing once
         // it is complete, so a later set would race the first dump.
@@ -544,6 +562,44 @@ function escapeHtml(t) {
 
 // Every module directory under `root` (it has a qmldir) that carries a web/
 // folder -> { uri: "Qore/Network", dir: ":/qt/qml/Qore/Network/web" }.
+// Generates the LOCAL Device module from a device document (--device):
+// compile the document in THIS engine — transient, introspection only; the
+// live instances live inside the session engines, beside their app documents —
+// project the interface exactly the way the state seam puts it on the wire,
+// and codegen the same proxies over the local bridge relay instead of the
+// WebSocket one. Returns the kept-alive QTemporaryDir holding the module, or
+// { error }.
+function makeDeviceModule(deviceName) {
+    var proxy = require(':/qorejs/device-proxy.js');
+    var abs = (deviceName.charAt(0) === "/") ? deviceName : new QDir(deviceName).absolutePath();
+    var comp = Qt.createComponent("file://" + abs);
+    if (comp.status === 3 /* Error */)
+        return { error: "could not load " + deviceName + ": " + comp.errorString };
+    var dev = comp.createObject(null);
+    if (!dev) return { error: "cannot instantiate " + deviceName + ": " + comp.errorString };
+    // The proxy TYPE name, the way the device side names itself: objectName,
+    // else the file stem capitalized. Captured before the probe is destroyed.
+    var name = dev.objectName ||
+        (function (stem) { return stem.charAt(0).toUpperCase() + stem.slice(1); })(
+            new QFileInfo(abs).baseName());
+    var iface;
+    try {
+        iface = proxy.localInterface(repl.interfaceOf(dev), dev);
+    } finally {
+        dev.destroy();
+    }
+    var tmp = new QTemporaryDir();
+    if (!tmp.isValid())
+        return { error: "cannot create a temp dir: " + tmp.errorString };
+    var source = proxy.generateType(name, iface, 0);
+    try {
+        proxy.writeLocalModule(tmp.path(), [{ name: name, source: source }], abs, iface);
+    } catch (e) {
+        return { error: "cannot generate the Device module: " + e.message };
+    }
+    return tmp;
+}
+
 function moduleWebDirs(root) {
     var out = [];
     (function walk(dir, rel, depth) {

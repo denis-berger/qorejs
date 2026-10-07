@@ -400,6 +400,17 @@ QVariant JsSession::invoke(const QString& method, const QVariantList& args)
     return ret;
 }
 
+bool JsSession::addImportPath(const QString& dir)
+{
+    if (!m_engine) {
+        m_error = QStringLiteral("engine is gone");
+        return false;
+    }
+    m_engine->addImportPath(QDir(dir).absolutePath());
+    m_error.clear();
+    return true;
+}
+
 bool JsSession::on(const QString& signalName, const QJSValue& callback)
 {
     if (!m_root) {
