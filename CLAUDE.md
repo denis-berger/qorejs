@@ -209,7 +209,7 @@ Session                                 // isolated QQmlEngine on THIS thread + 
                                         // new Session() -> .valid/.errorString/.loaded,
                                         // compile(url), load(url, props), evaluate/evaluateLogged/
                                         // isComplete/complete/signature (Repl forwarders),
-                                        // get/set/invoke/on(signal, cb), destroy().
+                                        // get/set/invoke/on(signal, cb), addImportPath(dir), destroy().
                                         // NO QJSValue crosses the seam (all QVariant); no exit
                                         // global inside; live-engine cap QOREJS_MAX_SESSIONS (16)
 tui                                     // ONLY under `qorejs -i` on a TTY (Tui front-end):
@@ -419,17 +419,24 @@ lists and history live in the pointed plan's "Status record" section.
 
 - **WUI native client** — `plans/wui-native-client.md`: IDEA (2026-10-07).
   Render the Wui vocabulary without a browser — one native patcher + native
-  element implementations, two transports: thin client (ws frames from
-  `--serve-web`/`--serve-state`, the `--remote-ui` analogue for the WUI seam)
-  and fat local host (`app.qml` under a local engine, Wui = native items;
-  wui-local-home §7 step 3). Prerequisite either way: a written vocabulary
-  spec (elements/props/events/patches) as the contract, independent of the web
-  client's implementation. First host candidate: Tui (reuses `lib/tui`, SSH
-  story, smallest parity surface). Rules (once work starts): the spec is the
-  single description of a prop — no web/native duplication; write-back
-  flush-before-event and per-viewer modality routing hold in every host;
-  `Element.styles`/`Element.scripts` are web-only until a spec change says
-  otherwise.
+  element implementations, two transports: remote client (full Qt-enabled,
+  ws frames from `--serve-web`/`--serve-state`, the `--remote-ui` analogue
+  for the WUI seam) and local host (`app.qml` under a local engine, Wui =
+  native items; wui-local-home §7 step 3). Prerequisite either way: a written
+  vocabulary spec (elements/props/events/patches) as the contract, independent
+  of the web client's implementation. Write-once for `Element.styles`/
+  `Element.scripts` via a spec'd client profile: a restricted CSS profile
+  (flat declarations over the vocabulary's prop surface) and ONE portable
+  client library (patcher as plain JS over a pluggable element backend —
+  browser backend = DOM, native backend = QML items) running under browser JS
+  and V4 alike. First host candidate: Tui (reuses `lib/tui`, SSH story,
+  smallest parity surface). Rules (once work starts): the spec is the single
+  description of a prop — no web/native duplication; the client library is
+  one codebase, browser and native backends change together; the V4 language
+  floor (no `async`/`await`, no object spread) binds only documents wanting
+  native parity — browser-only apps are free; the serve-web host's check is
+  advisory (`QOREJS_WUI_FLOOR=off`); write-back flush-before-event and
+  per-viewer modality routing hold in every host.
 
 - **`Qore.Bluetooth`** — `plans/bluetooth.md`: BLE central v1 LANDED
   (2026-09-07). Scan tier validated live; **GATT tier NOT validated on
