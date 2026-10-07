@@ -2391,7 +2391,23 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "floor") {
+    // The host's language-floor check (docs/wui/spec.md §3.2): connect once so
+    // a document instance loads. The assertion is the SERVER's log — the
+    // runner greps it for the warning on the out-of-floor script and the
+    // absence of one for the in-floor script. The client only proves the
+    // connection came up and the document still serves.
+    var docF = new FakeDocument();
+    var appF = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docF, root: docF.root });
+    until("ready", function () { return appF.status === "open"; }).then(function () {
+        if (!docF.title) throw new Error("no document");
+        pass("connected; floor warnings are in the server log");
+        clearTimeout(guard);
+        print("FLOOR OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor <host:port> [cookie]");
     exit(2);
 }

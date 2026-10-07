@@ -159,9 +159,11 @@ spec item (see `plans/wui-native-client.md` §9 spike 1 exit).
 
 Client scripts run in the browser's JS or in V4 (portable client library).
 The floor is V4: **no `async`/`await`, no object spread**; arrows, template
-literals, `?.`, `??`, array spread are fine. The serve-web host syntax-checks
-(parse, don't run) every client script at load and warns on out-of-floor
-syntax. (Host-side check: not yet implemented — spec rule ahead of code.)
+literals, `?.`, `??`, array spread are fine. The floor binds ONLY documents
+that want native-client parity — a browser-only document is free to use
+anything a browser parses. To keep divergence visible anyway, the serve-web
+host syntax-checks (parse, don't run) every client script at load and warns
+on out-of-floor syntax — advisory, silences with `QOREJS_WUI_FLOOR=off`.
 The floor widens with Qt bumps; re-probe.
 
 ### 3.3 Client hooks

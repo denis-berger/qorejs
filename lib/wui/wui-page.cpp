@@ -3,7 +3,10 @@
 #include "wui-sync.h"
 #include "wui-viewport.h"
 
+#include <QSet>
 #include <QTimer>
+
+#include <functional>
 
 WuiPage::WuiPage(QObject* parent) : WuiElement(parent)
 {
@@ -101,6 +104,29 @@ void WuiPage::deliverFocus(WuiElement* el)
 {
     if (m_sync)
         m_sync->deliverFocus(el);
+}
+
+QStringList WuiPage::clientScripts() const
+{
+    QStringList out;
+    QSet<QString> seen;
+    const auto add = [&out, &seen](const QStringList& urls) {
+        for (const QString& u : urls) {
+            if (!seen.contains(u)) {
+                seen.insert(u);
+                out.append(u);
+            }
+        }
+    };
+    add(m_scripts);
+    std::function<void(const WuiElement*)> walk = [&](const WuiElement* e) {
+        add(e->scripts());
+        for (const WuiElement* c : e->childElements())
+            walk(c);
+    };
+    for (const WuiElement* c : childElements())
+        walk(c);
+    return out;
 }
 
 void WuiPage::deliverPushes(WuiElement* el)

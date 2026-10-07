@@ -42,6 +42,9 @@
 #      QOREJS_MAX_SESSIONS in all, claimed renders freeing their slot;
 #  12. the §9.6a one-thread hazard, characterized (… stall): tab B's round trip
 #      waits out tab A's synchronous handler.
+#  13. the client-script language floor (docs/wui/spec.md §3.2, … floor): the
+#      host compiles every named script (V4 parse, never run) and warns on
+#      out-of-floor syntax — in-floor scripts stay silent, the document serves.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -563,5 +566,23 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         echo "ok: client hooks (tail, chart emit) in headless Chrome; a reconnect keeps scroll + hooks"
     fi
 fi
+
+# --- 13. the client-script language floor ---------------------------------------
+mkdir -p "$tmp/web"
+printf 'Wui.hook("good", { mounted: function () {} });\n' >"$tmp/web/good.js"
+printf 'Wui.hook("elem", { mounted: function () {} });\n' >"$tmp/web/element.js"
+printf 'async function main() { await null; }\n' >"$tmp/web/bad.js"
+start_server fixtures/wui-floor.qml 127.0.0.1:0 --web-root "$tmp/web"
+check floor "FLOOR OK"
+grep -q "client script 'bad.js' is outside the language floor" "$tmp/srv.log" \
+    || die "no floor warning for bad.js"
+grep -q "good.js' is outside" "$tmp/srv.log" && die "floor warning for the in-floor page script"
+grep -q "element.js' is outside" "$tmp/srv.log" && die "floor warning for the in-floor element script"
+stop_server
+QOREJS_WUI_FLOOR=off start_server fixtures/wui-floor.qml 127.0.0.1:0 --web-root "$tmp/web"
+check floor "FLOOR OK"
+grep -q "outside the language floor" "$tmp/srv.log" && die "floor warning despite QOREJS_WUI_FLOOR=off"
+stop_server
+echo "ok: language floor — the out-of-floor script warned at load, in-floor ones silent, QOREJS_WUI_FLOOR=off silences"
 
 echo "OK"

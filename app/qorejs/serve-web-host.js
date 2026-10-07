@@ -255,6 +255,54 @@ function main() {
         log("▲", entry.name, how, "from", ws.peerAddress(), "—", live.length, "live");
     }
 
+    // Module web/ dirs (populated at the asset-mounting below, before any
+    // connection arrives — the language-floor check resolves /_qore/mod/
+    // script URLs against them).
+    var mods = [];
+    // The V4 language floor (docs/wui/spec.md §3.2): a browser parses syntax
+    // V4 cannot, so an out-of-floor client script works on the web and
+    // silently breaks a native client. ADVISORY ONLY — a document targeting
+    // browsers only is free to use anything a browser parses; silence the
+    // nudge with QOREJS_WUI_FLOOR=off. The host IS V4 — compile each script
+    // the document names (parse only, never run: `new Function` builds the
+    // body without executing it) and warn on what a native client cannot
+    // load. Cached per URL: every connection loads its own document instance,
+    // and the files do not change under a running host.
+    var floorChecked = {};
+    function checkScriptFloor(s) {
+        if (Sys.getenv("QOREJS_WUI_FLOOR") === "off") return;
+        s.invoke("clientScripts", []).forEach(function (u) {
+            u = String(u);
+            if (floorChecked[u]) return;
+            floorChecked[u] = true;
+            var path = null;
+            if (u.indexOf("/_qore/mod/") === 0) {
+                var rest = u.slice("/_qore/mod/".length);
+                mods.some(function (m) {
+                    if (rest.indexOf(m.uri + "/") === 0) {
+                        path = m.dir + "/" + rest.slice(m.uri.length + 1);
+                        return true;
+                    }
+                    return false;
+                });
+            } else if (webRoot) {
+                path = webRoot + "/" + u.replace(/^\/+/, "");
+            }
+            if (!path) return;              // not on disk here (qrc, remote): nothing to check
+            var f = new QFile(path);
+            if (!f.open(QIODevice.ReadOnly)) return;
+            var src = String(f.readAll());
+            f.close();
+            try { new Function(src); }
+            catch (err) {
+                log("⚠ client script '" + u + "' is outside the language floor" +
+                    " (docs/wui/spec.md §3.2) — fine for browsers, but a native client" +
+                    " cannot load it (" + String(err.message).split("\n")[0] +
+                    "); QOREJS_WUI_FLOOR=off silences this");
+            }
+        });
+    }
+
     // A new instance of the document — for a socket (`ws`) or, with none, for
     // a page request to render (it then waits for its socket). Returns the
     // entry, or { error, code } when it could not be made.
@@ -282,6 +330,7 @@ function main() {
             return { error: qmlName + " is not rooted in a Wui Page — nothing to render",
                      code: 1011, why: "not a Wui document" };
         }
+        checkScriptFloor(s);
         live.push(e);
         // The Page closes the socket itself after repeated protocol violations
         // (§9.9b rule 6): no grace for that.
@@ -458,8 +507,9 @@ function main() {
     // folder is mounted, never the module's QML. A plugin's resources exist
     // once it is loaded, which the startup compile above did for every module
     // the document imports. A URI found on both wins for its qrc copy (the
-    // installed module is the load-bearing one).
-    var mods = moduleWebDirs(":/qt/qml");
+    // installed module is the load-bearing one). Computed early: the
+    // language-floor check below resolves /_qore/mod/ script URLs against it.
+    mods = moduleWebDirs(":/qt/qml");
     importPaths().forEach(function (p) {
         if (p.indexOf(":") === 1 || !new QFileInfo(p).isDir()) return;   // qrc:/…, exe-relative
         moduleWebDirs(p).forEach(function (m) {

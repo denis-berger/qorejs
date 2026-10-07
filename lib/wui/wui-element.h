@@ -65,6 +65,7 @@ public:
 
     QString tag() const { return m_tag; }
     bool isVisible() const { return m_visible; }
+    QStringList scripts() const { return m_scripts; }
 
     QQmlListProperty<QObject> data();
     // The effective children: declared elements with every Repeater slot

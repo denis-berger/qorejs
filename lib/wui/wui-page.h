@@ -60,6 +60,12 @@ public:
     // the address bar and, on mismatch, holds the veil for.
     Q_INVOKABLE QVariantMap render(const QString& href, int breakpoint,
                                    const QString& loc = QString());
+    // Every client script this document names — Page.scripts plus each
+    // element's scripts over the effective (slot-expanded) tree, deduped,
+    // first occurrence first. For the host's language-floor check
+    // (docs/wui/spec.md §3.2): a browser parses syntax V4 cannot, so the
+    // host compiles each file (parse, never run) and warns.
+    Q_INVOKABLE QStringList clientScripts() const;
     bool isBroadcast() const { return m_broadcast; }
     int viewers() const;
 
