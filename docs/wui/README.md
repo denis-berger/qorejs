@@ -25,7 +25,9 @@ qorejs --serve-web hello.qml            # http://<device>:4242/
 Wui is the third widget world beside the terminal's `Tui`. Like `Tui`, it is a
 standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 `qorejs --serve-web` is the host that connects it to browsers. Design notes:
-`plans/wui.md`.
+`plans/wui.md`; the client-facing contract (vocabulary semantics, wire
+protocol, client profile) is specified in `docs/wui/spec.md` — a client
+implements the spec, not the web client's behavior.
 
 > **Status — rung 1 complete.** Elements, the tree-sync, events, input-owned
 > values, the inbound whitelist, login, the keyed `Repeater`, `focus()`,

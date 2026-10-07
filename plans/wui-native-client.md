@@ -158,6 +158,13 @@ Second renderer = permanent parity burden. Mitigations:
 
 1. Vocabulary spec skeleton — enumerate current elements/props/events/patches
    from `lib/wui` + web client; mark web-only bits.
+   **Status: skeleton LANDED 2026-10-07 — `docs/wui/spec.md`.** Generated half
+   points at `wui-schema.json` (no duplication); hand-written half covers base
+   prop semantics, keyed reconcile, the full wire frame table (both
+   directions), hard rules (flush-before-event, epoch conflict, per-viewer
+   modality), language floor, web-only surface. Open rows in the spec itself:
+   CSS-profile property list, non-DOM input extractor mapping, hook API
+   enumeration, `hook` frame detail.
    Exit: is the inventory complete enough to write the CSS-profile property
    list? where does the web client's behavior differ from any written-down
    rule (those become spec bugs)? what does the event vocabulary lack for
