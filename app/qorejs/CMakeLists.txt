@@ -74,21 +74,26 @@ if(EMSCRIPTEN)
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm")
     # wui-module is the STATIC Wui QML module (lib/wui under EMSCRIPTEN); the
     # link pulls its plugin init object, so `import Wui` resolves in-binary.
-    target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets wui-module)
+    # The STATIC Qore/Log modules back the Sys/Fs/Crypto/Bytes/Mime/Log
+    # globals (aliasQoreSingletons/aliasLogSingleton) the remote-state host
+    # needs.
+    target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets
+        wui-module qore-qml-module log-module)
     qt_add_resources(qorejs "qorejs_wasm_assets"
         PREFIX "/qorejs"
         FILES wasm-spike.js wasm-wui.js)
 
-    # Spike 2 (plans/wui-local-home.md §8.2): the TodoMVC document embedded for
-    # the in-page host (qrc:/wui-spike/todo.qml), and the spike-grade page
-    # assets copied beside the emitted qorejs.js/.wasm/qtloader.js.
+    # The Wui documents embedded for the in-page host (qrc:/wui-spike/...):
+    # TodoMVC (spike 2, §8.2) and the phone-local Device app (§3.A milestone
+    # C) — and the page assets copied beside the emitted qorejs.js/.wasm.
     qt_add_resources(qorejs "qorejs_wasm_wui_doc"
         PREFIX "/wui-spike"
         BASE "${CMAKE_SOURCE_DIR}/examples/wui"
-        FILES "${CMAKE_SOURCE_DIR}/examples/wui/todo.qml")
+        FILES "${CMAKE_SOURCE_DIR}/examples/wui/todo.qml"
+              "${CMAKE_SOURCE_DIR}/examples/wui/device-app.qml")
     add_custom_command(TARGET qorejs POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/todo-wasm.html" "${CMAKE_BINARY_DIR}/todo-wasm.html"
+            "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html" "${CMAKE_BINARY_DIR}/wui-wasm.html"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_SOURCE_DIR}/lib/web/wui.js" "${CMAKE_BINARY_DIR}/wui.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

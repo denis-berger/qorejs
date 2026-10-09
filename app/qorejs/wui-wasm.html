@@ -1,16 +1,20 @@
 <!doctype html>
 <!--
-  qorejs WASM spike 2 (plans/wui-local-home.md §8.2): TodoMVC rendered in this
-  page by the wasm engine. The Wui document + WuiSync run in qorejs.wasm; the
-  patcher is the unmodified lib/web/wui.js, handed a fake WebSocket whose
-  frames cross by function call (app/qorejs/wasm/wui-in-page-channel.*).
-  Serve build-wasm/ and open todo-wasm.html — the page adds ?app=wui itself.
+  qorejs WebAssembly in-page Wui host (plans/wui-local-home.md §8.2, §3.A): a
+  Wui document rendered in this page by the wasm engine. The document +
+  WuiSync run in qorejs.wasm; the patcher is the unmodified lib/web/wui.js,
+  handed a fake WebSocket whose frames cross by function call
+  (app/qorejs/wasm/wui-in-page-channel.*). Serve build-wasm/ and open:
+    wui-wasm.html                                 TodoMVC (?app=wui, default)
+    wui-wasm.html?app=remote&ws=127.0.0.1:4242    phone-local home: the
+        embedded examples/wui/device-app.qml against a desktop
+        `qorejs --serve-state` (Device proxies over the state seam)
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>qorejs wasm — Wui TodoMVC</title>
+  <title>qorejs wasm — Wui</title>
 </head>
 <body>
   <div id="wui"></div>

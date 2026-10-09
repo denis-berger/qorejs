@@ -78,12 +78,16 @@ if(EMSCRIPTEN)
             set(QOREJS_BUILD_${_opt} OFF)
         endif()
     endforeach()
-    list(APPEND QOREJS_QT_COMPONENTS Network WebSockets)
 endif()
 
 # Core+Qml are always required; optional Qt modules are pulled in only for the
 # plugins that are enabled, so a lean build needn't have them installed.
 set(QOREJS_QT_COMPONENTS Core Qml)
+if(EMSCRIPTEN)
+    # The binary links these itself under wasm (the builtin WebSocket client).
+    # Appended AFTER the `set` above — before it, the list was silently reset.
+    list(APPEND QOREJS_QT_COMPONENTS Network WebSockets)
+endif()
 if(QOREJS_BUILD_NETWORK OR QOREJS_BUILD_LOGNET OR QOREJS_BUILD_JLINK)
     list(APPEND QOREJS_QT_COMPONENTS Network)
 endif()
@@ -145,15 +149,15 @@ set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-runtime)
+# Host-portable QML modules: SHARED plugins on desktop, STATIC (linked into
+# the qorejs executable) under EMSCRIPTEN, so the Sys/Fs/.../Log globals exist
+# in the browser too (plans/wui-local-home.md §3.A milestone C).
+add_subdirectory(lib/qore-qml)
+add_subdirectory(lib/log)   # host-portable Log plugin (pure Core+Qml, like qore-qml)
 # Everything in this block is a SHARED QML-module plugin that the wasm host
-# can't load (no dlopen) or link (lib/tui needs native Yoga). lib/wui is the
-# exception, built after the block (STATIC under wasm).
-# Skipping them means aliasQoreSingletons/aliasLogSingleton warn+skip under
-# wasm (no Sys/Fs/Log globals) — expected; the wasm spike boots the engine +
-# state-seam client only.
+# can't load (no dlopen) or link (lib/tui needs native Yoga). lib/wui is built
+# after the block (STATIC under wasm).
 if(NOT EMSCRIPTEN)
-    add_subdirectory(lib/qore-qml)
-    add_subdirectory(lib/log)   # host-portable Log plugin (pure Core+Qml, like qore-qml)
 if(QOREJS_BUILD_NETWORK)
     add_subdirectory(lib/qt-bindings/network)
 endif()

@@ -70,6 +70,12 @@ QString wasmAppParam()
     return queryParam(QStringLiteral("app"), QString());
 }
 
+QString wasmDocParam()
+{
+    return queryParam(QStringLiteral("doc"),
+                      QStringLiteral("qrc:/wui-spike/device-app.qml"));
+}
+
 // -------------------------------------------------------------------------
 
 int runWasmSpike(QQmlEngine& engine, EventTracker& tracker)
@@ -78,16 +84,28 @@ int runWasmSpike(QQmlEngine& engine, EventTracker& tracker)
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-spike.js"));
 }
 
-int runWasmWui(QQmlEngine& engine, EventTracker& tracker)
+// The in-page channel as the global `WuiChannel`, which the host script hands
+// to the Wui document as its Page.channel. Engine-parented: lives as long as
+// the page does.
+static void installWuiChannel(QQmlEngine& engine)
 {
-    Q_UNUSED(tracker);
-    // The in-page channel, handed to the document as its Page.channel by the
-    // host script. Engine-parented: lives as long as the page does.
     auto* channel = new WuiInPageChannel(&engine);
     QQmlEngine::setObjectOwnership(channel, QQmlEngine::CppOwnership);
     engine.globalObject().setProperty(QStringLiteral("WuiChannel"),
                                       engine.newQObject(channel));
+}
+
+int runWasmWui(QQmlEngine& engine, EventTracker& tracker)
+{
+    Q_UNUSED(tracker);
+    installWuiChannel(engine);
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-wui.js"));
+}
+
+int runWasmRemoteState(QQmlEngine& engine, EventTracker& tracker)
+{
+    installWuiChannel(engine);
+    return runRemoteState(engine, tracker);   // the real remote-state-host.js
 }
 
 #endif // Q_OS_WASM

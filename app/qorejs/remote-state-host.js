@@ -77,6 +77,10 @@ function main() {
     var url = scheme + "://" + host + ":" + port + "/device";
 
     function qmlUrl(name) {
+        // An embedded app document (the WebAssembly host's — no filesystem to
+        // load it from): qrc:/... as given, :/... spelled as its qrc: URL.
+        if (name.indexOf("qrc:") === 0) return name;
+        if (name.indexOf(":/") === 0) return "qrc" + name;
         var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
         return "file://" + abs;
     }
@@ -297,7 +301,13 @@ function main() {
         var comp = Qt.createComponent(url);
         if (comp.status === 3 /* Error */)
             return fail("cannot load " + label + ": " + comp.errorString());
-        appRoot = comp.createObject(null);
+        // Under the WebAssembly in-page host the app is a Wui document and the
+        // host installed its frame channel as the `WuiChannel` global
+        // (app/qorejs/wasm/wui-in-page-channel.*); a Page must get it as an
+        // INITIAL property (lib/wui/wui-page.h). Desktop never defines it.
+        var hasChannel = (function () { return this; })().WuiChannel !== undefined;
+        appRoot = hasChannel ? comp.createObject(null, { channel: WuiChannel })
+                             : comp.createObject(null);
         if (!appRoot) return fail("createObject failed: " + comp.errorString());
     }
 

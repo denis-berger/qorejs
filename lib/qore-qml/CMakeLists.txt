@@ -15,7 +15,13 @@ file(GLOB QORE_QML_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-qt_add_library(qore-qml-module SHARED)
+# STATIC under EMSCRIPTEN, linked into the qorejs executable (no dlopen in a
+# browser tab) — same recipe as lib/wui/CMakeLists.txt, incl. QT_STATICPLUGIN.
+if(EMSCRIPTEN)
+    qt_add_library(qore-qml-module STATIC)
+else()
+    qt_add_library(qore-qml-module SHARED)
+endif()
 qt_add_qml_module(qore-qml-module
     URI Qore
     VERSION 1.0
@@ -25,9 +31,14 @@ qt_add_qml_module(qore-qml-module
 )
 target_link_libraries(qore-qml-module PRIVATE Qt6::Core Qt6::Qml)
 target_compile_options(qore-qml-module PRIVATE -Wall -Wextra -Wpedantic)
+if(EMSCRIPTEN)
+    target_compile_definitions(qore-qml-module PRIVATE QT_STATICPLUGIN)
+endif()
 
 # Install the loadable plugin + qmldir + .qmltypes into the QML import path so
 # external hosts (qml/qmlscene/qoreml) can dlopen it.
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore"
-        PATTERN "*.qrc" EXCLUDE)
+if(NOT EMSCRIPTEN)
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/"
+            DESTINATION "${QML_INSTALL_DIR}/Qore"
+            PATTERN "*.qrc" EXCLUDE)
+endif()

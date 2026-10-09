@@ -16,7 +16,6 @@
 // serving at the time.
 pragma Singleton
 import QtQml
-import Qore.HttpServer
 
 QtObject {
     id: root

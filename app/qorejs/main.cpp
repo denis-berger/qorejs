@@ -89,7 +89,7 @@ int main(int argc, char** argv)
 
 #ifdef Q_OS_WASM
     {
-        // WebAssembly spike hosts (plans/wui-local-home.md §8.1/§8.2): no argv
+        // WebAssembly hosts (plans/wui-local-home.md §8.1/§8.2, §3.A): no argv
         // in a browser tab — the page URL's query picks the mode. Boots the
         // engine, evaluates an embedded host script, and never "returns" from
         // exec() (the browser owns the loop).
@@ -99,14 +99,19 @@ int main(int argc, char** argv)
         auto* tracker = new EventTracker(engine);
         RuntimeOptions opts;
         opts.scriptPath = QStringLiteral("<wasm-spike>");
+        const QString appMode = wasmAppParam();
         opts.scriptArgs = QStringList{ wasmDeviceUrl() };
+        if (appMode == QLatin1String("remote"))   // remote-state argv[2]
+            opts.scriptArgs << wasmDocParam();
         opts.installPosixSignals = false; // no POSIX signals in the browser
         Runtime rt = installRuntimeOn(*engine, *tracker, opts);
         tracker->disableAutoQuit();       // same contract as the remote modes
-        // ?app=wui: the in-page Wui host (spike 2, §8.2); default spike 1.
-        const int immediate = wasmAppParam() == QLatin1String("wui")
-            ? runWasmWui(*rt.engine, *rt.tracker)
-            : runWasmSpike(*rt.engine, *rt.tracker);
+        // ?app=wui: in-page Wui (spike 2, §8.2); ?app=remote: the
+        // phone-local home (§3.A milestone C); default: spike 1.
+        const int immediate =
+              appMode == QLatin1String("wui")    ? runWasmWui(*rt.engine, *rt.tracker)
+            : appMode == QLatin1String("remote") ? runWasmRemoteState(*rt.engine, *rt.tracker)
+            :                                      runWasmSpike(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

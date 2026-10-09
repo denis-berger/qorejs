@@ -2,7 +2,7 @@
 // Renders a Wui document in THIS page: WuiSync runs in the wasm engine, the
 // patcher (wui.js) in the page, and frames cross the in-page bridge — the
 // C++ WuiChannel global (app/qorejs/wasm/wui-in-page-channel.*), never a
-// socket. Served by app/qorejs/todo-wasm.html. No async/await (quirk #2).
+// socket. Served by app/qorejs/wui-wasm.html. No async/await (quirk #2).
 
 // `channel` MUST be an initial property: the Page starts syncing once it is
 // complete (same contract as serve-web-host.js's Session load).
