@@ -10,6 +10,7 @@
 #include "js-web-socket.h"
 #include "native-bindings.h"
 #include "remote-mode.h"
+#include "wui-in-page-channel.h"
 
 #include <emscripten/val.h>
 #include <QJSValue>
@@ -45,16 +46,28 @@ void registerWasmBuiltinModules()
 
 // -------------------------------------------------------------------------
 
+// One `?name=value` from the page URL (percent-decoded), or `fallback`.
+static QString queryParam(const QString& name, const QString& fallback)
+{
+    const QString search = QString::fromStdString(
+        emscripten::val::global("location")["search"].as<std::string>());
+    const QRegularExpression re(
+        QStringLiteral("[?&]%1=([^&]+)").arg(QRegularExpression::escape(name)));
+    const auto m = re.match(search);
+    return m.hasMatch() ? QUrl::fromPercentEncoding(m.captured(1).toUtf8())
+                        : fallback;
+}
+
 QString wasmDeviceUrl()
 {
     // ?ws=host:port (or a full ws:// URL) on the page; default matches the
     // spike recipe's desktop `--serve-state 127.0.0.1:4242`.
-    const QString search = QString::fromStdString(
-        emscripten::val::global("location")["search"].as<std::string>());
-    static const QRegularExpression re(QStringLiteral("[?&]ws=([^&]+)"));
-    const auto m = re.match(search);
-    return m.hasMatch() ? QUrl::fromPercentEncoding(m.captured(1).toUtf8())
-                        : QStringLiteral("127.0.0.1:4242");
+    return queryParam(QStringLiteral("ws"), QStringLiteral("127.0.0.1:4242"));
+}
+
+QString wasmAppParam()
+{
+    return queryParam(QStringLiteral("app"), QString());
 }
 
 // -------------------------------------------------------------------------
@@ -63,6 +76,18 @@ int runWasmSpike(QQmlEngine& engine, EventTracker& tracker)
 {
     Q_UNUSED(tracker);
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-spike.js"));
+}
+
+int runWasmWui(QQmlEngine& engine, EventTracker& tracker)
+{
+    Q_UNUSED(tracker);
+    // The in-page channel, handed to the document as its Page.channel by the
+    // host script. Engine-parented: lives as long as the page does.
+    auto* channel = new WuiInPageChannel(&engine);
+    QQmlEngine::setObjectOwnership(channel, QQmlEngine::CppOwnership);
+    engine.globalObject().setProperty(QStringLiteral("WuiChannel"),
+                                      engine.newQObject(channel));
+    return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-wui.js"));
 }
 
 #endif // Q_OS_WASM

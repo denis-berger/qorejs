@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  qorejs WASM spike 2 (plans/wui-local-home.md §8.2): TodoMVC rendered in this
+  page by the wasm engine. The Wui document + WuiSync run in qorejs.wasm; the
+  patcher is the unmodified lib/web/wui.js, handed a fake WebSocket whose
+  frames cross by function call (app/qorejs/wasm/wui-in-page-channel.*).
+  Serve build-wasm/ and open todo-wasm.html — the page adds ?app=wui itself.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>qorejs wasm — Wui TodoMVC</title>
+</head>
+<body>
+  <div id="wui"></div>
+
+  <script src="wui.js"></script>
+  <script>
+    // The wasm main() picks its host from the page URL's ?app= query.
+    if (!/[?&]app=/.test(location.search))
+      history.replaceState(null, "", location.pathname + "?app=wui" + location.hash);
+
+    // Engine -> page. Installed BEFORE the module boots: qtLoad runs main()
+    // (and with it the first schema/dump frames) before it resolves.
+    var shim = null;
+    window.__qoreWuiOnFrame = function (text) {
+      if (shim && shim.onmessage) shim.onmessage({ data: String(text) });
+    };
+
+    // Page -> engine, through wui.js's opts.WebSocket seam. Frames queue in
+    // __qoreWuiPending until the module's channel installs the real
+    // __qoreWuiSend (wui-in-page-channel.cpp) and drains them — during main(),
+    // well before qtLoad() resolves.
+    window.__qoreWuiPending = [];
+    window.__qoreWuiSend = function (t) { window.__qoreWuiPending.push(String(t)); };
+    function ShimWS(url) {
+      shim = this;
+      this.send = function (t) { window.__qoreWuiSend(String(t)); };
+      this.close = function () {};          // the in-page link never ends
+    }
+    Wui.connect({ root: document.getElementById("wui"),
+                  WebSocket: ShimWS, url: "in-page" });
+
+    function boot() {
+      qtLoad({ qt: { entryFunction: window.qorejs_entry, containerElements: [] } })
+        .catch(function (e) { console.error("qorejs wasm load failed:", e); });
+    }
+  </script>
+  <script src="qorejs.js"></script>
+  <script src="qtloader.js" onload="boot()"></script>
+</body>
+</html>

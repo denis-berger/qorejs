@@ -204,7 +204,9 @@ something actually hurts.
    `wasm-spike.js`, device address from the page's `?ws=`. Verified
    end-to-end: headless Chrome connects to a desktop `--serve-state`, `iface` +
    `dump` frames log to the console; peer log shows the browser-Origin peer.
-   Payload 6.2 MB wasm (Core+Qml+V4, interpreter-only). Known inert under
+   Payload ~6 MB on disk as first reported was a ZFS-compressed `du`
+   figure — the real RelWithDebInfo (`-g3`) `.wasm` is tens of MB; measure
+   a stripped Release build before quoting a payload. Known inert under
    wasm: `QProcess` (Qt has none — excluded + global unregistered), TLS
    knobs, ping/pong, handshake headers (browser WS owns the handshake —
    `QOREJS_REMOTE_TOKEN` can't work from wasm; `QOREJS_ALLOW_ORIGIN` on the
@@ -212,6 +214,32 @@ something actually hurts.
    alias errors (qore-qml/log not linked — milestone C needs them static).
 2. In-page frame bridge: `wui-sync` → patcher without a socket; TodoMVC
    renders locally.
+   **DONE (2026-10-09).** `build-wasm/todo-wasm.html` renders
+   `examples/wui/todo.qml` in the page: `WuiSync` runs in the wasm engine,
+   the UNMODIFIED `lib/web/wui.js` in the page, frames cross by function call.
+   Pieces: `lib/wui` built STATIC under EMSCRIPTEN and linked into qorejs
+   (`import Wui` resolves from the static plugin — needs an explicit
+   `QT_STATICPLUGIN` define, because Qt only adds it inside `qt6_add_plugin`,
+   which `qt_add_qml_module` skips when `PLUGIN_TARGET` is the pre-created
+   backing target; without it the init object's `Q_IMPORT_PLUGIN` can't
+   link); `WuiInPageChannel` (`app/qorejs/wasm/`) satisfies `Page.channel`'s
+   duck-type — `send()` → `window.__qoreWuiOnFrame`, embind
+   `qoreWuiSend` → `message()`; page hands `wui.js` a ~10-line fake
+   WebSocket through `opts.WebSocket`; `?app=wui` selects the host
+   (`wasm-wui.js`). Two timing rules learned: (a) the page side must exist
+   before the module boots — `qtLoad` runs `main()` (first schema/env/dump
+   frames) long before it resolves, so the channel installs
+   `window.__qoreWuiSend` itself from C++ (`EM_ASM`, `Module` in scope) and
+   drains what the page queued — waiting for `qtLoad` lands past WuiSync's
+   env timeout ("refused inbound frame — unexpected env"); (b) inbound
+   delivery is QUEUED to a later loop turn, socket-like — the page answers
+   inside an outbound `send()` (env request → reply), and a synchronous emit
+   re-enters WuiSync mid-send. Verified headless (CDP, real time): first
+   paint ~300 ms after navigation; add a todo by keyboard → `ins` round
+   trip, toggle → count updates, hash filter links → `loc` up / `prop`+`rm`
+   down. Not covered: hooks/`Element.scripts` (TodoMVC uses neither — the
+   bridge is frame-agnostic, so expected to hold), Session isolation (the
+   document runs on the main engine), SSR (no server).
 3. BLE: either `Qore.Bluetooth` under Qt for Android against a real board
    (3.B), or a Capacitor BLE adapter called from a WASM shim (3.A).
 4. Offline `import Device` (§4 option 1).

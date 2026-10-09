@@ -22,7 +22,16 @@ foreach(f IN LISTS WUI_ELEMENTS)
     set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${alias}")
 endforeach()
 
-qt_add_library(wui-module SHARED)
+# Under EMSCRIPTEN (plans/wui-local-home.md §8.2) the module is STATIC and
+# linked into the qorejs executable — no dlopen in a browser tab. A STATIC
+# qt_add_qml_module builds a <plugin>init object library (Q_IMPORT_PLUGIN) that
+# propagates as a usage requirement, so a plain target_link_libraries on the
+# exe suffices; `import Wui` then resolves from the static plugin instance.
+if(EMSCRIPTEN)
+    qt_add_library(wui-module STATIC)
+else()
+    qt_add_library(wui-module SHARED)
+endif()
 qt_add_qml_module(wui-module
     URI Wui
     VERSION 1.0
@@ -35,7 +44,16 @@ qt_add_qml_module(wui-module
 target_include_directories(wui-module PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wui-module PRIVATE Qt6::Core Qt6::Qml)
 target_compile_options(wui-module PRIVATE -Wall -Wextra -Wpedantic)
+if(EMSCRIPTEN)
+    # Qt adds QT_STATICPLUGIN only inside qt6_add_plugin (Qt6CoreMacros), which
+    # qt_add_qml_module skips when PLUGIN_TARGET is the pre-created backing
+    # target. Without it moc emits the DYNAMIC plugin entry points and the
+    # init object's Q_IMPORT_PLUGIN(WuiPlugin) can't link.
+    target_compile_definitions(wui-module PRIVATE QT_STATICPLUGIN)
+endif()
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wui/"
-        DESTINATION "${QML_INSTALL_DIR}/Wui"
-        PATTERN "*.qrc" EXCLUDE)
+if(NOT EMSCRIPTEN)
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wui/"
+            DESTINATION "${QML_INSTALL_DIR}/Wui"
+            PATTERN "*.qrc" EXCLUDE)
+endif()

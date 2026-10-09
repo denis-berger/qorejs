@@ -18,6 +18,15 @@ void registerWasmBuiltinModules();
 // (default 127.0.0.1:4242). One artifact, any desktop peer.
 QString wasmDeviceUrl();
 
+// The page URL's ?app= query ("" when absent). "wui" selects the in-page
+// TodoMVC host (runWasmWui); anything else boots spike 1 (runWasmSpike).
+QString wasmAppParam();
+
+// Spike 2 (§8.2): expose the in-page channel as the global `WuiChannel` and
+// boot :/qorejs/wasm-wui.js, which loads the embedded Wui document onto it.
+// Same runner convention as runWasmSpike.
+int runWasmWui(class QQmlEngine& engine, class EventTracker& tracker);
+
 // Boot :/qorejs/wasm-spike.js on the wired engine. Runner convention: >= 0
 // exit now with that code, -1 enter the event loop.
 int runWasmSpike(class QQmlEngine& engine, class EventTracker& tracker);

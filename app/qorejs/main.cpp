@@ -89,10 +89,10 @@ int main(int argc, char** argv)
 
 #ifdef Q_OS_WASM
     {
-        // WebAssembly spike host (plans/wui-local-home.md §8.1): no argv in a
-        // browser tab — hardcode the mode. Boots the engine, evaluates the
-        // embedded wasm-spike.js (state-seam client, frames to the console),
-        // and never "returns" from exec() (the browser owns the loop).
+        // WebAssembly spike hosts (plans/wui-local-home.md §8.1/§8.2): no argv
+        // in a browser tab — the page URL's query picks the mode. Boots the
+        // engine, evaluates an embedded host script, and never "returns" from
+        // exec() (the browser owns the loop).
         registerWasmBuiltinModules();
 
         auto* engine = new QQmlEngine();
@@ -103,7 +103,10 @@ int main(int argc, char** argv)
         opts.installPosixSignals = false; // no POSIX signals in the browser
         Runtime rt = installRuntimeOn(*engine, *tracker, opts);
         tracker->disableAutoQuit();       // same contract as the remote modes
-        const int immediate = runWasmSpike(*rt.engine, *rt.tracker);
+        // ?app=wui: the in-page Wui host (spike 2, §8.2); default spike 1.
+        const int immediate = wasmAppParam() == QLatin1String("wui")
+            ? runWasmWui(*rt.engine, *rt.tracker)
+            : runWasmSpike(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

@@ -66,13 +66,33 @@ target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
 if(EMSCRIPTEN)
     target_sources(qorejs PRIVATE
         "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/js-web-socket.cpp"
-        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/web-socket-device.cpp")
+        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/web-socket-device.cpp"
+        wasm/wui-in-page-channel.cpp
+        wasm/wui-in-page-channel.h)
     target_include_directories(qorejs PRIVATE
-        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver")
-    target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets)
+        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver"
+        "${CMAKE_CURRENT_SOURCE_DIR}/wasm")
+    # wui-module is the STATIC Wui QML module (lib/wui under EMSCRIPTEN); the
+    # link pulls its plugin init object, so `import Wui` resolves in-binary.
+    target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets wui-module)
     qt_add_resources(qorejs "qorejs_wasm_assets"
         PREFIX "/qorejs"
-        FILES wasm-spike.js)
+        FILES wasm-spike.js wasm-wui.js)
+
+    # Spike 2 (plans/wui-local-home.md §8.2): the TodoMVC document embedded for
+    # the in-page host (qrc:/wui-spike/todo.qml), and the spike-grade page
+    # assets copied beside the emitted qorejs.js/.wasm/qtloader.js.
+    qt_add_resources(qorejs "qorejs_wasm_wui_doc"
+        PREFIX "/wui-spike"
+        BASE "${CMAKE_SOURCE_DIR}/examples/wui"
+        FILES "${CMAKE_SOURCE_DIR}/examples/wui/todo.qml")
+    add_custom_command(TARGET qorejs POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/todo-wasm.html" "${CMAKE_BINARY_DIR}/todo-wasm.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/lib/web/wui.js" "${CMAKE_BINARY_DIR}/wui.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css" "${CMAKE_BINARY_DIR}/todo.css")
 endif()
 
 if(NOT EMSCRIPTEN)

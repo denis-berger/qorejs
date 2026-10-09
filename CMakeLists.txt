@@ -145,8 +145,9 @@ set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-runtime)
-# Everything below is a SHARED QML-module plugin (or a second executable) that
-# the wasm host can't load (no dlopen) or link (lib/tui needs native Yoga).
+# Everything in this block is a SHARED QML-module plugin that the wasm host
+# can't load (no dlopen) or link (lib/tui needs native Yoga). lib/wui is the
+# exception, built after the block (STATIC under wasm).
 # Skipping them means aliasQoreSingletons/aliasLogSingleton warn+skip under
 # wasm (no Sys/Fs/Log globals) — expected; the wasm spike boots the engine +
 # state-seam client only.
@@ -180,9 +181,11 @@ endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
-add_subdirectory(lib/wui)       # web-UI widget world (plans/wui.md), pure Core+Qml
 add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/cli-wui.md)
 endif()
+# Wui builds both ways: SHARED QML plugin on desktop, STATIC (linked into the
+# qorejs executable) under EMSCRIPTEN — the in-page TodoMVC spike, §8.2.
+add_subdirectory(lib/wui)       # web-UI widget world (plans/wui.md), pure Core+Qml
 add_subdirectory(app/qorejs)
 if(NOT EMSCRIPTEN)
     add_subdirectory(app/qoreml)
