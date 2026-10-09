@@ -38,13 +38,18 @@ QtObject {
     property string _hash: ""       // InterfaceDesc hash the proxies were built from
     property bool _stale: false     // guard tripped: ignore everything from here on
     property var _ws: null
+    property var _opts: ({})        // open() options, reused by reconnect()
 
-    // Takes over the host's already-open socket. `hash` is the device's
-    // InterfaceDesc hash at codegen time (§10.14 version guard).
-    function adopt(ws, url, hash) {
+    // Takes over the host's socket. `hash` is the device's InterfaceDesc hash
+    // at codegen time (§10.14 version guard). `live` false = the socket is not
+    // open yet (offline start from a cached interface, wui-local-home §4):
+    // `connected` stays false until it comes up. `opts` are the open() options
+    // (TLS trust, credentials) — reconnect() must dial with the same ones.
+    function adopt(ws, url, hash, live, opts) {
         _ws = ws;
         _url = url || "";
         _hash = hash || "";
+        _opts = opts || ({});
         ws.connected.connect(function () { root.connected = true; });
         ws.closed.connect(function () {
             root._failPending("device disconnected");
@@ -53,14 +58,14 @@ QtObject {
         });
         ws.error.connect(function (e) { console.warn("Device.Remote error:", e); });
         ws.message.connect(function (text) { root._deliver(text); });
-        root.connected = true;      // adopted sockets are already connected
+        root.connected = (live === undefined) || !!live;
     }
 
     // Re-opens the same endpoint after a disconnect. No automatic retry: a
     // document decides when (and whether) to reconnect.
     function reconnect() {
         if (_stale || !_ws || !_url) return;
-        _ws.open(_url);
+        _ws.open(_url, _opts);
     }
 
     // Proxies self-register in their Component.onCompleted — which happens when

@@ -52,7 +52,24 @@ types must exist before it loads. That is exactly what `--remote-state` does
 before touching `app.qml` — and it has one consequence worth knowing:
 
 > **No connection means no types, hence no UI.** An unreachable device exits
-> non-zero instead of rendering.
+> non-zero instead of rendering — unless the interface is cached (below).
+
+**Offline start.** With `QOREJS_DEVICE_CACHE=<dir>`, every interface frame the
+client receives is saved there, one file per `host:port`. A later start that
+names an app document and finds a cached entry loads the app **at once**, from
+the cached interface: proxies hold their zero values, `Device.Remote.connected`
+is `false`, and the link is dialed in the background. When the device answers,
+the connect-time dump fills the proxies and `connected` flips true. An
+unreachable device is reported as `disconnected()`, not an exit, so the document
+owns retries (`Device.Remote.reconnect()` on a timer). A device whose interface
+changed since the cache was written trips the version guard below on its first
+frame (`interfaceChanged()`); the cache is refreshed, so the next start builds
+the new types. An unreadable cache is ignored with a warning. Starting without
+an app document (served source, below) always needs the device.
+
+```sh
+QOREJS_DEVICE_CACHE=~/.cache/qorejs/device qorejs --remote-state pi.local:4242 app.qml
+```
 
 Once connected, a dropped link does *not* end the process: proxy properties
 **freeze at their last value**, `Device.Remote.connected` flips false and
@@ -304,6 +321,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_SERVE_QUIET=1` | device | silence the per-tick property stream in the log (keeps connect/call/set/signal lines) |
 | `QOREJS_PROXY_DUMP=<dir>` | client | also write the generated `Device` module there (the relay lands read-only — it is copied out of the binary's resources) |
 | `QOREJS_CONNECT_TIMEOUT=<ms>` | client | how long to wait for the device's interface frame (default 10000) |
+| `QOREJS_DEVICE_CACHE=<dir>` | client | cache each device's interface there; a later start with an app document and a cached entry runs offline until the device answers (see "Offline start") |
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
 | `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
 | `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss` (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |

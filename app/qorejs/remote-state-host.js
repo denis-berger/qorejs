@@ -19,13 +19,19 @@
 //       QOREJS_REMOTE_TOKEN      admission secret (upgrade header), shared
 //       QOREJS_REMOTE_PRINCIPAL_TOKEN  this peer's identity for the `hello`
 //                                (defaults to QOREJS_REMOTE_TOKEN)
+//       QOREJS_DEVICE_CACHE=<dir>  offline start (plans/wui-local-home.md §4):
+//                                every `iface` frame is cached there per
+//                                endpoint; a later start WITH an app document
+//                                and a cached entry loads the app at once,
+//                                Remote.connected === false until the device
+//                                answers. Unset = no cache, connect-or-exit.
 //
 // Why a host script and not `qorejs app.qml`: `import Device` resolves when the
 // app document is COMPILED, so the proxies must exist first. A consequence worth
 // knowing — no connection means no types, hence no UI: an initial connect
-// failure exits nonzero here, where the POC could run a document with
-// Remote.connected === false. Freeze-on-disconnect (§10.8) still applies once
-// connected.
+// failure exits nonzero here, unless QOREJS_DEVICE_CACHE holds the interface
+// from an earlier connect (then the app starts offline, see main()).
+// Freeze-on-disconnect (§10.8) still applies once connected.
 //
 // No async/await (V4, quirk #2) — plain callbacks.
 var { WebSocket } = require('qore:httpserver');
@@ -99,11 +105,57 @@ function main() {
                      file: r.file, line: r.line, time: r.time, msg: r.msg });
     }
 
+    // --- interface cache (wui-local-home §4) ---
+    // One file per endpoint, holding the last `iface` frame verbatim. Written
+    // on EVERY iface (first connect and each reconnect), so a device whose
+    // interface changed is picked up on the next start even though the running
+    // client's types are already compiled (§10.14 trips for this run).
+    var CACHE_DIR = Sys.getenv("QOREJS_DEVICE_CACHE", "");
+    var cacheFile = CACHE_DIR
+        ? CACHE_DIR + "/" + (host + "_" + port).replace(/[^A-Za-z0-9._-]/g, "_") + ".json"
+        : "";
+    function saveIface(f) {
+        if (!cacheFile) return;
+        try {
+            if (!Fs.mkpath(CACHE_DIR)) throw new Error("cannot create " + CACHE_DIR);
+            // write-then-rename: a crash mid-write must not leave a cache that
+            // the next offline start would choke on.
+            proxy.writeFile(cacheFile + ".tmp", JSON.stringify(
+                { t: "iface", name: f.name, id: f.id, hash: f.hash, iface: f.iface }));
+            Fs.remove(cacheFile);
+            if (!Fs.move(cacheFile + ".tmp", cacheFile))
+                throw new Error("cannot rename into " + cacheFile);
+        } catch (e) {
+            console.warn("Device: interface cache not written:", e.message);
+        }
+    }
+    function loadIface() {
+        if (!cacheFile) return null;
+        var fd = new QFile(cacheFile);
+        if (!fd.exists() || !fd.open(QIODevice.ReadOnly)) return null;
+        var text = fd.readAll().toString();
+        fd.close();
+        var f;
+        try { f = JSON.parse(text); } catch (e) { f = null; }
+        if (!f || f.t !== "iface" || !f.iface || typeof f.iface !== "object") {
+            console.warn("Device: ignoring unreadable interface cache " + cacheFile);
+            return null;
+        }
+        return f;
+    }
+    function onIfaceFrame(text) {
+        if (text.indexOf('"iface"') < 0) return;
+        var f;
+        try { f = JSON.parse(text); } catch (e) { return; }
+        if (f.t === "iface") saveIface(f);
+    }
+
+    // Offline start needs a local app document: a device-served one (§10.3)
+    // only exists once the device answers.
+    var cached = appName ? loadIface() : null;
+
     var TIMEOUT = parseInt(Sys.getenv("QOREJS_CONNECT_TIMEOUT", "10000"), 10);
-    var deadline = setTimeout(function () {
-        failEarly("cannot reach device at " + bind +
-                  " (no interface after " + TIMEOUT + "ms)");
-    }, TIMEOUT);
+    var deadline = null;
 
     // Lifetime: runRemoteState() calls tracker.disableAutoQuit() before this
     // script runs, so the loop lives for the app document's lifetime and quits
@@ -163,9 +215,7 @@ function main() {
         detachEarly();                            // from here on the relay owns the socket
         return start(f);
     }
-    ws.error.connect(onEarlyError);
-    ws.closed.connect(onEarlyClose);
-    ws.message.connect(onFirstFrame);
+    ws.message.connect(onIfaceFrame);
     ws.connected.connect(function () {
         connected = true;
         // Per-peer authorization identity (plans/remote-authz.md §2): an authz-
@@ -183,9 +233,14 @@ function main() {
                                  token: Sys.getenv("QOREJS_REMOTE_PRINCIPAL_TOKEN") ||
                                         Sys.getenv("QOREJS_REMOTE_TOKEN") || "",
                                  proto: 1 }));
+        // Offline start: the socket was not up when start() ran, so the log
+        // filter goes out here — on every (re)connect, after the hello.
+        if (cached && LOG_LEVEL)
+            ws.send(JSON.stringify({ t: "logfilter", "default": LOG_LEVEL }));
     });
 
-    function start(f) {
+    // `offline`: f came from the cache and the socket is not open yet.
+    function start(f, offline) {
         // 1) codegen the proxy module into a private import dir.
         var name = f.name || "Device1";
         var source = proxy.generateType(name, f.iface, f.id);
@@ -213,7 +268,7 @@ function main() {
         if (!holder) return fail("relay holder failed: " + hcomp.errorString());
         var remote = holder.r;
         holder.destroy();
-        remote.adopt(ws, url, f.hash || "");
+        remote.adopt(ws, url, f.hash || "", !offline, opts);
 
         // 2b) the log channel (§6.4). The relay owns the socket from here, but a
         //     Qt signal has many slots — an extra ws.message handler picks the
@@ -221,7 +276,7 @@ function main() {
         //     verbatim into every generated module) stays transport-only and
         //     never learns about logging.
         ws.message.connect(onLogFrame);
-        if (LOG_LEVEL)
+        if (LOG_LEVEL && !offline)
             ws.send(JSON.stringify({ t: "logfilter", "default": LOG_LEVEL }));
 
         // 3) load the app document — `import Device` now resolves to the proxies.
@@ -284,6 +339,26 @@ function main() {
     }
 
     ws.sslErrors.connect(function (errs) { console.warn("TLS:", errs.join("; ")); });
+
+    if (cached) {
+        // Offline start: types from the cache, app up now, link second. Early
+        // transport failures are not fatal here — the relay reports them as
+        // Remote.connected === false / disconnected(), and the document decides
+        // when to Remote.reconnect(). A device whose interface changed since
+        // the cache was written trips the §10.14 guard on its first `iface`.
+        start(cached, true);
+        if (!appRoot) return;               // start() already failed
+        ws.open(url, opts);
+        return;
+    }
+
+    deadline = setTimeout(function () {
+        failEarly("cannot reach device at " + bind +
+                  " (no interface after " + TIMEOUT + "ms)");
+    }, TIMEOUT);
+    ws.error.connect(onEarlyError);
+    ws.closed.connect(onEarlyClose);
+    ws.message.connect(onFirstFrame);
     ws.open(url, opts);
 }
 

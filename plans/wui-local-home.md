@@ -80,6 +80,19 @@ projection as `--serve-state`) and binds them through `lib/device-local.qml`
 (state via `Qt.binding`, methods → resolved Promises, signals forwarded).
 Remaining for a phone home: options 1/2 above (start without the device).
 
+Status (2026-10-09): **option 1 LANDED** for `--remote-state` —
+`QOREJS_DEVICE_CACHE=<dir>`: every `iface` frame is cached per endpoint
+(write-then-rename); a start with an app document and a cached entry generates
+the proxies from it, loads the app with `Remote.connected === false`
+(`Remote.adopt(..., live=false)`), and dials in the background. Retries are the
+document's (`Remote.reconnect()`), as after any disconnect. A changed device
+trips the §10.14 guard on its first frame and refreshes the cache for the next
+start. `tests/tui/test-rung5-offline.sh`. Not covered: offline start of a
+device-SERVED document (§10.3 source needs the link), and option 2 (pinned
+shipped module) — wait for a store-packaged app to need it. Fixed on the way:
+`Remote.reconnect()` re-opened without the first connect's TLS options — it now
+reuses them (`adopt(..., opts)`), which offline start depends on.
+
 ## 5. Bluetooth — the first real app is BLE
 
 **QtBluetooth has no WASM backend.** So under 3.A, BLE must come from the
