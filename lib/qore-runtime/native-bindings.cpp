@@ -12,6 +12,23 @@
 // Plugin entrypoint contract (see native-bindings.h).
 using RegisterFn = QJSValue (*)(QQmlEngine*, EventTracker*);
 
+namespace {
+
+// The static-module table (see NativeBindings::registerBuiltin). Function-local
+// static: no static-init-order hazard across TUs.
+QHash<QString, RegisterFn>& builtinTable()
+{
+    static QHash<QString, RegisterFn> table;
+    return table;
+}
+
+} // namespace
+
+void NativeBindings::registerBuiltin(const QString& name, RegisterFn fn)
+{
+    builtinTable().insert(name, fn);
+}
+
 void addHostImportPaths(QQmlEngine& engine)
 {
     // Build-tree layout: <build>/qorejs finds <build>/qml.
@@ -73,6 +90,15 @@ QJSValue NativeBindings::load(const QString& request)
 
     if (m_cache.contains(name))
         return m_cache.value(name);
+
+    // Statically linked modules first (WebAssembly host: no dlopen). Same
+    // entrypoint contract as a plugin's .so, called directly.
+    const auto it = builtinTable().constFind(name);
+    if (it != builtinTable().constEnd()) {
+        QJSValue ns = it.value()(&m_engine, m_tracker);
+        m_cache.insert(name, ns);
+        return ns;
+    }
 
     // Resolve Qore/<Seg>/ under the engine's QML import paths (the same dirs
     // `import Qore.<Seg>` uses; the host already adds <exe-dir>/qml). The on-disk

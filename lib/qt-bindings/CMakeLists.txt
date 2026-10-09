@@ -13,6 +13,10 @@
 file(GLOB QT_BINDINGS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+# No QProcess on the Qt/WASM platform (see register-all.cpp's Q_OS_WASM guard).
+if(EMSCRIPTEN)
+    list(FILTER QT_BINDINGS_SOURCES EXCLUDE REGEX "js-process\\.(cpp|h)$")
+endif()
 
 qt_add_library(qt-bindings STATIC ${QT_BINDINGS_SOURCES})
 # `lib` root resolves the header-only `#include "tui/input/key.h"` in js-keys.h

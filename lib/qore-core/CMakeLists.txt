@@ -20,7 +20,14 @@ file(GLOB QORE_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-qt_add_library(qore-core SHARED ${QORE_CORE_SOURCES})
+# WebAssembly is static-only (shared wasm libs are a 6.12 tech preview) — fold
+# qore-core into the binary there. Desktop/embedded keeps the SHARED plugin
+# contract (libqore-core.so).
+if(EMSCRIPTEN)
+    qt_add_library(qore-core STATIC ${QORE_CORE_SOURCES})
+else()
+    qt_add_library(qore-core SHARED ${QORE_CORE_SOURCES})
+endif()
 target_include_directories(qore-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(qore-core PUBLIC Qt6::Core Qt6::Qml)
 target_compile_options(qore-core PRIVATE -Wall -Wextra -Wpedantic)
@@ -28,7 +35,9 @@ target_compile_options(qore-core PRIVATE -Wall -Wextra -Wpedantic)
 # Installed to the standard lib dir so both the qorejs binary (in bin) and the
 # Qore.* plugins (under the QML import dir) resolve it via the loader search
 # path — same mechanism by which Qt's own libs are found.
-install(TARGETS qore-core
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(NOT EMSCRIPTEN)
+    install(TARGETS qore-core
+            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()

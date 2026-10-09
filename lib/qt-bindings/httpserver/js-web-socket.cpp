@@ -3,11 +3,15 @@
 #include "web-socket-device.h"
 
 #include <QNetworkRequest>
+#include <QUrl>
+#include <QWebSocket>
+#ifndef Q_OS_WASM
+// Qt for WebAssembly has no QSsl — the browser owns TLS for the underlying
+// WebSocket (and the caFile/insecure knobs are inert there by design).
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslError>
-#include <QUrl>
-#include <QWebSocket>
+#endif
 
 thread_local EventTracker* JsWebSocketClient::s_tracker = nullptr;
 thread_local QQmlEngine*   JsWebSocketClient::s_engine  = nullptr;
@@ -31,6 +35,7 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
     // Report every handshake complaint; only WAIVE it when the last open() asked
     // to. Connected unconditionally here so a failing wss:// stays diagnosable
     // even for the 1-arg open(), and so re-opening never stacks a second copy.
+#ifndef Q_OS_WASM
     connect(m_sock, &QWebSocket::sslErrors, this,
             [this](const QList<QSslError>& errs) {
                 QStringList msgs;
@@ -41,6 +46,7 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
                 if (m_insecure)
                     m_sock->ignoreSslErrors();
             });
+#endif
 }
 
 JsWebSocketClient::~JsWebSocketClient()
@@ -55,7 +61,9 @@ void JsWebSocketClient::open(const QString& url)
     // ...and the DEFAULT trust anchors. A QWebSocket keeps the configuration a
     // previous open() gave it, so an earlier `caFile` would otherwise still be
     // in force here — the same stale-state bug the m_insecure reset above fixes.
+#ifndef Q_OS_WASM
     m_sock->setSslConfiguration(QSslConfiguration::defaultConfiguration());
+#endif
     retainTracker();
     m_sock->open(QUrl(url));
 }
@@ -69,6 +77,7 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
         req.setRawHeader(it.key().toUtf8(), it.value().toString().toUtf8());
 
     const bool insecure = options.value(QStringLiteral("insecure")).toBool();
+#ifndef Q_OS_WASM
     const QString caFile = options.value(QStringLiteral("caFile")).toString();
     // Set the configuration UNCONDITIONALLY: a socket keeps what a previous
     // open() gave it, so leaving it alone would carry an earlier caFile over.
@@ -90,6 +99,7 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
     // silently leaves the default trust set in force.
     req.setSslConfiguration(cfg);
     m_sock->setSslConfiguration(cfg);
+#endif
 
     // `insecure` is a member, and the handler is connected ONCE (in the ctor):
     // re-opening the same socket must not stack another handler, which would

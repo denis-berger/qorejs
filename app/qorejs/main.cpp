@@ -5,14 +5,18 @@
 #include "remote-mode.h"
 #include "repl-mode.h"
 #include "runner.h"
+#include "wasm-mode.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QQmlEngine>
 #include <QString>
 #include <QStringList>
 #include <QTextStream>
 #include <cstdio>
+#ifndef Q_OS_WASM
 #include <unistd.h>
+#endif
 
 // -----------------------------------------------------------------------------
 
@@ -83,6 +87,29 @@ int main(int argc, char** argv)
     QCoreApplication::setApplicationName("qorejs");
     QCoreApplication::setApplicationVersion(QOREJS_VERSION);
 
+#ifdef Q_OS_WASM
+    {
+        // WebAssembly spike host (plans/wui-local-home.md §8.1): no argv in a
+        // browser tab — hardcode the mode. Boots the engine, evaluates the
+        // embedded wasm-spike.js (state-seam client, frames to the console),
+        // and never "returns" from exec() (the browser owns the loop).
+        registerWasmBuiltinModules();
+
+        auto* engine = new QQmlEngine();
+        auto* tracker = new EventTracker(engine);
+        RuntimeOptions opts;
+        opts.scriptPath = QStringLiteral("<wasm-spike>");
+        opts.scriptArgs = QStringList{ wasmDeviceUrl() };
+        opts.installPosixSignals = false; // no POSIX signals in the browser
+        Runtime rt = installRuntimeOn(*engine, *tracker, opts);
+        tracker->disableAutoQuit();       // same contract as the remote modes
+        const int immediate = runWasmSpike(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+#endif
+
     QStringList args = app.arguments();
     args.removeFirst(); // argv[0] = qorejs binary
 
@@ -108,9 +135,14 @@ int main(int argc, char** argv)
         // On an interactive terminal use the rich Tui front-end (line editing,
         // history, multi-line); when input or output is redirected (pipes,
         // tests) fall back to the cooked-mode line reader. Both drive the same
-        // shared `repl` core.
+        // shared `repl` core. (No tty in a browser tab — unreachable under
+        // wasm, where main() returned before the mode dispatch.)
+#ifndef Q_OS_WASM
         const bool interactiveTty =
             ::isatty(STDIN_FILENO) && ::isatty(STDOUT_FILENO);
+#else
+        const bool interactiveTty = false;
+#endif
         int immediate = interactiveTty ? runReplTui(*rt.engine, *rt.tracker)
                                        : runRepl(*rt.engine, *rt.tracker);
         if (immediate >= 0)

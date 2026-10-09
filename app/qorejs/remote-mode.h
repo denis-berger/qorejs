@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QString>
+
 class QQmlEngine;
 class EventTracker;
 
@@ -45,3 +47,8 @@ int runRemoteState(QQmlEngine& engine, EventTracker& tracker);
 // the socket handed to the document's root Page as its sync channel. argv is
 // passed through verbatim; the host script parses it.
 int runServeWeb(QQmlEngine& engine, EventTracker& tracker);
+
+// Evaluate an embedded (qrc) JS host document on the engine. Shared by the
+// remote modes and the WebAssembly spike host (wasm-mode.cpp). Runner
+// convention: 1 on failure, -1 for "enter the event loop".
+int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath);

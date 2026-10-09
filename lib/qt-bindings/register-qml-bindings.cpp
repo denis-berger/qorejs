@@ -1,7 +1,9 @@
 #include "register-qml-bindings.h"
 
 #include "js-file-system-watcher.h"
+#ifndef Q_OS_WASM
 #include "js-process.h"
+#endif
 
 #include <QtQml>
 
@@ -23,6 +25,8 @@ void registerQmlBindings()
     // / DBus declarative types (TcpSocket, NetworkAccessManager, DBusInterface,
     // ...) moved into dlopen'd Qore.* QML plugins (`import Qore.Network`, etc.)
     // built by qt_add_qml_module under lib/qt-bindings/{network,sql,dbus}.
+#ifndef Q_OS_WASM
     qmlRegisterType<JsProcess>("Qore", 1, 0, "Process");
+#endif
     qmlRegisterType<JsFileSystemWatcher>("Qore", 1, 0, "FileSystemWatcher");
 }

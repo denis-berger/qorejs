@@ -14,7 +14,7 @@
 // remote modes are "a JS script the binary carries", differing only in resource
 // path and argv contract. Returns the runner convention: 1 on failure, -1 for
 // "enter the event loop".
-static int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath)
+int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath)
 {
     QFile f(qrcPath);
     if (!f.open(QIODevice::ReadOnly)) {

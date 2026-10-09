@@ -27,10 +27,20 @@ void addHostImportPaths(QQmlEngine& engine);
 // name, and hands it back. A missing plugin/symbol throws at the require site.
 class NativeBindings {
 public:
+    // Same signature as a plugin's qorejs_register_module entrypoint.
+    using RegisterFn = QJSValue (*)(QQmlEngine*, EventTracker*);
+
     explicit NativeBindings(QQmlEngine& engine, EventTracker* tracker = nullptr)
         : m_engine(engine), m_tracker(tracker) {}
 
     void setTracker(EventTracker* tracker) { m_tracker = tracker; }
+
+    // Register a statically linked module under its short name ('network',
+    // 'httpserver', ...). Consulted by load() BEFORE the dlopen path, so a
+    // host with no dynamic loader (WebAssembly: static-only, no dlopen) can
+    // serve `require('qore:<name>')` from code compiled into the binary.
+    // Empty table on desktop — zero behavior change.
+    static void registerBuiltin(const QString& name, RegisterFn fn);
 
     // request is the full 'qore:<name>' string. Returns the namespace, or
     // Undefined after calling engine.throwError() on failure.

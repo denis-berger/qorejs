@@ -2,6 +2,11 @@
 
 Status: design note / standing TODO. No version assignment.
 
+**Pending (2026-10-09): re-probe on Qt 6.12.0** — now installed at
+`/opt/Qt/6.12.0` (native + wasm). Especially quirk #2 (`async`/`await`,
+QTBUG-58620). Run `tests/test-v4-quirks.js` against 6.12 first, then a
+deliberate pass over the changed/fixed-looking ones.
+
 ## Why this exists
 
 `CLAUDE.md` carries a list of ~30 "V4 quirks worth knowing before adding

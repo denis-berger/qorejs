@@ -14,7 +14,11 @@
 #include "js-file-system-watcher.h"
 #include "js-io-device.h"
 #include "js-keys.h"
+// Qt for WebAssembly ships no QProcess at all (process spawning is a non-goal
+// in the browser sandbox) — the wrapper and its global don't exist there.
+#ifndef Q_OS_WASM
 #include "js-process.h"
+#endif
 #include "js-regular-expression.h"
 #include "js-save-file.h"
 #include "js-settings.h"
@@ -68,7 +72,9 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     auto g = engine.globalObject();
     g.setProperty("QIODevice",           engine.newQMetaObject(&JsIoDevice::staticMetaObject));
     g.setProperty("QFile",               engine.newQMetaObject(&JsFile::staticMetaObject));
+#ifndef Q_OS_WASM
     g.setProperty("QProcess",            engine.newQMetaObject(&JsProcess::staticMetaObject));
+#endif
     g.setProperty("QDir",                engine.newQMetaObject(&JsDir::staticMetaObject));
     g.setProperty("QFileInfo",           engine.newQMetaObject(&JsFileInfo::staticMetaObject));
     g.setProperty("QFileSystemWatcher",  engine.newQMetaObject(&JsFileSystemWatcher::staticMetaObject));

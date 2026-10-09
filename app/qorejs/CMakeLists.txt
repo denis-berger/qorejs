@@ -8,7 +8,13 @@ file(GLOB QOREJS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-add_executable(qorejs ${QOREJS_SOURCES})
+# Under Emscripten, qt_add_executable emits the .html/.wasm/qtloader.js set;
+# on desktop the plain executable is all we want (no Gui, no app shell).
+if(EMSCRIPTEN)
+    qt_add_executable(qorejs ${QOREJS_SOURCES})
+else()
+    add_executable(qorejs ${QOREJS_SOURCES})
+endif()
 
 # Embed the Tui REPL document so `qorejs -i` on an interactive TTY can load it
 # from qrc:/qorejs/repl-tui.qml (no install-path lookup). `import Tui` still
@@ -51,4 +57,24 @@ target_link_libraries(qorejs PRIVATE qore-runtime)
 target_compile_definitions(qorejs PRIVATE QOREJS_VERSION="${PROJECT_VERSION}")
 target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
 
-install(TARGETS qorejs RUNTIME DESTINATION bin)
+# WebAssembly spike additions (plans/wui-local-home.md §8.1): the WebSocket
+# CLIENT wrapper compiled straight into the binary — no dlopen, and
+# js-http-server.* stays out (no Qt6::HttpServer on wasm; the server half is
+# desktop-only anyway). wasm-mode.cpp serves it to JS as the builtin
+# 'qore:httpserver' namespace, so remote-state-host.js's
+# `require('qore:httpserver')` works unmodified.
+if(EMSCRIPTEN)
+    target_sources(qorejs PRIVATE
+        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/js-web-socket.cpp"
+        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/web-socket-device.cpp")
+    target_include_directories(qorejs PRIVATE
+        "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver")
+    target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets)
+    qt_add_resources(qorejs "qorejs_wasm_assets"
+        PREFIX "/qorejs"
+        FILES wasm-spike.js)
+endif()
+
+if(NOT EMSCRIPTEN)
+    install(TARGETS qorejs RUNTIME DESTINATION bin)
+endif()

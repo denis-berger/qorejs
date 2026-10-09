@@ -65,6 +65,22 @@ option(QOREJS_BUILD_JLINK   "Build the Qore.JLink RTT binding plugin (Qt6::Netwo
 option(QOREJS_BUILD_BLUETOOTH "Build the Qore.Bluetooth BLE central plugin (Qt6::Bluetooth)" ON)
 option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
+# WebAssembly spike build (plans/wui-local-home.md §8.1): static-only target
+# set. The dlopen'd Qore.* plugins and the native-Yoga TUI are desktop /
+# embedded-Linux only, so everything but the core chain (qore-core ->
+# qt-bindings -> qore-runtime -> qorejs) is skipped. The binary itself links
+# Network+WebSockets for the builtin 'qore:httpserver' WebSocket client
+# (native-bindings.cpp registerBuiltin — see app/qorejs/wasm-mode.cpp).
+if(EMSCRIPTEN)
+    foreach(_opt NETWORK SQL DBUS SERIAL HTTPSERVER LOGNET JLINK BLUETOOTH EXAMPLES)
+        if(QOREJS_BUILD_${_opt})
+            message(STATUS "EMSCRIPTEN: forcing QOREJS_BUILD_${_opt} OFF (static-only target set)")
+            set(QOREJS_BUILD_${_opt} OFF)
+        endif()
+    endforeach()
+    list(APPEND QOREJS_QT_COMPONENTS Network WebSockets)
+endif()
+
 # Core+Qml are always required; optional Qt modules are pulled in only for the
 # plugins that are enabled, so a lean build needn't have them installed.
 set(QOREJS_QT_COMPONENTS Core Qml)
@@ -129,8 +145,14 @@ set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 add_subdirectory(lib/qore-core)
 add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-runtime)
-add_subdirectory(lib/qore-qml)
-add_subdirectory(lib/log)   # host-portable Log plugin (pure Core+Qml, like qore-qml)
+# Everything below is a SHARED QML-module plugin (or a second executable) that
+# the wasm host can't load (no dlopen) or link (lib/tui needs native Yoga).
+# Skipping them means aliasQoreSingletons/aliasLogSingleton warn+skip under
+# wasm (no Sys/Fs/Log globals) — expected; the wasm spike boots the engine +
+# state-seam client only.
+if(NOT EMSCRIPTEN)
+    add_subdirectory(lib/qore-qml)
+    add_subdirectory(lib/log)   # host-portable Log plugin (pure Core+Qml, like qore-qml)
 if(QOREJS_BUILD_NETWORK)
     add_subdirectory(lib/qt-bindings/network)
 endif()
@@ -160,8 +182,11 @@ add_subdirectory(lib/tui-qml)
 add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
 add_subdirectory(lib/wui)       # web-UI widget world (plans/wui.md), pure Core+Qml
 add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/cli-wui.md)
+endif()
 add_subdirectory(app/qorejs)
-add_subdirectory(app/qoreml)
+if(NOT EMSCRIPTEN)
+    add_subdirectory(app/qoreml)
+endif()
 if(QOREJS_BUILD_EXAMPLES)
     add_subdirectory(examples/embed)
 endif()

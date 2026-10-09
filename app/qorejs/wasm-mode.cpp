@@ -1,0 +1,68 @@
+#include "wasm-mode.h"
+
+// Q_OS_WASM comes from Qt's platform detection — pull in QtGlobal BEFORE the
+// guard or the whole file silently compiles empty (wasm-mode.h includes no
+// Qt headers of its own).
+#include <QtGlobal>
+
+#ifdef Q_OS_WASM
+
+#include "js-web-socket.h"
+#include "native-bindings.h"
+#include "remote-mode.h"
+
+#include <emscripten/val.h>
+#include <QJSValue>
+#include <QString>
+#include <QQmlEngine>
+#include <QRegularExpression>
+#include <QUrl>
+
+class EventTracker;
+
+// -------------------------------------------------------------------------
+
+// Builtin 'qore:httpserver' under wasm: the WebSocket CLIENT only, mirroring
+// httpserver-entrypoint.cpp's namespace construction. js-http-server.* is
+// desktop-only (no Qt6::HttpServer on wasm, and a listening server can't exist
+// in a browser tab anyway — remote-state-host.js's require line works as-is).
+static QJSValue registerHttpserverModule(QQmlEngine* engine, EventTracker* tracker)
+{
+    JsWebSocketClient::setTracker(tracker);
+    JsWebSocketClient::setEngine(engine);
+
+    QJSValue ns = engine->newObject();
+    ns.setProperty(QStringLiteral("WebSocket"),
+                   engine->newQMetaObject(&JsWebSocketClient::staticMetaObject));
+    return ns;
+}
+
+void registerWasmBuiltinModules()
+{
+    NativeBindings::registerBuiltin(QStringLiteral("httpserver"),
+                                    &registerHttpserverModule);
+}
+
+// -------------------------------------------------------------------------
+
+QString wasmDeviceUrl()
+{
+    // ?ws=host:port (or a full ws:// URL) on the page; default matches the
+    // spike recipe's desktop `--serve-state 127.0.0.1:4242`.
+    const QString search = QString::fromStdString(
+        emscripten::val::global("location")["search"].as<std::string>());
+    static const QRegularExpression re(QStringLiteral("[?&]ws=([^&]+)"));
+    const auto m = re.match(search);
+    return m.hasMatch() ? QUrl::fromPercentEncoding(m.captured(1).toUtf8())
+                        : QStringLiteral("127.0.0.1:4242");
+}
+
+// -------------------------------------------------------------------------
+
+int runWasmSpike(QQmlEngine& engine, EventTracker& tracker)
+{
+    Q_UNUSED(tracker);
+    return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-spike.js"));
+}
+
+#endif // Q_OS_WASM

@@ -191,6 +191,25 @@ something actually hurts.
 1. Qt Core+Qml(+WebSockets) for WASM; boot a static qorejs runtime; run the
    state-seam client against a desktop `--serve-state`, log frames to the
    console. Proves engine + seam, no renderer.
+   **DONE (2026-10-09).** Qt 6.8.2 `wasm_singlethread` + emsdk 3.1.50
+   (`~/dev/emsdk`; emsdk holds ONE `upstream/` at a time — switch versions via
+   `./emsdk install <v> && activate`, tarballs cached). What landed (all
+   `EMSCRIPTEN`/`Q_OS_WASM`-guarded, desktop untouched, suite green):
+   `NativeBindings::registerBuiltin` (static module table consulted before the
+   dlopen walk — the §3.A static-plugin seam); root CMake wasm cut (plugins
+   forced OFF, qore-qml/log/tui/wui/cli-web/qoreml skipped, qore-core STATIC,
+   `qt_add_executable`); the WebSocket CLIENT wrapper compiled into the binary
+   as builtin `qore:httpserver` (SSL knobs compiled out — no QSsl on wasm);
+   no-argv wasm main (`app/qorejs/wasm-mode.*`) evaluating qrc
+   `wasm-spike.js`, device address from the page's `?ws=`. Verified
+   end-to-end: headless Chrome connects to a desktop `--serve-state`, `iface` +
+   `dump` frames log to the console; peer log shows the browser-Origin peer.
+   Payload 6.2 MB wasm (Core+Qml+V4, interpreter-only). Known inert under
+   wasm: `QProcess` (Qt has none — excluded + global unregistered), TLS
+   knobs, ping/pong, handshake headers (browser WS owns the handshake —
+   `QOREJS_REMOTE_TOKEN` can't work from wasm; `QOREJS_ALLOW_ORIGIN` on the
+   peer is the gate). Expected boot noise: Sys/Fs/Crypto/Bytes/Mime + Log
+   alias errors (qore-qml/log not linked — milestone C needs them static).
 2. In-page frame bridge: `wui-sync` → patcher without a socket; TodoMVC
    renders locally.
 3. BLE: either `Qore.Bluetooth` under Qt for Android against a real board
