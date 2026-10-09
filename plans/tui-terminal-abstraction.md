@@ -167,7 +167,7 @@
    to fd 2; (b) `test-tui-qoreml.sh` greps a rendered label straight off stdout
    (after ANSI-stripping) — which is why `HeadlessTty::write()` passes through to
    fd 1 rather than discarding. `BufferAnsiTty` (scripted input + captured
-   output) remains deferred.
+   output) LANDED later as slice A.2 (see the status header).
 
 ---
 
@@ -491,11 +491,11 @@ the terminal scrollback is just a backend, so this stops being special.
 | # | Question | Notes |
 |---|----------|-------|
 | 7.1 | SocketAnsiTty handshake format | **LANDED.** Length-prefixed control protocol (keys/resize/handshake-JSON); `ready()` gates the first present; first frame on the handshake `sizeChanged`. Size + colorTier + alt-screen ENTER before first present. |
-| 7.2 | Console redirect with N terminals | disable in server mode, or fold into qml-logging |
-| 7.3 | Threading model | single event loop (preferred) vs thread-per-connection (only if a screen starves others) |
-| 7.4 | Where do `SocketAnsiTty`/server live? | qorejs-owned `Qore` URI (not host-agnostic `Tui`) — it is a host concern |
-| 7.5 | InlineRegion over a socket? | scrollback semantics over a remote terminal — probably fine, untested |
-| 7.6 | Reconnect / resize race on connect | client may send size before/after the QML loads |
+| 7.2 | Console redirect with N terminals | **RESOLVED.** Capture is installed only by the local controlling-terminal screen (`s_consoleScreen`, §6); remote screens never seize the process handler. The console→Log fold is superseded by `plans/qml-logging.md` (landed). |
+| 7.3 | Threading model | **Single event loop LANDED** (`Session`, status record). Thread-per-connection deferred with `plans/wui.md` §9.6a — only if a screen starves others. |
+| 7.4 | Where do `SocketAnsiTty`/server live? | **DECIDED + LANDED:** the tty impls live in `lib/tui/terminal/` (a `Screen` takes any `ttyDevice`); the server is qorejs host code (`--serve`, `serve-host.js`, network in the dlopen'd `Qore.Network`) — not the host-agnostic `Tui` module. |
+| 7.5 | InlineRegion over a socket? | **LANDED (2026-10-09).** Works; one bug fixed on the way: the region allocation (`regionHeight` newlines) was written at `componentComplete`, before the socket connected, and was lost — the first frame painted over the peer's existing lines. Allocation now waits for the first ready frame (`TuiInlineRegion::allocateRegion`, from `prepareRegion` on a not-yet-ready tty). `tests/tui/test-tui-streamtty-inline.sh`. |
+| 7.6 | Reconnect / resize race on connect | **RESOLVED by design + covered.** The first frame waits for the handshake (`ready()`), the handshake carries the size, and readers connect before the document loads (`plans/done/interactive-hosting.md`). A handshake + resize in ONE write settles on the resize — same test as 7.5. |
 
 ## 8. Key insights
 
@@ -625,5 +625,8 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   (`Screen.ttyProtocol`) — see `plans/done/interactive-hosting.md` Remainder 2.
   Remaining: worker-guard dissolution (§6, moot while main-thread-only),
   thread-per-connection (§7.3's other half, deferred with wui §9.6a), and §5's
-  deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,
-  `overlaysSupported()` → terminal capability — no dedup gain).
+  deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig` — no dedup
+  gain; the `regionHeight` grow path — unneeded by modals). `overlaysSupported()`
+  → terminal capability LANDED with the placement flip. §7.5 (InlineRegion over
+  a socket) + §7.6 (connect-time resize race) covered 2026-10-09; the region
+  allocation now waits for the handshake.

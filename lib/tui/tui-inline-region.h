@@ -53,11 +53,16 @@ private:
     // (the engine, and thus this object, is typically leaked at exit so the
     // destructor never fires) and again from the destructor as a fallback.
     void emitExitSequence();
+    // Push regionHeight newlines so the region claims fresh lines. Once, on the
+    // first ready tty — componentComplete, or the first frame after a
+    // StreamTty handshake.
+    void allocateRegion();
 
     int         m_regionHeight = 0;
     bool        m_clearOnExit = false;
     bool        m_shrinkWarned = false;
     bool        m_exited = false;
+    bool        m_allocated = false;
     // log() lines emitted while fullscreen; replayed into the scrollback when
     // the region comes back. Bounded so a chatty modal cannot grow it forever.
     QStringList m_pendingLog;

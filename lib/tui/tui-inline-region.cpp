@@ -132,11 +132,13 @@ void TuiInlineRegion::componentComplete()
                  m_regionHeight, m_rows);
     }
 
-    // Allocate region: emit regionHeight newlines to push existing content up.
-    QByteArray alloc;
-    for (int i = 0; i < m_regionHeight; ++i)
-        alloc += '\n';
-    m_terminal->tty()->write(alloc);
+    // Allocate the region now on a ready tty (local: always). A StreamTty is
+    // not ready until its handshake, and its socket may not even be connected
+    // yet — bytes written now would be lost and the first frame would paint
+    // over the peer's existing lines. prepareRegion() allocates on the first
+    // ready frame instead, against the handshake's real row count.
+    if (m_terminal->tty()->ready())
+        allocateRegion();
 
     // The back/front cell buffers are sized by the first doRender (via the
     // terminal) — present()'s first-frame force covers the initial frame.
@@ -174,6 +176,17 @@ void TuiInlineRegion::prepareRegion(int termRows)
         }
     }
     m_terminal->setRegionHeight(m_regionHeight);
+    if (!m_allocated)
+        allocateRegion();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::allocateRegion()
+{
+    // Emit regionHeight newlines to push existing content up. Once only.
+    m_allocated = true;
+    m_terminal->tty()->write(QByteArray(m_regionHeight, '\n'));
 }
 
 // -----------------------------------------------------------------------------
