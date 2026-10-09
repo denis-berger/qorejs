@@ -62,8 +62,11 @@
 > (schema-driven TUI projection) LANDED** — `lib/cli-view.qml` +
 > `cli.runView(core)`: a fullscreen tree+table+form projection over the model
 > (no line grammar), live-refreshed via `subscribe`, with a per-cell-styled
-> `Tui.Table` (bool cells tinted green/red). See sequencing step 6. Remaining:
-> only the Wui projection (once `wui.md` is built). The doc captures the
+> `Tui.Table` (bool cells tinted green/red). See sequencing step 6. The Wui
+> projection LANDED too (`CliWeb`, `plans/done/cli-wui.md`). Remaining, all
+> deferred polish: UI hints, `enable`/`disable`, richer `find` operators,
+> REPL-hosts-CLI (front-end swap), `qorejs/cli` install rule, candidate menus +
+> history persistence. The doc captures the
 > shape and seams so future-us builds in one direction rather than re-deriving
 > it.
 > (2026-07-16 pass: model/grammar/renderer layer split, structured verb
@@ -121,7 +124,7 @@ front-ends drive it:
 That parallel is the load-bearing insight: **any front-end that can host the
 REPL can host the CLI** by swapping those four calls. The cooked-mode reader,
 the Tui line front-end, and (later) a full-screen TUI modal are all
-pre-existing hosts — see `tui-from-repl.md`. But the line grammar is only one
+pre-existing hosts — see `done/tui-from-repl.md`. But the line grammar is only one
 projection of the model — see §Projections.
 
 ## The command tree
@@ -437,11 +440,11 @@ reshaped — only additions (`subscribe`, `ids`, typed verb params, `caps`).
 
 ## Related
 
-- **`tui-from-repl.md`** — this is the concrete "custom command interface" that
+- **`done/tui-from-repl.md`** — this is the concrete "custom command interface" that
   doc gestures at. Its approaches #2 (`.foo` dot-commands) and #3 (modal TUI)
   are two *hosting strategies* for an instance of this framework; the framework
   itself is front-end-agnostic. Family diagram lives there.
-- **`interactive-hosting.md`** — the CLI is another front-end-agnostic command
+- **`done/interactive-hosting.md`** — the CLI is another front-end-agnostic command
   core over the runtime, a sibling to `repl`. The CLI↔REPL interop (`/js` ↔
   `repl.evaluate`) is the "command prompt that launches a JS REPL" (reverse
   pattern) meeting the forward pattern in one process.
@@ -478,7 +481,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `Tui.Table` — a cell may be `{text, fg?, bg?, attrs?}`), and the **modal seam**
   (`core.openModal`/`setModalHandler` + the `lib/cli-tui.qml` handler): a verb
   can hand the front-end a fullscreen document over the CLI's own prompt, the
-  `plans/tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
+  `plans/done/tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
   never `Qt.quit()`) with no C++ — see the RTT entry for the first user.
   **Wui projection LANDED (2026-10-03, `plans/done/cli-wui.md`)** — the third
   front-end: the pure-QML **`CliWeb`** module (`lib/cli-web/CliView.qml`,

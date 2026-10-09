@@ -614,7 +614,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `failure`). `/channel` was not built (two channels are still all that is in
   play). **`tui` from INSIDE the modal shell LANDED (2026-08-05)** — it used to
   be refused (`cli.runTui` holds the controlling terminal and `rtt-tui.qml` is a
-  second `InlineRegion`); the fix is `plans/tui-from-repl.md`'s mechanism minus
+  second `InlineRegion`); the fix is `plans/done/tui-from-repl.md`'s mechanism minus
   the C++, generalized into `lib/cli.js`: **`core.openModal(url, props) ->
   Promise` + `setModalHandler(fn)`**, implemented by `lib/cli-tui.qml` (park the
   request on a zero-interval `Timer` — a verb runs synchronously INSIDE

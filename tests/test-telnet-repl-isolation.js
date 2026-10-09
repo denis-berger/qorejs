@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: network
 // Two simultaneous connections to examples/telnet-repl.js get INDEPENDENT state
-// (plans/interactive-hosting.md, "Remainder 1"): a global set on connection A is
+// (plans/done/interactive-hosting.md, "Remainder 1"): a global set on connection A is
 // invisible on B, and dropping A leaves B usable. This is the per-connection
 // `Session` engine (plans/tui-terminal-abstraction.md §7.3) — before it, both
 // connections shared the host engine and B would have seen A's variable.

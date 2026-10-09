@@ -582,7 +582,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     (`registerQtBindings` warns on this). The embedding entry point is
     `installRuntimeOn(engine, tracker, opts)` in `lib/qore-runtime`
     (`makeRuntime` is the single-engine CLI wrapper); see
-    `examples/embed/shared-tracker.cpp` and `plans/interactive-hosting.md`.
+    `examples/embed/shared-tracker.cpp` and `plans/done/interactive-hosting.md`.
 
 23. **`QJSEngine::importModule()` is the only way to run ES module code
     (verified 6.8.2).** `engine.evaluate()` rejects `import`/`export` as

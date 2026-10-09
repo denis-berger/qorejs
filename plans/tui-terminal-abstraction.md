@@ -351,7 +351,7 @@ first-frame logic.
 > `resized()` fires on the back/region dimension mismatch, equivalent to both old
 > `sizeChanged` rules. The subclasses dropped their `doRender` overrides.
 > **RUNTIME PLACEMENT FLIP LANDED (2026-07-28)** — the piece
-> `plans/tui-from-repl.md` needed. `TuiTerminal::setPlacement()` switches
+> `plans/done/tui-from-repl.md` needed. `TuiTerminal::setPlacement()` switches
 > Fullscreen↔InlineBottom on a live terminal: `setAltScreen` on the tty (so
 > LocalTty's signal-safe `doRestore` stays correct mid-flip), the
 > `kEnterAlt`/`kRestoreAlt` bytes, `pushRestore()`, `m_forceFull` for a full
@@ -525,7 +525,7 @@ different axis of "what drives the `Screen`." Its two halves are independent:
   and rung 4's scene-tree sync drives a `Screen` (§3) over a network. Its §2.2
   names the split explicitly — this doc is the *vertical/local* rendering
   ladder; remote is the *horizontal/wire* axis.
-- **`tui-from-repl.md`** — the **temporal** axis (prompt↔modal, one process).
+- **`done/tui-from-repl.md`** — the **temporal** axis (prompt↔modal, one process).
   Consumes only this doc's *placement* half: the Inline↔Fullscreen `Placement`
   flip (§5) is what makes a clean fullscreen modal, and §5.3 (crash-safe
   restore) covers modal teardown. It does **not** need the transport half.
@@ -533,8 +533,8 @@ different axis of "what drives the `Screen`." Its two halves are independent:
 So `tui-from-repl` ships without `SocketAnsiTty`; `tui-remote` ships without
 the Placement work (InlineRegion "probably works" — its §10.15). The two
 consumers compose — a REPL-launched modal can be a remote rung-5 view — and
-`interactive-hosting.md` item **D** ("TUI over a transport") is the join of
-them. The family diagram lives in `tui-from-repl.md`'s Related section.
+`done/interactive-hosting.md` item **D** ("TUI over a transport") is the join of
+them. The family diagram lives in `done/tui-from-repl.md`'s Related section.
 
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
@@ -622,7 +622,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `done()` falls back to `interrupted`. Tests: `tests/test-session.js`,
   `test-session-cap.sh`, `tests/tui/test-serve-multiclient.sh`.
   Telnet transport LANDED 2026-10-04: `TelnetTty` + default `AutoTty` wrapper
-  (`Screen.ttyProtocol`) — see `plans/interactive-hosting.md` Remainder 2.
+  (`Screen.ttyProtocol`) — see `plans/done/interactive-hosting.md` Remainder 2.
   Remaining: worker-guard dissolution (§6, moot while main-thread-only),
   thread-per-connection (§7.3's other half, deferred with wui §9.6a), and §5's
   deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig`,

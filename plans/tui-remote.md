@@ -1,9 +1,14 @@
 # Remote QML/TUI — distributed architecture design
 
-> **Status: design exploration.** Nothing implemented. Rung-4 core decisions
-> live in §9; the rung-5 core decisions (proxy synthesis §6.3, transport/wire
-> §7, MVP slice §10) were decided 2026-07-16, backed by two probes (§5.2,
-> §6.3). Remaining open questions are marked in the §10 table.
+> **Status (2026-10-09): screen seam (`--serve`/`--remote-ui`) and state seam
+> (`--serve-state`/`--remote-state`) LANDED** — multi-client, TLS, auth,
+> per-peer authz (`plans/remote-authz.md`), log channel, source serving
+> (landing notes inline below and in the §10 table). Remaining: the rung-4
+> scene seam (§9; open rows 10.17, 10.20), serve + local TUI at once (10.4),
+> named `Device` modules, lazy subscription, reconnect delta-resync,
+> protobuf for MCUs (§11). Rung-4 core decisions live in §9; the rung-5 core
+> decisions (proxy synthesis §6.3, transport/wire §7, MVP slice §10) were
+> decided 2026-07-16, backed by two probes (§5.2, §6.3).
 
 A working document for running a QML/TUI app across a network. The central
 realization (§2.1) is that there is **one mechanism, not a family of features**:
@@ -1442,16 +1447,16 @@ orthogonal axes:
   sync drives a `Screen` (terminal-abstraction §3) remotely. §2.2 names the
   split: terminal-abstraction is the *vertical/local* rendering ladder; this
   doc is the *horizontal/wire* axis.
-- **`tui-from-repl.md` — the temporal axis (prompt↔modal, one process).**
+- **`done/tui-from-repl.md` — the temporal axis (prompt↔modal, one process).**
   Consumes only terminal-abstraction's *placement* half (Inline↔Fullscreen
   `Placement`, its §5) — purely local, no wire, not on this doc's spectrum at
   all. The two axes are independent and compose: a modal launched from the REPL
   can itself be a rung-5 view of this doc (`tui.open("dash.qml")` +
   `import Device` against a served device).
 
-`interactive-hosting.md` item **D** ("TUI over a transport") is the join: its
+`done/interactive-hosting.md` item **D** ("TUI over a transport") is the join: its
 remote half is this doc, its local half is `tui-from-repl`. The family diagram
-lives in `tui-from-repl.md`'s Related section.
+lives in `done/tui-from-repl.md`'s Related section.
 
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)

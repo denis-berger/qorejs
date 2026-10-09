@@ -183,7 +183,7 @@ Instantiates `examples/rtt-tui.qml` with the same properties
 modal shell used to be REFUSED — `cli.runTui` holds an `InlineRegion` on the
 controlling terminal and `rtt-tui.qml` is a second one, which the
 one-controlling-terminal guard (`tui-screen-base.cpp`) rejects, correctly. The
-fix is `plans/tui-from-repl.md`'s mechanism (`InlineRegion.fullscreen` + a
+fix is `plans/done/tui-from-repl.md`'s mechanism (`InlineRegion.fullscreen` + a
 `done(result)` modal contract) minus the C++: `lib/cli.js` gained
 `core.openModal(url, props) -> Promise` + `setModalHandler(fn)`, and
 `lib/cli-tui.qml` implements the handler — it parks the request on a

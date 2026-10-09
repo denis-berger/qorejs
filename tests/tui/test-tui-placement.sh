@@ -2,7 +2,7 @@
 # Runtime placement flip: an InlineRegion takes the whole terminal (alt-screen),
 # gains overlay support while it holds it, buffers log() lines with no
 # scrollback to scroll into, and hands the terminal back. Headless via
-# BufferAnsiTty — no PTY. Backs the modal-from-REPL seam (plans/tui-from-repl.md).
+# BufferAnsiTty — no PTY. Backs the modal-from-REPL seam (plans/done/tui-from-repl.md).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

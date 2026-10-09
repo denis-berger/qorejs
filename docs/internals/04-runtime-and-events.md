@@ -128,4 +128,4 @@ communicating by JSON-serialized messages. Three things to know when touching it
 - [`lib/qore-runtime/`](../../lib/qore-runtime/) · [`examples/embed/`](../../examples/embed/)
 - [Working with V4](06-v4-quirks.md) — the async/exit quirks in depth.
 - User-facing: [Async & the event loop](../qorejs/07-async.md) · [Embedding](../qorejs/11-embedding.md).
-- [`plans/interactive-hosting.md`](../../plans/interactive-hosting.md).
+- [`plans/done/interactive-hosting.md`](../../plans/done/interactive-hosting.md).

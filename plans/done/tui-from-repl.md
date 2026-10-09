@@ -309,7 +309,7 @@ hostable via approaches #2 (dot-commands) and #3 (modal TUI).
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **TUI from the REPL** — `plans/tui-from-repl.md`: **LANDED (2026-07-28)**, the
+- **TUI from the REPL** — `plans/done/tui-from-repl.md`: **LANDED (2026-07-28)**, the
   local half of interactive-hosting D. A modal TUI launched *from inside*
   `qorejs -i` as a front-end modal, not fd seizure: the new **`tui` global**
   (`app/qorejs/tui-host.{h,cpp}`, installed ONLY by `runReplTui` — cooked-mode/

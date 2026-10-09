@@ -939,7 +939,7 @@ medicine any Qt GUI app takes). Thread-per-connection (engine
 constructed inside its thread, quirk #24; frames cross to the socket
 as queued JSON, quirk #26 precedent) is deferred until a real app's
 handlers measurably stall the loop — and should then be built ONCE as
-the session infrastructure shared with `interactive-hosting.md` item
+the session infrastructure shared with `done/interactive-hosting.md` item
 C's production socket REPL (same per-connection engine/thread
 question; whichever lands first owns it).
 
@@ -2100,7 +2100,7 @@ that app (`plans/robust-zooming-origami` execution, four slices).
   proxy design §9.12 mirrors with reversed home).
 - `plans/tui-terminal-abstraction.md` — orthogonal (rendering ladder for
   terminals); WUI shares nothing below the sync layer.
-- `plans/interactive-hosting.md` item C — per-connection engine/session
+- `plans/done/interactive-hosting.md` item C — per-connection engine/session
   infrastructure, shared with §9.6 (landed as the `Session` global).
 - `plans/remote-authz.md` — principals, roles, `_acl`, per-principal
   documents; the identity layer §9.9a reuses (§11.1/§9.9a gap 2).
