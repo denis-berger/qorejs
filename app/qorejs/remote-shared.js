@@ -662,12 +662,45 @@ function injectRemoteRecord(rec, prefix) {
 //                      loopback address. 0: never. 1: always (even then).
 //   QOREJS_MDNS_NAME   instance name; default "<hostname> (<mode>)".
 //
+//
+// A specific (non-loopback) bind is announced on the interface that owns the
+// address only, and over that address family only: a client on another link,
+// or resolving the other family, would be handed an address nothing listens
+// on. Finding the interface needs the Qore.Network plugin; without it (or for
+// a host name) the announcement covers every interface. Avahi does not run on
+// loopback, so a loopback bind (QOREJS_MDNS=1) stays on every interface too.
+//
 // Best effort: no plugin, no Avahi or a refused registration costs one log
 // line, never the host. Avahi renames on a name collision ("… #2") — the
 // rename is logged. Entries vanish when this process exits (Avahi drops a
-// client's groups with its bus connection). Not handled: an Avahi restart
-// while the host runs (the entry is gone until the host restarts).
-var mdnsKeep = [];      // the D-Bus wrappers + the StateChanged relay, for life
+// client's groups with its bus connection). Avahi coming and going is
+// followed (NameOwnerChanged): one that starts after the host — boot order on
+// a device — or restarts gets the entry (again). A host-name change in Avahi
+// (its Server state leaves "running") resets the entry and registers it again
+// once running, so the SRV record names the new host.
+var mdnsKeep = [];      // the D-Bus wrappers + their signal relays, for life
+
+function mdnsScope(host, log) {
+    var every = { iface: -1, proto: -1, where: "" };
+    var ip = String(host || "").replace(/^\[|\]$/g, "");
+    if (!ip || ip === "0.0.0.0" || ip === "::" || ip === "localhost" ||
+        ip === "::1" || /^127\./.test(ip))
+        return every;
+    var N;
+    try { N = require('qore:network'); }
+    catch (e) {
+        log("mDNS: no Qore.Network plugin to find " + ip + "'s interface — announcing on all");
+        return every;
+    }
+    var owner = N.QNetworkInterface.allInterfaces().filter(function (ni) {
+        return ni.addresses.some(function (a) { return a.ip.split("%")[0] === ip; });
+    })[0];
+    if (!owner) return every;   // a host name, or an address not (yet) configured
+    // Avahi protocols: 0 IPv4, 1 IPv6.
+    return { iface: owner.index, proto: ip.indexOf(":") >= 0 ? 1 : 0,
+             where: " on " + owner.name };
+}
+
 function announceMdns(mode, host, port, scheme, log) {
     var knob = Sys.getenv("QOREJS_MDNS");
     if (knob === "0") return false;
@@ -677,60 +710,114 @@ function announceMdns(mode, host, port, scheme, log) {
     try { D = require('qore:dbus'); }
     catch (e) { log("mDNS: not announced (no Qore.DBus plugin)"); return false; }
     var AVAHI = "org.freedesktop.Avahi";
-    var srv = new D.QDBusInterface(AVAHI, "/", AVAHI + ".Server", "system");
-    var path = srv.isValid() ? srv.call("EntryGroupNew") : undefined;
-    if (!path) {
-        log("mDNS: not announced (no Avahi on the system bus" +
-            (srv.lastError() ? ": " + srv.lastError() : "") + ")");
-        return false;
-    }
-    var group = new D.QDBusInterface(AVAHI, String(path[0]), AVAHI + ".EntryGroup", "system");
     var name = Sys.getenv("QOREJS_MDNS_NAME") || (Sys.hostname() + " (" + mode + ")");
     var txt = ["mode=" + mode, "scheme=" + scheme];
-    var renames = 0;
-    // A taken name: ask Avahi for the next one ("… #2") and register again.
-    // Two ways to learn it: AddService fails at once for a name this host
-    // already announces; StateChanged says 3 for one another host has.
-    function rename() {
-        var alt = ++renames <= 10 ? srv.call("GetAlternativeServiceName", [name], "s") : undefined;
-        if (!alt) {
-            log("mDNS: name collision on \"" + name + "\", not announced");
+    var scope = mdnsScope(host, log);
+    // One generation per Avahi instance: the group of an Avahi that went away
+    // is dead, and a restarted one may hand out the same object path, so a
+    // relay of an older generation must ignore what it hears.
+    var gen = 0;
+    var watching = false;   // NameOwnerChanged subscribed: a later Avahi is seen
+
+    function announce() {
+        var my = ++gen;
+        var srv = new D.QDBusInterface(AVAHI, "/", AVAHI + ".Server", "system");
+        var path = srv.isValid() ? srv.call("EntryGroupNew") : undefined;
+        if (!path) {
+            log("mDNS: not announced (no Avahi on the system bus" +
+                (srv.lastError() ? ": " + srv.lastError() : "") + ")" +
+                (watching ? " — will announce when it starts" : ""));
             return false;
         }
-        log("mDNS: \"" + name + "\" is taken, trying \"" + alt[0] + "\"");
-        name = alt[0];
-        group.call("Reset");
+        var group = new D.QDBusInterface(AVAHI, String(path[0]), AVAHI + ".EntryGroup", "system");
+        var renames = 0;
+        var added = false;      // the entry is in the group (Reset clears it)
+        // A taken name: ask Avahi for the next one ("… #2") and register again.
+        // Two ways to learn it: AddService fails at once for a name this host
+        // already announces; StateChanged says 3 for one another host has.
+        function rename() {
+            var alt = ++renames <= 10 ? srv.call("GetAlternativeServiceName", [name], "s") : undefined;
+            if (!alt) {
+                log("mDNS: name collision on \"" + name + "\", not announced");
+                return false;
+            }
+            log("mDNS: \"" + name + "\" is taken, trying \"" + alt[0] + "\"");
+            name = alt[0];
+            group.call("Reset");
+            added = false;
+            return register();
+        }
+        function register() {
+            // interface/protocol -1 = every interface, IPv4 + IPv6 (or the
+            // bound address's, see mdnsScope); empty domain and host =
+            // Avahi's defaults (.local, this host's own name).
+            if (!group.call("AddService", [scope.iface, scope.proto, 0, name, "_qorejs._tcp",
+                                           "", "", port, txt], "iiussssqaay")) {
+                if (/collision/i.test(group.lastError())) return rename();
+                log("mDNS: registration refused: " + group.lastError());
+                return false;
+            }
+            added = true;
+            if (!group.call("Commit")) {
+                log("mDNS: registration refused: " + group.lastError());
+                return false;
+            }
+            return true;
+        }
+        // EntryGroup states: 0 uncommitted, 1 registering, 2 established,
+        // 3 collision, 4 failure.
+        group.subscribe("StateChanged", function (args) {
+            if (my !== gen) return;
+            var state = args[0];
+            if (state === 2) {
+                log("mDNS: announced \"" + name + "\" as _qorejs._tcp" + scope.where +
+                    " on port " + port);
+            } else if (state === 3) {
+                rename();
+            } else if (state === 4) {
+                log("mDNS: announcement failed: " + (args[1] || "unknown error"));
+            }
+        });
+        // Server states: 1 registering, 2 running, 3 collision (of the host
+        // name), 4 failure. Leaving "running" withdraws the host's records;
+        // an entry registered before would keep naming the old host.
+        srv.subscribe("StateChanged", function (args) {
+            if (my !== gen) return;
+            var state = args[0];
+            if (state === 2) {
+                if (!added) {
+                    log("mDNS: Avahi is running, announcing");
+                    register();
+                }
+            } else if (added) {
+                group.call("Reset");
+                added = false;
+            }
+        });
+        mdnsKeep.push(srv, group);
+        // Avahi still establishing its host name: wait for "running".
+        var st = srv.call("GetState");
+        if (st && st[0] !== 2) return true;
         return register();
     }
-    function register() {
-        // interface/protocol -1 = every interface, IPv4 + IPv6; empty domain
-        // and host = Avahi's defaults (.local, this host's own name).
-        if (!group.call("AddService", [-1, -1, 0, name, "_qorejs._tcp", "", "", port, txt],
-                        "iiussssqaay")) {
-            if (/collision/i.test(group.lastError())) return rename();
-            log("mDNS: registration refused: " + group.lastError());
-            return false;
-        }
-        if (!group.call("Commit")) {
-            log("mDNS: registration refused: " + group.lastError());
-            return false;
-        }
-        return true;
+
+    var bus = new D.QDBusInterface("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                   "org.freedesktop.DBus", "system");
+    if (bus.isValid()) {
+        bus.subscribe("NameOwnerChanged", function (args) {
+            if (args[0] !== AVAHI) return;
+            if (args[2]) {
+                log("mDNS: Avahi " + (args[1] ? "restarted" : "started") + ", announcing");
+                announce();
+            } else {
+                ++gen;  // its group died with it
+                log("mDNS: Avahi stopped — will announce again when it starts");
+            }
+        });
+        mdnsKeep.push(bus);
+        watching = true;
     }
-    // EntryGroup states: 0 uncommitted, 1 registering, 2 established,
-    // 3 collision, 4 failure.
-    group.subscribe("StateChanged", function (args) {
-        var state = args[0];
-        if (state === 2) {
-            log("mDNS: announced \"" + name + "\" as _qorejs._tcp on port " + port);
-        } else if (state === 3) {
-            rename();
-        } else if (state === 4) {
-            log("mDNS: announcement failed: " + (args[1] || "unknown error"));
-        }
-    });
-    mdnsKeep.push(srv, group);
-    return register();
+    return announce();
 }
 
 // The client side: find announced hosts. Both need the Qore.DBus plugin and

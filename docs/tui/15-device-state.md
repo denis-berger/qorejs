@@ -378,9 +378,12 @@ device's own page (see [Browser UI](#browser-ui)).
 It needs the `Qore.DBus` plugin and `avahi-daemon` on the system bus
 (Buildroot: `BR2_PACKAGE_AVAHI` + `BR2_PACKAGE_AVAHI_DAEMON` + D-Bus). Without
 them the host logs one line and runs unannounced. `QOREJS_MDNS=0` turns it
-off; `QOREJS_MDNS=1` announces even a host bound to a specific address. The
-entry disappears when the host exits. An Avahi restart while the host runs
-drops it until the host restarts.
+off; `QOREJS_MDNS=1` announces even a host bound to a specific address — on
+that address's interface and family only (finding the interface needs the
+`Qore.Network` plugin; without it, every interface). The entry disappears
+when the host exits. Avahi starting after the host (boot order), restarting,
+or changing the host name is followed: the entry is registered (again) once
+Avahi is running.
 
 **Finding a host.** `qorejs --discover [seconds]` browses for two seconds by
 default and lists what answered:

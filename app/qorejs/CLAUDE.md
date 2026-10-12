@@ -38,6 +38,9 @@ Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
   Resolve candidates in PARALLEL — a miss costs Avahi's 5 s timeout. IPv4
   needs `protocol 0` AND `aprotocol 0`. Browse via `Server2.ServiceBrowserPrepare`
   + `Start` (no race). Tests bind 0.0.0.0: resolved addresses are LAN ones.
+  Avahi lifecycle (restart, late start, host rename) is tested without root
+  against `tests/tui/fake-avahi.py` on a private bus via
+  `DBUS_SYSTEM_BUS_ADDRESS`; announce relays are generation-guarded.
 
 ## WASM host (`plans/wui-local-home.md`, `wasm/`, `wui-wasm.html`)
 

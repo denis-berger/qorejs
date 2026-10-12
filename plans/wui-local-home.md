@@ -268,9 +268,17 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   bare host name finds `<host> (<mode>)`; wrong mode refused). Resolves
   candidates × {IPv4 (proto 0/aproto 0), any} in parallel — a miss costs
   Avahi's 5 s timeout. Fixed on the way: replies with `ay`/`as` nested in a
-  container recursed until a segfault (Qt reports them as BasicType). Open:
-  re-announce after an Avahi restart, per-interface announce for a specific
-  bind, wss by address needs a cert naming the address.
+  container recursed until a segfault (Qt reports them as BasicType).
+  **Lifecycle LANDED (2026-10-12):** `NameOwnerChanged` on the bus follows
+  Avahi starting late (boot order) or restarting — a new EntryGroup per
+  generation, older relays ignore (a restarted Avahi reuses group paths);
+  Server `StateChanged` leaving 2 (host-name change) resets the group, back
+  at 2 re-adds; `GetState` ≠ 2 at announce time waits. A specific bind
+  (`QOREJS_MDNS=1`) is announced on the owning interface + its family only
+  (`QNetworkInterface` via `Qore.Network`; loopback/unknown ⇒ all).
+  Test: `tests/tui/test-mdns-restart.sh` against `fake-avahi.py` on a
+  private bus passed as `DBUS_SYSTEM_BUS_ADDRESS` (no root needed).
+  Open: wss by address needs a cert naming the address.
 
 ## 7. Decision (2026-10-06): one app, three hosts — not one artifact
 
