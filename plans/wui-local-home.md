@@ -193,8 +193,12 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   engine) and logs in at `/_qore/login` — the identity is the HttpOnly
   cookie, the token never stored; foreign pages keep localStorage pairing.
   Limits: the page can't load while the device is down (no service worker,
-  so offline start only helps a page served elsewhere); a cookie that
-  expires mid-session surfaces as a reconnect loop until reload; a device
+  so offline start only helps a page served elsewhere); ~~a cookie that
+  expires mid-session surfaces as a reconnect loop until reload~~ (fixed
+  2026-10-12: the engine reports link up/down via `WasmPage.notify`
+  `connected`/`disconnected`; while down, the own page probes
+  `/_qore/session` with 1→15 s backoff — 401 shows the login form, 200 or
+  link-up stops probing; test §7 "expired mid-link"); a device
   reached by a NAME other than its own `<hostname>.local` is foreign to the
   gate (`sameOriginLiteral`) — list it in `QOREJS_ALLOW_ORIGIN`. Test:
   `test-wasm-offline-start.sh` §7.

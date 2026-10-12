@@ -106,7 +106,38 @@
     function pairMsg(text) { document.getElementById("qore-pair-msg").textContent = text; }
 
     // Engine -> page events (WasmPage.notify, wasm/wasm-page.cpp).
+    // The own page's session can expire while the link is up (the device
+    // checks the cookie only at the upgrade); the next reconnect is refused
+    // with a 401 the engine sees as a plain close. So while the link is down,
+    // probe /_qore/session with backoff: 401 ⇒ log in again; 200 ⇒ the
+    // session is fine, reconnecting is the document's business; unreachable
+    // ⇒ the device is down, try again later.
+    var probeTimer = null, probeDelay = 1000, linkDown = false;
+    function stopProbe() { clearTimeout(probeTimer); probeTimer = null; probeDelay = 1000; }
+    function probeSession() {
+      probeTimer = null;
+      fetch("/_qore/session", { cache: "no-store" }).then(function (r) {
+        if (r.status === 401) {
+          stopProbe();
+          return askToken("Your session at " + endpoint + " has expired. Log in again.");
+        }
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        stopProbe();
+      }).catch(function () {
+        if (!linkDown || probeTimer !== null) return;
+        probeTimer = setTimeout(probeSession, probeDelay);
+        probeDelay = Math.min(probeDelay * 2, 15000);
+      });
+    }
+
     window.__qoreOnHostEvent = function (ev, detail) {
+      if (ev === "connected") { linkDown = false; return stopProbe(); }
+      if (ev === "disconnected") {
+        linkDown = true;
+        if (ownPage && probeTimer === null && document.getElementById("qore-pair").hidden)
+          probeTimer = setTimeout(probeSession, 0);
+        return;
+      }
       if (ev !== "unauthorized") return;
       // A stored token the device turns down is stale: drop it, so the next
       // load asks instead of failing the same way.

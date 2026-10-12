@@ -39,7 +39,7 @@ tui                                     // ONLY under `qorejs -i` on a TTY:
                                         // live engine state, close(), busy(). Nested modals refused.
 WasmFs                                  // ONLY in the wasm remote-state host: persist() flushes the
                                         // IDBFS cache dir to IndexedDB (coalesced, fire-and-forget).
-WasmPage                                // ONLY in the wasm remote-state host: notify(event, detail)
+WasmPage                                // ONLY in the wasm remote-state host: notify(event, detail) -> page `__qoreOnHostEvent`; events `unauthorized`, `connected`, `disconnected`
                                         // calls the page's window.__qoreOnHostEvent (pairing prompt).
 repl                                    // shared REPL eval core: evaluate(src)->display,
                                         // evaluateLogged(src)->{result,log}, isComplete(src)->bool,

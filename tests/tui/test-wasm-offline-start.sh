@@ -16,7 +16,8 @@
 #      down (cached start) is dropped and the form asks again;
 #   7. device-served (build-wasm/web over https): no ?ws= ⇒ wss to the device
 #      that served the page; on an authz device the own page logs in for a
-#      cookie (wrong token refused, nothing kept in localStorage).
+#      cookie (wrong token refused, nothing kept in localStorage); a session
+#      that expires while the link is up asks for a login on the next connect.
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
 # (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
@@ -188,6 +189,29 @@ else
     expect 1 $? "device-served authz: the login sets the cookie and the reload connects"
     visit T "" "$ONLINE && localStorage.length === 0" 30000
     expect 1 $? "device-served authz: the cookie carries a new visit; no token in localStorage"
+    stop_dev
+    # A session that expires while the link is up: the device checks the
+    # cookie only at the upgrade, so it bites on the next connect — a 401 the
+    # engine sees as a bare close. One visit: log in (marker in sessionStorage,
+    # which survives the reload; stored as a string), connect, outlive the
+    # 5 s TTL, then the device restarts. The page must ask for a login again.
+    DEV_ENV="$TLS QOREJS_REMOTE_TOKENS=ops:s3cr3t QOREJS_WEB_SESSION_TTL=5 QOREJS_WEB_SECRET=k-exp"
+    start_dev
+    visit U "" "(function () {
+        if ($form && $msg.indexOf('needs a token') >= 0 && sessionStorage.getItem('sent') !== '1') {
+            sessionStorage.setItem('sent', '1');
+            document.getElementById('qore-pair-token').value = 's3cr3t';
+            document.getElementById('qore-pair').requestSubmit();
+        }
+        return $form && $msg.indexOf('expired') >= 0;
+    })()" 45000 &
+    vpid=$!
+    for _ in $(seq 1 300); do grep -q 'via session cookie' "$tmp/dev.log" && break; sleep 0.1; done
+    grep -q 'via session cookie' "$tmp/dev.log" || echo "(the page never connected by cookie)"
+    sleep 6
+    stop_dev; start_dev
+    wait "$vpid"
+    expect 1 $? "device-served authz: a session expired mid-link asks for a login on the next connect"
     stop_dev; DEV_ENV=""; DEV_ARGS=""; PAGE_URL=""
 fi
 

@@ -330,7 +330,11 @@ device's own page, it logs in at `/_qore/login` on an authz device and holds
 the session cookie, not the token. Reached by its own `<hostname>.local` it is
 still the own page; by any other name it is a foreign origin to the gate (DNS
 rebinding — see `sameOriginLiteral`): list that name in
-`QOREJS_ALLOW_ORIGIN`. The page can't load while the device
+`QOREJS_ALLOW_ORIGIN`. The device checks the cookie only when a connection
+opens, so a session that expires (`QOREJS_WEB_SESSION_TTL`) while the link is
+up is noticed on the next connect: whenever the link drops, the page asks
+`/_qore/session` until the device answers, and shows the login form again if
+the session is gone. The page can't load while the device
 is down (nothing caches it yet), so the IDBFS offline start only helps a page
 served from elsewhere.
 

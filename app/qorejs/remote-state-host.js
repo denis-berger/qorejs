@@ -299,6 +299,14 @@ function main() {
         //     never learns about logging.
         ws.message.connect(onLogFrame);
         ws.message.connect(onErrorFrame);
+        // wasm: link up/down to the page. A cookie checked at the upgrade
+        // (the own page's identity) can expire while the link is up; the next
+        // reconnect is then refused with a bare HTTP 401 — just a close here —
+        // so the page probes /_qore/session itself on `disconnected`.
+        if (typeof WasmPage !== "undefined") {
+            ws.connected.connect(function () { WasmPage.notify("connected", ""); });
+            ws.closed.connect(function () { WasmPage.notify("disconnected", ""); });
+        }
         if (LOG_LEVEL && !offline)
             ws.send(JSON.stringify({ t: "logfilter", "default": LOG_LEVEL }));
 
