@@ -106,6 +106,7 @@ down (device -> client):
   {"t":"ret","rid":N,"value":…,"error":""}   a method return
   {"t":"error","msg":"..."}                  e.g. no property / read-only
   {"t":"error","code":"unauthorized"}        bad/missing hello token (then close)
+  {"t":"error","code":"busy"}                too many unidentified peers (then close)
   {"t":"error","code":"forbidden","name":"…"} write/exec denied on a readable member
   {"t":"log","rec":{"level":"wrn","category":"device","file":"…","line":N,
                     "time":1753500000000,"msg":"…"}}   a device log record

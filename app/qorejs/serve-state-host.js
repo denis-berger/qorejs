@@ -575,7 +575,10 @@ function main() {
             peers.forEach(function (p) { if (p.role === undefined) pending++; });
             if (pending > MAX_PENDING) {
                 log("✋ peer", peer.id, "refused —", MAX_PENDING, "unidentified peers already");
-                sendTo(peer, { t: "error", code: "unauthorized", msg: "too many pending peers" });
+                // "busy", not "unauthorized": a capacity refusal says nothing
+                // about the peer's token (the wasm page drops a stored token
+                // on "unauthorized").
+                sendTo(peer, { t: "error", code: "busy", msg: "too many pending peers" });
                 try { ws.close(4001, "busy"); } catch (e) {}
                 dropPeer(peer, "pending cap");
                 return;

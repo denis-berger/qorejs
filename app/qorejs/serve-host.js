@@ -398,7 +398,7 @@ if (!startupOk) {
             livePeers.forEach(function (p) { if (p.role === undefined) pending++; });
             if (pending > MAX_PENDING) {
                 print("✋ refused —", MAX_PENDING, "unidentified peers already");
-                sendTo(ws, peer, { t: "error", code: "unauthorized",
+                sendTo(ws, peer, { t: "error", code: "busy",
                                    msg: "too many pending peers" });
                 try { ws.close(4001, "busy"); } catch (e) {}
                 dropPeer(ws, peer, "pending cap");
