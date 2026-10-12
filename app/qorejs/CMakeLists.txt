@@ -101,10 +101,59 @@ if(EMSCRIPTEN)
         BASE "${CMAKE_SOURCE_DIR}/examples/wui"
         FILES "${CMAKE_SOURCE_DIR}/examples/wui/todo.qml"
               "${CMAKE_SOURCE_DIR}/examples/wui/device-app.qml")
-    # A stamped custom target, not a POST_BUILD step: POST_BUILD runs only
-    # when qorejs relinks, so an edit to an asset alone (the page, sw.js)
-    # left stale copies behind. This re-runs on any asset change AND on a
-    # relink (qorejs is an executable target in DEPENDS ⇒ file-level dep).
+    # web/: exactly the page payload, for a device to serve
+    # (`--serve-state ... --web-root build-wasm/web`, wui-local-home §6)
+    # without exposing the build tree. index.html opens ?app=remote.
+    #
+    # Custom commands, not a POST_BUILD step: POST_BUILD runs only when qorejs
+    # relinks, so an edit to an asset alone (the page, sw.js) left stale
+    # copies behind. Two steps, so a page edit does not redo the wasm one:
+    #   - qorejs.wasm (on a relink): the build tree keeps the debug build;
+    #     web/ gets it optimized for size and without DWARF/`name` (35 MB ->
+    #     ~8.4 MB) by the emsdk's own wasm-opt. QOREJS_WASM_WEB_OPTIMIZE=OFF
+    #     copies it as built (to debug the device-served page).
+    #   - the page assets (on any change, or a relink).
+    # Both write a gzip -9 sibling (<file>.gz) beside the larger files, which
+    # serveStatic sends as Content-Encoding: gzip (wasm ~8.4 -> ~2.7 MB on the
+    # wire). A deploy may drop the plain copies: a gz-only file still serves.
+    option(QOREJS_WASM_WEB_OPTIMIZE "wasm-opt -Oz + strip debug info for build-wasm/web/qorejs.wasm" ON)
+    get_filename_component(_em_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    find_program(QOREJS_WASM_OPT wasm-opt HINTS "${_em_dir}/../bin")
+    find_program(QOREJS_GZIP gzip)
+    set(_web "${CMAKE_BINARY_DIR}/web")
+    set(_gzip_wasm)
+    set(_gzip_assets)
+    if(QOREJS_GZIP)
+        set(_gzip_wasm COMMAND "${QOREJS_GZIP}" -9 -n -k -f "${_web}/qorejs.wasm")
+        set(_gzip_assets COMMAND "${QOREJS_GZIP}" -9 -n -k -f
+            "${_web}/qorejs.js" "${_web}/qtloader.js" "${_web}/wui.js"
+            "${_web}/wui-wasm.html" "${_web}/todo.css")
+    else()
+        message(WARNING "gzip not found: build-wasm/web/ gets no precompressed .gz siblings")
+    endif()
+
+    set(_web_wasm "${_web}/qorejs.wasm")
+    if(QOREJS_WASM_WEB_OPTIMIZE AND QOREJS_WASM_OPT)
+        # Feature flags by hand: the linked module carries no target_features
+        # section to detect them from.
+        set(_wasm_step COMMAND "${QOREJS_WASM_OPT}" -Oz
+            --enable-bulk-memory --enable-mutable-globals --enable-sign-ext
+            --enable-nontrapping-float-to-int --strip-debug --strip-producers
+            "$<TARGET_FILE_DIR:qorejs>/qorejs.wasm" -o "${_web_wasm}")
+    else()
+        if(QOREJS_WASM_WEB_OPTIMIZE)
+            message(WARNING "wasm-opt not found beside ${CMAKE_CXX_COMPILER}: build-wasm/web/qorejs.wasm keeps its debug info (~35 MB)")
+        endif()
+        set(_wasm_step COMMAND ${CMAKE_COMMAND} -E copy
+            "$<TARGET_FILE_DIR:qorejs>/qorejs.wasm" "${_web_wasm}")
+    endif()
+    add_custom_command(OUTPUT "${_web_wasm}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_web}"
+        ${_wasm_step}
+        ${_gzip_wasm}
+        DEPENDS qorejs
+        VERBATIM)
+
     set(_wasm_page_assets
         "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
         "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
@@ -116,20 +165,17 @@ if(EMSCRIPTEN)
     add_custom_command(OUTPUT "${_wasm_web_stamp}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${_wasm_page_assets} "${CMAKE_BINARY_DIR}/"
-        # web/: exactly the page payload, for a device to serve
-        # (`--serve-state ... --web-root build-wasm/web`, wui-local-home §6)
-        # without exposing the build tree. index.html opens ?app=remote.
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_web}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${_wasm_web_only} ${_wasm_page_assets}
             "$<TARGET_FILE_DIR:qorejs>/qorejs.js"
-            "$<TARGET_FILE_DIR:qorejs>/qorejs.wasm"
             "$<TARGET_FILE_DIR:qorejs>/qtloader.js"
-            "${CMAKE_BINARY_DIR}/web/"
+            "${_web}/"
+        ${_gzip_assets}
         COMMAND ${CMAKE_COMMAND} -E touch "${_wasm_web_stamp}"
         DEPENDS qorejs ${_wasm_page_assets} ${_wasm_web_only}
         VERBATIM)
-    add_custom_target(qorejs-wasm-web ALL DEPENDS "${_wasm_web_stamp}")
+    add_custom_target(qorejs-wasm-web ALL DEPENDS "${_wasm_web_stamp}" "${_web_wasm}")
 endif()
 
 if(NOT EMSCRIPTEN)

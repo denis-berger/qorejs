@@ -346,7 +346,14 @@ refused and the page simply can't load while the device is down. Use a cert
 the phone trusts (a private CA installed on the phones, or a public cert) to
 get offline page load. The worker is registered once the page has loaded, and
 fills its cache by revalidating against the browser's HTTP cache, so the
-payload (~35 MB of wasm) is still downloaded only once.
+payload is still downloaded only once.
+
+**Payload size.** The build writes `build-wasm/web/qorejs.wasm` optimized for
+size and without debug info (~8.4 MB; the build tree keeps the ~35 MB debug
+build), plus gzip siblings of the larger files that the device sends
+compressed: about 2.7 MB of wasm on the wire. To save flash, ship only the
+`.gz` copies of `qorejs.wasm` and `qorejs.js`: every browser accepts gzip.
+`-DQOREJS_WASM_WEB_OPTIMIZE=OFF` keeps the debug build in `web/` too.
 
 ## Source serving
 

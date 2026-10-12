@@ -261,9 +261,12 @@ else
     expect 1 $? "offline page: online visit installs the service worker"
     # One download, not two: the page fetched the wasm in full; the worker's
     # precache, registered after the engine loaded, revalidated it (304).
+    # And small: web/ holds the size-optimized wasm (~8.4 MB) plus its gzip
+    # sibling, which the device sends compressed (~2.7 MB on the wire).
     read -r pb wb <"$tmp/bytes"
-    if [ "$pb" != - ] && [ "$wb" != - ] && [ "$pb" -gt 1000000 ] && [ "$wb" -lt 100000 ]; then
-        echo "ok: offline page: first visit downloads qorejs.wasm once (page $pb B, worker $wb B)"
+    if [ "$pb" != - ] && [ "$wb" != - ] && [ "$pb" -gt 1000000 ] && [ "$pb" -lt 4000000 ] \
+       && [ "$wb" -lt 100000 ]; then
+        echo "ok: offline page: first visit downloads qorejs.wasm once, gzipped (page $pb B, worker $wb B)"
     else
         echo "FAIL: offline page: qorejs.wasm transfer page=$pb B worker=$wb B"; fails=$((fails + 1))
     fi

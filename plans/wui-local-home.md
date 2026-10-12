@@ -224,7 +224,7 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   page load needs the private-CA or public-cert path. Firefox / iOS Safari
   not probed. A smoke for it must model trust with the SPKI-list flag, not
   `--ignore-certificate-errors` (which `test-wasm-offline-start.sh` uses).
-  Payload to cache: `qorejs.wasm` ~35 MB.
+  Payload to cache: `qorejs.wasm` ~35 MB (RelWithDebInfo; ~8.4 MB stripped).
   **LANDED (2026-10-12):** `app/qorejs/wasm/sw.js`, copied into
   `build-wasm/web/` only, registered by the own page (`wui-wasm.html`
   `start()`; `data-sw="ready"` once cached). Network first (no drift between
@@ -232,13 +232,19 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   after 5 s without response headers; precaches the payload on install
   with `cache: "no-cache"` (revalidate ⇒ 304 against the HTTP cache), and
   the page registers it only after `qtLoad()` resolves — so the first visit
-  downloads `qorejs.wasm` ONCE (§8 asserts page ~35 MB / worker ~300 B via
+  downloads `qorejs.wasm` ONCE (§8 asserts page ~2.7 MB / worker ~300 B via
   resource-timing `transferSize` read over CDP in each target). Build fix
   alongside: the `web/` copy was a POST_BUILD step that skipped asset-only
   edits; now a stamped `qorejs-wasm-web` target. Never handles
   `/_qore/`, non-GET or cross-origin. Self-signed click-through: registration
   refused, logged with `console.info`, behavior unchanged. Test:
   `test-wasm-offline-start.sh` §8 (SPKI-pinned trust).
+  **Payload size (2026-10-12):** web/ wasm = `wasm-opt -Oz --strip-debug`
+  of the RelWithDebInfo build (35.0 MB: 22.3 MB DWARF + 3.1 MB `name` ->
+  8.4 MB; 12 s, only on a relink) + gzip -9 siblings that `serveStatic`
+  sends as `Content-Encoding: gzip` (2.66 MB on the wire, §8 asserts
+  < 4 MB). Remaining 8.4 MB = 7.6 MB code + 1.8 MB data, mostly Qt; next
+  lever would be a feature-trimmed Qt-for-wasm build. Brotli not measured.
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
   private CA. (Device-served first cut above.)
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf

@@ -47,6 +47,9 @@ Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
   TRUSTED https origin. Chrome's `--ignore-certificate-errors` lets it install
   anyway — test SW behavior with `--ignore-certificate-errors-spki-list`.
   Never let it handle `/_qore/`.
+- `build-wasm/web/qorejs.wasm` is `wasm-opt -Oz` + stripped (~8.4 MB), with
+  gzip siblings `serveStatic` sends compressed; the build-tree copy keeps DWARF.
+  Debug the device-served page with `-DQOREJS_WASM_WEB_OPTIMIZE=OFF`.
 
 ## REPL (`-i`, `docs/qorejs/08-repl.md`)
 
