@@ -12,7 +12,9 @@
 // (default: the shell's data-wui-status is "open") and, once true, waits a
 // beat for the first paint, prints the page's outerHTML between DOM-BEGIN /
 // DOM-END lines and, unless out is "-", writes a PNG screenshot. Exit 1 on
-// timeout. exit() is deferred (quirk #7): every failure path returns.
+// timeout. The page's console calls print as `CONSOLE <type> <args>` lines
+// (outside the DOM block). exit() is deferred (quirk #7): every failure path
+// returns.
 var Q = require('qore:httpserver');
 
 var wsUrl = argv[1], url = argv[2], size = (argv[3] || "1280x800").split("x");
@@ -40,6 +42,12 @@ var guard = setTimeout(function () { fail("timeout after " + timeoutMs + " ms");
 
 ws.message.connect(function (t) {
     var m = JSON.parse(t);
+    if (m.method === "Runtime.consoleAPICalled") {   // the page's console, for greps
+        print("CONSOLE " + m.params.type + " " + m.params.args.map(function (a) {
+            return a.value !== undefined ? String(a.value) : (a.description || a.type);
+        }).join(" "));
+        return;
+    }
     var w = m.id && waiting[m.id];
     if (!w) return;
     delete waiting[m.id];
@@ -50,6 +58,7 @@ ws.connected.connect(function () {
     call("Emulation.setDeviceMetricsOverride",
          { width: Number(size[0]), height: Number(size[1]), deviceScaleFactor: 1, mobile: Number(size[0]) < 600 })
     .then(function () { return call("Page.enable"); })
+    .then(function () { return call("Runtime.enable"); })
     .then(function () { return call("Page.navigate", { url: url }); })
     .then(function () {
         var t0 = Date.now();

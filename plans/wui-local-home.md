@@ -1,7 +1,9 @@
 # WUI local home — the engine on the phone
 
-Status: §7 DECIDED (2026-10-06) — one source, three hosts; nothing landed
-yet. Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+Status: §7 DECIDED (2026-10-06) — one source, three hosts. LANDED: the
+device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
+3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12). Open:
+§6 (wss/discovery/admission), BLE (§5, spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
@@ -156,7 +158,8 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
 ## 6. Shared blockers (any phone home over IP)
 
 - `--serve-state` Origin check rejects the webview origin — needs an
-  explicit allowlist.
+  explicit allowlist. **Exists:** `QOREJS_ALLOW_ORIGIN` (used by the wasm
+  smoke); still the ONLY gate for a browser peer without authz.
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
   private CA.
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf
@@ -252,7 +255,8 @@ something actually hurts.
    document runs on the main engine), SSR (no server).
 3. BLE: either `Qore.Bluetooth` under Qt for Android against a real board
    (3.B), or a Capacitor BLE adapter called from a WASM shim (3.A).
-4. Offline `import Device` (§4 option 1).
+4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
+   (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**
    `examples/wui/device-app.qml` (a Wui `Page` touching the device ONLY via
    `import Device`) runs in the browser's wasm engine, rendered in-page

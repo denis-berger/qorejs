@@ -9,7 +9,8 @@
 #      renders the app from the cache (`link: connecting…`);
 #   2. a fresh profile with the device down renders nothing;
 #   3. a custom ?env.QOREJS_DEVICE_CACHE=<deep dir> persists the same way;
-#   4. ?env.QOREJS_DEVICE_CACHE= (empty) disables the cache.
+#   4. ?env.QOREJS_DEVICE_CACHE= (empty) disables the cache;
+#   5. ?env. accepts QOREJS_* names only and never the auth tokens.
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
 # (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
@@ -103,6 +104,25 @@ stop_dev;  visit C "$q" "$OFFLINE" 20000; expect 1 $? "custom dir: offline resta
 q="&env.QOREJS_DEVICE_CACHE="
 start_dev; visit D "$q" "$ONLINE" 20000;  expect 1 $? "cache off: online visit renders"
 stop_dev;  visit D "$q" "$RENDERED" 8000; expect 0 $? "cache off: offline restart renders nothing"
+
+# --- 5. ?env. knob filter -----------------------------------------------------
+# QOREJS_* names only, never the auth tokens: the refused ones warn on the
+# console, an accepted one doesn't.
+q="&env.QOREJS_REMOTE_TOKEN=x&env.QOREJS_REMOTE_PRINCIPAL_TOKEN=x&env.HOME=/x&env.QOREJS_REMOTE_LOG_PREFIX=zz."
+start_dev; visit E "$q" "$ONLINE" 20000; expect 1 $? "env filter: page still renders"
+stop_dev
+for k in QOREJS_REMOTE_TOKEN QOREJS_REMOTE_PRINCIPAL_TOKEN HOME; do
+    if grep -q "^CONSOLE warning ignored query knob: env\.$k\$" "$tmp/cdp.out"; then
+        echo "ok: env filter refuses $k"
+    else
+        echo "FAIL: env filter let $k through"; fails=$((fails + 1))
+    fi
+done
+if grep -q "ignored query knob: env\.QOREJS_REMOTE_LOG_PREFIX" "$tmp/cdp.out"; then
+    echo "FAIL: env filter refused QOREJS_REMOTE_LOG_PREFIX"; fails=$((fails + 1))
+else
+    echo "ok: env filter accepts QOREJS_REMOTE_LOG_PREFIX"
+fi
 
 [ "$fails" = 0 ] || { echo "$fails check(s) failed"; exit 1; }
 echo "ALL PASS"

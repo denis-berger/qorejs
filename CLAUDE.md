@@ -420,6 +420,15 @@ Ideas and explorations — see `plans/` for details. No version assignment.
 Each entry: status + pointer + rules that bind new code. Full findings, test
 lists and history live in the pointed plan's "Status record" section.
 
+- **WUI local home** — `plans/wui-local-home.md`: device-hosted home, offline
+  `import Device` (`QOREJS_DEVICE_CACHE`) and the WASM host (`build-wasm/`,
+  `wui-wasm.html?app=remote&ws=host:port`, IDBFS offline start) LANDED
+  (2026-10-12). Open: §6 wss/discovery/admission, BLE (spike 3). Rules: wasm
+  code is `EMSCRIPTEN`/`Q_OS_WASM`-guarded, desktop untouched; no handshake
+  headers from a browser WebSocket (`QOREJS_REMOTE_TOKEN` can't work from
+  wasm — `QOREJS_ALLOW_ORIGIN` is the gate); page `?env.` knobs are `QOREJS_*`
+  only, never tokens; `QT_WASM_EXTRA_EXPORTED_METHODS` is ONE comma string.
+  Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`.
 - **WUI native client** — `plans/wui-native-client.md`: IDEA (2026-10-07).
   Render the Wui vocabulary without a browser — one native patcher + native
   element implementations, two transports: remote client (full Qt-enabled,
