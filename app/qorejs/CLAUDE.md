@@ -42,6 +42,11 @@ Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
   `QOREJS_*` only, never tokens.
 - `QT_WASM_EXTRA_EXPORTED_METHODS` is ONE comma string.
 - Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`.
+  Rebuild first with emsdk loaded (`source ~/dev/emsdk/emsdk_env.sh`).
+- Service worker (`wasm/sw.js`, `build-wasm/web/` only) installs only from a
+  TRUSTED https origin. Chrome's `--ignore-certificate-errors` lets it install
+  anyway — test SW behavior with `--ignore-certificate-errors-spki-list`.
+  Never let it handle `/_qore/`.
 
 ## REPL (`-i`, `docs/qorejs/08-repl.md`)
 

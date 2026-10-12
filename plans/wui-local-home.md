@@ -192,8 +192,9 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   `/_qore/session` before booting (a refused upgrade is just a 1006 to the
   engine) and logs in at `/_qore/login` — the identity is the HttpOnly
   cookie, the token never stored; foreign pages keep localStorage pairing.
-  Limits: the page can't load while the device is down (no service worker,
-  so offline start only helps a page served elsewhere); ~~a cookie that
+  Limits: ~~the page can't load while the device is down~~ (service worker
+  LANDED 2026-10-12, but only with a trusted cert — see the SW spike below);
+  ~~a cookie that
   expires mid-session surfaces as a reconnect loop until reload~~ (fixed
   2026-10-12: the engine reports link up/down via `WasmPage.notify`
   `connected`/`disconnected`; while down, the own page probes
@@ -210,6 +211,29 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   and `trustedHost` (SSR). Not covered: Avahi conflict renames
   (`cm4-2.local`). Test: `test-wui-rung0.sh` §3 (raw upgrade with a `Host`
   override).
+- **Service worker for the device-served page — SPIKED (2026-10-12),
+  Chrome 154 headless, LAN IP origin, `--serve-state --web-root`:**
+  | origin | SW register | offline reload |
+  |---|---|---|
+  | `http://<lan-ip>` | no API (not a secure context) | — |
+  | https self-signed, user clicked through (`thisisunsafe`) | `SecurityError: An SSL certificate error occurred when fetching the script` | — |
+  | same, CDP `Security.setIgnoreCertificateErrors` | same SecurityError | — |
+  | https, cert TRUSTED (`--ignore-certificate-errors-spki-list` = valid chain) | ok | page served from cache |
+  | `--ignore-certificate-errors` (test-only flag) | ok | ok — **masks the real behavior** |
+  So a click-through self-signed cert can never install a SW: offline
+  page load needs the private-CA or public-cert path. Firefox / iOS Safari
+  not probed. A smoke for it must model trust with the SPKI-list flag, not
+  `--ignore-certificate-errors` (which `test-wasm-offline-start.sh` uses).
+  Payload to cache: `qorejs.wasm` ~35 MB.
+  **LANDED (2026-10-12):** `app/qorejs/wasm/sw.js`, copied into
+  `build-wasm/web/` only, registered by the own page (`wui-wasm.html`
+  `start()`; `data-sw="ready"` once cached). Network first (no drift between
+  page, engine and device), a cached copy answers on a network error or
+  after 5 s without response headers; precaches the payload on install
+  (`cache: "reload"`, so the first visit downloads it twice); never handles
+  `/_qore/`, non-GET or cross-origin. Self-signed click-through: registration
+  refused, logged with `console.info`, behavior unchanged. Test:
+  `test-wasm-offline-start.sh` §8 (SPKI-pinned trust).
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
   private CA. (Device-served first cut above.)
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf

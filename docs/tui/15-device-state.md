@@ -334,9 +334,18 @@ rebinding — see `sameOriginLiteral`): list that name in
 opens, so a session that expires (`QOREJS_WEB_SESSION_TTL`) while the link is
 up is noticed on the next connect: whenever the link drops, the page asks
 `/_qore/session` until the device answers, and shows the login form again if
-the session is gone. The page can't load while the device
-is down (nothing caches it yet), so the IDBFS offline start only helps a page
-served from elsewhere.
+the session is gone.
+
+**Offline page load.** The page installs a service worker (`sw.js`) that
+keeps a copy of the page payload, so it still opens while the device is down
+and renders the app from the cached interface (`link: connecting…`). Online
+it always fetches from the device first, so page, engine and device never
+drift apart. Browsers install a service worker only from a **trusted** https
+origin: with a self-signed cert the user clicked through, registration is
+refused and the page simply can't load while the device is down. Use a cert
+the phone trusts (a private CA installed on the phones, or a public cert) to
+get offline page load. The first visit downloads the payload twice (page +
+cache, ~35 MB of wasm).
 
 ## Source serving
 

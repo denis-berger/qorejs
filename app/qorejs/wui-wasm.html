@@ -222,6 +222,19 @@
     // offline start decides what to show.
     function start() {
       if (!ownPage) return boot();
+      // The device's own page: a service worker (wasm/sw.js, shipped only in
+      // build-wasm/web/) keeps it loadable while the device is down. Refused
+      // on a self-signed cert the user clicked through — then this is a no-op.
+      // data-sw="ready" once the payload is cached (tests wait for it).
+      if (navigator.serviceWorker) {
+        navigator.serviceWorker.register("sw.js").then(function () {
+          return navigator.serviceWorker.ready;
+        }).then(function () {
+          document.documentElement.setAttribute("data-sw", "ready");
+        }, function (e) {
+          console.info("offline page load unavailable:", e.message);
+        });
+      }
       fetch("/_qore/session", { cache: "no-store" }).then(function (r) {
         if (r.status === 401) return askToken("The device at " + endpoint + " needs a token.");
         boot();

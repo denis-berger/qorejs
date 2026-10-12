@@ -114,6 +114,7 @@ if(EMSCRIPTEN)
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html"
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/sw.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
             "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
             "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css"

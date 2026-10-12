@@ -17,7 +17,9 @@
 #   7. device-served (build-wasm/web over https): no ?ws= ⇒ wss to the device
 #      that served the page; on an authz device the own page logs in for a
 #      cookie (wrong token refused, nothing kept in localStorage); a session
-#      that expires while the link is up asks for a login on the next connect.
+#      that expires while the link is up asks for a login on the next connect;
+#   8. the same page with a TRUSTED cert installs a service worker and loads
+#      (from it) while the device is down.
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
 # (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
@@ -62,10 +64,13 @@ start_dev() {
 
 # visit <profile> <extra-query> <until-js> <timeout-ms>: one Chrome run on a
 # PERSISTENT profile (unlike chrome-cdp.sh's cdp_dom, which wipes it per call).
+# CHROME_TLS: how Chrome treats the self-signed cert. The default flag also
+# lets a service worker install, which a real click-through never does — §8
+# models a TRUSTED cert with an SPKI pin instead.
 visit() {
     local prof="$tmp/prof-$1" cpid dport="" wsu rc
     mkdir -p "$prof"; rm -f "$prof/DevToolsActivePort"
-    "$chrome" --headless=new --disable-gpu --no-sandbox --remote-debugging-port=0 --ignore-certificate-errors \
+    "$chrome" --headless=new --disable-gpu --no-sandbox --remote-debugging-port=0 ${CHROME_TLS:---ignore-certificate-errors} \
         --remote-allow-origins='*' --user-data-dir="$prof" about:blank >/dev/null 2>&1 &
     cpid=$!
     for _ in $(seq 1 100); do [ -s "$prof/DevToolsActivePort" ] && break; sleep 0.1; done
@@ -213,6 +218,34 @@ else
     wait "$vpid"
     expect 1 $? "device-served authz: a session expired mid-link asks for a login on the next connect"
     stop_dev; DEV_ENV=""; DEV_ARGS=""; PAGE_URL=""
+fi
+
+# --- 8. device-served page loads while the device is down ------------------------
+# The service worker (wasm/sw.js) installs only from a trusted https origin:
+# Chrome refuses it after a cert click-through. Trust is modelled by pinning
+# the cert's SPKI (a valid chain, as a private CA or public cert would give).
+if [ ! -f "$WASM_DIR/web/sw.js" ]; then
+    echo "SKIP: offline page load (no $WASM_DIR/web/sw.js — rebuild the wasm target)"
+elif ! openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key8.pem" -out "$tmp/cert8.pem" \
+        -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 >/dev/null 2>&1; then
+    echo "SKIP: offline page load (no openssl)"
+else
+    spki=$(openssl x509 -in "$tmp/cert8.pem" -pubkey -noout | openssl pkey -pubin -outform der \
+           | openssl dgst -sha256 -binary | base64)
+    CHROME_TLS="--ignore-certificate-errors-spki-list=$spki"
+    DEV_ENV="QOREJS_TLS_CERT=$tmp/cert8.pem QOREJS_TLS_KEY=$tmp/key8.pem"
+    DEV_ARGS="--web-root $WASM_DIR/web"
+    PAGE_URL="https://127.0.0.1:$dev/"
+    sw="document.documentElement.getAttribute('data-sw') === 'ready'"
+    start_dev
+    visit W "" "$ONLINE && $sw" 30000
+    expect 1 $? "offline page: online visit installs the service worker"
+    stop_dev
+    visit W "" "$OFFLINE" 30000
+    expect 1 $? "offline page: device down, the page loads from the worker and renders the cached app"
+    visit X "" "$RENDERED" 8000
+    expect 0 $? "offline page: a fresh profile with the device down gets nothing"
+    DEV_ENV=""; DEV_ARGS=""; PAGE_URL=""; CHROME_TLS=""
 fi
 
 [ "$fails" = 0 ] || { echo "$fails check(s) failed"; exit 1; }
