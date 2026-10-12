@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValueIterator>
+#include <QMimeDatabase>
 #include <QNetworkRequest>
 #include <QPromise>
 #include <QQmlEngine>
@@ -711,6 +712,28 @@ QHttpServerResponse JsHttpServer::buildResponse(const QJSValue& result)
 
 // -----------------------------------------------------------------------------
 
+// Does an Accept-Encoding header admit gzip? A token list with optional
+// q-values; "gzip;q=0" (and "*;q=0" without gzip) refuses it.
+static bool acceptsGzip(const QByteArray& header)
+{
+    bool star = false;
+    for (const QByteArray& part : header.split(',')) {
+        const QList<QByteArray> kv = part.split(';');
+        const QByteArray coding = kv.first().trimmed().toLower();
+        bool zero = false;
+        for (qsizetype i = 1; i < kv.size(); ++i) {
+            const QByteArray p = kv[i].trimmed().toLower();
+            if (p.startsWith("q=") && p.mid(2).toDouble() <= 0.0)
+                zero = true;
+        }
+        if (coding == "gzip")
+            return !zero;
+        if (coding == "*")
+            star = !zero;
+    }
+    return star;
+}
+
 void JsHttpServer::serveStatic(const QString& rootDir, const QString& urlPrefix,
                                const QJSValue& fallbackArg)
 {
@@ -757,11 +780,22 @@ void JsHttpServer::installMissingHandler()
                     fi.setFile(QDir(full).filePath(QStringLiteral("index.html")));
                     full = fi.filePath();
                 }
-                if (!fi.exists() || !fi.isFile())
+                // A precompressed sibling (<file>.gz) goes out as
+                // Content-Encoding: gzip to a client that accepts it — also
+                // when the plain file is absent (a gz-only deploy saves flash;
+                // every browser sends Accept-Encoding: gzip). A sibling OLDER
+                // than its plain file is stale (the file was replaced, the .gz
+                // left behind) and is ignored.
+                const QFileInfo gz(fi.filePath() + QStringLiteral(".gz"));
+                const bool gzFresh = gz.isFile()
+                    && (!fi.isFile() || gz.lastModified() >= fi.lastModified());
+                const bool useGz = gzFresh && acceptsGzip(req.value("Accept-Encoding"));
+                if (!useGz && (!fi.exists() || !fi.isFile()))
                     continue;
+                const QFileInfo& sent = useGz ? gz : fi;
 
                 // Traversal guard: the canonical target must live under root.
-                const QString canon = fi.canonicalFilePath();
+                const QString canon = sent.canonicalFilePath();
                 if (canon.isEmpty()
                     || !(canon == root || canon.startsWith(root + u'/'))) {
                     responder.sendResponse(QHttpServerResponse(SC::Forbidden));
@@ -771,24 +805,41 @@ void JsHttpServer::installMissingHandler()
                 // Conditional requests: without a validator a reload refetches
                 // every asset whole (the WUI shell page is no-store by design;
                 // its JS/CSS must not be). The ETag is mtime+size — an edit
-                // changes it, so a stale cache is never served.
-                const QDateTime mtime = fi.lastModified().toUTC();
-                const QString etagStr = QStringLiteral("\"%1-%2\"")
+                // changes it, so a stale cache is never served. The gzip
+                // representation gets its own (-gz): a different body.
+                const QDateTime mtime = sent.lastModified().toUTC();
+                const QString etagStr = QStringLiteral("\"%1-%2%3\"")
                                             .arg(mtime.toSecsSinceEpoch())
-                                            .arg(fi.size());
+                                            .arg(sent.size())
+                                            .arg(useGz ? QStringLiteral("-gz") : QString());
                 const QByteArray etag = etagStr.toLatin1();
+                // Caches must key on Accept-Encoding wherever both can go out.
+                const bool varies = gzFresh;
                 if (req.value("If-None-Match").contains(etag)) {
                     QHttpServerResponse notModified(QByteArray(), SC::NotModified);
                     QHttpHeaders h = notModified.headers();
                     h.removeAll(QHttpHeaders::WellKnownHeader::ContentType);
                     h.append(QHttpHeaders::WellKnownHeader::ETag, etag);
                     h.append(QHttpHeaders::WellKnownHeader::CacheControl, "no-cache");
+                    if (varies)
+                        h.append(QHttpHeaders::WellKnownHeader::Vary, "Accept-Encoding");
                     notModified.setHeaders(std::move(h));
                     responder.sendResponse(std::move(notModified));
                     return;
                 }
                 QHttpServerResponse file = QHttpServerResponse::fromFile(canon);
                 QHttpHeaders h = file.headers();
+                if (useGz) {
+                    // The type is the plain file's (application/wasm matters:
+                    // instantiateStreaming refuses anything else).
+                    h.removeAll(QHttpHeaders::WellKnownHeader::ContentType);
+                    h.append(QHttpHeaders::WellKnownHeader::ContentType,
+                             QMimeDatabase().mimeTypeForFile(fi.fileName(),
+                                 QMimeDatabase::MatchExtension).name().toLatin1());
+                    h.append(QHttpHeaders::WellKnownHeader::ContentEncoding, "gzip");
+                }
+                if (varies)
+                    h.append(QHttpHeaders::WellKnownHeader::Vary, "Accept-Encoding");
                 h.append(QHttpHeaders::WellKnownHeader::ETag, etag);
                 h.append(QHttpHeaders::WellKnownHeader::LastModified,
                          (mtime.toString(QStringLiteral("ddd, dd MMM yyyy HH:mm:ss"))

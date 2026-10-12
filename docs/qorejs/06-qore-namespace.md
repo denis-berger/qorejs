@@ -367,6 +367,15 @@ Every static answer carries an `ETag` (mtime+size), `Last-Modified` and
 bodyless `304` — a reload revalidates instead of refetching the whole asset
 (an edit changes the ETag, so a stale file is never served).
 
+**Precompressed files.** A sibling `<file>.gz` is sent instead of `<file>` to
+a client whose `Accept-Encoding` admits gzip (every browser), with
+`Content-Encoding: gzip`, the plain file's `Content-Type`, its own ETag and
+`Vary: Accept-Encoding`. Other clients get the plain file. A `.gz` alone (no
+plain file) is served to gzip clients and is a 404 for the rest, so a deploy
+can keep only the compressed copy to save flash. A `.gz` older than its plain
+file is treated as stale and ignored. Nothing is compressed on the fly:
+produce the siblings at build time (`gzip -9 -n -k file`).
+
 ```js
 server.serveStatic("/var/www", "/static")   // GET /static/app.css -> /var/www/app.css
 server.serveStatic("/var/www/app", "/", "index.html")   // GET /settings (a page) -> index.html
