@@ -1,10 +1,13 @@
 #include "dbus-marshal.h"
 
 #include <QDBusArgument>
+#include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QDBusSignature>
 #include <QDBusVariant>
+#include <QHash>
 #include <QJSEngine>
+#include <QJSValueIterator>
 
 #include <cmath>
 #include <limits>
@@ -197,7 +200,9 @@ bool integralNumber(const QJSValue& v, double min, double max,
                    .arg(d).arg(min).arg(max).arg(QChar::fromLatin1(code[0]));
         return false;
     }
-    *out = QVariant(static_cast<T>(d));
+    // fromValue: QVariant(ushort) would pick the int constructor and send
+    // y/n/q as "i".
+    *out = QVariant::fromValue(static_cast<T>(d));
     return true;
 }
 
@@ -288,6 +293,246 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
         *err = QStringLiteral("unsupported D-Bus type code '%1'").arg(dbusType);
         return false;
     }
+}
+
+// -----------------------------------------------------------------------------
+// Container encoding (JS -> wire, for calls with an explicit signature).
+
+namespace {
+
+// Length of the complete type starting at `pos`; 0 when malformed.
+qsizetype completeTypeLength(QStringView sig, qsizetype pos, int depth = 0)
+{
+    if (pos >= sig.size() || depth > 32)
+        return 0;
+    const QChar c = sig[pos];
+    if (c == u'a') {
+        const qsizetype n = completeTypeLength(sig, pos + 1, depth + 1);
+        return n ? n + 1 : 0;
+    }
+    if (c == u'(' || c == u'{') {
+        const QChar close = c == u'(' ? u')' : u'}';
+        qsizetype i = pos + 1, members = 0;
+        while (i < sig.size() && sig[i] != close) {
+            const qsizetype n = completeTypeLength(sig, i, depth + 1);
+            if (!n)
+                return 0;
+            i += n;
+            ++members;
+        }
+        if (i >= sig.size() || members == 0 || (c == u'{' && members != 2))
+            return 0;
+        return i + 1 - pos;
+    }
+    return QStringView(u"ybnqiuxtdsogvh").contains(c) ? 1 : 0;
+}
+
+// The metatype Qt marshals as exactly `sig` — what beginArray()/beginMap()
+// need to declare an element type (and to write an empty container).
+QMetaType metaTypeFor(const QString& sig)
+{
+    static const QHash<QString, QMetaType> table = [] {
+        const QMetaType candidates[] = {
+            QMetaType::fromType<uchar>(), QMetaType::fromType<bool>(),
+            QMetaType::fromType<short>(), QMetaType::fromType<ushort>(),
+            QMetaType::fromType<int>(), QMetaType::fromType<uint>(),
+            QMetaType::fromType<qlonglong>(), QMetaType::fromType<qulonglong>(),
+            QMetaType::fromType<double>(), QMetaType::fromType<QString>(),
+            QMetaType::fromType<QDBusObjectPath>(), QMetaType::fromType<QDBusSignature>(),
+            QMetaType::fromType<QDBusVariant>(), QMetaType::fromType<QByteArray>(),
+            QMetaType::fromType<QStringList>(), QMetaType::fromType<QVariantList>(),
+            QMetaType::fromType<QVariantMap>(), QMetaType::fromType<QByteArrayList>(),
+            QMetaType::fromType<QList<QDBusObjectPath>>(),
+            QMetaType::fromType<QList<bool>>(), QMetaType::fromType<QList<short>>(),
+            QMetaType::fromType<QList<ushort>>(), QMetaType::fromType<QList<int>>(),
+            QMetaType::fromType<QList<uint>>(), QMetaType::fromType<QList<qlonglong>>(),
+            QMetaType::fromType<QList<qulonglong>>(), QMetaType::fromType<QList<double>>(),
+        };
+        QHash<QString, QMetaType> t;
+        for (const QMetaType& mt : candidates) {
+            const char* s = QDBusMetaType::typeToSignature(mt);
+            if (s && !t.contains(QLatin1String(s)))
+                t.insert(QString::fromLatin1(s), mt);
+        }
+        return t;
+    }();
+    return table.value(sig);
+}
+
+bool bytesFrom(const QJSValue& v, QByteArray* out, QString* err)
+{
+    if (v.isString()) {
+        *out = v.toString().toUtf8();
+        return true;
+    }
+    const QVariant var = v.toVariant();
+    if (var.typeId() == QMetaType::QByteArray) {          // an ArrayBuffer
+        *out = var.toByteArray();
+        return true;
+    }
+    if (v.isArray()) {
+        const quint32 n = v.property(QStringLiteral("length")).toUInt();
+        out->clear();
+        out->reserve(n);
+        for (quint32 i = 0; i < n; ++i) {
+            QVariant b;
+            if (!jsValueToArgument(v.property(i), u'y', &b, err))
+                return false;
+            out->append(char(b.value<uchar>()));
+        }
+        return true;
+    }
+    *err = QStringLiteral("expected an ArrayBuffer, a string or an array of bytes for D-Bus type 'ay'");
+    return false;
+}
+
+bool encodeInto(QDBusArgument& arg, const QJSValue& v, const QString& t, QString* err)
+{
+    if (t.size() == 1) {
+        QVariant s;
+        if (!jsValueToArgument(v, t[0], &s, err))
+            return false;
+        switch (t[0].toLatin1()) {
+        case 'y': arg << s.value<uchar>(); break;
+        case 'b': arg << s.toBool(); break;
+        case 'n': arg << s.value<short>(); break;
+        case 'q': arg << s.value<ushort>(); break;
+        case 'i': arg << s.toInt(); break;
+        case 'u': arg << s.toUInt(); break;
+        case 'x': arg << s.toLongLong(); break;
+        case 't': arg << s.toULongLong(); break;
+        case 'd': arg << s.toDouble(); break;
+        case 's': arg << s.toString(); break;
+        case 'o': arg << s.value<QDBusObjectPath>(); break;
+        case 'g': arg << s.value<QDBusSignature>(); break;
+        case 'v': arg << s.value<QDBusVariant>(); break;
+        default:
+            *err = QStringLiteral("unsupported D-Bus type code '%1'").arg(t);
+            return false;
+        }
+        return true;
+    }
+    if (t == u"ay") {
+        QByteArray b;
+        if (!bytesFrom(v, &b, err))
+            return false;
+        arg << b;
+        return true;
+    }
+    if (t.startsWith(u"a{")) {
+        const QStringView inner = QStringView(t).mid(2, t.size() - 3);
+        const qsizetype kn = completeTypeLength(inner, 0);
+        const QString k = inner.left(kn).toString(), val = inner.mid(kn).toString();
+        const QMetaType km = metaTypeFor(k), vm = metaTypeFor(val);
+        if (!km.isValid() || !vm.isValid()) {
+            *err = QStringLiteral("dict '%1': element types without a Qt metatype "
+                                  "(e.g. structs) are not supported").arg(t);
+            return false;
+        }
+        if (!v.isObject() || v.isArray()) {
+            *err = QStringLiteral("expected an object for D-Bus type '%1'").arg(t);
+            return false;
+        }
+        arg.beginMap(km, vm);
+        QJSValueIterator it(v);
+        while (it.hasNext()) {
+            it.next();
+            arg.beginMapEntry();
+            // Keys are strings in JS; a numeric key type takes the number.
+            const QJSValue key = (k == u"s" || k == u"o" || k == u"g")
+                ? QJSValue(it.name()) : QJSValue(it.name().toDouble());
+            if (!encodeInto(arg, key, k, err) || !encodeInto(arg, it.value(), val, err)) {
+                *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
+                return false;
+            }
+            arg.endMapEntry();
+        }
+        arg.endMap();
+        return true;
+    }
+    if (t.startsWith(u'a')) {
+        const QString el = t.mid(1);
+        const QMetaType em = metaTypeFor(el);
+        if (!em.isValid()) {
+            *err = QStringLiteral("array '%1': element type '%2' has no Qt metatype "
+                                  "(arrays of structs are not supported)").arg(t, el);
+            return false;
+        }
+        if (!v.isArray()) {
+            *err = QStringLiteral("expected an array for D-Bus type '%1'").arg(t);
+            return false;
+        }
+        arg.beginArray(em);
+        const quint32 n = v.property(QStringLiteral("length")).toUInt();
+        for (quint32 i = 0; i < n; ++i) {
+            if (!encodeInto(arg, v.property(i), el, err)) {
+                *err = QStringLiteral("[%1]: %2").arg(i).arg(*err);
+                return false;
+            }
+        }
+        arg.endArray();
+        return true;
+    }
+    if (t.startsWith(u'(')) {
+        if (!v.isArray()) {
+            *err = QStringLiteral("expected an array of members for D-Bus struct '%1'").arg(t);
+            return false;
+        }
+        QStringList members;
+        if (!splitSignature(t.mid(1, t.size() - 2), &members, err))
+            return false;
+        if (v.property(QStringLiteral("length")).toUInt() != quint32(members.size())) {
+            *err = QStringLiteral("struct '%1' needs %2 members").arg(t).arg(members.size());
+            return false;
+        }
+        arg.beginStructure();
+        for (qsizetype i = 0; i < members.size(); ++i)
+            if (!encodeInto(arg, v.property(quint32(i)), members[i], err))
+                return false;
+        arg.endStructure();
+        return true;
+    }
+    *err = QStringLiteral("unsupported D-Bus type '%1'").arg(t);
+    return false;
+}
+
+} // namespace
+
+bool splitSignature(const QString& sig, QStringList* types, QString* err)
+{
+    types->clear();
+    for (qsizetype i = 0; i < sig.size();) {
+        const qsizetype n = completeTypeLength(sig, i);
+        if (!n) {
+            *err = QStringLiteral("malformed D-Bus signature '%1' at offset %2").arg(sig).arg(i);
+            return false;
+        }
+        if (sig[i] == u'h') {
+            *err = QStringLiteral("unix fds ('h') are not supported");
+            return false;
+        }
+        types->append(sig.mid(i, n));
+        i += n;
+    }
+    return true;
+}
+
+bool encodeArgument(const QJSValue& v, const QString& t, QVariant* out, QString* err)
+{
+    if (t.size() == 1)
+        return jsValueToArgument(v, t[0], out, err);
+    if (t == u"ay") {                       // QByteArray marshals as ay itself
+        QByteArray b;
+        if (!bytesFrom(v, &b, err))
+            return false;
+        *out = QVariant(b);
+        return true;
+    }
+    QDBusArgument arg;
+    if (!encodeInto(arg, v, t, err))
+        return false;
+    *out = QVariant::fromValue(arg);
+    return true;
 }
 
 bool isSupportedSignature(const QString& sig, QString* whyNot)

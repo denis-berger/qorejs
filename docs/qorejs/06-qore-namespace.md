@@ -221,6 +221,31 @@ For CPU-bound or long-running queries, run the database on a
 | `QDBusInterface` (call methods on a bus service) | `DBusInterface` (uncreatable — construct from JS) |
 | `DBusConnection` (service-side object export) | `DBusConnection` / `DBusObject` / `DBusMethod` |
 
+#### Typed calls
+
+`call(method, args)` sends each JS value as its natural type (a whole number
+as `i`, other numbers as `d`, an array as `av`). A method declared with other
+types (`uint16`, byte arrays, dicts) refuses that. Pass the D-Bus signature as
+the last argument and the values are encoded to it:
+
+```js
+const { QDBusInterface } = require('qore:dbus');
+const avahi = new QDBusInterface("org.freedesktop.Avahi", groupPath,
+                                 "org.freedesktop.Avahi.EntryGroup", "system");
+avahi.call("AddService",
+           [-1, -1, 0, "my device", "_http._tcp", "", "", 8080, ["path=/"]],
+           "iiussssqaay");
+iface.callAsync("Method", [{ key: "value" }], (reply, err) => {}, "a{sv}");
+```
+
+Every scalar type is supported. Containers: an array `a<T>` from a JS array
+(`ay` also from an `ArrayBuffer` or a string, sent as UTF-8), a dict `a{KV}`
+from a JS object (a numeric key type takes the key as a number) and a struct
+`(...)` from a JS array of its members. An array or dict whose element type Qt
+has no metatype for (an array of structs) is refused. A number inside a `v` is
+sent as `d`. A value that does not fit its type (`70000` for `q`), a wrong
+argument count or a malformed signature throws a `TypeError`.
+
 #### Service-side export
 
 `DBusConnection` exports JS-callable methods on the bus (any peer — e.g. a

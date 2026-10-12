@@ -187,12 +187,45 @@ QVariantList JsDBusInterface::jsToVariantList(const QJSValue& arr) const
 
 // -----------------------------------------------------------------------------
 
-QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args)
+bool JsDBusInterface::jsToTypedList(const QJSValue& arr, const QString& signature,
+                                    const QString& method, QVariantList* out) const
+{
+    auto fail = [&](const QString& msg) {
+        if (s_engine)
+            s_engine->throwError(QJSValue::TypeError,
+                QStringLiteral("QDBusInterface %1(%2): %3").arg(method, signature, msg));
+        return false;
+    };
+    QStringList types;
+    QString err;
+    if (!DbusMarshal::splitSignature(signature, &types, &err))
+        return fail(err);
+    const quint32 n = arr.isArray() ? arr.property(QStringLiteral("length")).toUInt()
+                    : (arr.isUndefined() || arr.isNull()) ? 0 : 1;
+    if (n != quint32(types.size()))
+        return fail(QStringLiteral("%1 argument(s) for %2 type(s)").arg(n).arg(types.size()));
+    out->clear();
+    for (quint32 i = 0; i < n; ++i) {
+        QVariant v;
+        const QJSValue a = arr.isArray() ? arr.property(i) : arr;
+        if (!DbusMarshal::encodeArgument(a, types[qsizetype(i)], &v, &err))
+            return fail(QStringLiteral("argument %1 ('%2'): %3").arg(i).arg(types[qsizetype(i)], err));
+        out->append(v);
+    }
+    return true;
+}
+
+QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
+                               const QString& signature)
 {
     if (!m_iface)
         return QJSValue(QJSValue::UndefinedValue);
 
-    QVariantList vargs = jsToVariantList(args);
+    QVariantList vargs;
+    if (signature.isNull())
+        vargs = jsToVariantList(args);
+    else if (!jsToTypedList(args, signature, method, &vargs))
+        return QJSValue(QJSValue::UndefinedValue);
     QDBusMessage reply = m_iface->callWithArgumentList(QDBus::AutoDetect, method, vargs);
 
     if (reply.type() == QDBusMessage::ErrorMessage)
@@ -205,7 +238,8 @@ QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args)
 
 void JsDBusInterface::callAsync(const QString& method,
                                 const QJSValue& args,
-                                const QJSValue& callback)
+                                const QJSValue& callback,
+                                const QString& signature)
 {
     if (!m_iface)
         return;
@@ -217,7 +251,11 @@ void JsDBusInterface::callAsync(const QString& method,
         return;
     }
 
-    QVariantList vargs = jsToVariantList(args);
+    QVariantList vargs;
+    if (signature.isNull())
+        vargs = jsToVariantList(args);
+    else if (!jsToTypedList(args, signature, method, &vargs))
+        return;
     QDBusPendingCall pc = m_iface->asyncCallWithArgumentList(method, vargs);
     new DbusPendingCallHandler(pc, callback, s_engine, s_tracker, this);
 }

@@ -93,6 +93,38 @@ waitForReady(function () {
         t.equal(obj.count,   42,     "count field");
     });
 
+    // ── Typed calls (optional signature) ─────────────────────────────────────
+    t.run("typed call — the signature reaches the wire", function () {
+        function desc(args, sig) { var r = iface.call("Describe", args, sig); return r && r[0]; }
+        t.equal(desc([-1, 2, 7, 65535, "x"], "iuyqs"), 'iuyqs|[-1,2,7,65535,"x"]', "scalars incl. y/q");
+        t.equal(desc([300, 7], "nq"), 'nq|[300,7]', "n/q are not sent as i");
+        t.equal(desc([["path=/", "v=1"]], "aay"),
+                'aay|[[[112,97,116,104,61,47],[118,61,49]]]', "aay from strings (UTF-8)");
+        t.equal(desc([[1, 2, 255]], "ay"), 'ay|[[1,2,255]]', "ay from numbers");
+        t.equal(desc([["a", "b"]], "as"), 'as|[["a","b"]]', "as");
+        t.equal(desc([[]], "au"), 'au|[[]]', "empty array keeps its element type");
+        t.equal(desc([{ a: 1, b: 2 }], "a{su}"), 'a{su}|[{"a":1,"b":2}]', "dict");
+        t.equal(desc([{ k: "v", n: 3 }], "a{sv}"), 'a{sv}|[{"k":"v","n":3.0}]', "a{sv}: a number in v is a double");
+        t.equal(desc([{ 7: "x" }], "a{is}"), 'a{is}|[{"7":"x"}]', "numeric dict key");
+        t.equal(desc([[1, "s", [true]]], "(isab)"), '(isab)|[[1,"s",[true]]]', "struct");
+        t.equal(desc([[["a", "b"]]], "aas"), 'aas|[[["a","b"]]]', "array of arrays");
+        t.equal(desc([], ""), '|[]', "empty signature, no args");
+    });
+
+    t.run("typed call — bad values throw TypeError", function () {
+        function throwsType(args, sig, re) {
+            try { iface.call("Describe", args, sig); }
+            catch (e) { t.ok(e instanceof TypeError && re.test(e.message), sig + ": " + e.message); return; }
+            t.ok(false, sig + ": did not throw");
+        }
+        throwsType([70000], "q", /argument 0 \('q'\)/);
+        throwsType([1, 2], "i", /2 argument\(s\) for 1 type\(s\)/);
+        throwsType([[300]], "ay", /\[0\]|y/);
+        throwsType(["x"], "a{", /malformed/);
+        throwsType([[[1, 2]]], "a(ii)", /arrays of structs are not supported/);
+        throwsType(["nope"], "as", /expected an array/);
+    });
+
     t.run("RaiseFault — error path", function () {
         var r = iface.call("RaiseFault", []);
         t.ok(r === undefined,              "failed call returns undefined");

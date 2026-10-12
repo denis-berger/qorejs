@@ -70,6 +70,10 @@ public:
   Value-type signal args (`QBluetoothDeviceInfo`, `QLowEnergyCharacteristic`)
   can't cross to JS — re-emit with a cached QObject handle (`===`-stable),
   refreshed before each emit; return nested `QByteArray`s as hex strings.
+- **DBus typed calls**: `call/callAsync(..., signature)` encode via
+  `DbusMarshal::encodeArgument`; array/dict elements need a Qt metatype
+  (`metaTypeFor`), so arrays of structs are refused. Small ints go in a
+  `QVariant` via `fromValue` — `QVariant(ushort)` silently becomes `int`.
 - **DBus export** (`DBusConnection.exportObject`, `QDBusVirtualObject`): answer
   `Introspect` yourself; never `setParent()` in a `QQmlListProperty` append
   callback (runs mid-creation); pass `this` as the list's `data`.

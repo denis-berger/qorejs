@@ -15,6 +15,7 @@ Methods:
   Info()                 -> a{sv}  {"version": "1.0", "count": 42}
   EmitGreeting(name: s)         emits Greeting(message) signal
   RaiseFault()                  raises a D-Bus error
+  Describe(any...)       -> s   "<wire signature>|<args as JSON>" (typed calls)
 
 Signals:
   Greeting(message: s)
@@ -22,6 +23,7 @@ Signals:
 Prints "ready" to stdout once registered, then runs the GLib main loop.
 """
 
+import json
 import os
 import sys
 import signal
@@ -70,6 +72,45 @@ class TestService(dbus.service.Object):
     @dbus.service.signal(INTERFACE, signature="s")
     def Greeting(self, message):
         pass
+
+    # No in_signature: accepts any arguments, so a test can see exactly what
+    # signature and values went over the wire. dbus-python keeps the wire
+    # types (Int32, UInt16, Array.signature ...), so the signature is rebuilt
+    # from them (message_keyword cannot be combined with *args).
+    @dbus.service.method(INTERFACE, out_signature="s")
+    def Describe(self, *args):
+        codes = [(dbus.Byte, "y"), (dbus.Boolean, "b"), (dbus.Int16, "n"),
+                 (dbus.UInt16, "q"), (dbus.Int32, "i"), (dbus.UInt32, "u"),
+                 (dbus.Int64, "x"), (dbus.UInt64, "t"), (dbus.Double, "d"),
+                 (dbus.ObjectPath, "o"), (dbus.Signature, "g"), (dbus.String, "s")]
+
+        def sig(v):
+            if getattr(v, "variant_level", 0):
+                return "v"
+            if isinstance(v, dbus.Dictionary):
+                return "a{" + v.signature + "}"
+            if isinstance(v, dbus.Array):
+                return "a" + v.signature
+            if isinstance(v, dbus.Struct):
+                return "(" + "".join(sig(x) for x in v) + ")"
+            for t, c in codes:
+                if isinstance(v, t):
+                    return c
+            return "?"
+
+        def plain(v):
+            if isinstance(v, dict):
+                return {str(k): plain(x) for k, x in v.items()}
+            if isinstance(v, (list, tuple)):
+                return [plain(x) for x in v]
+            if isinstance(v, dbus.Boolean):
+                return bool(v)
+            if isinstance(v, (dbus.String, dbus.ObjectPath, dbus.Signature)):
+                return str(v)
+            if isinstance(v, float):
+                return float(v)
+            return int(v)
+        return "".join(sig(a) for a in args) + "|" + json.dumps(plain(args), separators=(",", ":"))
 
     @dbus.service.method(INTERFACE)
     def RaiseFault(self):

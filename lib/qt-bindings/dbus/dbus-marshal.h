@@ -28,6 +28,19 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
 // saying so — v1 of the service-side export is scalar-only.
 bool isSupportedSignature(const QString& sig, QString* whyNot);
 
+// Split a signature into its complete types ("iiussssqaay" -> i i u s s s
+// s q aay). False with `err` on a malformed signature.
+bool splitSignature(const QString& sig, QStringList* types, QString* err);
+
+// JS value -> QVariant for ONE complete D-Bus type, containers included:
+// arrays (`a<T>` from a JS array; `ay` also from an ArrayBuffer or a string,
+// sent as UTF-8), dicts (`a{KV}` from a JS object) and structs (`(...)` from
+// a JS array). Array/dict elements must be a type Qt has a metatype for
+// (every scalar, `ay`, `as`, `ao`, `a{sv}`, `aay`, `av` ...): an array of
+// structs is refused with a message saying so. Scalars as jsValueToArgument.
+bool encodeArgument(const QJSValue& v, const QString& completeType,
+                    QVariant* out, QString* err);
+
 // True if `name` is a valid D-Bus member name ([A-Za-z_][A-Za-z0-9_]*).
 bool isValidMemberName(const QString& name);
 

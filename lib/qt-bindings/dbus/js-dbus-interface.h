@@ -44,12 +44,18 @@ public:
                                 const QString& bus = QStringLiteral("session"));
     ~JsDBusInterface() override;
 
+    // `signature` (optional): the D-Bus signature of `args` ("iiussssqaay").
+    // Without it each JS value is sent as its natural type (number -> int or
+    // double, array -> av), which a method declared with uint16/arrays/dicts
+    // refuses. A bad value for the signature throws a TypeError.
     Q_INVOKABLE QJSValue call(const QString& method,
-                              const QJSValue& args = QJSValue());
+                              const QJSValue& args = QJSValue(),
+                              const QString& signature = QString());
 
     Q_INVOKABLE void callAsync(const QString& method,
                                const QJSValue& args,
-                               const QJSValue& callback);
+                               const QJSValue& callback,
+                               const QString& signature = QString());
 
     Q_INVOKABLE bool subscribe(const QString& signal, const QJSValue& callback);
 
@@ -62,6 +68,9 @@ public:
 private:
     QJSValue    replyToJS(const QList<QVariant>& args) const;
     QVariantList jsToVariantList(const QJSValue& arr) const;
+    // Typed by `signature`; false after throwing a TypeError.
+    bool jsToTypedList(const QJSValue& arr, const QString& signature,
+                       const QString& method, QVariantList* out) const;
 
     QDBusInterface* m_iface = nullptr;
 
