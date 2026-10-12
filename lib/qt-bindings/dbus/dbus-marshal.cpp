@@ -103,9 +103,22 @@ QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
     if (t == QLatin1Char('o')) { QDBusObjectPath v; arg >> v; return engine->toScriptValue(v.path()); }
     if (t == QLatin1Char('g')) { QDBusSignature v;  arg >> v; return engine->toScriptValue(v.signature()); }
     if (t == QLatin1Char('v')) { QDBusVariant v;    arg >> v; return convertVariant(engine, v.variant()); }
+    // Qt reports `ay` and `as` as BasicType (they demarshal to QByteArray /
+    // QStringList), so convertDbusArgument's default branch lands here for
+    // them: handle them HERE, or the two functions recurse until the stack
+    // overflows. `ay` -> ArrayBuffer (the binary-data convention).
+    if (sig == QLatin1String("ay")) { QByteArray v;  arg >> v; return engine->toScriptValue(v); }
+    if (sig == QLatin1String("as")) { QStringList v; arg >> v; return engine->toScriptValue(v); }
 
-    // Complex type: recurse through convertDbusArgument.
-    return convertDbusArgument(engine, arg);
+    // Containers: convertDbusArgument. Anything it would bounce back here is
+    // consumed as a variant instead, so a type neither knows cannot loop.
+    const QDBusArgument::ElementType et = arg.currentType();
+    if (et == QDBusArgument::ArrayType || et == QDBusArgument::MapType
+        || et == QDBusArgument::StructureType)
+        return convertDbusArgument(engine, arg);
+    const QVariant rest = arg.asVariant();
+    return rest.metaType() == QMetaType::fromType<QDBusArgument>()
+        ? QJSValue() : convertVariant(engine, rest);
 }
 
 QJSValue convertVariant(QJSEngine* engine, const QVariant& v)

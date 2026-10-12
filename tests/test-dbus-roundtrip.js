@@ -125,6 +125,17 @@ waitForReady(function () {
         throwsType(["nope"], "as", /expected an array/);
     });
 
+    // `ay`/`as` are BasicType to Qt's demarshaller; nested in an array they
+    // once sent the decoder into unbounded recursion (a segfault).
+    t.run("Blobs — aay and as in a reply", function () {
+        var r = iface.call("Blobs");
+        t.ok(r !== undefined, "call succeeded");
+        t.ok(r[0][0] instanceof ArrayBuffer, "ay element is an ArrayBuffer");
+        t.equal(Array.prototype.slice.call(new Uint8Array(r[0][1])).join(","), "0,255", "bytes");
+        t.equal(r[0][0].toString(), "ab", "ay as text");
+        t.equal(r[1].join(","), "x,y", "as");
+    });
+
     t.run("RaiseFault — error path", function () {
         var r = iface.call("RaiseFault", []);
         t.ok(r === undefined,              "failed call returns undefined");

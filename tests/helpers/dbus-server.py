@@ -16,6 +16,7 @@ Methods:
   EmitGreeting(name: s)         emits Greeting(message) signal
   RaiseFault()                  raises a D-Bus error
   Describe(any...)       -> s   "<wire signature>|<args as JSON>" (typed calls)
+  Blobs()                -> aay as   ([b"ab", b"\\x00\\xff"], ["x", "y"])
 
 Signals:
   Greeting(message: s)
@@ -111,6 +112,10 @@ class TestService(dbus.service.Object):
                 return float(v)
             return int(v)
         return "".join(sig(a) for a in args) + "|" + json.dumps(plain(args), separators=(",", ":"))
+
+    @dbus.service.method(INTERFACE, out_signature="aayas")
+    def Blobs(self):
+        return ([dbus.ByteArray(b"ab"), dbus.ByteArray(b"\x00\xff")], ["x", "y"])
 
     @dbus.service.method(INTERFACE)
     def RaiseFault(self):

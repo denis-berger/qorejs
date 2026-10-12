@@ -246,6 +246,9 @@ has no metatype for (an array of structs) is refused. A number inside a `v` is
 sent as `d`. A value that does not fit its type (`70000` for `q`), a wrong
 argument count or a malformed signature throws a `TypeError`.
 
+Replies decode the other way: arrays to JS arrays, dicts to objects, structs
+to arrays, a byte array (`ay`) to an `ArrayBuffer`.
+
 #### Service-side export
 
 `DBusConnection` exports JS-callable methods on the bus (any peer — e.g. a
