@@ -4,8 +4,8 @@ Status: §7 DECIDED (2026-10-06) — one source, three hosts. LANDED: the
 device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
 3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12), §6
 token pairing + device-served wss first cut, device-side mDNS announce
-(2026-10-12). Open: §6 app-side discovery and the later cert paths, BLE (§5,
-spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+(2026-10-12), client-side `--discover` / `mdns:` (2026-10-12). Open: §6
+the later cert paths, BLE (§5, spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
@@ -260,10 +260,17 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   container encoder (arrays incl. `ay`/`aay`, dicts, structs) + a fix
   (`y`/`n`/`q` went out as `i`: `QVariant(ushort)` picks the int ctor).
   Tests: `tests/tui/test-mdns.sh` (live Avahi; SKIPs without),
-  `test-dbus-roundtrip.js` typed calls. Open: app-side browsing (a
-  `--remote-state mdns:<name>` or a picker; browsers cannot browse mDNS),
+  `test-dbus-roundtrip.js` typed calls.
+  **Client side LANDED (2026-10-12):** `qorejs --discover [s]` (browse via
+  `Server2.ServiceBrowserPrepare` + `Start`, race-free) and `mdns:<name>`
+  addresses for `--remote-state` / `--remote-ui` (`mdns-endpoint.js` runs
+  instead of the client: async resolve, rewrite argv[1], start the client;
+  bare host name finds `<host> (<mode>)`; wrong mode refused). Resolves
+  candidates × {IPv4 (proto 0/aproto 0), any} in parallel — a miss costs
+  Avahi's 5 s timeout. Fixed on the way: replies with `ay`/`as` nested in a
+  container recursed until a segfault (Qt reports them as BasicType). Open:
   re-announce after an Avahi restart, per-interface announce for a specific
-  bind.
+  bind, wss by address needs a cert naming the address.
 
 ## 7. Decision (2026-10-06): one app, three hosts — not one artifact
 

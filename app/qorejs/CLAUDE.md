@@ -14,6 +14,8 @@ qorejs --remote-ui [[ws://|wss://|tcp://]host:port]  #   render a remote Screen 
 qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
                                              # STATE seam: device state (ws) + browser UI same port
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
+qorejs --discover [seconds]                  # list hosts announced over mDNS (_qorejs._tcp);
+                                             #   both client modes take mdns:<name> as address
 qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
                                              # WUI: `import Wui` doc rendered by browsers, one
                                              #   Session per tab (resumable QOREJS_WEB_GRACE s) or
@@ -29,6 +31,13 @@ Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
 - Any reader of a served `ttyDevice` must connect before the document loads
   (between `JsSession`'s log brackets). `AutoTty` picks telnet vs stream per peer.
 - WUI host rules: `lib/wui/CLAUDE.md`.
+- mDNS (`remote-shared.js` `announceMdns`/`resolveMdns`/`browseMdns`):
+  serve hosts announce on a wildcard bind; an `mdns:<name>` client address
+  runs `mdns-endpoint.js` INSTEAD of the client (async resolve, then it
+  rewrites `argv[1]` and starts the client; mode via `__qoreMdnsMode`).
+  Resolve candidates in PARALLEL — a miss costs Avahi's 5 s timeout. IPv4
+  needs `protocol 0` AND `aprotocol 0`. Browse via `Server2.ServiceBrowserPrepare`
+  + `Start` (no race). Tests bind 0.0.0.0: resolved addresses are LAN ones.
 
 ## WASM host (`plans/wui-local-home.md`, `wasm/`, `wui-wasm.html`)
 

@@ -733,8 +733,122 @@ function announceMdns(mode, host, port, scheme, log) {
     return register();
 }
 
+// The client side: find announced hosts. Both need the Qore.DBus plugin and
+// Avahi; failures throw an Error whose message is the whole story.
+function avahiServer() {
+    var D;
+    try { D = require('qore:dbus'); }
+    catch (e) { throw new Error("mDNS needs the Qore.DBus plugin"); }
+    var srv = new D.QDBusInterface("org.freedesktop.Avahi", "/",
+                                   "org.freedesktop.Avahi.Server", "system");
+    if (!srv.isValid())
+        throw new Error("mDNS needs avahi-daemon on the system bus" +
+                        (srv.lastError() ? " (" + srv.lastError() + ")" : ""));
+    return { D: D, srv: srv };
+}
+
+// TXT records arrive as byte arrays (ArrayBuffer or number arrays) -> {k: v}.
+function txtRecords(list) {
+    var out = {};
+    (list || []).forEach(function (rec) {
+        var s = typeof rec === "string" ? rec
+              : rec instanceof ArrayBuffer ? rec.toString()       // V4: UTF-8
+              : String.fromCharCode.apply(null, rec);
+        var eq = s.indexOf("=");
+        if (eq > 0) out[s.slice(0, eq)] = s.slice(eq + 1);
+    });
+    return out;
+}
+
+function resolvedHost(r) {
+    var txt = txtRecords(r[9]);
+    var h = { name: r[2], host: r[5], address: r[7], port: r[8],
+              mode: txt.mode || "", scheme: txt.scheme || "ws" };
+    h.url = h.scheme + "://" + (h.address.indexOf(":") >= 0 ? "[" + h.address + "]" : h.address) +
+            ":" + h.port;
+    return h;
+}
+
+// Resolve one announced host: done(err, {name, host, address, port, mode,
+// scheme, url}). `name` is the instance name; a bare host name ("cm4") also
+// finds the default "<hostname> (<mode>)" instance for `mode` ("" = any
+// mode). Each candidate is resolved over IPv4 (protocol 0) and over either
+// family at once — a name Avahi cannot resolve costs its 5 s timeout, so
+// asking one after the other would add those up. The best-ranked answer wins
+// (candidate order, then IPv4) as soon as every better-ranked ask has failed.
+function resolveMdns(name, mode, done) {
+    var a;
+    try { a = avahiServer(); } catch (e) { return done(e.message); }
+    var cands = (mode && name.indexOf("(") < 0) ? [name + " (" + mode + ")", name] : [name];
+    var asks = [];
+    cands.forEach(function (c) { asks.push({ name: c, proto: 0 }, { name: c, proto: -1 }); });
+    var finished = false, lastErr = "";
+    function settle() {
+        if (finished) return;
+        for (var i = 0; i < asks.length; i++) {
+            if (!asks[i].done) return;                 // a better answer may still come
+            if (!asks[i].host) continue;
+            finished = true;
+            var h = asks[i].host;
+            if (mode && h.mode && h.mode !== mode)
+                return done("\"" + h.name + "\" is a " + h.mode + " host, not a " + mode + " host");
+            return done(null, h);
+        }
+        finished = true;
+        done("no qorejs host announced as \"" + name + "\" (" + (lastErr || "not found") +
+             ") — list them with qorejs --discover");
+    }
+    asks.forEach(function (ask) {
+        a.srv.callAsync("ResolveService",
+                        [-1, ask.proto, ask.name, "_qorejs._tcp", "local", ask.proto, 0],
+                        function (reply, err) {
+                            ask.done = true;
+                            if (err) lastErr = String(err);
+                            else ask.host = resolvedHost(reply);
+                            settle();
+                        }, "iisssiu");
+    });
+}
+
+// Browse `_qorejs._tcp` for `ms` milliseconds, then resolve what was seen:
+// done(err, [{name, host, address, port, mode, scheme, url}], sorted by name).
+// ServiceBrowserPrepare + Start (Avahi >= 0.8, on the Server2 interface)
+// subscribes before the first ItemNew; ServiceBrowserNew would race its
+// cached items past the subscribe.
+function browseMdns(ms, done) {
+    var a;
+    try { a = avahiServer(); } catch (e) { return done(e.message); }
+    var srv2 = new a.D.QDBusInterface("org.freedesktop.Avahi", "/",
+                                      "org.freedesktop.Avahi.Server2", "system");
+    var path = srv2.call("ServiceBrowserPrepare", [-1, -1, "_qorejs._tcp", "local", 0], "iissu");
+    if (!path)
+        return done("Avahi refused to browse (" + (srv2.lastError() || "no Server2 interface") +
+                    "; ServiceBrowserPrepare needs Avahi 0.8)");
+    var browser = new a.D.QDBusInterface("org.freedesktop.Avahi", String(path[0]),
+                                         "org.freedesktop.Avahi.ServiceBrowser", "system");
+    var names = {}, failed = "";
+    browser.subscribe("ItemNew", function (args) { names[args[2]] = true; });
+    browser.subscribe("Failure", function (args) { failed = String(args[0]); });
+    browser.call("Start");
+    setTimeout(function () {
+        browser.call("Free");
+        if (failed) return done("browsing failed: " + failed);
+        var keys = Object.keys(names).sort(), list = [], left = keys.length;
+        if (!left) return done(null, list);
+        keys.forEach(function (n, i) {
+            resolveMdns(n, "", function (err, h) {
+                if (!err) list[i] = h;                         // gone meanwhile: skipped
+                if (--left === 0)
+                    done(null, list.filter(function (x) { return !!x; }));
+            });
+        });
+    }, ms);
+}
+
 module.exports = {
     announceMdns: announceMdns,
+    resolveMdns: resolveMdns,
+    browseMdns: browseMdns,
     listenOn: listenOn,
     clientOptions: clientOptions,
     installAuth: installAuth,

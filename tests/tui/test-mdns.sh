@@ -5,7 +5,12 @@
 #   1. --serve-state, QOREJS_MDNS=1 on loopback: announced with port + TXT;
 #   2. default rule: a loopback bind is not announced, QOREJS_MDNS=0 never;
 #   3. --serve-web announces mode=web;
-#   4. two hosts with one name: the second is renamed by Avahi ("… #2").
+#   4. two hosts with one name: the second is renamed by Avahi ("… #2");
+#   5. the client side: a wildcard-bound host is announced by default,
+#      `--discover` lists it, `--remote-state mdns:<name>` connects to it
+#      (also by the bare name), `--remote-ui` refuses a state host, an
+#      unknown name fails, and `--remote-ui mdns:` reaches its client
+#      (stopped by "not a tty" here, after the address was rewritten).
 # Needs avahi-daemon on the system bus and avahi-browse; SKIPs otherwise.
 # Instance names carry the test's PID, so a parallel run or a real device on
 # the LAN does not interfere.
@@ -85,4 +90,42 @@ wait_log c2 "mDNS: \"$tag-dup\" is taken, trying"
 wait_log c2 "mDNS: announced \"$tag-dup #2\""
 browse "$tag-dup #2" 10 >/dev/null || die "renamed instance not browsable"
 echo "ok: a name collision is renamed by Avahi and announced"
+
+# --- 5. client side -----------------------------------------------------------------
+# A wildcard bind: the resolved address is a LAN one, which only a wildcard
+# listener answers. Default rule (no QOREJS_MDNS): announced.
+start d1 QOREJS_MDNS_NAME="$tag-dev (state)" -- --serve-state "$DEVICE" 0.0.0.0:0
+wait_log d1 "mDNS: announced \"$tag-dev (state)\""
+start sc QOREJS_MDNS_NAME="$tag-scr (screen)" -- --serve fixtures/serve-app.qml 0.0.0.0:0
+wait_log sc "mDNS: announced \"$tag-scr (screen)\""
+echo "ok: wildcard binds are announced by default"
+
+out=$("$BIN" --discover 2 2>&1)
+printf '%s\n' "$out" | grep -F "$tag-dev (state)" | grep -q ' state ' \
+    || { echo "$out"; die "--discover did not list $tag-dev (state)"; }
+printf '%s\n' "$out" | grep -F "$tag-scr (screen)" | grep -q ' screen ' \
+    || { echo "$out"; die "--discover did not list $tag-scr (screen)"; }
+echo "ok: --discover lists the hosts with their modes"
+
+out=$(timeout 30 "$BIN" --remote-state "mdns:$tag-dev (state)" rung5-check.qml 2>&1)
+printf '%s' "$out" | grep -q "^mDNS: \"$tag-dev (state)\" is ws://" || { echo "$out"; die "no resolution line"; }
+printf '%s' "$out" | grep -q 'RUNG5 ALL PASS' || { echo "$out"; die "--remote-state over mdns:"; }
+out=$(timeout 30 "$BIN" --remote-state "mdns:$tag-dev" rung5-check.qml 2>&1)
+printf '%s' "$out" | grep -q 'RUNG5 ALL PASS' || { echo "$out"; die "--remote-state by the bare name"; }
+echo "ok: --remote-state mdns:<name> connects (full and bare name)"
+
+out=$(timeout 30 "$BIN" --remote-ui "mdns:$tag-dev (state)" 2>&1 </dev/null); rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'is a state host, not a screen host' \
+    || { echo "$out"; die "--remote-ui accepted a state host ($rc)"; }
+out=$(timeout 30 "$BIN" --remote-state "mdns:$tag-nope" rung5-check.qml 2>&1); rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "no qorejs host announced as \"$tag-nope\"" \
+    || { echo "$out"; die "unknown name ($rc)"; }
+out=$(timeout 30 "$BIN" --remote-ui "mdns:" 2>&1 </dev/null); rc=$?
+[ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'mdns: needs a name' || { echo "$out"; die "empty name ($rc)"; }
+echo "ok: wrong mode, unknown and empty names fail with a message"
+
+out=$(timeout 30 "$BIN" --remote-ui "mdns:$tag-scr" 2>&1 </dev/null)
+printf '%s' "$out" | grep -q "^mDNS: \"$tag-scr (screen)\" is ws://" || { echo "$out"; die "remote-ui resolution"; }
+printf '%s' "$out" | grep -q 'not a tty' || { echo "$out"; die "remote-ui client not reached"; }
+echo "ok: --remote-ui mdns:<name> resolves and starts its client"
 echo "PASS"

@@ -70,6 +70,9 @@ static void printHelp()
         << "  qorejs --remote-state <host:port> <app.qml>\n"
         << "                                 Run app.qml against a remote\n"
         << "                                 --serve-state device\n"
+        << "  qorejs --discover [seconds]    List qorejs hosts announced on the LAN\n"
+        << "                                 (mDNS); --remote-ui/--remote-state\n"
+        << "                                 accept mdns:<name> as the address\n"
         << "  qorejs --version\n"
         << "  qorejs --help\n";
 }
@@ -235,6 +238,15 @@ int main(int argc, char** argv)
         }
         Runtime rt = makeRuntime(QStringLiteral("<remote-state>"), args.mid(1));
         int immediate = runRemoteState(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--discover") {
+        // args: --discover [seconds]
+        Runtime rt = makeRuntime(QStringLiteral("<discover>"), args.mid(1));
+        int immediate = runDiscover(*rt.engine, *rt.tracker);
         if (immediate >= 0)
             return immediate;
         return app.exec();

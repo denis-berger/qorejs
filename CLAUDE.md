@@ -82,7 +82,7 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
 qorejs <script.js|.qml|.mjs> [args...]   # JS / QML (QQmlComponent) / ESM (importModule)
 qorejs -e '<code>'                        # eval one-liner
 qorejs -i                                 # REPL
-qorejs --serve | --remote-ui | --serve-state | --remote-state | --serve-web ...
+qorejs --serve | --remote-ui | --serve-state | --remote-state | --serve-web | --discover ...
 ```
 
 Remote/WUI modes and REPL front-ends: `app/qorejs/CLAUDE.md`. All modes share

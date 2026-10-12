@@ -382,9 +382,34 @@ off; `QOREJS_MDNS=1` announces even a host bound to a specific address. The
 entry disappears when the host exits. An Avahi restart while the host runs
 drops it until the host restarts.
 
+**Finding a host.** `qorejs --discover [seconds]` browses for two seconds by
+default and lists what answered:
+
+```
+$ qorejs --discover
+NAME         MODE    ADDRESS                  HOST
+cm4 (state)  state   wss://192.168.0.5:4242   cm4.local
+```
+
+The client modes take `mdns:<name>` as their address. The name is the
+instance name, or the bare host name for the default one: `mdns:cm4` finds
+`cm4 (state)` for `--remote-state` and `cm4 (screen)` for `--remote-ui`.
+
+```bash
+qorejs --remote-state mdns:cm4 app.qml
+qorejs --remote-ui "mdns:cm4 (screen)"
+```
+
+It resolves to the host's IPv4 address when it has one (IPv6 otherwise), so
+the client needs no `.local` name resolution of its own, and uses the scheme
+the host announced. A wss host is reached by address: its certificate must
+name that address, or set `QOREJS_TLS_CA` / `QOREJS_TLS_INSECURE` as usual.
+A host of the other mode is refused with a message; a name nobody announced
+fails after Avahi's 5 s timeout. Both need the `Qore.DBus` plugin and Avahi on
+the client too (`--discover` needs Avahi 0.8).
+
 A browser cannot browse mDNS: a phone's browser reaches the device by typing
-`cm4.local` (Android and iOS resolve `.local`). Discovery serves native
-clients and tools.
+`cm4.local` (Android and iOS resolve `.local`).
 
 ## Source serving
 

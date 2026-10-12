@@ -48,6 +48,10 @@ int runRemoteState(QQmlEngine& engine, EventTracker& tracker);
 // passed through verbatim; the host script parses it.
 int runServeWeb(QQmlEngine& engine, EventTracker& tracker);
 
+// `qorejs --discover [seconds]` — list the qorejs hosts announced on the LAN
+// over mDNS/DNS-SD (Avahi, plans/wui-local-home.md §6) and exit.
+int runDiscover(QQmlEngine& engine, EventTracker& tracker);
+
 // Evaluate an embedded (qrc) JS host document on the engine. Shared by the
 // remote modes and the WebAssembly spike host (wasm-mode.cpp). Runner
 // convention: 1 on failure, -1 for "enter the event loop".

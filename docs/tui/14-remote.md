@@ -135,7 +135,12 @@ qorejs --serve app.qml tcp://0.0.0.0:4242     # lean raw-TCP transport
 qorejs --remote-ui host:4242
 qorejs --remote-ui tcp://host:4242
 qorejs --remote-ui wss://host:4242
+qorejs --remote-ui mdns:cm4                   # the --serve host announced as "cm4 (screen)"
 ```
+
+A host bound to a wildcard address announces itself on the LAN (see
+`QOREJS_MDNS` below); `qorejs --discover` lists what is announced and
+`mdns:<name>` connects by name — see [Discovery](15-device-state.md#discovery).
 
 ## Encryption, authentication, logs
 
