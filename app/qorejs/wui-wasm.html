@@ -46,8 +46,48 @@
     Wui.connect({ root: document.getElementById("wui"),
                   WebSocket: ShimWS, url: "in-page" });
 
+    // Emscripten preRun: (1) set QOREJS_* knobs from ?env.NAME=value query
+    // params, (2) mount IDBFS at the cache dir and load it BEFORE main() runs,
+    // so the offline start finds the interface cache a previous visit wrote
+    // (QOREJS_DEVICE_CACHE, default /idb; remote-state-host.js flushes with
+    // WasmFs.persist()). ?env.QOREJS_DEVICE_CACHE= (empty) disables it.
+    // Only QOREJS_* names are accepted, and never the auth tokens: anyone can
+    // craft a link, and a secret in a URL leaks via history/Referer/logs.
+    var ENV_DENY = { QOREJS_REMOTE_TOKEN: 1, QOREJS_REMOTE_PRINCIPAL_TOKEN: 1 };
+    function preRun(m) {
+      var env = { QOREJS_DEVICE_CACHE: "/idb" };
+      new URLSearchParams(location.search).forEach(function (v, k) {
+        if (k.indexOf("env.") !== 0) return;
+        var name = k.slice(4);
+        if (name.indexOf("QOREJS_") !== 0 || ENV_DENY[name]) {
+          console.warn("ignored query knob:", k);
+          return;
+        }
+        env[name] = v;
+      });
+      Object.keys(env).forEach(function (k) { m.ENV[k] = env[k]; });
+      var dir = env.QOREJS_DEVICE_CACHE;
+      if (!dir) return;
+      try {
+        m.FS.mkdirTree(dir);
+        m.FS.mount(m.FS.filesystems.IDBFS, {}, dir);
+      } catch (e) {
+        // No IDBFS: the host would write the cache to memory and lose it, so
+        // turn the cache off rather than pretend it persists.
+        console.warn("IDBFS mount at " + dir + " failed, cache off:", e);
+        m.ENV.QOREJS_DEVICE_CACHE = "";
+        return;
+      }
+      m.addRunDependency("idbfs-load");
+      m.FS.syncfs(true, function (err) {
+        if (err) console.warn("IDBFS load failed:", err);
+        m.removeRunDependency("idbfs-load");
+      });
+    }
+
     function boot() {
-      qtLoad({ qt: { entryFunction: window.qorejs_entry, containerElements: [] } })
+      qtLoad({ preRun: [preRun],
+               qt: { entryFunction: window.qorejs_entry, containerElements: [] } })
         .catch(function (e) { console.error("qorejs wasm load failed:", e); });
     }
   </script>

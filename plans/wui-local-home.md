@@ -275,8 +275,19 @@ something actually hurts.
    fixed — the wasm `Network WebSockets` component append ran BEFORE the
    `set(QOREJS_QT_COMPONENTS Core Qml)` that reset it, so it worked only off
    a warm cache.
-   Open, not blocking: `QOREJS_*` knobs can't be set from the page (qtloader
-   `qt.environment` needs `ENV` in the exported runtime methods — export it,
-   or map `?env.` query params); the env/device cache dir is MEMFS (offline
-   start needs IDBFS); Origin allow-list is the only admission gate (no
+   **Offline start + page knobs DONE (2026-10-12).** `wui-wasm.html`'s
+   Emscripten `preRun` mounts IDBFS at `QOREJS_DEVICE_CACHE` (default `/idb`)
+   and loads it BEFORE `main()` (`addRunDependency`), and maps
+   `?env.NAME=value` query params onto `ENV` — `QOREJS_*` names only, never
+   `QOREJS_REMOTE_TOKEN`/`QOREJS_REMOTE_PRINCIPAL_TOKEN` (a secret in a URL
+   leaks); `?env.QOREJS_DEVICE_CACHE=` empty disables the cache, and a failed
+   mount turns it off rather than caching to memory. Link: `-lidbfs.js -sFORCE_FILESYSTEM=1`,
+   `QT_WASM_EXTRA_EXPORTED_METHODS "FS,ENV,addRunDependency,removeRunDependency"`
+   (ONE comma string — a CMake list is split into bogus em++ inputs). Writes
+   land in memory FS, so `remote-state-host.js` calls the wasm-only global
+   `WasmFs.persist()` (`FS.syncfs(false)`) after each cache rename. Verified
+   headless (CDP, one profile across two Chrome runs): online visit caches the
+   iface; restart with the device DOWN renders the app from the cache
+   (`link: connecting…`); a fresh profile offline renders nothing.
+   Open, not blocking: Origin allow-list is the only admission gate (no
    handshake headers from a browser WebSocket — §8.1).

@@ -10,6 +10,7 @@
 #include "js-web-socket.h"
 #include "native-bindings.h"
 #include "remote-mode.h"
+#include "wasm-fs.h"
 #include "wui-in-page-channel.h"
 
 #include <emscripten/val.h>
@@ -105,6 +106,10 @@ int runWasmWui(QQmlEngine& engine, EventTracker& tracker)
 int runWasmRemoteState(QQmlEngine& engine, EventTracker& tracker)
 {
     installWuiChannel(engine);
+    auto* fs = new WasmFs(&engine);   // remote-state-host.js flushes its cache
+    QQmlEngine::setObjectOwnership(fs, QQmlEngine::CppOwnership);
+    engine.globalObject().setProperty(QStringLiteral("WasmFs"),
+                                      engine.newQObject(fs));
     return runRemoteState(engine, tracker);   // the real remote-state-host.js
 }
 

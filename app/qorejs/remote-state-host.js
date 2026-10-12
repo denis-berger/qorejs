@@ -129,6 +129,8 @@ function main() {
             Fs.remove(cacheFile);
             if (!Fs.move(cacheFile + ".tmp", cacheFile))
                 throw new Error("cannot rename into " + cacheFile);
+            // wasm: the cache dir is IDBFS — flush memory to IndexedDB.
+            if (typeof WasmFs !== "undefined") WasmFs.persist();
         } catch (e) {
             console.warn("Device: interface cache not written:", e.message);
         }

@@ -68,7 +68,15 @@ if(EMSCRIPTEN)
         "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/js-web-socket.cpp"
         "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/web-socket-device.cpp"
         wasm/wui-in-page-channel.cpp
-        wasm/wui-in-page-channel.h)
+        wasm/wui-in-page-channel.h
+        wasm/wasm-fs.cpp
+        wasm/wasm-fs.h)
+    # IDBFS (persistent cache dir) + the FS/ENV runtime methods the page's
+    # preRun uses to mount it and to set QOREJS_* knobs (?env.NAME=value).
+    target_link_options(qorejs PRIVATE -lidbfs.js -sFORCE_FILESYSTEM=1)
+    # ONE comma string, set (not APPENDed): a CMake list would be split into
+    # bogus em++ inputs. Extend the string to export more.
+    set_property(TARGET qorejs PROPERTY QT_WASM_EXTRA_EXPORTED_METHODS "FS,ENV,addRunDependency,removeRunDependency")
     target_include_directories(qorejs PRIVATE
         "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver"
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm")

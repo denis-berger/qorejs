@@ -216,6 +216,9 @@ tui                                     // ONLY under `qorejs -i` on a TTY (Tui 
                                         // open(url[,props])->Promise launches a fullscreen modal
                                         // TUI over the live engine state, close(), busy().
                                         // Absent elsewhere — feature-detect with `typeof tui`.
+WasmFs                                  // ONLY in the wasm remote-state host: persist() flushes the
+                                        // IDBFS cache dir to IndexedDB (coalesced, fire-and-forget).
+                                        // Feature-detect with `typeof WasmFs`.
 repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}} (reflects a Qt-wrapped value's readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject), interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums} (the whole QMetaObject in raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
