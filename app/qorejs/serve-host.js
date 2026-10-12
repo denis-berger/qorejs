@@ -249,6 +249,7 @@ function announce(actualPort) {
     // The "on <host>:<port>" substring is the harness's port hook — keep it.
     print("serving " + qmlName + " on " + host + ":" + actualPort +
           " (" + scheme + ") — waiting for clients");
+    shared.announceMdns("screen", host, actualPort, scheme, function (m) { print(m); });
 }
 
 var server = null;    // held for process lifetime (§10.5a: a GC'd server closes

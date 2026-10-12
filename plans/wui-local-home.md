@@ -3,8 +3,9 @@
 Status: §7 DECIDED (2026-10-06) — one source, three hosts. LANDED: the
 device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
 3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12), §6
-token pairing + device-served wss first cut (2026-10-12). Open: §6 discovery
-and the later cert paths, BLE (§5, spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+token pairing + device-served wss first cut, device-side mDNS announce
+(2026-10-12). Open: §6 app-side discovery and the later cert paths, BLE (§5,
+spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
@@ -248,7 +249,21 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
   private CA. (Device-served first cut above.)
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf
-  plugin app-side).
+  plugin app-side). **Device side LANDED (2026-10-12):**
+  `remote-shared.js` `announceMdns()` — all three serve hosts register
+  `_qorejs._tcp` (TXT `mode=state|web|screen`, `scheme=ws|wss|tcp`) via
+  Avahi's D-Bus API after binding. Default on for a wildcard bind only
+  (`QOREJS_MDNS=0|1`, `QOREJS_MDNS_NAME`, default `<hostname> (<mode>)`).
+  Collisions: a same-host one is a synchronous AddService error, a LAN one a
+  StateChanged 3 — both rename via GetAlternativeServiceName (≤10). Needed a
+  binding extension: `QDBusInterface.call/callAsync(..., signature)` with a
+  container encoder (arrays incl. `ay`/`aay`, dicts, structs) + a fix
+  (`y`/`n`/`q` went out as `i`: `QVariant(ushort)` picks the int ctor).
+  Tests: `tests/tui/test-mdns.sh` (live Avahi; SKIPs without),
+  `test-dbus-roundtrip.js` typed calls. Open: app-side browsing (a
+  `--remote-state mdns:<name>` or a picker; browsers cannot browse mDNS),
+  re-announce after an Avahi restart, per-interface announce for a specific
+  bind.
 
 ## 7. Decision (2026-10-06): one app, three hosts — not one artifact
 

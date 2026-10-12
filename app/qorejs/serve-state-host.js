@@ -751,6 +751,7 @@ function main() {
     if (sessions.enabled && listener.scheme !== "wss")
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
+    shared.announceMdns("state", host, bound, listener.scheme, log);
 }
 
 main();

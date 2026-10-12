@@ -649,7 +649,92 @@ function injectRemoteRecord(rec, prefix) {
                  file: rec.file, line: rec.line, time: rec.time, msg: rec.msg });
 }
 
+// --------------------------------------------------------------- discovery --
+
+// mDNS / DNS-SD (plans/wui-local-home.md §6): announce a bound host as
+// `_qorejs._tcp` through Avahi on the system D-Bus (the dlopen'd Qore.DBus
+// plugin), so a phone or a native client finds `<hostname>.local:<port>`
+// without knowing the IP. TXT: `mode=` (state | web | screen) and `scheme=`
+// (ws | wss | tcp — wss means the page is https).
+//
+//   QOREJS_MDNS        unset: announce when bound to a wildcard address (the
+//                      host is meant to be reachable); never for a specific or
+//                      loopback address. 0: never. 1: always (even then).
+//   QOREJS_MDNS_NAME   instance name; default "<hostname> (<mode>)".
+//
+// Best effort: no plugin, no Avahi or a refused registration costs one log
+// line, never the host. Avahi renames on a name collision ("… #2") — the
+// rename is logged. Entries vanish when this process exits (Avahi drops a
+// client's groups with its bus connection). Not handled: an Avahi restart
+// while the host runs (the entry is gone until the host restarts).
+var mdnsKeep = [];      // the D-Bus wrappers + the StateChanged relay, for life
+function announceMdns(mode, host, port, scheme, log) {
+    var knob = Sys.getenv("QOREJS_MDNS");
+    if (knob === "0") return false;
+    var wildcard = !host || host === "0.0.0.0" || host === "::" || host === "[::]";
+    if (!wildcard && knob !== "1") return false;
+    var D;
+    try { D = require('qore:dbus'); }
+    catch (e) { log("mDNS: not announced (no Qore.DBus plugin)"); return false; }
+    var AVAHI = "org.freedesktop.Avahi";
+    var srv = new D.QDBusInterface(AVAHI, "/", AVAHI + ".Server", "system");
+    var path = srv.isValid() ? srv.call("EntryGroupNew") : undefined;
+    if (!path) {
+        log("mDNS: not announced (no Avahi on the system bus" +
+            (srv.lastError() ? ": " + srv.lastError() : "") + ")");
+        return false;
+    }
+    var group = new D.QDBusInterface(AVAHI, String(path[0]), AVAHI + ".EntryGroup", "system");
+    var name = Sys.getenv("QOREJS_MDNS_NAME") || (Sys.hostname() + " (" + mode + ")");
+    var txt = ["mode=" + mode, "scheme=" + scheme];
+    var renames = 0;
+    // A taken name: ask Avahi for the next one ("… #2") and register again.
+    // Two ways to learn it: AddService fails at once for a name this host
+    // already announces; StateChanged says 3 for one another host has.
+    function rename() {
+        var alt = ++renames <= 10 ? srv.call("GetAlternativeServiceName", [name], "s") : undefined;
+        if (!alt) {
+            log("mDNS: name collision on \"" + name + "\", not announced");
+            return false;
+        }
+        log("mDNS: \"" + name + "\" is taken, trying \"" + alt[0] + "\"");
+        name = alt[0];
+        group.call("Reset");
+        return register();
+    }
+    function register() {
+        // interface/protocol -1 = every interface, IPv4 + IPv6; empty domain
+        // and host = Avahi's defaults (.local, this host's own name).
+        if (!group.call("AddService", [-1, -1, 0, name, "_qorejs._tcp", "", "", port, txt],
+                        "iiussssqaay")) {
+            if (/collision/i.test(group.lastError())) return rename();
+            log("mDNS: registration refused: " + group.lastError());
+            return false;
+        }
+        if (!group.call("Commit")) {
+            log("mDNS: registration refused: " + group.lastError());
+            return false;
+        }
+        return true;
+    }
+    // EntryGroup states: 0 uncommitted, 1 registering, 2 established,
+    // 3 collision, 4 failure.
+    group.subscribe("StateChanged", function (args) {
+        var state = args[0];
+        if (state === 2) {
+            log("mDNS: announced \"" + name + "\" as _qorejs._tcp on port " + port);
+        } else if (state === 3) {
+            rename();
+        } else if (state === 4) {
+            log("mDNS: announcement failed: " + (args[1] || "unknown error"));
+        }
+    });
+    mdnsKeep.push(srv, group);
+    return register();
+}
+
 module.exports = {
+    announceMdns: announceMdns,
     listenOn: listenOn,
     clientOptions: clientOptions,
     installAuth: installAuth,

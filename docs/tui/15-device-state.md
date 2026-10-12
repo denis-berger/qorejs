@@ -355,6 +355,37 @@ compressed: about 2.7 MB of wasm on the wire. To save flash, ship only the
 `.gz` copies of `qorejs.wasm` and `qorejs.js`: every browser accepts gzip.
 `-DQOREJS_WASM_WEB_OPTIMIZE=OFF` keeps the debug build in `web/` too.
 
+## Discovery
+
+A device bound to a wildcard address (`0.0.0.0:4242`) announces itself on the
+LAN through Avahi (mDNS/DNS-SD), so a phone or a client finds it by name
+without knowing its IP:
+
+```
+$ avahi-browse -rt _qorejs._tcp
+=  eth0 IPv4 cm4 (state)    _qorejs._tcp  local
+   hostname = [cm4.local]   port = [4242]   txt = ["scheme=wss" "mode=state"]
+```
+
+The service type is `_qorejs._tcp` for all three hosts; TXT `mode=` says
+which (`state` for `--serve-state`, `web` for `--serve-web`, `screen` for
+`--serve`) and `scheme=` how to connect (`ws`, `wss`, `tcp`; `wss` means the
+page is https). The instance name defaults to `<hostname> (<mode>)`
+(`QOREJS_MDNS_NAME` sets it); Avahi renames it on a collision (`cm4 (state)
+#2`). The page is then at `https://cm4.local:4242/`, which counts as the
+device's own page (see [Browser UI](#browser-ui)).
+
+It needs the `Qore.DBus` plugin and `avahi-daemon` on the system bus
+(Buildroot: `BR2_PACKAGE_AVAHI` + `BR2_PACKAGE_AVAHI_DAEMON` + D-Bus). Without
+them the host logs one line and runs unannounced. `QOREJS_MDNS=0` turns it
+off; `QOREJS_MDNS=1` announces even a host bound to a specific address. The
+entry disappears when the host exits. An Avahi restart while the host runs
+drops it until the host restarts.
+
+A browser cannot browse mDNS: a phone's browser reaches the device by typing
+`cm4.local` (Android and iOS resolve `.local`). Discovery serves native
+clients and tools.
+
 ## Source serving
 
 A client normally has `app.qml` on disk. With **no** document argument it asks
@@ -387,6 +418,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_PRINCIPAL_TOKEN=<c>` | client | this peer's identity for the in-band `hello`, when the admission secret above is shared across peers. Defaults to `QOREJS_REMOTE_TOKEN` |
 | `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own page (IP literal, `localhost`, `<hostname>.local`) is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
+| `QOREJS_MDNS=0\|1`, `QOREJS_MDNS_NAME` | device | announce on the LAN as `_qorejs._tcp` (see [Discovery](#discovery)). Unset: only when bound to a wildcard address; `0` never; `1` always |
 | `QOREJS_WEB_SECRET=<s>` | device | HMAC key for browser session cookies, so sessions survive a restart (default: random per process) |
 | `QOREJS_WEB_SESSION_TTL=<s>` | device | browser session lifetime in seconds (default 43200 = 12 h) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
