@@ -191,6 +191,7 @@ endif()
 # qorejs executable) under EMSCRIPTEN — the in-page TodoMVC spike, §8.2.
 add_subdirectory(lib/wui)       # web-UI widget world (plans/wui.md), pure Core+Qml
 add_subdirectory(app/qorejs)
+add_subdirectory(app/qorejs-ca)
 if(NOT EMSCRIPTEN)
     add_subdirectory(app/qoreml)
 endif()

@@ -344,9 +344,29 @@ drift apart. Browsers install a service worker only from a **trusted** https
 origin: with a self-signed cert the user clicked through, registration is
 refused and the page simply can't load while the device is down. Use a cert
 the phone trusts (a private CA installed on the phones, or a public cert) to
-get offline page load. The worker is registered once the page has loaded, and
+get offline page load (see below). The worker is registered once the page has loaded, and
 fills its cache by revalidating against the browser's HTTP cache, so the
 payload is still downloaded only once.
+
+**A private CA (`qorejs-ca`).** Installed next to `qorejs`; run it on a
+workstation (it drives the `openssl` CLI). Create the CA once, issue one cert
+per device, trust the CA once per phone:
+
+```bash
+qorejs-ca init                         # ~/.config/qorejs/ca (or $QOREJS_CA_DIR)
+qorejs-ca issue cm4 192.168.1.20       # names cm4, cm4.local and the address
+# copy issued/cm4/{cert,key}.pem to the device:
+QOREJS_TLS_CERT=cert.pem QOREJS_TLS_KEY=key.pem qorejs --serve-state ...
+```
+
+Phones: install `ca.pem` as a CA certificate (Android: Settings › Security ›
+Encryption & credentials › Install a certificate › CA certificate; iOS: open
+it as a profile, install it, then enable it under General › About ›
+Certificate Trust Settings). Native clients trust it with
+`QOREJS_TLS_CA=ca.pem`. The page then loads without a warning, the service
+worker installs, and `wss://<address>` works for every name and address the
+cert lists. Device certs last 825 days (`--days`), the longest iOS accepts.
+Keep `ca-key.pem` private: it can issue a cert for any device.
 
 **Payload size.** The build writes `build-wasm/web/qorejs.wasm` optimized for
 size and without debug info (~8.4 MB; the build tree keeps the ~35 MB debug

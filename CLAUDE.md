@@ -51,7 +51,8 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
     `qt-bindings` onto a `QQmlEngine` via `installRuntimeOn`/`makeRuntime`.
     `qore-runtime → { qt-bindings → libqore-core.so }`; `app/qorejs → qore-runtime`.
   - Embedding: link `qore-runtime`, call `installRuntimeOn` (`examples/embed/`).
-  - `app/qoreml` links Qt only. Standalone QML plugins (zero qore-core):
+  - `app/qoreml` links Qt only; `app/qorejs-ca` is a qorejs script (private
+    CA via the openssl CLI), copied/installed beside qorejs. Standalone QML plugins (zero qore-core):
     `lib/tui`, `lib/tui-qml`, `lib/log`, `lib/qore-qml`, `lib/wui`, pure-QML
     `lib/log-view` (`import LogView`), `lib/cli-web` (`import CliWeb`).
 - **TUI is a standalone QML module** (`lib/tui/`, `import Tui`); qorejs only

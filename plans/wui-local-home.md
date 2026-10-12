@@ -278,7 +278,17 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   (`QNetworkInterface` via `Qore.Network`; loopback/unknown ⇒ all).
   Test: `tests/tui/test-mdns-restart.sh` against `fake-avahi.py` on a
   private bus passed as `DBUS_SYSTEM_BUS_ADDRESS` (no root needed).
-  Open: wss by address needs a cert naming the address.
+  ~~Open: wss by address needs a cert naming the address.~~ Covered by the
+  private CA below.
+- **Private CA — LANDED (2026-10-12).** `app/qorejs-ca/qorejs-ca`, a
+  `#!/usr/bin/env qorejs` script installed beside qorejs (workstation-side,
+  wraps the openssl CLI): `init` (RSA CA, pathlen 0, `$QOREJS_CA_DIR` default
+  `~/.config/qorejs/ca`), `issue <host> [ip...]` (SAN host + host.local +
+  IPs, serverAuth, 825 days for iOS), `show`. Test:
+  `tests/tui/test-qorejs-ca.sh` (chain, SAN, 0600 keys; wss by IP trusted via
+  `QOREJS_TLS_CA` alone; wrong name refused). Browser trust of a CA-issued
+  cert is not smoked separately — the SW smoke's SPKI-trusted case covers
+  "trusted cert ⇒ SW installs". Open: per-device public certs (DNS-01).
 
 ## 7. Decision (2026-10-06): one app, three hosts — not one artifact
 
