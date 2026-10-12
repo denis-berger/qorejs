@@ -344,8 +344,9 @@ drift apart. Browsers install a service worker only from a **trusted** https
 origin: with a self-signed cert the user clicked through, registration is
 refused and the page simply can't load while the device is down. Use a cert
 the phone trusts (a private CA installed on the phones, or a public cert) to
-get offline page load. The first visit downloads the payload twice (page +
-cache, ~35 MB of wasm).
+get offline page load. The worker is registered once the page has loaded, and
+fills its cache by revalidating against the browser's HTTP cache, so the
+payload (~35 MB of wasm) is still downloaded only once.
 
 ## Source serving
 

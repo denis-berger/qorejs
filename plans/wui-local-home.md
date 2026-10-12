@@ -230,7 +230,12 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   `start()`; `data-sw="ready"` once cached). Network first (no drift between
   page, engine and device), a cached copy answers on a network error or
   after 5 s without response headers; precaches the payload on install
-  (`cache: "reload"`, so the first visit downloads it twice); never handles
+  with `cache: "no-cache"` (revalidate ⇒ 304 against the HTTP cache), and
+  the page registers it only after `qtLoad()` resolves — so the first visit
+  downloads `qorejs.wasm` ONCE (§8 asserts page ~35 MB / worker ~300 B via
+  resource-timing `transferSize` read over CDP in each target). Build fix
+  alongside: the `web/` copy was a POST_BUILD step that skipped asset-only
+  edits; now a stamped `qorejs-wasm-web` target. Never handles
   `/_qore/`, non-GET or cross-origin. Self-signed click-through: registration
   refused, logged with `console.info`, behavior unchanged. Test:
   `test-wasm-offline-start.sh` §8 (SPKI-pinned trust).

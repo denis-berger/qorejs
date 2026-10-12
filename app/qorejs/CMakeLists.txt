@@ -101,27 +101,35 @@ if(EMSCRIPTEN)
         BASE "${CMAKE_SOURCE_DIR}/examples/wui"
         FILES "${CMAKE_SOURCE_DIR}/examples/wui/todo.qml"
               "${CMAKE_SOURCE_DIR}/examples/wui/device-app.qml")
-    add_custom_command(TARGET qorejs POST_BUILD
+    # A stamped custom target, not a POST_BUILD step: POST_BUILD runs only
+    # when qorejs relinks, so an edit to an asset alone (the page, sw.js)
+    # left stale copies behind. This re-runs on any asset change AND on a
+    # relink (qorejs is an executable target in DEPENDS ⇒ file-level dep).
+    set(_wasm_page_assets
+        "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
+        "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
+        "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css")
+    set(_wasm_web_only
+        "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html"
+        "${CMAKE_CURRENT_SOURCE_DIR}/wasm/sw.js")
+    set(_wasm_web_stamp "${CMAKE_CURRENT_BINARY_DIR}/wasm-web.stamp")
+    add_custom_command(OUTPUT "${_wasm_web_stamp}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html" "${CMAKE_BINARY_DIR}/wui-wasm.html"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/lib/web/wui.js" "${CMAKE_BINARY_DIR}/wui.js"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css" "${CMAKE_BINARY_DIR}/todo.css"
+            ${_wasm_page_assets} "${CMAKE_BINARY_DIR}/"
         # web/: exactly the page payload, for a device to serve
         # (`--serve-state ... --web-root build-wasm/web`, wui-local-home §6)
         # without exposing the build tree. index.html opens ?app=remote.
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html"
-            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/sw.js"
-            "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
-            "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
-            "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css"
+            ${_wasm_web_only} ${_wasm_page_assets}
             "$<TARGET_FILE_DIR:qorejs>/qorejs.js"
             "$<TARGET_FILE_DIR:qorejs>/qorejs.wasm"
             "$<TARGET_FILE_DIR:qorejs>/qtloader.js"
-            "${CMAKE_BINARY_DIR}/web/")
+            "${CMAKE_BINARY_DIR}/web/"
+        COMMAND ${CMAKE_COMMAND} -E touch "${_wasm_web_stamp}"
+        DEPENDS qorejs ${_wasm_page_assets} ${_wasm_web_only}
+        VERBATIM)
+    add_custom_target(qorejs-wasm-web ALL DEPENDS "${_wasm_web_stamp}")
 endif()
 
 if(NOT EMSCRIPTEN)

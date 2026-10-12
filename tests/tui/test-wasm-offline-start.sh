@@ -67,6 +67,24 @@ start_dev() {
 # CHROME_TLS: how Chrome treats the self-signed cert. The default flag also
 # lets a service worker install, which a real click-through never does — §8
 # models a TRUSTED cert with an SPKI pin instead.
+# WASM_BYTES=1: before Chrome exits, record how many bytes of qorejs.wasm the
+# page and the service worker each pulled over the network (resource timing
+# transferSize: the full ~35 MB for a download, a few hundred for a 304) into
+# $tmp/bytes ("<page> <worker>", "-" for a target that does not exist).
+WASM_XFER="performance.getEntriesByType('resource').filter(function (e) {
+    return /qorejs\\.wasm\$/.test(e.name); }).reduce(function (n, e) { return n + e.transferSize; }, 0)"
+target_ws() {   # <devtools-port> <type> — the first target of that type
+    curl -s "http://127.0.0.1:$1/json/list" | python3 -c 'import json,sys
+t=[x for x in json.load(sys.stdin) if x.get("type")==sys.argv[1]]
+print(t[0]["webSocketDebuggerUrl"] if t else "")' "$2"
+}
+wasm_bytes() {   # <devtools-port>
+    local pg sw p="-" w="-"
+    pg=$(target_ws "$1" page); sw=$(target_ws "$1" service_worker)
+    [ -n "$pg" ] && p=$("$BIN" cdp-eval.js "$pg" "$WASM_XFER" | sed -n 's/^CDP VALUE //p')
+    [ -n "$sw" ] && w=$("$BIN" cdp-eval.js "$sw" "$WASM_XFER" | sed -n 's/^CDP VALUE //p')
+    echo "${p:--} ${w:--}" >"$tmp/bytes"
+}
 visit() {
     local prof="$tmp/prof-$1" cpid dport="" wsu rc
     mkdir -p "$prof"; rm -f "$prof/DevToolsActivePort"
@@ -81,6 +99,7 @@ visit() {
         "${PAGE_URL:-http://127.0.0.1:$web/wui-wasm.html?app=remote&ws=127.0.0.1:$dev}$2" \
         800x600 - "$3" "$4" >"$tmp/cdp.out" 2>&1
     rc=$?
+    [ -n "${WASM_BYTES:-}" ] && wasm_bytes "$dport"
     sleep 2   # WasmFs.persist() is fire-and-forget: let the IDBFS sync land
     kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
     return $rc
@@ -238,8 +257,16 @@ else
     PAGE_URL="https://127.0.0.1:$dev/"
     sw="document.documentElement.getAttribute('data-sw') === 'ready'"
     start_dev
-    visit W "" "$ONLINE && $sw" 30000
+    WASM_BYTES=1 visit W "" "$ONLINE && $sw" 30000
     expect 1 $? "offline page: online visit installs the service worker"
+    # One download, not two: the page fetched the wasm in full; the worker's
+    # precache, registered after the engine loaded, revalidated it (304).
+    read -r pb wb <"$tmp/bytes"
+    if [ "$pb" != - ] && [ "$wb" != - ] && [ "$pb" -gt 1000000 ] && [ "$wb" -lt 100000 ]; then
+        echo "ok: offline page: first visit downloads qorejs.wasm once (page $pb B, worker $wb B)"
+    else
+        echo "FAIL: offline page: qorejs.wasm transfer page=$pb B worker=$wb B"; fails=$((fails + 1))
+    fi
     stop_dev
     visit W "" "$OFFLINE" 30000
     expect 1 $? "offline page: device down, the page loads from the worker and renders the cached app"

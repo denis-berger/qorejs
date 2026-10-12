@@ -8,6 +8,12 @@
 // install, so the first visit is already covered — the page's own fetches run
 // before this worker controls it.
 //
+// No second download: every fetch here goes THROUGH the HTTP cache with
+// revalidation (`no-cache`; the device's static server sends an ETag), so an
+// unchanged file costs a 304, and the page registers this worker only after
+// the engine is loaded — its own qorejs.wasm download is then in the HTTP
+// cache already. (`cache: "reload"` would re-download ~35 MB per install.)
+//
 // Browsers install a service worker only from a TRUSTED https origin: a
 // self-signed cert the user clicked through refuses it (SecurityError), so on
 // such a device nothing here runs and the page behaves as before. A private
@@ -25,7 +31,7 @@ var HEADERS_TIMEOUT_MS = 5000;
 
 self.addEventListener("install", function (e) {
     e.waitUntil(caches.open(CACHE).then(function (c) {
-        return c.addAll(PAYLOAD.map(function (p) { return new Request(p, { cache: "reload" }); }));
+        return c.addAll(PAYLOAD.map(function (p) { return new Request(p, { cache: "no-cache" }); }));
     }).then(function () { return self.skipWaiting(); }));
 });
 
