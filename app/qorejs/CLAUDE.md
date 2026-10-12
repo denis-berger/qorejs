@@ -1,0 +1,58 @@
+# app/qorejs — executable, modes, hosts
+
+`console.log` → stderr by default (quirk #8); `main.cpp`'s handler routes
+debug/info → stdout, warn/error → stderr.
+
+## Remote modes
+
+Two seams, each a pair; all four are qrc-embedded host docs loaded by
+`remote-mode.cpp`; network lives in the dlopen'd plugins.
+
+```
+qorejs --serve <app.qml> [[ws://|tcp://]host:port]   # SCREEN seam: serve a Screen
+qorejs --remote-ui [[ws://|wss://|tcp://]host:port]  #   render a remote Screen locally
+qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
+                                             # STATE seam: device state (ws) + browser UI same port
+qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
+                                             # WUI: `import Wui` doc rendered by browsers, one
+                                             #   Session per tab (resumable QOREJS_WEB_GRACE s) or
+                                             #   one shared; pages server-rendered + hydrated
+```
+
+Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
+- `_`-prefixed device members are private; principal lookups go through
+  null-prototype table + `shared.lookupPrincipal`.
+- Multi-client tests assert only peer-LOCAL invariants.
+- The connect-time dump lands AFTER `Component.onCompleted` (bindings fine,
+  imperative reads not).
+- Any reader of a served `ttyDevice` must connect before the document loads
+  (between `JsSession`'s log brackets). `AutoTty` picks telnet vs stream per peer.
+- WUI host rules: `lib/wui/CLAUDE.md`.
+
+## WASM host (`plans/wui-local-home.md`, `wasm/`, `wui-wasm.html`)
+
+- Wasm code is `EMSCRIPTEN`/`Q_OS_WASM`-guarded; desktop untouched.
+- No handshake headers from a browser WebSocket (`QOREJS_REMOTE_TOKEN` can't
+  work from wasm — `QOREJS_ALLOW_ORIGIN` is the gate).
+- An allow-listed foreign browser may skip the cookie and identify by `hello`
+  (`installAuth` `helloIdentifies`) — state seam ONLY, never a host without
+  `hello`.
+- The page's token lives in localStorage per endpoint; page `?env.` knobs are
+  `QOREJS_*` only, never tokens.
+- `QT_WASM_EXTRA_EXPORTED_METHODS` is ONE comma string.
+- Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`.
+
+## REPL (`-i`, `docs/qorejs/08-repl.md`)
+
+Two front-ends over one `Repl` core (`lib/qore-runtime/repl.*`, global `repl`),
+chosen by stdin AND stdout being a TTY:
+- TTY ⇒ `repl-tui.qml` (qrc, `runReplTui`): readline editing (in `Input`),
+  history (`$HOME/.config/qorejs/history`, JSON per line), Ctrl-R (host-owned in
+  `repl-tui.qml`), TAB completion (`repl.complete`), signature help, `ls`-style
+  columns, the `tui` modal global.
+- Piped ⇒ cooked-mode reader (`repl-mode.*`, `QSocketNotifier`).
+- Both event-loop-native; EOF abandons pending async; `...` continuation via
+  `repl.isComplete`; `.exit`, `.help`.
+- Tests: `tests/test-repl.sh`, `tests/test-repl-tui.sh`,
+  `tests/tui/test-repl-modal.sh`.

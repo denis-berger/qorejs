@@ -1,0 +1,31 @@
+# WUI (`plans/wui.md`, docs `docs/wui/`)
+
+Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
+
+## Rules
+
+- Every host refuses a foreign `Origin`. A page request gets document content
+  only by a trusted Host (`shared.trustedHost` — DNS rebinding) and only for a
+  navigation, within the SSR budget (4 unclaimed per peer, half the engine cap
+  in all — wui.md §11.11).
+- `Repeater.model` is a `QJSValue` (identity).
+- Flush all pending write-backs before any event.
+- Server HTML is first paint only — hydration re-applies every prop from the
+  embedded frames.
+- Modality is a per-viewer action — no `open` prop; the modal frame routes to
+  the acting peer.
+- Under `Router { perViewer: true }` the registry is the document's, each peer's
+  stream a projection: a node's rm reaches whoever HAD it, an mv's index is per
+  peer, nav is never rebroadcast, a nested Route is document-routed.
+- Thread-per-connection parked (§9.6a): only a synchronous handler stalls —
+  cure it with a `Worker`.
+- CLI web view (`lib/cli-web`) calls `core.exec` only, never `dispatch`; write
+  controls under `readOnly` are never CREATED (absent, not hidden).
+
+## Native client (`plans/wui-native-client.md`, IDEA) — rules once work starts
+
+The vocabulary spec is the single description of a prop — no web/native
+duplication; the client library is one codebase, browser and native backends
+change together; the V4 language floor binds only documents wanting native
+parity (serve-web check advisory, `QOREJS_WUI_FLOOR=off`); write-back
+flush-before-event and per-viewer modality routing hold in every host.

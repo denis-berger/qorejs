@@ -1,0 +1,40 @@
+# Tui — standalone QML module
+
+`qt_add_qml_module`, plugin in `build/qml/Tui/`, declarative
+`QML_ELEMENT`/`QML_NAMED_ELEMENT` (not `qmlRegisterType`). ANY QML host can
+`import Tui`. Leanest runner: `qoreml`. Stock `qml` links QtGui: on a headless
+box set `QT_QPA_PLATFORM=offscreen`; prefer `qml` over `qmlscene`.
+
+Destroying a `Screen` restores the terminal and leaves `s_screens`, so a second
+dialog can open.
+
+## Rules
+
+- **Keep Tui REPL-unaware**: hosts drive it off generic `Input` signals
+  (`upPressed`/`downPressed`/`tabPressed` with `acceptsTab`) and the Screen's
+  `keyPressed`. `keyEvent` takes `const tui::KeyEvent&` (`{key, modifiers,
+  text}`); QML reads modifiers from `lastModifiers` + `Mod.*`.
+- Dynamically created items need `TuiItem::adopt()` + `grantInitialFocus()`
+  (`createObject(parent)` only sets the QObject parent). Shared modal mechanics:
+  `lib/modal-host.js`.
+- **Scroll widgets sharing a bounded axis** use **axis-aware measure**
+  (`tui::scrollMeasureSize` in `tui-item.h`: 0 on the flex-fill axis, natural
+  clamped size on the other) — NOT dropping the measure func (reintroduces the
+  0-size first frame). Tests: `tests/tui/test-tui-fill-share*.sh`.
+- A modal that `.connect`s to longer-lived senders must disconnect in
+  `Component.onDestruction`; an `InlineRegion` root child needs
+  `Tui.fillHeight`.
+- Headless piloting: `QOREJS_TTY=buffer` + `Screen.ttySendInput`/`ttyResize`/
+  `ttyCapturedOutput`.
+- Styled text: `Label.spans`, `List.highlightRanges`, `Label.markup` (BBCode
+  `[b][dim][i][u][rev][fg=#RRGGBB][/]`); spans apply under `wrap: true`.
+
+## Quirks (numbers per `plans/v4-quirks.md`)
+
+27. **`TuiItem` default property is `data`**: `TuiItem*` → `children`, other
+    `QObject*` → `resources` (so `Timer`/`Process` go inside `Screen {}`).
+28. **No C++ `eng->throwError()` in `componentComplete()`** — blocks later
+    timer/signal dispatch. `qWarning()` non-fatal init failures.
+29. **No two `Binding {}` on one property** — use property expressions.
+30. **Bindings fire before `componentComplete()`** — keep `scheduleRender()`'s
+    `m_renderPending` guard.

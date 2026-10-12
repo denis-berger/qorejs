@@ -1,0 +1,85 @@
+# qt-bindings — wrapper rules
+
+## Wrapper class pattern
+
+For QObject-derived Qt classes, subclass directly:
+
+```cpp
+class JsFile : public QFile {
+    Q_OBJECT
+public:
+    Q_INVOKABLE JsFile() = default;
+    Q_INVOKABLE explicit JsFile(const QString& path) : QFile(path) {}
+};
+```
+
+- **Value types** (`QDir`, `QFileInfo`, `QUrl`, `QDateTime`,
+  `QRegularExpression`): wrap as a **`QObject` subclass with a member**. Do NOT
+  use `Q_GADGET` — value semantics, mutations don't persist on the JS object.
+- **Static-utility classes** (`QSysInfo`, `QStandardPaths`): `QObject` wrapper
+  forwarding statics as `Q_INVOKABLE`, registered via `engine.newQObject()`.
+- **Enum-only wrappers** (`QIODevice`, `QNetworkReply`): just the enum mirror.
+- **Wrappers stay thin**: `Q_INVOKABLE` constructors + re-exposure of
+  non-invokable methods. > ~30 lines means something is off.
+- **One Qt class per pair of files.**
+- **`register-all.cpp` is the source of truth for the eager Core+Qml globals.**
+  Optional `Qore.*` plugins (`network`, `sql`, `dbus`, `serial`, `httpserver`,
+  `lognet`, `jlink`, `bluetooth`) self-register in their own `*-entrypoint.cpp`
+  (namespace for `require('qore:<name>')`, via `extern "C"
+  qorejs_register_module(engine, tracker)`; tracker pointer crosses the
+  boundary) + `QML_NAMED_ELEMENT` types (`import Qore.<Name>`, runs under
+  `qoreml`). Never add them to `register-all.cpp`.
+- `Process`/`FileSystemWatcher` QML registration: `register-qml-bindings.cpp`.
+- A binding that retains the tracker must `GcPin` its wrapper
+  (`lib/qore-core/gc-pin.h`).
+- HttpServer API: `docs/qorejs/06-qore-namespace.md`.
+
+## V4 quirks for bindings (numbers per `plans/v4-quirks.md`)
+
+1. **Inherited `Q_ENUM`s DO propagate through `newQMetaObject()`** (≥2 hops).
+   Subclass, don't mirror. Mirror only with NO inheritance (`JsIoDevice`,
+   `JsKeys`) or when Qt declares no `Q_ENUM` (`BindMode`, serial `OpenModeFlag`,
+   `JsNetworkAccessManager::Operation`) or it's `Q_ENUM_NS` (`SslProtocol`).
+   Composition wrappers mirror with `= Qt::X`.
+10. **`QStringList` return is not `Array.isArray`** but has `Array.prototype`.
+11. **Overloads dispatch by arity and `int`/`QString`** — test each overload.
+    Can't disambiguate `qint64` vs `double` — one `double` overload routing
+    internally (`js-locale.h`). Never name a method `toString` — use
+    `format`/`formatNumber`.
+12. **Wrapper objects can't be passed as `const JsFoo&`** — use `JsFoo*`,
+    `QObject*`, `QString`, or primitives.
+13. **`Q_PROPERTY` shadows same-name `Q_INVOKABLE`** — one or the other.
+14. **`QFile::atEnd()` is true at once on `/proc` files** — loop on
+    `readLine()` length, or `readAll()`.
+15. **Forwarding `QTimer::start`?** Declare both `start(int)` and `start()`.
+16. **On a raw `QObject*` returned from `Q_INVOKABLE`, only slots + `Q_PROPERTY`
+    are visible** — wrap to re-expose methods (`JsNetworkReplyWrapper`).
+18. **`QDBusArgument >> QVariant&` only works for variant type `v`** — use typed
+    `>>` (`convertDbusArgument()`).
+19. **Don't subclass `QDBusInterface`** (dynamic metaobject crashes V4) — compose.
+20. **Inherited `QObject` slots are NOT surfaced by `newQMetaObject()`; inherited
+    `Q_PROPERTY`s are.** Re-expose needed slots as `Q_INVOKABLE` forwarders.
+21. **`Q_ENUM`s on `newQObject()` singletons are not surfaced** — use
+    `copyEnumsToJsValue()` (`register-all.cpp`).
+22. **Tracker is per-THREAD**: store `EventTracker*` as `thread_local`
+    (`registerQtBindings` warns on mismatch).
+
+## Plugin-specific rules
+
+- **Bluetooth** (`plans/bluetooth.md`): GATT tier NOT validated on hardware.
+  Value-type signal args (`QBluetoothDeviceInfo`, `QLowEnergyCharacteristic`)
+  can't cross to JS — re-emit with a cached QObject handle (`===`-stable),
+  refreshed before each emit; return nested `QByteArray`s as hex strings.
+- **DBus export** (`DBusConnection.exportObject`, `QDBusVirtualObject`): answer
+  `Introspect` yourself; never `setParent()` in a `QQmlListProperty` append
+  callback (runs mid-creation); pass `this` as the list's `data`.
+- **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols
+  per-symbol across `JLINK_`/`JLINKARM_`.
+
+## SQLite (QSQLITE)
+
+- DATETIME columns come back as strings — `new Date(str)` or store epoch ints.
+- Duplicate column names in `q.record()` collapse to the last value.
+- `q.size()` is `-1` for SELECTs; use `numRowsAffected()` for writes.
+- `lastInsertId()` truncates silently above 2^53.
+- `close()` calls `removeDatabase()` — irreversible.

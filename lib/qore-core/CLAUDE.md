@@ -1,0 +1,18 @@
+# qore-core — plugin contract (event-tracker, promise, hard-exit, gc-pin)
+
+Quirks (numbers per `plans/v4-quirks.md`):
+
+4. **`signalToPromise` releases its tracker via `inner.then(release)`**, not in
+   the signal handler (V4 doesn't drain microtasks before the next Qt event).
+   Don't undo in `promise.cpp`.
+5. **Auto-quit uses a 5 ms `QTimer::singleShot`, not 0** — 0 kills long
+   microtask chains (`event-tracker.cpp::maybeQuit`).
+6. **`exit()` is sticky — first call wins.**
+22. **Tracker is per-THREAD** (`thread_local`); several engines on one thread
+    share ONE tracker.
+
+A binding that retains the tracker must `GcPin` its wrapper (`gc-pin.h`).
+Hard exit (`plans/done/hard-exit.md`): `QCommandLineParser.process()`/
+`showHelp`/`showVersion` throw a sentinel recognized at the `engine.evaluate`
+boundary (`reportIfError`, `lib/qore-runtime/runner.cpp`) — terminal in JS mode
+only; `exit()` itself stays deferred.

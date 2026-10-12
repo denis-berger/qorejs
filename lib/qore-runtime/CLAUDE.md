@@ -1,0 +1,71 @@
+# qore-runtime — host layer
+
+## Module loader
+
+CommonJS `require(path)`: resolve relative to caller, then `QOREJS_PATH`
+(colon-separated), then `/usr/lib/qorejs/js`. `.js`/`.json` only; cache by
+realpath; shebang stripped. `qore:<name>` dlopens the plugin from the QML import
+paths, returns a namespace of Q-prefixed constructors, installs NO globals;
+missing plugin throws at `require`. `qrc:/`/`:/` loads from Qt resources (cache
+key = `:/` path, `__dirname` e.g. `:/qorejs`) — how embedded hosts reach
+`lib/device-proxy.js`. `importModule` has no such branch.
+
+## Runtime globals (full)
+
+```js
+argv                                    // string[] of script args
+__filename, __dirname                   // strings, per-script
+exit(code = 0)                          // QCoreApplication::exit
+require(path)                           // CommonJS loader
+setTimeout(fn, ms, ...args) -> handle
+setInterval(fn, ms, ...args) -> handle
+clearTimeout(handle); clearInterval(handle)
+signalToPromise(obj, signalName) -> Promise<args>
+onSignal(sigName, callback)             // POSIX signal handler
+importModule(path) -> namespace         // dynamic ES module load
+addImportPath(dir)                      // add dir to the engine's QML import path
+                                        // (for a module GENERATED at runtime)
+importPaths()                           // the engine's QML import path list (the
+                                        // serve-web host walks it for module web/)
+Session                                 // isolated QQmlEngine on THIS thread + tracker (quirk #22):
+                                        // new Session() -> .valid/.errorString/.loaded,
+                                        // compile(url), load(url, props), evaluate/evaluateLogged/
+                                        // isComplete/complete/signature (Repl forwarders),
+                                        // get/set/invoke/on(signal, cb), addImportPath(dir), destroy().
+                                        // NO QJSValue crosses the seam (all QVariant); no exit
+                                        // global inside; live-engine cap QOREJS_MAX_SESSIONS (16)
+tui                                     // ONLY under `qorejs -i` on a TTY:
+                                        // open(url[,props])->Promise fullscreen modal TUI over the
+                                        // live engine state, close(), busy(). Nested modals refused.
+WasmFs                                  // ONLY in the wasm remote-state host: persist() flushes the
+                                        // IDBFS cache dir to IndexedDB (coalesced, fire-and-forget).
+WasmPage                                // ONLY in the wasm remote-state host: notify(event, detail)
+                                        // calls the page's window.__qoreOnHostEvent (pairing prompt).
+repl                                    // shared REPL eval core: evaluate(src)->display,
+                                        // evaluateLogged(src)->{result,log}, isComplete(src)->bool,
+                                        // complete(text,cursor)->{start,prefix,common,candidates},
+                                        // signature(text,cursor)->{callee,signatures},
+                                        // schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}}
+                                        //   (readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject),
+                                        // interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums}
+                                        //   (raw metaobject type names — the tui-remote InterfaceDesc)
+```
+
+## Quirks (numbers per `plans/v4-quirks.md`)
+
+22. **Tracker is per-THREAD**: several engines on one thread share ONE tracker
+    (`installRuntimeOn(engine, tracker, opts)`).
+23. **ES modules run only via `importModule()`**; errors come back as a value
+    (`ns.isError()`), not thrown.
+24. **Construct a Worker's `QQmlEngine` inside the thread's started-lambda**,
+    not via `moveToThread()`.
+25. **`Worker::terminate()` must NOT chain `finished -> deleteLater`** (segfault).
+26. **Worker messages are JSON**: circular ⇒ `TypeError`; functions/`undefined`/
+    `Symbol` silently DROPPED; no `Date`/`Map`/`Set`/`QObject`.
+31. **A Worker with `onmessage` must `tracker.retain()`** (no idle auto-quit);
+    `terminate()` quits the loop directly (`worker.cpp`).
+33. **`.then` from C++ on a held promise never fires** — route through a temp
+    global and `.then` inside a fresh `evaluate` (`Repl::evaluate`).
+
+`JsWorker::s_registrar` cycle-breaker is redundant (worker now lives here);
+kept, not load-bearing. Hard exit: see `lib/qore-core/CLAUDE.md`.
