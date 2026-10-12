@@ -11,6 +11,7 @@
 #include "native-bindings.h"
 #include "remote-mode.h"
 #include "wasm-fs.h"
+#include "wasm-page.h"
 #include "wui-in-page-channel.h"
 
 #include <emscripten/val.h>
@@ -110,6 +111,10 @@ int runWasmRemoteState(QQmlEngine& engine, EventTracker& tracker)
     QQmlEngine::setObjectOwnership(fs, QQmlEngine::CppOwnership);
     engine.globalObject().setProperty(QStringLiteral("WasmFs"),
                                       engine.newQObject(fs));
+    auto* page = new WasmPage(&engine);   // ... and reports a refused token
+    QQmlEngine::setObjectOwnership(page, QQmlEngine::CppOwnership);
+    engine.globalObject().setProperty(QStringLiteral("WasmPage"),
+                                      engine.newQObject(page));
     return runRemoteState(engine, tracker);   // the real remote-state-host.js
 }
 

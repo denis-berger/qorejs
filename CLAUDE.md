@@ -219,6 +219,8 @@ tui                                     // ONLY under `qorejs -i` on a TTY (Tui 
 WasmFs                                  // ONLY in the wasm remote-state host: persist() flushes the
                                         // IDBFS cache dir to IndexedDB (coalesced, fire-and-forget).
                                         // Feature-detect with `typeof WasmFs`.
+WasmPage                                // ONLY in the wasm remote-state host: notify(event, detail)
+                                        // calls the page's window.__qoreOnHostEvent (pairing prompt).
 repl                                    // shared REPL eval core: evaluate(src)->display, evaluateLogged(src)->{result,log}, isComplete(src)->bool, complete(text,cursor)->{start,prefix,common,candidates}, signature(text,cursor)->{callee,signatures}, schemaOf(obj)->{propName:{type,values?,numbers?,readOnly,notify?}} (reflects a Qt-wrapped value's readable Q_PROPERTYs in cli field-type vocabulary; backs cli.qobject), interfaceOf(obj,includeInherited?)->{typeName,properties,signals,methods,enums} (the whole QMetaObject in raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
@@ -426,7 +428,10 @@ lists and history live in the pointed plan's "Status record" section.
   (2026-10-12). Open: §6 wss/discovery/admission, BLE (spike 3). Rules: wasm
   code is `EMSCRIPTEN`/`Q_OS_WASM`-guarded, desktop untouched; no handshake
   headers from a browser WebSocket (`QOREJS_REMOTE_TOKEN` can't work from
-  wasm — `QOREJS_ALLOW_ORIGIN` is the gate); page `?env.` knobs are `QOREJS_*`
+  wasm — `QOREJS_ALLOW_ORIGIN` is the gate); an allow-listed foreign browser
+  may skip the cookie and identify by `hello` (`installAuth` `helloIdentifies`
+  — state seam ONLY, never a host without `hello`); the wasm page's token
+  lives in localStorage per endpoint, page `?env.` knobs are `QOREJS_*`
   only, never tokens; `QT_WASM_EXTRA_EXPORTED_METHODS` is ONE comma string.
   Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`.
 - **WUI native client** — `plans/wui-native-client.md`: IDEA (2026-10-07).

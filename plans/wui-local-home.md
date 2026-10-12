@@ -160,6 +160,27 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
 - `--serve-state` Origin check rejects the webview origin — needs an
   explicit allowlist. **Exists:** `QOREJS_ALLOW_ORIGIN` (used by the wasm
   smoke); still the ONLY gate for a browser peer without authz.
+- **Admission for a page that holds a token — DONE (2026-10-12).** On an authz
+  device (`QOREJS_REMOTE_TOKENS`) a browser used to need the login cookie,
+  refused at the upgrade otherwise — the gate assumed "a browser has no token
+  to say hello with", false for the wasm client. Now
+  (`installAuth(..., helloIdentifies)`, state seam only): an EXPLICITLY
+  allow-listed foreign Origin without a session passes the upgrade and must
+  `hello` (5 s timer, pending cap, `lookupPrincipal` all apply); the own page
+  keeps refuse-then-login. The wasm page pairs: an `unauthorized` refusal
+  reaches it via the wasm-only `WasmPage.notify` → `__qoreOnHostEvent`, it
+  asks for the token once, stores it in localStorage per `?ws=` endpoint and
+  feeds `QOREJS_REMOTE_PRINCIPAL_TOKEN` in `preRun`; a token the device later
+  turns down is dropped and the form re-asks (also over a cached offline
+  start). Not with a legacy `QOREJS_REMOTE_TOKEN` (needs a Bearer header).
+  Tests: `test-wui-rung0.sh` (gate, incl. `--serve-web` unaffected),
+  `test-wasm-offline-start.sh` §6 (browser pairing).
+- **wss — DECIDED (2026-10-12): device-served page first.** A page can't pin
+  a cert, only use one the browser already trusts. First cut: the device
+  serves the wasm page itself over https (self-signed, accepted once), so the
+  wss is same-origin. Later, when a deployment needs it: a private CA on the
+  phones (fleets/staff), or per-device public certs (DNS-01, a
+  `*.plex.direct`-style service we would run).
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
   private CA.
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf

@@ -149,6 +149,20 @@ function main() {
         }
         return f;
     }
+    // wasm: the page can't see stdout, so a refused identity is reported to it
+    // (WasmPage, wasm-only) — wui-wasm.html then asks for a pairing token. Both
+    // phases: before the interface (fresh start, then exit) and after start()
+    // (a cached offline start whose token the device turns down).
+    function notifyRefusal(f) {
+        if (f.code === "unauthorized" && typeof WasmPage !== "undefined")
+            WasmPage.notify("unauthorized", f.msg || "");
+    }
+    function onErrorFrame(text) {
+        if (text.indexOf('"error"') < 0) return;
+        var f;
+        try { f = JSON.parse(text); } catch (e) { return; }
+        if (f.t === "error") notifyRefusal(f);
+    }
     function onIfaceFrame(text) {
         if (text.indexOf('"iface"') < 0) return;
         var f;
@@ -215,8 +229,10 @@ function main() {
     function onFirstFrame(text) {
         var f;
         try { f = JSON.parse(text); } catch (e) { return; }
-        if (f.t === "error")
+        if (f.t === "error") {
+            notifyRefusal(f);
             return failEarly("device refused the connection: " + f.msg);
+        }
         if (f.t !== "iface") return;              // the device sends it first
         detachEarly();                            // from here on the relay owns the socket
         return start(f);
@@ -282,6 +298,7 @@ function main() {
         //     verbatim into every generated module) stays transport-only and
         //     never learns about logging.
         ws.message.connect(onLogFrame);
+        ws.message.connect(onErrorFrame);
         if (LOG_LEVEL && !offline)
             ws.send(JSON.stringify({ t: "logfilter", "default": LOG_LEVEL }));
 

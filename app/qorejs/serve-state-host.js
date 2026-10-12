@@ -700,7 +700,8 @@ function main() {
 
     // Auth gate BEFORE the bind: an unauthenticated peer is refused at the
     // upgrade, so it never reaches the device's metaobject at all.
-    var gated = shared.installAuth(server, function (why) { log("✋", why); }, sessions);
+    var gated = shared.installAuth(server, function (why) { log("✋", why); }, sessions,
+                                   true /* helloIdentifies: this protocol has hello */);
     // Two independent gates, so two independent warnings. `gated` is the UPGRADE
     // gate (QOREJS_REMOTE_TOKEN / QOREJS_ALLOW_ORIGIN); authz is the identity
     // layer behind it. Either one keeps an anonymous peer away from the source

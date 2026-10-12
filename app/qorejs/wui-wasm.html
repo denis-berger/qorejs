@@ -8,7 +8,8 @@
     wui-wasm.html                                 TodoMVC (?app=wui, default)
     wui-wasm.html?app=remote&ws=127.0.0.1:4242    phone-local home: the
         embedded examples/wui/device-app.qml against a desktop
-        `qorejs --serve-state` (Device proxies over the state seam)
+        `qorejs --serve-state` (Device proxies over the state seam). A
+        device with QOREJS_REMOTE_TOKENS asks for a pairing token once.
 -->
 <html lang="en">
 <head>
@@ -18,6 +19,14 @@
 </head>
 <body>
   <div id="wui"></div>
+  <!-- Pairing (plans/wui-local-home.md §6): shown when the device refuses this
+       peer's identity. The token is stored per endpoint in localStorage and
+       rides the state seam's in-band `hello` — never the URL. -->
+  <form id="qore-pair" hidden style="max-width:24rem;margin:2rem auto;font:16px system-ui,sans-serif">
+    <p id="qore-pair-msg"></p>
+    <label>Device token <input id="qore-pair-token" type="password" autocomplete="off" required></label>
+    <button type="submit">Pair</button>
+  </form>
 
   <script src="wui.js"></script>
   <script>
@@ -46,13 +55,48 @@
     Wui.connect({ root: document.getElementById("wui"),
                   WebSocket: ShimWS, url: "in-page" });
 
+    // Pairing token, per device endpoint (the ?ws= value, same default as
+    // wasmDeviceUrl()). localStorage can throw (private mode, blocked storage):
+    // then there is simply no stored token.
+    var endpoint = new URLSearchParams(location.search).get("ws") || "127.0.0.1:4242";
+    var TOKEN_KEY = "qorejs.token:" + endpoint;
+    function tokenGet() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+    function tokenSet(t) { try { localStorage.setItem(TOKEN_KEY, t); return true; } catch (e) { return false; } }
+    function tokenClear() { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+    var sentToken = "";
+
+    // Engine -> page events (WasmPage.notify, wasm/wasm-page.cpp).
+    window.__qoreOnHostEvent = function (ev, detail) {
+      if (ev !== "unauthorized") return;
+      // A stored token the device turns down is stale: drop it, so the next
+      // load asks instead of failing the same way.
+      if (sentToken) tokenClear();
+      document.getElementById("qore-pair-msg").textContent = sentToken
+        ? "The device at " + endpoint + " rejected the stored token."
+        : "The device at " + endpoint + " needs a token.";
+      document.getElementById("qore-pair").hidden = false;
+      document.getElementById("qore-pair-token").focus();
+    };
+    document.getElementById("qore-pair").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var t = document.getElementById("qore-pair-token").value;
+      if (!t) return;
+      if (!tokenSet(t)) {
+        document.getElementById("qore-pair-msg").textContent =
+          "This browser blocks storage, so the token cannot be kept.";
+        return;
+      }
+      location.reload();
+    });
+
     // Emscripten preRun: (1) set QOREJS_* knobs from ?env.NAME=value query
     // params, (2) mount IDBFS at the cache dir and load it BEFORE main() runs,
     // so the offline start finds the interface cache a previous visit wrote
     // (QOREJS_DEVICE_CACHE, default /idb; remote-state-host.js flushes with
     // WasmFs.persist()). ?env.QOREJS_DEVICE_CACHE= (empty) disables it.
     // Only QOREJS_* names are accepted, and never the auth tokens: anyone can
-    // craft a link, and a secret in a URL leaks via history/Referer/logs.
+    // craft a link, and a secret in a URL leaks via history/Referer/logs. The
+    // principal token comes from the pairing store instead.
     var ENV_DENY = { QOREJS_REMOTE_TOKEN: 1, QOREJS_REMOTE_PRINCIPAL_TOKEN: 1 };
     function preRun(m) {
       var env = { QOREJS_DEVICE_CACHE: "/idb" };
@@ -65,6 +109,8 @@
         }
         env[name] = v;
       });
+      sentToken = tokenGet();
+      if (sentToken) env.QOREJS_REMOTE_PRINCIPAL_TOKEN = sentToken;
       Object.keys(env).forEach(function (k) { m.ENV[k] = env[k]; });
       var dir = env.QOREJS_DEVICE_CACHE;
       if (!dir) return;

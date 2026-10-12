@@ -10,7 +10,10 @@
 #   2. a fresh profile with the device down renders nothing;
 #   3. a custom ?env.QOREJS_DEVICE_CACHE=<deep dir> persists the same way;
 #   4. ?env.QOREJS_DEVICE_CACHE= (empty) disables the cache;
-#   5. ?env. accepts QOREJS_* names only and never the auth tokens.
+#   5. ?env. accepts QOREJS_* names only and never the auth tokens;
+#   6. pairing: an authz device's refusal shows the token form; a submitted
+#      token is stored and the reload connects; a token the device later turns
+#      down (cached start) is dropped and the form asks again.
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
 # (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
@@ -47,7 +50,7 @@ python3 -m http.server "$web" --bind 127.0.0.1 --directory "$WASM_DIR" >"$tmp/we
 web_pid=$!
 
 start_dev() {
-    QOREJS_ALLOW_ORIGIN="http://127.0.0.1:$web" "$BIN" --serve-state "$DEVICE" "127.0.0.1:$dev" >"$tmp/dev.log" 2>&1 &
+    env ${DEV_ENV:-} QOREJS_ALLOW_ORIGIN="http://127.0.0.1:$web" "$BIN" --serve-state "$DEVICE" "127.0.0.1:$dev" >"$tmp/dev.log" 2>&1 &
     dev_pid=$!
     for _ in $(seq 1 50); do grep -q "127.0.0.1:$dev" "$tmp/dev.log" && return 0; sleep 0.1; done
     echo "FAIL: device never listened"; cat "$tmp/dev.log"; exit 1
@@ -84,7 +87,7 @@ expect() {   # <0|1 wanted-rc-is-success> <rc> <name>
     if { [ "$1" = 1 ] && [ "$2" = 0 ]; } || { [ "$1" = 0 ] && [ "$2" != 0 ]; }; then
         echo "ok: $3"
     else
-        echo "FAIL: $3"; grep '^CDP' "$tmp/cdp.out"; fails=$((fails + 1))
+        echo "FAIL: $3"; grep "^CDP" "$tmp/cdp.out"; [ -n "${SMOKE_DEBUG:-}" ] && { grep "^CONSOLE" "$tmp/cdp.out" | tail -8; grep -v temperatureAlarm "$tmp/dev.log" | tail -12; }; fails=$((fails + 1))
     fi
 }
 
@@ -123,6 +126,33 @@ if grep -q "ignored query knob: env\.QOREJS_REMOTE_LOG_PREFIX" "$tmp/cdp.out"; t
 else
     echo "ok: env filter accepts QOREJS_REMOTE_LOG_PREFIX"
 fi
+
+# --- 6. pairing -----------------------------------------------------------------
+form="!document.getElementById('qore-pair').hidden"
+msg="document.getElementById('qore-pair-msg').textContent"
+DEV_ENV="QOREJS_REMOTE_TOKENS=ops:s3cr3t"
+start_dev
+visit P "" "$form && $msg.indexOf('needs a token') >= 0" 20000
+expect 1 $? "pairing: an authz device's refusal shows the token form"
+# Submit once (the submit reloads; the reloaded page must then connect).
+visit P "" "(function () {
+    if ($form) {
+        if (!window.__sent) { window.__sent = true;
+            document.getElementById('qore-pair-token').value = 's3cr3t';
+            document.getElementById('qore-pair').requestSubmit(); }
+        return false;
+    }
+    return $ONLINE;
+})()" 30000
+expect 1 $? "pairing: the submitted token is stored and the reload connects"
+stop_dev
+DEV_ENV="QOREJS_REMOTE_TOKENS=ops:other"
+start_dev
+visit P "" "$form && $msg.indexOf('rejected') >= 0 && $txt.indexOf('model:') >= 0" 20000
+expect 1 $? "pairing: a rejected stored token re-asks over the cached app"
+visit P "" "$form && $msg.indexOf('needs a token') >= 0" 20000
+expect 1 $? "pairing: the rejected token was dropped"
+stop_dev; DEV_ENV=""
 
 [ "$fails" = 0 ] || { echo "$fails check(s) failed"; exit 1; }
 echo "ALL PASS"

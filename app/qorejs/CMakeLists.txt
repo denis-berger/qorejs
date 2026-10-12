@@ -70,7 +70,9 @@ if(EMSCRIPTEN)
         wasm/wui-in-page-channel.cpp
         wasm/wui-in-page-channel.h
         wasm/wasm-fs.cpp
-        wasm/wasm-fs.h)
+        wasm/wasm-fs.h
+        wasm/wasm-page.cpp
+        wasm/wasm-page.h)
     # IDBFS (persistent cache dir) + the FS/ENV runtime methods the page's
     # preRun uses to mount it and to set QOREJS_* knobs (?env.NAME=value).
     target_link_options(qorejs PRIVATE -lidbfs.js -sFORCE_FILESYSTEM=1)

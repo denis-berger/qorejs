@@ -281,7 +281,16 @@ The generated page shows a login form when the device asks for one and a
   device's own page, or `QOREJS_ALLOW_ORIGIN`). On a per-principal host the
   principal is taken from the cookie at connect — no `hello`, so the token never
   reaches page JavaScript after the login call. A browser without a valid
-  session is refused at the upgrade (HTTP 401), before any socket exists.
+  session is refused at the upgrade (HTTP 401), before any socket exists —
+  with one exception: a browser from an origin **listed** in
+  `QOREJS_ALLOW_ORIGIN` (not the device's own page) may connect without a
+  session and must then identify by `hello` within 5 s, like a qorejs client.
+  That is the wasm client's path (`wui-wasm.html` asks for a token once and
+  keeps it per device). A token never rides a request automatically, so
+  this opens no cross-site hijacking route; it applies to the state seam
+  only (`--serve-web` has no `hello`) and needs per-principal tokens — a
+  legacy `QOREJS_REMOTE_TOKEN` still wants a `Bearer` header a browser can't
+  send.
 - **Refused vs. down.** A browser's WebSocket reports a refused upgrade exactly
   like an unreachable device (close 1006). After a connect that fails before any
   frame, the client asks `/_qore/session`: a `401` stops it with status

@@ -162,7 +162,15 @@ function browserOriginOk(got) {
 // the Origin check the second). On such a host a browser WITHOUT a valid
 // session is refused here (401), before any socket exists — its client probes
 // /_qore/session to tell that apart from a device that is simply down.
-function installAuth(server, warn, sessions) {
+//
+// `helloIdentifies` (the state seam only, whose protocol has an in-band
+// `hello`): a browser from an EXPLICITLY allow-listed foreign Origin may pass
+// without a session and identify by `hello` instead — the wasm client
+// (plans/wui-local-home.md §6) is such a browser, with a token in hand. Safe
+// against hijacking because the hello token, unlike a cookie, is never sent
+// on a page's behalf. The device's own page is not exempt: it keeps the
+// refuse-then-login flow. Never pass it from a host without `hello`.
+function installAuth(server, warn, sessions, helloIdentifies) {
     var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
     var origins = allowedOrigins();
 
@@ -212,8 +220,12 @@ function installAuth(server, warn, sessions) {
             }
         } else if (sessions && sessions.enabled && origin && !session) {
             // A per-principal host with no legacy token: a qorejs peer (no
-            // Origin) identifies by `hello` behind this gate, but a browser has
-            // no token to say hello with — its identity IS the cookie.
+            // Origin) identifies by `hello` behind this gate, and so may a
+            // browser the operator allow-listed (helloIdentifies, above). Any
+            // other browser has no token to say hello with — its identity IS
+            // the cookie.
+            if (helloIdentifies && !ownPage && origins.indexOf(origin) >= 0)
+                return true;
             if (warn) warn("refused upgrade: browser with no valid session (" + origin + ")");
             return { status: 401, reason: "login required" };
         }

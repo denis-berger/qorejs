@@ -20,6 +20,12 @@
 //          principal; logout -> "unauthorized" again. <cookie> is a session the
 //          runner minted with curl — it stands in for the browser's cookie jar,
 //          which qorejs's XHR keeps but its WebSocket does not read.
+//   qorejs wui-client-check.js hello <host:port> <origin> <token> [path]
+//          a browser-like peer that HAS a token (the wasm client,
+//          plans/wui-local-home.md §6): Origin header, no cookie, identifies by
+//          `hello`. Prints HELLO ACCEPTED (iface arrived), HELLO UNAUTHORIZED
+//          (the device turned the token down) or HELLO REFUSED (upgrade refused).
+//          [path] defaults to /device (the state seam's socket).
 //
 // exit() is deferred (quirk #7) — every failure path returns after it.
 var Q = require('qore:httpserver');
@@ -147,6 +153,23 @@ if (mode === "live") {
         if (s !== "closed") return;
         clearTimeout(guard); print("ORIGIN REFUSED"); dev2.close(); exit(0);
     });
+
+} else if (mode === "hello") {
+    var hw = new Q.WebSocket(), up = false, said = false;
+    function say(what) { if (said) return; said = true; clearTimeout(guard); print("HELLO " + what); hw.close(1000, ""); exit(0); }
+    hw.connected.connect(function () {
+        up = true;
+        hw.send(JSON.stringify({ t: "hello", token: cookieArg, proto: 1 }));
+    });
+    hw.message.connect(function (t) {
+        var f;
+        try { f = JSON.parse(t); } catch (e) { return; }
+        if (f.t === "iface") say("ACCEPTED");
+        else if (f.t === "error" && f.code === "unauthorized") say("UNAUTHORIZED");
+    });
+    hw.closed.connect(function () { if (!up) say("REFUSED"); });
+    hw.error.connect(function () { if (!up) say("REFUSED"); });
+    hw.open("ws://" + bind + (argv[5] || "/device"), { headers: { "Origin": originArg } });
 
 } else if (mode === "anon") {
     var dev3 = DeviceClient.connect({ url: URL_, WebSocket: BrowserWS, minDelay: 100, maxDelay: 200 });

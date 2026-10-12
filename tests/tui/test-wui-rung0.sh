@@ -36,7 +36,7 @@ die() { echo "FAIL: $*"; [ -f "$tmp/srv.log" ] && sed 's/^/  srv| /' "$tmp/srv.l
 # start_server <args...> — the host on 127.0.0.1:<port>; sets $port.
 start_server() {
     : >"$tmp/srv.log"
-    "$BIN" --serve-state "$@" >"$tmp/srv.log" 2>&1 &
+    "$BIN" "${SERVE_MODE:---serve-state}" "$@" >"$tmp/srv.log" 2>&1 &
     srv_pid=$!
     port=""
     for _ in $(seq 1 100); do
@@ -219,6 +219,7 @@ origin_check "$own" REFUSED "${cookie/ops/ro}"         # forged principal
 grep -q 'browser with no valid session' "$tmp/srv.log" || die "cookie-less browser refusal not logged"
 echo "ok: upgrade gate: cookie + own origin only; forged/tampered refused"
 
+
 "$BIN" wui-client-check.js login "127.0.0.1:$port" s3cr3t "$cookie" >"$tmp/cli.log" 2>&1 &
 cli_pid=$!
 wait_for "$tmp/cli.log" 'LOGIN OK' "$cli_pid"
@@ -250,6 +251,30 @@ origin_check "$own" ACCEPTED "$(jar_cookie)"
 stop_server
 unset QOREJS_WEB_SECRET
 echo "ok: legacy QOREJS_REMOTE_TOKEN host: browser gets in by login"
+
+# A browser that HAS a token (the wasm client, wui-local-home §6): from an
+# explicitly allow-listed foreign Origin it may skip the cookie and identify by
+# hello. The own page keeps refuse-then-login; an unlisted origin stays out.
+hello_check() {   # <origin> <token> <ACCEPTED|UNAUTHORIZED|REFUSED> [ws path]
+    local out
+    out=$("$BIN" wui-client-check.js hello "127.0.0.1:$port" "$1" "$2" ${4:-} 2>&1)
+    printf '%s' "$out" | grep -q "HELLO $3" || { echo "$out"; die "hello from $1: expected $3"; }
+}
+QOREJS_ALLOW_ORIGIN="http://app.example" QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" 127.0.0.1:0
+hello_check "http://app.example" s3cr3t ACCEPTED
+hello_check "http://app.example" nope UNAUTHORIZED
+hello_check "http://evil.example" s3cr3t REFUSED
+hello_check "http://127.0.0.1:$port" s3cr3t REFUSED
+grep -q 'auth as ops (role ops) via hello' "$tmp/srv.log" || die "principal not taken from the hello"
+stop_server
+# Only the state seam has hello: --serve-web must not open the same door.
+QOREJS_ALLOW_ORIGIN="http://app.example" QOREJS_REMOTE_TOKENS="ops:s3cr3t" \
+    SERVE_MODE=--serve-web start_server ../../examples/wui/todo.qml 127.0.0.1:0
+hello_check "http://app.example" s3cr3t REFUSED /wui
+grep -q 'browser with no valid session (http://app.example)' "$tmp/srv.log" \
+    || die "--serve-web did not refuse the cookie-less browser at the gate"
+stop_server
+echo "ok: allow-listed foreign browser identifies by hello; own page, unlisted origin and --serve-web refused"
 
 if command -v openssl >/dev/null 2>&1 &&
    openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key.pem" -out "$tmp/cert.pem" \
