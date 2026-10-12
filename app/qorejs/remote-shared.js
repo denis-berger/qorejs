@@ -81,8 +81,9 @@ function constantTimeEqual(a, b) {
 // attacker's NAME (evil.example resolves to the device, so Origin and Host both
 // say evil.example). It cannot make the Host an IP literal or `localhost`: the
 // browser sends the hostname from the page URL. So only those count as
-// self-evidently same-origin; a device reached by name (cm4.local) must be put
-// on QOREJS_ALLOW_ORIGIN explicitly.
+// self-evidently same-origin — plus the device's own mDNS name (ownMdnsName);
+// any other name (cm4.lan, a renamed cm4-2.local) must be put on
+// QOREJS_ALLOW_ORIGIN explicitly.
 function sameOriginLiteral(origin, hostHeader) {
     var m = /^[a-z][a-z0-9+.-]*:\/\/([^/]+)$/i.exec(origin);
     if (!m || !hostHeader) return false;
@@ -91,15 +92,29 @@ function sameOriginLiteral(origin, hostHeader) {
     return literalAuthority(authority);
 }
 
-// Is host[:port] an IP literal or localhost — a name no DNS rebinding can
-// forge?
+// Is host[:port] an IP literal, localhost or this device's own `.local` name —
+// a name no DNS rebinding can forge?
 function literalAuthority(authority) {
     var hostname = authority.charAt(0) === "["
         ? authority.slice(1, authority.indexOf("]"))            // [v6]:port
         : authority.replace(/:\d+$/, "");
     return hostname === "localhost"
         || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
-        || hostname.indexOf(":") >= 0;                          // an IPv6 literal
+        || hostname.indexOf(":") >= 0                           // an IPv6 literal
+        || (hostname.length > 0 && hostname === ownMdnsName());
+}
+
+// `<hostname>.local`, the name Avahi announces for this device (first label of
+// the hostname, lowercased). Rebinding needs an attacker who controls the
+// name's resolution; `.local` resolves only by multicast on the link (RFC
+// 6762), never from public DNS, so a remote page cannot own it. A peer that
+// can answer mDNS on the link is already on the LAN and reaches the device
+// directly — trusting the name adds nothing it could not do before, exactly as
+// listing it on QOREJS_ALLOW_ORIGIN did. Not covered: an Avahi conflict rename
+// (cm4-2.local) — list that one explicitly.
+function ownMdnsName() {
+    var h = String(Sys.hostname() || "").toLowerCase().split(".")[0];
+    return h ? h + ".local" : "";
 }
 
 // May a page REQUEST (a navigation: no Origin header) be answered with the

@@ -248,10 +248,13 @@ reloads itself), and so does an identity refusal (`unauthorized`).
 **Origin.** Every host — this one and `--serve` — refuses a WebSocket upgrade
 from a *foreign* page: otherwise any website the operator visits could drive a
 device on their LAN (cross-site WebSocket hijacking). The device's own page is
-accepted when it is addressed by **IP literal or `localhost`**; a device reached
-by **name** (`http://cm4.local:4242`) must be listed in `QOREJS_ALLOW_ORIGIN`,
-because DNS rebinding can forge a matching `Host` for a name but never for an IP
-address. A peer that sends no `Origin` (every qorejs client) is unaffected.
+accepted when it is addressed by **IP literal, `localhost` or the device's own
+mDNS name** (`<hostname>.local`, e.g. `http://cm4.local:4242` on a host named
+`cm4`). Any other name (`cm4.lan`, an Avahi conflict rename like `cm4-2.local`)
+must be listed in `QOREJS_ALLOW_ORIGIN`, because DNS rebinding can forge a
+matching `Host` for a name an attacker resolves — never for an IP address, and
+never for a `.local` name, which resolves only by multicast on the LAN. A peer
+that sends no `Origin` (every qorejs client) is unaffected.
 
 ### Browser login
 
@@ -324,9 +327,10 @@ QOREJS_TLS_CERT=cert.pem QOREJS_TLS_KEY=key.pem \
 `index.html` opens `wui-wasm.html?app=remote`. With no `?ws=` the page talks to
 its own origin: `wss://` from an `https` page, `ws://` from `http`. Being the
 device's own page, it logs in at `/_qore/login` on an authz device and holds
-the session cookie, not the token. A device reached by name rather than by IP
-is a foreign origin to the gate (DNS rebinding — see `sameOriginLiteral`):
-list that name in `QOREJS_ALLOW_ORIGIN`. The page can't load while the device
+the session cookie, not the token. Reached by its own `<hostname>.local` it is
+still the own page; by any other name it is a foreign origin to the gate (DNS
+rebinding — see `sameOriginLiteral`): list that name in
+`QOREJS_ALLOW_ORIGIN`. The page can't load while the device
 is down (nothing caches it yet), so the IDBFS offline start only helps a page
 served from elsewhere.
 
@@ -361,7 +365,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_ACL=<file.json>` | device | per-peer authz, JSON form (supersedes the env list); carries per-principal log grants and the `src` capability the env form cannot express |
 | `QOREJS_REMOTE_PRINCIPAL_TOKEN=<c>` | client | this peer's identity for the in-band `hello`, when the admission secret above is shared across peers. Defaults to `QOREJS_REMOTE_TOKEN` |
 | `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
-| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own IP-literal page is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
+| `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own page (IP literal, `localhost`, `<hostname>.local`) is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
 | `QOREJS_WEB_SECRET=<s>` | device | HMAC key for browser session cookies, so sessions survive a restart (default: random per process) |
 | `QOREJS_WEB_SESSION_TTL=<s>` | device | browser session lifetime in seconds (default 43200 = 12 h) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |

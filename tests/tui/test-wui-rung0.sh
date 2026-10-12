@@ -116,6 +116,28 @@ grep -q 'refused upgrade: foreign origin http://evil.example' "$tmp/srv.log" \
 # Host for a name, never for an IP literal.
 origin_check "http://localhost.example:$port" REFUSED
 echo "ok: zero-config host accepts its own page, refuses a foreign origin"
+# The device's own mDNS name is the exception: `.local` never resolves from
+# public DNS, so no rebinding page can own it. The browser sends the name it
+# was given as Host; curl stands in for it (a raw upgrade, status only).
+own_mdns="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]').local"
+[ "$own_mdns" != ".local" ] || die "no hostname to test the own-name rule with"
+upgrade_code() {   # <host header> <origin> — prints the upgrade's HTTP status
+    curl -s -o /dev/null -m 2 -w '%{http_code}' \
+         -H "Host: $1" -H "Origin: $2" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+         -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+         "http://127.0.0.1:$port/device"
+}
+c=$(upgrade_code "$own_mdns:$port" "http://$own_mdns:$port")
+[ "$c" = 101 ] || die "own mDNS name $own_mdns refused ($c)"
+c=$(upgrade_code "${own_mdns^^}:$port" "http://${own_mdns^^}:$port")
+[ "$c" = 101 ] || die "own mDNS name, upper case, refused ($c)"
+c=$(upgrade_code "x$own_mdns:$port" "http://x$own_mdns:$port")
+[ "$c" = 403 ] || die "another .local name accepted ($c)"
+c=$(upgrade_code "${own_mdns%.local}.example:$port" "http://${own_mdns%.local}.example:$port")
+[ "$c" = 403 ] || die "own short name under another domain accepted ($c)"
+c=$(upgrade_code "127.0.0.1:$port" "http://$own_mdns:$port")
+[ "$c" = 403 ] || die "own mDNS origin with a mismatched Host accepted ($c)"
+echo "ok: the device's own <hostname>.local counts as its own page"
 
 # --- 4. the client library, live ------------------------------------------------
 "$BIN" wui-client-check.js live "127.0.0.1:$port" >"$tmp/cli.log" 2>&1 &

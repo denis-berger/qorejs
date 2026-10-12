@@ -134,8 +134,8 @@ What the server cannot know, it guesses and the browser corrects:
 You get the empty page instead (filled once the socket is open) with
 `--no-ssr`, when the app needs a login and the browser has no session, when
 `QOREJS_MAX_SESSIONS` is reached, and for a request addressed by a host name
-this server does not trust. Only IP addresses, `localhost` and the names on
-`QOREJS_ALLOW_ORIGIN` are trusted: a page request carries no `Origin`, and a
+this server does not trust. Only IP addresses, `localhost`, the host's own
+`<hostname>.local` and the names on `QOREJS_ALLOW_ORIGIN` are trusted: a page request carries no `Origin`, and a
 DNS-rebinding page addressed by its own name could otherwise read the document.
 Under `--broadcast`, every page request renders the one shared instance.
 

@@ -195,8 +195,17 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   Limits: the page can't load while the device is down (no service worker,
   so offline start only helps a page served elsewhere); a cookie that
   expires mid-session surfaces as a reconnect loop until reload; a device
-  reached by NAME is foreign to the gate (`sameOriginLiteral`) — list it in
-  `QOREJS_ALLOW_ORIGIN`. Test: `test-wasm-offline-start.sh` §7.
+  reached by a NAME other than its own `<hostname>.local` is foreign to the
+  gate (`sameOriginLiteral`) — list it in `QOREJS_ALLOW_ORIGIN`. Test:
+  `test-wasm-offline-start.sh` §7.
+  **Own mDNS name trusted (2026-10-12):** `literalAuthority` also accepts
+  `ownMdnsName()` = first hostname label + `.local` (what Avahi announces).
+  Rebinding needs attacker-controlled resolution; `.local` is link-multicast
+  only (RFC 6762), and a link-local mDNS spoofer already reaches the device
+  directly — so this equals auto-listing the name. Covers the upgrade, login
+  and `trustedHost` (SSR). Not covered: Avahi conflict renames
+  (`cm4-2.local`). Test: `test-wui-rung0.sh` §3 (raw upgrade with a `Host`
+  override).
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
   private CA. (Device-served first cut above.)
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf

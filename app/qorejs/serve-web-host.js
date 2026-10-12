@@ -56,7 +56,7 @@
 // Same knobs as --serve-state: QOREJS_REMOTE_TOKEN / _TOKENS / _ACL make the
 // app require a login; the principal reaches the document as Page.principal.
 // QOREJS_TLS_CERT/_KEY for https; QOREJS_ALLOW_ORIGIN for a host reached by
-// name; QOREJS_MAX_SESSIONS caps live engines.
+// a name other than its own <hostname>.local; QOREJS_MAX_SESSIONS caps live engines.
 //
 // argv (set by runServeWeb): <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
 // No async/await (V4, quirk #2).
