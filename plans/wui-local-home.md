@@ -288,6 +288,8 @@ something actually hurts.
    `WasmFs.persist()` (`FS.syncfs(false)`) after each cache rename. Verified
    headless (CDP, one profile across two Chrome runs): online visit caches the
    iface; restart with the device DOWN renders the app from the cache
-   (`link: connecting…`); a fresh profile offline renders nothing.
+   (`link: connecting…`); a fresh profile offline renders nothing. Now a
+   smoke: `tests/tui/test-wasm-offline-start.sh` (`QOREJS_WEB_SMOKE=1`; also
+   covers a nested custom cache dir and the empty-disables case).
    Open, not blocking: Origin allow-list is the only admission gate (no
    handshake headers from a browser WebSocket — §8.1).

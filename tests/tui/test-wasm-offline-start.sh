@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Offline start of the wasm phone-local home (plans/wui-local-home.md §3.A/§4):
+# wui-wasm.html mounts IDBFS at QOREJS_DEVICE_CACHE before main(), and
+# remote-state-host.js flushes the interface cache with WasmFs.persist(). One
+# Chrome profile is reused across two Chrome runs, so a pass means the cache
+# really reached IndexedDB and came back.
+#
+#   1. default dir (/idb): online visit renders; restart with the device DOWN
+#      renders the app from the cache (`link: connecting…`);
+#   2. a fresh profile with the device down renders nothing;
+#   3. a custom ?env.QOREJS_DEVICE_CACHE=<deep dir> persists the same way;
+#   4. ?env.QOREJS_DEVICE_CACHE= (empty) disables the cache.
+#
+# Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
+# (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
+set -u
+cd "$(dirname "$0")"
+BIN="${QOREJS_BIN:-../../build/qorejs}"
+WASM_DIR="${QOREJS_WASM_DIR:-../../build-wasm}"
+DEVICE="../../examples/device/device.qml"
+[ "${QOREJS_WEB_SMOKE:-}" = 1 ] || { echo "SKIP: set QOREJS_WEB_SMOKE=1 to run"; exit 0; }
+[ -f "$WASM_DIR/wui-wasm.html" ] || { echo "SKIP: no wasm build in $WASM_DIR"; exit 0; }
+chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
+[ -n "$chrome" ] || { echo "SKIP: no Chrome/Chromium found"; exit 0; }
+command -v python3 >/dev/null || { echo "SKIP: python3 not installed"; exit 0; }
+command -v curl >/dev/null || { echo "SKIP: curl not installed"; exit 0; }
+
+tmp=$(mktemp -d)
+web_pid=""; dev_pid=""; fails=0
+stop_dev() {
+    [ -n "$dev_pid" ] && { kill "$dev_pid" 2>/dev/null; wait "$dev_pid" 2>/dev/null; }
+    dev_pid=""
+}
+cleanup() {
+    stop_dev
+    [ -n "$web_pid" ] && kill "$web_pid" 2>/dev/null
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+# The cache file is keyed by the device's host:port, so the device must come
+# back on the SAME port — pick both ports up front.
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+web=$(free_port); dev=$(free_port)
+python3 -m http.server "$web" --bind 127.0.0.1 --directory "$WASM_DIR" >"$tmp/web.log" 2>&1 &
+web_pid=$!
+
+start_dev() {
+    QOREJS_ALLOW_ORIGIN="http://127.0.0.1:$web" "$BIN" --serve-state "$DEVICE" "127.0.0.1:$dev" >"$tmp/dev.log" 2>&1 &
+    dev_pid=$!
+    for _ in $(seq 1 50); do grep -q "127.0.0.1:$dev" "$tmp/dev.log" && return 0; sleep 0.1; done
+    echo "FAIL: device never listened"; cat "$tmp/dev.log"; exit 1
+}
+
+# visit <profile> <extra-query> <until-js> <timeout-ms>: one Chrome run on a
+# PERSISTENT profile (unlike chrome-cdp.sh's cdp_dom, which wipes it per call).
+visit() {
+    local prof="$tmp/prof-$1" cpid dport="" wsu rc
+    mkdir -p "$prof"; rm -f "$prof/DevToolsActivePort"
+    "$chrome" --headless=new --disable-gpu --no-sandbox --remote-debugging-port=0 \
+        --remote-allow-origins='*' --user-data-dir="$prof" about:blank >/dev/null 2>&1 &
+    cpid=$!
+    for _ in $(seq 1 100); do [ -s "$prof/DevToolsActivePort" ] && break; sleep 0.1; done
+    dport=$(head -1 "$prof/DevToolsActivePort" 2>/dev/null)
+    wsu=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
+          | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
+    timeout 60 "$BIN" chrome-cdp.js "$wsu" \
+        "http://127.0.0.1:$web/wui-wasm.html?app=remote&ws=127.0.0.1:$dev$2" \
+        800x600 - "$3" "$4" >"$tmp/cdp.out" 2>&1
+    rc=$?
+    sleep 2   # WasmFs.persist() is fire-and-forget: let the IDBFS sync land
+    kill "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
+    return $rc
+}
+
+# Offline the device's values are empty, so match labels without the value
+# (`model:`), never `label: ` — innerText drops the trailing space.
+txt="document.body.innerText"
+ONLINE="$txt.indexOf('link: connected') >= 0 && $txt.indexOf('cpu: ') >= 0"
+OFFLINE="$txt.indexOf('link: connecting') >= 0 && $txt.indexOf('model:') >= 0"
+RENDERED="$txt.indexOf('model:') >= 0"
+expect() {   # <0|1 wanted-rc-is-success> <rc> <name>
+    if { [ "$1" = 1 ] && [ "$2" = 0 ]; } || { [ "$1" = 0 ] && [ "$2" != 0 ]; }; then
+        echo "ok: $3"
+    else
+        echo "FAIL: $3"; grep '^CDP' "$tmp/cdp.out"; fails=$((fails + 1))
+    fi
+}
+
+# --- 1. default cache dir -----------------------------------------------------
+start_dev; visit A "" "$ONLINE" 20000;  expect 1 $? "default dir: online visit renders"
+stop_dev;  visit A "" "$OFFLINE" 20000; expect 1 $? "default dir: offline restart renders from the cache"
+
+# --- 2. no cache yet ----------------------------------------------------------
+visit B "" "$RENDERED" 8000; expect 0 $? "fresh profile, device down: nothing renders"
+
+# --- 3. custom (nested) cache dir ---------------------------------------------
+q="&env.QOREJS_DEVICE_CACHE=/deep/cache/dir"
+start_dev; visit C "$q" "$ONLINE" 20000;  expect 1 $? "custom dir: online visit renders"
+stop_dev;  visit C "$q" "$OFFLINE" 20000; expect 1 $? "custom dir: offline restart renders from the cache"
+
+# --- 4. cache disabled --------------------------------------------------------
+q="&env.QOREJS_DEVICE_CACHE="
+start_dev; visit D "$q" "$ONLINE" 20000;  expect 1 $? "cache off: online visit renders"
+stop_dev;  visit D "$q" "$RENDERED" 8000; expect 0 $? "cache off: offline restart renders nothing"
+
+[ "$fails" = 0 ] || { echo "$fails check(s) failed"; exit 1; }
+echo "ALL PASS"
