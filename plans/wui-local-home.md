@@ -2,8 +2,9 @@
 
 Status: §7 DECIDED (2026-10-06) — one source, three hosts. LANDED: the
 device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
-3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12). Open:
-§6 (wss/discovery/admission), BLE (§5, spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12), §6
+token pairing + device-served wss first cut (2026-10-12). Open: §6 discovery
+and the later cert paths, BLE (§5, spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
@@ -181,8 +182,23 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   wss is same-origin. Later, when a deployment needs it: a private CA on the
   phones (fleets/staff), or per-device public certs (DNS-01, a
   `*.plex.direct`-style service we would run).
+  **First cut LANDED (2026-10-12).** The wasm build emits `build-wasm/web/`
+  (page payload only + an `index.html` opening `?app=remote`), served by
+  `--serve-state ... --web-root build-wasm/web` under `QOREJS_TLS_CERT/_KEY`
+  — no server change. `wui-wasm.html` writes `?ws=` back as a full URL
+  before boot (one value for `wasmDeviceUrl()` and the token store): absent
+  ⇒ the page's own origin with its port spelled out, wss from https; a bare
+  host:port takes the page's scheme. The own page on an authz device probes
+  `/_qore/session` before booting (a refused upgrade is just a 1006 to the
+  engine) and logs in at `/_qore/login` — the identity is the HttpOnly
+  cookie, the token never stored; foreign pages keep localStorage pairing.
+  Limits: the page can't load while the device is down (no service worker,
+  so offline start only helps a page served elsewhere); a cookie that
+  expires mid-session surfaces as a reconnect loop until reload; a device
+  reached by NAME is foreign to the gate (`sameOriginLiteral`) — list it in
+  `QOREJS_ALLOW_ORIGIN`. Test: `test-wasm-offline-start.sh` §7.
 - https page ⇒ no `ws://` to the LAN — wss with a pinned device cert or a
-  private CA.
+  private CA. (Device-served first cut above.)
 - discovery: mDNS/DNS-SD (Avahi via `Qore.DBus` device-side; zeroconf
   plugin app-side).
 

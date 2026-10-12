@@ -425,7 +425,9 @@ lists and history live in the pointed plan's "Status record" section.
 - **WUI local home** — `plans/wui-local-home.md`: device-hosted home, offline
   `import Device` (`QOREJS_DEVICE_CACHE`) and the WASM host (`build-wasm/`,
   `wui-wasm.html?app=remote&ws=host:port`, IDBFS offline start) LANDED
-  (2026-10-12). Open: §6 wss/discovery/admission, BLE (spike 3). Rules: wasm
+  (2026-10-12), plus token pairing and the device-served wss first cut
+  (`--web-root build-wasm/web` over TLS; own page logs in for a cookie).
+  Open: §6 discovery + later cert paths, BLE (spike 3). Rules: wasm
   code is `EMSCRIPTEN`/`Q_OS_WASM`-guarded, desktop untouched; no handshake
   headers from a browser WebSocket (`QOREJS_REMOTE_TOKEN` can't work from
   wasm — `QOREJS_ALLOW_ORIGIN` is the gate); an allow-listed foreign browser

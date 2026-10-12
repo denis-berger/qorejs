@@ -1,0 +1,17 @@
+<!doctype html>
+<!--
+  Entry of the device-served wasm home (build-wasm/web/, plans/wui-local-home.md
+  §6): `qorejs --serve-state device.qml --web-root build-wasm/web` serves it at
+  `/`. Opens the phone-local home, keeping any query (?env.*, ?doc=, ?ws=).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>qorejs</title>
+  <script>
+    location.replace("wui-wasm.html?app=remote" +
+                     (location.search ? "&" + location.search.slice(1) : "") + location.hash);
+  </script>
+</head>
+<body></body>
+</html>

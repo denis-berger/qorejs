@@ -10,6 +10,10 @@
         embedded examples/wui/device-app.qml against a desktop
         `qorejs --serve-state` (Device proxies over the state seam). A
         device with QOREJS_REMOTE_TOKENS asks for a pairing token once.
+    Device-served (plans/wui-local-home.md §6): `--serve-state ... --web-root
+    build-wasm/web` (+ QOREJS_TLS_CERT/_KEY for https) serves this page with
+    an index.html that opens ?app=remote; with no ?ws= the page talks to the
+    device that served it (wss:// from https) and logs in for a cookie.
 -->
 <html lang="en">
 <head>
@@ -25,7 +29,7 @@
   <form id="qore-pair" hidden style="max-width:24rem;margin:2rem auto;font:16px system-ui,sans-serif">
     <p id="qore-pair-msg"></p>
     <label>Device token <input id="qore-pair-token" type="password" autocomplete="off" required></label>
-    <button type="submit">Pair</button>
+    <button id="qore-pair-go" type="submit">Pair</button>
   </form>
 
   <script src="wui.js"></script>
@@ -55,15 +59,51 @@
     Wui.connect({ root: document.getElementById("wui"),
                   WebSocket: ShimWS, url: "in-page" });
 
-    // Pairing token, per device endpoint (the ?ws= value, same default as
-    // wasmDeviceUrl()). localStorage can throw (private mode, blocked storage):
-    // then there is simply no stored token.
-    var endpoint = new URLSearchParams(location.search).get("ws") || "127.0.0.1:4242";
+    // The device endpoint, written back into ?ws= as a full ws(s):// URL before
+    // boot, so wasmDeviceUrl() and the token store read ONE value. No ?ws= ⇒
+    // the device that served this page (plans/wui-local-home.md §6: the device
+    // serves the page, so its wss is same-origin). A bare host:port takes the
+    // page's security — wss:// from an https page, which may not open ws://
+    // (and its port defaults to 4242, like --remote-state's). The same-origin
+    // default spells the page's port out: the client would read a missing one
+    // as 4242, not as the scheme's.
+    var params = new URLSearchParams(location.search);
+    var REMOTE = params.get("app") === "remote";
+    var secure = location.protocol === "https:";
+    var pageHostPort = location.host + (location.port ? "" : ":" + (secure ? "443" : "80"));
+    function deviceUrl(ws) {
+      if (/^wss?:\/\//.test(ws)) return ws;
+      if (!ws) ws = location.host ? pageHostPort : "127.0.0.1:4242";   // file:// — the spike recipe
+      if (!/:\d+$/.test(ws)) ws += ":4242";
+      return (secure ? "wss://" : "ws://") + ws;
+    }
+    var endpoint = deviceUrl(params.get("ws") || "");
+    if (REMOTE && params.get("ws") !== endpoint) {
+      params.set("ws", endpoint);
+      history.replaceState(null, "", location.pathname + "?" + params + location.hash);
+    }
+    // Same origin as the device: the page logs in for an HttpOnly session
+    // cookie (/_qore/login), which the browser then sends on the upgrade —
+    // the token never sits in page storage. A foreign page pairs instead: the
+    // token is kept in localStorage and rides the in-band hello.
+    var ownPage = REMOTE && !!location.host &&
+                  endpoint.replace(/^wss?:\/\//, "") === pageHostPort;
+
+    // Pairing token, per device endpoint. localStorage can throw (private
+    // mode, blocked storage): then there is simply no stored token.
     var TOKEN_KEY = "qorejs.token:" + endpoint;
     function tokenGet() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
     function tokenSet(t) { try { localStorage.setItem(TOKEN_KEY, t); return true; } catch (e) { return false; } }
     function tokenClear() { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
     var sentToken = "";
+
+    function askToken(msg) {
+      document.getElementById("qore-pair-msg").textContent = msg;
+      document.getElementById("qore-pair-go").textContent = ownPage ? "Log in" : "Pair";
+      document.getElementById("qore-pair").hidden = false;
+      document.getElementById("qore-pair-token").focus();
+    }
+    function pairMsg(text) { document.getElementById("qore-pair-msg").textContent = text; }
 
     // Engine -> page events (WasmPage.notify, wasm/wasm-page.cpp).
     window.__qoreOnHostEvent = function (ev, detail) {
@@ -71,19 +111,27 @@
       // A stored token the device turns down is stale: drop it, so the next
       // load asks instead of failing the same way.
       if (sentToken) tokenClear();
-      document.getElementById("qore-pair-msg").textContent = sentToken
-        ? "The device at " + endpoint + " rejected the stored token."
-        : "The device at " + endpoint + " needs a token.";
-      document.getElementById("qore-pair").hidden = false;
-      document.getElementById("qore-pair-token").focus();
+      askToken(sentToken ? "The device at " + endpoint + " rejected the stored token."
+                         : "The device at " + endpoint + " needs a token.");
     };
     document.getElementById("qore-pair").addEventListener("submit", function (e) {
       e.preventDefault();
       var t = document.getElementById("qore-pair-token").value;
       if (!t) return;
+      if (ownPage) {
+        fetch("/_qore/login", { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ token: t }) })
+          .then(function (r) {
+            if (r.ok) return location.reload();
+            pairMsg(r.status === 401 ? "Wrong token."
+                  : r.status === 403 ? "The device does not accept logins from " + location.origin +
+                                       " (QOREJS_ALLOW_ORIGIN)."
+                  : "Login failed (HTTP " + r.status + ").");
+          }, function () { pairMsg("The device at " + endpoint + " is unreachable."); });
+        return;
+      }
       if (!tokenSet(t)) {
-        document.getElementById("qore-pair-msg").textContent =
-          "This browser blocks storage, so the token cannot be kept.";
+        pairMsg("This browser blocks storage, so the token cannot be kept.");
         return;
       }
       location.reload();
@@ -109,7 +157,7 @@
         }
         env[name] = v;
       });
-      sentToken = tokenGet();
+      sentToken = ownPage ? "" : tokenGet();   // the own page's identity is its cookie
       if (sentToken) env.QOREJS_REMOTE_PRINCIPAL_TOKEN = sentToken;
       Object.keys(env).forEach(function (k) { m.ENV[k] = env[k]; });
       var dir = env.QOREJS_DEVICE_CACHE;
@@ -136,8 +184,20 @@
                qt: { entryFunction: window.qorejs_entry, containerElements: [] } })
         .catch(function (e) { console.error("qorejs wasm load failed:", e); });
     }
+
+    // The own page asks before booting: a device that wants a login refuses
+    // the upgrade itself (HTTP 401, no frame), which the engine could only
+    // report as "unreachable". An unreachable probe boots anyway — the cached
+    // offline start decides what to show.
+    function start() {
+      if (!ownPage) return boot();
+      fetch("/_qore/session", { cache: "no-store" }).then(function (r) {
+        if (r.status === 401) return askToken("The device at " + endpoint + " needs a token.");
+        boot();
+      }, boot);
+    }
   </script>
   <script src="qorejs.js"></script>
-  <script src="qtloader.js" onload="boot()"></script>
+  <script src="qtloader.js" onload="start()"></script>
 </body>
 </html>

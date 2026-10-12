@@ -13,7 +13,10 @@
 #   5. ?env. accepts QOREJS_* names only and never the auth tokens;
 #   6. pairing: an authz device's refusal shows the token form; a submitted
 #      token is stored and the reload connects; a token the device later turns
-#      down (cached start) is dropped and the form asks again.
+#      down (cached start) is dropped and the form asks again;
+#   7. device-served (build-wasm/web over https): no ?ws= ⇒ wss to the device
+#      that served the page; on an authz device the own page logs in for a
+#      cookie (wrong token refused, nothing kept in localStorage).
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
 # (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
@@ -50,7 +53,7 @@ python3 -m http.server "$web" --bind 127.0.0.1 --directory "$WASM_DIR" >"$tmp/we
 web_pid=$!
 
 start_dev() {
-    env ${DEV_ENV:-} QOREJS_ALLOW_ORIGIN="http://127.0.0.1:$web" "$BIN" --serve-state "$DEVICE" "127.0.0.1:$dev" >"$tmp/dev.log" 2>&1 &
+    env ${DEV_ENV:-} QOREJS_ALLOW_ORIGIN="http://127.0.0.1:$web" "$BIN" --serve-state "$DEVICE" "127.0.0.1:$dev" ${DEV_ARGS:-} >"$tmp/dev.log" 2>&1 &
     dev_pid=$!
     for _ in $(seq 1 50); do grep -q "127.0.0.1:$dev" "$tmp/dev.log" && return 0; sleep 0.1; done
     echo "FAIL: device never listened"; cat "$tmp/dev.log"; exit 1
@@ -61,7 +64,7 @@ start_dev() {
 visit() {
     local prof="$tmp/prof-$1" cpid dport="" wsu rc
     mkdir -p "$prof"; rm -f "$prof/DevToolsActivePort"
-    "$chrome" --headless=new --disable-gpu --no-sandbox --remote-debugging-port=0 \
+    "$chrome" --headless=new --disable-gpu --no-sandbox --remote-debugging-port=0 --ignore-certificate-errors \
         --remote-allow-origins='*' --user-data-dir="$prof" about:blank >/dev/null 2>&1 &
     cpid=$!
     for _ in $(seq 1 100); do [ -s "$prof/DevToolsActivePort" ] && break; sleep 0.1; done
@@ -69,7 +72,7 @@ visit() {
     wsu=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
           | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
     timeout 60 "$BIN" chrome-cdp.js "$wsu" \
-        "http://127.0.0.1:$web/wui-wasm.html?app=remote&ws=127.0.0.1:$dev$2" \
+        "${PAGE_URL:-http://127.0.0.1:$web/wui-wasm.html?app=remote&ws=127.0.0.1:$dev}$2" \
         800x600 - "$3" "$4" >"$tmp/cdp.out" 2>&1
     rc=$?
     sleep 2   # WasmFs.persist() is fire-and-forget: let the IDBFS sync land
@@ -153,6 +156,40 @@ expect 1 $? "pairing: a rejected stored token re-asks over the cached app"
 visit P "" "$form && $msg.indexOf('needs a token') >= 0" 20000
 expect 1 $? "pairing: the rejected token was dropped"
 stop_dev; DEV_ENV=""
+
+# --- 7. device-served page over https -------------------------------------------
+if [ ! -f "$WASM_DIR/web/index.html" ]; then
+    echo "SKIP: device-served (no $WASM_DIR/web — rebuild the wasm target)"
+elif ! openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key.pem" -out "$tmp/cert.pem" \
+        -days 1 -subj /CN=127.0.0.1 >/dev/null 2>&1; then
+    echo "SKIP: device-served (no openssl)"
+else
+    TLS="QOREJS_TLS_CERT=$tmp/cert.pem QOREJS_TLS_KEY=$tmp/key.pem"
+    DEV_ARGS="--web-root $WASM_DIR/web"
+    PAGE_URL="https://127.0.0.1:$dev/"
+    DEV_ENV="$TLS"
+    start_dev
+    visit S "" "$ONLINE && decodeURIComponent(location.search).indexOf('ws=wss://127.0.0.1:$dev') >= 0" 30000
+    expect 1 $? "device-served: the https page talks wss to the device that served it"
+    stop_dev
+    DEV_ENV="$TLS QOREJS_REMOTE_TOKENS=ops:s3cr3t"
+    start_dev
+    go="document.getElementById('qore-pair-go').textContent"
+    visit T "" "$form && $msg.indexOf('needs a token') >= 0 && $go === 'Log in'" 20000
+    expect 1 $? "device-served authz: the own page asks for a login"
+    submit() {   # <token> — fill and submit the form once per page load
+        printf '%s' "if ($form && !window.__sent) { window.__sent = true;
+            document.getElementById('qore-pair-token').value = '$1';
+            document.getElementById('qore-pair').requestSubmit(); }"
+    }
+    visit T "" "(function () { $(submit nope) return $msg === 'Wrong token.'; })()" 20000
+    expect 1 $? "device-served authz: a wrong token is refused by the login"
+    visit T "" "(function () { $(submit s3cr3t) return $ONLINE; })()" 30000
+    expect 1 $? "device-served authz: the login sets the cookie and the reload connects"
+    visit T "" "$ONLINE && localStorage.length === 0" 30000
+    expect 1 $? "device-served authz: the cookie carries a new visit; no token in localStorage"
+    stop_dev; DEV_ENV=""; DEV_ARGS=""; PAGE_URL=""
+fi
 
 [ "$fails" = 0 ] || { echo "$fails check(s) failed"; exit 1; }
 echo "ALL PASS"

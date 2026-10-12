@@ -309,6 +309,27 @@ The generated page shows a login form when the device asks for one and a
 A `--remote-state` qorejs client is unaffected: it sends no `Origin`, presents
 the bearer header and/or `hello` exactly as before.
 
+### Serving the WebAssembly home
+
+The wasm build's page payload lands in `build-wasm/web/` (`index.html`,
+`wui-wasm.html`, `qorejs.js/.wasm`, …). Serve it as the device's web root and
+the browser runs the app engine itself, against the device that served it:
+
+```bash
+QOREJS_TLS_CERT=cert.pem QOREJS_TLS_KEY=key.pem \
+    qorejs --serve-state device.qml 0.0.0.0:4242 --web-root build-wasm/web
+# phone: https://<device-ip>:4242/   (accept the self-signed cert once)
+```
+
+`index.html` opens `wui-wasm.html?app=remote`. With no `?ws=` the page talks to
+its own origin: `wss://` from an `https` page, `ws://` from `http`. Being the
+device's own page, it logs in at `/_qore/login` on an authz device and holds
+the session cookie, not the token. A device reached by name rather than by IP
+is a foreign origin to the gate (DNS rebinding — see `sameOriginLiteral`):
+list that name in `QOREJS_ALLOW_ORIGIN`. The page can't load while the device
+is down (nothing caches it yet), so the IDBFS offline start only helps a page
+served from elsewhere.
+
 ## Source serving
 
 A client normally has `app.qml` on disk. With **no** document argument it asks

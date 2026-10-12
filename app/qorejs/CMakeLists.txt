@@ -107,7 +107,20 @@ if(EMSCRIPTEN)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_SOURCE_DIR}/lib/web/wui.js" "${CMAKE_BINARY_DIR}/wui.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css" "${CMAKE_BINARY_DIR}/todo.css")
+            "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css" "${CMAKE_BINARY_DIR}/todo.css"
+        # web/: exactly the page payload, for a device to serve
+        # (`--serve-state ... --web-root build-wasm/web`, wui-local-home §6)
+        # without exposing the build tree. index.html opens ?app=remote.
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html"
+            "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
+            "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
+            "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css"
+            "$<TARGET_FILE_DIR:qorejs>/qorejs.js"
+            "$<TARGET_FILE_DIR:qorejs>/qorejs.wasm"
+            "$<TARGET_FILE_DIR:qorejs>/qtloader.js"
+            "${CMAKE_BINARY_DIR}/web/")
 endif()
 
 if(NOT EMSCRIPTEN)

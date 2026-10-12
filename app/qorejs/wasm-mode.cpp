@@ -62,7 +62,9 @@ static QString queryParam(const QString& name, const QString& fallback)
 
 QString wasmDeviceUrl()
 {
-    // ?ws=host:port (or a full ws:// URL) on the page; default matches the
+    // ?ws=host:port (or a full ws:// URL) on the page. wui-wasm.html writes it
+    // back as a full URL before boot (default: the device that served the
+    // page), so this fallback only covers a page that doesn't — it matches the
     // spike recipe's desktop `--serve-state 127.0.0.1:4242`.
     return queryParam(QStringLiteral("ws"), QStringLiteral("127.0.0.1:4242"));
 }
