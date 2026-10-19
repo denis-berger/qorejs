@@ -2,18 +2,23 @@
 """
 BLE peripheral peer for the qorejs GATT tests (tests/test-bluetooth.js with
 QOREJS_BT_ADDR) and examples/bluetooth-gatt.js — the scripted stand-in for a
-real device on machines that have an adapter but no hardware nearby.
+real device. Its central must be ANOTHER adapter (a second host, a phone
+running nRF Connect): BlueZ will not connect an adapter to itself.
 
 Uses PyQt6's Qt Bluetooth bindings (python3-pyqt6.qtbluetooth) in the
 PERIPHERAL role: one service with one characteristic that is readable,
-writable and notifiable, plus a timer that pushes a notification every
-second once a central subscribes.
+writable and notifiable, plus a timer that bumps the value every second
+(notifying subscribers) — so a read shows the counter, not your last write.
 
-BEST-EFFORT: the BlueZ D-Bus peripheral backend may refuse to register the
-advertisement without bluetoothd experimental features (-E). If it errors
-out, run the live tier against any real peripheral instead.
+Runs on Qt's BlueZ D-Bus peripheral backend (the 6.8 default): no root and
+no bluetoothd -E needed on BlueZ 5.82. That backend never emits connected
+and does not surface CCCD writes (BlueZ handles StartNotify), so "connected"
+and "cccd" lines may not appear; "disconnected" does.
 
-Prints "adv <adapter-address>" once advertising, then runs until SIGINT.
+Prints "adv <adapter-address>" once advertising, then "connected <addr>",
+"disconnected", "written <hex>" (central wrote the characteristic) and
+"cccd <hex>" (central toggled notifications) as they happen. Runs until
+SIGINT or [seconds] (default 300):  bt-peripheral.py [seconds]
 """
 
 import signal
@@ -22,6 +27,7 @@ import sys
 from PyQt6.QtBluetooth import (
     QBluetoothAddress,
     QBluetoothUuid,
+    QLowEnergyCharacteristic,
     QLowEnergyCharacteristicData,
     QLowEnergyController,
     QLowEnergyDescriptorData,
@@ -36,16 +42,17 @@ app = QCoreApplication(sys.argv)
 
 char = QLowEnergyCharacteristicData()
 char.setUuid(CHAR_UUID)
-char.setProperties(QLowEnergyCharacteristicData.PropertyType.Read
-                   | QLowEnergyCharacteristicData.PropertyType.Write
-                   | QLowEnergyCharacteristicData.PropertyType.Notify)
+char.setProperties(QLowEnergyCharacteristic.PropertyType.Read
+                   | QLowEnergyCharacteristic.PropertyType.Write
+                   | QLowEnergyCharacteristic.PropertyType.Notify)
 char.setValue(b"\x00")
 cccd = QLowEnergyDescriptorData(
-    QBluetoothUuid.DescriptorType.ClientCharacteristicConfiguration, b"\x00\x00")
+    QBluetoothUuid(QBluetoothUuid.DescriptorType.ClientCharacteristicConfiguration),
+    b"\x00\x00")
 char.addDescriptor(cccd)
 
 svc_data = QLowEnergyServiceData()
-svc_data.setType(QLowEnergyServiceData.ServiceType.PrimaryService)
+svc_data.setType(QLowEnergyServiceData.ServiceType.ServiceTypePrimary)
 svc_data.setUuid(SERVICE_UUID)
 svc_data.addCharacteristic(char)
 
@@ -79,6 +86,14 @@ adv.setServices([SERVICE_UUID])
 
 from PyQt6.QtBluetooth import QLowEnergyAdvertisingParameters
 
+controller.connected.connect(
+    lambda: print("connected " + controller.remoteAddress().toString(), flush=True))
+controller.disconnected.connect(lambda: print("disconnected", flush=True))
+service.characteristicChanged.connect(
+    lambda c, v: print("written " + bytes(v).hex(), flush=True))
+service.descriptorWritten.connect(
+    lambda d, v: print("cccd " + bytes(v).hex(), flush=True))
+
 controller.errorOccurred.connect(
     lambda e: print("adv error:", e, controller.errorString(), file=sys.stderr))
 
@@ -87,6 +102,8 @@ controller.startAdvertising(QLowEnergyAdvertisingParameters(), adv, adv)
 print("adv " + controller.localAddress().toString(), flush=True)
 
 signal.signal(signal.SIGINT, lambda *_: app.quit())
-QTimer.singleShot(300000, app.quit)  # hard stop after 5 min
+# hard stop after argv[1] seconds (default 5 min)
+QTimer.singleShot(int(sys.argv[1]) * 1000 if len(sys.argv) > 1 else 300000,
+                  app.quit)
 
 sys.exit(app.exec())

@@ -120,6 +120,8 @@ Binding/runtime/TUI quirks are in the nested `CLAUDE.md` files. Any JS:
   explicit `exit(0)` or terminal `.catch`.
 - **#9** Global mutation (`X=`, top-level `var`) reaches the engine global.
 - **#10** `QStringList` return is not `Array.isArray` (has `Array.prototype`).
+- **#38** No TDZ: a write before `let x;` runs is silently reset by it —
+  declare state above anything that can emit synchronously (`agent.start()`).
 
 ## Conventions
 
@@ -176,7 +178,7 @@ in the nested `CLAUDE.md` of the affected dir.
 - WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 discovery, BLE
 - WUI native client — `plans/wui-native-client.md` — IDEA
 - WUI — `plans/wui.md` — open rows 9.11/9.12
-- `Qore.Bluetooth` — `plans/bluetooth.md` — GATT NOT validated on hardware
+- `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone, 2026-10-19); next: peripheral, beacons, coded PHY
 - Remote QML/TUI + authz — `plans/tui-remote.md`, `plans/remote-authz.md`
 - Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining
 - Hierarchical CLI — `plans/hierarchical-cli.md`

@@ -210,7 +210,7 @@ Notes:
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `bluetooth-scan.js` | `qorejs bluetooth-scan.js [scan-ms]` | BLE observer over `require('qore:bluetooth')` — every nearby device with RSSI and decoded manufacturer data, no connection. The `beacon_scan.py` shape. |
-| `bluetooth-gatt.js` | `qorejs bluetooth-gatt.js <address> [watch-ms]` | Full GATT walk: connect, list services and characteristics with their property flags, then watch the first notifiable characteristic using the raw Qt CCCD recipe (`writeDescriptor(c.cccd(), "\x01\x00")`). |
+| `bluetooth-gatt.js` | `qorejs bluetooth-gatt.js <address\|service-uuid\|name> [watch-ms] [service...]` | Full GATT walk: connect, list services and characteristics with their property flags (one service at a time, `SkipValueDiscovery`), read the first readable one, then watch the first notifiable characteristic using the raw Qt CCCD recipe (`writeDescriptor(c.cccd(), "\x01\x00")`). Match a phone by name or advertised service — its address rotates. |
 
 Both need a working local adapter (BlueZ, `hciconfig` shows it `UP RUNNING`).
 `bluetooth-gatt.js` scans first because `Bluetooth.central()` takes a device

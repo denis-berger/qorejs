@@ -647,6 +647,16 @@ Things worth knowing:
 - `WriteWithoutResponse` never emits `characteristicWritten` (Qt
   semantics); the CCCD write needs `descriptorWritten` before notify is
   live.
+- **Walk unknown peers with `svc.discoverDetails(QLowEnergyService.SkipValueDiscovery)`**,
+  one service at a time, then read what you need. A full discovery reads
+  every readable value, and a service the peer guards (Android's LE Audio
+  services want pairing) stalls that read until BlueZ drops the whole link.
+  Calling it from a `characteristicRead`/`Written` handler is fine (the
+  binding defers it past a Qt 6.8 queue bug); right after issuing your own
+  read/write, wait for that op's signal first.
+- **Phones advertise from a rotating random address** — find them by
+  `d.name` or `d.serviceUuids()` (braced lower-case, e.g.
+  `{0000fff0-0000-1000-8000-00805f9b34fb}`), not a stored address.
 - Auto-quit: a scan/connect/detail-discovery retains the tracker, so the
   process stays alive while a conversation is pending (HttpServer shape).
 

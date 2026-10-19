@@ -66,7 +66,9 @@ public:
 
 ## Plugin-specific rules
 
-- **Bluetooth** (`plans/bluetooth.md`): GATT tier NOT validated on hardware.
+- **Bluetooth** (`plans/bluetooth.md`): central GATT validated against a
+  phone. `discoverDetails(SkipValueDiscovery)` is deferred one loop turn
+  (Qt 6.8 BlueZ flags the controller-wide queue's last job — keep it).
   Value-type signal args (`QBluetoothDeviceInfo`, `QLowEnergyCharacteristic`)
   can't cross to JS — re-emit with a cached QObject handle (`===`-stable),
   refreshed before each emit; return nested `QByteArray`s as hex strings.

@@ -1,6 +1,7 @@
 # Qore.Bluetooth — BLE central
 
-Status: v1 central LANDED (2026-09-07); GATT tier not hardware-validated.
+Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
+(2026-10-19, record below). Next: peripheral role, beacons (TX/RX), coded PHY.
 No separate design doc existed — planned inline in CLAUDE.md.
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
@@ -78,3 +79,37 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   Deferred beyond pairing: peripheral role, and a `ble-console` (Nordic UART
   char-at-a-time shell) — that one needs a raw-stdin story JS does not have
   (`LocalTerminal` is QML/Tui-only, no `QSocketNotifier` binding).
+
+- **GATT tier validated on hardware (2026-10-19).** Peer: a Pixel 9a running
+  nRF Connect's sample GATT server (advertised via its Advertiser tab with
+  service `fff0`; a GATT server config alone does not advertise). Central
+  walk, read, write + read-back, CCCD `0x0100` + notify, clean disconnect
+  all PASS — `tests/test-bluetooth.js` tier `QOREJS_BT_NRF=<name|service>`
+  (restores the First Name value it overwrites). Phones advertise from a
+  rotating random address, so the tier and `examples/bluetooth-gatt.js`
+  match by name or advertised service, not only by address. Findings:
+  (a) **a full detail discovery of every service kills the link on
+  Android**: the phone's LE Audio services (`1849` …) stall a value read,
+  BlueZ answers `NoReply` and drops the connection. Walk unknown peers with
+  `SkipValueDiscovery` (the example now does, one service at a time) and
+  read what you need. (b) **Qt 6.8.2 bug, worked around in the binding**:
+  `discoverServiceDetails(SkipValueDiscovery)` queues no jobs of its own,
+  then tests `!jobs.isEmpty()` on the controller-WIDE queue and flags
+  `jobs.last()` as the discovery's end. From a `characteristicRead`/
+  `Written` handler the finished job is still queued (popped after the
+  emit), so the flag lands on it and the new service never reports
+  `RemoteServiceDiscovered`. `JsLowEnergyService::discoverDetails` defers
+  SkipValueDiscovery one loop turn; a read/write issued just before the
+  call still races (documented, not engineered around).
+- **Peripheral role probed (2026-10-19), not yet bound.** Qt 6.8.2's
+  default Linux peripheral backend is BlueZ D-Bus (`GattManager1` +
+  `LEAdvertisingManager1`; the kernel-HCI one only with
+  `QT_BLUETOOTH_USE_KERNEL_PERIPHERAL`) — no root, no bluetoothd `-E` on
+  BlueZ 5.82. `tests/helpers/bt-peripheral.py` (PyQt6) had never run (three
+  PyQt6 enum/type spellings, fixed) and now serves a phone: connect, read,
+  write, notify PASS. Two gaps a binding must design around: **`connected`
+  never fires** (only `disconnected` does), and **CCCD writes do not reach
+  Qt** — BlueZ handles `StartNotify` itself, so neither `descriptorWritten`
+  nor a subscribe event tells the script a central is listening. Qt's
+  D-Bus peripheral backend appears in 6.7 (unverified); the project floor is
+  6.5, so a peripheral binding needs a version gate.

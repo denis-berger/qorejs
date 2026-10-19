@@ -738,3 +738,16 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `Object.assign({}, t, {x: 1})`. Sibling of quirk #2 (no
     `async`/`await`); re-probe on Qt bumps. Bites the React-style
     state idiom in `plans/wui.md` §6.4.
+
+38. **V4 (Qt 6.8.2) has no temporal dead zone for `let`/`const`.** A write
+    to a `let` before its declaration runs does NOT throw ReferenceError
+    (only a compile-time `Variable "x" is used before its declaration`
+    warning); the write lands, then the declaration statement re-initializes
+    the binding — `let x;` resets it to `undefined`, `let x = v` to `v`.
+    Bites signal-driven scripts that declare state BELOW the call that can
+    fire handlers synchronously: `QBluetoothDeviceDiscoveryAgent.start()`
+    emits `deviceFound` synchronously for devices BlueZ has cached (rssi 0),
+    so a handler assigning `ctrl = Bluetooth.central(d)` ran before
+    `let ctrl;` and lost the controller (2026-10-19). Declare state before
+    starting anything that emits; `var` sidesteps it. Regression:
+    `tests/test-v4-quirks.js` #38.

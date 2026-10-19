@@ -152,10 +152,22 @@ JsLowEnergyService::descHandle(const QBluetoothUuid& uuid)
 
 // -----------------------------------------------------------------------------
 
+// Qt 6.8 BlueZ D-Bus: SkipValueDiscovery queues no reads of its own, then
+// flags the LAST job of the controller-wide GATT queue as its end. Called
+// from a characteristicRead/Written handler, that queue still holds the
+// finished job (popped after the emit), so the flag lands on it and the
+// service never reaches RemoteServiceDiscovered. Defer to the loop, past
+// the pop. (A read/write issued just before still races — documented.)
 void JsLowEnergyService::discoverDetails(int mode)
 {
     retainTracker();
-    m_svc->discoverDetails(static_cast<QLowEnergyService::DiscoveryMode>(mode));
+    const auto m = static_cast<QLowEnergyService::DiscoveryMode>(mode);
+    if (m == QLowEnergyService::SkipValueDiscovery) {
+        QMetaObject::invokeMethod(this, [this, m] { m_svc->discoverDetails(m); },
+                                  Qt::QueuedConnection);
+        return;
+    }
+    m_svc->discoverDetails(m);
 }
 
 QVariantList JsLowEnergyService::characteristics() const

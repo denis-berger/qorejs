@@ -106,6 +106,13 @@ ok(arr.length === 3 && arr[2] === 3, "#37 array spread should work (got " + JSON
 ok(Object.assign({}, {a:1}, {a:2}).a === 2, "#37 Object.assign fallback should work");
 console.log("OK: #37 object spread rejected, array spread + Object.assign work");
 
+// --- #38: no temporal dead zone; a later `let x;` resets an early write ---
+// Spec: the early write throws ReferenceError. V4 only warns at compile time,
+// lets the write land, then the declaration re-initializes x to undefined.
+var tdz = eval("(function () { function f() { x = 5; } f(); let x; return x; })()");
+ok(tdz === undefined, "#38 early write should be wiped by `let x;` (got " + tdz + ")");
+console.log("OK: #38 no TDZ — write-before-let does not throw, declaration resets it");
+
 // --- #32: V4 has no globalThis ---
 ok(typeof globalThis === "undefined", "#32 globalThis should be undefined (got " + typeof globalThis + ")");
 console.log("OK: #32 globalThis is undefined");
