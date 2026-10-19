@@ -4,6 +4,8 @@
 #include <QJSValue>
 #include <QObject>
 
+#include <functional>
+
 class QDBusConnection;
 class QDBusMessage;
 class QJSEngine;
@@ -16,8 +18,8 @@ class JsDBusConnection;
 //
 // handleMessage dispatches each incoming method call to the JS function the
 // caller declared, decodes arguments per the declared 'in' signature and
-// marshals the return per the 'out' signature (scalar codes only — see
-// DbusMarshal::isSupportedSignature). Declared properties are served over
+// marshals the return per the 'out' signature (complete types, containers
+// included — DbusMarshal::encodeArgument). Declared properties are served over
 // org.freedesktop.DBus.Properties (Get/GetAll; Set only where a `set`
 // function was declared), each encoded per its ONE complete type,
 // containers included (DbusMarshal::encodeArgument).
@@ -25,8 +27,8 @@ class JsDBusVirtualObject : public QDBusVirtualObject {
 public:
     struct Method {
         QString  name;    // D-Bus member name, e.g. "RequestPasskey"
-        QString  inSig;   // e.g. "o" — one char per argument
-        QString  outSig;  // e.g. "u" — one char per return value
+        QString  inSig;   // e.g. "oa{sv}" — one complete type per argument
+        QString  outSig;  // e.g. "ay" — one complete type per return value
         QJSValue call;    // JS function; receives decoded args, returns
                           // the value (or array for multi-out), an object
                           // { __dbusError, message } for a D-Bus error reply,
@@ -61,6 +63,18 @@ public:
     bool emitPropertiesChanged(const QDBusConnection& conn, const QString& path,
                                const QStringList& names, QString* err) const;
 
+    // Every property, encoded (the GetAll body; also what an ObjectManager
+    // above this object reports for it).
+    bool allProperties(QVariantMap* out, QString* err) const;
+
+    // Serve org.freedesktop.DBus.ObjectManager.GetManagedObjects from
+    // `provider` (fills an a{oa{sa{sv}}} QVariant). Set by JsDBusObject for
+    // a descriptor with `objectManager: true`.
+    using ManagedObjectsProvider = std::function<bool(QVariant*, QString*)>;
+    void setObjectManager(ManagedObjectsProvider provider);
+
+    QString interfaceName() const { return m_interface; }
+
 private:
     QString buildIntrospectXml() const;
     bool handleProperties(const QDBusMessage& msg, const QDBusConnection& conn);
@@ -68,6 +82,7 @@ private:
     QString                       m_interface;
     QHash<QString, Method>        m_methods;  // keyed by member name
     QHash<QString, Property>      m_props;    // keyed by property name
+    ManagedObjectsProvider        m_managedObjects;  // set => ObjectManager
     QString                       m_introspectXml;
     QJSEngine*                    m_engine;
 };
@@ -103,7 +118,12 @@ private:
                  const QString& interface,
                  const QList<JsDBusVirtualObject::Method>& methods,
                  const QList<JsDBusVirtualObject::Property>& properties,
+                 bool objectManager,
                  QJSEngine* engine);
+
+public:
+    // C++-side (JsDBusConnection::managedObjectsUnder).
+    const JsDBusVirtualObject* virtualObject() const { return m_vobj; }
 
     void doUnregister();
 

@@ -144,8 +144,8 @@ set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 set(QOREJS_JS_RELDIR "lib/qorejs/js")
 install(FILES lib/test.js lib/cli.js
         DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
-if(QOREJS_BUILD_DBUS)   # it require()s qore:dbus
-    install(FILES lib/bluez-advertisement.js
+if(QOREJS_BUILD_DBUS)   # they require() qore:dbus
+    install(FILES lib/bluez-advertisement.js lib/bluez-gatt.js
             DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
 endif()
 

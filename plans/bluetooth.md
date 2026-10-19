@@ -2,7 +2,9 @@
 
 Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
 (2026-10-19); beacons TX/RX incl. LE Coded LANDED (2026-10-19,
-`lib/bluez-advertisement.js`). Next: GATT peripheral role. Records below.
+`lib/bluez-advertisement.js`); GATT peripheral LANDED (2026-10-19,
+`lib/bluez-gatt.js`) — phone-side check pending. Next: pairing agent.
+Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
@@ -161,3 +163,30 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `QOREJS_BUILD_DBUS`) → `require("qorejs/bluez-advertisement")`;
   `tests/test-install-js.sh`. Per-packet RX (every advertisement, with PHY)
   would need HCI monitor access (root/CAP_NET_RAW) — not planned.
+
+- **GATT peripheral — LANDED (2026-10-19), phone check pending.** Decision
+  (user): BlueZ D-Bus, not Qt `createPeripheral()` — Qt 6.8's BlueZ
+  peripheral backend never emits `connected`, surfaces no subscribe
+  (BlueZ answers StartNotify itself), serves reads from a stored value (no
+  read callback), advertises legacy-only, and needs Qt >= 6.7 (floor 6.5).
+  `lib/bluez-gatt.js` registers with `GattManager1.RegisterApplication`:
+  an ObjectManager root + one export per service / characteristic /
+  descriptor; names are BlueZ's. Every event reaches JS: `ReadValue`
+  (options carry `device`, `offset`, `mtu`), `WriteValue` (`type`
+  command/request), `StartNotify`/`StopNotify`, and connect/disconnect via
+  a wildcard `Device1.Connected` subscription. `notify()` pushes only while
+  subscribed (PropertiesChanged on `Value` — BlueZ turns it into ATT).
+  Needed in `Qore.DBus`: container types in exported method signatures,
+  `objectManager: true` (GetManagedObjects from the registered child
+  exports, typed — `a{oa{sa{sv}}}` via registered QMap metatypes), and
+  `DBusConnection.subscribe(service, path, iface, member, cb)` with empty
+  = any, callback `(args, path)`. Not done: async (Promise) replies — a
+  handler answers synchronously (quirk #33 blocks awaiting a JS promise
+  from C++); `InterfacesAdded` (export the tree before registering);
+  `AcquireWrite`/`AcquireNotify` (fd passing). Tests:
+  `tests/test-bluez-gatt.js` drives its own exported tree over the system
+  bus exactly as BlueZ would (no radio) + `QOREJS_BT_GATT=1` registers
+  with BlueZ; `test-dbus-export.js` tree + wildcard stages. Example:
+  `examples/bluetooth-peripheral.js` (connectable "qorejs", fff1
+  read/notify counter, fff2 write) — run it against nRF Connect to close
+  the phone check.

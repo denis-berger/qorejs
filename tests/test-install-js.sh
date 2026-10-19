@@ -19,9 +19,10 @@ if ! cmake --install "$BUILD" --prefix "$PREFIX" >"$PREFIX/install.log" 2>&1; th
     exit 1
 fi
 
-# bluez-advertisement.js installs only with the Qore.DBus plugin it requires.
+# bluez-advertisement.js / bluez-gatt.js install only with the Qore.DBus plugin
+# they require.
 HAVE_DBUS=0; [[ -f "$BUILD/qml/Qore/DBus/qmldir" ]] && HAVE_DBUS=1
-mods="test cli"; [[ $HAVE_DBUS -eq 1 ]] && mods="$mods bluez-advertisement"
+mods="test cli"; [[ $HAVE_DBUS -eq 1 ]] && mods="$mods bluez-advertisement bluez-gatt"
 for m in $mods; do
     [[ -f "$PREFIX/lib/qorejs/js/qorejs/$m.js" ]] || fail "$m.js not installed"
 done
@@ -43,6 +44,8 @@ t.run("installed modules", function () {
     if (Sys.getenv("HAVE_DBUS") === "1") {
         var adv = require("qorejs/bluez-advertisement");
         t.equal(typeof adv.LEAdvertisement, "function", "qorejs/bluez-advertisement");
+        t.equal(typeof require("qorejs/bluez-gatt").GattApplication, "function",
+                "qorejs/bluez-gatt");
     }
 });
 var ns = importModule("qorejs/install-probe.mjs");

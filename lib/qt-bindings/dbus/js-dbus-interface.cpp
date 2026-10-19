@@ -1,6 +1,7 @@
 #include "js-dbus-interface.h"
 
 #include "dbus-marshal.h"
+#include "dbus-signal-relay.h"
 
 #include "event-tracker.h"
 
@@ -24,39 +25,6 @@ thread_local QQmlEngine*   JsDBusInterface::s_engine  = nullptr;
 
 // -----------------------------------------------------------------------------
 // Internal relay objects
-
-// Forwards one D-Bus signal (received as QDBusMessage) to a JS callback.
-class DbusSignalRelay : public QObject {
-    Q_OBJECT
-
-public:
-    DbusSignalRelay(QJSValue cb, QQmlEngine* engine, QObject* parent)
-        : QObject(parent)
-        , m_cb(std::move(cb))
-        , m_engine(engine)
-        {}
-
-public slots:
-    void relay(const QDBusMessage& msg)
-    {
-        if (!m_engine || !m_cb.isCallable())
-            return;
-
-        const auto& a = msg.arguments();
-        QJSValue arr = m_engine->newArray(quint32(a.size()));
-
-        for (qsizetype i = 0; i < a.size(); ++i)
-            arr.setProperty(quint32(i), DbusMarshal::convertVariant(m_engine, a[i]));
-
-        m_cb.call({arr});
-    }
-
-private:
-    QJSValue    m_cb;
-    QQmlEngine* m_engine;
-};
-
-// -----------------------------------------------------------------------------
 
 // Handles one async pending D-Bus call, fires JS callback on completion.
 class DbusPendingCallHandler : public QObject
@@ -274,9 +242,8 @@ bool JsDBusInterface::subscribe(const QString& signal, const QJSValue& callback)
     }
 
     auto* relay = new DbusSignalRelay(callback, s_engine, this);
-    return m_iface->connection().connect(
-        m_iface->service(), m_iface->path(), m_iface->interface(),
-        signal, relay, SLOT(relay(QDBusMessage)));
+    return relay->subscribe(m_iface->connection(), m_iface->service(), m_iface->path(),
+                            m_iface->interface(), signal);
 }
 
 #include "js-dbus-interface.moc"

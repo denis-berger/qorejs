@@ -289,11 +289,12 @@ DBusConnection {
 
 Rules and limits:
 
-- `in`/`out` are D-Bus signature strings — **one char per argument/return
-  value**, scalar codes only: `b y n q i u x t d s o g v`. Arrays, structs,
-  dicts and unix fds are rejected at export time (extend `DbusMarshal` if
-  you need them). With more than one `out` char the JS function returns an
-  array.
+- `in`/`out` are D-Bus signature strings — **one complete type per
+  argument/return value**, containers included (`in: "aya{sv}"`, `out:
+  "ay"`), encoded like typed calls; unix fds (`h`) and malformed signatures
+  are rejected at export time. Container arguments arrive decoded (an
+  `a{sv}` as an object, `ay` as an ArrayBuffer). With more than one `out`
+  type the JS function returns an array.
 - Integer out-codes are never rounded: a JS `1.5` for `u` is an
   `InvalidArgs` error reply, not `2`. `x`/`t` values above 2^53 lose
   precision in JS (V4 has no 64-bit integer type).
@@ -333,6 +334,24 @@ adv.propertiesChanged(['ManufacturerData']);
 ```
 
 (`lib/bluez-advertisement.js` wraps exactly this — see Bluetooth below.)
+
+ObjectManager: `exportObject(root, { objectManager: true })` answers
+`org.freedesktop.DBus.ObjectManager.GetManagedObjects` with every object
+exported (on that connection) strictly below `root`, each as `{ interface:
+{ its properties, typed } }` — the tree BlueZ reads from a GATT application.
+`interface` may be omitted for such a root. `InterfacesAdded`/`Removed` are
+not emitted: export the whole tree before handing the root to a peer.
+
+Signal subscriptions with wildcards — `bus.subscribe(service, path,
+interface, member, cb)`: an empty `service` or `path` matches any sender /
+object; `cb(args, path)` gets the decoded arguments and the emitting
+object's path. Returns a handle with `unsubscribe()`. (`QDBusInterface
+.subscribe` callbacks now receive the path as a second argument too.)
+
+```js
+bus.subscribe("org.bluez", "", "org.freedesktop.DBus.Properties", "PropertiesChanged",
+              function (args, path) { /* args = [iface, changed, invalidated] */ });
+```
 
 
 ### `Qore.Serial`
@@ -615,7 +634,8 @@ See `examples/rtt-cli.js` for the `rtt` tool built on this — `probe` / `tap` /
 
 ### `Qore.Bluetooth`
 
-BLE **central** over Qt Bluetooth — on Linux the same BlueZ D-Bus backend
+BLE **central** over Qt Bluetooth (beacons and the GATT server role: the two
+BlueZ JS modules at the end of this section) — on Linux the same BlueZ D-Bus backend
 `bleak` uses (BlueZ >= 5.42): scan/observe (manufacturer/service data, RSSI),
 connect, GATT service discovery, characteristic read/write (three write
 modes), descriptor read/write (notifications via the raw CCCD recipe). No
@@ -732,6 +752,44 @@ adv.unregister();                      // Promise; the export keeps the process 
 - `onRelease` (constructor option) fires if BlueZ drops it (adapter off).
 
 See `examples/bluetooth-beacon.js` (`legacy|1m|2m|coded`).
+
+#### GATT server (peripheral): `lib/bluez-gatt.js`
+
+Qt's peripheral role on BlueZ reports no connect, no subscribe and no
+per-read event, and only advertises legacy. `lib/bluez-gatt.js` registers a
+GATT application with BlueZ's `GattManager1` instead (ObjectManager root +
+one exported object per service/characteristic/descriptor over
+`qore:dbus`). Names are BlueZ's (`UUID`, `Flags`, `Value`, `ReadValue`,
+`WriteValue`, `StartNotify`, `StopNotify`). No root needed.
+
+```js
+var gatt = require("qorejs/bluez-gatt");
+var app = new gatt.GattApplication();                // { adapter: "hci0" }
+var svc = app.addService({ UUID: "fff0" });          // Primary defaults to true
+var ch = svc.addCharacteristic({
+    UUID: "fff1", Flags: ["read", "write", "notify"], Value: [0],
+    ReadValue: function (options) { return [n]; },   // optional; options.device/.mtu
+    WriteValue: function (value, options) {},        // optional; value = ArrayBuffer
+    StartNotify: function () {}, StopNotify: function () {}
+});
+ch.addDescriptor({ UUID: "2901", Value: "counter" });  // CCCD: BlueZ adds it
+app.onConnection = function (address, connected) {};
+app.register().then(function () { ch.notify([1]); });  // advertise separately
+```
+
+- `ReadValue` returns the WHOLE value; the module applies `options.offset`.
+  Without `ReadValue` the stored value is served; without `WriteValue` a
+  write replaces it (an offset write splices).
+- `notify(value)` stores it and pushes it only while a central is
+  subscribed (`StartNotify`); returns whether it was pushed.
+- Handlers are synchronous (no Promise replies). Throw, or return
+  `gatt.error("NotPermitted")`, to answer with `org.bluez.Error.<Name>`.
+- `onConnection` follows `Device1.Connected` on the adapter — every link,
+  including ones this host opened as a central.
+- Make it connectable with an `LEAdvertisement` of `Type: "peripheral"`
+  (+ `ServiceUUIDs`, `LocalName` on legacy advertising).
+
+See `examples/bluetooth-peripheral.js`.
 
 ## Notes
 

@@ -79,7 +79,9 @@ public:
 - **DBus export** (`DBusConnection.exportObject`, `QDBusVirtualObject`): answer
   `Introspect` and `org.freedesktop.DBus.Properties` yourself (properties are
   served by `handleProperties`; `GetAll` replies a bare-valued `QVariantMap` —
-  a `QDBusVariant` value there would nest v-in-v, only `Get` wraps); never
+  a `QDBusVariant` value there would nest v-in-v, only `Get` wraps;
+  `objectManager` roots build `GetManagedObjects` in
+  `JsDBusConnection::managedObjectsUnder` from registered child exports); never
   `setParent()` in a `QQmlListProperty` append callback (runs mid-creation);
   pass `this` as the list's `data`.
 - **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols

@@ -46,18 +46,24 @@ t.run("local handle", function () {
     t.ok(obj.isRegistered(),     "isRegistered()");
 });
 
-t.run("descriptor validation rejects container signatures", function () {
-    var threw = false;
-    try {
-        bus.exportObject("/io/qorejs/BadPath", {
-            interface: "io.qorejs.Bad",
-            methods: { M: { in: "as", call() {} } }
-        });
-    } catch (e) {
-        threw = true;
-        t.ok(String(e).indexOf("arrays") !== -1, "message names the limitation");
+t.run("descriptor validation: containers ok, unix fds / malformed refused", function () {
+    var ok1 = bus.exportObject("/io/qorejs/Containers", {
+        interface: "io.qorejs.Containers",
+        methods: { M: { in: "a{sv}ay", out: "a{sv}", call() { return {}; } } }
+    });
+    t.ok(ok1 !== undefined, "container signatures accepted");
+    ok1.unregister();
+    function refused(sig, needle) {
+        var msg = "";
+        try {
+            bus.exportObject("/io/qorejs/BadPath", {
+                interface: "io.qorejs.Bad", methods: { M: { in: sig, call() {} } }
+            });
+        } catch (e) { msg = String(e); }
+        t.ok(msg.indexOf(needle) !== -1, "'" + sig + "' refused (" + msg + ")");
     }
-    t.ok(threw, "array signature threw");
+    refused("h", "unix fds");
+    refused("a{s", "malformed");
 });
 
 t.run("property descriptor validation", function () {
@@ -145,8 +151,73 @@ function propsStage() {
             t.equal(power, -5, "peer's Set reached the JS setter as a number");
         });
         props.unregister();
-        finish();
+        treeStage();
     }, OBJ_PATH + "/props");
+}
+
+// -- container methods + ObjectManager tree (the BlueZ GATT application shape) --
+function treeStage() {
+    var ROOT = OBJ_PATH + "/app";
+    var lastOpts = null, written = null;
+    var root = bus.exportObject(ROOT, { objectManager: true });
+    var svc = bus.exportObject(ROOT + "/service0", {
+        interface: "org.bluez.GattService1",
+        properties: { UUID: { type: "s", value: "0000fff0-0000-1000-8000-00805f9b34fb" },
+                      Primary: { type: "b", value: true } }
+    });
+    var chr = bus.exportObject(ROOT + "/service0/char0", {
+        interface: "org.bluez.GattCharacteristic1",
+        properties: { UUID: { type: "s", value: "0000fff1-0000-1000-8000-00805f9b34fb" },
+                      Service: { type: "o", value: ROOT + "/service0" },
+                      Flags: { type: "as", value: ["read", "write"] } },
+        methods: {
+            ReadValue:  { in: "a{sv}", out: "ay",
+                          call(opts) { lastOpts = opts; return new Uint8Array([7, 8]).buffer; } },
+            WriteValue: { in: "aya{sv}", call(v, opts) { written = v; } }
+        }
+    });
+    var outside = bus.exportObject(OBJ_PATH + "/appx", {   // prefix sibling: not below ROOT
+        interface: INTERFACE, properties: { X: { type: "s", value: "no" } }
+    });
+    runClient(["tree"], 6, function () {
+        t.run("container method args reached JS", function () {
+            t.ok(lastOpts !== null && lastOpts.offset === 2, "a{sv} options decoded (offset " +
+                 (lastOpts && lastOpts.offset) + ")");
+            t.equal(lastOpts && lastOpts.device, "/org/bluez/hci0/dev_AA", "o inside a{sv}");
+            t.ok(written instanceof ArrayBuffer && new Uint8Array(written)[1] === 2,
+                 "ay argument arrived as an ArrayBuffer");
+        });
+        [root, svc, chr, outside].forEach(function (o) { o.unregister(); });
+        subscribeStage();
+    }, ROOT);
+}
+
+// -- wildcard subscription: any path, our own signal comes back --------------
+function subscribeStage() {
+    var got = [];
+    var sub = bus.subscribe("", "", "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                            function (args, path) { got.push([path, args[0], args[1]]); });
+    var a = bus.exportObject(OBJ_PATH + "/sigA", {
+        interface: INTERFACE, properties: { N: { type: "u", value: 1 } } });
+    var b = bus.exportObject(OBJ_PATH + "/sigB", {
+        interface: INTERFACE, properties: { N: { type: "u", value: 2 } } });
+    a.propertiesChanged();
+    b.propertiesChanged();
+    setTimeout(function () {
+        sub.unsubscribe();
+        a.propertiesChanged();          // after unsubscribe: must not arrive
+        setTimeout(function () {
+            t.run("wildcard subscribe", function () {
+                t.ok(sub !== null, "subscribe returned a handle");
+                var paths = got.map(function (g) { return g[0]; });
+                t.equal(paths.join(","), OBJ_PATH + "/sigA," + OBJ_PATH + "/sigB",
+                        "both objects' signals, in order, with their path");
+                t.equal(got[1] && got[1][2].N, 2, "decoded changed props");
+            });
+            a.unregister(); b.unregister();
+            finish();
+        }, 300);
+    }, 300);
 }
 
 function runClient(extraArgs, expectPass, done, path) {

@@ -12,6 +12,7 @@ namespace {
 
 constexpr auto kJsErrorName = "io.qorejs.Error.JsError";
 constexpr auto kPropertiesIface = "org.freedesktop.DBus.Properties";
+constexpr auto kObjectManagerIface = "org.freedesktop.DBus.ObjectManager";
 
 void sendError(const QDBusConnection& conn, const QDBusMessage& msg,
                const QString& name, const QString& text)
@@ -47,10 +48,14 @@ QString JsDBusVirtualObject::buildIntrospectXml() const
     for (auto it = m_methods.cbegin(); it != m_methods.cend(); ++it) {
         const Method& m = it.value();
         xml += QStringLiteral("<method name=\"%1\">").arg(m.name);
-        for (const QChar c : m.inSig)
-            xml += QStringLiteral("<arg type=\"%1\" direction=\"in\"/>").arg(c);
-        for (const QChar c : m.outSig)
-            xml += QStringLiteral("<arg type=\"%1\" direction=\"out\"/>").arg(c);
+        QStringList types;
+        QString err;
+        DbusMarshal::splitSignature(m.inSig, &types, &err);   // validated at export
+        for (const QString& t : types)
+            xml += QStringLiteral("<arg type=\"%1\" direction=\"in\"/>").arg(t);
+        DbusMarshal::splitSignature(m.outSig, &types, &err);
+        for (const QString& t : types)
+            xml += QStringLiteral("<arg type=\"%1\" direction=\"out\"/>").arg(t);
         xml += QStringLiteral("</method>");
     }
     for (auto it = m_props.cbegin(); it != m_props.cend(); ++it)
@@ -59,6 +64,14 @@ QString JsDBusVirtualObject::buildIntrospectXml() const
                         it->set.isCallable() ? QStringLiteral("readwrite")
                                              : QStringLiteral("read"));
     xml += QStringLiteral("</interface>");
+    if (m_managedObjects)
+        xml += QStringLiteral(
+            "<interface name=\"org.freedesktop.DBus.ObjectManager\">"
+            "<method name=\"GetManagedObjects\">"
+            "<arg type=\"a{oa{sa{sv}}}\" direction=\"out\"/></method>"
+            "<signal name=\"InterfacesAdded\"><arg type=\"o\"/><arg type=\"a{sa{sv}}\"/></signal>"
+            "<signal name=\"InterfacesRemoved\"><arg type=\"o\"/><arg type=\"as\"/></signal>"
+            "</interface>");
     if (!m_props.isEmpty())
         xml += QStringLiteral(
             "<interface name=\"org.freedesktop.DBus.Properties\">"
@@ -71,6 +84,24 @@ QString JsDBusVirtualObject::buildIntrospectXml() const
             "<signal name=\"PropertiesChanged\"><arg type=\"s\"/><arg type=\"a{sv}\"/>"
             "<arg type=\"as\"/></signal></interface>");
     return xml;
+}
+
+void JsDBusVirtualObject::setObjectManager(ManagedObjectsProvider provider)
+{
+    m_managedObjects = std::move(provider);
+    m_introspectXml = buildIntrospectXml();
+}
+
+bool JsDBusVirtualObject::allProperties(QVariantMap* out, QString* err) const
+{
+    out->clear();
+    for (auto it = m_props.cbegin(); it != m_props.cend(); ++it) {
+        QVariant enc;
+        if (!readProperty(*it, &enc, err))
+            return false;
+        out->insert(it->name, enc);
+    }
+    return true;
 }
 
 bool JsDBusVirtualObject::readProperty(const Property& p, QVariant* out,
@@ -124,16 +155,10 @@ bool JsDBusVirtualObject::handleProperties(const QDBusMessage& msg,
 
     if (member == QLatin1String("GetAll") && args.size() == 1) {
         QVariantMap all;   // another interface's GetAll: empty, not an error
-        if (ours) {
-            for (auto it = m_props.cbegin(); it != m_props.cend(); ++it) {
-                QVariant enc;
-                QString err;
-                if (!readProperty(*it, &enc, &err)) {
-                    sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.Failed"), err);
-                    return true;
-                }
-                all.insert(it->name, enc);
-            }
+        QString err;
+        if (ours && !allProperties(&all, &err)) {
+            sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.Failed"), err);
+            return true;
         }
         if (msg.isReplyRequired())
             conn.send(msg.createReply({ QVariant(all) }));
@@ -217,6 +242,18 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg,
     const QString iface = msg.interface();
     if (!m_props.isEmpty() && iface == QLatin1String(kPropertiesIface))
         return handleProperties(msg, conn);
+    if (m_managedObjects && iface == QLatin1String(kObjectManagerIface)
+        && member == QLatin1String("GetManagedObjects")) {
+        QVariant objects;
+        QString err;
+        if (!m_managedObjects(&objects, &err)) {
+            sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.Failed"), err);
+            return true;
+        }
+        if (msg.isReplyRequired())
+            conn.send(msg.createReply({ objects }));
+        return true;
+    }
     if (!iface.isEmpty() && iface != m_interface) {
         sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
                   QStringLiteral("Object %1 has no method %2 on interface %3 "
@@ -234,15 +271,19 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg,
     }
     const Method& m = it.value();
 
-    // Decode arguments per the declared 'in' signature. Scalars arrive as
-    // plain QVariants (QDBusObjectPath etc. included) — the QDBusArgument
-    // trap (quirk #18) only applies to container elements, which the export
-    // rejects up front.
+    // Decode arguments: one per complete type of the declared 'in' signature.
+    // Scalars arrive as plain QVariants (QDBusObjectPath etc. included);
+    // containers as QDBusArgument, which convertVariant walks with typed `>>`
+    // (the quirk-#18 trap is a `>> QVariant&` on a non-'v' element).
+    QStringList inTypes, outTypes;
+    QString sigErr;
+    DbusMarshal::splitSignature(m.inSig, &inTypes, &sigErr);   // validated at export
+    DbusMarshal::splitSignature(m.outSig, &outTypes, &sigErr);
     const QVariantList args = msg.arguments();
-    if (args.size() != m.inSig.size()) {
+    if (args.size() != inTypes.size()) {
         sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
                   QStringLiteral("Method %1 expects %2 argument(s), got %3")
-                      .arg(member).arg(m.inSig.size()).arg(args.size()));
+                      .arg(member).arg(inTypes.size()).arg(args.size()));
         return true;
     }
 
@@ -273,13 +314,13 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg,
     }
 
     // Marshal the reply per the declared 'out' signature:
-    // "" -> ignore result; 1 char -> the value itself; n chars -> a JS array.
+    // "" -> ignore result; 1 type -> the value itself; n types -> a JS array.
     QVariantList outArgs;
-    if (!m.outSig.isEmpty()) {
-        if (m.outSig.size() == 1) {
+    if (!outTypes.isEmpty()) {
+        if (outTypes.size() == 1) {
             QVariant encoded;
             QString err;
-            if (!DbusMarshal::jsValueToArgument(result, m.outSig[0], &encoded, &err)) {
+            if (!DbusMarshal::encodeArgument(result, outTypes[0], &encoded, &err)) {
                 sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
                           QStringLiteral("Method %1 return value: %2")
                               .arg(member, err));
@@ -291,14 +332,14 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg,
                 sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
                           QStringLiteral("Method %1 returns %2 values; the JS "
                                          "function must return an array")
-                              .arg(member).arg(m.outSig.size()));
+                              .arg(member).arg(outTypes.size()));
                 return true;
             }
-            for (qsizetype i = 0; i < m.outSig.size(); ++i) {
+            for (qsizetype i = 0; i < outTypes.size(); ++i) {
                 QVariant encoded;
                 QString err;
-                if (!DbusMarshal::jsValueToArgument(result.property(quint32(i)),
-                                                    m.outSig[i], &encoded, &err)) {
+                if (!DbusMarshal::encodeArgument(result.property(quint32(i)),
+                                                 outTypes[i], &encoded, &err)) {
                     sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
                               QStringLiteral("Method %1 return value %2: %3")
                                   .arg(member).arg(i + 1).arg(err));
@@ -321,6 +362,7 @@ JsDBusObject::JsDBusObject(JsDBusConnection* owner, const QString& path,
                            const QString& interface,
                            const QList<JsDBusVirtualObject::Method>& methods,
                            const QList<JsDBusVirtualObject::Property>& properties,
+                           bool objectManager,
                            QJSEngine* engine)
     : QObject(owner)
     , m_owner(owner)
@@ -329,6 +371,10 @@ JsDBusObject::JsDBusObject(JsDBusConnection* owner, const QString& path,
     , m_interface(interface)
 {
     m_vobj = new JsDBusVirtualObject(interface, methods, properties, engine, this);
+    if (objectManager)
+        m_vobj->setObjectManager([this](QVariant* out, QString* err) {
+            return m_owner->managedObjectsUnder(m_path, out, err);
+        });
 }
 
 JsDBusObject::~JsDBusObject()

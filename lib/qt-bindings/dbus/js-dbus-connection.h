@@ -31,9 +31,12 @@ class JsDBusObjectQml;
 //     }
 //   }
 //
-// `in`/`out` are D-Bus signature strings, one char per argument/return value,
-// scalar codes only (b y n q i u x t d s o g v) — arrays/structs/dicts are
-// rejected up front. Returns a JsDBusObject handle (`.path`, `.unregister()`,
+// `in`/`out` are D-Bus signature strings, one complete type per argument/
+// return value, containers included (`a{sv}`, `ay`); unix fds are refused.
+// Optional `properties` (see js-dbus-object.h) and `objectManager: true`
+// (answer GetManagedObjects for the exports below this path; `interface`
+// then defaults to org.freedesktop.DBus.ObjectManager). Returns a
+// JsDBusObject handle (`.path`, `.unregister()`,
 // `.isRegistered()`). Descriptor violations are TypeErrors (programmer
 // errors); runtime conditions (path taken, bus down) also throw, carrying
 // the connection's lastError().
@@ -65,6 +68,12 @@ public:
     Q_INVOKABLE bool    unregisterService(const QString& name);
     Q_INVOKABLE QObject* exportObject(const QString& path,
                                       const QJSValue& descriptor);
+    // Wildcard-capable signal subscription: empty service/path match any
+    // sender/object. callback(argsArray, objectPath). Returns a handle with
+    // unsubscribe(), or null (lastError()) when the match was refused.
+    Q_INVOKABLE QObject* subscribe(const QString& service, const QString& path,
+                                   const QString& interface, const QString& member,
+                                   const QJSValue& callback);
 
     QString bus() const { return m_busName; }
     void setBus(const QString& name);
@@ -77,7 +86,12 @@ public:
     JsDBusObject* registerExport(const QString& path, const QString& interface,
                                  const QList<JsDBusVirtualObject::Method>& methods,
                                  QString* errMsg,
-                                 const QList<JsDBusVirtualObject::Property>& properties = {});
+                                 const QList<JsDBusVirtualObject::Property>& properties = {},
+                                 bool objectManager = false);
+
+    // GetManagedObjects body for an ObjectManager at `root`: every registered
+    // export strictly below it -> { interface: all properties }.
+    bool managedObjectsUnder(const QString& root, QVariant* out, QString* err);
 
     QDBusConnection connection();
     void decExported();

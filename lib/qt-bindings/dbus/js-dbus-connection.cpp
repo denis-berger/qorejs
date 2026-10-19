@@ -1,10 +1,13 @@
 #include "js-dbus-connection.h"
 
 #include "dbus-marshal.h"
+#include "dbus-signal-relay.h"
 #include "event-tracker.h"
 #include "js-dbus-declarative.h"
 
 #include <QDBusError>
+#include <QDBusMetaType>
+#include <QDBusObjectPath>
 #include <QJSEngine>
 #include <QJSValueIterator>
 #include <QQmlEngine>
@@ -123,7 +126,7 @@ void JsDBusConnection::decExported()
 JsDBusObject* JsDBusConnection::registerExport(
     const QString& path, const QString& interface,
     const QList<JsDBusVirtualObject::Method>& methods, QString* errMsg,
-    const QList<JsDBusVirtualObject::Property>& properties)
+    const QList<JsDBusVirtualObject::Property>& properties, bool objectManager)
 {
     if (!DbusMarshal::isValidObjectPath(path)) {
         *errMsg = QStringLiteral("'%1' is not a valid D-Bus object path").arg(path);
@@ -134,7 +137,7 @@ JsDBusObject* JsDBusConnection::registerExport(
                                  "(e.g. org.example.Foo)").arg(interface);
         return nullptr;
     }
-    if (methods.isEmpty() && properties.isEmpty()) {
+    if (methods.isEmpty() && properties.isEmpty() && !objectManager) {
         *errMsg = QStringLiteral("no methods or properties to export");
         return nullptr;
     }
@@ -167,12 +170,15 @@ JsDBusObject* JsDBusConnection::registerExport(
             *errMsg = QStringLiteral("method %1 has no callable 'call'").arg(m.name);
             return nullptr;
         }
+        // Complete types, containers included (`a{sv}`, `ay`, ...); unix fds
+        // and malformed signatures are refused by splitSignature.
+        QStringList types;
         QString whyNot;
-        if (!DbusMarshal::isSupportedSignature(m.inSig, &whyNot)) {
+        if (!DbusMarshal::splitSignature(m.inSig, &types, &whyNot)) {
             *errMsg = QStringLiteral("method %1 'in' signature: %2").arg(m.name, whyNot);
             return nullptr;
         }
-        if (!DbusMarshal::isSupportedSignature(m.outSig, &whyNot)) {
+        if (!DbusMarshal::splitSignature(m.outSig, &types, &whyNot)) {
             *errMsg = QStringLiteral("method %1 'out' signature: %2").arg(m.name, whyNot);
             return nullptr;
         }
@@ -184,7 +190,8 @@ JsDBusObject* JsDBusConnection::registerExport(
         return nullptr;
     }
 
-    auto* handle = new JsDBusObject(this, path, interface, methods, properties, s_engine);
+    auto* handle = new JsDBusObject(this, path, interface, methods, properties,
+                                    objectManager, s_engine);
 
     if (!connection().registerVirtualObject(path, handle->m_vobj,
                                             QDBusConnection::SingleNode)) {
@@ -217,7 +224,10 @@ QObject* JsDBusConnection::exportObject(const QString& path,
         return throwError("second argument must be a descriptor object "
                           "{ interface, methods?, properties? }");
 
-    const QJSValue iface = descriptor.property(QStringLiteral("interface"));
+    const bool objectManager = descriptor.property(QStringLiteral("objectManager")).toBool();
+    QJSValue iface = descriptor.property(QStringLiteral("interface"));
+    if (objectManager && iface.isUndefined())
+        iface = QJSValue(QStringLiteral("org.freedesktop.DBus.ObjectManager"));
     if (!iface.isString() || iface.toString().isEmpty())
         return throwError("descriptor.interface must be a non-empty string");
 
@@ -302,7 +312,8 @@ QObject* JsDBusConnection::exportObject(const QString& path,
     }
 
     QString errMsg;
-    JsDBusObject* obj = registerExport(path, iface.toString(), methods, &errMsg, properties);
+    JsDBusObject* obj = registerExport(path, iface.toString(), methods, &errMsg, properties,
+                                       objectManager);
     if (!obj)
         return throwError(QStringLiteral("%1: %2").arg(path, errMsg));
     return obj;
@@ -334,3 +345,60 @@ QQmlListProperty<JsDBusObjectQml> JsDBusConnection::objects()
 }
 
 #include "js-dbus-connection.moc"
+
+// -----------------------------------------------------------------------------
+// ObjectManager + wildcard subscriptions
+
+using DBusInterfaceMap   = QMap<QString, QVariantMap>;
+using DBusManagedObjects = QMap<QDBusObjectPath, DBusInterfaceMap>;
+
+bool JsDBusConnection::managedObjectsUnder(const QString& root, QVariant* out, QString* err)
+{
+    static const bool registered = [] {
+        qDBusRegisterMetaType<DBusInterfaceMap>();
+        qDBusRegisterMetaType<DBusManagedObjects>();
+        return true;
+    }();
+    Q_UNUSED(registered);
+
+    const QString prefix = root == QLatin1String("/") ? root : root + QLatin1Char('/');
+    DBusManagedObjects objects;
+    const auto exports = findChildren<JsDBusObject*>(Qt::FindDirectChildrenOnly);
+    for (const JsDBusObject* o : exports) {
+        if (!o->isRegistered() || !o->path().startsWith(prefix))
+            continue;
+        QVariantMap props;
+        if (!o->virtualObject()->allProperties(&props, err)) {
+            *err = QStringLiteral("%1: %2").arg(o->path(), *err);
+            return false;
+        }
+        objects[QDBusObjectPath(o->path())].insert(o->interfaceName(), props);
+    }
+    *out = QVariant::fromValue(objects);
+    return true;
+}
+
+QObject* JsDBusConnection::subscribe(const QString& service, const QString& path,
+                                     const QString& interface, const QString& member,
+                                     const QJSValue& callback)
+{
+    if (!s_engine)
+        return nullptr;
+    if (!callback.isCallable()) {
+        s_engine->throwError(QJSValue::TypeError,
+            QStringLiteral("DBusConnection.subscribe: callback must be a function"));
+        return nullptr;
+    }
+    if (interface.isEmpty() || member.isEmpty()) {
+        s_engine->throwError(QJSValue::TypeError,
+            QStringLiteral("DBusConnection.subscribe: interface and member are required "
+                           "(service/path may be empty = any)"));
+        return nullptr;
+    }
+    auto* relay = new DbusSignalRelay(callback, s_engine, this);
+    if (!relay->subscribe(connection(), service, path, interface, member)) {
+        delete relay;
+        return nullptr;
+    }
+    return relay;
+}

@@ -11,7 +11,9 @@ Usage: dbus-client.py <service> <path> <interface> [decl]
 
 Default mode asserts the imperative-export methods; "decl" asserts the one
 method from the declarative QML fixture; "props" asserts served properties
-(Get/GetAll types, read-only and writable Set, Introspect, PropertiesChanged). Prints one "PASS <name>" line per
+(Get/GetAll types, read-only and writable Set, Introspect, PropertiesChanged);
+"tree" asserts an ObjectManager root (GetManagedObjects with typed props) and
+container-typed methods (a{sv} in, ay in/out) — the BlueZ GATT app shape. Prints one "PASS <name>" line per
 assertion; exits nonzero on any failure.
 """
 
@@ -90,12 +92,39 @@ def props(service, path, interface):
     check("properties-changed", got == [(interface, {"Count": 1}, [])], f"got {got!r}")
 
 
+def tree(service, root):
+    bus = dbus.SessionBus()
+    om = dbus.Interface(bus.get_object(service, root), "org.freedesktop.DBus.ObjectManager")
+    objs = om.GetManagedObjects()
+    paths = sorted(str(p) for p in objs.keys())
+    check("om-paths", paths == [root + "/service0", root + "/service0/char0"], f"got {paths}")
+    ch = objs[dbus.ObjectPath(root + "/service0/char0")]["org.bluez.GattCharacteristic1"]
+    check("om-typed-props", isinstance(ch["Service"], dbus.ObjectPath)
+          and list(ch["Flags"]) == ["read", "write"], f"got {dict(ch)!r}")
+    sv = objs[dbus.ObjectPath(root + "/service0")]["org.bluez.GattService1"]
+    check("om-service", bool(sv["Primary"]) and sv["UUID"].endswith("fff0-0000-1000-8000-00805f9b34fb"))
+
+    chr_ = dbus.Interface(bus.get_object(service, root + "/service0/char0"),
+                          "org.bluez.GattCharacteristic1")
+    v = chr_.ReadValue({"offset": dbus.UInt16(2),
+                        "device": dbus.ObjectPath("/org/bluez/hci0/dev_AA")})
+    check("readvalue-ay", bytes(v) == b"\x07\x08", f"got {v!r}")
+    chr_.WriteValue(dbus.ByteArray(b"\x01\x02"), {"type": "request"})
+    check("writevalue", True)
+    xml = bus.get_object(service, root).Introspect(
+        dbus_interface="org.freedesktop.DBus.Introspectable")
+    check("om-introspect", 'interface name="org.freedesktop.DBus.ObjectManager"' in xml)
+
+
 def main():
     service, path, interface = sys.argv[1], sys.argv[2], sys.argv[3]
     mode = sys.argv[4] if len(sys.argv) > 4 else "main"
 
     if mode == "props":
         props(service, path, interface)
+        return
+    if mode == "tree":
+        tree(service, path)
         return
 
     bus = dbus.SessionBus()
