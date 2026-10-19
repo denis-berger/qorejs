@@ -1,12 +1,37 @@
 #include "require.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJSValue>
 #include <QQmlEngine>
 #include <QStringList>
+
+// -----------------------------------------------------------------------------
+
+QStringList moduleSearchDirs()
+{
+    QStringList dirs;
+    const QByteArray env = qgetenv("QOREJS_PATH");
+    for (const auto& dir : QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts))
+        dirs.append(dir);
+#ifdef QOREJS_JS_RELDIR
+    // Installed layout: <prefix>/bin/qorejs + <prefix>/lib/qorejs/js.
+    if (QCoreApplication::instance()) {
+        const QString rel = QDir::cleanPath(QCoreApplication::applicationDirPath()
+                                            + QStringLiteral("/../")
+                                            + QStringLiteral(QOREJS_JS_RELDIR));
+        if (!dirs.contains(rel))
+            dirs.append(rel);
+    }
+#endif
+    const QString sys = QStringLiteral("/usr/lib/qorejs/js");
+    if (!dirs.contains(sys))
+        dirs.append(sys);
+    return dirs;
+}
 
 // -----------------------------------------------------------------------------
 
@@ -92,14 +117,12 @@ QString RequireHost::resolve(const QString& request, const QString& fromDir) con
         return {};
     }
 
-    const QByteArray env = qgetenv("QOREJS_PATH");
-    for (const auto& dir : QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts)) {
+    for (const QString& dir : moduleSearchDirs()) {
         QString r = tryDir(dir);
         if (!r.isEmpty())
             return r;
     }
-    QString r = tryDir(QStringLiteral("/usr/lib/qorejs/js"));
-    return r;
+    return {};
 }
 
 // -----------------------------------------------------------------------------

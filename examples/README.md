@@ -91,8 +91,8 @@ and invoke it directly via the `#!/usr/bin/env qorejs` shebang.
 
 `importModule(path)` is also available as a global from any script mode
 (JS, QML, `.mjs`) for dynamic ES module loading; resolution mirrors
-`require()` (relative to caller, then `QOREJS_PATH`, then
-`/usr/lib/qorejs/js`).
+`require()` (relative to caller, then `QOREJS_PATH`, then the install prefix's
+`lib/qorejs/js`, then `/usr/lib/qorejs/js`).
 
 ---
 

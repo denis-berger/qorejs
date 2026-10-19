@@ -4,16 +4,22 @@
 #include <QJSValue>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include "native-bindings.h"
 
 class QQmlEngine;
 class EventTracker;
 
+// The directories a BARE module name is searched in, in order (shared by
+// require() and importModule()): QOREJS_PATH (colon-separated), then
+// <exe-dir>/../lib/qorejs/js (a self-contained --prefix install), then
+// /usr/lib/qorejs/js. Duplicates (the /usr install) are dropped.
+QStringList moduleSearchDirs();
+
 // CommonJS-style require(path). Resolution order:
 //   1. relative to caller's __dirname (if path starts with ./ or ../)
-//   2. QOREJS_PATH (colon-separated)
-//   3. /usr/lib/qorejs/js
+//   2. moduleSearchDirs()
 // Supports .js (evaluated as CJS module) and .json. Cached by realpath.
 class RequireHost : public QObject {
     Q_OBJECT

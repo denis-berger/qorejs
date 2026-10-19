@@ -18,7 +18,16 @@ For a bare or relative `path`, qorejs searches in this order:
 1. **Relative / absolute** — `./`, `../`, or `/`-absolute, resolved against the
    *calling module's* directory.
 2. **`QOREJS_PATH`** — colon-separated directories from the environment.
-3. **Built-in default** — `/usr/lib/qorejs/js`.
+3. **The install prefix** — `<exe-dir>/../lib/qorejs/js`, so a `cmake --install
+   --prefix X` tree finds its own modules.
+4. **Built-in default** — `/usr/lib/qorejs/js` (the same dir under a `/usr`
+   install).
+
+The modules qorejs ships install into a `qorejs/` subdirectory of that dir and
+are required by the namespaced name: `require("qorejs/test")`,
+`require("qorejs/cli")`, `require("qorejs/bluez-advertisement")` (the last only
+when the `Qore.DBus` plugin is built). Inside the source tree, examples and
+tests use the relative `require("../lib/cli")` instead.
 
 For each candidate it tries the path as-is, then with `.js`, then `.json`
 appended. Modules are cached by **realpath** (so two paths to the same file

@@ -113,6 +113,28 @@ var tdz = eval("(function () { function f() { x = 5; } f(); let x; return x; })(
 ok(tdz === undefined, "#38 early write should be wiped by `let x;` (got " + tdz + ")");
 console.log("OK: #38 no TDZ — write-before-let does not throw, declaration resets it");
 
+// --- #39: importModule() of a file already require()d crashes V4 ---
+// Out of process: the probe segfaults while the quirk stands. When a Qt bump
+// (or a ModuleLoader guard) stops the crash, retire or update #39.
+(function () {
+    var dir = (Sys.getenv("TMPDIR") || "/tmp") + "/qorejs-quirk39-" + Sys.pid;
+    new QDir().mkpath(dir);
+    function put(name, text) {
+        var f = new QFile(dir + "/" + name);
+        f.open(QIODevice.WriteOnly); f.write(text); f.close();
+    }
+    put("a.js", "module.exports = 1;\n");
+    put("m.js", "require('./a'); importModule('./a.js');\n");
+    var p = new QProcess();
+    p.start(__dirname + "/../build/qorejs", [dir + "/m.js"]);
+    p.waitForFinished(10000);
+    var crashed = p.exitStatus() === QProcess.CrashExit;
+    new QDir(dir).removeRecursively();
+    ok(crashed, "#39 require+importModule of one CJS file should still crash V4 " +
+       "(no longer does? retire the quirk)");
+    console.log("OK: #39 require() then importModule() of the same file crashes V4");
+})();
+
 // --- #32: V4 has no globalThis ---
 ok(typeof globalThis === "undefined", "#32 globalThis should be undefined (got " + typeof globalThis + ")");
 console.log("OK: #32 globalThis is undefined");

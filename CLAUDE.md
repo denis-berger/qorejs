@@ -71,7 +71,9 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
   `engine.throwError(QJSValue::TypeError, msg)`. Uncaught top-level exception
   ⇒ stack to stderr, exit 1.
 - **Module loader**: CommonJS `require(path)`: relative to caller, then
-  `QOREJS_PATH`, then `/usr/lib/qorejs/js`. `qore:<name>` dlopens a plugin.
+  `QOREJS_PATH`, then `<exe-dir>/../lib/qorejs/js`, then `/usr/lib/qorejs/js`.
+  Shipped `lib/*.js` install as `<that dir>/qorejs/<name>.js` →
+  `require("qorejs/<name>")`. `qore:<name>` dlopens a plugin.
   Details: `lib/qore-runtime/CLAUDE.md`.
 - **Binary data**: `QByteArray` ⇄ JS `ArrayBuffer`. V4 overrides
   `ArrayBuffer.prototype.toString()` to UTF-8. NOT reliable for a `QByteArray`
@@ -122,6 +124,8 @@ Binding/runtime/TUI quirks are in the nested `CLAUDE.md` files. Any JS:
 - **#10** `QStringList` return is not `Array.isArray` (has `Array.prototype`).
 - **#38** No TDZ: a write before `let x;` runs is silently reset by it —
   declare state above anything that can emit synchronously (`agent.start()`).
+- **#39** `importModule()` of a file already `require()`d SEGFAULTS — never
+  import a CommonJS file as an ES module.
 
 ## Conventions
 

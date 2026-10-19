@@ -135,6 +135,20 @@ set(QML_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml" CACHE PATH
 # set QML_IMPORT_PATH at runtime instead.
 set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
 
+# Where the shipped JS modules (lib/test.js, lib/cli.js, ...) install, relative
+# to the prefix. Plain `lib/`, not the multiarch libdir: JS is arch-independent,
+# and under /usr this is the documented default search dir /usr/lib/qorejs/js.
+# They land in a `qorejs/` subdir so the deployed name is namespaced:
+# require("qorejs/cli") (plans/hierarchical-cli.md #4). qorejs also searches
+# <exe-dir>/../${QOREJS_JS_RELDIR}, so any --prefix is self-contained.
+set(QOREJS_JS_RELDIR "lib/qorejs/js")
+install(FILES lib/test.js lib/cli.js
+        DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
+if(QOREJS_BUILD_DBUS)   # it require()s qore:dbus
+    install(FILES lib/bluez-advertisement.js
+            DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
+endif()
+
 # Source tree is split into libraries (lib/) and executables (app/), each a
 # self-contained target owning its own CMakeLists. Dependencies form a DAG:
 #   libqore-core.so (SHARED, the plugin contract: event-tracker + promise +

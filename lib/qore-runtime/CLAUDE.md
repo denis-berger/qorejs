@@ -2,8 +2,10 @@
 
 ## Module loader
 
-CommonJS `require(path)`: resolve relative to caller, then `QOREJS_PATH`
-(colon-separated), then `/usr/lib/qorejs/js`. `.js`/`.json` only; cache by
+CommonJS `require(path)`: resolve relative to caller, then `moduleSearchDirs()`
+(`require.h`, shared with `importModule`): `QOREJS_PATH` (colon-separated),
+`<exe-dir>/../lib/qorejs/js` (`QOREJS_JS_RELDIR`, prefix installs), then
+`/usr/lib/qorejs/js`. `.js`/`.json` only; cache by
 realpath; shebang stripped. `qore:<name>` dlopens the plugin from the QML import
 paths, returns a namespace of Q-prefixed constructors, installs NO globals;
 missing plugin throws at `require`. `qrc:/`/`:/` loads from Qt resources (cache

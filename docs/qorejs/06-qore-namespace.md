@@ -703,7 +703,8 @@ registers it. Option names ARE BlueZ's property names — BlueZ's
 advertising API doc is the manual. No root needed.
 
 ```js
-var LEAdvertisement = require("../lib/bluez-advertisement").LEAdvertisement;
+// installed: require("qorejs/bluez-advertisement"); in-tree: "../lib/..."
+var LEAdvertisement = require("qorejs/bluez-advertisement").LEAdvertisement;
 var adv = new LEAdvertisement({
     Type: "broadcast",                 // non-connectable
     SecondaryChannel: "Coded",         // extended; Coded = LE Coded both channels

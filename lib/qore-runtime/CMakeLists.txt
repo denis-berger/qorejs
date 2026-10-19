@@ -27,5 +27,6 @@ set_target_properties(qore-runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # addHostImportPaths). Under /usr this is Qt's own qml dir (already on the
 # import path) — a harmless duplicate there.
 target_compile_definitions(qore-runtime PRIVATE
-    QOREJS_QML_RELDIR="${QOREJS_QML_RELDIR}")
+    QOREJS_QML_RELDIR="${QOREJS_QML_RELDIR}"
+    QOREJS_JS_RELDIR="${QOREJS_JS_RELDIR}")
 target_compile_options(qore-runtime PRIVATE -Wall -Wextra -Wpedantic)

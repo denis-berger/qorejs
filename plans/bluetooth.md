@@ -156,7 +156,8 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   Tests: `tests/test-bluez-advertisement.js` (validation always;
   `QOREJS_BT_ADV=1` registers legacy/1M/2M/Coded), `test-dbus-export.js`
   properties stage, `test-dbus-roundtrip.js` `Small` (y/n/q). Example:
-  `examples/bluetooth-beacon.js`. Open: `lib/*.js` are not installed
-  (examples `require("../lib/...")`); a device image needs them under
-  `/usr/lib/qorejs/js`. Per-packet RX (every advertisement, with PHY)
+  `examples/bluetooth-beacon.js`. Install LANDED (2026-10-19): installs as
+  `<prefix>/lib/qorejs/js/qorejs/bluez-advertisement.js` (only with
+  `QOREJS_BUILD_DBUS`) → `require("qorejs/bluez-advertisement")`;
+  `tests/test-install-js.sh`. Per-packet RX (every advertisement, with PHY)
   would need HCI monitor access (root/CAP_NET_RAW) — not planned.

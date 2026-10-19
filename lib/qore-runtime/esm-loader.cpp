@@ -1,6 +1,7 @@
 #include "esm-loader.h"
 
 #include "event-tracker.h"
+#include "require.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -53,18 +54,12 @@ QString ModuleLoader::resolve(const QString& request,
         return {};
     }
 
-    // Bare name → search QOREJS_PATH then /usr/lib/qorejs/js
-    const QByteArray env = qgetenv("QOREJS_PATH");
-    for (const auto& dir :
-         QString::fromLocal8Bit(env).split(':', Qt::SkipEmptyParts)) {
+    // Bare name → the shared search dirs (QOREJS_PATH, prefix, /usr)
+    for (const QString& dir : moduleSearchDirs()) {
         QString candidate = QDir(dir).filePath(request);
         if (tryWithExtensions(candidate))
             return QFileInfo(candidate).canonicalFilePath();
     }
-
-    QString candidate = QDir("/usr/lib/qorejs/js").filePath(request);
-    if (tryWithExtensions(candidate))
-        return QFileInfo(candidate).canonicalFilePath();
 
     return {};
 }
