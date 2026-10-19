@@ -178,7 +178,7 @@ in the nested `CLAUDE.md` of the affected dir.
 - WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 discovery, BLE
 - WUI native client — `plans/wui-native-client.md` — IDEA
 - WUI — `plans/wui.md` — open rows 9.11/9.12
-- `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone, 2026-10-19); next: peripheral, beacons, coded PHY
+- `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded via `lib/bluez-advertisement.js` (2026-10-19); next: GATT peripheral
 - Remote QML/TUI + authz — `plans/tui-remote.md`, `plans/remote-authz.md`
 - Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining
 - Hierarchical CLI — `plans/hierarchical-cli.md`

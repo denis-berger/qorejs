@@ -76,7 +76,8 @@ public:
     // to report: JS descriptor path throws, QML face qWarnings).
     JsDBusObject* registerExport(const QString& path, const QString& interface,
                                  const QList<JsDBusVirtualObject::Method>& methods,
-                                 QString* errMsg);
+                                 QString* errMsg,
+                                 const QList<JsDBusVirtualObject::Property>& properties = {});
 
     QDBusConnection connection();
     void decExported();

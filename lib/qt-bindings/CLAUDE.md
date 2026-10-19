@@ -77,8 +77,11 @@ public:
   (`metaTypeFor`), so arrays of structs are refused. Small ints go in a
   `QVariant` via `fromValue` — `QVariant(ushort)` silently becomes `int`.
 - **DBus export** (`DBusConnection.exportObject`, `QDBusVirtualObject`): answer
-  `Introspect` yourself; never `setParent()` in a `QQmlListProperty` append
-  callback (runs mid-creation); pass `this` as the list's `data`.
+  `Introspect` and `org.freedesktop.DBus.Properties` yourself (properties are
+  served by `handleProperties`; `GetAll` replies a bare-valued `QVariantMap` —
+  a `QDBusVariant` value there would nest v-in-v, only `Get` wraps); never
+  `setParent()` in a `QQmlListProperty` append callback (runs mid-creation);
+  pass `this` as the list's `data`.
 - **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols
   per-symbol across `JLINK_`/`JLINKARM_`.
 

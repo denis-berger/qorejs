@@ -80,9 +80,15 @@ t.run("Bluetooth.central rejects non-devices", function () {
 
 if (Sys.getenv("QOREJS_BT_SCAN") === "1") {
     var agent = new QBluetoothDeviceDiscoveryAgent();
-    var found = {};
+    var found = {}, sdBad = 0, sdSeen = 0;
     agent.deviceFound.connect(function (d) {
         found[d.address || d.deviceUuid] = d;
+        // serviceData(): { "<braced uuid>": hex } like manufacturerData().
+        var sd = d.serviceData();
+        Object.keys(sd).forEach(function (k) {
+            sdSeen++;
+            if (!/^\{[0-9a-f-]{36}\}$/.test(k) || !/^([0-9a-f]{2})*$/.test(sd[k])) sdBad++;
+        });
         var md = d.manufacturerData();
         var ids = [];
         for (var k in md) ids.push(k);
@@ -95,6 +101,8 @@ if (Sys.getenv("QOREJS_BT_SCAN") === "1") {
         t.run("live scan", function () {
             t.ok(true, "discovery finished (found " +
                 Object.keys(found).length + " device(s))");
+            t.equal(sdBad, 0, "serviceData() keys are braced uuids, values hex (" +
+                    sdSeen + " entr(ies) seen)");
         });
         liveTier2();
     });

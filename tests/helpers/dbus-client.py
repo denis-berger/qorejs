@@ -10,7 +10,8 @@ broken introspection XML from the qorejs side fails loudly here.
 Usage: dbus-client.py <service> <path> <interface> [decl]
 
 Default mode asserts the imperative-export methods; "decl" asserts the one
-method from the declarative QML fixture. Prints one "PASS <name>" line per
+method from the declarative QML fixture; "props" asserts served properties
+(Get/GetAll types, read-only and writable Set, Introspect, PropertiesChanged). Prints one "PASS <name>" line per
 assertion; exits nonzero on any failure.
 """
 
@@ -36,9 +37,66 @@ def expect_error(name, fn, dbus_name):
     check(name, False, "no exception raised")
 
 
+def props(service, path, interface):
+    import dbus.mainloop.glib
+    from gi.repository import GLib
+
+    bus = dbus.SessionBus(mainloop=dbus.mainloop.glib.DBusGMainLoop())
+    obj = bus.get_object(service, path)
+    p = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
+
+    a = p.GetAll(interface)
+    check("getall-keys", sorted(a.keys()) ==
+          ["Count", "Flag", "ManufacturerData", "Power", "Type", "Uuids"],
+          f"got {sorted(a.keys())}")
+    check("type-s", a["Type"] == "broadcast" and isinstance(a["Type"], dbus.String),
+          f"got {a['Type']!r}")
+    check("count-q", a["Count"] == 0 and isinstance(a["Count"], dbus.UInt16),
+          f"got {a['Count']!r}")
+    check("uuids-as", list(a["Uuids"]) == ["180d", "fff0"], f"got {a['Uuids']!r}")
+    md = a["ManufacturerData"]
+    check("mfg-a{qv}-ay", list(md.keys()) == [65535]
+          and isinstance(list(md.keys())[0], dbus.UInt16)
+          and bytes(md[65535]) == b"\x01\x02\x03", f"got {md!r}")
+    check("flag-b", a["Flag"] is not None and bool(a["Flag"]) and
+          isinstance(a["Flag"], dbus.Boolean), f"got {a['Flag']!r}")
+    check("get-count", p.Get(interface, "Count") == 0)
+
+    expect_error("set-readonly", lambda: p.Set(interface, "Count", dbus.UInt16(5)),
+                 "org.freedesktop.DBus.Error.PropertyReadOnly")
+    p.Set(interface, "Power", dbus.Int16(-5))
+    check("set-writable", p.Get(interface, "Power") == -5)
+    check("introspect-readwrite",
+          '<property name="Power" type="n" access="readwrite"/>' in
+          obj.Introspect(dbus_interface="org.freedesktop.DBus.Introspectable"))
+    expect_error("get-unknown", lambda: p.Get(interface, "Nope"),
+                 "org.freedesktop.DBus.Error.UnknownProperty")
+
+    xml = obj.Introspect(dbus_interface="org.freedesktop.DBus.Introspectable")
+    check("introspect-property",
+          '<property name="ManufacturerData" type="a{qv}" access="read"/>' in xml
+          and 'interface name="org.freedesktop.DBus.Properties"' in xml)
+
+    got = []
+    loop = GLib.MainLoop()
+    def changed(iface, chg, inval):
+        got.append((str(iface), dict(chg), list(inval)))
+        loop.quit()
+    bus.add_signal_receiver(changed, "PropertiesChanged",
+                            "org.freedesktop.DBus.Properties", None, path)
+    dbus.Interface(obj, interface).Bump()
+    GLib.timeout_add(2000, loop.quit)
+    loop.run()
+    check("properties-changed", got == [(interface, {"Count": 1}, [])], f"got {got!r}")
+
+
 def main():
     service, path, interface = sys.argv[1], sys.argv[2], sys.argv[3]
     mode = sys.argv[4] if len(sys.argv) > 4 else "main"
+
+    if mode == "props":
+        props(service, path, interface)
+        return
 
     bus = dbus.SessionBus()
     obj = bus.get_object(service, path)

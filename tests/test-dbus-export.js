@@ -4,7 +4,8 @@
 // an out-of-process Python client (tests/helpers/dbus-client.py) calls it —
 // the inverse of test-dbus-roundtrip.js. Covers both faces: the imperative
 // JS descriptor (DBusConnection.exportObject) and the declarative QML one
-// (fixtures/dbus-export.qml, DBusObject/DBusMethod).
+// (fixtures/dbus-export.qml, DBusObject/DBusMethod), plus served properties
+// (Get/GetAll/Introspect/PropertiesChanged — the BlueZ LEAdvertisement1 shape).
 
 var t = require("../lib/test");
 
@@ -59,8 +60,20 @@ t.run("descriptor validation rejects container signatures", function () {
     t.ok(threw, "array signature threw");
 });
 
-// ---------------------------------------------------------------------------
-// Out-of-process client against the imperative export.
+t.run("property descriptor validation", function () {
+    function rejects(props, needle, what) {
+        var msg = "";
+        try {
+            bus.exportObject("/io/qorejs/BadProps", { interface: "io.qorejs.Bad",
+                                                     properties: props });
+        } catch (e) { msg = String(e); }
+        t.ok(msg.indexOf(needle) !== -1, what + " (" + msg + ")");
+    }
+    rejects({ P: { type: "ss", value: "x" } }, "ONE complete", "two types refused");
+    rejects({ P: { type: "s" } }, "'get'", "neither get nor value refused");
+    rejects({ P: { type: "q", value: "x" } }, "value", "mistyped constant refused");
+    rejects({ P: { type: "a(ii)", value: [] } }, "metatype", "array of structs refused");
+});
 
 runClient(["main"], 9, function () {
     t.run("unregister is clean", function () {
@@ -93,10 +106,48 @@ runClient(["main"], 9, function () {
                 t.ok(!decl.exported.registered, "not registered after unregister()");
             });
             decl.destroy();
-            finish();
+            propsStage();
         }, "/io/qorejs/ExportTest/decl");
     }, 100); // one loop turn for componentComplete + registration
 });
+
+// -- served properties --------------------------------------------------------
+function propsStage() {
+    var count = 0, power = 7;
+    var props = bus.exportObject(OBJ_PATH + "/props", {
+        interface: INTERFACE,
+        properties: {
+            Type:             { type: "s", value: "broadcast" },
+            Count:            { type: "q", get() { return count; } },
+            Uuids:            { type: "as", value: ["180d", "fff0"] },
+            ManufacturerData: { type: "a{qv}",
+                                get() { return { 65535: new Uint8Array([1, 2, 3]).buffer }; } },
+            Flag:             { type: "b", value: true },
+            // Writable: a peer reports back (BlueZ writes the chosen TxPower).
+            Power:            { type: "n", get() { return power; },
+                                set(v) { power = v; } }
+        },
+        methods: {
+            // Bump changes a getter-backed value and announces it the way a
+            // BlueZ advertisement refresh is driven.
+            Bump: { call() { count++; props.propertiesChanged(["Count"]); } }
+        }
+    });
+    t.run("properties export", function () {
+        t.ok(props.isRegistered(), "registered");
+        var threw = false;
+        try { props.propertiesChanged(["Nope"]); } catch (e) { threw = true; }
+        t.ok(threw, "propertiesChanged with an unknown name throws");
+    });
+    runClient(["props"], 13, function () {
+        t.run("properties side effects", function () {
+            t.equal(count, 1, "Bump ran once");
+            t.equal(power, -5, "peer's Set reached the JS setter as a number");
+        });
+        props.unregister();
+        finish();
+    }, OBJ_PATH + "/props");
+}
 
 function runClient(extraArgs, expectPass, done, path) {
     var args = [CLIENT, SERVICE, path || OBJ_PATH, INTERFACE].concat(extraArgs);

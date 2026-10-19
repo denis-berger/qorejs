@@ -40,6 +40,7 @@ public:
     bool    isValid() const;
 
     Q_INVOKABLE QVariantMap manufacturerData() const;  // { "<companyId dec>": hex string }
+    Q_INVOKABLE QVariantMap serviceData() const;       // { "<service uuid>": hex string }
     Q_INVOKABLE QStringList serviceUuids() const;
     Q_INVOKABLE int         coreConfigurations() const;
 

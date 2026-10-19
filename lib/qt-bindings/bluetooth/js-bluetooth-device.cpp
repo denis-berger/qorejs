@@ -52,6 +52,18 @@ QVariantMap JsBluetoothDevice::manufacturerData() const
     return out;
 }
 
+// Same shape as manufacturerData(): a QByteArray nested in a QVariantMap
+// does not reliably reach JS as an ArrayBuffer, so values are hex.
+QVariantMap JsBluetoothDevice::serviceData() const
+{
+    QVariantMap out;
+    const auto sd = m_info.serviceData();
+    for (auto it = sd.cbegin(); it != sd.cend(); ++it)
+        out.insert(it.key().toString(),
+                   QVariant(QString::fromLatin1(it.value().toHex())));
+    return out;
+}
+
 QStringList JsBluetoothDevice::serviceUuids() const
 {
     QStringList out;

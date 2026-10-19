@@ -17,7 +17,10 @@ class JsDBusConnection;
 // handleMessage dispatches each incoming method call to the JS function the
 // caller declared, decodes arguments per the declared 'in' signature and
 // marshals the return per the 'out' signature (scalar codes only — see
-// DbusMarshal::isSupportedSignature).
+// DbusMarshal::isSupportedSignature). Declared properties are served over
+// org.freedesktop.DBus.Properties (Get/GetAll; Set only where a `set`
+// function was declared), each encoded per its ONE complete type,
+// containers included (DbusMarshal::encodeArgument).
 class JsDBusVirtualObject : public QDBusVirtualObject {
 public:
     struct Method {
@@ -30,8 +33,18 @@ public:
                           // or throws for an io.qorejs.Error.JsError reply.
     };
 
+    struct Property {
+        QString  name;    // D-Bus property name, e.g. "Type"
+        QString  type;    // ONE complete D-Bus type, e.g. "s" or "a{qv}"
+        QJSValue get;     // JS function returning the current value; when
+        QJSValue value;   // not callable, `value` is served as a constant.
+        QJSValue set;     // optional JS function(decodedValue): makes the
+                          // property readwrite (BlueZ writes TxPower back).
+    };
+
     JsDBusVirtualObject(const QString& interface,
                         const QList<Method>& methods,
+                        const QList<Property>& properties,
                         QJSEngine* engine,
                         QObject* parent);
 
@@ -39,11 +52,22 @@ public:
                        const QDBusConnection& connection) override;
     QString introspect(const QString& path) const override;
 
+    // Current value of `p`, encoded for the wire (NOT wrapped in a
+    // QDBusVariant — callers wrap for a bare 'v', a{sv} wraps itself).
+    bool readProperty(const Property& p, QVariant* out, QString* err) const;
+
+    // org.freedesktop.DBus.Properties.PropertiesChanged at `path` for `names`
+    // (every property when empty), carrying their current values.
+    bool emitPropertiesChanged(const QDBusConnection& conn, const QString& path,
+                               const QStringList& names, QString* err) const;
+
 private:
     QString buildIntrospectXml() const;
+    bool handleProperties(const QDBusMessage& msg, const QDBusConnection& conn);
 
     QString                       m_interface;
     QHash<QString, Method>        m_methods;  // keyed by member name
+    QHash<QString, Property>      m_props;    // keyed by property name
     QString                       m_introspectXml;
     QJSEngine*                    m_engine;
 };
@@ -64,6 +88,9 @@ public:
 
     Q_INVOKABLE void unregister();     // idempotent
     Q_INVOKABLE bool isRegistered() const { return m_registered; }
+    // Emit PropertiesChanged for `names` (all properties when omitted/empty)
+    // with their current values; throws TypeError if one fails to encode.
+    Q_INVOKABLE void propertiesChanged(const QStringList& names = {});
 
     QString path() const { return m_path; }
     QString interfaceName() const { return m_interface; }
@@ -75,12 +102,14 @@ private:
     JsDBusObject(JsDBusConnection* owner, const QString& path,
                  const QString& interface,
                  const QList<JsDBusVirtualObject::Method>& methods,
+                 const QList<JsDBusVirtualObject::Property>& properties,
                  QJSEngine* engine);
 
     void doUnregister();
 
     JsDBusConnection*  m_owner;
     JsDBusVirtualObject* m_vobj;       // child of this; dies after doUnregister in ~JsDBusObject
+    QJSEngine*         m_engine;
     QString            m_path;
     QString            m_interface;
     bool               m_registered = false;

@@ -136,6 +136,15 @@ waitForReady(function () {
         t.equal(r[1].join(","), "x,y", "as");
     });
 
+    // Top-level y/n/q once fell through the decoder to toString().
+    t.run("Small — y/n/q in a reply are numbers", function () {
+        var r = iface.call("Small");
+        t.ok(r !== undefined, "call succeeded");
+        t.ok(typeof r[0] === "number" && r[0] === 200, "y (got " + JSON.stringify(r[0]) + ")");
+        t.ok(typeof r[1] === "number" && r[1] === -5, "n (got " + JSON.stringify(r[1]) + ")");
+        t.ok(typeof r[2] === "number" && r[2] === 65000, "q (got " + JSON.stringify(r[2]) + ")");
+    });
+
     t.run("RaiseFault — error path", function () {
         var r = iface.call("RaiseFault", []);
         t.ok(r === undefined,              "failed call returns undefined");

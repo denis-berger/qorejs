@@ -122,7 +122,8 @@ void JsDBusConnection::decExported()
 
 JsDBusObject* JsDBusConnection::registerExport(
     const QString& path, const QString& interface,
-    const QList<JsDBusVirtualObject::Method>& methods, QString* errMsg)
+    const QList<JsDBusVirtualObject::Method>& methods, QString* errMsg,
+    const QList<JsDBusVirtualObject::Property>& properties)
 {
     if (!DbusMarshal::isValidObjectPath(path)) {
         *errMsg = QStringLiteral("'%1' is not a valid D-Bus object path").arg(path);
@@ -133,9 +134,29 @@ JsDBusObject* JsDBusConnection::registerExport(
                                  "(e.g. org.example.Foo)").arg(interface);
         return nullptr;
     }
-    if (methods.isEmpty()) {
-        *errMsg = QStringLiteral("no methods to export");
+    if (methods.isEmpty() && properties.isEmpty()) {
+        *errMsg = QStringLiteral("no methods or properties to export");
         return nullptr;
+    }
+    for (const auto& p : properties) {
+        if (!DbusMarshal::isValidMemberName(p.name)) {
+            *errMsg = QStringLiteral("'%1' is not a valid D-Bus property name").arg(p.name);
+            return nullptr;
+        }
+        QStringList types;
+        QString err;
+        if (!DbusMarshal::splitSignature(p.type, &types, &err) || types.size() != 1) {
+            *errMsg = QStringLiteral("property %1 'type' must be ONE complete D-Bus "
+                                     "type (got '%2')%3")
+                          .arg(p.name, p.type, err.isEmpty() ? QString() : ": " + err);
+            return nullptr;
+        }
+        // A constant is checked now; a getter's value on every read.
+        QVariant probe;
+        if (!p.get.isCallable() && !DbusMarshal::encodeArgument(p.value, p.type, &probe, &err)) {
+            *errMsg = QStringLiteral("property %1 value: %2").arg(p.name, err);
+            return nullptr;
+        }
     }
     for (const auto& m : methods) {
         if (!DbusMarshal::isValidMemberName(m.name)) {
@@ -163,7 +184,7 @@ JsDBusObject* JsDBusConnection::registerExport(
         return nullptr;
     }
 
-    auto* handle = new JsDBusObject(this, path, interface, methods, s_engine);
+    auto* handle = new JsDBusObject(this, path, interface, methods, properties, s_engine);
 
     if (!connection().registerVirtualObject(path, handle->m_vobj,
                                             QDBusConnection::SingleNode)) {
@@ -194,19 +215,54 @@ QObject* JsDBusConnection::exportObject(const QString& path,
 
     if (!descriptor.isObject())
         return throwError("second argument must be a descriptor object "
-                          "{ interface, methods }");
+                          "{ interface, methods?, properties? }");
 
     const QJSValue iface = descriptor.property(QStringLiteral("interface"));
     if (!iface.isString() || iface.toString().isEmpty())
         return throwError("descriptor.interface must be a non-empty string");
 
     const QJSValue methodsVal = descriptor.property(QStringLiteral("methods"));
-    if (!methodsVal.isObject())
+    if (!methodsVal.isUndefined() && !methodsVal.isObject())
         return throwError("descriptor.methods must be an object "
                           "{ MethodName: { in?, out?, call } }");
 
+    const QJSValue propsVal = descriptor.property(QStringLiteral("properties"));
+    if (!propsVal.isUndefined() && !propsVal.isObject())
+        return throwError("descriptor.properties must be an object "
+                          "{ PropName: { type, get | value, set? } }");
+
+    QList<JsDBusVirtualObject::Property> properties;
+    if (propsVal.isObject()) {
+        QJSValueIterator pit(propsVal);
+        while (pit.hasNext()) {
+            pit.next();
+            const QJSValue entry = pit.value();
+            if (!entry.isObject())
+                return throwError(QStringLiteral("property %1: entry must be an object")
+                                      .arg(pit.name()));
+            JsDBusVirtualObject::Property p;
+            p.name = pit.name();
+            const QJSValue type = entry.property(QStringLiteral("type"));
+            if (!type.isString())
+                return throwError(QStringLiteral("property %1: 'type' must be a D-Bus "
+                                                 "type string (e.g. \"a{qv}\")")
+                                      .arg(p.name));
+            p.type = type.toString();
+            p.get = entry.property(QStringLiteral("get"));
+            p.value = entry.property(QStringLiteral("value"));
+            p.set = entry.property(QStringLiteral("set"));
+            if (!p.set.isUndefined() && !p.set.isCallable())
+                return throwError(QStringLiteral("property %1: 'set' must be a function")
+                                      .arg(p.name));
+            if (!p.get.isCallable() && p.value.isUndefined())
+                return throwError(QStringLiteral("property %1: needs 'get' (a function) "
+                                                 "or 'value'").arg(p.name));
+            properties.append(p);
+        }
+    }
+
     QList<JsDBusVirtualObject::Method> methods;
-    QJSValueIterator it(methodsVal);
+    QJSValueIterator it(methodsVal.isObject() ? methodsVal : QJSValue());
     while (it.hasNext()) {
         it.next();
         const QString name = it.name();
@@ -246,7 +302,7 @@ QObject* JsDBusConnection::exportObject(const QString& path,
     }
 
     QString errMsg;
-    JsDBusObject* obj = registerExport(path, iface.toString(), methods, &errMsg);
+    JsDBusObject* obj = registerExport(path, iface.toString(), methods, &errMsg, properties);
     if (!obj)
         return throwError(QStringLiteral("%1: %2").arg(path, errMsg));
     return obj;

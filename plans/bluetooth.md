@@ -1,7 +1,8 @@
 # Qore.Bluetooth — BLE central
 
 Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
-(2026-10-19, record below). Next: peripheral role, beacons (TX/RX), coded PHY.
+(2026-10-19); beacons TX/RX incl. LE Coded LANDED (2026-10-19,
+`lib/bluez-advertisement.js`). Next: GATT peripheral role. Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
@@ -113,3 +114,49 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   nor a subscribe event tells the script a central is listening. Qt's
   D-Bus peripheral backend appears in 6.7 (unverified); the project floor is
   6.5, so a peripheral binding needs a version gate.
+
+- **Beacons TX/RX + LE Coded — LANDED (2026-10-19).** Decision: advertising
+  BYPASSES Qt (user-approved): Qt 6.8's BlueZ advertiser
+  (`qleadvertiser_bluezdbus.cpp`) sets Type/ServiceUUIDs/ManufacturerData/
+  LocalName/Includes/intervals only — no ServiceData, no SecondaryChannel
+  (PHY), raw data "not supported, ignoring" — and Qt has no PHY API at all.
+  So `lib/bluez-advertisement.js` (plain JS, decided over a `qore:` name)
+  exports `org.bluez.LEAdvertisement1` over `qore:dbus` and registers it;
+  option names = BlueZ property names. Needed `Qore.DBus` export to serve
+  properties (`Get`/`GetAll`/`Set`-with-`set`, `Introspect`,
+  `propertiesChanged()`), `ArrayBuffer` in `v` as `ay`; on the way, a
+  decoder bug: top-level `y`/`n`/`q` replies reached JS as strings.
+  BlueZ's handshake (traced with `QDBUS_DEBUG=1`): `GetManagedObjects`
+  (UnknownMethod is fine — it falls back) → `GetAll` → `Set TxPower`
+  (the chosen power; writable on purpose) → `RegisterAdvertisement` reply;
+  `PropertiesChanged` refreshes the payload in place. Hardware facts
+  (Intel BT 5.4 adapter, BlueZ 5.82, Pixel 9a + nRF Connect peer):
+  `btmgmt phy` shows `LECODEDTX LECODEDRX` selected by default;
+  `LEAdvertisingManager1` reports `SupportedSecondaryChannels`
+  1M/2M/Coded, `MaxAdvLen` 251, TxPower -34..7 — no bluetoothd `-E`.
+  (a) **TX coded verified by the phone** (LE Coded / LE Coded) — for a
+  `bluetoothctl` advertisement with the same properties; the MODULE's own
+  beacon is verified BlueZ-side only (registered/updated/unregistered,
+  `QOREJS_BT_ADV=1`) — phone check of `examples/bluetooth-beacon.js coded`
+  (0xFFFF "qore"+counter) still pending. (b) **An
+  extended advertisement with a name is invisible on Coded**: BlueZ moved
+  `LocalName` into the scan response, `Properties: 0x0002` (scannable),
+  empty advertising data (btmon) — phones don't request scan responses
+  on Coded; the module refuses extended + name. Scannable extended +
+  advertising data = kernel `Invalid Parameters (0x0d)` (spec: no AdvData
+  in scannable extended PDUs). (c) **RX coded needs nothing**: the kernel
+  scans 1M + Coded when selected; btmon showed the phone's
+  `Primary PHY: LE Coded` reports reaching an ordinary discovery (the
+  phone's Secondary PHY came out 1M despite nRF Connect set to Coded).
+  PHY of a report is invisible above HCI (Device1 has no PHY property).
+  (d) Race: `register()` right after another advertisement's `update()` +
+  `unregister()` → kernel `Failed (0x03)`; 300 ms gap fixes it;
+  documented, not retried (would mask parameter refusals).
+  `Device.serviceData()` added (hex, like `manufacturerData()`).
+  Tests: `tests/test-bluez-advertisement.js` (validation always;
+  `QOREJS_BT_ADV=1` registers legacy/1M/2M/Coded), `test-dbus-export.js`
+  properties stage, `test-dbus-roundtrip.js` `Small` (y/n/q). Example:
+  `examples/bluetooth-beacon.js`. Open: `lib/*.js` are not installed
+  (examples `require("../lib/...")`); a device image needs them under
+  `/usr/lib/qorejs/js`. Per-packet RX (every advertisement, with PHY)
+  would need HCI monitor access (root/CAP_NET_RAW) — not planned.

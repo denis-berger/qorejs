@@ -117,6 +117,10 @@ class TestService(dbus.service.Object):
     def Blobs(self):
         return ([dbus.ByteArray(b"ab"), dbus.ByteArray(b"\x00\xff")], ["x", "y"])
 
+    @dbus.service.method(INTERFACE, out_signature="ynq")
+    def Small(self):
+        return (dbus.Byte(200), dbus.Int16(-5), dbus.UInt16(65000))
+
     @dbus.service.method(INTERFACE)
     def RaiseFault(self):
         raise dbus.DBusException(

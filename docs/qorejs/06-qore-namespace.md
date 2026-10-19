@@ -308,6 +308,32 @@ Rules and limits:
   it quit.
 - Main-thread only (the qorejs model — per-thread tracker and engine).
 
+Properties (JS descriptor only): `properties: { Name: { type, get | value,
+set? } }` serves `org.freedesktop.DBus.Properties` (`Get` / `GetAll`) and
+lists them in `Introspect`. `type` is ONE complete D-Bus type, containers
+included (`as`, `a{qv}`, `a{sv}` — as typed calls encode them); `value` is a
+constant (checked at export), `get()` is called on every read; `set(v)`
+makes the property `readwrite` (without it `Set` replies `PropertyReadOnly`).
+An `ArrayBuffer` inside a `v` goes out as `ay`. `obj.propertiesChanged(
+[names])` emits `PropertiesChanged` with the current values (all when no
+names) — how a peer (BlueZ) is told to re-read. A descriptor may have only
+properties, only methods, or both.
+
+```js
+const adv = bus.exportObject('/io/example/adv0', {
+    interface: 'org.bluez.LEAdvertisement1',
+    properties: {
+        Type:             { type: 's', value: 'broadcast' },
+        ManufacturerData: { type: 'a{qv}', get() { return { 0xffff: payload }; } },
+        TxPower:          { type: 'n', get() { return tx; }, set(v) { tx = v; } }
+    },
+    methods: { Release: { call() {} } }
+});
+adv.propertiesChanged(['ManufacturerData']);
+```
+
+(`lib/bluez-advertisement.js` wraps exactly this — see Bluetooth below.)
+
 
 ### `Qore.Serial`
 
@@ -590,7 +616,7 @@ See `examples/rtt-cli.js` for the `rtt` tool built on this — `probe` / `tap` /
 ### `Qore.Bluetooth`
 
 BLE **central** over Qt Bluetooth — on Linux the same BlueZ D-Bus backend
-`bleak` uses (BlueZ >= 5.42): scan/observe (manufacturer data, RSSI),
+`bleak` uses (BlueZ >= 5.42): scan/observe (manufacturer/service data, RSSI),
 connect, GATT service discovery, characteristic read/write (three write
 modes), descriptor read/write (notifications via the raw CCCD recipe). No
 peripheral role and no pairing API in v1 — a BlueZ pairing agent is plain
@@ -639,9 +665,17 @@ Things worth knowing:
 - **Handle identity**: a signal's handle is always `===` the handle from
   `characteristics()` / `characteristic(uuid)` / `cccd()` for the same
   uuid (the service caches and refreshes them from its live lookup).
-- `manufacturerData()` values are HEX STRINGS keyed by company id — a
-  QByteArray nested in a QVariant does not reliably convert at the V4
-  boundary, and advertising payloads read better as hex anyway.
+- `manufacturerData()` values are HEX STRINGS keyed by company id, and
+  `serviceData()` the same keyed by braced service uuid — a QByteArray
+  nested in a QVariant does not reliably convert at the V4 boundary, and
+  advertising payloads read better as hex anyway.
+- **Scanning sees LE Coded (long range) advertisements too** when the
+  adapter has `LECODEDRX` selected (`sudo btmgmt phy`; it is on by default
+  where supported) — no API change. Which PHY a report came on is not
+  visible above HCI (Qt has no PHY API; BlueZ's Device1 has no PHY).
+- Discovery reports CHANGES (`deviceUpdated` when payload/RSSI moves), not
+  every packet; `start()` first replays devices BlueZ has cached, with
+  rssi 0 — synchronously, inside `start()`.
 - `mtu()` is always `-1` on Linux (the BlueZ D-Bus backend does not expose
   the negotiated ATT MTU) — size writes defensively.
 - `WriteWithoutResponse` never emits `characteristicWritten` (Qt
@@ -659,6 +693,44 @@ Things worth knowing:
   `{0000fff0-0000-1000-8000-00805f9b34fb}`), not a stored address.
 - Auto-quit: a scan/connect/detail-discovery retains the tracker, so the
   process stays alive while a conversation is pending (HttpServer shape).
+
+#### Beacons (advertising): `lib/bluez-advertisement.js`
+
+Qt's advertiser has no PHY, no service data and no raw AD data, so
+advertising goes straight through BlueZ: a plain JS module over
+`qore:dbus` that exports an `org.bluez.LEAdvertisement1` object and
+registers it. Option names ARE BlueZ's property names — BlueZ's
+advertising API doc is the manual. No root needed.
+
+```js
+var LEAdvertisement = require("../lib/bluez-advertisement").LEAdvertisement;
+var adv = new LEAdvertisement({
+    Type: "broadcast",                 // non-connectable
+    SecondaryChannel: "Coded",         // extended; Coded = LE Coded both channels
+    ManufacturerData: { 0xffff: [0x71, 0x6f] },   // ArrayBuffer / typed / array
+    MinInterval: 100, MaxInterval: 100, TxPower: 0
+});
+adv.register().then(function () {
+    adv.update({ ManufacturerData: { 0xffff: [0x71, 0x70] } });  // live, no re-register
+    adv.txPower();                     // the power BlueZ reports back
+});
+adv.unregister();                      // Promise; the export keeps the process alive
+```
+
+- **Extended (any `SecondaryChannel`) + a name is refused**: BlueZ puts
+  `LocalName` / the `local-name` include in a scan response, making the
+  advertisement scannable with EMPTY advertising data — and phones do not
+  request scan responses on LE Coded (verified: invisible). Carry the
+  payload in `ManufacturerData` / `ServiceData`. A scannable extended
+  advertisement cannot also carry advertising data (kernel `Invalid
+  Parameters`).
+- The property set is fixed at construction; `update()` changes values.
+- Re-registering within ~300 ms of another advertisement's `update()` +
+  `unregister()` can fail ("Failed to register advertisement") — BlueZ's
+  refresh is still in flight.
+- `onRelease` (constructor option) fires if BlueZ drops it (adapter off).
+
+See `examples/bluetooth-beacon.js` (`legacy|1m|2m|coded`).
 
 ## Notes
 

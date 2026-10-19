@@ -129,6 +129,11 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
 
     switch (v.typeId()) {
     case QMetaType::Bool:         return engine->toScriptValue(v.toBool());
+    // y/n/q: without these a top-level byte/int16/uint16 fell through to
+    // the toString() fallback below and reached JS as a string.
+    case QMetaType::UChar:
+    case QMetaType::Short:
+    case QMetaType::UShort:
     case QMetaType::Int:          return engine->toScriptValue(v.toInt());
     case QMetaType::UInt:         return engine->toScriptValue(v.toUInt());
     case QMetaType::LongLong:     return engine->toScriptValue(v.toLongLong());
@@ -298,8 +303,15 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
         if (v.isString())  { *out = QVariant::fromValue(QDBusVariant(v.toString())); return true; }
         if (v.isBool())    { *out = QVariant::fromValue(QDBusVariant(v.toBool()));   return true; }
         if (v.isNumber())  { *out = QVariant::fromValue(QDBusVariant(v.toNumber())); return true; }
+        // An ArrayBuffer rides as 'ay' — BlueZ's a{qv}/a{sv} payloads.
+        const QVariant bytes = v.toVariant();
+        if (bytes.typeId() == QMetaType::QByteArray) {
+            *out = QVariant::fromValue(QDBusVariant(bytes.toByteArray()));
+            return true;
+        }
         *err = QStringLiteral(
-                   "D-Bus type 'v': only string/bool/number variant payloads are supported");
+                   "D-Bus type 'v': only string/bool/number/ArrayBuffer variant payloads "
+                   "are supported");
         return false;
     }
     default:
