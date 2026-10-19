@@ -155,6 +155,8 @@ JsWorker::JsWorker(const QString& scriptPath)
         installRequire(engine, *requireHost, fi.absolutePath());
 
         auto* esmLoader = new ModuleLoader(engine, &engine);
+
+        esmLoader->setRequireHost(requireHost);   // quirk #39 guard
         installEsmLoader(engine, *esmLoader, fi.absolutePath());
 
         if (s_registrar)

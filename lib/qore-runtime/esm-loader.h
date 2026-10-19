@@ -7,6 +7,7 @@
 
 class QQmlEngine;
 class EventTracker;
+class RequireHost;
 
 // ES module loader. Two roles:
 //   1. ModuleLoader QObject — exposed as importModule() JS global for dynamic
@@ -28,11 +29,16 @@ public:
 
     Q_INVOKABLE QJSValue load(const QString& path, const QString& fromDir);
 
+    // The same engine's require() host: a file it compiled as CommonJS is
+    // refused here with a TypeError instead of crashing V4 (quirk #39).
+    void setRequireHost(RequireHost* host) { m_require = host; }
+
 private:
     QString  resolve(const QString& request, const QString& fromDir) const;
 
     QQmlEngine&              m_engine;
     QHash<QString, QJSValue> m_cache; // canonical path → namespace object
+    RequireHost*             m_require = nullptr;
 };
 
 void installEsmLoader(QQmlEngine& engine, ModuleLoader& loader,

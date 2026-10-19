@@ -180,6 +180,9 @@ QJSValue RequireHost::loadFile(const QString& absPath)
         m_engine.throwError(factory);
         return QJSValue::UndefinedValue;
     }
+    // Compiled as a script now — from here an importModule() of this URL
+    // would crash (quirk #39); a syntax error above leaves nothing behind.
+    m_scripts.insert(absPath);
 
     QJSValue module  = m_engine.newObject();
     QJSValue exports = m_engine.newObject();

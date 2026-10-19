@@ -10,7 +10,10 @@ realpath; shebang stripped. `qore:<name>` dlopens the plugin from the QML import
 paths, returns a namespace of Q-prefixed constructors, installs NO globals;
 missing plugin throws at `require`. `qrc:/`/`:/` loads from Qt resources (cache
 key = `:/` path, `__dirname` e.g. `:/qorejs`) — how embedded hosts reach
-`lib/device-proxy.js`. `importModule` has no such branch.
+`lib/device-proxy.js`. `importModule` has no such branch, and refuses (TypeError)
+a path `require()` already compiled — V4 quirk #39 would segfault
+(`RequireHost::compiledAsScript`, wired by `setRequireHost` in runtime-setup
+and worker).
 
 ## Runtime globals (full)
 

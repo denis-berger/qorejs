@@ -80,6 +80,18 @@ QJSValue ModuleLoader::load(const QString& path, const QString& fromDir)
     if (cached != m_cache.constEnd())
         return cached.value();
 
+    // Quirk #39: V4 reuses the script-compiled unit for this URL and
+    // segfaults in QV4::Module::evaluate. Importing FIRST is fine (the
+    // module unit is cached above), so only this order is refused.
+    if (m_require && m_require->compiledAsScript(abs)) {
+        m_engine.throwError(QJSValue::TypeError,
+            QStringLiteral("importModule: '%1' was already loaded with require(); "
+                           "importing a CommonJS-compiled file as an ES module "
+                           "crashes Qt's JS engine (V4 quirk #39) — load each file "
+                           "with one loader").arg(abs));
+        return QJSValue::UndefinedValue;
+    }
+
     QJSValue ns = m_engine.importModule(abs);
     if (ns.isError()) {
         m_engine.throwError(ns);

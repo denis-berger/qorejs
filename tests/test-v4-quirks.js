@@ -114,8 +114,10 @@ ok(tdz === undefined, "#38 early write should be wiped by `let x;` (got " + tdz 
 console.log("OK: #38 no TDZ — write-before-let does not throw, declaration resets it");
 
 // --- #39: importModule() of a file already require()d crashes V4 ---
-// Out of process: the probe segfaults while the quirk stands. When a Qt bump
-// (or a ModuleLoader guard) stops the crash, retire or update #39.
+// qorejs's ModuleLoader refuses that order with a TypeError (the raw V4 crash
+// is no longer reachable from JS). Out of process, so a regressed guard
+// shows up as a crash instead of taking this suite down. Two compile paths:
+// a clean module, and one whose body throws (never cached, still compiled).
 (function () {
     var dir = (Sys.getenv("TMPDIR") || "/tmp") + "/qorejs-quirk39-" + Sys.pid;
     new QDir().mkpath(dir);
@@ -124,15 +126,26 @@ console.log("OK: #38 no TDZ — write-before-let does not throw, declaration res
         f.open(QIODevice.WriteOnly); f.write(text); f.close();
     }
     put("a.js", "module.exports = 1;\n");
-    put("m.js", "require('./a'); importModule('./a.js');\n");
+    put("t.js", "module.exports = 1; throw new Error('boom');\n");
+    put("m.js", [
+        "var r = [];",
+        "require('./a');",
+        "try { importModule('./a.js'); r.push('no-throw'); }",
+        "catch (e) { r.push(e instanceof TypeError && String(e).indexOf('#39') >= 0); }",
+        "try { require('./t'); } catch (e) {}",
+        "try { importModule('./t.js'); r.push('no-throw'); }",
+        "catch (e) { r.push(e instanceof TypeError); }",
+        "console.log(JSON.stringify(r));"
+    ].join("\n") + "\n");
     var p = new QProcess();
     p.start(__dirname + "/../build/qorejs", [dir + "/m.js"]);
     p.waitForFinished(10000);
+    var out = p.readAllStandardOutput().toString().trim();
     var crashed = p.exitStatus() === QProcess.CrashExit;
     new QDir(dir).removeRecursively();
-    ok(crashed, "#39 require+importModule of one CJS file should still crash V4 " +
-       "(no longer does? retire the quirk)");
-    console.log("OK: #39 require() then importModule() of the same file crashes V4");
+    ok(!crashed, "#39 guard: require() then importModule() must not crash");
+    ok(out === "[true,true]", "#39 guard: both orders refused with a TypeError (got " + out + ")");
+    console.log("OK: #39 require() then importModule() is refused with a TypeError (V4 would crash)");
 })();
 
 // --- #32: V4 has no globalThis ---

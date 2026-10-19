@@ -758,8 +758,13 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `importModule` alone on that file throws a clean `ReferenceError`
     (`module is not defined`). Likely the engine's per-URL compilation-unit
     cache hands the script-compiled unit to the module path. Found
-    2026-10-19 while testing the JS install. Not worked around yet —
-    candidate: `ModuleLoader` refuses a path present in `RequireHost`'s
-    cache with a TypeError. Until then: never import a CommonJS file as an
-    ES module. Regression probe: `tests/test-v4-quirks.js` #39 (out of
-    process — it crashes the probe).
+    2026-10-19 while testing the JS install. **Worked around (2026-10-19):**
+    `RequireHost` records every path it COMPILED (`compiledAsScript` — a
+    module whose body throws is never cached but still poisons the URL; a
+    syntax error compiles nothing), and `ModuleLoader` refuses those with a
+    TypeError naming #39. Importing FIRST stays allowed (the module unit is
+    cached, a later require() compiles cleanly). Not covered: a URL compiled
+    as script by something other than require() (e.g. a QML
+    `import "x.js"`). Regression probe: `tests/test-v4-quirks.js` #39 (out
+    of process, asserts the TypeError, catches a regressed guard as a
+    crash).

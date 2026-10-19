@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QSet>
 #include <QJSValue>
 #include <QObject>
 #include <QString>
@@ -38,12 +39,18 @@ public:
 
     Q_INVOKABLE QJSValue require(const QString& request, const QString& fromDir);
 
+    // True once `absPath` was compiled as a CommonJS script (even if running
+    // it then threw). importModule() of such a file crashes V4 (quirk #39),
+    // so ModuleLoader refuses it.
+    bool compiledAsScript(const QString& absPath) const { return m_scripts.contains(absPath); }
+
 private:
     QString  resolve(const QString& request, const QString& fromDir) const;
     QJSValue loadFile(const QString& absPath);
 
     QQmlEngine&             m_engine;
     QHash<QString, QJSValue> m_cache; // realpath -> module.exports
+    QSet<QString>            m_scripts; // realpaths compiled as CJS (quirk #39)
     QString                  m_rootDir;
     EventTracker*            m_tracker = nullptr;
     NativeBindings           m_native; // qore:<name> plugin loader

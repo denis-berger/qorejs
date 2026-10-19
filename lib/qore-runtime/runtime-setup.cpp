@@ -144,6 +144,8 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     installRequire(engine, *requireHost, absDir);
 
     auto* esmLoader = new ModuleLoader(engine, &engine);
+
+    esmLoader->setRequireHost(requireHost);   // quirk #39 guard
     installEsmLoader(engine, *esmLoader, absDir);
 
     registerQtBindings(engine, tracker);
