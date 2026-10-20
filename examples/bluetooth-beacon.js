@@ -1,13 +1,16 @@
 #!/usr/bin/env qorejs
-// BLE beacon (broadcaster) — a non-connectable advertisement whose
-// manufacturer data carries a counter that changes every second, on the
-// legacy 1M PHY or LE Coded (long range). Straight through BlueZ D-Bus
+// BLE beacon — an advertisement whose manufacturer data carries a counter
+// that changes every second, on the legacy 1M PHY or LE Coded (long range). Straight through BlueZ D-Bus
 // (lib/bluez-advertisement.js): Qt's advertiser has no PHY and no service data.
 //
 //   qorejs examples/bluetooth-beacon.js [legacy|1m|2m|coded] [seconds] [tx-dBm]
 //
-// legacy = classic ADV_NONCONN_IND every scanner sees; 1m/2m/coded = extended
+// legacy = classic ADV_IND every scanner sees; 1m/2m/coded = extended
 // advertising with that secondary PHY (coded = LE Coded on both channels).
+// Connectable (Type "peripheral") on purpose: BlueZ re-adds the set on every
+// update, and a non-connectable one gets a new random address each time — the
+// phone would see a new device per second, the counter never moving. The
+// public address keeps it one device. A static beacon can use "broadcast".
 // Payload: company 0xFFFF (test id), "qore" + one counter byte.
 // Watch it from a phone (nRF Connect: unnamed device, manufacturer data
 // 0xFFFF; the details show the PHYs) or from qorejs examples/bluetooth-scan.js.
@@ -30,7 +33,7 @@ if (!channel.hasOwnProperty(mode)) {
 
 function start() {
     var props = {
-        Type: "broadcast",
+        Type: "peripheral",
         ManufacturerData: { 0xffff: payload() },
         MinInterval: 100,
         MaxInterval: 100

@@ -213,7 +213,7 @@ Notes:
 | `bluetooth-gatt.js` | `qorejs bluetooth-gatt.js <address\|service-uuid\|name> [watch-ms] [service...]` | Full GATT walk: connect, list services and characteristics with their property flags (one service at a time, `SkipValueDiscovery`), read the first readable one, then watch the first notifiable characteristic using the raw Qt CCCD recipe (`writeDescriptor(c.cccd(), "\x01\x00")`). Match a phone by name or advertised service — its address rotates. |
 
 | `bluetooth-peripheral.js` | `qorejs bluetooth-peripheral.js [seconds]` | GATT server through `lib/bluez-gatt.js` + a connectable "qorejs" advertisement: `fff1` read/notify counter (ticks while subscribed), `fff2` write (echoed into `fff1`); logs connect/disconnect, subscribe, reads and writes. |
-| `bluetooth-beacon.js` | `qorejs bluetooth-beacon.js [legacy\|1m\|2m\|coded] [seconds] [tx-dBm]` | Non-connectable beacon through `lib/bluez-advertisement.js` (BlueZ D-Bus, no root): manufacturer data `0xFFFF` "qore" + a counter updated every second in place; `coded` = LE Coded long range on both channels. |
+| `bluetooth-beacon.js` | `qorejs bluetooth-beacon.js [legacy\|1m\|2m\|coded] [seconds] [tx-dBm]` | Beacon (connectable, so updates keep one address) through `lib/bluez-advertisement.js` (BlueZ D-Bus, no root): manufacturer data `0xFFFF` "qore" + a counter updated every second in place; `coded` = LE Coded long range on both channels. |
 
 All need a working local adapter (BlueZ, `hciconfig` shows it `UP RUNNING`).
 `bluetooth-gatt.js` scans first because `Bluetooth.central()` takes a device

@@ -746,6 +746,10 @@ adv.unregister();                      // Promise; the export keeps the process 
   advertisement cannot also carry advertising data (kernel `Invalid
   Parameters`).
 - The property set is fixed at construction; `update()` changes values.
+- **A payload that changes needs `Type: "peripheral"`**: BlueZ re-adds the
+  set on every `update()`, and a non-connectable one gets a new random
+  address each time — a phone sees a new device per update, its counter
+  frozen. Connectable keeps the adapter's address (verified on a phone).
 - Re-registering within ~300 ms of another advertisement's `update()` +
   `unregister()` can fail ("Failed to register advertisement") — BlueZ's
   refresh is still in flight.
@@ -785,7 +789,8 @@ app.register().then(function () { ch.notify([1]); });  // advertise separately
 - Handlers are synchronous (no Promise replies). Throw, or return
   `gatt.error("NotPermitted")`, to answer with `org.bluez.Error.<Name>`.
 - `onConnection` follows `Device1.Connected` on the adapter — every link,
-  including ones this host opened as a central.
+  including ones this host opened as a central — and devices BlueZ creates
+  already connected (`InterfacesAdded`: a phone's fresh random address).
 - Make it connectable with an `LEAdvertisement` of `Type: "peripheral"`
   (+ `ServiceUUIDs`, `LocalName` on legacy advertising).
 

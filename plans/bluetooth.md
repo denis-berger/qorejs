@@ -3,7 +3,8 @@
 Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
 (2026-10-19); beacons TX/RX incl. LE Coded LANDED (2026-10-19,
 `lib/bluez-advertisement.js`); GATT peripheral LANDED (2026-10-19,
-`lib/bluez-gatt.js`) — phone-side check pending. Next: pairing agent.
+`lib/bluez-gatt.js`); both modules phone-checked (2026-10-20). Next:
+pairing agent.
 Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
@@ -138,9 +139,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   1M/2M/Coded, `MaxAdvLen` 251, TxPower -34..7 — no bluetoothd `-E`.
   (a) **TX coded verified by the phone** (LE Coded / LE Coded) — for a
   `bluetoothctl` advertisement with the same properties; the MODULE's own
-  beacon is verified BlueZ-side only (registered/updated/unregistered,
-  `QOREJS_BT_ADV=1`) — phone check of `examples/bluetooth-beacon.js coded`
-  (0xFFFF "qore"+counter) still pending. (b) **An
+  beacon: phone-checked 2026-10-20, see (e). (b) **An
   extended advertisement with a name is invisible on Coded**: BlueZ moved
   `LocalName` into the scan response, `Properties: 0x0002` (scannable),
   empty advertising data (btmon) — phones don't request scan responses
@@ -154,6 +153,16 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   (d) Race: `register()` right after another advertisement's `update()` +
   `unregister()` → kernel `Failed (0x03)`; 300 ms gap fixes it;
   documented, not retried (would mask parameter refusals).
+  (e) **Phone check 2026-10-20 (Pixel 9a, nRF Connect)**: the coded beacon
+  is seen on LE Coded, but as "broadcast" its counter never moved. btmon:
+  every `update()` makes BlueZ re-add the set (mgmt Add Ext Adv Params +
+  Data, adv disable/enable), and the kernel gives a NON-connectable set a
+  fresh non-resolvable random address each time — the phone saw a new
+  device per second, each frozen at its first payload. Connectable
+  (`Type: "peripheral"`, `Properties: 0x0001`, `Own address type:
+  Public`) keeps one address: one entry, counter moving (verified).
+  `examples/bluetooth-beacon.js` now advertises connectable; the module
+  documents the rule. A static "broadcast" beacon is unaffected.
   `Device.serviceData()` added (hex, like `manufacturerData()`).
   Tests: `tests/test-bluez-advertisement.js` (validation always;
   `QOREJS_BT_ADV=1` registers legacy/1M/2M/Coded), `test-dbus-export.js`
@@ -164,7 +173,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `tests/test-install-js.sh`. Per-packet RX (every advertisement, with PHY)
   would need HCI monitor access (root/CAP_NET_RAW) — not planned.
 
-- **GATT peripheral — LANDED (2026-10-19), phone check pending.** Decision
+- **GATT peripheral — LANDED (2026-10-19), phone-checked (2026-10-20).** Decision
   (user): BlueZ D-Bus, not Qt `createPeripheral()` — Qt 6.8's BlueZ
   peripheral backend never emits `connected`, surfaces no subscribe
   (BlueZ answers StartNotify itself), serves reads from a stored value (no
@@ -188,5 +197,9 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   bus exactly as BlueZ would (no radio) + `QOREJS_BT_GATT=1` registers
   with BlueZ; `test-dbus-export.js` tree + wildcard stages. Example:
   `examples/bluetooth-peripheral.js` (connectable "qorejs", fff1
-  read/notify counter, fff2 write) — run it against nRF Connect to close
-  the phone check.
+  read/notify counter, fff2 write). Phone check 2026-10-20 (Pixel 9a,
+  nRF Connect): read, subscribe, notify ticks, writes (echoed into fff1),
+  unsubscribe, disconnect all reached the script. Found: no `connected`
+  event — a phone connects from a fresh random address, so BlueZ CREATES
+  the Device1 object already connected (`InterfacesAdded`), no
+  `PropertiesChanged`; `onConnection` now watches both (re-verified).
