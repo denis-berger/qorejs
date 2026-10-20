@@ -179,7 +179,7 @@ exit 0; supports `// args: ...`. `lib/test.js` = sync CommonJS test framework
 Status + full findings live in each plan's "Status record". Binding rules are
 in the nested `CLAUDE.md` of the affected dir.
 
-- WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 discovery, BLE
+- WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 discovery, BLE (§5.3: seam over Web Bluetooth first)
 - WUI native client — `plans/wui-native-client.md` — IDEA
 - WUI — `plans/wui.md` — open rows 9.11/9.12
 - `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19) — phone check of both modules pending

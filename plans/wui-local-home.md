@@ -5,7 +5,7 @@ device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
 3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12), §6
 token pairing + device-served wss first cut, device-side mDNS announce
 (2026-10-12), client-side `--discover` / `mdns:` (2026-10-12). Open: §6
-the later cert paths, BLE (§5, spike 3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+the later cert paths, BLE (§5, spike 3 — device side ready 2026-10-19, Android routes §5.3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
@@ -120,18 +120,67 @@ handle stability (the `===`-stable cached QObject rule from bluetooth.md),
 CCCD writes (Capacitor exposes `startNotifications`, not raw descriptors —
 the "raw Qt CCCD recipe" needs a mapping).
 
-Under 3.B BLE is free — the existing plugin. NB the GATT tier is still not
-hardware-validated (bluetooth.md); a phone app is the first real test.
+Under 3.B BLE is free — the existing plugin. The central GATT tier is
+validated against a phone since 2026-10-19 (bluetooth.md).
 
 ### 5.1 BLE as a state-seam transport?
 
 If the device runs qorejs, the state seam could ride a GATT
 characteristic pair instead of wss — no LAN, no TLS/Origin/mDNS problems.
-Needs: the peripheral role on the device (`Qore.Bluetooth` v1 is central
-only — deferred), framing over MTU-sized writes, flow control. If the
-device does NOT run qorejs (plain BLE peripheral firmware), there is no
+If the device does NOT run qorejs (plain BLE peripheral firmware), there is no
 seam — the phone app talks GATT directly from `app.qml`, and §2's pair
 collapses to just `app.qml` + a BLE profile module.
+
+Device side UNBLOCKED (2026-10-19): the peripheral role exists outside
+`Qore.Bluetooth`, straight over BlueZ D-Bus — `lib/bluez-gatt.js` (GATT
+server: read/write/notify, every connect/subscribe/write reaches the script)
++ `lib/bluez-advertisement.js` (connectable advertising; beacons incl. LE
+Coded). Phone check of both still pending (bluetooth.md).
+
+Seam profile (sketch): one qorejs service, RX characteristic
+(write-without-response, phone → device) + TX characteristic (notify,
+device → phone). Frames length-prefixed and chunked to MTU−3; flow control
+= write-without-response credits or a periodic ack. An app-level token
+(first frame) replaces the wss admission token; bonding (BlueZ `Agent1`,
+open in bluetooth.md) for link encryption. `remote-state-host.js` gets a
+second link kind (BLE beside ws); the frame protocol is unchanged.
+
+### 5.3 The Android side (2026-10-20)
+
+The phone is the central. Three routes, by cost:
+
+1. **WASM page in Chrome + Web Bluetooth.** The milestone-C host
+   (`wui-wasm.html`) already runs the engine in-page; the page's JS opens
+   the link via `navigator.bluetooth` and feeds bytes into the existing
+   in-page bridge where the WebSocket was. No `Qore.Bluetooth` on WASM
+   needed for the seam — the engine only sees bytes. No §6 problems (not IP).
+   Limits: user gesture + chooser, services declared in `optionalServices`,
+   no passive scan (no beacon RX), no PHY control (no Coded). **Chrome only —
+   Android System WebView has no Web Bluetooth**, so it does not survive a
+   Capacitor wrap.
+2. **Capacitor shell + `@capacitor-community/bluetooth-le`.** Same JS
+   adapter, second backend: passive scan (`requestLEScan`, manufacturer
+   data ⇒ beacon RX), no chooser, iOS too, store distribution. Verify:
+   whether it can scan extended advertisements.
+3. **Native Qt for Android (3.B).** `Qore.Bluetooth` as-is (QtBluetooth's
+   Android backend = `BluetoothLeScanner`/`BluetoothGatt` via JNI); dlopen
+   is allowed on Android. Costs: Android Qt build + packaging, the
+   QtWebView↔engine bridge (§5.2 open), runtime `BLUETOOTH_SCAN`/`CONNECT`.
+   Verify: Android `ScanSettings` defaults to `setLegacy(true)`, hiding
+   extended/Coded advertisements — if Qt's backend does not clear it, Coded
+   RX needs a JNI patch.
+
+Which route for which need:
+
+| Need | Route |
+|---|---|
+| state seam, phone UI ↔ qorejs device | 1 for the spike, 2 for distribution |
+| `app.qml` talks GATT to non-qorejs firmware | WASM `Qore.Bluetooth` backend (§5 adapter mapping) or 3 |
+| beacon RX / LE Coded on the phone | 2 if it scans extended, else 3 |
+
+Next (spike 3, first cut): seam service in `device.qml` on the device
+(`lib/bluez-gatt.js`), a BLE link kind in `wui-wasm.html` +
+`remote-state-host.js`, test with the Pixel in Chrome.
 
 ## 5.2 Where the web-network problems actually come from
 
@@ -380,6 +429,8 @@ something actually hurts.
    document runs on the main engine), SSR (no server).
 3. BLE: either `Qore.Bluetooth` under Qt for Android against a real board
    (3.B), or a Capacitor BLE adapter called from a WASM shim (3.A).
+   Refined 2026-10-20 (§5.1/§5.3): device side ready over BlueZ D-Bus;
+   first cut = the state seam over Web Bluetooth in Chrome (route 1).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**
