@@ -1,17 +1,12 @@
 #pragma once
 
-#include <QDBusConnection>
 #include <QDBusVirtualObject>
-#include <QObject>
-#include <QQmlParserStatus>
 #include <QSet>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQmlIntegration>
 
-#include "gc-pin.h"
+#include "js-bluez-object.h"
 
-class EventTracker;
 class JsLeAdvertisement;
 
 // The exported org.bluez.LEAdvertisement1 object: Introspect, Properties
@@ -41,32 +36,20 @@ private:
 //       active: true
 //   }
 //
-// `active` registers / unregisters; `registered` follows BlueZ. A property
+// `active` / `registered` / errorOccurred: JsBluezObject. A property
 // counts once ASSIGNED (D-Bus has no "absent" value; an empty
 // secondaryChannel / localName counts as absent) and changes while
 // registered go out as one PropertiesChanged per event-loop turn — a binding
-// IS the live update. Failures (refused combination, bad bytes, BlueZ error)
-// emit errorOccurred(message) and drop `active` back to false; never thrown.
+// IS the live update.
 //
 // type defaults to "peripheral" (connectable): every update makes BlueZ
 // re-add the set, and a "broadcast" one then gets a new random address —
 // a changing payload would look like a new device per update. Extended
 // (secondaryChannel set) + localName / "local-name" is refused: the name
 // moves to a scan response LE Coded scanners never request.
-//
-// Retains the EventTracker (and is GC-pinned) from register until
-// unregistered / released / failed.
-class JsLeAdvertisement : public QObject, public QQmlParserStatus {
+class JsLeAdvertisement : public JsBluezObject {
     Q_OBJECT
-    Q_INTERFACES(QQmlParserStatus)
     QML_NAMED_ELEMENT(LEAdvertisement)
-
-    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
-    Q_PROPERTY(bool registered READ isRegistered NOTIFY registeredChanged)
-    Q_PROPERTY(QString path READ path CONSTANT)
-    Q_PROPERTY(QString adapter READ adapter WRITE setAdapter NOTIFY adapterChanged)
-    Q_PROPERTY(QString bus READ bus WRITE setBus NOTIFY busChanged)       // tests: "session"
-    Q_PROPERTY(QString errorString READ errorString NOTIFY errorOccurred)
 
     Q_PROPERTY(QString type READ type WRITE setType NOTIFY advertisementChanged)
     Q_PROPERTY(QStringList serviceUuids READ serviceUuids WRITE setServiceUuids NOTIFY advertisementChanged)
@@ -87,23 +70,8 @@ class JsLeAdvertisement : public QObject, public QQmlParserStatus {
     Q_PROPERTY(int txPower READ txPower WRITE setTxPower NOTIFY advertisementChanged)
 
 public:
-    static void setTracker(EventTracker* t) { s_tracker = t; }
-
     Q_INVOKABLE explicit JsLeAdvertisement(QObject* parent = nullptr);
     ~JsLeAdvertisement() override;
-
-    void classBegin() override;
-    void componentComplete() override;
-
-    bool active() const { return m_active; }
-    void setActive(bool on);
-    bool isRegistered() const { return m_state == Registered; }
-    QString path() const { return m_path; }
-    QString adapter() const { return m_adapter; }
-    void setAdapter(const QString& a);
-    QString bus() const { return m_bus; }
-    void setBus(const QString& b);
-    QString errorString() const { return m_error; }
 
     QString type() const { return m_type; }
     void setType(const QString& v);
@@ -145,49 +113,25 @@ public:
     bool encodeOne(const QString& name, QVariant* out, QString* err) const;
     QString introspectXml() const;
     void bluezSetTxPower(int v);
-    void bluezReleased();
+    void handleRelease();
 
 signals:
-    void activeChanged();
-    void registeredChanged();
-    void adapterChanged();
-    void busChanged();
     void advertisementChanged();
-    void errorOccurred(const QString& message);
-    void released();
+
+protected:
+    QString validate() const override;
+    bool exportObjects(QString* err) override;
+    void unexportObjects() override;
+    QList<QDBusMessage> registerCalls() const override;
+    QDBusMessage unregisterCall() const override;
+    void stateChanged() override;
 
 private:
-    enum State { Idle, Registering, Registered, Unregistering };
-
     void touch(const char* bluezName);
-    void reconcile();
-    void startRegister();
-    void startUnregister();
     void flushChanges();
-    void fail(const QString& message);
-    QString validate() const;
     bool isPresent(const QString& name) const;
-    bool exportObject(QString* err);
-    void unexportObject();
-    QDBusConnection connection() const;
-    void setState(State s);
-    void retainTracker();
-    void releaseTracker();
 
-    static thread_local EventTracker* s_tracker;
-
-    State m_state = Idle;
-    bool m_active = false;
-    bool m_complete = true;          // false between classBegin and componentComplete
-    bool m_exported = false;
     bool m_flushQueued = false;
-    bool m_retained = false;
-    GcPin m_gcPin;
-    QString m_path;
-    QString m_adapter = QStringLiteral("hci0");
-    QString m_bus = QStringLiteral("system");
-    QString m_error;
-    QString m_exportedBus;
     QSet<QString> m_present;         // BlueZ names assigned so far
     QStringList m_dirty;             // changed while registered, not yet sent
     JsLeAdvertisementObject* m_object = nullptr;

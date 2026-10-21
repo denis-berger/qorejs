@@ -1,6 +1,6 @@
 #include "js-le-advertisement.h"
 
-#include "event-tracker.h"
+#include "bluez-util.h"
 
 #include <QDBusArgument>
 #include <QDBusMessage>
@@ -9,10 +9,6 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
-#include <QJSValue>
-#include <QRegularExpression>
-
-thread_local EventTracker* JsLeAdvertisement::s_tracker = nullptr;
 
 namespace {
 
@@ -35,60 +31,9 @@ const PropertyType kProperties[] = {
 
 int nextId = 0;
 
-// Bytes from what QML / JS hands over: an ArrayBuffer (QByteArray), an
-// array of byte values, or a hex string (the form the scanner reports).
-bool toBytes(const QVariant& in, QByteArray* out, QString* err)
+bool toBytes(const QVariant& v, QByteArray* out, QString* err)
 {
-    QVariant v = in;
-    if (v.metaType() == QMetaType::fromType<QJSValue>())
-        v = v.value<QJSValue>().toVariant();
-    if (v.metaType() == QMetaType::fromType<QByteArray>()) {
-        *out = v.toByteArray();
-        return true;
-    }
-    if (v.metaType() == QMetaType::fromType<QString>()) {
-        QString hex = v.toString();
-        if (hex.startsWith(QLatin1String("0x"), Qt::CaseInsensitive))
-            hex = hex.mid(2);
-        static const QRegularExpression re(QStringLiteral("^([0-9A-Fa-f]{2})*$"));
-        if (!re.match(hex).hasMatch()) {
-            *err = QStringLiteral("hex string expected, got \"%1\"").arg(v.toString());
-            return false;
-        }
-        *out = QByteArray::fromHex(hex.toLatin1());
-        return true;
-    }
-    if (v.metaType() == QMetaType::fromType<QVariantMap>()) {
-        // A typed array nested in a QVariantMap arrives as { "0": b0, "1": b1, ... }.
-        const QVariantMap m = v.toMap();
-        QVariantList list;
-        for (int i = 0; i < m.size(); ++i) {
-            const auto it = m.constFind(QString::number(i));
-            if (it == m.cend()) {
-                *err = QStringLiteral("expected an ArrayBuffer, a typed array, an array of "
-                                      "byte values or a hex string");
-                return false;
-            }
-            list.append(*it);
-        }
-        v = list;
-    }
-    if (v.canConvert<QVariantList>()) {
-        out->clear();
-        for (const QVariant& b : v.toList()) {
-            bool ok = false;
-            const int n = b.toInt(&ok);
-            if (!ok || n < 0 || n > 255 || b.toDouble() != n) {
-                *err = QStringLiteral("byte value 0..255 expected, got %1").arg(b.toString());
-                return false;
-            }
-            out->append(char(n));
-        }
-        return true;
-    }
-    *err = QStringLiteral("expected an ArrayBuffer, an array of byte values or a hex "
-                          "string");
-    return false;
+    return BluezUtil::toBytes(v, BluezUtil::StringBytes::Hex, out, err);
 }
 
 // a{qv} / a{yv}: integer keys ("65535" from a JS object key, or "0xffff").
@@ -196,7 +141,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
     if (member == QLatin1String("Release")
         && (iface.isEmpty() || iface == QLatin1String(kIface))) {
         conn.send(msg.createReply());
-        m_owner->bluezReleased();
+        m_owner->handleRelease();
         return true;
     }
     return error(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
@@ -204,89 +149,17 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
 }
 
 // -----------------------------------------------------------------------------
-// Lifetime: retained from register until back to Idle.
-
-void JsLeAdvertisement::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsLeAdvertisement::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
-}
 
 JsLeAdvertisement::JsLeAdvertisement(QObject* parent)
-    : QObject(parent),
-      m_path(QStringLiteral("/io/qorejs/leadvertisement%1").arg(nextId++))
+    : JsBluezObject(parent)
 {
+    setPath(QStringLiteral("/io/qorejs/leadvertisement%1").arg(nextId++));
     m_present.insert(QStringLiteral("Type"));
 }
 
 JsLeAdvertisement::~JsLeAdvertisement()
 {
-    if (m_state == Registering || m_state == Registered) {
-        // Fire and forget; BlueZ also drops it when our bus name goes.
-        QDBusMessage call = QDBusMessage::createMethodCall(
-            QStringLiteral("org.bluez"), QStringLiteral("/org/bluez/") + m_adapter,
-            QStringLiteral("org.bluez.LEAdvertisingManager1"),
-            QStringLiteral("UnregisterAdvertisement"));
-        call << QVariant::fromValue(QDBusObjectPath(m_path));
-        connection().send(call);
-    }
-    unexportObject();
-    releaseTracker();
-}
-
-void JsLeAdvertisement::classBegin()
-{
-    m_complete = false;
-}
-
-void JsLeAdvertisement::componentComplete()
-{
-    m_complete = true;
-    reconcile();
-}
-
-QDBusConnection JsLeAdvertisement::connection() const
-{
-    const QString bus = m_exported ? m_exportedBus : m_bus;
-    return bus == QLatin1String("session") ? QDBusConnection::sessionBus()
-                                           : QDBusConnection::systemBus();
-}
-
-void JsLeAdvertisement::setActive(bool on)
-{
-    if (m_active == on)
-        return;
-    m_active = on;
-    emit activeChanged();
-    reconcile();
-}
-
-void JsLeAdvertisement::setAdapter(const QString& a)
-{
-    if (m_adapter == a)
-        return;
-    m_adapter = a;
-    emit adapterChanged();
-}
-
-void JsLeAdvertisement::setBus(const QString& b)
-{
-    if (m_bus == b)
-        return;
-    m_bus = b;
-    emit busChanged();
+    shutdown();
 }
 
 // -----------------------------------------------------------------------------
@@ -297,7 +170,7 @@ void JsLeAdvertisement::touch(const char* bluezName)
     const QString name = QLatin1String(bluezName);
     m_present.insert(name);
     emit advertisementChanged();
-    if (m_state == Idle || m_state == Unregistering)
+    if (state() == Idle || state() == Unregistering)
         return;
     if (!m_dirty.contains(name))
         m_dirty.append(name);
@@ -500,137 +373,56 @@ QString JsLeAdvertisement::validate() const
 }
 
 // -----------------------------------------------------------------------------
-// Registration state machine: `active` is the wish, m_state follows BlueZ.
+// JsBluezObject hooks
 
-void JsLeAdvertisement::setState(State s)
+bool JsLeAdvertisement::exportObjects(QString* err)
 {
-    const bool wasRegistered = m_state == Registered;
-    m_state = s;
-    if (s == Idle)
-        releaseTracker();
-    else
-        retainTracker();
-    if (wasRegistered != (s == Registered))
-        emit registeredChanged();
-}
-
-void JsLeAdvertisement::reconcile()
-{
-    if (!m_complete)
-        return;
-    if (m_active && m_state == Idle)
-        startRegister();
-    else if (!m_active && m_state == Registered)
-        startUnregister();
-}
-
-void JsLeAdvertisement::fail(const QString& message)
-{
-    m_error = message;
-    emit errorOccurred(message);
-    if (m_active) {
-        m_active = false;
-        emit activeChanged();
-    }
-    reconcile();
-}
-
-bool JsLeAdvertisement::exportObject(QString* err)
-{
-    if (m_exported)
-        return true;
-    m_exportedBus = m_bus;
-    m_exported = true;               // connection() now follows m_exportedBus
     if (!m_object)
         m_object = new JsLeAdvertisementObject(this);
-    QDBusConnection conn = connection();
-    if (!conn.isConnected()) {
-        m_exported = false;
-        *err = QStringLiteral("no %1 bus: %2").arg(m_bus, conn.lastError().message());
-        return false;
-    }
-    if (!conn.registerVirtualObject(m_path, m_object, QDBusConnection::SingleNode)) {
-        m_exported = false;
-        *err = QStringLiteral("cannot export %1 on the %2 bus").arg(m_path, m_bus);
+    if (!connection().registerVirtualObject(path(), m_object, QDBusConnection::SingleNode)) {
+        *err = QStringLiteral("cannot export %1 on the %2 bus").arg(path(), bus());
         return false;
     }
     return true;
 }
 
-void JsLeAdvertisement::unexportObject()
+void JsLeAdvertisement::unexportObjects()
 {
-    if (!m_exported)
-        return;
-    connection().unregisterObject(m_path);
-    m_exported = false;
+    connection().unregisterObject(path());
 }
 
-void JsLeAdvertisement::startRegister()
+QList<QDBusMessage> JsLeAdvertisement::registerCalls() const
 {
-    QString err = validate();
-    if (err.isEmpty() && m_exported && m_exportedBus != m_bus)
-        unexportObject();            // bus changed since the last run
-    if (!err.isEmpty() || !exportObject(&err)) {
-        fail(err);
-        return;
-    }
-    m_error.clear();
-    m_dirty.clear();                 // BlueZ reads everything while registering
-    setState(Registering);
-
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QStringLiteral("org.bluez"), QStringLiteral("/org/bluez/") + m_adapter,
-        QStringLiteral("org.bluez.LEAdvertisingManager1"),
-        QStringLiteral("RegisterAdvertisement"));
-    call << QVariant::fromValue(QDBusObjectPath(m_path)) << QVariantMap();
-    // Async on purpose: BlueZ reads our properties back while this call is
-    // pending, which a blocking call would deadlock.
-    auto* watcher = new QDBusPendingCallWatcher(connection().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this](QDBusPendingCallWatcher* w) {
-                w->deleteLater();
-                const QDBusPendingReply<> reply = *w;
-                if (reply.isError()) {
-                    setState(Idle);
-                    fail(QStringLiteral("RegisterAdvertisement: %1: %2")
-                             .arg(reply.error().name(), reply.error().message()));
-                    return;
-                }
-                setState(Registered);
-                if (!m_dirty.isEmpty())
-                    flushChanges();
-                reconcile();
-            });
+    QDBusMessage call = managerCall(QStringLiteral("/org/bluez/") + adapter(),
+                                    QStringLiteral("org.bluez.LEAdvertisingManager1"),
+                                    QStringLiteral("RegisterAdvertisement"));
+    call << QVariant::fromValue(QDBusObjectPath(path())) << QVariantMap();
+    return { call };
 }
 
-void JsLeAdvertisement::startUnregister()
+QDBusMessage JsLeAdvertisement::unregisterCall() const
 {
-    setState(Unregistering);
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QStringLiteral("org.bluez"), QStringLiteral("/org/bluez/") + m_adapter,
-        QStringLiteral("org.bluez.LEAdvertisingManager1"),
-        QStringLiteral("UnregisterAdvertisement"));
-    call << QVariant::fromValue(QDBusObjectPath(m_path));
-    auto* watcher = new QDBusPendingCallWatcher(connection().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this](QDBusPendingCallWatcher* w) {
-                w->deleteLater();
-                const QDBusPendingReply<> reply = *w;
-                unexportObject();
-                setState(Idle);
-                if (reply.isError()) {
-                    m_error = QStringLiteral("UnregisterAdvertisement: %1: %2")
-                                  .arg(reply.error().name(), reply.error().message());
-                    emit errorOccurred(m_error);
-                }
-                reconcile();         // re-activated meanwhile
-            });
+    QDBusMessage call = managerCall(QStringLiteral("/org/bluez/") + adapter(),
+                                    QStringLiteral("org.bluez.LEAdvertisingManager1"),
+                                    QStringLiteral("UnregisterAdvertisement"));
+    call << QVariant::fromValue(QDBusObjectPath(path()));
+    return call;
+}
+
+// BlueZ reads everything while registering; what changed meanwhile goes out
+// once it accepted the advertisement.
+void JsLeAdvertisement::stateChanged()
+{
+    if (state() == Registered && !m_dirty.isEmpty())
+        flushChanges();
+    else if (state() != Registered)
+        m_dirty.clear();
 }
 
 void JsLeAdvertisement::flushChanges()
 {
     m_flushQueued = false;
-    if (m_state != Registered || m_dirty.isEmpty())
+    if (state() != Registered || m_dirty.isEmpty())
         return;                      // Registering: sent once BlueZ accepted it
     const QString err = validate();
     if (!err.isEmpty()) {
@@ -656,24 +448,14 @@ void JsLeAdvertisement::flushChanges()
         changed.insert(n, v);
     }
     m_dirty.clear();
-    QDBusMessage sig = QDBusMessage::createSignal(m_path, QLatin1String(kPropertiesIface),
+    QDBusMessage sig = QDBusMessage::createSignal(path(), QLatin1String(kPropertiesIface),
                                                   QStringLiteral("PropertiesChanged"));
     sig << QString::fromLatin1(kIface) << changed << gone;
     connection().send(sig);
 }
 
-void JsLeAdvertisement::bluezReleased()
+void JsLeAdvertisement::handleRelease()
 {
-    // Called from inside the export's handleMessage: drop it a turn later.
-    QMetaObject::invokeMethod(this, [this]() {
-        if (m_state == Idle)         // not re-activated meanwhile
-            unexportObject();
-    }, Qt::QueuedConnection);
     m_dirty.clear();
-    setState(Idle);
-    if (m_active) {
-        m_active = false;
-        emit activeChanged();
-    }
-    emit released();
+    bluezReleased();
 }

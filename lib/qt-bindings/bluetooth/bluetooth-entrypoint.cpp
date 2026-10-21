@@ -1,6 +1,9 @@
 #include "js-bluetooth-discovery-agent.h"
 #include "js-bluetooth-factory.h"
+#include "js-gatt-elements.h"
+#include "js-gatt-server.h"
 #include "js-le-advertisement.h"
+#include "js-pairing-agent.h"
 #include "js-low-energy-controller.h"
 #include "js-low-energy-service.h"
 
@@ -16,15 +19,16 @@ class EventTracker;
 //   QLowEnergyController / QLowEnergyService — metaobjects registered for
 //       their ENUM MIRRORS only (QML_UNCREATABLE; instances come from
 //       Bluetooth.central()/controller.createServiceObject())
-//   LEAdvertisement — newQMetaObject (beacon over BlueZ D-Bus; the same
-//       element as the QML door)
+//   LEAdvertisement, GattServer / GattService / GattCharacteristic /
+//       GattDescriptor, PairingAgent — newQMetaObject (BlueZ D-Bus elements; the same
+//       types as the QML door)
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {
     JsBluetoothDiscoveryAgent::setTracker(tracker);
     JsLowEnergyController::setTracker(tracker);
     JsLowEnergyService::setTracker(tracker);
-    JsLeAdvertisement::setTracker(tracker);
+    JsBluezObject::setTracker(tracker);
 
     QJSValue ns = engine->newObject();
     ns.setProperty(QStringLiteral("QBluetoothDeviceDiscoveryAgent"),
@@ -40,5 +44,15 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
                    engine->newQMetaObject(&JsLowEnergyService::staticMetaObject));
     ns.setProperty(QStringLiteral("LEAdvertisement"),
                    engine->newQMetaObject(&JsLeAdvertisement::staticMetaObject));
+    ns.setProperty(QStringLiteral("GattServer"),
+                   engine->newQMetaObject(&JsGattServer::staticMetaObject));
+    ns.setProperty(QStringLiteral("GattService"),
+                   engine->newQMetaObject(&JsGattService::staticMetaObject));
+    ns.setProperty(QStringLiteral("GattCharacteristic"),
+                   engine->newQMetaObject(&JsGattCharacteristic::staticMetaObject));
+    ns.setProperty(QStringLiteral("GattDescriptor"),
+                   engine->newQMetaObject(&JsGattDescriptor::staticMetaObject));
+    ns.setProperty(QStringLiteral("PairingAgent"),
+                   engine->newQMetaObject(&JsPairingAgent::staticMetaObject));
     return ns;
 }

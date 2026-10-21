@@ -182,11 +182,12 @@ in the nested `CLAUDE.md` of the affected dir.
 - WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 discovery, BLE (§5.3: seam over Web Bluetooth first)
 - WUI native client — `plans/wui-native-client.md` — IDEA
 - WUI — `plans/wui.md` — open rows 9.11/9.12
-- `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); `LEAdvertisement` QML/JS element (2026-10-21)
+- `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); QML/JS elements `LEAdvertisement` / `GattServer` / `PairingAgent` (2026-10-21)
 - Remote QML/TUI + authz — `plans/tui-remote.md`, `plans/remote-authz.md`
 - Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining
 - Hierarchical CLI — `plans/hierarchical-cli.md`
 - QML logging — `plans/qml-logging.md`
+- Log library extraction (Qt-only core as reusable lib) — `plans/log-library.md` — PLAN
 - RTT CLI — `plans/rtt-cli.md`
 - V4 quirks — `plans/v4-quirks.md` — re-probe every Qt bump, esp. #2
 - Scaling `plans/tui-scaling.md`, widgets `plans/tui-additional-widgets.md`, LSP `plans/tui-lsp.md`

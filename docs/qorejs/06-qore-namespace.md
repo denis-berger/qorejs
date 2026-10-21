@@ -656,9 +656,9 @@ BLE **central** over Qt Bluetooth — on Linux the same BlueZ D-Bus backend
 connect, GATT service discovery, characteristic read/write (three write
 modes), descriptor read/write (notifications via the raw CCCD recipe).
 Beacons (incl. LE Coded), the GATT server role and pairing are NOT Qt
-Bluetooth here: they talk to BlueZ D-Bus directly — the `LEAdvertisement`
-element, and three JS modules over [`Qore.DBus`](#qoredbus), at the end of
-this section.
+Bluetooth here: they talk to BlueZ D-Bus directly — the `LEAdvertisement`,
+`GattServer` and `PairingAgent` elements, and three JS modules over
+[`Qore.DBus`](#qoredbus), at the end of this section.
 
 | JS (`require('qore:bluetooth')`) | QML (`import Qore.Bluetooth`) |
 |----------------------------------|-------------------------------|
@@ -666,6 +666,8 @@ this section.
 | `Bluetooth.central(device[, adapter])` -> controller | `Bluetooth` singleton |
 | `QLowEnergyController`, `QLowEnergyService` (enum mirrors; instances come from `Bluetooth.central()` / `controller.createServiceObject()`) | — |
 | `LEAdvertisement` (beacon, BlueZ D-Bus; below) | `LEAdvertisement` |
+| `GattServer`, `GattService`, `GattCharacteristic`, `GattDescriptor` (peripheral; below) | same |
+| `PairingAgent` (below) | `PairingAgent` |
 
 ```js
 const { QBluetoothDeviceDiscoveryAgent, Bluetooth,
@@ -735,10 +737,35 @@ Things worth knowing:
 - **From QML**: `import Qore.Bluetooth` gives the agent as an element —
   `BluetoothDeviceDiscoveryAgent { onDeviceFound: (device) => ... }`, then
   `setLowEnergyDiscoveryTimeout(ms)` / `start(LowEnergyMethod)` from a
-  zero-interval `Timer`. Beacons are the `LEAdvertisement` element (below);
-  the BlueZ JS modules load in a qorejs-run `.qml` with the `require`
-  global (not under `qoreml`). See `examples/bluetooth-scan.qml` (decodes
-  the qorejs beacon) and `examples/bluetooth-beacon.qml`.
+  zero-interval `Timer`. Beacons, the GATT server and pairing are the
+  BlueZ elements below. See `examples/bluetooth-scan.qml` (decodes the
+  qorejs beacon), `bluetooth-beacon.qml` and `bluetooth-peripheral.qml`.
+
+#### BlueZ elements: what they share
+
+`LEAdvertisement`, `GattServer` and `PairingAgent` export BlueZ's own
+interfaces over QtDBus and register them with BlueZ — both doors
+(`import Qore.Bluetooth`, `require('qore:bluetooth').<Name>`), and they run
+under `qoreml`. Properties are BlueZ's names, lowerCamel.
+
+- `active` is the wish (`true` registers, `false` unregisters);
+  `registered` follows BlueZ. A QML-declared element registers at
+  `componentComplete`, a JS-built one as soon as `active` is set.
+- **Nothing throws**: a refused option, bad bytes or a BlueZ error emits
+  `errorOccurred(message)` (also `errorString`) and drops `active` back to
+  false. `released()` fires when BlueZ drops the object (adapter off).
+- Keeps the process alive from register until unregistered.
+- `adapter` (`"hci0"`); `bus: "session"` is for tests only (no BlueZ
+  there: the export stays, a test drives it with gdbus).
+- **Requests** (GATT reads / writes, agent decisions) arrive as a signal
+  with a request object: answer now — `request.resolve(value)` /
+  `request.reject(name[, message])` (`"NotPermitted"` ->
+  `org.bluez.Error.NotPermitted`) — or `request.defer()` and answer later
+  (a `Timer`, a Promise's `then`). No answer leaves the element's default.
+  Fields: `address`, `device` (object path), `offset`, `mtu`, `link`,
+  `type` (write type), `value` (written bytes, ArrayBuffer), `passkey`,
+  `uuid`. A deferred request collected unanswered answers
+  `org.bluez.Error.Failed`; one not deferred is gone after the handler.
 
 #### Beacons (advertising): `LEAdvertisement`, `lib/bluez-advertisement.js`
 
@@ -747,15 +774,11 @@ advertising goes straight through BlueZ: an `org.bluez.LEAdvertisement1`
 object exported and registered with the adapter. No root needed. Two
 fronts, same rules (below):
 
-- **`LEAdvertisement` element** (C++, both doors: `import Qore.Bluetooth`
-  and `require('qore:bluetooth').LEAdvertisement`; runs under `qoreml`).
-  Properties are BlueZ's, lowerCamel: `type`, `serviceUuids`,
+- **`LEAdvertisement` element** (shared rules above). Properties: `type`, `serviceUuids`,
   `manufacturerData`, `solicitUuids`, `serviceData`, `data`,
   `discoverable`, `discoverableTimeout`, `includes`, `localName`,
   `appearance`, `duration`, `timeout`, `secondaryChannel`, `minInterval`,
-  `maxInterval`, `txPower`; plus `adapter` (`"hci0"`), `active`,
-  `registered`, `path`, `errorString`, signals `errorOccurred(message)` /
-  `released()`.
+  `maxInterval`, `txPower`.
 
   ```qml
   import Qore.Bluetooth
@@ -774,10 +797,7 @@ fronts, same rules (below):
   the scanner reports); dict keys are the company id / AD type (`0xffff`
   or `"65535"`) or the service uuid. Changes while registered go out as
   ONE PropertiesChanged per event-loop turn. `type` defaults to
-  `"peripheral"` (rule below). Every failure — a refused combination, bad
-  bytes, a BlueZ error — emits `errorOccurred` and drops `active` back to
-  false; nothing throws. `txPower` follows BlueZ's write-back. Keeps the
-  process alive from register until unregistered.
+  `"peripheral"` (rule below). `txPower` follows BlueZ's write-back.
 - **`lib/bluez-advertisement.js`**: the same as a Promise API over
   `qore:dbus`; option names ARE BlueZ's property names, and the property
   set is fixed at construction:
@@ -819,14 +839,56 @@ adv.unregister();                      // Promise; the export keeps the process 
 See `examples/bluetooth-beacon.js` (module) and `bluetooth-beacon.qml`
 (element), both `legacy|1m|2m|coded`.
 
-#### GATT server (peripheral): `lib/bluez-gatt.js`
+#### GATT server (peripheral): `GattServer`, `lib/bluez-gatt.js`
 
 Qt's peripheral role on BlueZ reports no connect, no subscribe and no
-per-read event, and only advertises legacy. `lib/bluez-gatt.js` registers a
-GATT application with BlueZ's `GattManager1` instead (ObjectManager root +
-one exported object per service/characteristic/descriptor over
-`qore:dbus`). Names are BlueZ's (`UUID`, `Flags`, `Value`, `ReadValue`,
-`WriteValue`, `StartNotify`, `StopNotify`). No root needed.
+per-read event, and only advertises legacy. Both fronts register a GATT
+application with BlueZ's `GattManager1` instead (ObjectManager root + one
+object per service/characteristic/descriptor). No root needed.
+
+**`GattServer` element** (shared rules above): a tree of `GattService` /
+`GattCharacteristic` / `GattDescriptor` (default properties; from JS:
+`addService` / `addCharacteristic` / `addDescriptor`).
+
+```qml
+import Qore.Bluetooth
+GattServer {
+    active: true
+    onConnectionChanged: (address, connected) => console.log(address, connected)
+    GattService {
+        uuid: "fff0"                                  // primary: true
+        GattCharacteristic {
+            uuid: "fff1"; flags: ["read", "write", "notify"]
+            value: [counter]                          // a binding; pushed while subscribed
+            onWriteRequested: (request) => console.log(new Uint8Array(request.value))
+            onReadRequested: (request) => request.resolve([counter])   // optional
+            GattDescriptor { uuid: "2901"; value: "counter" }          // CCCD: BlueZ adds it
+        }
+    }
+}
+```
+
+- `value` takes an ArrayBuffer, a typed array, an array of byte values or a
+  **string (UTF-8 text** — unlike advertising data, where a string is hex);
+  it reads back as an ArrayBuffer. UUIDs: short or full; `flags` default
+  `["read"]`.
+- **Reads**: unanswered, `readRequested` serves `value`;
+  `request.resolve(bytes)` answers with the WHOLE value — the offset (long
+  reads) is applied for you. **Writes**: unanswered (or `resolve()`), the
+  bytes are stored into `value`, spliced at `request.offset`;
+  `reject("NotPermitted")` refuses.
+- `notifying` follows the central's subscription; while true every `value`
+  change is a notification / indication, and `notify([value])` pushes even
+  an unchanged one.
+- `connectionChanged(address, connected)` + `connections` (connected
+  addresses): `Device1.Connected` on the adapter, as below.
+- The tree (uuids, flags, children) is read at registration; `value` stays
+  live. Advertise with an `LEAdvertisement` (`serviceUuids`, `localName` on
+  legacy advertising).
+
+**`lib/bluez-gatt.js`**: the same as a Promise API over `qore:dbus`; names
+are BlueZ's (`UUID`, `Flags`, `Value`, `ReadValue`, `WriteValue`,
+`StartNotify`, `StopNotify`).
 
 ```js
 var gatt = require("qorejs/bluez-gatt");
@@ -859,13 +921,41 @@ app.register().then(function () { ch.notify([1]); });  // advertise separately
 - Make it connectable with an `LEAdvertisement` of `Type: "peripheral"`
   (+ `ServiceUUIDs`, `LocalName` on legacy advertising).
 
-See `examples/bluetooth-peripheral.js`.
+See `examples/bluetooth-peripheral.js` (module) and
+`bluetooth-peripheral.qml` (elements).
 
-#### Pairing agent: `lib/bluez-agent.js`
+#### Pairing agent: `PairingAgent`, `lib/bluez-agent.js`
 
 Qt 6 has no pairing-agent API. BlueZ runs pairing itself but asks an
-`org.bluez.Agent1` for every decision; `lib/bluez-agent.js` exports one and
-registers it with `AgentManager1`. Handler names ARE BlueZ's Agent1 methods.
+`org.bluez.Agent1` for every decision; both fronts export one and register
+it with `AgentManager1`.
+
+**`PairingAgent` element** (shared rules above):
+
+```qml
+import Qore.Bluetooth
+PairingAgent {
+    capability: "DisplayOnly"       // DisplayYesNo, KeyboardOnly, NoInputNoOutput,
+                                    // KeyboardDisplay (default)
+    defaultAgent: true              // + RequestDefaultAgent: decides INCOMING pairing
+    active: true
+    onPasskeyDisplayed: (address, passkey, entered) => console.log(passkey)
+    onConfirmationRequested: (request) => request.resolve(request.passkey === shown)
+}
+```
+
+- Requests (a request object each; unanswered = **rejected**):
+  `passkeyRequested` -> `resolve(0..999999)` (or the fixed `passkey`
+  property, `-1` = none), `pinCodeRequested` -> `resolve("1..16 chars")`
+  (or `pinCode`), `confirmationRequested` (`request.passkey`),
+  `authorizationRequested`, `serviceAuthorizationRequested`
+  (`request.uuid`) -> `resolve()` / `resolve(true)` accept,
+  `resolve(false)` / `reject("Canceled")` refuse.
+- Notices: `passkeyDisplayed(address, passkey, entered)`,
+  `pinCodeDisplayed(address, pinCode)`, `canceled()`; `released()`.
+
+**`lib/bluez-agent.js`**: the same as a Promise API; handler names ARE
+BlueZ's Agent1 methods.
 
 ```js
 var bluez = require("qorejs/bluez-agent");     // in-tree: "../lib/bluez-agent"

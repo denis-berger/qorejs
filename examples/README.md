@@ -216,6 +216,7 @@ Notes:
 | `bluetooth-beacon.js` | `qorejs bluetooth-beacon.js [legacy\|1m\|2m\|coded] [seconds] [tx-dBm]` | Beacon (connectable, so updates keep one address) through `lib/bluez-advertisement.js` (BlueZ D-Bus, no root): manufacturer data `0xFFFF` "qore" + a counter updated every second in place; `coded` = LE Coded long range on both channels. |
 | `bluetooth-scan.qml` | `qorejs bluetooth-scan.qml [scan-ms] [qore]` | The observer as a QML document (`import Qore.Bluetooth`, `BluetoothDeviceDiscoveryAgent` element); decodes the qorejs beacon's counter, `qore` shows only those. LE Coded advertisements arrive with no extra setup. |
 | `bluetooth-beacon.qml` | `qorejs bluetooth-beacon.qml [legacy\|1m\|2m\|coded] [seconds] [tx-dBm]` | The beacon as QML with the `LEAdvertisement` element (`import Qore.Bluetooth`; also runs under `qoreml` with defaults): `manufacturerData` is a binding on the counter, so every tick IS the update; `secondaryChannel: ""` = legacy. |
+| `bluetooth-peripheral.qml` | `qorejs bluetooth-peripheral.qml [seconds] [secure]` | `bluetooth-peripheral.js` as QML with the `GattServer` / `LEAdvertisement` / `PairingAgent` elements: the `fff1` `value` binding on the counter IS the notification, a `Timer` runs while `notifying`; `fff3` needs an authenticated bond, `secure` makes this document the default agent printing the passkey. |
 
 All need a working local adapter (BlueZ, `hciconfig` shows it `UP RUNNING`).
 `bluetooth-gatt.js` scans first because `Bluetooth.central()` takes a device

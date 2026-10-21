@@ -5,7 +5,8 @@ Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
 `lib/bluez-advertisement.js`); GATT peripheral LANDED (2026-10-19,
 `lib/bluez-gatt.js`); both modules phone-checked (2026-10-20); pairing
 agent LANDED and phone-bonded (2026-10-21, `lib/bluez-agent.js`);
-`LEAdvertisement` QML/JS element LANDED (2026-10-21).
+`LEAdvertisement`, `GattServer`, `PairingAgent` QML/JS elements LANDED
+(2026-10-21).
 Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
@@ -233,6 +234,34 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   for the GATT server / agent. Phone check 2026-10-21 (Pixel 9a, nRF
   Connect): `bluetooth-beacon.qml coded` seen on LE Coded, counter moving
   with the binding.
+- **`GattServer` + `PairingAgent` elements — LANDED (2026-10-21).** Same
+  decision as LEAdvertisement, for the other two modules. Shared base
+  `JsBluezObject` (active / registered state machine, bus / adapter,
+  tracker + GcPin, errorOccurred / released; LEAdvertisement moved onto
+  it); shared `BluezUtil` (bytes, UUIDs, addresses). Requests (GATT read /
+  write, agent decisions) are a signal carrying a `JsBluezRequest`:
+  `resolve` / `reject` now, or `defer()` and answer later — the element
+  form of the modules' Promise handlers without C++ awaiting a Promise
+  (quirk #33); a deferred one collected unanswered answers Failed.
+  Unanswered defaults as in the modules (serve / store; agent rejects).
+  GattServer exports ONE virtual object with SubPath for the whole tree;
+  the tree is read at registration, `value` stays live and a change is a
+  notification while `notifying`. GATT strings are UTF-8 text, advertising
+  strings hex (each module's precedent). Tests:
+  `tests/test-gatt-server.js` (QML fixture `fixtures/gatt-server.qml` +
+  JS-built tree, gdbus incl. `gdbus monitor` for notifications and faked
+  Device1 signals; `QOREJS_BT_GATT=1` live), `tests/test-pairing-agent.js`
+  (`QOREJS_BT_AGENT=1` live default agent). Example
+  `examples/bluetooth-peripheral.qml`. Phone check 2026-10-21 (Pixel 9a,
+  nRF Connect, `bluetooth-peripheral.qml 600 secure`): connect /
+  disconnect, fff1 reads, subscribe + ticking notifications, fff2 write
+  echoed, fff3 after passkey pairing — all reached the document. Finding:
+  a bond removed on ONE side only makes pairing happen at connect (phone
+  still bonded: it encrypts at once; host still bonded: it asks for
+  security at once, and the phone's re-pair fails) — remove both sides;
+  on a clean slate the passkey came only at the fff3 read. BlueZ sent
+  StopNotify only after the phone's next reconnect, so `notifying` can
+  outlive a disconnect. Not done: GC-of-a-deferred-request test.
 
 - **Pairing agent — LANDED, phone-bonded (2026-10-21).**
   `lib/bluez-agent.js` exports `org.bluez.Agent1` and registers it with
