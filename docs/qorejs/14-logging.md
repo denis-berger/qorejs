@@ -10,6 +10,11 @@ top of Qt's own `QLoggingCategory` machinery.
 — can `import Log`. In JS mode qorejs also aliases the same singleton to a bare
 `Log` global, so JS scripts skip the import.
 
+Underneath is **QoreLog**, a reusable library (`lib/log`): `libqorelog.so`
+(Qt Core only — the dispatch state), `libqorelog-net.so` (the network sink),
+and the `Log` / `Log.Net` QML modules over them. Plain C++ Qt apps can use it
+without QML or qorejs — see [From C++](#from-c-qorelog).
+
 ```js
 const net = Log.get("net")           // a per-category logger
 net.inf("bringing up network layer") // Info  → stdout
@@ -114,6 +119,46 @@ one event-loop turn after the record, batched with its neighbours. A record
 logged from inside the callback is skipped rather than fed back to it (a failing
 send that warns would otherwise loop forever), and still reaches every other
 sink.
+
+### Network sink (`NetworkBackend`)
+
+Ships records over the network — to a collector (`mode: "connect"`, default) or
+to whoever connects (`mode: "listen"`, a dev box running `nc device 9099`).
+Two doors onto the same type:
+
+```js
+const { NetworkBackend } = require('qore:lognet')
+const nb = new NetworkBackend()
+nb.host = "10.0.0.2"; nb.port = 5140
+nb.format = "syslog"            // "line" (default), "json" (JSONL), "syslog" (RFC 5424)
+nb.setFilter("poll", "wrn")     // the usual per-backend gate
+Log.addBackend(nb)
+```
+
+```qml
+import Log
+import Log.Net
+NetworkBackend { id: nb; host: "10.0.0.2"; port: 5140; format: "json" }
+// Component.onCompleted: Log.addBackend(nb)
+```
+
+| Property | Values |
+|---|---|
+| `host`, `port` | collector (connect) / bind address (listen; empty host = any) |
+| `format` | `line`, `json`, `syslog` |
+| `facility` | syslog facility token (`local0`..`local7`, `user`, …; default `local0`) |
+| `transport` | `tcp` (default) or `udp` (connect mode only) |
+| `mode` | `connect` (default) or `listen` |
+
+The connect mode dials lazily (records written during the handshake are
+buffered); `start()` connects/binds eagerly. In listen mode every record is
+broadcast to all clients; a client may narrow its own stream by sending a JSON
+line such as `{"default":"off","filters":{"net":"inf"}}`. The sink is deferred
+(main thread). Examples: `examples/log-net-forward.js`, `log-net-tail.js`,
+`log-syslog-forward.js`, `log-net-collector.js`.
+
+(`import Qore.LogNet` no longer exists — use `import Log.Net`;
+`require('qore:lognet')` is unchanged.)
 
 ## Injecting records from elsewhere
 
@@ -239,6 +284,49 @@ Screen {
 > alt-screen. Call `Log.muteChain(true)` so records still reach the ring /
 > backends / `LogView` but not the terminal; unmute on teardown. (Making that
 > swap automatic is pending the terminal-abstraction work.)
+
+## From C++ (QoreLog)
+
+A Qt app that never touches QML links `QoreLog::Core` and keeps emitting with
+the stock Qt macros — QoreLog only adds the dispatch behind them:
+
+```cmake
+find_package(QoreLog REQUIRED)                 # COMPONENTS Net for the network sink
+target_link_libraries(app PRIVATE QoreLog::Core)
+```
+
+```cpp
+#include <qorelog/file-backend.h>
+#include <qorelog/log-core.h>
+
+Q_LOGGING_CATEGORY(lcNet, "net")
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    QoreLog::LogCore::installOnce();             // chain behind the current handler
+    auto* core = QoreLog::LogCore::instance();
+    auto* fb = core->fileBackend("/var/log/app.log");
+    fb->setFilter("net.*", QtWarningMsg);         // or the "wrn" string form
+    core->addBackend(fb);                         // core owns it from here
+    qCInfo(lcNet) << "link up";
+    qCInfo(core->category("db")) << "a runtime-named category";
+    return app.exec();
+}
+```
+
+- **One copy per process**: `libqorelog.so` is shared — the app, the `Log` QML
+  plugin and `libqorelog-net.so` all reach the same `LogCore`, so a mixed
+  C++/QML app gets one ring and one handler chain.
+- `QoreLog::NetworkBackend` (`<qorelog/network-backend.h>`, `QoreLog::Net`) is
+  configured through its Qt properties (`setProperty("port", 5140)`).
+- Session attribution (`setTrackOrigins`) uses the qApp `logOriginScope`
+  property; per-engine attribution needs an origin resolver
+  (`LogCore::setOriginResolver`), which the `Log` QML module installs.
+- In-tree builds get it via `add_subdirectory(lib/log)`; standalone
+  `cmake -S lib/log` builds/installs the package (`QORELOG_BUILD_QML`,
+  `QORELOG_BUILD_NET`, `QORELOG_BUILD_TESTS`). Example consumer:
+  `lib/log/examples/consumer/`.
 
 ## Notes
 

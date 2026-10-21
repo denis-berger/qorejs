@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QoreLog package check (plans/log-library.md §9 steps 4–5): configure lib/log
+# QoreLog package check (plans/done/log-library.md §9 steps 4–5): configure lib/log
 # ALONE against the system Qt, build, run the native QtTest suite (ctest),
 # install to a temp prefix, then build and run examples/consumer through
 # find_package(QoreLog). Not run by

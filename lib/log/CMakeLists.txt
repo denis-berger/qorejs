@@ -1,7 +1,7 @@
 # ----------------------------------------------------------------------------
 # log — structured logging (per-category filtering + a dispatch handler behind
 # Qt's message-handler slot), split for reuse outside qorejs
-# (plans/log-library.md):
+# (plans/done/log-library.md):
 #
 #   core/  libqorelog.so (QoreLog::Core) — LogCore, backends, filter. The
 #          process-global dispatch state lives HERE, one copy per process.

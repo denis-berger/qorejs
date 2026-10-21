@@ -26,7 +26,8 @@ re-naming layer. The runtime adds only what JS/QML genuinely lacks
 `QQmlApplicationEngine` (no QtQuick), arbitrary user-authored native/dlopen
 modules. **Exception (settled, `plans/done/qt-bindings-modular.md`)**: dlopen IS
 allowed for the in-tree first-party `Qore.*` binding plugins shipped beside the
-binary (Network/Sql/DBus/Serial/HttpServer/LogNet/JLink/Bluetooth), so an image
+binary (Network/Sql/DBus/Serial/HttpServer/LogNet/JLink/Bluetooth; LogNet is a
+require-only shim over QoreLog::Net), so an image
 ships only the Qt libs it uses.
 
 ## Architecture decisions (fixed)
@@ -55,6 +56,10 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
     CA via the openssl CLI), copied/installed beside qorejs. Standalone QML plugins (zero qore-core):
     `lib/tui`, `lib/tui-qml`, `lib/log`, `lib/qore-qml`, `lib/wui`, pure-QML
     `lib/log-view` (`import LogView`), `lib/cli-web` (`import CliWeb`).
+  - **`lib/log` = QoreLog**, a reusable Qt library (`plans/done/log-library.md`):
+    SHARED `libqorelog.so` (`QoreLog::Core`, Qt Core only, the ONE process-wide
+    `LogCore`), `libqorelog-net.so` (`QoreLog::Net`), QML modules `Log` /
+    `Log.Net`; builds standalone with `find_package(QoreLog)`.
 - **TUI is a standalone QML module** (`lib/tui/`, `import Tui`); qorejs only
   adds `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the import path, does NOT link it.
   `qoreml` = bare `QCoreApplication` + `QQmlEngine`, no globals.
@@ -187,7 +192,7 @@ in the nested `CLAUDE.md` of the affected dir.
 - Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining
 - Hierarchical CLI — `plans/hierarchical-cli.md`
 - QML logging — `plans/qml-logging.md`
-- Log library extraction (Qt-only core as reusable lib) — `plans/log-library.md` — PLAN
+- Log library extraction (Qt-only core as reusable lib) — `plans/done/log-library.md` — DONE in-tree (2026-10-21); separate repo (§7) deferred
 - RTT CLI — `plans/rtt-cli.md`
 - V4 quirks — `plans/v4-quirks.md` — re-probe every Qt bump, esp. #2
 - Scaling `plans/tui-scaling.md`, widgets `plans/tui-additional-widgets.md`, LSP `plans/tui-lsp.md`

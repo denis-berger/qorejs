@@ -1,7 +1,7 @@
 # ----------------------------------------------------------------------------
 # qorelog (SHARED → libqorelog.so, alias QoreLog::Core) — the logging core.
 #
-# MUST stay SHARED (plans/log-library.md §3.1): LogCore is process-global state
+# MUST stay SHARED (plans/done/log-library.md §3.1): LogCore is process-global state
 # (handler, ring, category registry, backend list). Two .so's each embedding it
 # statically would give a process two LogCores and two chained handlers. The
 # Log QML plugin, the lognet sink and any C++ app all link this one copy.

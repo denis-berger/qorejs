@@ -1,6 +1,7 @@
 # Log library extraction — the Qt-only logging core as a reusable library
 
-> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–5 done (§9). Builds on the finished
+> **Status: DONE in-tree (2026-10-21), decisions taken (§8).** Steps 1–6 done (§9);
+> separate repo (§7) deferred until a non-qorejs consumer exists. Builds on the finished
 > `plans/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
@@ -244,3 +245,10 @@ Each step builds, keeps `tests/run-tests.sh` green, and is its own commit.
    unparented + `CppOwnership`. A QML `Timer` is host-attributed by design
    (driven by Qt's animation timer) — `tst_logqml` notes it.
 6. **Docs** (§6) and wasm build check.
+   ✅ 2026-10-21. `docs/qorejs/14-logging.md`: QoreLog intro, network sink
+   section (`require('qore:lognet')` / `import Log.Net`), "From C++" section.
+   Top-level `CLAUDE.md` architecture bullet. Buildroot: no change — the new
+   headers/`lib/cmake/QoreLog` are dev files Buildroot strips from the target,
+   and the package installs no staging. Wasm (`build-wasm`, emsdk) builds with
+   the STATIC core + `Log` module; `QOREJS_WEB_SMOKE=1
+   tests/tui/test-wasm-offline-start.sh` ALL PASS.
