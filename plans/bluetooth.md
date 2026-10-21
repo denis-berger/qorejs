@@ -4,8 +4,7 @@ Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
 (2026-10-19); beacons TX/RX incl. LE Coded LANDED (2026-10-19,
 `lib/bluez-advertisement.js`); GATT peripheral LANDED (2026-10-19,
 `lib/bluez-gatt.js`); both modules phone-checked (2026-10-20); pairing
-agent LANDED (2026-10-21, `lib/bluez-agent.js`) — phone bonding check
-pending.
+agent LANDED and phone-bonded (2026-10-21, `lib/bluez-agent.js`).
 Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
@@ -209,7 +208,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   the Device1 object already connected (`InterfacesAdded`), no
   `PropertiesChanged`; `onConnection` now watches both (re-verified).
 
-- **Pairing agent — LANDED (2026-10-21), phone bonding check pending.**
+- **Pairing agent — LANDED, phone-bonded (2026-10-21).**
   `lib/bluez-agent.js` exports `org.bluez.Agent1` and registers it with
   `AgentManager1` (`RegisterAgent` + optional `RequestDefaultAgent`);
   handler names are BlueZ's. Prerequisite landed in `Qore.DBus`: delayed
@@ -235,3 +234,12 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   the passkey). Not done: a `pair(address)` helper for the central side
   (`Device1.Pair` via `callAsync` hits Qt's 25 s default call timeout while
   the user types); `Trusted` handling.
+  Phone check 2026-10-21 (Pixel 9a, nRF Connect, `bluetooth-peripheral.js
+  secure`): read of fff3 answered `Insufficient Authentication`, the phone
+  started SMP (KeyboardDisplay vs our DisplayOnly, MITM + SC = passkey
+  entry), BlueZ called `DisplayPasskey`, the passkey typed on the phone
+  bonded, and the retried read reached the handler. The bond lists under
+  the phone's identity address (RPA resolved via IRK), while the read's
+  `options.device` still names the connection's RPA path. A mistyped
+  passkey shows as `Pairing Failed: Confirm value failed (0x04)` in btmon,
+  then the phone disconnects; each attempt draws a new passkey.
