@@ -25,9 +25,9 @@ For a bare or relative `path`, qorejs searches in this order:
 
 The modules qorejs ships install into a `qorejs/` subdirectory of that dir and
 are required by the namespaced name: `require("qorejs/test")`,
-`require("qorejs/cli")`, `require("qorejs/bluez-advertisement")` and
-`require("qorejs/bluez-gatt")` (the last two only when the `Qore.DBus` plugin is
-built). Inside the source tree, examples and
+`require("qorejs/cli")`, `require("qorejs/bluez-advertisement")`,
+`require("qorejs/bluez-gatt")` and `require("qorejs/bluez-agent")` (the
+`bluez-*` ones only when the `Qore.DBus` plugin is built). Inside the source tree, examples and
 tests use the relative `require("../lib/cli")` instead.
 
 For each candidate it tries the path as-is, then with `.js`, then `.json`

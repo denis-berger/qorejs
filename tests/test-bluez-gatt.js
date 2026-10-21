@@ -124,11 +124,76 @@ function main() {
             t.ok(changed.some(function (c) { return c.Notifying === true; }), "Notifying true");
             t.ok(changed.some(function (c) { return c.Notifying === false; }), "Notifying false");
         });
-        app.unregister().then(function () {
-            if (Sys.getenv("QOREJS_BT_GATT") !== "1") { t.summary(); exit(0); return; }
-            live();
+        promisedStage(function () {
+            app.unregister().then(function () {
+                if (Sys.getenv("QOREJS_BT_GATT") !== "1") { t.summary(); exit(0); return; }
+                live();
+            });
         });
     }, 300);
+
+    // Promise handlers delay the reply, which Qt's in-process loop refuses
+    // ("local-loop message cannot have delayed replies") — so call from
+    // another process, as BlueZ does.
+    var promised = null, sessionName = new dbus.DBusConnection("session").baseService();
+    function gdbus(method, args, cb) {
+        var p = new QProcess(), out = "";
+        p.setProcessChannelMode(QProcess.MergedChannels);
+        p.readyRead.connect(function () { out += p.readAllStandardOutput().toString(); });
+        p.finished.connect(function (code) { cb(code, out.trim()); });
+        p.start("gdbus", ["call", "--session", "--timeout", "5", "--dest", sessionName,
+                          "--object-path", promised.path,
+                          "--method", C1 + "." + method].concat(args));
+    }
+    function promisedStage(done) {
+        // Promise-returning handlers: the D-Bus reply waits until they settle.
+        // On the session bus: BlueZ's system-bus policy refuses gdbus' calls.
+        var later = function (v) {
+            return new Promise(function (r) { setTimeout(function () { r(v); }, 30); });
+        };
+        var papp = new gatt.GattApplication({ bus: "session" });
+        promised = papp.addService({ UUID: "fff0" }).addCharacteristic({
+            UUID: "fff3", Flags: ["read", "write"],
+            ReadValue: function (options) {
+                if (options.offset === 3)   // a synchronous throw of gatt.error()
+                    throw gatt.error("InvalidValueLength");
+                if (options.offset === 1)   // a rejection carrying gatt.error()
+                    return later().then(function () { throw gatt.error("NotAuthorized"); });
+                return later([5, 6, 7]);
+            },
+            WriteValue: function (value) {
+                return later().then(function () { throw new Error("disk full"); });
+            }
+        });
+        papp._exportTree();
+        // [key, method, args] run one after another; each output lands in got[key].
+        var calls = [["read", "ReadValue", ["{'offset': <uint16 2>}"]],
+                     ["rejected", "ReadValue", ["{'offset': <uint16 1>}"]],
+                     ["failed", "WriteValue", ["[byte 1]", "{}"]],
+                     ["thrown", "ReadValue", ["{'offset': <uint16 3>}"]]];
+        var got = {};
+        (function next(i) {
+            if (i < calls.length) {
+                gdbus(calls[i][1], calls[i][2], function (code, out) {
+                    got[calls[i][0]] = out;
+                    next(i + 1);
+                });
+                return;
+            }
+            t.run("Promise-returning handlers (called from another process)", function () {
+                t.equal(got.read, "([byte 0x07],)", "resolved value, offset applied");
+                t.ok(got.rejected.indexOf("org.bluez.Error.NotAuthorized") !== -1,
+                     "gatt.error() rejection -> that error (" + got.rejected + ")");
+                t.ok(got.failed.indexOf("org.bluez.Error.Failed") !== -1 &&
+                     got.failed.indexOf("disk full") !== -1,
+                     "other rejection -> Failed with its text (" + got.failed + ")");
+                t.ok(got.thrown.indexOf("org.bluez.Error.InvalidValueLength") !== -1,
+                     "thrown gatt.error() -> that error (" + got.thrown + ")");
+            });
+            papp._teardown();
+            done();
+        })(0);
+    }
 }
 
 function live() {

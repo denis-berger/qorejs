@@ -308,6 +308,12 @@ QObject* JsDBusConnection::exportObject(const QString& path,
             m.outSig = outSig.toString();
         }
 
+        const QJSValue async = entry.property(QStringLiteral("async"));
+        if (!async.isUndefined() && !async.isBool())
+            return throwError(QStringLiteral("method %1: 'async' must be a boolean")
+                                  .arg(name));
+        m.async = async.toBool();
+
         methods.append(m);
     }
 

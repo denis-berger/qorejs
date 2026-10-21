@@ -301,6 +301,23 @@ Rules and limits:
 - Error replies: return `{ __dbusError: 'org.bluez.Error.Rejected', message: '...' }`
   from the JS function, or just `throw` — a throw becomes
   `io.qorejs.Error.JsError` with the exception text.
+- **Delayed replies** — `async: true` on a method (JS descriptor only): the
+  function gets a reply handle as its LAST argument and answers whenever it
+  likes; its return value is ignored. `reply.resolve(value)` encodes like a
+  synchronous return (a `{ __dbusError }` object included),
+  `reply.reject(name, message)` sends a named error; the first answer wins,
+  `reply.answered` tells. A synchronous throw still error-replies. A handle
+  dropped unanswered replies `io.qorejs.Error.NoReply` when GC collects it —
+  keep it until you answer. A caller in the SAME process (a `QDBusInterface`
+  on the exported object) only gets answers given before the function
+  returns — Qt's in-process loop refuses delayed replies ("local-loop
+  message cannot have delayed replies"). A Promise works through JS:
+  `p.then(function (v) { reply.resolve(v); }, function (e) { reply.reject("org.bluez.Error.Failed", String(e)); })`.
+
+  ```js
+  RequestPasskey: { in: 'o', out: 'u', async: true,
+                    call(dev, reply) { askUser(dev).then(function (pk) { reply.resolve(pk); }); } }
+  ```
 - The connection is the SHARED Qt bus handle (`QDBusConnection::sessionBus()`/
   `systemBus()`): two `DBusConnection` instances for the same bus are the
   same connection, and a well-known name can only be registered once.
@@ -786,8 +803,11 @@ app.register().then(function () { ch.notify([1]); });  // advertise separately
   write replaces it (an offset write splices).
 - `notify(value)` stores it and pushes it only while a central is
   subscribed (`StartNotify`); returns whether it was pushed.
-- Handlers are synchronous (no Promise replies). Throw, or return
-  `gatt.error("NotPermitted")`, to answer with `org.bluez.Error.<Name>`.
+- `ReadValue` / `WriteValue` handlers return a value or a **Promise** of one
+  (the reply waits until it settles; `StartNotify`/`StopNotify` are
+  synchronous). Throw, return, or reject with `gatt.error("NotPermitted")`
+  to answer with `org.bluez.Error.<Name>`; any other rejection answers
+  `org.bluez.Error.Failed` with its text.
 - `onConnection` follows `Device1.Connected` on the adapter — every link,
   including ones this host opened as a central — and devices BlueZ creates
   already connected (`InterfacesAdded`: a phone's fresh random address).
@@ -795,6 +815,45 @@ app.register().then(function () { ch.notify([1]); });  // advertise separately
   (+ `ServiceUUIDs`, `LocalName` on legacy advertising).
 
 See `examples/bluetooth-peripheral.js`.
+
+#### Pairing agent: `lib/bluez-agent.js`
+
+Qt 6 has no pairing-agent API. BlueZ runs pairing itself but asks an
+`org.bluez.Agent1` for every decision; `lib/bluez-agent.js` exports one and
+registers it with `AgentManager1`. Handler names ARE BlueZ's Agent1 methods.
+
+```js
+var bluez = require("qorejs/bluez-agent");     // in-tree: "../lib/bluez-agent"
+var agent = new bluez.Agent({
+    Capability: "DisplayOnly",                 // DisplayYesNo, KeyboardOnly,
+                                               // NoInputNoOutput, KeyboardDisplay
+    Passkey: 123456,                           // fixed answer to RequestPasskey
+    DisplayPasskey: function (device, passkey, entered) { console.log(passkey); },
+    RequestConfirmation: function (device, passkey) { return askUser(passkey); }  // bool or Promise
+});
+agent.register({ default: true });             // Promise; + RequestDefaultAgent
+agent.unregister();                            // Promise
+bluez.addressOf(device);                       // object path -> "AA:BB:..."
+```
+
+- Handlers get the device object path first and answer with a value or a
+  Promise of one: `RequestPasskey` -> 0..999999, `RequestPinCode` -> 1..16
+  chars, `RequestConfirmation` / `RequestAuthorization` / `AuthorizeService`
+  -> `true`/`undefined` accept, `false` reject. `Display*`, `Cancel`,
+  `Release` are notices. Throw, return or reject with `bluez.error("Canceled")`
+  for `org.bluez.Error.<Name>`; any other rejection answers `Rejected`.
+- **A missing request handler rejects** (except the fixed `Passkey` /
+  `PinCode`): nothing pairs unless the script said yes.
+- The DEFAULT agent decides incoming pairing (a phone bonding to this host).
+  A desktop session already has one; `register({ default: true })` takes over
+  until `unregister()` (whether BlueZ then restores the previous default is
+  BlueZ's business — unverified here; a desktop agent re-registers on its
+  next start).
+- A characteristic that needs a bond: `Flags: ["encrypt-read"]` (any
+  encryption) or `["encrypt-authenticated-read"]` (passkey / comparison
+  pairing, MITM-protected) — and `-write` likewise.
+
+See `examples/bluetooth-peripheral.js secure`.
 
 ## Notes
 

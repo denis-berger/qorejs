@@ -5,7 +5,8 @@
 // the inverse of test-dbus-roundtrip.js. Covers both faces: the imperative
 // JS descriptor (DBusConnection.exportObject) and the declarative QML one
 // (fixtures/dbus-export.qml, DBusObject/DBusMethod), plus served properties
-// (Get/GetAll/Introspect/PropertiesChanged — the BlueZ LEAdvertisement1 shape).
+// (Get/GetAll/Introspect/PropertiesChanged — the BlueZ LEAdvertisement1 shape),
+// and delayed replies (`async: true` methods).
 
 var t = require("../lib/test");
 
@@ -188,8 +189,57 @@ function treeStage() {
                  "ay argument arrived as an ArrayBuffer");
         });
         [root, svc, chr, outside].forEach(function (o) { o.unregister(); });
-        subscribeStage();
+        asyncStage();
     }, ROOT);
+}
+
+// -- delayed replies: `async: true` methods answer through a reply handle -----
+function asyncStage() {
+    var twice = null, dropped = false;
+    var later = function (fn) { setTimeout(fn, 50); };
+    var obj = bus.exportObject(OBJ_PATH + "/async", {
+        interface: INTERFACE,
+        methods: {
+            Later:      { in: "u", out: "u", async: true,
+                          call(n, reply) { later(function () { reply.resolve(n * 2); }); } },
+            ViaPromise: { in: "u", out: "u", async: true,
+                          call(n, reply) {
+                              new Promise(function (r) { later(function () { r(n + 1); }); })
+                                  .then(function (v) { reply.resolve(v); });
+                          } },
+            Pair:       { out: "su", async: true,
+                          call(reply) { later(function () { reply.resolve(["a", 7]); }); } },
+            LaterFail:  { async: true,
+                          call(reply) { later(function () {
+                              reply.reject("io.qorejs.Error.Rejected", "later nope"); }); } },
+            ErrorObject: { out: "u", async: true,
+                           call(reply) { reply.resolve({ __dbusError: "org.bluez.Error.Canceled" }); } },
+            BadValue:   { out: "u", async: true,
+                          call(reply) { later(function () { reply.resolve("x"); }); } },
+            Twice:      { out: "u", async: true,
+                          call(reply) { reply.resolve(1); reply.resolve(2);
+                                        reply.reject("io.qorejs.Error.Late"); twice = reply; } },
+            Throws:     { async: true, call(reply) { throw new Error("sync boom"); } },
+            // Never answered and not kept: GC destroys the handle -> NoReply.
+            Dropped:    { async: true, call(reply) { dropped = true; later(gc); } }
+        }
+    });
+    t.run("async method validation", function () {
+        var msg = "";
+        try {
+            bus.exportObject("/io/qorejs/BadAsync", { interface: "io.qorejs.Bad",
+                methods: { M: { async: "yes", call() {} } } });
+        } catch (e) { msg = String(e); }
+        t.ok(msg.indexOf("'async' must be a boolean") !== -1, "non-boolean async refused (" + msg + ")");
+    });
+    runClient(["async"], 9, function () {
+        t.run("async side effects", function () {
+            t.ok(twice !== null && twice.answered, "handle reports answered");
+            t.ok(dropped, "dropped handler ran");
+        });
+        obj.unregister();
+        subscribeStage();
+    }, OBJ_PATH + "/async");
 }
 
 // -- wildcard subscription: any path, our own signal comes back --------------

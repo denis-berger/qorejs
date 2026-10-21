@@ -145,7 +145,7 @@ set(QOREJS_JS_RELDIR "lib/qorejs/js")
 install(FILES lib/test.js lib/cli.js
         DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
 if(QOREJS_BUILD_DBUS)   # they require() qore:dbus
-    install(FILES lib/bluez-advertisement.js lib/bluez-gatt.js
+    install(FILES lib/bluez-advertisement.js lib/bluez-gatt.js lib/bluez-agent.js
             DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
 endif()
 

@@ -83,7 +83,11 @@ public:
   `objectManager` roots build `GetManagedObjects` in
   `JsDBusConnection::managedObjectsUnder` from registered child exports); never
   `setParent()` in a `QQmlListProperty` append callback (runs mid-creation);
-  pass `this` as the list's `data`.
+  pass `this` as the list's `data`. Delayed replies (`async: true`) keep the
+  `QDBusMessage` in a JS-owned `JsDBusPendingReply` (a virtual object's call
+  is never auto-answered); never await a JS Promise from C++ (quirk #33) —
+  JS calls `resolve`. Qt's in-process loop refuses delayed replies: test
+  them from another process.
 - **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols
   per-symbol across `JLINK_`/`JLINKARM_`.
 

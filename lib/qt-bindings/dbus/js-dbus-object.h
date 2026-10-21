@@ -1,13 +1,13 @@
 #pragma once
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusVirtualObject>
 #include <QJSValue>
 #include <QObject>
 
 #include <functional>
 
-class QDBusConnection;
-class QDBusMessage;
 class QJSEngine;
 class JsDBusConnection;
 
@@ -33,6 +33,9 @@ public:
                           // the value (or array for multi-out), an object
                           // { __dbusError, message } for a D-Bus error reply,
                           // or throws for an io.qorejs.Error.JsError reply.
+        bool     async = false;  // the call gets a trailing DBusPendingReply
+                                 // and answers through it; its return value
+                                 // is ignored (a throw still error-replies).
     };
 
     struct Property {
@@ -85,6 +88,34 @@ private:
     ManagedObjectsProvider        m_managedObjects;  // set => ObjectManager
     QString                       m_introspectXml;
     QJSEngine*                    m_engine;
+};
+
+// The reply handle an `async: true` method receives as its last argument:
+// resolve(value) answers like a synchronous return (same 'out' encoding, a
+// { __dbusError } object included), reject(name, message) with a named
+// error. The first answer wins; later ones are ignored. JS-owned: dropped
+// unanswered, its destructor (on GC) replies io.qorejs.Error.NoReply so the
+// caller is not left to its own timeout forever. No Promise is involved, so
+// quirk #33 does not apply — JS chains `.then(v => reply.resolve(v))`.
+class JsDBusPendingReply : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool answered READ answered)
+
+public:
+    JsDBusPendingReply(const QDBusMessage& call, const QDBusConnection& conn,
+                       const QStringList& outTypes);
+    ~JsDBusPendingReply() override;
+
+    Q_INVOKABLE void resolve(const QJSValue& value = QJSValue());
+    Q_INVOKABLE void reject(const QString& name, const QString& message = {});
+
+    bool answered() const { return m_answered; }
+
+private:
+    QDBusMessage    m_call;
+    QDBusConnection m_conn;
+    QStringList     m_outTypes;
+    bool            m_answered = false;
 };
 
 // JS handle for one exported object; factory-returned by

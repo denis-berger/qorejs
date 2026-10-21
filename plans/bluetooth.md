@@ -3,8 +3,9 @@
 Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
 (2026-10-19); beacons TX/RX incl. LE Coded LANDED (2026-10-19,
 `lib/bluez-advertisement.js`); GATT peripheral LANDED (2026-10-19,
-`lib/bluez-gatt.js`); both modules phone-checked (2026-10-20). Next:
-pairing agent.
+`lib/bluez-gatt.js`); both modules phone-checked (2026-10-20); pairing
+agent LANDED (2026-10-21, `lib/bluez-agent.js`) — phone bonding check
+pending.
 Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
@@ -189,9 +190,13 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `objectManager: true` (GetManagedObjects from the registered child
   exports, typed — `a{oa{sa{sv}}}` via registered QMap metatypes), and
   `DBusConnection.subscribe(service, path, iface, member, cb)` with empty
-  = any, callback `(args, path)`. Not done: async (Promise) replies — a
-  handler answers synchronously (quirk #33 blocks awaiting a JS promise
-  from C++); `InterfacesAdded` (export the tree before registering);
+  = any, callback `(args, path)`. Delayed replies LANDED (2026-10-21):
+  `async: true` export methods get a reply handle (resolve/reject, NoReply
+  on GC), so ReadValue/WriteValue handlers may return a Promise (no C++
+  awaiting — quirk #33 sidestepped; Qt's in-process loop refuses delayed
+  replies, so the test calls via gdbus on the session bus — `bus:
+  "session"` option, BlueZ's policy blocks it on the system bus). Not done:
+  `InterfacesAdded` (export the tree before registering);
   `AcquireWrite`/`AcquireNotify` (fd passing). Tests:
   `tests/test-bluez-gatt.js` drives its own exported tree over the system
   bus exactly as BlueZ would (no radio) + `QOREJS_BT_GATT=1` registers
@@ -203,3 +208,30 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   event — a phone connects from a fresh random address, so BlueZ CREATES
   the Device1 object already connected (`InterfacesAdded`), no
   `PropertiesChanged`; `onConnection` now watches both (re-verified).
+
+- **Pairing agent — LANDED (2026-10-21), phone bonding check pending.**
+  `lib/bluez-agent.js` exports `org.bluez.Agent1` and registers it with
+  `AgentManager1` (`RegisterAgent` + optional `RequestDefaultAgent`);
+  handler names are BlueZ's. Prerequisite landed in `Qore.DBus`: delayed
+  replies — an `async: true` export method gets a JS-owned
+  `JsDBusPendingReply` (resolve/reject; first answer wins; `NoReply` when
+  GC drops it unanswered), so a handler can answer later or from a Promise
+  without C++ awaiting one (quirk #33 sidestepped). Same switch made GATT
+  `ReadValue`/`WriteValue` handlers Promise-capable. Findings: (a) Qt's
+  in-process loop refuses delayed replies ("local-loop message cannot have
+  delayed replies") — only answers given before the function returns reach
+  a same-process caller; tests call from gdbus. (b) BlueZ's system-bus
+  policy refuses a user's calls to `Agent1` / `GattCharacteristic1` — the
+  out-of-process tests run on the session bus (`bus: "session"` option).
+  (c) A thrown non-Error (`throw gatt.error(...)`) reaches the export as a
+  plain return value — on an async method it would never be answered; both
+  modules catch on every path. Policy: a missing request handler REJECTS
+  (only the fixed `Passkey`/`PinCode` options answer by themselves).
+  Tests: `tests/test-bluez-agent.js` (fixed passkey, sync/Promise/error()
+  answers, value checks, notices, Release; `QOREJS_BT_AGENT=1` registers as
+  default with the real BlueZ), `test-dbus-export.js` async stage,
+  `test-bluez-gatt.js` Promise stage. Example: `bluetooth-peripheral.js
+  secure` (`fff3` `encrypt-authenticated-read`, DisplayOnly agent printing
+  the passkey). Not done: a `pair(address)` helper for the central side
+  (`Device1.Pair` via `callAsync` hits Qt's 25 s default call timeout while
+  the user types); `Trusted` handling.

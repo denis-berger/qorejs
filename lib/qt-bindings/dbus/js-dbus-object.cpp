@@ -21,6 +21,57 @@ void sendError(const QDBusConnection& conn, const QDBusMessage& msg,
         conn.send(msg.createErrorReply(name, text));
 }
 
+// The reply body for a method's JS result (a synchronous return or a
+// resolve()d value): a { __dbusError, message } object => false with the
+// named error; otherwise encoded per the 'out' types ("" -> nothing; 1 type
+// -> the value itself; n types -> a JS array). An encoding failure => false
+// with InvalidArgs.
+bool replyArgs(const QJSValue& result, const QStringList& outTypes,
+               const QString& member, QVariantList* outArgs,
+               QString* errName, QString* errText)
+{
+    if (result.isObject()) {
+        const QJSValue name = result.property(QStringLiteral("__dbusError"));
+        if (name.isString() && !name.toString().isEmpty()) {
+            const QJSValue text = result.property(QStringLiteral("message"));
+            *errName = name.toString();
+            *errText = text.isString() && !text.toString().isEmpty()
+                           ? text.toString() : name.toString();
+            return false;
+        }
+    }
+    if (outTypes.isEmpty())
+        return true;
+    *errName = QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs");
+    if (outTypes.size() == 1) {
+        QVariant encoded;
+        QString err;
+        if (!DbusMarshal::encodeArgument(result, outTypes[0], &encoded, &err)) {
+            *errText = QStringLiteral("Method %1 return value: %2").arg(member, err);
+            return false;
+        }
+        outArgs->append(encoded);
+        return true;
+    }
+    if (!result.isArray()) {
+        *errText = QStringLiteral("Method %1 returns %2 values; the JS function "
+                                  "must return an array").arg(member).arg(outTypes.size());
+        return false;
+    }
+    for (qsizetype i = 0; i < outTypes.size(); ++i) {
+        QVariant encoded;
+        QString err;
+        if (!DbusMarshal::encodeArgument(result.property(quint32(i)), outTypes[i],
+                                         &encoded, &err)) {
+            *errText = QStringLiteral("Method %1 return value %2: %3")
+                           .arg(member).arg(i + 1).arg(err);
+            return false;
+        }
+        outArgs->append(encoded);
+    }
+    return true;
+}
+
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -291,6 +342,18 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg,
     for (const QVariant& a : args)
         jsArgs.append(DbusMarshal::convertVariant(m_engine, a));
 
+    if (m.async) {
+        // A virtual object's call is never auto-answered, so keeping the
+        // message is all a delayed reply needs.
+        auto* pending = new JsDBusPendingReply(msg, conn, outTypes);
+        QJSEngine::setObjectOwnership(pending, QJSEngine::JavaScriptOwnership);
+        jsArgs.append(m_engine->newQObject(pending));
+        const QJSValue r = m.call.call(jsArgs);
+        if (r.isError())
+            pending->reject(QString::fromLatin1(kJsErrorName), r.toString());
+        return true;
+    }
+
     QJSValue result = m.call.call(jsArgs);
 
     // A JS throw becomes an error reply; V4 reports the exception as an
@@ -300,59 +363,60 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg,
         return true;
     }
 
-    // { __dbusError: "org.bluez.Error.Rejected", message: "..." } — the
-    // caller-named D-Bus error.
-    if (result.isObject()) {
-        const QJSValue errName = result.property(QStringLiteral("__dbusError"));
-        if (!errName.isUndefined() && errName.isString() && !errName.toString().isEmpty()) {
-            const QJSValue errText = result.property(QStringLiteral("message"));
-            sendError(conn, msg, errName.toString(),
-                      errText.isString() && !errText.toString().isEmpty()
-                          ? errText.toString() : errName.toString());
-            return true;
-        }
-    }
-
-    // Marshal the reply per the declared 'out' signature:
-    // "" -> ignore result; 1 type -> the value itself; n types -> a JS array.
     QVariantList outArgs;
-    if (!outTypes.isEmpty()) {
-        if (outTypes.size() == 1) {
-            QVariant encoded;
-            QString err;
-            if (!DbusMarshal::encodeArgument(result, outTypes[0], &encoded, &err)) {
-                sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
-                          QStringLiteral("Method %1 return value: %2")
-                              .arg(member, err));
-                return true;
-            }
-            outArgs.append(encoded);
-        } else {
-            if (!result.isArray()) {
-                sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
-                          QStringLiteral("Method %1 returns %2 values; the JS "
-                                         "function must return an array")
-                              .arg(member).arg(outTypes.size()));
-                return true;
-            }
-            for (qsizetype i = 0; i < outTypes.size(); ++i) {
-                QVariant encoded;
-                QString err;
-                if (!DbusMarshal::encodeArgument(result.property(quint32(i)),
-                                                 outTypes[i], &encoded, &err)) {
-                    sendError(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"),
-                              QStringLiteral("Method %1 return value %2: %3")
-                                  .arg(member).arg(i + 1).arg(err));
-                    return true;
-                }
-                outArgs.append(encoded);
-            }
-        }
+    QString errName, errText;
+    if (!replyArgs(result, outTypes, member, &outArgs, &errName, &errText)) {
+        sendError(conn, msg, errName, errText);
+        return true;
     }
 
     if (msg.isReplyRequired())
         conn.send(msg.createReply(outArgs));
     return true;
+}
+
+// -----------------------------------------------------------------------------
+// JsDBusPendingReply
+
+JsDBusPendingReply::JsDBusPendingReply(const QDBusMessage& call,
+                                       const QDBusConnection& conn,
+                                       const QStringList& outTypes)
+    : m_call(call)
+    , m_conn(conn)
+    , m_outTypes(outTypes)
+{
+    m_call.setDelayedReply(true);
+}
+
+JsDBusPendingReply::~JsDBusPendingReply()
+{
+    if (!m_answered)
+        sendError(m_conn, m_call, QStringLiteral("io.qorejs.Error.NoReply"),
+                  QStringLiteral("Method %1 was never answered").arg(m_call.member()));
+}
+
+void JsDBusPendingReply::resolve(const QJSValue& value)
+{
+    if (m_answered)
+        return;
+    m_answered = true;
+    QVariantList outArgs;
+    QString errName, errText;
+    if (!replyArgs(value, m_outTypes, m_call.member(), &outArgs, &errName, &errText)) {
+        sendError(m_conn, m_call, errName, errText);
+        return;
+    }
+    if (m_call.isReplyRequired())
+        m_conn.send(m_call.createReply(outArgs));
+}
+
+void JsDBusPendingReply::reject(const QString& name, const QString& message)
+{
+    if (m_answered)
+        return;
+    m_answered = true;
+    sendError(m_conn, m_call, name.isEmpty() ? QString::fromLatin1(kJsErrorName) : name,
+              message.isEmpty() ? name : message);
 }
 
 // -----------------------------------------------------------------------------

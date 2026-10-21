@@ -13,7 +13,9 @@ Default mode asserts the imperative-export methods; "decl" asserts the one
 method from the declarative QML fixture; "props" asserts served properties
 (Get/GetAll types, read-only and writable Set, Introspect, PropertiesChanged);
 "tree" asserts an ObjectManager root (GetManagedObjects with typed props) and
-container-typed methods (a{sv} in, ay in/out) — the BlueZ GATT app shape. Prints one "PASS <name>" line per
+container-typed methods (a{sv} in, ay in/out) — the BlueZ GATT app shape;
+"async" asserts delayed replies (resolve later, via a Promise, reject, bad
+value, first answer wins, synchronous throw, dropped handle). Prints one "PASS <name>" line per
 assertion; exits nonzero on any failure.
 """
 
@@ -116,6 +118,29 @@ def tree(service, root):
     check("om-introspect", 'interface name="org.freedesktop.DBus.ObjectManager"' in xml)
 
 
+def async_(service, path, interface):
+    bus = dbus.SessionBus()
+    iface = dbus.Interface(bus.get_object(service, path), interface)
+    r = iface.Later(dbus.UInt32(21), timeout=5)
+    check("async-resolve-later", r == 42 and isinstance(r, dbus.UInt32), f"got {r!r}")
+    r = iface.ViaPromise(dbus.UInt32(1), timeout=5)
+    check("async-via-promise", r == 2, f"got {r!r}")
+    r = iface.Pair(timeout=5)
+    check("async-multi-out", list(r) == ["a", 7], f"got {r!r}")
+    expect_error("async-reject", lambda: iface.LaterFail(timeout=5),
+                 "io.qorejs.Error.Rejected")
+    expect_error("async-dbus-error-object", lambda: iface.ErrorObject(timeout=5),
+                 "org.bluez.Error.Canceled")
+    expect_error("async-bad-value", lambda: iface.BadValue(timeout=5),
+                 "org.freedesktop.DBus.Error.InvalidArgs")
+    r = iface.Twice(timeout=5)
+    check("async-first-answer-wins", r == 1, f"got {r!r}")
+    expect_error("async-sync-throw", lambda: iface.Throws(timeout=5),
+                 "io.qorejs.Error.JsError")
+    expect_error("async-dropped", lambda: iface.Dropped(timeout=8),
+                 "io.qorejs.Error.NoReply")
+
+
 def main():
     service, path, interface = sys.argv[1], sys.argv[2], sys.argv[3]
     mode = sys.argv[4] if len(sys.argv) > 4 else "main"
@@ -125,6 +150,9 @@ def main():
         return
     if mode == "tree":
         tree(service, path)
+        return
+    if mode == "async":
+        async_(service, path, interface)
         return
 
     bus = dbus.SessionBus()

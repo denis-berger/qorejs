@@ -6,8 +6,15 @@
 //   fff1  read, notify   a counter; ticks once a second while a central is
 //                        subscribed, and takes the value of every fff2 write
 //   fff2  write          logged, then echoed into fff1
+//   fff3  read (secure)  only with "secure": readable after AUTHENTICATED
+//                        pairing ("encrypt-authenticated-read"); the phone
+//                        asks for a passkey, which this script prints
+//                        (lib/bluez-agent.js, DisplayOnly, default agent)
 //
-//   qorejs examples/bluetooth-peripheral.js [seconds]      (Ctrl-C stops early)
+//   qorejs examples/bluetooth-peripheral.js [seconds] [secure]  (Ctrl-C stops early)
+//
+// After a "secure" run the bond persists on both sides: forget it on the
+// phone and here (bluetoothctl remove <address>) to pair afresh.
 //
 // From a phone: nRF Connect -> Scanner -> "qorejs" -> Connect; read fff1,
 // tap the notify arrows, write to fff2. Unlike Qt's peripheral role, every
@@ -15,9 +22,12 @@
 // writes.
 var gatt = require("../lib/bluez-gatt");
 var LEAdvertisement = require("../lib/bluez-advertisement").LEAdvertisement;
+var bluezAgent = require("../lib/bluez-agent");
 
-var seconds = parseInt(argv[1], 10) || 300;
-var counter = 0, tick = null;
+var args = argv.slice(1);
+var secure = args.indexOf("secure") !== -1;
+var seconds = parseInt(args.filter(function (a) { return a !== "secure"; })[0], 10) || 300;
+var counter = 0, tick = null, agent = null;
 
 var app = new gatt.GattApplication();
 var svc = app.addService({ UUID: "fff0" });
@@ -58,6 +68,30 @@ svc.addCharacteristic({
     }
 });
 
+if (secure) {
+    svc.addCharacteristic({
+        UUID: "fff3",
+        Flags: ["encrypt-authenticated-read"],
+        ReadValue: function (options) {
+            console.log("secure read of fff3 by " + (options.device || "?"));
+            return "bonded";
+        }
+    });
+    // DisplayOnly: this side shows a passkey, the phone types it in — an
+    // authenticated (MITM-protected) bond.
+    agent = new bluezAgent.Agent({
+        Capability: "DisplayOnly",
+        DisplayPasskey: function (device, passkey, entered) {
+            if (entered === 0)
+                console.log("PAIRING " + bluezAgent.addressOf(device) + ": enter passkey " +
+                            ("00000" + passkey).slice(-6) + " on the phone");
+        },
+        RequestAuthorization: function (device) { return true; },
+        AuthorizeService: function (device, uuid) { return true; },
+        Cancel: function () { console.log("pairing canceled"); }
+    });
+}
+
 app.onConnection = function (address, connected) {
     console.log((connected ? "connected: " : "disconnected: ") + address);
 };
@@ -73,13 +107,17 @@ var adv = new LEAdvertisement({
 function stop(code) {
     if (tick) clearInterval(tick);
     adv.unregister().then(function () { return app.unregister(); })
+        .then(function () { return agent && agent.unregister(); })
         .then(function () { exit(code); }, function () { exit(code); });
 }
 
-app.register().then(function () {
+(agent ? agent.register({ default: true }) : Promise.resolve()).then(function () {
+    return app.register();
+}).then(function () {
     return adv.register();
 }).then(function () {
-    console.log("serving fff0 as \"qorejs\" for " + seconds + " s");
+    console.log("serving fff0 as \"qorejs\" for " + seconds + " s" +
+                (secure ? " (fff3 needs pairing)" : ""));
     setTimeout(function () { stop(0); }, seconds * 1000);
     onSignal("SIGINT", function () { stop(0); });
 }).catch(function (e) {
