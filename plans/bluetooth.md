@@ -230,8 +230,9 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   back by gdbus; `QOREJS_BT_ADV=1` live coded register / update /
   unregister). `examples/bluetooth-beacon.qml` rewritten on it (also runs
   under `qoreml`). The JS module stays (Promise API). Not done: the same
-  for the GATT server / agent; on-air check of the element's updates
-  (BlueZ side verified only).
+  for the GATT server / agent. Phone check 2026-10-21 (Pixel 9a, nRF
+  Connect): `bluetooth-beacon.qml coded` seen on LE Coded, counter moving
+  with the binding.
 
 - **Pairing agent — LANDED, phone-bonded (2026-10-21).**
   `lib/bluez-agent.js` exports `org.bluez.Agent1` and registers it with
