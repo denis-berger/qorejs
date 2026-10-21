@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Qore.LogNet NetworkBackend syslog format over UDP (RFC 5424, RFC 5426
+// Log.Net NetworkBackend syslog format over UDP (RFC 5424, RFC 5426
 // transport): one datagram per record. In-process loopback — a QUdpSocket
 // (qore:network) bound as the receiver gets what the connect-mode UDP backend
 // sends. Asserts datagram count (one per record, no coalescing/splitting) and

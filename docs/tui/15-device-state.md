@@ -159,7 +159,7 @@ QOREJS_REMOTE_LOG=off qorejs --remote-state pi.local app.qml   # channel muted
 `QOREJS_REMOTE_LOG` sends a `logfilter` frame, so the filtering happens **at the
 device** — a muted channel costs no bandwidth. Levels are the usual
 `dbg`/`inf`/`wrn`/`err` plus `off`; the frame also carries per-category
-`filters` (the control shape `Qore.LogNet`'s listen mode uses), which a custom
+`filters` (the control shape `Log.Net`'s listen mode uses), which a custom
 host can send at any time to re-narrow a live subscription. Inbound log traffic
 is only ever this: a client narrows what it receives, it never injects a record
 into the device.

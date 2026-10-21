@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Qore.LogNet listen-role per-connection filter (plan §7, step 4): a client can
+// Log.Net listen-role per-connection filter (plan §7, step 4): a client can
 // send a newline-framed JSON control line to narrow what IT receives, without
 // affecting other clients or the static backend filter. Here the client
 // subscribes to ONLY the "net" category ({"default":"off","filters":{"net":

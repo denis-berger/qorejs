@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Qore.LogNet NetworkBackend (plan §7.3, syslog format): RFC 5424 wire frames.
+// Log.Net NetworkBackend (plan §7.3, syslog format): RFC 5424 wire frames.
 // In-process loopback — a QTcpServer (qore:network) receives what a
 // NetworkBackend (qore:lognet) sends, so no external listener (nc/rsyslog).
 // Covers: PRI = facility·8 + severity for the FULL severity table

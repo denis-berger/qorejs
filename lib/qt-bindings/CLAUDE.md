@@ -28,7 +28,10 @@ public:
   (namespace for `require('qore:<name>')`, via `extern "C"
   qorejs_register_module(engine, tracker)`; tracker pointer crosses the
   boundary) + `QML_NAMED_ELEMENT` types (`import Qore.<Name>`, runs under
-  `qoreml`). Never add them to `register-all.cpp`.
+  `qoreml`). Never add them to `register-all.cpp`. Exception: `lognet` is a
+  require-only shim over `QoreLog::Net` (no qmldir; the loader falls back to
+  `Qore/LogNet/libqore-lognet.so`) — its QML door is `import Log.Net`
+  (`lib/log/qml-net`).
 - `Process`/`FileSystemWatcher` QML registration: `register-qml-bindings.cpp`.
 - A binding that retains the tracker must `GcPin` its wrapper
   (`lib/qore-core/gc-pin.h`).

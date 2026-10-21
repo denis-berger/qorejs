@@ -7,7 +7,8 @@ CommonJS `require(path)`: resolve relative to caller, then `moduleSearchDirs()`
 `<exe-dir>/../lib/qorejs/js` (`QOREJS_JS_RELDIR`, prefix installs), then
 `/usr/lib/qorejs/js`. `.js`/`.json` only; cache by
 realpath; shebang stripped. `qore:<name>` dlopens the plugin from the QML import
-paths, returns a namespace of Q-prefixed constructors, installs NO globals;
+paths (`Qore/<Seg>/qmldir`'s plugin, else `libqore-<name>.so` for a
+require-only shim like lognet), returns a namespace of Q-prefixed constructors, installs NO globals;
 missing plugin throws at `require`. `qrc:/`/`:/` loads from Qt resources (cache
 key = `:/` path, `__dirname` e.g. `:/qorejs`) — how embedded hosts reach
 `lib/device-proxy.js`. `importModule` has no such branch, and refuses (TypeError)

@@ -1,16 +1,15 @@
-#include "js-network-backend.h"
+#include <qorelog/network-backend.h>
 
 #include <QJSValue>
 #include <QQmlEngine>
 
 class EventTracker;
 
-// JS door for `require('qore:lognet')` (the QML door is the declarative
-// QML_NAMED_ELEMENT(NetworkBackend) type, registered by qt_add_qml_module).
-// Builds a namespace with the NetworkBackend constructor WITHOUT touching the
-// engine global object. The auto-quit tracker is ignored: a log sink is passive
-// (it only writes when something else logs) and must not hold the host loop
-// alive on its own.
+// JS door for `require('qore:lognet')` onto QoreLog::Net (the QML door is
+// `import Log.Net`, lib/log/qml-net). Builds a namespace with the
+// NetworkBackend constructor WITHOUT touching the engine global object. The
+// auto-quit tracker is ignored: a log sink is passive (it only writes when
+// something else logs) and must not hold the host loop alive on its own.
 //
 // extern "C" + default visibility so the require loader resolves it by name
 // (see lib/qore-runtime/native-bindings.cpp).

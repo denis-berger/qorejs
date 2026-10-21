@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Qore.LogNet NetworkBackend listen-role (plan §7, step 3): mode="listen" binds
+// Log.Net NetworkBackend listen-role (plan §7, step 3): mode="listen" binds
 // a port and BROADCASTS each record to connected clients (a dev laptop `nc
 // device port` tails). In-process: the backend listens, a QTcpSocket client
 // (qore:network) connects, and we assert the client receives records logged

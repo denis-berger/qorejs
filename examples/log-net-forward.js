@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // log-net-forward.js — a headless DEVICE that forwards its logs to a collector
-// over the network, via the Qore.LogNet connect-mode NetworkBackend. Point it at
+// over the network, via the Log.Net connect-mode NetworkBackend. Point it at
 // a `log-net-collector.js` (or any TCP collector) and every Log record is shipped
 // as a JSONL line.
 //

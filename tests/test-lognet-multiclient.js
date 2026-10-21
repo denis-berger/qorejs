@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Qore.LogNet listen-role per-connection filter ISOLATION (plan §7, step 4):
+// Log.Net listen-role per-connection filter ISOLATION (plan §7, step 4):
 // each client's filter is independent, a new control line REPLACES that client's
 // filter, and a malformed control line is ignored (no crash, no effect). Two
 // clients on one backend:

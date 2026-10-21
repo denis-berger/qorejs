@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Qore.LogNet NetworkBackend (plan §7, step 2): a LogBackend that ships records
+// Log.Net NetworkBackend (plan §7, step 2): a LogBackend that ships records
 // OUT over a socket to a host:port. In-process loopback: a QTcpServer (from
 // qore:network) receives what a NetworkBackend (from qore:lognet) sends, so the
 // test needs no external listener (nc). Exercises the JSON wire format AND the

@@ -123,9 +123,13 @@ QJSValue NativeBindings::load(const QString& request)
             continue;
         const QString dir = qoreDir.filePath(seg);
         const QString qmldir = QDir(dir).filePath(QStringLiteral("qmldir"));
-        if (!QFile::exists(qmldir))
-            continue;
-        const QString plugin = pluginNameFromQmldir(qmldir);
+        // A require-only shim (no QML door, e.g. qore:lognet — the QML door is
+        // a separate module) ships no qmldir, so `import Qore.<Seg>` stays
+        // "not installed"; its library is named libqore-<name>.so by
+        // convention.
+        const QString plugin = QFile::exists(qmldir)
+            ? pluginNameFromQmldir(qmldir)
+            : QStringLiteral("qore-") + name;
         if (plugin.isEmpty())
             continue;
         const QString candidate =

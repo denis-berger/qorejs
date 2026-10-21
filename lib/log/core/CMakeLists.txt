@@ -26,6 +26,8 @@ add_library(QoreLog::Core ALIAS qorelog)
 target_include_directories(qorelog PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(qorelog PUBLIC Qt6::Core)
 target_compile_options(qorelog PRIVATE -Wall -Wextra -Wpedantic)
+# moc JSON so QML modules can describe LogBackend subclasses (Log.Net).
+qt_extract_metatypes(qorelog)
 
 # Standard lib dir, like libqore-core.so: the QML plugins under the import dir
 # reach it through their $ORIGIN RUNPATH (qorelog_install_qml_plugin).

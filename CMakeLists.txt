@@ -56,7 +56,7 @@ option(QOREJS_BUILD_SQL     "Build the Qore.Sql binding plugin (Qt6::Sql)"      
 option(QOREJS_BUILD_DBUS    "Build the Qore.DBus binding plugin (Qt6::DBus)"       ON)
 option(QOREJS_BUILD_SERIAL  "Build the Qore.Serial binding plugin (Qt6::SerialPort)" ON)
 option(QOREJS_BUILD_HTTPSERVER "Build the Qore.HttpServer binding plugin (Qt6::HttpServer)" ON)
-option(QOREJS_BUILD_LOGNET  "Build the Qore.LogNet log-sink plugin (Qt6::Network + Log)" ON)
+option(QOREJS_BUILD_LOGNET  "Build the network log sink (QoreLog::Net, import Log.Net, require('qore:lognet'); Qt6::Network)" ON)
 # JLink has NO build-time dependency on SEGGER's libjlinkarm.so — it is dlopen'd
 # at runtime (plans/done/rtt-terminal.md §D3), so this can default ON safely: the
 # build succeeds on a machine that has never seen SEGGER software, and the
@@ -167,7 +167,9 @@ add_subdirectory(lib/qore-runtime)
 # the qorejs executable) under EMSCRIPTEN, so the Sys/Fs/.../Log globals exist
 # in the browser too (plans/wui-local-home.md §3.A milestone C).
 add_subdirectory(lib/qore-qml)
-add_subdirectory(lib/log)   # host-portable Log plugin (pure Core+Qml, like qore-qml)
+# QoreLog: libqorelog + `Log` QML module; the network sink follows LOGNET.
+set(QORELOG_BUILD_NET ${QOREJS_BUILD_LOGNET})   # normal var overrides the option (CMP0077)
+add_subdirectory(lib/log)
 # Everything in this block is a SHARED QML-module plugin that the wasm host
 # can't load (no dlopen) or link (lib/tui needs native Yoga). lib/wui is built
 # after the block (STATIC under wasm).
@@ -188,7 +190,7 @@ if(QOREJS_BUILD_HTTPSERVER)
     add_subdirectory(lib/qt-bindings/httpserver)
 endif()
 if(QOREJS_BUILD_LOGNET)
-    add_subdirectory(lib/qt-bindings/lognet)   # after lib/log — links QoreLog::Core
+    add_subdirectory(lib/qt-bindings/lognet)   # qore:lognet shim — links QoreLog::Net
 endif()
 if(QOREJS_BUILD_JLINK)
     add_subdirectory(lib/qt-bindings/jlink)

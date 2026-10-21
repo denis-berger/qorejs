@@ -1,4 +1,4 @@
-#include "js-network-backend.h"
+#include <qorelog/network-backend.h>
 
 #include <QCoreApplication>
 #include <QDateTime>

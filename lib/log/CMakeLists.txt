@@ -10,6 +10,8 @@
 #          load it. NOT linked into the qorejs binary; qorejs aliases the
 #          singleton to a bare `Log` JS global via a throwaway `import Log`
 #          component (one backing object, two seams).
+#   net/   libqorelog-net.so (QoreLog::Net) — NetworkBackend (Qt6::Network).
+#   qml-net/  the `Log.Net` QML module (`import Log.Net`) registering it.
 #
 # ZERO qore-core dependency.
 # ----------------------------------------------------------------------------
@@ -27,5 +29,14 @@ function(qorelog_install_qml_plugin target builddir reldir)
             PATTERN "*.so" EXCLUDE)
 endfunction()
 
+option(QORELOG_BUILD_NET "Build the network log sink (QoreLog::Net + Log.Net; Qt6::Network)" ON)
+if(EMSCRIPTEN)
+    set(QORELOG_BUILD_NET OFF)
+endif()
+
 add_subdirectory(core)
 add_subdirectory(qml)
+if(QORELOG_BUILD_NET)
+    add_subdirectory(net)
+    add_subdirectory(qml-net)
+endif()

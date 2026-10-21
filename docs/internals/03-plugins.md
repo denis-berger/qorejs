@@ -1,7 +1,8 @@
 # The `Qore.*` plugins
 
 The optional Qt modules — `Qore.Network`, `Qore.Sql`, `Qore.DBus`, `Qore.Serial`,
-`Qore.HttpServer`, `Qore.LogNet`, `Qore.JLink` — are **not** compiled into the
+`Qore.HttpServer`, `Qore.JLink` — and the `qore:lognet` door onto the
+network log sink (QML: `import Log.Net`, `lib/log/qml-net`) are **not** compiled into the
 binary. Each is a self-contained dlopen'd `.so`
 shipped beside qorejs. This is the one place the "no plugin/dlopen modules" rule
 is reversed, for first-party plugins only (settled in

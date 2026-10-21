@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // log-net-tail.js — a device that BROADCASTS its logs to anyone who dials in,
-// using the Qore.LogNet listen-mode NetworkBackend. Instead of the device dialing
+// using the Log.Net listen-mode NetworkBackend. Instead of the device dialing
 // a collector (see log-net-forward.js), the device is the server and you attach
 // with a plain TCP client to tail it live:
 //

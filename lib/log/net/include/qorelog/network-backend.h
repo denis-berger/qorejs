@@ -3,7 +3,6 @@
 #include <QAbstractSocket>
 #include <QList>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
 
 #include <qorelog/log-backend.h>   // LogBackend base (libqorelog.so)
 
@@ -11,19 +10,18 @@ class QTcpServer;
 class QTcpSocket;
 
 // NetworkBackend — a LogBackend that ships each accepted record OUT over a
-// socket to a configured host:port (plan §7.1, `Qore.LogNet`). It is a SINK,
+// socket to a configured host:port (plans/qml-logging.md §7.1). It is a SINK,
 // never a source: no record flows in. `deferred() == true` because a socket is
 // main-thread-only, so LogCore drains it via the main-thread flush, never inline
 // on the emitting thread.
 //
-// This plugin lives OUTSIDE lib/log (which is pure Core+Qml, host-portable) so
-// that linking Qt6::Network stays off the Log plugin. It subclasses LogBackend
-// across the .so boundary (libqorelog.so exports the vtable/staticMetaObject),
-// mirroring how the Qore.* plugins link libqore-core.so.
-//
-// Two doors, like every Qore.* plugin:
-//   - QML:  import Qore.LogNet → NetworkBackend { host; port; ... } element
-//   - JS:   const { NetworkBackend } = require('qore:lognet')
+// Lives in its own library (libqorelog-net.so, QoreLog::Net) so that linking
+// Qt6::Network stays off the core. Plain C++ — usable without QML:
+//   auto* nb = new NetworkBackend; nb->setProperty("port", 5140);
+//   LogCore::instance()->addBackend(nb);
+// The properties/invokables are what the QML/JS doors expose:
+//   - QML:  import Log.Net → NetworkBackend { host; port; ... } element
+//   - JS (qorejs):  const { NetworkBackend } = require('qore:lognet')
 // Register it on the Log singleton after configuring: Log.addBackend(nb).
 //
 // Transport role (plan §7.1) is the `mode` property:
@@ -45,7 +43,6 @@ class QTcpSocket;
 // LogBackend.
 class NetworkBackend : public LogBackend {
     Q_OBJECT
-    QML_NAMED_ELEMENT(NetworkBackend)
 
     // Collector to dial. `host` may be an IP or a hostname (connectToHost
     // resolves it). Config is set right after construction (QML property block

@@ -36,7 +36,9 @@ run_script() {
         local d b
         for d in "$PLUGIN_DIR"/*/; do
             b=$(basename "$d")
-            if [[ "${b,,}" == "${r,,}" && -f "$d/qmldir" ]]; then
+            # qmldir = a QML-module plugin; libqore-<name>.so = a require-only
+            # shim (qore:lognet), same fallback as native-bindings.cpp.
+            if [[ "${b,,}" == "${r,,}" && ( -f "$d/qmldir" || -f "$d/libqore-${r,,}.so" ) ]]; then
                 found=1
                 break
             fi

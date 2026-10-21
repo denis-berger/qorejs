@@ -1,6 +1,6 @@
 # Log library extraction — the Qt-only logging core as a reusable library
 
-> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–2 done (§9). Builds on the finished
+> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–3 done (§9). Builds on the finished
 > `plans/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
@@ -207,6 +207,14 @@ Each step builds, keeps `tests/run-tests.sh` green, and is its own commit.
    ctor installs the `qmlEngine(obj)->property("logOrigin")` resolver.
 3. **Network sink split** (§4.2) + qorejs `qore:lognet` shim; `Qore.LogNet` → `Log.Net`
    (§8) lands here.
+   ✅ 2026-10-21. `lib/log/net` = `libqorelog-net.so` (`QoreLog::Net`, header
+   `<qorelog/network-backend.h>`, no QML macros); `lib/log/qml-net` = `Log.Net`
+   (`QML_FOREIGN`). `lib/qt-bindings/lognet` is now a plain `.so`
+   (`libqore-lognet.so`, entrypoint only) with NO qmldir, so `import
+   Qore.LogNet` fails "not installed". The `qore:` loader
+   (`native-bindings.cpp`) and `tests/run-tests.sh` `// requires:` gained the
+   matching fallback: no qmldir → `Qore/<Seg>/libqore-<name>.so`.
+   `QOREJS_BUILD_LOGNET` sets `QORELOG_BUILD_NET`.
 4. **Standalone build + install + package config** (§5); add a CI-ish check:
    configure `lib/log` alone against system Qt, build, install to a temp
    prefix, build `lib/log/examples/consumer/` (a tiny `find_package` app).

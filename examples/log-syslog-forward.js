@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // log-syslog-forward.js — a headless DEVICE forwarding its logs to a real syslog
 // collector (rsyslog/syslog-ng, or a plain `nc`) as RFC 5424, via the
-// Qore.LogNet connect-mode NetworkBackend. The syslog sibling of
+// Log.Net connect-mode NetworkBackend. The syslog sibling of
 // log-net-forward.js (which sends JSONL).
 //
 //   Terminal 1 (collector):
