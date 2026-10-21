@@ -4,7 +4,7 @@
 #include <QMutex>
 #include <QString>
 
-#include "log-backend.h"
+#include <qorelog/log-backend.h>
 
 // FileBackend — writes each accepted record as one decorated line to a file
 // (append mode). The decoration the implicit-stderr chain lacks:

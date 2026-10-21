@@ -188,7 +188,7 @@ if(QOREJS_BUILD_HTTPSERVER)
     add_subdirectory(lib/qt-bindings/httpserver)
 endif()
 if(QOREJS_BUILD_LOGNET)
-    add_subdirectory(lib/qt-bindings/lognet)   # after lib/log — links log-module
+    add_subdirectory(lib/qt-bindings/lognet)   # after lib/log — links QoreLog::Core
 endif()
 if(QOREJS_BUILD_JLINK)
     add_subdirectory(lib/qt-bindings/jlink)

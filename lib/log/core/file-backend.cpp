@@ -1,4 +1,4 @@
-#include "log-file-backend.h"
+#include <qorelog/file-backend.h>
 
 #include <QDateTime>
 #include <QFileInfo>

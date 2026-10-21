@@ -1,7 +1,7 @@
-#include "log-core.h"
-#include "log-backend.h"
+#include <qorelog/log-core.h>
+#include <qorelog/log-backend.h>
 #include "log-callback-backend.h"
-#include "log-file-backend.h"
+#include <qorelog/file-backend.h>
 #include "log-logger.h"
 
 #include <QCoreApplication>

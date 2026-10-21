@@ -1,6 +1,6 @@
 #include "log-singleton.h"
-#include "log-backend.h"   // qobject_cast<LogBackend*>
-#include "log-core.h"
+#include <qorelog/log-backend.h>   // qobject_cast<LogBackend*>
+#include <qorelog/log-core.h>
 
 #include <QJSEngine>   // qjsEngine(this)
 #include <QQmlEngine>  // qmlEngine(this) — the engine carrying the session origin

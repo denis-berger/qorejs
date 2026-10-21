@@ -5,8 +5,8 @@
 #include <QString>
 #include <QtGlobal>
 
-#include "log-core.h"     // LogRecord full definition (emitRecord takes it by ref)
-#include "log-filter.h"   // LogFilter (the per-backend category→level matcher) + logSeverityRank
+#include <qorelog/log-core.h>     // LogRecord full definition (emitRecord takes it by ref)
+#include <qorelog/log-filter.h>   // LogFilter (the per-backend category→level matcher) + logSeverityRank
 
 // LogBackend — a pluggable sink for records that have already passed the source
 // gate (the category level, checked pre-handler) AND survived the implicit

@@ -4,7 +4,7 @@
 #include <QJSValue>
 #include <QPointer>
 
-#include "log-backend.h"
+#include <qorelog/log-backend.h>
 
 // CallbackBackend — a LogBackend that hands every accepted record to a JS
 // callback as the history() map ({level,category,file,line,time,msg}). It is

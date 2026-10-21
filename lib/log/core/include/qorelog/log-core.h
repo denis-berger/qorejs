@@ -49,8 +49,8 @@ QtMsgType logTypeFromLabel(const QString& s, QtMsgType fallback = QtDebugMsg);
 QVariantMap logRecordToMap(const LogRecord& r);
 LogRecord logRecordFromMap(const QVariantMap& m);
 
-// LogCore — the process-global dispatch state, living ENTIRELY inside the Log
-// plugin .so (one copy). This is the §2.1 static-lib win: the emission plane
+// LogCore — the process-global dispatch state, living ENTIRELY inside
+// libqorelog.so (one copy). This is the §2.1 static-lib win: the emission plane
 // is libQt6Core.so (which every .so already links), and Qt's one-per-process
 // message-handler slot is the dispatch rendezvous — so no other lib needs to
 // link or symbol-reference LogCore. The `Log` QML singleton (constructed when

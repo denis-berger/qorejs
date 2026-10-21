@@ -1,5 +1,10 @@
 # Log plugin (`plans/qml-logging.md`, `docs/qorejs/14-logging.md`)
 
+- Layout (`plans/log-library.md`): `core/` = SHARED `libqorelog.so`
+  (`QoreLog::Core`, public headers `<qorelog/*.h>`) holding the ONE
+  process-global `LogCore`; `qml/` = the `Log` QML module over it. Never make
+  the core STATIC on desktop (two LogCores, two chained handlers). QML plugins
+  install via `qorelog_install_qml_plugin` (`$ORIGIN` RUNPATH to the lib dir).
 - Fullscreen apps call `Log.muteChain(true)`.
 - Quirk #34: attached-type wrappers forward only property reads, not methods —
   reach methods via a `QObject*` property (`LOG.self.INF(...)`).

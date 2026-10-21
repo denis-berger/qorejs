@@ -6,7 +6,7 @@
 #include <QVector>
 #include <QtGlobal>
 
-#include "log-core.h"   // LogRecord (accepts() reads r.category / r.type)
+#include <qorelog/log-core.h>   // LogRecord (accepts() reads r.category / r.type)
 
 // Severity ranking of QtMsgType. Qt's enum values are NOT in severity order
 // (QtInfoMsg = 4 numerically, between Warning and Critical alphabetically but

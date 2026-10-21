@@ -1,4 +1,4 @@
-#include "log-backend.h"
+#include <qorelog/log-backend.h>
 
 #include <QReadLocker>
 #include <QWriteLocker>

@@ -5,7 +5,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-#include "log-backend.h"   // LogBackend base (from the Log plugin, liblog-module.so)
+#include <qorelog/log-backend.h>   // LogBackend base (libqorelog.so)
 
 class QTcpServer;
 class QTcpSocket;
@@ -18,7 +18,7 @@ class QTcpSocket;
 //
 // This plugin lives OUTSIDE lib/log (which is pure Core+Qml, host-portable) so
 // that linking Qt6::Network stays off the Log plugin. It subclasses LogBackend
-// across the .so boundary (liblog-module.so exports the vtable/staticMetaObject),
+// across the .so boundary (libqorelog.so exports the vtable/staticMetaObject),
 // mirroring how the Qore.* plugins link libqore-core.so.
 //
 // Two doors, like every Qore.* plugin:

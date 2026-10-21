@@ -1,4 +1,4 @@
-#include "log-filter.h"
+#include <qorelog/log-filter.h>
 
 // Compile a category glob ("js.*") into an anchored regex: `*` → `.*` (matches
 // any run incl. dots, per Qt's QT_LOGGING_RULES intuition — spike §8 #3), every

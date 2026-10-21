@@ -1,6 +1,6 @@
 # Log library extraction — the Qt-only logging core as a reusable library
 
-> **Status: PLAN (2026-10-21), decisions taken (§8).** Nothing implemented. Builds on the finished
+> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Step 1 done (§9). Builds on the finished
 > `plans/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
@@ -190,6 +190,12 @@ Each step builds, keeps `tests/run-tests.sh` green, and is its own commit.
 1. **Restructure in place**: move files into `core/` + `qml/`, export the core
    as a SHARED target, QML plugin links it. No API change. Verify one LogCore
    per process (`tests/test-log.sh`, lognet tests, `--serve` origin tests).
+   ✅ 2026-10-21. `Logger`/`CallbackBackend` sit in `core/` (private headers)
+   until step 2; the core links Qt6::Qml PUBLIC until then. Lognet links
+   `QoreLog::Core` (no source-path include). Both log QML plugins now install via
+   `install(TARGETS)` with an `$ORIGIN` RUNPATH to the lib dir
+   (`qorelog_install_qml_plugin`) — `install(DIRECTORY)` copied the build-tree
+   RUNPATH (still true for the other `Qore.*` plugins).
 2. **De-JS the core** (§4.1): category cache, callback factory, origin
    resolver. Re-run `tests/tui/test-serve-origin.sh`,
    `test-logview-origin.sh`, `test-rung5-log.sh`.
