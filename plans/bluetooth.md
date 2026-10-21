@@ -4,7 +4,8 @@ Status: v1 central LANDED (2026-09-07); GATT tier validated against a phone
 (2026-10-19); beacons TX/RX incl. LE Coded LANDED (2026-10-19,
 `lib/bluez-advertisement.js`); GATT peripheral LANDED (2026-10-19,
 `lib/bluez-gatt.js`); both modules phone-checked (2026-10-20); pairing
-agent LANDED and phone-bonded (2026-10-21, `lib/bluez-agent.js`).
+agent LANDED and phone-bonded (2026-10-21, `lib/bluez-agent.js`);
+`LEAdvertisement` QML/JS element LANDED (2026-10-21).
 Records below.
 No separate design doc existed — planned inline in CLAUDE.md.
 
@@ -207,6 +208,30 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   event — a phone connects from a fresh random address, so BlueZ CREATES
   the Device1 object already connected (`InterfacesAdded`), no
   `PropertiesChanged`; `onConnection` now watches both (re-verified).
+
+- **`LEAdvertisement` element — LANDED (2026-10-21).** Asked for a
+  declarative beacon in QML (the JS module needs the qorejs `require`, so
+  no `qoreml`). Decision: a C++ element in the `Qore.Bluetooth` plugin
+  talking to BlueZ over QtDBus directly (plugin now links Qt6::DBus — Qt
+  Bluetooth's Linux backend already depends on it), rather than a `.qml`
+  wrapper over `Qore.DBus` (its `DBusInterface` is not creatable from QML;
+  binding-driven updates clumsy). Both doors (`import Qore.Bluetooth`,
+  `require('qore:bluetooth').LEAdvertisement`). Properties = BlueZ's,
+  lowerCamel; `active` is the wish, a state machine (Idle / Registering /
+  Registered / Unregistering) follows BlueZ and reconciles; changes while
+  registered coalesce into one PropertiesChanged per turn (a binding IS the
+  update). Presence = assigned, and "" counts as absent for
+  `secondaryChannel` / `localName` (a conditional binding must be able to
+  mean legacy). Failures emit `errorOccurred` and drop `active`; never
+  thrown (no engine for a QML-created element's setter). `type` defaults to
+  "peripheral" (the address rule). Findings: a typed array nested in a
+  QVariantMap arrives as `{ "0": b0, ... }` — decoded; an ArrayBuffer as
+  QByteArray. Test: `tests/test-le-advertisement.js` (session bus, read
+  back by gdbus; `QOREJS_BT_ADV=1` live coded register / update /
+  unregister). `examples/bluetooth-beacon.qml` rewritten on it (also runs
+  under `qoreml`). The JS module stays (Promise API). Not done: the same
+  for the GATT server / agent; on-air check of the element's updates
+  (BlueZ side verified only).
 
 - **Pairing agent — LANDED, phone-bonded (2026-10-21).**
   `lib/bluez-agent.js` exports `org.bluez.Agent1` and registers it with

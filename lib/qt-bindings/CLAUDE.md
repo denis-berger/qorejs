@@ -72,6 +72,11 @@ public:
   Value-type signal args (`QBluetoothDeviceInfo`, `QLowEnergyCharacteristic`)
   can't cross to JS — re-emit with a cached QObject handle (`===`-stable),
   refreshed before each emit; return nested `QByteArray`s as hex strings.
+  `LEAdvertisement` (`js-le-advertisement.*`) is NOT a Qt wrapper: it
+  exports BlueZ's `LEAdvertisement1` over QtDBus itself (plugin links
+  Qt6::DBus). Setters never throw (QML-created: no engine) — failures go
+  to `errorOccurred` + `active = false`; a typed array inside a
+  `QVariantMap` arrives as `{ "0": b0, ... }`.
 - **DBus typed calls**: `call/callAsync(..., signature)` encode via
   `DbusMarshal::encodeArgument`; array/dict elements need a Qt metatype
   (`metaTypeFor`), so arrays of structs are refused. Small ints go in a

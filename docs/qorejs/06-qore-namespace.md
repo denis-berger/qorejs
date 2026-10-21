@@ -651,19 +651,21 @@ See `examples/rtt-cli.js` for the `rtt` tool built on this — `probe` / `tap` /
 
 ### `Qore.Bluetooth`
 
-BLE **central** over Qt Bluetooth (beacons and the GATT server role: the two
-BlueZ JS modules at the end of this section) — on Linux the same BlueZ D-Bus backend
+BLE **central** over Qt Bluetooth — on Linux the same BlueZ D-Bus backend
 `bleak` uses (BlueZ >= 5.42): scan/observe (manufacturer/service data, RSSI),
 connect, GATT service discovery, characteristic read/write (three write
-modes), descriptor read/write (notifications via the raw CCCD recipe). No
-peripheral role and no pairing API in v1 — a BlueZ pairing agent is plain
-D-Bus service-side export, see [`Qore.DBus`](#qoredbus).
+modes), descriptor read/write (notifications via the raw CCCD recipe).
+Beacons (incl. LE Coded), the GATT server role and pairing are NOT Qt
+Bluetooth here: they talk to BlueZ D-Bus directly — the `LEAdvertisement`
+element, and three JS modules over [`Qore.DBus`](#qoredbus), at the end of
+this section.
 
 | JS (`require('qore:bluetooth')`) | QML (`import Qore.Bluetooth`) |
 |----------------------------------|-------------------------------|
 | `QBluetoothDeviceDiscoveryAgent` (`start`/`stop`, timeout, signals `deviceFound`/`deviceUpdated`/`finished`/`canceled`/`errorOccurred`) | `BluetoothDeviceDiscoveryAgent` |
 | `Bluetooth.central(device[, adapter])` -> controller | `Bluetooth` singleton |
 | `QLowEnergyController`, `QLowEnergyService` (enum mirrors; instances come from `Bluetooth.central()` / `controller.createServiceObject()`) | — |
+| `LEAdvertisement` (beacon, BlueZ D-Bus; below) | `LEAdvertisement` |
 
 ```js
 const { QBluetoothDeviceDiscoveryAgent, Bluetooth,
@@ -730,14 +732,55 @@ Things worth knowing:
   `{0000fff0-0000-1000-8000-00805f9b34fb}`), not a stored address.
 - Auto-quit: a scan/connect/detail-discovery retains the tracker, so the
   process stays alive while a conversation is pending (HttpServer shape).
+- **From QML**: `import Qore.Bluetooth` gives the agent as an element —
+  `BluetoothDeviceDiscoveryAgent { onDeviceFound: (device) => ... }`, then
+  `setLowEnergyDiscoveryTimeout(ms)` / `start(LowEnergyMethod)` from a
+  zero-interval `Timer`. Beacons are the `LEAdvertisement` element (below);
+  the BlueZ JS modules load in a qorejs-run `.qml` with the `require`
+  global (not under `qoreml`). See `examples/bluetooth-scan.qml` (decodes
+  the qorejs beacon) and `examples/bluetooth-beacon.qml`.
 
-#### Beacons (advertising): `lib/bluez-advertisement.js`
+#### Beacons (advertising): `LEAdvertisement`, `lib/bluez-advertisement.js`
 
 Qt's advertiser has no PHY, no service data and no raw AD data, so
-advertising goes straight through BlueZ: a plain JS module over
-`qore:dbus` that exports an `org.bluez.LEAdvertisement1` object and
-registers it. Option names ARE BlueZ's property names — BlueZ's
-advertising API doc is the manual. No root needed.
+advertising goes straight through BlueZ: an `org.bluez.LEAdvertisement1`
+object exported and registered with the adapter. No root needed. Two
+fronts, same rules (below):
+
+- **`LEAdvertisement` element** (C++, both doors: `import Qore.Bluetooth`
+  and `require('qore:bluetooth').LEAdvertisement`; runs under `qoreml`).
+  Properties are BlueZ's, lowerCamel: `type`, `serviceUuids`,
+  `manufacturerData`, `solicitUuids`, `serviceData`, `data`,
+  `discoverable`, `discoverableTimeout`, `includes`, `localName`,
+  `appearance`, `duration`, `timeout`, `secondaryChannel`, `minInterval`,
+  `maxInterval`, `txPower`; plus `adapter` (`"hci0"`), `active`,
+  `registered`, `path`, `errorString`, signals `errorOccurred(message)` /
+  `released()`.
+
+  ```qml
+  import Qore.Bluetooth
+  LEAdvertisement {
+      secondaryChannel: "Coded"                  // "" = legacy advertising
+      manufacturerData: ({ 0xffff: [0x71, 0x6f, counter] })   // a binding IS the update
+      minInterval: 100; maxInterval: 100
+      active: true                               // register; false = unregister
+      onErrorOccurred: (message) => console.error(message)
+  }
+  ```
+
+  A property is sent once ASSIGNED (D-Bus has no "absent"; an empty
+  `secondaryChannel` / `localName` counts as absent). Bytes: an array of
+  byte values, an `ArrayBuffer`, a typed array or a hex string (the form
+  the scanner reports); dict keys are the company id / AD type (`0xffff`
+  or `"65535"`) or the service uuid. Changes while registered go out as
+  ONE PropertiesChanged per event-loop turn. `type` defaults to
+  `"peripheral"` (rule below). Every failure — a refused combination, bad
+  bytes, a BlueZ error — emits `errorOccurred` and drops `active` back to
+  false; nothing throws. `txPower` follows BlueZ's write-back. Keeps the
+  process alive from register until unregistered.
+- **`lib/bluez-advertisement.js`**: the same as a Promise API over
+  `qore:dbus`; option names ARE BlueZ's property names, and the property
+  set is fixed at construction:
 
 ```js
 // installed: require("qorejs/bluez-advertisement"); in-tree: "../lib/..."
@@ -762,7 +805,8 @@ adv.unregister();                      // Promise; the export keeps the process 
   payload in `ManufacturerData` / `ServiceData`. A scannable extended
   advertisement cannot also carry advertising data (kernel `Invalid
   Parameters`).
-- The property set is fixed at construction; `update()` changes values.
+- `bluez-advertisement.js`: the property set is fixed at construction;
+  `update()` changes values.
 - **A payload that changes needs `Type: "peripheral"`**: BlueZ re-adds the
   set on every `update()`, and a non-connectable one gets a new random
   address each time — a phone sees a new device per update, its counter
@@ -772,7 +816,8 @@ adv.unregister();                      // Promise; the export keeps the process 
   refresh is still in flight.
 - `onRelease` (constructor option) fires if BlueZ drops it (adapter off).
 
-See `examples/bluetooth-beacon.js` (`legacy|1m|2m|coded`).
+See `examples/bluetooth-beacon.js` (module) and `bluetooth-beacon.qml`
+(element), both `legacy|1m|2m|coded`.
 
 #### GATT server (peripheral): `lib/bluez-gatt.js`
 

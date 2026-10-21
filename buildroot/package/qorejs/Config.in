@@ -84,6 +84,7 @@ config BR2_PACKAGE_QOREJS_BLUETOOTH
 	bool "Qore.Bluetooth plugin (BLE central)"
 	default n
 	select BR2_PACKAGE_QT6CONNECTIVITY
+	select BR2_PACKAGE_QT6BASE_DBUS
 	help
 	  BLE central over Qt Bluetooth (scan/observer with manufacturer
 	  data, connect, GATT services/characteristics read/write/notify),
@@ -94,7 +95,8 @@ config BR2_PACKAGE_QOREJS_BLUETOOTH
 
 	  Off by default: only images that actually talk BLE on the target
 	  (e.g. an RPi CM4S with the BT controller enabled) should pull in
-	  Qt6 Connectivity. Pulls in Qt6 Bluetooth.
+	  Qt6 Connectivity. Pulls in Qt6 Bluetooth and Qt6 DBus (the
+	  LEAdvertisement beacon element talks to BlueZ directly).
 
 endif
 
