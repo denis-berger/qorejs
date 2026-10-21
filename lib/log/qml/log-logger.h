@@ -31,10 +31,10 @@ public:
 
     // Returns — creating and caching — the logger for `name`, wrapping the
     // core's process-lifetime category (LogCore::category). The cache is
-    // process-global like the core; loggers are parented to a static owner
-    // (host-thread affinity: creating loggers is expected on the host thread —
-    // a worker that reaches here gets a correctly-serialized insert but a
-    // main-thread-owned QObject).
+    // process-global like the core; loggers are never freed and unparented
+    // (see forName). Thread affinity is the creating thread: creating loggers
+    // is expected on the host thread — a worker that reaches here gets a
+    // correctly-serialized insert but a QObject living on the worker thread.
     static Logger* forName(const QString& name);
 
     Q_INVOKABLE void dbg(const QJSValue& a, const QJSValue& b = {},

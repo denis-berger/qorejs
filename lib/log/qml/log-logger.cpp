@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QJSEngine>
 #include <QLatin1Char>
 #include <QLoggingCategory>
 #include <QMessageLogger>
@@ -20,13 +21,19 @@ Logger::Logger(QLoggingCategory* cat, QObject* parent)
 Logger* Logger::forName(const QString& name)
 {
     static QMutex mutex;
-    static QObject owner;                    // parents every cached Logger
     static QHash<QString, Logger*> cache;
     QMutexLocker lock(&mutex);
     auto it = cache.constFind(name);
     if (it != cache.constEnd())
         return *it;
-    auto* log = new Logger(&QoreLog::LogCore::instance()->category(name), &owner);
+    // Process lifetime, like the category it wraps — deliberately UNPARENTED:
+    // setParent() sends ChildAdded to the parent, and LogCore's origin event
+    // filter sees sent events too. A host-owned parent resolves to "no
+    // session", which cleared the origin of the record this very call was
+    // about to emit (the first Log.get(name) from a session lost its origin).
+    // CppOwnership keeps the JS engine from collecting the unparented object.
+    auto* log = new Logger(&QoreLog::LogCore::instance()->category(name));
+    QJSEngine::setObjectOwnership(log, QJSEngine::CppOwnership);
     cache.insert(name, log);
     return log;
 }
