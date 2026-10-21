@@ -7,8 +7,8 @@
 # Log QML plugin, the lognet sink and any C++ app all link this one copy.
 #
 # Public headers: include/qorelog/*.h (`#include <qorelog/log-core.h>`).
-# Logger / CallbackBackend are still here (they need Qt6::Qml) until the core
-# is de-JS'd (§4.1); their headers are private to lib/log.
+# Qt Core ONLY — everything JS/QML (Logger, CallbackBackend, the qmlEngine
+# origin resolver) lives in the Log QML module (../qml).
 # ----------------------------------------------------------------------------
 file(GLOB QORELOG_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
@@ -24,11 +24,11 @@ else()
 endif()
 add_library(QoreLog::Core ALIAS qorelog)
 target_include_directories(qorelog PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(qorelog PUBLIC Qt6::Core Qt6::Qml)
+target_link_libraries(qorelog PUBLIC Qt6::Core)
 target_compile_options(qorelog PRIVATE -Wall -Wextra -Wpedantic)
 
 # Standard lib dir, like libqore-core.so: the QML plugins under the import dir
-# resolve it through the global CMAKE_INSTALL_RPATH.
+# reach it through their $ORIGIN RUNPATH (qorelog_install_qml_plugin).
 if(NOT EMSCRIPTEN)
     install(TARGETS qorelog
             LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

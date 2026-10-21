@@ -1,6 +1,6 @@
 # Log library extraction — the Qt-only logging core as a reusable library
 
-> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Step 1 done (§9). Builds on the finished
+> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–2 done (§9). Builds on the finished
 > `plans/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
@@ -199,6 +199,12 @@ Each step builds, keeps `tests/run-tests.sh` green, and is its own commit.
 2. **De-JS the core** (§4.1): category cache, callback factory, origin
    resolver. Re-run `tests/tui/test-serve-origin.sh`,
    `test-logview-origin.sh`, `test-rung5-log.sh`.
+   ✅ 2026-10-21. `libqorelog` links only Qt6::Core (no QJS/Qml symbols).
+   Core API: `QLoggingCategory& LogCore::category(name)`,
+   `static setOriginResolver(LogOriginResolver)`; `logger()` and
+   `callbackBackend()` are gone from `LogCore`. `Logger` (+ its cache,
+   `Logger::forName`) and `CallbackBackend` moved to `qml/`; `LogSingleton`'s
+   ctor installs the `qmlEngine(obj)->property("logOrigin")` resolver.
 3. **Network sink split** (§4.2) + qorejs `qore:lognet` shim; `Qore.LogNet` → `Log.Net`
    (§8) lands here.
 4. **Standalone build + install + package config** (§5); add a CI-ish check:

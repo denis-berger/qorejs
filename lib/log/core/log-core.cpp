@@ -1,8 +1,6 @@
 #include <qorelog/log-core.h>
 #include <qorelog/log-backend.h>
-#include "log-callback-backend.h"
 #include <qorelog/file-backend.h>
-#include "log-logger.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -12,16 +10,17 @@
 #include <QMessageLogger>
 #include <QMessageLogContext>
 #include <QMutexLocker>
-#include <QQmlEngine>
 #include <QThread>
 #include <QUrl>
 #include <QVariantMap>
+
+#include <atomic>
 
 LogCore::LogCore(QObject* parent) : QObject(parent) {}
 
 LogCore* LogCore::instance()
 {
-    // Function-local static: one LogCore per process, living in this plugin .so.
+    // Function-local static: one LogCore per process, living in libqorelog.so.
     // Its members (registry, ring) are the single shared copies — not duplicated
     // into every static lib that touches logging (§2.1). As a QObject its thread
     // affinity is the first-constructing thread (the host/main thread — first
@@ -46,11 +45,13 @@ namespace {
 // a session).
 QAtomicInt g_trackOrigins{0};
 thread_local QString g_eventOrigin;
+std::atomic<LogOriginResolver> g_originResolver{nullptr};
 
-// The dynamic-property names the host writes. Deliberately plain properties:
-// they are the whole reason nothing has to link this plugin to reach LogCore.
-constexpr char kEngineOriginProp[] = "logOrigin";     // on a session's QQmlEngine
-constexpr char kScopeOriginProp[]  = "logOriginScope"; // on qApp, around a direct call
+// The dynamic-property name the host writes on qApp around a direct call.
+// Deliberately a plain property: nothing has to link this library to set it.
+// (The per-engine `logOrigin` is read by the resolver the Log QML module
+// installs — the core never sees a QQmlEngine.)
+constexpr char kScopeOriginProp[]  = "logOriginScope";
 
 // The qApp event filter: before each delivery, resolve the receiver's session
 // and park it for the handler. Returns false always — it observes, never eats.
@@ -62,12 +63,11 @@ protected:
     bool eventFilter(QObject* obj, QEvent* ev) override
     {
         Q_UNUSED(ev);
-        // qmlEngine() is a QQmlData lookup on the receiver: null for every plain
-        // QObject (host sockets, timers), the owning engine for anything a
-        // session's document created. A null engine CLEARS the origin, which is
-        // what keeps stickiness from leaking one session's records into another.
-        const QQmlEngine* e = qmlEngine(obj);
-        g_eventOrigin = e ? e->property(kEngineOriginProp).toString() : QString();
+        // An empty result (a plain host QObject, or no resolver) CLEARS the
+        // origin, which is what keeps stickiness from leaking one session's
+        // records into another.
+        const LogOriginResolver resolve = g_originResolver.load(std::memory_order_acquire);
+        g_eventOrigin = resolve ? resolve(obj) : QString();
         return false;
     }
 };
@@ -84,6 +84,11 @@ void LogCore::setTrackOrigins(bool on)
         return;
     m_originFilter = new OriginFilter(this);
     app->installEventFilter(m_originFilter);
+}
+
+void LogCore::setOriginResolver(LogOriginResolver fn)
+{
+    g_originResolver.store(fn, std::memory_order_release);
 }
 
 bool LogCore::trackingOrigins()
@@ -373,12 +378,6 @@ LogBackend* LogCore::fileBackend(const QString& path)
     return new FileBackend(path);
 }
 
-LogBackend* LogCore::callbackBackend(const QJSValue& fn, QJSEngine* eng)
-{
-    // Unparented like fileBackend — addBackend() is what makes it permanent.
-    return new CallbackBackend(fn, eng);
-}
-
 void LogCore::fanOut(const LogRecord& r)
 {
     // Snapshot under the lock so an addBackend() during iteration (another
@@ -444,7 +443,7 @@ void LogCore::flushNow()
 }
 
 // -----------------------------------------------------------------------------
-// Category registry + logger cache
+// Category registry
 
 QLoggingCategory* LogCore::acquireCategory(const QString& name)
 {
@@ -465,15 +464,10 @@ QLoggingCategory* LogCore::acquireCategory(const QString& name)
     return cat;
 }
 
-Logger* LogCore::logger(const QString& name)
+QLoggingCategory& LogCore::category(const QString& name)
 {
-    QMutexLocker lock(&m_registryMutex);   // serialize the cache/registry mutation
-    auto it = m_loggers.constFind(name);
-    if (it != m_loggers.constEnd())
-        return *it;
-    auto* log = new Logger(acquireCategory(name), &m_loggerOwner);
-    m_loggers.insert(name, log);
-    return log;
+    QMutexLocker lock(&m_registryMutex);   // serialize the registry mutation
+    return *acquireCategory(name);
 }
 
 // -----------------------------------------------------------------------------
@@ -481,7 +475,7 @@ Logger* LogCore::logger(const QString& name)
 
 void LogCore::setRules(const QString& line)
 {
-    QMutexLocker lock(&m_registryMutex);   // guards m_rules (shared with logger())
+    QMutexLocker lock(&m_registryMutex);   // guards m_rules (shared with category())
     // QLoggingCategory::setFilterRules REPLACES the active rule set rather than
     // stacking onto it (spike #3 #5), so we keep the accumulated set and re-apply
     // the whole thing each call. Merge by key: a repeated key overwrites.

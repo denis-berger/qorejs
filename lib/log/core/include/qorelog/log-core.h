@@ -3,7 +3,6 @@
 #include <QObject>
 #include <QAtomicInt>
 #include <QHash>
-#include <QJSValue>
 #include <QMutex>
 #include <QString>
 #include <QStringList>
@@ -12,7 +11,6 @@
 #include <QVector>
 
 class QLoggingCategory;
-class Logger;
 class LogBackend;
 
 // A captured record — the shape that flows through the dispatch plane. All
@@ -38,6 +36,14 @@ struct LogRecord {
     qint64 timestampMs = 0;
     QString origin;
 };
+
+// Resolves the session a QObject belongs to, for event-origin attribution
+// (LogCore::setTrackOrigins). Called on the event-loop thread before every
+// delivery while tracking is on, so it must be cheap; return empty for an
+// object outside any session. The Log QML module installs one that reads
+// `logOrigin` off qmlEngine(receiver); without one, only the qApp
+// `logOriginScope` property attributes records.
+using LogOriginResolver = QString (*)(const QObject* receiver);
 
 // The record<->JS vocabulary, shared by history(), LogCore::inject() and any
 // backend that hands a record to a script (CallbackBackend). The map shape is
@@ -81,11 +87,12 @@ public:
     // a Tui InlineRegion is up) its capture handler layered on top of us.
     static void installOnce();
 
-    // Returns — creating and caching — a logger for `name`. The backing
-    // QLoggingCategory is owned by the registry for process lifetime (never
-    // deleted: a category referenced by Qt's global list or a pending emit is
-    // UAF if freed — spike #3 #1).
-    Logger* logger(const QString& name);
+    // Returns — creating on first use — the QLoggingCategory for `name`, owned
+    // by the registry for process lifetime (never deleted: a category
+    // referenced by Qt's global list or a pending emit is UAF if freed — spike
+    // #3 #1). Usable directly with the Qt macros: `qCInfo(core->category("net"))`.
+    // Thread-safe. The JS-facing Logger wraps one of these (Log QML module).
+    QLoggingCategory& category(const QString& name);
 
     // Merge `line` ("k=v;k=v", QT_LOGGING_RULES style) into the accumulated
     // rule set, then apply via QLoggingCategory::setFilterRules. Qt's
@@ -141,15 +148,6 @@ public:
     // addBackend. Exposed to JS/QML as Log.fileBackend(path).
     LogBackend* fileBackend(const QString& path);
 
-    // Factory for a CallbackBackend invoking `fn` with the record map (the
-    // history() shape). Ownership follows fileBackend: the JS caller holds it
-    // until addBackend() promotes it to process lifetime. Exposed as
-    // Log.callbackBackend(fn) — the seam a script uses to ship records
-    // somewhere the C++ backends don't know about (a WebSocket session frame).
-    // `eng` converts the record map (QJSValue has no public engine() — the
-    // caller supplies it; LogSingleton uses qjsEngine(this)).
-    LogBackend* callbackBackend(const QJSValue& fn, QJSEngine* eng);
-
     // Snapshot of the ring as records (a C++ consumer — LogView — pulls this on
     // `logged()`; JS/QML use the QVariantList history()). Copied under the ring
     // mutex; safe to read on the main thread.
@@ -169,8 +167,10 @@ public:
     //      such a record is emitted inside the host's own call frame, where
     //      there is no event to scope it;
     //   2. otherwise the origin of the event currently being delivered: a qApp
-    //      event filter reads `logOrigin` off qmlEngine(receiver), i.e. the
-    //      session engine the receiving object belongs to. That is what covers
+    //      event filter asks the origin resolver (setOriginResolver) for the
+    //      receiver's session — with the Log QML module, `logOrigin` off
+    //      qmlEngine(receiver), i.e. the session engine the receiving object
+    //      belongs to. That is what covers
     //      ASYNC records — a document's Timer, signal handler or promise
     //      callback has no host frame at all.
     //
@@ -184,6 +184,11 @@ public:
     // i.e. dropped by a per-peer filter — again lossy, not leaky.
     void setTrackOrigins(bool on);
     static bool trackingOrigins();
+
+    // Install the receiver→origin resolver used by the event filter above.
+    // Process-global; the last call wins, nullptr removes it. Safe to call
+    // before or after setTrackOrigins.
+    static void setOriginResolver(LogOriginResolver fn);
 
     // The origin a record logged right now would carry (the resolution above).
     // Empty when tracking is off. Called on the emitting thread.
@@ -241,16 +246,11 @@ private:
 
     // The registry/rule state is process-global (LogCore is one static). The
     // hot path (handler → append) runs on the emitting thread, but the cold
-    // path (logger()/setRules(), e.g. a worker doing `import Log`) can also run
-    // off the host thread, so guard the QHash/QStringList mutations. Note the
-    // returned Logger is still parented to m_loggerOwner (host thread affinity):
-    // creating loggers is expected on the host thread; a worker that reaches
-    // here gets a correctly-serialized insert but a main-thread-owned QObject.
+    // path (category()/setRules(), e.g. a worker doing `import Log`) can also
+    // run off the host thread, so guard the QHash/QStringList mutations.
     QMutex m_registryMutex;
-    QObject m_loggerOwner;                       // parents Logger instances
     QList<QByteArray> m_ownedCategoryNames;      // UTF-8 bytes outliving each QLoggingCategory
     QHash<QString, QLoggingCategory*> m_categories;  // registry-owned (never freed)
-    QHash<QString, Logger*> m_loggers;           // cache of returned loggers
 
     QMutex m_ringMutex;
     QVector<LogRecord> m_ring;

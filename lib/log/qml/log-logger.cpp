@@ -1,16 +1,35 @@
 #include "log-logger.h"
 
+#include <qorelog/log-core.h>
+
 #include <QByteArray>
+#include <QHash>
 #include <QLatin1Char>
 #include <QLoggingCategory>
 #include <QMessageLogger>
 #include <QMetaType>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QStringList>
 #include <QVariant>
 #include <QtGlobal>
 
 Logger::Logger(QLoggingCategory* cat, QObject* parent)
     : QObject(parent), m_cat(cat) {}
+
+Logger* Logger::forName(const QString& name)
+{
+    static QMutex mutex;
+    static QObject owner;                    // parents every cached Logger
+    static QHash<QString, Logger*> cache;
+    QMutexLocker lock(&mutex);
+    auto it = cache.constFind(name);
+    if (it != cache.constEnd())
+        return *it;
+    auto* log = new Logger(&LogCore::instance()->category(name), &owner);
+    cache.insert(name, log);
+    return log;
+}
 
 // One printf-style emit through the category. QMessageLogger's category
 // overloads (qlogging.h) take a `const QLoggingCategory&` directly, so a

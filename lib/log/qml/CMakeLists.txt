@@ -21,8 +21,6 @@ qt_add_qml_module(log-module
     SOURCES ${LOG_QML_SOURCES}
 )
 target_link_libraries(log-module PUBLIC QoreLog::Core PRIVATE Qt6::Core Qt6::Qml)
-# log-logger.h is still a private core header (§4.1 moves Logger here).
-target_include_directories(log-module PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core)
 target_compile_options(log-module PRIVATE -Wall -Wextra -Wpedantic)
 if(EMSCRIPTEN)
     target_compile_definitions(log-module PRIVATE QT_STATICPLUGIN)

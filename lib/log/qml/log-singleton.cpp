@@ -4,11 +4,28 @@
 
 #include <QJSEngine>   // qjsEngine(this)
 #include <QQmlEngine>  // qmlEngine(this) — the engine carrying the session origin
+#include "log-callback-backend.h"
 #include "log-logger.h"    // complete Logger (QObject subclass) for the QObject* return
+
+namespace {
+
+// The session a QObject belongs to: `logOrigin` on its owning engine. The
+// dynamic property is set by the host (qorejs JsSession::setOrigin) — a plain
+// property, so the host links nothing of ours. qmlEngine() is a QQmlData
+// lookup: null for every plain QObject (host sockets, timers), the owning
+// engine for anything a session's document created.
+QString qmlOriginOf(const QObject* obj)
+{
+    const QQmlEngine* e = qmlEngine(obj);
+    return e ? e->property("logOrigin").toString() : QString();
+}
+
+} // namespace
 
 LogSingleton::LogSingleton(QObject* parent) : QObject(parent)
 {
     LogCore::installOnce();   // chains to the host's current handler
+    LogCore::setOriginResolver(&qmlOriginOf);
     // Relay the core's main-thread change signal out to QML/JS. Both the core
     // and this singleton live on the main thread, so a direct connection keeps
     // the emit on the main thread.
@@ -18,7 +35,7 @@ LogSingleton::LogSingleton(QObject* parent) : QObject(parent)
 
 QObject* LogSingleton::get(const QString& name)
 {
-    return LogCore::instance()->logger(name);
+    return Logger::forName(name);
 }
 
 void LogSingleton::setRules(const QString& line)
@@ -40,7 +57,8 @@ QObject* LogSingleton::callbackBackend(const QJSValue& fn)
 {
     // qjsEngine(this) is the engine that owns this singleton — the same one the
     // callback came from, and the one its record maps must be built with.
-    return LogCore::instance()->callbackBackend(fn, qjsEngine(this));
+    // Unparented like fileBackend — addBackend() is what makes it permanent.
+    return new CallbackBackend(fn, qjsEngine(this));
 }
 
 void LogSingleton::inject(const QVariantMap& rec)
@@ -81,6 +99,5 @@ QString LogSingleton::origin() const
     // silently hide everything.
     if (!LogCore::trackingOrigins())
         return {};
-    const QQmlEngine* e = qmlEngine(this);
-    return e ? e->property("logOrigin").toString() : QString();
+    return qmlOriginOf(this);
 }

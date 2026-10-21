@@ -2,7 +2,8 @@
 
 - Layout (`plans/log-library.md`): `core/` = SHARED `libqorelog.so`
   (`QoreLog::Core`, public headers `<qorelog/*.h>`) holding the ONE
-  process-global `LogCore`; `qml/` = the `Log` QML module over it. Never make
+  process-global `LogCore`, Qt6::Core ONLY (no QJS/Qml — origin via
+  `LogCore::setOriginResolver`); `qml/` = the `Log` QML module over it. Never make
   the core STATIC on desktop (two LogCores, two chained handlers). QML plugins
   install via `qorelog_install_qml_plugin` (`$ORIGIN` RUNPATH to the lib dir).
 - Fullscreen apps call `Log.muteChain(true)`.

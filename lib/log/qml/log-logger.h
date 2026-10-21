@@ -29,6 +29,14 @@ class Logger : public QObject {
 public:
     explicit Logger(QLoggingCategory* cat, QObject* parent = nullptr);
 
+    // Returns — creating and caching — the logger for `name`, wrapping the
+    // core's process-lifetime category (LogCore::category). The cache is
+    // process-global like the core; loggers are parented to a static owner
+    // (host-thread affinity: creating loggers is expected on the host thread —
+    // a worker that reaches here gets a correctly-serialized insert but a
+    // main-thread-owned QObject).
+    static Logger* forName(const QString& name);
+
     Q_INVOKABLE void dbg(const QJSValue& a, const QJSValue& b = {},
                          const QJSValue& c = {}, const QJSValue& d = {});
     Q_INVOKABLE void inf(const QJSValue& a, const QJSValue& b = {},
