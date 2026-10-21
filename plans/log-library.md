@@ -1,6 +1,6 @@
 # Log library extraction — the Qt-only logging core as a reusable library
 
-> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–3 done (§9). Builds on the finished
+> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–4 done (§9). Builds on the finished
 > `plans/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
@@ -119,17 +119,19 @@ Q_LOGGING_CATEGORY(lcNet, "net")       // emission stays pure Qt
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
-    LogCore::installOnce();
-    auto* fb = LogCore::instance()->fileBackend("/var/log/app.log");
-    fb->setFilter("net.*", "wrn");
-    LogCore::instance()->addBackend(fb);
+    QoreLog::LogCore::installOnce();
+    auto* core = QoreLog::LogCore::instance();
+    auto* fb = core->fileBackend("/var/log/app.log");
+    fb->setFilter("net.*", QtWarningMsg);
+    core->addBackend(fb);
     qCInfo(lcNet) << "link up";
     return app.exec();
 }
 ```
 
-Decide (§8, still open) whether to add a namespace and drop the `Q_INVOKABLE` string
-level setters in favor of a `QtMsgType` overload on the C++ side.
+Decided (§8): `namespace QoreLog`, plus C++-only `QtMsgType` overloads of
+`setFilter` / `setDefaultLevel` beside the invokable string forms.
+`LogCore::instance()` stays; no free functions.
 
 ## 5. Build & install
 
@@ -180,8 +182,10 @@ Move `lib/log/` out as-is; qorejs consumes it via git submodule or
    QML module installs the `qmlEngine` resolver.
 4. **Scope**: all of §9, steps 1–6, in-tree. A separate repo (§7) stays deferred.
 
-Still open (decide during step 4): whether the C++ API polish gets a
-namespace / `QtMsgType` overloads / free functions over `instance()`.
+5. **C++ API polish** (decided in step 4): public types in `namespace QoreLog`;
+   C++-only `QtMsgType` overloads for the filter setters; keep
+   `LogCore::instance()`, no free functions. QML-internal types (`LogSingleton`,
+   `Logger`, `CallbackBackend`) stay global — not public API.
 
 ## 9. Steps
 
@@ -218,6 +222,15 @@ Each step builds, keeps `tests/run-tests.sh` green, and is its own commit.
 4. **Standalone build + install + package config** (§5); add a CI-ish check:
    configure `lib/log` alone against system Qt, build, install to a temp
    prefix, build `lib/log/examples/consumer/` (a tiny `find_package` app).
+   ✅ 2026-10-21. `lib/log` builds standalone (`project(QoreLog)`, version read
+   from the qorejs root `project()` — still one number). Options
+   `QORELOG_BUILD_QML` / `QORELOG_BUILD_NET`. Exports `QoreLog::Core` / `::Net`
+   (`find_package(QoreLog [COMPONENTS Net])`, `SameMinorVersion`); headers to
+   `include/qorelog/`. Check: `lib/log/tests/check-standalone.sh` (not in
+   run-tests — second full build). The qorejs install now also ships the
+   headers + `lib/cmake/QoreLog/`. Standalone configure shows Qt's QTP0001 dev
+   warning, same as in-tree; left alone (setting it changes the QML resource
+   prefix).
 5. **Native tests** (QtTest for core/filter/file/net, qml tests for the
    module); qorejs tests stay as integration coverage.
 6. **Docs** (§6) and wasm build check.

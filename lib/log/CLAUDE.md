@@ -6,6 +6,9 @@
   `LogCore::setOriginResolver`); `qml/` = the `Log` QML module over it. Never make
   the core STATIC on desktop (two LogCores, two chained handlers). QML plugins
   install via `qorelog_install_qml_plugin` (`$ORIGIN` RUNPATH to the lib dir).
+  Public C++ types live in `namespace QoreLog`. `lib/log` also builds
+  standalone (`find_package(QoreLog)`); after touching its CMake run
+  `lib/log/tests/check-standalone.sh`.
 - Fullscreen apps call `Log.muteChain(true)`.
 - Quirk #34: attached-type wrappers forward only property reads, not methods —
   reach methods via a `QObject*` property (`LOG.self.INF(...)`).
