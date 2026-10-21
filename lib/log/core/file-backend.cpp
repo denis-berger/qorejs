@@ -17,7 +17,7 @@ FileBackend::FileBackend(const QString& path, QObject* parent)
         qWarning("FileBackend: cannot open '%s' for writing — records will be dropped",
                  qPrintable(path));
     else
-        m_file.write(QStringLiteral("# qorejs log opened\n").toUtf8());
+        m_file.write(QStringLiteral("# log opened\n").toUtf8());
 }
 
 // Uppercase level token for file output (Zephyr-style, plan §4 — what you READ

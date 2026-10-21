@@ -38,8 +38,12 @@ project(QoreLog VERSION ${_qorelog_version} LANGUAGES CXX)
 
 option(QORELOG_BUILD_QML "Build the Log / Log.Net QML modules (Qt6::Qml)" ON)
 option(QORELOG_BUILD_NET "Build the network log sink (QoreLog::Net + Log.Net; Qt6::Network)" ON)
+# Native QtTest suite (tests/, ctest). ON standalone; in-tree qorejs keeps its
+# own suite (tests/run-tests.sh) and opts in with -DQORELOG_BUILD_TESTS=ON.
+option(QORELOG_BUILD_TESTS "Build the QoreLog QtTest suite" ${PROJECT_IS_TOP_LEVEL})
 if(EMSCRIPTEN)
     set(QORELOG_BUILD_NET OFF)
+    set(QORELOG_BUILD_TESTS OFF)
 endif()
 
 if(PROJECT_IS_TOP_LEVEL)
@@ -85,6 +89,11 @@ if(QORELOG_BUILD_NET)
     if(QORELOG_BUILD_QML)
         add_subdirectory(qml-net)
     endif()
+endif()
+
+if(QORELOG_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
 
 # Package config: find_package(QoreLog [COMPONENTS Net]).

@@ -9,6 +9,9 @@
   Public C++ types live in `namespace QoreLog`. `lib/log` also builds
   standalone (`find_package(QoreLog)`); after touching its CMake run
   `lib/log/tests/check-standalone.sh`.
+- Origin event filter sees SENT events too: anything in the log path that
+  sends an event to a host-owned object (e.g. `setParent` → `ChildAdded`)
+  clears the record's origin. Keep the emit path event-free.
 - Fullscreen apps call `Log.muteChain(true)`.
 - Quirk #34: attached-type wrappers forward only property reads, not methods —
   reach methods via a `QObject*` property (`LOG.self.INF(...)`).

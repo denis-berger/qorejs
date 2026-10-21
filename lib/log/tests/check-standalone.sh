@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# QoreLog package check (plans/log-library.md §9 step 4): configure lib/log
-# ALONE against the system Qt, build, install to a temp prefix, then build and
-# run examples/consumer through find_package(QoreLog). Not run by
+# QoreLog package check (plans/log-library.md §9 steps 4–5): configure lib/log
+# ALONE against the system Qt, build, run the native QtTest suite (ctest),
+# install to a temp prefix, then build and run examples/consumer through
+# find_package(QoreLog). Not run by
 # tests/run-tests.sh (it is a second full build); run it by hand or in CI.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,6 +12,7 @@ trap 'rm -rf "$work"' EXIT
 cmake -S "$here" -B "$work/build" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DCMAKE_INSTALL_PREFIX="$work/prefix" >/dev/null
 cmake --build "$work/build" -j >/dev/null
+ctest --test-dir "$work/build" --output-on-failure
 cmake --install "$work/build" >/dev/null
 
 cmake -S "$here/examples/consumer" -B "$work/consumer" \

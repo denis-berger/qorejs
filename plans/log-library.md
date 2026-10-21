@@ -1,6 +1,6 @@
 # Log library extraction — the Qt-only logging core as a reusable library
 
-> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–4 done (§9). Builds on the finished
+> **Status: IN PROGRESS (2026-10-21), decisions taken (§8).** Steps 1–5 done (§9). Builds on the finished
 > `plans/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
@@ -233,4 +233,14 @@ Each step builds, keeps `tests/run-tests.sh` green, and is its own commit.
    prefix).
 5. **Native tests** (QtTest for core/filter/file/net, qml tests for the
    module); qorejs tests stay as integration coverage.
+   ✅ 2026-10-21. `lib/log/tests/`: `tst_logfilter`, `tst_logcore` (incl.
+   FileBackend), `tst_networkbackend`, `tst_logqml` (bare `QQmlEngine`, no
+   QtQuick/qmltestrunner). `QORELOG_BUILD_TESTS` defaults ON standalone, OFF
+   in-tree; `check-standalone.sh` runs them via ctest. §4.3 landed here:
+   FileBackend header is now `# log opened`. Found + fixed: the first
+   `Log.get(name)` from a session lost its origin — parenting the new `Logger`
+   sent `ChildAdded` to a host-owned owner, and the origin event filter (which
+   sees SENT events too) cleared the origin. Cached loggers are now
+   unparented + `CppOwnership`. A QML `Timer` is host-attributed by design
+   (driven by Qt's animation timer) — `tst_logqml` notes it.
 6. **Docs** (§6) and wasm build check.
