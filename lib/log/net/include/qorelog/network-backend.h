@@ -9,6 +9,9 @@
 class QTcpServer;
 class QTcpSocket;
 
+namespace QoreLog {
+
+
 // NetworkBackend — a LogBackend that ships each accepted record OUT over a
 // socket to a configured host:port (plans/qml-logging.md §7.1). It is a SINK,
 // never a source: no record flows in. `deferred() == true` because a socket is
@@ -107,3 +110,5 @@ private:
     QTcpServer* m_server = nullptr;        // listen mode: lazily created, owned
     QList<ClientConn*> m_clients;          // listen mode: accepted connections (owned)
 };
+
+} // namespace QoreLog

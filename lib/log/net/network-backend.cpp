@@ -13,6 +13,8 @@
 #include <QSysInfo>
 #include <QUrl>
 
+namespace QoreLog {
+
 // Uppercase level token (Zephyr-style — what you READ is uppercase even though
 // the Logger methods are camelCase). Kept file-local, mirroring FileBackend's
 // own copy so the backends stay independently readable.
@@ -312,3 +314,5 @@ void NetworkBackend::emitRecord(const LogRecord& r)
         m_socket->connectToHost(m_host, static_cast<quint16>(m_port));
     m_socket->write(bytes);
 }
+
+} // namespace QoreLog

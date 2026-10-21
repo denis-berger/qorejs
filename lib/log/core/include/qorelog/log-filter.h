@@ -8,6 +8,8 @@
 
 #include <qorelog/log-core.h>   // LogRecord (accepts() reads r.category / r.type)
 
+namespace QoreLog {
+
 // Severity ranking of QtMsgType. Qt's enum values are NOT in severity order
 // (QtInfoMsg = 4 numerically, between Warning and Critical alphabetically but
 // above them as an int), so compare via this rank, not the raw QtMsgType.
@@ -52,6 +54,11 @@ public:
     // accept everything the source gate let through).
     void setDefaultLevel(const QString& minLevel);
 
+    // C++ forms of the two above, taking the minimum as a QtMsgType (no "off" —
+    // use the string form for that).
+    void setFilter(const QString& category, QtMsgType minLevel);
+    void setDefaultLevel(QtMsgType minLevel);
+
     // True iff `r` meets this filter's per-category/default minimum.
     bool accepts(const LogRecord& r) const;
 
@@ -62,6 +69,8 @@ public:
     void clear();
 
 private:
+    void setFilterRank(const QString& category, int rank);
+
     // A compiled glob filter key ("js.*" → anchored regex + specificity = count
     // of non-`*` chars, for most-specific-match precedence in accepts()).
     struct GlobFilter {
@@ -74,3 +83,5 @@ private:
     QVector<GlobFilter> m_globs;     // glob patterns, insertion-ordered
     int m_defaultRank = 0;           // accept all by default
 };
+
+} // namespace QoreLog

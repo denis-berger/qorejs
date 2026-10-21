@@ -16,8 +16,6 @@
 // qorejs) can `import Log`. In JS mode qorejs additionally exposes the SAME
 // instance as the bare `Log` global (one backing object, two seams — same
 // pattern as the Qore singletons).
-class LogCore;
-
 class LogSingleton : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Log)

@@ -6,6 +6,8 @@
 
 #include <qorelog/log-backend.h>
 
+namespace QoreLog {
+
 // FileBackend — writes each accepted record as one decorated line to a file
 // (append mode). The decoration the implicit-stderr chain lacks:
 //   [HH:mm:ss.zzz] [INF] [net] connected to hostA  @ net.qml:42
@@ -29,3 +31,5 @@ private:
     QFile m_file;
     QMutex m_writeMutex;
 };
+
+} // namespace QoreLog

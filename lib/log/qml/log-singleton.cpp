@@ -7,6 +7,9 @@
 #include "log-callback-backend.h"
 #include "log-logger.h"    // complete Logger (QObject subclass) for the QObject* return
 
+using QoreLog::LogBackend;
+using QoreLog::LogCore;
+
 namespace {
 
 // The session a QObject belongs to: `logOrigin` on its owning engine. The
@@ -63,7 +66,7 @@ QObject* LogSingleton::callbackBackend(const QJSValue& fn)
 
 void LogSingleton::inject(const QVariantMap& rec)
 {
-    LogCore::instance()->inject(logRecordFromMap(rec));
+    LogCore::instance()->inject(QoreLog::logRecordFromMap(rec));
 }
 
 void LogSingleton::addBackend(QObject* backend)

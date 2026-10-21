@@ -8,6 +8,8 @@
 #include <qorelog/log-core.h>     // LogRecord full definition (emitRecord takes it by ref)
 #include <qorelog/log-filter.h>   // LogFilter (the per-backend category→level matcher) + logSeverityRank
 
+namespace QoreLog {
+
 // LogBackend — a pluggable sink for records that have already passed the source
 // gate (the category level, checked pre-handler) AND survived the implicit
 // stderr chain. Backends are ADDITIONAL sinks: stderr routing stays owned by
@@ -60,6 +62,10 @@ public:
     // accept everything the source gate let through).
     Q_INVOKABLE void setDefaultLevel(const QString& minLevel);
 
+    // C++ forms taking a QtMsgType (not invokable — JS keeps the string API).
+    void setFilter(const QString& category, QtMsgType minLevel);
+    void setDefaultLevel(QtMsgType minLevel);
+
     // Restrict this backend to records carrying `origin` — the per-session
     // attribution of plans/tui-remote.md §6.4, so a per-peer sink on a
     // multi-engine host cannot ship one client's records to another. Empty
@@ -89,3 +95,5 @@ private:
     LogFilter m_filter;                    // guarded by m_filterLock
     QString   m_origin;                    // session scope, "" = any (m_filterLock)
 };
+
+} // namespace QoreLog

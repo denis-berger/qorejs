@@ -1,5 +1,7 @@
 #include <qorelog/log-filter.h>
 
+namespace QoreLog {
+
 // Compile a category glob ("js.*") into an anchored regex: `*` → `.*` (matches
 // any run incl. dots, per Qt's QT_LOGGING_RULES intuition — spike §8 #3), every
 // other char regex-escaped. Qt's own QLoggingCategory rules do the same shape.
@@ -55,6 +57,16 @@ void LogFilter::setFilter(const QString& category, const QString& minLevel)
     const int rank = parseLevelRank(minLevel);
     if (rank < 0)
         return;   // unrecognized level → leave the rule untouched (predictable)
+    setFilterRank(category, rank);
+}
+
+void LogFilter::setFilter(const QString& category, QtMsgType minLevel)
+{
+    setFilterRank(category, logSeverityRank(minLevel));
+}
+
+void LogFilter::setFilterRank(const QString& category, int rank)
+{
     if (category.contains(QLatin1Char('*'))) {
         // Glob key (e.g. "js.*", "*"): compile + append. Exact keys live in the
         // hash for the fast path; globs are scanned in accepts() only on a miss.
@@ -74,6 +86,11 @@ void LogFilter::setDefaultLevel(const QString& minLevel)
     if (rank < 0)
         return;
     m_defaultRank = rank;
+}
+
+void LogFilter::setDefaultLevel(QtMsgType minLevel)
+{
+    m_defaultRank = logSeverityRank(minLevel);
 }
 
 void LogFilter::clear()
@@ -104,3 +121,5 @@ bool LogFilter::accepts(const LogRecord& r) const
     }
     return rank >= min;
 }
+
+} // namespace QoreLog

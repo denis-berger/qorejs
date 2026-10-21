@@ -18,6 +18,6 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* /*tracker*/)
 {
     QJSValue ns = engine->newObject();
     ns.setProperty(QStringLiteral("NetworkBackend"),
-                   engine->newQMetaObject(&NetworkBackend::staticMetaObject));
+                   engine->newQMetaObject(&QoreLog::NetworkBackend::staticMetaObject));
     return ns;
 }

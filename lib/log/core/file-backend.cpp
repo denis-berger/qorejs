@@ -6,6 +6,8 @@
 #include <QUrl>
 #include <QtGlobal>
 
+namespace QoreLog {
+
 FileBackend::FileBackend(const QString& path, QObject* parent)
     : LogBackend(parent), m_file(path)
 {
@@ -58,3 +60,5 @@ void FileBackend::emitRecord(const LogRecord& r)
     m_file.write(line.toUtf8());
     m_file.flush();
 }
+
+} // namespace QoreLog

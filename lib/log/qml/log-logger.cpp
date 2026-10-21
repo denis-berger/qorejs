@@ -26,7 +26,7 @@ Logger* Logger::forName(const QString& name)
     auto it = cache.constFind(name);
     if (it != cache.constEnd())
         return *it;
-    auto* log = new Logger(&LogCore::instance()->category(name), &owner);
+    auto* log = new Logger(&QoreLog::LogCore::instance()->category(name), &owner);
     cache.insert(name, log);
     return log;
 }

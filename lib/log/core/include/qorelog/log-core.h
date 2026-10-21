@@ -11,6 +11,9 @@
 #include <QVector>
 
 class QLoggingCategory;
+
+namespace QoreLog {
+
 class LogBackend;
 
 // A captured record — the shape that flows through the dispatch plane. All
@@ -284,3 +287,5 @@ private:
 
     QObject* m_originFilter = nullptr;           // qApp event filter (setTrackOrigins)
 };
+
+} // namespace QoreLog

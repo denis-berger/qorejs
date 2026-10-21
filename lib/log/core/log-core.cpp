@@ -16,6 +16,8 @@
 
 #include <atomic>
 
+namespace QoreLog {
+
 LogCore::LogCore(QObject* parent) : QObject(parent) {}
 
 LogCore* LogCore::instance()
@@ -497,3 +499,5 @@ void LogCore::setRules(const QString& line)
     m_rules = out;
     QLoggingCategory::setFilterRules(out.join(u'\n'));
 }
+
+} // namespace QoreLog

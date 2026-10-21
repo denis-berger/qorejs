@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-void CallbackBackend::emitRecord(const LogRecord& r)
+void CallbackBackend::emitRecord(const QoreLog::LogRecord& r)
 {
     if (m_inCallback || !m_engine || !m_fn || !m_fn->isCallable())
         return;
@@ -15,7 +15,7 @@ void CallbackBackend::emitRecord(const LogRecord& r)
     // it through the OTHER sinks (the ring/stderr) — writing it with qWarning
     // would land back in this callback on the next flush.
     m_inCallback = true;
-    const QJSValue res = m_fn->call({ m_engine->toScriptValue(logRecordToMap(r)) });
+    const QJSValue res = m_fn->call({ m_engine->toScriptValue(QoreLog::logRecordToMap(r)) });
     m_inCallback = false;
 
     if (res.isError())

@@ -8,6 +8,6 @@
 // element: `NetworkBackend { host: "10.0.0.2"; port: 5140; format: "json" }`.
 struct NetworkBackendForeign {
     Q_GADGET
-    QML_FOREIGN(NetworkBackend)
+    QML_FOREIGN(QoreLog::NetworkBackend)
     QML_NAMED_ELEMENT(NetworkBackend)
 };

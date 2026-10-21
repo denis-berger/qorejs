@@ -37,7 +37,7 @@
 // cheap half of the trade.
 //
 // Created via Log.callbackBackend(fn); registered with Log.addBackend(b).
-class CallbackBackend : public LogBackend {
+class CallbackBackend : public QoreLog::LogBackend {
     Q_OBJECT
 
 public:
@@ -45,7 +45,7 @@ public:
     // back-pointer to its engine (no public QJSValue::engine()), so the factory
     // — LogSingleton, which HAS one via qjsEngine(this) — passes it in.
     CallbackBackend(const QJSValue& fn, QJSEngine* eng, QObject* parent = nullptr)
-        : LogBackend(parent), m_fn(new QJSValue(fn)), m_engine(eng)
+        : QoreLog::LogBackend(parent), m_fn(new QJSValue(fn)), m_engine(eng)
     {
         // Null the pointer WITHOUT deleting: by the time this fires the V4
         // engine is already down, so freeing the value is exactly what must not
@@ -58,7 +58,7 @@ public:
 
     bool deferred() const override { return true; }
 
-    void emitRecord(const LogRecord& r) override;
+    void emitRecord(const QoreLog::LogRecord& r) override;
 
 private:
     QJSValue* m_fn = nullptr;       // leaked (set to nullptr) if the engine dies first
