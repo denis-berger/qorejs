@@ -5,7 +5,9 @@
 //     bus (no BlueZ, so RegisterAgent fails — the export stays) driven from
 //     ANOTHER process with gdbus the way BlueZ would: fixed passkey,
 //     unanswered requests reject, sync / deferred / rejected answers, value
-//     checks, notices, Release; refused options.
+//     checks, notices, Release; refused options; a deferred request the
+//     script drops is answered Failed when gc() collects it, a kept one
+//     survives gc().
 //   - live (QOREJS_BT_AGENT=1): register as the default agent with the real
 //     BlueZ, then unregister (no pairing happens).
 var t = require("../lib/test");
@@ -158,6 +160,38 @@ function handlersStage() {
                 t.equal(agent.active, false, "Release leaves active false");
                 t.ok(has(got.afterRelease, "UnknownObject") || has(got.afterRelease, "UnknownMethod"),
                      "export gone after Release (" + got.afterRelease + ")");
+            });
+            gcStage();
+        });
+    });
+}
+
+// Deferred requests are JS-owned: one the script lets go of is collected and
+// its destructor answers Failed; one the script keeps survives gc().
+function gcStage() {
+    var agent = make({});
+    var kept = null;
+    function collectSoon() {
+        setTimeout(function () { gc(); }, 0);
+        setTimeout(function () { gc(); }, 50);
+    }
+    agent.passkeyRequested.connect(function (r) { r.defer(); collectSoon(); });
+    agent.pinCodeRequested.connect(function (r) {
+        r.defer();
+        kept = r;
+        collectSoon();
+        setTimeout(function () { kept.resolve("1234"); }, 200);
+    });
+    activate(agent).then(function () {
+        runCalls(agent, [
+            ["dropped", "RequestPasskey", [DEV]],
+            ["kept", "RequestPinCode", [DEV]]
+        ], function (got) {
+            t.run("deferred requests and gc()", function () {
+                t.ok(has(got.dropped, "org.bluez.Error.Failed") &&
+                     has(got.dropped, "request dropped unanswered"),
+                     "dropped request answered Failed (" + got.dropped + ")");
+                t.equal(got.kept, "('1234',)", "kept request survives gc(), answers later");
             });
             clearTimeout(guard);
             if (Sys.getenv("QOREJS_BT_AGENT") !== "1") { t.summary(); exit(0); return; }
