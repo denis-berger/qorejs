@@ -1,6 +1,7 @@
 #!/usr/bin/env qorejs
-// Same Log plugin, reached declaratively under any QML host (qorejs, qoreml,
-// or stock `qml`). Versionless imports per the repo convention.
+// The `Log` QML module from any QML host — stock `qml`, qoreml, qorejs:
+//   qml -I <prefix>/lib/qt6/qml lib/log/examples/qml/log.qml
+// Versionless imports per the repo convention.
 import QtQml
 import Log
 

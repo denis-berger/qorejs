@@ -325,8 +325,11 @@ int main(int argc, char** argv)
   (`LogCore::setOriginResolver`), which the `Log` QML module installs.
 - In-tree builds get it via `add_subdirectory(lib/log)`; standalone
   `cmake -S lib/log` builds/installs the package (`QORELOG_BUILD_QML`,
-  `QORELOG_BUILD_NET`, `QORELOG_BUILD_TESTS`). Example consumer:
-  `lib/log/examples/consumer/`.
+  `QORELOG_BUILD_NET`, `QORELOG_BUILD_TESTS`). Library README (build, CMake
+  use, C++/QML quickstarts): [`lib/log/README.md`](../../lib/log/README.md).
+  C++ examples in `lib/log/examples/`: `consumer` (file sink), `custom-backend`
+  (subclass `LogBackend`), `network` (`NetworkBackend`), `qml-app`
+  (`QQmlEngine` + `import Log`, one shared ring).
 
 ## Notes
 
@@ -334,4 +337,5 @@ int main(int argc, char** argv)
   (no bare global). In qorejs JS mode, `Log` is a bare global too.
 - Records returned by `history()` follow the `QStringList`/`QVariantList` caveat
   — see [Binary data](10-binary-data.md).
-- See also: `examples/log.js`, `examples/log.qml`, `examples/logrun.js`.
+- See also: `examples/log.js`, `lib/log/examples/qml/log.qml`,
+  `examples/log-net-*.js`, `examples/log-syslog-forward.js`.

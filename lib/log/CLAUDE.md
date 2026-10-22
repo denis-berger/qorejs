@@ -7,8 +7,11 @@
   the core STATIC on desktop (two LogCores, two chained handlers). QML plugins
   install via `qorelog_install_qml_plugin` (`$ORIGIN` RUNPATH to the lib dir).
   Public C++ types live in `namespace QoreLog`. `lib/log` also builds
-  standalone (`find_package(QoreLog)`); after touching its CMake run
-  `lib/log/tests/check-standalone.sh`.
+  standalone (`find_package(QoreLog)`); after touching its CMake or public
+  headers run `lib/log/tests/check-standalone.sh` (also builds + runs
+  `examples/`). User docs: `README.md` here (library) + the qorejs guide.
+  `examples/*` = self-checking (exit 0) apps against an INSTALLED package;
+  qorejs-specific log examples stay in the top-level `examples/`.
 - Origin event filter sees SENT events too: anything in the log path that
   sends an event to a host-owned object (e.g. `setParent` → `ChildAdded`)
   clears the record's origin. Keep the emit path event-free.

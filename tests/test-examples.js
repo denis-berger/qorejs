@@ -12,7 +12,7 @@ var examples = [
       stdoutHas: ["hello, qorejs (QML mode)"] },
     { file: "examples/log.js",
       stdoutHas: ["bringing up network layer", "connected to postgres://localhost"] },
-    { file: "examples/log.qml",
+    { file: "lib/log/examples/qml/log.qml",
       stdoutHas: ["started from QML", "debug detail from QML"] },
     { file: "examples/sysinfo.js",
       stdoutHas: ["host:", "kernel:", "arch:"] },

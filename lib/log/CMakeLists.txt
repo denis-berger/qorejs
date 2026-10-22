@@ -16,7 +16,7 @@
 # ZERO qore-core dependency. Builds two ways:
 #   - in-tree, via add_subdirectory(lib/log) from qorejs (inherits its version);
 #   - standalone: `cmake -S lib/log -B build-log`, then install and consume with
-#     find_package(QoreLog) → QoreLog::Core / QoreLog::Net (examples/consumer).
+#     find_package(QoreLog) → QoreLog::Core / QoreLog::Net (examples/, README.md).
 # ----------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.21)
 
