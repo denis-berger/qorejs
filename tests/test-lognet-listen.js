@@ -33,11 +33,14 @@ client.readyRead.connect(function () {
 });
 
 client.connected.connect(function () {
-    // Log only after the client is connected so all records should be delivered.
-    var log = Log.get("srv");
-    log.inf("one");
-    log.wrn("two");
-    log.err("three");
+    // Client-side `connected` can precede the server's newConnection; log a
+    // turn later so the backend has the client before its deferred flush.
+    setTimeout(function () {
+        var log = Log.get("srv");
+        log.inf("one");
+        log.wrn("two");
+        log.err("three");
+    }, 0);
 
     setTimeout(function () {
         var lines = received.split("\n").filter(function (s) { return s.length > 0; });
