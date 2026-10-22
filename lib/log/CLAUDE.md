@@ -1,4 +1,4 @@
-# Log plugin (`plans/qml-logging.md`, `docs/qorejs/14-logging.md`)
+# Log plugin (`plans/done/qml-logging.md`, `docs/qorejs/14-logging.md`)
 
 - Layout (`plans/done/log-library.md`): `core/` = SHARED `libqorelog.so`
   (`QoreLog::Core`, public headers `<qorelog/*.h>`) holding the ONE

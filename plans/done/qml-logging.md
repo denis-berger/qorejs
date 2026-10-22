@@ -1,6 +1,10 @@
 # QML logging framework — Zephyr-style logging over QLoggingCategory
 
-> **Status: implemented.** Slice 1 (dispatch spine + JS-mode logger
+> **Status: DONE (closed 2026-10-22).** Leftovers, none with a consumer:
+> auto-`muteChain` on a fullscreen LogView (tracked in
+> `plans/tui-terminal-abstraction.md`), RFC 6587 octet-counting, §9.1/9.2/9.4.
+>
+> **Implemented.** Slice 1 (dispatch spine + JS-mode logger
 > factory), slice 2 (file→category inference + `Log.history()` ring probe),
 > `log.hexdump()`, slice 3 (`LogBackend` interface + `FileBackend` +
 > per-backend filtering + `timestampMs` on records), slice 4 (**deferred
@@ -778,7 +782,7 @@ default levels; console integration → free, no redirect (§3.3).)
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **QML logging** — `plans/qml-logging.md`: the host-portable `Log` plugin
+- **QML logging** — `plans/done/qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission
   plane). LANDED: dispatch spine + JS `Log.get("net").inf(...)` factory,

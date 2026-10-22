@@ -191,7 +191,6 @@ in the nested `CLAUDE.md` of the affected dir.
 - Remote QML/TUI + authz — `plans/tui-remote.md`, `plans/remote-authz.md`
 - Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining
 - Hierarchical CLI — `plans/hierarchical-cli.md`
-- QML logging — `plans/qml-logging.md`
 - Log library extraction (Qt-only core as reusable lib) — `plans/done/log-library.md` — DONE in-tree (2026-10-21); separate repo (§7) deferred
 - RTT CLI — `plans/rtt-cli.md`
 - V4 quirks — `plans/v4-quirks.md` — re-probe every Qt bump, esp. #2

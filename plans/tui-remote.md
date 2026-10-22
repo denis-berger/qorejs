@@ -514,7 +514,7 @@ etc.).
 
 This is a **remote-ui deliverable, not a logging-framework one.** qorejs's `Log`
 defines the backend *interface* (a session/network backend; see
-`plans/qml-logging.md` §7); remote-ui provides the *transport* and selects the
+`plans/done/qml-logging.md` §7); remote-ui provides the *transport* and selects the
 backend by mode. Note the split: a **standalone** `NetworkBackend` (UDP/TCP/
 syslog to an arbitrary collector) ships independently in `qml-logging` — the
 remote-ui case is the special one where the sink *is* the session channel.

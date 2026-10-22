@@ -8,7 +8,7 @@
 > TUI (`examples/rtt-tui.js` + `.qml`) that puts a device's log stream and its
 > interactive shell in two panes of one terminal. Motivated by a real Zephyr
 > target; sibling of `plans/hierarchical-cli.md` (the shell pane is a
-> `lib/cli-tui.qml` relative) and `plans/qml-logging.md` (the log pane is
+> `lib/cli-tui.qml` relative) and `plans/done/qml-logging.md` (the log pane is
 > `LogView` fed by `Log.inject`).
 >
 > **Corrections found while executing** (the design below is otherwise as
@@ -456,7 +456,7 @@ behind `RttBackend`, so no file is both thick and unprecedented.
 - `plans/hierarchical-cli.md` — the shell pane is a sibling of
   `lib/cli-tui.qml`; a future rung could host a `cli` core over RTT so the
   device's shell and a local command tree share one prompt.
-- `plans/qml-logging.md` — the log pane rides `Log.inject`, the same seam
+- `plans/done/qml-logging.md` — the log pane rides `Log.inject`, the same seam
   `--remote-state` uses (§6.4 there).
 - `plans/tui-scaling.md` — the `LogView` throughput question (§Open questions 6).
 - `plans/tui-additional-widgets.md` — a tabbed multi-channel view (the

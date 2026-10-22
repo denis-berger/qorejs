@@ -688,7 +688,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     object through a `QObject*`-valued property (`LOG.self.INF(...)`) and the
     slot is callable. The forwarding lives in `QQmlTypeWrapper::virtualGet`, so
     declarative vs imperative registration does not change it (verified Qt
-    6.8.2). Killed the attached-`LOG.INF` sugar in `plans/qml-logging.md` §3.2.
+    6.8.2). Killed the attached-`LOG.INF` sugar in `plans/done/qml-logging.md` §3.2.
 35. **QML `console.*` fills `QMessageLogContext` independent of
     `QT_MESSAGELOGCONTEXT` — C++ `qC*` does not.** A `qInstallMessageHandler`
     callback receives `file`/`line`/`function` for every QML `console.log`/
@@ -701,7 +701,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     sets the context from its own V4 frame tracking, bypassing the macro path.
     `context.category` is `"qml"` for bare console calls, or the
     `LoggingCategory` name when passed as the first arg (`console.info(cat,…)`).
-    Load-bearing for `plans/qml-logging.md`: file→category inference works under
+    Load-bearing for `plans/done/qml-logging.md`: file→category inference works under
     stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe);
     regression: `tests/test-log-inference.qml`. (Note: qorejs's own
     `scriptMessageHandler` in `main.cpp` ignores the context and prints `msg`

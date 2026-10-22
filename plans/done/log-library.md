@@ -2,7 +2,7 @@
 
 > **Status: DONE in-tree (2026-10-21), decisions taken (§8).** Steps 1–6 done (§9);
 > separate repo (§7) deferred until a non-qorejs consumer exists. Builds on the finished
-> `plans/qml-logging.md`; does not change logging behavior.
+> `plans/done/qml-logging.md`; does not change logging behavior.
 
 ## 1. Goal
 
