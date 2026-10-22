@@ -1,27 +1,11 @@
-# ----------------------------------------------------------------------------
-# log — structured logging (per-category filtering + a dispatch handler behind
-# Qt's message-handler slot), split for reuse outside qorejs
-# (plans/done/log-library.md):
-#
-#   core/  libqorelog.so (QoreLog::Core) — LogCore, backends, filter. The
-#          process-global dispatch state lives HERE, one copy per process.
-#   qml/   the host-portable `Log` QML module (`import Log`) — the `Log`
-#          singleton over the core. Any QML host (`qml`, qoreml, qorejs) can
-#          load it. NOT linked into the qorejs binary; qorejs aliases the
-#          singleton to a bare `Log` JS global via a throwaway `import Log`
-#          component (one backing object, two seams).
-#   net/   libqorelog-net.so (QoreLog::Net) — NetworkBackend (Qt6::Network).
-#   qml-net/  the `Log.Net` QML module (`import Log.Net`) registering it.
-#
-# ZERO qore-core dependency. Builds two ways:
-#   - in-tree, via add_subdirectory(lib/log) from qorejs (inherits its version);
-#   - standalone: `cmake -S lib/log -B build-log`, then install and consume with
-#     find_package(QoreLog) → QoreLog::Core / QoreLog::Net (examples/, README.md).
-# ----------------------------------------------------------------------------
+# QoreLog (see README.md). Builds in-tree via add_subdirectory or standalone.
+#   core/     libqorelog.so      QoreLog::Core
+#   qml/      `import Log`
+#   net/      libqorelog-net.so  QoreLog::Net
+#   qml-net/  `import Log.Net`
 cmake_minimum_required(VERSION 3.21)
 
-# One version number (top-level CLAUDE.md): in-tree QoreLog IS the qorejs
-# version; standalone reads it from the enclosing qorejs CMakeLists.txt.
+# The qorejs version; standalone reads it from the enclosing project.
 if(PROJECT_VERSION)
     set(_qorelog_version "${PROJECT_VERSION}")
 else()
@@ -38,8 +22,6 @@ project(QoreLog VERSION ${_qorelog_version} LANGUAGES CXX)
 
 option(QORELOG_BUILD_QML "Build the Log / Log.Net QML modules (Qt6::Qml)" ON)
 option(QORELOG_BUILD_NET "Build the network log sink (QoreLog::Net + Log.Net; Qt6::Network)" ON)
-# Native QtTest suite (tests/, ctest). ON standalone; in-tree qorejs keeps its
-# own suite (tests/run-tests.sh) and opts in with -DQORELOG_BUILD_TESTS=ON.
 option(QORELOG_BUILD_TESTS "Build the QoreLog QtTest suite" ${PROJECT_IS_TOP_LEVEL})
 if(EMSCRIPTEN)
     set(QORELOG_BUILD_NET OFF)
@@ -58,7 +40,7 @@ if(PROJECT_IS_TOP_LEVEL)
         list(APPEND _qt_components Network)
     endif()
     find_package(Qt6 6.5 REQUIRED COMPONENTS ${_qt_components})
-    qt_standard_project_setup()   # AUTOMOC + GNUInstallDirs
+    qt_standard_project_setup()
     set(QML_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml" CACHE PATH
         "QML import dir for the Log / Log.Net modules, relative to the prefix")
 endif()
@@ -66,9 +48,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 set(QORELOG_CMAKE_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/QoreLog")
 
-# Install a QML plugin target + its module dir (qmldir, .qmltypes) under
-# ${QML_INSTALL_DIR}/<reldir>, with an $ORIGIN-relative RUNPATH to the lib dir
-# so the plugin finds libqorelog.so at any install prefix.
+# $ORIGIN-relative RUNPATH: the plugin finds libqorelog.so at any prefix.
 function(qorelog_install_qml_plugin target builddir reldir)
     set(dest "${QML_INSTALL_DIR}/${reldir}")
     file(RELATIVE_PATH rel "/${dest}" "/${CMAKE_INSTALL_LIBDIR}")
@@ -96,7 +76,7 @@ if(QORELOG_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-# Package config: find_package(QoreLog [COMPONENTS Net]).
+# find_package(QoreLog [COMPONENTS Net])
 if(NOT EMSCRIPTEN)
     install(EXPORT QoreLogTargets
             NAMESPACE QoreLog::

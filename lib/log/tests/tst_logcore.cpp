@@ -1,11 +1,5 @@
-// LogCore — the process-global dispatch state, driven from plain C++ (no QML):
-// handler chaining, category registry, rule merging, the history ring, inject,
-// sync vs deferred backends, removeBackend, muteChain, origin attribution, the
-// record<->map helpers, and FileBackend output.
-//
-// LogCore is a process singleton and the handler is installed once, so the
-// test functions share it: each one uses its own category names and reads
-// only what it logged.
+// LogCore from plain C++. It is a process singleton, so each test uses its
+// own category names and reads only what it logged.
 #include <qorelog/file-backend.h>
 #include <qorelog/log-backend.h>
 #include <qorelog/log-core.h>
@@ -25,8 +19,7 @@ using namespace QoreLog;
 
 namespace {
 
-// The "host" handler LogCore chains to (qorejs's scriptMessageHandler in real
-// life). Records what reached it.
+// Stands in for the host's handler that LogCore chains to.
 struct Chained {
     QtMsgType type;
     QString category;
@@ -96,7 +89,7 @@ private slots:
     {
         qInstallMessageHandler(&hostHandler);
         LogCore::installOnce();
-        LogCore::installOnce();   // idempotent
+        LogCore::installOnce();
     }
 
     void chainsToPreviousHandler()
@@ -111,8 +104,7 @@ private slots:
 
     void categoryIsStableAndOwned()
     {
-        // quirk #36: QLoggingCategory keeps the const char* — the registry must
-        // own the UTF-8 for the process lifetime, also across reallocation.
+        // quirk #36: the name must survive registry reallocation.
         QLoggingCategory& a = LogCore::instance()->category(QStringLiteral("stable.alpha.beta"));
         for (int i = 0; i < 200; ++i)
             LogCore::instance()->category(QStringLiteral("filler.%1.long.name").arg(i));
@@ -151,8 +143,6 @@ private slots:
 
     void qmlCategoryIsInferredFromFile()
     {
-        // Records in Qt's "qml" category with a local file URL are relabeled to
-        // the file's basename; qrc:/ stays "qml".
         QMessageLogger("file:///tmp/infer-net.qml", 3, nullptr, "qml").info("from qml");
         QMessageLogger("qrc:/x/infer-qrc.qml", 4, nullptr, "qml").info("from qrc");
         const auto h = historyFor(QStringLiteral("infer-net"));

@@ -1,6 +1,4 @@
-# A minimal non-qorejs consumer of an INSTALLED QoreLog (Core only). Built with
-# the other examples (../CMakeLists.txt), or on its own:
-#   cmake -S lib/log/examples/consumer -B b -DCMAKE_PREFIX_PATH=<prefix>
+# Also builds on its own: cmake -S . -B b -DCMAKE_PREFIX_PATH=<prefix>
 cmake_minimum_required(VERSION 3.21)
 project(qorelog-consumer LANGUAGES CXX)
 

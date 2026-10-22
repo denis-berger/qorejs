@@ -1,6 +1,3 @@
-// LogFilter — the category→min-level matcher: exact vs glob keys,
-// most-specific-match precedence, default level, "off", the QtMsgType
-// overloads, clear(). Pure value type, no LogCore involved.
 #include <qorelog/log-filter.h>
 
 #include <QtTest>
@@ -43,8 +40,7 @@ private slots:
 
     void severityIsRankedNotNumeric()
     {
-        // QtInfoMsg (4) is numerically above QtWarningMsg (1); the filter must
-        // compare severity, not the enum value.
+        // QtInfoMsg (4) > QtWarningMsg (1) numerically.
         LogFilter f;
         f.setFilter(QStringLiteral("c"), QStringLiteral("wrn"));
         QVERIFY(!f.accepts(rec("c", QtInfoMsg)));

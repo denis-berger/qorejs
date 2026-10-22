@@ -1,16 +1,6 @@
-// qorelog-custom-backend — write your own sink by subclassing
-// QoreLog::LogBackend. This one keeps the warnings+ in memory (a "what went
-// wrong" buffer you could dump on exit, show in a UI, or attach to a report).
-//
-// What it shows:
-//   - emitRecord() runs on the EMITTING thread (deferred() == false), so it
-//     must be thread-safe — records here also come from a worker QThread;
-//   - the per-backend filter (setFilter / setDefaultLevel) is applied by
-//     LogCore before emitRecord, so the backend never re-checks levels;
-//   - addBackend() takes ownership — don't delete the backend yourself
-//     (removeBackend() is the way to drop one).
-//
-//   qorelog-custom-backend   → exit 0 iff exactly the expected records landed
+// A custom sink: subclass LogBackend. This one buffers records in memory.
+// emitRecord runs on the emitting thread (here also a worker), hence the
+// mutex. Filtering is done by LogCore before emitRecord.
 #include <qorelog/log-backend.h>
 #include <qorelog/log-core.h>
 
@@ -57,16 +47,15 @@ int main(int argc, char** argv)
     auto* core = QoreLog::LogCore::instance();
 
     auto* mem = new MemoryBackend;
-    mem->setDefaultLevel(QtWarningMsg);   // warnings+ everywhere ...
-    mem->setFilter("db", QtInfoMsg);      // ... but db from info up
-    core->addBackend(mem);                // core owns it from here
+    mem->setDefaultLevel(QtWarningMsg);
+    mem->setFilter("db", QtInfoMsg);
+    core->addBackend(mem);                // takes ownership
 
-    qCDebug(lcNet) << "dial";             // below both filters: dropped
-    qCInfo(lcNet) << "link up";           // net wants wrn+: dropped
-    qCInfo(lcDb) << "pool ready";         // db wants inf+: kept
-    qCWarning(lcNet) << "link flapping";  // kept
+    qCDebug(lcNet) << "dial";             // dropped
+    qCInfo(lcNet) << "link up";           // dropped
+    qCInfo(lcDb) << "pool ready";
+    qCWarning(lcNet) << "link flapping";
 
-    // A worker thread logging: emitRecord runs right there, on that thread.
     QThread* worker = QThread::create([] { qCCritical(lcDb) << "replica lost"; });
     worker->start();
     worker->wait();

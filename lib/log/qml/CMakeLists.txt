@@ -1,13 +1,9 @@
-# ----------------------------------------------------------------------------
-# log-module — the `Log` QML module (`import Log`): the `Log` singleton over
-# libqorelog. Holds no dispatch state of its own (that is LogCore, in core/).
-# ----------------------------------------------------------------------------
+# `import Log`: the Log singleton over libqorelog.
 file(GLOB LOG_QML_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-# STATIC under EMSCRIPTEN, linked into the qorejs executable (no dlopen in a
-# browser tab) — same recipe as lib/wui/CMakeLists.txt, incl. QT_STATICPLUGIN.
+# wasm: no dlopen; static plugin linked into the executable.
 if(EMSCRIPTEN)
     qt_add_library(log-module STATIC)
 else()
@@ -26,10 +22,6 @@ if(EMSCRIPTEN)
     target_compile_definitions(log-module PRIVATE QT_STATICPLUGIN)
 endif()
 
-# Install the loadable plugin + qmldir + .qmltypes into the QML import path so
-# external hosts (qml/qmlscene/qoreml) can dlopen it. The plugin goes through
-# install(TARGETS) so CMake rewrites its RUNPATH to $ORIGIN → the lib dir
-# (libqorelog.so); a plain directory copy would keep the build-tree RUNPATH.
 if(NOT EMSCRIPTEN)
     qorelog_install_qml_plugin(log-module "${CMAKE_BINARY_DIR}/qml/Log" "Log")
 endif()

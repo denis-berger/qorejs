@@ -11,8 +11,6 @@ namespace QoreLog {
 FileBackend::FileBackend(const QString& path, QObject* parent)
     : LogBackend(parent), m_file(path)
 {
-    // Append so restarts extend the log rather than clobber it. Text mode
-    // translates '\n' to the platform line ending.
     if (!m_file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
         qWarning("FileBackend: cannot open '%s' for writing — records will be dropped",
                  qPrintable(path));
@@ -20,10 +18,6 @@ FileBackend::FileBackend(const QString& path, QObject* parent)
         m_file.write(QStringLiteral("# log opened\n").toUtf8());
 }
 
-// Uppercase level token for file output (Zephyr-style, plan §4 — what you READ
-// is uppercase even though the Logger METHODS are camelCase). Mirrors
-// log-core.cpp's levelLabel() but uppercased; kept file-local so the two
-// backends stay independently readable.
 static QString levelToken(QtMsgType t)
 {
     switch (t) {
@@ -46,8 +40,6 @@ void FileBackend::emitRecord(const LogRecord& r)
     QString line = QStringLiteral("[%1] [%2] [%3] %4")
                        .arg(t, levelToken(r.type), r.category, r.msg);
 
-    // Source location, when present (QML console.* and C++ qC*; JS-mode logger
-    // records carry none). Strip to a basename for readability.
     if (r.line > 0 && !r.file.isEmpty()) {
         QString f = r.file;
         if (f.startsWith(u"file:"))

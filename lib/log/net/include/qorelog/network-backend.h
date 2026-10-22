@@ -4,99 +4,58 @@
 #include <QList>
 #include <QString>
 
-#include <qorelog/log-backend.h>   // LogBackend base (libqorelog.so)
+#include <qorelog/log-backend.h>
 
 class QTcpServer;
 class QTcpSocket;
 
 namespace QoreLog {
 
-
-// NetworkBackend — a LogBackend that ships each accepted record OUT over a
-// socket to a configured host:port (plans/qml-logging.md §7.1). It is a SINK,
-// never a source: no record flows in. `deferred() == true` because a socket is
-// main-thread-only, so LogCore drains it via the main-thread flush, never inline
-// on the emitting thread.
-//
-// Lives in its own library (libqorelog-net.so, QoreLog::Net) so that linking
-// Qt6::Network stays off the core. Plain C++ — usable without QML:
+// Sends records over a socket; never receives records. Configure via
+// properties (the same names in QML `Log.Net` and qorejs `qore:lognet`):
 //   auto* nb = new NetworkBackend; nb->setProperty("port", 5140);
 //   LogCore::instance()->addBackend(nb);
-// The properties/invokables are what the QML/JS doors expose:
-//   - QML:  import Log.Net → NetworkBackend { host; port; ... } element
-//   - JS (qorejs):  const { NetworkBackend } = require('qore:lognet')
-// Register it on the Log singleton after configuring: Log.addBackend(nb).
 //
-// Transport role (plan §7.1) is the `mode` property:
-//   - "connect" (default): dial OUT to host:port (a collector). TCP or UDP.
-//   - "listen": BIND port and accept incoming clients (a dev laptop `nc device
-//     port` tails). Each record is BROADCAST to every connected client; records
-//     emitted with no client connected are dropped (the ring holds history).
-//     TCP only (udp+listen warns). A client MAY narrow what it receives by
-//     sending a newline-framed JSON control line, e.g.
-//       {"default":"off","filters":{"net":"inf","sys.*":"wrn"}}
-//     driving that connection's own LogFilter (`default` -> setDefaultLevel,
-//     each `filters` entry -> setFilter). No control line -> pass-through (a
-//     dumb `nc` gets everything the static filter let through). Inbound bytes
-//     are ONLY this filter spec — a client narrows its subscription, never
-//     injects a record. Broadcast is two-stage: the static per-backend filter
-//     (LogBackend, applied by LogCore) THEN the per-connection LogFilter.
-//
-// Formats `line` + `json`; the static per-backend filter is inherited from
-// LogBackend.
+// mode "connect" (default): dial host:port, TCP or UDP.
+// mode "listen": TCP only; accept clients and send every record to each.
+//   Records with no client connected are dropped. A client may narrow its
+//   feed with a JSON line, e.g. {"default":"off","filters":{"net":"inf"}},
+//   applied after this backend's own filter. Clients can't inject records.
 class NetworkBackend : public LogBackend {
     Q_OBJECT
 
-    // Collector to dial. `host` may be an IP or a hostname (connectToHost
-    // resolves it). Config is set right after construction (QML property block
-    // or JS assignment), before the first record, so a lazy first-emit connect
-    // sees the final values.
+    // Read on first record (or start()), so set them right after construction.
     Q_PROPERTY(QString host MEMBER m_host)
     Q_PROPERTY(int port MEMBER m_port)
-    // Wire format: "line" (decorated text, default — nc/tail friendly),
-    // "json" (JSONL, one object per line — for aggregators), or "syslog"
-    // (RFC 5424 — for real syslog collectors).
-    Q_PROPERTY(QString format MEMBER m_format)
-    // RFC 5424 facility token (syslog format only): kern/user/.../local0..7.
-    // Ignored by `line`/`json`. Default "local0" (=16).
-    Q_PROPERTY(QString facility MEMBER m_facility)
-    // Transport: "tcp" (default) or "udp". In "connect" mode both dial connected
-    // (connectToHost), so a UDP hostname resolves the same way. "listen" mode is
-    // TCP-only (udp+listen is ignored with a warning).
-    Q_PROPERTY(QString transport MEMBER m_transport)
-    // Transport role: "connect" (dial OUT, default) or "listen" (bind + accept).
-    Q_PROPERTY(QString mode MEMBER m_mode)
+    Q_PROPERTY(QString format MEMBER m_format)        // "line" | "json" (JSONL) | "syslog" (RFC 5424)
+    Q_PROPERTY(QString facility MEMBER m_facility)    // syslog only; default "local0"
+    Q_PROPERTY(QString transport MEMBER m_transport)  // "tcp" | "udp"
+    Q_PROPERTY(QString mode MEMBER m_mode)            // "connect" | "listen"
 
 public:
     Q_INVOKABLE explicit NetworkBackend(QObject* parent = nullptr);
 
-    // A socket/server must be touched on the main thread only → deferred drain.
-    bool deferred() const override { return true; }
+    bool deferred() const override { return true; }   // sockets: main thread only
 
-    // Eagerly establish the transport (dial in connect mode, bind+accept in
-    // listen mode) instead of waiting for the first record. Useful in listen
-    // mode so a client can connect before anything is logged. Idempotent.
+    // Connect/bind now instead of on the first record (listen mode: lets
+    // clients attach before anything is logged). Idempotent.
     Q_INVOKABLE void start();
 
     void emitRecord(const LogRecord& r) override;
 
 private:
-    // Per accepted client (listen mode): its socket, a read buffer for framing
-    // newline-delimited control lines, and its own subscription LogFilter
-    // (applied only once the client has sent at least one control line;
-    // otherwise pass-through).
     struct ClientConn {
         QTcpSocket* sock = nullptr;
         QByteArray inbuf;
         LogFilter filter;
-        bool hasFilter = false;
+        bool hasFilter = false;   // no control line yet → everything
     };
 
     bool isListen() const;
-    void ensureTransport();            // dial (connect) or bind (listen), once
-    void ensureSocket();               // connect mode: create m_socket
-    void ensureServer();               // listen mode: create + bind m_server
-    void onClientData(ClientConn* cc); // buffer + parse control lines
+    void ensureTransport();
+    void ensureSocket();
+    void ensureServer();
+    void onClientData(ClientConn* cc);
     QByteArray serialize(const LogRecord& r) const;
 
     QString m_host;
@@ -106,9 +65,9 @@ private:
     QString m_transport = QStringLiteral("tcp");
     QString m_mode = QStringLiteral("connect");
 
-    QAbstractSocket* m_socket = nullptr;   // connect mode: lazily created, owned
-    QTcpServer* m_server = nullptr;        // listen mode: lazily created, owned
-    QList<ClientConn*> m_clients;          // listen mode: accepted connections (owned)
+    QAbstractSocket* m_socket = nullptr;
+    QTcpServer* m_server = nullptr;
+    QList<ClientConn*> m_clients;
 };
 
 } // namespace QoreLog

@@ -1,7 +1,5 @@
-// qorelog-consumer — a Qt Core-only app using QoreLog with no QML and no
-// qorejs: plain qC* emission, a file backend with a per-category filter.
-//   qorelog-consumer <logfile>   → exit 0 iff the filter let exactly the
-//                                  warning through
+// Minimal Core-only use: qC* into a FileBackend with a category filter.
+//   qorelog-consumer <logfile>
 #include <qorelog/file-backend.h>
 #include <qorelog/log-core.h>
 
@@ -24,8 +22,8 @@ int main(int argc, char** argv)
     fb->setFilter(QStringLiteral("net"), QtWarningMsg);
     core->addBackend(fb);
 
-    qCInfo(lcNet) << "link up";             // below the backend's minimum
-    qCWarning(lcNet) << "link flapping";    // passes
+    qCInfo(lcNet) << "link up";             // filtered out
+    qCWarning(lcNet) << "link flapping";
     qCInfo(core->category(QStringLiteral("db"))) << "runtime category";
 
     QFile f(path);

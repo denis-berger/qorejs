@@ -1,9 +1,4 @@
-# ----------------------------------------------------------------------------
-# qorelog-net (SHARED → libqorelog-net.so, alias QoreLog::Net) — the network
-# log sink (NetworkBackend: line/json/syslog over TCP/UDP, connect or listen).
-# Plain C++ over QoreLog::Core + Qt6::Network; the `Log.Net` QML module
-# (../qml-net) registers it for QML.
-# ----------------------------------------------------------------------------
+# libqorelog-net.so: NetworkBackend. Keeps Qt6::Network off the core.
 file(GLOB QORELOG_NET_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/include/qorelog/*.h")

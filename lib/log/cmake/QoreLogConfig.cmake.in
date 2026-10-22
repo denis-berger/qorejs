@@ -1,8 +1,6 @@
 @PACKAGE_INIT@
 
-# QoreLog — Qt 6 structured logging core (QoreLog::Core) and the optional
-# network sink (QoreLog::Net, component "Net"). The `Log` / `Log.Net` QML
-# modules install under the QML import dir and need no find_package.
+# QoreLog::Core, optional component Net. QML modules need no find_package.
 include(CMakeFindDependencyMacro)
 find_dependency(Qt6 6.5 COMPONENTS Core)
 
@@ -15,8 +13,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/QoreLogTargets.cmake")
 set(QoreLog_Core_FOUND TRUE)
 
-# Import dir holding Log/ (and Log/Net/), for QQmlEngine::addImportPath or
-# QML_IMPORT_PATH. Unset when the package was built without QORELOG_BUILD_QML.
+# QML import dir holding Log/; unset without QORELOG_BUILD_QML.
 if(@QORELOG_BUILD_QML@)
     set(QoreLog_QML_DIR "${PACKAGE_PREFIX_DIR}/@QML_INSTALL_DIR@")
 endif()

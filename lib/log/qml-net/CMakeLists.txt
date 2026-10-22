@@ -1,7 +1,4 @@
-# ----------------------------------------------------------------------------
-# log-net-module — the `Log.Net` QML module (`import Log.Net`): registers
-# QoreLog::Net's NetworkBackend as a QML element. No logic of its own.
-# ----------------------------------------------------------------------------
+# `import Log.Net`: registers NetworkBackend.
 file(GLOB LOG_NET_QML_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

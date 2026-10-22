@@ -5,10 +5,6 @@
 
 namespace QoreLog {
 
-// The category→min-level matching logic lives in LogFilter (log-filter.cpp);
-// LogBackend only wraps it with the read/write lock that guards concurrent
-// setFilter (main thread) vs accepts (emitting thread) access.
-
 void LogBackend::setFilter(const QString& category, const QString& minLevel)
 {
     QWriteLocker l(&m_filterLock);

@@ -1,7 +1,4 @@
-// NetworkBackend (QoreLog::Net) as plain C++: line / json / syslog wire
-// formats over TCP connect mode, syslog over UDP, and listen mode with a
-// client's per-connection filter control line. emitRecord is driven
-// directly — no LogCore fan-out needed to test the sink.
+// NetworkBackend wire formats and modes; emitRecord is called directly.
 #include <qorelog/network-backend.h>
 
 #include <QHostAddress>
@@ -28,7 +25,6 @@ LogRecord rec(const char* cat, QtMsgType type, const char* msg)
     return r;
 }
 
-// Accept one connection on `server` and read until `lines` newlines arrived.
 QStringList readLines(QTcpServer& server, int lines)
 {
     if (!server.waitForNewConnection(5000))

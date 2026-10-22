@@ -1,7 +1,4 @@
-// The `Log` / `Log.Net` QML modules under a bare QQmlEngine (any QML host —
-// no qorejs, no QtQuick): the singleton, Log.get() loggers incl. the lazy
-// thunk, callbackBackend, Log.origin + the qmlEngine origin resolver, and the
-// declarative NetworkBackend element.
+// `Log` / `Log.Net` under a bare QQmlEngine.
 #include <qorelog/log-core.h>
 #ifdef QORELOG_HAVE_NET
 #include <qorelog/network-backend.h>
@@ -133,11 +130,8 @@ private slots:
         QVERIFY(o);
         QMetaObject::invokeMethod(o.get(), "go");
         QCOMPARE(o->property("origin").toString(), QStringLiteral("sess-Q"));
-        // An event delivered to an object `session` created (a queued call here;
-        // a signal handler or callback in a served document) — no host frame
-        // around it, so only the module's qmlEngine resolver can attribute it.
-        // (A QML Timer is NOT such a case: it is driven by Qt's animation timer,
-        // a host-owned object — the documented lossy-not-leaky limit.)
+        // A queued call into a session object: only the qmlEngine resolver
+        // can attribute it. (Not a QML Timer: Qt's timer is host-owned.)
         QObject* obj = o.get();
         QTimer::singleShot(0, obj, [obj] { QMetaObject::invokeMethod(obj, "logNow"); });
         QTRY_COMPARE(historyFor(QStringLiteral("qml.origin")).size(), 1);

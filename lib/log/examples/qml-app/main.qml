@@ -1,8 +1,6 @@
 import QtQml
 import Log
 
-// The QML half of qorelog-qml-app: logs through the `Log` singleton, then
-// reads the history ring — which also holds what C++ logged before loading us.
 QtObject {
     property bool sawCpp: false
 

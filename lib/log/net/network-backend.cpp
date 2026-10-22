@@ -15,9 +15,6 @@
 
 namespace QoreLog {
 
-// Uppercase level token (Zephyr-style — what you READ is uppercase even though
-// the Logger methods are camelCase). Kept file-local, mirroring FileBackend's
-// own copy so the backends stay independently readable.
 static QString levelToken(QtMsgType t)
 {
     switch (t) {
@@ -29,8 +26,6 @@ static QString levelToken(QtMsgType t)
     }
 }
 
-// Strip a record's source path to a basename (records from QML/C++ carry a
-// file:// URL or path; JS-mode logger records carry none — quirk #35).
 static QString basenameOf(const QString& file)
 {
     QString f = file;
@@ -39,27 +34,20 @@ static QString basenameOf(const QString& file)
     return QFileInfo(f).fileName();
 }
 
-// QtMsgType → RFC 5424 severity number (0..7). DIRECT table — the design doc's
-// "logSeverityRank inverse" is loose: rank 0..4 does not map cleanly onto
-// syslog 0..7 (Warning is rank 2 but syslog severity 4; Fatal is rank 4 but
-// syslog 0). qorejs's `err()` is QtCriticalMsg and levelToken renders it "ERR"
-// (above), so QtCriticalMsg → Error=3 — Critical=2 is reserved for a label this
-// codebase never emits. Fatal is unreachable from a log call (log-filter.h) but
-// mapped to Emergency=0 for correctness.
+// RFC 5424 severity. QtCriticalMsg is our "ERR", so Error (3), not Critical (2).
 static int syslogSeverity(QtMsgType t)
 {
     switch (t) {
     case QtDebugMsg:    return 7;   // Debug
     case QtInfoMsg:     return 6;   // Informational
     case QtWarningMsg:  return 4;   // Warning
-    case QtCriticalMsg: return 3;   // Error (qorejs err() → Critical)
-    case QtFatalMsg:    return 0;   // Emergency (unreachable; see log-filter.h)
+    case QtCriticalMsg: return 3;   // Error
+    case QtFatalMsg:    return 0;   // Emergency
     default:            return 3;
     }
 }
 
-// RFC 5424 facility token → number. Unknown token → warn + local0 (16) so the
-// wire stays parseable for a misconfigured collector. Case-insensitive.
+// Unknown → warn, local0.
 static int facilityCode(const QString& token)
 {
     static const QHash<QString, int> kFacilities = {
@@ -84,9 +72,7 @@ static int facilityCode(const QString& token)
     return 16;
 }
 
-// RFC 5424 §6.3.3 SD-PARAM VALUE escape: `"` `\` `]` MUST be backslash-escaped
-// inside the quoted value. An unescaped `]` would close the SD-ELEMENT early
-// and corrupt the frame. SD-ID/PARAM-NAME are fixed literals (no escaping).
+// RFC 5424 §6.3.3: escape `"` `\` `]` in a PARAM-VALUE.
 static QString escapeSdParam(const QString& s)
 {
     QString out;
@@ -112,7 +98,7 @@ bool NetworkBackend::isListen() const
 void NetworkBackend::start()
 {
     if (m_host.isEmpty() && !isListen())
-        return;   // connect mode needs a target; listen binds on any/host
+        return;
     if (m_port <= 0)
         return;
     ensureTransport();
@@ -151,11 +137,9 @@ void NetworkBackend::ensureServer()
             auto* cc = new ClientConn;
             cc->sock = c;
             m_clients.append(cc);
-            // Inbound bytes are filter-control lines (never log data).
             QObject::connect(c, &QTcpSocket::readyRead, this, [this, cc] {
                 onClientData(cc);
             });
-            // Drop the client from the broadcast list when it disconnects.
             QObject::connect(c, &QTcpSocket::disconnected, this, [this, cc] {
                 m_clients.removeAll(cc);
                 cc->sock->deleteLater();
@@ -163,7 +147,6 @@ void NetworkBackend::ensureServer()
             });
         }
     });
-    // Bind. An empty host listens on all interfaces (QHostAddress::Any).
     const QHostAddress addr = m_host.isEmpty() ? QHostAddress(QHostAddress::Any)
                                                : QHostAddress(m_host);
     if (!m_server->listen(addr, static_cast<quint16>(m_port)))
@@ -172,11 +155,7 @@ void NetworkBackend::ensureServer()
                  m_port, qPrintable(m_server->errorString()));
 }
 
-// A client sent bytes: buffer them and parse each complete newline-framed line
-// as a JSON filter-control message. A message REPLACES the connection's filter
-// (the client sends its full desired spec each time). Malformed lines and
-// non-object JSON are ignored — the grammar is a bounded filter spec, so a
-// client can only narrow its own subscription, never inject a record.
+// Each JSON line replaces the client's filter; anything else is ignored.
 void NetworkBackend::onClientData(ClientConn* cc)
 {
     cc->inbuf += cc->sock->readAll();
@@ -188,7 +167,7 @@ void NetworkBackend::onClientData(ClientConn* cc)
             continue;
         const QJsonDocument doc = QJsonDocument::fromJson(line);
         if (!doc.isObject())
-            continue;   // ignore malformed / non-object control lines
+            continue;
         const QJsonObject o = doc.object();
 
         LogFilter f;
@@ -209,8 +188,6 @@ void NetworkBackend::onClientData(ClientConn* cc)
 QByteArray NetworkBackend::serialize(const LogRecord& r) const
 {
     if (m_format.compare(QLatin1String("json"), Qt::CaseInsensitive) == 0) {
-        // JSONL: one compact object per line. `loc` present only when the
-        // record carries a source location.
         QJsonObject o;
         o.insert(QStringLiteral("ts"), r.timestampMs);
         o.insert(QStringLiteral("level"), levelToken(r.type));
@@ -225,11 +202,8 @@ QByteArray NetworkBackend::serialize(const LogRecord& r) const
     }
 
     if (m_format.compare(QLatin1String("syslog"), Qt::CaseInsensitive) == 0) {
-        // RFC 5424: <PRI>VERSION TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD MSG.
-        // PRI = facility·8 + severity. The `line`/`json` formatters surface
-        // category prominently; RFC 5424 has no native category field, so it
-        // rides in STRUCTURED-DATA. HOSTNAME/APP-NAME/PROCID are derived (lean
-        // API — no speculative tag-override props). MSGID is the fixed nilvalue.
+        // <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD MSG; the
+        // category goes in STRUCTURED-DATA.
         const int pri = facilityCode(m_facility) * 8 + syslogSeverity(r.type);
 
         QString host = QSysInfo::machineHostName();
@@ -240,34 +214,27 @@ QByteArray NetworkBackend::serialize(const LogRecord& r) const
             app = QStringLiteral("qorejs");
         const QString procid = QString::number(QCoreApplication::applicationPid());
 
-        // UTC with millisecond time-frac + 'Z'. (The `line` path formats local
-        // time for humans; a machine collector wants UTC. 'T'/'Z' are literals.)
         const QString ts = QDateTime::fromMSecsSinceEpoch(r.timestampMs).toUTC()
                                .toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz"))
                          + u'Z';
 
-        QString sd = QStringLiteral("-");   // nilvalue when category is empty
+        QString sd = QStringLiteral("-");
         if (!r.category.isEmpty())
             sd = QStringLiteral("[meta category=\"%1\"]").arg(escapeSdParam(r.category));
 
-        // RFC 5424 MSG must not break TCP newline framing; collapse CR/LF to a
-        // space unconditionally (UDP tolerates LFs in a datagram, but keeping
-        // the formatter transport-agnostic avoids the only m_transport branch
-        // here). The json formatter escapes `\n` inside the JSON string, so
-        // json is unaffected. RFC 6587 octet-counting (deferred, plan §7.1)
-        // would lift this. (The `line` format has the same latent issue and is
-        // NOT changed here — keep this slice narrow.)
+        // Newlines would break TCP framing (no RFC 6587 octet counting).
+        // TODO: the `line` format has the same problem.
         QString msg = r.msg;
         msg.replace(u'\n', u' ');
         msg.replace(u'\r', u' ');
 
-        // %5 is PROCID; the literal "-" after it is MSGID (nilvalue).
+        // "-" after PROCID is MSGID.
         QString line = QStringLiteral("<%1>1 %2 %3 %4 %5 - %6 %7\n")
                            .arg(pri).arg(ts, host, app, procid, sd, msg);
         return line.toUtf8();
     }
 
-    // "line": the FileBackend decorated line.
+    // "line": same as FileBackend.
     const QString t = QDateTime::fromMSecsSinceEpoch(r.timestampMs)
                           .time().toString(QStringLiteral("HH:mm:ss.zzz"));
     QString line = QStringLiteral("[%1] [%2] [%3] %4")
@@ -280,9 +247,6 @@ QByteArray NetworkBackend::serialize(const LogRecord& r) const
 
 void NetworkBackend::emitRecord(const LogRecord& r)
 {
-    // Runs on the main thread (deferred backend). Without a port there is
-    // nowhere to send — drop silently (mirrors FileBackend dropping when the
-    // file failed to open). connect mode also needs a host.
     if (m_port <= 0)
         return;
 
@@ -290,10 +254,6 @@ void NetworkBackend::emitRecord(const LogRecord& r)
 
     if (isListen()) {
         ensureServer();
-        // Broadcast to every connected client, gated by that client's own
-        // subscription filter (the static per-backend filter already passed via
-        // LogCore). A client that never sent a control line gets everything. No
-        // client → the record goes nowhere (the ring still holds history).
         for (ClientConn* cc : std::as_const(m_clients)) {
             if (cc->hasFilter && !cc->filter.accepts(r))
                 continue;
@@ -302,14 +262,10 @@ void NetworkBackend::emitRecord(const LogRecord& r)
         return;
     }
 
-    // connect mode.
     if (m_host.isEmpty())
         return;
     ensureSocket();
-    // Dial (or re-dial after a drop) lazily. QAbstractSocket buffers writes made
-    // while connecting and flushes them once connected, so records emitted
-    // before the handshake completes are not lost. A late connect failure is
-    // retried on the next record.
+    // (Re)dial lazily; writes made while connecting are buffered by Qt.
     if (m_socket->state() == QAbstractSocket::UnconnectedState)
         m_socket->connectToHost(m_host, static_cast<quint16>(m_port));
     m_socket->write(bytes);

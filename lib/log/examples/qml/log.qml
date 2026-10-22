@@ -1,7 +1,5 @@
 #!/usr/bin/env qorejs
-// The `Log` QML module from any QML host — stock `qml`, qoreml, qorejs:
-//   qml -I <prefix>/lib/qt6/qml lib/log/examples/qml/log.qml
-// Versionless imports per the repo convention.
+//   qml -I <prefix>/lib/qt6/qml log.qml   (or qoreml / qorejs)
 import QtQml
 import Log
 
@@ -12,6 +10,6 @@ QtObject {
         Log.setRules("net.debug=true")
         net.dbg(() => "debug detail from QML")
         net.wrn("low battery")
-        Qt.exit(0)   // QML-safe exit (no JS `exit()` global under qoreml)
+        Qt.exit(0)
     }
 }

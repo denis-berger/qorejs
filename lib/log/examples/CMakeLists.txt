@@ -1,8 +1,5 @@
-# QoreLog examples — each a small app against an INSTALLED QoreLog, built and
-# run by lib/log/tests/check-standalone.sh. Not part of any in-tree build:
-#   cmake -S lib/log/examples -B b -DCMAKE_PREFIX_PATH=<prefix>
-# Every example exits 0 iff it saw what it demonstrates, so the check script can
-# just run them.
+# Against an installed QoreLog: cmake -S lib/log/examples -B b -DCMAKE_PREFIX_PATH=<prefix>
+# Each example exits 0 iff it worked (tests/check-standalone.sh runs them).
 cmake_minimum_required(VERSION 3.21)
 project(qorelog-examples LANGUAGES CXX)
 
@@ -12,7 +9,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Qml Network)
 find_package(QoreLog REQUIRED COMPONENTS Net)
 qt_standard_project_setup()
 
-add_subdirectory(consumer)        # Core only: qC* + FileBackend with a filter
-add_subdirectory(custom-backend)  # subclass LogBackend
-add_subdirectory(network)         # NetworkBackend from C++
-add_subdirectory(qml-app)         # C++ QQmlEngine + `import Log`, one shared ring
+add_subdirectory(consumer)
+add_subdirectory(custom-backend)
+add_subdirectory(network)
+add_subdirectory(qml-app)

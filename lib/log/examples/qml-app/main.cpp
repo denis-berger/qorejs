@@ -1,15 +1,5 @@
-// qorelog-qml-app — a C++ Qt app with a QML layer, both logging into the ONE
-// process-wide LogCore. libqorelog.so is shared, so the app (linking
-// QoreLog::Core) and the `Log` QML plugin (dlopen'd by `import Log`) reach the
-// same instance: one history ring, one backend list, one handler chain.
-//
-// What it shows:
-//   - a plain QQmlEngine (no QtQuick) finding the installed `Log` module via
-//     QoreLog_QML_DIR from find_package(QoreLog) — or QML_IMPORT_PATH;
-//   - C++ qC* records visible from QML (Log.history()) and QML Log.get()
-//     records visible from C++ (LogCore::snapshot()).
-//
-//   qorelog-qml-app   → exit 0 iff both sides saw each other's records
+// C++ and QML (`import Log`) share one LogCore: each side sees the other's
+// records in the history ring.
 #include <qorelog/log-core.h>
 
 #include <QCoreApplication>
@@ -26,8 +16,7 @@ int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
 
-    // Install from C++ up front so records logged before any `import Log` are
-    // captured too. (The Log singleton calls installOnce() itself; it's idempotent.)
+    // Before any `import Log`, so earlier records are captured too.
     QoreLog::LogCore::installOnce();
     auto* core = QoreLog::LogCore::instance();
     qCInfo(lcCore) << "hello from C++";
