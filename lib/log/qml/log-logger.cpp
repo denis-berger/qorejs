@@ -179,7 +179,7 @@ static QString formatHexdump(const QString& label, const QByteArray& data, int t
     return out;
 }
 
-void Logger::hexdump(const QString& label, const QJSValue& buf, const QString& level)
+void Logger::hexdump(const QJSValue& label, const QJSValue& buf, const QString& level)
 {
     QtMsgType type;
     bool enabled;
@@ -197,7 +197,8 @@ void Logger::hexdump(const QString& label, const QJSValue& buf, const QString& l
         return;
     int total = 0;
     const QByteArray bytes = extractBytes(buf, kHexdumpCap, total);
-    emitCategorized(type, *m_cat, formatHexdump(label, bytes, total));
+    const QString text = label.isNull() || label.isUndefined() ? QString() : label.toString();
+    emitCategorized(type, *m_cat, formatHexdump(text, bytes, total));
 }
 
 QString Logger::joinArgs(const QJSValue& a, const QJSValue& b,

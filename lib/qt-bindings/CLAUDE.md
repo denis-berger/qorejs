@@ -66,6 +66,13 @@ public:
     `copyEnumsToJsValue()` (`register-all.cpp`).
 22. **Tracker is per-THREAD**: store `EventTracker*` as `thread_local`
     (`registerQtBindings` warns on mismatch).
+40. **JS `null`/`undefined` into a `QString` param is version-dependent**:
+    `""` on Qt 6.8, `"null"`/`"undefined"` on 6.12. Where null means "absent",
+    take a `QJSValue` and test `isNull()`/`isUndefined()` (`Logger::hexdump`).
+41. **Load generated `.qml` from a directory nothing has loaded from yet.**
+    Qt 6.12's type loader trusts its cached listing of a directory, so a file
+    written after a sibling document loaded fails with "File name case
+    mismatch" (`remote-state-host.js` writes served sources to `src/`).
 
 ## Plugin-specific rules
 

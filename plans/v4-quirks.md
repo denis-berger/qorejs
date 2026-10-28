@@ -2,10 +2,20 @@
 
 Status: design note / standing TODO. No version assignment.
 
-**Pending (2026-10-09): re-probe on Qt 6.12.0** — now installed at
-`/opt/Qt/6.12.0` (native + wasm). Especially quirk #2 (`async`/`await`,
-QTBUG-58620). Run `tests/test-v4-quirks.js` against 6.12 first, then a
-deliberate pass over the changed/fixed-looking ones.
+**Qt 6.12.0 re-probe DONE (2026-10-22)** — build against
+`/opt/Qt/6.12.0/gcc_64` (`cmake -B build-612 -DCMAKE_PREFIX_PATH=...`).
+Language surface is **unchanged from 6.8.2**: every ES2018+ probe fails
+identically on both — `async`/`await`/`for await` (#2), object spread/rest
+(#37), `globalThis` (#32), class fields / private fields / static blocks,
+optional catch binding, logical assignment (`??=`), BigInt, `Array.at`/
+`flat`/`findLast`, `Object.fromEntries`/`hasOwn`, `String.replaceAll`,
+`Promise.allSettled`/`any`, `WeakRef`, `structuredClone`, regexp named groups
+and lookbehind. (Numeric separators `1_000` work on both.) The `.then()`
+discipline stays. `tests/test-v4-quirks.js` green on both. The full suite
+found two real **runtime** changes, filed as new quirks #40 and #41, and
+sharpened #38's scope (same on both versions). The only remaining 6.12 suite
+failure is `test-install-js.sh`, environmental: the installed binary carries
+no RPATH to `/opt/Qt` and picks up the system 6.8 libs.
 
 ## Why this exists
 
@@ -739,11 +749,16 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `async`/`await`); re-probe on Qt bumps. Bites the React-style
     state idiom in `plans/wui.md` §6.4.
 
-38. **V4 (Qt 6.8.2) has no temporal dead zone for `let`/`const`.** A write
-    to a `let` before its declaration runs does NOT throw ReferenceError
-    (only a compile-time `Variable "x" is used before its declaration`
-    warning); the write lands, then the declaration statement re-initializes
-    the binding — `let x;` resets it to `undefined`, `let x = v` to `v`.
+38. **V4 (Qt 6.8.2, 6.12.0) has no temporal dead zone for closure writes
+    to `let`.** A write from a NESTED function (handler, callback, arrow) to
+    a `let` before its declaration runs does NOT throw ReferenceError (only a
+    compile-time `Variable "x" is used before its declaration` warning); the
+    write lands, then the declaration statement re-initializes the binding —
+    `let x;` resets it to `undefined`, `let x = v` to `v`. **Sharpened
+    2026-10-22:** a direct same-scope write or read before `let`, and a
+    closure READ, all throw ReferenceError as specified; a closure write to a
+    `const` throws TypeError. Only the closure-write case is silent — which
+    is exactly the signal-handler shape below.
     Bites signal-driven scripts that declare state BELOW the call that can
     fire handlers synchronously: `QBluetoothDeviceDiscoveryAgent.start()`
     emits `deviceFound` synchronously for devices BlueZ has cached (rssi 0),
@@ -768,3 +783,25 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `import "x.js"`). Regression probe: `tests/test-v4-quirks.js` #39 (out
     of process, asserts the TypeError, catches a regressed guard as a
     crash).
+
+40. **JS `null`/`undefined` into a `QString` parameter changed in Qt 6.12.**
+    Qt 6.8.2 passes `""` for both; Qt 6.12.0 applies ToString and passes
+    `"null"` / `"undefined"` (probe: `QFile.setFileName(null)` then
+    `fileName()`). Found 2026-10-22 by `test-log.sh`: `hexdump(null, buf)`
+    printed a `null` label line. A binding whose QString param treats null as
+    "absent" must take `QJSValue` and test `isNull()`/`isUndefined()`
+    (`Logger::hexdump` now does). Constructors routed through our own
+    argument handling (`new QFile(undefined)`) are unaffected. Regression:
+    `tests/test-v4-quirks.js` #40 (accepts either known state).
+
+41. **Qt 6.12 type loader trusts its cached directory listing.**
+    `QQmlTypeLoader::fileExists` answers from a per-directory listing cached
+    the first time anything in that directory loads; if the file is missing
+    from the cache but `QFileInfo::exists` sees it, the load fails with
+    `File name case mismatch`. So a `.qml` written into a directory AFTER a
+    sibling document there was loaded cannot be loaded (Qt 6.8.2 re-checks
+    the disk). Found 2026-10-22 by `tests/tui/test-rung5-source.sh`:
+    `remote-state-host.js` loaded `holder.qml` from its temp dir, then wrote
+    the device-served app beside it. Fix: write generated/served documents to
+    a directory nothing has loaded from yet (`<tmp>/src`). Regression:
+    `tests/test-v4-quirks.js` #41 (accepts either known state).

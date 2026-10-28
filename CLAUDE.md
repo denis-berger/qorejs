@@ -127,8 +127,9 @@ Binding/runtime/TUI quirks are in the nested `CLAUDE.md` files. Any JS:
   explicit `exit(0)` or terminal `.catch`.
 - **#9** Global mutation (`X=`, top-level `var`) reaches the engine global.
 - **#10** `QStringList` return is not `Array.isArray` (has `Array.prototype`).
-- **#38** No TDZ: a write before `let x;` runs is silently reset by it —
-  declare state above anything that can emit synchronously (`agent.start()`).
+- **#38** No TDZ for writes from a closure: a handler assigning a `let`
+  before its declaration runs is silently reset by it — declare state above
+  anything that can emit synchronously (`agent.start()`).
 - **#39** `importModule()` of a file already `require()`d would segfault V4;
   qorejs refuses it with a TypeError — load each file with ONE loader.
 

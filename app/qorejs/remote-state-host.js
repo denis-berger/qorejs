@@ -370,9 +370,14 @@ function main() {
                 return fail("device sent an unsafe file name: " + names[i]);
         if (!isSafeName(f.entry))
             return fail("device sent an unsafe entry name: " + f.entry);
+        // A fresh subdir, not tmp itself: loading holder.qml cached tmp's listing
+        // in the type loader, and Qt 6.12 trusts that cache — a file written
+        // there afterwards fails as "File name case mismatch".
+        var srcDir = tmp.path() + "/src";
+        new QDir().mkpath(srcDir);
         for (var j = 0; j < names.length; j++)
-            proxy.writeFile(tmp.path() + "/" + names[j], f.files[names[j]]);
-        return loadApp("file://" + tmp.path() + "/" + f.entry, f.entry + " (from device)");
+            proxy.writeFile(srcDir + "/" + names[j], f.files[names[j]]);
+        return loadApp("file://" + srcDir + "/" + f.entry, f.entry + " (from device)");
     }
 
     ws.sslErrors.connect(function (errs) { console.warn("TLS:", errs.join("; ")); });

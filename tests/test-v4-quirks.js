@@ -24,6 +24,11 @@
 //   #32 V4 has no globalThis          → typeof globalThis === "undefined"
 //   #26 Worker postMessage JSON-serializes → functions dropped, circular throws
 //                                     (asserted via the JSON.stringify mechanism)
+//   #38 no TDZ for closure writes     → closure write-before-let is reset by
+//                                     the declaration; direct write/read throw
+//   #40 null/undefined → QString param → "" (6.8) or "null"/"undefined" (6.12)
+//   #41 type-loader directory cache   → late-written .qml in a loaded dir
+//                                     loads (6.8) or "case mismatch" (6.12)
 //
 // #2 (async/await rejected) is self-evident — any `async`/`await` source fails
 // to parse, so it can't live in a `.js` test. #12/#13/#16/#20 are C++
@@ -111,7 +116,47 @@ console.log("OK: #37 object spread rejected, array spread + Object.assign work")
 // lets the write land, then the declaration re-initializes x to undefined.
 var tdz = eval("(function () { function f() { x = 5; } f(); let x; return x; })()");
 ok(tdz === undefined, "#38 early write should be wiped by `let x;` (got " + tdz + ")");
-console.log("OK: #38 no TDZ — write-before-let does not throw, declaration resets it");
+// The hole is only a write from a nested function: a direct write-before-let
+// and a closure READ both throw as the spec says.
+var tdzDirect = eval("(function () { try { x = 5; let x; return 'no throw'; } catch (e) { return e.name; } })()");
+ok(tdzDirect === "ReferenceError", "#38 direct write-before-let should throw (got " + tdzDirect + ")");
+var tdzRead = eval("(function () { function f() { return x; } try { f(); } catch (e) { return e.name; } let x = 1; return 'no throw'; })()");
+ok(tdzRead === "ReferenceError", "#38 closure read-before-let should throw (got " + tdzRead + ")");
+console.log("OK: #38 no TDZ for closure writes — write-before-let lands, declaration resets it");
+
+// --- #40: null/undefined into a QString param of a Q_INVOKABLE ---
+// Qt 6.8 passes "" for both; Qt 6.12 passes "null" / "undefined" (ToString).
+// Either is a known state — anything else means it moved again.
+var f40 = new QFile("x");
+f40.setFileName(null);
+var n40 = f40.fileName();
+f40.setFileName(undefined);
+var u40 = f40.fileName();
+ok((n40 === "" && u40 === "") || (n40 === "null" && u40 === "undefined"),
+   "#40 unexpected null/undefined → QString: " + JSON.stringify([n40, u40]));
+console.log("OK: #40 null/undefined → QString param gives " + JSON.stringify([n40, u40]));
+
+// --- #41: the type loader caches a directory listing on first load ---
+// Qt 6.8 re-checks the disk; Qt 6.12 trusts the cache, so a .qml written into
+// a directory AFTER another document there was loaded fails to load with
+// "File name case mismatch". Load generated documents from a fresh directory.
+(function () {
+    var tmp41 = new QTemporaryDir();
+    function put(name) {
+        var f = new QFile(tmp41.path() + "/" + name);
+        f.open(QIODevice.WriteOnly); f.write("import QtQml\nQtObject {}\n"); f.close();
+    }
+    put("A.qml");
+    var a41 = Qt.createComponent("file://" + tmp41.path() + "/A.qml");
+    ok(a41.status === 1, "#41 first document should load: " + a41.errorString());
+    put("B.qml");
+    var b41 = Qt.createComponent("file://" + tmp41.path() + "/B.qml");
+    var err41 = b41.status === 3 ? b41.errorString() : "";
+    ok(b41.status === 1 || err41.indexOf("File name case mismatch") >= 0,
+       "#41 unexpected late-written document outcome: status " + b41.status + " " + err41);
+    console.log("OK: #41 late-written document in a loaded dir " +
+                (b41.status === 1 ? "loads (no stale dir cache)" : "fails: stale dir cache"));
+})();
 
 // --- #39: importModule() of a file already require()d crashes V4 ---
 // qorejs's ModuleLoader refuses that order with a TypeError (the raw V4 crash

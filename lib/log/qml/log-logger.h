@@ -31,8 +31,9 @@ public:
 
     // 16 bytes/line: offset | hex | ASCII. Gated like the level methods: the
     // buffer isn't read when disabled. `level` defaults to "dbg". `buf`:
-    // Array/Uint8Array, ArrayBuffer, or string (UTF-8).
-    Q_INVOKABLE void hexdump(const QString& label, const QJSValue& buf,
+    // Array/Uint8Array, ArrayBuffer, or string (UTF-8). `label` is a QJSValue
+    // because Qt 6.12 turns null into "null" for a QString param (quirk #40).
+    Q_INVOKABLE void hexdump(const QJSValue& label, const QJSValue& buf,
                              const QString& level = {});
 
 private:
