@@ -45,6 +45,10 @@ include(GNUInstallDirs)
 # LD_LIBRARY_PATH too. Absolute (prefix-fixed) — matches the fixed-prefix
 # Buildroot deploy model; not relocatable.
 list(APPEND CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+# A Qt outside the system lib dirs (e.g. /opt/Qt/6.12.0) stays on the installed
+# RPATH, so the install doesn't fall back to an older system Qt. System dirs
+# (the Buildroot case) are implicit and never added.
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON)
 
 # Optional Qore.* binding plugins. Each is a self-contained dlopen'd `.so`
 # (QML door + `require('qore:<name>')` JS door); the qorejs binary never links

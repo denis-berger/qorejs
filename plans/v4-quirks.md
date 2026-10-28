@@ -13,9 +13,9 @@ optional catch binding, logical assignment (`??=`), BigInt, `Array.at`/
 and lookbehind. (Numeric separators `1_000` work on both.) The `.then()`
 discipline stays. `tests/test-v4-quirks.js` green on both. The full suite
 found two real **runtime** changes, filed as new quirks #40 and #41, and
-sharpened #38's scope (same on both versions). The only remaining 6.12 suite
-failure is `test-install-js.sh`, environmental: the installed binary carries
-no RPATH to `/opt/Qt` and picks up the system 6.8 libs.
+sharpened #38's scope (same on both versions). `test-install-js.sh` failed on
+6.12 because the installed binary had no RPATH to `/opt/Qt` and picked up the
+system 6.8 libs; fixed 2026-10-28 with `CMAKE_INSTALL_RPATH_USE_LINK_PATH`.
 
 ## Why this exists
 
