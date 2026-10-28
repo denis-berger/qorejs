@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Checkbox: Space key toggles checked and emits toggled().
 
@@ -32,28 +32,27 @@ Screen {
         }
     }
 
+    // Wait for the toggle (the driver sends Space some time after READY), then
+    // hold two more ticks to catch a double emit.
     Timer {
         interval: 100
         repeat: true
         running: true
-        property int step: 0
+        property int settled: 0
         onTriggered: {
-            step++;
-            if (step === 3) {
-                if (!cb.checked) {
-                    console.error("FAIL: not checked after Space; count=" + cb.toggleCount);
-                    exit(1);
-                }
-                if (cb.toggleCount !== 1) {
-                    console.error("FAIL: toggled emitted " + cb.toggleCount + " times");
-                    exit(1);
-                }
-                console.error("TOGGLE_OK");
-                exit(0);
+            if (!cb.checked)
+                return;
+            if (++settled < 3)
+                return;
+            if (cb.toggleCount !== 1) {
+                console.error("FAIL: toggled emitted " + cb.toggleCount + " times");
+                exit(1);
             }
+            console.error("TOGGLE_OK");
+            exit(0);
         }
     }
 
     onInterrupted: exit(1)
-    Timer { interval: 5000; running: true; onTriggered: { console.error("FAIL timeout"); exit(1) } }
+    Timer { interval: 5000; running: true; onTriggered: { console.error("FAIL: not checked after Space; count=" + cb.toggleCount); exit(1) } }
 }
