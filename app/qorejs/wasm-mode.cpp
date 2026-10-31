@@ -8,6 +8,7 @@
 #ifdef Q_OS_WASM
 
 #include "js-web-socket.h"
+#include "in-page-socket.h"
 #include "native-bindings.h"
 #include "remote-mode.h"
 #include "wasm-fs.h"
@@ -117,6 +118,10 @@ int runWasmRemoteState(QQmlEngine& engine, EventTracker& tracker)
     QQmlEngine::setObjectOwnership(page, QQmlEngine::CppOwnership);
     engine.globalObject().setProperty(QStringLiteral("WasmPage"),
                                       engine.newQObject(page));
+    auto* ble = new InPageSocket(&engine);   // the `ble:` link kind (§8.3)
+    QQmlEngine::setObjectOwnership(ble, QQmlEngine::CppOwnership);
+    engine.globalObject().setProperty(QStringLiteral("BleLink"),
+                                      engine.newQObject(ble));
     return runRemoteState(engine, tracker);   // the real remote-state-host.js
 }
 

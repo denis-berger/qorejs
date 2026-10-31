@@ -14,6 +14,10 @@
     build-wasm/web` (+ QOREJS_TLS_CERT/_KEY for https) serves this page with
     an index.html that opens ?app=remote; with no ?ws= the page talks to the
     device that served it (wss:// from https) and logs in for a cookie.
+    wui-wasm.html?app=remote&ws=ble:   the same app over Bluetooth LE
+        (plans/wui-local-home.md §8.3) against `--serve-state ... --ble`:
+        a tap opens Chrome's device chooser (Web Bluetooth: Chrome, on
+        https:// or localhost only); frames are chunked by ble-frames.js.
 -->
 <html lang="en">
 <head>
@@ -23,6 +27,11 @@
 </head>
 <body>
   <div id="wui"></div>
+  <!-- BLE link (?ws=ble:): Chrome's device chooser needs a user gesture. -->
+  <div id="qore-ble" hidden style="max-width:24rem;margin:2rem auto;font:16px system-ui,sans-serif">
+    <p id="qore-ble-msg"></p>
+    <button id="qore-ble-go" type="button">Connect over Bluetooth</button>
+  </div>
   <!-- Pairing (plans/wui-local-home.md §6): shown when the device refuses this
        peer's identity. The token is stored per endpoint in localStorage and
        rides the state seam's in-band `hello` — never the URL. -->
@@ -33,6 +42,7 @@
   </form>
 
   <script src="wui.js"></script>
+  <script src="ble-frames.js"></script>
   <script>
     // The wasm main() picks its host from the page URL's ?app= query.
     if (!/[?&]app=/.test(location.search))
@@ -72,7 +82,7 @@
     var secure = location.protocol === "https:";
     var pageHostPort = location.host + (location.port ? "" : ":" + (secure ? "443" : "80"));
     function deviceUrl(ws) {
-      if (/^wss?:\/\//.test(ws)) return ws;
+      if (/^(wss?:\/\/|ble:)/.test(ws)) return ws;
       if (!ws) ws = location.host ? pageHostPort : "127.0.0.1:4242";   // file:// — the spike recipe
       if (!/:\d+$/.test(ws)) ws += ":4242";
       return (secure ? "wss://" : "ws://") + ws;
@@ -88,6 +98,109 @@
     // token is kept in localStorage and rides the in-band hello.
     var ownPage = REMOTE && !!location.host &&
                   endpoint.replace(/^wss?:\/\//, "") === pageHostPort;
+
+    // --- BLE link (?ws=ble:, plans/wui-local-home.md §8.3) ---
+    // The engine's `BleLink` (wasm/in-page-socket.*) calls __qoreBleOpen /
+    // __qoreBleSend / __qoreBleClose; this page answers on window.__qoreBleIn
+    // (installed by the module). Link-up order: GATT connect, subscribe TX,
+    // read RX (the {"v","mtu"} handshake — the device refuses it before the
+    // subscription), then `connected`. Writes are serialized: Chrome refuses
+    // a second GATT operation while one is in flight.
+    var BLE = /^ble:/.test(endpoint);
+    var BF = window.QoreBleFrames;
+    var bleDevice = null, bleLink = null;
+    function bleUi(msg, button) {
+      document.getElementById("qore-ble").hidden = !msg && !button;
+      document.getElementById("qore-ble-msg").textContent = msg || "";
+      var b = document.getElementById("qore-ble-go");
+      b.hidden = !button;
+      if (button) b.textContent = button;
+    }
+    function bleIn() { return window.__qoreBleIn; }
+    // The one exit of a link that was up: the engine sees `closed` once.
+    function bleEnd(link, code, why) {
+      if (link.dead) return;
+      link.dead = true;
+      if (bleLink === link) bleLink = null;
+      if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+      if (link.up && bleIn()) bleIn().closed(code, why);
+      console.info("ble: link closed (" + why + ")");
+    }
+    function bleConnect() {
+      var link = { enc: new BF.Encoder(), dec: new BF.Decoder(), mtu: 23,
+                   chain: Promise.resolve(), up: false, dead: false };
+      bleUi("Connecting to " + (bleDevice.name || "the device") + "…");
+      bleDevice.gatt.connect().then(function (server) {
+        return server.getPrimaryService(BF.UUID.service);
+      }).then(function (svc) {
+        return Promise.all([svc.getCharacteristic(BF.UUID.rx), svc.getCharacteristic(BF.UUID.tx)]);
+      }).then(function (c) {
+        link.rx = c[0];
+        link.tx = c[1];
+        link.tx.addEventListener("characteristicvaluechanged", function (ev) {
+          if (link.dead) return;
+          var dv = ev.target.value, text;
+          try { text = link.dec.push(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)); }
+          catch (e) { return bleEnd(link, 1002, e.message); }
+          if (text !== null && bleIn()) bleIn().message(text);
+        });
+        return link.tx.startNotifications();
+      }).then(function () {
+        return link.rx.readValue();
+      }).then(function (dv) {
+        link.mtu = BF.parseInfo(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)).mtu;
+        if (link.dead) return;
+        link.up = true;
+        bleLink = link;
+        bleUi("");
+        console.info("ble: linked to " + (bleDevice.name || "?") + ", mtu " + link.mtu);
+        bleIn().connected();
+      }).catch(function (e) {
+        link.dead = true;
+        if (bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+        bleUi("Bluetooth: " + e.message, "Try again");
+      });
+    }
+    function bleChoose() {
+      // Must run inside the tap: requestDevice needs a user gesture.
+      navigator.bluetooth.requestDevice({ filters: [{ services: [BF.UUID.service] }] })
+        .then(function (d) {
+          bleDevice = d;
+          d.addEventListener("gattserverdisconnected", function () {
+            if (bleLink) bleEnd(bleLink, 1006, "Bluetooth link lost");
+          });
+          bleConnect();
+        }, function (e) {
+          bleUi(e.name === "NotFoundError" ? "No device chosen." : "Bluetooth: " + e.message,
+                "Connect over Bluetooth");
+        });
+    }
+    document.getElementById("qore-ble-go").addEventListener("click", function () {
+      if (bleDevice) bleConnect(); else bleChoose();
+    });
+    window.__qoreBleOpen = function () {
+      if (!navigator.bluetooth)
+        return bleUi("Web Bluetooth is not available here — it needs Chrome, " +
+                     "on an https:// or localhost page.");
+      if (bleLink) return;
+      // A known device reconnects without a gesture; the first one needs a tap.
+      if (bleDevice) return bleConnect();
+      bleUi("The app talks to the device over Bluetooth.", "Connect over Bluetooth");
+    };
+    window.__qoreBleSend = function (text) {
+      var link = bleLink;
+      if (!link) return;
+      var write = link.rx.writeValueWithoutResponse ? "writeValueWithoutResponse" : "writeValue";
+      link.enc.encode(text, BF.payloadMax(link.mtu, true)).forEach(function (c) {
+        link.chain = link.chain.then(function () {
+          if (!link.dead) return link.rx[write](c);
+        });
+      });
+      link.chain = link.chain.catch(function (e) { bleEnd(link, 1006, "write failed: " + e.message); });
+    };
+    window.__qoreBleClose = function (code, reason) {
+      if (bleLink) bleEnd(bleLink, code || 1000, reason || "closed");
+    };
 
     // Pairing token, per device endpoint. localStorage can throw (private
     // mode, blocked storage): then there is simply no stored token.

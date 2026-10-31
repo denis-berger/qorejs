@@ -23,7 +23,7 @@
 // device or fail), non-GET requests, other origins. The WebSocket bypasses
 // service workers anyway.
 var CACHE = "qorejs-web";
-var PAYLOAD = ["./", "index.html", "wui-wasm.html", "wui.js", "todo.css",
+var PAYLOAD = ["./", "index.html", "wui-wasm.html", "wui.js", "ble-frames.js", "todo.css",
                "qorejs.js", "qorejs.wasm", "qtloader.js"];
 // Waiting for the device's response headers past this long, a cached copy
 // answers instead (a device on another network can hang rather than refuse).

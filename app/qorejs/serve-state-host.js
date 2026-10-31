@@ -7,7 +7,9 @@
 // method calls, and accepts property writes. No UI here — the client renders.
 //
 // argv (set by runServeState): <device.qml> [host:port] [--web-root <dir>]
-// (host:port defaults to 0.0.0.0:4242). Needs the OPTIONAL Qore.HttpServer
+// [--ble[=hciN]] (host:port defaults to 0.0.0.0:4242). --ble also serves the
+// seam over a BLE GATT link (ble-seam.js, plans/wui-local-home.md §8.3): a BLE
+// central is one more peer, same frames, same authz. Needs the OPTIONAL Qore.HttpServer
 // plugin — a build without QOREJS_BUILD_HTTPSERVER throws at the require below.
 //
 // The same server also answers plain HTTP for a BROWSER client (plans/wui.md
@@ -144,10 +146,13 @@ function resolveWebRoot(flagDir, device, qmlPath) {
 
 function main() {
     // --- args ---
-    // Positional <device.qml> [host:port], plus --web-root <dir> anywhere after.
-    var pos = [], webRootFlag = "";
+    // Positional <device.qml> [host:port], plus --web-root <dir> and
+    // --ble[=hciN] anywhere after.
+    var pos = [], webRootFlag = "", bleAdapter = "";
     for (var ai = 1; ai < argv.length; ai++) {
-        if (argv[ai] === "--web-root") {
+        if (argv[ai] === "--ble" || argv[ai].indexOf("--ble=") === 0) {
+            bleAdapter = argv[ai].slice(6) || "hci0";
+        } else if (argv[ai] === "--web-root") {
             webRootFlag = argv[++ai] || "";
             if (!webRootFlag) return fail("--web-root requires a directory");
         } else {
@@ -155,7 +160,7 @@ function main() {
         }
     }
     var qmlName = pos[0] || "";
-    if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]");
+    if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]]");
     var bind = pos[1] || "0.0.0.0:4242";
     var colon = bind.lastIndexOf(":");
     var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
@@ -297,6 +302,12 @@ function main() {
     // principals ⇒ no roles ⇒ nothing to check (zero-config ⇒ today).
     var acl = (typeof device._acl !== "undefined" && device._acl) ? device._acl : null;
     var hasAuthorize = (typeof device._authorize === "function");
+    // A BLE peer has no upgrade gate in front of it (no handshake headers, no
+    // Origin): the in-band hello is its only admission, so --ble needs the
+    // identity layer on (the legacy QOREJS_REMOTE_TOKEN alone leaves it off).
+    if (bleAdapter && !authzConfigured)
+        return fail("--ble needs per-peer credentials (QOREJS_REMOTE_TOKENS or QOREJS_REMOTE_ACL):" +
+                    " a BLE peer has no upgrade gate, only its hello");
 
     // verb → object-form key; the verbs a member KIND implies under a bare rule.
     // An enum type is a read-only member for this purpose: it is part of the
@@ -537,7 +548,9 @@ function main() {
 
     log("log channel: shipping device records (muting own category '" + ownCat + "')");
 
-    server.ws('/device', function (ws) {
+    // One peer per WebSocket — and per linked BLE central, whose duck-typed
+    // socket (ble-seam.js) has the same send/close/message/closed shape.
+    function acceptPeer(ws) {
         // `sendingLog` is the re-entry guard shared.attachLogBackend sets; it is
         // declared here so the peer's shape is readable in one place.
         // role null  ⇒ non-authz host, full surface (today).
@@ -699,7 +712,8 @@ function main() {
         });
 
         ws.closed.connect(function () { dropPeer(peer, "closed"); });
-    });
+    }
+    server.ws('/device', acceptPeer);
 
     // Auth gate BEFORE the bind: an unauthenticated peer is refused at the
     // upgrade, so it never reaches the device's metaobject at all.
@@ -752,6 +766,31 @@ function main() {
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
     shared.announceMdns("state", host, bound, listener.scheme, log);
+
+    if (bleAdapter) {
+        var bleName = Sys.getenv("QOREJS_BLE_NAME") || "qorejs";
+        var ble = require(':/qorejs/ble-seam.js').serve({
+            adapter: bleAdapter, name: bleName, bus: Sys.getenv("QOREJS_BLE_BUS") || "system",
+            advertise: Sys.getenv("QOREJS_BLE_BUS") !== "session",   // tests: no BlueZ there
+            log: function (m) { log(m); }, onPeer: acceptPeer
+        });
+        bleLink = ble;                       // kept: the elements live as long as the host
+        var testBus = Sys.getenv("QOREJS_BLE_BUS") === "session";
+        ble.ready.then(function () {
+            print("ble: serving the seam on " + bleAdapter + " as '" + bleName.slice(0, 8) + "'");
+            log("⚠ BLE: an unbonded link carries the hello token in the clear");
+        }).catch(function (e) {
+            // The session bus has no BlueZ to register with; the exported
+            // tree stays, and the test drives it the way BlueZ would.
+            if (testBus)
+                return print("ble: test bus " +
+                             new (require('qore:dbus').DBusConnection)("session").baseService() +
+                             " tree " + ble.server.path + " (" + (e && e.message || e) + ")");
+            fail("ble: " + (e && e.message || e));
+        });
+    }
 }
+
+var bleLink = null;
 
 main();

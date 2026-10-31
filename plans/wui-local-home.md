@@ -135,7 +135,9 @@ Device side UNBLOCKED (2026-10-19): the peripheral role exists outside
 `Qore.Bluetooth`, straight over BlueZ D-Bus — `lib/bluez-gatt.js` (GATT
 server: read/write/notify, every connect/subscribe/write reaches the script)
 + `lib/bluez-advertisement.js` (connectable advertising; beacons incl. LE
-Coded). Phone check of both still pending (bluetooth.md).
+Coded). Both phone-checked 2026-10-20 (bluetooth.md); the C++ elements
+`GattServer` / `LEAdvertisement` in `Qore.Bluetooth` (2026-10-21) are the
+same thing with a QML door.
 
 Seam profile (sketch): one qorejs service, RX characteristic
 (write-without-response, phone → device) + TX characteristic (notify,
@@ -178,9 +180,7 @@ Which route for which need:
 | `app.qml` talks GATT to non-qorejs firmware | WASM `Qore.Bluetooth` backend (§5 adapter mapping) or 3 |
 | beacon RX / LE Coded on the phone | 2 if it scans extended, else 3 |
 
-Next (spike 3, first cut): seam service in `device.qml` on the device
-(`lib/bluez-gatt.js`), a BLE link kind in `wui-wasm.html` +
-`remote-state-host.js`, test with the Pixel in Chrome.
+Next: spike 3 (§8.3) — design, LE Coded findings and the PHY probe there.
 
 ## 5.2 Where the web-network problems actually come from
 
@@ -431,6 +431,68 @@ something actually hurts.
    (3.B), or a Capacitor BLE adapter called from a WASM shim (3.A).
    Refined 2026-10-20 (§5.1/§5.3): device side ready over BlueZ D-Bus;
    first cut = the state seam over Web Bluetooth in Chrome (route 1).
+   **Design (2026-10-31), first cut = route 1:**
+   - **Device**: `--serve-state <doc> --ble[=hciN]` adds a BLE link beside
+     the ws one (`app/qorejs/ble-seam.js`, qrc; `qore:bluetooth`
+     `GattServer` + `LEAdvertisement`, plugin loaded only with `--ble`).
+     One service, two characteristics: RX (read + write-without-response +
+     write, phone → device) and TX (notify, device → phone). A BLE peer is
+     a duck-typed `ws` (`send` / `close` / `message` / `closed`) handed to
+     the same accept path as a WebSocket peer, so frames, ACL, log grants
+     and hello are unchanged. Legacy 1M connectable advert carrying the
+     service UUID (Chrome's chooser filters on it).
+   - **No upgrade gate on BLE** ⇒ `--ble` refuses to start without a
+     per-peer credentials (`QOREJS_REMOTE_TOKENS` / `_ACL`; the legacy
+     `QOREJS_REMOTE_TOKEN` alone leaves hello unchecked): every BLE peer must
+     `hello`. Unbonded links carry the token in clear (like plain http;
+     warned). **One central at a time**: BlueZ notifies EVERY subscribed
+     central (no per-device notify over D-Bus), so a second central that
+     touches the seam while one is active is disconnected.
+   - **Framing** (`lib/ble-frames.js`, one UMD file for qorejs AND the
+     page): chunk = 1 header byte (bit 7 FIN, bits 0–6 seq mod 128 per
+     direction) + payload; frame = UTF-8 JSON text. A seq gap or an
+     oversized frame (> 1 MiB) is a link error ⇒ close, never a misparse.
+     No credits in v1: link-layer ACKs make notifications / write commands
+     reliable; the page serializes writes (one in flight — Chrome refuses
+     concurrent GATT ops). Measure before adding flow control.
+   - **MTU**: JS never sees it. The page READS RX first; the device answers
+     `{"v":1,"mtu":N}` (BlueZ passes `mtu` per request). Page chunks to
+     `min(mtu−3, 512)`; device notifies up to `mtu−3`. Also the link-up
+     handshake: the page reports `connected` only after subscribe + read.
+   - **Page / engine**: `?ws=ble:` selects it. The page owns
+     `navigator.bluetooth` (a tap = the user gesture; reconnects reuse the
+     `BluetoothDevice` without one) and frames with `ble-frames.js`; whole
+     text frames cross into the engine over a ws-shaped in-page socket
+     (`wasm/in-page-socket.*`, real Qt signals like `JsWebSocketClient`),
+     which `remote-state-host.js` uses instead of `WebSocket` for `ble:`.
+   - **Secure context**: `navigator.bluetooth` exists only on https or
+     localhost — a device-served `http://` page has none. Android dev:
+     `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, or the
+     §6 wss/https path.
+   - **LE Coded (route 1)**: no PHY API in Web Bluetooth; Android's default
+     legacy-only scan ⇒ the chooser most likely never sees a Coded-only
+     advert; Chromium's `connectGatt` passes no PHY mask ⇒ the link starts
+     on 1M. Untested door: a device-initiated LE Set PHY after connect —
+     the Pixel 9a controller does Coded (bluetooth.md 2026-10-20). Even if it
+     works, the link must START in 1M range (keeps, does not reach, Coded
+     range). Probe: `scripts/ble-phy-probe.sh` (root, HCI LE Read/Set PHY on
+     the live link; btmon shows `LE PHY Update Complete`). Full Coded =
+     route 3 (`setLegacy(false)`, `PHY_LE_CODED_MASK`; JNI patch likely).
+   - **Done when**: milestone-C flow (proxy, live state, writes, calls)
+     over BLE on the Pixel; disconnect ⇒ §4 offline `Device`, reconnect
+     works; framing + device link tested on desktop without a radio.
+   **Status (2026-10-31): built, desktop-tested; phone check pending.**
+   `lib/ble-frames.js` (`tests/test-ble-frames.js`); device link
+   `app/qorejs/ble-seam.js` + `--ble` (`tests/test-ble-seam.js`, GATT driven
+   over the session bus; live BlueZ registration + advert checked on the dev
+   box); page + `BleLink` (`tests/tui/test-wasm-ble.sh`: headless Chrome,
+   fake `navigator.bluetooth` relaying to a ws device — chooser tap, call
+   round trip, MTU-23 chunking, no overlapping writes, drop ⇒
+   `connecting…`). Found on the way: `addService` / `addCharacteristic` /
+   `addDescriptor` did not keep JS-made children alive (GC freed a
+   service ⇒ segfault on the next introspection) — they now parent them.
+   Next: Pixel 9a in Chrome against a board; run the PHY probe on the live
+   link; measure dump time at the real MTU.
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**

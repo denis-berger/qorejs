@@ -23,7 +23,7 @@ qt_add_resources(qorejs "qorejs_assets"
     PREFIX "/qorejs"
     FILES repl-tui.qml serve-host.js remote-client.qml
           serve-state-host.js remote-state-host.js remote-shared.js
-          serve-web-host.js mdns-endpoint.js discover-host.js)
+          serve-web-host.js mdns-endpoint.js discover-host.js ble-seam.js)
 
 # Shared halves that live in lib/ (the rung-5 state seam's device-proxy.js —
 # also require'd from source by tests/test-device-codegen.js, so it must stay
@@ -39,7 +39,8 @@ qt_add_resources(qorejs "qorejs_state_assets"
     FILES "${CMAKE_SOURCE_DIR}/lib/device-proxy.js"
           "${CMAKE_SOURCE_DIR}/lib/device-local.qml"
           "${CMAKE_SOURCE_DIR}/lib/device-remote.qml"
-          "${CMAKE_SOURCE_DIR}/lib/modal-host.js")
+          "${CMAKE_SOURCE_DIR}/lib/modal-host.js"
+          "${CMAKE_SOURCE_DIR}/lib/ble-frames.js")
 
 # The --serve-state host's browser assets (plans/wui.md §11.1): the client
 # library and the auto-generated page, served at /_qore/ and /_auto/ straight
@@ -72,7 +73,9 @@ if(EMSCRIPTEN)
         wasm/wasm-fs.cpp
         wasm/wasm-fs.h
         wasm/wasm-page.cpp
-        wasm/wasm-page.h)
+        wasm/wasm-page.h
+        wasm/in-page-socket.cpp
+        wasm/in-page-socket.h)
     # IDBFS (persistent cache dir) + the FS/ENV runtime methods the page's
     # preRun uses to mount it and to set QOREJS_* knobs (?env.NAME=value).
     target_link_options(qorejs PRIVATE -lidbfs.js -sFORCE_FILESYSTEM=1)
@@ -126,7 +129,7 @@ if(EMSCRIPTEN)
     if(QOREJS_GZIP)
         set(_gzip_wasm COMMAND "${QOREJS_GZIP}" -9 -n -k -f "${_web}/qorejs.wasm")
         set(_gzip_assets COMMAND "${QOREJS_GZIP}" -9 -n -k -f
-            "${_web}/qorejs.js" "${_web}/qtloader.js" "${_web}/wui.js"
+            "${_web}/qorejs.js" "${_web}/qtloader.js" "${_web}/wui.js" "${_web}/ble-frames.js"
             "${_web}/wui-wasm.html" "${_web}/todo.css")
     else()
         message(WARNING "gzip not found: build-wasm/web/ gets no precompressed .gz siblings")
@@ -157,6 +160,7 @@ if(EMSCRIPTEN)
     set(_wasm_page_assets
         "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
         "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
+        "${CMAKE_SOURCE_DIR}/lib/ble-frames.js"
         "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css")
     set(_wasm_web_only
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html"

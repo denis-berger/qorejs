@@ -11,8 +11,9 @@ Two seams, each a pair; all four are qrc-embedded host docs loaded by
 ```
 qorejs --serve <app.qml> [[ws://|tcp://]host:port]   # SCREEN seam: serve a Screen
 qorejs --remote-ui [[ws://|wss://|tcp://]host:port]  #   render a remote Screen locally
-qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]
-                                             # STATE seam: device state (ws) + browser UI same port
+qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]]
+                                             # STATE seam: device state (ws) + browser UI same port;
+                                             #   --ble: also over GATT (ble-seam.js, needs _TOKENS/_ACL)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
 qorejs --discover [seconds]                  # list hosts announced over mDNS (_qorejs._tcp);
                                              #   both client modes take mdns:<name> as address
@@ -53,7 +54,12 @@ Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
 - The page's token lives in localStorage per endpoint; page `?env.` knobs are
   `QOREJS_*` only, never tokens.
 - `QT_WASM_EXTRA_EXPORTED_METHODS` is ONE comma string.
-- Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`.
+- BLE link (`?ws=ble:`): page owns Web Bluetooth + `lib/ble-frames.js`; whole
+  frames cross via `BleLink` (`wasm/in-page-socket.*`, an `EM_ASM` object
+  literal needs wrapping parens). Device half: `app/qorejs/ble-seam.js`, one
+  central at a time; it links on the RX read, which needs TX subscribed first.
+- Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`,
+  `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws).
   Rebuild first with emsdk loaded (`source ~/dev/emsdk/emsdk_env.sh`).
 - Service worker (`wasm/sw.js`, `build-wasm/web/` only) installs only from a
   TRUSTED https origin. Chrome's `--ignore-certificate-errors` lets it install

@@ -434,6 +434,54 @@ the client too (`--discover` needs Avahi 0.8).
 A browser cannot browse mDNS: a phone's browser reaches the device by typing
 `cm4.local` (Android and iOS resolve `.local`).
 
+## Bluetooth LE link
+
+`--ble[=hciN]` serves the same seam over a BLE GATT link as well, so a phone
+reaches the device with no network between them:
+
+```bash
+QOREJS_REMOTE_TOKENS=phone:s3cret qorejs --serve-state device.qml --ble
+# ble: serving the seam on hci0 as 'qorejs'
+```
+
+The host registers one GATT service with BlueZ (over D-Bus — needs the
+`Qore.Bluetooth` and `Qore.DBus` plugins and `bluetoothd`, no root) and a
+connectable legacy advertisement carrying its UUID, named by
+`QOREJS_BLE_NAME` (8 characters at most; default `qorejs`). A linked central
+is one more peer: same frames, same ACL, same log channel, same `hello`.
+
+- **Credentials are required.** A BLE peer has no upgrade gate, only its
+  `hello`, so `--ble` refuses to start without `QOREJS_REMOTE_TOKENS` or
+  `QOREJS_REMOTE_ACL`. The legacy `QOREJS_REMOTE_TOKEN` on its own doesn't
+  count, because it leaves `hello` unchecked. An unbonded link carries the
+  token in the clear (the host warns, like it does for plain http).
+- **One central at a time.** BlueZ sends every notification to every
+  subscribed central, so a second central that touches the seam while one
+  is linked is refused and disconnected.
+- **The client is the WebAssembly page**: `wui-wasm.html?app=remote&ws=ble:`
+  in Chrome. A tap opens the browser's device chooser (filtered on the
+  service), and a reconnect reuses the chosen device without asking again.
+  Web Bluetooth exists only in Chrome (not in Safari, and not in Android's
+  WebView) and only on an https:// or localhost page. A page the device
+  serves over plain http has no Bluetooth. For development on Android,
+  `chrome://flags/#unsafely-treat-insecure-origin-as-secure` lifts that.
+- **LE Coded**: not from the page, because Web Bluetooth has no PHY control
+  and the link starts on 1M. `scripts/ble-phy-probe.sh` (root) asks a live
+  link to switch to Coded from the device side and reports what it ends up
+  on.
+
+Wire format (`lib/ble-frames.js`, shared by the device and the page):
+- **RX** (read + write + write-without-response) carries the central's
+  writes.
+- **TX** (notify) carries the device's notifications.
+- **Chunks**: each frame is split into chunks with a 1-byte header (bit 7
+  FIN, bits 0–6 a sequence number per direction) followed by payload. A
+  sequence gap closes the link.
+- **Handshake**: the central subscribes to TX, then reads RX. The device
+  answers `{"v":1,"mtu":N}`, since the browser never learns the MTU. The
+  device refuses that read before the subscription. Design notes:
+  `plans/wui-local-home.md` §8.3.
+
 ## Source serving
 
 A client normally has `app.qml` on disk. With **no** document argument it asks

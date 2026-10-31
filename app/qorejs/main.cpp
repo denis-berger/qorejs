@@ -55,11 +55,12 @@ static void printHelp()
         << "                                 Serve a Screen-rooted .qml over TCP\n"
         << "                                 (default 0.0.0.0:4242)\n"
         << "  qorejs --remote-ui <host:port> Render a remote --serve Screen locally\n"
-        << "  qorejs --serve-state <device.qml> [host:port] [--web-root <dir>]\n"
+        << "  qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]]\n"
         << "                                 Expose a device .qml's state over a\n"
         << "                                 WebSocket (default 0.0.0.0:4242), plus\n"
         << "                                 a browser UI at / (auto page unless\n"
-        << "                                 --web-root or the doc's _webRoot)\n"
+        << "                                 --web-root or the doc's _webRoot);\n"
+        << "                                 --ble: also over a BLE GATT link\n"
         << "  qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--device <doc.qml>]\n"
         << "                   [--broadcast] [--no-ssr]\n"
         << "                                 Serve a Wui (import Wui) document to\n"
@@ -195,7 +196,7 @@ int main(int argc, char** argv)
     }
 
     if (first == "--serve-state") {
-        // args: --serve-state <device.qml> [host:port] [--web-root <dir>]
+        // args: --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]]
         if (args.size() < 2) {
             QTextStream(stderr)
                 << "qorejs: --serve-state requires a .qml path\n";

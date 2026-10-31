@@ -63,18 +63,24 @@ function main() {
     var appName = argv[2] || "";
     if (!bind)
         return fail("usage: qorejs --remote-state <host:port> [app.qml]");
+    // `ble:[name]` — the BLE link kind (plans/wui-local-home.md §8.3), wasm
+    // page host only: the page owns Web Bluetooth and hands whole frames to
+    // the global `BleLink` (wasm/in-page-socket.*), a WebSocket look-alike.
+    var BLE = bind.indexOf("ble:") === 0;
+    if (BLE && typeof BleLink === "undefined")
+        return fail("ble: links need the WebAssembly page host (Web Bluetooth)");
     // An explicit ws://|wss:// scheme is accepted and wins; otherwise TLS is
     // chosen by the client knobs (QOREJS_TLS_CA / QOREJS_TLS_INSECURE).
     var scheme = "";
     var sm = /^(wss?):\/\/(.*)$/.exec(bind);
     if (sm) { scheme = sm[1]; bind = sm[2]; }
-    var colon = bind.lastIndexOf(":");
-    var host = (colon >= 0) ? bind.slice(0, colon) : bind;
-    var port = (colon >= 0) ? bind.slice(colon + 1) : "4242";
+    var colon = BLE ? -1 : bind.lastIndexOf(":");
+    var host = BLE ? "ble" : (colon >= 0) ? bind.slice(0, colon) : bind;
+    var port = BLE ? (bind.slice(4) || "any") : (colon >= 0) ? bind.slice(colon + 1) : "4242";
     var opts = shared.clientOptions();
     if (!scheme)
         scheme = (opts.caFile || opts.insecure) ? "wss" : "ws";
-    var url = scheme + "://" + host + ":" + port + "/device";
+    var url = BLE ? bind : scheme + "://" + host + ":" + port + "/device";
 
     function qmlUrl(name) {
         // An embedded app document (the WebAssembly host's — no filesystem to
@@ -174,7 +180,9 @@ function main() {
     // only exists once the device answers.
     var cached = appName ? loadIface() : null;
 
-    var TIMEOUT = parseInt(Sys.getenv("QOREJS_CONNECT_TIMEOUT", "10000"), 10);
+    // BLE: no default deadline — the link waits for a tap in the browser's
+    // device chooser, which takes as long as it takes.
+    var TIMEOUT = parseInt(Sys.getenv("QOREJS_CONNECT_TIMEOUT", BLE ? "0" : "10000"), 10);
     var deadline = null;
 
     // Lifetime: runRemoteState() calls tracker.disableAutoQuit() before this
@@ -186,7 +194,7 @@ function main() {
     // nothing). exit() below is QCoreApplication::exit, independent of the
     // tracker, so the deadline and every early failure path still work.
 
-    var ws = new WebSocket();
+    var ws = BLE ? BleLink : new WebSocket();
     var connected = false;      // did the socket ever come up? (see onEarlyClose)
     // Declared before start(): V4 rejects a read of a `var` that appears later
     // in the function ("used before its declaration"), hoisting notwithstanding.
@@ -394,7 +402,7 @@ function main() {
         return;
     }
 
-    deadline = setTimeout(function () {
+    if (TIMEOUT > 0) deadline = setTimeout(function () {
         failEarly("cannot reach device at " + bind +
                   " (no interface after " + TIMEOUT + "ms)");
     }, TIMEOUT);
