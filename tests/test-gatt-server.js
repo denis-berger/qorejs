@@ -176,6 +176,12 @@ function jsDoor() {
     ch.addDescriptor(d);
     svc.addCharacteristic(ch);
     s.addService(svc);
+    // svc / ch are JS-owned and only the tree points at them now: the server
+    // must keep them (it parents them) — a collected service crashed the next
+    // introspection.
+    svc = null;
+    ch = null;
+    gc();
     var bad = new bt.GattServer();
     bad.bus = "session";
     var badSvc = new bt.GattService();

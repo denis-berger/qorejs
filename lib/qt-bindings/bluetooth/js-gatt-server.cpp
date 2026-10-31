@@ -148,8 +148,15 @@ QQmlListProperty<JsGattService> JsGattServer::services()
 
 void JsGattServer::addService(JsGattService* service)
 {
-    if (service && !m_services.contains(service))
-        m_services.append(service);
+    if (!service || m_services.contains(service))
+        return;
+    m_services.append(service);
+    // A child made with `new` from JS is JavaScript-owned: without a parent
+    // the GC deletes it while the tree still points at it. A QML child is
+    // already parented by its document.
+    if (!service->parent())
+        service->setParent(this);
+    connect(service, &QObject::destroyed, this, [this, service] { m_services.removeAll(service); });
 }
 
 QString JsGattServer::bluezService() const

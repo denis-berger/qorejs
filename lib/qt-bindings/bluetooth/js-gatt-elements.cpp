@@ -197,8 +197,15 @@ QQmlListProperty<JsGattDescriptor> JsGattCharacteristic::descriptors()
 
 void JsGattCharacteristic::addDescriptor(JsGattDescriptor* descriptor)
 {
-    if (descriptor && !m_descriptors.contains(descriptor))
-        m_descriptors.append(descriptor);
+    if (!descriptor || m_descriptors.contains(descriptor))
+        return;
+    m_descriptors.append(descriptor);
+    // A child made with `new` from JS is JavaScript-owned: without a parent
+    // the GC deletes it while the tree still points at it. A QML child is
+    // already parented by its document.
+    if (!descriptor->parent())
+        descriptor->setParent(this);
+    connect(descriptor, &QObject::destroyed, this, [this, descriptor] { m_descriptors.removeAll(descriptor); });
 }
 
 QString JsGattCharacteristic::interfaceName() const
@@ -309,8 +316,15 @@ QQmlListProperty<JsGattCharacteristic> JsGattService::characteristics()
 
 void JsGattService::addCharacteristic(JsGattCharacteristic* characteristic)
 {
-    if (characteristic && !m_characteristics.contains(characteristic))
-        m_characteristics.append(characteristic);
+    if (!characteristic || m_characteristics.contains(characteristic))
+        return;
+    m_characteristics.append(characteristic);
+    // A child made with `new` from JS is JavaScript-owned: without a parent
+    // the GC deletes it while the tree still points at it. A QML child is
+    // already parented by its document.
+    if (!characteristic->parent())
+        characteristic->setParent(this);
+    connect(characteristic, &QObject::destroyed, this, [this, characteristic] { m_characteristics.removeAll(characteristic); });
 }
 
 QVariantMap JsGattService::dbusProperties() const
