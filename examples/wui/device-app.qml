@@ -47,4 +47,14 @@ Page {
         id: sys
         onTemperatureAlarm: function (temp) { page.alarm = "ALARM: " + temp.toFixed(0) + " °C" }
     }
+
+    // Device.Remote never redials on its own — the document decides. This
+    // one keeps trying while the link is down (a no-op in the device-hosted
+    // home, whose local Remote is always connected).
+    Timer {
+        interval: 3000
+        repeat: true
+        running: !Remote.connected
+        onTriggered: Remote.reconnect()
+    }
 }

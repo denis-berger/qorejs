@@ -481,7 +481,7 @@ something actually hurts.
    - **Done when**: milestone-C flow (proxy, live state, writes, calls)
      over BLE on the Pixel; disconnect ⇒ §4 offline `Device`, reconnect
      works; framing + device link tested on desktop without a radio.
-   **Status (2026-10-31): built, desktop-tested; phone check pending.**
+   **Status (2026-10-31): built, desktop-tested. 2026-11-01: phone-checked.**
    `lib/ble-frames.js` (`tests/test-ble-frames.js`); device link
    `app/qorejs/ble-seam.js` + `--ble` (`tests/test-ble-seam.js`, GATT driven
    over the session bus; live BlueZ registration + advert checked on the dev
@@ -491,8 +491,33 @@ something actually hurts.
    `connecting…`). Found on the way: `addService` / `addCharacteristic` /
    `addDescriptor` did not keep JS-made children alive (GC freed a
    service ⇒ segfault on the next introspection) — they now parent them.
-   Next: Pixel 9a in Chrome against a board; run the PHY probe on the live
-   link; measure dump time at the real MTU.
+   **Phone check (2026-11-01, Pixel 9a, Android 17, Chrome 156; dev box as
+   the device): PASS** — chooser, hello with the paired token, live state,
+   `toggleLed()` round trip; MTU 517. Device-side dump 89 ms after link-up
+   (1 ms after the hello). **PHY probe: PASS** — `ble-phy-probe.sh` on the
+   live link ⇒ `LE PHY Update Complete`, TX/RX LE Coded; the Pixel accepts a
+   device-initiated switch (still starts in 1M range). Fixed on the way:
+   - Device: a connect stops BlueZ's connectable advert and 5.82 never
+     restarts it ⇒ invisible after the first link until restart.
+     `ble-seam.js` cycles the advert after every disconnect.
+   - Page: after a phone Bluetooth off/on Chrome fires no
+     `gattserverdisconnected` and keeps `gatt.connected` true ⇒ a CCCD-read
+     watchdog (10 s idle, 5 s answer). The `BluetoothDevice` is then wedged
+     for the page's life (connect "succeeds" with no link, every GATT op
+     fails; the chooser returns the same object) ⇒ the page reloads itself
+     once and asks for one tap (`getDevices()` would avoid it; behind a flag
+     on Android). Connects that hang give up after 15 s.
+   - App: `Device.Remote` never redials; `device-app.qml` now retries every
+     3 s while down.
+   Environment: Android 17 blocks Chrome from the LAN
+   (`ERR_LOCAL_NETWORK_PERMISSION_MISSING`) even with the toggle on when
+   `ACCESS_LOCAL_NETWORK` carries `REVOKED_COMPAT` / `NEARBY_WIFI_DEVICES`
+   is `ignore` — `pm clear-permission-flags … revoked-compat` + `appops set
+   … NEARBY_WIFI_DEVICES allow`. The chooser shows a bonded phone's cached
+   name (adapter alias), not the advert's LocalName.
+   Next: connect and the first call feel slow — measure, and a PHY choice
+   for the seam (`--ble` option); `Device.Remote` connection state
+   (`state` / `transport` / `lastError` …) for the app.
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**

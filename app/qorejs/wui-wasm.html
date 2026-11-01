@@ -108,7 +108,8 @@
     // a second GATT operation while one is in flight.
     var BLE = /^ble:/.test(endpoint);
     var BF = window.QoreBleFrames;
-    var bleDevice = null, bleLink = null;
+    var bleDevice = null, bleLink = null, blePending = false, bleErr = "", bleWedged = false;
+    var bleRecalling = false;
     function bleUi(msg, button) {
       document.getElementById("qore-ble").hidden = !msg && !button;
       document.getElementById("qore-ble-msg").textContent = msg || "";
@@ -121,16 +122,33 @@
     function bleEnd(link, code, why) {
       if (link.dead) return;
       link.dead = true;
+      clearInterval(link.watch);
       if (bleLink === link) bleLink = null;
       if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
       if (link.up && bleIn()) bleIn().closed(code, why);
       console.info("ble: link closed (" + why + ")");
     }
     function bleConnect() {
+      var dev = bleDevice;
       var link = { enc: new BF.Encoder(), dec: new BF.Decoder(), mtu: 23,
-                   chain: Promise.resolve(), up: false, dead: false };
-      bleUi("Connecting to " + (bleDevice.name || "the device") + "…");
-      bleDevice.gatt.connect().then(function (server) {
+                   chain: Promise.resolve(), up: false, dead: false, timedOut: false };
+      blePending = true;
+      bleUi("Connecting to " + (dev.name || "the device") + "…");
+      // Chrome on Android never settles gatt.connect() on a device object
+      // that outlived a Bluetooth off/on (phone check, 2026-11-01): give up
+      // after 15 s and drop the object, so the next tap re-opens the chooser
+      // (a fresh object connects at once).
+      var timer = setTimeout(function () {
+        if (link.dead || link.up) return;
+        link.dead = link.timedOut = true;
+        blePending = false;
+        if (dev.gatt.connected) dev.gatt.disconnect();
+        if (bleDevice === dev) bleDevice = null;
+        bleErr = "The device did not answer.";
+        bleUi(bleErr, "Connect over Bluetooth");
+      }, 15000);
+      dev.gatt.connect().then(function (server) {
+        if (link.dead) throw new Error("connect timed out");
         return server.getPrimaryService(BF.UUID.service);
       }).then(function (svc) {
         return Promise.all([svc.getCharacteristic(BF.UUID.rx), svc.getCharacteristic(BF.UUID.tx)]);
@@ -139,6 +157,7 @@
         link.tx = c[1];
         link.tx.addEventListener("characteristicvaluechanged", function (ev) {
           if (link.dead) return;
+          link.lastIn = Date.now();
           var dv = ev.target.value, text;
           try { text = link.dec.push(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)); }
           catch (e) { return bleEnd(link, 1002, e.message); }
@@ -149,43 +168,141 @@
         return link.rx.readValue();
       }).then(function (dv) {
         link.mtu = BF.parseInfo(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)).mtu;
-        if (link.dead) return;
+        if (link.dead) throw new Error("connect timed out");
+        clearTimeout(timer);
+        blePending = false;
+        bleErr = "";
+        bleSession("clear");
+        try { localStorage.setItem(BLE_ID_KEY, dev.id); } catch (e2) {}
         link.up = true;
         bleLink = link;
+        bleWatch(link);
         bleUi("");
-        console.info("ble: linked to " + (bleDevice.name || "?") + ", mtu " + link.mtu);
+        console.info("ble: linked to " + (dev.name || "?") + ", mtu " + link.mtu);
         bleIn().connected();
       }).catch(function (e) {
+        clearTimeout(timer);
+        if (link.timedOut) {
+          // A late settle: drop it, unless the chooser handed the same
+          // object back meanwhile and a fresh attempt now owns it.
+          if (bleDevice !== dev && dev.gatt.connected) dev.gatt.disconnect();
+          return;                                 // the UI already says so
+        }
+        if (dev.gatt.connected) dev.gatt.disconnect();
+        blePending = false;
         link.dead = true;
-        if (bleDevice.gatt.connected) bleDevice.gatt.disconnect();
-        bleUi("Bluetooth: " + e.message, "Try again");
+        // After a Bluetooth off/on the object is wedged for good: connect()
+        // "succeeds" with no link on air, then every GATT op fails — and the
+        // chooser hands the SAME object back (Chrome keeps one per device
+        // for the page's life; phone check, 2026-11-02). Only a reload
+        // clears it, so a failed connect offers one (the token is stored).
+        if (bleDevice === dev) bleDevice = null;
+        bleErr = "Bluetooth: " + e.message;
+        bleWedged = true;
+        // Reload by itself once; a failure right after that reload (the
+        // device is really gone) leaves the button up instead of looping.
+        if (!bleSession("get")) {
+          bleSession("set");
+          bleUi("Bluetooth was reset — reloading…");
+          return location.reload();
+        }
+        bleUi(bleErr, "Reload and reconnect");
       });
+    }
+    // Liveness. After a Bluetooth off/on, Chrome on Android fires no
+    // gattserverdisconnected and keeps gatt.connected true on a link the
+    // device already saw drop (phone check, 2026-11-01), so the page would
+    // show a dead link as up forever. While nothing came in for 10 s, read
+    // TX's CCCD (BlueZ answers it; a read of RX would restart the link): on a
+    // dead link it fails at once. A read that hangs counts as dead after 5 s.
+    // It rides link.chain, so it never overlaps a write.
+    var CCCD = "00002902-0000-1000-8000-00805f9b34fb";
+    function bleWatch(link) {
+      link.lastIn = Date.now();
+      link.watch = setInterval(function () {
+        if (link.dead || link.probing || Date.now() - link.lastIn < 10000) return;
+        link.probing = true;
+        link.chain = link.chain.then(function () {
+          return Promise.race([
+            link.tx.getDescriptor(CCCD).then(function (d) { return d.readValue(); }),
+            new Promise(function (_, reject) {
+              setTimeout(function () { reject(new Error("no answer in 5 s")); }, 5000);
+            })
+          ]);
+        }).then(function () {
+          link.probing = false;
+          link.lastIn = Date.now();
+        }, function (e) {
+          link.probing = false;
+          bleEnd(link, 1006, "Bluetooth link lost (" + e.message + ")");
+        });
+      }, 2000);
+    }
+    // The one-shot auto-reload mark (sessionStorage: this tab only).
+    var BLE_RELOAD_KEY = "qorejs.bleReload:" + endpoint;
+    var BLE_ID_KEY = "qorejs.bleId:" + endpoint;
+    function bleSession(op) {
+      try {
+        if (op === "get") return sessionStorage.getItem(BLE_RELOAD_KEY) === "1";
+        if (op === "set") sessionStorage.setItem(BLE_RELOAD_KEY, "1");
+        else sessionStorage.removeItem(BLE_RELOAD_KEY);
+      } catch (e) {
+        return op === "get";     // no storage: never auto-reload (no loop guard)
+      }
+      return false;
+    }
+    function bleAdopt(d) {
+      bleDevice = d;
+      d.addEventListener("gattserverdisconnected", function () {
+        if (bleLink) bleEnd(bleLink, 1006, "Bluetooth link lost");
+      });
+      bleConnect();
+    }
+    // Without a gesture, only getDevices() (Chrome's persistent-permissions
+    // backend; behind a flag on Android Chrome 156) can hand back the device
+    // the page linked before. Resolves false when it cannot.
+    function bleRecall() {
+      if (!navigator.bluetooth.getDevices) return Promise.resolve(false);
+      var id = "";
+      try { id = localStorage.getItem(BLE_ID_KEY) || ""; } catch (e) {}
+      if (!id) return Promise.resolve(false);
+      return navigator.bluetooth.getDevices().then(function (ds) {
+        var d = ds.filter(function (x) { return x.id === id; })[0];
+        if (!d) return false;
+        bleAdopt(d);
+        return true;
+      }, function () { return false; });
     }
     function bleChoose() {
       // Must run inside the tap: requestDevice needs a user gesture.
       navigator.bluetooth.requestDevice({ filters: [{ services: [BF.UUID.service] }] })
-        .then(function (d) {
-          bleDevice = d;
-          d.addEventListener("gattserverdisconnected", function () {
-            if (bleLink) bleEnd(bleLink, 1006, "Bluetooth link lost");
-          });
-          bleConnect();
-        }, function (e) {
+        .then(bleAdopt, function (e) {
           bleUi(e.name === "NotFoundError" ? "No device chosen." : "Bluetooth: " + e.message,
                 "Connect over Bluetooth");
         });
     }
     document.getElementById("qore-ble-go").addEventListener("click", function () {
-      if (bleDevice) bleConnect(); else bleChoose();
+      if (bleWedged) location.reload();
+      else if (bleDevice) bleConnect();
+      else bleChoose();
     });
     window.__qoreBleOpen = function () {
       if (!navigator.bluetooth)
         return bleUi("Web Bluetooth is not available here — it needs Chrome, " +
                      "on an https:// or localhost page.");
-      if (bleLink) return;
+      // The document may redial while a connect is in flight: one at a time.
+      if (bleLink || blePending) return;
       // A known device reconnects without a gesture; the first one needs a tap.
       if (bleDevice) return bleConnect();
-      bleUi("The app talks to the device over Bluetooth.", "Connect over Bluetooth");
+      // The document redials while the link is down: keep the last error up.
+      var ask = function () {
+        bleUi(bleErr || (bleSession("get") ? "Bluetooth was reset — tap to reconnect."
+                                           : "The app talks to the device over Bluetooth."),
+              bleWedged ? "Reload and reconnect" : "Connect over Bluetooth");
+      };
+      if (bleRecalling) return;
+      bleRecalling = true;
+      bleRecall().then(function (ok) { bleRecalling = false; if (!ok) ask(); });
     };
     window.__qoreBleSend = function (text) {
       var link = bleLink;

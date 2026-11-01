@@ -167,8 +167,34 @@ function serve(opts) {
         if (!tx.notifying && link) endLink(link, "unsubscribed");
     });
 
+    // A central connecting stops the controller's connectable advert, and
+    // BlueZ 5.82 does not restart it when the central goes: the instance
+    // stays registered but is off air, so the seam is invisible until the
+    // process restarts (phone check, 2026-11-01). Cycle the advertisement
+    // after every disconnect; JsBluezObject re-registers once the async
+    // unregister finishes. A failed re-register (the BlueZ 5.82 race noted in
+    // lib/bluez-advertisement.js) is retried once.
+    var readvertRetried = false;
+    function readvertise() {
+        if (!adv || !adv.active) return;
+        adv.active = false;
+        adv.active = true;
+    }
+    if (adv) {
+        adv.errorOccurred.connect(function (m) {
+            log("ble: advertisement: " + m);
+            if (readvertRetried) return;
+            readvertRetried = true;
+            setTimeout(function () { adv.active = true; }, 1000);
+        });
+        adv.registeredChanged.connect(function () {
+            if (adv.registered) readvertRetried = false;
+        });
+    }
+
     server.connectionChanged.connect(function (address, connected) {
         if (!connected && link && link.address === address) endLink(link, "disconnected");
+        if (!connected) readvertise();
     });
 
     function activate(obj, what) {
