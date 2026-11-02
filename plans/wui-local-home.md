@@ -515,9 +515,26 @@ something actually hurts.
    is `ignore` — `pm clear-permission-flags … revoked-compat` + `appops set
    … NEARBY_WIFI_DEVICES allow`. The chooser shows a bonded phone's cached
    name (adapter alias), not the advert's LocalName.
-   Next: connect and the first call feel slow — measure, and a PHY choice
-   for the seam (`--ble` option); `Device.Remote` connection state
-   (`state` / `transport` / `lastError` …) for the app.
+   **2026-11-02 — link status, PHY control, connect timing.**
+   - `Device.Remote` link status: `state` (connecting / connected /
+     reconnecting / offline / stale), `transport`, `endpoint`, `link` (BLE
+     `{name, mtu, phy}` from the page via `BleLink.linkInfo()`),
+     `lastError`, `since`, `attempts`; opt-in `autoReconnect` (the app's own
+     redial Timer is gone). Local stand-ins carry fixed values.
+   - PHY: `bt.LePhy` (raw HCI LE Read/Set PHY + PHY Update Complete, no
+     libbluetooth; sending needs CAP_NET_RAW). `--ble-phy=<phy>` asks every
+     link; the central asks with the seam-level `blephy` control frame
+     (`?phy=` on the page, `Remote.requestPhy()` in an app), bounded by
+     `--ble-phy-allow`. Phone: 1M ⇄ 2M ⇄ Coded (S2/S8) all switch in ~0.4 s.
+     In the first ~25 s after a connect the phone answers HCI 0x2A
+     (Different Transaction Collision) after 2–6 s ⇒ retried 3× at 1 s.
+   - Connect timing (btmon, unbonded): link-up at 6.4 s, of which ~4.4 s is
+     the phone stalling on BlueZ's discovery of the PHONE's GATT database
+     (no BlueZ 5.82 knob to skip it); the phone discovers ours in 110 ms;
+     the interval moves 11.25 → 45 ms; hello → iface + dump in 80 ms.
+     Unbonded phones show a new RPA per connect ⇒ no GATT cache either side.
+   Next: bonded reconnect timing; a device-requested shorter connection
+   interval (LE Connection Update over the same HCI path).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**

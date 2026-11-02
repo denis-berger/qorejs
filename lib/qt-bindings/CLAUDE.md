@@ -90,7 +90,9 @@ public:
   `active = false`. Script answers go through `JsBluezRequest`
   (`dispatch`: emit, then the default unless answered / deferred). A
   typed array inside a `QVariantMap` arrives as `{ "0": b0, ... }`
-  (`BluezUtil::toBytes`).
+  (`BluezUtil::toBytes`). `LePhy` is the one raw-HCI element (BlueZ has
+  no PHY API): kernel ABI structs spelled out in the .cpp, handle via
+  `HCIGETCONNINFO` (no privilege), commands need CAP_NET_RAW.
 - **DBus typed calls**: `call/callAsync(..., signature)` encode via
   `DbusMarshal::encodeArgument`; array/dict elements need a Qt metatype
   (`metaTypeFor`), so arrays of structs are refused. Small ints go in a

@@ -12,6 +12,17 @@ QtObject {
     readonly property bool connected: true
     signal disconnected()
     signal interfaceChanged()
+    // The relay's link status, fixed: there is no link (lib/device-remote.qml).
+    readonly property string state: "connected"
+    readonly property string transport: "local"
+    readonly property string endpoint: ""
+    readonly property var link: ({})
+    readonly property string lastError: ""
+    readonly property real since: Date.now()
+    readonly property int attempts: 0
+    property bool autoReconnect: false
+    property int reconnectInterval: 3000
+    function requestPhy(want) { return Promise.reject(new Error("not a BLE link")); }
 
     // The remote relay dials its endpoint again; locally there is nothing to
     // reconnect to, so this is a no-op that keeps the API identical.

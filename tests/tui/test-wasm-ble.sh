@@ -5,7 +5,8 @@
 # to a plain `--serve-state` WebSocket. Covers the page's chooser button, the
 # subscribe-then-read handshake, ble-frames chunking both ways at a small MTU,
 # serialized writes, the engine's BleLink and remote-state-host's ble: path;
-# a dropped link reaches the app as `connecting…`. The device half (GATT over
+# Device.Remote's link status (BLE · <name> · mtu N while up); a dropped
+# link reaches the app as `reconnecting…`. The device half (GATT over
 # BlueZ D-Bus) is tests/test-ble-seam.js.
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
@@ -74,7 +75,8 @@ UNTIL="(function () {
         return false;
     }
     if (s.step === 1) {
-        if ($txt.indexOf('link: connected') >= 0 && $txt.indexOf('cpu: ') >= 0) {
+        if ($txt.indexOf('link: connected') >= 0 && $txt.indexOf('cpu: ') >= 0 &&
+            $txt.indexOf('BLE · ') >= 0 && $txt.indexOf('mtu 23') >= 0) {
             s.step = 2; s.online = true;
             document.querySelector('[data-k=toggle]').click();
         }
@@ -86,7 +88,7 @@ UNTIL="(function () {
         }
         return false;
     }
-    if (s.step === 3) return $txt.indexOf('link: connecting') >= 0;
+    if (s.step === 3) return $txt.indexOf('link: reconnecting') >= 0;
     return false;
 })()"
 timeout 90 "$BIN" chrome-cdp.js "$wsu" "http://localhost:$web/wui-wasm.html?app=remote&ws=ble:" \
@@ -99,7 +101,7 @@ check() {   # <cond 0/1> <name>
     if [ "$1" = 1 ]; then echo "ok: $2"; else echo "FAIL: $2"; fails=$((fails + 1)); fi
 }
 has() { grep -q "$1" <<<"$stats" && echo 1 || echo 0; }
-check $([ $rc = 0 ] && echo 1 || echo 0) "chooser tap -> live app -> call -> dropped link shows connecting"
+check $([ $rc = 0 ] && echo 1 || echo 0) "chooser tap -> live app (BLE · mtu 23) -> call -> dropped link shows reconnecting"
 if [ $rc != 0 ]; then
     grep "^CDP" "$tmp/cdp.out" | grep -v 'DOM' | head -5
     grep "^CONSOLE" "$tmp/cdp.out" | tail -10

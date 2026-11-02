@@ -16,7 +16,7 @@
 //   engine -> page   open(url)  -> window.__qoreBleOpen(url)
 //                    send(text) -> window.__qoreBleSend(text)
 //                    close()    -> window.__qoreBleClose(code, reason)
-//   page -> engine   window.__qoreBleIn.connected() / .message(text) /
+//   page -> engine   window.__qoreBleIn.connected(info) / .message(text) /
 //                    .closed(code, reason) / .error(text)   (embind)
 //
 // Page events are delivered on a later event-loop turn, like a socket's.
@@ -30,6 +30,10 @@ public:
     Q_INVOKABLE void send(const QString& text);
     Q_INVOKABLE void close(int code = 1000, const QString& reason = QString());
     Q_INVOKABLE QString url() const { return m_url; }
+    // What the page reported at link-up ({name, mtu} for BLE) — Device.Remote
+    // shows it as `Remote.link`. Empty while down.
+    Q_INVOKABLE QVariantMap linkInfo() const { return m_linkInfo; }
+    void setLinkInfo(const QVariantMap& info) { m_linkInfo = info; }
 
     static InPageSocket* instance();
 
@@ -42,4 +46,5 @@ signals:
 
 private:
     QString m_url;
+    QVariantMap m_linkInfo;
 };

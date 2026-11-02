@@ -11,9 +11,11 @@ Two seams, each a pair; all four are qrc-embedded host docs loaded by
 ```
 qorejs --serve <app.qml> [[ws://|tcp://]host:port]   # SCREEN seam: serve a Screen
 qorejs --remote-ui [[ws://|wss://|tcp://]host:port]  #   render a remote Screen locally
-qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]]
+qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]] [--ble-phy=<phy>]
                                              # STATE seam: device state (ws) + browser UI same port;
-                                             #   --ble: also over GATT (ble-seam.js, needs _TOKENS/_ACL)
+                                             #   --ble: also over GATT (ble-seam.js, needs _TOKENS/_ACL);
+                                             #   --ble-phy=1m|2m|coded[/s2|/s8]|2m,1m: LE Set PHY per link
+                                             #   (bt.LePhy, raw HCI, CAP_NET_RAW; QOREJS_BLE_PHY)
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
 qorejs --discover [seconds]                  # list hosts announced over mDNS (_qorejs._tcp);
                                              #   both client modes take mdns:<name> as address

@@ -147,17 +147,28 @@
         bleErr = "The device did not answer.";
         bleUi(bleErr, "Connect over Bluetooth");
       }, 15000);
+      // Link-up phase timings (ms since the connect began), logged once up.
+      var t0 = Date.now(), lap = {};
+      function mark(k) { lap[k] = Date.now() - t0; }
+      link.lap = lap;
       dev.gatt.connect().then(function (server) {
+        mark("gatt");
         if (link.dead) throw new Error("connect timed out");
         return server.getPrimaryService(BF.UUID.service);
       }).then(function (svc) {
+        mark("service");
         return Promise.all([svc.getCharacteristic(BF.UUID.rx), svc.getCharacteristic(BF.UUID.tx)]);
       }).then(function (c) {
+        mark("chars");
         link.rx = c[0];
         link.tx = c[1];
         link.tx.addEventListener("characteristicvaluechanged", function (ev) {
           if (link.dead) return;
           link.lastIn = Date.now();
+          if (link.sentAt) {
+            console.info("ble: first reply " + (link.lastIn - link.sentAt) + " ms after a send");
+            link.sentAt = 0;
+          }
           var dv = ev.target.value, text;
           try { text = link.dec.push(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)); }
           catch (e) { return bleEnd(link, 1002, e.message); }
@@ -165,9 +176,13 @@
         });
         return link.tx.startNotifications();
       }).then(function () {
+        mark("notify");
         return link.rx.readValue();
       }).then(function (dv) {
-        link.mtu = BF.parseInfo(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)).mtu;
+        mark("read");
+        var hs = BF.parseInfo(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+        link.mtu = hs.mtu;
+        link.phy = hs.phy || "";
         if (link.dead) throw new Error("connect timed out");
         clearTimeout(timer);
         blePending = false;
@@ -178,8 +193,14 @@
         bleLink = link;
         bleWatch(link);
         bleUi("");
-        console.info("ble: linked to " + (dev.name || "?") + ", mtu " + link.mtu);
-        bleIn().connected();
+        console.info("ble: linked to " + (dev.name || "?") + ", mtu " + link.mtu +
+                     (link.phy ? ", PHY " + link.phy : "") +
+                     " — ms: " + JSON.stringify(lap));
+        bleIn().connected({ name: dev.name || "", mtu: link.mtu, phy: link.phy });
+        // ?phy=2m (1m | 2m | coded[/s2|/s8] | a set): ask the device for a PHY
+        // (wui-local-home §8.3 — it applies LE Set PHY within its allow-list).
+        var wantPhy = new URLSearchParams(location.search).get("phy");
+        if (wantPhy) bleWrite(link, JSON.stringify({ t: "blephy", want: wantPhy }));
       }).catch(function (e) {
         clearTimeout(timer);
         if (link.timedOut) {
@@ -305,16 +326,21 @@
       bleRecall().then(function (ok) { bleRecalling = false; if (!ok) ask(); });
     };
     window.__qoreBleSend = function (text) {
-      var link = bleLink;
-      if (!link) return;
+      if (bleLink) bleWrite(bleLink, text);
+    };
+    function bleWrite(link, text) {
       var write = link.rx.writeValueWithoutResponse ? "writeValueWithoutResponse" : "writeValue";
+      if (!link.timedSend && text.indexOf('"t":"call"') >= 0) {   // time the first call only
+        link.timedSend = true;
+        link.sentAt = Date.now();
+      }
       link.enc.encode(text, BF.payloadMax(link.mtu, true)).forEach(function (c) {
         link.chain = link.chain.then(function () {
           if (!link.dead) return link.rx[write](c);
         });
       });
       link.chain = link.chain.catch(function (e) { bleEnd(link, 1006, "write failed: " + e.message); });
-    };
+    }
     window.__qoreBleClose = function (code, reason) {
       if (bleLink) bleEnd(bleLink, code || 1000, reason || "closed");
     };

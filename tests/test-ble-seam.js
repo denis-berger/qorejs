@@ -96,6 +96,12 @@ function begin() {
     writeFrame(DEV, JSON.stringify({ t: "call", rid: 7, id: 0, method: "echo",
                                      args: ["grüße", "🌡️"] }), steps, "call");
     steps.push(function () {}, function () {});
+    // The PHY control frame: handled by the seam, never shown to the host.
+    // "5m" is outside the allow-list; "coded" is allowed but this fake
+    // central has no HCI link, so the device answers with an error too.
+    writeFrame(DEV, JSON.stringify({ t: "blephy", want: "5m" }), steps, "phy-bad");
+    writeFrame(DEV, JSON.stringify({ t: "blephy", want: "coded/s8" }), steps, "phy-ok");
+    steps.push(function () {}, function () {}, function () {});
     // A lost chunk (seq 0 again where 2+ is due): refused, link closed.
     steps.push(["gap", call(RX, C + "WriteValue", ["[byte 0x80, 0x7b, 0x7d]", opts(DEV, 64)])]);
     steps.push(function () {});
@@ -141,6 +147,13 @@ function check(got) {
         t.ok(ret, "ret frame");
         t.equal(ret.value, "grüße:🌡️");
         t.equal(ret.error, "");
+    });
+    t.run("blephy control frame", function () {
+        var phy = frames.filter(function (f) { return f.t === "blephy"; });
+        t.equal(phy.length, 2, "two answers (" + JSON.stringify(phy) + ")");
+        t.ok(phy[0] && has(phy[0].error, "not allowed"), "outside the allow-list refused");
+        t.ok(phy[1] && phy[1].error, "no HCI link: an error, not silence");
+        t.ok(!has(hostOut, "blephy"), "the host never saw it");
     });
     t.run("lost chunk closes the link", function () {
         t.ok(has(got.gap, "lost chunk"), "refused (" + got.gap + ")");

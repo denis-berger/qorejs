@@ -1,5 +1,7 @@
 #include "in-page-socket.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 
 #include <emscripten.h>
@@ -19,7 +21,7 @@ InPageSocket::InPageSocket(QObject* parent) : QObject(parent)
     // would split its argument.
     EM_ASM({
         window.__qoreBleIn = ({
-            connected: function () { Module.qoreBleConnected(); },
+            connected: function (info) { Module.qoreBleConnected(JSON.stringify(info || {})); },
             message: function (t) { Module.qoreBleMessage(String(t)); },
             closed: function (c, r) { Module.qoreBleClosed(c | 0, String(r || "")); },
             error: function (t) { Module.qoreBleError(String(t)); }
@@ -88,9 +90,14 @@ static void later(Fn fn)
     }, Qt::QueuedConnection);
 }
 
-static void qoreBleConnected()
+static void qoreBleConnected(const std::string& info)
 {
-    later([](InPageSocket* s) { emit s->connected(); });
+    const QVariantMap map = QJsonDocument::fromJson(QByteArray::fromStdString(info))
+                                .object().toVariantMap();
+    later([map](InPageSocket* s) {
+        s->setLinkInfo(map);
+        emit s->connected();
+    });
 }
 
 static void qoreBleMessage(const std::string& text)
@@ -102,7 +109,10 @@ static void qoreBleMessage(const std::string& text)
 static void qoreBleClosed(int code, const std::string& reason)
 {
     const QString r = QString::fromStdString(reason);
-    later([code, r](InPageSocket* s) { emit s->closed(code, r); });
+    later([code, r](InPageSocket* s) {
+        s->setLinkInfo({});
+        emit s->closed(code, r);
+    });
 }
 
 static void qoreBleError(const std::string& text)

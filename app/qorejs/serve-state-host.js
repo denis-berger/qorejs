@@ -7,7 +7,7 @@
 // method calls, and accepts property writes. No UI here — the client renders.
 //
 // argv (set by runServeState): <device.qml> [host:port] [--web-root <dir>]
-// [--ble[=hciN]] (host:port defaults to 0.0.0.0:4242). --ble also serves the
+// [--ble[=hciN]] [--ble-phy=<phy>] (host:port defaults to 0.0.0.0:4242). --ble also serves the
 // seam over a BLE GATT link (ble-seam.js, plans/wui-local-home.md §8.3): a BLE
 // central is one more peer, same frames, same authz. Needs the OPTIONAL Qore.HttpServer
 // plugin — a build without QOREJS_BUILD_HTTPSERVER throws at the require below.
@@ -147,10 +147,16 @@ function resolveWebRoot(flagDir, device, qmlPath) {
 function main() {
     // --- args ---
     // Positional <device.qml> [host:port], plus --web-root <dir> and
-    // --ble[=hciN] anywhere after.
-    var pos = [], webRootFlag = "", bleAdapter = "";
+    // --ble[=hciN] / --ble-phy=<phy> / --ble-phy-allow=<set> (or QOREJS_BLE_PHY[_ALLOW];
+    // ble-seam.js) anywhere after.
+    var pos = [], webRootFlag = "", bleAdapter = "", blePhy = Sys.getenv("QOREJS_BLE_PHY");
+    var blePhyAllow = Sys.getenv("QOREJS_BLE_PHY_ALLOW") || null;   // null: ble-seam's default
     for (var ai = 1; ai < argv.length; ai++) {
-        if (argv[ai] === "--ble" || argv[ai].indexOf("--ble=") === 0) {
+        if (argv[ai].indexOf("--ble-phy=") === 0) {
+            blePhy = argv[ai].slice(10);
+        } else if (argv[ai].indexOf("--ble-phy-allow=") === 0) {
+            blePhyAllow = argv[ai].slice(16);
+        } else if (argv[ai] === "--ble" || argv[ai].indexOf("--ble=") === 0) {
             bleAdapter = argv[ai].slice(6) || "hci0";
         } else if (argv[ai] === "--web-root") {
             webRootFlag = argv[++ai] || "";
@@ -160,7 +166,8 @@ function main() {
         }
     }
     var qmlName = pos[0] || "";
-    if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]]");
+    if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]] [--ble-phy=<phy>]");
+    if (blePhy && !bleAdapter) return fail("--ble-phy needs --ble");
     var bind = pos[1] || "0.0.0.0:4242";
     var colon = bind.lastIndexOf(":");
     var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
@@ -772,6 +779,7 @@ function main() {
         var ble = require(':/qorejs/ble-seam.js').serve({
             adapter: bleAdapter, name: bleName, bus: Sys.getenv("QOREJS_BLE_BUS") || "system",
             advertise: Sys.getenv("QOREJS_BLE_BUS") !== "session",   // tests: no BlueZ there
+            phy: blePhy, phyAllow: blePhyAllow === null ? undefined : blePhyAllow,
             log: function (m) { log(m); }, onPeer: acceptPeer
         });
         bleLink = ble;                       // kept: the elements live as long as the host

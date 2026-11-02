@@ -18,8 +18,26 @@
 // reads RX again starts a fresh link (its page reloaded) — the old one closes.
 //
 //   var link = require(':/qorejs/ble-seam.js').serve({
-//       adapter: "hci0", name: "qorejs", log: fn, onPeer: function (ws) { ... }
+//       adapter: "hci0", name: "qorejs", log: fn, onPeer: function (ws) { ... },
+//       phy: "2m"            // optional: ask for this PHY on every link (below)
 //   });   // -> Promise (resolves when BlueZ registered service + advert)
+//
+// PHY (`--ble-phy`): Web Bluetooth has no PHY control and the phone connects
+// on 1M, so the device asks for one after each connect (bt.LePhy, raw HCI:
+// needs CAP_NET_RAW). `phy` is "1m" | "2m" | "coded", a preference set
+// "2m,1m", and for Coded an optional coding "coded/s2" | "coded/s8". The
+// link's PHY, when the device can read it, rides the handshake as `phy` and
+// shows up page-side as Remote.link.phy.
+//
+// The central may ask too — the `blephy` control frame, handled HERE and never
+// passed to the host (it is link business, not device state):
+//   central -> device  {"t":"blephy","want":"coded/s8"}
+//   device -> central  {"t":"blephy","tx":"Coded","rx":"Coded"}   on every PHY
+//                      change of the link, and as the answer to a request
+//                      {"t":"blephy","error":"..."}                a refused one
+// `phyAllow` ("1m,2m,coded" by default; --ble-phy-allow / QOREJS_BLE_PHY_ALLOW)
+// bounds what a central may ask for; "" refuses every request. It is checked
+// BEFORE hello: a PHY only concerns the asking central's own link.
 var bt = require('qore:bluetooth');
 var dbus = require('qore:dbus');
 var F = require(':/qorejs/ble-frames.js');
@@ -68,6 +86,102 @@ function serve(opts) {
     }
 
     var link = null;      // the linked central: { path, address, mtu, enc, dec, ws, dead }
+
+    // --- PHY (see header) ---
+    var lePhy = new bt.LePhy();
+    lePhy.adapter = server.adapter;
+    var phyWant = null;   // {phys, coding} or null
+    if (opts.phy) {
+        var pm = /^([^/]+)(?:\/(s2|s8))?$/i.exec(String(opts.phy));
+        phyWant = pm ? { phys: pm[1], coding: pm[2] || "" } : null;
+        if (!phyWant) log("⚠ ble: --ble-phy '" + opts.phy + "' not understood (1m, 2m, coded[/s2|/s8], or a set 2m,1m)");
+    }
+    var phyAllow = String(opts.phyAllow !== undefined ? opts.phyAllow : "1m,2m,coded")
+        .toLowerCase().split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    var phyOf = {};       // address -> "1M" | "2M" | "Coded", as last seen
+    var phyAsked = null;  // {address, timer}: a central's request in flight
+    var phyReadable = true;
+    var phyWarned = false;
+    function phyWarn(m) {
+        if (phyWarned) return;
+        phyWarned = true;
+        log("⚠ ble: " + m + (/not permitted/i.test(m) ? " — PHY control needs CAP_NET_RAW (root)" : ""));
+    }
+    // A control frame straight to the linked central (bypasses the host).
+    function control(l, o) {
+        if (l && !l.dead && tx.notifying) {
+            o.t = "blephy";
+            try { l.ws.send(JSON.stringify(o)); } catch (e) {}
+        }
+    }
+    function answerAsk(o) {
+        if (!phyAsked) return;
+        clearTimeout(phyAsked.timer);
+        var l = link && link.address === phyAsked.address ? link : null;
+        phyAsked = null;
+        control(l, o);
+    }
+    lePhy.errorOccurred.connect(function (m) {
+        phyWarn(m);
+        answerAsk({ error: m });
+    });
+    lePhy.updated.connect(function (address, ptx, prx, status) {
+        var who = address || (link ? link.address : "?");
+        if (status !== 0) {
+            // 0x2A Different Transaction Collision: the phone runs its own LL
+            // procedures for ~25 s after a connect (phone check, 2026-11-02) —
+            // try again shortly, a few times.
+            if (status === 0x2a && phyAsked && phyAsked.address === who && phyAsked.tries < 3) {
+                phyAsked.tries++;
+                log("ble: PHY update for " + who + " collided — retry " + phyAsked.tries);
+                var again = phyAsked;
+                setTimeout(function () {
+                    if (phyAsked === again && !lePhy.request(again.address, again.phys, again.coding))
+                        answerAsk({ error: "PHY request not sent" });
+                }, 1000);
+                return;
+            }
+            log("ble: PHY update for " + who + " failed (HCI status 0x" + status.toString(16) + ")");
+            return answerAsk({ error: "PHY update failed (HCI status 0x" + status.toString(16) +
+                                      (status === 0x2a ? ", the phone is busy — try again" : "") + ")" });
+        }
+        phyOf[who] = ptx === prx ? ptx : ptx + "/" + prx;
+        log("ble: " + who + " on PHY tx " + ptx + " / rx " + prx);
+        if (phyAsked && phyAsked.address === who) return answerAsk({ tx: ptx, rx: prx });
+        if (link && link.address === who) control(link, { tx: ptx, rx: prx });
+    });
+    // The central's request (the `blephy` frame).
+    function phyRequest(l, want) {
+        var m = /^([^/]+)(?:\/(s2|s8))?$/i.exec(String(want || ""));
+        var bad = !m || m[1].toLowerCase().split(",").some(function (p) {
+            return phyAllow.indexOf(p.trim()) < 0;
+        });
+        if (bad)
+            return control(l, { error: "PHY '" + want + "' not allowed here (allowed: " +
+                                       (phyAllow.join(",") || "none") + ")" });
+        if (phyAsked) answerAsk({ error: "superseded" });
+        log("ble: " + l.address + " asks for PHY " + want);
+        phyAsked = { address: l.address, phys: m[1], coding: m[2] || "", tries: 0,
+                     timer: setTimeout(function () {
+            // No PHY Update Complete: the controller kept the PHY (some send
+            // none when nothing changes) — answer with what the link is on.
+            // Long: a refusal can take seconds, and retries add more.
+            delete phyOf[l.address];
+            var now = phyNow(l.address);
+            answerAsk(now ? { tx: now, rx: now } : { error: "no PHY update from the controller" });
+        }, 12000) };
+        if (!lePhy.request(l.address, m[1], m[2] || "")) answerAsk({ error: "PHY request not sent" });
+    }
+    function phyNow(address) {
+        if (phyOf[address]) return phyOf[address];
+        if (!phyReadable) return "";
+        var r = lePhy.read(address);
+        if (r.error) {
+            if (/not permitted/i.test(r.error)) phyReadable = false;
+            return "";
+        }
+        return (phyOf[address] = r.tx === r.rx ? r.tx : r.tx + "/" + r.rx);
+    }
 
     function addressOf(path) {
         var m = /\/dev_([0-9A-Fa-f_]+)$/.exec(path || "");
@@ -139,7 +253,7 @@ function serve(opts) {
         if (link) endLink(link, "fresh handshake");
         link = newLink(req.device, req.mtu);
         log("ble: link from " + link.address + " (mtu " + link.mtu + ")");
-        req.resolve(F.info(link.mtu).buffer);
+        req.resolve(F.info(link.mtu, { phy: phyNow(link.address) }).buffer);
         opts.onPeer(link.ws);
     });
 
@@ -160,7 +274,13 @@ function serve(opts) {
             return;
         }
         req.resolve();
-        if (text !== null) l.ws.message.emit(text);
+        if (text === null) return;
+        if (text.indexOf('"blephy"') >= 0) {
+            var f = null;
+            try { f = JSON.parse(text); } catch (e) {}
+            if (f && f.t === "blephy") return phyRequest(l, f.want);
+        }
+        l.ws.message.emit(text);
     });
 
     tx.notifyingChanged.connect(function () {
@@ -193,8 +313,15 @@ function serve(opts) {
     }
 
     server.connectionChanged.connect(function (address, connected) {
-        if (!connected && link && link.address === address) endLink(link, "disconnected");
-        if (!connected) readvertise();
+        if (connected) {
+            // Ask early: the page discovers services before its handshake
+            // read, so the PHY has usually settled when the read lands.
+            if (phyWant) lePhy.request(address, phyWant.phys, phyWant.coding);
+            return;
+        }
+        delete phyOf[address];
+        if (link && link.address === address) endLink(link, "disconnected");
+        readvertise();
     });
 
     function activate(obj, what) {

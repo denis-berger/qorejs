@@ -3,6 +3,7 @@
 #include "js-gatt-elements.h"
 #include "js-gatt-server.h"
 #include "js-le-advertisement.h"
+#include "js-le-phy.h"
 #include "js-pairing-agent.h"
 #include "js-low-energy-controller.h"
 #include "js-low-energy-service.h"
@@ -20,7 +21,7 @@ class EventTracker;
 //       their ENUM MIRRORS only (QML_UNCREATABLE; instances come from
 //       Bluetooth.central()/controller.createServiceObject())
 //   LEAdvertisement, GattServer / GattService / GattCharacteristic /
-//       GattDescriptor, PairingAgent — newQMetaObject (BlueZ D-Bus elements; the same
+//       GattDescriptor, PairingAgent, LePhy — newQMetaObject (BlueZ D-Bus elements; the same
 //       types as the QML door)
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
@@ -54,5 +55,7 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
                    engine->newQMetaObject(&JsGattDescriptor::staticMetaObject));
     ns.setProperty(QStringLiteral("PairingAgent"),
                    engine->newQMetaObject(&JsPairingAgent::staticMetaObject));
+    ns.setProperty(QStringLiteral("LePhy"),
+                   engine->newQMetaObject(&JsLePhy::staticMetaObject));
     return ns;
 }

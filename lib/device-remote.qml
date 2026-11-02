@@ -22,6 +22,32 @@ QtObject {
 
     property bool connected: false
     signal disconnected()
+
+    // Link status for the document to show (all read-only by convention; the
+    // relay writes them):
+    //   state      "connecting"   first dial, never up yet (offline start)
+    //              "connected"
+    //              "reconnecting" down, a redial is in flight or scheduled
+    //              "offline"      down, nothing will redial (autoReconnect off)
+    //              "stale"        the device's interface changed — final
+    //   transport  "ws" | "wss" | "ble"     endpoint  host:port, or the BLE name
+    //   link       transport detail while up — BLE {name, mtu}; else {}
+    //   lastError  why the link last went down ("" while up)
+    //   since      Date.now() of the last state change
+    //   attempts   redials since the link was last up
+    // link.phy follows the BLE link's PHY ("1M" | "2M" | "Coded"; tx/rx when
+    // they differ) — at link-up and on every change the device reports.
+    property string state: "connected"
+    property string transport: ""
+    property string endpoint: ""
+    property var link: ({})
+    property string lastError: ""
+    property real since: Date.now()
+    property int attempts: 0
+    // Redial by itself every reconnectInterval ms while down (off: the
+    // document decides, through reconnect()).
+    property bool autoReconnect: false
+    property int reconnectInterval: 3000
     // The device's interface no longer matches the proxies generated from it.
     // Types are already compiled and cannot be regenerated in place — a document
     // can surface this and the operator restarts the client.
@@ -38,6 +64,26 @@ QtObject {
     property bool _stale: false     // guard tripped: ignore everything from here on
     property var _ws: null
     property var _opts: ({})        // open() options, reused by reconnect()
+    property bool _everUp: false
+    property var _phyAsk: null      // {resolve, reject} of requestPhy() in flight
+
+    property Timer _redial: Timer {
+        interval: root.reconnectInterval
+        repeat: true
+        running: root.autoReconnect && !root.connected && root.state !== "stale" && root._ws !== null
+        onTriggered: root.reconnect()
+    }
+
+    function _setState(s) {
+        if (state === s) return;
+        state = s;
+        since = Date.now();
+    }
+    function _down(why) {
+        lastError = why;
+        link = ({});
+        _setState(autoReconnect ? (_everUp ? "reconnecting" : "connecting") : "offline");
+    }
 
     // Takes over the host's socket. `hash` is the device's InterfaceDesc hash
     // at codegen time (§10.14 version guard). `live` false = the socket is not
@@ -49,21 +95,85 @@ QtObject {
         _url = url || "";
         _hash = hash || "";
         _opts = opts || ({});
-        ws.connected.connect(function () { root.connected = true; });
-        ws.closed.connect(function () {
-            root._failPending("device disconnected");
-            root.connected = false;
-            root.disconnected();
+        var m = /^(wss?|ble):(?:\/\/)?([^\/]*)/.exec(_url);
+        transport = m ? m[1] : "";
+        endpoint = m ? m[2] : _url;
+        ws.connected.connect(function () {
+            if (root._stale) return;
+            root._everUp = true;
+            root.attempts = 0;
+            root.lastError = "";
+            root.link = typeof ws.linkInfo === "function" ? ws.linkInfo() : ({});
+            if (root.transport === "ble" && root.link.name) root.endpoint = root.link.name;
+            root.connected = true;
+            root._setState("connected");
         });
-        ws.error.connect(function (e) { console.warn("Device.Remote error:", e); });
+        ws.closed.connect(function (code, reason) {
+            root._failPending("device disconnected");
+            if (root._phyAsk) { root._phyAsk.reject(new Error("link down")); root._phyAsk = null; }
+            var was = root.connected;
+            root.connected = false;
+            if (!root._stale)
+                root._down(reason ? String(reason) : "closed (code " + code + ")");
+            if (was) root.disconnected();
+        });
+        ws.error.connect(function (e) {
+            console.warn("Device.Remote error:", e);
+            if (!root.connected && !root._stale) root.lastError = String(e);
+        });
         ws.message.connect(function (text) { root._deliver(text); });
         root.connected = (live === undefined) || !!live;
+        _everUp = root.connected;
+        if (root.connected && typeof ws.linkInfo === "function") {
+            link = ws.linkInfo();
+            if (transport === "ble" && link.name) endpoint = link.name;
+        }
+        _setState(root.connected ? "connected" : "connecting");
     }
 
-    // Re-opens the same endpoint after a disconnect. No automatic retry: a
-    // document decides when (and whether) to reconnect.
+    // Asks the BLE link for a PHY: "1m" | "2m" | "coded" | "coded/s2" |
+    // "coded/s8" | a set "2m,1m". The device carries it out (Web Bluetooth has
+    // no PHY control) within its --ble-phy-allow set. -> Promise {tx, rx};
+    // rejects off BLE, while down, or when the device refuses.
+    function requestPhy(want) {
+        if (transport !== "ble") return Promise.reject(new Error("not a BLE link"));
+        if (!connected) return Promise.reject(new Error("link down"));
+        if (_phyAsk) _phyAsk.reject(new Error("superseded"));
+        var ask = {};
+        var p = new Promise(function (resolve, reject) { ask.resolve = resolve; ask.reject = reject; });
+        _phyAsk = ask;
+        _phyTimer.restart();
+        _ws.send(JSON.stringify({ t: "blephy", want: String(want) }));
+        return p;
+    }
+    property Timer _phyTimer: Timer {
+        interval: 20000        // > the device's own 12 s (collision retries)
+        onTriggered: {
+            var ask = root._phyAsk;
+            root._phyAsk = null;
+            if (ask) ask.reject(new Error("no answer from the device"));
+        }
+    }
+    function _onPhy(f) {
+        var ask = _phyAsk;
+        _phyAsk = null;
+        _phyTimer.stop();
+        if (f.error) {
+            if (ask) ask.reject(new Error(f.error));
+            else console.warn("Device.Remote: PHY:", f.error);
+            return;
+        }
+        var phy = f.tx === f.rx ? f.tx : f.tx + "/" + f.rx;
+        link = Object.assign({}, link, { phy: phy });
+        if (ask) ask.resolve({ tx: f.tx, rx: f.rx });
+    }
+
+    // Re-opens the same endpoint after a disconnect — by the document, or by
+    // the relay itself with autoReconnect.
     function reconnect() {
-        if (_stale || !_ws || !_url) return;
+        if (_stale || !_ws || !_url || connected) return;
+        attempts++;
+        _setState(_everUp ? "reconnecting" : "connecting");
         _ws.open(_url, _opts);
     }
 
@@ -139,6 +249,9 @@ QtObject {
         _stale = true;
         _failPending("device interface changed");
         root.connected = false;
+        root.lastError = "device interface changed";
+        root.link = ({});
+        root._setState("stale");
         root.interfaceChanged();
         if (_ws) _ws.close(4003, "interface changed");
         return false;
@@ -164,6 +277,8 @@ QtObject {
             if (!d) return;
             delete _pending[f.rid];
             if (f.error) d.reject(new Error(f.error)); else d.resolve(f.value);
+        } else if (f.t === "blephy") {
+            _onPhy(f);
         } else if (f.t === "error") {
             console.warn("Device.Remote:", f.msg);
         }
