@@ -21,6 +21,7 @@ QtObject {
     readonly property real since: Date.now()
     readonly property int attempts: 0
     property bool autoReconnect: false
+    property int reconnectDelay: 250
     property int reconnectInterval: 3000
     function requestPhy(want) { return Promise.reject(new Error("not a BLE link")); }
 

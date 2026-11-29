@@ -44,9 +44,14 @@ QtObject {
     property string lastError: ""
     property real since: Date.now()
     property int attempts: 0
-    // Redial by itself every reconnectInterval ms while down (off: the
-    // document decides, through reconnect()).
+    // Redial by itself while down (off: the document decides, through
+    // reconnect()). The first redial comes reconnectDelay ms after the drop,
+    // each next one waits twice as long, capped at reconnectInterval — a
+    // device that blipped is back at once, one that is gone costs a dial
+    // every reconnectInterval. reconnectDelay >= reconnectInterval = a fixed
+    // period.
     property bool autoReconnect: false
+    property int reconnectDelay: 250
     property int reconnectInterval: 3000
     // The device's interface no longer matches the proxies generated from it.
     // Types are already compiled and cannot be regenerated in place — a document
@@ -67,8 +72,11 @@ QtObject {
     property bool _everUp: false
     property var _phyAsk: null      // {resolve, reject} of requestPhy() in flight
 
+    // A new interval restarts a running Timer, so each attempt re-arms it
+    // with the next, longer delay.
     property Timer _redial: Timer {
-        interval: root.reconnectInterval
+        interval: Math.max(1, Math.min(root.reconnectInterval,
+                                       root.reconnectDelay * Math.pow(2, root.attempts)))
         repeat: true
         running: root.autoReconnect && !root.connected && root.state !== "stale" && root._ws !== null
         onTriggered: root.reconnect()
@@ -169,7 +177,9 @@ QtObject {
     }
 
     // Re-opens the same endpoint after a disconnect — by the document, or by
-    // the relay itself with autoReconnect.
+    // the relay itself with autoReconnect. A BLE page keeps one dial at a
+    // time itself (a gatt.connect() takes seconds); a ws dial still pending
+    // is replaced by the new one.
     function reconnect() {
         if (_stale || !_ws || !_url || connected) return;
         attempts++;

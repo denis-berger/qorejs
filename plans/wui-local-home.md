@@ -622,8 +622,14 @@ something actually hurts.
    hash file itself, only for the address link.
    Found on the way: `--ble` does not re-register its GATT app / advert
    when `bluetoothd` restarts (watch `org.bluez` NameOwnerChanged).
-   Next: upstream + Buildroot BlueZ patch; the redial gap
-   (`reconnectInterval` 3 s is most of it); `--ble` re-register on a
+   **2026-11-29 — redial backoff.** `Device.Remote` redials
+   `reconnectDelay` (250 ms) after a drop, doubling per attempt up to
+   `reconnectInterval` (3 s, now the cap). Phone (page console, a hook on
+   `__qoreBleOpen`): first redial 261 ms after the page saw the drop, then
+   +0.5/+1/+2/+3 s while that dial was pending (the page keeps one dial at
+   a time and drops the rest); `gatt.connect()` 1.2 s ⇒ redial gap ≈ 1.4 s
+   (was 3.9–5.2 s). With the BlueZ patch: drop → live ≈ 2.5 s.
+   Next: upstream + Buildroot BlueZ patch; `--ble` re-register on a
    `bluetoothd` restart; the AX210 hold on a target controller (now only
    hit on a first connect / cache miss).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
