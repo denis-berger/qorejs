@@ -85,7 +85,10 @@ public:
   The BlueZ elements (`LEAdvertisement`, `GattServer` + `Gatt*`,
   `PairingAgent`) are NOT Qt wrappers: they export BlueZ's interfaces over
   QtDBus themselves (plugin links Qt6::DBus) on the `JsBluezObject` base
-  (state machine; subclass destructors call `shutdown()`). Setters never
+  (state machine; subclass destructors call `shutdown()`). A registered one
+  survives a bluetoothd restart (state `Lost`, watches `org.bluez`; a
+  Release while registered waits 1 s for the name to go) — tested against
+  `tests/helpers/fake-bluez.py` (`test-bluez-restart.js`). Setters never
   throw (QML-created: no engine) — failures go to `errorOccurred` +
   `active = false`. Script answers go through `JsBluezRequest`
   (`dispatch`: emit, then the default unless answered / deferred). A

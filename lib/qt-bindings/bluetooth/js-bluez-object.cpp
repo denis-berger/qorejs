@@ -5,6 +5,7 @@
 
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QTimer>
 
 thread_local EventTracker* JsBluezObject::s_tracker = nullptr;
 
@@ -110,6 +111,13 @@ void JsBluezObject::reconcile()
         startRegister();
     else if (!m_active && m_state == Registered)
         startUnregister();
+    else if (!m_active && m_state == Lost) {
+        // Nothing to unregister: the daemon that held it is gone.
+        unexportObjects();
+        m_exported = false;
+        m_recovering = 0;
+        setState(Idle);
+    }
 }
 
 void JsBluezObject::fail(const QString& message)
@@ -146,6 +154,7 @@ void JsBluezObject::startRegister()
         return;
     }
     m_error.clear();
+    watchBluez();
     setState(Registering);
     runRegisterCall(registerCalls(), 0);
 }
@@ -155,14 +164,18 @@ void JsBluezObject::startRegister()
 void JsBluezObject::runRegisterCall(QList<QDBusMessage> calls, int index)
 {
     if (index == calls.size()) {
+        m_recovering = 0;
         setState(Registered);
         reconcile();                 // deactivated meanwhile
         return;
     }
+    const unsigned gen = m_generation;
     auto* watcher = new QDBusPendingCallWatcher(connection().asyncCall(calls.at(index)), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, calls, index](QDBusPendingCallWatcher* w) {
+            [this, calls, index, gen](QDBusPendingCallWatcher* w) {
                 w->deleteLater();
+                if (gen != m_generation)
+                    return;          // that daemon is gone; bluezGone() took over
                 const QDBusPendingReply<> reply = *w;
                 if (!reply.isError()) {
                     runRegisterCall(calls, index + 1);
@@ -173,6 +186,21 @@ void JsBluezObject::runRegisterCall(QList<QDBusMessage> calls, int index)
                     if (undo.type() == QDBusMessage::MethodCallMessage)
                         connection().send(undo);    // reply ignored
                 }
+                // Re-registering with a bluetoothd that just came back: its
+                // adapters appear after it owns the name, so early calls fail
+                // (UnknownObject). Wait and retry instead of giving up.
+                if (m_recovering > 0 && m_recovering < kRecoverTries && m_active) {
+                    m_recovering++;
+                    setState(Lost);
+                    QTimer::singleShot(kRecoverDelayMs, this, [this, gen]() {
+                        if (gen != m_generation || m_state != Lost || !m_active)
+                            return;
+                        setState(Idle);
+                        reconcile();
+                    });
+                    return;
+                }
+                m_recovering = 0;
                 setState(Idle);
                 fail(QStringLiteral("%1: %2: %3").arg(calls.at(index).member(),
                                                       reply.error().name(),
@@ -198,10 +226,13 @@ void JsBluezObject::startUnregister()
         finish(QString());
         return;
     }
+    const unsigned gen = m_generation;
     auto* watcher = new QDBusPendingCallWatcher(connection().asyncCall(call), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [call, finish](QDBusPendingCallWatcher* w) {
+            [this, call, finish, gen](QDBusPendingCallWatcher* w) {
                 w->deleteLater();
+                if (gen != m_generation)
+                    return;          // bluezGone() finished it already
                 const QDBusPendingReply<> reply = *w;
                 finish(reply.isError() ? QStringLiteral("%1: %2: %3").arg(
                                              call.member(), reply.error().name(),
@@ -211,6 +242,26 @@ void JsBluezObject::startUnregister()
 }
 
 void JsBluezObject::bluezReleased()
+{
+    // bluetoothd calls Release on its way down too, just before its name
+    // goes. While registered, hold it as Lost for a moment: if org.bluez
+    // loses its owner meanwhile it was a restart (bluezGone() bumps the
+    // generation and we re-register once it is back); otherwise BlueZ really
+    // let go.
+    if ((m_state == Registered || m_state == Registering) && m_watcher) {
+        ++m_generation;
+        const unsigned gen = m_generation;
+        setState(Lost);
+        QTimer::singleShot(kReleaseGraceMs, this, [this, gen]() {
+            if (gen == m_generation && m_state == Lost)
+                releasedForGood();
+        });
+        return;
+    }
+    releasedForGood();
+}
+
+void JsBluezObject::releasedForGood()
 {
     QMetaObject::invokeMethod(this, [this]() {
         if (m_state == Idle && m_exported) {   // not re-activated meanwhile
@@ -224,4 +275,56 @@ void JsBluezObject::bluezReleased()
         emit activeChanged();
     }
     emit released();
+}
+
+// One watcher per export bus, set up before the first register call.
+void JsBluezObject::watchBluez()
+{
+    if (m_watcher && m_watchedBus == m_exportedBus)
+        return;
+    delete m_watcher;
+    m_watchedBus = m_exportedBus;
+    m_watcher = new QDBusServiceWatcher(QStringLiteral("org.bluez"), connection(),
+                                        QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString&, const QString& oldOwner, const QString& newOwner) {
+                if (!oldOwner.isEmpty())
+                    bluezGone();
+                if (!newOwner.isEmpty())
+                    bluezBack();
+            });
+}
+
+void JsBluezObject::bluezGone()
+{
+    switch (m_state) {
+    case Registering:
+    case Registered:
+        ++m_generation;
+        m_recovering = 0;
+        setState(Lost);              // `active` and the export stay
+        reconcile();                 // deactivated meanwhile: drop it now
+        break;
+    case Unregistering:
+        ++m_generation;
+        unexportObjects();
+        m_exported = false;
+        setState(Idle);
+        reconcile();
+        break;
+    case Lost:
+        ++m_generation;              // cancels a pending Release grace
+        break;
+    case Idle:
+        break;
+    }
+}
+
+void JsBluezObject::bluezBack()
+{
+    if (m_state != Lost || !m_active)
+        return;
+    m_recovering = 1;
+    setState(Idle);
+    reconcile();                     // registers on the new daemon
 }

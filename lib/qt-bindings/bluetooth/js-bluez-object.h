@@ -2,6 +2,7 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusServiceWatcher>
 #include <QList>
 #include <QObject>
 #include <QQmlParserStatus>
@@ -22,6 +23,12 @@ class EventTracker;
 //
 // Subclasses provide the export and the manager calls; QML-created ones
 // register at componentComplete, JS-created ones as soon as `active` is set.
+//
+// bluetoothd restarting forgets every registration. Once registered, the
+// element watches org.bluez: when its owner goes, the state becomes Lost
+// (`registered` false, `active` kept, the export and the tracker kept), and
+// when org.bluez is owned again it registers anew. A FIRST activation without
+// BlueZ still fails (errorOccurred, `active` false).
 class JsBluezObject : public QObject, public QQmlParserStatus {
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
@@ -62,7 +69,8 @@ signals:
     void released();
 
 protected:
-    enum State { Idle, Registering, Registered, Unregistering };
+    // Lost: was registered, bluetoothd went away; waits for it to come back.
+    enum State { Idle, Registering, Registered, Unregistering, Lost };
 
     // Subclass hooks. The base calls registerCalls() in sequence (a failure
     // after the first sends unregisterCall() before failing), and
@@ -85,7 +93,8 @@ protected:
                              const QString& method) const;
     void fail(const QString& message);
     // BlueZ called Release: the export goes a turn later (we are inside its
-    // handleMessage), `active` drops, released() fires.
+    // handleMessage), `active` drops, released() fires. While registered this
+    // waits kReleaseGraceMs first: bluetoothd also releases on its way down.
     void bluezReleased();
 
 private:
@@ -96,8 +105,23 @@ private:
     void setState(State s);
     void retainTracker();
     void releaseTracker();
+    void watchBluez();
+    void bluezGone();
+    void bluezBack();
+    void releasedForGood();
 
     static thread_local EventTracker* s_tracker;
+
+    QDBusServiceWatcher* m_watcher = nullptr;
+    QString m_watchedBus;
+    // Bumped when BlueZ goes: a reply from the old daemon is then stale.
+    unsigned m_generation = 0;
+    // >0 while re-registering after bluezBack(): failed calls retry.
+    int m_recovering = 0;
+    static constexpr int kRecoverTries = 20;
+    static constexpr int kRecoverDelayMs = 500;
+    // How long a Release waits for org.bluez to go (a restart) before it counts.
+    static constexpr int kReleaseGraceMs = 1000;
 
     State m_state = Idle;
     bool m_active = false;

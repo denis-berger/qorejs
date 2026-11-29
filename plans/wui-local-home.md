@@ -629,9 +629,18 @@ something actually hurts.
    +0.5/+1/+2/+3 s while that dial was pending (the page keeps one dial at
    a time and drops the rest); `gatt.connect()` 1.2 s ⇒ redial gap ≈ 1.4 s
    (was 3.9–5.2 s). With the BlueZ patch: drop → live ≈ 2.5 s.
-   Next: upstream + Buildroot BlueZ patch; `--ble` re-register on a
-   `bluetoothd` restart; the AX210 hold on a target controller (now only
-   hit on a first connect / cache miss).
+   **2026-11-29 — `--ble` survives a bluetoothd restart.** The BlueZ
+   elements (`JsBluezObject`) watch `org.bluez`; a registered one whose
+   daemon goes turns `Lost` (`registered` false, `active` + export kept)
+   and registers anew once the name is back, retrying while the new
+   daemon's adapter is not up yet. bluetoothd calls Release on adverts on
+   its way down, so a Release while registered waits 1 s for the name to go
+   before it counts. The seam ends a live link and logs both edges. Checked
+   with `systemctl restart bluetooth` (advert + GATT back, the page
+   reconnected without a tap) and `tests/test-bluez-restart.js` against
+   `tests/helpers/fake-bluez.py`.
+   Next: upstream + Buildroot BlueZ patch; the AX210 hold on a target
+   controller (now only hit on a first connect / cache miss).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**

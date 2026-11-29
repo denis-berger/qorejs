@@ -170,7 +170,7 @@ void JsLeAdvertisement::touch(const char* bluezName)
     const QString name = QLatin1String(bluezName);
     m_present.insert(name);
     emit advertisementChanged();
-    if (state() == Idle || state() == Unregistering)
+    if (state() == Idle || state() == Lost || state() == Unregistering)
         return;
     if (!m_dirty.contains(name))
         m_dirty.append(name);

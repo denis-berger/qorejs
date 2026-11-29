@@ -312,6 +312,21 @@ function serve(opts) {
         });
     }
 
+    // bluetoothd restarting forgets service + advert; both re-register by
+    // themselves once it is back (JsBluezObject's Lost state). A linked
+    // central went with the old daemon.
+    var everUp = false;
+    server.registeredChanged.connect(function () {
+        if (server.registered) {
+            if (everUp) log("ble: bluetoothd back — GATT service registered again");
+            everUp = true;
+            return;
+        }
+        if (!server.active) return;
+        log("ble: bluetoothd gone — waiting for it to come back");
+        if (link) endLink(link, "bluetoothd gone");
+    });
+
     server.connectionChanged.connect(function (address, connected) {
         if (connected) {
             // Ask early: the page discovers services before its handshake
