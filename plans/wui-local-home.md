@@ -565,12 +565,33 @@ something actually hurts.
      `unsafely-treat-insecure-origin-as-secure` entry was gone ⇒
      `navigator.bluetooth` undefined; and a hand-typed `?ws=ble` (no colon)
      becomes `ws://ble:4242` and a white page.
-   Next: the 4.4 s stall is now ~75 % of connect → first notification and is
-   unaffected by bonding or the GATT cache; find what the phone waits for —
-   nothing is on air, so it is a timer or the phone waiting on BlueZ's own
-   client-side probing of ITS db (the first 750 ms). Then the redial gap
-   (`reconnectInterval` 3 s is most of it) and a device-requested shorter
-   connection interval (LE Connection Update over the same HCI path).
+   **2026-11-29 — the 4.4 s stall is the dev box's controller** (Intel AX210,
+   `ibt-0041-0041.sfi` build 82122 / 2026.5, firmware-iwlwifi 20260916,
+   kernel 7.2.11). Every accepted connection-parameter change holds the
+   controller's ACL **TX** for ~4.0–4.5 s; RX keeps flowing.
+   - Evidence (btmon): `Number of Completed Packets` for BlueZ's answer
+     arrives 4.0–4.5 s after it was queued (e.g. `Latency: 4488 msec`),
+     released ~4.4 s after `LE Connection Update Complete`; packets queued
+     from ~33 ms before the update instant on are held. All 11 updates in
+     the 6 connects — to 15 ms during discovery AND back to 37.5 ms at
+     ~10 s (the 0.5 s state notifications are held ~4 s there too).
+   - Trigger: the phone (central) runs the LL connection-parameter
+     procedure (`LE Remote Connection Parameter Request`, 10–20 ms, later
+     37.5 ms); the kernel auto-accepts.
+   - Phone side (logcat, `gatt_api`/`bt_bta_gattc`): its GATT client sits
+     idle from the char discovery at the update until our answer lands, then
+     finishes the whole db in ~0.5 s. No GATT cache file
+     (`gatt_hash_<…>` missing) — rediscovery each connect.
+   - Not fixable via the kernel's interval limit: with `conn_max_interval`
+     11 (debugfs) the phone adapts (asks 7.5–13.75 ms, accepted ⇒ 7.5 ms,
+     held 4539 ms again); only the refused request (10–20 ms) left no hold.
+     The floor is 7.5 ms, so not every change can be refused.
+   - Open: AX210-specific or not — the targets (CM4 / CM3+) carry a
+     Cypress/Infineon controller; no second controller to test on yet.
+     Recheck with `scripts/ble-reconnect-timing.sh` on a target (look for
+     `Latency:` > 500 ms in the NOCP events after each update).
+   Next: the stall on a target controller; then the redial gap
+   (`reconnectInterval` 3 s is most of it).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**
