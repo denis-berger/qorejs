@@ -1,0 +1,57 @@
+From: Denis Berger
+Subject: [PATCH] shared: fix GATT Database Hash (descriptors, byte order)
+
+Two deviations from Core Vol 3 Part G 7.3.1 make the Database Hash a
+client computes from the discovered database differ from the one the
+server announces, so a robust-caching client (Android) never finds its
+cache and rediscovers on every connection:
+
+- gen_hash_m() returned early for attributes without a stored value
+  before its type switch, so descriptors hashed as handle + type only
+  (CCCD, CUD, SCCD, formats) were left out. Most have no stored value.
+
+- bt_crypto_gatt_hash() returned the AF_ALG CMAC most significant octet
+  first and db_hash_read_cb() sends it as is; the characteristic value is
+  a 128-bit integer sent least significant octet first, like any
+  multi-octet ATT value.
+
+Checked against a Pixel (Android 17): with both fixes the announced hash
+equals the spec CMAC, the phone stores its cache after one discovery and
+later reconnections read only the hash.
+
+Upstream-Status: Pending
+---
+--- a/src/shared/gatt-db.c	2025-03-17 12:17:14.000000000 +0100
++++ b/src/shared/gatt-db.c	2026-11-29 21:59:41.778295764 +0100
+@@ -379,7 +379,11 @@
+ 	uint8_t *data;
+ 	size_t len;
+ 
+-	if (!attr || !attr->value)
++	/* Descriptors hashed as handle + type carry no stored value (CCCD,
++	 * CUD, ...): do not skip them on a NULL value (Core Vol 3 Part G
++	 * 7.3.1).
++	 */
++	if (!attr)
+ 		return;
+ 
+ 	if (bt_uuid_len(&attr->uuid) != 2)
+--- a/src/shared/crypto.c	2023-06-30 10:10:20.000000000 +0200
++++ b/src/shared/crypto.c	2026-11-29 22:17:23.302012660 +0100
+@@ -749,6 +749,16 @@
+ 
+ 	close(fd);
+ 
++	/* AF_ALG gives the CMAC MSB first; the Database Hash value is a
++	 * 128-bit integer sent LSB first like any multi-octet ATT value.
++	 */
++	for (int i = 0; i < 8; i++) {
++		uint8_t t = res[i];
++
++		res[i] = res[15 - i];
++		res[15 - i] = t;
++	}
++
+ 	return true;
+ }
+ 

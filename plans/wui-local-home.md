@@ -590,8 +590,42 @@ something actually hurts.
      Cypress/Infineon controller; no second controller to test on yet.
      Recheck with `scripts/ble-reconnect-timing.sh` on a target (look for
      `Latency:` > 500 ms in the NOCP events after each update).
-   Next: the stall on a target controller; then the redial gap
-   (`reconnectInterval` 3 s is most of it).
+   **2026-11-29 — GATT cache: two BlueZ Database Hash bugs; fixed, the
+   stall is gone.** Android (robust caching) reads our Database Hash and
+   loads `/data/misc/bluetooth/gatt_hash_<HEX of the value read>`; after a
+   discovery it stores the db under `gatt_hash_<its own Database::Hash()>`
+   (AOSP `bta_gattc_cache.cc` / `database.cc`, written for any peer, linked
+   to the address only if bonded). The two never matched, so every connect
+   rediscovered — and that discovery is what makes the phone request 15 ms,
+   i.e. the AX210 hold above. BlueZ 5.82 (unfixed on master):
+   - `src/shared/gatt-db.c` `gen_hash_m` skips attributes with no stored
+     value (`if (!attr || !attr->value) return;`) before its type switch, so
+     CCCD / CUD / … — hashed as handle + type by the spec — are left out.
+     Proof: the hash on air (`9307ac76…`) equals the spec CMAC over our db
+     minus those descriptors; with them it is `025dedaa…`.
+   - `src/shared/crypto.c` `bt_crypto_gatt_hash` returns the AF_ALG CMAC
+     MSB first and `db_hash_read_cb` sends it as is; the value is a 128-bit
+     integer sent LSB first (Android reverses, so does Zephyr).
+   Patched `bluetoothd` (both fixes, run from a scratch build in place of
+   the stock daemon; `systemctl mask --runtime bluetooth` first, D-Bus
+   activation restarts it otherwise): the first connect discovers once and
+   Android stores the db; every reconnect after (3 of 3) reads hash +
+   server features only (0 group / 3 type requests), NO connection update,
+   so no TX hold — first write 1.05–1.09 s, dump done 1.5–2.8 s (was
+   5.7 s / 5.9–6.6 s). Drop → live ≈ 5 s, nearly all redial gap.
+   Both fixes: `patches/bluez5_utils/0001-shared-fix-GATT-Database-Hash.patch`
+   (`-p1` on bluez 5.82; laid out for Buildroot's `BR2_GLOBAL_PATCH_DIR`).
+   Consequences: a device image needs the BlueZ fix or Android
+   rediscovers each connect; the fix also
+   changes the hash once, so phones redo discovery a single time. Worth an
+   upstream patch (linux-bluetooth). A bonded phone is not required for the
+   hash file itself, only for the address link.
+   Found on the way: `--ble` does not re-register its GATT app / advert
+   when `bluetoothd` restarts (watch `org.bluez` NameOwnerChanged).
+   Next: upstream + Buildroot BlueZ patch; the redial gap
+   (`reconnectInterval` 3 s is most of it); `--ble` re-register on a
+   `bluetoothd` restart; the AX210 hold on a target controller (now only
+   hit on a first connect / cache miss).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**
