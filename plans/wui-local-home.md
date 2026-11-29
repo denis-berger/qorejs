@@ -533,8 +533,44 @@ something actually hurts.
      (no BlueZ 5.82 knob to skip it); the phone discovers ours in 110 ms;
      the interval moves 11.25 → 45 ms; hello → iface + dump in 80 ms.
      Unbonded phones show a new RPA per connect ⇒ no GATT cache either side.
-   Next: bonded reconnect timing; a device-requested shorter connection
-   interval (LE Connection Update over the same HCI path).
+   **2026-11-29 — bonded reconnect timing** (`scripts/ble-reconnect-timing.sh`:
+   btmon capture + a per-connect digest; Pixel 9a, Android 17, Chrome 158,
+   dev box on BlueZ 5.82; 6 connects, the last 5 redialed by the page after a
+   device-side `bluetoothctl disconnect`).
+   - **The bond saves ~0.6 s, none of it in the stall.** Connect event →
+     first notification 5.68–5.85 s (unbonded: 6.4 s). Same shape every time:
+     the phone's first request at 85–142 ms, a burst to ~750 ms, then NO
+     packet either way for ~4.4 s, discovery at 5.2–5.7 s, subscribe →
+     hello → first notification in ~70 ms, the dump (~1.4 KB, 6–8
+     notifications) done by 5.9–6.6 s.
+   - **No pairing, as expected.** The device's SMP Security Request at 0 ms,
+     LTK request answered, encrypted at ~290–315 ms.
+   - **No GATT cache use.** Each reconnect rediscovers our db: 3 Read By
+     Group Type, 17 Read By Type, 4 Find Information requests (~480 ms once
+     they start). The RPA still changes per connect (6 distinct in 6);
+     BlueZ resolves the identity in its Device Connected event.
+   - **Connection interval**: 37.5 ms at connect → 15 ms at ~0.75 s → back
+     to 37.5 ms at ~10 s (who asks for each is not visible in this capture).
+   - **Redial gap** (disconnect event → next connect event) 3.2–5.9 s (n = 4:
+     3.24, 3.92, 5.94, 4.90): `reconnectInterval` 3 s plus the phone's own
+     `gatt.connect()`, 0.2–2.9 s. The advert is back 58 ms after the
+     disconnect, so it is not what the phone waits for. Drop → live state
+     again is thus ~9–12 s.
+   - The first connect of the session lasted 8.9 s and ended by the local
+     host after ONE 59-byte notification — no token was stored on the page
+     (localStorage empty), so this looks like the refused hello → pairing
+     form → reload; the next connect came 12.9 s later. Not verified against
+     the host log.
+   - Found on the way: the phone's Chrome had updated (156 → 158) and the
+     `unsafely-treat-insecure-origin-as-secure` entry was gone ⇒
+     `navigator.bluetooth` undefined; and a hand-typed `?ws=ble` (no colon)
+     becomes `ws://ble:4242` and a white page.
+   Next: the 4.4 s stall is now ~75 % of connect → first notification and is
+   unaffected by bonding or the GATT cache; find what the phone waits for —
+   nothing is on air, so it is a timer or the phone waiting on BlueZ's own
+   client-side probing of ITS db (the first 750 ms). Then the redial gap
+   (`reconnectInterval` 3 s is most of it) and a device-requested shorter
+   connection interval (LE Connection Update over the same HCI path).
 4. Offline `import Device` (§4 option 1). **DONE** — `--remote-state`
    (2026-10-09, §4 status) and the wasm host (2026-10-12, item 5 below).
 5. **Milestone C — the phone-local home end-to-end (DONE 2026-10-09).**
