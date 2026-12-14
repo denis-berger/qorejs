@@ -4,8 +4,9 @@ Status: §7 DECIDED (2026-10-06) — one source, three hosts. LANDED: the
 device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
 3.A WASM host through milestone C + IDBFS offline start (2026-10-09/12), §6
 token pairing + device-served wss first cut, device-side mDNS announce
-(2026-10-12), client-side `--discover` / `mdns:` (2026-10-12). Open: §6
-the later cert paths, BLE (§5, spike 3 — device side ready 2026-10-19, Android routes §5.3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+(2026-10-12), client-side `--discover` / `mdns:` (2026-10-12), private CA
+(`qorejs-ca`) and the gate trusting Avahi's host name (2026-12-14). Open: §6
+per-device public certs (DNS-01), no discovery from a browser page; BLE (§5, spike 3 — device side ready 2026-10-19, Android routes §5.3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
@@ -258,9 +259,18 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   Rebinding needs attacker-controlled resolution; `.local` is link-multicast
   only (RFC 6762), and a link-local mDNS spoofer already reaches the device
   directly — so this equals auto-listing the name. Covers the upgrade, login
-  and `trustedHost` (SSR). Not covered: Avahi conflict renames
-  (`cm4-2.local`). Test: `test-wui-rung0.sh` §3 (raw upgrade with a `Host`
-  override).
+  and `trustedHost` (SSR). Test: `test-wui-rung0.sh` §3 (raw upgrade with a
+  `Host` override).
+  **Avahi's own host name trusted too (2026-12-14):** two devices with one
+  host name on a LAN — Avahi renames the second's host (`cm4-2.local`)
+  without touching the kernel's, so the page was served at a name the gate
+  refused as foreign. `ownMdnsNames()` = `ownMdnsName()` + what
+  `Server.GetHostNameFqdn` reports, asked ASYNCHRONOUSLY (`callAsync`, at
+  `installAuth` and then at most every 30 s while the gate is used; a sync
+  call would hang every request on a hung avahi-daemon — the binding has no
+  call timeout). Re-asked after Avahi is seen (re)started or running again.
+  Only `<label>.local` is accepted from the reply. Test:
+  `test-mdns-restart.sh` §6 (fake-avahi.py `FAKE_AVAHI_HOSTNAME`).
 - **Service worker for the device-served page — SPIKED (2026-10-12),
   Chrome 154 headless, LAN IP origin, `--serve-state --web-root`:**
   | origin | SW register | offline reload |
@@ -338,6 +348,9 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   `QOREJS_TLS_CA` alone; wrong name refused). Browser trust of a CA-issued
   cert is not smoked separately — the SW smoke's SPKI-trusted case covers
   "trusted cert ⇒ SW installs". Open: per-device public certs (DNS-01).
+  Remaining §6 unknowns (not blockers): Firefox / iOS Safari service-worker
+  behavior; Brotli vs gzip for the wasm payload; no discovery from a browser
+  page (`--discover` / `mdns:` are qorejs-client only).
 
 ## 7. Decision (2026-10-06): one app, three hosts — not one artifact
 

@@ -185,7 +185,7 @@ exit 0; supports `// args: ...`. `lib/test.js` = sync CommonJS test framework
 Status + full findings live in each plan's "Status record". Binding rules are
 in the nested `CLAUDE.md` of the affected dir.
 
-- WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 discovery; BLE seam (§8.3, `--ble`, `?ws=ble:`) phone-checked (2026-11-01); `Remote` link state + `--ble-phy` / `Remote.requestPhy()` (2026-11-02); connect stall = AX210 TX hold after each connection update, triggered by rediscovery from two BlueZ Database Hash bugs — patched, reconnect → first write 1.1 s (2026-11-29); redial backoff 250 ms → 3 s; survives bluetoothd restart; next: upstream/Buildroot BlueZ patch
+- WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 per-device public certs (DNS-01), discovery from a browser page; BLE seam (§8.3, `--ble`, `?ws=ble:`) phone-checked (2026-11-01); `Remote` link state + `--ble-phy` / `Remote.requestPhy()` (2026-11-02); connect stall = AX210 TX hold after each connection update, triggered by rediscovery from two BlueZ Database Hash bugs — patched, reconnect → first write 1.1 s (2026-11-29); redial backoff 250 ms → 3 s; survives bluetoothd restart; next: upstream/Buildroot BlueZ patch
 - WUI native client — `plans/wui-native-client.md` — IDEA
 - WUI — `plans/wui.md` — open rows 9.11/9.12
 - `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); QML/JS elements `LEAdvertisement` / `GattServer` / `PairingAgent` (2026-10-21)

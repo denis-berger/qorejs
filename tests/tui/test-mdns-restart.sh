@@ -7,7 +7,9 @@
 #      the old group path — the old generation's relay must stay quiet);
 #   3. a host-name change (Server state 1 then 2): reset, then re-added;
 #   4. Avahi still "registering" at announce time: added once running;
-#   5. a specific bind is scoped to its interface and address family.
+#   5. a specific bind is scoped to its interface and address family;
+#   6. the gate trusts the host name Avahi ANSWERS for (a conflict rename),
+#      not only the device's own.
 # Needs dbus-daemon and python3 with dbus + gi; SKIPs otherwise.
 set -u
 cd "$(dirname "$0")"
@@ -100,4 +102,49 @@ else
     wait_count "$tmp/h5.log" "mDNS: announced \"t\" as _qorejs._tcp on $ifname" 1
     echo "ok: bound to $ip — announced on $ifname (index $idx), IPv4 only"
 fi
+stop_all; fake_down; : >"$tmp/avahi.log"
+
+# --- 6. the gate: Avahi's host name is the device's own ------------------------------
+# Avahi renamed this host (a name conflict on the LAN): a page it serves at
+# the new name is its own page. The D-Bus call is asynchronous, so poll.
+own="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]').local"
+renamed="${own%.local}-2.local"
+fake_up FAKE_AVAHI_HOSTNAME="$renamed"
+start h6 --serve-state "$DEVICE" 0.0.0.0:0
+port=$(sed -n 's/^serving .* on 0\.0\.0\.0:\([0-9]*\) .*/\1/p' "$tmp/h6.log")
+[ -n "$port" ] || die "no port in h6.log"
+upgrade_code() {   # <host header> <origin> — prints the upgrade's HTTP status
+    curl -s -o /dev/null -m 2 -w '%{http_code}' \
+         -H "Host: $1" -H "Origin: $2" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+         -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+         "http://127.0.0.1:$port/device"
+}
+c=""
+for _ in $(seq 1 40); do
+    c=$(upgrade_code "$renamed:$port" "http://$renamed:$port")
+    [ "$c" = 101 ] && break
+    sleep 0.1
+done
+[ "$c" = 101 ] || die "Avahi's host name $renamed refused ($c)"
+c=$(upgrade_code "${renamed%.local}-3.local:$port" "http://${renamed%.local}-3.local:$port")
+[ "$c" = 403 ] || die "a .local name that is neither the device's nor Avahi's accepted ($c)"
+echo "ok: the host name Avahi answers for counts as the device's own page"
+# A host name Avahi reports under another domain is not a link-multicast
+# name: ignored. Avahi stopping (and starting again) makes the host re-ask,
+# so the renamed name is forgotten with it.
+fake_down
+fake_up FAKE_AVAHI_HOSTNAME="${own%.local}.lan."
+c=""
+for _ in $(seq 1 40); do
+    c=$(upgrade_code "$renamed:$port" "http://$renamed:$port")
+    [ "$c" = 403 ] && break
+    sleep 0.1
+done
+[ "$c" = 403 ] || die "a name Avahi no longer reports still accepted ($c)"
+c=$(upgrade_code "${own%.local}.lan:$port" "http://${own%.local}.lan:$port")
+[ "$c" = 403 ] || die "a non-.local name from Avahi accepted ($c)"
+c=$(upgrade_code "$own:$port" "http://$own:$port")
+[ "$c" = 101 ] || die "own mDNS name refused ($c)"
+echo "ok: only a .local name from Avahi is trusted; a dropped one is forgotten"
+stop_all; fake_down
 echo "PASS"

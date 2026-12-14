@@ -66,6 +66,12 @@ class Server(dbus.service.Object):
     def GetAlternativeServiceName(self, name):
         return name + " #2"
 
+    # FAKE_AVAHI_HOSTNAME: the host name Avahi answers for — a rename
+    # ("cm4-2.local") when it differs from the device's own.
+    @dbus.service.method(AVAHI + ".Server", out_signature="s")
+    def GetHostNameFqdn(self):
+        return os.environ.get("FAKE_AVAHI_HOSTNAME", "")
+
     @dbus.service.signal(AVAHI + ".Server", signature="is")
     def StateChanged(self, state, error):
         pass

@@ -250,8 +250,10 @@ from a *foreign* page: otherwise any website the operator visits could drive a
 device on their LAN (cross-site WebSocket hijacking). The device's own page is
 accepted when it is addressed by **IP literal, `localhost` or the device's own
 mDNS name** (`<hostname>.local`, e.g. `http://cm4.local:4242` on a host named
-`cm4`). Any other name (`cm4.lan`, an Avahi conflict rename like `cm4-2.local`)
-must be listed in `QOREJS_ALLOW_ORIGIN`, because DNS rebinding can forge a
+`cm4`), or by the `.local` name Avahi answers for the device when that
+differs (a conflict rename, `cm4-2.local`, when two devices share a host
+name). Any other name (`cm4.lan`) must be listed in
+`QOREJS_ALLOW_ORIGIN`, because DNS rebinding can forge a
 matching `Host` for a name an attacker resolves — never for an IP address, and
 never for a `.local` name, which resolves only by multicast on the LAN. A peer
 that sends no `Origin` (every qorejs client) is unaffected.

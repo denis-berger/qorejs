@@ -81,8 +81,8 @@ function constantTimeEqual(a, b) {
 // attacker's NAME (evil.example resolves to the device, so Origin and Host both
 // say evil.example). It cannot make the Host an IP literal or `localhost`: the
 // browser sends the hostname from the page URL. So only those count as
-// self-evidently same-origin — plus the device's own mDNS name (ownMdnsName);
-// any other name (cm4.lan, a renamed cm4-2.local) must be put on
+// self-evidently same-origin — plus the device's own mDNS name(s)
+// (ownMdnsName, avahiHostName); any other name (cm4.lan) must be put on
 // QOREJS_ALLOW_ORIGIN explicitly.
 function sameOriginLiteral(origin, hostHeader) {
     var m = /^[a-z][a-z0-9+.-]*:\/\/([^/]+)$/i.exec(origin);
@@ -101,7 +101,7 @@ function literalAuthority(authority) {
     return hostname === "localhost"
         || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
         || hostname.indexOf(":") >= 0                           // an IPv6 literal
-        || (hostname.length > 0 && hostname === ownMdnsName());
+        || ownMdnsNames().indexOf(hostname) >= 0;
 }
 
 // `<hostname>.local`, the name Avahi announces for this device (first label of
@@ -110,11 +110,57 @@ function literalAuthority(authority) {
 // 6762), never from public DNS, so a remote page cannot own it. A peer that
 // can answer mDNS on the link is already on the LAN and reaches the device
 // directly — trusting the name adds nothing it could not do before, exactly as
-// listing it on QOREJS_ALLOW_ORIGIN did. Not covered: an Avahi conflict rename
-// (cm4-2.local) — list that one explicitly.
+// listing it on QOREJS_ALLOW_ORIGIN did.
 function ownMdnsName() {
     var h = String(Sys.hostname() || "").toLowerCase().split(".")[0];
     return h ? h + ".local" : "";
+}
+
+// ...and the name Avahi ACTUALLY answers for, when they differ. Two devices
+// with one host name on a LAN: Avahi renames the second's host (`cm4-2.local`)
+// without touching the kernel's — the page is then reached by a name the rule
+// above does not know, and refused as foreign. So the host name is asked of
+// Avahi itself (Server.GetHostNameFqdn) — asynchronously, never on the request
+// path: a hung avahi-daemon must not hang the gate. Learned at start and
+// re-asked at most every MDNS_NAME_TTL ms (sooner after Avahi is seen running
+// again — a restart or host-name change), and only while the gate is in use.
+var MDNS_NAME_TTL = 30000;
+var avahiName = { name: "", at: -1, pending: false };
+
+function avahiHostName() {
+    var D;
+    try { D = require('qore:dbus'); }
+    catch (e) { return; }
+    avahiName.pending = true;
+    var srv = new D.QDBusInterface("org.freedesktop.Avahi", "/",
+                                   "org.freedesktop.Avahi.Server", "system");
+    srv.callAsync("GetHostNameFqdn", [], function (args, err) {
+        avahiName.pending = false;
+        // Accept only `<label>.local` (a trailing dot is Avahi's to add): the
+        // argument for trusting the name is that it resolves by multicast on
+        // the link, true for no other domain.
+        var fqdn = !err && args && String(args[0] || "").toLowerCase().replace(/\.$/, "");
+        avahiName.name = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.local$/.test(fqdn || "")
+            ? fqdn : "";
+    });
+}
+
+function ownMdnsNames() {
+    var own = ownMdnsName();
+    var names = own ? [own] : [];
+    if (avahiName.name && names.indexOf(avahiName.name) < 0) names.push(avahiName.name);
+    var now = Date.now();
+    if (!avahiName.pending && (now < avahiName.at || now - avahiName.at >= MDNS_NAME_TTL)) {
+        avahiName.at = now;
+        avahiHostName();
+    }
+    return names;
+}
+
+// Avahi is (again) running: its host name may have changed meanwhile — ask
+// again on the next check instead of after the TTL.
+function forgetAvahiHostName() {
+    avahiName.at = -1;
 }
 
 // May a page REQUEST (a navigation: no Origin header) be answered with the
@@ -188,6 +234,7 @@ function browserOriginOk(got) {
 function installAuth(server, warn, sessions, helloIdentifies) {
     var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
     var origins = allowedOrigins();
+    ownMdnsNames();   // ask Avahi for the host name now, not at the first request
 
     server.setWebSocketAuth(function (req) {
         var got = lowerHeaders(req.headers);
@@ -785,6 +832,7 @@ function announceMdns(mode, host, port, scheme, log) {
             if (my !== gen) return;
             var state = args[0];
             if (state === 2) {
+                forgetAvahiHostName();
                 if (!added) {
                     log("mDNS: Avahi is running, announcing");
                     register();
@@ -807,6 +855,7 @@ function announceMdns(mode, host, port, scheme, log) {
         bus.subscribe("NameOwnerChanged", function (args) {
             if (args[0] !== AVAHI) return;
             if (args[2]) {
+                forgetAvahiHostName();
                 log("mDNS: Avahi " + (args[1] ? "restarted" : "started") + ", announcing");
                 announce();
             } else {
