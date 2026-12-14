@@ -878,41 +878,57 @@ function announceMdns(mode, host, port, scheme, log) {
 //   QOREJS_QR   0: never. "inverse": light ink, for a terminal with a dark
 //               background (the default assumes dark ink on light).
 //
-// The address is the one the host is bound to, or — on a wildcard bind — the
-// device's first non-loopback IPv4 address (Qore.Network), else its own mDNS
-// name. Best effort: no Qore.Network, an address not configured yet (boot
-// order) or too long a URL costs one line with the plain address, never the
+// One code per address a phone could use (pageAddresses). Best effort: a
+// URL too long to encode costs one line with the plain address, never the
 // host.
-function pageAddress(host, port, scheme) {
-    var name = String(host || "").replace(/^\[|\]$/g, "");
-    if (!name || name === "0.0.0.0" || name === "::") {
-        name = "";
-        try {
-            var N = require('qore:network');
-            var v4 = N.QNetworkInterface.allAddresses().filter(function (a) {
-                return /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && !/^127\./.test(a) && a !== "0.0.0.0";
-            });
-            name = v4.filter(function (a) { return a.indexOf("169.254.") !== 0; })[0] || v4[0] || "";
-        } catch (e) { /* no plugin */ }
-        if (!name) name = ownMdnsName();
+//
+// [{ where, url }]: one entry per address a phone could reach. A specific
+// bind is the one address; a wildcard bind is every up, running, non-loopback
+// interface with an IPv4 address (link-local 169.254/16 only when an
+// interface has nothing better) — a device on both Ethernet and Wi-Fi is
+// reached by a phone on either. No Qore.Network, or no address yet (boot
+// order): the device's own mDNS name.
+function pageAddresses(host, port, scheme) {
+    function url(name) {
+        return (scheme === "wss" ? "https" : "http") + "://" +
+               (name.indexOf(":") >= 0 ? "[" + name + "]" : name) + ":" + port + "/";
     }
-    if (!name) return "";
-    return (scheme === "wss" ? "https" : "http") + "://" +
-           (name.indexOf(":") >= 0 ? "[" + name + "]" : name) + ":" + port + "/";
+    var name = String(host || "").replace(/^\[|\]$/g, "");
+    if (name && name !== "0.0.0.0" && name !== "::")
+        return [{ where: "", url: url(name) }];
+    var out = [];
+    try {
+        var N = require('qore:network');
+        N.QNetworkInterface.allInterfaces().forEach(function (ni) {
+            var f = ni.flags || {};
+            if (f.isLoopBack || f.isUp === false || f.isRunning === false) return;
+            var v4 = ni.addresses.map(function (a) { return a.ip; }).filter(function (ip) {
+                return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && !/^127\./.test(ip) && ip !== "0.0.0.0";
+            });
+            var ip = v4.filter(function (a) { return a.indexOf("169.254.") !== 0; })[0] || v4[0];
+            if (ip) out.push({ where: ni.name, url: url(ip) });
+        });
+    } catch (e) { /* no plugin */ }
+    if (!out.length && ownMdnsName()) out.push({ where: "", url: url(ownMdnsName()) });
+    return out;
 }
 
 function printPageQr(host, port, scheme, log) {
     var knob = Sys.getenv("QOREJS_QR");
     if (knob === "0") return false;
-    var url = pageAddress(host, port, scheme);
-    if (!url) return false;
-    try {
-        var qr = require(':/qorejs/qr.js');
-        log("page — scan with the phone's camera:\n" + url + "\n" +
-            qr.render(qr.encode(url), { inverse: knob === "inverse" }));
-    } catch (e) {
-        log("page: " + url);
-    }
+    var pages = pageAddresses(host, port, scheme);
+    if (!pages.length) return false;
+    var qr = null;
+    try { qr = require(':/qorejs/qr.js'); } catch (e) { /* plain addresses below */ }
+    pages.forEach(function (p) {
+        var head = "page" + (p.where ? " on " + p.where : "");
+        try {
+            log(head + " — scan with the phone's camera:\n" + p.url + "\n" +
+                qr.render(qr.encode(p.url), { inverse: knob === "inverse" }));
+        } catch (e) {
+            log(head + ": " + p.url);
+        }
+    });
     return true;
 }
 

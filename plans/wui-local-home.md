@@ -354,7 +354,7 @@ a Capacitor native shell (real bridge) hosting `qore-runtime` as a library.
   **QR bootstrap (2026-12-14):** the browser hosts print the page address as
   a QR code on the console at start (`lib/qr.js`, pure-JS encoder, checked
   against segno for all 40 versions x 4 levels x 8 masks and decoded with
-  OpenCV; `QOREJS_QR=0|inverse`). Covers a headless device with a serial
+  OpenCV; `QOREJS_QR=0|inverse`; one code per interface on a wildcard bind). Covers a headless device with a serial
   console; a display or label would use `qr.toSvg`.
 
 ## 7. Decision (2026-10-06): one app, three hosts — not one artifact
