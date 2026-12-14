@@ -40,7 +40,8 @@ qt_add_resources(qorejs "qorejs_state_assets"
           "${CMAKE_SOURCE_DIR}/lib/device-local.qml"
           "${CMAKE_SOURCE_DIR}/lib/device-remote.qml"
           "${CMAKE_SOURCE_DIR}/lib/modal-host.js"
-          "${CMAKE_SOURCE_DIR}/lib/ble-frames.js")
+          "${CMAKE_SOURCE_DIR}/lib/ble-frames.js"
+          "${CMAKE_SOURCE_DIR}/lib/qr.js")
 
 # The --serve-state host's browser assets (plans/wui.md §11.1): the client
 # library and the auto-generated page, served at /_qore/ and /_auto/ straight

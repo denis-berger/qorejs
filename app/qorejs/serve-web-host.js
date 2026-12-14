@@ -554,6 +554,7 @@ function main() {
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
     shared.announceMdns("web", host, listener.port, listener.scheme, log);
+    shared.printPageQr(host, listener.port, listener.scheme, log);
 }
 
 function escapeHtml(t) {

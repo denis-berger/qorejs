@@ -869,6 +869,53 @@ function announceMdns(mode, host, port, scheme, log) {
     return announce();
 }
 
+// The address of a browser host's page as a QR code on the console: a phone
+// has no way to find a device on the LAN by itself (`--discover` and
+// `mdns:` are qorejs-client only), and typing
+// `https://cm4-2.local:4242/` on it is the worst part of a first visit. The
+// host prints the code when it starts; the camera does the typing.
+//
+//   QOREJS_QR   0: never. "inverse": light ink, for a terminal with a dark
+//               background (the default assumes dark ink on light).
+//
+// The address is the one the host is bound to, or — on a wildcard bind — the
+// device's first non-loopback IPv4 address (Qore.Network), else its own mDNS
+// name. Best effort: no Qore.Network, an address not configured yet (boot
+// order) or too long a URL costs one line with the plain address, never the
+// host.
+function pageAddress(host, port, scheme) {
+    var name = String(host || "").replace(/^\[|\]$/g, "");
+    if (!name || name === "0.0.0.0" || name === "::") {
+        name = "";
+        try {
+            var N = require('qore:network');
+            var v4 = N.QNetworkInterface.allAddresses().filter(function (a) {
+                return /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && !/^127\./.test(a) && a !== "0.0.0.0";
+            });
+            name = v4.filter(function (a) { return a.indexOf("169.254.") !== 0; })[0] || v4[0] || "";
+        } catch (e) { /* no plugin */ }
+        if (!name) name = ownMdnsName();
+    }
+    if (!name) return "";
+    return (scheme === "wss" ? "https" : "http") + "://" +
+           (name.indexOf(":") >= 0 ? "[" + name + "]" : name) + ":" + port + "/";
+}
+
+function printPageQr(host, port, scheme, log) {
+    var knob = Sys.getenv("QOREJS_QR");
+    if (knob === "0") return false;
+    var url = pageAddress(host, port, scheme);
+    if (!url) return false;
+    try {
+        var qr = require(':/qorejs/qr.js');
+        log("page — scan with the phone's camera:\n" + url + "\n" +
+            qr.render(qr.encode(url), { inverse: knob === "inverse" }));
+    } catch (e) {
+        log("page: " + url);
+    }
+    return true;
+}
+
 // The client side: find announced hosts. Both need the Qore.DBus plugin and
 // Avahi; failures throw an Error whose message is the whole story.
 function avahiServer() {
@@ -983,6 +1030,7 @@ function browseMdns(ms, done) {
 
 module.exports = {
     announceMdns: announceMdns,
+    printPageQr: printPageQr,
     resolveMdns: resolveMdns,
     browseMdns: browseMdns,
     listenOn: listenOn,

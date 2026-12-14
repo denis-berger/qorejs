@@ -773,6 +773,7 @@ function main() {
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
     shared.announceMdns("state", host, bound, listener.scheme, log);
+    shared.printPageQr(host, bound, listener.scheme, log);
 
     if (bleAdapter) {
         var bleName = Sys.getenv("QOREJS_BLE_NAME") || "qorejs";

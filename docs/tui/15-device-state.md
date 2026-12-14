@@ -517,6 +517,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own page (IP literal, `localhost`, `<hostname>.local`) is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
 | `QOREJS_MDNS=0\|1`, `QOREJS_MDNS_NAME` | device | announce on the LAN as `_qorejs._tcp` (see [Discovery](#discovery)). Unset: only when bound to a wildcard address; `0` never; `1` always |
+| `QOREJS_QR=0\|inverse` | device | the page address as a QR code on the console at start (default on; `inverse` for a dark terminal) |
 | `QOREJS_WEB_SECRET=<s>` | device | HMAC key for browser session cookies, so sessions survive a restart (default: random per process) |
 | `QOREJS_WEB_SESSION_TTL=<s>` | device | browser session lifetime in seconds (default 43200 = 12 h) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
