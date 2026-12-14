@@ -7,7 +7,7 @@
 > three slices: client hooks (§9.8a → §11.9), adopt-and-patch resume
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
-> Open: the §9 rows still marked open or leaned (9.11, 9.12).
+> Open: the §9 row still leaned (9.12); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
 > per-viewer navigation under broadcast) — both LANDED with the dashboard
 > "real app" slices (§11.12); 9.14's remainder (Element.scripts + on-disk
@@ -15,7 +15,7 @@
 > under SSR too (§11.11 "Hash routes").
 > The 2026-07 review pass decided
 > most of §9 (see the table — 9.1, 9.4–9.10, 9.13 have dedicated
-> decision sections; 9.2/9.3/9.11/9.12 are leaned and deliberately
+> decision sections; 9.2/9.3/9.11/9.12 were leaned and deliberately
 > parked until real apps force them). Keyed Repeater reconciliation is
 > specified (§6.5); the transport layer (§8 step 1) already exists in
 > `Qore.HttpServer`. The TodoMVC sketch (§7) is the working vocabulary
@@ -706,7 +706,7 @@ a session's object graph.
 | 9.8 | Client-side JS escape hatch | **DECIDED** → §9.8a: named hooks shipped statically (LiveView model), code-over-wire rejected — **LANDED §11.9** |
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
-| 9.11 | Canvas / imperative drawing | contents are a draw-call stream, not state (§2.3): ship draw ops (a rung-3 island), run client-side code (9.8), or punt. Lean (§9.8a): a hook handing the `<canvas>` to a JS chart library is the practical v1 answer; a draw-op protocol only if a real app needs server-driven drawing |
+| 9.11 | Canvas / imperative drawing | **DECIDED (2026-12-14): a client hook.** Contents are a draw-call stream, not state (§2.3); the three options were ship draw ops (a rung-3 island), run client-side code (9.8), or punt. A hook (§9.8a, LANDED §11.9) owns the `<canvas>` — its own drawing or a JS chart library — and the data it draws is element state (`attrs: {"data-points": …}`, read in `mounted()`/`updated()`), so a reconnect or a second viewer redraws with no replay; transient one-shots go through `Element.push()` → `received()`. Proven by `examples/wui/dashboard.qml` (the overview chart, `web/dashboard.js`) and `examples/wui/hooks.qml`. **No draw-op protocol** unless a real app needs drawing driven op by op from the device — and even then a hook interpreting a pushed op list is the first thing to try |
 | 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). The remainder LANDED 2026-10-05 (§11.13): `Element.scripts` (the hooks twin — each src loads once when first named, never removed), and on-disk module folders (the host walks the engine's import paths via the `importPaths()` global, not just qrc — build tree, installed reldir, `QML_IMPORT_PATH`) |
