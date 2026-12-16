@@ -7,8 +7,8 @@
 > three slices: client hooks (§9.8a → §11.9), adopt-and-patch resume
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
-> Open: the §9 row still leaned (9.12 — interface + permissions DECIDED
-> 2026-12-16 in §9.12a; disconnect / multi-viewer open); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
+> §9 fully decided: 9.12 DECIDED 2026-12-16 (§9.12a, client-homed
+> capability elements — not implemented); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
 > per-viewer navigation under broadcast) — both LANDED with the dashboard
 > "real app" slices (§11.12); 9.14's remainder (Element.scripts + on-disk
@@ -708,7 +708,7 @@ a session's object graph.
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | **DECIDED (2026-12-14): a client hook.** Contents are a draw-call stream, not state (§2.3); the three options were ship draw ops (a rung-3 island), run client-side code (9.8), or punt. A hook (§9.8a, LANDED §11.9) owns the `<canvas>` — its own drawing or a JS chart library — and the data it draws is element state (`attrs: {"data-points": …}`, read in `mounted()`/`updated()`), so a reconnect or a second viewer redraws with no replay; transient one-shots go through `Element.push()` → `received()`. Proven by `examples/wui/dashboard.qml` (the overview chart, `web/dashboard.js`) and `examples/wui/hooks.qml`. **No draw-op protocol** unless a real app needs drawing driven op by op from the device — and even then a hook interpreting a pushed op list is the first thing to try |
-| 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. **Interface + permissions DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++; one `permission`/`reason` shape, prompt on first use, gesture-gated actions bound to the parent's click in the browser. Open: disconnect + multi-viewer semantics |
+| 9.12 | Client-homed capability elements | **DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++ (one new optional hook callback, `resumed()`); Qt names where Qt has a counterpart (`PositionSource`); one `permission`/`reason` shape, prompt on first use, gesture-gated actions bound to the parent's click in the browser; disconnected/hidden → `available = false` with the last value kept, actions reject, no replay; broadcast: actions to the acting peer inside a handler else to all, state elements refused. Not implemented — examples first |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). The remainder LANDED 2026-10-05 (§11.13): `Element.scripts` (the hooks twin — each src loads once when first named, never removed), and on-disk module folders (the host walks the engine's import paths via the `importPaths()` global, not just qrc — build tree, installed reldir, `QML_IMPORT_PATH`) |
 | 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
@@ -1198,9 +1198,8 @@ Four small decisions:
 The few Web APIs that exist only in the browser (position, clipboard,
 notifications, audio — §2.6 bucket 4) become non-visual elements of the
 document, homed in the browser and mirrored inward: the reversed-home twin
-of the tui-remote §6.3 proxy. Decided here: the interface (1–5) and the
-permission flow (6–9). Still open: disconnect / multi-viewer semantics
-(row 9.12).
+of the tui-remote §6.3 proxy. Decided here: the interface (1–5), the
+permission flow (6–9), disconnect and multi-viewer semantics (10–14).
 
 1. **A plain QML component in `lib/wui/elements/` on a WuiElement node**
    with a fixed, framework-named hook (`hook: "qore.position"`) and its
@@ -1317,6 +1316,51 @@ the call came at the wrong time (it needed a recent click).
    the page QR code. Docs note: a grant belongs to an origin (scheme + host
    + port), so a grant on one per-interface IP address does not carry over
    to `cm4.local`, and a re-pair can change the origin.
+
+**Disconnect and viewers (decided 2026-12-16).** Ground truth: a
+per-connection document outlives its browser only for the grace period
+(`QOREJS_WEB_GRACE`, 30 s), then dies with its elements; on a resume,
+adopt-and-patch keeps the browser's hook instances (a running
+`watchPosition` survives) but what they emitted during the outage is lost;
+a `push()` with nobody watching reaches nobody; and a phone's background tab
+stops sensors while the socket may stay up.
+
+10. **No browser attached → `available = false`, `reason =
+    "disconnected"`; state keeps its last value.** `position` carries its
+    own `timestamp`, so the app judges age; nulling it would make bindings
+    flicker over a short outage.
+
+11. **Actions reject at once with `"disconnected"`** — when the viewer
+    leaves mid-call, or when called with no viewer. No replay on resume:
+    an action is an event, and a late copy or notification is worse than a
+    failed one.
+
+12. **Resume re-reports through a new optional hook callback,
+    `resumed()`**, which the patcher calls after adopt-and-patch's `ready`.
+    Framework hooks resend their full state (permission, last value) and
+    the device sets `available` back. The one client change §9.12a needs;
+    app hooks get it too. Rejected: the device `push("resync")` on attach —
+    an extra round-trip, and it depends on how push and resume are ordered.
+
+13. **A hidden page reports `available = false`, `reason = "hidden"`**
+    (`visibilitychange`), and re-reports on visible — a frozen sensor
+    behind a live socket must not look current.
+
+14. **Broadcast (N viewers, one document), by member kind.** *Config* is
+    document state — the same for all. *Click-bound actions* (rule 8) run
+    only in the clicked browser; their result signal comes from it.
+    *Method actions* called inside an event handler go to the acting peer
+    only (the `showModal()` precedent, §9.15a); called outside one (a timer,
+    a device event) they go to every viewer — an alarm `Notification` or
+    `SoundEffect` should reach everyone — and the Promise resolves on the
+    first success, rejecting only when every viewer failed or left (this
+    replaces rule 3's interim "first reply wins": the first reply could be
+    another viewer's `needs-gesture`). *Events* come from whichever browser
+    fired them. *State* (`position`) is refused for now: on a broadcast
+    page a state element stays `unavailable` / `"broadcast"` and logs one
+    line. Rejected: last writer wins (the position flips between phones);
+    deferred: one source viewer (first to grant, next on leave, a `viewer`
+    property says whose) — a policy no app has asked for yet.
 
 ### 9.13a Reconnect, session lifetime, first paint (decided)
 
