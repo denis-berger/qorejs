@@ -1383,7 +1383,12 @@ needs-gesture, hidden, a drop rejecting the pending call, resume
 re-reporting, insecure) and, under `QOREJS_WEB_SMOKE=1`, in headless Chrome
 (`CDP_USER=1`: focused page, clicks as user gestures — both forms copy).
 Example: `examples/wui/capabilities.qml`; docs: docs/wui/README.md
-"Capability elements". Not yet: the acting-peer routing of method actions
+"Capability elements". Phone-checked 2026-12-16 on Chrome 159 Android
+(localhost over `adb reverse`): granted, both forms copy (the device round
+trip lands inside the click's activation window), lock/unlock → hidden and
+back in ~10 ms with the socket kept. Two dependent bindings (`reason` +
+`available`) step through one intermediate value within the same
+millisecond — plain QML binding order, left as is. Not yet: the acting-peer routing of method actions
 (rule 14 — slice 2 with `Notification` / `SoundEffect` and the dashboard
 alarms), `PositionSource` and the broadcast refusal of state (slice 3,
 `examples/wui/field-log.qml`).
