@@ -1,8 +1,8 @@
 // The device half every capability element shares (plans/wui.md §9.12a) — a
-// browser-only Web API (the clipboard, notifications, sound, later position)
-// as a non-visual element of the document, homed in the browser and mirrored
-// in. Not used directly: Clipboard {}, Notification {}, SoundEffect {} are
-// built on it, each
+// browser-only Web API (the clipboard, notifications, sound, position) as a
+// non-visual element of the document, homed in the browser and mirrored in.
+// Not used directly: Clipboard {}, Notification {}, SoundEffect {},
+// PositionSource {} are built on it, each
 // naming its own hook in /_qore/mod/Wui/capabilities.js.
 //
 // A hidden node (display:none, but `visible` stays true — §9.9b rule 3 drops
@@ -25,7 +25,10 @@
 // button's onClicked) goes to the browser that sent the event; called
 // outside one (a Timer, a device signal) it goes to every viewer, resolves on
 // the first success and rejects once every viewer failed (§9.12a rule 14).
-// Per connection there is one browser and both are the same.
+// Per connection there is one browser and both are the same. A state element
+// (PositionSource: one position from N phones means nothing) sets
+// _stateElement and is refused on a broadcast page: permission "unavailable",
+// reason "broadcast", actions rejected — and the browser is never asked.
 import QtQml
 
 Element {
@@ -34,15 +37,17 @@ Element {
     css: ({ display: "none" })
     scripts: ["/_qore/mod/Wui/capabilities.js"]
 
-    readonly property string permission: _shared ? "unknown" : _permission
+    readonly property string permission: _refused ? "unavailable" : _shared ? "unknown" : _permission
     readonly property string reason: _viewers === 0 ? "disconnected"
-                                   : _shared ? "" : _reason
-    readonly property bool available: _viewers > 0 && (_shared || _available)
+                                   : _refused ? "broadcast" : _shared ? "" : _reason
+    readonly property bool available: _viewers > 0 && !_refused && (_shared || _available)
 
     // --- internals ---
     property var _page: null
     readonly property int _viewers: _page ? _page.viewers : 0
     readonly property bool _shared: _page ? _page.broadcast : false
+    property bool _stateElement: false
+    readonly property bool _refused: _shared && _stateElement
     property string _permission: "unknown"
     property string _reason: ""
     property bool _available: false
@@ -95,8 +100,9 @@ Element {
     // Inside an event handler on a broadcast page: to the acting browser only.
     function _call(action, args) {
         return new Promise((resolve, reject) => {
-            if (_viewers === 0) {
-                reject({ ok: false, error: "disconnected", reason: "disconnected" });
+            if (_viewers === 0 || _refused) {
+                var why = _refused ? "broadcast" : "disconnected";
+                reject({ ok: false, error: why, reason: why });
                 return;
             }
             var seq = ++_seq;

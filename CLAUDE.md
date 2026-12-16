@@ -187,7 +187,7 @@ in the nested `CLAUDE.md` of the affected dir.
 
 - WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 per-device public certs (DNS-01), discovery from a browser page; BLE seam (§8.3, `--ble`, `?ws=ble:`) phone-checked (2026-11-01); `Remote` link state + `--ble-phy` / `Remote.requestPhy()` (2026-11-02); connect stall = AX210 TX hold after each connection update, triggered by rediscovery from two BlueZ Database Hash bugs — patched, reconnect → first write 1.1 s (2026-11-29); redial backoff 250 ms → 3 s; survives bluetoothd restart; next: upstream/Buildroot BlueZ patch
 - WUI native client — `plans/wui-native-client.md` — IDEA
-- WUI — `plans/wui.md` — §9 fully decided; capability elements §9.12a: `Clipboard`, `Notification`, `SoundEffect` + acting-viewer routing + dashboard alarms LANDED (2026-12-16), next `PositionSource`
+- WUI — `plans/wui.md` — §9 fully decided; capability elements §9.12a complete: `Clipboard`, `Notification`, `SoundEffect`, `PositionSource` + acting-viewer routing, dashboard alarms, field log (2026-12-17); `PositionSource` not yet phone-checked
 - `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); QML/JS elements `LEAdvertisement` / `GattServer` / `PairingAgent` (2026-10-21)
 - Remote QML/TUI + authz — `plans/tui-remote.md`, `plans/remote-authz.md`
 - Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining

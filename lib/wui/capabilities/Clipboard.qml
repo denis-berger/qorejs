@@ -24,11 +24,13 @@
 Capability {
     hook: "qore.clipboard"
 
+    // Declared here for the docs; it IS the base element's `text` (the
+    // property sync reads by name), so it travels as the hidden node's
+    // content — what copyOnClick copies.
     property string text
     property bool copyOnClick: false
 
-    // The text travels only when the browser needs it for a click.
-    attrs: ({ "data-copy-on-click": copyOnClick, "data-text": copyOnClick ? text : null })
+    attrs: ({ "data-copy-on-click": copyOnClick })
 
     signal copied(var result)
 

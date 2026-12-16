@@ -43,6 +43,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
 | `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer, alarms as a `Notification` + `SoundEffect` on every viewer |
 | `examples/wui/capabilities.qml` | [capability elements](#capability-elements): `Clipboard`, `Notification` and `SoundEffect`, each with its permission state live, every action click-bound and through the device |
+| `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
 | `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/wui-local-home.md`) |
@@ -438,7 +439,7 @@ the browser console; the page keeps working.
 ## Capability elements
 
 A few browser APIs exist only on the viewer's side: the clipboard,
-notifications, sound, and later position. **Capability elements** make them part of
+notifications, sound and position. **Capability elements** make them part of
 the document. Each one is a hidden element whose client half ships with
 `Wui` (`/_qore/mod/Wui/capabilities.js`, loaded on first use), so the app
 writes no JavaScript:
@@ -466,6 +467,7 @@ Button {
 | `Clipboard` | `text`, `copyOnClick`; `writeText(s)` → `{ chars }`; signal `copied(result)` |
 | `Notification` | `title`, `body`, `tag`, `icon`, `requireInteraction`, `requestOnClick`; `show(options)` → `{ tag }` (options override the properties); signal `activated(notification)` when the user clicks it |
 | `SoundEffect` | `source` (a URL relative to the page root, e.g. a file under `--web-root`), `volume`, `muted`, `loops` (`SoundEffect.Infinite`), read-only `playing`; `play()`, `stop()` |
+| `PositionSource` | `active` (watches while true; `start()`/`stop()`), `updateInterval` (ms, at least), `preferredPositioningMethods` (satellite = high accuracy, the default); read-only `position` in Qt's shape — `coordinate { latitude, longitude, altitude, isValid, distanceTo(other) }`, `horizontalAccuracy`, `verticalAccuracy`, `speed`, `direction`, `timestamp` (unknown values are NaN), `valid`; `update(timeout)` → the new position |
 
 ```qml
 Button {
@@ -527,7 +529,8 @@ does not carry over to `https://cm4.local:4242`.
 reason `"disconnected"`, and pending actions are rejected. A hidden page
 (phone locked, tab in the background) reports `"hidden"` — except
 `Notification` and `SoundEffect`, which are for a page nobody looks at and stay
-available. After a reconnect the browser reports its state again. On a phone,
+available. State keeps its last value (`PositionSource.position` carries its
+own `timestamp`: judge its age). After a reconnect the browser reports its state again. On a phone,
 a background tab may lose its connection after a while; an alarm then reaches
 it only when it comes back, and is not replayed.
 
@@ -538,13 +541,16 @@ browser that was clicked. A method action called inside an event handler goes
 to the browser that sent the event: "Test alarm" rings only on the clicker.
 Called anywhere else — a `Timer`, a device signal — it goes to every viewer,
 resolves on the first success, and rejects only when every viewer failed. To
-reach everyone from a button, call it via `Qt.callLater`.
+reach everyone from a button, call it via `Qt.callLater`. A **state** element
+(`PositionSource`) is refused on a broadcast page: one position from several
+phones means nothing, so it reads `"unavailable"` / `"broadcast"`, its actions
+reject, no browser is asked, and the host logs one line.
 
 The element is a hidden node in the tree (`display: none`), so its place
 matters: inside a hidden panel (`visible: false` on an ancestor) it goes
 quiet, and inside a `Route` it exists only for viewers on that route. Design:
-`plans/wui.md` §9.12a. Examples: `examples/wui/capabilities.qml`, the
-dashboard's alarms.
+`plans/wui.md` §9.12a. Examples: `examples/wui/capabilities.qml`,
+`examples/wui/field-log.qml`, the dashboard's alarms.
 
 ## Forms: the two-way idiom
 

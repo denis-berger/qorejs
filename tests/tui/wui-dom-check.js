@@ -39,7 +39,8 @@
 //                                                 lifecycle, emit, push, a late Wui.hook
 //   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
 //   qorejs wui-dom-check.js caps <host:port>      capability elements (fixtures/wui-capabilities.qml,
-//                                                 §9.12a): Clipboard, Notification, SoundEffect
+//                                                 §9.12a): Clipboard, Notification, SoundEffect,
+//                                                 PositionSource
 //                                                 against a fake navigator
 //   qorejs wui-dom-check.js caps-bcast <host:port>  §9.12a rule 14: action routing on a
 //                                                 broadcast page (fixtures/wui-capabilities-bcast.qml)
@@ -174,6 +175,7 @@ Object.defineProperty(Elem.prototype, "close", {
 Elem.prototype.text = function () {
     return this.childNodes.map(function (c) { return c.nodeType === 3 ? c.data : c.text(); }).join("");
 };
+Object.defineProperty(Elem.prototype, "textContent", { get: function () { return this.text(); } });
 function FakeDocument() {
     this.title = "";
     this.head = new Elem("head");
@@ -1450,6 +1452,26 @@ if (mode === "dom") {
         pause: function () { if (this.paused) return; this.paused = true; this.fire("pause"); },
         finish: function () { this.paused = true; this.ended = true; this.fire("pause"); this.fire("ended"); }
     };
+    // Geolocation: watches recorded; emitFix() feeds every watch.
+    var watches = {}, nextWatch = 1, watchOpts = [], watchCalls = 0;
+    var fix = function (lat, lon) {
+        return { coords: { latitude: lat, longitude: lon, altitude: null, accuracy: 5,
+                           altitudeAccuracy: null, speed: null, heading: null }, timestamp: Date.now() };
+    };
+    var emitFix = function (lat, lon) {
+        Object.keys(watches).forEach(function (k) { watches[k].ok(fix(lat, lon)); });
+    };
+    var geolocation = {
+        watchPosition: function (ok, err, o) {
+            var id = nextWatch++;
+            watchCalls++;
+            watches[id] = { ok: ok, err: err };
+            watchOpts.push(o);
+            return id;
+        },
+        clearWatch: function (id) { delete watches[id]; },
+        getCurrentPosition: function (ok) { setTimeout(function () { ok(fix(48.001, 2)); }, 0); }
+    };
     var clickAnywhere = function () {
         (vis.listeners.click || []).slice().forEach(function (fn) { fn({}); });
     };
@@ -1458,6 +1480,7 @@ if (mode === "dom") {
         Notification: FakeNotification, Audio: FakeAudio,
         navigator: {
             userActivation: activation,
+            geolocation: geolocation,
             permissions: { query: function (d) {
                 return d.name === "clipboard-write" ? Promise.resolve({ state: "granted" })
                                                     : Promise.reject(new TypeError("unknown name"));
@@ -1522,6 +1545,14 @@ if (mode === "dom") {
         }).then(function () {
             if (A.k("viewers").text() === "0") throw new Error("A left too");
             pass("a call to one viewer rejects when that viewer leaves, though another stays");
+            if (A.k("pview").text() !== "unavailable/broadcast/false") throw new Error("pview " + A.k("pview").text());
+            A.k("gps-once").dispatch("click");
+            return until("gps refused", function () {
+                return bHas('gps err {"ok":false,"error":"broadcast","reason":"broadcast"}');
+            });
+        }).then(function () {
+            if (watchCalls !== 0) throw new Error("a broadcast PositionSource watched the position");
+            pass("PositionSource on a broadcast page: unavailable / broadcast, update() rejected, never watched");
             clearTimeout(guard);
             print("CAPS-BCAST OK");
             exit(0);
@@ -1604,6 +1635,44 @@ if (mode === "dom") {
     }).then(function () {
         if (!audios[0].paused) throw new Error("stop() left it playing");
         pass("stop(): pauses, playing false");
+        if (watchCalls !== 0) throw new Error("an inactive PositionSource watched");
+        c.k("gps-on").dispatch("click");
+        return until("watching", function () { return Object.keys(watches).length === 1; });
+    }).then(function () {
+        if (watchOpts[0].enableHighAccuracy !== true) throw new Error("watch options " + JSON.stringify(watchOpts[0]));
+        emitFix(48, 2);
+        return until("first fix", function () {
+            return logHas("pos 48,2 acc 5 speed NaN t true") && logHas("pview granted//true");
+        });
+    }).then(function () {
+        pass("PositionSource: watches only while active (high accuracy by default); a fix -> position, granted");
+        emitFix(48.1, 2);
+        emitFix(48.2, 2);
+        return sleep(120);
+    }).then(function () {
+        if (logHas("pos 48.1,2 acc 5 speed NaN t true") || logHas("pos 48.2,2 acc 5 speed NaN t true"))
+            throw new Error("updateInterval not honoured");
+        return until("throttled fix", function () { return logHas("pos 48.2,2 acc 5 speed NaN t true"); });
+    }).then(function () {
+        return sleep(150);
+    }).then(function () {
+        if (logHas("pos 48.1,2 acc 5 speed NaN t true")) throw new Error("a superseded fix was sent");
+        pass("updateInterval: fixes inside the interval collapse to the latest");
+        c.k("gps-once").dispatch("click");
+        return until("update", function () { return logHas("update ok 48.001 d=111"); });
+    }).then(function () {
+        pass("update(): a one-shot Promise with Qt's Position shape; coordinate.distanceTo()");
+        Object.keys(watches).forEach(function (k) { watches[k].err({ code: 1 }); });
+        return until("denied", function () { return logHas("pview denied/denied/false"); });
+    }).then(function () {
+        emitFix(48.3, 2);
+        return until("granted again", function () { return c.k("log").text().split("\n").slice(-3).indexOf("pview granted//true") >= 0; });
+    }).then(function () {
+        pass("a PERMISSION_DENIED error -> denied / unavailable; a later fix -> granted again");
+        c.k("gps-on").dispatch("click");
+        return until("stopped watching", function () { return Object.keys(watches).length === 0; });
+    }).then(function () {
+        pass("active: false -> clearWatch");
         nextWrite = "deny";
         c.k("write").dispatch("click");
         return until("needs-gesture", function () {
@@ -1620,6 +1689,7 @@ if (mode === "dom") {
     }).then(function () {
         if (!logHas("nview granted//true") || logHas("nview granted/hidden/false") || logHas("sview granted/hidden/false"))
             throw new Error("Notification / SoundEffect went unavailable on a hidden page");
+        if (!logHas("pview granted/hidden/false")) throw new Error("PositionSource did not report hidden");
         pass("a hidden page -> available false, reason hidden; visible again -> back (Notification, SoundEffect stay)");
         nextWrite = "hang";
         c.k("write").dispatch("click");

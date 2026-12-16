@@ -2,7 +2,8 @@
 // against a fake navigator: a click-bound Clipboard inside its button, a
 // method-form one whose Promise settles, fails or is cut off by a drop, and
 // the state each reports (permission / reason / available); a Notification
-// asked on click and shown by a method; a SoundEffect locked until a click.
+// asked on click and shown by a method; a SoundEffect locked until a click; a
+// PositionSource watching while active, throttled, with a one-shot update().
 import QtQml
 import Wui
 
@@ -77,6 +78,27 @@ Page {
         attrs: ({ "data-k": "stop" })
         text: "stop"
         onClicked: snd.stop()
+    }
+
+    // PositionSource: off until toggled; reports throttled to 300 ms.
+    PositionSource {
+        id: gps
+        updateInterval: 300
+        property string view: permission + "/" + reason + "/" + available
+        onViewChanged: page.note("pview " + view)
+        onPositionChanged: if (position.coordinate.isValid)
+            page.note("pos " + position.coordinate.latitude + "," + position.coordinate.longitude
+                      + " acc " + position.horizontalAccuracy + " speed " + position.speed
+                      + " t " + (position.timestamp instanceof Date))
+    }
+    Button { attrs: ({ "data-k": "gps-on" }); text: "gps"; onClicked: gps.active = !gps.active }
+    Button {
+        attrs: ({ "data-k": "gps-once" })
+        text: "once"
+        onClicked: gps.update(1000).then(
+            (p) => page.note("update ok " + p.coordinate.latitude
+                             + " d=" + Math.round(p.coordinate.distanceTo({ latitude: 48, longitude: 2 }))),
+            (e) => page.note("update err " + JSON.stringify(e)))
     }
 
     P { attrs: ({ "data-k": "view" }); text: clip.view }

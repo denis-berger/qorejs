@@ -8,8 +8,9 @@
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
 > §9 fully decided: 9.12 DECIDED 2026-12-16 (§9.12a, client-homed
-> capability elements — slice 1, the mechanism + `Clipboard`, and slice 2,
-> `Notification` / `SoundEffect` + acting-viewer routing, LANDED); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
+> capability elements — slices 1–3 LANDED: `Clipboard`, `Notification`,
+> `SoundEffect`, `PositionSource`, acting-viewer routing, state refused under
+> broadcast); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
 > per-viewer navigation under broadcast) — both LANDED with the dashboard
 > "real app" slices (§11.12); 9.14's remainder (Element.scripts + on-disk
@@ -709,7 +710,7 @@ a session's object graph.
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | **DECIDED (2026-12-14): a client hook.** Contents are a draw-call stream, not state (§2.3); the three options were ship draw ops (a rung-3 island), run client-side code (9.8), or punt. A hook (§9.8a, LANDED §11.9) owns the `<canvas>` — its own drawing or a JS chart library — and the data it draws is element state (`attrs: {"data-points": …}`, read in `mounted()`/`updated()`), so a reconnect or a second viewer redraws with no replay; transient one-shots go through `Element.push()` → `received()`. Proven by `examples/wui/dashboard.qml` (the overview chart, `web/dashboard.js`) and `examples/wui/hooks.qml`. **No draw-op protocol** unless a real app needs drawing driven op by op from the device — and even then a hook interpreting a pushed op list is the first thing to try |
-| 9.12 | Client-homed capability elements | **DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++ (one new optional hook callback, `resumed()`); Qt names where Qt has a counterpart (`PositionSource`); one `permission`/`reason` shape, prompt on first use, gesture-gated actions bound to the parent's click in the browser; disconnected/hidden → `available = false` with the last value kept, actions reject, no replay; broadcast: actions to the acting peer inside a handler else to all, state elements refused. **Slice 1 LANDED 2026-12-16** (mechanism + `Clipboard`, §9.12a); **slice 2 LANDED 2026-12-16** (`Notification`, `SoundEffect`, acting-viewer routing, dashboard alarms); next `PositionSource` (field log) |
+| 9.12 | Client-homed capability elements | **DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++ (one new optional hook callback, `resumed()`); Qt names where Qt has a counterpart (`PositionSource`); one `permission`/`reason` shape, prompt on first use, gesture-gated actions bound to the parent's click in the browser; disconnected/hidden → `available = false` with the last value kept, actions reject, no replay; broadcast: actions to the acting peer inside a handler else to all, state elements refused. **Slice 1 LANDED 2026-12-16** (mechanism + `Clipboard`, §9.12a); **slice 2 LANDED 2026-12-16** (`Notification`, `SoundEffect`, acting-viewer routing, dashboard alarms); **slice 3 LANDED 2026-12-17** (`PositionSource`, broadcast refusal of state, field log) — §9.12a complete |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). The remainder LANDED 2026-10-05 (§11.13): `Element.scripts` (the hooks twin — each src loads once when first named, never removed), and on-disk module folders (the host walks the engine's import paths via the `importPaths()` global, not just qrc — build tree, installed reldir, `QML_IMPORT_PATH`) |
 | 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
@@ -1443,8 +1444,40 @@ departure alone. The same seam is public for app hooks (docs/wui/README.md).
   Chrome forward. No pop-up on that phone — a Do Not Disturb schedule and a
   site channel the user had set to low importance: Android's settings, not
   ours (docs note added).
-- Not yet: `PositionSource` and the broadcast refusal of state (slice 3,
-  `examples/wui/field-log.qml`).
+
+**Slice 3 LANDED (2026-12-17): `PositionSource`, the broadcast refusal of
+state, the field log.** `PositionSource` under Qt's names: `active` (config —
+`watchPosition` only while true, so the prompt comes with the first
+activation, rule 7), `start()`/`stop()`, `updateInterval` (the hook sends at
+most one fix per interval, the latest winning), `preferredPositioningMethods`
+(Qt's enum values as signed ints; any satellite bit = `enableHighAccuracy`,
+the default All included), `valid` (= `available`), `position` in Qt's
+Position shape with unknowns as NaN and `coordinate.isValid` +
+`coordinate.distanceTo()` (haversine, QGeoCoordinate's mean radius) attached
+to the plain object — rule 4's "no half-copy of validity flags" kept to
+`isValid`. `update(timeout)`: one `getCurrentPosition`, a Promise of the new
+position, also while inactive. Errors map to reason `denied` (permission
+denied, `available` false) / `position-unavailable` (`available` false) /
+`timeout`; a later fix restores granted/available. Hidden → rule 13 applies
+(no `hiddenOk`); `resumed()` re-sends the last fix.
+- Rule 14's state refusal is generic in `Capability.qml`: `_stateElement`
+  + broadcast → permission `unavailable`, reason `broadcast`, actions
+  rejected, `data-active` never set (the browser is never asked);
+  `PositionSource` logs one line.
+- Found while rendering the field log: `Clipboard.text` shadows the base
+  element's `text` (sync reads properties by name), so since slice 1 the
+  text travelled as the hidden node's content AND in `data-text`. Now the
+  hook copies `textContent`; `data-text` is gone.
+- `examples/wui/field-log.qml` (+ web/field-log.css): track points every
+  10 m of movement from fixes ≤ 50 m accuracy, named marks (from the current
+  fix, else `update(15000)`), total distance via `distanceTo`, CSV through
+  `Clipboard { copyOnClick }`, appended to `$FIELD_LOG` when set.
+- Tests: `caps` + PositionSource (watch only while active, high accuracy,
+  fix → position, interval collapse, update() + distanceTo, denied and back,
+  clearWatch, hidden); `caps-bcast` + refusal (never watched, update()
+  rejected, exactly one log line); rung1 renders the field log.
+- Not phone-checked yet (real GPS, the prompt on first activation, a locked
+  phone).
 
 ### 9.13a Reconnect, session lifetime, first paint (decided)
 

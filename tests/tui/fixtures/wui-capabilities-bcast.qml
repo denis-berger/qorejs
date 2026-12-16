@@ -2,7 +2,7 @@
 // driven by wui-dom-check.js caps-bcast with two viewers: a call inside a
 // click handler goes to the clicker only, one from a Timer to every viewer
 // and resolves on the first success; a call to one viewer rejects when that
-// viewer leaves, though another stays.
+// viewer leaves, though another stays. A PositionSource is refused.
 import QtQml
 import Wui
 
@@ -21,6 +21,11 @@ Page {
     Button { attrs: ({ "data-k": "mine" }); text: "mine"; onClicked: page.report("mine", clip.writeText("one")) }
     Button { attrs: ({ "data-k": "later" }); text: "later"; onClicked: tm.start() }
     Timer { id: tm; interval: 10; onTriggered: page.report("all", clip.writeText("all")) }
+
+    // A state element: refused on a broadcast page, the browser never asked.
+    PositionSource { id: gps; active: true }
+    Button { attrs: ({ "data-k": "gps-once" }); text: "once"; onClicked: page.report("gps", gps.update(500)) }
+    P { attrs: ({ "data-k": "pview" }); text: gps.permission + "/" + gps.reason + "/" + gps.available }
 
     P { attrs: ({ "data-k": "viewers" }); text: String(page.viewers) }
     Pre { attrs: ({ "data-k": "log" }); text: page.lines.join("\n") }
