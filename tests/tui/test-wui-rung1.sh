@@ -188,13 +188,16 @@ start_server fixtures/wui-capabilities.qml 127.0.0.1:0
 check caps 'CAPS OK'
 grep -q "hook signal" "$tmp/srv.log" && die "a capability hook frame was refused"
 stop_server
+start_server fixtures/wui-capabilities-bcast.qml 127.0.0.1:0 --broadcast
+check caps-bcast 'CAPS-BCAST OK'
+stop_server
 start_server ../../examples/wui/capabilities.qml 127.0.0.1:0 --web-root ../../examples/wui/web
 out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)
 printf '%s' "$out" | grep -q 'TITLE capabilities' || { echo "$out"; die "capabilities example title"; }
 printf '%s' "$out" | grep -q 'Copy (click-bound)' || { echo "$out"; die "capabilities example body"; }
 grep -q "uses capability elements" "$tmp/srv.log" && die "a localhost bind warned about insecure capabilities"
 stop_server
-echo "ok: capability elements — Clipboard both forms, permission/hidden/disconnect/resume, insecure"
+echo "ok: capability elements — Clipboard, Notification, SoundEffect; permission/hidden/disconnect/resume, insecure; broadcast routing"
 
 # --- 8c. modal dialog (§9.15a) -------------------------------------------------------------
 start_server fixtures/wui-dialog.qml 127.0.0.1:0 --broadcast

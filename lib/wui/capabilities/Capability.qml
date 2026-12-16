@@ -1,7 +1,8 @@
 // The device half every capability element shares (plans/wui.md §9.12a) — a
-// browser-only Web API (the clipboard, later notifications, audio, position)
+// browser-only Web API (the clipboard, notifications, sound, later position)
 // as a non-visual element of the document, homed in the browser and mirrored
-// in. Not used directly: Clipboard {} and its siblings are built on it, each
+// in. Not used directly: Clipboard {}, Notification {}, SoundEffect {} are
+// built on it, each
 // naming its own hook in /_qore/mod/Wui/capabilities.js.
 //
 // A hidden node (display:none, but `visible` stays true — §9.9b rule 3 drops
@@ -20,8 +21,11 @@
 //
 // Broadcast (one document, N browsers): permission is per browser, so it
 // stays "unknown" and the reports are ignored; `available` follows whether
-// any browser is attached. An action goes to every viewer and resolves on the
-// first success; it rejects once every viewer failed (§9.12a rule 14).
+// any browser is attached. An action called inside an event handler (a
+// button's onClicked) goes to the browser that sent the event; called
+// outside one (a Timer, a device signal) it goes to every viewer, resolves on
+// the first success and rejects once every viewer failed (§9.12a rule 14).
+// Per connection there is one browser and both are the same.
 import QtQml
 
 Element {
@@ -43,7 +47,7 @@ Element {
     property string _reason: ""
     property bool _available: false
     property int _seq: 0
-    readonly property var _calls: ({})      // seq -> { resolve, reject, failed, last }
+    readonly property var _calls: ({})      // seq -> { resolve, reject, to, failed, last }
 
     signal _state(var s)                    // browser: { permission, reason, available }
     signal _reply(var r)                    // browser: { seq, ok, value | error, reason }
@@ -72,14 +76,15 @@ Element {
     on_ViewersChanged: _settleFailed()
 
     // Reject what can no longer succeed: everything when no browser is
-    // attached, a call every attached viewer has failed otherwise.
+    // attached, a call sent to one browser that failed or left, a call every
+    // attached viewer has failed.
     function _settleFailed() {
         for (var k in _calls) {
             var c = _calls[k];
-            if (_viewers === 0) {
+            if (_viewers === 0 || (c.to && !_page.hasViewer(c.to))) {
                 delete _calls[k];
                 c.reject({ ok: false, error: "disconnected", reason: "disconnected" });
-            } else if (c.failed > 0 && c.failed >= _viewers) {
+            } else if (c.failed > 0 && (c.to || c.failed >= _viewers)) {
                 delete _calls[k];
                 c.reject(c.last);
             }
@@ -87,6 +92,7 @@ Element {
     }
 
     // An action: push `action(args)` to the browser hook, settle on its reply.
+    // Inside an event handler on a broadcast page: to the acting browser only.
     function _call(action, args) {
         return new Promise((resolve, reject) => {
             if (_viewers === 0) {
@@ -94,8 +100,9 @@ Element {
                 return;
             }
             var seq = ++_seq;
-            _calls[seq] = { resolve: resolve, reject: reject, failed: 0, last: null };
-            push("call", { seq: seq, action: action, args: args || [] });
+            var to = _shared ? _page.actingViewer() : 0;
+            _calls[seq] = { resolve: resolve, reject: reject, to: to, failed: 0, last: null };
+            push("call", { seq: seq, action: action, args: args || [] }, to);
         });
     }
 

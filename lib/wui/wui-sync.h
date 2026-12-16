@@ -79,6 +79,8 @@ public:
     void start();                          // build the registry, serve waiting peers
     void attach(QObject* channel);         // a new peer
     int viewers() const;                   // peers past the dump
+    int actingViewer() const;              // the acting peer's serial, 0 outside a handler
+    bool hasViewer(int serial) const;      // a live peer with that serial
     void deliverFocus(WuiElement* el);     // WuiElement::focus()
     void deliverPushes(WuiElement* el);    // WuiElement::push()
     void deliverModal(WuiElement* el, bool show);   // WuiElement::showModal()/close()
@@ -139,6 +141,7 @@ private:
     };
     struct Peer {
         QObject* key = nullptr;                // the channel, also after it dies
+        int serial = 0;                        // Page.actingViewer() token, never reused
         QPointer<QObject> ch;
         QMetaMethod send;
         int sendArg = 0;                       // 0 QString, 1 QJSValue, 2 QVariant
@@ -198,6 +201,7 @@ private:
     bool m_started = false;
     QList<QPointer<QObject>> m_waiting;    // attached before start()
     QList<Peer*> m_peers;
+    int m_nextSerial = 1;
 
     QHash<int, Node*> m_byId;
     QHash<QObject*, Node*> m_byObj;

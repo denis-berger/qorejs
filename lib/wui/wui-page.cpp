@@ -30,6 +30,16 @@ int WuiPage::viewers() const
     return m_sync ? m_sync->viewers() : 0;
 }
 
+int WuiPage::actingViewer() const
+{
+    return m_sync ? m_sync->actingViewer() : 0;
+}
+
+bool WuiPage::hasViewer(int viewer) const
+{
+    return m_sync && m_sync->hasViewer(viewer);
+}
+
 void WuiPage::setChannel(QObject* ch)
 {
     if (m_channel == ch)

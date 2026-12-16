@@ -41,8 +41,8 @@ implements the spec, not the web client's behavior.
 |---|---|
 | `examples/wui/hello.qml` | the basics: bound text, a button, the two-way input idiom |
 | `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
-| `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer |
-| `examples/wui/capabilities.qml` | [capability elements](#capability-elements): the browser's clipboard as a `Clipboard` element, its permission state live, copy click-bound and through the device |
+| `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer, alarms as a `Notification` + `SoundEffect` on every viewer |
+| `examples/wui/capabilities.qml` | [capability elements](#capability-elements): `Clipboard`, `Notification` and `SoundEffect`, each with its permission state live, every action click-bound and through the device |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
 | `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/wui-local-home.md`) |
@@ -419,7 +419,10 @@ The two directions are deliberately asymmetric:
   is for *events* with no state behind them ("scroll to the latest", "copy").
   It reaches every browser showing the page right now. If no browser is
   connected, nobody gets it, and that includes pushes made while the document
-  is being built. A push from an element created on a live page (a new row's
+  is being built. `push(name, data, page.actingViewer())` inside an event
+  handler sends it to the browser that sent the event only (`actingViewer()`
+  is 0 outside a handler, meaning everyone; `page.hasViewer(v)` says whether
+  that browser is still attached). A push from an element created on a live page (a new row's
   `Component.onCompleted`) arrives after that row's `mounted()`.
 - **Hook → document.** `this.emit(name, data)` fires a signal that the document
   declared on that element: `signal picked(var point)`, with zero arguments or
@@ -434,8 +437,8 @@ the browser console; the page keeps working.
 
 ## Capability elements
 
-A few browser APIs exist only on the viewer's side: the clipboard, and later
-notifications, sound and position. **Capability elements** make them part of
+A few browser APIs exist only on the viewer's side: the clipboard,
+notifications, sound, and later position. **Capability elements** make them part of
 the document. Each one is a hidden element whose client half ships with
 `Wui` (`/_qore/mod/Wui/capabilities.js`, loaded on first use), so the app
 writes no JavaScript:
@@ -458,6 +461,28 @@ Button {
 }
 ```
 
+| Element | Members |
+|---|---|
+| `Clipboard` | `text`, `copyOnClick`; `writeText(s)` → `{ chars }`; signal `copied(result)` |
+| `Notification` | `title`, `body`, `tag`, `icon`, `requireInteraction`, `requestOnClick`; `show(options)` → `{ tag }` (options override the properties); signal `activated(notification)` when the user clicks it |
+| `SoundEffect` | `source` (a URL relative to the page root, e.g. a file under `--web-root`), `volume`, `muted`, `loops` (`SoundEffect.Infinite`), read-only `playing`; `play()`, `stop()` |
+
+```qml
+Button {
+    text: "enable alerts"
+    Notification { id: alert; requestOnClick: true; tag: "alarm" }   // asks on this click
+}
+SoundEffect { id: beep; source: "alarm.wav" }
+Timer {
+    interval: 1000; repeat: true; running: true
+    onTriggered: if (page.hot && !page.rang) {
+        page.rang = true
+        alert.show({ title: "Overheating", body: page.tempC + " °C" })
+        beep.play()
+    }
+}
+```
+
 Every capability element has the same three read-only properties:
 
 | Property | Values |
@@ -471,7 +496,12 @@ the browser's result and rejects with `{ ok: false, error, reason }`, at once
 when no browser is attached. A call is never replayed after a reconnect.
 
 **A click is required.** Browsers allow a clipboard write only within a fresh
-click on a focused page. Chrome 156 included. `copyOnClick` runs the write
+click on a focused page. Chrome 156 included. Asking for notification
+permission wants a click too (Firefox and Safari refuse otherwise): put the
+`Notification` in a button with `requestOnClick: true`; once granted, `show()`
+needs no click. Sound needs *some* earlier click on the page: a `SoundEffect`
+unlocks itself on the first click anywhere, and until then reads
+`"prompt"` and `play()` fails with `"needs-gesture"`. `copyOnClick` runs the write
 inside the browser's own click handler on the element's parent, with `text`
 already in the browser, so it works everywhere. The method form travels to
 the device and back first. It works when the round trip ends inside the
@@ -480,7 +510,8 @@ fails with reason `"needs-gesture"` when it does not (a slow link, a busy
 handler, Safari). Use the method form for actions without a click rule;
 use the click-bound form for the clipboard.
 
-**https is required.** Browsers offer these APIs only in a secure context:
+**https is required** for the clipboard and notifications (sound works over
+http). Browsers offer these APIs only in a secure context:
 https, or a page on `localhost`. Over plain http to a device address every
 element reports `"unavailable"` / `"insecure"`, and the host logs a warning
 the first time a page uses one. Serve https with `QOREJS_TLS_CERT` +
@@ -490,18 +521,26 @@ does not carry over to `https://cm4.local:4242`.
 
 **Disconnects.** While no browser is attached, `available` is false with
 reason `"disconnected"`, and pending actions are rejected. A hidden page
-(phone locked, tab in the background) reports `"hidden"`. After a reconnect
-the browser reports its state again.
+(phone locked, tab in the background) reports `"hidden"` — except
+`Notification` and `SoundEffect`, which are for a page nobody looks at and stay
+available. After a reconnect the browser reports its state again. On a phone,
+a background tab may lose its connection after a while; an alarm then reaches
+it only when it comes back, and is not replayed.
 
 **Broadcast.** Permissions belong to each browser, so on a `--broadcast` page
 `permission` stays `"unknown"` and `available` only says whether any browser is
-attached. A click-bound action runs in the browser that was clicked; a method
-action goes to every viewer and resolves on the first success.
+attached (`SoundEffect.playing` stays false). A click-bound action runs in the
+browser that was clicked. A method action called inside an event handler goes
+to the browser that sent the event: "Test alarm" rings only on the clicker.
+Called anywhere else — a `Timer`, a device signal — it goes to every viewer,
+resolves on the first success, and rejects only when every viewer failed. To
+reach everyone from a button, call it via `Qt.callLater`.
 
 The element is a hidden node in the tree (`display: none`), so its place
 matters: inside a hidden panel (`visible: false` on an ancestor) it goes
 quiet, and inside a `Route` it exists only for viewers on that route. Design:
-`plans/wui.md` §9.12a. Example: `examples/wui/capabilities.qml`.
+`plans/wui.md` §9.12a. Examples: `examples/wui/capabilities.qml`, the
+dashboard's alarms.
 
 ## Forms: the two-way idiom
 

@@ -21,6 +21,11 @@ h2 { margin: 0 0 .6rem; font-size: 1rem; font-weight: 600; }
 .top small { color: var(--muted); }
 .top .watching { margin-left: auto; padding: .1rem .55rem; border-radius: 999px;
                  background: var(--accent); color: #fff; }
+.top .alarm { padding: .1rem .55rem; border-radius: 999px; background: #d92d20; color: #fff;
+              font-weight: 600; }
+.top .bell { margin-left: auto; font: inherit; font-size: .85rem; background: none; color: inherit;
+             border: 1px solid var(--line); border-radius: 999px; padding: .1rem .7rem; cursor: pointer; }
+.top .bell ~ .watching { margin-left: 0; }
 
 .notice { display: flex; align-items: center; gap: .6rem; padding: .55rem 1.25rem;
           background: var(--warn); border-bottom: 1px solid var(--line); }

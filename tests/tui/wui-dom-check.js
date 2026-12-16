@@ -39,7 +39,10 @@
 //                                                 lifecycle, emit, push, a late Wui.hook
 //   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
 //   qorejs wui-dom-check.js caps <host:port>      capability elements (fixtures/wui-capabilities.qml,
-//                                                 §9.12a): Clipboard against a fake navigator
+//                                                 §9.12a): Clipboard, Notification, SoundEffect
+//                                                 against a fake navigator
+//   qorejs wui-dom-check.js caps-bcast <host:port>  §9.12a rule 14: action routing on a
+//                                                 broadcast page (fixtures/wui-capabilities-bcast.qml)
 //   qorejs wui-dom-check.js dialog <host:port>   Dialog + showModal()/close()
 //                                                 (fixtures/wui-dialog.qml, --broadcast)
 //   qorejs wui-dom-check.js ssr <host:port>       server-side first paint (§9.13b): the page
@@ -1393,7 +1396,7 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
-} else if (mode === "caps") {
+} else if (mode === "caps" || mode === "caps-bcast") {
     // Capability elements (plans/wui.md §9.12a): the real browser half
     // (lib/wui/web/capabilities.js) against a fake navigator, on
     // fixtures/wui-capabilities.qml.
@@ -1408,9 +1411,49 @@ if (mode === "dom") {
         (vis.listeners.visibilitychange || []).slice().forEach(function (fn) { fn({}); });
     };
     var clipboard = [], nextWrite = null;          // "deny" | "hang" | null
-    var activation = { isActive: false };
+    var activation = { isActive: false, hasBeenActive: false };
+    var notAllowed = function () { var e = new Error("no"); e.name = "NotAllowedError"; return e; };
+    // Notification: the constructor records, requestPermission answers nextPerm.
+    var shown = [], lastNote = null, nextPerm = "granted";
+    var FakeNotification = function (title, opts) {
+        shown.push({ title: title, body: opts.body, tag: opts.tag || "" });
+        this.close = function () {};
+        lastNote = this;
+    };
+    FakeNotification.permission = "default";
+    FakeNotification.requestPermission = function () {
+        if (activation.isActive) FakeNotification.permission = nextPerm;
+        return Promise.resolve(FakeNotification.permission);
+    };
+    // Audio: play() wants sticky activation; finish() ends one playback.
+    var audios = [], played = [];
+    var FakeAudio = function () {
+        this.attrs = {}; this.ls = {}; this.paused = true; this.ended = false;
+        this.muted = false; this.volume = 1; this.loop = false; this.currentTime = 0;
+        audios.push(this);
+    };
+    FakeAudio.prototype = {
+        setAttribute: function (k, v) { this.attrs[k] = String(v); },
+        getAttribute: function (k) { return k in this.attrs ? this.attrs[k] : null; },
+        removeAttribute: function (k) { delete this.attrs[k]; },
+        addEventListener: function (t, fn) { (this.ls[t] || (this.ls[t] = [])).push(fn); },
+        fire: function (t) { (this.ls[t] || []).slice().forEach(function (fn) { fn({}); }); },
+        play: function () {
+            if (!activation.hasBeenActive) return Promise.reject(notAllowed());
+            played.push({ src: this.attrs.src, muted: this.muted, volume: this.volume });
+            this.paused = false; this.ended = false;
+            this.fire("playing");
+            return Promise.resolve();
+        },
+        pause: function () { if (this.paused) return; this.paused = true; this.fire("pause"); },
+        finish: function () { this.paused = true; this.ended = true; this.fire("pause"); this.fire("ended"); }
+    };
+    var clickAnywhere = function () {
+        (vis.listeners.click || []).slice().forEach(function (fn) { fn({}); });
+    };
     var capWin = {
         Wui: Wui, document: vis, isSecureContext: true,
+        Notification: FakeNotification, Audio: FakeAudio,
         navigator: {
             userActivation: activation,
             permissions: { query: function (d) {
@@ -1438,6 +1481,50 @@ if (mode === "dom") {
                               window: new FakeWindow("/"), minDelay: 100, maxDelay: 200 });
         return { app: a, k: function (key) { return byKey(d.root, key); } };
     };
+    if (mode === "caps-bcast") {
+        // Two viewers of one document; the fake clipboard is shared, so the
+        // number of writes says how many browsers a call reached.
+        var A = openApp(), B = openApp();
+        var logOf = function () { return A.k("log").text().split("\n"); };
+        var bHas = function (s) { return logOf().indexOf(s) >= 0; };
+        until("both open", function () {
+            return A.app.status === "open" && B.app.status === "open" && A.k("viewers").text() === "2";
+        }).then(function () {
+            A.k("mine").dispatch("click");
+            return until("mine ok", function () { return bHas('mine ok {"chars":3}'); });
+        }).then(function () {
+            return sleep(150);
+        }).then(function () {
+            if (clipboard.join("|") !== "one") throw new Error("a click's call reached " + clipboard.length + " viewers");
+            pass("a call inside a click handler goes to the clicker only");
+            A.k("later").dispatch("click");
+            return until("all ok", function () { return bHas('all ok {"chars":3}'); });
+        }).then(function () {
+            return until("both wrote", function () { return clipboard.join("|") === "one|all|all"; });
+        }).then(function () {
+            if (logOf().filter(function (l) { return l.indexOf("all ") === 0; }).length !== 1)
+                throw new Error("settled twice: " + logOf().join(" / "));
+            pass("a call from a Timer reaches every viewer, resolves once");
+            nextWrite = "deny";
+            B.k("mine").dispatch("click");
+            return until("mine denied", function () { return logOf().some(function (l) { return l.indexOf("mine err") === 0; }); });
+        }).then(function () {
+            pass("a call to one viewer rejects on that viewer's failure alone");
+            nextWrite = "hang";
+            B.k("mine").dispatch("click");
+            return sleep(200).then(function () { B.app.close(); });
+        }).then(function () {
+            return until("rejected on leave", function () {
+                return bHas('mine err {"ok":false,"error":"disconnected","reason":"disconnected"}');
+            }, 5000);
+        }).then(function () {
+            if (A.k("viewers").text() === "0") throw new Error("A left too");
+            pass("a call to one viewer rejects when that viewer leaves, though another stays");
+            clearTimeout(guard);
+            print("CAPS-BCAST OK");
+            exit(0);
+        }).catch(function (e) { fail(String(e && e.message || e)); });
+    } else {
     var c = openApp();
     var logHas = function (s) { return c.k("log").text().split("\n").indexOf(s) >= 0; };
     var view = function () { return c.k("view").text(); };
@@ -1454,6 +1541,60 @@ if (mode === "dom") {
     }).then(function () {
         if (clipboard.join("|") !== "hello|abc") throw new Error("clipboard: " + clipboard.join("|"));
         pass("writeText(): a Promise, resolved by the browser's reply");
+        if (!logHas("nview prompt//true")) throw new Error("Notification did not start at prompt: " + c.k("log").text());
+        activation.isActive = true;
+        c.k("allow").dispatch("click");
+        return until("notification granted", function () { return logHas("nview granted//true"); });
+    }).then(function () {
+        activation.isActive = false;
+        pass("Notification: prompt until asked; requestOnClick asks inside the click -> granted");
+        c.k("notify").dispatch("click");
+        return until("shown", function () { return logHas('show ok {"tag":"t1"}'); });
+    }).then(function () {
+        var n = shown[0] || {};
+        if (shown.length !== 1 || n.title !== "T" || n.body !== "now" || n.tag !== "t1")
+            throw new Error("shown: " + JSON.stringify(shown));
+        lastNote.onclick();
+        return until("activated", function () { return logHas('activated {"tag":"t1"}'); });
+    }).then(function () {
+        pass("show(options): a Promise; options override the properties; a click -> activated");
+        if (!logHas("sview prompt//true")) throw new Error("SoundEffect did not start at prompt: " + c.k("log").text());
+        c.k("play").dispatch("click");
+        return until("play needs a click", function () {
+            return logHas('play err {"ok":false,"error":"NotAllowedError","reason":"needs-gesture"}');
+        });
+    }).then(function () {
+        activation.hasBeenActive = true;
+        clickAnywhere();
+        return until("unlocked", function () { return logHas("sview granted//true"); });
+    }).then(function () {
+        if (played.length !== 1 || !played[0].muted) throw new Error("unlock: " + JSON.stringify(played));
+        if (logHas("playing true")) throw new Error("the unlock reported playing");
+        pass("SoundEffect: needs-gesture before any click; the first click unlocks it, muted and silent");
+        c.k("play").dispatch("click");
+        return until("playing", function () { return logHas("play ok") && logHas("playing true"); });
+    }).then(function () {
+        var p = played[1] || {};
+        if (p.src !== "beep.wav" || p.muted || p.volume !== 0.5) throw new Error("play: " + JSON.stringify(played));
+        audios[0].finish();                         // loop 1 of 2: replays
+        return sleep(100);
+    }).then(function () {
+        if (played.length !== 3 || logHas("playing false")) throw new Error("loops: " + JSON.stringify(played));
+        audios[0].finish();
+        return until("ended", function () { return logHas("playing false"); });
+    }).then(function () {
+        pass("play(): source / volume applied, loops: 2 plays twice, playing follows");
+        c.k("play").dispatch("click");
+        return sleep(150).then(function () {
+            c.k("stop").dispatch("click");
+            return until("stopped", function () {
+                var l = c.k("log").text().split("\n");
+                return l[l.length - 1] === "playing false" && l.filter(function (x) { return x === "playing true"; }).length === 2;
+            });
+        });
+    }).then(function () {
+        if (!audios[0].paused) throw new Error("stop() left it playing");
+        pass("stop(): pauses, playing false");
         nextWrite = "deny";
         c.k("write").dispatch("click");
         return until("needs-gesture", function () {
@@ -1468,7 +1609,9 @@ if (mode === "dom") {
         setVisible(true);
         return until("visible", function () { return view() === "granted//true"; });
     }).then(function () {
-        pass("a hidden page -> available false, reason hidden; visible again -> back");
+        if (!logHas("nview granted//true") || logHas("nview granted/hidden/false") || logHas("sview granted/hidden/false"))
+            throw new Error("Notification / SoundEffect went unavailable on a hidden page");
+        pass("a hidden page -> available false, reason hidden; visible again -> back (Notification, SoundEffect stay)");
         nextWrite = "hang";
         c.k("write").dispatch("click");
         return sleep(200).then(function () {
@@ -1508,6 +1651,7 @@ if (mode === "dom") {
         print("CAPS OK");
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
+    }
 
 } else if (mode === "hooks-hostile") {
     // Raw hook frames — what a hand-written client could send (rule 7).

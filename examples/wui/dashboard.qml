@@ -29,6 +29,14 @@
 //    shared (--broadcast) — an inline second click can race another viewer.
 //    Modality is per-viewer action: the confirm opens only on the viewer who
 //    clicked, while killPid (a kill is pending) is shared.
+//  - Alarms (§9.12a capability elements): a load, memory or temperature
+//    breach raises a browser Notification and plays a SoundEffect
+//    (web/alarm.wav). Raised from the sampling Timer — outside any event
+//    handler — they reach EVERY viewer; "Test alarm" is called from a click,
+//    so it reaches only the browser that clicked. Notifications need a
+//    secure context (https, or localhost) and a click to ask: the "alerts"
+//    button in the header asks inside the click (requestOnClick). Sound works
+//    over plain http too, once the page saw any click.
 //
 // Reads /proc and /sys, so Linux only. It uses the qorejs globals (QFile, Fs,
 // QSysInfo): a --serve-web document runs in a qorejs engine.
@@ -70,6 +78,8 @@ Page {
     property string notice: ""
     property int killPid: 0                  // a kill is pending on this pid — shared (§9.15a)
     property var picked: null                // { index, value } — a chart click
+    property real loadAlarmAt: 0             // load1 at or above: alarm (cores, once known)
+    property var raised: []                  // the alarms up now: "load", "memory", "temperature"
 
     readonly property real memUsedPct: memTotalKb ? 100 * (1 - memAvailKb / memTotalKb) : 0
     // The sparkline's full scale: the next power of two above the busiest
@@ -138,6 +148,37 @@ Page {
     }
     function mib(k) { return (k / 1024).toFixed(k < 102400 ? 1 : 0) + " MiB" }
 
+    // --- alarms ----------------------------------------------------------------------
+    // Raised on the way up, cleared only well below (hysteresis), so a value
+    // hovering at the line does not ring every second.
+    function checkAlarms() {
+        var was = raised;
+        var hold = (name, up, down) => was.indexOf(name) >= 0 ? !down : up;
+        var now = [];
+        if (hold("load", load[0] >= loadAlarmAt, load[0] < loadAlarmAt * 0.8)) now.push("load");
+        if (hold("memory", memUsedPct >= 90, memUsedPct < 85)) now.push("memory");
+        if (tempC >= 0 && hold("temperature", tempC >= 80, tempC < 75)) now.push("temperature");
+        if (now.join() !== was.join()) raised = now;
+        var fresh = now.filter(a => was.indexOf(a) < 0);
+        if (fresh.length) ring(fresh);
+    }
+    function alarmLine(a) {
+        return a === "load" ? "load " + load[0].toFixed(2) + " ≥ " + loadAlarmAt.toFixed(1)
+             : a === "memory" ? "memory " + Math.round(memUsedPct) + "% ≥ 90%"
+             : a === "temperature" ? "temperature " + tempC.toFixed(1) + " °C ≥ 80 °C"
+             : "a test alarm — only the browser that clicked gets it";
+    }
+    // From the Timer: every viewer. From a click handler: that viewer only
+    // (§9.12a rule 14) — the same two calls, routed by where they run.
+    function ring(list) {
+        alertNote.show({ title: hostname + ": " + list.join(", "), body: list.map(alarmLine).join(" · ") })
+            .then(null, (e) => quiet(e) || console.log("alarm notification:", e.reason));
+        alarmSound.play().then(null, (e) => quiet(e) || console.log("alarm sound:", e.reason));
+    }
+    function quiet(e) {                      // nobody watching, or a page without https
+        return e.reason === "disconnected" || e.reason === "insecure";
+    }
+
     // The confirm's OK. pid 1 and ourselves are off limits — the guard lives
     // HERE, not in the button, so it holds for every path that calls this.
     function doKill() {
@@ -151,12 +192,13 @@ Page {
         killPid = 0;
     }
 
-    Timer { interval: 1000; running: true; repeat: true; onTriggered: page.sample() }
+    Timer { interval: 1000; running: true; repeat: true; onTriggered: { page.sample(); page.checkAlarms() } }
     // The /proc scan's Timer lives inside the /processes Route below: under
     // perViewer the document's path is not any single viewer's, but the route
     // lives while SOMEONE is on it — which is exactly when the scan is wanted.
     Component.onCompleted: {
         cores = Math.max(1, (readText("/proc/cpuinfo").match(/^processor\s*:/mg) || []).length);
+        loadAlarmAt = cores;
         var zones = Fs.glob("/sys/class/thermal/thermal_zone*/temp");
         if (zones.length) zone = zones[0];
         sample();
@@ -167,6 +209,30 @@ Page {
         classes: ["top"]
         H1 { text: page.hostname }
         Small { text: page.kernel + " · up " + page.duration(page.uptime) }
+        Small {
+            classes: ["alarm"]
+            visible: page.raised.length > 0
+            text: "ALARM " + page.raised.join(", ")
+        }
+        // The alarm's two capability elements live here, outside every
+        // Route, so each viewer has them whatever page it is on. The
+        // Notification sits IN the button: requestOnClick asks for permission
+        // inside the browser's own click handler (§9.12a rule 8).
+        Button {
+            classes: ["bell"]
+            text: page.broadcast ? "alerts"
+                  : alertNote.permission === "granted" ? "alerts on"
+                  : alertNote.permission === "denied" ? "alerts blocked"
+                  : alertNote.permission === "unavailable" ? "alerts: " + alertNote.reason
+                  : "enable alerts"
+            title: "Desktop notifications for alarms — asked in this browser"
+            Notification {
+                id: alertNote
+                requestOnClick: true
+                tag: "dashboard-alarm"             // a new alarm replaces the last one
+            }
+        }
+        SoundEffect { id: alarmSound; source: "alarm.wav"; volume: 0.7 }
         Small {
             classes: ["watching"]
             visible: page.broadcast
@@ -263,6 +329,19 @@ Page {
                         H2 { text: "Temperature" }
                         P { classes: ["big"]; text: page.tempC < 0 ? "—" : page.tempC.toFixed(1) + " °C" }
                         Small { text: page.zone ? page.zone.split("/").slice(-2, -1)[0] : "no thermal zone" }
+                    }
+                    Article {
+                        classes: ["card"]
+                        H2 { text: "Alarms" }
+                        P { classes: ["big"]; text: page.raised.length ? page.raised.join(", ") : "none" }
+                        Small { text: "load ≥ " + page.loadAlarmAt.toFixed(1) + " · memory ≥ 90% · temp ≥ 80 °C" }
+                        Div {
+                            classes: ["bar"]
+                            Button { text: "−"; title: "load alarm lower"
+                                     onClicked: page.loadAlarmAt = Math.max(0.5, page.loadAlarmAt - 0.5) }
+                            Button { text: "+"; title: "load alarm higher"; onClicked: page.loadAlarmAt += 0.5 }
+                            Button { text: "Test alarm"; onClicked: page.ring(["test"]) }
+                        }
                     }
                     Article {
                         classes: ["card"]

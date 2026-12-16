@@ -208,6 +208,19 @@ int WuiSync::viewers() const
     return n;
 }
 
+int WuiSync::actingViewer() const
+{
+    return m_actingPeer && m_actingPeer->live ? m_actingPeer->serial : 0;
+}
+
+bool WuiSync::hasViewer(int serial) const
+{
+    for (Peer* p : m_peers)
+        if (p->serial == serial && p->live)
+            return true;
+    return false;
+}
+
 bool WuiSync::anyLive() const
 {
     for (Peer* p : m_peers)
@@ -244,6 +257,7 @@ void WuiSync::attach(QObject* channel)
 
     auto* p = new Peer;
     p->key = channel;
+    p->serial = m_nextSerial++;
     p->ch = channel;
     p->clock.start();
     p->tokens = kRateBurst;
@@ -741,13 +755,22 @@ void WuiSync::flushPushes()
             continue;
         // An event, not state: with nobody watching it is dropped. To every
         // viewer whose view holds it, also in answer to one viewer's event —
-        // what a hook does with it is the page's business, not a reply.
+        // what a hook does with it is the page's business, not a reply —
+        // unless the push names one viewer (§9.12a rule 14).
         const QList<WuiElement::Push> pushes = el->takePushes();
         if (!anyHolder(n))
             continue;
-        for (const WuiElement::Push& push : pushes)
-            sendHolders(n, {{"t", "push"}, {"id", n->id}, {"name", push.name},
-                            {"data", QJsonValue::fromVariant(plain(push.data))}});
+        for (const WuiElement::Push& push : pushes) {
+            const QJsonObject f{{"t", "push"}, {"id", n->id}, {"name", push.name},
+                                {"data", QJsonValue::fromVariant(plain(push.data))}};
+            if (!push.viewer) {
+                sendHolders(n, f);
+                continue;
+            }
+            for (Peer* p : m_peers)
+                if (p->serial == push.viewer && p->live && visibleTo(p, n))
+                    sendTo(p, f);
+        }
     }
 }
 

@@ -68,6 +68,13 @@ public:
     Q_INVOKABLE QStringList clientScripts() const;
     bool isBroadcast() const { return m_broadcast; }
     int viewers() const;
+    // The browser whose event is being handled, as an opaque token (> 0) —
+    // 0 outside an event handler (a Timer, a device signal). With
+    // Element.push(name, data, viewer) a component answers that browser only
+    // (plans/wui.md §9.12a rule 14); hasViewer() says whether it is still
+    // attached.
+    Q_INVOKABLE int actingViewer() const;
+    Q_INVOKABLE bool hasViewer(int viewer) const;
 
     void componentComplete() override;
 

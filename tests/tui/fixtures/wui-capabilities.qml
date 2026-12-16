@@ -1,7 +1,8 @@
 // Capability elements (plans/wui.md §9.12a), driven by wui-dom-check.js caps
 // against a fake navigator: a click-bound Clipboard inside its button, a
 // method-form one whose Promise settles, fails or is cut off by a drop, and
-// the state each reports (permission / reason / available).
+// the state each reports (permission / reason / available); a Notification
+// asked on click and shown by a method; a SoundEffect locked until a click.
 import QtQml
 import Wui
 
@@ -34,6 +35,48 @@ Page {
         onClicked: clip.writeText("abc").then(
             (v) => page.note("write ok " + JSON.stringify(v)),
             (e) => page.note("write err " + JSON.stringify(e)))
+    }
+
+    // Notification: asked from its button's click, shown from another's.
+    Button {
+        attrs: ({ "data-k": "allow" })
+        text: "allow"
+        Notification {
+            id: note
+            requestOnClick: true
+            title: "T"; body: "B"; tag: "t1"
+            property string view: permission + "/" + reason + "/" + available
+            onViewChanged: page.note("nview " + view)
+            onActivated: (n) => page.note("activated " + JSON.stringify(n))
+        }
+    }
+    Button {
+        attrs: ({ "data-k": "notify" })
+        text: "notify"
+        onClicked: note.show({ body: "now" }).then(
+            (v) => page.note("show ok " + JSON.stringify(v)),
+            (e) => page.note("show err " + JSON.stringify(e)))
+    }
+
+    // SoundEffect: two loops; unlocked by the first click anywhere.
+    SoundEffect {
+        id: snd
+        source: "beep.wav"; volume: 0.5; loops: 2
+        property string view: permission + "/" + reason + "/" + available
+        onViewChanged: page.note("sview " + view)
+        onPlayingChanged: page.note("playing " + playing)
+    }
+    Button {
+        attrs: ({ "data-k": "play" })
+        text: "play"
+        onClicked: snd.play().then(
+            (v) => page.note("play ok"),
+            (e) => page.note("play err " + JSON.stringify(e)))
+    }
+    Button {
+        attrs: ({ "data-k": "stop" })
+        text: "stop"
+        onClicked: snd.stop()
     }
 
     P { attrs: ({ "data-k": "view" }); text: clip.view }

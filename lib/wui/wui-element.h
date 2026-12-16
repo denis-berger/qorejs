@@ -116,14 +116,17 @@ public:
     // hook reads in mounted()/updated() — that includes anything pushed while
     // the document was being built. Made by an element created on a live
     // page (a new delegate's Component.onCompleted), it is sent right after
-    // the element's insertion.
-    Q_INVOKABLE void push(const QString& name, const QVariant& data = QVariant());
+    // the element's insertion. `viewer` (a Page.actingViewer() token, 0 =
+    // everyone) sends it to that one browser only — the capability elements'
+    // reply-to-the-clicker routing (§9.12a rule 14); dropped when that viewer
+    // has left or its view does not hold the element.
+    Q_INVOKABLE void push(const QString& name, const QVariant& data = QVariant(), int viewer = 0);
     // The Page this element belongs to, or null while it is not in one — what
     // a framework component reads `viewers` / `broadcast` from (the capability
     // elements, plans/wui.md §9.12a). Walks the element tree at call time; a
     // Repeater delegate is in it only once its slot placed it.
     Q_INVOKABLE QObject* findPage() const;
-    struct Push { QString name; QVariant data; };
+    struct Push { QString name; QVariant data; int viewer = 0; };
     QList<Push> takePushes() { return std::exchange(m_pushes, {}); }
     bool hasPushes() const { return !m_pushes.isEmpty(); }
     QString hookName() const { return m_hook; }

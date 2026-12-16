@@ -142,9 +142,9 @@ void WuiElement::requestModal(bool show)
         page->deliverModal(this, show);
 }
 
-void WuiElement::push(const QString& name, const QVariant& data)
+void WuiElement::push(const QString& name, const QVariant& data, int viewer)
 {
-    m_pushes.append({name, data});
+    m_pushes.append({name, data, viewer});
     WuiElement* root = this;
     while (root->m_parentElement)
         root = root->m_parentElement;
