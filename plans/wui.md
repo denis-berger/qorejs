@@ -7,7 +7,8 @@
 > three slices: client hooks (§9.8a → §11.9), adopt-and-patch resume
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
-> Open: the §9 row still leaned (9.12); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
+> Open: the §9 row still leaned (9.12 — interface DECIDED 2026-12-16 in
+> §9.12a; permissions + disconnect open); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
 > per-viewer navigation under broadcast) — both LANDED with the dashboard
 > "real app" slices (§11.12); 9.14's remainder (Element.scripts + on-disk
@@ -707,7 +708,7 @@ a session's object graph.
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | **DECIDED (2026-12-14): a client hook.** Contents are a draw-call stream, not state (§2.3); the three options were ship draw ops (a rung-3 island), run client-side code (9.8), or punt. A hook (§9.8a, LANDED §11.9) owns the `<canvas>` — its own drawing or a JS chart library — and the data it draws is element state (`attrs: {"data-points": …}`, read in `mounted()`/`updated()`), so a reconnect or a second viewer redraws with no replay; transient one-shots go through `Element.push()` → `received()`. Proven by `examples/wui/dashboard.qml` (the overview chart, `web/dashboard.js`) and `examples/wui/hooks.qml`. **No draw-op protocol** unless a real app needs drawing driven op by op from the device — and even then a hook interpreting a pushed op list is the first thing to try |
-| 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. Structural lean (§9.8a): a client-homed element is a framework-authored hook; one patcher behavior-module mechanism serves both |
+| 9.12 | Client-homed capability elements | protocol for browser-homed objects (§5.5): interface, permission flow, disconnect semantics — reversed-home twin of tui-remote §6.3. **Interface DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++. Open: permission flow (incl. user-gesture loss across the device round-trip), disconnect + multi-viewer semantics |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). The remainder LANDED 2026-10-05 (§11.13): `Element.scripts` (the hooks twin — each src loads once when first named, never removed), and on-disk module folders (the host walks the engine's import paths via the `importPaths()` global, not just qrc — build tree, installed reldir, `QML_IMPORT_PATH`) |
 | 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
@@ -1191,6 +1192,75 @@ Four small decisions:
    muscle memory across qorejs; the patcher's event encoder maps DOM
    `click`→`clicked` in its §9.5a table anyway. A web dev adapts in a
    minute; two signal conventions in one ecosystem grate forever.
+
+### 9.12a Client-homed capability elements — the interface (decided 2026-12-16)
+
+The few Web APIs that exist only in the browser (position, clipboard,
+notifications, audio — §2.6 bucket 4) become non-visual elements of the
+document, homed in the browser and mirrored inward: the reversed-home twin
+of the tui-remote §6.3 proxy. Decided here: the interface. Still open:
+the permission flow and disconnect / multi-viewer semantics (row 9.12).
+
+1. **A plain QML component in `lib/wui/elements/` on a WuiElement node**
+   with a fixed, framework-named hook (`hook: "qore.geolocation"`) and its
+   client half served from the module's `web/` folder (`scripts:`, §9.14).
+   Everything it needs already exists — ins/rm lifetime, re-dump after a
+   reconnect, the §9.18a route projection, rule 7 checks (§9.9b),
+   `push()`/`received()`, `emit()` — so **no new frame type and no new
+   C++**. Its place in the tree means something: under a Route it exists
+   only for viewers on that route, so the browser asks for a permission only
+   where a page needs it. The node stays `visible: true` and hides itself
+   with `css: {display: "none"}` — rule 3 drops events from a hidden
+   subtree, so an element placed inside a hidden panel goes quiet
+   (documented, intended). Rejected: a non-node QObject with its own
+   channel — it would duplicate lifetime, projection and the whitelist.
+
+   ```qml
+   // lib/wui/elements/PositionSource.qml (sketch)
+   WuiElement {
+       tag: "span"; css: ({display: "none"})
+       hook: "qore.position"; scripts: ["_qore/mod/Wui/position.js"]
+       property bool active: false
+       attrs: ({"data-active": active})
+       readonly property var position: d.position
+       signal _report(var p)                 // hook -> device, internal
+       on_Report: (p) => d.position = p
+       QtObject { id: d; property var position: null }
+   }
+   ```
+
+2. **State flows inward through an internal hook signal** that the
+   component itself handles, writing its own `readonly` properties. The
+   §9.8a rule "hooks never write properties" holds — the element writes
+   them, rule 7 validates the frame. Rejected: declaring the properties
+   client-writable in the schema — epochs model "server beats a draft",
+   meaningless for sensor data, and rule 4 would widen. The always-handled
+   signal always carries traffic, so the config property `active` gates
+   it: the hook watches only while active.
+
+3. **Four kinds of member.** *Config* (device → browser): plain
+   properties mirrored as `attrs`, read by the hook in `mounted()`/
+   `updated()` — state, so they survive a reconnect. *State* (browser →
+   device): `readonly` properties (`position`, `available`, the permission
+   state once settled). *Actions*: methods that `push(name, {seq, …})`
+   and return a **Promise** settled by the hook's `_reply({seq, ok,
+   value|error})` — no per-call result signals for the app to correlate.
+   A push reaches every browser on the page, so until the multi-viewer
+   semantics are decided the first reply settles the Promise and later ones
+   are dropped. *Events* (browser-initiated): public signals
+   (`clicked` on a notification).
+
+4. **Names: Qt's where Qt has a QML counterpart, Web's otherwise.**
+   `PositionSource { active; position.coordinate.latitude }`,
+   `SoundEffect` / `MediaPlayer`, `Clipboard.text` follow the repo's
+   design principle and let a future native client
+   (`plans/wui-native-client.md`) back the same types with QtPositioning /
+   QtMultimedia; `Notification` has no Qt counterpart and keeps the Web
+   name. Only the subset the browser can supply, under Qt's property names —
+   no half-copy of Qt's enums and validity flags.
+
+5. **Same `import Wui`** — a few hundred bytes of QML plus a qrc script
+   each; no `Wui.Device` module.
 
 ### 9.13a Reconnect, session lifetime, first paint (decided)
 
