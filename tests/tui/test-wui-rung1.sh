@@ -183,6 +183,19 @@ grep -q "'dummyChanged' is not a hook signal" "$tmp/srv.log" || die "a NOTIFY vi
 grep -q "unhandled hook signal 'ignored'" "$tmp/srv.log" || die "an unhandled hook signal not refused"
 stop_server
 
+# --- 8b'. capability elements (§9.12a) --------------------------------------------------------
+start_server fixtures/wui-capabilities.qml 127.0.0.1:0
+check caps 'CAPS OK'
+grep -q "hook signal" "$tmp/srv.log" && die "a capability hook frame was refused"
+stop_server
+start_server ../../examples/wui/capabilities.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+out=$(timeout 20 "$BIN" wui-dom-check.js render "127.0.0.1:$port" 2>&1)
+printf '%s' "$out" | grep -q 'TITLE capabilities' || { echo "$out"; die "capabilities example title"; }
+printf '%s' "$out" | grep -q 'Copy (click-bound)' || { echo "$out"; die "capabilities example body"; }
+grep -q "uses capability elements" "$tmp/srv.log" && die "a localhost bind warned about insecure capabilities"
+stop_server
+echo "ok: capability elements — Clipboard both forms, permission/hidden/disconnect/resume, insecure"
+
 # --- 8c. modal dialog (§9.15a) -------------------------------------------------------------
 start_server fixtures/wui-dialog.qml 127.0.0.1:0 --broadcast
 check dialog 'DIALOG OK'
@@ -531,6 +544,29 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
             })()" 30000 || die "dashboard broadcast: a tab did not keep its own route across a reload"
         stop_server
         echo "ok: dashboard broadcast in headless Chrome — kill dialog, chart pick, per-viewer route kept"
+
+        # Capability elements in a real browser (examples/wui/capabilities.qml,
+        # §9.12a): Clipboard reports granted on localhost, and both forms copy
+        # from a real click (CDP_USER: focused page, clicks as user gestures) —
+        # the click-bound one inside the button's click, the device one through
+        # the push/reply round trip, inside the click's activation window.
+        start_server ../../examples/wui/capabilities.qml 127.0.0.1:0 --web-root ../../examples/wui/web
+        CDP_USER=1 cdp_dom / 900x760 "(function () {
+                var w = window, t = document.body.innerText;
+                var btn = function (s) {
+                    return Array.prototype.filter.call(document.querySelectorAll('button'),
+                        function (b) { return b.textContent.indexOf(s) >= 0; })[0];
+                };
+                if (!w.wui || w.wui.status !== 'open' || t.indexOf('permission granted · available') < 0) return false;
+                if (!w.__c) { w.__c = 1; btn('click-bound').click(); return false; }
+                if (w.__c === 1) {
+                    if (!/click-bound: copied \d+ characters/.test(t)) return false;
+                    w.__c = 2; btn('via device').click(); return false;
+                }
+                return /via device: copied \d+ characters/.test(t);
+            })()" 30000 || die "capabilities: Clipboard did not copy in both forms"
+        stop_server
+        echo "ok: capability elements in headless Chrome — Clipboard granted, click-bound + device copy"
 
         # Client hooks in a real browser (examples/wui/hooks.qml): the "tail"
         # hook keeps an OVERFLOWING log at the bottom, and a click on the

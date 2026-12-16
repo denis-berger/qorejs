@@ -30,8 +30,9 @@ function call(method, params) {
         ws.send(JSON.stringify({ id: id, method: method, params: params || {} }));
     });
 }
+var asUser = !!Sys.getenv("CDP_USER");
 function evaluate(expr) {
-    return call("Runtime.evaluate", { expression: expr, returnByValue: true }).then(function (r) {
+    return call("Runtime.evaluate", { expression: expr, returnByValue: true, userGesture: asUser }).then(function (r) {
         return r.result ? r.result.value : undefined;
     });
 }
@@ -59,6 +60,14 @@ ws.connected.connect(function () {
          { width: Number(size[0]), height: Number(size[1]), deviceScaleFactor: 1, mobile: Number(size[0]) < 600 })
     .then(function () { return call("Page.enable"); })
     .then(function () { return call("Runtime.enable"); })
+    // CDP_USER=1: act like a person at the page — it counts as focused
+    // (document.hasFocus(); a headless page is not) and every evaluation as a
+    // user gesture, so a click from `until-js` carries transient activation.
+    // Chrome writes the clipboard only from a focused document within a fresh
+    // click (the capability elements, plans/wui.md §9.12a).
+    .then(function () {
+        return asUser ? call("Emulation.setFocusEmulationEnabled", { enabled: true }) : null;
+    })
     .then(function () { return call("Page.navigate", { url: url }); })
     .then(function () {
         var t0 = Date.now();

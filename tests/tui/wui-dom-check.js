@@ -38,6 +38,8 @@
 //   qorejs wui-dom-check.js hooks <host:port>     client hooks (fixtures/wui-hooks.qml):
 //                                                 lifecycle, emit, push, a late Wui.hook
 //   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
+//   qorejs wui-dom-check.js caps <host:port>      capability elements (fixtures/wui-capabilities.qml,
+//                                                 §9.12a): Clipboard against a fake navigator
 //   qorejs wui-dom-check.js dialog <host:port>   Dialog + showModal()/close()
 //                                                 (fixtures/wui-dialog.qml, --broadcast)
 //   qorejs wui-dom-check.js ssr <host:port>       server-side first paint (§9.13b): the page
@@ -1388,6 +1390,122 @@ if (mode === "dom") {
         if (got().indexOf("bad=false") < 0) throw new Error(got());
         clearTimeout(guard);
         print("HOOKS OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
+} else if (mode === "caps") {
+    // Capability elements (plans/wui.md §9.12a): the real browser half
+    // (lib/wui/web/capabilities.js) against a fake navigator, on
+    // fixtures/wui-capabilities.qml.
+    var vis = { visibilityState: "visible", listeners: {},
+                addEventListener: function (t, fn) { (this.listeners[t] || (this.listeners[t] = [])).push(fn); },
+                removeEventListener: function (t, fn) {
+                    var l = this.listeners[t] || [], i = l.indexOf(fn);
+                    if (i >= 0) l.splice(i, 1);
+                } };
+    var setVisible = function (v) {
+        vis.visibilityState = v ? "visible" : "hidden";
+        (vis.listeners.visibilitychange || []).slice().forEach(function (fn) { fn({}); });
+    };
+    var clipboard = [], nextWrite = null;          // "deny" | "hang" | null
+    var activation = { isActive: false };
+    var capWin = {
+        Wui: Wui, document: vis, isSecureContext: true,
+        navigator: {
+            userActivation: activation,
+            permissions: { query: function (d) {
+                return d.name === "clipboard-write" ? Promise.resolve({ state: "granted" })
+                                                    : Promise.reject(new TypeError("unknown name"));
+            } },
+            clipboard: { writeText: function (s) {
+                var how = nextWrite;
+                nextWrite = null;
+                if (how === "deny") { var e = new Error("no"); e.name = "NotAllowedError"; return Promise.reject(e); }
+                if (how === "hang") return new Promise(function () {});
+                clipboard.push(s);
+                return Promise.resolve();
+            } }
+        }
+    };
+    var capSrc = new QFile(__dirname + "/../../lib/wui/web/capabilities.js");
+    if (!capSrc.open(QIODevice.ReadOnly)) fail("capabilities.js not found");
+    new Function("window", String(capSrc.readAll()))(capWin);
+    capSrc.close();
+
+    var openApp = function () {
+        var d = new FakeDocument();
+        var a = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root,
+                              window: new FakeWindow("/"), minDelay: 100, maxDelay: 200 });
+        return { app: a, k: function (key) { return byKey(d.root, key); } };
+    };
+    var c = openApp();
+    var logHas = function (s) { return c.k("log").text().split("\n").indexOf(s) >= 0; };
+    var view = function () { return c.k("view").text(); };
+
+    until("granted", function () { return c.app.status === "open" && view() === "granted//true"; }).then(function () {
+        pass("mounted: a secure context + permissions.query -> granted, available");
+        c.k("copy").dispatch("click");
+        return until("copied", function () { return logHas('copied {"chars":5,"ok":true}'); });
+    }).then(function () {
+        if (clipboard.join("|") !== "hello") throw new Error("clipboard: " + clipboard.join("|"));
+        pass("copyOnClick: the parent's click writes the text in the browser; copied comes back");
+        c.k("write").dispatch("click");
+        return until("write ok", function () { return logHas('write ok {"chars":3}'); });
+    }).then(function () {
+        if (clipboard.join("|") !== "hello|abc") throw new Error("clipboard: " + clipboard.join("|"));
+        pass("writeText(): a Promise, resolved by the browser's reply");
+        nextWrite = "deny";
+        c.k("write").dispatch("click");
+        return until("needs-gesture", function () {
+            return logHas('write err {"ok":false,"error":"NotAllowedError","reason":"needs-gesture"}');
+        });
+    }).then(function () {
+        if (view() !== "granted//true") throw new Error("a missing click changed the permission: " + view());
+        pass("NotAllowedError without user activation -> reason needs-gesture, permission kept");
+        setVisible(false);
+        return until("hidden", function () { return view() === "granted/hidden/false"; });
+    }).then(function () {
+        setVisible(true);
+        return until("visible", function () { return view() === "granted//true"; });
+    }).then(function () {
+        pass("a hidden page -> available false, reason hidden; visible again -> back");
+        nextWrite = "hang";
+        c.k("write").dispatch("click");
+        return sleep(200).then(function () {
+            c.app.close();
+            setVisible(false);                     // reported while the socket is down: lost
+            return sleep(300);
+        }).then(function () {
+            c.app.open();
+            return until("resumed + re-reported", function () {
+                return c.app.status === "open" && view() === "granted/hidden/false";
+            });
+        });
+    }).then(function () {
+        if (!logHas("view granted/disconnected/false")) throw new Error("no disconnected view: " + c.k("log").text());
+        if (!logHas('write err {"ok":false,"error":"disconnected","reason":"disconnected"}'))
+            throw new Error("the pending call was not rejected: " + c.k("log").text());
+        pass("a drop: available false / disconnected, the pending call rejected; resumed() re-reports");
+        setVisible(true);
+        return until("visible after resume", function () { return view() === "granted//true"; });
+    }).then(function () {
+        // A plain-http page: no clipboard API at all.
+        c.app.close();
+        capWin.isSecureContext = false;
+        c = openApp();
+        return until("insecure", function () { return c.app.status === "open" && view() === "unavailable/insecure/false"; });
+    }).then(function () {
+        c.k("copy").dispatch("click");
+        c.k("write").dispatch("click");
+        return until("refused", function () {
+            return logHas('copied {"error":"insecure","ok":false,"reason":"insecure"}')
+                && logHas('write err {"ok":false,"error":"insecure","reason":"insecure"}');
+        });
+    }).then(function () {
+        if (clipboard.length !== 2) throw new Error("an insecure page wrote the clipboard");
+        pass("an insecure context -> unavailable / insecure; both forms refused in the browser");
+        clearTimeout(guard);
+        print("CAPS OK");
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 

@@ -13,8 +13,15 @@
 file(GLOB WUI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+# capabilities/ holds the hand-written capability elements (Clipboard, …,
+# plans/wui.md §9.12a) — QML over Element like the generated ones, but not
+# codegen's; their browser half is web/capabilities.js, served at
+# /_qore/mod/Wui/ (§9.14).
 file(GLOB WUI_ELEMENTS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/elements/*.qml")
+    "${CMAKE_CURRENT_SOURCE_DIR}/elements/*.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/capabilities/*.qml")
+file(GLOB WUI_WEB RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/web/*")
 # Element files are QML types named after the file; they sit in a subdirectory
 # of the source tree but must be top-level types of the module.
 foreach(f IN LISTS WUI_ELEMENTS)
@@ -39,7 +46,7 @@ qt_add_qml_module(wui-module
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Wui
     SOURCES ${WUI_SOURCES}
     QML_FILES ${WUI_ELEMENTS}
-    RESOURCES wui-schema.json
+    RESOURCES wui-schema.json ${WUI_WEB}
 )
 target_include_directories(wui-module PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wui-module PRIVATE Qt6::Core Qt6::Qml)

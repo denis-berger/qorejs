@@ -118,6 +118,11 @@ public:
     // page (a new delegate's Component.onCompleted), it is sent right after
     // the element's insertion.
     Q_INVOKABLE void push(const QString& name, const QVariant& data = QVariant());
+    // The Page this element belongs to, or null while it is not in one — what
+    // a framework component reads `viewers` / `broadcast` from (the capability
+    // elements, plans/wui.md §9.12a). Walks the element tree at call time; a
+    // Repeater delegate is in it only once its slot placed it.
+    Q_INVOKABLE QObject* findPage() const;
     struct Push { QString name; QVariant data; };
     QList<Push> takePushes() { return std::exchange(m_pushes, {}); }
     bool hasPushes() const { return !m_pushes.isEmpty(); }

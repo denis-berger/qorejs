@@ -320,6 +320,26 @@ function main() {
         });
     }
 
+    // Capability elements (plans/wui.md §9.12a rule 9) — the clipboard,
+    // notifications, position — exist only in a browser's secure context:
+    // https, or a page on localhost. Over plain http to a LAN address they all
+    // report "unavailable" / "insecure", the most common first failure — so
+    // say it once, when the first document instance shows it uses them (the
+    // startup probe only compiles; which elements exist is known per instance).
+    var CAPABILITY_SCRIPT = "/_qore/mod/Wui/capabilities.js";
+    var capabilitiesWarned = false;
+    var servedScheme = "";                  // "ws" | "wss", once listening
+    function checkCapabilities(s) {
+        if (capabilitiesWarned || servedScheme === "wss") return;
+        if (host === "127.0.0.1" || host === "::1" || host === "localhost") return;
+        var uses = s.invoke("clientScripts", []).some(function (u) { return String(u) === CAPABILITY_SCRIPT; });
+        if (!uses) return;
+        capabilitiesWarned = true;
+        log("⚠ " + qmlName + " uses capability elements (Clipboard, …): browsers allow them only" +
+            " over https or on localhost — over http they report unavailable/insecure." +
+            " Serve https with QOREJS_TLS_CERT + QOREJS_TLS_KEY (qorejs-ca makes a private CA)");
+    }
+
     // A new instance of the document — for a socket (`ws`) or, with none, for
     // a page request to render (it then waits for its socket). Returns the
     // entry, or { error, code } when it could not be made.
@@ -349,6 +369,7 @@ function main() {
                      code: 1011, why: "not a Wui document" };
         }
         checkScriptFloor(s);
+        checkCapabilities(s);
         live.push(e);
         // The Page closes the socket itself after repeated protocol violations
         // (§9.9b rule 6): no grace for that.
@@ -543,6 +564,7 @@ function main() {
         return fail("listen failed on " + host + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
     sessions.setListener(listener.port, listener.scheme === "wss");
+    servedScheme = listener.scheme;
     cookieSuffix = "_" + listener.port;
     print("serving " + qmlName + " on " + host + ":" + listener.port +
           " (" + listener.scheme + ")" + (broadcast ? ", broadcast" : "") + " — waiting for browsers");

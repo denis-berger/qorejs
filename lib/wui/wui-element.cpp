@@ -96,6 +96,14 @@ void WuiElement::childGone(QObject* child)
         rebuildChildren();
 }
 
+QObject* WuiElement::findPage() const
+{
+    const WuiElement* root = this;
+    while (root->m_parentElement)
+        root = root->m_parentElement;
+    return qobject_cast<WuiPage*>(const_cast<WuiElement*>(root));
+}
+
 void WuiElement::focus()
 {
     m_focusRequested = true;

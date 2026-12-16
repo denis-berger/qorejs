@@ -42,6 +42,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/hello.qml` | the basics: bound text, a button, the two-way input idiom |
 | `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
 | `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer |
+| `examples/wui/capabilities.qml` | [capability elements](#capability-elements): the browser's clipboard as a `Clipboard` element, its permission state live, copy click-bound and through the device |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
 | `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/wui-local-home.md`) |
@@ -408,6 +409,7 @@ definition), with `this.el` (the DOM node) and `this.emit(signal, data)`:
 | `updated()` | its properties or children changed. Batched: once per animation frame, after the changes |
 | `destroyed()` | the node left the DOM. A reconnect within the grace period keeps the page, so it does not count; a reload or a fresh instance does |
 | `received(name, data)` | the document called `element.push(name, data)` |
+| `resumed()` | the tab reconnected within the grace period and the page was patched in place. Whatever the hook emitted while the socket was down was lost, so a hook that reports browser state sends it again here |
 
 The two directions are deliberately asymmetric:
 
@@ -429,6 +431,77 @@ The two directions are deliberately asymmetric:
 A hook registered after its node arrived (its script was still loading)
 mounts that node when `Wui.hook()` runs. An exception in a hook is logged to
 the browser console; the page keeps working.
+
+## Capability elements
+
+A few browser APIs exist only on the viewer's side: the clipboard, and later
+notifications, sound and position. **Capability elements** make them part of
+the document. Each one is a hidden element whose client half ships with
+`Wui` (`/_qore/mod/Wui/capabilities.js`, loaded on first use), so the app
+writes no JavaScript:
+
+```qml
+Button {
+    text: "Copy log"
+    Clipboard {                                    // copies on its PARENT's click
+        id: clip
+        text: page.logText
+        copyOnClick: true
+        onCopied: (r) => page.toast = r.ok ? "copied" : "copy failed: " + r.reason
+    }
+}
+Button {
+    text: "Copy via the device"
+    onClicked: clip.writeText(page.logText).then(
+        (v) => page.toast = "copied " + v.chars,
+        (e) => page.toast = "copy failed: " + e.reason)
+}
+```
+
+Every capability element has the same three read-only properties:
+
+| Property | Values |
+|---|---|
+| `permission` | `"unknown"` (the browser cannot say), `"prompt"`, `"granted"`, `"denied"`, `"unavailable"` |
+| `reason` | why it is not available or an action failed: `"insecure"`, `"unsupported"`, `"needs-gesture"`, `"not-focused"`, `"denied"`, `"hidden"`, `"disconnected"`, or the browser's error name |
+| `available` | the browser has the API, can use it now, and is attached |
+
+**Actions** are methods returning a Promise (`writeText(s)`). It resolves with
+the browser's result and rejects with `{ ok: false, error, reason }`, at once
+when no browser is attached. A call is never replayed after a reconnect.
+
+**A click is required.** Browsers allow a clipboard write only within a fresh
+click on a focused page. Chrome 156 included. `copyOnClick` runs the write
+inside the browser's own click handler on the element's parent, with `text`
+already in the browser, so it works everywhere. The method form travels to
+the device and back first. It works when the round trip ends inside the
+click's activation window (Chrome: about 5 s, normally plenty on a LAN), and
+fails with reason `"needs-gesture"` when it does not (a slow link, a busy
+handler, Safari). Use the method form for actions without a click rule;
+use the click-bound form for the clipboard.
+
+**https is required.** Browsers offer these APIs only in a secure context:
+https, or a page on `localhost`. Over plain http to a device address every
+element reports `"unavailable"` / `"insecure"`, and the host logs a warning
+the first time a page uses one. Serve https with `QOREJS_TLS_CERT` +
+`QOREJS_TLS_KEY` (`qorejs-ca` makes a private CA). A browser grants a
+permission per origin (scheme + host + port): a grant on `https://192.168.1.20:4242`
+does not carry over to `https://cm4.local:4242`.
+
+**Disconnects.** While no browser is attached, `available` is false with
+reason `"disconnected"`, and pending actions are rejected. A hidden page
+(phone locked, tab in the background) reports `"hidden"`. After a reconnect
+the browser reports its state again.
+
+**Broadcast.** Permissions belong to each browser, so on a `--broadcast` page
+`permission` stays `"unknown"` and `available` only says whether any browser is
+attached. A click-bound action runs in the browser that was clicked; a method
+action goes to every viewer and resolves on the first success.
+
+The element is a hidden node in the tree (`display: none`), so its place
+matters: inside a hidden panel (`visible: false` on an ancestor) it goes
+quiet, and inside a `Route` it exists only for viewers on that route. Design:
+`plans/wui.md` §9.12a. Example: `examples/wui/capabilities.qml`.
 
 ## Forms: the two-way idiom
 

@@ -15,6 +15,8 @@
 //    this.emit("picked", {...}) fires the `picked` signal declared below.
 //  - "copy" puts the log on the clipboard — a browser-only capability. The
 //    button push()es "copy"; the hook answers with emit("copied", {...}).
+//    (Shown here as an app hook; Wui's own `Clipboard` element does it with
+//    no client code — examples/wui/capabilities.qml.)
 //
 // A hook never writes a property: what comes back is a signal the document
 // declared on that element (`signal picked(var point)`), and the server checks

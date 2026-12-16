@@ -72,7 +72,7 @@ QML_IMPORT_PATH="$tmp/mods" start_server "$APP" 127.0.0.1:0
     || die "on-disk module stylesheet not served: $(code /_qore/mod/DiskMod/disk.css)"
 [ "$(curl -s "http://127.0.0.1:$port/_qore/mod/DiskMod/disk.css")" = ".diskmod{}" ] \
     || die "on-disk module stylesheet content"
-grep -q "module assets: CliWeb, DiskMod" "$tmp/srv.log" || die "no DiskMod in the module-assets line"
+grep -qE "module assets: .*DiskMod" "$tmp/srv.log" || die "no DiskMod in the module-assets line"
 stop_server
 echo "ok: a module on disk (QML_IMPORT_PATH) has its web/ folder served"
 

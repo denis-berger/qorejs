@@ -8,7 +8,7 @@
 > (§9.13a → §11.10) and server-side first paint + its budget (§9.13b →
 > §11.11). Thread-per-connection measured and parked (§9.6a "Measured").
 > §9 fully decided: 9.12 DECIDED 2026-12-16 (§9.12a, client-homed
-> capability elements — not implemented); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
+> capability elements — slice 1, the mechanism + `Clipboard`, LANDED); 9.11 DECIDED 2026-12-14 (Canvas = a client hook).
 > Decided since: 9.15 (§9.15a, Dialog + showModal) and 9.18 (§9.18a,
 > per-viewer navigation under broadcast) — both LANDED with the dashboard
 > "real app" slices (§11.12); 9.14's remainder (Element.scripts + on-disk
@@ -708,7 +708,7 @@ a session's object graph.
 | 9.9 | Security | Two halves, both **DECIDED**. *Authentication* (who may connect) → §9.9a. *Authorization* (what a connected client may do) → §9.9b: seven-rule inbound whitelist at one sync-core choke point — mandatory, not hygiene: the per-connection engine sits next to `Fs`/`Sql`/`Process`, so a signal emission runs privileged handlers |
 | 9.10 | Module naming | **DECIDED** → §9.10a: `Wui`; tag-verbatim element capitalization (`Ul`, `Textarea`); DOM-property attribute names (`tabIndex`); Qt past-tense signals (`onClicked`) |
 | 9.11 | Canvas / imperative drawing | **DECIDED (2026-12-14): a client hook.** Contents are a draw-call stream, not state (§2.3); the three options were ship draw ops (a rung-3 island), run client-side code (9.8), or punt. A hook (§9.8a, LANDED §11.9) owns the `<canvas>` — its own drawing or a JS chart library — and the data it draws is element state (`attrs: {"data-points": …}`, read in `mounted()`/`updated()`), so a reconnect or a second viewer redraws with no replay; transient one-shots go through `Element.push()` → `received()`. Proven by `examples/wui/dashboard.qml` (the overview chart, `web/dashboard.js`) and `examples/wui/hooks.qml`. **No draw-op protocol** unless a real app needs drawing driven op by op from the device — and even then a hook interpreting a pushed op list is the first thing to try |
-| 9.12 | Client-homed capability elements | **DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++ (one new optional hook callback, `resumed()`); Qt names where Qt has a counterpart (`PositionSource`); one `permission`/`reason` shape, prompt on first use, gesture-gated actions bound to the parent's click in the browser; disconnected/hidden → `available = false` with the last value kept, actions reject, no replay; broadcast: actions to the acting peer inside a handler else to all, state elements refused. Not implemented — examples first |
+| 9.12 | Client-homed capability elements | **DECIDED (2026-12-16) → §9.12a**: a framework QML component on a WuiElement node with a fixed hook — no new frame, no new C++ (one new optional hook callback, `resumed()`); Qt names where Qt has a counterpart (`PositionSource`); one `permission`/`reason` shape, prompt on first use, gesture-gated actions bound to the parent's click in the browser; disconnected/hidden → `available = false` with the last value kept, actions reject, no replay; broadcast: actions to the acting peer inside a handler else to all, state elements refused. **Slice 1 LANDED 2026-12-16** (mechanism + `Clipboard`, §9.12a); next `Notification`/`SoundEffect` (dashboard alarms), then `PositionSource` (field log) |
 | 9.13 | Reconnect / session lifetime | **DECIDED** → §9.13a: grace timeout + full re-dump + client-side form recovery; adopt-and-patch **LANDED §11.10**, SSR-hydrate (its second caller) **LANDED §11.11** |
 | 9.14 | Module-provided assets | **LANDED (2026-10-03)**, found by `CliWeb`. Two halves. (1) **`Element.styles`** — any element names the stylesheets it needs; the patcher merges every live element's `styles` into `<head>` (first use first, deduplicated) BEFORE `Page.stylesheets`, so app rules win on equal specificity, and drops a sheet with its last element. `<link>`s are reconciled by href (an unchanged sheet is never re-added — that would flash the page unstyled; resume keeps them). (2) **`/_qore/mod/<URI path>/`** — `--serve-web` mounts the `web/` folder of every module the startup compile loaded (`qt_add_qml_module(... RESOURCES web/x.css)` → qrc `:/qt/qml/<URI>/web/`); only that folder, never the module's QML. `CliView` declares `styles: ["_qore/mod/CliWeb/cli.css"]` (scoped under `.cliweb`, themed by `--cliweb-*` custom properties). The remainder LANDED 2026-10-05 (§11.13): `Element.scripts` (the hooks twin — each src loads once when first named, never removed), and on-disk module folders (the host walks the engine's import paths via the `importPaths()` global, not just qrc — build tree, installed reldir, `QML_IMPORT_PATH`) |
 | 9.15 | Confirm / dialog | **DECIDED → §9.15a** (2026-10-05, forced by the dashboard's kill confirm): `Dialog` element + `Element.showModal()`/`close()` built-ins. Inline per-row confirm on a keyed `Repeater` delegate remains the default; a modal is for a destructive action that must block |
@@ -1269,7 +1269,8 @@ the call came at the wrong time (it needed a recent click).
 6. **One permission shape for every element**: `readonly property string
    permission` — `"unknown" | "prompt" | "granted" | "denied" |
    "unavailable"` — plus `reason` (`"insecure"`, `"unsupported"`,
-   `"needs-gesture"`, or the browser's error name). The hook reads
+   `"needs-gesture"`, `"not-focused"`, `"denied"`, `"hidden"`,
+   `"disconnected"`, or the browser's error name). The hook reads
    `navigator.permissions.query()` where the name is supported and follows
    its `onchange`; elsewhere (Firefox has no clipboard names) it infers the
    state from outcomes. `denied` is sticky in every browser — no re-prompt,
@@ -1286,8 +1287,9 @@ the call came at the wrong time (it needed a recent click).
    usually fits the transient-activation window on a LAN (Chrome/Firefox
    ≈ 5 s), but misses it on a slow link (the BLE seam), behind a blocking
    handler, or on Safari — random failures on exactly the phone home. So
-   an element with a transient-activation action (`clipboard.writeText` on
-   Safari/Firefox, `Notification.requestPermission`) offers a declarative
+   an element with a transient-activation action (`clipboard.writeText` —
+   measured 2026-12-16: Chrome 156 wants a fresh click too, plus a focused
+   document; `Notification.requestPermission`) offers a declarative
    form: the hook listens to its node's DOM parent's `click` and runs the
    action INSIDE that handler, with data already element state in the
    browser; the result comes back as a public signal. No element reference
@@ -1310,8 +1312,10 @@ the call came at the wrong time (it needed a recent click).
 9. **Insecure context is the common first failure.** Geolocation,
    clipboard and notifications exist only in a secure context (https or
    localhost); over `http://cm4.local:4242` every such element reports
-   `unavailable` / `"insecure"`. The host logs one line at start when it
-   serves http and the document uses a capability element — needs https,
+   `unavailable` / `"insecure"`. The host logs one line when it serves
+   http on a non-loopback bind and the first document instance uses a
+   capability element (the startup probe only compiles, so "uses" is known
+   per instance) — needs https,
    `QOREJS_TLS_CERT`/`QOREJS_TLS_KEY` or a `qorejs-ca` private CA — beside
    the page QR code. Docs note: a grant belongs to an origin (scheme + host
    + port), so a grant on one per-interface IP address does not carry over
@@ -1361,6 +1365,28 @@ stops sensors while the socket may stay up.
     line. Rejected: last writer wins (the position flips between phones);
     deferred: one source viewer (first to grant, next on leave, a `viewer`
     property says whose) — a policy no app has asked for yet.
+
+**Slice 1 LANDED (2026-12-16): the mechanism + `Clipboard`.**
+`lib/wui/capabilities/Capability.qml` (the shared device half: permission /
+reason / available, Promise actions via `_call`, reject on detach, the
+broadcast rules for permission and first-success) and `Clipboard.qml`
+(`text`, `copyOnClick`, `copied`, `writeText()`); the browser half
+`lib/wui/web/capabilities.js` (one `capability(spec)` helper —
+secure-context and API probes, `permissions.query` + `onchange`,
+`visibilitychange`, `resumed()`, the NotAllowedError split into
+needs-gesture / not-focused / denied — then `Wui.hook("qore.clipboard")`).
+One C++ accessor, `Element.findPage()` (the component reads
+`viewers` / `broadcast`); one patcher change, the `resumed()` hook callback
+(rule 12). The host warning of rule 9 in `serve-web-host.js`. Tested by
+`wui-dom-check.js caps` (fixtures/wui-capabilities.qml: both forms,
+needs-gesture, hidden, a drop rejecting the pending call, resume
+re-reporting, insecure) and, under `QOREJS_WEB_SMOKE=1`, in headless Chrome
+(`CDP_USER=1`: focused page, clicks as user gestures — both forms copy).
+Example: `examples/wui/capabilities.qml`; docs: docs/wui/README.md
+"Capability elements". Not yet: the acting-peer routing of method actions
+(rule 14 — slice 2 with `Notification` / `SoundEffect` and the dashboard
+alarms), `PositionSource` and the broadcast refusal of state (slice 3,
+`examples/wui/field-log.qml`).
 
 ### 9.13a Reconnect, session lifetime, first paint (decided)
 
