@@ -497,9 +497,13 @@ when no browser is attached. A call is never replayed after a reconnect.
 
 **A click is required.** Browsers allow a clipboard write only within a fresh
 click on a focused page. Chrome 156 included. Asking for notification
-permission wants a click too (Firefox and Safari refuse otherwise): put the
+permission wants a click too (Firefox and Safari refuse otherwise; Chrome
+blocks a site after a few unanswered questions), so a `show()` before any
+grant fails with `"needs-gesture"` outside a click, without asking. Put the
 `Notification` in a button with `requestOnClick: true`; once granted, `show()`
-needs no click. Sound needs *some* earlier click on the page: a `SoundEffect`
+needs no click. On Android the site's notifications follow the phone's
+settings: a site channel set to silent, or a Do Not Disturb schedule, shows
+them only in the notification shade. Sound needs *some* earlier click on the page: a `SoundEffect`
 unlocks itself on the first click anywhere, and until then reads
 `"prompt"` and `play()` fails with `"needs-gesture"`. `copyOnClick` runs the write
 inside the browser's own click handler on the element's parent, with `text`

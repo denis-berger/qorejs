@@ -1428,8 +1428,22 @@ departure alone. The same seam is public for app hooks (docs/wui/README.md).
   its failure and on its viewer leaving while the other stays.
 - Edge noted: `stop()` from an "acknowledge" button reaches only the clicker
   on a broadcast page — call it via `Qt.callLater` to reach everyone.
-- Not phone-checked yet (Chrome Android: SW path, sound unlock). Not yet:
-  `PositionSource` and the broadcast refusal of state (slice 3,
+- Phone-checked 2026-12-17 on Chrome 159 / Android 17 (localhost over `adb
+  reverse`): SoundEffect unlock + play/loop/stop fine. Notification found two
+  bugs, both fixed: (1) `navigator.serviceWorker.ready` never resolves — it
+  waits for a worker whose scope covers the PAGE, ours is scoped
+  `/_qore/mod/Wui/` — so the call hung until the socket dropped
+  ("disconnected"); now the hook waits for the registration `register()`
+  returned to activate. (2) A Timer's `show()` before any grant asked with no
+  click; Chrome counted the unanswered questions and blocked the site
+  (permission "denied", not lifted by CDP `Browser.setPermission` — only the
+  user's site-settings reset). Now `show()` with permission "default" and no
+  user activation fails `needs-gesture` without asking. After that: shown
+  through the service worker, the click came back as `activated` and brought
+  Chrome forward. No pop-up on that phone — a Do Not Disturb schedule and a
+  site channel the user had set to low importance: Android's settings, not
+  ours (docs note added).
+- Not yet: `PositionSource` and the broadcast refusal of state (slice 3,
   `examples/wui/field-log.qml`).
 
 ### 9.13a Reconnect, session lifetime, first paint (decided)

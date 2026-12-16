@@ -14,9 +14,11 @@
 //
 // show(options) — a Promise, resolved with { tag } once the browser showed it.
 // `options` ({ title, body, tag, icon }) override the element's properties for
-// this one notification. The first show() asks for permission; browsers want
-// that question inside a click (Firefox and Safari refuse otherwise, reason
-// "needs-gesture"; Chrome may mute it), so put the element in a button with
+// this one notification. Permission is asked only inside a click: browsers
+// refuse the question otherwise (Firefox, Safari) or count it as ignored
+// (Chrome blocks the site after a few). So a show() before any grant asks
+// only when called from a click handler in time, and otherwise fails with
+// reason "needs-gesture" without asking. Put the element in a button with
 // requestOnClick: true — the question then runs INSIDE the browser's click
 // handler (§9.12a rule 8). Once granted, show() needs no click at all.
 //

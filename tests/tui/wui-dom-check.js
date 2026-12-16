@@ -1421,7 +1421,9 @@ if (mode === "dom") {
         lastNote = this;
     };
     FakeNotification.permission = "default";
+    var asked = 0;
     FakeNotification.requestPermission = function () {
+        asked++;
         if (activation.isActive) FakeNotification.permission = nextPerm;
         return Promise.resolve(FakeNotification.permission);
     };
@@ -1542,6 +1544,13 @@ if (mode === "dom") {
         if (clipboard.join("|") !== "hello|abc") throw new Error("clipboard: " + clipboard.join("|"));
         pass("writeText(): a Promise, resolved by the browser's reply");
         if (!logHas("nview prompt//true")) throw new Error("Notification did not start at prompt: " + c.k("log").text());
+        c.k("notify").dispatch("click");                 // no user activation: must not ask
+        return until("show needs a click", function () {
+            return logHas('show err {"ok":false,"error":"needs-gesture","reason":"needs-gesture"}');
+        });
+    }).then(function () {
+        if (asked !== 0) throw new Error("show() asked for permission without a click");
+        pass("show() before any grant, without a click: needs-gesture, and the browser is not asked");
         activation.isActive = true;
         c.k("allow").dispatch("click");
         return until("notification granted", function () { return logHas("nview granted//true"); });
