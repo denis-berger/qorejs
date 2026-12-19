@@ -1476,8 +1476,10 @@ denied, `available` false) / `position-unavailable` (`available` false) /
   fix → position, interval collapse, update() + distanceTo, denied and back,
   clearWatch, hidden); `caps-bcast` + refusal (never watched, update()
   rejected, exactly one log line); rung1 renders the field log.
-- Not phone-checked yet (real GPS, the prompt on first activation, a locked
-  phone).
+- Phone-checked 2026-12-19 on Chrome 159 / Android 17 (localhost over `adb
+  reverse`, field-log): prompt on first activation, real GPS fix (14 m),
+  track, Mark with note, Copy CSV, `FIELD_LOG` append, resume after a
+  locked phone — all fine, no fix needed.
 
 ### 9.13a Reconnect, session lifetime, first paint (decided)
 
