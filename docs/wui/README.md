@@ -41,7 +41,7 @@ implements the spec, not the web client's behavior.
 |---|---|
 | `examples/wui/hello.qml` | the basics: bound text, a button, the two-way input idiom |
 | `examples/wui/todo.qml` | TodoMVC: the keyed `Repeater`, edit-in-place, `focus()`, hash-route filters, `html` |
-| `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer, alarms as a `Notification` + `SoundEffect` on every viewer |
+| `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, SVG ring gauges, a `Meter` and a `Details`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer, alarms as a `Notification` + `SoundEffect` on every viewer |
 | `examples/wui/capabilities.qml` | [capability elements](#capability-elements): `Clipboard`, `Notification` and `SoundEffect`, each with its permission state live, every action click-bound and through the device |
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
@@ -167,7 +167,34 @@ The root is always `Page { title; stylesheets; principal; viewers; broadcast }`.
 Its children are
 HTML elements, one QML type per tag, named after the tag:
 
-`Div`, `Span`, `P`, `H1`, `H2`, `H3`, `H4`, `Strong`, `Em`, `Small`, `Code`, `Pre`, `Hr`, `Section`, `Article`, `Header`, `Footer`, `Main`, `Nav`, `Aside`, `Ul`, `Ol`, `Li`, `Table`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`, `A`, `Img`, `Label`, `Button`, `Form`, `Input`, `Textarea`, `Select`, `Option`.
+`Div`, `Span`, `P`, `H1`–`H6`, `Strong`, `Em`, `Small`, `Code`, `Pre`, `Kbd`, `Sub`, `Sup`, `Mark`, `Abbr`, `Time` (`dateTime`), `Blockquote` (`cite`), `Br`, `Hr`, `Section`, `Article`, `Header`, `Footer`, `Main`, `Nav`, `Aside`, `Figure`, `Figcaption`, `Ul`, `Ol`, `Li`, `Dl`, `Dt`, `Dd`, `Table`, `Caption`, `Thead`, `Tbody`, `Tfoot`, `Tr`, `Th`, `Td`, `A`, `Img`, `Label`, `Button`, `Form`, `Fieldset` (`disabled` for the whole group), `Legend`, `Input`, `Textarea`, `Select`, `Optgroup`, `Option`, `Datalist`, `Output`.
+
+State the browser shows natively (§9.19a):
+
+- `Details { open; onToggled: (open) => … }` + `Summary` — `open` is
+  input-owned: the viewer opening it writes back, like an `Input`'s value.
+- `Progress { value; max }` — leave `value` unset for the indeterminate bar.
+- `Meter { value; min; max; low; high; optimum }` — coloured by the browser.
+- `Datalist` is tied to an `Input` by DOM id: `Datalist { attrs: ({ id: "hosts" }) }`
+  and `Input { attrs: ({ list: "hosts" }) }`.
+
+**SVG.** `Svg` starts an SVG subtree; every element under it is created in
+the SVG namespace — the typed `G`, `Path` (`d`), `Circle`, `Ellipse`, `Rect`,
+`Line`, `Polyline`/`Polygon` (`points`), `Text` (`x`, `y`, `textAnchor`;
+content is `text`), and any `Element { tag: "linearGradient" }`, `"defs"`,
+`"use"`… (exact case). Children of a `foreignObject` are HTML again. Each
+shape has `fill`, `stroke`, `strokeWidth`, `opacity`, `transform`; other
+attributes go in `attrs` with their SVG names (`"stroke-dasharray"`).
+`classes`, `css`, `visible`, events and hooks work as on HTML; `html` is
+ignored on SVG. Prefer CSS classes for styling:
+
+```qml
+Svg {
+    viewBox: "0 0 100 100"; classes: ["gauge"]
+    Circle { cx: 50; cy: 50; r: 42; classes: ["track"] }
+    Text { x: 50; y: 50; textAnchor: "middle"; text: load.toFixed(2) }
+}
+```
 
 Beside the tags above: `Dialog`, the modal confirm (§9.15a):
 
@@ -186,7 +213,7 @@ only; there is deliberately no `open` property). A non-modal always-open
 dialog is `Element { tag: "dialog"; attrs: ({ open: true }) }`.
 
 …And `Element { tag: "canvas" }` (with a `hook`) for anything not on the
-list. `Repeater`
+list (no `Audio`/`Video`/`Iframe` typed yet). `Repeater`
 (lists), `Route` (pages), `Router` and `Viewport` are not elements; they are
 described below. Non-element
 children (`Timer`, `Connections`, `NetworkAccessManager`, …) nest anywhere, as in

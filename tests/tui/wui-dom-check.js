@@ -46,6 +46,7 @@
 //                                                 broadcast page (fixtures/wui-capabilities-bcast.qml)
 //   qorejs wui-dom-check.js dialog <host:port>   Dialog + showModal()/close()
 //                                                 (fixtures/wui-dialog.qml, --broadcast)
+//   qorejs wui-dom-check.js vocab <host:port>     SVG namespace + stateful HTML (§9.19a)
 //   qorejs wui-dom-check.js ssr <host:port>       server-side first paint (§9.13b): the page
 //                                                 request's HTML, hydration in place, the
 //                                                 socket resuming the rendered session, a
@@ -187,6 +188,16 @@ Object.defineProperty(FakeDocument.prototype, "activeElement", {
     get: function () { return focusedEl; }
 });
 FakeDocument.prototype.createElement = function (t) { return new Elem(t); };
+// SVG elements keep their tag case (linearGradient) and namespace, like a
+// browser; an HTML Elem's namespaceURI is XHTML.
+var XHTML_NS = "http://www.w3.org/1999/xhtml";
+Elem.prototype.namespaceURI = XHTML_NS;
+FakeDocument.prototype.createElementNS = function (ns, t) {
+    var e = new Elem(t);
+    e.namespaceURI = ns;
+    if (ns !== XHTML_NS) e.tagName = t;
+    return e;
+};
 
 // --- a fake window: location + history + matchMedia + sessionStorage ----------
 // Enough of the browser's navigation model for wui.js: pushState/replaceState
@@ -2517,6 +2528,52 @@ if (mode === "dom") {
         }).catch(function (e) { fail(String(e && e.message || e)); });
     }
 
+} else if (mode === "vocab") {
+    // fixtures/wui-vocab.qml (§9.19a).
+    var SVG = "http://www.w3.org/2000/svg";
+    var vdoc = new FakeDocument();
+    var vapp = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: vdoc, root: vdoc.root,
+                             window: new FakeWindow("/"), debounce: 40 });
+    var v = function (key) { return byKey(vdoc.root, key); };
+    var vstate = function () { return v("state").text(); };
+    until("ready", function () { return vapp.status === "open" && v("state"); }).then(function () {
+        ["svg", "ring", "arc", "label", "grad", "stop", "fo"].forEach(function (key) {
+            if (v(key).namespaceURI !== SVG) throw new Error(key + " not SVG: " + v(key).namespaceURI);
+        });
+        if (v("inner").namespaceURI !== XHTML_NS) throw new Error("foreignObject child not HTML");
+        if (v("grad").tagName !== "linearGradient") throw new Error("tag case " + v("grad").tagName);
+        if (v("svg").getAttribute("viewBox") !== "0 0 100 100") throw new Error("viewBox " + JSON.stringify(v("svg").attributes));
+        if (v("svg").getAttribute("class") !== "gauge" || v("svg").className !== "")
+            throw new Error("svg class via setAttribute: " + v("svg").getAttribute("class"));
+        if (v("ring").getAttribute("stroke-width") !== "3" || v("ring").getAttribute("r") !== "40")
+            throw new Error("circle attrs " + JSON.stringify(v("ring").attributes));
+        if (v("label").getAttribute("text-anchor") !== "middle" || v("label").text() !== "25%")
+            throw new Error("text " + v("label").text());
+        if (v("busy").value !== undefined) throw new Error("unset progress value must stay unset");
+        if (v("prog").value !== 0.25 || v("prog").max !== 1) throw new Error("progress " + v("prog").value);
+        if (v("meter").high !== 0.8 || v("fs").disabled !== true) throw new Error("meter/fieldset");
+        pass("svg namespace, case, class, attrs; progress/meter/fieldset");
+        v("bump").dispatch("click");
+        return until("bound d", function () { return v("arc").getAttribute("d") === "M50 10 A40 40 0 0 1 70 50"; });
+    }).then(function () {
+        // The user opens the details: written back + toggled.
+        var d = v("details");
+        d.open = true;
+        d.dispatch("toggle");
+        return until("open written back", function () { return vstate() === "opened=true toggles=1"; });
+    }).then(function () {
+        pass("details open written back, toggled fired");
+        return fetchPage("/");
+    }).then(function (r) {
+        var b = r.body;
+        ["<svg ", 'viewBox="0 0 100 100"', 'stroke-width="3"', "</circle>", "<foreignobject", "<details "]
+            .forEach(function (frag) {
+                if (b.indexOf(frag) < 0) throw new Error("SSR lacks " + frag);
+            });
+        pass("svg + details in the first paint");
+        print("VOCAB OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.stack || e)); });
 } else if (mode === "dialog") {
     // fixtures/wui-dialog.qml under --broadcast (§9.15a). All assertions are
     // peer-local: the early modal is documented as an ACTION (a later peer

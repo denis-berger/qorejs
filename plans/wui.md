@@ -717,6 +717,7 @@ a session's object graph.
 | 9.16 | Event vs pending write-back order | **DECIDED** (cli-wui slice 3, a fixed patcher defect): before relaying ANY event or hook emit, the patcher flushes EVERY node's pending (debounced) write-back, not just the event target's. A Save button clicked within the debounce window after typing in a field used to reach the document before the typed value. Regression: `wui-dom-check.js dom` (save button) |
 | 9.17 | Defaults never reach the DOM | **DECIDED (2026-10-04)**, found by `CliWeb`: a prop at its schema default is not sent (absent = default), so `Option { value: "" }` carried NO value attribute — and an `<option>` without one submits its TEXT. Making the attribute always present would break the opposite idiom (`Option { text: "x" }` submits "x"), so the fix is the prop TYPE: a `var` prop's only default is unset. `""` and `0` are sent, and on an `attr` route `""` is kept as `value=""` (patcher `setAttr`, SSR `Attrs`); null/undefined remove it. `Option.value` is now `var`; `tabIndex`/`maxLength` already were (so `tabIndex: 0` now reaches the DOM — it was dropped as a default). Rule for new attrs: one whose absence means something different from `""`/`0` is typed `var`. `Img.alt` stays `string` (an author who never set it should not declare the image decorative). Regression: `wui-dom-check.js dom`/`ssr` (`opt-*`, `tab0`) |
 | 9.18 | Per-viewer state under broadcast | **DECIDED → §9.18a** (2026-10-05, forced by the dashboard under `--broadcast`): `Router { perViewer: true }` — each viewer keeps its own location; the registry holds the UNION of active routes and each peer's frame stream is a PROJECTION of it. `Viewport` stays shared (style per window with CSS @media) |
+| 9.19 | Vocabulary completion | **LANDED (2026-12-19) → §9.19a**: SVG via a parent-inherited namespace in the patcher (+ typed `Svg`/`Path`/`Circle`/…), stateful `Details`/`Progress`/`Meter`/`Fieldset`/`Optgroup`/`Datalist`, ~18 plain tags by codegen; media out |
 
 ### 9.1a Two-way input idiom (decided)
 
@@ -1718,6 +1719,76 @@ greps the SSR deep path (`/other` renders only `/other`'s route).
    browser client for it ships niche value now and burns down every
    browser-side unknown (cookie auth, qrc serving, reconnect) before the
    tree-sync is written.
+
+### 9.19a Vocabulary completion: SVG + stateful HTML (LANDED 2026-12-19)
+
+Audit after §9.12a: 39 typed elements; `Element { tag }` reaches any other
+tag, but (1) **SVG is impossible** — the patcher builds every node with
+`createElement`, so `Element { tag: "svg" }` is an inert HTMLUnknownElement,
+and (2) stateful HTML with no typed element cannot write back. One slice:
+
+**1. SVG namespace — inherited, not tabled.** The namespace of a new node is
+decided in `_ins` from its parent: `svg` starts SVG; a child of an SVG node is
+SVG; `foreignObject`'s children go back to HTML. So the generic
+`Element { tag: "linearGradient" }` inside an `Svg` just works — the schema
+needs no per-tag namespace flag. Consequences in the patcher:
+- `createElementNS(SVG_NS, tag)`; tags are case-sensitive (`linearGradient`,
+  `foreignObject`) — the hydrate/adopt tag compare becomes case-insensitive
+  (`tagName` keeps SVG case, the frame's tag is verbatim).
+- `class` route: `el.className` is a read-only `SVGAnimatedString` on SVG →
+  `setAttribute("class")` for SVG nodes.
+- `prop` route on SVG: every typed SVG attribute is `route: attr` with an
+  exact `attrName` (`viewBox`, `stroke-width`) — no DOM-property writes.
+- `html` route on an SVG node: refused (warning once), the sanitizer is HTML.
+- `visible` (inline `display:none`), `css`, `attrs`, events, hooks: unchanged
+  (SVGElement has `style`, `addEventListener`).
+- SSR: the HTML parser namespaces inline `<svg>` itself and fixes attribute
+  case; `wui-html.cpp` only needs `isVoid` untouched and self-closing NOT
+  emitted (`<circle ...></circle>` is valid in HTML-embedded SVG).
+
+**Typed SVG set** (tag-verbatim capitalization, §9.10a): `Svg` (viewBox,
+width, height, preserveAspectRatio), `G` (transform), `Path` (d), `Circle`
+(cx, cy, r), `Ellipse`, `Rect` (x, y, width, height, rx, ry), `Line`,
+`Polyline`/`Polygon` (points), `Text` (x, y, textAnchor → `text-anchor`;
+content via the base `text`). Presentation attrs shared by all shapes typed
+on each (fill, stroke, strokeWidth, opacity, transform) — CSS classes remain
+the preferred styling. Rest (`Defs`, gradients, `Use`, `ClipPath`) via
+`Element { tag }`. `Text` shadows nothing (no QtQuick in Wui).
+
+**2. Stateful HTML:**
+- `Details` — `open` (bool, prop, **owned**), `toggled(bool open)` on DOM
+  `toggle` (new extractor `open`); `Summary` plain.
+- `Progress` — `value`, `max` (real, prop; `value` unset = indeterminate,
+  hence `var`, §9.17).
+- `Meter` — `value`, `min`, `max`, `low`, `high`, `optimum` (real, prop).
+- `Fieldset` — `disabled` (bool, prop: disables the whole group); `Legend`.
+- `Optgroup` — `label` (attr), `disabled`; `Datalist` (wired to an `Input`
+  through `attrs: ({ id: … })` / `attrs: ({ list: … })` — no typed DOM id).
+
+**3. Plain tags, codegen only:** `Br`, `H5`, `H6`, `Dl`, `Dt`, `Dd`,
+`Blockquote` (cite), `Figure`, `Figcaption`, `Caption`, `Tfoot`, `Kbd`,
+`Sub`, `Sup`, `Mark`, `Time` (dateTime → `datetime`), `Abbr`, `Output`.
+
+**Landed as written**, with two notes: the dashboard gauge draws its arc as
+a `stroke-dasharray` on a `Circle` (simpler than a `Path` arc; through
+`attrs`), and SSR needed no change at all — the HTML parser namespaces
+`<svg>`, restores `viewBox`/`foreignObject` case, and the hydrate tag
+compare is now case-insensitive. Tests: `wui-dom-check.js vocab`
+(`fixtures/wui-vocab.qml`) in rung1 — namespaces incl. a generic
+`linearGradient` and foreignObject's HTML child, class via setAttribute,
+exact-case attrs, bound `d`, unset `Progress.value`, `Details` write-back +
+`toggled`, SVG/details in the first paint.
+
+**Out:** `Audio`/`Video` (typed play state — wait for a use; `SoundEffect`
+covers alerts), `Iframe`, MathML.
+
+**Proof (examples are stress-tests):** the dashboard gets an SVG ring gauge
+per metric (a `Path` arc whose `d` binds to the value, threshold colour by
+class) and the alarm panel goes into a `Details`; memory as a `Meter`.
+**Tests:** `wui-dom-check.js dom` — fake DOM grows `createElementNS` +
+`namespaceURI`; check svg/child/foreignObject namespaces, `class` via
+setAttribute, `viewBox` exact case, `Details` write-back + `toggled`; `ssr`
+— an Svg renders and adopts without rebuild; codegen `--check`.
 
 ## 11. 2026-10 refresh — what the landed seams change
 

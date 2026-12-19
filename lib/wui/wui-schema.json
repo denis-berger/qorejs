@@ -464,6 +464,591 @@
           "args": []
         }
       }
+    },
+    "Details": {
+      "tag": "details",
+      "_doc": "§9.19a: `open` is input-owned — the user opening it writes back; `toggled` fires for both sides.",
+      "props": {
+        "open": {
+          "type": "bool",
+          "route": "prop",
+          "owned": true
+        }
+      },
+      "events": {
+        "toggled": {
+          "dom": "toggle",
+          "args": [
+            [
+              "open",
+              "bool"
+            ]
+          ]
+        }
+      }
+    },
+    "Summary": {
+      "tag": "summary",
+      "props": {}
+    },
+    "Progress": {
+      "tag": "progress",
+      "_doc": "§9.19a: `value` unset = indeterminate bar (§9.17: var).",
+      "props": {
+        "value": {
+          "type": "var",
+          "route": "prop"
+        },
+        "max": {
+          "type": "var",
+          "route": "prop"
+        }
+      }
+    },
+    "Meter": {
+      "tag": "meter",
+      "props": {
+        "value": {
+          "type": "var",
+          "route": "prop"
+        },
+        "min": {
+          "type": "var",
+          "route": "prop"
+        },
+        "max": {
+          "type": "var",
+          "route": "prop"
+        },
+        "low": {
+          "type": "var",
+          "route": "prop"
+        },
+        "high": {
+          "type": "var",
+          "route": "prop"
+        },
+        "optimum": {
+          "type": "var",
+          "route": "prop"
+        }
+      }
+    },
+    "Fieldset": {
+      "tag": "fieldset",
+      "props": {
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        }
+      }
+    },
+    "Legend": {
+      "tag": "legend",
+      "props": {}
+    },
+    "Optgroup": {
+      "tag": "optgroup",
+      "props": {
+        "label": {
+          "type": "string",
+          "route": "attr"
+        },
+        "disabled": {
+          "type": "bool",
+          "route": "prop"
+        }
+      }
+    },
+    "Datalist": {
+      "tag": "datalist",
+      "_doc": "§9.19a: give it attrs: ({ id: \"x\" }) and the Input attrs: ({ list: \"x\" }).",
+      "props": {}
+    },
+    "Br": {
+      "tag": "br",
+      "props": {}
+    },
+    "H5": {
+      "tag": "h5",
+      "props": {}
+    },
+    "H6": {
+      "tag": "h6",
+      "props": {}
+    },
+    "Dl": {
+      "tag": "dl",
+      "props": {}
+    },
+    "Dt": {
+      "tag": "dt",
+      "props": {}
+    },
+    "Dd": {
+      "tag": "dd",
+      "props": {}
+    },
+    "Figure": {
+      "tag": "figure",
+      "props": {}
+    },
+    "Figcaption": {
+      "tag": "figcaption",
+      "props": {}
+    },
+    "Caption": {
+      "tag": "caption",
+      "props": {}
+    },
+    "Tfoot": {
+      "tag": "tfoot",
+      "props": {}
+    },
+    "Kbd": {
+      "tag": "kbd",
+      "props": {}
+    },
+    "Sub": {
+      "tag": "sub",
+      "props": {}
+    },
+    "Sup": {
+      "tag": "sup",
+      "props": {}
+    },
+    "Mark": {
+      "tag": "mark",
+      "props": {}
+    },
+    "Abbr": {
+      "tag": "abbr",
+      "props": {}
+    },
+    "Output": {
+      "tag": "output",
+      "props": {}
+    },
+    "Blockquote": {
+      "tag": "blockquote",
+      "props": {
+        "cite": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Time": {
+      "tag": "time",
+      "props": {
+        "dateTime": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "datetime"
+        }
+      }
+    },
+    "Svg": {
+      "tag": "svg",
+      "_doc": "§9.19a: starts an SVG subtree — every descendant (typed or `Element { tag }`) is created in the SVG namespace, except inside foreignObject. Attributes are exact-case (`viewBox`).",
+      "props": {
+        "viewBox": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "viewBox"
+        },
+        "width": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "width"
+        },
+        "height": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "height"
+        },
+        "preserveAspectRatio": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "preserveAspectRatio"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "G": {
+      "tag": "g",
+      "props": {
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Path": {
+      "tag": "path",
+      "props": {
+        "d": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "d"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Circle": {
+      "tag": "circle",
+      "props": {
+        "cx": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "cx"
+        },
+        "cy": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "cy"
+        },
+        "r": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "r"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Ellipse": {
+      "tag": "ellipse",
+      "props": {
+        "cx": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "cx"
+        },
+        "cy": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "cy"
+        },
+        "rx": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "rx"
+        },
+        "ry": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "ry"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Rect": {
+      "tag": "rect",
+      "props": {
+        "x": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "x"
+        },
+        "y": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "y"
+        },
+        "width": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "width"
+        },
+        "height": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "height"
+        },
+        "rx": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "rx"
+        },
+        "ry": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "ry"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Line": {
+      "tag": "line",
+      "props": {
+        "x1": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "x1"
+        },
+        "y1": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "y1"
+        },
+        "x2": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "x2"
+        },
+        "y2": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "y2"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Polyline": {
+      "tag": "polyline",
+      "props": {
+        "points": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "points"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Polygon": {
+      "tag": "polygon",
+      "props": {
+        "points": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "points"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
+    },
+    "Text": {
+      "tag": "text",
+      "_doc": "§9.19a: SVG <text>; content is the base `text`.",
+      "props": {
+        "x": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "x"
+        },
+        "y": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "y"
+        },
+        "textAnchor": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "text-anchor"
+        },
+        "dominantBaseline": {
+          "type": "string",
+          "route": "attr",
+          "attrName": "dominant-baseline"
+        },
+        "fill": {
+          "type": "string",
+          "route": "attr"
+        },
+        "stroke": {
+          "type": "string",
+          "route": "attr"
+        },
+        "strokeWidth": {
+          "type": "var",
+          "route": "attr",
+          "attrName": "stroke-width"
+        },
+        "opacity": {
+          "type": "var",
+          "route": "attr"
+        },
+        "transform": {
+          "type": "string",
+          "route": "attr"
+        }
+      }
     }
   }
 }

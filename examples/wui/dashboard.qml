@@ -192,6 +192,25 @@ Page {
         killPid = 0;
     }
 
+    // A ring gauge in SVG (§9.19a): the track and the value are two circles,
+    // the value drawn as a dash of `frac` of the circumference, starting at
+    // 12 o'clock. `hot` switches the colour through CSS.
+    component Gauge: Svg {
+        property real frac: 0
+        property bool hot: false
+        property string label
+        readonly property real circ: 2 * Math.PI * 42
+        classes: hot ? ["gauge", "hot"] : ["gauge"]
+        viewBox: "0 0 100 100"
+        Circle { classes: ["track"]; cx: 50; cy: 50; r: 42 }
+        Circle {
+            classes: ["value"]; cx: 50; cy: 50; r: 42; transform: "rotate(-90 50 50)"
+            visible: frac > 0          // a round cap would leave a dot at 0
+            attrs: ({ "stroke-dasharray": (Math.max(0, Math.min(1, frac)) * circ).toFixed(1) + " " + circ.toFixed(1) })
+        }
+        Text { x: 50; y: 50; textAnchor: "middle"; dominantBaseline: "central"; text: label }
+    }
+
     Timer { interval: 1000; running: true; repeat: true; onTriggered: { page.sample(); page.checkAlarms() } }
     // The /proc scan's Timer lives inside the /processes Route below: under
     // perViewer the document's path is not any single viewer's, but the route
@@ -273,7 +292,8 @@ Page {
                     Article {
                         classes: ["card"]
                         H2 { text: "Load" }
-                        P { classes: ["big"]; text: page.load[0].toFixed(2) }
+                        Gauge { frac: page.load[0] / page.loadAlarmAt; hot: page.raised.indexOf("load") >= 0
+                                label: page.load[0].toFixed(2) }
                         Small { text: "5 min " + page.load[1].toFixed(2) + " · 15 min " + page.load[2].toFixed(2)
                                       + " · " + page.cores + " cores"
                                       + (page.narrow ? "" : " · graph 0–" + page.sparkScale) }
@@ -321,26 +341,32 @@ Page {
                         classes: ["card"]
                         H2 { text: "Memory" }
                         P { classes: ["big"]; text: Math.round(page.memUsedPct) + "%" }
-                        Div { classes: ["meter"]; Span { css: ({ width: page.memUsedPct.toFixed(1) + "%" }) } }
+                        // A native <meter>: the browser colours it by low/high/optimum.
+                        Meter { classes: ["mem"]; value: page.memUsedPct; max: 100; low: 70; high: 90; optimum: 0 }
                         Small { text: page.mib(page.memTotalKb - page.memAvailKb) + " of " + page.mib(page.memTotalKb) }
                     }
                     Article {
                         classes: ["card"]
                         H2 { text: "Temperature" }
-                        P { classes: ["big"]; text: page.tempC < 0 ? "—" : page.tempC.toFixed(1) + " °C" }
+                        Gauge { frac: page.tempC < 0 ? 0 : page.tempC / 100; hot: page.raised.indexOf("temperature") >= 0
+                                label: page.tempC < 0 ? "—" : page.tempC.toFixed(1) + "°" }
                         Small { text: page.zone ? page.zone.split("/").slice(-2, -1)[0] : "no thermal zone" }
                     }
                     Article {
                         classes: ["card"]
                         H2 { text: "Alarms" }
                         P { classes: ["big"]; text: page.raised.length ? page.raised.join(", ") : "none" }
-                        Small { text: "load ≥ " + page.loadAlarmAt.toFixed(1) + " · memory ≥ 90% · temp ≥ 80 °C" }
-                        Div {
+                        // Folded by default; a viewer's open/close is theirs
+                        // (per connection) and writes back like an input.
+                        Details {
+                            Summary { text: "load ≥ " + page.loadAlarmAt.toFixed(1) + " · memory ≥ 90% · temp ≥ 80 °C" }
+                            Div {
                             classes: ["bar"]
                             Button { text: "−"; title: "load alarm lower"
                                      onClicked: page.loadAlarmAt = Math.max(0.5, page.loadAlarmAt - 0.5) }
                             Button { text: "+"; title: "load alarm higher"; onClicked: page.loadAlarmAt += 0.5 }
                             Button { text: "Test alarm"; onClicked: page.ring(["test"]) }
+                            }
                         }
                     }
                     Article {

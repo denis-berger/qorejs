@@ -59,8 +59,6 @@ main { flex: 1; min-width: 0; padding: 1rem 1.25rem 2rem; }
 .spark { display: flex; align-items: flex-end; gap: 2px; height: 2.6rem; margin-top: .6rem; }
 .spark span { flex: 0 0 calc(100% / 30 - 2px); min-height: 1px; background: var(--bar); border-radius: 1px 1px 0 0;
               transition: height .3s; }
-.meter { height: .5rem; margin: .3rem 0 .4rem; background: var(--line); border-radius: 999px; overflow: hidden; }
-.meter span { display: block; height: 100%; background: var(--accent); transition: width .5s; }
 
 table { width: 100%; border-collapse: collapse; background: var(--panel);
         border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -81,3 +79,13 @@ dialog { background: var(--panel); color: inherit; border: 1px solid var(--line)
          border-radius: 10px; padding: 1rem 1.2rem; max-width: 26rem; }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
 dialog .bar { justify-content: flex-end; }
+
+/* SVG ring gauge (§9.19a) */
+.gauge { display: block; width: 7rem; height: 7rem; margin: .25rem 0; }
+.gauge circle { fill: none; stroke-width: 9; }
+.gauge .track { stroke: var(--line, #ddd); }
+.gauge .value { stroke: var(--accent, #2a7); stroke-linecap: round; transition: stroke-dasharray .4s; }
+.gauge.hot .value { stroke: #d33; }
+.gauge text { font-size: 20px; font-weight: 600; fill: currentColor; }
+meter.mem { width: 100%; height: 1rem; }
+details summary { cursor: pointer; }

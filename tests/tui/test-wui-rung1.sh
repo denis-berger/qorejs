@@ -206,6 +206,10 @@ stop_server
 echo "ok: capability elements — Clipboard, Notification, SoundEffect, PositionSource; permission/hidden/disconnect/resume, insecure; broadcast routing"
 
 # --- 8c. modal dialog (§9.15a) -------------------------------------------------------------
+start_server fixtures/wui-vocab.qml 127.0.0.1:0
+check vocab 'VOCAB OK'
+stop_server
+echo "ok: SVG namespace from the parent, Details write-back, Progress/Meter, SVG first paint"
 start_server fixtures/wui-dialog.qml 127.0.0.1:0 --broadcast
 check dialog 'DIALOG OK'
 grep -q "showModal()/close() are for <dialog>" "$tmp/srv.log" || die "a showModal() on a non-dialog not refused"
