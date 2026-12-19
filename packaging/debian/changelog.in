@@ -1,0 +1,5 @@
+qorejs (@PROJECT_VERSION@) unstable; urgency=medium
+
+  * Release @PROJECT_VERSION@, see @PROJECT_HOMEPAGE_URL@/releases
+
+ -- @QOREJS_PACKAGE_CONTACT@  @_pkg_date@

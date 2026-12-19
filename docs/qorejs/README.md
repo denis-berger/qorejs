@@ -46,7 +46,7 @@ zero marginal footprint on systems already shipping Qt6. Start with the
 - **[Binary data](10-binary-data.md)** — `QByteArray` ↔ `ArrayBuffer`.
 - **[Embedding](11-embedding.md)** — `installRuntimeOn` / `makeRuntime`, shared
   tracker, embedding in a Qt app.
-- **[Packaging (Buildroot)](12-buildroot.md)** — `QOREJS_BUILD_*` /
+- **[Packaging (Buildroot, Debian)](12-buildroot.md)** — `QOREJS_BUILD_*` /
   `BR2_PACKAGE_QOREJS_*`, versioning, the `qoreml` sibling host.
 
 For terminal UIs, see the [`Tui` docs](../tui/README.md). Runnable examples live

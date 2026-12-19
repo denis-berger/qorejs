@@ -25,6 +25,4 @@ target_link_libraries(qore-sql-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::Sql)
 target_compile_options(qore-sql-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/Sql/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/Sql"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-sql-module Qore/Sql)

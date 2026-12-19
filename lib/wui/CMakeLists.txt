@@ -60,7 +60,5 @@ if(EMSCRIPTEN)
 endif()
 
 if(NOT EMSCRIPTEN)
-    install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Wui/"
-            DESTINATION "${QML_INSTALL_DIR}/Wui"
-            PATTERN "*.qrc" EXCLUDE)
+    qore_install_qml_module(wui-module Wui)
 endif()

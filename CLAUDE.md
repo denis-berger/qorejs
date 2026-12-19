@@ -170,7 +170,11 @@ adds `<exe-dir>/../<libdir>/qt6/qml` to the import path). Buildroot:
 - **Version: single source of truth is `CMakeLists.txt` `project(... VERSION
   x.y.z)`**; never hardcode. Release: (1) bump CMake `VERSION`; (2) update
   `buildroot/package/qorejs/qorejs.mk` `QOREJS_VERSION`; (3) `git tag vX.Y
-  <commit>` (lightweight).
+  <commit>` (lightweight); (4) push the tag: `.github/workflows/release.yml`
+  builds amd64/arm64/armhf `.deb`s into a DRAFT release (`packaging/`,
+  `cmake/packaging.cmake`; a plugin's Qt lib goes in its `Recommends`). QML
+  modules install via `qore_install_qml_module()`, never `install(DIRECTORY)`
+  of a `.so` (keeps the build-tree RUNPATH).
 
 ## Testing
 

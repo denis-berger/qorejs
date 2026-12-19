@@ -26,6 +26,4 @@ target_link_libraries(qore-network-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::Network)
 target_compile_options(qore-network-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/Network/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/Network"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-network-module Qore/Network)

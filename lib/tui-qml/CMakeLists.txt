@@ -18,6 +18,4 @@ qt_add_qml_module(tuiqml-module
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/TuiQml
     QML_FILES ${TUIQML_FILES}
 )
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/TuiQml/"
-        DESTINATION "${QML_INSTALL_DIR}/TuiQml"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(tuiqml-module TuiQml)

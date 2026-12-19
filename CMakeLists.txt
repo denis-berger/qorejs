@@ -42,9 +42,12 @@ include(GNUInstallDirs)
 # qore-core symbol (e.g. Qore.Network; Sql/DBus don't, dropped by --as-needed).
 # Under a /usr prefix it's already on the default ld.so search path; this RPATH
 # lets a non-/usr / non-ldconfig'd install prefix resolve it without
-# LD_LIBRARY_PATH too. Absolute (prefix-fixed) — matches the fixed-prefix
-# Buildroot deploy model; not relocatable.
-list(APPEND CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+# LD_LIBRARY_PATH too. Skipped under /usr, where it would only repeat the
+# default path (and Debian policy forbids it). The $ORIGIN entries added by
+# qt_standard_project_setup / qore_install_qml_module cover `--prefix X`.
+if(NOT CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+    list(APPEND CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+endif()
 # A Qt outside the system lib dirs (e.g. /opt/Qt/6.12.0) stays on the installed
 # RPATH, so the install doesn't fall back to an older system Qt. System dirs
 # (the Buildroot case) are implicit and never added.
@@ -138,6 +141,7 @@ set(QML_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml" CACHE PATH
 # overridable QML_INSTALL_DIR — if you point QML_INSTALL_DIR at an absolute path,
 # set QML_IMPORT_PATH at runtime instead.
 set(QOREJS_QML_RELDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml")
+include(cmake/qml-install.cmake)   # qore_install_qml_module()
 
 # Where the shipped JS modules (lib/test.js, lib/cli.js, ...) install, relative
 # to the prefix. Plain `lib/`, not the multiarch libdir: JS is arch-independent,
@@ -231,3 +235,8 @@ add_custom_target(qorejs-aux-files SOURCES
     ${QOREJS_EXAMPLE_FILES}
     ${QOREJS_DOC_FILES}
     ${QOREJS_ROOT_DOCS})
+
+# `cpack` -> qorejs_<version>_<arch>.deb. Last: it snapshots the settings above.
+if(NOT EMSCRIPTEN)
+    include(cmake/packaging.cmake)
+endif()

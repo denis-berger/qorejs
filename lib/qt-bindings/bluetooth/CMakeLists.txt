@@ -28,6 +28,4 @@ target_link_libraries(qore-bluetooth-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::Bluetooth Qt6::DBus)
 target_compile_options(qore-bluetooth-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/Bluetooth/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/Bluetooth"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-bluetooth-module Qore/Bluetooth)

@@ -38,7 +38,5 @@ endif()
 # Install the loadable plugin + qmldir + .qmltypes into the QML import path so
 # external hosts (qml/qmlscene/qoreml) can dlopen it.
 if(NOT EMSCRIPTEN)
-    install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/"
-            DESTINATION "${QML_INSTALL_DIR}/Qore"
-            PATTERN "*.qrc" EXCLUDE)
+    qore_install_qml_module(qore-qml-module Qore FLAT)
 endif()

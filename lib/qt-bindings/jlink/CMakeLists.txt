@@ -32,6 +32,4 @@ target_link_libraries(qore-jlink-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::Network)
 target_compile_options(qore-jlink-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/JLink/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/JLink"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-jlink-module Qore/JLink)

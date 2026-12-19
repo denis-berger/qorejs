@@ -1,0 +1,104 @@
+# Debian packages for amd64, arm64 and armhf (ARMv7). A pushed tag v* also
+# creates a DRAFT release holding them: try the packages on real hardware, then
+# publish it by hand. The work is in packaging/*.sh, runnable without GitHub.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: CMake, Buildroot and tag versions agree
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          cmake=$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt | head -1)
+          buildroot=$(sed -n 's/^QOREJS_VERSION = //p' buildroot/package/qorejs/qorejs.mk)
+          echo "cmake=$cmake buildroot=$buildroot ref=$REF_NAME"
+          [ -n "$cmake" ] && [ "$cmake" = "$buildroot" ]
+          if [ "$REF_TYPE" = tag ]; then
+              # v0.13 and v0.13.0 both name 0.13.0
+              [ "v$cmake" = "$REF_NAME" ] || [ "v${cmake%.0}" = "$REF_NAME" ]
+          fi
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04, test: true }
+          - { arch: arm64, runner: ubuntu-24.04-arm, test: true }
+          - { arch: armhf, runner: ubuntu-24.04, test: false }   # cross-compiled
+    name: build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    timeout-minutes: 60   # a test whose helper program is missing can hang
+    steps:
+      - uses: actions/checkout@v7
+      - run: packaging/ci-build.sh ${{ matrix.arch }}
+      - if: matrix.test
+        run: packaging/ci-test.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  # Install into a clean system, as a user would.
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04, platform: linux/amd64 }
+          - { arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64 }
+          - { arch: armhf, runner: ubuntu-24.04, platform: linux/arm/v7 }
+    name: install ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb-${{ matrix.arch }}
+          path: dist
+      - if: matrix.arch == 'armhf'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm
+      - name: lean install, then with the recommended Qt modules
+        run: |
+          docker run --rm --platform ${{ matrix.platform }} -v "$PWD:/w:ro" debian:trixie \
+              /w/packaging/ci-install.sh
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: install
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum *.deb > SHA256SUMS
+          gh release create "$TAG" --draft --verify-tag --generate-notes \
+              --title "qorejs $TAG" *.deb SHA256SUMS

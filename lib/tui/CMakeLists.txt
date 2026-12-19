@@ -38,6 +38,4 @@ target_compile_options(tui-module PRIVATE -Wall -Wextra -Wpedantic)
 
 # Install the loadable plugin + qmldir + .qmltypes into the QML import path.
 # The .qrc is a build-time artifact; not needed at runtime.
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Tui/"
-        DESTINATION "${QML_INSTALL_DIR}/Tui"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(tui-module Tui)

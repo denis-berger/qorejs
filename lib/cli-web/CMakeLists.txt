@@ -24,6 +24,4 @@ qt_add_qml_module(cliweb-module
     QML_FILES ${CLIWEB_FILES}
     RESOURCES ${CLIWEB_WEB}
 )
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/CliWeb/"
-        DESTINATION "${QML_INSTALL_DIR}/CliWeb"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(cliweb-module CliWeb)

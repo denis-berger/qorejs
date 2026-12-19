@@ -27,6 +27,4 @@ target_link_libraries(qore-serial-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::SerialPort)
 target_compile_options(qore-serial-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/Serial/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/Serial"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-serial-module Qore/Serial)

@@ -17,6 +17,4 @@ qt_add_qml_module(logview-module
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/LogView
     QML_FILES ${LOGVIEW_FILES}
 )
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/LogView/"
-        DESTINATION "${QML_INSTALL_DIR}/LogView"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(logview-module LogView)

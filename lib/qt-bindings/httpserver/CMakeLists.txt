@@ -25,6 +25,4 @@ target_link_libraries(qore-httpserver-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::Network Qt6::HttpServer Qt6::WebSockets)
 target_compile_options(qore-httpserver-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/HttpServer/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/HttpServer"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-httpserver-module Qore/HttpServer)

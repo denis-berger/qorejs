@@ -24,6 +24,4 @@ target_link_libraries(qore-dbus-module PRIVATE
     qore-core Qt6::Core Qt6::Qml Qt6::DBus)
 target_compile_options(qore-dbus-module PRIVATE -Wall -Wextra -Wpedantic)
 
-install(DIRECTORY "${CMAKE_BINARY_DIR}/qml/Qore/DBus/"
-        DESTINATION "${QML_INSTALL_DIR}/Qore/DBus"
-        PATTERN "*.qrc" EXCLUDE)
+qore_install_qml_module(qore-dbus-module Qore/DBus)

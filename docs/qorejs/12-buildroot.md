@@ -1,4 +1,4 @@
-# Packaging (Buildroot)
+# Packaging (Buildroot, Debian)
 
 qorejs is designed for Buildroot-based embedded images. The `qorejs` binary
 itself links only Qt **Core** + **Qml**; the optional Qt modules (Network, Sql,
@@ -39,6 +39,26 @@ runtime via [`require('qore:<name>')`](04-modules.md#the-qorename-scheme) or
 The package uses Buildroot's `cmake-package` infra (`buildroot/package/qorejs/`),
 depends on `qt6base` + `qt6declarative`, and is MIT-licensed.
 
+## Debian packages
+
+`cpack` in a build configured with `-DCMAKE_INSTALL_PREFIX=/usr` writes one
+`qorejs_<version>_<arch>.deb` with the interpreter and every plugin
+(`cmake/packaging.cmake`). Qt Core + Qml are `Depends`; the Qt modules only
+plugins need are `Recommends`, so `--no-install-recommends` gives a lean install
+in which `require('qore:sql')` etc. throw, naming the missing library. A new
+plugin that links another Qt module needs that list extended;
+`packaging/check-deb.sh` fails until it is.
+
+| Script (root, clean Debian 13) | Does |
+|--------------------------------|------|
+| `packaging/ci-build.sh amd64\|arm64\|armhf` | build + static checks + `lintian`, result in `dist/` |
+| `packaging/ci-test.sh amd64\|arm64` | the test suite on that build |
+| `packaging/ci-install.sh` | install from `dist/`, lean then full, and smoke-test |
+
+`.github/workflows/release.yml` runs them for all three architectures. `armhf` is
+cross-compiled on amd64 (`cmake/toolchain-armhf.cmake`) and smoke-tested under
+QEMU only. It is ARMv7: Pi 2 and newer, not Pi 1 / Zero / Zero W.
+
 ## qoreml
 
 `qoreml` is the lean sibling host: a minimal `QCoreApplication` + `QQmlEngine`
@@ -61,6 +81,8 @@ QPA platform, no QtGui) — by design.
 2. Update `QOREJS_VERSION` in `buildroot/package/qorejs/qorejs.mk` (manual —
    Buildroot can't read CMake).
 3. `git tag vX.Y <commit>` (a lightweight tag).
+4. Push the tag: CI builds the packages into a **draft** GitHub release.
+5. Install them on a 32-bit and a 64-bit Raspberry Pi, then publish the draft.
 
 ## Notes
 
