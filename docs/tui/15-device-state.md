@@ -537,6 +537,8 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_REMOTE_ACL=<file.json>` | device | per-peer authz, JSON form (supersedes the env list); carries per-principal log grants and the `src` capability the env form cannot express |
 | `QOREJS_REMOTE_PRINCIPAL_TOKEN=<c>` | client | this peer's identity for the in-band `hello`, when the admission secret above is shared across peers. Defaults to `QOREJS_REMOTE_TOKEN` |
 | `QOREJS_MAX_PENDING=<n>` | device | most peers that may hold a socket without having sent `hello` (default 8; `0` disables the cap) |
+| `QOREJS_MAX_MESSAGE=<MiB>` | device | largest message a peer may send (default 4; `0` disables the limit). A larger one ends the connection with code 1009 |
+| `QOREJS_MAX_BACKLOG=<MiB>` | device | most unread data kept for one peer (default 8; `0` disables the limit). A peer over it is dropped at the next frame; it may reconnect and gets a fresh dump |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own page (IP literal, `localhost`, `<hostname>.local`) is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
 | `QOREJS_MDNS=0\|1`, `QOREJS_MDNS_NAME` | device | announce on the LAN as `_qorejs._tcp` (see [Discovery](#discovery)). Unset: only when bound to a wildcard address; `0` never; `1` always |
 | `QOREJS_QR=0\|inverse` | device | the page address as a QR code on the console at start (default on; `inverse` for a dark terminal) |

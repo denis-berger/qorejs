@@ -1,13 +1,12 @@
 #pragma once
 
 #include "tui/render/ansi-emitter.h"     // ColorTier
-#include "tui/terminal/ansi-tty.h"
+#include "tui/terminal/device-ansi-tty.h"
 #include "tui/terminal/restore-sequences.h"
 
 #include <QByteArray>
 #include <QByteArrayView>
 #include <QIODevice>
-#include <QPointer>
 #include <QSize>
 #include <QTimer>
 
@@ -49,13 +48,11 @@
 // the client's local line editing comes back, and a dropped connection
 // (readChannelFinished) surfaces as closed(). Header-only for the same reason
 // StreamTty is: no signals of its own, so no Q_OBJECT/moc.
-class TelnetTty : public TuiAnsiTty {
+class TelnetTty : public DeviceTty {
 public:
     explicit TelnetTty(QIODevice* device, QObject* parent = nullptr)
-        : TuiAnsiTty(parent), m_device(device)
+        : DeviceTty(device, parent)
     {
-        Q_ASSERT(device);
-        device->setParent(this);   // take ownership — lifetime tied to the tty
         connect(device, &QIODevice::readyRead, this, [this] {
             if (!m_device)
                 return;
@@ -115,14 +112,14 @@ public:
             return false;
         sendNegotiation();      // the first render is the first OPEN device proof
         if (!ansi.contains(char(0xff)))          // the common case: plain ANSI
-            return m_device->write(ansi) >= 0;
+            return send(ansi);
         QByteArray esc = ansi;                   // payload 0xFF must be doubled
         int at = 0;
         while ((at = esc.indexOf(char(0xff), at)) >= 0) {
             esc.insert(at + 1, char(0xff));
             at += 2;
         }
-        return m_device->write(esc) >= 0;
+        return send(esc);
     }
     QSize size() const override { return m_size; }
     tui::ColorTier colorTier() const override { return m_tier; }
@@ -133,13 +130,10 @@ public:
     void start() override {}                    // device is already open
     void stop() override
     {
-        if (m_device && !m_restore.isEmpty()) {
-            writeRaw(cmd3(kWont, kOptEcho));    // give local line editing back
-            writeRaw(cmd3(kWont, kOptSga));
-            m_device->write(m_restore);
-            if (!m_peerGone)
-                m_device->waitForBytesWritten(200);
-            m_restore.clear();
+        if (!m_restore.isEmpty()) {
+            send(cmd3(kWont, kOptEcho));        // give local line editing back
+            send(cmd3(kWont, kOptSga));
+            sendRestore();
         }
     }
     void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
@@ -156,11 +150,6 @@ private:
         b.append(char(kIac)).append(char(cmd)).append(char(opt));
         return b;
     }
-    void writeRaw(const QByteArray& b)
-    {
-        if (m_device)
-            m_device->write(b);
-    }
 
     // Ask for what a remote screen needs (see the negotiation policy above):
     // WILL ECHO + WILL SGA (character-at-a-time, the raw-mode analogue) and
@@ -173,10 +162,10 @@ private:
         if (m_negotiated || !m_device)
             return;
         m_negotiated = true;
-        writeRaw(cmd3(kWill, kOptEcho));
-        writeRaw(cmd3(kWill, kOptSga));
-        writeRaw(cmd3(kDo, kOptNaws));
-        writeRaw(cmd3(kDo, kOptTtype));
+        send(cmd3(kWill, kOptEcho));
+        send(cmd3(kWill, kOptSga));
+        send(cmd3(kDo, kOptNaws));
+        send(cmd3(kDo, kOptTtype));
     }
 
     // The readiness transition (see class comment). sizeChanged is emitted
@@ -187,8 +176,8 @@ private:
         if (m_ready)
             return;
         m_ready = true;
-        if (m_altScreen && m_device)
-            m_device->write(tui::kEnterAlt);
+        if (m_altScreen)
+            send(tui::kEnterAlt);
         emit sizeChanged();
     }
 
@@ -250,11 +239,11 @@ private:
     void handleCmd(quint8 c, quint8 opt)
     {
         if (c == kDo && (opt == kOptEcho || opt == kOptSga))
-            writeRaw(cmd3(kWill, opt));
+            send(cmd3(kWill, opt));
         else if (c == kDo)
-            writeRaw(cmd3(kWont, opt));
+            send(cmd3(kWont, opt));
         else if (c == kWill && !(opt == kOptNaws || opt == kOptTtype))
-            writeRaw(cmd3(kDont, opt));
+            send(cmd3(kDont, opt));
         // DONT / WONT: accepted silently (RFC 854 — no reply needed).
     }
 
@@ -287,13 +276,10 @@ private:
         }
     }
 
-    QPointer<QIODevice> m_device;
-    QSize               m_size{80, 24};
-    tui::ColorTier      m_tier = tui::ColorTier::Ansi16;
-    QByteArray          m_restore;
-    QByteArray          m_rx;
-    bool                m_ready      = false;
-    bool                m_negotiated = false;
-    bool                m_altScreen  = false;
-    bool                m_peerGone   = false;
+    QSize          m_size{80, 24};
+    tui::ColorTier m_tier = tui::ColorTier::Ansi16;
+    QByteArray     m_rx;
+    bool           m_ready      = false;
+    bool           m_negotiated = false;
+    bool           m_altScreen  = false;
 };

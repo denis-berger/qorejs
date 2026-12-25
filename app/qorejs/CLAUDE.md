@@ -40,6 +40,9 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   deferred). Addresses via `shared.parseBind`/`urlHost`, document paths via
   `shared.docUrl` — never `"file://" + path`.
 - `_authorize` is asked about every member `_acl` lets through, named or not.
+- Every `HttpServer` of a host goes through `shared.limitServer()` (body 64 KiB,
+  `QOREJS_MAX_MESSAGE` 4 MiB, `QOREJS_MAX_BACKLOG` 8 MiB; a peer over it is dropped).
+  On `tcp://` the terminal does the same (`DeviceTty`, `lib/tui/terminal/`).
 - A device value may have no JSON form: send through `sendTo`/`broadcast` only.
 - Multi-client tests assert only peer-LOCAL invariants.
 - The connect-time dump lands AFTER `Component.onCompleted` (bindings fine,

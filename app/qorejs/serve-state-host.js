@@ -435,6 +435,7 @@ function main() {
 
     // --- serve ---
     var server = new HttpServer();
+    shared.limitServer(server);
     // The server must outlive main(): a JS-constructed binding is
     // JavaScriptOwnership, and while GcPin now keeps a LISTENING server alive
     // regardless (lib/qore-core/gc-pin.h), keeping the handle reachable makes

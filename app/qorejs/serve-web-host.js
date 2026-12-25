@@ -144,6 +144,7 @@ function main() {
     Log.trackOrigins(true);
 
     var server = new HttpServer();
+    shared.limitServer(server);
     var globals = (function () { return this; })();     // quirk #32
     globals.__wuiServer = server;                        // outlive main() (GcPin aside)
 

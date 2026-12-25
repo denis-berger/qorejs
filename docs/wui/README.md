@@ -150,6 +150,10 @@ and at most half of `QOREJS_MAX_SESSIONS` wait in all, so sockets always find
 room. Past that, the page is the empty shell, which still works. Use
 `--no-ssr` to turn rendering off altogether.
 
+A browser that leaves more than `QOREJS_MAX_BACKLOG` MiB (default 8) unread is
+disconnected, and one that sends a message over `QOREJS_MAX_MESSAGE` MiB (default 4) too;
+`0` turns either limit off. The page reconnects by itself.
+
 **`--broadcast`** serves ONE instance to every browser: a dashboard, a kiosk,
 a status board. Every viewer sees the same state and can drive it, and one
 viewer's typing shows up on the others. In this mode `Page.broadcast` is true,

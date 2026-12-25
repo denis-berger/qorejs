@@ -65,6 +65,9 @@ interface (`terminal/ansi-tty.h`) with several implementations, selected in the
 | `StreamTty` (`stream-ansi-tty.h`) | `ttyProtocol: "stream"` / chosen by `AutoTty` | a `QIODevice` endpoint speaking the §7.1 frames — socket/pipe (terminal-abstraction §5.3). |
 | `TelnetTty` (`telnet-ansi-tty.h`) | `ttyProtocol: "telnet"` / chosen by `AutoTty` | a stock telnet client — IAC negotiation, NAWS size, TTYPE tier. |
 
+`StreamTty` and `TelnetTty` share the base `DeviceTty` (`device-ansi-tty.h`): it owns the
+device, and gives a peer up (`closed()`) that leaves more than 8 MiB unread.
+
 `LocalTtyAnsiTty` alone returns `ownsControllingTerminal() == true`: there is one
 controlling terminal per process, so at most one such `Screen` may exist. Every
 other impl returns `false` and multiplies freely — one `Screen` per socket, N on

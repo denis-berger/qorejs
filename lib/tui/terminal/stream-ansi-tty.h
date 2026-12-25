@@ -1,7 +1,7 @@
 #pragma once
 
 #include "tui/render/ansi-emitter.h"     // ColorTier
-#include "tui/terminal/ansi-tty.h"
+#include "tui/terminal/device-ansi-tty.h"
 #include "tui/terminal/restore-sequences.h"
 
 #include <QByteArray>
@@ -10,7 +10,6 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QLatin1StringView>
-#include <QPointer>
 #include <QSize>
 
 // StreamTty — a TuiAnsiTty backed by any open QIODevice (a connected
@@ -62,13 +61,11 @@
 // wires the device via connect-lambdas. Do NOT add Q_OBJECT here (would force a
 // .cpp and break header-only); the inherited colorTierChanged/sizeChanged signals
 // are emitted through the base exactly like dataReceived/closed already are.
-class StreamTty : public TuiAnsiTty {
+class StreamTty : public DeviceTty {
 public:
     explicit StreamTty(QIODevice* device, QObject* parent = nullptr)
-        : TuiAnsiTty(parent), m_device(device)
+        : DeviceTty(device, parent)
     {
-        Q_ASSERT(device);
-        device->setParent(this);   // take ownership — lifetime tied to the tty
         connect(device, &QIODevice::readyRead, this, [this] {
             if (!m_device)
                 return;
@@ -116,10 +113,7 @@ public:
         }
     }
 
-    bool write(const QByteArray& ansi) override
-    {
-        return m_device && m_device->write(ansi) >= 0;
-    }
+    bool write(const QByteArray& ansi) override { return send(ansi); }
     QSize size() const override { return m_size; }
     tui::ColorTier colorTier() const override { return m_tier; }
     bool isInteractive() const override { return true; }   // runs the input pipeline
@@ -127,25 +121,9 @@ public:
     void setRawMode(bool) override {}      // client owns its termios
     void setAltScreen(bool a) override { m_altScreen = a; }  // remembered for the handshake enter
     void start() override {}               // device is already open; enter fires at handshake
-    void stop() override
-    {
-        // Send the registered teardown bytes once (§5.3) so a still-open client
-        // is restored; a dropped connection self-resets at the client. Idempotent.
-        // stop() runs at aboutToQuit (host hook) with the event loop unwinding,
-        // so block until the bytes actually leave the socket — otherwise they
-        // sit in the write buffer and die with the process. waitForBytesWritten
-        // is a QIODevice virtual (QAbstractSocket overrides it); QtCore-safe.
-        // Skip the block when the peer already left (readChannelFinished fired):
-        // the restore is undeliverable there, and blocking would log a benign
-        // "waitForBytesWritten not allowed in UnconnectedState". No connection-
-        // state polling and no QtNetwork dep — just the event we already had.
-        if (m_device && !m_restore.isEmpty()) {
-            m_device->write(m_restore);
-            if (!m_peerGone)
-                m_device->waitForBytesWritten(200);
-            m_restore.clear();
-        }
-    }
+    // Send the registered teardown bytes once (§5.3) so a still-open client is
+    // restored; a dropped connection self-resets at the client. Idempotent.
+    void stop() override { sendRestore(); }
     void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
 
 private:
@@ -228,8 +206,8 @@ private:
         m_size = s;
         if (!m_handshakeDone) {
             m_handshakeDone = true;
-            if (m_altScreen && m_device)
-                m_device->write(tui::kEnterAlt);   // enter alt screen + hide cursor
+            if (m_altScreen)
+                send(tui::kEnterAlt);              // enter alt screen + hide cursor
         }
         emit sizeChanged();                        // unconditional: first render trigger
     }
@@ -252,12 +230,9 @@ private:
         return tui::ColorTier::Ansi16;            // default / "16" / unknown
     }
 
-    QPointer<QIODevice> m_device;
-    QSize               m_size{80, 24};
-    tui::ColorTier      m_tier = tui::ColorTier::Ansi16;
-    QByteArray          m_restore;
-    QByteArray          m_rx;                  // inbound accumulator (framed)
-    bool                m_handshakeDone = false;
-    bool                m_altScreen     = false;
-    bool                m_peerGone      = false;   // readChannelFinished fired
+    QSize          m_size{80, 24};
+    tui::ColorTier m_tier = tui::ColorTier::Ansi16;
+    QByteArray     m_rx;                  // inbound accumulator (framed)
+    bool           m_handshakeDone = false;
+    bool           m_altScreen     = false;
 };

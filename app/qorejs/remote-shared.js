@@ -628,6 +628,21 @@ function maxPending() {
     return n === 0 ? Infinity : n > 0 ? n : 8;
 }
 
+// An environment variable in MiB, as bytes: 0 = -1 (no limit), anything unusable =
+// the default.
+function mebibytes(name, dflt) {
+    var n = parseFloat(Sys.getenv(name) || dflt);
+    return n === 0 ? -1 : Math.round((n > 0 ? n : dflt) * 1024 * 1024);
+}
+
+// What one peer of a serve host may make it hold in memory. Peers are strangers
+// until they have said hello, so this is less than HttpServer allows by itself.
+function limitServer(server) {
+    server.setMaximumBodySize(64 * 1024);           // a login form, the largest there is
+    server.setMaxAllowedIncomingMessageSize(mebibytes("QOREJS_MAX_MESSAGE", 4));
+    server.setMaximumBacklog(mebibytes("QOREJS_MAX_BACKLOG", 8));
+}
+
 // The ONLY way to resolve a peer-supplied token. Own-property lookup (never an
 // inherited Object.prototype member, see loadPrincipals) plus a shape check, so
 // nothing downstream can end up with an undefined role or an undefined — i.e.
@@ -1127,6 +1142,7 @@ module.exports = {
     loadPrincipals: loadPrincipals,
     lookupPrincipal: lookupPrincipal,
     maxPending: maxPending,
+    limitServer: limitServer,
     grantAllows: grantAllows,
     discoverOwnCategory: discoverOwnCategory,
     muteOwn: muteOwn,

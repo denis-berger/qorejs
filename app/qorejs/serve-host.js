@@ -268,6 +268,7 @@ if (!startupOk) {
     // without any Session plumbing.
     var { HttpServer } = require('qore:httpserver');
     server = new HttpServer();
+    shared.limitServer(server);
 
     // The wire log channel (§6.4) is OPT-IN: records still pass the host's ring
     // and stderr chain (LogCore is process-global), so shipping them to a peer
