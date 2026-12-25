@@ -19,7 +19,7 @@
 // through the same handler.
 
 ReplSession::ReplSession(QQmlEngine& engine, QObject* parent)
-    : QObject(parent), m_tty(::isatty(STDIN_FILENO) != 0)
+    : QObject(parent), m_engine(engine), m_tty(::isatty(STDIN_FILENO) != 0)
 {
     m_repl = new Repl(engine, this);
     m_notifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
@@ -40,9 +40,16 @@ void ReplSession::onReadyRead()
     ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
     if (n <= 0) {
         // EOF — Ctrl-D on an empty line, or a closed pipe. End the loop.
-        if (m_tty)
+        if (m_tty) {
             fputc('\n', stderr);
-        QCoreApplication::exit(m_exitCode);
+        } else if (!m_pending.isEmpty() || !m_buffer.isEmpty()) {
+            // The last line of a pipe need not end in a newline, and a block it
+            // leaves open will not be closed any more: let the engine report it.
+            m_buffer += QString::fromUtf8(m_pending);
+            m_pending.clear();
+            evaluateBuffer();
+        }
+        quit();
         return;
     }
 
@@ -57,10 +64,18 @@ void ReplSession::onReadyRead()
         m_pending = m_pending.mid(idx + 1);
         ingestLine(line);
         if (m_quit) {
-            QCoreApplication::exit(m_exitCode);
+            quit();
             return;
         }
     }
+}
+
+void ReplSession::quit()
+{
+    // Through the engine's own exit path (exit.cpp), where the first request
+    // wins: an exit(3) on the last line must not be undone by the EOF behind it.
+    m_notifier->setEnabled(false);
+    emit m_engine.exit(0);
 }
 
 void ReplSession::ingestLine(const QString& line)
@@ -74,7 +89,11 @@ void ReplSession::ingestLine(const QString& line)
         prompt();
         return;
     }
+    evaluateBuffer();
+}
 
+void ReplSession::evaluateBuffer()
+{
     QString src = m_buffer.trimmed();
     m_buffer.clear();
 
@@ -84,7 +103,6 @@ void ReplSession::ingestLine(const QString& line)
     }
     if (src == ".exit" || src == ".quit") {
         m_quit = true;
-        m_exitCode = 0;
         return;
     }
     if (src == ".help") {

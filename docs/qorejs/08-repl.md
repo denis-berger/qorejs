@@ -8,7 +8,8 @@ automatically:
   front-end**: real line editing, history, search, completion.
 - **Piped / non-TTY** → the **cooked-mode reader**: kernel line editing only
   (Backspace, Ctrl-W, Ctrl-U, Ctrl-D), no arrows or history. The test-friendly
-  fallback.
+  fallback. The end of a pipe ends the session: the last line needs no newline,
+  and the exit code is 0 unless a line called `exit(n)`.
 
 Both are event-loop-native: async output (timers, promises, signals) interleaves
 correctly, and `exit()` / `Qt.quit()` work.

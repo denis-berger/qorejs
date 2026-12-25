@@ -26,16 +26,18 @@ public:
 private:
     void onReadyRead();
     void ingestLine(const QString& line);
+    void evaluateBuffer();
+    void quit();
     void prompt();
     bool isBalanced(const QString& src) const;
 
+    QQmlEngine&      m_engine;
     Repl*            m_repl      = nullptr;
     QSocketNotifier* m_notifier  = nullptr;
     QByteArray       m_pending;   // bytes read but not yet newline-terminated
     QString          m_buffer;    // accumulated source awaiting brace balance
     bool             m_tty        = false;
     bool             m_quit       = false;
-    int              m_exitCode   = 0;
 };
 
 // Wire the REPL onto the engine: disable the tracker's auto-quit (so the loop

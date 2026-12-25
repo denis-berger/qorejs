@@ -44,6 +44,19 @@ out=$(printf 'Qt.formatDateTime(new Date(2024,0,15),"yyyy")\n' | "$BIN" -i)
 printf '' | "$BIN" -i >/dev/null 2>&1; rc=$?
 [[ "$rc" -eq 0 ]] || fail "empty EOF: got exit $rc, want 0"
 
+# --- the last line of a pipe needs no newline ---
+out=$(printf 'print(1)' | "$BIN" -i 2>&1)
+[[ "$out" == "1" ]] || fail "no final newline: got '$out', want '1'"
+out=$(printf '1+1\nfunction f() {' | "$BIN" -i 2>&1)
+grep -qx 2 <<<"$out" && grep -q 'SyntaxError' <<<"$out" \
+    || fail "a block left open at EOF is not reported:\n$out"
+
+# --- exit(n) on the last line is not undone by the EOF behind it ---
+for src in 'exit(3)\n' 'exit(3)'; do
+    printf "$src" | "$BIN" -i >/dev/null 2>&1; rc=$?
+    [[ "$rc" -eq 3 ]] || fail "exit(3) as '$src': got $rc, want 3"
+done
+
 # --- async + exit(): keep the pipe open so the timer fires before EOF ---
 ( printf 'setTimeout(function(){exit(7)},50)\n'; sleep 0.3 ) | "$BIN" -i >/dev/null 2>&1; rc=$?
 [[ "$rc" -eq 7 ]] || fail "async exit(7): got $rc, want 7"
