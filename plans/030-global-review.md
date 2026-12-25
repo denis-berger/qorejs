@@ -59,9 +59,9 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R0-3 | low | `tests/test-lognet.js` | Intermittent: 0 of 2 records received after 900 ms. Cause unknown. | unconfirmed (slice 12) |
 | R1-1 | critical | `app/qorejs-ca/qorejs-ca` (`die`) | `die()` calls the deferred `exit()` and returns, so every refusal carries on: a second `init` prints "a CA already exists" and then overwrites `ca-key.pem` and `ca.pem`; `issue` with a bad IP or no CA still reports "issued". `test-qorejs-ca.sh` checked only the exit code, which is 1 either way. | fixed (`c34b9ea`) |
 | R1-2 | high | `remote-shared.js` (`loadPrincipals`, `webSessions`), `serve-web-host.js` | `--serve-web` fails open: a set but unusable `QOREJS_REMOTE_TOKENS` / `_ACL` (bare token, misspelled `token` key) leaves zero credentials, so no login is asked and the app is served to everyone. The other hosts deny everybody instead. | fixed (`067fe2a`): all hosts refuse to start |
-| R1-3 | high | `lib/device-proxy.js` (`generateType`), `remote-state-host.js` | Code injection from the device: `f.id` goes raw into the generated QML, so a hostile or spoofed device runs code on the client. Repro wrote a file through `QFile`. Also: `f.name` is used as a file name (`../../x` writes outside the temp dir), and U+2028 in `typeName` ends the comment it is in. | open |
-| R1-4 | high | `serve-state-host.js` (`writer`), `lib/device-remote.qml` (`setProp`) | The writing client goes stale. Suppression covers every NOTIFY raised during the `set`, not only the written property: derived properties (`hot: temp > 30`) and a clamped value never reach the writer. The native proxy also never applies its own write, so `setTemp(50)` leaves `temp` at 20; the browser client is optimistic, the local relay follows the device. | open |
-| R1-5 | high | `remote-shared.js` (`resolvedHost`), `mdns-endpoint.js` | `mdns:<name>` takes ws/wss from the peer's TXT record, and an explicit scheme beats `QOREJS_TLS_CA`. A spoofed announcement with `scheme=ws` gets the bearer and hello tokens in clear text. Clear-text send with a CA configured reproduced; the mDNS half is a code trace. | open |
+| R1-3 | high | `lib/device-proxy.js` (`generateType`), `remote-state-host.js` | Code injection from the device: `f.id` goes raw into the generated QML, so a hostile or spoofed device runs code on the client. Repro wrote a file through `QFile`. Also: `f.name` is used as a file name (`../../x` writes outside the temp dir), and U+2028 in `typeName` ends the comment it is in; an object id of `__proto__` wrote device values into `Object.prototype` (found while fixing). | fixed (`bb95a6b`) |
+| R1-4 | high | `serve-state-host.js` (`writer`), `lib/device-remote.qml` (`setProp`) | The writing client goes stale. Suppression covers every NOTIFY raised during the `set`, not only the written property: derived properties (`hot: temp > 30`) and a clamped value never reach the writer. The native proxy also never applies its own write, so `setTemp(50)` leaves `temp` at 20; the browser client is optimistic, the local relay follows the device. | fixed (`3028c2c`) |
+| R1-5 | high | `remote-shared.js` (`resolvedHost`), `mdns-endpoint.js` | `mdns:<name>` takes ws/wss from the peer's TXT record, and an explicit scheme beats `QOREJS_TLS_CA`. A spoofed announcement with `scheme=ws` gets the bearer and hello tokens in clear text. Clear-text send with a CA configured reproduced; the mDNS half is a code trace. | fixed (`ef1fc89`) |
 | R1-6 | medium | `remote-client.qml` | `--remote-ui host:port` ignores `QOREJS_TLS_CA` when it picks a scheme and sends both tokens over plain ws; `--remote-state` picks wss. | open |
 | R1-7 | medium | `serve-state-host.js` (`allowed`) | `_authorize` is never consulted when no `_acl` rule covers the member, or there is no `_acl`: a document relying on the hook alone is fully open. The docs say only "after the rule". | open |
 | R1-8 | medium | `serve-state-host.js` (`sendTo`, `dropPeer`) | A value JSON cannot encode (a method returning a QObject, a circular `var`) retires the peer without closing its socket. The client still shows connected, its state is frozen and its calls never settle. | open |
@@ -81,7 +81,7 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R1-22 | low | serve hosts, `remote-state-host.js` (`qmlUrl`) | `"file://" + path` is not encoded: `a%20b/x.qml` does not load. `a#b/x.qml` fails too. | open |
 | R1-23 | low | serve hosts | `[::1]:4242` cannot be bound (brackets are passed on); `::1:4242` binds but prints an invalid URL. | open |
 | R1-24 | low | `repl-mode.cpp` (`onReadyRead`) | Piped `-i` drops a last line without a newline: `printf 'print(1)' \| qorejs -i` prints nothing, exit 0. | open |
-| R1-25 | low | `serve-state-host.js` (`set`, `srcget`) | A `set` of the wrong type gets no error frame. `srcget` reads the bundle before checking the capability, so a refused peer learns whether source is served. `methodSet` / `signalSet` are unused. (Code trace for `srcget`.) | open |
+| R1-25 | low | `serve-state-host.js` (`set`, `srcget`) | A `set` of the wrong type gets no error frame (fixed with R1-4). `srcget` reads the bundle before checking the capability, so a refused peer learns whether source is served. `methodSet` / `signalSet` are unused. (Code trace for `srcget`.) | open |
 
 ## Status record
 
@@ -114,6 +114,8 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
   trace", each was reproduced against the built binary on loopback.
 - R1-1 and R1-2 fixed at once, each with a regression test. The new
   `test-qorejs-ca.sh` fails on the old tool.
+- R1-3, R1-4 and R1-5 fixed next (`test-rung5-evil.sh`, `test-rung5-write.sh`,
+  `test-mdns-restart.sh` §7); the first two were seen failing on the unfixed build.
 - Not run: the wasm page host (build and phone) and BLE; both were only read.
   R1-3 also reaches the wasm host, where the page's `?ws=` names the device; not
   tried there.

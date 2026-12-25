@@ -28,6 +28,11 @@ qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-
 Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
+- The client trusts nothing a device sends: `proxy.frameError(f)` before an
+  `iface` frame is cached or generated from; wire keys only into null-prototype
+  tables; an mDNS answer never lowers the transport (`announcedLinkError`).
+- A `set` is not echoed to its writer; the writer IS sent derived properties and
+  the final value when it differs (`settleWrite`). Clients apply their own write.
 - Multi-client tests assert only peer-LOCAL invariants.
 - The connect-time dump lands AFTER `Component.onCompleted` (bindings fine,
   imperative reads not).
