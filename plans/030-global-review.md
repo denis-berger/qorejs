@@ -17,7 +17,7 @@ changes to a finished slice need only a diff review from there.
 | 1 | Remote/serve hosts, authz, TLS, device seam | `app/qorejs` (incl. `wasm/`), `app/qorejs-ca`, `lib/device-*` | 7.3k | done | `1784403` |
 | 2 | Core + runtime | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 4.0k | done | `53c0f22` |
 | 3 | Network + HTTP server | `lib/qt-bindings/{network,httpserver,lognet}` | 3.2k | done | `67f9737` |
-| 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | open | |
+| 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | reviewed, R4-1 to R4-21 to triage | `017fb76` |
 | 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | open | |
 | 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | open | |
 | 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | open | |
@@ -130,6 +130,27 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R3-20 | low | `js-tcp-server.cpp` | An accepted connection does not hold the event loop: the process ends when the server closes. | fixed |
 | R3-21 | low | `js-web-socket.cpp` | A message sent before the connection is up is dropped without a word; a second `open()` drops the first connection without `closed`. | fixed |
 | R3-22 | low | `js-ssl-socket.h`, `js-host-info.h`, `js-network-access-manager.cpp` | Comments claim a TLS server and a shim in `register-all.cpp`; a request without a URL returns `null` without a reason. | fixed |
+| R4-1 | high | `wui-repeater.cpp` (`setDelegate`, `setKeyField`) | Both empty the row list without checking that `syncOnce()` is walking it. A row whose `Component.onCompleted` leads to another `delegate` (`delegate: compact ? c2 : c1`) crashes the process (139); under `--broadcast` that ends every viewer's page. | open |
+| R4-2 | high | `wui-route.cpp` (`evaluate`), `wui-router.cpp` (`go`) | A redirect from a page's `Component.onCompleted` (`router.replace("/login")` in the delegate of `/admin`) shows both pages: the outer call installs the `/admin` page although its route no longer matches. The browser history loses the page before. | open |
+| R4-3 | high | `wui-router.cpp` (`pathOf`), `wui-sync.cpp` | `Router { perViewer: true }` in the default hash mode: the part after `#` is cut from a viewer's location, so every viewer stays on `/`, whatever link is clicked. The documentation does not ask for path mode. | open |
+| R4-4 | high | `wui-sync.cpp` (`interactive`) | Security: a forged frame operates a control inside a disabled `Fieldset`, and writes to a `readOnly` `Input` or `Textarea`. Only `disabled` on the control itself is checked, while `docs/wui/README.md` promises that the device accepts only what the rendered page could send. `Fieldset { disabled: page.principal === "viewer" }` protects nothing. `CliWeb` leaves such controls out and is not affected. | open |
+| R4-5 | medium | `wui-sync.cpp` (`handleSet`) | As R4-4: a `Select` takes a value none of its options has, or that of a disabled option; `maxLength` is not checked. | open |
+| R4-6 | medium | `wui-sync.cpp` (`onNotify`, `handleSet`) | When `onValueChanged` corrects the value (`value = value.trim()`), the correction counts as the writer's own edit: every other viewer gets it, the writer's browser keeps the uncorrected text. | open |
+| R4-7 | medium | `wui-sync.cpp` (`onMessage`, `fromWire`) | Honest races count as refused frames and are never forgotten: 21 clicks on a button that was just removed, over any length of time, close the connection and end the session without its grace period. So do 21 edits of a text longer than 64 K characters. | open |
+| R4-8 | medium | `wui-router.cpp` (`go`) | With `perViewer`, `navigate()` to the path the document has already does nothing, so viewers who are elsewhere stay there. Documented: "still moves everyone". | open |
+| R4-9 | medium | `wui-route.cpp` (`componentComplete`), `wui-slot.cpp` | A `Route` inside another route's page or a `Repeater` row never shows: it looks for its `Page` before it is attached ("a Route must be inside a Page"). `plans/020-wui.md` §9.18a describes it as working. | open |
+| R4-10 | medium | `capabilities/Capability.qml`, `wui-sync.cpp` (`flushPushes`) | With `perViewer`, a call sent to a viewer whose route does not hold the element never settles. A call that fails in every browser holding the element does not settle either while another viewer is connected. | open |
+| R4-11 | medium | `wui-sync.cpp` (`peerIndex`, `visibleTo`) | With `perViewer`, inserting or sorting a list is quadratic per viewer, and splits both paths for every row: 1600 rows with 5 viewers block the host for 4.2 s (0.18 s without `perViewer`). | open |
+| R4-12 | medium | `wui-router.cpp` (`setLocation`, `href`) | Paths are decoded before they are split and never encoded again: `/item/a%2Fb` matches no route, `/item/a%3Fb` puts `/item/a?b` in the address bar and opens another item after a reload. `navigate("/item/1#sec")` in path mode keeps `#sec` in `path`. | open |
+| R4-13 | medium | `wui-html.cpp` (`sanitizeInline`) | Server-side rendering of `html` is quadratic for unfinished tags: 192 KB block the host for 3.0 s. When the regular expression gives up (a tag of about 100 KB), the rest of the markup is dropped without a word until the browser hydrates. | open |
+| R4-14 | medium | `wui-sync.cpp` (`back`) | With `perViewer`, one viewer's click that calls `router.back()` sends every viewer's browser one page back. | open |
+| R4-15 | low | `wui-sync.cpp` (`render`) | Server-side rendering for a deep path leaves its route alive when no viewer is connected. | open |
+| R4-16 | low | `wui-sync.cpp` (`sendSubtree`) | Without `perViewer`, the ids sent to a viewer are never forgotten: 4 MB more after 400,000 rows on one connection. | open |
+| R4-17 | low | `wui-sync.cpp` (`attach`, `sendSubtree`) | A channel that emits `closed` inside `send()` leads to a use after free. The hosts cannot trigger it, because an accepted socket is dropped in a later event (8 runs with a peer that stops reading, 0 reports). | open |
+| R4-18 | low | `wui-element.cpp` (`appendData`) | A non-visual child that was destroyed stays in `data`; reading it from a script crashes (139). | open |
+| R4-19 | low | `wui-sync.cpp` (`insFrame`) | A handler connected after an element was sent never fires, because the browser does not learn about it. A later change of `tag` is ignored as well. | open |
+| R4-20 | low | `wui-element.cpp` (`push`) | Pushes on an element that is in no page wait without a limit. | open |
+| R4-21 | low | `wui-sync.cpp` (`fromWire`, `applyBreakpoint`) | A number from the browser is converted to an integer before its range is checked, which is undefined for a huge one. `<algorithm>` is missing. Code trace. | open |
 | R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
 
 ## Status record
@@ -269,3 +290,15 @@ Carried over to later slices:
 - For slice 15: an accepted `JsWebSocket` deletes itself on disconnect, so a late
   `send()` throws a TypeError; a TUI could skip frames for a slow peer instead of
   queueing them; Qt 6.8 never closes an idle HTTP connection.
+
+### Slice 4 — WUI C++ (2026-12-25)
+
+- Read in full at `017fb76`, without agents. 21 findings: 4 high, 10 medium, 7 low.
+  All reproduced except R4-21.
+- The tree sync was checked with random changes against a fresh dump (rows inserted,
+  removed, sorted and edited, routes, viewers coming and going), under
+  AddressSanitizer: 12,000 steps on a shared page without a difference; with
+  `perViewer` 9,000 steps, where R4-8 is the only cause of one.
+- Checked and fine: title and stylesheet names are escaped in the served page; server
+  and browser agree on `attrs` and `href`, both take them from the document as they
+  are; a row that removes itself in its own handler.
