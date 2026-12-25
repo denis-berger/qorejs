@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-7 done. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-7 done, 8 reviewed. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -21,7 +21,7 @@ changes to a finished slice need only a diff review from there.
 | 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | done | `9f70ea8` |
 | 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | done | `4dda733` |
 | 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | done | `13abd8a` |
-| 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | open | |
+| 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | reviewed, triage | `b3e29c6` |
 | 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | open | |
 | 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | open | |
 | 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | open | |
@@ -225,6 +225,31 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R7-23 | low | `js-bluetooth-factory.cpp`, `js-bluetooth-discovery-agent.cpp` | An adapter address that is none (`"garbage"`) means the default adapter. From QML `Bluetooth.central(null)` returns null without the `TypeError`. | fixed (`a6b0081`) |
 | R7-24 | low | `js-bluez-object.cpp`, `js-gatt-server.cpp`, `js-pairing-agent.cpp`, `js-le-advertisement.cpp` | `bus: "sesion"` means the system bus. `capability`, `defaultAgent` and the GATT tree can be changed while registered without effect or word. A device that was connected before the server registered is not in `connections`. One characteristic can sit in two services. The key `"010"` is company 8. A refused advertisement leaks 0.5 KiB. A Release during an unregister can end a registration made meanwhile (code trace). | fixed (`a6b0081`) |
 | R7-25 | low | `lib/qt-bindings/bluetooth` | Dead: seven empty `.moc` includes (a build warning each), comments that no longer hold. | fixed (`a6b0081`) |
+| R8-1 | critical | `js-text-stream.h` | The stream makes the device its child. When the stream is collected, the file is deleted under a script that still uses it (`f.write` is "not a function", after one line in a loop). With two streams on one file, or a file that is destroyed first, the next call reads freed memory: segmentation fault. | fixed (`a0e666b`) |
+| R8-2 | critical | `js-file.h`, `js-temporary-file.h`, `js-serial-port.h`, `js-text-stream.h` | A number ends the process: `read(1e12)` and `readLine(1e12)` abort in the allocator, `setEncoding(9)` reads past a table. | fixed (`a0e666b`) |
+| R8-3 | critical | `js-message-authentication-code.h`, `js-cryptographic-hash.h` | A typed array as key counts as an empty key, as data as nothing: the code is one that anybody can make. The same for `null`, `undefined` and numbers. The serve hosts use a string key and are not affected. | fixed (`a0e666b`) |
+| R8-4 | high | `js-sql-database.cpp` | A second `QSqlDatabase` with the name of an earlier one loses its connection when the earlier one is collected: "Driver not loaded". | open |
+| R8-5 | high | `js-sql-query.cpp` | A query is a child of its database, so it is never collected: 5 KB each, 25 MB for 5,000 inserts with a query each. A `SELECT` that was not read to its end keeps its lock: another connection gets "database is locked". And a query whose database was dropped by the script goes with it. | open |
+| R8-6 | high | `js-sql-query.cpp` (`bindValue`, `addBindValue`) | A typed array, an array, an object or a function is stored as an empty text. A placeholder without its colon, or one that is not in the statement, binds nothing, and the column becomes `NULL`. No error in any of these. | open |
+| R8-7 | high | all bindings with a `QByteArray` parameter | As R8-3 for the rest: `write(typedArray)` of `QFile`, `QSaveFile`, `QTemporaryFile`, `QProcess`, `QSerialPort`, `QTcpSocket` and others writes nothing and returns 0; `QDataStream`, `QXmlStreamReader`, `post()`, `Bytes.toHex()` take it as empty. | open |
+| R8-8 | high | `js-settings.h` (`setValue`) | An array or an object is written in a form that cannot be read back. `value()` returns it until the process ends, `undefined` after that; `status()` stays 0. | open |
+| R8-9 | high | `js-process.h` | Not pinned while it runs: a process whose object the script dropped is killed by the next garbage collection. | open |
+| R8-10 | high | `js-serial-port.cpp` | When the device goes, there is no `errorOccurred`; the process takes half a CPU from then on, and a `write()` starts `errorOccurred` without end. Seen with a pseudo terminal, not checked with a USB adapter. | open |
+| R8-11 | medium | `js-file-system-watcher.cpp` | `new QFileSystemWatcher([path])` is not pinned (a constructor cannot do it): it is collected and reports nothing. | open |
+| R8-12 | medium | `js-file-system-watcher.cpp` | A watched file that is deleted or replaced is no longer watched, but the process never ends. | open |
+| R8-13 | medium | `js-timer.cpp` | `start(-1)`, `start(3e9)` and a negative `interval` on a running timer: it never fires, and the process never ends. | open |
+| R8-14 | medium | `js-cryptographic-hash.h`, `js-message-authentication-code.h` | A misspelt algorithm (`QCryptographicHash.SHA256`) is `undefined` and means MD4. An unknown number gives an empty result. | open |
+| R8-15 | medium | bindings that return `QByteArray` | An empty result reaches the script as a detached buffer: `new Uint8Array(f.readAll())` of an empty file throws "Type error". V4 quirk, not in `014` yet. | open |
+| R8-16 | medium | `js-data-stream.h` (`readBytes`) | Allocates the length first: a message of 4 bytes that names 1.5 GB takes 1.5 GB. Past the end the result is filled with zeros. | open |
+| R8-17 | medium | `js-process.h` | `setEnvironment({})` empties the environment, its comment says it is inherited; a `null` value sets an empty variable. `startDetached()` ignores the working directory and the output files that were set. `start(program)` without a list throws. | open |
+| R8-18 | medium | `js-settings.h` | `new QSettings("Org", "App")`, Qt's main form, writes a file `Org` into the current directory. With one argument it is ignored. | open |
+| R8-19 | medium | `js-command-line-parser.cpp` | `process()` and `showHelp()` end the script only from the top level. In a timer, a signal handler or a `then()` the help is printed and the script goes on. | open |
+| R8-20 | low | `js-sql-query.cpp` | A whole number above 2^31 is bound as a floating point one: a timestamp in a text column becomes `1766700000000.0`. | open |
+| R8-21 | low | `js-serial-port.h`, `js-process.h` | No `canReadLine()`, and none of the reading functions on `QProcess`: a line that arrives in two pieces is read as two. | open |
+| R8-22 | low | `js-xml-stream.h` (`attributes`) | `href` and `x:href` get the same key, one is lost. | open |
+| R8-23 | low | `js-file-info.h` | Keeps what it read first, as Qt does, but there is no `refresh()`. | open |
+| R8-24 | low | `js-command-line-parser.cpp` | `process()` without an argument takes the script's own name as the first positional argument. | open |
+| R8-25 | low | docs, comments, `lib/qt-bindings` | `Process { program; args }`, `FileSystemWatcher { paths }` and a creatable `SqlQuery` in QML are documented and do not exist; `CLAUDE.md` says `Process` retains the tracker. `QDateTime.addDays()` and the like change the object and return nothing, unlike Qt, undocumented. Two enums of `QUrl` nothing takes; comments on enums that no longer hold; twelve empty `.cpp` files. | open |
 | R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
 
 ## Status record
@@ -323,7 +348,7 @@ Carried over to later slices:
   Became R7-11.
 - Slice 8: `JsProcess` is not pinned while it runs. A typed array given to a `QByteArray`
   parameter arrives empty: `QFile.write(new Uint8Array([1, 2]))` writes nothing and returns
-  0, `QCryptographicHash.addData()` hashes nothing (found with R7-5).
+  0, `QCryptographicHash.addData()` hashes nothing (found with R7-5). Became R8-9, R8-3 and R8-7.
 - Slice 12: `lib/log/qml/log-callback-backend.cpp`, the same. So does
   `app/qorejs/tui-host.cpp`; take it with the TUI slices.
 
@@ -512,3 +537,18 @@ Carried over to later slices:
 - Qt's BlueZ backend reads and writes by UUID: of two characteristics with one UUID it always
   takes the first, whichever handle is given. Not ours to fix.
 - For slice 15: `phyOf` in `ble-seam.js` keeps an entry for every address ever seen.
+
+### Slice 8 — core bindings, SQL, serial (2026-12-25)
+
+- Read in full at `b3e29c6`, without agents. 25 findings: 3 critical, 7 high, 9 medium, 6
+  low. All reproduced, the serial port with a pseudo terminal, no real device.
+- R8-1 to R8-3 fixed at once. `tests/test-core-crash.sh`: six of its seven parts fail on the
+  old build, the seventh guards the new code. Full suite
+  349 tests, 0 failed, 3 skipped; the tests of files, streams, hashes, SQL and serial under
+  AddressSanitizer without a report.
+- Behaviour changes with them: hash and key take bytes or text, anything else throws a
+  `TypeError`; `QMessageAuthenticationCode.result()` throws without a key; `read(n)` returns
+  at most 16 MB at a time from a device that does not say how much it has.
+- Checked and fine: unmatched `endGroup()` / `endArray()` and XML end tags; `(a+)+$`
+  on a text it cannot match takes 26 ms; a database closed with a live query; an
+  `entryList()` filter given as a string; an unknown location for `QStandardPaths`.
