@@ -4,11 +4,14 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QObject>
+#include <QPointer>
 #include <QQmlListProperty>
 #include <QStringList>
 #include <QVariant>
 #include <QVariantMap>
 #include <QtQmlIntegration>
+
+#include "gatt-children.h"
 
 class JsBluezRequest;
 class JsGattCharacteristic;
@@ -64,7 +67,6 @@ public:
     void attach(const QString& path, const QDBusConnection& conn);
     void detach();
     bool isAttached() const { return m_attached; }
-    QDBusConnection connection() const { return m_conn; }
 
     virtual QString interfaceName() const { return QString(); }
     virtual QVariantMap dbusProperties() const;
@@ -98,11 +100,10 @@ public:
     Q_INVOKABLE explicit JsGattDescriptor(QObject* parent = nullptr);
     QString interfaceName() const override;
     QVariantMap dbusProperties() const override;
-    JsGattCharacteristic* characteristic() const { return m_characteristic; }
-    void setCharacteristic(JsGattCharacteristic* c) { m_characteristic = c; }
+    void setCharacteristic(JsGattCharacteristic* c);
 
 private:
-    JsGattCharacteristic* m_characteristic = nullptr;
+    QPointer<JsGattCharacteristic> m_characteristic;
 };
 
 // `notifying` follows the central's subscription (StartNotify / StopNotify);
@@ -121,9 +122,8 @@ public:
 
     bool notifying() const { return m_notifying; }
     QQmlListProperty<JsGattDescriptor> descriptors();
-    const QList<JsGattDescriptor*>& descriptorList() const { return m_descriptors; }
-    JsGattService* service() const { return m_service; }
-    void setService(JsGattService* s) { m_service = s; }
+    const QList<JsGattDescriptor*>& descriptorList() const { return m_descriptors.list(); }
+    void setService(JsGattService* s);
 
     // Store `value` (when given) and push it while subscribed; returns
     // whether it went out.
@@ -145,8 +145,8 @@ private:
     void setNotifying(bool on);
 
     bool m_notifying = false;
-    QList<JsGattDescriptor*> m_descriptors;
-    JsGattService* m_service = nullptr;
+    GattChildren<JsGattDescriptor> m_descriptors { this };
+    QPointer<JsGattService> m_service;
 };
 
 class JsGattService : public QObject {
@@ -167,7 +167,7 @@ public:
     void setPrimary(bool p);
     QString path() const { return m_path; }
     QQmlListProperty<JsGattCharacteristic> characteristics();
-    const QList<JsGattCharacteristic*>& characteristicList() const { return m_characteristics; }
+    const QList<JsGattCharacteristic*>& characteristicList() const { return m_characteristics.list(); }
     Q_INVOKABLE void addCharacteristic(JsGattCharacteristic* characteristic);
 
     void setPath(const QString& p);
@@ -182,5 +182,5 @@ private:
     QString m_uuid;
     bool m_primary = true;
     QString m_path;
-    QList<JsGattCharacteristic*> m_characteristics;
+    GattChildren<JsGattCharacteristic> m_characteristics { this };
 };

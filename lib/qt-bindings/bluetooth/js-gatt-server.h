@@ -2,10 +2,12 @@
 
 #include <QDBusVirtualObject>
 #include <QHash>
+#include <QPointer>
 #include <QQmlListProperty>
 #include <QSet>
 #include <QStringList>
 
+#include "gatt-children.h"
 #include "js-bluez-object.h"
 
 class JsGattAttribute;
@@ -83,8 +85,9 @@ private:
     void report(const QString& devicePath, bool connected);
     QString bluezService() const;
 
-    QList<JsGattService*> m_services;
-    QHash<QString, QObject*> m_byPath;
+    GattChildren<JsGattService> m_services { this };
+    // Weak: a script may destroy an element BlueZ still knows.
+    QHash<QString, QPointer<QObject>> m_byPath;
     QStringList m_connections;
     JsGattServerObject* m_object = nullptr;
 };

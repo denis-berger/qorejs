@@ -110,6 +110,7 @@ void JsLePhy::closeSocket()
     if (m_fd >= 0)
         ::close(m_fd);
     m_fd = -1;
+    m_held.clear();
     m_pending.clear();
 }
 
@@ -201,8 +202,8 @@ QVariantMap JsLePhy::read(const QString& address)
     if (!ensureSocket(&err) || (handle = handleOf(address, &err)) < 0
         || !sendCommand(kOpLeReadPhy, handleBytes(handle), &err))
         return {{QStringLiteral("error"), err}};
-    // Wait for its Command Complete; other events seen meanwhile go through
-    // the normal path.
+    // Wait for its Command Complete. Other events are held back: a handler of theirs
+    // may close this socket or call read() itself.
     m_notifier->setEnabled(false);
     QVariantMap out{{QStringLiteral("error"), QStringLiteral("LePhy: no answer from %1").arg(m_adapter)}};
     QElapsedTimer t;
@@ -228,9 +229,11 @@ QVariantMap JsLePhy::read(const QString& address)
                        {QStringLiteral("rx"), phyName(quint8(ev[10]))}};
             break;
         }
-        handleEvent(ev);
+        m_held.append(ev);
     }
     m_notifier->setEnabled(true);
+    if (!m_held.isEmpty())
+        QMetaObject::invokeMethod(this, &JsLePhy::deliverHeld, Qt::QueuedConnection);
     return out;
 }
 
@@ -274,8 +277,15 @@ bool JsLePhy::request(const QString& address, const QString& phys, const QString
     return true;
 }
 
+void JsLePhy::deliverHeld()
+{
+    while (!m_held.isEmpty())
+        handleEvent(m_held.takeFirst());
+}
+
 void JsLePhy::onReadable()
 {
+    deliverHeld();                      // first come, first told
     char buf[260];
     for (;;) {
         const ssize_t n = ::read(m_fd, buf, sizeof buf);

@@ -143,20 +143,12 @@ JsGattServer::~JsGattServer()
 
 QQmlListProperty<JsGattService> JsGattServer::services()
 {
-    return QQmlListProperty<JsGattService>(this, &m_services);
+    return m_services.property();
 }
 
 void JsGattServer::addService(JsGattService* service)
 {
-    if (!service || m_services.contains(service))
-        return;
-    m_services.append(service);
-    // A child made with `new` from JS is JavaScript-owned: without a parent
-    // the GC deletes it while the tree still points at it. A QML child is
-    // already parented by its document.
-    if (!service->parent())
-        service->setParent(this);
-    connect(service, &QObject::destroyed, this, [this, service] { m_services.removeAll(service); });
+    m_services.add(service);
 }
 
 QString JsGattServer::bluezService() const
@@ -167,9 +159,9 @@ QString JsGattServer::bluezService() const
 
 QString JsGattServer::validate() const
 {
-    if (m_services.isEmpty())
+    if (m_services.list().isEmpty())
         return QStringLiteral("GattServer: no services");
-    for (JsGattService* s : m_services) {
+    for (JsGattService* s : m_services.list()) {
         if (BluezUtil::fullUuid(s->uuid()).isEmpty())
             return QStringLiteral("GattService: '%1' is not a UUID").arg(s->uuid());
         for (JsGattCharacteristic* c : s->characteristicList()) {
@@ -190,17 +182,19 @@ bool JsGattServer::exportObjects(QString* err)
 {
     QDBusConnection conn = connection();
     m_byPath.clear();
-    for (int si = 0; si < m_services.size(); ++si) {
-        JsGattService* s = m_services.at(si);
+    // Copies: attaching tells handlers, and those may change the lists.
+    const QList<JsGattService*> services = m_services.list();
+    for (int si = 0; si < services.size(); ++si) {
+        JsGattService* s = services.at(si);
         s->setPath(path() + QStringLiteral("/service%1").arg(si));
         m_byPath.insert(s->path(), s);
-        const auto& chars = s->characteristicList();
+        const auto chars = s->characteristicList();
         for (int ci = 0; ci < chars.size(); ++ci) {
             JsGattCharacteristic* c = chars.at(ci);
             c->setService(s);
             c->attach(s->path() + QStringLiteral("/char%1").arg(ci), conn);
             m_byPath.insert(c->path(), c);
-            const auto& descs = c->descriptorList();
+            const auto descs = c->descriptorList();
             for (int di = 0; di < descs.size(); ++di) {
                 JsGattDescriptor* d = descs.at(di);
                 d->setCharacteristic(c);
@@ -235,10 +229,10 @@ void JsGattServer::unexportObjects()
                     QStringLiteral("InterfacesAdded"), this,
                     SLOT(onInterfacesAdded(QDBusMessage)));
     conn.unregisterObject(path(), QDBusConnection::UnregisterTree);
-    for (JsGattService* s : std::as_const(m_services))
-        for (JsGattCharacteristic* c : s->characteristicList())
+    const auto exported = std::exchange(m_byPath, {});
+    for (const auto& o : exported)
+        if (auto* c = qobject_cast<JsGattCharacteristic*>(o.data()))
             c->detachTree();
-    m_byPath.clear();
     if (!m_connections.isEmpty()) {
         m_connections.clear();
         emit connectionsChanged();
@@ -333,8 +327,10 @@ void JsGattServer::report(const QString& devicePath, bool connected)
 
 void JsGattServer::onPropertiesChanged(const QDBusMessage& msg)
 {
+    if (msg.signature() != QLatin1String("sa{sv}as"))
+        return;
     const QVariantList args = msg.arguments();
-    if (args.size() < 2 || args.at(0).toString() != QLatin1String("org.bluez.Device1"))
+    if (args.at(0).toString() != QLatin1String("org.bluez.Device1"))
         return;
     QVariantMap changed = args.at(1).toMap();
     if (args.at(1).metaType() == QMetaType::fromType<QDBusArgument>())
@@ -348,9 +344,9 @@ void JsGattServer::onPropertiesChanged(const QDBusMessage& msg)
 // yet: BlueZ creates it already connected.
 void JsGattServer::onInterfacesAdded(const QDBusMessage& msg)
 {
-    const QVariantList args = msg.arguments();
-    if (args.size() < 2)
+    if (msg.signature() != QLatin1String("oa{sa{sv}}"))
         return;
+    const QVariantList args = msg.arguments();
     const QString devicePath = args.at(0).value<QDBusObjectPath>().path();
     InterfaceMap ifaces;
     if (args.at(1).metaType() == QMetaType::fromType<QDBusArgument>())

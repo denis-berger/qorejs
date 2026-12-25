@@ -159,7 +159,9 @@ void JLinkBackend::tick()
     bool sawBytes = false;
     char buf[kReadBufSize];
 
-    for (int channel : std::as_const(m_upChannels)) {
+    // A copy: a handler may ask the session for another channel, which adds to the list.
+    const QList<int> channels = m_upChannels;
+    for (int channel : channels) {
         for (int i = 0; i < kMaxDrainPerTick; ++i) {
             const qint32 n = f.rttRead(quint32(channel), buf, quint32(sizeof buf));
 

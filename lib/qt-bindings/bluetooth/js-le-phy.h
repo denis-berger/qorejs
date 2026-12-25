@@ -58,10 +58,12 @@ private:
     bool sendCommand(quint16 opcode, const QByteArray& params, QString* err);
     void onReadable();
     void handleEvent(const QByteArray& ev);
+    void deliverHeld();
 
     QString m_adapter = QStringLiteral("hci0");
     int m_dev = -1;
     int m_fd = -1;
     QSocketNotifier* m_notifier = nullptr;
+    QList<QByteArray> m_held;           // events that came while read() waited
     QHash<int, QString> m_pending;      // handle -> address with a Set PHY in flight
 };

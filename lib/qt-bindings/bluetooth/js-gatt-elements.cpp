@@ -12,8 +12,8 @@ namespace {
 
 const char kPropertiesIface[] = "org.freedesktop.DBus.Properties";
 
-// a{sv} options: QtDBus hands a top-level a{sv} over as a QVariantMap, but
-// be lenient about a raw QDBusArgument.
+// a{sv} options, as a QVariantMap or as a raw QDBusArgument. The caller has checked
+// the signature: reading another container as a map crashes in libdbus.
 QVariantMap optionsOf(const QVariant& v)
 {
     if (v.metaType() == QMetaType::fromType<QDBusArgument>())
@@ -102,7 +102,7 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
     const QString member = msg.member();
     const QVariantList args = msg.arguments();
 
-    if (member == QLatin1String("ReadValue") && args.size() == 1) {
+    if (member == QLatin1String("ReadValue") && msg.signature() == QLatin1String("a{sv}")) {
         // The handler answers with the WHOLE value; the offset is applied here
         // (long reads). `self` may be gone for a late answer.
         const QVariantMap options = optionsOf(args.at(0));
@@ -130,7 +130,7 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
                                  [](JsBluezRequest* r) { r->resolve(); });
         return true;
     }
-    if (member == QLatin1String("WriteValue") && args.size() == 2) {
+    if (member == QLatin1String("WriteValue") && msg.signature() == QLatin1String("aya{sv}")) {
         const QByteArray written = args.at(0).toByteArray();
         const QVariantMap options = optionsOf(args.at(1));
         const int offset = options.value(QStringLiteral("offset")).toInt();
@@ -162,7 +162,8 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
                                  [](JsBluezRequest* r) { r->resolve(); });
         return true;
     }
-    conn.send(error(msg, "NotSupported", QStringLiteral("%1 not supported").arg(member)));
+    conn.send(error(msg, "NotSupported", QStringLiteral("%1(%2) not supported")
+                                             .arg(member, msg.signature())));
     return true;
 }
 
@@ -170,6 +171,11 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
 // JsGattDescriptor
 
 JsGattDescriptor::JsGattDescriptor(QObject* parent) : JsGattAttribute(parent) {}
+
+void JsGattDescriptor::setCharacteristic(JsGattCharacteristic* c)
+{
+    m_characteristic = c;
+}
 
 QString JsGattDescriptor::interfaceName() const
 {
@@ -192,20 +198,17 @@ JsGattCharacteristic::JsGattCharacteristic(QObject* parent) : JsGattAttribute(pa
 
 QQmlListProperty<JsGattDescriptor> JsGattCharacteristic::descriptors()
 {
-    return QQmlListProperty<JsGattDescriptor>(this, &m_descriptors);
+    return m_descriptors.property();
 }
 
 void JsGattCharacteristic::addDescriptor(JsGattDescriptor* descriptor)
 {
-    if (!descriptor || m_descriptors.contains(descriptor))
-        return;
-    m_descriptors.append(descriptor);
-    // A child made with `new` from JS is JavaScript-owned: without a parent
-    // the GC deletes it while the tree still points at it. A QML child is
-    // already parented by its document.
-    if (!descriptor->parent())
-        descriptor->setParent(this);
-    connect(descriptor, &QObject::destroyed, this, [this, descriptor] { m_descriptors.removeAll(descriptor); });
+    m_descriptors.add(descriptor);
+}
+
+void JsGattCharacteristic::setService(JsGattService* s)
+{
+    m_service = s;
 }
 
 QString JsGattCharacteristic::interfaceName() const
@@ -276,7 +279,7 @@ void JsGattCharacteristic::detachTree()
         emit notifyingChanged();
     }
     detach();
-    for (JsGattDescriptor* d : std::as_const(m_descriptors))
+    for (JsGattDescriptor* d : m_descriptors.list())
         d->detach();
 }
 
@@ -311,20 +314,12 @@ void JsGattService::setPath(const QString& p)
 
 QQmlListProperty<JsGattCharacteristic> JsGattService::characteristics()
 {
-    return QQmlListProperty<JsGattCharacteristic>(this, &m_characteristics);
+    return m_characteristics.property();
 }
 
 void JsGattService::addCharacteristic(JsGattCharacteristic* characteristic)
 {
-    if (!characteristic || m_characteristics.contains(characteristic))
-        return;
-    m_characteristics.append(characteristic);
-    // A child made with `new` from JS is JavaScript-owned: without a parent
-    // the GC deletes it while the tree still points at it. A QML child is
-    // already parented by its document.
-    if (!characteristic->parent())
-        characteristic->setParent(this);
-    connect(characteristic, &QObject::destroyed, this, [this, characteristic] { m_characteristics.removeAll(characteristic); });
+    m_characteristics.add(characteristic);
 }
 
 QVariantMap JsGattService::dbusProperties() const
