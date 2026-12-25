@@ -11,11 +11,41 @@
 
 // ---------------------------------------------------------------- transport --
 
+// A serve host's "[host:]port" -> {host, port}, or null when it is not one. An
+// IPv6 address may stand in brackets ([::1]:4242); `host` comes back without
+// them, as listen() wants it — urlHost() puts them back for anything printed.
+function parseBind(bind) {
+    var m = /^(?:(.*):)?(\d+)$/.exec(bind);
+    if (!m || Number(m[2]) > 65535) return null;         // port 0 = ephemeral
+    var bare = m[1] === undefined;
+    return { host: bare ? "0.0.0.0" : m[1].replace(/^\[(.*)\]$/, "$1"), port: Number(m[2]) };
+}
+function urlHost(host) {
+    return host.indexOf(":") >= 0 ? "[" + host + "]" : host;
+}
+
+// A document path -> the URL to load it from: absolute as is, else against the
+// CWD; a resource (qrc:/, :/) stays one. `%`, `#` and `?` mean something in a
+// URL, so a path that contains one must have it escaped.
+function docUrl(name) {
+    if (name.indexOf("qrc:") === 0) return name;
+    if (name.indexOf(":/") === 0) return "qrc" + name;
+    var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
+    return "file://" + abs.replace(/[%#?]/g, encodeURIComponent);
+}
+
 // Bind `server` (a Qore.HttpServer) with TLS when QOREJS_TLS_CERT + _KEY are
-// set, plain otherwise. Returns {port, scheme}; port 0 means the bind failed.
+// set, plain otherwise. Returns {port, scheme, error}; port 0 means it is not
+// listening, and `error` says why when that is not the bind itself. Only one of
+// the two set is such an error: the operator asked for TLS, so plain ws is not
+// an answer.
 function listenOn(server, host, port) {
     var certFile = Sys.getenv("QOREJS_TLS_CERT");
     var keyFile  = Sys.getenv("QOREJS_TLS_KEY");
+    if (!certFile !== !keyFile)
+        return { port: 0, scheme: "",
+                 error: certFile ? "QOREJS_TLS_CERT is set but QOREJS_TLS_KEY is not"
+                                 : "QOREJS_TLS_KEY is set but QOREJS_TLS_CERT is not" };
     if (certFile && keyFile) {
         return { port: server.listenTls(certFile, keyFile, host, port,
                                         Sys.getenv("QOREJS_TLS_KEY_ALGO") || "rsa",
@@ -321,25 +351,23 @@ function installAuth(server, warn, sessions, helloIdentifies) {
 //   QOREJS_WEB_SECRET        HMAC key (string); default random per process
 //   QOREJS_WEB_SESSION_TTL   cookie lifetime in seconds (default 43200 = 12 h)
 function webSessions(principalSet) {
-    // principal -> { entry, token }. Null-prototype + own-property lookups, for
-    // the reason loadPrincipals spells out (the principal name comes off a
-    // peer-supplied cookie).
+    // principal -> [{ entry, token }], one per credential: a principal may hold
+    // several (two operators, a token being rotated). Null-prototype +
+    // own-property lookups, for the reason loadPrincipals spells out (the
+    // principal name comes off a peer-supplied cookie).
     var byPrincipal = Object.create(null);
     var count = 0;
+    function admit(entry, token) {
+        if (!byPrincipal[entry.principal]) byPrincipal[entry.principal] = [];
+        byPrincipal[entry.principal].push({ entry: entry, token: token });
+        count++;
+    }
     if (principalSet && principalSet.configured) {
-        for (var tok in principalSet.byToken) {
-            var e = principalSet.byToken[tok];
-            byPrincipal[e.principal] = { entry: e, token: tok };
-            count++;
-        }
+        for (var tok in principalSet.byToken) admit(principalSet.byToken[tok], tok);
     } else {
         var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
-        if (legacy) {
-            byPrincipal["@"] = { entry: { principal: "@", role: "@", logGrant: null,
-                                          src: true, doc: null },
-                                 token: legacy };
-            count++;
-        }
+        if (legacy)
+            admit({ principal: "@", role: "@", logGrant: null, src: true, doc: null }, legacy);
     }
 
     var secret = Sys.getenv("QOREJS_WEB_SECRET");
@@ -380,8 +408,10 @@ function webSessions(principalSet) {
         login: function (token) {
             if (typeof token !== "string" || !token.length) return null;
             for (var principal in byPrincipal) {
-                var rec = byPrincipal[principal];
-                if (!constantTimeEqual(token, rec.token)) continue;
+                var rec = byPrincipal[principal].filter(function (r) {
+                    return constantTimeEqual(token, r.token);
+                })[0];
+                if (!rec) continue;
                 var exp = Math.floor(Date.now() / 1000) + ttl;
                 var v = "v1." + encodeURIComponent(principal) + "." + exp + "." +
                         mac(principal, exp, rec.token);
@@ -403,9 +433,10 @@ function webSessions(principalSet) {
             var exp = v.slice(x + 1, m), got = v.slice(m + 1);
             if (!/^\d+$/.test(exp) || Number(exp) <= Date.now() / 1000) return null;
             if (!Object.prototype.hasOwnProperty.call(byPrincipal, principal)) return null;
-            var rec = byPrincipal[principal];
-            if (!constantTimeEqual(got, mac(principal, exp, rec.token))) return null;
-            return rec.entry;
+            var rec = byPrincipal[principal].filter(function (r) {
+                return constantTimeEqual(got, mac(principal, exp, r.token));
+            })[0];
+            return rec ? rec.entry : null;
         },
 
         clearCookie: function () { return name() + "=" + attrs(0); }
@@ -588,6 +619,13 @@ function loadPrincipals(warn) {
         return loaded("QOREJS_REMOTE_TOKENS");
     }
     return { configured: false, byToken: byToken, error: null };
+}
+
+// Most peers that may hold a socket without having identified themselves yet
+// (QOREJS_MAX_PENDING): default 8, 0 = no cap, anything unusable = the default.
+function maxPending() {
+    var n = parseInt(Sys.getenv("QOREJS_MAX_PENDING") || "8", 10);
+    return n === 0 ? Infinity : n > 0 ? n : 8;
 }
 
 // The ONLY way to resolve a peer-supplied token. Own-property lookup (never an
@@ -1075,6 +1113,9 @@ module.exports = {
     resolveMdns: resolveMdns,
     announcedLinkError: announcedLinkError,
     browseMdns: browseMdns,
+    parseBind: parseBind,
+    urlHost: urlHost,
+    docUrl: docUrl,
     listenOn: listenOn,
     clientOptions: clientOptions,
     installAuth: installAuth,
@@ -1085,6 +1126,7 @@ module.exports = {
     trustedHost: trustedHost,
     loadPrincipals: loadPrincipals,
     lookupPrincipal: lookupPrincipal,
+    maxPending: maxPending,
     grantAllows: grantAllows,
     discoverOwnCategory: discoverOwnCategory,
     muteOwn: muteOwn,

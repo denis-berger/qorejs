@@ -20,9 +20,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# QOREJS_SERVE_SOURCE is OFF, so srcget is refused at the master switch for
-# everyone — the `src` capability is covered by test-rung5-source.sh + the
-# codegen projection, not re-tested here.
+# srcget is not tested here: the `src` capability is covered by
+# test-rung5-robust.sh, serving itself by test-rung5-source.sh.
 QOREJS_REMOTE_TOKENS="$TOKENS" "$BIN" --serve-state "$DEVICE" 127.0.0.1:0 >"$srv_log" 2>&1 &
 srv_pid=$!
 

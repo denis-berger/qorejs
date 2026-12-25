@@ -135,6 +135,7 @@ qorejs --serve app.qml tcp://0.0.0.0:4242     # lean raw-TCP transport
 qorejs --remote-ui host:4242
 qorejs --remote-ui tcp://host:4242
 qorejs --remote-ui wss://host:4242
+qorejs --serve app.qml "[::1]:4242"           # IPv6, in brackets on both sides
 qorejs --remote-ui mdns:cm4                   # the --serve host announced as "cm4 (screen)"
 ```
 
@@ -142,13 +143,17 @@ A host bound to a wildcard address announces itself on the LAN (see
 `QOREJS_MDNS` below); `qorejs --discover` lists what is announced and
 `mdns:<name>` connects by name — see [Discovery](15-device-state.md#discovery).
 
+An address without a scheme is `ws` — or `wss` for a client that has
+`QOREJS_TLS_CA` or `QOREJS_TLS_INSECURE` set, so a configured trust is never
+bypassed by a plain link. An explicit scheme wins.
+
 ## Encryption, authentication, logs
 
 Every knob is an environment variable — on the **host** unless noted.
 
 | Variable | Effect |
 |---|---|
-| `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | PEM cert + key; the host binds TLS and the address becomes `wss` (`QOREJS_TLS_KEY_ALGO`, default `rsa`, and `QOREJS_TLS_PASS` for an encrypted key) |
+| `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | PEM cert + key; the host binds TLS and the address becomes `wss`. Only one of the two set refuses to start (`QOREJS_TLS_KEY_ALGO`, default `rsa`, and `QOREJS_TLS_PASS` for an encrypted key) |
 | `QOREJS_REMOTE_TOKEN` | shared secret. The host refuses any upgrade without `Authorization: Bearer <token>`; a client with the same variable set sends it. Refused peers never reach a `Session` |
 | `QOREJS_ALLOW_ORIGIN` | comma-separated allow-list for browser peers. Always on, even unset: a *foreign* `Origin` is refused unless a token is in force (a browser cannot forge a bearer header) — only the host's own page addressed by IP literal, `localhost` or its own `<hostname>.local` passes, since DNS rebinding can forge a matching `Host` for any other name. When set, listed origins pass too, and a *missing* `Origin` is refused unless a token is also in force. A qorejs client sends no `Origin`. A browser authenticates by session cookie on the `--serve-state` port (see [Browser login](15-device-state.md#browser-login)) |
 | `QOREJS_MDNS` / `QOREJS_MDNS_NAME` | announce the host on the LAN as `_qorejs._tcp` through Avahi (mDNS/DNS-SD; system D-Bus, the `Qore.DBus` plugin), TXT `mode=` and `scheme=`. Unset: announced when bound to a wildcard address (`0.0.0.0`, `::`), never for a specific or loopback one; `0` never; `1` always. Instance name `<hostname> (<mode>)` unless `QOREJS_MDNS_NAME`; Avahi renames on a collision (`… #2`). No plugin or no Avahi costs one log line; an Avahi that starts later or restarts gets the entry (again). A specific bind is announced on its own interface only. See [Discovery](15-device-state.md#discovery) |
@@ -231,7 +236,8 @@ tearing the session down on `interrupted`.
   A token limits *who*; it does not limit *what*.
 - `tcp://` has no TLS and no auth by construction — the gate lives on the
   WebSocket upgrade, and raw TCP has none. Use it on a loopback or a trusted
-  link only.
+  link only. A host with a credential configured (`QOREJS_REMOTE_TOKEN`,
+  `_TOKENS`, `_ACL`) refuses to start on it.
 - A token is a bearer credential: send it over `wss://`, or an observer on the
   path can lift it and reuse it.
 

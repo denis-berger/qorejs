@@ -58,7 +58,8 @@ QtObject {
     // can surface this and the operator restarts the client.
     signal interfaceChanged()
 
-    // objectId -> proxy instance; request_id -> {resolve,reject}. The keys come
+    // objectId -> its proxy instances (a document may use a type more than
+    // once); request_id -> {resolve,reject}. The keys come
     // off the wire: without a null prototype, an id of "__proto__" would write
     // the device's values into Object.prototype.
     property var _proxies: Object.create(null)
@@ -195,10 +196,15 @@ QtObject {
     // a property that never changes again (a device's `readonly model`) would
     // stay at its zero value forever.
     function register(id, obj) {
-        _proxies[id] = obj;
+        if (!_proxies[id]) _proxies[id] = [];
+        _proxies[id].push(obj);
         var cached = _state[id];
-        if (!cached) return;
-        for (var k in cached) _apply(id, k, cached[k]);
+        for (var k in cached) _assign(obj, k, cached[k]);
+    }
+    // ...and leave in their Component.onDestruction.
+    function unregister(id, obj) {
+        if (_proxies[id])
+            _proxies[id] = _proxies[id].filter(function (p) { return p !== obj; });
     }
 
     // Method call -> Promise, resolved by the correlated {t:"ret"} frame.
@@ -209,10 +215,9 @@ QtObject {
         var p = new Promise(function (resolve, reject) {
             root._pending[rid] = { resolve: resolve, reject: reject };
         });
-        // Reject THIS call only — a dead link is not a reason to tear down calls
-        // that are still legitimately in flight (the guard path already flushed
-        // them, and `!_ws` alone reaches here without any flush having happened).
-        if (_stale || !_ws) {
+        // Down, a call would go nowhere and never settle: _failPending has
+        // already run for this drop. Reject THIS call only.
+        if (_stale || !_ws || !connected) {
             _failOne(rid, _stale ? "device interface changed" : "not connected");
             return p;
         }
@@ -248,12 +253,21 @@ QtObject {
     function _apply(id, name, value) {
         if (!_state[id]) _state[id] = Object.create(null);
         _state[id][name] = value;
-        var pr = _proxies[id];
-        if (!pr) return;
-        // The generated proxy declares every streamed property; warn (don't
-        // crash) about one it doesn't have, or a value of the wrong type.
+        _each(id, function (pr) { root._assign(pr, name, value); });
+    }
+
+    // The generated proxy declares every streamed property; warn (don't
+    // crash) about one it doesn't have, or a value of the wrong type.
+    function _assign(pr, name, value) {
         try { pr[name] = value; }               // external write drives bindings
         catch (e) { console.warn("Device: cannot set", name + ":", e.message); }
+    }
+
+    // A handler may create or destroy proxies: walk a copy, skip the gone ones.
+    function _each(id, fn) {
+        (_proxies[id] || []).slice().forEach(function (pr) {
+            if (root._proxies[id].indexOf(pr) >= 0) fn(pr);
+        });
     }
 
     // §10.14: a reconnect that lands on a changed device must fail cleanly, not
@@ -285,9 +299,10 @@ QtObject {
         } else if (f.t === "prop") {
             _apply(f.id, f.name, f.value);
         } else if (f.t === "sig") {
-            var pr = _proxies[f.id];
-            if (pr && typeof pr[f.name] === "function")
-                pr[f.name].apply(pr, f.args || []);   // fire proxy signal -> onXyz
+            _each(f.id, function (pr) {
+                if (typeof pr[f.name] === "function")
+                    pr[f.name].apply(pr, f.args || []);   // fire proxy signal -> onXyz
+            });
         } else if (f.t === "ret") {
             var d = _pending[f.rid];
             if (!d) return;

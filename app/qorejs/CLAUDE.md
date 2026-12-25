@@ -33,6 +33,11 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   tables; an mDNS answer never lowers the transport (`announcedLinkError`).
 - A `set` is not echoed to its writer; the writer IS sent derived properties and
   the final value when it differs (`settleWrite`). Clients apply their own write.
+- Startup checks go through `fail()` and nothing binds after one (`exit()` is
+  deferred). Addresses via `shared.parseBind`/`urlHost`, document paths via
+  `shared.docUrl` — never `"file://" + path`.
+- `_authorize` is asked about every member `_acl` lets through, named or not.
+- A device value may have no JSON form: send through `sendTo`/`broadcast` only.
 - Multi-client tests assert only peer-LOCAL invariants.
 - The connect-time dump lands AFTER `Component.onCompleted` (bindings fine,
   imperative reads not).

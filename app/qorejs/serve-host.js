@@ -49,42 +49,40 @@
 
 var shared = require(':/qorejs/remote-shared.js');
 
+// exit() is DEFERRED (quirk #7): after a failure the rest of this script still
+// runs. Every startup check reports through fail(), and nothing is served
+// unless all of them passed (see the bind below).
+var startupOk = true;
+function fail(msg) { print(msg); exit(1); startupOk = false; }
+
 // --- args ---
 var qmlName = argv[1] || "";
-if (!qmlName) {
-    print("usage: qorejs --serve <app.qml> [[ws://|tcp://]host:port]");
-    exit(1);
-}
+if (!qmlName) fail("usage: qorejs --serve <app.qml> [[ws://|tcp://]host:port]");
 var bind = argv[2] || "0.0.0.0:4242";
 var scheme = "ws";
 var m = /^(ws|wss|tcp):\/\/(.*)$/.exec(bind);
 if (m) { scheme = m[1]; bind = m[2]; }
-var colon = bind.lastIndexOf(":");
-var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
-var port = parseInt((colon >= 0) ? bind.slice(colon + 1) : bind, 10);
-if (isNaN(port) || port < 0 || port > 65535) {   // 0 = ephemeral (valid)
-    print("invalid host:port '" + bind + "'");
-    exit(1);
-}
-
-// Resolve a served .qml to a file:// URL (absolute as-is, else against CWD).
-function qmlUrl(name) {
-    var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
-    return "file://" + abs;
-}
+var addr = shared.parseBind(bind);
+if (!addr) fail("invalid host:port '" + bind + "'");
+var host = addr ? addr.host : "";
+var port = addr ? addr.port : 0;
+if (scheme === "wss" && !(Sys.getenv("QOREJS_TLS_CERT") && Sys.getenv("QOREJS_TLS_KEY")))
+    fail("wss:// needs QOREJS_TLS_CERT and QOREJS_TLS_KEY");
 
 // --- per-peer authorization (§6) -------------------------------------------
 var authz = shared.loadPrincipals(function (w) { print("✋ " + w); });
-if (authz.error) { print("config error: " + authz.error); exit(1); }
+if (authz.error) fail("config error: " + authz.error);
 var authzConfigured = authz.configured;
 var principals = authz.byToken;
 
 // tcp:// bypasses HttpServer entirely (raw QTcpServer), so it can carry neither
 // the hello identity frame nor the upgrade gate. Fail closed: an operator who
-// configured principals clearly wants identity; tcp cannot provide it.
-if (authzConfigured && scheme === "tcp") {
-    print("authz (QOREJS_REMOTE_TOKENS/_ACL) needs ws or wss — tcp:// has no identity channel");
-    exit(1);
+// configured a credential clearly wants it asked for; tcp cannot do that.
+if (scheme === "tcp") {
+    if (authzConfigured)
+        fail("authz (QOREJS_REMOTE_TOKENS/_ACL) needs ws or wss — tcp:// has no identity channel");
+    else if (Sys.getenv("QOREJS_REMOTE_TOKEN"))
+        fail("QOREJS_REMOTE_TOKEN needs ws or wss — tcp:// cannot ask a client for it");
 }
 
 // Principal → served .qml map (§6 knob 2). Two sources, JSON wins (matching the
@@ -124,17 +122,10 @@ function resolveDoc(principal) {
 // servable document is probed, not just argv's: a typo in a mapped path would
 // otherwise surface only when that principal connects, as a load failure the
 // peer sees as a "busy" close.
-// exit() is DEFERRED (quirk #7), so the rest of this script still runs after a
-// failure; the result gates the listen() below so a misconfigured host never
-// binds a port (it would otherwise accept peers for the documents that DID
-// compile, in the window before the loop starts and the exit lands).
-var startupOk = (function () {
+if (startupOk) probeDocuments();
+function probeDocuments() {
     var probe = new Session();
-    if (!probe.valid) {
-        print("cannot start:", probe.errorString);
-        exit(1);
-        return false;
-    }
+    if (!probe.valid) return fail("cannot start: " + probe.errorString);
     var seen = Object.create(null);
     var docs = [qmlName];
     for (var p in docsByPrincipal) docs.push(docsByPrincipal[p]);
@@ -142,25 +133,18 @@ var startupOk = (function () {
         var name = docs[i];
         if (seen[name]) continue;
         seen[name] = true;
-        if (!probe.compile(qmlUrl(name))) {   // compile only: instantiating would seize the tty
-            print("could not load", name, ":", probe.errorString);
-            exit(1);
-            return false;
-        }
+        if (!probe.compile(shared.docUrl(name)))   // compile only: instantiating would seize the tty
+            return fail("could not load " + name + " : " + probe.errorString);
     }
     probe.destroy();
-    return true;
-})();
+}
 
 // Cap on sockets that have connected but not yet sent hello. Each holds a socket
 // and a 5 s timer; with QOREJS_REMOTE_TOKENS as the ONLY knob there is no
 // upgrade gate in front, so anyone who can reach the port could otherwise hold
 // unbounded sockets open and guess tokens through them. Bounding is NOT rate
 // limiting (§7, deferred); it keeps the un-gated window finite.
-var MAX_PENDING = (function () {
-    var n = parseInt(Sys.getenv("QOREJS_MAX_PENDING") || "8", 10);
-    return (isNaN(n) || n < 0) ? 8 : n;
-})();
+var MAX_PENDING = shared.maxPending();
 
 var live = [];        // live {session, close} — a Session is GC-owned, so the
                       // host MUST hold a reference to every one of them
@@ -199,7 +183,7 @@ function teardown(s, why) {
 // (the caller closes its own transport).
 function servePeer(device, peer, refuse, closeTransport) {
     var docName = resolveDoc(peer ? peer.principal : null);
-    var docUrl = qmlUrl(docName);
+    var docUrl = shared.docUrl(docName);
     var s = new Session();
     if (!s.valid) {                             // live-engine cap (QOREJS_MAX_SESSIONS)
         print("refusing connection: " + s.errorString);
@@ -247,7 +231,7 @@ function servePeer(device, peer, refuse, closeTransport) {
 
 function announce(actualPort) {
     // The "on <host>:<port>" substring is the harness's port hook — keep it.
-    print("serving " + qmlName + " on " + host + ":" + actualPort +
+    print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + actualPort +
           " (" + scheme + ") — waiting for clients");
     shared.announceMdns("screen", host, actualPort, scheme, function (m) { print(m); });
 }
@@ -256,17 +240,17 @@ var server = null;    // held for process lifetime (§10.5a: a GC'd server close
                       // its listener and deletes live socket wrappers)
 
 if (!startupOk) {
-    // A startup failure already printed and requested exit(1); bind nothing.
+    // fail() already reported and requested exit(1); bind nothing.
 } else if (scheme === "tcp") {
     var { QTcpServer } = require('qore:network');
     server = new QTcpServer();
     if (!server.listen(host, port)) {
         // QTcpServer::errorString() isn't exposed on the JS wrapper; report the bind.
-        print("listen failed on " + host + ":" + port +
-              " (address unavailable or port in use)");
-        exit(1);
+        fail("listen failed on " + shared.urlHost(host) + ":" + port +
+             " (address unavailable or port in use)");
+    } else {
+        announce(server.serverPort());
     }
-    announce(server.serverPort());
 
     server.newConnection.connect(function () {
         var sock = server.nextPendingConnection();
@@ -423,18 +407,12 @@ if (!startupOk) {
 
     shared.installAuth(server, function (why) { print("✋ " + why); });
 
-    var certFile = Sys.getenv("QOREJS_TLS_CERT");
-    var keyFile  = Sys.getenv("QOREJS_TLS_KEY");
-    if (scheme === "wss" && !(certFile && keyFile)) {
-        print("wss:// needs QOREJS_TLS_CERT and QOREJS_TLS_KEY");
-        exit(1);
+    var listener = shared.listenOn(server, host, port);
+    if (!listener.port) {
+        fail(listener.error || "listen failed on " + shared.urlHost(host) + ":" + port +
+             " (address unavailable, port in use, or bad cert/key)");
+    } else {
+        scheme = listener.scheme;
+        announce(listener.port);
     }
-    var bind2 = shared.listenOn(server, host, port);
-    if (!bind2.port) {
-        print("listen failed on " + host + ":" + port +
-              " (address unavailable, port in use, or bad cert/key)");
-        exit(1);
-    }
-    scheme = bind2.scheme;
-    announce(bind2.port);
 }

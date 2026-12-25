@@ -45,8 +45,14 @@ QtObject {
 
     Component.onCompleted: {
         var token = (argv.length > 1) ? argv[1] : ""
+        // An explicit scheme wins; without one a TLS knob means wss, as for
+        // --remote-state — a plain link would go around the configured trust
+        // and carry the tokens in clear text.
+        var ca = Sys.getenv("QOREJS_TLS_CA")
+        var insecure = Sys.getenv("QOREJS_TLS_INSECURE") === "1"
         var m = /^(ws|wss|tcp):\/\/(.*)$/.exec(token)
         if (m) { root.scheme = m[1]; token = m[2] }
+        else if (ca || insecure) root.scheme = "wss"
         var colon = token.lastIndexOf(":")
         if (colon < 0) {
             console.error("qorejs: --remote-ui expects host:port (got '" + token + "')")
@@ -55,7 +61,7 @@ QtObject {
         root.host = token.slice(0, colon)
         root.port = parseInt(token.slice(colon + 1))
         if (!root.port) {
-            console.error("usage: qorejs --remote-ui [ws://|tcp://]<host:port>")
+            console.error("usage: qorejs --remote-ui [ws://|wss://|tcp://]<host:port>")
             Qt.exit(1); return
         }
         if (!term.isInteractive()) {
@@ -88,7 +94,7 @@ QtObject {
             tcp.connected.connect(root.onLink)
             tcp.disconnected.connect(root.onGone)
             term.start()
-            tcp.connectToHost(host, port)
+            tcp.connectToHost(host.replace(/^\[(.*)\]$/, "$1"), port)   // no [] here
         } else {
             // BINARY = tty bytes; TEXT = control channel (log frames, errors).
             ws.binaryMessage.connect(function (b) { term.write(b) })
@@ -104,10 +110,9 @@ QtObject {
             // Credential + TLS trust: a token rides a handshake header, never
             // the URL (a URL lands in logs). Same knobs as the state seam.
             var opts = {}
-            var token = Sys.getenv("QOREJS_REMOTE_TOKEN")
-            if (token) opts.headers = { "Authorization": "Bearer " + token }
-            if (Sys.getenv("QOREJS_TLS_INSECURE") === "1") opts.insecure = true
-            var ca = Sys.getenv("QOREJS_TLS_CA")
+            var bearer = Sys.getenv("QOREJS_REMOTE_TOKEN")
+            if (bearer) opts.headers = { "Authorization": "Bearer " + bearer }
+            if (insecure) opts.insecure = true
             if (ca) opts.caFile = ca
             ws.sslErrors.connect(function (errs) {
                 console.error("TLS: " + errs.join("; "))

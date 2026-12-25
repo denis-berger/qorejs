@@ -58,7 +58,18 @@ QtObject {
         Bridge.PROPS.forEach(function (p) {
             proxy[p] = Qt.binding(function () { return _dev[p]; });
         });
-        Bridge.connectSignals(_dev, proxy);
+        _links.push({ proxy: proxy, cut: Bridge.connectSignals(_dev, proxy) });
+    }
+
+    // The bindings above die with the proxy; the signal connections are the
+    // device's and have to be cut.
+    property var _links: []
+    function unregister(id, proxy) {
+        _links = _links.filter(function (l) {
+            if (l.proxy !== proxy) return true;
+            l.cut();
+            return false;
+        });
     }
 
     // Writes go straight to the device — the metaobject IS the ACL: a

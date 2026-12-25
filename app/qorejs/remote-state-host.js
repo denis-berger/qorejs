@@ -82,15 +82,6 @@ function main() {
         scheme = (opts.caFile || opts.insecure) ? "wss" : "ws";
     var url = BLE ? bind : scheme + "://" + host + ":" + port + "/device";
 
-    function qmlUrl(name) {
-        // An embedded app document (the WebAssembly host's — no filesystem to
-        // load it from): qrc:/... as given, :/... spelled as its qrc: URL.
-        if (name.indexOf("qrc:") === 0) return name;
-        if (name.indexOf(":/") === 0) return "qrc" + name;
-        var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
-        return "file://" + abs;
-    }
-
     // --- log channel (§6.4) ---
     // The device's records arrive as `log` frames on the state socket and are
     // INJECTED into this process's Log, so they land in history(), a LogView and
@@ -296,7 +287,7 @@ function main() {
         var holderPath = tmp.path() + "/holder.qml";
         proxy.writeFile(holderPath,
             "import QtQml\nimport " + proxy.MODULE + "\nQtObject { property var r: Remote }\n");
-        var hcomp = Qt.createComponent("file://" + holderPath);
+        var hcomp = Qt.createComponent(shared.docUrl(holderPath));
         if (hcomp.status === 3 /* Error */)
             return fail("generated module failed to load: " + hcomp.errorString());
         var holder = hcomp.createObject(null);
@@ -325,7 +316,7 @@ function main() {
 
         // 3) load the app document — `import Device` now resolves to the proxies.
         if (appName)
-            return loadApp(qmlUrl(appName), appName);
+            return loadApp(shared.docUrl(appName), appName);
 
         // 3b) no local document: ask the device for its own (§10.3). The files
         //     land in the SAME temp dir as the generated module, so relative
@@ -390,7 +381,7 @@ function main() {
         new QDir().mkpath(srcDir);
         for (var j = 0; j < names.length; j++)
             proxy.writeFile(srcDir + "/" + names[j], f.files[names[j]]);
-        return loadApp("file://" + srcDir + "/" + f.entry, f.entry + " (from device)");
+        return loadApp(shared.docUrl(srcDir + "/" + f.entry), f.entry + " (from device)");
     }
 
     ws.sslErrors.connect(function (errs) { console.warn("TLS:", errs.join("; ")); });

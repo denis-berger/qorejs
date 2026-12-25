@@ -642,10 +642,14 @@ echo "ok: language floor — the out-of-floor script warned at load, in-floor on
 start_server fixtures/wui-device-app.qml 127.0.0.1:0 --device fixtures/devhome.qml
 check devhome "DEVHOME OK"
 stop_server
+# One document and one device for every viewer: the shape for exclusive hardware.
+start_server fixtures/wui-device-app.qml 127.0.0.1:0 --device fixtures/devhome.qml --broadcast
+check devhome "DEVHOME OK"
+stop_server
 printf 'import QtQml\nQtObject { property int x: nope( }\n' >"$tmp/Broken.qml"
 out=$(timeout 10 "$BIN" --serve-web fixtures/wui-device-app.qml 127.0.0.1:0 --device "$tmp/Broken.qml" 2>&1); rc=$?
 [ "$rc" -ne 0 ] || die "a broken --device document did not fail startup"
-printf '%s' "$out" | grep -q "could not load" || die "broken --device: no load error ($out)"
+printf '%s' "$out" | grep -q "could not load.*Broken.qml:2" || die "broken --device: no load error ($out)"
 echo "ok: local Device back — state, calls, signals bridged in-process; a broken device fails fast"
 
 # --- 15. a credential knob without a usable principal --------------------------

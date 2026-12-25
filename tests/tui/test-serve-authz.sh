@@ -6,7 +6,8 @@
 #   1. a good token → WELCOME + a rendered frame (the session was created);
 #   2. a bad token  → ERROR unauthorized, and never WELCOME;
 #   3. a control frame BEFORE hello → ERROR "hello required";
-#   4. QOREJS_MAX_PENDING caps unidentified peers — the 2nd is refused "busy";
+#   4. QOREJS_MAX_PENDING caps unidentified peers — the 2nd is refused "busy"
+#      (0 = no cap);
 #   5. tcp:// under authz is refused at startup (no identity channel);
 #   6. a mapped document that does not compile is refused at startup too — every
 #      servable doc is probed, not just argv's, and nothing binds a port.
@@ -68,6 +69,16 @@ out=$("$BIN" fixtures/serve-authz-client.js "$port" _quiet 2>&1)
 stop_host
 kill "$quiet" 2>/dev/null
 printf '%s\n' "$out" | grep -q 'too many pending peers' || { echo "FAIL: 2nd pending peer not refused"; echo "$out"; exit 1; }
+
+# ... and 0 is no cap: beside a pending peer, one that identifies gets in.
+start_host 0
+"$BIN" fixtures/serve-authz-client.js "$port" _quiet >/dev/null 2>&1 &
+quiet=$!
+sleep 0.4
+out=$("$BIN" fixtures/serve-authz-client.js "$port" goodtoken 2>&1)
+stop_host
+kill "$quiet" 2>/dev/null
+printf '%s\n' "$out" | grep -q '^WELCOME ops ops$' || { echo "FAIL: QOREJS_MAX_PENDING=0 refuses peers"; echo "$out"; exit 1; }
 
 # --- 5: tcp:// is refused under authz (no identity channel) --------------------
 out=$(QOREJS_REMOTE_TOKENS='ops:goodtoken' "$BIN" --serve fixtures/serve-authz-app.qml tcp://127.0.0.1:0 2>&1)

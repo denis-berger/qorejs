@@ -168,22 +168,15 @@ function main() {
     var qmlName = pos[0] || "";
     if (!qmlName) return fail("usage: qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]] [--ble-phy=<phy>]");
     if (blePhy && !bleAdapter) return fail("--ble-phy needs --ble");
-    var bind = pos[1] || "0.0.0.0:4242";
-    var colon = bind.lastIndexOf(":");
-    var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
-    var port = parseInt((colon >= 0) ? bind.slice(colon + 1) : bind, 10);
-    if (isNaN(port) || port < 0 || port > 65535)
-        return fail("invalid host:port '" + bind + "'");
+    var addr = shared.parseBind(pos[1] || "0.0.0.0:4242");
+    if (!addr) return fail("invalid host:port '" + pos[1] + "'");
+    var host = addr.host, port = addr.port;
 
     // The device this POC exposes uses a fixed object id 0 (single instance).
     var OBJECT_ID = 0;
 
     // --- load the real device ---
-    function qmlUrl(name) {
-        var abs = (name.charAt(0) === "/") ? name : new QDir(name).absolutePath();
-        return "file://" + abs;
-    }
-    var comp = Qt.createComponent(qmlUrl(qmlName));
+    var comp = Qt.createComponent(shared.docUrl(qmlName));
     if (comp.status === 3 /* Error */)
         return fail("cannot load " + qmlName + ": " + comp.errorString());
     var device = comp.createObject(null);
@@ -225,15 +218,17 @@ function main() {
     }
     var props = iface.properties.filter(streamable);
     var propNames = props.map(function (p) { return p.name; });
-    var writable = {};                 // name -> true for a remotely settable prop
+    // Null prototypes: these are asked for names a peer sent, and "toString" is
+    // a member of every plain object.
+    var writable = Object.create(null);     // name -> true for a remotely settable prop
     props.forEach(function (p) { if (p.writable) writable[p.name] = true; });
-    var notifyOf = {};                 // name -> NOTIFY signal name
+    var notifyOf = Object.create(null);     // name -> NOTIFY signal name
     props.forEach(function (p) { if (p.notify) notifyOf[p.name] = p.notify; });
     // A method allow-list, so an inbound `call` can't reach an arbitrary callable
     // property on the device object — the metaobject bounds methods as well as
     // properties.
     var wireMethods = iface.methods.filter(function (m) { return !internal(m); });
-    var methods = {};
+    var methods = Object.create(null);
     wireMethods.forEach(function (m) { methods[m.name] = true; });
     var wireSignals = iface.signals.filter(function (s) { return !internal(s); });
     var signals = wireSignals.map(function (s) { return s.name; });
@@ -300,9 +295,8 @@ function main() {
     // page script cannot read it. Enabled iff any credential is configured.
     var sessions = shared.webSessions(principalSet);
     // Most peers that may connect but have not yet said `hello` (see the ws
-    // handler). 0 or a non-number disables the cap.
-    var MAX_PENDING = parseInt(Sys.getenv("QOREJS_MAX_PENDING") || "8", 10);
-    if (!(MAX_PENDING > 0)) MAX_PENDING = Infinity;
+    // handler).
+    var MAX_PENDING = shared.maxPending();
     // The interface half of the policy lives IN the document, beside the members
     // it names — a `_acl` property (already `_`-prefixed ⇒ off the wire) and an
     // optional `_authorize` escape hatch. Inert unless authz is configured: no
@@ -331,34 +325,36 @@ function main() {
     // `_`/type floor is applied BEFORE this (props/wireMethods/wireSignals are
     // already filtered), so `_acl` only narrows further — it can never re-open a
     // `_` member.
+    var authorizeThrew = false;          // reported once: it runs per member and peer
+    // A member needs BOTH halves of the document's policy: the declarative rule,
+    // and `_authorize`, which is asked about every member the rule lets through —
+    // also one no rule names, so a document may do without `_acl` altogether.
     function allowed(role, verb, name, kind) {
         if (role === null || role === "@") return true;
         if (role === undefined) return false;
-        if (!acl) return true;                       // no _acl ⇒ full surface
+        if (!ruleAllows(role, verb, name, kind)) return false;
+        if (!hasAuthorize) return true;
+        try { return !!device._authorize(role, verb, name); }
+        catch (e) {
+            if (!authorizeThrew) log("⚠ _authorize threw — denied:", String(e && e.message || e));
+            authorizeThrew = true;
+            return false;
+        }
+    }
+    function ruleAllows(role, verb, name, kind) {
+        if (!acl) return true;                       // no _acl ⇒ no rule to meet
         // Own-property lookups only: `name` reaches here from the wire, and an
         // inherited Object.prototype member ("constructor", "toString") must not
         // be mistaken for a rule.
         var has = function (k) { return Object.prototype.hasOwnProperty.call(acl, k); };
         var rule = has(name) ? acl[name] : (has("*") ? acl["*"] : null);
         if (rule === null || rule === undefined) return true;   // unnamed, no default
-        var ok;
-        if (typeof rule === "string" || Array.isArray(rule)) {
-            // bare role(s): the kind's implied verbs, iff the peer's role matches.
-            ok = roleIn(role, rule) && KIND_VERBS[kind].indexOf(verb) >= 0;
-        } else if (typeof rule === "object") {
-            // object form {read,write,signal,call}: per-verb role match.
-            var spec = rule[VERB_KEY[verb]];
-            ok = spec ? roleIn(role, spec) : false;
-        } else {
-            ok = false;
-        }
-        if (!ok) return false;
-        // The escape hatch narrows only — consulted AFTER the declarative rule.
-        if (hasAuthorize) {
-            try { ok = !!device._authorize(role, verb, name); }
-            catch (e) { ok = false; }
-        }
-        return ok;
+        // bare role(s): the kind's implied verbs, iff the peer's role matches.
+        if (typeof rule === "string" || Array.isArray(rule))
+            return roleIn(role, rule) && KIND_VERBS[kind].indexOf(verb) >= 0;
+        // object form {read,write,signal,call}: per-verb role match.
+        var spec = typeof rule === "object" ? rule[VERB_KEY[verb]] : null;
+        return spec ? roleIn(role, spec) : false;
     }
 
     // A projected interface for a role: the floor (already in props/wireMethods/
@@ -386,17 +382,14 @@ function main() {
                      });
         var pNames = p.map(function (x) { return x.name; });
         var ms = wireMethods.filter(function (x) { return allowed(role, "x", x.name, "method"); });
-        var mSet = {}; ms.forEach(function (x) { mSet[x.name] = true; });
         var ss = wireSignals.filter(function (x) { return allowed(role, "s", x.name, "signal"); });
-        var sSet = {}; ss.forEach(function (x) { sSet[x.name] = true; });
         // Enums are part of the descriptor too — an `_acl` that names one (or a
         // "*" default that excludes this role) must keep it off this peer's wire.
         var es = iface.enums.filter(function (x) { return allowed(role, "r", x.name, "enum"); });
         var wire = { typeName: iface.typeName, properties: p,
                      signals: ss, methods: ms, enums: es };
         var hash = QCryptographicHash.hashHex(JSON.stringify(wire), QCryptographicHash.Sha256);
-        var proj = { iface: wire, hash: hash, propNames: pNames,
-                     methodSet: mSet, signalSet: sSet };
+        var proj = { iface: wire, hash: hash, propNames: pNames };
         projCache[key] = proj;
         return proj;
     }
@@ -411,7 +404,11 @@ function main() {
         if (!QUIET) log("▶", JSON.stringify(ifaceFrame));
         sendTo(peer, ifaceFrame);
         var dump = {};
-        proj.propNames.forEach(function (n) { dump[n] = device[n]; });
+        proj.propNames.forEach(function (n) {
+            // One value without a JSON form must not cost the peer all the others.
+            if (encode(device[n]) !== null) dump[n] = device[n];
+            else log("⚠ property", n, "left out of the dump: its value has no JSON form");
+        });
         if (!QUIET) log("▶", "dump ->", peer.id);
         sendTo(peer, { t: "dump", id: OBJECT_ID, props: dump });
     }
@@ -463,14 +460,33 @@ function main() {
     // throw wedges V4 signal→JS dispatch for the whole process), and a peer must
     // have exactly ONE exit path, taken at most once — a wrapper can die without
     // ever emitting `closed`, so `closed` alone is not enough to retire one.
+    // A third: a value the device document hands over may have no JSON form (a
+    // QObject, a circular `var`). That is the value's problem, not the peer's:
+    // the frame is left out, and a caller waiting for it gets an error.
+    function encode(v) {
+        try { return JSON.stringify(v); } catch (e) { return null; }
+    }
     function sendTo(peer, frame) {
+        var text = encode(frame);
+        if (text === null && frame.t === "ret")
+            text = encode({ t: "ret", rid: frame.rid, value: null,
+                            error: "the return value has no JSON form" });
+        if (text === null) return notSent(frame);
+        sendText(peer, text);
+    }
+    function notSent(frame) {
+        log("⚠ not sent:", frame.t, frame.name || "", "— its value has no JSON form");
+    }
+    function sendText(peer, text) {
         if (peer.closed) return;
         try {
-            peer.ws.send(JSON.stringify(frame));
+            peer.ws.send(text);
         } catch (e) {
             // Socket wrapper gone (possibly without a `closed` signal). Retire
-            // the peer here — the sender is the only place that finds out.
+            // the peer here — the sender is the only place that finds out. Close
+            // too: a peer still on the line must not go on believing it is served.
             dropPeer(peer, "send failed: " + String(e && e.message || e));
+            try { peer.ws.close(1011, "send failed"); } catch (x) {}
         }
     }
 
@@ -479,12 +495,14 @@ function main() {
     // whose role may not receive it (§4.2 per-peer filter over the fan-out).
     // Logged ONCE, not per peer.
     function broadcast(frame, except, verb, kind) {
-        if (frame.t !== "prop" || !QUIET) log("▶", JSON.stringify(frame));
+        var text = encode(frame);
+        if (text === null) return notSent(frame);
+        if (frame.t !== "prop" || !QUIET) log("▶", text);
         // Copy: dropPeer mutates `peers` from inside the loop on a failed send.
         peers.slice().forEach(function (p) {
             if (p === except) return;
             if (verb && !allowed(p.role, verb, frame.name, kind)) return;
-            sendTo(p, frame);
+            sendText(p, text);
         });
     }
 
@@ -634,6 +652,7 @@ function main() {
             if (peer.closed) return;
             var f;
             try { f = JSON.parse(text); } catch (e) { return; }
+            if (!f) return;
 
             // hello is the identity layer (§2). Redacted in the echo — it carries
             // the credential, and the ▶/◀ frame echoes already ship to log backends.
@@ -669,7 +688,7 @@ function main() {
                     // The declared method set is the ACL floor (`_`/non-method);
                     // allowed() narrows it per role. A denied method is HIDDEN
                     // ("no method") — its existence is not disclosed to this peer.
-                    if (!methods[f.method] || !allowed(peer.role, "x", f.method, "method"))
+                    if (typeof f.method !== "string" || !methods[f.method] || !allowed(peer.role, "x", f.method, "method"))
                         throw new Error("no method " + f.method);
                     var fn = device[f.method];
                     if (typeof fn !== "function") throw new Error("no method " + f.method);
@@ -721,17 +740,17 @@ function main() {
                 // device for one. Opt-in — an unset QOREJS_SERVE_SOURCE refuses.
                 // Under authz, `src` is a capability granted per role (default
                 // off for anything but the full-surface principal), so a peer
-                // without it is refused even when the master switch is on.
-                var bundle = readSourceBundle();
-                if (bundle.error) {
-                    sendTo(peer, { t: "error", msg: bundle.error });
-                } else if (!peer.srcCap) {
+                // without it is refused even when the master switch is on —
+                // and is refused first, so it does not learn how that is set.
+                if (!peer.srcCap) {
                     denyLog(peer, "src", "srcget");
                     sendTo(peer, { t: "error", code: "forbidden", name: "src",
                                    msg: "forbidden: source serving" });
-                } else {
-                    sendTo(peer, { t: "src", entry: bundle.entry, files: bundle.files });
+                    return;
                 }
+                var bundle = readSourceBundle();
+                sendTo(peer, bundle.error ? { t: "error", msg: bundle.error }
+                                          : { t: "src", entry: bundle.entry, files: bundle.files });
             }
         });
 
@@ -775,15 +794,15 @@ function main() {
     var listener = shared.listenOn(server, host, port);
     var bound = listener.port;
     if (!bound || bound < 0)
-        return fail("listen failed on " + host + ":" + port +
+        return fail(listener.error || "listen failed on " + shared.urlHost(host) + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
     sessions.setListener(bound, listener.scheme === "wss");
     // Line the client/test greps for the chosen port (mirrors serve-host.js).
     // Only ever printed on a live listener — see fail() above.
-    print("serving " + qmlName + " on " + host + ":" + bound +
+    print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + bound +
           " (" + listener.scheme + ") — waiting for clients");
     print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
-          (host === "0.0.0.0" ? "<this-host>" : host) + ":" + bound + "/ (" +
+          (host === "0.0.0.0" || host === "::" ? "<this-host>" : shared.urlHost(host)) + ":" + bound + "/ (" +
           (web.source === "auto" ? "auto page" : web.source + " " + web.dir) +
           "; generated page at /_auto/" + (sessions.enabled ? "; browser login required" : "") + ")");
     if (sessions.enabled && listener.scheme !== "wss")

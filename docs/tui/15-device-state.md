@@ -138,6 +138,13 @@ different value — clamped, rounded to the property's type, or refused. With
 several peers connected the suppression is per-peer — everyone else gets the
 update, so a write by one client is visible to the others.
 
+A value that has no JSON form (an object with a reference to itself, most
+QObjects) cannot be sent: the property or signal is left out with a warning in the
+device's log, and a call that returns one is rejected. A call made while the link
+is down is rejected with `not connected`. A document may use a device type more
+than once; every instance shows the same state. Destroy the ones you create with
+`createObject()` when you are done: the relay holds on to each until then.
+
 **A device is not trusted by its client.** The interface it sends becomes QML
 source on the client, so a type name that is not a plain QML type name (set it
 with `objectName`), an object id that is not a number, or a malformed member list
@@ -525,7 +532,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_DEVICE_CACHE=<dir>` | client | cache each device's interface there; a later start with an app document and a cached entry runs offline until the device answers (see "Offline start") |
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
 | `QOREJS_REMOTE_LOG_PREFIX=<s>` | client | category prefix for injected device records (default `dev.`) |
-| `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss` (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |
+| `QOREJS_TLS_CERT`, `QOREJS_TLS_KEY` | device | PEM cert + key: the device binds TLS and speaks `wss`; only one of the two set refuses to start (`QOREJS_TLS_KEY_ALGO` default `rsa`, `QOREJS_TLS_PASS` for an encrypted key) |
 | `QOREJS_REMOTE_TOKEN=<secret>` | both | shared secret; the device refuses any upgrade without `Authorization: Bearer <secret>`. Also the credential a `--remote-state` client presents in-band. Set *beside* multi-principal config it is the `@` full-surface principal; set *alone* it leaves the identity layer off (every admitted peer sees everything) |
 | `QOREJS_REMOTE_TOKENS=<list>` | device | per-peer authz, env form: `principal:credential` comma list (e.g. `admin:s3cr3t,ops:0psT0ken,ro:public`). Activates `hello`/projection; principal == role |
 | `QOREJS_REMOTE_ACL=<file.json>` | device | per-peer authz, JSON form (supersedes the env list); carries per-principal log grants and the `src` capability the env form cannot express |
@@ -655,8 +662,11 @@ full-surface principal (the legacy single-token deployment, unchanged).
   An enum type counts as a readable member, so the `"*"` default governs enums
   too. Roles are **flat** — `admin` is not implicitly `ops`; list both if both
   apply. An optional `_authorize(role, verb, name) -> bool` document function is
-  consulted *after* the rule and may only narrow it; it is called on every
-  enforcement point, so it should be a cheap function of its arguments (a
+  consulted *after* the rule and may only narrow it. It is asked about **every**
+  member the rule lets through, also one no rule names, so it can be the whole
+  policy on its own; anything but a true answer denies, and so does a throw
+  (logged once). `verb` is `r`, `w`, `x` (call) or `s` (signal). It is called on
+  every enforcement point, so it should be a cheap function of its arguments (a
   document that defines one disables the per-role projection cache).
 
 **Four enforcement points** (a control only if all four hold):
@@ -677,7 +687,8 @@ full-surface principal (the legacy single-token deployment, unchanged).
 
 **Source serving** (`srcget`) is its own capability, granted per role (`"src":
 true` in the ACL), default off for anything but the full-surface principal.
-`QOREJS_SERVE_SOURCE` remains the master switch.
+`QOREJS_SERVE_SOURCE` remains the master switch; a peer without the capability is
+refused before it is looked at.
 
 Caveat worth knowing: `_acl` is inert unless the *host* is authz-configured. A
 device with an `_acl` started under a single `QOREJS_REMOTE_TOKEN` (or no token)

@@ -71,6 +71,26 @@ if [ "$pin" = 1 ]; then
     printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' && {
         echo "FAIL: an unreadable caFile still connected"; echo "$out"; exit 1; }
     echo "ok: unreadable caFile fails closed"
+
+    # --remote-ui with no scheme in the address: a TLS knob means wss, so the
+    # pinned host is reached — and a plain one is not (its tokens would cross in
+    # clear text, going around the configured trust).
+    if command -v script >/dev/null 2>&1; then
+        ui() { (sleep 1.2; printf 'q'; sleep 0.4) | env "$@" QOREJS_REMOTE_TOKEN=tok \
+               timeout 8 script -qc "$BIN --remote-ui 127.0.0.1:$port" /dev/null 2>&1; }
+        out=$(ui QOREJS_TLS_CA="$dir/cert.pem")
+        printf '%s' "$out" | grep -q 'SERVE_MARK' || {
+            echo "FAIL: --remote-ui host:port with QOREJS_TLS_CA did not use wss"; echo "$out"; exit 1; }
+        kill "$srv_pid" 2>/dev/null; : >"$srv_log"
+        env -u QOREJS_TLS_CERT -u QOREJS_TLS_KEY \
+            "$BIN" --serve fixtures/serve-app.qml 127.0.0.1:0 >"$srv_log" 2>&1 &
+        srv_pid=$!
+        wait_port
+        out=$(ui QOREJS_TLS_CA="$dir/cert.pem")
+        printf '%s' "$out" | grep -q 'SERVE_MARK' && {
+            echo "FAIL: --remote-ui with QOREJS_TLS_CA connected over plain ws"; exit 1; }
+        echo "ok: --remote-ui picks wss when a TLS knob is set"
+    fi
 else
     echo "ok (skipped: openssl has no -addext, cannot pin)"
 fi

@@ -145,7 +145,9 @@ property var _acl: ({
 **Escape hatch — `_authorize(principal, action, name) -> bool`.** An optional
 document function, consulted when a rule needs runtime state ("reboot only when
 idle", "this peer owns this actuator right now"). It is checked *after* the
-declarative rule passes, never instead of it: it can only narrow.
+declarative rule passes, never instead of it: it can only narrow. A member no
+rule names passes the rule, so the hook is asked about that too (since
+2026-12-25; before, it was skipped there and a hook without an `_acl` did nothing).
 
 ### Action vocabulary
 

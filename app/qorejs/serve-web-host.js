@@ -98,20 +98,16 @@ function main() {
     var maxSessionsEnv = parseInt(Sys.getenv("QOREJS_MAX_SESSIONS"), 10);
     var renderBudget = Math.floor((maxSessionsEnv >= 0 ? maxSessionsEnv : 16) / 2);
     var renderPerPeer = 4;
-    var bind = pos[1] || "0.0.0.0:4242";
-    var colon = bind.lastIndexOf(":");
-    var host = (colon >= 0) ? bind.slice(0, colon) : "0.0.0.0";
-    var port = parseInt((colon >= 0) ? bind.slice(colon + 1) : bind, 10);
-    if (isNaN(port) || port < 0 || port > 65535)
-        return fail("invalid host:port '" + bind + "'");
+    var addr = shared.parseBind(pos[1] || "0.0.0.0:4242");
+    if (!addr) return fail("invalid host:port '" + pos[1] + "'");
+    var host = addr.host, port = addr.port;
     if (webRoot) {
         webRoot = new QFileInfo(webRoot).absoluteFilePath();
         if (!new QFileInfo(webRoot).isDir())
             return fail("web root is not a directory: " + webRoot);
     }
 
-    var abs = (qmlName.charAt(0) === "/") ? qmlName : new QDir(qmlName).absolutePath();
-    var docUrl = "file://" + abs;
+    var docUrl = shared.docUrl(qmlName);
 
     // --- the local Device back (--device, plans/027-wui-local-home.md §2/§4) ----
     // The app document's `import Device` resolves to proxies bridged DIRECTLY
@@ -204,6 +200,7 @@ function main() {
         var sb = new Session();
         if (!sb.valid) return fail("cannot start: " + sb.errorString);
         sb.origin = "shared";
+        if (deviceTmp) sb.addImportPath(deviceTmp.path());
         if (!sb.load(docUrl, { broadcast: true }))
             return fail("could not load " + qmlName + ": " + sb.errorString);
         if (sb.get("tag") !== "page")
@@ -561,15 +558,15 @@ function main() {
 
     var listener = shared.listenOn(server, host, port);
     if (!listener.port || listener.port < 0)
-        return fail("listen failed on " + host + ":" + port +
+        return fail(listener.error || "listen failed on " + shared.urlHost(host) + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
     sessions.setListener(listener.port, listener.scheme === "wss");
     servedScheme = listener.scheme;
     cookieSuffix = "_" + listener.port;
-    print("serving " + qmlName + " on " + host + ":" + listener.port +
+    print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + listener.port +
           " (" + listener.scheme + ")" + (broadcast ? ", broadcast" : "") + " — waiting for browsers");
     print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
-          (host === "0.0.0.0" ? "<this-host>" : host) + ":" + listener.port + "/" +
+          (host === "0.0.0.0" || host === "::" ? "<this-host>" : shared.urlHost(host)) + ":" + listener.port + "/" +
           (sessions.enabled ? " (login required)" : "") +
           (webRoot ? " — assets from " + webRoot : "") + (ssr ? "" : " — no server render"));
     if (sessions.enabled && listener.scheme !== "wss")
@@ -596,11 +593,11 @@ function escapeHtml(t) {
 function makeDeviceModule(deviceName) {
     var proxy = require(':/qorejs/device-proxy.js');
     var abs = (deviceName.charAt(0) === "/") ? deviceName : new QDir(deviceName).absolutePath();
-    var comp = Qt.createComponent("file://" + abs);
+    var comp = Qt.createComponent(shared.docUrl(deviceName));
     if (comp.status === 3 /* Error */)
-        return { error: "could not load " + deviceName + ": " + comp.errorString };
+        return { error: "could not load " + deviceName + ": " + comp.errorString() };
     var dev = comp.createObject(null);
-    if (!dev) return { error: "cannot instantiate " + deviceName + ": " + comp.errorString };
+    if (!dev) return { error: "cannot instantiate " + deviceName + ": " + comp.errorString() };
     // The proxy TYPE name, the way the device side names itself: objectName,
     // else the file stem capitalized. Captured before the probe is destroyed.
     var name = dev.objectName ||
@@ -614,7 +611,7 @@ function makeDeviceModule(deviceName) {
     }
     var tmp = new QTemporaryDir();
     if (!tmp.isValid())
-        return { error: "cannot create a temp dir: " + tmp.errorString };
+        return { error: "cannot create a temp dir: " + tmp.errorString() };
     try {
         var source = proxy.generateType(name, iface, 0);
         proxy.writeLocalModule(tmp.path(), [{ name: name, source: source }], abs, iface);
