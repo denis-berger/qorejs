@@ -34,8 +34,8 @@ Both modes need the optional **`Qore.HttpServer`** plugin (built by default;
    descriptor as the first frame, then a full property dump.
 3. `--remote-state` **generates** the `Device` QML module from that descriptor —
    synthesized QML source per exposed type, plus a hand-written relay singleton
-   `Device.Remote` — writes it to a temp dir, and puts it on the engine's import
-   path with `addImportPath()`.
+   `Device.Remote` — and puts it on the engine's import path. The module exists
+   in memory only (`QOREJS_PROXY_DUMP=<dir>` writes a copy to look at).
 4. It hands the live socket to `Remote.adopt()` — reusing the connection it
    already made rather than opening a second one — then loads `app.qml`. From here
    property changes stream in over `NOTIFY`, signals arrive as `onXyz`, methods
@@ -510,9 +510,8 @@ Wire format (`lib/ble-frames.js`, shared by the device and the page):
 ## Source serving
 
 A client normally has `app.qml` on disk. With **no** document argument it asks
-the device for one (`{"t":"srcget"}`) and runs what comes back — the files land
-in the same temporary directory as the generated `Device` module, so relative
-imports resolve. The device answers only when it was started with
+the device for one (`{"t":"srcget"}`) and runs what comes back — the files stay
+in memory, in one directory, so relative imports between them resolve. The device answers only when it was started with
 `QOREJS_SERVE_SOURCE`; otherwise it refuses and the client exits with the reason.
 
 ```bash
@@ -527,7 +526,7 @@ that socket is already open, already authenticated and already encrypted.
 | Variable | Side | Purpose |
 |---|---|---|
 | `QOREJS_SERVE_QUIET=1` | device | silence the per-tick property stream in the log (keeps connect/call/set/signal lines) |
-| `QOREJS_PROXY_DUMP=<dir>` | client | also write the generated `Device` module there (the relay lands read-only — it is copied out of the binary's resources) |
+| `QOREJS_PROXY_DUMP=<dir>` | client | also write the generated `Device` module there |
 | `QOREJS_CONNECT_TIMEOUT=<ms>` | client | how long to wait for the device's interface frame (default 10000) |
 | `QOREJS_DEVICE_CACHE=<dir>` | client | cache each device's interface there; a later start with an app document and a cached entry runs offline until the device answers (see "Offline start") |
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |

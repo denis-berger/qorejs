@@ -5,10 +5,8 @@
 //      entry (require.cpp normalizes the scheme so a module loads once).
 //   2. __dirname inside such a module is ":/qorejs" — proven transitively:
 //      writeModule finds device-remote.qml only via __dirname.
-//   3. QFile::copy pulls the relay OUT of the resource byte-identically.
-//   4. a re-run into the same dir still works — the copy lands read-only
-//      (0444, resource permissions), so writeModule's Fs.remove before it is
-//      load-bearing, not cosmetic.
+//   3. the relay comes OUT of the resource byte-identically.
+//   4. a re-run into the same dir still works.
 var t = require("../lib/test");
 
 var proxy = require(":/qorejs/device-proxy.js");
@@ -38,7 +36,7 @@ t.run("require resolves a qrc module, once", function () {
 });
 
 t.run("a qrc module's __dirname stays in the resource tree", function () {
-    // writeModule copies the relay from beside device-proxy.js — i.e. from
+    // writeModule reads the relay from beside device-proxy.js — i.e. from
     // __dirname. If __dirname were not ":/qorejs" this would throw or produce
     // a file that isn't the embedded relay.
     var tmp = new QTemporaryDir();
@@ -50,7 +48,6 @@ t.run("a qrc module's __dirname stays in the resource tree", function () {
             readAll(":/qorejs/device-remote.qml"),
             "the relay is the embedded one, byte for byte");
 
-    // The copy is read-only (resource permissions). Re-running must still work.
     var again = proxy.writeModule(tmp.path(),
                                   [{ name: "Probe",
                                      source: proxy.generateType("Probe", IFACE, 0) }]);

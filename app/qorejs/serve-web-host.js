@@ -116,10 +116,10 @@ function main() {
     // per ENGINE: right for pure-state devices in any mode; exclusive hardware
     // (a serial port, a J-Link) wants --broadcast — one document, one device,
     // many viewers.
-    var deviceTmp = null;
+    var deviceModule = null;
     if (deviceName) {
-        deviceTmp = makeDeviceModule(deviceName);
-        if (deviceTmp.error) return fail(deviceTmp.error);
+        deviceModule = makeDeviceModule(deviceName);
+        if (deviceModule.error) return fail(deviceModule.error);
     }
 
     function stamp() { return new Date().toISOString().slice(11, 23); }
@@ -135,7 +135,7 @@ function main() {
     // engine-bound, so each connection compiles it again in its own engine.)
     var probe = new Session();
     if (!probe.valid) return fail("cannot start: " + probe.errorString);
-    if (deviceTmp) probe.addImportPath(deviceTmp.path());
+    if (deviceModule) probe.addImportPath(deviceModule.root);
     if (!probe.compile(docUrl)) return fail("could not load " + qmlName + ": " + probe.errorString);
     probe.destroy();
 
@@ -200,7 +200,7 @@ function main() {
         var sb = new Session();
         if (!sb.valid) return fail("cannot start: " + sb.errorString);
         sb.origin = "shared";
-        if (deviceTmp) sb.addImportPath(deviceTmp.path());
+        if (deviceModule) sb.addImportPath(deviceModule.root);
         if (!sb.load(docUrl, { broadcast: true }))
             return fail("could not load " + qmlName + ": " + sb.errorString);
         if (sb.get("tag") !== "page")
@@ -347,7 +347,7 @@ function main() {
         s.origin = name;
         var e = { session: s, ws: null, name: name, principal: principal, grace: null,
                   id: Bytes.toHex(Crypto.randomBytes(16)) };
-        if (deviceTmp) s.addImportPath(deviceTmp.path());
+        if (deviceModule) s.addImportPath(deviceModule.root);
         if (ws) attach(e, ws, false);
         // `channel` MUST be an initial property: the Page starts syncing once
         // it is complete, so a later set would race the first dump.
@@ -588,7 +588,7 @@ function escapeHtml(t) {
 // live instances live inside the session engines, beside their app documents —
 // project the interface exactly the way the state seam puts it on the wire,
 // and codegen the same proxies over the local bridge relay instead of the
-// WebSocket one. Returns the kept-alive QTemporaryDir holding the module, or
+// WebSocket one. Returns { root }, the directory for the import path, or
 // { error }.
 function makeDeviceModule(deviceName) {
     var proxy = require(':/qorejs/device-proxy.js');
@@ -609,16 +609,13 @@ function makeDeviceModule(deviceName) {
     } finally {
         dev.destroy();
     }
-    var tmp = new QTemporaryDir();
-    if (!tmp.isValid())
-        return { error: "cannot create a temp dir: " + tmp.errorString() };
     try {
         var source = proxy.generateType(name, iface, 0);
-        proxy.writeLocalModule(tmp.path(), [{ name: name, source: source }], abs, iface);
+        return { root: __qoreMountFiles(
+            proxy.localModuleFiles([{ name: name, source: source }], abs, iface)) };
     } catch (e) {
         return { error: "cannot generate the Device module: " + e.message };
     }
-    return tmp;
 }
 
 function moduleWebDirs(root) {

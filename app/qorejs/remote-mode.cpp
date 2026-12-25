@@ -1,5 +1,7 @@
 #include "remote-mode.h"
 #include "event-tracker.h"
+#include "js-call.h"
+#include "memory-files.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -25,13 +27,12 @@ int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath)
     const QString src = QString::fromUtf8(f.readAll());
     f.close();
 
+    installMemoryFiles(engine);
+
     // "qrc:" + ":/foo" — the URL form V4 reports in stack traces.
-    QJSValue result = engine.evaluate(src, QStringLiteral("qrc") + qrcPath);
-    if (result.isError()) {
-        QTextStream(stderr)
-            << "Uncaught " << result.property("name").toString() << ": "
-            << result.property("message").toString() << "\n"
-            << result.property("stack").toString() << "\n";
+    const JsOutcome outcome = evaluateJs(engine, src, QStringLiteral("qrc") + qrcPath);
+    if (outcome.threw) {
+        QTextStream(stderr) << "Uncaught " << outcome.describe() << "\n";
         return 1;
     }
     return -1;   // caller does `return app.exec();`

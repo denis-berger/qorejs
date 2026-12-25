@@ -49,9 +49,7 @@ var shared = require(':/qorejs/remote-shared.js');
 // itself — hence one `return fail(msg)` idiom and a main() to return out of.
 function fail(msg) { print(msg); exit(1); }
 
-// Kept alive for the process lifetime: the temp dir holds the generated module
-// the engine loads types from, and the app root would otherwise be collected.
-var tmp = null;
+// Kept alive for the process lifetime: it would otherwise be collected.
 var appRoot = null;
 
 function main() {
@@ -270,11 +268,11 @@ function main() {
         if (unusable) return fail("device sent an unusable interface: " + unusable);
         var name = f.name || "Device1";
         var source = proxy.generateType(name, f.iface, f.id);
-        tmp = new QTemporaryDir();
-        if (!tmp.isValid())
-            return fail("cannot create a temp dir: " + tmp.errorString());
-        proxy.writeModule(tmp.path(), [{ name: name, source: source }]);
-        addImportPath(tmp.path());
+        var files = proxy.moduleFiles([{ name: name, source: source }]);
+        files["holder.qml"] =
+            "import QtQml\nimport " + proxy.MODULE + "\nQtObject { property var r: Remote }\n";
+        var root = __qoreMountFiles(files);
+        addImportPath(root);
 
         var dump = Sys.getenv("QOREJS_PROXY_DUMP");
         if (dump) proxy.writeModule(dump, [{ name: name, source: source }]);
@@ -284,10 +282,7 @@ function main() {
         //    of opening a second one. Reaching a singleton from JS needs an importing
         //    document: load a throwaway one (same trick as runtime-setup.cpp's
         //    aliasQoreSingletons).
-        var holderPath = tmp.path() + "/holder.qml";
-        proxy.writeFile(holderPath,
-            "import QtQml\nimport " + proxy.MODULE + "\nQtObject { property var r: Remote }\n");
-        var hcomp = Qt.createComponent(shared.docUrl(holderPath));
+        var hcomp = Qt.createComponent(shared.docUrl(root + "/holder.qml"));
         if (hcomp.status === 3 /* Error */)
             return fail("generated module failed to load: " + hcomp.errorString());
         var holder = hcomp.createObject(null);
@@ -319,8 +314,8 @@ function main() {
             return loadApp(shared.docUrl(appName), appName);
 
         // 3b) no local document: ask the device for its own (§10.3). The files
-        //     land in the SAME temp dir as the generated module, so relative
-        //     imports and `import Device` resolve from one directory.
+        //     stay in memory like the generated module; relative imports find
+        //     each other, `import Device` goes over the import path.
         ws.message.connect(onSrcFrame);
         ws.send(JSON.stringify({ t: "srcget" }));
         srcDeadline = setTimeout(function () {
@@ -363,7 +358,7 @@ function main() {
         if (f.t !== "src") return;
         clearTimeout(srcDeadline);
         ws.message.disconnect(onSrcFrame);
-        // The device chose these NAMES, and this process writes them to disk —
+        // The device chose these NAMES, and they become paths in this process —
         // so they are untrusted input, not a manifest. A device only ever sends
         // basenames (Fs.list of one directory), so anything else is either a
         // compromised peer or a bug; refuse the whole bundle rather than
@@ -374,13 +369,7 @@ function main() {
                 return fail("device sent an unsafe file name: " + names[i]);
         if (!isSafeName(f.entry))
             return fail("device sent an unsafe entry name: " + f.entry);
-        // A fresh subdir, not tmp itself: loading holder.qml cached tmp's listing
-        // in the type loader, and Qt 6.12 trusts that cache — a file written
-        // there afterwards fails as "File name case mismatch".
-        var srcDir = tmp.path() + "/src";
-        new QDir().mkpath(srcDir);
-        for (var j = 0; j < names.length; j++)
-            proxy.writeFile(srcDir + "/" + names[j], f.files[names[j]]);
+        var srcDir = __qoreMountFiles(f.files);
         return loadApp(shared.docUrl(srcDir + "/" + f.entry), f.entry + " (from device)");
     }
 

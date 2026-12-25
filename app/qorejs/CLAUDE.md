@@ -26,6 +26,9 @@ qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-
 ```
 
 Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
+- Generated modules and device-served documents live in memory:
+  `__qoreMountFiles({path: text})` (`memory-files.*`) -> a `:/qore-memory/<n>` dir.
+  No temp dirs in a host: it normally ends by a signal and would leave them.
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
 - The client trusts nothing a device sends: `proxy.frameError(f)` before an
