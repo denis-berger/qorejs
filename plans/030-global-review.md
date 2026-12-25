@@ -14,9 +14,9 @@ changes to a finished slice need only a diff review from there.
 | # | Slice | Paths | Lines | State | Reviewed at |
 |---|---|---|---|---|---|
 | 0 | Baseline: tests, sanitizers, static analysis | everything | - | done | `5b0c9f7` |
-| 1 | Remote/serve hosts, authz, TLS, device seam | `app/qorejs` (incl. `wasm/`), `app/qorejs-ca`, `lib/device-*` | 7.3k | done (R1-14 carried over) | `1784403` |
+| 1 | Remote/serve hosts, authz, TLS, device seam | `app/qorejs` (incl. `wasm/`), `app/qorejs-ca`, `lib/device-*` | 7.3k | done | `1784403` |
 | 2 | Core + runtime | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 4.0k | done | `53c0f22` |
-| 3 | Network + HTTP server | `lib/qt-bindings/{network,httpserver,lognet}` | 3.2k | reviewed, R3-2 to R3-22 to triage | `67f9737` |
+| 3 | Network + HTTP server | `lib/qt-bindings/{network,httpserver,lognet}` | 3.2k | done | `67f9737` |
 | 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | open | |
 | 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | open | |
 | 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | open | |
@@ -70,7 +70,7 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R1-11 | medium | `remote-shared.js` (`listenOn`) | Only one of `QOREJS_TLS_CERT` / `_KEY` set: silently serves plain ws. Should refuse to start. | fixed (`4e24231`) |
 | R1-12 | medium | `serve-host.js` | `--serve tcp://` with `QOREJS_REMOTE_TOKEN` set serves without authentication and without a warning (with principals it refuses). The docs do say tcp has no auth. | fixed (`4e24231`) |
 | R1-13 | medium | `serve-web-host.js` (`--broadcast`) | `--broadcast --device` does not start (`module "Device" is not installed`): the shared session never gets the generated module's import path. This is the combination the comments recommend for exclusive hardware. | fixed (`4e24231`) |
-| R1-14 | medium | serve hosts, `js-http-server.cpp` (`send`) | No backpressure: a peer that stops reading grew the host by about 7.5 MB/s on a fast stream, without limit. Needs `bytesToWrite` from the binding. | open (with slice 3) |
+| R1-14 | medium | serve hosts, `js-http-server.cpp` (`send`) | No backpressure: a peer that stops reading grew the host by about 7.5 MB/s on a fast stream, without limit. Needs `bytesToWrite` from the binding. | fixed |
 | R1-15 | medium | `remote-state-host.js`, `serve-web-host.js` | The generated-module temp dir is never removed (the engine is leaked at exit). 189 `qorejs-*` directories were in `/tmp`. | fixed: for a clean exit (`be1c442`), then for good, the files are in memory (`f7d75cb`) |
 | R1-16 | low | `serve-host.js` | After a config error (bad ACL, tcp with principals, wss without cert) the script goes on, binds, and prints the "serving" line before the deferred exit lands. Exit code is right. | fixed (`4e24231`) |
 | R1-17 | low | `serve-host.js` (`MAX_PENDING`) | `QOREJS_MAX_PENDING=0` refuses every peer on the screen seam; the docs and the state seam say 0 disables the cap. | fixed (`4e24231`) |
@@ -109,27 +109,28 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R2-25 | low | `signal-handler.cpp` | Two engines with POSIX signals enabled share one static pointer; the later one takes the signals. Embedders only. Code trace. | fixed (`8ec9732`) |
 | R2-26 | low | `js-io-device.cpp`, `native-bindings.cpp` | A comment that describes something else; a type declared twice. | fixed (`8ec9732`) |
 | R3-1 | critical | `js-network-access-manager.cpp`, `js-http-server.cpp`, `js-dbus-connection.cpp`, `js-tcp-socket.cpp`, `js-ssl-socket.cpp` | Regression of `8ec9732` (R2-7): objects with a live resource are now deleted with their engine, and these destructors could not take it. Every exit crashed (139) with a request in flight, an open `stream()` or an exported D-Bus object; so did a host when a `Session` with a pending request ended. Debug builds also aborted with a connected socket. | fixed (`e98ce37`) |
-| R3-2 | high | `js-http-server.cpp`, `js-host-info.cpp`, `js-network-access-manager.cpp` | The engine is one pointer per thread, set by the last `require()`. When the document of a `--serve-web` host requires `qore:httpserver`, the first visitor turns every later answer of the host into an empty 204; when that session ends, the next request can crash the host (139). `QHostInfo.lookup` never settles. | open |
-| R3-3 | high | `js-http-server.cpp` | `import Qore.HttpServer` without a `require` has no engine at all: every request gets 500, under `qoreml` and `qorejs`. | open |
-| R3-4 | high | `js-http-server.cpp` (`setWebSocketAuth`) | The gate fails open: a hook that throws a non-`Error` (`throw "no"`) or returns a Promise (also a rejected one) admits the peer. The documentation promises fail closed. The in-tree hosts return plain values and are not affected. | open |
-| R3-5 | high | `js-network-access-manager.cpp` | A finished reply is kept, body included, until its manager goes: 400 requests of 1 MB on one manager took the process from 27 to 441 MB. | open |
-| R3-6 | medium | `js-tcp-socket.cpp`, `js-ssl-socket.cpp`, `js-udp-socket.cpp`, `js-host-info.cpp` | A connection that is refused or aborted, a failed `bind()`, and a lookup whose engine goes keep the event tracker: the process never ends. | open |
-| R3-7 | medium | `js-http-server.cpp` | Only `isError()` decides whether a handler threw: `throw "x"` in a route answers 200 with body `x`, in a `stream()` never answers. | open |
-| R3-8 | medium | `js-http-server.cpp` (`buildResponse`) | Values silently lost: an array is answered as `{}`; an object as descriptor `body` as an empty body. | open |
-| R3-9 | medium | `js-http-server.cpp` | Request bodies have no limit, and are read before any handler can check who asks: 300 MB posted to an unknown path took the host to 960 MB. Qt has a limit only since 6.11 (32 MiB). | open |
-| R3-10 | medium | `js-http-server.cpp`, `js-web-socket.cpp` | Incoming WebSocket messages have no limit: one unfinished message of 400 MB took the host to 861 MB. | open |
-| R3-11 | medium | `js-http-server.cpp` (`serveStatic`) | Every request reads its whole file into memory: three slow downloads of 150 MB took 497 MB. | open |
-| R3-12 | medium | `js-http-server.cpp` (`stream`) | A handler is not told that its client left, and writes on for good. One that throws after its first write leaves the response open. | open |
-| R3-13 | medium | `js-http-server.cpp` (`listenTls`), `js-ssl-socket.cpp` | Only the first certificate of the file is sent, so a certificate with an intermediate fails verification (needed for `plans/027-wui-local-home.md` §6). | open |
-| R3-14 | medium | `js-http-server.cpp` (`serveStatic`) | A root with a trailing slash or a symlink in its path answers 403 for every file. | open |
-| R3-15 | low | `js-http-server.cpp` | `listen()` after `close()` returns 0. | open |
-| R3-16 | low | `js-http-server.cpp` | HEAD is answered with a body; static files are also served for POST and DELETE. | open |
-| R3-17 | low | `js-http-server.cpp` (`serveStatic`) | The mount `/s` also answers `/sa.txt`. 403 against 404 tells which files exist outside the root. | open |
-| R3-18 | low | all `listen`/`bind`/`connect` | A port out of range wraps: 70000 listens on 4464. | open |
-| R3-19 | low | `js-udp-socket.h` | The sender of a datagram cannot be read, so a script cannot answer one. The comment speaks of accessors that do not exist. | open |
-| R3-20 | low | `js-tcp-server.cpp` | An accepted connection does not hold the event loop: the process ends when the server closes. | open |
-| R3-21 | low | `js-web-socket.cpp` | A message sent before the connection is up is dropped without a word; a second `open()` drops the first connection without `closed`. | open |
-| R3-22 | low | `js-ssl-socket.h`, `js-host-info.h`, `js-network-access-manager.cpp` | Comments claim a TLS server and a shim in `register-all.cpp`; a request without a URL returns `null` without a reason. | open |
+| R3-2 | high | `js-http-server.cpp`, `js-host-info.cpp`, `js-network-access-manager.cpp` | The engine is one pointer per thread, set by the last `require()`. When the document of a `--serve-web` host requires `qore:httpserver`, the first visitor turns every later answer of the host into an empty 204; when that session ends, the next request can crash the host (139). `QHostInfo.lookup` never settles. | fixed |
+| R3-3 | high | `js-http-server.cpp` | `import Qore.HttpServer` without a `require` has no engine at all: every request gets 500, under `qoreml` and `qorejs`. | fixed |
+| R3-4 | high | `js-http-server.cpp` (`setWebSocketAuth`) | The gate fails open: a hook that throws a non-`Error` (`throw "no"`) or returns a Promise (also a rejected one) admits the peer. The documentation promises fail closed. The in-tree hosts return plain values and are not affected. | fixed |
+| R3-5 | high | `js-network-access-manager.cpp` | A finished reply is kept, body included, until its manager goes: 400 requests of 1 MB on one manager took the process from 27 to 441 MB. | fixed |
+| R3-6 | medium | `js-tcp-socket.cpp`, `js-ssl-socket.cpp`, `js-udp-socket.cpp`, `js-host-info.cpp` | A connection that is refused or aborted, a failed `bind()`, and a lookup whose engine goes keep the event tracker: the process never ends. | fixed |
+| R3-7 | medium | `js-http-server.cpp` | Only `isError()` decides whether a handler threw: `throw "x"` in a route answers 200 with body `x`, in a `stream()` never answers. | fixed |
+| R3-8 | medium | `js-http-server.cpp` (`buildResponse`) | Values silently lost: an array is answered as `{}`; an object as descriptor `body` as an empty body. | fixed |
+| R3-9 | medium | `js-http-server.cpp` | Request bodies have no limit, and are read before any handler can check who asks: 300 MB posted to an unknown path took the host to 960 MB. Qt has a limit only since 6.11 (32 MiB). | fixed |
+| R3-10 | medium | `js-http-server.cpp`, `js-web-socket.cpp` | Incoming WebSocket messages have no limit: one unfinished message of 400 MB took the host to 861 MB. | fixed |
+| R3-11 | medium | `js-http-server.cpp` (`serveStatic`) | Every request reads its whole file into memory: three slow downloads of 150 MB took 497 MB. | fixed |
+| R3-12 | medium | `js-http-server.cpp` (`stream`) | A handler is not told that its client left, and writes on for good. One that throws after its first write leaves the response open. | fixed |
+| R3-13 | medium | `js-http-server.cpp` (`listenTls`), `js-ssl-socket.cpp` | Only the first certificate of the file is sent, so a certificate with an intermediate fails verification (needed for `plans/027-wui-local-home.md` §6). | fixed |
+| R3-14 | medium | `js-http-server.cpp` (`serveStatic`) | A root with a trailing slash or a symlink in its path answers 403 for every file. | fixed |
+| R3-15 | low | `js-http-server.cpp` | `listen()` after `close()` returns 0. | fixed |
+| R3-16 | low | `js-http-server.cpp` | HEAD is answered with a body; static files are also served for POST and DELETE. | fixed |
+| R3-17 | low | `js-http-server.cpp` (`serveStatic`) | The mount `/s` also answers `/sa.txt`. 403 against 404 tells which files exist outside the root. | fixed |
+| R3-18 | low | all `listen`/`bind`/`connect` | A port out of range wraps: 70000 listens on 4464. | fixed |
+| R3-19 | low | `js-udp-socket.h` | The sender of a datagram cannot be read, so a script cannot answer one. The comment speaks of accessors that do not exist. | fixed |
+| R3-20 | low | `js-tcp-server.cpp` | An accepted connection does not hold the event loop: the process ends when the server closes. | fixed |
+| R3-21 | low | `js-web-socket.cpp` | A message sent before the connection is up is dropped without a word; a second `open()` drops the first connection without `closed`. | fixed |
+| R3-22 | low | `js-ssl-socket.h`, `js-host-info.h`, `js-network-access-manager.cpp` | Comments claim a TLS server and a shim in `register-all.cpp`; a request without a URL returns `null` without a reason. | fixed |
+| R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
 
 ## Status record
 
@@ -236,7 +237,35 @@ Carried over to later slices:
   `test-exit-live-objects.sh` fails on `8ec9732`. The whole suite now runs under
   AddressSanitizer: 330 tests, 0 failed, 0 reports. The native suite passes as
   well, and both wasm smoke tests.
-- R1-14 stays open and is fixed with this slice.
 - Checked and fine: header values with line breaks are refused by Qt; traversal
   outside a static root is refused; a host name given to `listen()` fails instead
   of binding every address.
+- R3-2 to R3-22 and R1-14 fixed as one batch. `js-http-server.cpp` was taken apart:
+  `HttpConnection` (one per accepted socket, for what Qt 6.8 does not tell),
+  `HttpAnswer` (every response is written there), `StaticMount` and `JsWebSocket`.
+  Port, engine and byte helpers for all bindings are in `lib/qore-core/js-args.h`.
+- Peak memory of the attacks and leaks in the table, old and new: host with a peer that
+  does not read 372 to 665 MB, now 40 to 67 MB; 400 replies of 1 MB on one manager
+  441 MB, now 100 to 162 MB; a 200 MB body, message or header block at most 104 MB
+  plain and 157 MB over TLS; three slow downloads of a 150 MB file 35 MB.
+- New tests: `test-http-contract.sh`, `test-http-engines.sh`, `test-http-limits.sh`,
+  `test-network-args.js`, `test-network-lifecycle.sh`, `test-websocket-client.js`,
+  `test-tls-chain.sh`, `tui/test-serve-slow-peer.sh`, and seven cases in
+  `test-httpserver-wsauth.js`. All fail on the old build. The stalled-close and
+  slow-telnet paths have no old counterpart; the latter was checked by hand only,
+  because of R9-1.
+- Checks: full suite 338 tests, 0 failed, 3 skipped; under AddressSanitizer and UBSAN
+  0 reports, where only the memory bounds of `test-http-limits.sh` and
+  `test-serve-slow-peer.sh` are exceeded; the wasm page rebuilt, both smoke tests pass.
+- Behaviour changes: request bodies and WebSocket messages over 32 MiB are refused
+  (413, 1009), in the serve hosts over 64 KiB and 4 MiB; a host drops a peer with more
+  than 8 MiB unread (`QOREJS_MAX_MESSAGE`, `QOREJS_MAX_BACKLOG`); a port out of range
+  throws; a file outside a static root is 404 instead of 403, and other methods than
+  GET and HEAD are 405; an array returned by a handler is JSON; an upgrade hook that
+  returns a Promise or throws anything refuses; an accepted TCP connection holds the
+  event loop; a finished reply belongs to the script, not to its manager.
+- To decide: an upgrade hook that returns `undefined` still accepts, as documented. A
+  forgotten `return` therefore opens the gate.
+- For slice 15: an accepted `JsWebSocket` deletes itself on disconnect, so a late
+  `send()` throws a TypeError; a TUI could skip frames for a slow peer instead of
+  queueing them; Qt 6.8 never closes an idle HTTP connection.
