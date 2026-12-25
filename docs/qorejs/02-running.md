@@ -52,7 +52,7 @@ See [Runtime globals](03-globals.md) for `argv`, `__filename`, `__dirname`.
 | Variable | Purpose |
 |----------|---------|
 | `QOREJS_PATH` | Colon-separated directories searched by `require` / `importModule` for bare module names (after the caller's dir, before the built-in default). See [Modules](04-modules.md). |
-| `QML_IMPORT_PATH` | Colon-separated extra QML import paths (for resolving `import Tui` / `import Qore.*`). qorejs also always adds `<exe-dir>/qml`. |
+| `QML_IMPORT_PATH` | Colon-separated extra QML import paths (for resolving `import Tui` / `import Qore.*`), searched in that order. qorejs also always adds `<exe-dir>/qml`. |
 
 qorejs runs on a bare `QCoreApplication` (no GUI). If you use the **stock** Qt
 `qml` / `qmlscene` tools to run a `Tui` document on a headless box, set

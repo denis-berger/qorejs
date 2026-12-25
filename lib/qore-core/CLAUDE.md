@@ -1,4 +1,4 @@
-# qore-core — plugin contract (event-tracker, promise, hard-exit, gc-pin)
+# qore-core — plugin contract (event-tracker, promise, js-call, hard-exit, gc-pin)
 
 Quirks (numbers per `plans/014-v4-quirks.md`):
 
@@ -11,8 +11,15 @@ Quirks (numbers per `plans/014-v4-quirks.md`):
 22. **Tracker is per-THREAD** (`thread_local`); several engines on one thread
     share ONE tracker.
 
-A binding that retains the tracker must `GcPin` its wrapper (`gc-pin.h`).
+A binding that retains the tracker must `GcPin` its wrapper (`gc-pin.h`) and
+release in its destructor: an engine can go (Session, Worker) while the process
+stays. `GcPin` deletes a pinned object with its engine.
+
+Never judge a JS call by `result.isError()`: a thrown string is missed, a
+returned `Error` taken for thrown. `evaluateJs`/`importJs`/`JsCaller`
+(`js-call.h`) say `threw`.
+
 Hard exit (`plans/done/015-hard-exit.md`): `QCommandLineParser.process()`/
 `showHelp`/`showVersion` throw a sentinel recognized at the `engine.evaluate`
-boundary (`reportIfError`, `lib/qore-runtime/runner.cpp`) — terminal in JS mode
+boundary (`exitCodeOf`, `lib/qore-runtime/runner.cpp`) — terminal in JS mode
 only; `exit()` itself stays deferred.

@@ -145,11 +145,13 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     auto* requireHost = new RequireHost(engine, &engine);
     requireHost->setTracker(&tracker);
     installRequire(engine, *requireHost, absDir);
+    if (const QString suffix = QFileInfo(opts.scriptPath).suffix().toLower();
+        suffix != QLatin1String("mjs") && suffix != QLatin1String("qml"))
+        requireHost->setMainScript(opts.scriptPath);
 
     auto* esmLoader = new ModuleLoader(engine, &engine);
-
     esmLoader->setRequireHost(requireHost);   // quirk #39 guard
-    installEsmLoader(engine, *esmLoader, absDir);
+    installEsmLoader(engine, *esmLoader);
 
     registerQtBindings(engine, tracker);
     registerQmlBindings();

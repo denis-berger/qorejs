@@ -45,8 +45,8 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
   self-contained CMake target, wired by `add_subdirectory`; sources globbed
   (`CONFIGURE_DEPENDS`); deps form a DAG.
   - **`libqore-core.so`** (SHARED) = the plugin contract, the ONE core surface a
-    dlopen'd `Qore.*` plugin may touch: `event-tracker`, `promise`, `hard-exit`,
-    `gc-pin`, `js-io-device`, `register-util`. Plugins LINK it (shared state).
+    dlopen'd `Qore.*` plugin may touch: `event-tracker`, `promise`, `js-call`,
+    `hard-exit`, `gc-pin`, `js-io-device`, `register-util`. Plugins LINK it (shared state).
   - **`qore-runtime`** (STATIC host layer): timers, require/ESM, worker,
     `Session`, runners, exit, signals, native dlopen loader. Ties core +
     `qt-bindings` onto a `QQmlEngine` via `installRuntimeOn`/`makeRuntime`.

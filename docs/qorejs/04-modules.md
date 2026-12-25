@@ -96,6 +96,13 @@ print(mod.helper)         // a named export
 qorejs app.mjs            # run an ES module directly
 ```
 
+A relative path starts at the module that calls `importModule`, if `require`
+loaded it, else at the main script. An ES module cannot say where it is: use
+static `import` there, which is relative to it.
+
+Load each file with one loader: importing a file that already runs as a script
+(the main script, or one loaded with `require`) throws a `TypeError`.
+
 ## Notes
 
 - `.json` modules are parsed, not executed; a parse error throws and is not

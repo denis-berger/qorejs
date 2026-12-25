@@ -1,7 +1,10 @@
 #pragma once
 
 #include <QJSValue>
+#include <QList>
+#include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -34,12 +37,16 @@ class Repl;
 //   s.get("title"); s.set("title", "x"); s.invoke("refresh", [1, 2]);
 //   s.destroy();
 //
-// HARD RULE: a QJSValue is engine-bound, so none may cross this seam outbound.
-// Every accessor converts through QVariant (the host engine re-wraps natively).
-// Inbound is fine — a host-engine callback handed to on() is called on the host
-// engine. The one deliberate cross-engine pointer is a QObject* passed in
-// load()'s initial properties (e.g. the host's QTcpSocket as `ttyDevice`): a
-// plain QIODevice the session only points at, never owns.
+// HARD RULE: a QJSValue is engine-bound, so none may cross this seam, in either
+// direction. Every accessor copies: objects and arrays arrive as new objects and
+// arrays of the other engine, all the way down. What cannot be copied does not
+// cross: a function, and an object (QObject) the session made — get() and
+// invoke() then give undefined, set() and load() false, with an errorString.
+// Two exceptions: the callback handed to on() stays with the host engine and is
+// called there, and a QObject of the HOST may go in (the QTcpSocket passed to
+// load() as `ttyDevice`) and come out again. The session only points at it. One
+// made with `new` is not garbage collected any more after that: it lives until
+// its deleteLater(), or as long as the host engine.
 //
 // Sessions have JavaScriptOwnership (constructed with `new Session()` in JS), so
 // a host MUST keep a reference to every live session — dropping the last one
@@ -91,7 +98,7 @@ public:
     Q_INVOKABLE QVariant complete(const QString& text, int cursor);
     Q_INVOKABLE QVariant signature(const QString& text, int cursor);
 
-    // --- root-object access (engine-safe: no QJSValue, no QObject*) ---------
+    // --- root-object access (copies, see the HARD RULE above) ---------------
     Q_INVOKABLE QVariant get(const QString& prop);
     Q_INVOKABLE bool     set(const QString& prop, const QVariant& value);
     Q_INVOKABLE QVariant invoke(const QString& method, const QVariantList& args);
@@ -107,12 +114,9 @@ public:
     // engine is gone. Must run before load(): types resolve at compile time.
     Q_INVOKABLE bool     addImportPath(const QString& dir);
 
-    // Tear down: relays first, then (deferred to the top of the event loop)
-    // root, component and engine. Idempotent — `done` and `closed` may both
-    // fire. Deferral is load-bearing: destroy() is normally called from INSIDE
-    // a relay callback, i.e. inside a signal emission from an object owned by
-    // the engine being deleted.
-    Q_INVOKABLE void destroy();
+    // There is no destroy() here: in JS `session.destroy()` is the one QML gives
+    // every object, which deletes it from the event loop. It may therefore be
+    // called twice, and inside an on() callback. ~JsSession does the rest.
 
     // Set once per thread by installRuntimeOn: the host tracker every session on
     // this thread shares, and the live-engine cap.
@@ -120,21 +124,21 @@ public:
     static thread_local int           s_live;
     static thread_local int           s_max;
 
-signals:
-    void ended();
-
 private:
-    void teardownNow();
+    void closeDocument();
+    void lend(QObject* o);
+    QVariant inbound(const QVariant& v, bool* lost);
+    QVariant outbound(const QVariant& v, bool* lost);
 
     QQmlEngine*     m_engine    = nullptr;
     QQmlComponent*  m_component = nullptr;
-    QObject*        m_root      = nullptr;
+    QPointer<QObject> m_root;      // it may be deleted from inside (deleteLater())
     Repl*           m_repl      = nullptr;
     Runtime         m_runtime;
     QList<QObject*> m_relays;      // SignalRelay children (session.cpp-local type)
     QString         m_error;
     QString         m_origin;
     QVariant        m_prevScope;   // ambient log origin, saved across a ttyDevice read
-    bool            m_retained   = false;
-    bool            m_destroying = false;
+    QList<QMetaObject::Connection> m_scopeConnections;   // ... made by load()
+    QList<QPointer<QObject>>       m_lent;   // host objects the session points at
 };

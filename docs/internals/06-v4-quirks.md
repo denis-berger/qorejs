@@ -82,8 +82,13 @@ The biggest category — how C++ types cross into JS.
   via it, implicit `x=`, or top-level `var` persist across `evaluate` boundaries.
   From C++ use `engine.globalObject().setProperty(...)`.
 - **`importModule()` is the only way to run ESM** (#23). `evaluate()` rejects
-  `import`/`export` as syntax errors, and ESM errors come back as a value
-  (`ns.isError()`), not thrown.
+  `import`/`export` as syntax errors. A module that cannot be compiled comes back
+  as a value (`ns.isError()`); what one throws while it runs is only in
+  `engine.hasError()`/`catchError()`.
+- **From C++ a thrown value looks like a returned one**: `QJSValue::call()` and
+  `evaluate()` hand back either, so `isError()` misses `throw "text"` and takes a
+  returned `Error` for a thrown one. Use `evaluateJs()`, `importJs()` and
+  `JsCaller` ([`js-call.h`](../../lib/qore-core/js-call.h)), which tell.
 
 ## Message routing & logging
 

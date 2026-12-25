@@ -18,6 +18,8 @@
 #include <QJSEngine>
 #include <QQmlEngine>
 
+#include <utility>
+
 thread_local EventTracker* JsDBusInterface::s_tracker = nullptr;
 thread_local QQmlEngine*   JsDBusInterface::s_engine  = nullptr;
 
@@ -50,6 +52,12 @@ public:
                 this, &DbusPendingCallHandler::onFinished);
     }
 
+    ~DbusPendingCallHandler() override
+    {
+        if (m_tracker)          // never answered: the interface went away
+            m_tracker->release();
+    }
+
 private slots:
     void onFinished(QDBusPendingCallWatcher* w)
     {
@@ -69,8 +77,8 @@ private slots:
             m_cb.call({arr, m_engine->toScriptValue(errStr)});
         }
 
-        if (m_tracker)
-            m_tracker->release();
+        if (EventTracker* tracker = std::exchange(m_tracker, nullptr))
+            tracker->release();
 
         deleteLater();
     }

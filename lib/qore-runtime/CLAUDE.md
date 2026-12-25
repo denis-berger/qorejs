@@ -12,9 +12,11 @@ require-only shim like lognet), returns a namespace of Q-prefixed constructors, 
 missing plugin throws at `require`. `qrc:/`/`:/` loads from Qt resources (cache
 key = `:/` path, `__dirname` e.g. `:/qorejs`) — how embedded hosts reach
 `lib/device-proxy.js`. `importModule` has no such branch, and refuses (TypeError)
-a path `require()` already compiled — V4 quirk #39 would segfault
-(`RequireHost::compiledAsScript`, wired by `setRequireHost` in runtime-setup
-and worker).
+a path that already runs as a script (`require()`d, or the main script) — V4
+quirk #39 would segfault (`RequireHost::compiledAsScript`, wired by
+`setRequireHost` in runtime-setup and worker). Relative paths start at the calling
+CommonJS module (its wrapper has its own `require`/`importModule`), else at
+`RequireHost::rootDir()`, which `Session::load()` moves to the document.
 
 ## Runtime globals (full)
 
@@ -38,7 +40,9 @@ Session                                 // isolated QQmlEngine on THIS thread + 
                                         // compile(url), load(url, props), evaluate/evaluateLogged/
                                         // isComplete/complete/signature (Repl forwarders),
                                         // get/set/invoke/on(signal, cb), addImportPath(dir), destroy().
-                                        // NO QJSValue crosses the seam (all QVariant); no exit
+                                        // NO QJSValue crosses the seam (plainCopy()/toEngine()
+                                        // in session.cpp); functions and session QObjects are
+                                        // refused; destroy() is QML's own; no exit
                                         // global inside; live-engine cap QOREJS_MAX_SESSIONS (16)
 tui                                     // ONLY under `qorejs -i` on a TTY:
                                         // open(url[,props])->Promise fullscreen modal TUI over the
@@ -61,8 +65,8 @@ repl                                    // shared REPL eval core: evaluate(src)-
 
 22. **Tracker is per-THREAD**: several engines on one thread share ONE tracker
     (`installRuntimeOn(engine, tracker, opts)`).
-23. **ES modules run only via `importModule()`**; errors come back as a value
-    (`ns.isError()`), not thrown.
+23. **ES modules run only via `importModule()`**; what one throws while running is
+    only in `hasError()`/`catchError()` — go through `importJs()`.
 24. **Construct a Worker's `QQmlEngine` inside the thread's started-lambda**,
     not via `moveToThread()`.
 25. **`Worker::terminate()` must NOT chain `finished -> deleteLater`** (segfault).
@@ -75,6 +79,10 @@ repl                                    // shared REPL eval core: evaluate(src)-
     `terminate()` quits the loop directly (`worker.cpp`).
 33. **`.then` from C++ on a held promise never fires** — route through a temp
     global and `.then` inside a fresh `evaluate` (`Repl::evaluate`).
+
+A QObject two engines have wrapped: when one engine goes, Qt also drops the other's
+hold, and the next wrapper to be collected deletes the object. So a parentless
+host object lent to a Session is parented to the host engine (`JsSession::lend`).
 
 Teardown order, for every engine: `JsWorker::stopAll(engine)`, engine, tracker
 (destructors release it), all before `QCoreApplication` (`OwnedRuntime`). Never

@@ -39,7 +39,7 @@ host-agnostic and `qoreml` defines no `exit()` global.
 
 | Global | |
 |--------|---|
-| `setTimeout(fn, ms, ...args)` | one-shot; returns an integer **handle**. Extra `args` are forwarded to `fn`. |
+| `setTimeout(fn, ms, ...args)` | one-shot; returns an integer **handle**. Extra `args` are forwarded to `fn`. The longest delay is 2^31−1 ms (24.8 days); a longer one is cut to that. |
 | `setInterval(fn, ms, ...args)` | repeating; returns a handle. |
 | `clearTimeout(handle)` / `clearInterval(handle)` | cancel (the two share one cancel path — either clears either). |
 
@@ -71,11 +71,15 @@ signalToPromise(p, "finished").then(function () {
 })
 ```
 
+If `obj` has no such signal the promise is rejected with a `TypeError`. That is
+silent unless you handle it: add a `.catch` while you write the script.
+
 ### `onSignal(name, callback)`
 
 Bridges a **POSIX signal** to a JS callback (async-safe via a self-pipe). `name`
 is one of `SIGTERM`, `SIGINT`, `SIGHUP`, `SIGUSR1`, `SIGUSR2`. Re-registering for
-the same signal replaces the callback.
+the same signal replaces the callback. Throws when the process has no file
+descriptor left for it; the signal then keeps its default effect.
 
 ```js
 onSignal("SIGHUP", function () { reloadConfig() })   // live reload
@@ -89,7 +93,7 @@ why `.then` chains need an explicit `exit(0)`.
 
 Dynamically loads an ES module (`.mjs`) and returns its namespace. Resolution
 mirrors `require` (relative → `QOREJS_PATH` → built-in default), probing `.mjs`
-then `.js`. See [Modules](04-modules.md#es-modules).
+then `.js`. What the module throws while it runs is thrown here, on every call. See [Modules](04-modules.md#es-modules).
 
 ## `repl`
 

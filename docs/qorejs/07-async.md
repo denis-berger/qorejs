@@ -163,14 +163,20 @@ API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
   unpredictable time. Servers keep an array (see `--serve`).
 - **A session cannot end the host.** `exit` is not installed in a session
   engine, and POSIX signal handling stays with the host.
-- **Signals and values cross as plain data.** `on()` relays a document's signals
-  (with all arguments) to a host callback; `get`/`invoke` return values, never
-  live objects — a `QJSValue` belongs to the engine that made it. The one
-  deliberate exception is a `QObject*` you pass *in* through `load()`'s initial
-  properties, e.g. a socket as `ttyDevice`.
+- **Signals and values cross as copies**, in both directions: `on()` relays a
+  document's signals (with all arguments) to a host callback, and objects and
+  arrays arrive as new objects and arrays of the other engine. A function does
+  not cross, nor does an object (`QObject`) the session made: `get`/`invoke` then
+  give `undefined`, `set`/`load` `false`, and `.errorString` says why. A `QObject`
+  of the host may go *in*, e.g. a socket as `ttyDevice`, and come out again; one
+  you made with `new` is no longer garbage-collected after that, so end it with
+  its `close()` or `deleteLater()`.
+- **Paths start at the document**: `require("./x")` and `importModule("./x")` in a
+  loaded document look beside it, as in a script.
 - **A live session keeps the process alive** (like a handler-`Worker`), so call
-  `destroy()` — it is idempotent and safe to call from inside an `on()` handler,
-  where teardown is deferred to the next loop turn.
+  `destroy()` — QML's own, which every object has: the session goes on the next
+  turn of the event loop, so it may be called twice and inside an `on()` handler.
+  Its timers, pending promises and open servers go with it.
 - **One loop for all sessions.** Synchronous work in one session (a `Sql` query,
   a tight loop) freezes the others; push heavy work to a `Worker`.
 - **Cap**: 16 live sessions by default; over it the constructor returns an
@@ -182,7 +188,8 @@ API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
 
 - **Argument errors** in wrappers throw `TypeError` (e.g. a non-callable passed
   to `setTimeout`).
-- **Uncaught top-level exceptions** print a stack to stderr and exit 1.
+- **Uncaught top-level exceptions** print a stack to stderr and exit 1, whatever
+  was thrown (`throw "text"` too), in a `.js` and an `.mjs` script alike.
 - **`exit()` is deferred and sticky** — see [Runtime globals](03-globals.md).
   For an *immediate* terminal exit (e.g. after `--help`),
   `QCommandLineParser.process()` throws a hard-exit sentinel — see

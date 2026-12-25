@@ -778,9 +778,10 @@ method; #11 was rewritten this way on Qt 6.8.2).
     module whose body throws is never cached but still poisons the URL; a
     syntax error compiles nothing), and `ModuleLoader` refuses those with a
     TypeError naming #39. Importing FIRST stays allowed (the module unit is
-    cached, a later require() compiles cleanly). Not covered: a URL compiled
-    as script by something other than require() (e.g. a QML
-    `import "x.js"`). Regression probe: `tests/test-v4-quirks.js` #39 (out
+    cached, a later require() compiles cleanly). The main script of a process
+    or a Worker counts as well (2026-12-25). Not covered: a URL compiled as
+    script by QML (`import "x.js"`), which still crashes: nothing tells the
+    loader about it. Regression probe: `tests/test-v4-quirks.js` #39 (out
     of process, asserts the TypeError, catches a regressed guard as a
     crash).
 

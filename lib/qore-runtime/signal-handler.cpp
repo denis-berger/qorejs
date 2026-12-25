@@ -1,15 +1,31 @@
 #include "signal-handler.h"
 #include "event-tracker.h"
 
+#include <QHash>
+#include <QList>
+#include <QMutex>
 #include <QQmlEngine>
 #include <QSocketNotifier>
 
+#include <atomic>
+#include <cerrno>
 #include <csignal>
+#include <cstring>
+#include <fcntl.h>
 #include <unistd.h>
 
-// -----------------------------------------------------------------------------
+namespace {
 
-SignalHandler* SignalHandler::s_instance = nullptr;
+// Where the OS handler writes a signal: the pipe of the engine that has it.
+// Plain ints in static storage, all a signal handler may touch.
+std::atomic<int> g_pipeOf[NSIG];
+static_assert(std::atomic<int>::is_always_lock_free);
+
+// Per signal the write ends of all engines that asked for it, oldest first.
+QMutex                 g_takersMutex;
+QHash<int, QList<int>> g_takers;
+
+} // namespace
 
 // -----------------------------------------------------------------------------
 
@@ -18,6 +34,7 @@ SignalHandler::SignalHandler(QQmlEngine& engine, EventTracker& tracker,
     : QObject(parent)
     , m_engine(engine)
     , m_tracker(tracker)
+    , m_call(engine)
 {
 }
 
@@ -25,19 +42,25 @@ SignalHandler::SignalHandler(QQmlEngine& engine, EventTracker& tracker,
 
 SignalHandler::~SignalHandler()
 {
-    if (m_notifier) {
-        m_notifier->setEnabled(false);
-        delete m_notifier;
+    // Hand back the signals first, then close the pipe they were written to.
+    for (auto it = m_callbacks.cbegin(); it != m_callbacks.cend(); ++it) {
+        const int signo = it.key();
+        {
+            QMutexLocker lock(&g_takersMutex);
+            QList<int>& takers = g_takers[signo];
+            takers.removeOne(m_pipefd[1]);
+            if (takers.isEmpty())
+                std::signal(signo, SIG_DFL);
+            else
+                g_pipeOf[signo] = takers.last();
+        }
+        m_tracker.release();
     }
+    delete m_notifier;
     if (m_pipefd[0] >= 0)
         ::close(m_pipefd[0]);
     if (m_pipefd[1] >= 0)
         ::close(m_pipefd[1]);
-    s_instance = nullptr;
-
-    // Restore default handlers only for signals we actually intercepted.
-    for (auto it = m_callbacks.begin(); it != m_callbacks.end(); ++it)
-        std::signal(it.key(), SIG_DFL);
 }
 
 // -----------------------------------------------------------------------------
@@ -67,12 +90,21 @@ void SignalHandler::registerCallback(const QString& name, QJSValue callback)
         return;
     }
 
-    ensurePipeReady();
+    // Without the pipe a caught signal would go nowhere: the process could not
+    // be stopped with SIGTERM any more. Leave the signal alone then.
+    if (!ensurePipeReady()) {
+        m_engine.throwError(QStringLiteral("onSignal: cannot create a pipe: %1")
+                                .arg(QString::fromLocal8Bit(std::strerror(errno))));
+        return;
+    }
 
     // If replacing an existing callback for this signal, don't double-retain
     // and don't re-install the OS handler.
     if (!m_callbacks.contains(signo)) {
         m_tracker.retain();
+        QMutexLocker lock(&g_takersMutex);
+        g_takers[signo].append(m_pipefd[1]);
+        g_pipeOf[signo] = m_pipefd[1];
         std::signal(signo, signalHandler);
     }
     m_callbacks.insert(signo, callback);
@@ -80,20 +112,20 @@ void SignalHandler::registerCallback(const QString& name, QJSValue callback)
 
 // -----------------------------------------------------------------------------
 
-void SignalHandler::ensurePipeReady()
+bool SignalHandler::ensurePipeReady()
 {
-    if (m_installed)
-        return;
-    m_installed = true;
-    s_instance = this;
-
-    if (::pipe(m_pipefd) != 0)
-        return;
+    if (m_notifier)
+        return true;
+    // Non-blocking: a signal handler must never wait for the reader. Closed on
+    // exec: a child process must not hold it.
+    if (::pipe2(m_pipefd, O_CLOEXEC | O_NONBLOCK) != 0)
+        return false;
 
     m_notifier = new QSocketNotifier(m_pipefd[0], QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated,
             this, &SignalHandler::onPipeActivated);
     // OS signal handlers are installed per-signal in registerCallback.
+    return true;
 }
 
 // -----------------------------------------------------------------------------
@@ -106,10 +138,10 @@ void SignalHandler::onPipeActivated()
         int signo = static_cast<unsigned char>(buf[i]);
         auto it = m_callbacks.find(signo);
         if (it != m_callbacks.end()) {
-            QJSValue result = it.value().call();
-            if (result.isError()) {
+            const JsOutcome result = m_call(it.value());
+            if (result.threw) {
                 qWarning("Uncaught exception in signal handler: %s",
-                         qPrintable(result.toString()));
+                         qPrintable(result.summary()));
             }
         }
     }
@@ -119,14 +151,11 @@ void SignalHandler::onPipeActivated()
 
 void SignalHandler::signalHandler(int signo)
 {
-    if (!s_instance)
-        return;
-    char c = static_cast<char>(signo);
-    // Async-signal-safe: write is OK. Suppress deprecation for ::write.
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    ::write(s_instance->m_pipefd[1], &c, 1);
-#pragma GCC diagnostic pop
+    // The code this interrupted may be about to read errno.
+    const int saved = errno;
+    const char c = static_cast<char>(signo);
+    [[maybe_unused]] const ssize_t n = ::write(g_pipeOf[signo], &c, 1);
+    errno = saved;
 }
 
 // -----------------------------------------------------------------------------

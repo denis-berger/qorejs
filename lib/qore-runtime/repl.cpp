@@ -1,17 +1,22 @@
 #include "repl.h"
 
 #include "hard-exit.h"
+#include "js-call.h"
 
 #include <QJSValue>
 #include <QJSValueIterator>
 #include <QList>
 #include <QMetaObject>
 #include <QMetaType>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QQmlEngine>
 #include <QStringList>
 #include <QtGlobal>
 
 #include <algorithm>
+#include <atomic>
+#include <utility>
 
 // --- synchronous console capture -----------------------------------------
 // `console.log()`/`print()` in QML route through Qt's process-global message
@@ -27,8 +32,9 @@
 // thread_local sink, since the handler reads it per calling thread.
 namespace {
 thread_local QString* tp_sink = nullptr;
-bool g_installed = false;            // capture handler installed exactly once
-QtMessageHandler g_prevHandler = nullptr;
+QMutex g_installMutex;
+std::atomic<bool> g_installed { false };   // capture handler installed exactly once
+QtMessageHandler g_prevHandler = nullptr;  // written before g_installed is set
 
 void captureHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
 {
@@ -37,6 +43,9 @@ void captureHandler(QtMsgType type, const QMessageLogContext& ctx, const QString
         tp_sink->append(u'\n');
         return;
     }
+    // Another thread can log between the two steps of the installation.
+    if (!g_installed)
+        QMutexLocker wait(&g_installMutex);
     // Defer to the host handler — but only if it's a *different* handler. When a
     // host installs none (e.g. the console-server embed), qInstallMessageHandler
     // returns nullptr/the default; guarding here (plus the g_installed flag in
@@ -83,21 +92,23 @@ QString Repl::evaluate(const QString& src)
     // Evaluate directly — do NOT route through runner's runJsEval, which calls
     // tracker.topLevelFinished() (the REPL keeps the loop alive via
     // disableAutoQuit instead).
-    QJSValue r = m_engine.evaluate(src, QStringLiteral("<repl>"));
+    const JsOutcome outcome = evaluateJs(m_engine, src, QStringLiteral("<repl>"));
+    const QJSValue r = outcome.value;
 
-    if (r.isError()) {
+    if (outcome.threw) {
         // A hard-exit sentinel (QCommandLineParser::process() in JS mode —
         // plans/done/015-hard-exit.md) is not a real error; render it cleanly instead
         // of dumping the raw sentinel message. The REPL session continues: a
         // hard exit can't unwind out of a single eval here.
-        if (int code = qorejs::hardExitCode(r.property("message").toString()); code >= 0)
+        const int code = r.isError()
+            ? qorejs::hardExitCode(r.property("message").toString()) : -1;
+        if (code >= 0)
             return QStringLiteral("[process() requested exit(%1) — session continues]")
                 .arg(code);
         // REPL errors print but do not set the exit code — the session
         // continues. We show name + message only: the V4 stack for an inline
         // eval is just a noisy, URL-encoded `%entry@file:%3Crepl%3E:1` line.
-        return QStringLiteral("Uncaught %1: %2")
-            .arg(r.property("name").toString(), r.property("message").toString());
+        return QStringLiteral("Uncaught ") + outcome.summary();
     }
 
     // A thenable (Promise): the opaque object's toString() is useless, so print
@@ -144,14 +155,19 @@ QJSValue Repl::evaluateLogged(const QString& src)
     // no prior handler yields g_prevHandler == nullptr, and re-installing would
     // then capture our own handler as the "previous" one (infinite recursion).
     if (!g_installed) {
-        g_prevHandler = qInstallMessageHandler(captureHandler);
-        g_installed = true;
+        QMutexLocker lock(&g_installMutex);
+        if (!g_installed) {
+            g_prevHandler = qInstallMessageHandler(captureHandler);
+            g_installed = true;
+        }
     }
 
+    // Stop capturing afterwards: async logs hit host stdout. Not simply null: the
+    // snippet may be inside another evaluateLogged(), which goes on capturing.
     QString captured;
-    tp_sink = &captured;
+    QString* const outer = std::exchange(tp_sink, &captured);
     const QString result = evaluate(src);   // reuse the formatting/Promise logic
-    tp_sink = nullptr;                       // stop capturing; async logs hit host stdout
+    tp_sink = outer;
 
     QJSValue obj = m_engine.newObject();
     obj.setProperty(QStringLiteral("result"), result);
@@ -234,9 +250,9 @@ QJSValue Repl::complete(const QString& text, int cursor)
                 break;                  // base chain ends (no further dot)
         }
         if (!segs.isEmpty()) {
-            QJSValue v = m_engine.evaluate(segs.join(u'.'));
-            if (!v.isError() && v.isObject())
-                base = v;
+            const JsOutcome v = evaluateJs(m_engine, segs.join(u'.'));
+            if (!v.threw && v.value.isObject())
+                base = v.value;
         }
     } else {
         base = m_engine.globalObject();
@@ -385,18 +401,18 @@ QJSValue Repl::signature(const QString& text, int cursor)
     QJSValue base;
     bool ctorCall = false;
     if (segs.isEmpty()) {
-        const QJSValue v = m_engine.evaluate(name);
-        if (!v.isError() && v.isQMetaObject()) {
-            base = v;
+        const JsOutcome v = evaluateJs(m_engine, name);
+        if (!v.threw && v.value.isQMetaObject()) {
+            base = v.value;
             ctorCall = true;
         } else {
             base = m_engine.globalObject();
         }
     } else {
-        const QJSValue v = m_engine.evaluate(segs.join(u'.'));
-        if (v.isError() || !v.isObject())
+        const JsOutcome v = evaluateJs(m_engine, segs.join(u'.'));
+        if (v.threw || !v.value.isObject())
             return result;
-        base = v;
+        base = v.value;
     }
     const QMetaObject* mo = metaObjectOf(base);
     if (!mo)

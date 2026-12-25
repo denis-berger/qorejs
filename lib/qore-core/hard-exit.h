@@ -9,7 +9,7 @@
 // QCommandLineParser::process() --help/--version, which used to route through
 // exit() — keeps running to the end of the current engine.evaluate(). A hard
 // exit instead throws a tagged error that unwinds the rest of the evaluate at
-// once, and reportIfError() (lib/qore-runtime/runner.cpp) returns the carried code
+// once, and exitCodeOf() (lib/qore-runtime/runner.cpp) returns the carried code
 // silently (no "Uncaught ..." print). main() then returns that code WITHOUT
 // entering the event loop — a genuinely synchronous, terminal abort.
 //

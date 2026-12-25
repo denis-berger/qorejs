@@ -1,8 +1,8 @@
 #include "runner.h"
 #include "event-tracker.h"
 #include "hard-exit.h"
+#include "js-call.h"
 
-#include <QByteArray>
 #include <QFile>
 #include <QFileInfo>
 #include <QJSValue>
@@ -11,47 +11,31 @@
 
 // -----------------------------------------------------------------------------
 
-static QString readScript(const QString& path)
+void maskShebang(QByteArray& source)
 {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream(stderr) << "qorejs: cannot open " << path << ": "
-                            << f.errorString() << "\n";
-        return {};
-    }
-    QByteArray src = f.readAll();
-    f.close();
-
-    // Strip shebang line if present.
-    if (src.startsWith("#!")) {
-        int nl = src.indexOf('\n');
-        if (nl >= 0) {
-            // Preserve line count for stack traces.
-            src.replace(0, nl, QByteArray("//"));
-        }
-    }
-    return QString::fromUtf8(src);
+    if (source.startsWith("#!"))
+        source.replace(0, 2, "//");
 }
 
 // -----------------------------------------------------------------------------
 
-static int reportIfError(const QJSValue& result)
+int exitCodeOf(const JsOutcome& outcome)
 {
-    if (!result.isError())
+    if (!outcome.threw)
         return -1;
 
     // Hard-exit sentinel (QCommandLineParser::process() --help/--version/error):
     // the throw already aborted the script body synchronously; return the
     // carried code silently so main() exits with it without entering the event
     // loop (no "Uncaught ..." noise). See plans/done/015-hard-exit.md.
-    if (int code = qorejs::hardExitCode(result.property("message").toString());
-        code >= 0)
-        return code;
+    if (outcome.value.isError()) {
+        const int code = qorejs::hardExitCode(
+            outcome.value.property(QStringLiteral("message")).toString());
+        if (code >= 0)
+            return code;
+    }
 
-    QTextStream(stderr)
-        << "Uncaught " << result.property("name").toString() << ": "
-        << result.property("message").toString() << "\n"
-        << result.property("stack").toString() << "\n";
+    QTextStream(stderr) << "Uncaught " << outcome.describe() << "\n";
     return 1;
 }
 
@@ -60,14 +44,20 @@ static int reportIfError(const QJSValue& result)
 int runJsFile(QQmlEngine& engine, EventTracker& tracker,
               const QString& path)
 {
-    QString src = readScript(path);
-    if (src.isNull())
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QTextStream(stderr) << "qorejs: cannot open " << path << ": "
+                            << f.errorString() << "\n";
         return 1;
+    }
+    QByteArray src = f.readAll();
+    f.close();
+    maskShebang(src);
 
-    QString absPath = QFileInfo(path).absoluteFilePath();
-    QJSValue result = engine.evaluate(src, absPath);
+    const JsOutcome outcome = evaluateJs(engine, QString::fromUtf8(src),
+                                         QFileInfo(path).absoluteFilePath());
     tracker.topLevelFinished();
-    return reportIfError(result);
+    return exitCodeOf(outcome);
 }
 
 // -----------------------------------------------------------------------------
@@ -75,7 +65,7 @@ int runJsFile(QQmlEngine& engine, EventTracker& tracker,
 int runJsEval(QQmlEngine& engine, EventTracker& tracker,
               const QString& source)
 {
-    QJSValue result = engine.evaluate(source, QStringLiteral("<eval>"));
+    const JsOutcome outcome = evaluateJs(engine, source, QStringLiteral("<eval>"));
     tracker.topLevelFinished();
-    return reportIfError(result);
+    return exitCodeOf(outcome);
 }

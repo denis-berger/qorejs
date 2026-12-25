@@ -70,6 +70,17 @@ out=$( ( printf 'new Promise(function(res){setTimeout(function(){res("resolved!"
 grep -q "Promise { <pending> }" <<<"$out" || fail "promise: missing placeholder in:\n$out"
 grep -qx "=> resolved!" <<<"$out" || fail "promise: missing resolved value in:\n$out"
 
+# --- what is thrown need not be an Error, and an Error need not be thrown ---
+out=$(printf 'throw "a string"\nnew Error("only a value")\nthrow new RangeError("r")\n1+1\n' | "$BIN" -i 2>/dev/null)
+for want in 'Uncaught a string' 'Error: only a value' 'Uncaught RangeError: r' 2; do
+    grep -qx "$want" <<<"$out" || fail "thrown values: missing '$want' in:\n$out"
+done
+
+# --- evaluateLogged() inside evaluateLogged(): the outer one captures on ---
+out=$("$BIN" -e 'var r = repl.evaluateLogged("console.log(1); var i = repl.evaluateLogged(\"console.log(2)\"); console.log(3)");
+                 print(JSON.stringify([r.log, i.log])); exit(0)' 2>&1)
+[[ "$out" == '["1\n3\n","2\n"]' ]] || fail "nested evaluateLogged: got $out"
+
 # --- -i / --interactive both work ---
 echo '1+1' | "$BIN" --interactive | grep -qx 2 \
     || fail "--interactive alias did not evaluate"

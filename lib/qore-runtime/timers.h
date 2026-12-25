@@ -4,6 +4,8 @@
 #include <QJSValue>
 #include <QObject>
 
+#include "js-call.h"
+
 class QQmlEngine;
 class EventTracker;
 class QTimer;
@@ -16,6 +18,7 @@ class Timers : public QObject {
 
 public:
     Timers(QQmlEngine& engine, EventTracker& tracker, QObject* parent = nullptr);
+    ~Timers() override;   // releases for the timers still pending
 
     Q_INVOKABLE int  setTimeout(QJSValue fn, int ms);
     Q_INVOKABLE int  setInterval(QJSValue fn, int ms);
@@ -35,6 +38,7 @@ private:
 
     QQmlEngine&        m_engine;
     EventTracker&      m_tracker;
+    JsCaller           m_call;
     QHash<int, Entry>  m_entries;
     int                m_nextHandle = 1;
 };

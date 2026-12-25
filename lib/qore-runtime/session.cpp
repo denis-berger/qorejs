@@ -1,6 +1,7 @@
 #include "session.h"
 
 #include "event-tracker.h"
+#include "js-call.h"
 #include "repl.h"
 #include "require.h"
 #include "worker.h"
@@ -11,10 +12,14 @@
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QMetaMethod>
+#include <QMetaProperty>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QSequentialIterable>
 #include <QTimer>
 #include <QUrl>
+
+#include <functional>
 
 thread_local EventTracker* JsSession::s_tracker = nullptr;
 thread_local int           JsSession::s_live    = 0;
@@ -30,6 +35,9 @@ namespace {
 // layer must reach it without a link or a shared symbol.
 constexpr char kEngineOriginProp[] = "logOrigin";       // on the session's engine
 constexpr char kScopeOriginProp[]  = "logOriginScope";  // on qApp, for a direct call
+
+// The errorString for a value that has no copy (plainCopy()).
+constexpr char kStaysInside[] = "a function or an object of the session cannot leave it";
 
 // Names the session for the duration of a DIRECT host→session call. An async
 // record is attributed by the qApp event filter on the receiving object's
@@ -62,6 +70,95 @@ private:
     QVariant m_prev;
 };
 
+// Copies `v` so that nothing in it belongs to an engine: a JS object or array
+// becomes a map or a list, at every depth. What has no copy is left out, and
+// `lost` set: a function, and a QObject that `admit` turns down.
+QVariant plainCopy(const QVariant& v, const std::function<bool(QObject*)>& admit,
+                   bool* lost)
+{
+    const QMetaType type = v.metaType();
+    if (type == QMetaType::fromType<QJSValue>()) {
+        const QVariant copy = v.value<QJSValue>().toVariant();
+        if (copy.metaType() != type)
+            return plainCopy(copy, admit, lost);
+        *lost = true;                       // a function has no other form
+        return {};
+    }
+    if (type.flags() & QMetaType::PointerToQObject) {
+        QObject* o = v.value<QObject*>();
+        if (!o || admit(o))
+            return v;
+        *lost = true;
+        return {};
+    }
+    if (type.flags() & QMetaType::IsQmlList) {
+        *lost = true;
+        return {};
+    }
+    if (type == QMetaType::fromType<QVariantList>()) {
+        QVariantList list = v.toList();
+        for (QVariant& item : list)
+            item = plainCopy(item, admit, lost);
+        return list;
+    }
+    if (type == QMetaType::fromType<QVariantMap>()) {
+        QVariantMap map = v.toMap();
+        for (QVariant& item : map)
+            item = plainCopy(item, admit, lost);
+        return map;
+    }
+    return v;
+}
+
+// The same as a value of `engine`. By hand for a list: QJSEngine makes it a
+// sequence wrapper, which Array.isArray() does not accept.
+QJSValue toEngine(QJSEngine* engine, const QVariant& v)
+{
+    if (v.metaType() == QMetaType::fromType<QVariantList>()) {
+        const QVariantList list = v.toList();
+        QJSValue array = engine->newArray(uint(list.size()));
+        for (qsizetype i = 0; i < list.size(); ++i)
+            array.setProperty(quint32(i), toEngine(engine, list.at(i)));
+        return array;
+    }
+    if (v.metaType() == QMetaType::fromType<QVariantMap>()) {
+        const QVariantMap map = v.toMap();
+        QJSValue object = engine->newObject();
+        for (auto it = map.cbegin(); it != map.cend(); ++it)
+            object.setProperty(it.key(), toEngine(engine, it.value()));
+        return object;
+    }
+    return engine->toScriptValue(v);
+}
+
+// The same in a QVariant. Only a list or a map needs the help.
+QVariant boxed(QJSEngine* engine, const QVariant& v)
+{
+    const QMetaType type = v.metaType();
+    if (engine && (type == QMetaType::fromType<QVariantList>() ||
+                   type == QMetaType::fromType<QVariantMap>()))
+        return QVariant::fromValue(toEngine(engine, v));
+    return v;
+}
+
+// A value for a property or parameter of `type`. QVariant converts a list to
+// no typed one (`list<int>`), and QML then takes it for an empty list.
+QVariant forType(QJSEngine* engine, const QVariant& v, QMetaType type)
+{
+    if (type == QMetaType::fromType<QVariant>())
+        return boxed(engine, v);
+    const QMetaType iterable = QMetaType::fromType<QSequentialIterable>();
+    if (v.metaType() == QMetaType::fromType<QVariantList>() && v.metaType() != type &&
+        QMetaType::canView(type, iterable)) {
+        QVariant typed(type);
+        QSequentialIterable out = typed.view<QSequentialIterable>();
+        for (const QVariant& item : v.toList())
+            out.addValue(item);
+        return typed;
+    }
+    return v;
+}
+
 // Generic signal -> JS callback relay. A moc-less QObject whose only "slot" is
 // the one virtual id past QObject's own methods: QMetaObject::connect() binds a
 // signal of ANY signature to it, and qt_metacall unpacks the raw argument array
@@ -71,9 +168,11 @@ private:
 // qt_metacall over this override.
 class SignalRelay : public QObject {
 public:
+    using Convert = std::function<QVariant(const QVariant&)>;
     SignalRelay(QObject* sender, const QMetaMethod& sig, const QJSValue& cb,
-                QJSEngine* hostEngine, QObject* parent)
+                QJSEngine* hostEngine, Convert outbound, QObject* parent)
         : QObject(parent), m_sig(sig), m_cb(cb), m_engine(hostEngine)
+        , m_outbound(std::move(outbound))
     {
         QMetaObject::connect(sender, sig.methodIndex(), this,
                              QObject::staticMetaObject.methodCount());
@@ -94,22 +193,24 @@ private:
     {
         QJSValueList args;
         for (int i = 0; i < m_sig.parameterCount(); ++i) {
-            const QMetaType t = m_sig.parameterMetaType(i);
-            args << m_engine->toScriptValue(QVariant(t, a[i + 1]));
+            const QMetaType type = m_sig.parameterMetaType(i);
+            const QVariant v = type == QMetaType::fromType<QVariant>()
+                ? *static_cast<const QVariant*>(a[i + 1]) : QVariant(type, a[i + 1]);
+            args << toEngine(m_engine, m_outbound(v));
         }
         // Signal handlers see ALL arguments (quirk #3).
-        const QJSValue r = m_cb.call(args);
-        if (r.isError()) {
-            qWarning("Session: uncaught %s in '%s' handler: %s",
-                     qPrintable(r.property("name").toString()),
-                     m_sig.name().constData(),
-                     qPrintable(r.property("message").toString()));
+        const JsOutcome r = m_call(m_cb, args);
+        if (r.threw) {
+            qWarning("Session: uncaught %s in '%s' handler",
+                     qPrintable(r.summary()), m_sig.name().constData());
         }
     }
 
     QMetaMethod m_sig;
     QJSValue    m_cb;
     QJSEngine*  m_engine;
+    Convert     m_outbound;
+    JsCaller    m_call { *m_engine };
 };
 
 // Absolute path / file:// / qrc: / :/ -> a URL the session engine can load.
@@ -146,6 +247,7 @@ JsSession::JsSession()
     RuntimeOptions opts;
     opts.installExitGlobal   = false;  // a session must not kill the host loop
     opts.installPosixSignals = false;  // the host owns SIGINT/SIGTERM
+    opts.maxSessions         = s_max;  // installRuntimeOn sets it for the thread
     m_runtime = installRuntimeOn(*m_engine, *s_tracker, opts);
 
     m_repl = new Repl(*m_engine, m_engine);
@@ -154,33 +256,63 @@ JsSession::JsSession()
     // document holds no async refcount, so without this a host with auto-quit
     // enabled would idle-quit out from under it.
     s_tracker->retain();
-    m_retained = true;
     ++s_live;
 }
 
 JsSession::~JsSession()
 {
-    // GC path — or a destroy() whose deferred hop never ran (the singleShot is
-    // bound to `this`, so our own deletion cancels it). No deferral is possible
-    // here, but by construction we are no longer inside the session's emission.
-    m_destroying = true;
-    teardownNow();
+    if (!m_engine)
+        return;                    // the cap was reached: there never was one
+
+    // Reached from the event loop, also after a destroy() in the middle of an
+    // on() callback: QML deletes later. The relays go first, or the document
+    // could still call the host while it is taken apart.
+    qDeleteAll(m_relays);
+    JsWorker::stopAll(m_engine);
+    closeDocument();
+    delete m_engine;
+    s_tracker->release();
+    --s_live;
 }
 
-// Delete the session's object graph. Safe to call twice.
-void JsSession::teardownNow()
+void JsSession::closeDocument()
 {
-    if (!m_engine)
-        return;
-    JsWorker::stopAll(m_engine);
+    for (const QMetaObject::Connection& c : std::as_const(m_scopeConnections))
+        disconnect(c);
+    m_scopeConnections.clear();
     delete m_root;
     delete m_component;
-    delete m_engine;
-    m_root = nullptr; m_component = nullptr; m_engine = nullptr;
-    m_repl = nullptr;              // was parented to the engine
-    m_runtime = Runtime{};
-    if (m_retained) { s_tracker->release(); m_retained = false; }
-    --s_live;
+    m_component = nullptr;
+}
+
+// -----------------------------------------------------------------------------
+// The seam.
+//
+// Every engine that has seen an object without a parent takes it for its own and
+// deletes it with its last reference, or with itself. For an object two engines
+// have seen that is the wrong moment for one of them, and when one engine goes,
+// Qt forgets what the other knew. So the first session a parentless host object
+// is lent to ends that: from then on it belongs to the host ENGINE and is deleted
+// with it, or by its own deleteLater().
+
+void JsSession::lend(QObject* o)
+{
+    m_lent.removeIf([](const QPointer<QObject>& p) { return p.isNull(); });
+    if (m_lent.contains(o))
+        return;
+    m_lent << o;
+    if (QJSEngine* host = qjsEngine(this); host && !o->parent())
+        o->setParent(host);
+}
+
+QVariant JsSession::inbound(const QVariant& v, bool* lost)
+{
+    return plainCopy(v, [this](QObject* o) { lend(o); return true; }, lost);
+}
+
+QVariant JsSession::outbound(const QVariant& v, bool* lost)
+{
+    return plainCopy(v, [this](QObject* o) { return m_lent.contains(o); }, lost);
 }
 
 // -----------------------------------------------------------------------------
@@ -216,6 +348,17 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
         return false;
     }
 
+    QVariantMap initial;
+    for (auto it = props.cbegin(); it != props.cend(); ++it) {
+        bool lost = false;
+        initial.insert(it.key(), inbound(it.value(), &lost));
+        if (lost) {
+            m_error = QStringLiteral("%1: a function cannot cross into a session").arg(it.key());
+            return false;
+        }
+    }
+
+    closeDocument();               // what a document that deleted itself left behind
     const QUrl url = resolveDocumentUrl(urlOrPath);
 
     // Root module resolution at the document's directory, as for a top-level
@@ -239,7 +382,7 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
         }
     }
     for (QIODevice* dev : std::as_const(scopedDevices)) {
-        connect(dev, &QIODevice::readyRead, this, [this] {
+        m_scopeConnections << connect(dev, &QIODevice::readyRead, this, [this] {
             if (auto* app = QCoreApplication::instance()) {
                 m_prevScope = app->property(kScopeOriginProp);
                 app->setProperty(kScopeOriginProp, m_origin);
@@ -250,27 +393,39 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
     m_component = new QQmlComponent(m_engine, url);
     if (m_component->isError()) {
         m_error = m_component->errorString();
-        delete m_component;
-        m_component = nullptr;
+        closeDocument();
         return false;
     }
 
-    m_root = m_component->createWithInitialProperties(props);
-    if (!m_root) {
+    // createWithInitialProperties() in its steps: what a value must become
+    // depends on the property, which only the made object tells.
+    m_root = m_component->beginCreate(m_engine->rootContext());
+    if (m_root) {
+        const QMetaObject* mo = m_root->metaObject();
+        for (auto it = initial.begin(); it != initial.end(); ++it) {
+            const int index = mo->indexOfProperty(it.key().toUtf8().constData());
+            if (index >= 0)
+                *it = forType(m_engine, *it, mo->property(index).metaType());
+        }
+        m_component->setInitialProperties(m_root, initial);
+        m_component->completeCreate();
+    }
+    if (!m_root || m_component->isError()) {
         m_error = m_component->errorString();
+        closeDocument();
         return false;
     }
     // The closing half of the readyRead bracket — connected AFTER the document,
     // so it restores the ambient scope once every reader has run.
     for (QIODevice* dev : std::as_const(scopedDevices)) {
-        connect(dev, &QIODevice::readyRead, this, [this] {
+        m_scopeConnections << connect(dev, &QIODevice::readyRead, this, [this] {
             if (auto* app = QCoreApplication::instance())
                 app->setProperty(kScopeOriginProp, m_prevScope);
         });
     }
 
     // Two engines, one object: the session engine's GC must not race our
-    // explicit delete in destroy().
+    // explicit delete.
     QQmlEngine::setObjectOwnership(m_root, QQmlEngine::CppOwnership);
     m_error.clear();
     return true;
@@ -316,7 +471,17 @@ QVariant JsSession::get(const QString& prop)
         m_error = QStringLiteral("no document loaded");
         return {};
     }
-    return m_root->property(prop.toUtf8().constData());
+    const QByteArray name = prop.toUtf8();
+    if (m_root->metaObject()->indexOfProperty(name.constData()) < 0) {
+        m_error = QStringLiteral("no such property: %1").arg(prop);
+        return {};
+    }
+    m_error.clear();
+    bool lost = false;
+    const QVariant value = outbound(m_root->property(name.constData()), &lost);
+    if (lost)
+        m_error = QStringLiteral("%1: %2").arg(prop, QLatin1String(kStaysInside));
+    return boxed(qjsEngine(this), value);
 }
 
 bool JsSession::set(const QString& prop, const QVariant& value)
@@ -326,10 +491,31 @@ bool JsSession::set(const QString& prop, const QVariant& value)
         m_error = QStringLiteral("no document loaded");
         return false;
     }
-    if (!m_root->setProperty(prop.toUtf8().constData(), value)) {
+    // Looked up first: setProperty() CREATES a property it does not know.
+    const QMetaObject* mo = m_root->metaObject();
+    const int index = mo->indexOfProperty(prop.toUtf8().constData());
+    if (index < 0) {
         m_error = QStringLiteral("no such property: %1").arg(prop);
         return false;
     }
+    const QMetaProperty property = mo->property(index);
+    if (!property.isWritable()) {
+        m_error = QStringLiteral("read-only property: %1").arg(prop);
+        return false;
+    }
+    bool lost = false;
+    QVariant plain = inbound(value, &lost);
+    if (lost) {
+        m_error = QStringLiteral("%1: a function cannot cross into a session").arg(prop);
+        return false;
+    }
+    plain = forType(m_engine, plain, property.metaType());
+    if (!property.write(m_root, plain)) {
+        m_error = QStringLiteral("%1: the value is not convertible to %2")
+                      .arg(prop, QString::fromLatin1(property.typeName()));
+        return false;
+    }
+    m_error.clear();
     return true;
 }
 
@@ -365,13 +551,24 @@ QVariant JsSession::invoke(const QString& method, const QVariantList& args)
 
     // Coerce to the declared parameter types; `held` owns the storage the
     // QGenericArguments point at, so it must outlive the invoke() call.
-    QVariantList held = args;
+    QVariantList held;
+    for (const QVariant& arg : args) {
+        bool lost = false;
+        held << inbound(arg, &lost);
+        if (lost) {
+            m_error = QStringLiteral("argument %1: a function cannot cross into a session")
+                          .arg(held.size() - 1);
+            return {};
+        }
+    }
     QGenericArgument ga[8];
     for (int i = 0; i < held.size(); ++i) {
         const QMetaType t = m.parameterMetaType(i);
         if (t.id() == QMetaType::QVariant) {
+            held[i] = boxed(m_engine, held.at(i));
             ga[i] = QGenericArgument("QVariant", &held[i]);
         } else {
+            held[i] = forType(m_engine, held.at(i), t);
             if (held[i].metaType() != t && !held[i].convert(t)) {
                 m_error = QStringLiteral("argument %1 is not convertible to %2")
                               .arg(i).arg(QString::fromLatin1(t.name()));
@@ -399,7 +596,11 @@ QVariant JsSession::invoke(const QString& method, const QVariantList& args)
         return {};
     }
     m_error.clear();
-    return ret;
+    bool lost = false;
+    ret = outbound(ret, &lost);
+    if (lost)
+        m_error = QStringLiteral("%1(): %2").arg(method, QLatin1String(kStaysInside));
+    return boxed(qjsEngine(this), ret);
 }
 
 bool JsSession::addImportPath(const QString& dir)
@@ -435,30 +636,14 @@ bool JsSession::on(const QString& signalName, const QJSValue& callback)
         const QMetaMethod c = mo->method(i);
         if (c.methodType() != QMetaMethod::Signal || c.name() != want)
             continue;
-        m_relays << new SignalRelay(m_root, c, callback, host, this);
+        m_relays << new SignalRelay(m_root, c, callback, host,
+            [this](const QVariant& v) {
+                bool lost = false;
+                return outbound(v, &lost);
+            }, this);
         m_error.clear();
         return true;
     }
     m_error = QStringLiteral("no such signal: %1").arg(signalName);
     return false;
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSession::destroy()
-{
-    if (m_destroying || !m_engine)
-        return;
-    m_destroying = true;
-
-    // Relays die immediately: no further callbacks once teardown has begun.
-    qDeleteAll(m_relays);
-    m_relays.clear();
-
-    // Deferred to the top of the event loop: destroy() is normally reached from
-    // inside a signal emitted BY the object graph we are about to delete.
-    QTimer::singleShot(0, this, [this] {
-        teardownNow();
-        emit ended();
-    });
 }

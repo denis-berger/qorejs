@@ -2,7 +2,7 @@
 //
 // A minimal QML host: it creates a QQmlEngine on a QCoreApplication, loads a
 // .qml file, and runs the event loop. It knows nothing about TUI or any other
-// module — `import Tui 1.0` (or anyone else's non-QtQuick module) resolves
+// module — `import Tui` (or anyone else's non-QtQuick module) resolves
 // through the standard QML import path, augmented by -I and $QML_IMPORT_PATH.
 //
 // Unlike the stock `qml` tool it links neither QtGui nor QtQuick, so it starts
@@ -123,9 +123,10 @@ int main(int argc, char** argv)
     const QString envPaths =
         QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
     if (!envPaths.isEmpty()) {
+        // Backwards: each path added goes in front of the ones before it.
         const auto paths = envPaths.split(QLatin1Char(':'), Qt::SkipEmptyParts);
-        for (const QString& p : paths)
-            engine.addImportPath(p);
+        for (auto it = paths.crbegin(); it != paths.crend(); ++it)
+            engine.addImportPath(*it);
     }
 
     for (const QString& p : std::as_const(importPaths))

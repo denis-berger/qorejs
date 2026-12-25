@@ -33,7 +33,9 @@ you (that's what the `qorejs` binary uses). `installRuntimeOn` returns a
 
 If you own the engine, tear it down in this order: `JsWorker::stopAll(&engine)`
 (`worker.h`; a running `Worker` is a thread that must not outlive Qt), the engine,
-the tracker, and all of that before the `QCoreApplication`.
+the tracker, and all of that before the `QCoreApplication`. The tracker has to
+outlive the engine: timers, pending promises and signal handlers release their
+hold on it when the engine deletes them.
 
 ## `RuntimeOptions`
 
@@ -42,7 +44,8 @@ the tracker, and all of that before the `QCoreApplication`.
 | `scriptPath` | `""` | sets `argv[0]` / `__filename` / `__dirname`; empty → those globals are skipped |
 | `scriptArgs` | `{}` | trailing script args → `argv[1..]` |
 | `installExitGlobal` | `true` | install the `exit()` global; turn **off** for an embed (a script shouldn't kill the host loop) |
-| `installPosixSignals` | `true` | install `onSignal`; turn **off** to leave the host's signal handling alone |
+| `installPosixSignals` | `true` | install `onSignal`; turn **off** to leave the host's signal handling alone. With several engines, a signal goes to the one that asked for it last, and back to the one before when that engine is deleted |
+| `maxSessions` | `16` | how many `Session`s may be alive at once |
 
 With both flags off, scripts get the full Qt surface, timers, signals,
 `require`, and the `Qore.*` namespace — but can't exit the process or intercept
@@ -100,7 +103,7 @@ only):
 
 - Dependency DAG: `app/qorejs → qore-runtime (static) → { qt-bindings →
   libqore-core.so (shared) }`. `libqore-core.so` is the plugin contract
-  (`event-tracker`, `promise`, plus the helpers formerly in `qt-bindings-base`)
+  (`event-tracker`, `promise`, `js-call`, plus the helpers formerly in `qt-bindings-base`)
   — the ONE core surface a dlopen'd `Qore.*` plugin may link. `Worker` now lives
   in `qore-runtime`, which already links `qt-bindings`, so `Worker` threads get the
   full binding surface.

@@ -271,7 +271,7 @@ int main(int argc, char** argv)
         registerWasmBuiltinModules();
 
         auto* engine = new QQmlEngine();
-        auto* tracker = new EventTracker(engine);
+        auto* tracker = new EventTracker();   // not the engine's child: must outlive it
         RuntimeOptions opts;
         opts.scriptPath = QStringLiteral("<wasm-spike>");
         const QString appMode = wasmAppParam();

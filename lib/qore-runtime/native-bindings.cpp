@@ -9,8 +9,7 @@
 #include <QRegularExpression>
 #include <QTextStream>
 
-// Plugin entrypoint contract (see native-bindings.h).
-using RegisterFn = QJSValue (*)(QQmlEngine*, EventTracker*);
+using RegisterFn = NativeBindings::RegisterFn;
 
 namespace {
 
@@ -49,9 +48,10 @@ void addHostImportPaths(QQmlEngine& engine)
     const QString qmlPath =
         QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
     if (!qmlPath.isEmpty()) {
+        // Backwards: each path added goes in front of the ones before it.
         const auto paths = qmlPath.split(QLatin1Char(':'), Qt::SkipEmptyParts);
-        for (const QString& p : paths)
-            engine.addImportPath(p);
+        for (auto it = paths.crbegin(); it != paths.crend(); ++it)
+            engine.addImportPath(*it);
     }
 }
 

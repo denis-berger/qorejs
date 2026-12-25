@@ -7,6 +7,7 @@
 #include "promise.h"
 #include "register-all.h"
 #include "require.h"
+#include "runner.h"
 #include "timers.h"
 
 #include <QCoreApplication>
@@ -43,21 +44,14 @@ static QJSValue parseJsonInEngine(QQmlEngine& engine, const QString& json)
 // Stringify a JS value using the engine's own JSON.stringify. Returns
 // QString() (null) for non-serializable inputs (functions, undefined,
 // cycles → V4 throws inside stringify). Caller decides how to surface this.
-static QString stringifyInEngine(QJSEngine& engine, const QJSValue& data,
-                                 QJSValue* errorOut)
+static QString stringifyInEngine(QJSEngine& engine, JsCaller& call,
+                                 const QJSValue& data, JsOutcome* outcome)
 {
     QJSValue jsonGlobal = engine.globalObject().property(QStringLiteral("JSON"));
-    QJSValue stringify  = jsonGlobal.property(QStringLiteral("stringify"));
-    QJSValue result     = stringify.callWithInstance(jsonGlobal, { data });
-    if (result.isError()) {
-        if (errorOut)
-            *errorOut = result;
+    *outcome = call(jsonGlobal.property(QStringLiteral("stringify")), { data });
+    if (outcome->threw || outcome->value.isUndefined())
         return {};
-    }
-    if (result.isUndefined()) {
-        return {};
-    }
-    return result.toString();
+    return outcome->value.toString();
 }
 
 // -----------------------------------------------------------------------------
@@ -79,13 +73,10 @@ struct JsWorker::Link {
 // -----------------------------------------------------------------------------
 
 // A worker has no console of its own to show a stack on; name the script.
-static void reportWorkerError(const QString& script, const QJSValue& error)
+static void reportWorkerError(const QString& script, const JsOutcome& outcome)
 {
-    const QString stack = error.isError()
-        ? error.property(QStringLiteral("stack")).toString() : QString();
-    qWarning("Worker %s: uncaught %s%s%s", qPrintable(script),
-             qPrintable(error.toString()), stack.isEmpty() ? "" : "\n",
-             qPrintable(stack));
+    qWarning("Worker %s: uncaught %s", qPrintable(script),
+             qPrintable(outcome.describe()));
 }
 
 // -----------------------------------------------------------------------------
@@ -98,7 +89,7 @@ class WorkerInbox : public QObject {
 
 public:
     WorkerInbox(QQmlEngine* engine, const QString& script)
-        : QObject(engine), m_engine(engine), m_script(script) {}
+        : QObject(engine), m_engine(engine), m_call(*engine), m_script(script) {}
 
     Q_INVOKABLE void deliver(const QString& json) {
         QJSValue fn = m_engine->globalObject().property(QStringLiteral("onmessage"));
@@ -106,13 +97,14 @@ public:
         QJSValue parsed = parseJsonInEngine(*m_engine, json);
         QJSValue args = m_engine->newArray(1);
         args.setProperty(0, parsed);
-        const QJSValue result = fn.call({ args });
-        if (result.isError() && !m_engine->isInterrupted())
+        const JsOutcome result = m_call(fn, { args });
+        if (result.threw && !m_engine->isInterrupted())
             reportWorkerError(m_script, result);
     }
 
 private:
     QQmlEngine* m_engine;
+    JsCaller    m_call;
     QString     m_script;
 };
 
@@ -194,7 +186,7 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
 
     auto* esmLoader = new ModuleLoader(engine, &engine);
     esmLoader->setRequireHost(requireHost);   // quirk #39 guard
-    installEsmLoader(engine, *esmLoader, fi.absolutePath());
+    installEsmLoader(engine, *esmLoader);
 
     registerQtBindings(engine, tracker);
 
@@ -238,28 +230,23 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
     }
 
     // Load the script.
-    QJSValue result;
-    QStringList thrown;   // non-empty when the script threw, whatever it threw
+    JsOutcome result;
     if (fi.suffix().compare(QLatin1String("mjs"), Qt::CaseInsensitive) == 0) {
-        result = engine.importModule(absPath);
-        if (engine.hasError())
-            result = engine.catchError();
-        if (result.isError())
-            thrown << absPath;
+        result = importJs(engine, absPath);
     } else {
         QFile f(scriptPath);
         if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            QString src = QString::fromUtf8(f.readAll());
+            QByteArray src = f.readAll();
             f.close();
-            if (src.startsWith(QLatin1String("#!")))
-                src.replace(0, 2, QStringLiteral("//"));
-            result = engine.evaluate(src, absPath, 1, &thrown);
+            maskShebang(src);
+            requireHost->setMainScript(absPath);
+            result = evaluateJs(engine, QString::fromUtf8(src), absPath);
         } else {
             qWarning("Worker: cannot open %s: %s", qPrintable(absPath),
                      qPrintable(f.errorString()));
         }
     }
-    if (!thrown.isEmpty() && !engine.isInterrupted())
+    if (result.threw && !engine.isInterrupted())
         reportWorkerError(absPath, result);
 
     // A worker that registered an onmessage handler is a long-lived
@@ -438,10 +425,10 @@ void JsWorker::postMessage(const QJSValue& data)
     if (!engine)
         return;
 
-    QJSValue err;
-    QString json = stringifyInEngine(*engine, data, &err);
-    if (!err.isUndefined()) {
-        engine->throwError(err);
+    JsOutcome outcome;
+    const QString json = stringifyInEngine(*engine, call(*engine), data, &outcome);
+    if (outcome.threw) {
+        engine->throwError(outcome.value);
         return;
     }
     if (json.isNull()) {
@@ -502,12 +489,20 @@ void JsWorker::deliverToMain(const QString& json)
     QJSValue parsed = parseFn.callWithInstance(jsonGlobal, { QJSValue(json) });
     QJSValue args = engine->newArray(1);
     args.setProperty(0, parsed);
-    const QJSValue result = m_onmessage.call({ args });
-    if (result.isError()) {
-        qWarning("Uncaught exception in Worker onmessage handler: %s\n%s",
-                 qPrintable(result.toString()),
-                 qPrintable(result.property(QStringLiteral("stack")).toString()));
+    const JsOutcome result = call(*engine)(m_onmessage, { args });
+    if (result.threw) {
+        qWarning("Uncaught exception in Worker onmessage handler: %s",
+                 qPrintable(result.describe()));
     }
+}
+
+// -----------------------------------------------------------------------------
+
+JsCaller& JsWorker::call(QJSEngine& engine)
+{
+    if (!m_call)
+        m_call.emplace(engine);
+    return *m_call;
 }
 
 #include "worker.moc"

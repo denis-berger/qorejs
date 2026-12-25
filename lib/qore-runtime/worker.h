@@ -5,6 +5,9 @@
 #include <QString>
 
 #include <memory>
+#include <optional>
+
+#include "js-call.h"
 
 class EventTracker;
 class QDeadlineTimer;
@@ -65,9 +68,11 @@ private:
     void releaseTrackerOnce();
     void onThreadFinished();
     void join(const QDeadlineTimer& deadline);
+    JsCaller& call(QJSEngine& engine);
 
     std::shared_ptr<Link> m_link;
     QJSValue              m_onmessage;
+    std::optional<JsCaller> m_call;   // made on first use
     QThread*              m_thread          = nullptr;
     bool                  m_retainedTracker = false;
 };

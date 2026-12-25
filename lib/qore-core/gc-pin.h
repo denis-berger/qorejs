@@ -1,8 +1,7 @@
 #pragma once
 
+#include <QObject>
 #include <QQmlEngine>
-
-class QObject;
 
 // Keep a JS-constructed binding object alive while it holds a live async
 // resource (a bound listener, an open socket, a running timer, an in-flight
@@ -24,6 +23,10 @@ class QObject;
 // its creator — a server-side JsWebSocket, parented to and pinned by its
 // JsHttpServer — is never flipped to JavaScriptOwnership by an unpin it did not
 // ask for.
+//
+// Pinned means the engine no longer deletes the object, not even when the engine
+// itself goes (a Session's, a Worker's): the object is then deleted here, or its
+// port would stay bound and the tracker retained for good.
 class GcPin {
 public:
     void pin(QObject* o)
@@ -34,12 +37,16 @@ public:
             return;                                  // someone else owns it
         QQmlEngine::setObjectOwnership(o, QQmlEngine::CppOwnership);
         m_pinned = true;
+        if (QJSEngine* engine = qjsEngine(o))
+            m_engineGone = QObject::connect(engine, &QObject::destroyed, o,
+                                            [o] { delete o; });
     }
 
     void unpin(QObject* o)
     {
         if (!m_pinned || !o)
             return;
+        QObject::disconnect(m_engineGone);
         QQmlEngine::setObjectOwnership(o, QQmlEngine::JavaScriptOwnership);
         m_pinned = false;
     }
@@ -47,5 +54,6 @@ public:
     bool isPinned() const { return m_pinned; }
 
 private:
-    bool m_pinned = false;
+    bool                    m_pinned = false;
+    QMetaObject::Connection m_engineGone;
 };

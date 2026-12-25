@@ -12,7 +12,7 @@
 // (lib/qore-core/hard-exit.h). Unlike the deferred exit() global — a request
 // queued for the next loop iteration (quirk #7), which let the script body run
 // after process() --help/--version — this unwinds the rest of the current
-// engine.evaluate() at once. reportIfError() (lib/qore-runtime/runner.cpp)
+// engine.evaluate() at once. exitCodeOf() (lib/qore-runtime/runner.cpp)
 // recognizes the sentinel and returns `code` silently; main() returns it
 // WITHOUT entering the event loop. See plans/done/015-hard-exit.md.
 //

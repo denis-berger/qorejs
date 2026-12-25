@@ -88,7 +88,7 @@ microtasks before the next Qt event (quirk #4).
 | `require.{h,cpp}` | `RequireHost` — CommonJS `require` (relative → `QOREJS_PATH` → `/usr/lib/qorejs/js`; `.js`/`.json`; realpath cache). Owns the `qore:` scheme loader. A `qrc:/` or `:/` request bypasses file resolution and loads straight out of Qt resources — that is how the embedded `--serve-state`/`--remote-state` hosts reach `lib/device-proxy.js`; `importModule` has no such branch (no embedded ES module exists yet). |
 | `native-bindings.{h,cpp}` | `NativeBindings` — the `require('qore:<name>')` dlopen loader + `addHostImportPaths` ([Plugins](03-plugins.md)). |
 | `esm-loader.{h,cpp}` | `ModuleLoader` — `importModule()` global + `.mjs` main loading (`engine.importModule` is the only way to run `import`/`export`, quirk #23). |
-| `runner.{h,cpp}` | `runJsFile` / `runJsEval` — strip shebang, evaluate, mark `topLevelFinished`, catch the hard-exit sentinel. |
+| `runner.{h,cpp}` | `runJsFile` / `runJsEval` — mask the shebang, evaluate, mark `topLevelFinished`; `exitCodeOf` reports what was thrown and catches the hard-exit sentinel. |
 | `qml-runner.{h,cpp}` | `runQmlFile` — load `.qml` via `QQmlComponent` from a real `file://` URL. |
 | `worker.{h,cpp}` | `JsWorker` — `new Worker()` on a thread (below). |
 | `exit.{h,cpp}` | the deferred `exit(code)` global (below). |
@@ -104,7 +104,7 @@ microtasks before the next Qt event (quirk #4).
   after `exit()` keeps running to the end of the current `evaluate()`.
 - **The hard-exit sentinel** ([`hard-exit.h`](../../lib/qore-core/hard-exit.h)) is
   a *synchronous abort*: a tagged (`\x01qorejs-hard-exit:`) thrown error that
-  unwinds the rest of the `evaluate()` at once. `reportIfError` in `runner.cpp`
+  unwinds the rest of the `evaluate()` at once. `exitCodeOf` in `runner.cpp`
   recognizes it and returns the carried code silently, and `main()` returns
   without entering the loop. `QCommandLineParser.process()` (`--help`/`--version`)
   throws it so it's genuinely terminal in JS mode ([CLI](../qorejs/09-cli-args.md)).

@@ -6,8 +6,17 @@
 
 // -----------------------------------------------------------------------------
 
+TrackerBridge::~TrackerBridge()
+{
+    while (m_held > 0)
+        release();
+}
+
+// -----------------------------------------------------------------------------
+
 void TrackerBridge::retain()
 {
+    ++m_held;
     m_t.retain();
 }
 
@@ -15,6 +24,7 @@ void TrackerBridge::retain()
 
 void TrackerBridge::release()
 {
+    --m_held;
     m_t.release();
 }
 
@@ -28,14 +38,12 @@ void installPromise(QQmlEngine& engine, EventTracker& tracker)
     QJSValue factory = engine.evaluate(QStringLiteral(R"JS(
         (function(__tracker){
             return function signalToPromise(obj, name) {
-                var inner = new Promise(function(resolve, reject){
-                    var sig = obj && obj[name];
-                    if (!sig || typeof sig.connect !== 'function') {
-                        reject(new TypeError(
-                            "signalToPromise: no signal '" + name + "'"));
-                        return;
-                    }
-                    __tracker.retain();
+                var sig = obj && obj[name];
+                if (!sig || typeof sig.connect !== 'function')
+                    return Promise.reject(new TypeError(
+                        "signalToPromise: no signal '" + name + "'"));
+                __tracker.retain();
+                var inner = new Promise(function(resolve){
                     var handler = function() {
                         try { sig.disconnect(handler); } catch (_) {}
                         resolve(Array.prototype.slice.call(arguments));

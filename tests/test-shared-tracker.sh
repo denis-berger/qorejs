@@ -29,6 +29,9 @@ check_has "ping from A timer"
 check_has "ping from B timer"
 check_has "remaining after timers: 0"
 
+check=$(cd "$(dirname "$DEMO")" && timeout 20 ./qore-embed-check 2>&1) \
+    || { echo "FAIL: qore-embed-check: $check"; fails=$((fails+1)); }
+
 if [[ "$fails" -ne 0 ]]; then
     echo "----- demo output -----"; echo "$out"; echo "-----------------------"
     exit 1

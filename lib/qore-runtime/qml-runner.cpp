@@ -1,5 +1,6 @@
 #include "qml-runner.h"
 #include "event-tracker.h"
+#include "runner.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -23,12 +24,7 @@ int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
     QByteArray src = f.readAll();
     f.close();
 
-    // Strip shebang if present (QML parser doesn't understand `#!`).
-    if (src.startsWith("#!")) {
-        int nl = src.indexOf('\n');
-        if (nl >= 0)
-            src.replace(0, nl, QByteArray("//"));
-    }
+    maskShebang(src);
 
     QQmlComponent component(&engine);
     QUrl url = QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath());

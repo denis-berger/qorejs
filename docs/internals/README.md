@@ -49,7 +49,7 @@ each a self-contained CMake target wired by `add_subdirectory` from the top-leve
 
 | Dir | Target | Kind | Purpose |
 |-----|--------|------|---------|
-| `lib/qore-core` | `qore-core` (`libqore-core.so`) | SHARED | The **plugin contract** — the one core surface a `Qore.*` plugin may link (event-tracker, promise, hard-exit, js-io-device, register-util). Qt-only. |
+| `lib/qore-core` | `qore-core` (`libqore-core.so`) | SHARED | The **plugin contract** — the one core surface a `Qore.*` plugin may link (event-tracker, promise, js-call, hard-exit, gc-pin, js-io-device, register-util). Qt-only. |
 | `lib/qt-bindings` | `qt-bindings` | STATIC | In-binary Core+Qml JS wrappers (`QFile`, `QProcess`, …) + `register-all.cpp` (globals) + `register-qml-bindings.cpp` (async QML types). |
 | `lib/qore-runtime` | `qore-runtime` | STATIC | The host layer: `installRuntimeOn`/`makeRuntime` + machinery (require/ESM/runner/worker/timers/exit/signals/native loader/repl). |
 | `lib/qore-qml` | `qore-qml-module` | QML plugin (`Qore`) | Host-portable stateless singletons `Sys`/`Crypto`/`Bytes`/`Fs`/`Mime`. Zero qore-core. |
