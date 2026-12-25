@@ -6,16 +6,16 @@ device-hosted home (2026-10-07), §4 option 1 offline start (2026-10-09), the
 token pairing + device-served wss first cut, device-side mDNS announce
 (2026-10-12), client-side `--discover` / `mdns:` (2026-10-12), private CA
 (`qorejs-ca`) and the gate trusting Avahi's host name (2026-12-14). Open: §6
-per-device public certs (DNS-01), no discovery from a browser page; BLE (§5, spike 3 — device side ready 2026-10-19, Android routes §5.3). Continues `plans/wui.md` §3 (option A) and §4.1 (the home axis / "the
+per-device public certs (DNS-01), no discovery from a browser page; BLE (§5, spike 3 — device side ready 2026-10-19, Android routes §5.3). Continues `plans/020-wui.md` §3 (option A) and §4.1 (the home axis / "the
 mix").
 
 ## 1. Idea
 
 Run the `import Wui` document on the phone (or any client), not on the
 device. Device data stays on the device behind the existing **state seam**
-(`--serve-state` + `import Device`, `plans/tui-remote.md` §6). The UI is homed
+(`--serve-state` + `import Device`, `plans/009-tui-remote.md` §6). The UI is homed
 where the interaction is; the data is homed where the hardware is. That is
-wui.md §4.1's "mix", with the cut placed at the `Device` import.
+020-wui.md §4.1's "mix", with the cut placed at the `Device` import.
 
 `--remote-state host:port app.qml` already does exactly this with Tui as the
 renderer. This plan swaps in a WUI renderer and a phone as the host.
@@ -117,12 +117,12 @@ Making BLE work under 3.A = a **WASM backend for `Qore.Bluetooth`**: same
 QML/JS API surface (`import Qore.Bluetooth` / `require('qore:bluetooth')`),
 C++ shim forwarding via emscripten to a JS adapter over the Capacitor plugin
 (or Web Bluetooth where present). API mismatches to settle: scan semantics,
-handle stability (the `===`-stable cached QObject rule from bluetooth.md),
+handle stability (the `===`-stable cached QObject rule from 025-bluetooth.md),
 CCCD writes (Capacitor exposes `startNotifications`, not raw descriptors —
 the "raw Qt CCCD recipe" needs a mapping).
 
 Under 3.B BLE is free — the existing plugin. The central GATT tier is
-validated against a phone since 2026-10-19 (bluetooth.md).
+validated against a phone since 2026-10-19 (025-bluetooth.md).
 
 ### 5.1 BLE as a state-seam transport?
 
@@ -136,7 +136,7 @@ Device side UNBLOCKED (2026-10-19): the peripheral role exists outside
 `Qore.Bluetooth`, straight over BlueZ D-Bus — `lib/bluez-gatt.js` (GATT
 server: read/write/notify, every connect/subscribe/write reaches the script)
 + `lib/bluez-advertisement.js` (connectable advertising; beacons incl. LE
-Coded). Both phone-checked 2026-10-20 (bluetooth.md); the C++ elements
+Coded). Both phone-checked 2026-10-20 (025-bluetooth.md); the C++ elements
 `GattServer` / `LEAdvertisement` in `Qore.Bluetooth` (2026-10-21) are the
 same thing with a QML door.
 
@@ -145,7 +145,7 @@ Seam profile (sketch): one qorejs service, RX characteristic
 device → phone). Frames length-prefixed and chunked to MTU−3; flow control
 = write-without-response credits or a periodic ack. An app-level token
 (first frame) replaces the wss admission token; bonding (BlueZ `Agent1`,
-open in bluetooth.md) for link encryption. `remote-state-host.js` gets a
+open in 025-bluetooth.md) for link encryption. `remote-state-host.js` gets a
 second link kind (BLE beside ws); the frame protocol is unchanged.
 
 ### 5.3 The Android side (2026-10-20)
@@ -491,7 +491,7 @@ something actually hurts.
      legacy-only scan ⇒ the chooser most likely never sees a Coded-only
      advert; Chromium's `connectGatt` passes no PHY mask ⇒ the link starts
      on 1M. Untested door: a device-initiated LE Set PHY after connect —
-     the Pixel 9a controller does Coded (bluetooth.md 2026-10-20). Even if it
+     the Pixel 9a controller does Coded (025-bluetooth.md 2026-10-20). Even if it
      works, the link must START in 1M range (keeps, does not reach, Coded
      range). Probe: `scripts/ble-phy-probe.sh` (root, HCI LE Read/Set PHY on
      the live link; btmon shows `LE PHY Update Complete`). Full Coded =

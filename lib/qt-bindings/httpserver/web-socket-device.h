@@ -10,7 +10,7 @@ class QWebSocket;
 // consumer that wants a byte stream (a Tui `Screen`'s `ttyDevice`, i.e.
 // StreamTty) can sit on a WebSocket. Lives in the Qore.HttpServer plugin, NOT in
 // lib/tui: Tui is QtNetwork-free by design and the transport is a host concern
-// (plans/tui-terminal-abstraction.md §7.4).
+// (plans/011-tui-terminal-abstraction.md §7.4).
 //
 // Message boundaries are deliberately NOT preserved on read — inbound binary
 // payloads concatenate into one stream, which is exactly what StreamTty's

@@ -1,7 +1,7 @@
 import QtQml
 import Tui
 
-// SEGGER RTT terminal (plans/done/rtt-terminal.md) — a device's log stream and
+// SEGGER RTT terminal (plans/done/022-rtt-terminal.md) — a device's log stream and
 // interactive shell, around a real terminal-emulator pane.
 //
 // NOT fullscreen: this is an InlineRegion at the bottom of the terminal. The

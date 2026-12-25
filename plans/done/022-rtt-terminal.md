@@ -7,8 +7,8 @@
 > runtime-loaded `libjlinkarm.so` with a TCP/openocd fallback) and one example
 > TUI (`examples/rtt-tui.js` + `.qml`) that puts a device's log stream and its
 > interactive shell in two panes of one terminal. Motivated by a real Zephyr
-> target; sibling of `plans/hierarchical-cli.md` (the shell pane is a
-> `lib/cli-tui.qml` relative) and `plans/done/qml-logging.md` (the log pane is
+> target; sibling of `plans/018-hierarchical-cli.md` (the shell pane is a
+> `lib/cli-tui.qml` relative) and `plans/done/010-qml-logging.md` (the log pane is
 > `LogView` fed by `Log.inject`).
 >
 > **Corrections found while executing** (the design below is otherwise as
@@ -444,7 +444,7 @@ behind `RttBackend`, so no file is both thick and unprecedented.
 6. **`LogView` at RTT rates.** `refresh()` is O(ring) per `Log.logged` with one
    `Label` per record and no virtualization (`LogView.qml:62-111`), over a
    process-wide 4096 cap. Fine for Zephyr logging; a `--raw` firehose would
-   need windowing. Overlaps `plans/tui-scaling.md`.
+   need windowing. Overlaps `plans/008-tui-scaling.md`.
 7. **Double emission** of `dataReceived` + `textReceived` doubles the V4 hop on
    a hot channel. Cheap fix if it bites: gate on `isSignalConnected`.
 8. **Naming.** `RttSession` is transport-neutral and matches the
@@ -453,13 +453,13 @@ behind `RttBackend`, so no file is both thick and unprecedented.
 
 ## Related
 
-- `plans/hierarchical-cli.md` — the shell pane is a sibling of
+- `plans/018-hierarchical-cli.md` — the shell pane is a sibling of
   `lib/cli-tui.qml`; a future rung could host a `cli` core over RTT so the
   device's shell and a local command tree share one prompt.
-- `plans/done/qml-logging.md` — the log pane rides `Log.inject`, the same seam
+- `plans/done/010-qml-logging.md` — the log pane rides `Log.inject`, the same seam
   `--remote-state` uses (§6.4 there).
-- `plans/tui-scaling.md` — the `LogView` throughput question (§Open questions 6).
-- `plans/tui-additional-widgets.md` — a tabbed multi-channel view (the
+- `plans/008-tui-scaling.md` — the `LogView` throughput question (§Open questions 6).
+- `plans/006-tui-additional-widgets.md` — a tabbed multi-channel view (the
   `cargo-embed` shape) is the natural rung 5, and wants a real tab widget.
 
 
@@ -468,7 +468,7 @@ behind `RttBackend`, so no file is both thick and unprecedented.
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **RTT terminal** — `plans/done/rtt-terminal.md`: **DONE (2026-08-03), all five
+- **RTT terminal** — `plans/done/022-rtt-terminal.md`: **DONE (2026-08-03), all five
   rungs, validated on an nRF52840 over SWD.** The `Qore.JLink` plugin
   (`lib/qt-bindings/jlink/`) plus `examples/rtt-tui.{js,qml}` — a device's log
   stream and its interactive shell in two panes of one terminal, replacing
@@ -578,7 +578,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   typed line arrives as `<line>\r`. Validated live on the nRF52840 (Zephyr 4.4.1,
   native SWD): coloured prompt + `help` table render, no `?1049h` (genuinely
   inline), Ctrl-C reaches the shell, Ctrl-D quits.
-  **The `rtt` CLI LANDED (2026-08-04, `plans/rtt-cli.md`, all three rungs):**
+  **The `rtt` CLI LANDED (2026-08-04, `plans/023-rtt-cli.md`, all three rungs):**
   `examples/rtt-cli.js` over `lib/cli.js` — `probe` (library, then open, then a
   greppable key/value report; exit 0 only when connected), `tap` (RAW capture
   straight off `dataReceived` — no VT parser, no UTF-8 reassembly, no stripping,
@@ -614,7 +614,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `failure`). `/channel` was not built (two channels are still all that is in
   play). **`tui` from INSIDE the modal shell LANDED (2026-08-05)** — it used to
   be refused (`cli.runTui` holds the controlling terminal and `rtt-tui.qml` is a
-  second `InlineRegion`); the fix is `plans/done/tui-from-repl.md`'s mechanism minus
+  second `InlineRegion`); the fix is `plans/done/019-tui-from-repl.md`'s mechanism minus
   the C++, generalized into `lib/cli.js`: **`core.openModal(url, props) ->
   Promise` + `setModalHandler(fn)`**, implemented by `lib/cli-tui.qml` (park the
   request on a zero-interval `Timer` — a verb runs synchronously INSIDE

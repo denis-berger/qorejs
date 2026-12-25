@@ -1,6 +1,6 @@
 // examples/wui/admin-tree.js — ONE command tree, three front-ends.
 //
-// The tree a box admin declares once (plans/hierarchical-cli.md): the line CLI
+// The tree a box admin declares once (plans/018-hierarchical-cli.md): the line CLI
 // and the terminal view run it from examples/cli-admin.js, the web admin page
 // from examples/wui/cli-admin.qml. Nothing here knows which front-end is
 // attached — a front-end only calls the core's public surface.

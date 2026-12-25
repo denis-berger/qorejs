@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // Log.callbackBackend() + Log.inject() — the two halves of the script-facing
-// backend seam (plans/qml-logging.md §5.2, used by the tui-remote log channel,
-// plans/tui-remote.md §6.4). No network: a callback backend collects records
+// backend seam (plans/done/010-qml-logging.md §5.2, used by the tui-remote log channel,
+// plans/009-tui-remote.md §6.4). No network: a callback backend collects records
 // in-process, and injected records are asserted to reach it exactly like
 // locally-logged ones.
 

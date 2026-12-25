@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Screen-seam per-peer authorization (plans/remote-authz.md §6). The screen seam
+# Screen-seam per-peer authorization (plans/021-remote-authz.md §6). The screen seam
 # has no metaobject to gate, so identity arrives as a `hello` TEXT frame, the
 # host resolves it to a principal, and WITHHOLDS the session until then. Five
 # assertions:

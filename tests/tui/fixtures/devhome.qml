@@ -1,6 +1,6 @@
 import QtQml
 
-// The device half of the local Device back (--device, plans/wui-local-home
+// The device half of the local Device back (--device, plans/027-wui-local-home
 // §2/§4). A synthetic ramp with a writable prop, a method and a signal —
 // everything the generated bridge has to carry. Driven by
 // test-wui-rung1.sh §14 through fixtures/wui-device-app.qml.

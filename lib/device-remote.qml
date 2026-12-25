@@ -1,4 +1,4 @@
-// Rung-5 device-state seam — CLIENT relay (plans/tui-remote.md §6.3).
+// Rung-5 device-state seam — CLIENT relay (plans/009-tui-remote.md §6.3).
 //
 // A pragma-Singleton that hides the whole transport: it owns the WebSocket to
 // the device, applies inbound state to the generated proxies, forwards method

@@ -14,7 +14,7 @@ class EventTracker;
 class Repl;
 
 // Session — an isolated QQmlEngine on the SAME thread and the SAME EventTracker
-// as its host (plans/tui-terminal-abstraction.md §7.3). What Worker is to
+// as its host (plans/011-tui-terminal-abstraction.md §7.3). What Worker is to
 // threads, Session is to engines: one global object, one require cache, one set
 // of singletons per session, so N connections to one server process no longer
 // share (and clobber) each other's state.
@@ -62,7 +62,7 @@ public:
 
     // A name for this session in the log dispatch plane. A host running one
     // engine per client sets it so a per-peer log backend can keep the tenants
-    // apart (plans/tui-remote.md §6.4). It is published as a dynamic property on
+    // apart (plans/009-tui-remote.md §6.4). It is published as a dynamic property on
     // the session's QQmlEngine, which is how the Log plugin reads it WITHOUT
     // this layer linking or symbol-referencing LogCore (the plugin is dlopen'd
     // and host-portable; qore-runtime must not depend on it). Set it BEFORE

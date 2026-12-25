@@ -6,7 +6,7 @@ network log sink (QML: `import Log.Net`, `lib/log/qml-net`) are **not** compiled
 binary. Each is a self-contained dlopen'd `.so`
 shipped beside qorejs. This is the one place the "no plugin/dlopen modules" rule
 is reversed, for first-party plugins only (settled in
-[`plans/done/qt-bindings-modular.md`](../../plans/done/qt-bindings-modular.md)).
+[`plans/done/013-qt-bindings-modular.md`](../../plans/done/013-qt-bindings-modular.md)).
 
 **Why.** An image should ship only the Qt libs it uses. `Qore.Network` links
 `Qt6::Network`; a device that never touches the network switches
@@ -122,5 +122,5 @@ Say you're adding `Qore.Widget` over `Qt6::Foo`:
 
 - [`lib/qt-bindings/{network,sql,dbus,serial,httpserver,lognet,jlink}/`](../../lib/qt-bindings/) — the plugins.
 - [`lib/qore-runtime/native-bindings.h`](../../lib/qore-runtime/native-bindings.h) — the `qore:` loader.
-- [`plans/done/qt-bindings-modular.md`](../../plans/done/qt-bindings-modular.md) — the design & rationale.
+- [`plans/done/013-qt-bindings-modular.md`](../../plans/done/013-qt-bindings-modular.md) — the design & rationale.
 - User-facing: [`docs/qorejs/06-qore-namespace.md`](../qorejs/06-qore-namespace.md).

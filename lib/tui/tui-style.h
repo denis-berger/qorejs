@@ -7,7 +7,7 @@
 namespace tui {
 
 // A theme role: the semantic slot a widget reads while drawing (see
-// plans/tui-themes-styles.md "Tier 3").  The enum order is the index into
+// plans/done/007-tui-themes-styles.md "Tier 3").  The enum order is the index into
 // TuiTheme's per-role storage, so keep `Count` last.
 enum class Role {
     Base,       // default fg/bg of content (Label, Button, rows, ...)
@@ -29,7 +29,7 @@ struct Style {
 };
 
 // A glyph role: the chrome character set a widget reads while drawing (the
-// glyph sibling of Role; see plans/tui-themes-styles.md "Glyph layer").  Each
+// glyph sibling of Role; see plans/done/007-tui-themes-styles.md "Glyph layer").  Each
 // role is selected on a Theme by a preset NAME (an empty name = unset, cascade
 // keeps walking).  Resolution preserves the column footprint, so a glyph swap
 // is repaint-only (never relayout) — unlike a Skin change.

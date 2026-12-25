@@ -9,7 +9,7 @@ class QQmlEngine;
 
 // TuiHost — the `tui` JS global, installed ONLY by the Tui REPL front-end
 // (runReplTui). It is the seam for "launch a modal TUI from a REPL line"
-// (plans/done/tui-from-repl.md): a submitted line calls
+// (plans/done/019-tui-from-repl.md): a submitted line calls
 //
 //     tui.open("picker.qml", {db: myDb}).then(function (r) { ... })
 //

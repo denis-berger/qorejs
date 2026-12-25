@@ -2,7 +2,7 @@
 # Fill-share for a second widget type: a fillHeight Table (height = count +
 # header row, the most complex of the scroll measures) in a vertical stack must
 # share the bounded axis with siblings — keeping a trailing footer visible and
-# its sticky column header rendered. See plans/done/tui-scroll-fill.md.
+# its sticky column header rendered. See plans/done/016-tui-scroll-fill.md.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

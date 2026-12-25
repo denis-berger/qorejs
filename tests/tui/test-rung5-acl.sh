@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rung-5 device-state seam — the ACL / hostile-client / concurrency tests
-# (plans/tui-remote.md §10.5, §10.7; docs/tui/15-device-state.md "Security").
+# (plans/009-tui-remote.md §10.5, §10.7; docs/tui/15-device-state.md "Security").
 #
 # Two things the proxy path structurally cannot cover:
 #   1. rung5-acl.js speaks the wire RAW (no proxy module, no relay), so it can

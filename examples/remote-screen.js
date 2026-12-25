@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // Serve a Tui Screen over a TCP socket — the "remote UI" seam
-// (plans/tui-terminal-abstraction.md Slice 2 / §7.1). A Screen normally renders
+// (plans/011-tui-terminal-abstraction.md Slice 2 / §7.1). A Screen normally renders
 // to the local terminal (fd 0/1); here the host hands it a connected QTcpSocket
 // via the `ttyDevice` property and the Screen wraps it in a StreamTty, so frames
 // render out over the socket and keystrokes arrive back over it.

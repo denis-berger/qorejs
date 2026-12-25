@@ -12,7 +12,7 @@
 //
 // close() is more aggressive than Qt's: it closes AND removeDatabase(),
 // freeing the registry slot. After close() the object must not be reopened.
-// See plans/database.md §3.
+// See plans/done/002-database.md §3.
 class JsSqlDatabase : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(SqlDatabase)

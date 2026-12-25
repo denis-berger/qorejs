@@ -1,6 +1,6 @@
 // requires: httpserver
 // The Wui browser patcher (lib/web/wui.js) driven INSIDE qorejs against a
-// minimal fake DOM — plans/wui.md §11.4 tier 1. The patcher is the real file a
+// minimal fake DOM — plans/020-wui.md §11.4 tier 1. The patcher is the real file a
 // browser loads from /_qore/wui.js; only `document` and `WebSocket` are
 // stand-ins. Driven by test-wui-rung1.sh, which owns the --serve-web server.
 //
@@ -1410,7 +1410,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "caps" || mode === "caps-bcast") {
-    // Capability elements (plans/wui.md §9.12a): the real browser half
+    // Capability elements (plans/020-wui.md §9.12a): the real browser half
     // (lib/wui/web/capabilities.js) against a fake navigator, on
     // fixtures/wui-capabilities.qml.
     var vis = { visibilityState: "visible", listeners: {},
@@ -1795,7 +1795,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli") {
-    // CliWeb read path against fixtures/cli-web.qml (plans/done/cli-wui.md slice 2):
+    // CliWeb read path against fixtures/cli-web.qml (plans/done/024-cli-wui.md slice 2):
     // deep link, nav, table rows = print, bool tint classes, container index,
     // help pane, stale link, push (qobject NOTIFY), and the poll-storm check
     // (pollMs over an unchanged backend sends ZERO frames after the dump —
@@ -1907,7 +1907,7 @@ if (mode === "dom") {
 
 } else if (mode === "cli-hostile") {
     // readOnly:true (principal "viewer") — the write controls must never be
-    // CREATED (plans/done/cli-wui.md §2.4): a raw dump with zero button/input/
+    // CREATED (plans/done/024-cli-wui.md §2.4): a raw dump with zero button/input/
     // form/select/textarea nodes is the access check. Needs the login cookie
     // (argv[3]) + an Origin, like `login`.
     shimOrigin = "http://" + bind;
@@ -1942,7 +1942,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli-write") {
-    // CliWeb write path against fixtures/cli-web.qml (plans/done/cli-wui.md slice 3):
+    // CliWeb write path against fixtures/cli-web.qml (plans/done/024-cli-wui.md slice 3):
     // dirty-only set (a concurrent push survives), field errors, add (+ a
     // required error), remove behind an inline confirm that survives a reorder
     // and hits exactly the clicked id, a forged "yes" with no confirm, a typed
@@ -2415,7 +2415,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "stall" || mode === "stall-load") {
-    // plans/wui.md §9.6a's hazard, measured (fixtures/wui-stall.qml): every
+    // plans/020-wui.md §9.6a's hazard, measured (fixtures/wui-stall.qml): every
     // tab's Session shares the server's one thread, so tab A's synchronous
     // handler holds tab B's round trip. A ping's RTT runs from the click to
     // the frame that applied its answer (wsTaps, so not quantized by polling).
@@ -2790,7 +2790,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "devhome") {
-    // The local Device back (--device, plans/wui-local-home §2/§4): the app's
+    // The local Device back (--device, plans/027-wui-local-home §2/§4): the app's
     // `import Device` proxies bridged in-process to fixtures/devhome.qml — state
     // mirrored live, a method call's Promise, a device signal forwarded.
     var docD = new FakeDocument();

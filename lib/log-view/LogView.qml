@@ -23,7 +23,7 @@ ScrollView {
     // Minimum level shown: "dbg" | "inf" | "wrn" | "err". Independent of the
     // source category gate — this filters the VIEW, not emission.
     property string minLevel: "dbg"
-    // Show only records emitted by this session (plans/tui-remote.md §6.4).
+    // Show only records emitted by this session (plans/009-tui-remote.md §6.4).
     // Defaults to THIS engine's own origin, which makes a LogView inside a
     // document served by `qorejs --serve` show its own client's records and not
     // the other tenants' — Log.history() is the PROCESS-wide ring, so an

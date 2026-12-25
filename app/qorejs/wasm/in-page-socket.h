@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QVariantMap>
 
-// A WebSocket look-alike whose far end is page JS (plans/wui-local-home.md
+// A WebSocket look-alike whose far end is page JS (plans/027-wui-local-home.md
 // §8.3): the state seam's BLE link kind. The page owns navigator.bluetooth and
 // the chunk framing (lib/ble-frames.js); whole text frames cross here by
 // function call. Same signals and methods as JsWebSocketClient as far as

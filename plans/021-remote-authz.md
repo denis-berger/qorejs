@@ -9,7 +9,7 @@
 > the worst flat-role surprise), and the env form defaults a named principal's
 > log grant to empty (none) since it cannot express one. Still open: §7
 > (revocation/expiry, audit trail, rate limiting). Companion to
-> `plans/tui-remote.md`, whose §10.13 landed the *admission* gate this builds on.
+> `plans/009-tui-remote.md`, whose §10.13 landed the *admission* gate this builds on.
 >
 > **Review round (2026-07-30)** hardened four things the first cut got wrong:
 > the principal table is null-prototype and resolved through one own-property

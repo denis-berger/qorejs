@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: jlink network
-// Test the Qore.JLink TCP transport (plans/done/rtt-terminal.md rung 1) against two
+// Test the Qore.JLink TCP transport (plans/done/022-rtt-terminal.md rung 1) against two
 // local QTcpServers standing in for openocd's `rtt server` channel pipes — no
 // hardware, no openocd, no external binary.
 //

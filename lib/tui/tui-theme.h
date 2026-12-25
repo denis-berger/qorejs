@@ -7,7 +7,7 @@
 #include "tui-style.h"
 
 // `Theme` — the color/attribute palette layer (Tier 3 of the TUI theming
-// design; see plans/tui-themes-styles.md).  An instantiable, non-visual QML
+// design; see plans/done/007-tui-themes-styles.md).  An instantiable, non-visual QML
 // element placed in a Screen subtree; every TuiItem has a `theme` property and
 // resolves a role -> Style at paint time by walking up the item tree (nearest
 // themed ancestor wins; see TuiItem::roleStyle).

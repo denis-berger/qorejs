@@ -1,12 +1,12 @@
 # TUI — Additional widgets (net-new scope)
 
-Status: **design / backlog** (not yet implemented). Tracks the `tui.md`
+Status: **design / backlog** (not yet implemented). Tracks the `001-tui.md`
 header note ("What remains is net-new scope — `Tree`, multi-select `List`,
-theming, image protocols") and the field-survey gaps in `tui.md` §3
-(`tui.md:183–191`). Theming is its own document (`tui-themes-styles.md`);
+theming, image protocols") and the field-survey gaps in `001-tui.md` §3
+(`001-tui.md:183–191`). Theming is its own document (`007-tui-themes-styles.md`);
 this file is the widget backlog only.
 
-All milestones 1–15 of `tui.md` shipped (v0.7–v0.10). The widget set today:
+All milestones 1–15 of `001-tui.md` shipped (v0.7–v0.10). The widget set today:
 `Label`, `Button`, `Input`, `TextEdit`, `Checkbox`, `List` (single-select
 strings), `Table`, `Progress`, `Spinner`, `ScrollView`, `Canvas`, `Grid`,
 `Stack`, `Repeater`, `Popup`, `Hbox`/`Vbox`, `InlineRegion`, `Paintable`.
@@ -37,9 +37,9 @@ is the richest reference; `checkbox.{h,cpp}` the simplest interactive one).
   `bool keyEvent(const tui::KeyEvent& e)` (`{ key, modifiers, text }` —
   the struct form landed with the REPL editing chords) returning `true` when
   consumed (arrow-consuming widgets own their arrows so directional nav
-  can't escape — see `tui.md` §7.11 / the v0.8 focus model). Mouse:
+  can't escape — see `001-tui.md` §7.11 / the v0.8 focus model). Mouse:
   override `mousePressEvent`/`wheelEvent` (see `list.cpp`).
-- **Colors resolve through Theme roles** (`tui-themes-styles.md` Tier 3,
+- **Colors resolve through Theme roles** (`007-tui-themes-styles.md` Tier 3,
   landed): use `themed(Role, fg, bg)` / `focusStyle()`; keep per-instance int
   props (`fg`/`bg`/…, `-1` = terminal default) as the explicit override that
   always wins. **Do not invent a parallel color story.**
@@ -63,7 +63,7 @@ is the richest reference; `checkbox.{h,cpp}` the simplest interactive one).
 <details><summary>Historical: the original sequencing constraint (obsolete)</summary>
 
 There was **one hard sequencing constraint**, tying this plan to
-`tui-themes-styles.md`:
+`007-tui-themes-styles.md`:
 
 > **The Tier-1 Painter→TuiItem merge (themes plan) rewrites every widget's
 > `paint(CellBuffer&, ColorTier)` to draw through `TuiPainter`.** Every
@@ -116,7 +116,7 @@ then **multi-select List**, then **Tree**.
 ### 2.1 Wrapping text — `wrap` on `Label` (preferred) or a `Text` type
 **Why:** `Label` is single-line (measure func returns height `1`,
 `label.cpp:18`). Log/help/about panes need word-wrapped multi-line text on
-day one (`tui.md:236–240`). Frameworks split this out (`Static`/`Paragraph`)
+day one (`001-tui.md:236–240`). Frameworks split this out (`Static`/`Paragraph`)
 but the QML-idiomatic move is a property on `Label`.
 
 **Decision:** add `wrap` to `Label` rather than a new type (one fewer
@@ -138,14 +138,14 @@ logic bloats `Label` past the thin-wrapper bar.
   This is the first widget to actually *use* the width args (currently
   ignored, `label.cpp:8`).
 - `paint()` re-wraps to the laid-out content width and writes line by line.
-- Wide chars: rely on `charWidth`/`wcwidth` (good enough per `tui.md` §7.4);
+- Wide chars: rely on `charWidth`/`wcwidth` (good enough per `001-tui.md` §7.4);
   don't break a word across a double-width cell.
 
 **Effort:** ~0.5–1 day. **Tests:** wrap at known width → known lineCount;
 `wrap:false` cell-identical to today.
 
 ### 2.2 `RadioButton` + `RadioSet`
-**Why:** toggle family beyond `Checkbox` (`tui.md:184`). Mutually-exclusive
+**Why:** toggle family beyond `Checkbox` (`001-tui.md:184`). Mutually-exclusive
 choice is a common form control with no current equivalent.
 
 **Design:** model on `Checkbox` (`checkbox.{h,cpp}` — the simplest
@@ -168,7 +168,7 @@ v0.8 model); Tab leaves the set. Discover children via the visual tree
 one checked, `changed` fires.
 
 ### 2.3 `Switch`
-**Why:** listed in the toggle family (`tui.md:184`); a horizontal on/off
+**Why:** listed in the toggle family (`001-tui.md:184`); a horizontal on/off
 toggle, ergonomically distinct from `Checkbox`.
 
 **Design:** trivial `Checkbox` variant — same `checked`/`toggled`, different
@@ -183,9 +183,9 @@ when building 2.2; if Checkbox stays thin, add `Switch`, else fold in.
 ## 3. Tier 1 — selection family (builds on List / Popup)
 
 ### 3.1 Multi-select `List` — i.e. `SelectionList`
-**Why:** named in the `tui.md` header note. Current `List` is single-select
+**Why:** named in the `001-tui.md` header note. Current `List` is single-select
 strings (`list.h:9–11`); multi-select was explicitly deferred in v0.7
-(`tui.md:222–225`).
+(`001-tui.md:222–225`).
 
 **Decision:** new type `SelectionList` (don't overload `List`'s
 single-select contract — `currentIndex`/`accepted` semantics differ).
@@ -207,7 +207,7 @@ document that callers use `.length`/indexing.
 set correct, mouse toggles.
 
 ### 3.2 `Select` / `OptionList` (dropdown)
-**Why:** collapsed single-choice picker (`tui.md:186`). Now cheap because
+**Why:** collapsed single-choice picker (`001-tui.md:186`). Now cheap because
 `Popup` (v0.10) provides the floating overlay.
 
 **Design:** a closed `Select` shows `currentText` + a `▾`. On
@@ -232,7 +232,7 @@ closes, Escape cancels.
 ## 4. Tier 2 — `Tree` (new navigation primitive)
 
 ### 4.1 `Tree`
-**Why:** headlined in the `tui.md` note; the single biggest structural gap.
+**Why:** headlined in the `001-tui.md` note; the single biggest structural gap.
 No hierarchical widget exists. This is a *new navigation/layout primitive*,
 not a variant of an existing widget — budget accordingly.
 
@@ -283,7 +283,7 @@ on first expand (don't stat the whole tree up front).
 ## 5. Tier 3 — app-shell widgets (build on Stack)
 
 ### 5.1 `Tabs` / `TabbedContent`
-**Why:** standard app shell (`tui.md:190`). `Stack` (content switcher,
+**Why:** standard app shell (`001-tui.md:190`). `Stack` (content switcher,
 `currentIndex`/`count`) is already the substrate.
 
 **Design:** `Tabs` = a horizontal strip of labels driving a `currentIndex`
@@ -300,7 +300,7 @@ tabs+pages.
 **Effort:** ~1.5 days. **Tests:** Left/Right switches page, click selects.
 
 ### 5.2 `Header` / `Footer`
-**Why:** the expected TUI shell — title bar + key-hint bar (`tui.md:252`).
+**Why:** the expected TUI shell — title bar + key-hint bar (`001-tui.md:252`).
 Currently left to application code.
 
 **Design:** thin convenience widgets. `Header`: `title` (+ optional clock),
@@ -311,7 +311,7 @@ future key-binding registry but works standalone now.
 **Effort:** ~1 day (both). Low risk, high "looks like a real TUI" payoff.
 
 ### 5.3 `Collapsible`
-**Why:** disclosure section (`tui.md:190`). A titled header that
+**Why:** disclosure section (`001-tui.md:190`). A titled header that
 expands/collapses its single child subtree.
 
 **Design:** `title`, `collapsed` (bool), glyph (`▸`/`▾`). When collapsed,
@@ -327,7 +327,7 @@ sizes. Enter/click toggles; signal `toggled`.
 ## 6. Tier 4 — niche (defer until asked)
 
 Low priority; build on demand. Listed for completeness against the
-field survey (`tui.md:183–191`).
+field survey (`001-tui.md:183–191`).
 
 - **`Rule`** — horizontal/vertical divider line (trivial; could be a
   `Label`-with-fill). ~0.25 day.
@@ -346,7 +346,7 @@ field survey (`tui.md:183–191`).
 ## 7. Cross-cutting
 
 - **Theming:** every widget here adds to the hardcoded-attr/glyph inventory
-  that `tui-themes-styles.md` §"Inventory" tracks (focus `AttrReverse`,
+  that `007-tui-themes-styles.md` §"Inventory" tracks (focus `AttrReverse`,
   selection, header weight, glyphs). When adding a widget, **add its glyphs
   and roles to that inventory** so the theme work stays a single source of
   truth. New glyphs (radio `(•)`, tree `▸`, switch `●`) need ASCII

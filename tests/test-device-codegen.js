@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
 // Unit + compile coverage for the rung-5 proxy codegen (lib/device-proxy.js,
-// plans/tui-remote.md §6.2/§6.3). Feeds a canned InterfaceDesc covering every
+// plans/009-tui-remote.md §6.2/§6.3). Feeds a canned InterfaceDesc covering every
 // type-map branch, then materializes the module and loads it — the generated
 // source has to parse, not just look right (Qt 6.8's type compiler can segfault
 // on malformed QML rather than report an error).

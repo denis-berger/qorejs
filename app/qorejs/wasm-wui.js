@@ -1,4 +1,4 @@
-// qorejs WASM spike 2 (plans/wui-local-home.md §8.2) — qrc:/qorejs/wasm-wui.js.
+// qorejs WASM spike 2 (plans/027-wui-local-home.md §8.2) — qrc:/qorejs/wasm-wui.js.
 // Renders a Wui document in THIS page: WuiSync runs in the wasm engine, the
 // patcher (wui.js) in the page, and frames cross the in-page bridge — the
 // C++ WuiChannel global (app/qorejs/wasm/wui-in-page-channel.*), never a

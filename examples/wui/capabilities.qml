@@ -1,5 +1,5 @@
 // Capability elements — browser-only Web APIs as document elements
-// (plans/wui.md §9.12a):
+// (plans/020-wui.md §9.12a):
 //
 //   qorejs --serve-web examples/wui/capabilities.qml --web-root examples/wui/web
 //

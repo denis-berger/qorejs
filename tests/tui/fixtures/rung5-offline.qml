@@ -1,4 +1,4 @@
-// Offline start from a cached interface (plans/wui-local-home.md §4).
+// Offline start from a cached interface (plans/027-wui-local-home.md §4).
 // QOREJS_OFFLINE_MODE picks the phase; test-rung5-offline.sh drives them:
 //   prime   — normal connect; exits once the bridged state arrived (the host
 //             wrote the interface cache on the way)

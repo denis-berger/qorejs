@@ -14,7 +14,7 @@ class QObject;
 // deletes every child socket wrapper WITHOUT emitting `closed`, so a JS closure
 // still holding one throws a TypeError on the next send() — and a throw
 // escaping a NOTIFY handler wedges V4 signal->JS dispatch for the whole process
-// (the symptom chased in plans/tui-remote.md §10.5a).
+// (the symptom chased in plans/009-tui-remote.md §10.5a).
 //
 // The invariant this restores: an object that has retained the EventTracker
 // holds a live resource, and a live resource is not collectable. Pin and unpin

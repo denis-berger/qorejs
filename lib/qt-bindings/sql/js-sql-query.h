@@ -10,7 +10,7 @@
 class JsSqlDatabase;
 
 // JS-facing wrapper for QSqlQuery. Parented to its JsSqlDatabase so Qt
-// destroys the query before the parent database (see plans/database.md §3).
+// destroys the query before the parent database (see plans/done/002-database.md §3).
 class JsSqlQuery : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(SqlQuery)

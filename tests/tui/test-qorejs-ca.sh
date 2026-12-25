@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# qorejs-ca (app/qorejs-ca, plans/wui-local-home.md §6 private-CA path):
+# qorejs-ca (app/qorejs-ca, plans/027-wui-local-home.md §6 private-CA path):
 #   1. init + issue: the device cert chains to the CA, names <host>, <host>.local
 #      and the given IP, carries serverAuth; the keys are 0600;
 #   2. a state host serving that cert is reached over wss with only the CA as

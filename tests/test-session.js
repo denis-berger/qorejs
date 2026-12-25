@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // Session — per-connection engine isolation on the main thread
-// (plans/tui-terminal-abstraction.md §7.3). A Session is an isolated
+// (plans/011-tui-terminal-abstraction.md §7.3). A Session is an isolated
 // QQmlEngine sharing the host's thread and EventTracker (quirk #22).
 //
 // Also pins the cross-engine rules the primitive is built around: no QJSValue

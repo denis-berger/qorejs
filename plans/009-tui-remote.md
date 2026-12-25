@@ -2,7 +2,7 @@
 
 > **Status (2026-10-09): screen seam (`--serve`/`--remote-ui`) and state seam
 > (`--serve-state`/`--remote-state`) LANDED** — multi-client, TLS, auth,
-> per-peer authz (`plans/remote-authz.md`), log channel, source serving
+> per-peer authz (`plans/021-remote-authz.md`), log channel, source serving
 > (landing notes inline below and in the §10 table). Remaining: the rung-4
 > scene seam (§9; open rows 10.17, 10.20), serve + local TUI at once (10.4),
 > named `Device` modules, lazy subscription, reconnect delta-resync,
@@ -106,7 +106,7 @@ axes**, easy to conflate:
 
 - The **rendering ladder** — how much work each *layer* does in one process:
   `TuiAnsiTty` (bytes) → `TuiTerminal` (cells) → `Screen` (scene graph). This is
-  the subject of `plans/tui-terminal-abstraction.md`. It is *vertical* and
+  the subject of `plans/011-tui-terminal-abstraction.md`. It is *vertical* and
   local.
 - The **wire-granularity axis** — how much *semantic content* crosses a network
   boundary. This is the axis that matters for "remote." It is *horizontal*.
@@ -135,7 +135,7 @@ Each rung in turn:
   ships a *cell diff* (a terminal-agnostic grid of styled glyphs, not yet ANSI);
   the client's only job is to turn cells into ANSI for *its own* terminal —
   applying its own color-tier downgrade, its own glyph fallbacks. This is
-  `SocketAnsiTty` in `plans/tui-terminal-abstraction.md`. One terminal-type
+  `SocketAnsiTty` in `plans/011-tui-terminal-abstraction.md`. One terminal-type
   decision moves to the client, but layout/paint stay on the server, so every
   change still round-trips and resize re-sends a frame. (≈ VNC for text.)
 - **Rung 3 — display list.** The server ships per-frame *paint operations*
@@ -187,7 +187,7 @@ local input.
 
 The key de-mystifier: **rung 4 is not a higher terminal abstraction.** A client
 that "receives a Tui tree and renders it" runs the *exact* stack from
-`plans/tui-terminal-abstraction.md`: `TuiAnsiTty → TuiTerminal → Screen`. The
+`plans/011-tui-terminal-abstraction.md`: `TuiAnsiTty → TuiTerminal → Screen`. The
 only thing that differs is what *drives* its `Screen` — instead of a local QML
 document instantiating and mutating the item tree, a **remote sync** does. So
 rung 4 adds no new rendering layer; the new artifact is a **scene/tree channel**.
@@ -514,7 +514,7 @@ etc.).
 
 This is a **remote-ui deliverable, not a logging-framework one.** qorejs's `Log`
 defines the backend *interface* (a session/network backend; see
-`plans/done/qml-logging.md` §7); remote-ui provides the *transport* and selects the
+`plans/done/010-qml-logging.md` §7); remote-ui provides the *transport* and selects the
 backend by mode. Note the split: a **standalone** `NetworkBackend` (UDP/TCP/
 syslog to an arbitrary collector) ships independently in `qml-logging` — the
 remote-ui case is the special one where the sink *is* the session channel.
@@ -734,7 +734,7 @@ The **state seam (rung 5)** specifically:
 
 The dual of the state seam: the **server runs the document**, the **client is a
 headless renderer**. The client's stack is the ordinary
-`TuiAnsiTty → TuiTerminal → Screen` (`plans/tui-terminal-abstraction.md`); its
+`TuiAnsiTty → TuiTerminal → Screen` (`plans/011-tui-terminal-abstraction.md`); its
 `Screen` is driven by a remote tree-sync instead of a local document.
 
 ### 9.1 The client has the Tui vocabulary
@@ -824,7 +824,7 @@ NodeRemove   { uint32 id; }
 NodeReparent { uint32 id; uint32 new_parent_id; uint32 index; }
 // NodeReparent with new_parent_id == current parent = in-parent reorder
 // (applied sequentially; DOM client: insertBefore(node, children[index])).
-// Load-bearing for keyed Repeater reconciliation — wui.md §6.5.7.
+// Load-bearing for keyed Repeater reconciliation — 020-wui.md §6.5.7.
 // then: PropertyUpdate{id,...} and SignalEmission{id,...} (client→server)
 ```
 
@@ -1138,7 +1138,7 @@ log channel landed 2026-07-28.)
   not "may this peer call `reboot()`". Every admitted peer of a `--serve-state`
   device gets the same metaobject surface — the `_`-prefix convention is a
   device-wide published/internal line, not a permission model.
-  **Designed, not implemented: `plans/remote-authz.md` (2026-07-28).** Picked:
+  **Designed, not implemented: `plans/021-remote-authz.md` (2026-07-28).** Picked:
   identity from an in-band `{t:"hello",token}` frame (not a correlated upgrade
   verdict — `QHttpServer` gives no user-data channel between the verifier and
   `newWebSocketConnection`, and the app layer does not need one); policy split
@@ -1151,7 +1151,7 @@ log channel landed 2026-07-28.)
   per-principal (over the PROJECTED descriptor) and §10.3 source serving becomes
   a capability. The SCREEN seam gets no member ACLs — principal arrives as a
   `Session.load` initial property and selects the document. **The SCREEN-seam
-  half LANDED (2026-08-05, `plans/remote-authz.md` §6):** a `hello`/`welcome`
+  half LANDED (2026-08-05, `plans/021-remote-authz.md` §6):** a `hello`/`welcome`
   handshake over the control TEXT channel, principal as an initial property, a
   `principal → app.qml` map (`QOREJS_SERVE_DOCS` / ACL `doc`), and the principal's
   log grant clamping the `QOREJS_SERVE_LOG` channel. Covered by
@@ -1224,7 +1224,7 @@ Indexed for cross-reference from sections above. Rung-4 core decisions are
 | 10.15 | InlineRegion support, or fullscreen Screen only? | — | **DECIDED for rung 5: works by construction** — client renders with the ordinary local stack, nothing remote touches placement. Rung 4: defer with the scene seam |
 | 10.16 | Roadmap placement? | — | **DECIDED: rung-5 MVP first** — see "The MVP slice" above; no version pinned |
 | 10.17 | Scene seam: input-owned property set per widget | §9.4 | Each widget must declare which properties local input owns |
-| 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | **DECIDED in wui.md §9.1a** (vocabulary-neutral, sync-core-owned): provenance-suppressed relay (client-originated applies not echoed back), epoch-tagged deliberate sets (server-wins; client drops pending state for older epochs), discrete events carry input-owned values in their payload |
+| 10.18 | Scene seam: optimistic-echo reconciliation policy | §9.4 | **DECIDED in 020-wui.md §9.1a** (vocabulary-neutral, sync-core-owned): provenance-suppressed relay (client-originated applies not echoed back), epoch-tagged deliberate sets (server-wins; client drops pending state for older epochs), discrete events carry input-owned values in their payload |
 | 10.19 | Scene seam: reconnect resync — full dump vs tree-hash delta | §9.5 | **DECIDED: full dump v1** (matches 10.6 and wui's reconnect answer — grace timeout + dumb re-dump); delta is a later optimization |
 | 10.20 | Scene seam: custom C++ leaf the client lacks (measurement) | §9.7 | Empty under QML-only authoring. General answer exists: cell-relay island (rung-2 patch in the rung-4 tree). Open part is only the policy: author-in-QML / install / fixed-size / relay |
 
@@ -1438,7 +1438,7 @@ Things that cost time to discover and are worth remembering:
 
 ## 13. Related — the rendering-stack family
 
-This doc is one of two consumers of `tui-terminal-abstraction.md`, the rendering
+This doc is one of two consumers of `011-tui-terminal-abstraction.md`, the rendering
 enabler. They split the "what drives the `Screen`?" question along two
 orthogonal axes:
 
@@ -1447,16 +1447,16 @@ orthogonal axes:
   sync drives a `Screen` (terminal-abstraction §3) remotely. §2.2 names the
   split: terminal-abstraction is the *vertical/local* rendering ladder; this
   doc is the *horizontal/wire* axis.
-- **`done/tui-from-repl.md` — the temporal axis (prompt↔modal, one process).**
+- **`done/019-tui-from-repl.md` — the temporal axis (prompt↔modal, one process).**
   Consumes only terminal-abstraction's *placement* half (Inline↔Fullscreen
   `Placement`, its §5) — purely local, no wire, not on this doc's spectrum at
   all. The two axes are independent and compose: a modal launched from the REPL
   can itself be a rung-5 view of this doc (`tui.open("dash.qml")` +
   `import Device` against a served device).
 
-`done/interactive-hosting.md` item **D** ("TUI over a transport") is the join: its
+`done/005-interactive-hosting.md` item **D** ("TUI over a transport") is the join: its
 remote half is this doc, its local half is `tui-from-repl`. The family diagram
-lives in `done/tui-from-repl.md`'s Related section.
+lives in `done/019-tui-from-repl.md`'s Related section.
 
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
@@ -1464,7 +1464,7 @@ lives in `done/tui-from-repl.md`'s Related section.
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **Remote QML/TUI** — `plans/tui-remote.md`: "the import is the seam" —
+- **Remote QML/TUI** — `plans/009-tui-remote.md`: "the import is the seam" —
   one QML document runs local, `--serve` (state only), or `--remote-ui`
   (renders against a remote device). The rung-5
   core design is **decided** (2026-07-16, two probes on 6.8.x): client proxies
@@ -1608,7 +1608,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   Deferred then: multi-client, TLS/auth, the same channel for the SCREEN seam
   (`--serve`/`--remote-ui`) — all three since LANDED (see below).
   **The multi-client blocker is FIXED (2026-07-27) —
-  `plans/tui-remote.md` §10.5a.** It was never a V4 exception and never
+  `plans/009-tui-remote.md` §10.5a.** It was never a V4 exception and never
   multi-client-specific: `new HttpServer()` is JavaScriptOwnership and
   `serve-state-host.js` holds it only in a local of `main()`, so a V4 GC pass
   destroyed the server — closing the listener and deleting every child
@@ -1717,7 +1717,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   stronger check: a misrouted or miscorrelated reply now fails it);
   `rung5-check.qml` keeps toggle/write for the single-client tests.
   **Per-peer authorization LANDED on the STATE seam (2026-07-29) —
-  `plans/remote-authz.md` §1–§5:** in-band `hello`/`welcome` identity (the device
+  `plans/021-remote-authz.md` §1–§5:** in-band `hello`/`welcome` identity (the device
   withholds `iface` until the peer identifies), a deployment principal table
   (`QOREJS_REMOTE_TOKENS` env / `QOREJS_REMOTE_ACL` JSON, principal == role), and
   a document `_acl` (member → required role, string/array/`{read,write,signal,
@@ -1757,7 +1757,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `return` after it still printed its `ALL PASS` line and the shell grep read a
   false green — that is what hid (c). New coverage: `proto` mode (prototype-key
   token), the gated/`@` combined config, the near-miss category grant.
-  **SCREEN-seam authorization LANDED (2026-08-05, `plans/remote-authz.md` §6).**
+  **SCREEN-seam authorization LANDED (2026-08-05, `plans/021-remote-authz.md` §6).**
   The screen seam has no metaobject to gate, so identity arrives as a `hello`
   TEXT frame (the same `{t:"hello",token,proto:1}` the state seam uses, ignored
   by a non-authz host), resolved through the shared `lookupPrincipal`; the host

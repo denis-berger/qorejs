@@ -1,6 +1,6 @@
 # WUI client spec — the contract a renderer implements
 
-Status: SKELETON (2026-10-07) — spike 1 of `plans/wui-native-client.md`.
+Status: SKELETON (2026-10-07) — spike 1 of `plans/028-wui-native-client.md`.
 Purpose: describe the Wui vocabulary, wire protocol and client profile as a
 contract INDEPENDENT of the browser client's implementation, so any client
 (browser today, native remote client / local host per the plan) implements
@@ -24,7 +24,7 @@ Two halves:
 
 | prop | type | semantics |
 |---|---|---|
-| `text` | string | The element's text content; replaces children text. `""` and `0` are sent and applied (unset = absent, wui.md §9.17). |
+| `text` | string | The element's text content; replaces children text. `""` and `0` are sent and applied (unset = absent, 020-wui.md §9.17). |
 | `html` | string | Sanitized inline markup content. Server sanitizes; the client applies verbatim. |
 | `classes` | list | Class list. Web client maps to DOM `class`; a native client maps to its style-role names. |
 | `visible` | bool, default true | Inline show/hide (`display:none` on web) — never an attribute, never removal. |
@@ -153,7 +153,7 @@ Event args are filled from named extractors, in schema order: `value`
 (string), `checked` (bool), `key` (string), `modifiers` (int bitmask:
 shift 1, ctrl 2, alt 4, meta 8). A native host maps its own input (e.g. Tui
 `KeyEvent`) onto these — the mapping table for non-DOM input is an open
-spec item (see `plans/wui-native-client.md` §9 spike 1 exit).
+spec item (see `plans/028-wui-native-client.md` §9 spike 1 exit).
 
 ### 3.2 Language floor (`Element.scripts`, `Page.scripts`)
 

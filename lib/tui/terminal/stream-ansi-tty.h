@@ -15,7 +15,7 @@
 
 // StreamTty — a TuiAnsiTty backed by any open QIODevice (a connected
 // QTcpSocket, QSslSocket, QLocalSocket, pipe, ...). Slice 2 of the terminal
-// abstraction (plans/tui-terminal-abstraction.md §2.1): the remote/transport
+// abstraction (plans/011-tui-terminal-abstraction.md §2.1): the remote/transport
 // cut. ANSI rung-1 — present()'s already-emitted ANSI flows straight to
 // write(), and the client's framed messages arrive on readyRead.
 //

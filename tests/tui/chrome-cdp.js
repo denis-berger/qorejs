@@ -64,7 +64,7 @@ ws.connected.connect(function () {
     // (document.hasFocus(); a headless page is not) and every evaluation as a
     // user gesture, so a click from `until-js` carries transient activation.
     // Chrome writes the clipboard only from a focused document within a fresh
-    // click (the capability elements, plans/wui.md §9.12a).
+    // click (the capability elements, plans/020-wui.md §9.12a).
     .then(function () {
         return asUser ? call("Emulation.setFocusEmulationEnabled", { enabled: true }) : null;
     })

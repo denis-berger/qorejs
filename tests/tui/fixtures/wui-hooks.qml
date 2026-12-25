@@ -1,4 +1,4 @@
-// Client hooks (plans/wui.md §9.8a), driven by wui-dom-check.js hooks /
+// Client hooks (plans/020-wui.md §9.8a), driven by wui-dom-check.js hooks /
 // hooks-hostile: a hooked node whose props and children change, a signal the
 // document declares for the hook (and some it must NOT reach), push() before
 // and after the node is in the browser, a hook registered late, and a hooked

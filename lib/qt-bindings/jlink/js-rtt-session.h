@@ -13,7 +13,7 @@ class JsRttChannel;
 class RttBackend;
 
 // RttSession — the single JS/QML-facing handle on a SEGGER RTT connection
-// (plans/done/rtt-terminal.md). RTT is a ring buffer in target RAM that a debug
+// (plans/done/022-rtt-terminal.md). RTT is a ring buffer in target RAM that a debug
 // probe reads without halting the CPU; Zephyr conventionally puts its shell on
 // channel 0 (up+down) and its log backend on channel 1 (up only).
 //

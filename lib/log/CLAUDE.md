@@ -1,6 +1,6 @@
-# Log plugin (`plans/done/qml-logging.md`, `docs/qorejs/14-logging.md`)
+# Log plugin (`plans/done/010-qml-logging.md`, `docs/qorejs/14-logging.md`)
 
-- Layout (`plans/done/log-library.md`): `core/` = SHARED `libqorelog.so`
+- Layout (`plans/done/029-log-library.md`): `core/` = SHARED `libqorelog.so`
   (`QoreLog::Core`, public headers `<qorelog/*.h>`) holding the ONE
   process-global `LogCore`, Qt6::Core ONLY (no QJS/Qml — origin via
   `LogCore::setOriginResolver`); `qml/` = the `Log` QML module over it. Never make

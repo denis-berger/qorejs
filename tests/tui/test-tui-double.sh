@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v0.7 milestone 1: a second Tui.Screen must throw a QML error
-# (single-instance enforcement, plans/tui.md §7.13).
+# (single-instance enforcement, plans/done/001-tui.md §7.13).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

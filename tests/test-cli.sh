@@ -82,7 +82,7 @@ check "$rc" "1" "exit sticky: first call wins"
 
 # --- exit() stays DEFERRED (only QCommandLineParser.process() hard-exits):
 #     code after exit() still runs. Locks the distinction from hard-exit
-#     (plans/hard-exit.md). ---
+#     (plans/done/015-hard-exit.md). ---
 out=$("$BIN" -e 'exit(0); console.log("after-exit")')
 check "$out" "after-exit" "exit() is deferred (body still runs)"
 

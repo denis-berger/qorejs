@@ -8,7 +8,7 @@
 
 class WuiPage;
 
-// The browser's URL as state (plans/wui.md §5.3): `path` and `query` follow the
+// The browser's URL as state (plans/020-wui.md §5.3): `path` and `query` follow the
 // address bar — links, the back/forward buttons, a reload or a pasted deep link
 // — and `navigate()` moves it from the document. One per Page, anywhere under
 // it. Not a node.

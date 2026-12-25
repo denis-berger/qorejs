@@ -28,7 +28,7 @@ private:
 // GattServer — a BLE GATT server (peripheral) straight through BlueZ D-Bus:
 // a GATT application registered with the adapter's GattManager1. Qt 6.8's
 // peripheral role on BlueZ reports no connect, no subscribe and no per-read
-// event. Same rules as lib/bluez-gatt.js (plans/bluetooth.md). Advertise it
+// event. Same rules as lib/bluez-gatt.js (plans/025-bluetooth.md). Advertise it
 // with an LEAdvertisement (type "peripheral", serviceUuids).
 //
 //   GattServer {

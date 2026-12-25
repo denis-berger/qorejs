@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: jlink
-// Test the Qore.JLink skeleton (plans/done/rtt-terminal.md rung 0): the require door,
+// Test the Qore.JLink skeleton (plans/done/022-rtt-terminal.md rung 0): the require door,
 // enum passthrough, and — the point of this file — that a MISSING libjlinkarm.so
 // is a graceful runtime fact and never a throw (design §D4).
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

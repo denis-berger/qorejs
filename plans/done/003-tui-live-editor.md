@@ -741,7 +741,7 @@ the Canvas. This means:
 7. Create `examples/tui/live-editor/` directory
 8. Write `main.qml`, `EditorPane.qml`, `PreviewPane.qml`
 9. Run interactively — test editing, preview, errors, file load/save
-10. Update `CLAUDE.md` roadmap, `plans/tui.md`, `examples/README.md`
+10. Update `CLAUDE.md` roadmap, `plans/done/001-tui.md`, `examples/README.md`
 
 ---
 

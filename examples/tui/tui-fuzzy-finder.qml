@@ -108,7 +108,7 @@ Screen {
 
         // results — native List handles scrolling, the selection marker, AND
         // per-row matched-character highlighting via highlightRanges (the
-        // styled-spans primitive — see plans/done/tui-styled-text.md). Every row
+        // styled-spans primitive — see plans/done/017-tui-styled-text.md). Every row
         // bolds its matched chars, like fzf / Claude-Code search.
         List {
             id: list
@@ -137,7 +137,7 @@ Screen {
 // (1) Styled text runs — RESOLVED. List/Label used to paint one fg/bg per row,
 //     so per-character match highlighting was impossible without one Label per
 //     glyph. Now the styled-spans primitive (Label.spans / List.highlightRanges
-//     + highlightFg/Bg/Attrs, see plans/done/tui-styled-text.md) bolds the matched
+//     + highlightFg/Bg/Attrs, see plans/done/017-tui-styled-text.md) bolds the matched
 //     chars in every row directly. A BBCode markup string that compiles to the
 //     same spans is noted there as later work.
 //

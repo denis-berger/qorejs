@@ -1,4 +1,4 @@
-// Modal confirm (plans/wui.md §9.15a), driven by wui-dom-check.js dialog.
+// Modal confirm (plans/020-wui.md §9.15a), driven by wui-dom-check.js dialog.
 // Served under --broadcast so one mode covers both routings: the modal that
 // answers a viewer's click opens on that viewer only (acting-peer), while a
 // document-initiated showModal() — a delegate's Component.onCompleted, before

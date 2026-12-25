@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Byte-level pin of TuiTerminal::present() force rule on InlineBottom (Slice B
-# of plans/tui-terminal-abstraction.md). Drives an InlineRegion headless via
+# of plans/011-tui-terminal-abstraction.md). Drives an InlineRegion headless via
 # BufferAnsiTty (QOREJS_TTY=buffer) and asserts the captured wire bytes:
 # first frame FULL (ED erase), 1-cell mutate -> DIFF (no erase), ttyResize ->
 # FULL again. The fixture signals pass/fail via its exit code (InlineRegion

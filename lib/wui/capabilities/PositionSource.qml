@@ -1,5 +1,5 @@
 // The browser's position (navigator.geolocation) as a document element
-// (plans/wui.md §9.12a) — Qt's PositionSource names (QtPositioning), the
+// (plans/020-wui.md §9.12a) — Qt's PositionSource names (QtPositioning), the
 // subset a browser can supply.
 //
 //   PositionSource {
@@ -74,7 +74,7 @@ Capability {
     on_Event: (e) => { if (e && e.name === "position" && !_refused) _position = _make(e.data); }
     on_RefusedChanged: if (_refused)
         console.warn("Wui: PositionSource on a broadcast page stays unavailable (reason \"broadcast\")"
-                     + " — one position from several phones has no meaning (plans/wui.md §9.12a rule 14)");
+                     + " — one position from several phones has no meaning (plans/020-wui.md §9.12a rule 14)");
 
     // The browser's fix -> Qt's Position shape.
     function _make(p) {

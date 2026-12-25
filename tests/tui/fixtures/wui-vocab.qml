@@ -1,4 +1,4 @@
-// Vocabulary completion (plans/wui.md §9.19a), driven by wui-dom-check.js
+// Vocabulary completion (plans/020-wui.md §9.19a), driven by wui-dom-check.js
 // vocab: SVG namespace inherited from the parent (typed and generic tags,
 // foreignObject back to HTML), SVG class/attribute case, the stateful
 // Details write-back, Progress/Meter, and the server-side first paint.

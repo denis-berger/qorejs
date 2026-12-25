@@ -1,8 +1,8 @@
 # WUI native client — render the Wui vocabulary without a browser
 
 Status: IDEA (2026-10-07). Nothing landed, nothing decided beyond the shape
-below. Continues `plans/wui.md` (frame protocol, rungs) and
-`plans/wui-local-home.md` §7 ("one source, three hosts" — this adds a fourth
+below. Continues `plans/020-wui.md` (frame protocol, rungs) and
+`plans/027-wui-local-home.md` §7 ("one source, three hosts" — this adds a fourth
 home and a second front-end family).
 
 ## 1. Idea
@@ -220,7 +220,7 @@ Split by artifact — WUI is not finished, and that gates differently per piece:
   later?
 - Does the local host ever need per-viewer semantics (it has one viewer — the
   local one — but modality routing rules should degenerate cleanly)?
-- Do hooks (wui.md rung 2) have a native meaning, or are they web-lifecycle-only?
+- Do hooks (020-wui.md rung 2) have a native meaning, or are they web-lifecycle-only?
 - Scheduling: after wui-local-home §7 step 2 (offline `import Device`),
   alongside step 3 — both modes want it.
 

@@ -1,5 +1,5 @@
 // Raw-protocol client for the per-peer authorization tests
-// (plans/remote-authz.md). Speaks the wire DIRECTLY (one `qore:httpserver`
+// (plans/021-remote-authz.md). Speaks the wire DIRECTLY (one `qore:httpserver`
 // WebSocket, hand-built JSON frames) — no proxy module, no relay — so it can
 // exercise the host's hello/welcome handshake and the four enforcement points
 // the way a hostile peer would.

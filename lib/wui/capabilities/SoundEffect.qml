@@ -1,4 +1,4 @@
-// A short sound played by the browser (plans/wui.md §9.12a) — Qt's
+// A short sound played by the browser (plans/020-wui.md §9.12a) — Qt's
 // SoundEffect names (QtMultimedia), backed by an <audio> element.
 //
 //   SoundEffect { id: beep; source: "alarm.wav"; volume: 0.8 }

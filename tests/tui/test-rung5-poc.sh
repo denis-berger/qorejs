@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end test for the rung-5 device-state seam POC (plans/tui-remote.md §6).
+# End-to-end test for the rung-5 device-state seam POC (plans/009-tui-remote.md §6).
 # Launches the headless --serve-state host (real device.qml exposed over one
 # Qore.HttpServer WebSocket) on an ephemeral loopback port, then runs two client
 # documents through --remote-state, which codegens the Device proxy module

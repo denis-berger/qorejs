@@ -63,7 +63,7 @@
 > `cli.runView(core)`: a fullscreen tree+table+form projection over the model
 > (no line grammar), live-refreshed via `subscribe`, with a per-cell-styled
 > `Tui.Table` (bool cells tinted green/red). See sequencing step 6. The Wui
-> projection LANDED too (`CliWeb`, `plans/done/cli-wui.md`). Remaining, all
+> projection LANDED too (`CliWeb`, `plans/done/024-cli-wui.md`). Remaining, all
 > deferred polish: UI hints, `enable`/`disable`, richer `find` operators,
 > REPL-hosts-CLI (front-end swap), `qorejs/cli` install rule, candidate menus +
 > history persistence. The doc captures the
@@ -124,7 +124,7 @@ front-ends drive it:
 That parallel is the load-bearing insight: **any front-end that can host the
 REPL can host the CLI** by swapping those four calls. The cooked-mode reader,
 the Tui line front-end, and (later) a full-screen TUI modal are all
-pre-existing hosts — see `done/tui-from-repl.md`. But the line grammar is only one
+pre-existing hosts — see `done/019-tui-from-repl.md`. But the line grammar is only one
 projection of the model — see §Projections.
 
 ## The command tree
@@ -253,7 +253,7 @@ same command tree + schema as the CLI. The tree/schema/backend model is
 UI-agnostic; the line grammar is only one projection of it. qorejs has three
 natural projection targets, and the widgets for the second already exist:
 
-| Model concept | Line CLI | TUI (`import Tui`) | Wui (`plans/wui.md`) |
+| Model concept | Line CLI | TUI (`import Tui`) | Wui (`plans/020-wui.md`) |
 |---|---|---|---|
 | Container | path navigation / `cd` | `Tree` / `List` menu | nav sidebar / `Router` |
 | Resource + `print` | text table | `Table` (rows = `list()`) | `<table>` |
@@ -376,7 +376,7 @@ reshaped — only additions (`subscribe`, `ids`, typed verb params, `caps`).
    (`lib/tui/widgets/table.cpp` `styledCell()`, both paint paths). Covered by
    `examples/cli-view.js` + pty-driven `tests/test-cli-view.sh`, and
    `tests/tui/test-tui-table-styled.sh` for the per-cell colors.
-7. **Wui projection** *(LANDED 2026-10-03 — `plans/done/cli-wui.md`)* — the
+7. **Wui projection** *(LANDED 2026-10-03 — `plans/done/024-cli-wui.md`)* — the
    third front-end: a pure-QML `CliWeb` module (`lib/cli-web/CliView.qml`,
    `import CliWeb`) served by `qorejs --serve-web`. The served DOCUMENT builds
    the core (a `QJSValue` never crosses session engines) and binds `CliView`'s
@@ -440,18 +440,18 @@ reshaped — only additions (`subscribe`, `ids`, typed verb params, `caps`).
 
 ## Related
 
-- **`done/tui-from-repl.md`** — this is the concrete "custom command interface" that
+- **`done/019-tui-from-repl.md`** — this is the concrete "custom command interface" that
   doc gestures at. Its approaches #2 (`.foo` dot-commands) and #3 (modal TUI)
   are two *hosting strategies* for an instance of this framework; the framework
   itself is front-end-agnostic. Family diagram lives there.
-- **`done/interactive-hosting.md`** — the CLI is another front-end-agnostic command
+- **`done/005-interactive-hosting.md`** — the CLI is another front-end-agnostic command
   core over the runtime, a sibling to `repl`. The CLI↔REPL interop (`/js` ↔
   `repl.evaluate`) is the "command prompt that launches a JS REPL" (reverse
   pattern) meeting the forward pattern in one process.
 - **The `repl` core** (`lib/qore-runtime/repl.*`) — the API this framework
   mirrors and (via `/js`) delegates into; its meta-object walk is the basis for
   QObject-backed nodes.
-- **`wui.md`** — the third projection target (§Projections): the same tree
+- **`020-wui.md`** — the third projection target (§Projections): the same tree
   walk with the Wui vocabulary yields a web admin page. Designed, not
   implemented; the CLI framework only needs its model contract to be
   projection-ready, not Wui itself.
@@ -465,7 +465,7 @@ reshaped — only additions (`subscribe`, `ids`, typed verb params, `caps`).
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **Hierarchical CLI framework** — `plans/hierarchical-cli.md`: a RouterOS-style
+- **Hierarchical CLI framework** — `plans/018-hierarchical-cli.md`: a RouterOS-style
   modal command interface (navigate the command tree like a filesystem; context
   `?`/Tab; a synthesized `print`/`add`/`set`/`remove` verb set; pluggable
   array/SQL/QObject/live backends; `cli.verb` works on resource AND singleton
@@ -481,9 +481,9 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `Tui.Table` — a cell may be `{text, fg?, bg?, attrs?}`), and the **modal seam**
   (`core.openModal`/`setModalHandler` + the `lib/cli-tui.qml` handler): a verb
   can hand the front-end a fullscreen document over the CLI's own prompt, the
-  `plans/done/tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
+  `plans/done/019-tui-from-repl.md` contract (`signal done(var result)`, one close funnel,
   never `Qt.quit()`) with no C++ — see the RTT entry for the first user.
-  **Wui projection LANDED (2026-10-03, `plans/done/cli-wui.md`)** — the third
+  **Wui projection LANDED (2026-10-03, `plans/done/024-cli-wui.md`)** — the third
   front-end: the pure-QML **`CliWeb`** module (`lib/cli-web/CliView.qml`,
   `import CliWeb`, zero C++ — the LogView packaging) over `qorejs --serve-web`.
   The served DOCUMENT builds the core by `require` (a `QJSValue` never crosses
@@ -509,7 +509,7 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   patcher defect fell out: an event flushed only ITS OWN node's pending
   write-backs, so a Save button clicked within the debounce window after
   typing in another field beat the typed value — `lib/web/wui.js` now
-  `_flushAll()`s before every event and hook emit (wui.md §9.16). Under
+  `_flushAll()`s before every event and hook emit (020-wui.md §9.16). Under
   `--broadcast` navigation is shared (one click moves every viewer) — a shared
   screen, not independent admins. Example: ONE tree,
   `examples/wui/admin-tree.js` (live `/proc`, a SQLite file, a qobject
@@ -519,6 +519,6 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   (`lib/cli-web/web/cli.css`, scoped under `.cliweb`, themed by `--cliweb-*`)
   through the general mechanism below. Docs: `docs/wui/cli-web.md`. Tests:
   `tests/tui/test-wui-cliweb.sh` (`wui-dom-check.js` modes `cli`,
-  `cli-write`, `cli-hostile`, `cli-admin`). Gaps recorded in wui.md
+  `cli-write`, `cli-hostile`, `cli-admin`). Gaps recorded in 020-wui.md
   §9.14–9.18 (module-provided assets, dialog, default-valued `Option`,
   per-viewer state under broadcast).

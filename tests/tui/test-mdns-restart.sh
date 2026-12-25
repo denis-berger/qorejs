@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # mDNS announcement follows Avahi coming and going (remote-shared.js
-# announceMdns, plans/wui-local-home.md §6), checked against fake-avahi.py on
+# announceMdns, plans/027-wui-local-home.md §6), checked against fake-avahi.py on
 # a private bus handed to qorejs as its system bus:
 #   1. Avahi starting AFTER the host (boot order): announced once it appears;
 #   2. Avahi restarting: announced again on the new instance (which reuses

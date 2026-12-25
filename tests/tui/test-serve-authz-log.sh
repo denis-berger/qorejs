@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per-principal log grant on the screen seam (plans/remote-authz.md §6 knob 3).
+# Per-principal log grant on the screen seam (plans/021-remote-authz.md §6 knob 3).
 # The wire channel is opted in with QOREJS_SERVE_LOG; the principal's category
 # grant (QOREJS_REMOTE_ACL JSON `log` field) then clamps what it may subscribe
 # to. The served doc emits in category "authzdev"; admin (grant ["*"]) receives

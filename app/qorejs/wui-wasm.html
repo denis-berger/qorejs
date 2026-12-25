@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  qorejs WebAssembly in-page Wui host (plans/wui-local-home.md §8.2, §3.A): a
+  qorejs WebAssembly in-page Wui host (plans/027-wui-local-home.md §8.2, §3.A): a
   Wui document rendered in this page by the wasm engine. The document +
   WuiSync run in qorejs.wasm; the patcher is the unmodified lib/web/wui.js,
   handed a fake WebSocket whose frames cross by function call
@@ -10,12 +10,12 @@
         embedded examples/wui/device-app.qml against a desktop
         `qorejs --serve-state` (Device proxies over the state seam). A
         device with QOREJS_REMOTE_TOKENS asks for a pairing token once.
-    Device-served (plans/wui-local-home.md §6): `--serve-state ... --web-root
+    Device-served (plans/027-wui-local-home.md §6): `--serve-state ... --web-root
     build-wasm/web` (+ QOREJS_TLS_CERT/_KEY for https) serves this page with
     an index.html that opens ?app=remote; with no ?ws= the page talks to the
     device that served it (wss:// from https) and logs in for a cookie.
     wui-wasm.html?app=remote&ws=ble:   the same app over Bluetooth LE
-        (plans/wui-local-home.md §8.3) against `--serve-state ... --ble`:
+        (plans/027-wui-local-home.md §8.3) against `--serve-state ... --ble`:
         a tap opens Chrome's device chooser (Web Bluetooth: Chrome, on
         https:// or localhost only); frames are chunked by ble-frames.js.
 -->
@@ -32,7 +32,7 @@
     <p id="qore-ble-msg"></p>
     <button id="qore-ble-go" type="button">Connect over Bluetooth</button>
   </div>
-  <!-- Pairing (plans/wui-local-home.md §6): shown when the device refuses this
+  <!-- Pairing (plans/027-wui-local-home.md §6): shown when the device refuses this
        peer's identity. The token is stored per endpoint in localStorage and
        rides the state seam's in-band `hello` — never the URL. -->
   <form id="qore-pair" hidden style="max-width:24rem;margin:2rem auto;font:16px system-ui,sans-serif">
@@ -71,7 +71,7 @@
 
     // The device endpoint, written back into ?ws= as a full ws(s):// URL before
     // boot, so wasmDeviceUrl() and the token store read ONE value. No ?ws= ⇒
-    // the device that served this page (plans/wui-local-home.md §6: the device
+    // the device that served this page (plans/027-wui-local-home.md §6: the device
     // serves the page, so its wss is same-origin). A bare host:port takes the
     // page's security — wss:// from an https page, which may not open ws://
     // (and its port defaults to 4242, like --remote-state's). The same-origin
@@ -99,7 +99,7 @@
     var ownPage = REMOTE && !!location.host &&
                   endpoint.replace(/^wss?:\/\//, "") === pageHostPort;
 
-    // --- BLE link (?ws=ble:, plans/wui-local-home.md §8.3) ---
+    // --- BLE link (?ws=ble:, plans/027-wui-local-home.md §8.3) ---
     // The engine's `BleLink` (wasm/in-page-socket.*) calls __qoreBleOpen /
     // __qoreBleSend / __qoreBleClose; this page answers on window.__qoreBleIn
     // (installed by the module). Link-up order: GATT connect, subscribe TX,

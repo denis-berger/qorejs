@@ -27,7 +27,7 @@ framework seam and one design.
 - **Per-cell styling + the span painter are done.** `TuiPainter::styledText(col,
   row, s, base, spans)` (`tui-painter.h:48`) draws a line with per-character
   `StyleSpan` overlays ({start, length, fg, bg, attrs}, UTF-16 index space,
-  wide-glyph/surrogate safe). Landed with `plans/done/tui-styled-text.md`;
+  wide-glyph/surrogate safe). Landed with `plans/done/017-tui-styled-text.md`;
   `Label.spans` and `List.highlightRanges` already use it, and `label.cpp`'s
   `parseSpans()` shows the QVariantList→StyleSpan parse.
 - **`TextEdit` paints line-per-row with a single base style** (`textedit.cpp`:
@@ -181,4 +181,4 @@ Stop-line: rungs 0–3 are the worthwhile core (highlighting + live errors).
   stress-tests the existing bindings, per the "examples are framework
   stress-tests" convention, and adds zero framework weight.
 - Remote LSP (device editor ↔ host server) — transport-agnostic by nature,
-  revisit only alongside `plans/tui-remote.md` if ever needed.
+  revisit only alongside `plans/009-tui-remote.md` if ever needed.

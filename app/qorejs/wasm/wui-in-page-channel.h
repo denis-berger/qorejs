@@ -3,7 +3,7 @@
 #include <QObject>
 #include <QString>
 
-// The in-page frame bridge for the WebAssembly host (plans/wui-local-home.md
+// The in-page frame bridge for the WebAssembly host (plans/027-wui-local-home.md
 // §8.2): a `Page.channel` with no socket under it. WuiSync and the browser
 // patcher (lib/web/wui.js) share one page, so frames cross by function call:
 //

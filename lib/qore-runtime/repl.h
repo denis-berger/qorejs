@@ -98,7 +98,7 @@ public:
     Q_INVOKABLE QJSValue schemaOf(const QJSValue& obj);
 
     // Serialize a Qt-wrapped value's whole QMetaObject into the tui-remote
-    // `InterfaceDesc` shape (plans/tui-remote.md §7) — the descriptor a remote
+    // `InterfaceDesc` shape (plans/009-tui-remote.md §7) — the descriptor a remote
     // client needs to synthesize a proxy for a device object:
     //   { typeName,
     //     properties: [ {name, type, writable, constant, notify?,

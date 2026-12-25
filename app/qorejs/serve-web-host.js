@@ -1,5 +1,5 @@
 // qorejs `--serve-web` host — embedded (qrc:/qorejs/serve-web-host.js), driven
-// by runServeWeb() in remote-mode.cpp. Serves a Wui document (plans/wui.md) to
+// by runServeWeb() in remote-mode.cpp. Serves a Wui document (plans/020-wui.md) to
 // browsers: each WebSocket connection gets its own `Session` — an isolated
 // QQmlEngine on this thread and tracker — holding its own instance of the
 // document, whose root `Page` mirrors its tree over the socket.
@@ -21,7 +21,7 @@
 //   anything else          the --web-root directory, if given (stylesheets,
 //                          images — Page { stylesheets: ["app.css"] })
 //
-// Session lifetime (plans/wui.md §9.13a): a session outlives its socket by a
+// Session lifetime (plans/020-wui.md §9.13a): a session outlives its socket by a
 // grace period (QOREJS_WEB_GRACE seconds, default 30; 0 ends it at once). The
 // first frame names the session ({t:"session",id,resumed}); the tab keeps the
 // id and reconnects with ?resume=<id> — the same principal within the grace
@@ -113,7 +113,7 @@ function main() {
     var abs = (qmlName.charAt(0) === "/") ? qmlName : new QDir(qmlName).absolutePath();
     var docUrl = "file://" + abs;
 
-    // --- the local Device back (--device, plans/wui-local-home.md §2/§4) ----
+    // --- the local Device back (--device, plans/027-wui-local-home.md §2/§4) ----
     // The app document's `import Device` resolves to proxies bridged DIRECTLY
     // to an in-process instance of the device document — the device-hosted
     // web home, "the import is the seam" with no socket behind it. One device
@@ -186,7 +186,7 @@ function main() {
     function identify(ws) {
         // Who is this? A browser by its session cookie (the upgrade gate has
         // already checked it; the gate and this handler share only the socket,
-        // so read it again — plans/wui.md §9.9a gap 2). A non-browser peer that
+        // so read it again — plans/020-wui.md §9.9a gap 2). A non-browser peer that
         // passed the gate with the legacy bearer token is the full-surface "@".
         // Wui has no `hello`: a peer the gate let through with no identity on a
         // credentialed host (an Origin-less peer on a per-principal host) is
@@ -320,7 +320,7 @@ function main() {
         });
     }
 
-    // Capability elements (plans/wui.md §9.12a rule 9) — the clipboard,
+    // Capability elements (plans/020-wui.md §9.12a rule 9) — the clipboard,
     // notifications, position — exist only in a browser's secure context:
     // https, or a page on localhost. Over plain http to a LAN address they all
     // report "unavailable" / "insecure", the most common first failure — so
@@ -538,7 +538,7 @@ function main() {
     // the address bar.
     server.serveStatic(WEB_ASSETS + "/wui", "/", page);
     server.serveStatic(WEB_ASSETS, "/_qore/");
-    // Module-provided assets (plans/wui.md §9.14): a QML module that ships a
+    // Module-provided assets (plans/020-wui.md §9.14): a QML module that ships a
     // `web/` folder — in its resources (qt_add_qml_module RESOURCES web/...)
     // or on disk under an import path (a module under development, or one
     // QML_IMPORT_PATH points at) — has it served at /_qore/mod/<URI as a

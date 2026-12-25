@@ -1,4 +1,4 @@
-// The browser's clipboard as a document element (plans/wui.md §9.12a).
+// The browser's clipboard as a document element (plans/020-wui.md §9.12a).
 //
 //   Button {
 //       text: "Copy log"

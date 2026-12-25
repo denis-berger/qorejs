@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Session live-engine cap (plans/tui-terminal-abstraction.md §7.3 / wui §9.6a).
+# Session live-engine cap (plans/011-tui-terminal-abstraction.md §7.3 / wui §9.6a).
 # A server must be able to REFUSE a connection gracefully, so exceeding the cap
 # yields an invalid Session with an errorString — never a thrown exception.
 # Needs an env override, hence a shell test rather than a plain .js one.

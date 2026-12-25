@@ -25,7 +25,7 @@ qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-
                                              #   one shared; pages server-rendered + hydrated
 ```
 
-Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
+Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
 - Multi-client tests assert only peer-LOCAL invariants.
@@ -45,7 +45,7 @@ Rules (`plans/tui-remote.md`, `plans/remote-authz.md`):
   against `tests/tui/fake-avahi.py` on a private bus via
   `DBUS_SYSTEM_BUS_ADDRESS`; announce relays are generation-guarded.
 
-## WASM host (`plans/wui-local-home.md`, `wasm/`, `wui-wasm.html`)
+## WASM host (`plans/027-wui-local-home.md`, `wasm/`, `wui-wasm.html`)
 
 - Wasm code is `EMSCRIPTEN`/`Q_OS_WASM`-guarded; desktop untouched.
 - No handshake headers from a browser WebSocket (`QOREJS_REMOTE_TOKEN` can't

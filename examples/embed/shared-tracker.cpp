@@ -4,7 +4,7 @@
 // This is the supported shape for embedding qorejs into an existing Qt app
 // (a REPL engine beside the app's own engine, etc.). The key rule: the
 // EventTracker is a per-thread resource, so the host constructs exactly one and
-// passes it to every engine via installRuntimeOn(). See plans/done/interactive-hosting.md.
+// passes it to every engine via installRuntimeOn(). See plans/done/005-interactive-hosting.md.
 //
 // Build: enabled by default (QOREJS_BUILD_EXAMPLES=ON) → build/qore-embed-demo.
 // Run from the build dir so the Qore/Tui QML plugins resolve.

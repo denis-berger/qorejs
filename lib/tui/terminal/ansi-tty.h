@@ -8,7 +8,7 @@
 // TuiAnsiTty — "the terminal endpoint on the other side". Eats ANSI out, emits
 // raw keystroke bytes in, plus the small out-of-band surface (size + caps +
 // raw-mode) that cannot travel in-band. Slice A of the terminal abstraction
-// (plans/tui-terminal-abstraction.md): the controlling-TTY impl is
+// (plans/011-tui-terminal-abstraction.md): the controlling-TTY impl is
 // LocalTtyAnsiTty (interactive), HeadlessTty covers the piped/non-tty path.
 // Later slices add SocketAnsiTty (QTcpSocket) and BufferAnsiTty (scripted
 // input + captured output) against this same interface.

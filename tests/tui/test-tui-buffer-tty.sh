@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BufferAnsiTty (plan tui-terminal-abstraction.md §2.1): the in-process test
+# BufferAnsiTty (plan 011-tui-terminal-abstraction.md §2.1): the in-process test
 # double lets a QML fixture script keystrokes/resizes and read captured frames
 # headless — no PTY. Selected by QOREJS_TTY=buffer. This proves both directions:
 #   - input:  ttySendInput("x") → dataReceived → KeyParser → scene (lastKey)

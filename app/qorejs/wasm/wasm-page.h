@@ -3,7 +3,7 @@
 #include <QObject>
 #include <QString>
 
-// Engine -> page events for the wasm host (plans/wui-local-home.md §6):
+// Engine -> page events for the wasm host (plans/027-wui-local-home.md §6):
 // notify() calls the page's `window.__qoreOnHostEvent(event, detail)` if the
 // page defines one, else does nothing. remote-state-host.js reports
 // "unauthorized" through it so wui-wasm.html can ask for a pairing token.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# examples/rtt-cli.js `tap` — the byte-exact claim (plans/rtt-cli.md).
+# examples/rtt-cli.js `tap` — the byte-exact claim (plans/023-rtt-cli.md).
 #
 # tap exists to answer "is this truncated on the wire or in the display?", which
 # it can only do if NOTHING is in the path: no VT parser, no UTF-8 reassembly,

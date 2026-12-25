@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LE Coded probe for the BLE state-seam link (plans/wui-local-home.md §8.3).
+# LE Coded probe for the BLE state-seam link (plans/027-wui-local-home.md §8.3).
 #
 # Web Bluetooth has no PHY control and Chromium connects on 1M. This asks the
 # controller to move a LIVE link to LE Coded from the device side (HCI LE Set

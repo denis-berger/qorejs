@@ -37,7 +37,7 @@ public:
   (`lib/qore-core/gc-pin.h`).
 - HttpServer API: `docs/qorejs/06-qore-namespace.md`.
 
-## V4 quirks for bindings (numbers per `plans/v4-quirks.md`)
+## V4 quirks for bindings (numbers per `plans/014-v4-quirks.md`)
 
 1. **Inherited `Q_ENUM`s DO propagate through `newQMetaObject()`** (≥2 hops).
    Subclass, don't mirror. Mirror only with NO inheritance (`JsIoDevice`,
@@ -76,7 +76,7 @@ public:
 
 ## Plugin-specific rules
 
-- **Bluetooth** (`plans/bluetooth.md`): central GATT validated against a
+- **Bluetooth** (`plans/025-bluetooth.md`): central GATT validated against a
   phone. `discoverDetails(SkipValueDiscovery)` is deferred one loop turn
   (Qt 6.8 BlueZ flags the controller-wide queue's last job — keep it).
   Value-type signal args (`QBluetoothDeviceInfo`, `QLowEnergyCharacteristic`)

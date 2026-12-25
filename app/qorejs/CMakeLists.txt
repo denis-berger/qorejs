@@ -43,7 +43,7 @@ qt_add_resources(qorejs "qorejs_state_assets"
           "${CMAKE_SOURCE_DIR}/lib/ble-frames.js"
           "${CMAKE_SOURCE_DIR}/lib/qr.js")
 
-# The --serve-state host's browser assets (plans/wui.md §11.1): the client
+# The --serve-state host's browser assets (plans/020-wui.md §11.1): the client
 # library and the auto-generated page, served at /_qore/ and /_auto/ straight
 # out of qrc (:/qorejs/web/...). Globbed so a new asset needs no edit here.
 file(GLOB_RECURSE QOREJS_WEB_ASSETS CONFIGURE_DEPENDS
@@ -59,7 +59,7 @@ target_link_libraries(qorejs PRIVATE qore-runtime)
 target_compile_definitions(qorejs PRIVATE QOREJS_VERSION="${PROJECT_VERSION}")
 target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
 
-# WebAssembly spike additions (plans/wui-local-home.md §8.1): the WebSocket
+# WebAssembly spike additions (plans/027-wui-local-home.md §8.1): the WebSocket
 # CLIENT wrapper compiled straight into the binary — no dlopen, and
 # js-http-server.* stays out (no Qt6::HttpServer on wasm; the server half is
 # desktop-only anyway). wasm-mode.cpp serves it to JS as the builtin

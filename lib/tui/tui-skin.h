@@ -9,7 +9,7 @@ class QQmlComponent;
 QT_END_NAMESPACE
 
 // `Skin` — the widget-implementation layer (Tier 2 of the TUI theming design;
-// see plans/tui-themes-styles.md §"Tier 2 — Skins").  An instantiable,
+// see plans/done/007-tui-themes-styles.md §"Tier 2 — Skins").  An instantiable,
 // non-visual QML element that maps a widget NAME (e.g. "Button") to the
 // Component that implements it.  Every widget exists twice today: a C++ type in
 // the `Tui` URI (the perf skin) and a pure-QML twin in `TuiQml` (the default

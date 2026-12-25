@@ -30,7 +30,7 @@ struct TuiTerminalConfig {
 };
 
 // TuiTerminal — the cell-display layer of the terminal abstraction
-// (plans/tui-terminal-abstraction.md §2.2). Owns the front/back CellBuffers,
+// (plans/011-tui-terminal-abstraction.md §2.2). Owns the front/back CellBuffers,
 // the ColorTier, the KeyParser + escape timer, lastOutput/everRendered/diff
 // flags, and the diff/full-emit + cursor + tty-write pipeline. Slice A moved
 // the byte I/O into TuiAnsiTty; this layer sits above it: bytes->events
@@ -120,7 +120,7 @@ public:
     // setting m_forceFull and calling present(). The redraw is visually-identical
     // to the old parallel emitFull+tail, not byte-identical: present's forced
     // path emits a leading CUP+ED (redundant — emitFull repaints every cell) and
-    // one trailing SGR reset instead of two. See plans/tui-terminal-abstraction.md
+    // one trailing SGR reset instead of two. See plans/011-tui-terminal-abstraction.md
     // §5.2 / §8.6.
     void log(const QString& text);
 

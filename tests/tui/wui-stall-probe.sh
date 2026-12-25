@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The §9.6a stall probe (plans/wui.md): numbers for the thread-per-connection
+# The §9.6a stall probe (plans/020-wui.md): numbers for the thread-per-connection
 # decision. NOT part of run-tests.sh — a measurement, not a check (its pinned
 # characterization is test-wui-rung1.sh §12). Run it on the target board too:
 #

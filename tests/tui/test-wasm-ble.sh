@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The wasm phone-local home over the BLE link kind (plans/wui-local-home.md
+# The wasm phone-local home over the BLE link kind (plans/027-wui-local-home.md
 # §8.3), page half: wui-wasm.html?app=remote&ws=ble: in headless Chrome with a
 # FAKE navigator.bluetooth (fixtures/fake-web-bluetooth.js) whose GATT relays
 # to a plain `--serve-state` WebSocket. Covers the page's chooser button, the

@@ -3,11 +3,11 @@
 > **Status: DONE (2026-10-03) — all four slices landed: the `ids` selector
 > (§4.1), the read path (the `CliWeb` module), the write path, and the example
 > + docs. Archived.** The last open item of
-> `plans/hierarchical-cli.md` (§Projections, step 6's "Wui projection
-> remains"). WUI rung 1 + rung 2 slices 1–2 have landed (`plans/wui.md` §11), so
+> `plans/018-hierarchical-cli.md` (§Projections, step 6's "Wui projection
+> remains"). WUI rung 1 + rung 2 slices 1–2 have landed (`plans/020-wui.md` §11), so
 > nothing upstream blocks it. It is also the first real app built on WUI
 > outside `examples/wui/`, so a second goal is to find what the vocabulary is
-> missing (`wui.md` §9.2/9.3/9.11/9.12 are parked "until real apps force them").
+> missing (`020-wui.md` §9.2/9.3/9.11/9.12 are parked "until real apps force them").
 
 ## 1. Goal
 
@@ -19,7 +19,7 @@ tree navigation, a table per resource/singleton, set/add forms driven by the
 schema, live refresh. It also adds what the TUI lacks: `remove`, custom verbs,
 deep links and multiple users.
 
-The projection table already in `hierarchical-cli.md` is the spec:
+The projection table already in `018-hierarchical-cli.md` is the spec:
 
 | Model concept | Wui projection |
 |---|---|
@@ -110,7 +110,7 @@ In WUI the DOM is a server-side tree. A browser can only fire whitelisted
 events on elements that exist (§9.9b rules 1–7). If `readOnly` means the
 edit/add/remove/verb controls are never *created*, a hostile client has
 nothing to click: hiding the control is the access check. The doc chooses per
-`Page.principal` (`remote-authz.md` principals = roles). Finer-than-node rules
+`Page.principal` (`021-remote-authz.md` principals = roles). Finer-than-node rules
 (read-only per field, per verb) wait for a real need, through the `verbs` list
 plus a per-node `filter` callback if needed.
 
@@ -190,7 +190,7 @@ once a real verb wants it.
    source tree. `/usr/lib/qorejs/js` is already on the require search path.
    Installing `lib/cli.js` (+ its helpers) there would fix it for every cli
    front-end, not just this one. Small, but separate.
-3. **Styling.** *(Recorded as `wui.md` §9.14.)* Stylesheets come from `--web-root`, and the module can't ship
+3. **Styling.** *(Recorded as `020-wui.md` §9.14.)* Stylesheets come from `--web-root`, and the module can't ship
    one through that path. v1 uses semantic markup plus stable class names, and
    an example `cli.css`. Should the Wui `Page` gain module-provided assets
    (served from qrc like `/_qore/`)? That's a vocabulary finding to record, not
@@ -296,8 +296,8 @@ All in the existing WUI harness (`tests/tui/test-wui-rung1.sh` style:
    a typed and a free-form verb), behind `examples/wui/cli-admin.qml` +
    `examples/wui/web/cli.css` (light/dark, phone layout) and
    `examples/cli-admin.js` (line shell, `--view`, one-shot `<line>` with the
-   envelope's exit code). Docs: `docs/wui/cli-web.md`, `hierarchical-cli.md`
-   step 7, a CLAUDE.md entry; vocabulary gaps recorded in `wui.md` §9.14–9.18.
+   envelope's exit code). Docs: `docs/wui/cli-web.md`, `018-hierarchical-cli.md`
+   step 7, a CLAUDE.md entry; vocabulary gaps recorded in `020-wui.md` §9.14–9.18.
    Tests: `wui-dom-check.js cli-admin` (deep link onto SQLite rows, add with a
    schema `validate` error, remove via confirm, a qobject set that the page
    title follows, a live `/proc` singleton) in `test-wui-cliweb.sh` §3 over a

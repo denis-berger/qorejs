@@ -206,7 +206,7 @@ InlineRegion {
         inp.cursorPosition = root.preSearchText.length;
     }
 
-    // --- modal TUI launched from a REPL line (plans/done/tui-from-repl.md) ---
+    // --- modal TUI launched from a REPL line (plans/done/019-tui-from-repl.md) ---
     //
     // The open/close mechanics live in lib/modal-host.js, shared with
     // lib/cli-tui.qml's core.openModal handler (same contract: `signal done(var

@@ -17,7 +17,7 @@ class QTimer;
 class WuiElement;
 class WuiPage;
 
-// The tree-sync core (plans/wui.md §8 step 2, §11.2): lives INSIDE the
+// The tree-sync core (plans/020-wui.md §8 step 2, §11.2): lives INSIDE the
 // document's engine, owned by its Page, and speaks JSON text frames over
 // duck-typed channels (see WuiPage). Vocabulary-neutral in its frames — ids,
 // ins/rm/mv/prop down, ev/set up — while the vocabulary itself comes from
@@ -87,7 +87,7 @@ public:
     void navigated(const QString& href, bool replace);   // Router.navigate()/replace()
     void back();                           // Router.back()
     void mediaChanged();                   // Viewport.breakpoints reassigned
-    // Server-side first paint (plans/wui.md §9.13b): the registry as HTML with
+    // Server-side first paint (plans/020-wui.md §9.13b): the registry as HTML with
     // `data-wid` stamps, plus what the browser needs to hydrate it — the dump
     // it would have been sent (the schema and the `ins` frames). Starts the
     // registry when the first dump has not run yet. Changes nothing: a peer

@@ -8,7 +8,7 @@
 class QQmlContext;
 class WuiElement;
 
-// A keyed list of delegates (plans/wui.md §5.3, §6.5): `model` + `delegate`,
+// A keyed list of delegates (plans/020-wui.md §5.3, §6.5): `model` + `delegate`,
 // placed among its parent element's children where it is declared. Not a node
 // itself — the browser never sees a Repeater, only the delegates in its slot.
 //

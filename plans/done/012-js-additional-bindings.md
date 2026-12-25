@@ -74,7 +74,7 @@ Tests: extended `tests/test-qore-singletons.{js,qml}` (Fs high-level + Mime,
 incl. host-portable `import Qore` proof) + new `tests/test-elapsed-timer.js`.
 
 **Async-type migration — RESOLVED** (was deferred here; closed by
-`plans/done/qt-bindings-modular.md`). The optional-Qt-module types
+`plans/done/013-qt-bindings-modular.md`). The optional-Qt-module types
 (`TcpSocket`/`TcpServer`/`UdpSocket`/`NetworkAccessManager`/`DBusInterface`,
 joining `SerialPort`) now live in dlopen'd `Qore.*` plugins — the
 `qorejs_register_module(engine, tracker)` entrypoint receives the tracker
@@ -270,7 +270,7 @@ explicit go/no-go because they expand the footprint guarantee.
    (DONE 2026-06; `QHostInfo` + `QNetworkInterface` JS globals) — Tier-1 complete.
 3. ~~**#15 QSerialPort**~~ — DONE (2026-06). Landed as the **`Qore.Serial`** plugin
    (`lib/qt-bindings/serial/`), the first binding authored in the modular `Qore.*`
-   shape (see `plans/done/qt-bindings-modular.md`): one `.so`, two doors — declarative
+   shape (see `plans/done/013-qt-bindings-modular.md`): one `.so`, two doors — declarative
    `SerialPort` / `SerialPortInfo` (`QML_NAMED_ELEMENT`, host-portable: runs under
    bare `qoreml`) and a `qorejs_register_module` entrypoint reached by
    `require('qore:serial')`. `QSerialPort` wrapper (mirrored Baud/DataBits/Parity/
@@ -282,7 +282,7 @@ explicit go/no-go because they expand the footprint guarantee.
    `qt-bindings-base` helpers, now absorbed into it) and the `qore:<name>`
    require scheme (`lib/qore-runtime/native-bindings.{h,cpp}`).
    The Network/Sql/DBus migration deferred here has since LANDED
-   (`plans/done/qt-bindings-modular.md`): those bindings are now the
+   (`plans/done/013-qt-bindings-modular.md`): those bindings are now the
    `Qore.Network`/`Qore.Sql`/`Qore.DBus` plugins and the binary links only
    Core+Qml.
 4. ~~**#8** high-level fs, **#10** MIME, **#12** monotonic clock~~ — DONE
@@ -290,7 +290,7 @@ explicit go/no-go because they expand the footprint guarantee.
 5. **#9 locale, #11 XML, #13 pack/unpack, #14 TLS** — DONE (2026-07; see
    "Landed" table). **Tier-2 is now complete.**
 
-**Cross-reference:** the modular split (`plans/done/qt-bindings-modular.md`)
+**Cross-reference:** the modular split (`plans/done/013-qt-bindings-modular.md`)
 LANDED — author each new binding directly into its target plugin (#14 TLS and
 #16 `QHttpServer` → `Qore.Network`; #17 SerialBus → a new `Qore.SerialBus`;
 QtCore-only entries #9/#11/#13 → eager globals or the `lib/qore-qml`
@@ -348,7 +348,7 @@ registered by qorejs (`register-qml-bindings.cpp`) — they retain qore-core's
    runs identically in a `.js` script and a `.qml` document. The per-host glue —
    the `import Qore` line in QML vs. qorejs's injection for `.js` — stays
    *outside* the shared snippet. ("The import is the seam," per
-   `plans/tui-remote.md`.)
+   `plans/009-tui-remote.md`.)
 
 **Keep out of any cross-host snippet** (no portable form): `import`/`require`,
 the qorejs `exit()` global (use `Qt.exit(code)`), `argv`/`__filename`/
@@ -356,6 +356,6 @@ the qorejs `exit()` global (use `Qt.exit(code)`), `argv`/`__filename`/
 needs a qorejs-only global, pass it in as a parameter rather than referencing it
 free.
 
-This dovetailed with `plans/done/qt-bindings-modular.md` as hoped: the
+This dovetailed with `plans/done/013-qt-bindings-modular.md` as hoped: the
 host-portable exposure and the modular split landed as one refactor — the
 `Qore.*` plugins are declarative modules AND `require('qore:<name>')` targets.

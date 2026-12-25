@@ -1,4 +1,4 @@
-// TodoMVC in Wui (plans/wui.md §7): `qorejs --serve-web examples/wui/todo.qml
+// TodoMVC in Wui (plans/020-wui.md §7): `qorejs --serve-web examples/wui/todo.qml
 // --web-root examples/wui/web`, then open http://127.0.0.1:4242/.
 //
 // The markup and class names follow the TodoMVC template, so the upstream

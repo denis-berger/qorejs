@@ -1,5 +1,5 @@
 // Service worker of the device-served wasm home (build-wasm/web/,
-// plans/wui-local-home.md §6): lets the page load while the device is down,
+// plans/027-wui-local-home.md §6): lets the page load while the device is down,
 // so the IDBFS offline start (§4) works for the device's own page too.
 //
 // Network first: online, every request goes to the device as before (no

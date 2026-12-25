@@ -1,4 +1,4 @@
-// A system notification, shown by the browser (plans/wui.md §9.12a). The Web
+// A system notification, shown by the browser (plans/020-wui.md §9.12a). The Web
 // name: Qt has no QML counterpart.
 //
 //   Button {

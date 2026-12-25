@@ -1,4 +1,4 @@
-// CliView — the web projection of a CLI core (plans/done/cli-wui.md), the third
+// CliView — the web projection of a CLI core (plans/done/024-cli-wui.md), the third
 // front-end over lib/cli.js after the line host (cli-tui.qml) and the terminal
 // view (cli-view.qml). Pure QML over `Wui` elements — zero C++, zero
 // `require` of cli.js: it only talks to the core's public surface
@@ -34,7 +34,7 @@
 // The view drives the MODEL only: core.exec(path, verb, opts), never the line
 // grammar (dispatch). That keeps `js` (a grammar verb that evals arbitrary JS)
 // unreachable from a browser by construction — a security boundary, not a
-// style choice (plans/done/cli-wui.md §2.3).
+// style choice (plans/done/024-cli-wui.md §2.3).
 import QtQml
 import Wui
 
@@ -42,7 +42,7 @@ Div {
     id: root
     classes: ["cliweb"]
     // The module's own stylesheet, embedded in the plugin and served by the
-    // --serve-web host (plans/wui.md §9.14). Retune via --cliweb-* custom
+    // --serve-web host (plans/020-wui.md §9.14). Retune via --cliweb-* custom
     // properties in the app's stylesheet; `styles: []` drops it entirely.
     styles: ["_qore/mod/CliWeb/cli.css"]
 
@@ -355,7 +355,7 @@ Div {
             }
 
             // resource + singleton: the table. Rows are exec('print').items
-            // keyed by row id (plans/done/cli-wui.md §4.1) — an untouched row costs
+            // keyed by row id (plans/done/024-cli-wui.md §4.1) — an untouched row costs
             // nothing on a re-print, and a write names its row by id, never an
             // index into this table.
             Div {

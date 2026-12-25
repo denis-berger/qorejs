@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth dbus httpserver
 // `--serve-state <doc> --ble`: the state seam over a BLE GATT link
-// (app/qorejs/ble-seam.js, plans/wui-local-home.md §8.3). No radio: the host
+// (app/qorejs/ble-seam.js, plans/027-wui-local-home.md §8.3). No radio: the host
 // runs with QOREJS_BLE_BUS=session (no BlueZ there — registration fails, the
 // exported tree stays) and this test plays BlueZ + the central with gdbus:
 // RX reads/writes carry the `device` and `mtu` options BlueZ would add, TX

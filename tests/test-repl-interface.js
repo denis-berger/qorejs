@@ -1,6 +1,6 @@
 // tests/test-repl-interface.js — Repl::interfaceOf (the InterfaceDesc reflector)
 // `repl` is a global in script mode (lib/qore-runtime/runtime-setup.cpp), so the
-// descriptor the tui-remote rung-5 seam ships on the wire (plans/tui-remote.md
+// descriptor the tui-remote rung-5 seam ships on the wire (plans/009-tui-remote.md
 // §7) is unit-testable without a server. interfaceOf() returns
 // { typeName, properties, signals, methods, enums } — arrays, declaration order.
 

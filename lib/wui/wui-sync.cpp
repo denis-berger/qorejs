@@ -870,7 +870,7 @@ void WuiSync::onChildrenChanged()
         }
         unregisterSubtree(cid);
     }
-    // A simple walk of the new order (plans/wui.md §6.5.6 v1): insert the new,
+    // A simple walk of the new order (plans/020-wui.md §6.5.6 v1): insert the new,
     // move the misplaced. Correct and O(n); not minimal.
     for (int i = 0; i < now.size(); ++i) {
         Node* cn = m_byObj.value(now.at(i));
@@ -1215,7 +1215,7 @@ void WuiSync::handleHook(Peer* p, Node* n, const QJsonObject& f)
 }
 
 // -------------------------------------------------------- server-side render --
-// plans/wui.md §9.13b. The HTML mirrors what the patcher builds from the same
+// plans/020-wui.md §9.13b. The HTML mirrors what the patcher builds from the same
 // `ins` frames (lib/web/wui.js _ins/_apply), so hydration finds every element
 // where the dump says it is: element first, then its `text`, its `html`
 // markup, its children. Every element carries `data-wid`; the browser takes

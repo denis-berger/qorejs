@@ -24,7 +24,7 @@ re-naming layer. The runtime adds only what JS/QML genuinely lacks
 
 **Out**: sandboxing, JIT tuning, npm interop, TypeScript,
 `QQmlApplicationEngine` (no QtQuick), arbitrary user-authored native/dlopen
-modules. **Exception (settled, `plans/done/qt-bindings-modular.md`)**: dlopen IS
+modules. **Exception (settled, `plans/done/013-qt-bindings-modular.md`)**: dlopen IS
 allowed for the in-tree first-party `Qore.*` binding plugins shipped beside the
 binary (Network/Sql/DBus/Serial/HttpServer/LogNet/JLink/Bluetooth; LogNet is a
 require-only shim over QoreLog::Net), so an image
@@ -56,7 +56,7 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
     CA via the openssl CLI), copied/installed beside qorejs. Standalone QML plugins (zero qore-core):
     `lib/tui`, `lib/tui-qml`, `lib/log`, `lib/qore-qml`, `lib/wui`, pure-QML
     `lib/log-view` (`import LogView`), `lib/cli-web` (`import CliWeb`).
-  - **`lib/log` = QoreLog**, a reusable Qt library (`plans/done/log-library.md`):
+  - **`lib/log` = QoreLog**, a reusable Qt library (`plans/done/029-log-library.md`):
     SHARED `libqorelog.so` (`QoreLog::Core`, Qt Core only, the ONE process-wide
     `LogCore`), `libqorelog-net.so` (`QoreLog::Net`), QML modules `Log` /
     `Log.Net`; builds standalone with `find_package(QoreLog)`.
@@ -113,7 +113,7 @@ ONE `QQmlEngine` (plus per-connection `Session` engines in serve hosts):
 (feature-detect with `typeof`). Full signatures: `lib/qore-runtime/CLAUDE.md`.
 `console`, `Qt.*`, property bindings come from QQmlEngine — do not duplicate.
 
-## Writing JS for V4 (quirk numbers per `plans/v4-quirks.md`)
+## Writing JS for V4 (quirk numbers per `plans/014-v4-quirks.md`)
 
 Binding/runtime/TUI quirks are in the nested `CLAUDE.md` files. Any JS:
 - **#2 No `async`/`await`** — `.then()` chains. **#37 No object spread** —
@@ -149,6 +149,9 @@ Binding/runtime/TUI quirks are in the nested `CLAUDE.md` files. Any JS:
 - **Docs layout**: user docs in `docs/` (TUI under `docs/tui/`); `plans/` =
   active design notes (executed ones in `plans/done/`); `CLAUDE.md` =
   architecture record.
+- **Plans are numbered** `NNN-<name>.md`, one sequence across `plans/` and
+  `plans/done/`, by creation order. New plan = highest number + 1; the number
+  never changes, also not on the move to `done/`.
 
 ## Build
 
@@ -189,15 +192,16 @@ exit 0; supports `// args: ...`. `lib/test.js` = sync CommonJS test framework
 Status + full findings live in each plan's "Status record". Binding rules are
 in the nested `CLAUDE.md` of the affected dir.
 
-- WUI local home (wasm host, pairing, wss) — `plans/wui-local-home.md` — open: §6 per-device public certs (DNS-01), discovery from a browser page; BLE seam (§8.3, `--ble`, `?ws=ble:`) phone-checked (2026-11-01); `Remote` link state + `--ble-phy` / `Remote.requestPhy()` (2026-11-02); connect stall = AX210 TX hold after each connection update, triggered by rediscovery from two BlueZ Database Hash bugs — patched, reconnect → first write 1.1 s (2026-11-29); redial backoff 250 ms → 3 s; survives bluetoothd restart; next: upstream/Buildroot BlueZ patch
-- WUI native client — `plans/wui-native-client.md` — IDEA
-- WUI — `plans/wui.md` — §9 fully decided; capability elements §9.12a complete: `Clipboard`, `Notification`, `SoundEffect`, `PositionSource` + acting-viewer routing, dashboard alarms, field log (2026-12-17); all phone-checked (2026-12-19); §9.19a vocabulary: SVG (parent-inherited namespace) + `Details`/`Progress`/`Meter`/`Fieldset`/… (2026-12-19)
-- `Qore.Bluetooth` — `plans/bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); QML/JS elements `LEAdvertisement` / `GattServer` / `PairingAgent` (2026-10-21)
-- Remote QML/TUI + authz — `plans/tui-remote.md`, `plans/remote-authz.md`
-- Terminal abstraction — `plans/tui-terminal-abstraction.md` — thread-per-connection remaining
-- Hierarchical CLI — `plans/hierarchical-cli.md`
-- Log library extraction (Qt-only core as reusable lib) — `plans/done/log-library.md` — DONE in-tree (2026-10-21); separate repo (§7) deferred
-- RTT CLI — `plans/rtt-cli.md`
-- V4 quirks — `plans/v4-quirks.md` — re-probe every Qt bump, esp. #2
-- Scaling `plans/tui-scaling.md`, widgets `plans/tui-additional-widgets.md`, LSP `plans/tui-lsp.md`
+- Global code review — `plans/030-global-review.md` — sliced, baseline `bb7b308`
+- WUI local home (wasm host, pairing, wss) — `plans/027-wui-local-home.md` — open: §6 per-device public certs (DNS-01), discovery from a browser page; BLE seam (§8.3, `--ble`, `?ws=ble:`) phone-checked (2026-11-01); `Remote` link state + `--ble-phy` / `Remote.requestPhy()` (2026-11-02); connect stall = AX210 TX hold after each connection update, triggered by rediscovery from two BlueZ Database Hash bugs — patched, reconnect → first write 1.1 s (2026-11-29); redial backoff 250 ms → 3 s; survives bluetoothd restart; next: upstream/Buildroot BlueZ patch
+- WUI native client — `plans/028-wui-native-client.md` — IDEA
+- WUI — `plans/020-wui.md` — §9 fully decided; capability elements §9.12a complete: `Clipboard`, `Notification`, `SoundEffect`, `PositionSource` + acting-viewer routing, dashboard alarms, field log (2026-12-17); all phone-checked (2026-12-19); §9.19a vocabulary: SVG (parent-inherited namespace) + `Details`/`Progress`/`Meter`/`Fieldset`/… (2026-12-19)
+- `Qore.Bluetooth` — `plans/025-bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); QML/JS elements `LEAdvertisement` / `GattServer` / `PairingAgent` (2026-10-21)
+- Remote QML/TUI + authz — `plans/009-tui-remote.md`, `plans/021-remote-authz.md`
+- Terminal abstraction — `plans/011-tui-terminal-abstraction.md` — thread-per-connection remaining
+- Hierarchical CLI — `plans/018-hierarchical-cli.md`
+- Log library extraction (Qt-only core as reusable lib) — `plans/done/029-log-library.md` — DONE in-tree (2026-10-21); separate repo (§7) deferred
+- RTT CLI — `plans/023-rtt-cli.md`
+- V4 quirks — `plans/014-v4-quirks.md` — re-probe every Qt bump, esp. #2
+- Scaling `plans/008-tui-scaling.md`, widgets `plans/006-tui-additional-widgets.md`, LSP `plans/004-tui-lsp.md`
 - Deferred: Modbus/CAN (Qt SerialBus); user-facing `exit.hard(code)`

@@ -1,6 +1,6 @@
 // `mdns:<name>` client endpoints — embedded as qrc:/qorejs/mdns-endpoint.js.
 // runRemoteUi / runRemoteState run THIS instead of their host when the address
-// token is `mdns:<name>` (plans/wui-local-home.md §6): resolve it through
+// token is `mdns:<name>` (plans/027-wui-local-home.md §6): resolve it through
 // Avahi, rewrite argv[1] to the `<scheme>://<address>:<port>` form both
 // clients already parse, then start the real client. Resolving is async (a
 // name Avahi cannot find costs a 5 s timeout, so the candidates are asked in

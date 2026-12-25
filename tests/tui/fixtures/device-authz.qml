@@ -1,5 +1,5 @@
 // A device with a per-peer `_acl` — the fixture for the authz tests
-// (plans/remote-authz.md). Same shape as examples/device/device.qml (a plain
+// (plans/021-remote-authz.md). Same shape as examples/device/device.qml (a plain
 // QtObject whose QMetaObject is the interface), plus:
 //
 //   - `property var _acl` — the member→required-role map. It is `_`-prefixed, so

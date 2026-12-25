@@ -60,7 +60,7 @@ pick the default for anything that leaves the box.
 
 The device host **stays up across sessions**: a client that quits (or drops)
 tears down only its `Screen`; the host waits for the next client. See
-[`plans/tui-terminal-abstraction.md`](../../plans/tui-terminal-abstraction.md)
+[`plans/011-tui-terminal-abstraction.md`](../../plans/011-tui-terminal-abstraction.md)
 §7 for the protocol detail.
 
 ## Sessions are isolated

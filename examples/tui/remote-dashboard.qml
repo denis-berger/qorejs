@@ -2,7 +2,7 @@ import QtQml
 import Tui
 
 // Remote device dashboard — the headline use case for `qorejs --serve` /
-// `--remote-ui` (plans/tui-remote.md §1): a device exposes live hardware/system
+// `--remote-ui` (plans/009-tui-remote.md §1): a device exposes live hardware/system
 // state as a TUI, driven from another machine with no SSH.
 //
 //   on the device:   qorejs --serve examples/tui/remote-dashboard.qml

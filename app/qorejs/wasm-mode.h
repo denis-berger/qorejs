@@ -1,6 +1,6 @@
 #pragma once
 
-// WebAssembly spike host (plans/wui-local-home.md §8.1). The whole file is
+// WebAssembly spike host (plans/027-wui-local-home.md §8.1). The whole file is
 // Q_OS_WASM-only: on desktop there is no wasm mode and no builtin module
 // table entry — the binary never registers one.
 

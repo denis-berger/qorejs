@@ -1,4 +1,4 @@
-// Capability actions on a broadcast page (plans/wui.md §9.12a rule 14),
+// Capability actions on a broadcast page (plans/020-wui.md §9.12a rule 14),
 // driven by wui-dom-check.js caps-bcast with two viewers: a call inside a
 // click handler goes to the clicker only, one from a Timer to every viewer
 // and resolves on the first success; a call to one viewer rejects when that

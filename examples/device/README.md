@@ -1,6 +1,6 @@
 # Rung-5 device-state seam
 
-A working proof of `plans/tui-remote.md` **rung 5**: one QML document runs on the
+A working proof of `plans/009-tui-remote.md` **rung 5**: one QML document runs on the
 **client**, and only device *state* — property values, signal emissions, method
 calls/returns, property writes — crosses a WebSocket. `import Device` is the
 seam. The same `app.qml` would run locally against a real `Device` module; local
@@ -93,7 +93,7 @@ document declares is network-reachable, so its private helpers are `_`-prefixed
 arbitrary-file read for any client), and there is deliberately no general-purpose
 method at all.
 
-`cli-app.qml` puts the [hierarchical CLI](../../plans/hierarchical-cli.md) over
+`cli-app.qml` puts the [hierarchical CLI](../../plans/018-hierarchical-cli.md) over
 the same proxy — `cli.qobject` reflects a schema from any object with
 `Q_PROPERTY` + NOTIFY, and a generated proxy is one:
 
@@ -124,7 +124,7 @@ up (client -> device):
 ```
 
 `iface` is `repl.interfaceOf(device)` (`{typeName, properties, signals, methods,
-enums}`, `plans/tui-remote.md` §7) **filtered to what the server exposes** — the
+enums}`, `plans/009-tui-remote.md` §7) **filtered to what the server exposes** — the
 client generates its proxy from exactly that and could not reproduce the filter
 itself (deciding whether a `QVariant` property is streamable needs live values).
 The same descriptor bounds the server: only its `methods` are callable and only
@@ -135,7 +135,7 @@ to a device whose interface changed refuses to keep running (its proxy types are
 already compiled) and fires `Device.Remote.interfaceChanged()`.
 
 Two-way writes use **provenance suppression** (the device skips echoing a change
-back to the peer whose write caused it, `wui.md` §9.1a mechanism 1). Several
+back to the peer whose write caused it, `020-wui.md` §9.1a mechanism 1). Several
 clients are served at once, sharing one device object, so the suppression is
 per-peer: everyone except the writer sees the update.
 
@@ -167,4 +167,4 @@ per-peer: everyone except the writer sees the update.
 ## Not yet
 
 Multi-client / broadcast; log channel over the session; TLS/auth.
-See `plans/tui-remote.md` §10.
+See `plans/009-tui-remote.md` §10.

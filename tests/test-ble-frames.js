@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// lib/ble-frames.js — the BLE link's chunk framing (plans/wui-local-home.md
+// lib/ble-frames.js — the BLE link's chunk framing (plans/027-wui-local-home.md
 // §8.3). No radio: encode / decode round trips, MTU sizing, loss detection,
 // UTF-8 across chunk boundaries, the RX info handshake.
 var t = require("../lib/test");

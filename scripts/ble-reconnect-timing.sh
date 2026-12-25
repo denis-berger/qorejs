@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bonded reconnect timing for the BLE state-seam (plans/wui-local-home.md §8.3).
+# Bonded reconnect timing for the BLE state-seam (plans/027-wui-local-home.md §8.3).
 #
 # Unbonded baseline (2026-11-02, btmon): link-up at 6.4 s, ~4.4 s of it the
 # phone stalling before discovering OUR GATT db (110 ms once it starts); a new

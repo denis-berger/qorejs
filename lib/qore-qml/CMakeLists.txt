@@ -9,7 +9,7 @@
 # The async-lifecycle Qore types (Process, TcpSocket, ...) are registered
 # imperatively by the qorejs host (lib/qt-bindings/register-qml-bindings.cpp)
 # because they retain qore-core's EventTracker; migrating them here is deferred
-# (see plans/js-additional-bindings.md).
+# (see plans/done/012-js-additional-bindings.md).
 # ----------------------------------------------------------------------------
 file(GLOB QORE_QML_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"

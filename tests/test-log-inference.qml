@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// File→category inference (plans/qml-logging.md §3.2). A bare QML
+// File→category inference (plans/done/010-qml-logging.md §3.2). A bare QML
 // console.info lands in Qt's "qml" category; the dispatcher relabels it to the
 // emitting file's basename (here "test-log-inference") for display
 // organization, observable via Log.history().

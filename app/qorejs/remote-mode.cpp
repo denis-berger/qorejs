@@ -109,7 +109,7 @@ int runServeState(QQmlEngine& engine, EventTracker& tracker)
 int runRemoteState(QQmlEngine& engine, EventTracker& tracker)
 {
     // The app document owns the lifetime and quits via Qt.exit(); a dropped
-    // link must FREEZE the UI (tui-remote.md §10.8), not end the process. This
+    // link must FREEZE the UI (009-tui-remote.md §10.8), not end the process. This
     // replaces the 1-hour keep-alive setInterval the example host carried.
     tracker.disableAutoQuit();
     int rc = 0;

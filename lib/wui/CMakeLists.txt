@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# Wui — the web-UI widget world (plans/wui.md): `import Wui` gives HTML
+# Wui — the web-UI widget world (plans/020-wui.md): `import Wui` gives HTML
 # elements as QML types, rendered by a BROWSER over a WebSocket. Like Tui it is
 # a standalone, host-agnostic QML plugin — pure Core+Qml, zero qore-core, zero
 # QtQuick, and it does not link Qore.HttpServer either: Page talks to a
@@ -14,7 +14,7 @@ file(GLOB WUI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 # capabilities/ holds the hand-written capability elements (Clipboard, …,
-# plans/wui.md §9.12a) — QML over Element like the generated ones, but not
+# plans/020-wui.md §9.12a) — QML over Element like the generated ones, but not
 # codegen's; their browser half is web/capabilities.js, served at
 # /_qore/mod/Wui/ (§9.14).
 file(GLOB WUI_ELEMENTS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
@@ -29,7 +29,7 @@ foreach(f IN LISTS WUI_ELEMENTS)
     set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${alias}")
 endforeach()
 
-# Under EMSCRIPTEN (plans/wui-local-home.md §8.2) the module is STATIC and
+# Under EMSCRIPTEN (plans/027-wui-local-home.md §8.2) the module is STATIC and
 # linked into the qorejs executable — no dlopen in a browser tab. A STATIC
 # qt_add_qml_module builds a <plugin>init object library (Q_IMPORT_PLUGIN) that
 # propagates as a usage requirement, so a plain target_link_libraries on the

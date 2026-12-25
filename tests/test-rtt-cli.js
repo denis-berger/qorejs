@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: jlink network
-// examples/rtt-cli.js — the `rtt` hierarchical CLI (plans/rtt-cli.md), driven
+// examples/rtt-cli.js — the `rtt` hierarchical CLI (plans/023-rtt-cli.md), driven
 // IN-PROCESS: the example exports build(host), so the verbs run against a fake
 // host that captures output instead of writing to stdout and exiting.
 //

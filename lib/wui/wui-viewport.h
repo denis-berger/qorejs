@@ -9,7 +9,7 @@
 
 class WuiPage;
 
-// Which named breakpoint the browser's window is in (plans/wui.md §5.3) — for
+// Which named breakpoint the browser's window is in (plans/020-wui.md §5.3) — for
 // when the TREE must differ by screen size (drop a sidebar, swap a table for
 // cards). Pure styling belongs in a stylesheet `@media` rule, which costs
 // nothing; this costs one frame per crossing, never one per resize step: the

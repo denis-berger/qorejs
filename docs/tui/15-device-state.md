@@ -190,7 +190,7 @@ qorejs --remote-state wss://host:4242 app.qml    # TLS
 ## Browser UI
 
 The same port answers plain HTTP, so a browser is a client too — no qorejs on
-the operator's machine (plans/wui.md §11.1, "rung 0"). State stays on the
+the operator's machine (plans/020-wui.md §11.1, "rung 0"). State stays on the
 device; the whole UI runs in the browser.
 
 | Path | Serves |
@@ -482,7 +482,7 @@ Wire format (`lib/ble-frames.js`, shared by the device and the page):
 - **Handshake**: the central subscribes to TX, then reads RX. The device
   answers `{"v":1,"mtu":N}`, since the browser never learns the MTU. The
   device refuses that read before the subscription. Design notes:
-  `plans/wui-local-home.md` §8.3.
+  `plans/027-wui-local-home.md` §8.3.
 
 ## Source serving
 
@@ -668,7 +668,7 @@ device with an `_acl` started under a single `QOREJS_REMOTE_TOKEN` (or no token)
 publishes its full surface — the deployment supplies the roles, and without
 principals there are no roles to check. The SCREEN seam (`--serve` /
 `--remote-ui`) has no metaobject to gate and is not covered here; see
-[`plans/remote-authz.md`](../../plans/remote-authz.md) §6.
+[`plans/021-remote-authz.md`](../../plans/021-remote-authz.md) §6.
 
 ## Running the same document locally
 

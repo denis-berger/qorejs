@@ -1,6 +1,6 @@
 // A device that emits a log record on a timer (category "qml" — a bare QML
 // console call, quirk #35), for the per-peer log-grant test
-// (plans/remote-authz.md §4.4). The grant is deployment-side (QOREJS_REMOTE_ACL),
+// (plans/021-remote-authz.md §4.4). The grant is deployment-side (QOREJS_REMOTE_ACL),
 // so this document carries no `_acl`; the host is authz-configured by the ACL
 // file alone.
 import QtQml

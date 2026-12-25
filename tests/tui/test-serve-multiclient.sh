@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `qorejs --serve` gives every connection its OWN engine
-# (plans/tui-terminal-abstraction.md §7.3). Two peers overlap on one host; the
+# (plans/011-tui-terminal-abstraction.md §7.3). Two peers overlap on one host; the
 # served document bumps an engine-global counter and renders it, so each client
 # must see SEQ=1. Under the old shared-engine host the second client saw SEQ=2.
 # Also asserts the host survives both sessions ending.

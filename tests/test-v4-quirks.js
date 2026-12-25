@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// Regression for the v4-quirks audit (plans/v4-quirks.md). Pins the
+// Regression for the v4-quirks audit (plans/014-v4-quirks.md). Pins the
 // observable contracts of quirks re-verified on Qt 6.8.2 so a Qt bump
 // re-checks them. Probe classes are NOT shipped — assertions ride on live
 // bindings:
@@ -34,7 +34,7 @@
 // to parse, so it can't live in a `.js` test. #12/#13/#16/#20 are C++
 // wrapper-authoring constraints (const-ref param, property/method shadow, raw
 // QObject* method visibility, inherited-slot surfacing) verified by the
-// throwaway probes documented in plans/v4-quirks.md; mirrored/forwarder
+// throwaway probes documented in plans/014-v4-quirks.md; mirrored/forwarder
 // bindings are the safety net, so no permanent JS fixture. #17 (swallowed
 // `.then` throws) is a discipline rule, not an assertable contract.
 function fail(m) { console.error("FAIL:", m); exit(1); }
@@ -102,7 +102,7 @@ console.log("OK: #10 QStringList has full Array API (not Array.isArray, length="
 
 // --- #37: object spread is a SyntaxError; array spread works ---
 // Probed via eval so the parse failure is catchable. If a Qt bump makes
-// object spread parse, the quirk (and plans/wui.md §6.4) can be retired.
+// object spread parse, the quirk (and plans/020-wui.md §6.4) can be retired.
 var objSpreadThrew = false;
 try { eval("var z = {...({a:1}), b:2}"); } catch (e) { objSpreadThrew = (e instanceof SyntaxError); }
 ok(objSpreadThrew, "#37 object spread should be a SyntaxError on V4");

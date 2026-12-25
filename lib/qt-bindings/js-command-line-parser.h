@@ -60,7 +60,7 @@ public:
     // Returns true when it scheduled an exit (help/version/error) so a caller
     // can `if (p.process(argv)) return;` from a main() and not run the script
     // body after a help/error — necessary because the exit is deferred
-    // (qorejs-wide; see plans/hard-exit.md), so code after process() otherwise
+    // (qorejs-wide; see plans/done/015-hard-exit.md), so code after process() otherwise
     // still runs. Returns false on a clean parse.
     Q_INVOKABLE bool process(const QStringList& arguments);
     Q_INVOKABLE bool process();  // QCoreApplication::arguments()

@@ -11,7 +11,7 @@ fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
 # Fixture: process(argv) then exit(0). process() is now terminal (hard-exit —
-# plans/hard-exit.md), so on --help/--version/a parse error it aborts the
+# plans/done/015-hard-exit.md), so on --help/--version/a parse error it aborts the
 # script body before exit(0) runs; on a clean parse exit(0) still runs. A
 # separate fixture below (the "leakfix") asserts code AFTER process() no longer
 # leaks.
@@ -54,7 +54,7 @@ grep -qi "bogus" /tmp/clp-err.err || { echo "FAIL: bad flag stderr missing the o
 check "$rc" "0" "normal run exit code"
 [[ ! -s /tmp/clp-ok.err ]] || { echo "FAIL: normal run wrote to stderr:"; cat /tmp/clp-ok.err; fails=$((fails+1)); }
 
-# --- hard-exit (plans/hard-exit.md): process() is terminal — code AFTER it
+# --- hard-exit (plans/done/015-hard-exit.md): process() is terminal — code AFTER it
 #     must NOT run on --help/--version/a parse error. Previously the deferred
 #     exit() leaked the script body. ---
 cat >"$leakfix" <<'JS'

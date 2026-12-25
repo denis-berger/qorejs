@@ -1,6 +1,6 @@
 // requires: httpserver
 // The browser client library (lib/web/device-client.js) driven INSIDE qorejs —
-// plans/wui.md §11.4 tier 1. The library is written against the browser
+// plans/020-wui.md §11.4 tier 1. The library is written against the browser
 // WebSocket API; a small shim maps that onto qore:httpserver's WebSocket, so the
 // same file a browser loads from /_qore/ runs here against the real
 // --serve-state host. Driven by test-wui-rung0.sh, which owns the server.
@@ -22,7 +22,7 @@
 //          which qorejs's XHR keeps but its WebSocket does not read.
 //   qorejs wui-client-check.js hello <host:port> <origin> <token> [path]
 //          a browser-like peer that HAS a token (the wasm client,
-//          plans/wui-local-home.md §6): Origin header, no cookie, identifies by
+//          plans/027-wui-local-home.md §6): Origin header, no cookie, identifies by
 //          `hello`. Prints HELLO ACCEPTED (iface arrived), HELLO UNAUTHORIZED
 //          (the device turned the token down) or HELLO REFUSED (upgrade refused).
 //          [path] defaults to /device (the state seam's socket).

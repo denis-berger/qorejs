@@ -1,4 +1,4 @@
-// §9.18a per-viewer navigation (plans/wui.md): a --broadcast document whose
+// §9.18a per-viewer navigation (plans/020-wui.md): a --broadcast document whose
 // Router { perViewer: true } gives every viewer its own location. The sync
 // registry holds the UNION of the routes (a route lives while any viewer — or
 // the document — is on it); each peer's frame stream is a PROJECTION of that

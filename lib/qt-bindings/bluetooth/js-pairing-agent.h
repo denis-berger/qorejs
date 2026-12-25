@@ -21,7 +21,7 @@ private:
 // PairingAgent — a BlueZ pairing agent (org.bluez.Agent1) registered with
 // AgentManager1. Qt 6 has no pairing-agent API; BlueZ runs pairing itself
 // but asks an agent for every user decision. Same policy as
-// lib/bluez-agent.js (plans/bluetooth.md, pairing agent).
+// lib/bluez-agent.js (plans/025-bluetooth.md, pairing agent).
 //
 //   PairingAgent {
 //       capability: "DisplayOnly"

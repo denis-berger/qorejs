@@ -22,7 +22,7 @@ Page {
 
         P {
             Label { htmlFor: "name"; text: "Your name " }
-            // The two-way idiom (plans/wui.md §9.1a): down by binding, up by
+            // The two-way idiom (plans/020-wui.md §9.1a): down by binding, up by
             // writing back. The browser owns the value while you type.
             Input {
                 attrs: ({ id: "name" })

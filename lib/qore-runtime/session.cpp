@@ -24,7 +24,7 @@ thread_local int           JsSession::s_max     = 16;
 namespace {
 
 // The two dynamic-property names the log dispatch plane reads for per-session
-// attribution (plans/tui-remote.md §6.4, LogCore::setTrackOrigins). Plain
+// attribution (plans/009-tui-remote.md §6.4, LogCore::setTrackOrigins). Plain
 // properties on purpose: the Log plugin is dlopen'd and host-portable, so this
 // layer must reach it without a link or a shared symbol.
 constexpr char kEngineOriginProp[] = "logOrigin";       // on the session's engine

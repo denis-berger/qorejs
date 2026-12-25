@@ -8,7 +8,7 @@
 
 class QSocketNotifier;
 
-// LE PHY of a live connection, over a raw HCI socket (plans/wui-local-home.md
+// LE PHY of a live connection, over a raw HCI socket (plans/027-wui-local-home.md
 // §8.3). Neither BlueZ's D-Bus API nor Qt Bluetooth exposes the PHY, so this
 // speaks HCI directly: LE Read PHY (0x2030) and LE Set PHY (0x2032), and
 // listens for LE PHY Update Complete. No libbluetooth: the few structs are

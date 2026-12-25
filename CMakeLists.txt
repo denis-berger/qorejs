@@ -65,14 +65,14 @@ option(QOREJS_BUILD_SERIAL  "Build the Qore.Serial binding plugin (Qt6::SerialPo
 option(QOREJS_BUILD_HTTPSERVER "Build the Qore.HttpServer binding plugin (Qt6::HttpServer)" ON)
 option(QOREJS_BUILD_LOGNET  "Build the network log sink (QoreLog::Net, import Log.Net, require('qore:lognet'); Qt6::Network)" ON)
 # JLink has NO build-time dependency on SEGGER's libjlinkarm.so — it is dlopen'd
-# at runtime (plans/done/rtt-terminal.md §D3), so this can default ON safely: the
+# at runtime (plans/done/022-rtt-terminal.md §D3), so this can default ON safely: the
 # build succeeds on a machine that has never seen SEGGER software, and the
 # plugin's TCP/openocd transport works fully there.
 option(QOREJS_BUILD_JLINK   "Build the Qore.JLink RTT binding plugin (Qt6::Network; libjlinkarm dlopen'd at runtime)" ON)
 option(QOREJS_BUILD_BLUETOOTH "Build the Qore.Bluetooth BLE central plugin (Qt6::Bluetooth)" ON)
 option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
-# WebAssembly spike build (plans/wui-local-home.md §8.1): static-only target
+# WebAssembly spike build (plans/027-wui-local-home.md §8.1): static-only target
 # set. The dlopen'd Qore.* plugins and the native-Yoga TUI are desktop /
 # embedded-Linux only, so everything but the core chain (qore-core ->
 # qt-bindings -> qore-runtime -> qorejs) is skipped. The binary itself links
@@ -147,7 +147,7 @@ include(cmake/qml-install.cmake)   # qore_install_qml_module()
 # to the prefix. Plain `lib/`, not the multiarch libdir: JS is arch-independent,
 # and under /usr this is the documented default search dir /usr/lib/qorejs/js.
 # They land in a `qorejs/` subdir so the deployed name is namespaced:
-# require("qorejs/cli") (plans/hierarchical-cli.md #4). qorejs also searches
+# require("qorejs/cli") (plans/018-hierarchical-cli.md #4). qorejs also searches
 # <exe-dir>/../${QOREJS_JS_RELDIR}, so any --prefix is self-contained.
 set(QOREJS_JS_RELDIR "lib/qorejs/js")
 install(FILES lib/test.js lib/cli.js
@@ -173,7 +173,7 @@ add_subdirectory(lib/qt-bindings)
 add_subdirectory(lib/qore-runtime)
 # Host-portable QML modules: SHARED plugins on desktop, STATIC (linked into
 # the qorejs executable) under EMSCRIPTEN, so the Sys/Fs/.../Log globals exist
-# in the browser too (plans/wui-local-home.md §3.A milestone C).
+# in the browser too (plans/027-wui-local-home.md §3.A milestone C).
 add_subdirectory(lib/qore-qml)
 # QoreLog: libqorelog + `Log` QML module; the network sink follows LOGNET.
 set(QORELOG_BUILD_NET ${QOREJS_BUILD_LOGNET})   # normal var overrides the option (CMP0077)
@@ -209,11 +209,11 @@ endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
-add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/cli-wui.md)
+add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/done/024-cli-wui.md)
 endif()
 # Wui builds both ways: SHARED QML plugin on desktop, STATIC (linked into the
 # qorejs executable) under EMSCRIPTEN — the in-page TodoMVC spike, §8.2.
-add_subdirectory(lib/wui)       # web-UI widget world (plans/wui.md), pure Core+Qml
+add_subdirectory(lib/wui)       # web-UI widget world (plans/020-wui.md), pure Core+Qml
 add_subdirectory(app/qorejs)
 add_subdirectory(app/qorejs-ca)
 if(NOT EMSCRIPTEN)

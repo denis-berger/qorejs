@@ -1,4 +1,4 @@
-// The state seam's BLE link, device side (plans/wui-local-home.md §8.3) —
+// The state seam's BLE link, device side (plans/027-wui-local-home.md §8.3) —
 // embedded (qrc:/qorejs/ble-seam.js), used by serve-state-host.js for
 // `--serve-state <doc> --ble[=hciN]`.
 //

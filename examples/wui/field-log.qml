@@ -1,4 +1,4 @@
-// A field log — the phone's position as a document element (plans/wui.md
+// A field log — the phone's position as a document element (plans/020-wui.md
 // §9.12a, PositionSource):
 //
 //   qorejs --serve-web examples/wui/field-log.qml --web-root examples/wui/web

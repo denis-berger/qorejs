@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Principal → document map (plans/remote-authz.md §6 knob 2). A principal selects
+# Principal → document map (plans/021-remote-authz.md §6 knob 2). A principal selects
 # the served .qml via QOREJS_SERVE_DOCS; an unmapped principal falls back to the
 # argv document. The served docs also declare `property string principal`
 # (knob 1) — the host sets it before componentComplete.

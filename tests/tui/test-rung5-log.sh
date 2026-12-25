@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rung-5 log channel (plans/tui-remote.md §6.4): the device's log records ride
+# Rung-5 log channel (plans/009-tui-remote.md §6.4): the device's log records ride
 # the SAME state WebSocket as its properties, and the client injects them into
 # its own Log (Log.inject) so they land in history() under a "dev." prefix.
 #

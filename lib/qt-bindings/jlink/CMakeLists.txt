@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# Qore.JLink — SEGGER RTT terminal binding plugin (plans/done/rtt-terminal.md).
+# Qore.JLink — SEGGER RTT terminal binding plugin (plans/done/022-rtt-terminal.md).
 # One `.so`, two doors:
 #   - QML door: declarative QML_NAMED_ELEMENT types (RttSession) the QML engine
 #     dlopens on `import Qore.JLink` — works in any host (qoreml, qml), like Tui.

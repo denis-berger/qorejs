@@ -1,4 +1,4 @@
-# WUI (`plans/wui.md`, docs `docs/wui/`)
+# WUI (`plans/020-wui.md`, docs `docs/wui/`)
 
 Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
 
@@ -7,7 +7,7 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
 - Every host refuses a foreign `Origin`. A page request gets document content
   only by a trusted Host (`shared.trustedHost` — DNS rebinding) and only for a
   navigation, within the SSR budget (4 unclaimed per peer, half the engine cap
-  in all — wui.md §11.11).
+  in all — 020-wui.md §11.11).
 - `Repeater.model` is a `QJSValue` (identity).
 - Flush all pending write-backs before any event.
 - Server HTML is first paint only — hydration re-applies every prop from the
@@ -22,7 +22,7 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
 - CLI web view (`lib/cli-web`) calls `core.exec` only, never `dispatch`; write
   controls under `readOnly` are never CREATED (absent, not hidden).
 
-## Native client (`plans/wui-native-client.md`, IDEA) — rules once work starts
+## Native client (`plans/028-wui-native-client.md`, IDEA) — rules once work starts
 
 The vocabulary spec is the single description of a prop — no web/native
 duplication; the client library is one codebase, browser and native backends

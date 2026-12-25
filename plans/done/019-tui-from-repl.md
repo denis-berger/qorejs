@@ -18,7 +18,7 @@
 > `InlineRegion.fullscreen`. `overlaysSupported()` became a terminal capability
 > (`TuiTerminal::supportsOverlays()`), so a `Popup` works while the region holds
 > the screen. `log()` has no scrollback while fullscreen, so lines are buffered
-> and replayed on the way back. See `plans/tui-terminal-abstraction.md` §5.
+> and replayed on the way back. See `plans/011-tui-terminal-abstraction.md` §5.
 >
 > Two fixes fell out of building it: **`~TuiItem` never cleared the screen's raw
 > `m_focusedItem`/`m_mouseGrabber`**, so destroying a focused item — exactly what
@@ -73,7 +73,7 @@ form is the wrong shape and should not be built as a first-class thing.
   via the Screen and feeds keys to the `Input`. There is **no suspend/resume hook**
   anywhere in the `repl` API.
 - **Inline ↔ fullscreen are two configs of one TuiTerminal** (per
-  `plans/tui-terminal-abstraction.md` §5).
+  `plans/011-tui-terminal-abstraction.md` §5).
   **CORRECTION (was stale):** the `s_active` one-per-process singleton is long
   gone — the registry is a `QSet<TuiScreenBase*> s_screens` and the guard is
   one-CONTROLLING-TERMINAL-per-process, so several screens already coexist. What
@@ -102,7 +102,7 @@ Building a raw "give me stdin/stdout" primitive would have to:
 - reconcile **two different channel owners** (notifier+fd in cooked mode; Screen
   in Tui mode), and
 - guarantee terminal restore on every exit path (the crash-safe-restore problem
-  `plans/tui-terminal-abstraction.md` §5.3 exists to solve).
+  `plans/011-tui-terminal-abstraction.md` §5.3 exists to solve).
 
 Every concrete use case maps onto one of the cleaner shapes below, and a seizure
 primitive fights the one invariant ("the core never touches fds") that makes the
@@ -128,7 +128,7 @@ handler, mirroring the existing `.exit` / `.help` (IPython-magics territory).
 Probably the highest value-per-line if the goal is "extend the existing REPL."
 Orthogonal to (3) and composes with it. For a **rich** (RouterOS-style)
 hierarchical command interface — navigation, context help, completion, a common
-verb set — the concrete framework is designed in `plans/hierarchical-cli.md`;
+verb set — the concrete framework is designed in `plans/018-hierarchical-cli.md`;
 the dot-command registry is its lightest possible host.
 
 ### 3. Modal TUI launched from a REPL line — the cool one
@@ -236,7 +236,7 @@ by emitting `done(result)`. No fds are touched by JS at any point.
 | # | Question | Notes |
 |---|----------|-------|
 | 1 | Where does `open` live? | `repl.open` (convenient, ubiquitous, but couples the I/O-agnostic core to "a TUI front-end exists") vs a `tui`/host object exposed only by the Tui front-end (clean, needs feature-detect). Lean host object. |
-| 2 | Inline-overlay now vs wait for fullscreen? | Inline `Popup` modal is an MVP without the terminal abstraction; fullscreen modal is the real goal and depends on `tui-terminal-abstraction.md` §5. |
+| 2 | Inline-overlay now vs wait for fullscreen? | Inline `Popup` modal is an MVP without the terminal abstraction; fullscreen modal is the real goal and depends on `011-tui-terminal-abstraction.md` §5. |
 | 3 | Nesting / re-entrancy | Can a modal call `tui.open` again (nested modals)? Easy to forbid initially; decide the stack semantics. |
 | 4 | Promise lifetime across front-end swap | Hold the `QJSValue` promise + `resolve` on the host object (not the QML view) so a GC churn during swap can't drop it (cf. quirk #33's C++ `.then` trap). |
 | 5 | Cooked-mode behavior | `tui.open` is a no-op/throw with no TUI front-end — or cooked mode could *upgrade*: if stdout is a TTY, spawn the Tui front-end to host the modal, then drop back. Probably not worth it; just feature-detect. |
@@ -270,14 +270,14 @@ by emitting `done(result)`. No fds are touched by JS at any point.
 
 These three docs share one substrate — the
 `TuiAnsiTty → TuiTerminal → Screen` stack and the Inline/Fullscreen `Placement`
-unify (`tui-terminal-abstraction.md` §5) — and split along two orthogonal axes
+unify (`011-tui-terminal-abstraction.md` §5) — and split along two orthogonal axes
 of "what drives the `Screen`":
 
-- **`tui-terminal-abstraction.md`** — the *enabler*. Decouples the scene graph
+- **`011-tui-terminal-abstraction.md`** — the *enabler*. Decouples the scene graph
   from the terminal so the Screen is drivable along two independent axes:
   **transport** (which fd/socket feeds `TuiAnsiTty`) and **placement**
   (Fullscreen vs Inline as one `TuiTerminal` config).
-- **`tui-remote.md`** — the **spatial** axis (local↔remote: where the document
+- **`009-tui-remote.md`** — the **spatial** axis (local↔remote: where the document
   and state live). Needs terminal-abstraction's *transport* half
   (`SocketAnsiTty` = rung 2) plus the scene-graph-as-sync-target (rung 4).
 - **This doc** — the **temporal** axis (prompt↔modal, one process). Needs only
@@ -287,7 +287,7 @@ of "what drives the `Screen`":
 
 The two axes are independent and compose: a modal launched from the REPL can
 itself be a `tui-remote` rung-5 view — `tui.open("dash.qml")` where `dash.qml`
-does `import Device` against a served RPi. `interactive-hosting.md` item **D**
+does `import Device` against a served RPi. `005-interactive-hosting.md` item **D**
 ("TUI over a transport") is the join: its remote half is `tui-remote`, its
 local half is this doc.
 
@@ -299,7 +299,7 @@ interactive-hosting (D)    = tui-remote (remote half) + tui-from-repl (local hal
 ```
 
 Beyond the rendering stack: the concrete **command-interface framework**
-(RouterOS-style modal CLI) is `plans/hierarchical-cli.md` — not part of the
+(RouterOS-style modal CLI) is `plans/018-hierarchical-cli.md` — not part of the
 family above, but the realization of this doc's "custom command interface,"
 hostable via approaches #2 (dot-commands) and #3 (modal TUI).
 
@@ -309,7 +309,7 @@ hostable via approaches #2 (dot-commands) and #3 (modal TUI).
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **TUI from the REPL** — `plans/done/tui-from-repl.md`: **LANDED (2026-07-28)**, the
+- **TUI from the REPL** — `plans/done/019-tui-from-repl.md`: **LANDED (2026-07-28)**, the
   local half of interactive-hosting D. A modal TUI launched *from inside*
   `qorejs -i` as a front-end modal, not fd seizure: the new **`tui` global**
   (`app/qorejs/tui-host.{h,cpp}`, installed ONLY by `runReplTui` — cooked-mode/

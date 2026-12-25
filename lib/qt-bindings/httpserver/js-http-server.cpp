@@ -342,7 +342,7 @@ public:
     // ({Name: value}, names as sent). This is what ties the upgrade's verdict to
     // the connection: the hook and the `ws()` handler run at different times with
     // nothing in common but the socket, so a handler that needs to know WHO the
-    // hook admitted (a browser's session cookie — plans/wui.md §9.9a gap 2) reads
+    // hook admitted (a browser's session cookie — plans/020-wui.md §9.9a gap 2) reads
     // the same credential again here. Qt copies the handshake's headers into the
     // accepted socket's request(), so nothing has to be stashed between the two.
     Q_INVOKABLE QVariantMap requestHeaders() const

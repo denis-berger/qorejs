@@ -532,7 +532,7 @@ t.run("remove by name", function () {
     t.equal(d.exec('/interface', 'print').items.length, 0, 'none remain');
 });
 
-// ---- ids selector: a view names the row it rendered (plans/done/cli-wui.md §4.1)
+// ---- ids selector: a view names the row it rendered (plans/done/024-cli-wui.md §4.1)
 
 t.run("set by id (no prior print needed)", function () {
     var d = crudTree();

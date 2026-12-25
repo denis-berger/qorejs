@@ -1,6 +1,6 @@
 // qorejs `--serve-state` host — embedded (qrc:/qorejs/serve-state-host.js),
 // driven by runServeState() in remote-mode.cpp. The rung-5 device-state seam,
-// SERVER half (plans/tui-remote.md §6.1).
+// SERVER half (plans/009-tui-remote.md §6.1).
 //
 // Loads a real device .qml headless, exposes its QMetaObject state over one
 // Qore.HttpServer WebSocket. Streams property changes, relays a signal, answers
@@ -8,11 +8,11 @@
 //
 // argv (set by runServeState): <device.qml> [host:port] [--web-root <dir>]
 // [--ble[=hciN]] [--ble-phy=<phy>] (host:port defaults to 0.0.0.0:4242). --ble also serves the
-// seam over a BLE GATT link (ble-seam.js, plans/wui-local-home.md §8.3): a BLE
+// seam over a BLE GATT link (ble-seam.js, plans/027-wui-local-home.md §8.3): a BLE
 // central is one more peer, same frames, same authz. Needs the OPTIONAL Qore.HttpServer
 // plugin — a build without QOREJS_BUILD_HTTPSERVER throws at the require below.
 //
-// The same server also answers plain HTTP for a BROWSER client (plans/wui.md
+// The same server also answers plain HTTP for a BROWSER client (plans/020-wui.md
 // §11.1, "rung 0"): `/` is the device's web UI, `/_auto/` the page generated
 // from the interface, `/_qore/device-client.js` the client library both use.
 // See resolveWebRoot below for where `/` comes from. On a host with any
@@ -108,7 +108,7 @@ function readSourceBundle() {
     return { entry: entry, files: files };
 }
 
-// --- web UI (plans/wui.md §11.1) ----------------------------------------------
+// --- web UI (plans/020-wui.md §11.1) ----------------------------------------------
 // Where `/` comes from — first present wins:
 //   1. --web-root <dir>    deployment overrides the document (relative to CWD)
 //   2. `_webRoot` property the document's own default UI (relative to the
@@ -284,7 +284,7 @@ function main() {
         log("WARN: no NOTIFY and not CONSTANT — the client will see a stale value:",
             stale.join(", "));
 
-    // --- per-peer authorization (plans/remote-authz.md) ---------------------
+    // --- per-peer authorization (plans/021-remote-authz.md) ---------------------
     // Layered on the upgrade gate (installAuth): admission answers "may this peer
     // open a socket"; identity answers "who is it, and what may it touch". Active
     // only when the deployment supplied multi-principal config
@@ -294,7 +294,7 @@ function main() {
     if (principalSet.error) return fail(principalSet.error);
     var authzConfigured = principalSet.configured;
     var principals = principalSet.byToken;
-    // Browser sessions (plans/wui.md §9.9a): the same credentials, traded once
+    // Browser sessions (plans/020-wui.md §9.9a): the same credentials, traded once
     // for an HttpOnly cookie, because a browser can neither send an
     // Authorization header on a WebSocket handshake nor keep a token anywhere
     // page script cannot read it. Enabled iff any credential is configured.
@@ -458,7 +458,7 @@ function main() {
     var ownCat = shared.discoverOwnCategory(function () { print(""); });
 
     // --- peer fan-out -------------------------------------------------------
-    // Two rules, both learned the hard way (plans/tui-remote.md §10.5a): a send
+    // Two rules, both learned the hard way (plans/009-tui-remote.md §10.5a): a send
     // to a dead peer must never throw into a device NOTIFY handler (an escaping
     // throw wedges V4 signal→JS dispatch for the whole process), and a peer must
     // have exactly ONE exit path, taken at most once — a wrapper can die without
@@ -573,7 +573,7 @@ function main() {
         // A browser's identity is its session cookie, and the upgrade gate has
         // already checked it — but the gate and this handler share nothing but
         // the socket, so the cookie is read again off the socket's own upgrade
-        // request (plans/wui.md §9.9a gap 2). browserOriginOk mirrors the gate:
+        // request (plans/020-wui.md §9.9a gap 2). browserOriginOk mirrors the gate:
         // a cookie counts only beside an acceptable Origin.
         var cookieEntry = null;
         if (authzConfigured && sessions.enabled && ws.requestHeaders) {
@@ -589,7 +589,7 @@ function main() {
             // ONLY knob there is no upgrade gate in front of them — so anyone who
             // can reach the port could otherwise hold unbounded sockets open and
             // guess tokens through them. Bounding the pending set is not rate
-            // limiting (plans/remote-authz.md §7, still deferred); it just keeps
+            // limiting (plans/021-remote-authz.md §7, still deferred); it just keeps
             // the un-gated window finite.
             var pending = 0;
             peers.forEach(function (p) { if (p.role === undefined) pending++; });

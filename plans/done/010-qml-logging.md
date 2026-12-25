@@ -2,7 +2,7 @@
 
 > **Status: DONE (closed 2026-10-22).** Leftovers, none with a consumer:
 > auto-`muteChain` on a fullscreen LogView (tracked in
-> `plans/tui-terminal-abstraction.md`), RFC 6587 octet-counting, §9.1/9.2/9.4.
+> `plans/011-tui-terminal-abstraction.md`), RFC 6587 octet-counting, §9.1/9.2/9.4.
 >
 > **Implemented.** Slice 1 (dispatch spine + JS-mode logger
 > factory), slice 2 (file→category inference + `Log.history()` ring probe),
@@ -28,7 +28,7 @@
 > tenant, which the per-backend origin filter does not cover (a view is not a
 > backend). It defaults to `Log.origin` — the singleton is per-engine, so a served
 > document reads its own session's name — and is empty, hence inert, in a
-> single-engine host or with origin tracking off. See `plans/tui-remote.md` §6.4. Under a fullscreen `Screen` the
+> single-engine host or with origin tracking off. See `plans/009-tui-remote.md` §6.4. Under a fullscreen `Screen` the
 > implicit stderr chain would interleave raw records into the alt-screen frame,
 > so slice 4 adds **`Log.muteChain(true)`** — the app owning the terminal mutes
 > the chain (records still reach the ring / backends / LogView, just not stderr);
@@ -44,7 +44,7 @@
 > three wire formats — `line`, `json`, `syslog` (RFC 5424) — connect + listen
 > roles, and per-connection subscription filters (§7.3, all five steps ✅).
 > The mode that *selects* a session backend is a remote-ui deliverable (not Log
-> work) — see `plans/tui-remote.md` §6.4. Its **state-seam half LANDED**
+> work) — see `plans/009-tui-remote.md` §6.4. Its **state-seam half LANDED**
 > (2026-07-26): `--serve-state` ships records over the device WebSocket through a
 > new `Log.callbackBackend(fn)` (a deferred `LogBackend` whose sink is a JS
 > function — a transport the plugin doesn't know needs no new C++), and
@@ -57,7 +57,7 @@
 > SAME WebSocket as the tty stream (a TEXT frame beside the binary), opt-in via
 > `QOREJS_SERVE_LOG`, with per-session attribution (`Log.trackOrigins` +
 > `LogBackend::setOriginFilter`) so a peer sees only its own session's records
-> (see `tui-remote.md` §6.4). Other deferred nibbles: auto-`muteChain` on a
+> (see `009-tui-remote.md` §6.4). Other deferred nibbles: auto-`muteChain` on a
 > fullscreen LogView (terminal-abstraction §6), RFC 6587 octet-counting, and
 > the §9.1/9.2/9.4 design questions (no consumer asking).
 >
@@ -494,7 +494,7 @@ explicit flush cursor; flushing advances the cursor, never evicts.
 
 Unchanged in spirit from the first draft: the dispatcher does NOT detect the
 terminal. Whoever constructs the `TuiTerminal`
-(see `plans/tui-terminal-abstraction.md`) registers/selects backends on the
+(see `plans/011-tui-terminal-abstraction.md`) registers/selects backends on the
 `Log` singleton:
 
 - **InlineRegion** (non-alt-screen): real scrollback exists → scrollback
@@ -502,7 +502,7 @@ terminal. Whoever constructs the `TuiTerminal`
 - **Fullscreen** (alt-screen): raw writes corrupt the frame → `LogView`,
   file, or ring buffer drained on exit.
 - **`--serve` / headless**: stderr or file.
-- **`--remote-ui`**: selects the network backend over the session channel (implementation in `plans/tui-remote.md` §6.4). The `--serve-state`/`--remote-state` (state seam) equivalent is done — `Log.callbackBackend` out, `Log.inject` in.
+- **`--remote-ui`**: selects the network backend over the session channel (implementation in `plans/009-tui-remote.md` §6.4). The `--serve-state`/`--remote-state` (state seam) equivalent is done — `Log.callbackBackend` out, `Log.inject` in.
 
 > **The network backend is a standalone sink, not a remote-ui feature.** Like
 > Zephyr's `CONFIG_LOG_BACKEND_NET` (UDP to a collector, a peer of the UART/RTT/
@@ -512,7 +512,7 @@ terminal. Whoever constructs the `TuiTerminal`
 > `netcat`, a syslog collector, a log aggregator). It depends on `Qore.Network`
 > sockets only and is no longer blocked; `--remote-ui` is merely one *mode that
 > selects it*. The mode LANDED for both seams (state 2026-07-26, screen
-> 2026-07-28 — see `tui-remote.md` §6.4); the backend and the mode both ship.
+> 2026-07-28 — see `009-tui-remote.md` §6.4); the backend and the mode both ship.
 
 ### 7.1 `NetworkBackend` design — three orthogonal axes
 
@@ -782,7 +782,7 @@ default levels; console integration → free, no redirect (§3.3).)
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **QML logging** — `plans/done/qml-logging.md`: the host-portable `Log` plugin
+- **QML logging** — `plans/done/010-qml-logging.md`: the host-portable `Log` plugin
   (`lib/log/`, pure Core+Qml, like `qore-qml`/`Tui`) sits behind Qt's message-
   handler slot as the dispatch plane over `QLoggingCategory` (the emission
   plane). LANDED: dispatch spine + JS `Log.get("net").inf(...)` factory,

@@ -1,5 +1,5 @@
 // The LOCAL back of the `Device` module ("one face, two backs",
-// plans/wui-local-home.md §2/§4). Where device-remote.qml owns a WebSocket,
+// plans/027-wui-local-home.md §2/§4). Where device-remote.qml owns a WebSocket,
 // this relay bridges the SAME generated proxies directly to a `device.qml`
 // instance in the same engine — the device-hosted web home
 // (`qorejs --serve-web app.qml --device device.qml`). The generator

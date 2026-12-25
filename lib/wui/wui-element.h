@@ -10,7 +10,7 @@
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
-// One HTML element, server side (plans/wui.md §5.1, §9.4a band 1). A near-empty
+// One HTML element, server side (plans/020-wui.md §5.1, §9.4a band 1). A near-empty
 // property bag: the browser renders, this only holds state the sync core
 // (WuiSync) mirrors. Registered as `Element` — the escape hatch for an
 // unmirrored tag (`Element { tag: "dialog" }`) AND the base every generated
@@ -47,13 +47,13 @@ class WuiElement : public QObject, public QQmlParserStatus {
     // before Page.stylesheets so the app's own rules win — and drops one when
     // no live element names it any more. How a component (a module's
     // `CliView`) brings its own CSS: `styles: ["_qore/mod/CliWeb/cli.css"]`,
-    // served from the module's qrc `web/` folder (plans/wui.md §9.14).
+    // served from the module's qrc `web/` folder (plans/020-wui.md §9.14).
     Q_PROPERTY(QStringList styles MEMBER m_styles NOTIFY stylesChanged)
     // Client scripts this element needs (URLs, relative to the app root). The
     // browser loads each ONCE when first named — a script cannot be unloaded,
     // so (unlike `styles`) one is never dropped when no live element names it.
     // How a component brings its own hooks: the module serves them from
-    // /_qore/mod/, the element names them here (plans/wui.md §9.14).
+    // /_qore/mod/, the element names them here (plans/020-wui.md §9.14).
     Q_PROPERTY(QStringList scripts MEMBER m_scripts NOTIFY scriptsChanged)
 
     Q_PROPERTY(QQmlListProperty<QObject> data READ data)
@@ -92,7 +92,7 @@ public:
     Q_INVOKABLE QString escapeHtml(const QString& text) const { return text.toHtmlEscaped(); }
 
     // Move the browser's keyboard focus here — an imperative DOM call the
-    // tree cannot express (plans/wui.md §9.8a names it hook territory; this
+    // tree cannot express (plans/020-wui.md §9.8a names it hook territory; this
     // one is common enough to be built in). Not yet in the browser (just
     // created, or the connection has not started): it is sent right after the
     // element's insertion.
@@ -123,7 +123,7 @@ public:
     Q_INVOKABLE void push(const QString& name, const QVariant& data = QVariant(), int viewer = 0);
     // The Page this element belongs to, or null while it is not in one — what
     // a framework component reads `viewers` / `broadcast` from (the capability
-    // elements, plans/wui.md §9.12a). Walks the element tree at call time; a
+    // elements, plans/020-wui.md §9.12a). Walks the element tree at call time; a
     // Repeater delegate is in it only once its slot placed it.
     Q_INVOKABLE QObject* findPage() const;
     struct Push { QString name; QVariant data; int viewer = 0; };

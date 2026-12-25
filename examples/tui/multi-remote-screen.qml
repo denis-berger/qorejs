@@ -2,7 +2,7 @@ import QtQml
 import Tui
 
 // One Tui Screen per socket connection — the keystone of the terminal
-// abstraction (plans/tui-terminal-abstraction.md §6): with s_active replaced by a
+// abstraction (plans/011-tui-terminal-abstraction.md §6): with s_active replaced by a
 // registry, N Screens coexist in one process on one event loop. Each connection's
 // host (multi-remote-screen.js) sets `ttyDevice` to that connection's socket and a
 // `connId`; the Screen wraps the socket in a StreamTty (ownsControllingTerminal()

@@ -1,4 +1,4 @@
-// Rung-5 log channel (plans/tui-remote.md §6.4) — the device's log records ride
+// Rung-5 log channel (plans/009-tui-remote.md §6.4) — the device's log records ride
 // the state socket and are INJECTED into the client's own Log, so they appear in
 // Log.history() beside the client's own, under a "dev." category prefix.
 //

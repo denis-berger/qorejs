@@ -25,7 +25,7 @@ qorejs --serve-web hello.qml            # http://<device>:4242/
 Wui is the third widget world beside the terminal's `Tui`. Like `Tui`, it is a
 standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 `qorejs --serve-web` is the host that connects it to browsers. Design notes:
-`plans/wui.md`; the client-facing contract (vocabulary semantics, wire
+`plans/020-wui.md`; the client-facing contract (vocabulary semantics, wire
 protocol, client profile) is specified in `docs/wui/spec.md` — a client
 implements the spec, not the web client's behavior.
 
@@ -46,7 +46,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
-| `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/wui-local-home.md`) |
+| `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/027-wui-local-home.md`) |
 
 ```bash
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
@@ -576,7 +576,7 @@ reject, no browser is asked, and the host logs one line.
 The element is a hidden node in the tree (`display: none`), so its place
 matters: inside a hidden panel (`visible: false` on an ancestor) it goes
 quiet, and inside a `Route` it exists only for viewers on that route. Design:
-`plans/wui.md` §9.12a. Examples: `examples/wui/capabilities.qml`,
+`plans/020-wui.md` §9.12a. Examples: `examples/wui/capabilities.qml`,
 `examples/wui/field-log.qml`, the dashboard's alarms.
 
 ## Forms: the two-way idiom

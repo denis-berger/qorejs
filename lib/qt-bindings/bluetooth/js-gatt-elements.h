@@ -16,7 +16,7 @@ class JsGattService;
 
 // The pieces of a GattServer (js-gatt-server.h): BlueZ's GattService1 /
 // GattCharacteristic1 / GattDescriptor1, lowerCamel. BlueZ's gatt-api doc is
-// the manual. Same rules as lib/bluez-gatt.js (plans/bluetooth.md).
+// the manual. Same rules as lib/bluez-gatt.js (plans/025-bluetooth.md).
 //
 //   GattService {
 //       uuid: "fff0"

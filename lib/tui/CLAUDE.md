@@ -29,7 +29,7 @@ dialog can open.
 - Styled text: `Label.spans`, `List.highlightRanges`, `Label.markup` (BBCode
   `[b][dim][i][u][rev][fg=#RRGGBB][/]`); spans apply under `wrap: true`.
 
-## Quirks (numbers per `plans/v4-quirks.md`)
+## Quirks (numbers per `plans/014-v4-quirks.md`)
 
 27. **`TuiItem` default property is `data`**: `TuiItem*` → `children`, other
     `QObject*` → `resources` (so `Timer`/`Process` go inside `Screen {}`).

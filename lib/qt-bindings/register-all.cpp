@@ -44,7 +44,7 @@
 // implicit — always linked, nothing to defer). The optional Network / Sql /
 // DBus bindings moved into dlopen'd Qore.* plugins reached via
 // `require('qore:<name>')` / `import Qore.<Name>` (see lib/qt-bindings/{network,
-// sql,dbus} and plans/done/qt-bindings-modular.md); they self-register in their own
+// sql,dbus} and plans/done/013-qt-bindings-modular.md); they self-register in their own
 // entrypoints and are NOT touched here.
 
 // -----------------------------------------------------------------------------

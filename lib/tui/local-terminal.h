@@ -58,7 +58,7 @@ public:
     Q_INVOKABLE bool write(const QByteArray& bytes);
 
     // Build a qorejs control frame [type:u8][len:u32 BE][payload] in C++
-    // (plans/tui-terminal-abstraction.md §4). Binary-safe — it reads
+    // (plans/011-tui-terminal-abstraction.md §4). Binary-safe — it reads
     // payload.size() directly, which JS cannot do on a QByteArray (keystroke
     // chunks may carry 0x80-ff UTF-8 / 0x1b ESC bytes whose byte length a JS
     // string's .length would miscount). type: 0x01 keys, 0x02 resize,

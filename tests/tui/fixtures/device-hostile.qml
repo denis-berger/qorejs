@@ -1,5 +1,5 @@
 // A device whose member NAMES fight the generated proxy — the collision cases
-// codegen has to survive end-to-end (plans/tui-remote.md §6.2, "one name
+// codegen has to survive end-to-end (plans/009-tui-remote.md §6.2, "one name
 // space"). A QML object can hold ONE member per name, and the proxy adds
 // generated setters to whatever the device already declared, so the device can
 // take a name the client wanted:

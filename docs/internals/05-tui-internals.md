@@ -77,7 +77,7 @@ cells → ANSI through it. Terminal restore sequences live in
 `restore-sequences.h`; raw-mode entry/exit in `raw-mode.*`.
 
 This is a **partially-landed** effort — see
-[`plans/tui-terminal-abstraction.md`](../../plans/tui-terminal-abstraction.md)
+[`plans/011-tui-terminal-abstraction.md`](../../plans/011-tui-terminal-abstraction.md)
 for what's done (Slices A/A.1/A.2/B, §5/§5.2/§5.3, §6 registry) and what remains
 (client-size handshake §7.1, console→Log fold §7.2, worker-guard dissolution §7.3).
 
@@ -116,5 +116,5 @@ here.
 ## See also
 
 - [`lib/tui/`](../../lib/tui/) · [`lib/tui-qml/`](../../lib/tui-qml/) · [`lib/log-view/`](../../lib/log-view/)
-- [`plans/tui-terminal-abstraction.md`](../../plans/tui-terminal-abstraction.md) · [`plans/done/tui.md`](../../plans/done/tui.md)
+- [`plans/011-tui-terminal-abstraction.md`](../../plans/011-tui-terminal-abstraction.md) · [`plans/done/001-tui.md`](../../plans/done/001-tui.md)
 - User-facing: [`Tui` toolkit docs](../tui/README.md).

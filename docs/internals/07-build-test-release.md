@@ -70,7 +70,8 @@ CommonJS module (`ok`/`equal`/`notEqual`/`deepEqual`/`throws`/`match`/`run`/
 - **In QML use `Qt.exit(code)`**, not the qorejs `exit()` global — the `Tui`/`Qore`
   modules must run under `qoreml`, which defines no JS globals.
 - **Docs**: user-facing in `docs/qorejs/` + `docs/tui/`; contributor-facing here
-  in `docs/internals/`; `plans/` for design notes (`plans/done/` when executed);
+  in `docs/internals/`; `plans/` for design notes, numbered `NNN-<name>.md`
+  in creation order (`plans/done/` when executed, same number);
   `CLAUDE.md` is the roadmap/architecture record.
 
 ## Releasing

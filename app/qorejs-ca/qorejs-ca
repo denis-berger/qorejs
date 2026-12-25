@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// qorejs-ca — a private CA for qorejs devices (plans/wui-local-home.md §6).
+// qorejs-ca — a private CA for qorejs devices (plans/027-wui-local-home.md §6).
 //
 // A browser page can only use a cert the browser already trusts: a
 // click-through self-signed one never installs the service worker, and a

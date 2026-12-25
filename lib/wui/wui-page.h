@@ -8,7 +8,7 @@
 
 class WuiSync;
 
-// The root of a Wui document (plans/wui.md §5.3 page chrome, §11.2). Owns the
+// The root of a Wui document (plans/020-wui.md §5.3 page chrome, §11.2). Owns the
 // sync core: give it a `channel` and it mirrors its whole tree over it.
 //
 // `channel` is duck-typed so this plugin links nothing but Core+Qml: any
@@ -46,7 +46,7 @@ public:
     QObject* channel() const { return m_channel; }
     void setChannel(QObject* ch);
     Q_INVOKABLE void attach(QObject* channel);
-    // Server-side first paint (plans/wui.md §9.13b), for a host answering a
+    // Server-side first paint (plans/020-wui.md §9.13b), for a host answering a
     // browser's page request: the document as HTML + the state the browser
     // hydrates it from — {html, rootAttrs, title, stylesheets, state}. `href`
     // (the request's path + query) is applied to a path-mode Router first, and
@@ -71,7 +71,7 @@ public:
     // The browser whose event is being handled, as an opaque token (> 0) —
     // 0 outside an event handler (a Timer, a device signal). With
     // Element.push(name, data, viewer) a component answers that browser only
-    // (plans/wui.md §9.12a rule 14); hasViewer() says whether it is still
+    // (plans/020-wui.md §9.12a rule 14); hasViewer() says whether it is still
     // attached.
     Q_INVOKABLE int actingViewer() const;
     Q_INVOKABLE bool hasViewer(int viewer) const;

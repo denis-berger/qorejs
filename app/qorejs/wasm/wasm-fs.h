@@ -3,7 +3,7 @@
 #include <QObject>
 
 // Persistence bridge for the wasm host's IDBFS mount (the offline start's
-// interface cache, plans/wui-local-home.md §4/§3.A). The page mounts IDBFS
+// interface cache, plans/027-wui-local-home.md §4/§3.A). The page mounts IDBFS
 // and loads it BEFORE main() (wui-wasm.html preRun); writes land in the
 // in-memory FS, so whoever writes calls persist() to flush them to IndexedDB.
 // Exposed to JS as the global `WasmFs` (wasm-mode.cpp).

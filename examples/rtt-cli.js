@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// rtt — SEGGER RTT tooling as a hierarchical CLI (plans/rtt-cli.md).
+// rtt — SEGGER RTT tooling as a hierarchical CLI (plans/023-rtt-cli.md).
 //
 // Embedded targets with no spare UART talk over RTT: a ring buffer in target RAM
 // that a debug probe reads without halting the CPU. Zephyr conventionally puts

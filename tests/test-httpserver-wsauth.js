@@ -8,7 +8,7 @@
 // {status,reason} verdict refuses; a throwing handler refuses (fail closed); an
 // accepted peer still gets a working socket, whose requestHeaders() carries the
 // same handshake headers the gate saw (how a ws() handler learns WHO the gate
-// admitted — the browser session cookie path, plans/wui.md §9.9a gap 2).
+// admitted — the browser session cookie path, plans/020-wui.md §9.9a gap 2).
 var { HttpServer, WebSocket } = require('qore:httpserver');
 
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

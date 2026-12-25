@@ -1,4 +1,4 @@
-// Raw client for the per-peer log-grant test (plans/remote-authz.md §4.4).
+// Raw client for the per-peer log-grant test (plans/021-remote-authz.md §4.4).
 // Authenticates as a principal, then sends a logfilter that tries to subscribe
 // to the device's "qml" heartbeat — which the principal's category grant must
 // CLAMP. A peer whose grant is empty receives nothing despite asking; one whose

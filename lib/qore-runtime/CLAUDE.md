@@ -57,7 +57,7 @@ repl                                    // shared REPL eval core: evaluate(src)-
                                         //   (raw metaobject type names — the tui-remote InterfaceDesc)
 ```
 
-## Quirks (numbers per `plans/v4-quirks.md`)
+## Quirks (numbers per `plans/014-v4-quirks.md`)
 
 22. **Tracker is per-THREAD**: several engines on one thread share ONE tracker
     (`installRuntimeOn(engine, tracker, opts)`).

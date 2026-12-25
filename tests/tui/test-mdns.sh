@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mDNS / DNS-SD announcement (plans/wui-local-home.md §6, remote-shared.js
+# mDNS / DNS-SD announcement (plans/027-wui-local-home.md §6, remote-shared.js
 # announceMdns): the serve hosts register `_qorejs._tcp` with Avahi over the
 # system D-Bus. Checked with avahi-browse against the live daemon:
 #   1. --serve-state, QOREJS_MDNS=1 on loopback: announced with port + TXT;

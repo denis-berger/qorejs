@@ -1,6 +1,6 @@
 {
   "_doc": [
-    "The Wui codegen table (plans/wui.md §9.4a/§9.5a) — the ONE source of truth for the",
+    "The Wui codegen table (plans/020-wui.md §9.4a/§9.5a) — the ONE source of truth for the",
     "element vocabulary. Three consumers: codegen.js writes the element .qml files from it;",
     "WuiSync (C++) loads it at runtime for the inbound whitelist (§9.9b: which props a client",
     "may write, which events exist and what they carry) and the enum->string mapping; and",

@@ -1,4 +1,4 @@
-// Rung-5 device-state seam — the USER document (tui-remote.md §3).
+// Rung-5 device-state seam — the USER document (009-tui-remote.md §3).
 //
 // Identical to a purely-local app: `import Tui` renders on THIS terminal,
 // `import Device` is the seam. The Device types are proxies generated from the

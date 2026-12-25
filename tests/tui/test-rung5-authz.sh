@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per-peer authorization on the STATE seam (plans/remote-authz.md): the
+# Per-peer authorization on the STATE seam (plans/021-remote-authz.md): the
 # hello/welcome handshake, per-principal interface projection, inbound set/call
 # enforcement, and the no-hello timeout. The device fixture carries an `_acl`;
 # the host is started with QOREJS_REMOTE_TOKENS (principal:credential, flat

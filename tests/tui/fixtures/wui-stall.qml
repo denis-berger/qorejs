@@ -1,5 +1,5 @@
 // The stall probe's document (tests/tui/test-wui-rung1.sh §12, wui-stall-probe.sh):
-// plans/wui.md §9.6a's hazard made measurable. Every tab's Session runs on the
+// plans/020-wui.md §9.6a's hazard made measurable. Every tab's Session runs on the
 // one main thread, so a handler doing SYNCHRONOUS work holds every other tab.
 // `ping` is the cheap round trip another tab times; `busy`/`sql`/`json` are
 // the blocking kinds — a spin of `ms`, a synchronous SQLite scan over `rows`

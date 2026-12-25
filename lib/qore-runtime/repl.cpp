@@ -87,7 +87,7 @@ QString Repl::evaluate(const QString& src)
 
     if (r.isError()) {
         // A hard-exit sentinel (QCommandLineParser::process() in JS mode —
-        // plans/hard-exit.md) is not a real error; render it cleanly instead
+        // plans/done/015-hard-exit.md) is not a real error; render it cleanly instead
         // of dumping the raw sentinel message. The REPL session continues: a
         // hard exit can't unwind out of a single eval here.
         if (int code = qorejs::hardExitCode(r.property("message").toString()); code >= 0)

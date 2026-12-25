@@ -28,7 +28,7 @@ private:
 // service data and no raw AD data. Not a Qt class: the properties ARE
 // BlueZ's LEAdvertisement1 properties, lowerCamel for QML (BlueZ's
 // advertising API doc is the manual). Same rules as lib/bluez-advertisement.js
-// (plans/bluetooth.md, beacons).
+// (plans/025-bluetooth.md, beacons).
 //
 //   LEAdvertisement {
 //       secondaryChannel: "Coded"

@@ -102,7 +102,7 @@ sections before CLAUDE.md was condensed. Read for the long-form rationale.
   entrypoint the qorejs `require('qore:network')` loader dlopens
   (`lib/qore-runtime/native-bindings.*`). The async-type tracker IS portable across
   this boundary (the entrypoint receives the tracker pointer), closing the
-  migration that `plans/done/js-additional-bindings.md` had deferred.
+  migration that `plans/done/012-js-additional-bindings.md` had deferred.
 - **Event loop**: `QCoreApplication::exec()` always runs. Scripts exit via
   explicit `exit(code)`, or auto-quit when top-level finishes AND
   `EventTracker`'s async refcount is zero. Each binding wrapper increments

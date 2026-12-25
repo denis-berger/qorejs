@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline start of the wasm phone-local home (plans/wui-local-home.md §3.A/§4):
+# Offline start of the wasm phone-local home (plans/027-wui-local-home.md §3.A/§4):
 # wui-wasm.html mounts IDBFS at QOREJS_DEVICE_CACHE before main(), and
 # remote-state-host.js flushes the interface cache with WasmFs.persist(). One
 # Chrome profile is reused across two Chrome runs, so a pass means the cache

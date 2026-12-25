@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Raw ws peer for the screen-seam authz tests (plans/remote-authz.md §6).
+// Raw ws peer for the screen-seam authz tests (plans/021-remote-authz.md §6).
 // Speaks the seam by hand so the identity/control channel can be asserted
 // without a PTY:
 //

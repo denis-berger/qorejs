@@ -27,7 +27,7 @@ function main() {
     p.addPositionalArgument("path", "file to hash");
     // process() prints --help/errors and defers the exit; it returns true when
     // it handled one of those, so bail here — qorejs exits are deferred
-    // (plans/hard-exit.md) and the body below would otherwise run after help.
+    // (plans/done/015-hard-exit.md) and the body below would otherwise run after help.
     if (p.process(argv)) return;
 
     var pos = p.positionalArguments();

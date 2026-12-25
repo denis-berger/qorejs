@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per-peer LOG authorization (plans/remote-authz.md §4.4): a principal's
+# Per-peer LOG authorization (plans/021-remote-authz.md §4.4): a principal's
 # category grant CLAMPS its logfilter, so a peer cannot widen its subscription
 # beyond what its role was granted. The device emits a "qml" heartbeat; an
 # empty-grant principal (ro) receives nothing despite asking for it, a ["*"]

@@ -75,7 +75,7 @@
 > `--serve` now creates one session per client (a `QQmlComponent` is engine-bound,
 > so each session compiles the document itself; the startup fail-fast became
 > `Session.compile`). Thread-per-connection stays deferred — it is the same
-> question `plans/wui.md` §9.6a parks, and the documented cost of the main-thread
+> question `plans/020-wui.md` §9.6a parks, and the documented cost of the main-thread
 > shape is that one session's SYNCHRONOUS work stalls the others.
 > Three seam rules the implementation is built on: **no `QJSValue` crosses
 > engines** (every `Session` accessor converts through `QVariant`; `Repl` returns
@@ -172,7 +172,7 @@
 ---
 
 
-The complement to `plans/tui-remote.md`. That doc designs the *Device/state*
+The complement to `plans/009-tui-remote.md`. That doc designs the *Device/state*
 seam (state remote, UI local). This designs the **rendering seam**: detaching
 `Screen` from the hardcoded controlling terminal so one process can drive many
 terminals — e.g. a `Screen` (a QML document) per incoming TCP connection.
@@ -351,7 +351,7 @@ first-frame logic.
 > `resized()` fires on the back/region dimension mismatch, equivalent to both old
 > `sizeChanged` rules. The subclasses dropped their `doRender` overrides.
 > **RUNTIME PLACEMENT FLIP LANDED (2026-07-28)** — the piece
-> `plans/done/tui-from-repl.md` needed. `TuiTerminal::setPlacement()` switches
+> `plans/done/019-tui-from-repl.md` needed. `TuiTerminal::setPlacement()` switches
 > Fullscreen↔InlineBottom on a live terminal: `setAltScreen` on the tty (so
 > LocalTty's signal-safe `doRestore` stays correct mid-flip), the
 > `kEnterAlt`/`kRestoreAlt` bytes, `pushRestore()`, `m_forceFull` for a full
@@ -483,7 +483,7 @@ appends the disable pair to the registered restore too — closing the
 `console.log` → `s_active->log`. With N terminals, "whose stdout?" is ambiguous.
 Decision needed: disable per-terminal console capture in the multi-terminal
 server case, wiring it only for the single local terminal. **Superseded if the
-`plans/done/qml-logging.md` framework lands** — there `console` is just a module and
+`plans/done/010-qml-logging.md` framework lands** — there `console` is just a module and
 the terminal scrollback is just a backend, so this stops being special.
 
 ## 7. Open questions
@@ -491,11 +491,11 @@ the terminal scrollback is just a backend, so this stops being special.
 | # | Question | Notes |
 |---|----------|-------|
 | 7.1 | SocketAnsiTty handshake format | **LANDED.** Length-prefixed control protocol (keys/resize/handshake-JSON); `ready()` gates the first present; first frame on the handshake `sizeChanged`. Size + colorTier + alt-screen ENTER before first present. |
-| 7.2 | Console redirect with N terminals | **RESOLVED.** Capture is installed only by the local controlling-terminal screen (`s_consoleScreen`, §6); remote screens never seize the process handler. The console→Log fold is superseded by `plans/done/qml-logging.md` (landed). |
-| 7.3 | Threading model | **Single event loop LANDED** (`Session`, status record). Thread-per-connection deferred with `plans/wui.md` §9.6a — only if a screen starves others. |
+| 7.2 | Console redirect with N terminals | **RESOLVED.** Capture is installed only by the local controlling-terminal screen (`s_consoleScreen`, §6); remote screens never seize the process handler. The console→Log fold is superseded by `plans/done/010-qml-logging.md` (landed). |
+| 7.3 | Threading model | **Single event loop LANDED** (`Session`, status record). Thread-per-connection deferred with `plans/020-wui.md` §9.6a — only if a screen starves others. |
 | 7.4 | Where do `SocketAnsiTty`/server live? | **DECIDED + LANDED:** the tty impls live in `lib/tui/terminal/` (a `Screen` takes any `ttyDevice`); the server is qorejs host code (`--serve`, `serve-host.js`, network in the dlopen'd `Qore.Network`) — not the host-agnostic `Tui` module. |
 | 7.5 | InlineRegion over a socket? | **LANDED (2026-10-09).** Works; one bug fixed on the way: the region allocation (`regionHeight` newlines) was written at `componentComplete`, before the socket connected, and was lost — the first frame painted over the peer's existing lines. Allocation now waits for the first ready frame (`TuiInlineRegion::allocateRegion`, from `prepareRegion` on a not-yet-ready tty). `tests/tui/test-tui-streamtty-inline.sh`. |
-| 7.6 | Reconnect / resize race on connect | **RESOLVED by design + covered.** The first frame waits for the handshake (`ready()`), the handshake carries the size, and readers connect before the document loads (`plans/done/interactive-hosting.md`). A handshake + resize in ONE write settles on the resize — same test as 7.5. |
+| 7.6 | Reconnect / resize race on connect | **RESOLVED by design + covered.** The first frame waits for the handshake (`ready()`), the handshake carries the size, and readers connect before the document loads (`plans/done/005-interactive-hosting.md`). A handshake + resize in ONE write settles on the resize — same test as 7.5. |
 
 ## 8. Key insights
 
@@ -520,12 +520,12 @@ the terminal scrollback is just a backend, so this stops being special.
 This doc is the rendering *enabler* that two other plans consume, each on a
 different axis of "what drives the `Screen`." Its two halves are independent:
 
-- **`tui-remote.md`** — the **spatial** axis (local↔remote). Consumes this
+- **`009-tui-remote.md`** — the **spatial** axis (local↔remote). Consumes this
   doc's *transport* half: `SocketAnsiTty` (§2.1) *is* its rung-2 cell relay,
   and rung 4's scene-tree sync drives a `Screen` (§3) over a network. Its §2.2
   names the split explicitly — this doc is the *vertical/local* rendering
   ladder; remote is the *horizontal/wire* axis.
-- **`done/tui-from-repl.md`** — the **temporal** axis (prompt↔modal, one process).
+- **`done/019-tui-from-repl.md`** — the **temporal** axis (prompt↔modal, one process).
   Consumes only this doc's *placement* half: the Inline↔Fullscreen `Placement`
   flip (§5) is what makes a clean fullscreen modal, and §5.3 (crash-safe
   restore) covers modal teardown. It does **not** need the transport half.
@@ -533,8 +533,8 @@ different axis of "what drives the `Screen`." Its two halves are independent:
 So `tui-from-repl` ships without `SocketAnsiTty`; `tui-remote` ships without
 the Placement work (InlineRegion "probably works" — its §10.15). The two
 consumers compose — a REPL-launched modal can be a remote rung-5 view — and
-`done/interactive-hosting.md` item **D** ("TUI over a transport") is the join of
-them. The family diagram lives in `done/tui-from-repl.md`'s Related section.
+`done/005-interactive-hosting.md` item **D** ("TUI over a transport") is the join of
+them. The family diagram lives in `done/019-tui-from-repl.md`'s Related section.
 
 
 ## Status record (moved from CLAUDE.md, 2026-10-04)
@@ -542,7 +542,7 @@ them. The family diagram lives in `done/tui-from-repl.md`'s Related section.
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **Terminal abstraction** — `plans/tui-terminal-abstraction.md`: decouple
+- **Terminal abstraction** — `plans/011-tui-terminal-abstraction.md`: decouple
   Screen from fd 0/1 via TuiAnsiTty (low) + TuiTerminal (high, cells
   interface). **Slices A, A.1, A.2, B, §5.2 LANDED** (`lib/tui/terminal/ansi-tty.h` +
   `local-ansi-tty.{h,cpp}` + header-only `headless-ansi-tty.h` +
@@ -622,12 +622,12 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   `done()` falls back to `interrupted`. Tests: `tests/test-session.js`,
   `test-session-cap.sh`, `tests/tui/test-serve-multiclient.sh`.
   Telnet transport LANDED 2026-10-04: `TelnetTty` + default `AutoTty` wrapper
-  (`Screen.ttyProtocol`) — see `plans/done/interactive-hosting.md` Remainder 2.
+  (`Screen.ttyProtocol`) — see `plans/done/005-interactive-hosting.md` Remainder 2.
   Remaining: worker-guard dissolution (§6, moot while main-thread-only),
   thread-per-connection (§7.3's other half, deferred with wui §9.6a), and §5's
   deferred sub-parts (regionHeight/clearOnExit → `TuiTerminalConfig` — no dedup
   gain; the `regionHeight` grow path — unneeded by modals), and auto-`Log.muteChain`
-  when a fullscreen LogView Screen is up (from `plans/done/qml-logging.md`). `overlaysSupported()`
+  when a fullscreen LogView Screen is up (from `plans/done/010-qml-logging.md`). `overlaysSupported()`
   → terminal capability LANDED with the placement flip. §7.5 (InlineRegion over
   a socket) + §7.6 (connect-time resize race) covered 2026-10-09; the region
   allocation now waits for the handshake.

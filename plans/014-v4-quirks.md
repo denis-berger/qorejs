@@ -252,7 +252,7 @@ assume — this list is a starting hypothesis, not a verdict):
     corroboration: raw `QCoreApplication::exit()`/`quit()` is a no-op until the
     loop runs (still current Qt 6.x; `singleShot(0, &app, quit)` is the
     canonical workaround qorejs uses). `QCommandLineParser.process()` is the
-    terminal exception — it throws a hard-exit sentinel (`plans/done/hard-exit.md`).
+    terminal exception — it throws a hard-exit sentinel (`plans/done/015-hard-exit.md`).
   - **#29 CONFIRMED (in principle).** No `qmllint` on the box, but the runtime
     rejects the analogous duplicate property declaration (`property int x: 1`
     twice) with "Duplicate property name". The two-`Binding`-element form needs
@@ -347,7 +347,7 @@ assume — this list is a starting hypothesis, not a verdict):
     undefined/symbols are silently dropped.
 - **#37 — verified at discovery 2026-07 (Qt 6.8.2), post-audit.** Not a
   re-verification of an existing note: the quirk was *found* while probing V4's
-  ES level for `plans/wui.md` §6.4's React-style immutable-state idiom, and was
+  ES level for `plans/020-wui.md` §6.4's React-style immutable-state idiom, and was
   written from the probe rather than from a remembered failure. **Object spread
   is rejected** — `({...t, x: 1})` → `SyntaxError: Unexpected token '...'` —
   while **array spread works** (`[...a, x]`). The boundary matters, because the
@@ -367,7 +367,7 @@ assume — this list is a starting hypothesis, not a verdict):
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **V4 quirks audit** — `plans/v4-quirks.md`: **the sweep is DONE (2026-07, Qt
+- **V4 quirks audit** — `plans/014-v4-quirks.md`: **the sweep is DONE (2026-07, Qt
   6.8.2)** — all 36 numbered quirks addressed: 24 re-probed with throwaway
   `probe-quirk*.h` classes (reverted before commit) or `qorejs -e` probes, 11
   coverage-mapped to the existing green test that re-checks them on a Qt bump
@@ -394,7 +394,7 @@ CLAUDE.md numbering is unchanged.
 These cost real time to discover; reading them first saves a build cycle
 per quirk. **Caveat: some may be stale or over-broad** — observed once and
 generalized, or fixed in a later Qt. Before letting a quirk constrain a design,
-consider verifying its exact scope (see `plans/v4-quirks.md` for the audit
+consider verifying its exact scope (see `plans/014-v4-quirks.md` for the audit
 method; #11 was rewritten this way on Qt 6.8.2).
 
 1. **Inherited `Q_ENUM`s DO propagate through `newQMetaObject()` (verified
@@ -468,7 +468,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
    workaround (the raw `QCoreApplication::exit()`/`quit()` only signals an
    already-running loop). Note: `QCommandLineParser.process()` needs TERMINAL
    behavior (unwinds evaluate immediately), so it throws a hard-exit sentinel
-   instead — see `plans/done/hard-exit.md`; `exit()` itself stays deferred.
+   instead — see `plans/done/015-hard-exit.md`; `exit()` itself stays deferred.
 
 8. **`console.log` goes to stderr by default in Qt (verified 6.8.2).** We
    install a message handler in `main.cpp` routing debug/info to stdout,
@@ -597,7 +597,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     (`registerQtBindings` warns on this). The embedding entry point is
     `installRuntimeOn(engine, tracker, opts)` in `lib/qore-runtime`
     (`makeRuntime` is the single-engine CLI wrapper); see
-    `examples/embed/shared-tracker.cpp` and `plans/done/interactive-hosting.md`.
+    `examples/embed/shared-tracker.cpp` and `plans/done/005-interactive-hosting.md`.
 
 23. **`QJSEngine::importModule()` is the only way to run ES module code
     (verified 6.8.2).** `engine.evaluate()` rejects `import`/`export` as
@@ -698,7 +698,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     object through a `QObject*`-valued property (`LOG.self.INF(...)`) and the
     slot is callable. The forwarding lives in `QQmlTypeWrapper::virtualGet`, so
     declarative vs imperative registration does not change it (verified Qt
-    6.8.2). Killed the attached-`LOG.INF` sugar in `plans/done/qml-logging.md` §3.2.
+    6.8.2). Killed the attached-`LOG.INF` sugar in `plans/done/010-qml-logging.md` §3.2.
 35. **QML `console.*` fills `QMessageLogContext` independent of
     `QT_MESSAGELOGCONTEXT` — C++ `qC*` does not.** A `qInstallMessageHandler`
     callback receives `file`/`line`/`function` for every QML `console.log`/
@@ -711,7 +711,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     sets the context from its own V4 frame tracking, bypassing the macro path.
     `context.category` is `"qml"` for bare console calls, or the
     `LoggingCategory` name when passed as the first arg (`console.info(cat,…)`).
-    Load-bearing for `plans/done/qml-logging.md`: file→category inference works under
+    Load-bearing for `plans/done/010-qml-logging.md`: file→category inference works under
     stock qorejs/qoreml with no rebuild. Verified Qt 6.8.x (local probe);
     regression: `tests/test-log-inference.qml`. (Note: qorejs's own
     `scriptMessageHandler` in `main.cpp` ignores the context and prints `msg`
@@ -747,7 +747,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `Object.assign`. Write immutable-update code as
     `Object.assign({}, t, {x: 1})`. Sibling of quirk #2 (no
     `async`/`await`); re-probe on Qt bumps. Bites the React-style
-    state idiom in `plans/wui.md` §6.4.
+    state idiom in `plans/020-wui.md` §6.4.
 
 38. **V4 (Qt 6.8.2, 6.12.0) has no temporal dead zone for closure writes
     to `let`.** A write from a NESTED function (handler, callback, arrow) to

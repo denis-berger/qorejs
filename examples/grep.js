@@ -25,7 +25,7 @@ function main() {
     p.addPositionalArgument("path", "file or directory (default: .)");
     // process() prints --help/errors and defers the exit. Its return value is
     // true when it handled one of those, so bail here — qorejs exits are
-    // deferred (plans/hard-exit.md), and without this the body below would run
+    // deferred (plans/done/015-hard-exit.md), and without this the body below would run
     // after the help text.
     if (p.process(argv)) return;
 

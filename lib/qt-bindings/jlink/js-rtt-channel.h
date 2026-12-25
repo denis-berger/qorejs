@@ -9,7 +9,7 @@
 class JsRttSession;
 
 // JsRttChannel — one RTT channel, vended by JsRttSession::channel(up, down)
-// (plans/done/rtt-terminal.md §D2).
+// (plans/done/022-rtt-terminal.md §D2).
 //
 // Per-channel OBJECTS rather than a channel argument on the session: a
 // channel-argument signal makes every handler start with `if (ch !== 1) return;`

@@ -160,4 +160,4 @@ Themes and skins compose: a skinned appearance can still resolve theme roles
   renders plain under your skin.
 - See also: `examples/tui/tui-skin.qml` (app-wide + scoped skin),
   `examples/tui/tui-compose.qml` (composition), and the design record in
-  `plans/done/tui-themes-styles.md`.
+  `plans/done/007-tui-themes-styles.md`.

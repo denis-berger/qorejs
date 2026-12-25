@@ -43,7 +43,7 @@ static int reportIfError(const QJSValue& result)
     // Hard-exit sentinel (QCommandLineParser::process() --help/--version/error):
     // the throw already aborted the script body synchronously; return the
     // carried code silently so main() exits with it without entering the event
-    // loop (no "Uncaught ..." noise). See plans/hard-exit.md.
+    // loop (no "Uncaught ..." noise). See plans/done/015-hard-exit.md.
     if (int code = qorejs::hardExitCode(result.property("message").toString());
         code >= 0)
         return code;

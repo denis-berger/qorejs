@@ -6,7 +6,7 @@
 // sessions; a client disconnect tears that session down and waits for the next.
 //
 // Isolation is per connection: two clients do NOT share globals, the require
-// cache, or singletons (plans/tui-terminal-abstraction.md §7.3). The cost, as
+// cache, or singletons (plans/011-tui-terminal-abstraction.md §7.3). The cost, as
 // designed: all sessions share one event loop, so one session's SYNCHRONOUS
 // work (e.g. a Sql query) stalls the others — push heavy work to a Worker.
 //
@@ -35,7 +35,7 @@
 // (0x01 keys / 0x02 resize / 0x03 handshake) is IDENTICAL on both — on ws it
 // simply travels inside binary messages. Nothing in lib/tui changes.
 //
-// Per-peer authorization (plans/remote-authz.md §6) is ws/wss only: the screen
+// Per-peer authorization (plans/021-remote-authz.md §6) is ws/wss only: the screen
 // seam has no metaobject to gate, so identity arrives as a `hello` TEXT frame,
 // resolves to a principal, and reaches the session as an initial `principal`
 // property (a document branches on it) — plus an optional principal→document

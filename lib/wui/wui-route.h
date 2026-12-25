@@ -8,7 +8,7 @@ class WuiPage;
 class WuiRouter;
 
 // A delegate that exists only while the Router's path matches `path` (plans/
-// wui.md §5.3): created when the route becomes active, destroyed when it stops
+// 020-wui.md §5.3): created when the route becomes active, destroyed when it stops
 // — a page the user is not on costs no nodes and no bindings. A slot, like
 // Repeater: it takes its place among its parent's children.
 //

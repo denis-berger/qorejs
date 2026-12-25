@@ -1,6 +1,6 @@
 #!/usr/bin/env qorejs
 // Serve MANY Tui Screens from one process — one per TCP connection. This is the
-// use case the whole terminal abstraction exists for (plans/tui-terminal-
+// use case the whole terminal abstraction exists for (plans/011-tui-terminal-
 // abstraction.md §6): the old single `s_active` pointer forced one Screen per
 // process; the registry lets N coexist on one event loop. Each incoming socket
 // gets its own Screen wrapped around a StreamTty (a StreamTty owns no controlling

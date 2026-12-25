@@ -2,7 +2,7 @@ import QtQml
 import Tui
 
 // Byte-level pin of TuiTerminal::present() force rule on InlineBottom
-// (plan tui-terminal-abstraction.md Slice B). Captures the actual wire bytes
+// (plan 011-tui-terminal-abstraction.md Slice B). Captures the actual wire bytes
 // via BufferAnsiTty and asserts the three "stale-diff" causes:
 //   - first frame        -> FULL (region-top ED erase prefix + emitFull)
 //   - 1-cell mutate      -> DIFF (shorter; NO erase prefix)

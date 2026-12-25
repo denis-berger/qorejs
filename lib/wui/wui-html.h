@@ -2,7 +2,7 @@
 
 #include <QString>
 
-// HTML text helpers for the server-side first paint (plans/wui.md §9.13b).
+// HTML text helpers for the server-side first paint (plans/020-wui.md §9.13b).
 // Every piece of markup the server emits is BUILT here from parts, never copied
 // through from a document value — the same by-construction safety the browser
 // patcher has (it builds with createElement, never innerHTML).

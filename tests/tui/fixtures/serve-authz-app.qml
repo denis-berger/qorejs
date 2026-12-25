@@ -1,7 +1,7 @@
 import QtQml
 import Tui
 
-// Served Screen for the screen-seam authz tests (plans/remote-authz.md §6).
+// Served Screen for the screen-seam authz tests (plans/021-remote-authz.md §6).
 // Declares `principal` — the initial property the host sets BEFORE
 // componentComplete under per-peer authorization — and renders it, so a test
 // confirms identity reached the document. Emits one log record per tick in a

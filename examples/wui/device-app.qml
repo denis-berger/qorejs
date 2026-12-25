@@ -2,7 +2,7 @@ import QtQml
 import Wui
 import Device
 
-// One app, three homes (plans/wui-local-home.md §2/§7): a Wui document whose
+// One app, three homes (plans/027-wui-local-home.md §2/§7): a Wui document whose
 // only device access is `import Device`. Which relay sits behind the module is
 // a deployment choice, never a code change:
 //

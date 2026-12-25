@@ -1,6 +1,6 @@
 // qorejs `--remote-state` host — embedded (qrc:/qorejs/remote-state-host.js),
 // driven by runRemoteState() in remote-mode.cpp. The rung-5 device-state seam,
-// CLIENT half (plans/tui-remote.md §6.2).
+// CLIENT half (plans/009-tui-remote.md §6.2).
 //
 // Connects to a `--serve-state` device, codegens the `Device` proxy module from
 // the InterfaceDesc it sends, then loads an ordinary app document that just
@@ -19,7 +19,7 @@
 //       QOREJS_REMOTE_TOKEN      admission secret (upgrade header), shared
 //       QOREJS_REMOTE_PRINCIPAL_TOKEN  this peer's identity for the `hello`
 //                                (defaults to QOREJS_REMOTE_TOKEN)
-//       QOREJS_DEVICE_CACHE=<dir>  offline start (plans/wui-local-home.md §4):
+//       QOREJS_DEVICE_CACHE=<dir>  offline start (plans/027-wui-local-home.md §4):
 //                                every `iface` frame is cached there per
 //                                endpoint; a later start WITH an app document
 //                                and a cached entry loads the app at once,
@@ -63,7 +63,7 @@ function main() {
     var appName = argv[2] || "";
     if (!bind)
         return fail("usage: qorejs --remote-state <host:port> [app.qml]");
-    // `ble:[name]` — the BLE link kind (plans/wui-local-home.md §8.3), wasm
+    // `ble:[name]` — the BLE link kind (plans/027-wui-local-home.md §8.3), wasm
     // page host only: the page owns Web Bluetooth and hands whole frames to
     // the global `BleLink` (wasm/in-page-socket.*), a WebSocket look-alike.
     var BLE = bind.indexOf("ble:") === 0;
@@ -248,7 +248,7 @@ function main() {
     ws.message.connect(onIfaceFrame);
     ws.connected.connect(function () {
         connected = true;
-        // Per-peer authorization identity (plans/remote-authz.md §2): an authz-
+        // Per-peer authorization identity (plans/021-remote-authz.md §2): an authz-
         // configured device WITHHOLDS its interface until it sees this, so send it
         // the moment the socket is up. Harmless on a non-authz device: it ignores
         // `hello` and has already pushed `iface`.

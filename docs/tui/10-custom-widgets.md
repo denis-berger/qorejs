@@ -137,4 +137,4 @@ lets one document mix both — see [Skins](12-skins.md).
   existing widgets.
 - See also: `examples/tui/tui-qml-widgets.qml`, `tui-qml-gallery.qml`, the
   `lib/tui-qml/` reference widgets, and the design notes in
-  `plans/done/tui-themes-styles.md`.
+  `plans/done/007-tui-themes-styles.md`.

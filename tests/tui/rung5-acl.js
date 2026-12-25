@@ -1,5 +1,5 @@
 // Raw-protocol client for the rung-5 device-state seam — the ACL/negative half
-// (plans/tui-remote.md §10.7). Speaks the wire DIRECTLY (one `qore:httpserver`
+// (plans/009-tui-remote.md §10.7). Speaks the wire DIRECTLY (one `qore:httpserver`
 // WebSocket, hand-built JSON frames), with no proxy module and no relay.
 //
 //   qorejs tests/tui/rung5-acl.js <host:port> [hold-ms]

@@ -3,7 +3,7 @@
 #include <QtGlobal>
 
 // Minimal declaration of the subset of SEGGER's J-Link DLL interface this
-// plugin calls at runtime (plans/done/rtt-terminal.md § "The ABI header").
+// plugin calls at runtime (plans/done/022-rtt-terminal.md § "The ABI header").
 //
 // LICENSING POSTURE: no SEGGER header, SDK or source is used, copied or
 // redistributed here — this file is written from scratch, the same posture as

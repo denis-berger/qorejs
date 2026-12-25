@@ -9,7 +9,7 @@ with the highest-impact ones illustrated.
 > bindings`** — ~36 numbered entries. Source comments and tests cite them as
 > `quirk #N`, so that list stays authoritative and this page **does not renumber
 > or copy it**; it's the readable map. The standing audit of which entries are
-> stale/over-broad lives in [`plans/v4-quirks.md`](../../plans/v4-quirks.md)
+> stale/over-broad lives in [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md)
 > (verify a quirk's real scope before letting it constrain a design). For the
 > *scripter*-facing subset, see [`docs/qorejs/13-gotchas.md`](../qorejs/13-gotchas.md).
 
@@ -99,5 +99,5 @@ The biggest category — how C++ types cross into JS.
 ## See also
 
 - `CLAUDE.md § V4 quirks` — the canonical numbered list (cited as `quirk #N`).
-- [`plans/v4-quirks.md`](../../plans/v4-quirks.md) — the staleness audit.
+- [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md) — the staleness audit.
 - [Adding a binding](02-adding-a-binding.md) · [Runtime & events](04-runtime-and-events.md).

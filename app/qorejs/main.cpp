@@ -95,7 +95,7 @@ int main(int argc, char** argv)
 
 #ifdef Q_OS_WASM
     {
-        // WebAssembly hosts (plans/wui-local-home.md §8.1/§8.2, §3.A): no argv
+        // WebAssembly hosts (plans/027-wui-local-home.md §8.1/§8.2, §3.A): no argv
         // in a browser tab — the page URL's query picks the mode. Boots the
         // engine, evaluates an embedded host script, and never "returns" from
         // exec() (the browser owns the loop).

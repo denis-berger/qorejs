@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVariantMap>
 
-// RttBackend — the transport seam behind JsRttSession (plans/done/rtt-terminal.md §D1).
+// RttBackend — the transport seam behind JsRttSession (plans/done/022-rtt-terminal.md §D1).
 //
 // A plain QObject with no QML macro: this type never crosses into JS or QML.
 // Callers name a transport once, in JsRttSession::open()'s option map; every

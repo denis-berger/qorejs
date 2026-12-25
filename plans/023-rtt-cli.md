@@ -1,7 +1,7 @@
 # `rtt` — folding the RTT tooling into a hierarchical CLI
 
 > **Status: BUILT (2026-08-04), all three rungs.** Successor entry to
-> `plans/done/rtt-terminal.md`'s closing "NEXT (idea, not started)". Adds one
+> `plans/done/022-rtt-terminal.md`'s closing "NEXT (idea, not started)". Adds one
 > example (`examples/rtt-cli.js`), a small extension to `lib/cli.js` (custom
 > verbs on container nodes + verb help text + the typed `dispatchOk`), and
 > retires `examples/rtt-tui.js` into a verb. No change to `Qore.JLink`; one
@@ -167,7 +167,7 @@ byte count to stderr on the way out so stdout stays pure capture.
 Question 3. `writeLine(cmd)` on the shell channel, accumulate `textReceived`,
 finish on a `gap` ms lull in traffic or at `timeout`, print what arrived, exit.
 
-Two device facts from `plans/done/rtt-terminal.md` shape it: **the device echoes
+Two device facts from `plans/done/022-rtt-terminal.md` shape it: **the device echoes
 what it receives**, so the first echoed line is dropped from the output by
 default (`echo=true` keeps it); and **Zephyr's output is ANSI-coloured**, so the
 default strips SGR/cursor sequences for a clean grep, with `raw=true` to keep
@@ -183,7 +183,7 @@ Instantiates `examples/rtt-tui.qml` with the same properties
 modal shell used to be REFUSED — `cli.runTui` holds an `InlineRegion` on the
 controlling terminal and `rtt-tui.qml` is a second one, which the
 one-controlling-terminal guard (`tui-screen-base.cpp`) rejects, correctly. The
-fix is `plans/done/tui-from-repl.md`'s mechanism (`InlineRegion.fullscreen` + a
+fix is `plans/done/019-tui-from-repl.md`'s mechanism (`InlineRegion.fullscreen` + a
 `done(result)` modal contract) minus the C++: `lib/cli.js` gained
 `core.openModal(url, props) -> Promise` + `setModalHandler(fn)`, and
 `lib/cli-tui.qml` implements the handler — it parks the request on a
@@ -313,7 +313,7 @@ surface; neither touches the grammar.
 ## Docs
 
 `docs/qorejs/09-cli-args.md` is about `QCommandLineParser` and is NOT the right
-home. The hierarchical CLI has no user-facing doc yet (`plans/hierarchical-cli.md`
+home. The hierarchical CLI has no user-facing doc yet (`plans/018-hierarchical-cli.md`
 is the design note); the `rtt` tool is a good excuse to write one — but that is
 a separate deliverable. Minimum here: the header comment in
 `examples/rtt-cli.js` carries the usage block, and `examples/README.md` gains

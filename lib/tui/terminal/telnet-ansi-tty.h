@@ -13,7 +13,7 @@
 
 // TelnetTty — a TuiAnsiTty speaking the telnet wire protocol (RFC 854/855;
 // NAWS RFC 1073; TTYPE RFC 1091) over any open QIODevice: the sock-level
-// twin of StreamTty for STOCK telnet clients (plans/done/interactive-hosting.md
+// twin of StreamTty for STOCK telnet clients (plans/done/005-interactive-hosting.md
 // remainder 2 — "D's remote/multiplexed transport half"). The host detects a
 // telnet peer (its first inbound byte is IAC; a qorejs stream client's first
 // frame byte is a type 0x01-0x03) and asks the Screen for this wrapper via

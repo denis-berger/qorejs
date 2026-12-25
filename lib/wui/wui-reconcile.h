@@ -4,7 +4,7 @@
 #include <QStringList>
 #include <QVector>
 
-// Keyed list reconciliation (plans/wui.md §6.5) as a pure function: old keys +
+// Keyed list reconciliation (plans/020-wui.md §6.5) as a pure function: old keys +
 // new keys -> which old row each new row continues, and which old rows die.
 // Kept free of Repeater, QML and the wire so a TuiRepeater backport is an
 // extraction, not a rewrite (§6.5.9).

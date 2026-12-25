@@ -169,7 +169,7 @@ function forgetAvahiHostName() {
 // fetch of http://evil.example:port/ returns, and that request carries
 // `Host: evil.example`. Served by IP literal, localhost, or a host named on
 // QOREJS_ALLOW_ORIGIN — anything else gets the empty shell, whose content
-// then arrives over the (Origin-checked) WebSocket. (plans/wui.md §9.13b)
+// then arrives over the (Origin-checked) WebSocket. (plans/020-wui.md §9.13b)
 function trustedHost(got) {
     var host = String(got["host"] || "").toLowerCase();
     if (!host) return false;
@@ -227,7 +227,7 @@ function browserOriginOk(got) {
 // `helloIdentifies` (the state seam only, whose protocol has an in-band
 // `hello`): a browser from an EXPLICITLY allow-listed foreign Origin may pass
 // without a session and identify by `hello` instead — the wasm client
-// (plans/wui-local-home.md §6) is such a browser, with a token in hand. Safe
+// (plans/027-wui-local-home.md §6) is such a browser, with a token in hand. Safe
 // against hijacking because the hello token, unlike a cookie, is never sent
 // on a page's behalf. The device's own page is not exempt: it keeps the
 // refuse-then-login flow. Never pass it from a host without `hello`.
@@ -298,7 +298,7 @@ function installAuth(server, warn, sessions, helloIdentifies) {
 
 // --------------------------------------------------------------- web session --
 
-// Browser sessions (plans/wui.md §9.9a): a login route trades a credential the
+// Browser sessions (plans/020-wui.md §9.9a): a login route trades a credential the
 // deployment already knows (a QOREJS_REMOTE_TOKENS/ACL token, or the legacy
 // QOREJS_REMOTE_TOKEN as the full-surface "@") for an HttpOnly cookie, so the
 // token never has to live where page script can read it.
@@ -412,7 +412,7 @@ function webSessions(principalSet) {
     };
 }
 
-// Browser login routes (plans/wui.md §9.9a), shared by --serve-state and
+// Browser login routes (plans/020-wui.md §9.9a), shared by --serve-state and
 // --serve-web. All three answer JSON; explicit routes beat a /_qore/ static
 // mount.
 //   POST /_qore/login    {"token": "..."} (or token=... form-encoded)
@@ -451,7 +451,7 @@ function installWebLogin(server, sessions, log) {
         if (!ok) {
             log("✋ login refused from", (req.headers && (req.headers["Origin"] || req.headers["origin"])) || "(no origin)");
             // A failed guess costs the guesser a beat. Serial guessing only —
-            // this is not rate limiting (plans/remote-authz.md §7, deferred).
+            // this is not rate limiting (plans/021-remote-authz.md §7, deferred).
             return new Promise(function (resolve) {
                 setTimeout(function () { resolve(json(401, { error: "unauthorized" })); }, 300);
             });
@@ -479,7 +479,7 @@ function installWebLogin(server, sessions, log) {
 // Per-peer authorization is layered ON TOP of the upgrade gate (installAuth):
 // admission answers "may this peer open a socket"; identity answers "who is it
 // and what may it touch". The credential traverses the application channel as a
-// `hello` frame (plans/remote-authz.md §2), not the upgrade verdict — correlating
+// `hello` frame (plans/021-remote-authz.md §2), not the upgrade verdict — correlating
 // the two needs C++ this layer can simply not need.
 //
 // Deployment supplies the role (principal → role); the document supplies the
@@ -698,7 +698,7 @@ function injectRemoteRecord(rec, prefix) {
 
 // --------------------------------------------------------------- discovery --
 
-// mDNS / DNS-SD (plans/wui-local-home.md §6): announce a bound host as
+// mDNS / DNS-SD (plans/027-wui-local-home.md §6): announce a bound host as
 // `_qorejs._tcp` through Avahi on the system D-Bus (the dlopen'd Qore.DBus
 // plugin), so a phone or a native client finds `<hostname>.local:<port>`
 // without knowing the IP. TXT: `mode=` (state | web | screen) and `scheme=`

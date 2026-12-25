@@ -12,7 +12,7 @@
 //   #2 a `set` submits only DIRTY fields. Old code re-sent the whole pre-filled
 //      row, re-firing NOTIFY on every untouched qobject prop and clobbering a
 //      concurrent edit to a field the user never touched.
-//   #3 a `set` targets the row the user SEES, by id (plans/done/cli-wui.md §4.1).
+//   #3 a `set` targets the row the user SEES, by id (plans/done/024-cli-wui.md §4.1).
 //      Old code indexed a fresh print by tbl.currentIndex, so a row vanishing
 //      above the cursor between draw and edit pre-filled AND wrote the
 //      neighbour below it.

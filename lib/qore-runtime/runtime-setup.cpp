@@ -27,7 +27,7 @@
 // singletons (Sys/Crypto/Bytes) declaratively, so any QML host can
 // `import Qore`. For plain `.js` scripts we alias the SAME singleton instances
 // to bare globals — one backing object, two seams (per the host-portability
-// rule in plans/js-additional-bindings.md). Types are resolved off the import
+// rule in plans/done/012-js-additional-bindings.md). Types are resolved off the import
 // path, so this must run AFTER addHostImportPaths() below.
 static void aliasQoreSingletons(QQmlEngine* engine)
 {

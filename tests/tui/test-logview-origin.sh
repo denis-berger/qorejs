@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LogView.originFilter (plans/tui-remote.md §6.4). Log.history() is the
+# LogView.originFilter (plans/009-tui-remote.md §6.4). Log.history() is the
 # PROCESS-wide ring, while a `qorejs --serve` host runs one engine per client —
 # so a LogView inside a served document shows every OTHER client's records
 # unless it is scoped to its own session. Headless (QOREJS_TTY=buffer): the

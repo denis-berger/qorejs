@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rung-5 state seam — MULTI-CLIENT (plans/tui-remote.md §10.5).
+# Rung-5 state seam — MULTI-CLIENT (plans/009-tui-remote.md §10.5).
 #
 # The single-client refusal was lifted once the §10.5a defect behind it was
 # fixed (a GC'd HttpServer, lib/qore-core/gc-pin.h). Three claims here, none of

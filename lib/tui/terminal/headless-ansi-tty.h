@@ -16,7 +16,7 @@
 // This retires the Slice-A invariant that forced LocalTtyAnsiTty to keep an
 // uncached size() and unconditional write() for the piped path: LocalTtyAnsiTty
 // is now interactive-only, and the deterministic 80x24 lives here. See
-// plans/tui-terminal-abstraction.md, Slice A.1 + gotcha #2.
+// plans/011-tui-terminal-abstraction.md, Slice A.1 + gotcha #2.
 //
 // Header-only: adds no signals/properties, so no Q_OBJECT / moc / .cpp.
 class HeadlessTty : public TuiAnsiTty {

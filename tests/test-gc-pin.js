@@ -9,7 +9,7 @@
 // `closed` — so a JS closure still holding one threw a TypeError on the next
 // send(), and that throw, escaping a NOTIFY handler, wedged V4 signal->JS
 // dispatch for the whole process. That is the chain behind the multi-client
-// state-seam failure in plans/tui-remote.md §10.5a: `--serve-state`'s server is
+// state-seam failure in plans/009-tui-remote.md §10.5a: `--serve-state`'s server is
 // a local of main(), so it was collectable the moment main() returned.
 //
 // Each case here drops the handle, forces `gc()`, and asserts the resource is

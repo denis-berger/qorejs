@@ -5,7 +5,7 @@
 #include "tui/render/cell-buffer.h"  // BorderGlyphs
 
 // The glyph layer of the TUI theming model (sibling of the color palette; see
-// plans/tui-themes-styles.md "Glyph layer").  Pure functions mapping a preset
+// plans/done/007-tui-themes-styles.md "Glyph layer").  Pure functions mapping a preset
 // NAME + the resolved `unicode` flag to concrete chrome characters.  Every
 // preset preserves the column footprint of its role, so a glyph swap is
 // repaint-only (no relayout).  When `unicode` is false the ASCII fallback form

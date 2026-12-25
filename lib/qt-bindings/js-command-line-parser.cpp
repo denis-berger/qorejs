@@ -14,7 +14,7 @@
 // after process() --help/--version — this unwinds the rest of the current
 // engine.evaluate() at once. reportIfError() (lib/qore-runtime/runner.cpp)
 // recognizes the sentinel and returns `code` silently; main() returns it
-// WITHOUT entering the event loop. See plans/hard-exit.md.
+// WITHOUT entering the event loop. See plans/done/015-hard-exit.md.
 //
 // throwError() from a Q_INVOKABLE sets a pending exception: control returns
 // here normally, but the JS frame for the call throws, aborting everything

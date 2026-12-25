@@ -26,19 +26,19 @@
   socket). One shared engine → shared state across connections. Tests:
   `tests/test-telnet-repl.js`, `tests/test-console-server.js`.
 - **D — local half**: the Tui REPL front-end (part of A) plus the modal-TUI
-  design in `plans/done/tui-from-repl.md`.
+  design in `plans/done/019-tui-from-repl.md`.
 
 ## Remainder 1 — C's production shape: per-connection engine isolation — LANDED
 
 **Resolved in favour of shape B (same-thread multi-engine), 2026-07-27.** Both
 samples now give every connection its own engine over the ONE process tracker:
 `examples/telnet-repl.js` via the new JS `Session` primitive
-(`lib/qore-runtime/session.{h,cpp}`, see `plans/tui-terminal-abstraction.md`
+(`lib/qore-runtime/session.{h,cpp}`, see `plans/011-tui-terminal-abstraction.md`
 §7.3), `examples/embed/console-server.cpp` by calling `installRuntimeOn` per
 `ConsoleSession` — the C++ shape an embedder copies. A global set on one `nc`
 session is invisible on the other, and killing one leaves the other usable
 (`tests/test-telnet-repl-isolation.js`, `tests/test-console-server.js`).
-Thread-per-connection stays deferred: it is the same infrastructure `wui.md`
+Thread-per-connection stays deferred: it is the same infrastructure `020-wui.md`
 §9.6a parks, and nothing has measurably stalled the loop yet.
 
 The original sketch, kept for the threaded variant when it is needed:
@@ -63,11 +63,11 @@ the other.
 
 Designed elsewhere; this doc just records the join:
 
-- **Enabler**: `plans/tui-terminal-abstraction.md` — detach Screen from fd 0/1
+- **Enabler**: `plans/011-tui-terminal-abstraction.md` — detach Screen from fd 0/1
   (`TuiAnsiTty`/`TuiTerminal`), relax the `s_active` singleton, per-instance
   raw-mode/restore, telnet IAC / NAWS for the socket case.
-- **Remote axis**: `plans/tui-remote.md` (state seam / scene seam / cell relay).
-- **Local axis**: `plans/done/tui-from-repl.md` (modal TUI from the REPL prompt).
+- **Remote axis**: `plans/009-tui-remote.md` (state seam / scene seam / cell relay).
+- **Local axis**: `plans/done/019-tui-from-repl.md` (modal TUI from the REPL prompt).
 
 A socket *REPL* (Remainder 1) covers most "connect in and poke at it" needs
 without any of this; the TUI-over-transport refactor is its own milestone only
@@ -112,7 +112,7 @@ resize + keys), `tests/tui/test-serve-telnet.sh` (scripted telnet peer against
 Verbatim copy of the CLAUDE.md "Open topics" entry, moved here to keep
 CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
 
-- **Interactive hosting** — `plans/done/interactive-hosting.md`: A (CLI REPL) and
+- **Interactive hosting** — `plans/done/005-interactive-hosting.md`: A (CLI REPL) and
   B (embed `installRuntimeOn` + shared-tracker multi-engine) both LANDED; the
   REPL is `qorejs -i` over the shared `Repl` core (exposed to JS as the global
   `repl`, so a telnet/Tui front-end reuses the same `evaluate`/`evaluateLogged`).

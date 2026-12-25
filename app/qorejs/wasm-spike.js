@@ -1,4 +1,4 @@
-// qorejs WASM spike (plans/wui-local-home.md §8.1) — qrc:/qorejs/wasm-spike.js.
+// qorejs WASM spike (plans/027-wui-local-home.md §8.1) — qrc:/qorejs/wasm-spike.js.
 // Boots the state-seam WebSocket client in the browser against a desktop
 // `qorejs --serve-state` and logs every protocol frame to the console. Proves
 // engine + seam, no renderer.

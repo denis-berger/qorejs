@@ -1,4 +1,4 @@
-// Capability elements (plans/wui.md §9.12a), driven by wui-dom-check.js caps
+// Capability elements (plans/020-wui.md §9.12a), driven by wui-dom-check.js caps
 // against a fake navigator: a click-bound Clipboard inside its button, a
 // method-form one whose Promise settles, fails or is cut off by a drop, and
 // the state each reports (permission / reason / available); a Notification

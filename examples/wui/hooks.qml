@@ -20,7 +20,7 @@
 //
 // A hook never writes a property: what comes back is a signal the document
 // declared on that element (`signal picked(var point)`), and the server checks
-// it like any event (plans/wui.md §9.8a, §9.9b rule 7).
+// it like any event (plans/020-wui.md §9.8a, §9.9b rule 7).
 //
 // Reads /proc, so Linux only.
 import QtQml

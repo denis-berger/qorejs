@@ -15,7 +15,7 @@
 //
 // JS-mode-only (the QCommandLineParser path); exit() itself stays deferred
 // (timer/signal/REPL callers expect a request, not an abort). See
-// plans/hard-exit.md.
+// plans/done/015-hard-exit.md.
 
 namespace qorejs {
 

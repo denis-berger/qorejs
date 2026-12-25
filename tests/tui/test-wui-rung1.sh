@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # WUI rung 1, slice 1 — `qorejs --serve-web`: a Wui document rendered by a
-# browser over the tree-sync (plans/wui.md §8 steps 2–4, §11.2).
+# browser over the tree-sync (plans/020-wui.md §8 steps 2–4, §11.2).
 #
 #   1. the element files are what codegen.js makes of wui-schema.json;
 #   2. the HTTP surface: the shell at /, the patcher, --web-root assets — and
@@ -17,7 +17,7 @@
 #   8. the keyed Repeater (… list): frames per update kind, DOM node identity,
 #      focus(), duplicate keys, count + unkeyed models — and TodoMVC (… todo,
 #      examples/wui/todo.qml), whose edit-in-place row surviving other rows'
-#      updates is the plans/wui.md §6.5 acceptance test;
+#      updates is the plans/020-wui.md §6.5 acceptance test;
 #   9. Router/Route/Viewport, hash and path mode, incl. the deep-link shell
 #      fallback (… route / path); a tab resuming its session within the grace
 #      period — drafts, focus, caret back, a server write during the outage
@@ -45,7 +45,7 @@
 #  13. the client-script language floor (docs/wui/spec.md §3.2, … floor): the
 #      host compiles every named script (V4 parse, never run) and warns on
 #      out-of-floor syntax — in-floor scripts stay silent, the document serves.
-#  14. the local Device back (--device, plans/wui-local-home §2/§4, … devhome):
+#  14. the local Device back (--device, plans/027-wui-local-home §2/§4, … devhome):
 #      `import Device` bridged in-process to a device document — live state,
 #      method Promise, signal forwarding, `_` members hidden; a broken device
 #      document fails at startup.

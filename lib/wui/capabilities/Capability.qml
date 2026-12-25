@@ -1,4 +1,4 @@
-// The device half every capability element shares (plans/wui.md §9.12a) — a
+// The device half every capability element shares (plans/020-wui.md §9.12a) — a
 // browser-only Web API (the clipboard, notifications, sound, position) as a
 // non-visual element of the document, homed in the browser and mirrored in.
 // Not used directly: Clipboard {}, Notification {}, SoundEffect {},
