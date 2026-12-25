@@ -5,22 +5,31 @@
 #include <QUrlQuery>
 #include <QtDebug>
 
-#include <algorithm>
-
 namespace {
 
-QString normalized(QString p)
+QStringList decodedSegments(const QString& path)
 {
-    if (!p.startsWith(u'/'))
-        p.prepend(u'/');
-    while (p.size() > 1 && p.endsWith(u'/'))
-        p.chop(1);
-    return p;
+    QStringList out;
+    for (const QString& s : path.split(u'/', Qt::SkipEmptyParts))
+        out << QUrl::fromPercentEncoding(s.toUtf8());
+    return out;
 }
 
-QStringList segments(const QString& p)
+// One spelling per path, whoever wrote it (`/a b/`, `/a%20b`): split BEFORE
+// decoding, so an encoded `/` stays inside its segment.
+QString canonical(const QString& path)
 {
-    return normalized(p).split(u'/', Qt::SkipEmptyParts);
+    QString out;
+    for (const QString& s : decodedSegments(path))
+        out += u'/' + QString::fromLatin1(QUrl::toPercentEncoding(s, "!$&'()*+,;=:@"));
+    return out.isEmpty() ? QStringLiteral("/") : out;
+}
+
+WuiRouter::Location split(const QString& pathAndQuery)
+{
+    const qsizetype q = pathAndQuery.indexOf(u'?');
+    return {canonical(q < 0 ? pathAndQuery : pathAndQuery.left(q)),
+            q < 0 ? QString() : pathAndQuery.mid(q + 1)};
 }
 
 } // namespace
@@ -56,25 +65,20 @@ bool WuiRouter::perViewerEffective() const
 
 QStringList WuiRouter::locations() const
 {
-    QStringList out{m_path};
+    QStringList out{m_loc.path};
     for (const QString& p : m_peerLocs)
-        if (!out.contains(p))
+        if (p != m_loc.path)
             out.append(p);
     return out;
 }
 
-void WuiRouter::setPeerLocations(const QStringList& paths)
+void WuiRouter::setPeerLocations(QStringList paths)
 {
-    QStringList next;
-    for (const QString& p : paths) {
-        const QString norm = pathOf(p);
-        if (!norm.isEmpty() && !next.contains(norm))
-            next.append(norm);
-    }
-    std::sort(next.begin(), next.end());
-    if (next == m_peerLocs)
+    paths.removeDuplicates();
+    paths.sort();
+    if (paths == m_peerLocs)
         return;
-    m_peerLocs = next;
+    m_peerLocs = paths;
     emit locationsChanged();
 }
 
@@ -97,45 +101,51 @@ void WuiRouter::componentComplete()
     m_page->setRouter(this);
 }
 
-QString WuiRouter::href() const
+WuiRouter::Location WuiRouter::locate(const QString& loc) const
 {
-    const QString pq = m_rawQuery.isEmpty() ? m_path : m_path + u'?' + m_rawQuery;
+    const qsizetype h = loc.indexOf(u'#');
+    if (m_mode == Hash)
+        return split(h < 0 ? QString() : loc.mid(h + 1));
+    return split(h < 0 ? loc : loc.left(h));
+}
+
+QString WuiRouter::hrefOf(const Location& l) const
+{
+    const QString pq = l.query.isEmpty() ? l.path : l.path + u'?' + l.query;
     return m_mode == Hash ? u'#' + pq : pq;
 }
 
-bool WuiRouter::setLocation(const QString& pathAndQuery)
+QString WuiRouter::href() const { return hrefOf(m_loc); }
+
+void WuiRouter::applyLocation(const Location& l, const std::function<void()>& moved)
 {
-    const int q = pathAndQuery.indexOf(u'?');
-    const QString rawPath = q < 0 ? pathAndQuery : pathAndQuery.left(q);
-    const QString rawQuery = q < 0 ? QString() : pathAndQuery.mid(q + 1);
-    const QString path = normalized(QUrl::fromPercentEncoding(rawPath.toUtf8()));
-    if (path == m_path && rawQuery == m_rawQuery)
-        return false;
-    m_path = path;
-    m_rawQuery = rawQuery;
+    if (l == m_loc)
+        return;
+    m_loc = l;
+    m_path = u'/' + decodedSegments(l.path).join(u'/');
     m_query.clear();
-    const QUrlQuery uq(rawQuery);
+    const QUrlQuery uq(l.query);
     for (const auto& item : uq.queryItems(QUrl::FullyDecoded))
         m_query.insert(item.first, item.second);
+    if (moved)
+        moved();
     emit pathChanged();
-    return true;
-}
-
-void WuiRouter::applyLocation(const QString& loc)
-{
-    const int h = loc.indexOf(u'#');
-    if (m_mode == Hash)
-        setLocation(h < 0 ? QString() : loc.mid(h + 1));
-    else
-        setLocation(h < 0 ? loc : loc.left(h));
 }
 
 void WuiRouter::go(const QString& to, bool replace)
 {
-    if (!setLocation(to) && !replace)
-        return;
-    if (m_page)
-        m_page->navigated(href(), replace);
+    // In path mode a fragment is the browser's, not part of the path.
+    const Location l = m_mode == Hash ? split(to) : locate(to);
+    const auto announce = [this, l, replace] {
+        if (m_page)
+            m_page->navigated(l, replace);
+    };
+    // Already there: only `replace` has something to say — or, when each viewer
+    // has its own location, the viewers who are elsewhere (§9.18a).
+    if (l == m_loc && (replace || perViewerEffective()))
+        announce();
+    else
+        applyLocation(l, announce);
 }
 
 void WuiRouter::navigate(const QString& to) { go(to, false); }
@@ -156,13 +166,13 @@ QVariant WuiRouter::match(const QString& pattern) const
 
 bool WuiRouter::matches(const QString& pattern, QVariantMap* params) const
 {
-    return matchesLoc(pattern, m_path, params);
+    return matchesPath(pattern, m_loc.path, params);
 }
 
-bool WuiRouter::matchesLoc(const QString& pattern, const QString& loc, QVariantMap* params) const
+bool WuiRouter::matchesPath(const QString& pattern, const QString& path, QVariantMap* params)
 {
-    const QStringList pat = segments(pattern);
-    const QStringList got = segments(loc);
+    const QStringList pat = pattern.split(u'/', Qt::SkipEmptyParts);
+    const QStringList got = decodedSegments(path);
     params->clear();
     for (int i = 0; i < pat.size(); ++i) {
         const QString& p = pat.at(i);
@@ -178,17 +188,4 @@ bool WuiRouter::matchesLoc(const QString& pattern, const QString& loc, QVariantM
             return false;
     }
     return got.size() == pat.size();
-}
-
-QString WuiRouter::pathOf(const QString& loc)
-{
-    // query and fragment off, percent-decoding as the browser would report it
-    QString p = loc;
-    const int h = p.indexOf(u'#');
-    if (h >= 0)
-        p.truncate(h);
-    const int q = p.indexOf(u'?');
-    if (q >= 0)
-        p.truncate(q);
-    return normalized(QUrl::fromPercentEncoding(p.toUtf8()));
 }

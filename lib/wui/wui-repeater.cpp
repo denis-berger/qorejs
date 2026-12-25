@@ -6,6 +6,8 @@
 #include <QSet>
 #include <QtDebug>
 
+#include <utility>
+
 WuiRepeater::WuiRepeater(QObject* parent) : WuiSlot(parent) {}
 
 WuiRepeater::~WuiRepeater()
@@ -40,8 +42,7 @@ void WuiRepeater::setKeyField(const QString& k)
         return;
     m_keyField = k;
     emit keyFieldChanged();
-    // Keys change meaning: nothing carries over.
-    clear();
+    m_reset = true;         // keys change meaning: nothing carries over
     sync();
 }
 
@@ -51,7 +52,7 @@ void WuiRepeater::setDelegate(QQmlComponent* d)
         return;
     m_delegate = d;
     emit delegateChanged();
-    clear();
+    m_reset = true;
     sync();
 }
 
@@ -138,7 +139,7 @@ void WuiRepeater::sync()
     if (!m_complete)
         return;
     // Creating a delegate or re-running a row's bindings can write page state
-    // that feeds `model` again; that reassignment is applied right after this
+    // that feeds `model` or `delegate` again; that is applied right after this
     // pass, never in the middle of it.
     if (m_syncing) {
         m_dirty = true;
@@ -147,6 +148,8 @@ void WuiRepeater::sync()
     m_syncing = true;
     do {
         m_dirty = false;
+        if (std::exchange(m_reset, false))
+            clear();
         syncOnce();
     } while (m_dirty);
     m_syncing = false;

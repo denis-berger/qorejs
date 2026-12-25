@@ -35,9 +35,14 @@ int WuiPage::actingViewer() const
     return m_sync ? m_sync->actingViewer() : 0;
 }
 
-bool WuiPage::hasViewer(int viewer) const
+bool WuiPage::hasViewer(int viewer, QObject* element) const
 {
-    return m_sync && m_sync->hasViewer(viewer);
+    return m_sync && m_sync->hasViewer(viewer, element);
+}
+
+int WuiPage::viewersOf(QObject* element) const
+{
+    return m_sync ? m_sync->viewersOf(element) : 0;
 }
 
 void WuiPage::setChannel(QObject* ch)
@@ -59,29 +64,26 @@ QVariantMap WuiPage::render(const QString& href, int breakpoint, const QString& 
 {
     if (!m_sync)
         return {};
-    QString renderLoc;      // §9.18a: this tab's own view, not the document's
+    // A hash-mode location never reaches the server (the fragment is not sent):
+    // it renders from the last location the browser reported (the wui_loc
+    // cookie), and the env handshake corrects a stale one.
+    const bool hash = m_router && m_router->mode() == WuiRouter::Hash;
+    const QString& known = hash ? loc : href;
+    WuiRouter::Location at;         // §9.18a: this tab's own view, not the document's
     if (!m_broadcast) {
-        // A hash-mode location never reaches the server (the fragment is not
-        // sent): it renders from the last location the browser reported (the
-        // wui_loc cookie), and the env handshake corrects a stale one.
-        if (m_router && m_router->mode() == WuiRouter::Path) {
-            if (!href.isEmpty())
-                m_router->applyLocation(href);
-        } else if (m_router && !loc.isEmpty()) {
-            m_router->applyLocation(loc);
-        }
+        if (m_router && !known.isEmpty())
+            m_router->applyLocation(m_router->locate(known));
         if (m_viewport && breakpoint >= -1 && breakpoint < m_viewport->count())
             m_viewport->applyIndex(breakpoint);
-    } else if (m_router && m_router->perViewerEffective()
-               && m_router->mode() == WuiRouter::Path && !href.isEmpty()) {
+    } else if (m_router && m_router->perViewerEffective()) {
         // A per-viewer broadcast page: the request's path renders its own
         // projection. The document's path (and every other viewer) is left
         // exactly as it was.
-        renderLoc = href;
+        at = m_router->locate(known);
     }
-    QVariantMap r = m_sync->render(renderLoc);
-    if (!m_broadcast && m_router && m_router->mode() == WuiRouter::Hash)
-        r.insert(QStringLiteral("loc"), m_router->href());
+    QVariantMap r = m_sync->render(at.path);
+    if (hash && (!m_broadcast || !at.path.isEmpty()))
+        r.insert(QStringLiteral("loc"), at.path.isEmpty() ? m_router->href() : m_router->hrefOf(at));
     return r;
 }
 
@@ -151,10 +153,10 @@ void WuiPage::deliverModal(WuiElement* el, bool show)
         m_sync->deliverModal(el, show);
 }
 
-void WuiPage::navigated(const QString& href, bool replace)
+void WuiPage::navigated(const WuiRouter::Location& to, bool replace)
 {
     if (m_sync)
-        m_sync->navigated(href, replace);
+        m_sync->navigated(to, replace);
 }
 
 void WuiPage::historyBack()

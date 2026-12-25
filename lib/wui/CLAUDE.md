@@ -19,6 +19,11 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
   peer, nav is never rebroadcast, a nested Route is document-routed.
 - A context property is set with `WuiSlot::setName()`, never
   `QQmlContext::setContextProperty()` (V4 quirk #42: the collector frees the name).
+- `connectNotify`/`disconnectNotify` can run under Qt's connection lock: post an
+  event there, never emit or call `sender()`.
+- A write the control could not have made (`readOnly`, disabled `Fieldset`, no such
+  `Option`) is dropped and answered with the device's value, not counted; only what
+  no honest browser sends is a violation. Tests: `tests/test-wui-sync.qml`.
 - Thread-per-connection parked (§9.6a): only a synchronous handler stalls —
   cure it with a `Worker`.
 - CLI web view (`lib/cli-web`) calls `core.exec` only, never `dispatch`; write

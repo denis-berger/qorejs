@@ -25,6 +25,8 @@
 // button's onClicked) goes to the browser that sent the event; called
 // outside one (a Timer, a device signal) it goes to every viewer, resolves on
 // the first success and rejects once every viewer failed (§9.12a rule 14).
+// "Viewer" is one whose view has this element: with `Router.perViewer`, one in
+// a Route is not there for everybody. For the others it is "disconnected".
 // Per connection there is one browser and both are the same. A state element
 // (PositionSource: one position from N phones means nothing) sets
 // _stateElement and is refused on a broadcast page: permission "unavailable",
@@ -44,7 +46,7 @@ Element {
 
     // --- internals ---
     property var _page: null
-    readonly property int _viewers: _page ? _page.viewers : 0
+    property int _viewers: 0                // those that have this element
     readonly property bool _shared: _page ? _page.broadcast : false
     property bool _stateElement: false
     readonly property bool _refused: _shared && _stateElement
@@ -78,7 +80,15 @@ Element {
         _settleFailed();
     }
 
-    on_ViewersChanged: _settleFailed()
+    Connections {
+        target: cap._page
+        function onViewersChanged() { cap._recount(); }
+    }
+
+    function _recount() {
+        _viewers = _page ? _page.viewersOf(cap) : 0;
+        _settleFailed();
+    }
 
     // Reject what can no longer succeed: everything when no browser is
     // attached, a call sent to one browser that failed or left, a call every
@@ -86,7 +96,7 @@ Element {
     function _settleFailed() {
         for (var k in _calls) {
             var c = _calls[k];
-            if (_viewers === 0 || (c.to && !_page.hasViewer(c.to))) {
+            if (_viewers === 0 || (c.to && !_page.hasViewer(c.to, cap))) {
                 delete _calls[k];
                 c.reject({ ok: false, error: "disconnected", reason: "disconnected" });
             } else if (c.failed > 0 && (c.to || c.failed >= _viewers)) {
@@ -96,22 +106,25 @@ Element {
         }
     }
 
+    // Gone with its Route or row: nobody is left to hear a reply.
+    Component.onDestruction: { _viewers = 0; _settleFailed(); }
+
     // An action: push `action(args)` to the browser hook, settle on its reply.
     // Inside an event handler on a broadcast page: to the acting browser only.
     function _call(action, args) {
         return new Promise((resolve, reject) => {
-            if (_viewers === 0 || _refused) {
+            var to = _shared ? _page.actingViewer() : 0;
+            if (_viewers === 0 || _refused || (to && !_page.hasViewer(to, cap))) {
                 var why = _refused ? "broadcast" : "disconnected";
                 reject({ ok: false, error: why, reason: why });
                 return;
             }
             var seq = ++_seq;
-            var to = _shared ? _page.actingViewer() : 0;
             _calls[seq] = { resolve: resolve, reject: reject, to: to, failed: 0, last: null };
             push("call", { seq: seq, action: action, args: args || [] }, to);
         });
     }
 
     // A Repeater delegate joins the element tree after its own completion.
-    Component.onCompleted: Qt.callLater(() => { _page = findPage(); })
+    Component.onCompleted: Qt.callLater(() => { _page = findPage(); _recount(); })
 }

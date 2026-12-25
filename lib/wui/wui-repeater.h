@@ -83,6 +83,7 @@ private:
     bool m_complete = false;
     bool m_syncing = false;
     bool m_dirty = false;
+    bool m_reset = false;          // every row is to be created anew
     bool m_warnedDuplicate = false;
     bool m_warnedNoKey = false;
 };

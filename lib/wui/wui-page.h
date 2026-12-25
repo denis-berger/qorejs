@@ -72,9 +72,12 @@ public:
     // 0 outside an event handler (a Timer, a device signal). With
     // Element.push(name, data, viewer) a component answers that browser only
     // (plans/020-wui.md §9.12a rule 14); hasViewer() says whether it is still
-    // attached.
+    // attached — and shows `element`, when one is named: with
+    // `Router.perViewer` not every viewer has every element. viewersOf() counts
+    // those who do; `viewers` notifies when that changes, too.
     Q_INVOKABLE int actingViewer() const;
-    Q_INVOKABLE bool hasViewer(int viewer) const;
+    Q_INVOKABLE bool hasViewer(int viewer, QObject* element = nullptr) const;
+    Q_INVOKABLE int viewersOf(QObject* element) const;
 
     void componentComplete() override;
 
@@ -86,7 +89,7 @@ public:
     void deliverFocus(WuiElement* el);                    // WuiElement::focus()
     void deliverPushes(WuiElement* el);                   // WuiElement::push()
     void deliverModal(WuiElement* el, bool show);         // WuiElement::showModal()/close()
-    void navigated(const QString& href, bool replace);    // Router.navigate()
+    void navigated(const WuiRouter::Location& to, bool replace);    // Router.navigate()
     void historyBack();                                   // Router.back()
     void mediaChanged();                                  // Viewport.breakpoints
 

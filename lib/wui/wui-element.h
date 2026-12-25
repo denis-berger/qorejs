@@ -85,6 +85,10 @@ public:
     // refused).
     bool hasHandler(const QMetaMethod& signal) const { return isSignalConnected(signal); }
 
+    // While watched (the sync core has it in the tree), a handler that comes or
+    // goes is announced: the browser listens only for what is handled.
+    void setWatched(bool on) { m_watched = on; }
+
     bool isComplete() const { return m_complete; }
 
     // `text` with the HTML specials escaped, for building `html` from data:
@@ -116,7 +120,8 @@ public:
     // hook reads in mounted()/updated() — that includes anything pushed while
     // the document was being built. Made by an element created on a live
     // page (a new delegate's Component.onCompleted), it is sent right after
-    // the element's insertion. `viewer` (a Page.actingViewer() token, 0 =
+    // the element's insertion (of more than 100 that wait for it, the later ones
+    // are dropped, as in the browser). `viewer` (a Page.actingViewer() token, 0 =
     // everyone) sends it to that one browser only — the capability elements'
     // reply-to-the-clicker routing (§9.12a rule 14); dropped when that viewer
     // has left or its view does not hold the element.
@@ -157,6 +162,13 @@ signals:
 
     // The child list changed after creation (the sync core diffs it).
     void childElementsChanged();
+    // Connections were made or cut, to any signal (while watched).
+    void handlersChanged();
+
+protected:
+    void connectNotify(const QMetaMethod&) override { announceHandlers(); }
+    void disconnectNotify(const QMetaMethod&) override { announceHandlers(); }
+    bool event(QEvent* e) override;
 
 private:
     static void appendData(QQmlListProperty<QObject>* list, QObject* obj);
@@ -169,6 +181,7 @@ private:
     void rebuildChildren();       // re-expand m_slots; emits childElementsChanged
     void dropSlot(WuiSlot* s);
     void requestModal(bool show); // showModal()/close() common walk-to-Page
+    void announceHandlers();
 
     QString m_tag;
     QString m_text;
@@ -189,8 +202,11 @@ private:
     QList<QObject*> m_resources;
     WuiElement* m_parentElement = nullptr;
     bool m_complete = false;
+    bool m_watched = false;
+    bool m_announcing = false;
     bool m_focusRequested = false;
     int m_modalRequested = -1;
     bool m_modalWarned = false;         // one tag-mismatch warning per element
     QList<Push> m_pushes;
+    bool m_pushWarned = false;
 };

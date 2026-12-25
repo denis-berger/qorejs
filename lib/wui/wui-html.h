@@ -29,6 +29,7 @@ bool isRawText(const QString& tag);
 // their content, other unknown tags dropped with their text kept. The output
 // is re-serialized from the tokens (text decoded, then escaped), so nothing in
 // the input reaches the browser as markup unless the allow-list rebuilt it.
+// Takes time in proportion to the length, whatever the input.
 QString sanitizeInline(const QString& html);
 
 // camelCase CSS property (the DOM style key, el.style[k]) -> its CSS name.

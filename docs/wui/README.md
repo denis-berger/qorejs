@@ -316,8 +316,15 @@ Button { text: "Next"; onClicked: router.navigate("/todo/8") }
 `Router` has `path` (without the query) and `query` (a map). Links, the back
 and forward buttons, a reload and a pasted link all move it.
 `navigate(path)` and `replace(path)` move it from the document, and `back()`
-goes back. `match("/todo/:id")` returns the captures, or `null` when the path
-does not match. A final `*` captures the rest. A `Route` creates its delegate
+goes back. A page may do so while it is being built: `router.replace("/login")`
+in a delegate's `Component.onCompleted` is a redirect, and that delegate is
+never shown. `match("/todo/:id")` returns the captures, or `null` when the path
+does not match. A final `*` captures the rest.
+
+`path` and `params` are plain text; the address bar shows them percent-encoded.
+A value put into a path is encoded by the document, so that a `/`, `?` or `#`
+in it stays part of it: `navigate("/item/" + encodeURIComponent(id))`.
+ A `Route` creates its delegate
 only while its pattern matches, so a page the user is not on costs nothing. A
 Route sits among its parent's children the way a `Repeater` does. Its
 delegate reads the captures as `params`, and moving between two matching paths
@@ -337,7 +344,10 @@ location instead — one viewer watches the overview while another digs into
 `/processes`. The document stays ONE document (shared state, shared chrome);
 only the routes are per viewer: a route is instantiated while any viewer (or
 the document) is on it, and each viewer's stream carries only the routes its
-own location matches. A server-side `router.navigate()` still moves everyone.
+own location matches. It works with hash URLs and with real paths. A
+server-side `router.navigate()` still moves everyone, `router.back()` inside an
+event handler only the viewer who caused the event. A `Route` inside another
+route's page follows the document's path, not the viewer's.
 Effective only under `--broadcast` — ignored otherwise.
 
 ## Viewport
@@ -454,7 +464,9 @@ The two directions are deliberately asymmetric:
   is being built. `push(name, data, page.actingViewer())` inside an event
   handler sends it to the browser that sent the event only (`actingViewer()`
   is 0 outside a handler, meaning everyone; `page.hasViewer(v)` says whether
-  that browser is still attached). A push from an element created on a live page (a new row's
+  that browser is still attached, `page.hasViewer(v, element)` whether it is on
+  a route that shows that element, and `page.viewersOf(element)` how many are).
+  A push from an element that is in no page yet waits for it, 100 at most. A push from an element created on a live page (a new row's
   `Component.onCompleted`) arrives after that row's `mounted()`.
 - **Hook → document.** `this.emit(name, data)` fires a signal that the document
   declared on that element: `signal picked(var point)`, with zero arguments or
@@ -663,11 +675,18 @@ take colours from custom properties the app can override (`CliWeb` uses
 Every frame a browser sends is treated as hostile. The device accepts only what
 the rendered page could legitimately send:
 
-1. the node exists in this connection's tree;
+1. the node exists in this connection's tree. A click on one that was just
+   removed is dropped, one on a node that never existed is a refused frame;
 2. the event is one the document handles on that node;
-3. the node and its ancestors are visible, and it is not `disabled`;
-4. a write targets an input-owned property (`value`, `checked`) and nothing else;
-5. arguments have the declared count and types, and strings are capped at 64 KiB;
+3. the node and its ancestors are visible, and it is not `disabled`, itself or
+   by a `Fieldset` around it (controls in that one's first `Legend` stay
+   enabled, as in HTML);
+4. a write targets an input-owned property (`value`, `checked`) and nothing
+   else. The value must be one the control could have: nothing for a `readOnly`
+   field, the value of an enabled `Option` for a `Select`, at most `maxLength`
+   characters. Others are dropped, and the browser shows the device's value again;
+5. arguments have the declared count and types, and strings are capped at 64 KiB.
+   A longer text in a field is dropped the same way;
 6. at most 100 frames/s (bursts of 200). After 20 refused frames the device
    closes the connection, and ends the session without a grace period;
 7. a [hook](#client-hooks)'s `emit` must come from a node that has a `hook`,

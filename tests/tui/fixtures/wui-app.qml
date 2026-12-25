@@ -85,4 +85,9 @@ Page {
         Option { attrs: ({ "data-k": "opt-x" }); value: "x"; text: "ex" }
     }
     Div { attrs: ({ "data-k": "tab0" }); tabIndex: 0; text: "focusable" }
+    // A handler connected and cut while the page is shown.
+    function answer() { late.text += "!" }
+    Button { id: late; attrs: ({ "data-k": "late" }); text: "late" }
+    Button { attrs: ({ "data-k": "arm" }); text: "arm"; onClicked: late.clicked.connect(page.answer) }
+    Button { attrs: ({ "data-k": "disarm" }); text: "disarm"; onClicked: late.clicked.disconnect(page.answer) }
 }

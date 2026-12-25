@@ -557,6 +557,23 @@ if (mode === "dom") {
             throw new Error("html update left nodes behind");
         pass("html: allow-list sanitized (script/img/onclick/javascript: gone), updates in place");
 
+        // --- a handler that comes and goes on a live page ---------------------
+        var wired = function () {
+            var id = Object.keys(app.nodes).filter(function (i) { return app.nodes[i].el === k("late"); })[0];
+            return Object.keys(app.nodes[id].listeners).length;
+        };
+        if (wired() !== 0) throw new Error("the browser listens for an event nobody handles");
+        k("arm").dispatch("click");
+        return until("wired", function () { return wired() === 1; }).then(function () {
+            k("late").dispatch("click");
+            return until("handled", function () { return k("late").text() === "late!"; });
+        }).then(function () {
+            k("disarm").dispatch("click");
+            return until("unwired", function () { return wired() === 0; });
+        });
+    }).then(function () {
+        pass("a handler connected later is wired, a cut one is not listened for");
+
         // --- a node the server destroys --------------------------------------
         k("kill").dispatch("click");
         return until("victim removed", function () {
@@ -700,9 +717,11 @@ if (mode === "dom") {
         kk("remove3").dispatch("click");
         return until("row3 gone", function () { return !kk("row3"); });
     }).then(function () {
-        // A removed row's node id is dead server-side (rule 1) — the runner
-        // greps the refusal.
-        appK._ws.send(JSON.stringify({ t: "ev", id: Number(label3), name: "doubleClicked", args: [] }));
+        // A removed row's node id is dead server-side (rule 1). A click can race
+        // the removal, so no number of them closes the connection: the rest of
+        // this test runs on it.
+        for (var late = 0; late < 30; late++)
+            appK._ws.send(JSON.stringify({ t: "ev", id: Number(label3), name: "doubleClicked", args: [] }));
         var c = types();
         if (c.rm !== 1 || c.ins || c.mv) throw new Error("remove cost " + JSON.stringify(c));
         if (order() !== "head,row1,row2,row4,tail") throw new Error("order " + order());

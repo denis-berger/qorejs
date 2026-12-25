@@ -68,7 +68,8 @@ Semantic notes the schema cannot carry:
   `cancelled` is informational (no default-action suppression beyond the
   standard rule); `closed` is the truth (Escape, close button, `close()`).
 - **Events relay only when the document listens** — an event exists on the
-  wire only if the app attached a handler (`ins`/`prop` `listen` list).
+  wire only if the app attached a handler (`ins` `listen` list, replaced by a
+  `listen` frame when handlers come or go).
 - **Default actions**: a handled `click`, `submit` or keyed event belongs to
   the document, not the platform — the client suppresses the platform
   default. UNVERIFIED for native platforms (what "default action" means
@@ -109,6 +110,7 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
 | `rm` | `id` | Destroy node. Under per-viewer projection, reaches whoever HAD it. |
 | `mv` | `id`, `parent`, `index` | Reposition. Index is per-peer under projection. |
 | `prop` | `id`, `name`, `value`, `epoch?` | Apply prop. With `epoch`: deliberate server write — cancel that prop's pending write-back, record the epoch. |
+| `listen` | `id`, `listen` | Wire exactly these events from now on. A frame for an event that was just unwired is dropped, not refused. |
 | `focus` | `id` | Focus the node. |
 | `modal` | `id`, `show` | Per-viewer modality: show/close a `Dialog`. Stale (unknown id / non-dialog) frames are dropped; never fatal. |
 | `push` | `id`, `name`, `data` | Deliver a push message to the node's client hook (§3.3). |
@@ -119,7 +121,7 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
 
 | frame | fields | meaning |
 |---|---|---|
-| `set` | `id`, `name`, `value`, `epoch` | Write-back of an `owned` prop. `epoch` = the epoch last seen for that prop (0 if none). |
+| `set` | `id`, `name`, `value`, `epoch` | Write-back of an `owned` prop. `epoch` = the epoch last seen for that prop (0 if none). Answered with a `prop` that has a new `epoch` only when the document did not keep the value (a handler corrected it, or the control cannot have it). |
 | `ev` | `id`, `name`, `args` | Event fired; `args` filled by the named extractors (§3.1) in schema order. |
 | `env` | `loc?`, `bp?` | Reply to server `env` (§2.1). |
 | `loc` | `href` | Router location change (routed clients only). |

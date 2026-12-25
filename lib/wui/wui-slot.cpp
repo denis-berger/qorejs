@@ -60,6 +60,9 @@ WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
         delete ctx;
         return nullptr;
     }
+    // Before the delegate completes: a Route or Router inside it looks for its
+    // Page through its parents then.
+    obj->setParent(this);
     QVariantMap init;
     for (auto it = names.begin(); it != names.end(); ++it) {
         if (obj->metaObject()->indexOfProperty(it.key().toUtf8().constData()) >= 0) {
@@ -83,7 +86,6 @@ WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
     // QtQuick's Repeater — the model, not the delegate, decides. A C++ delete
     // still takes the item with it rather than leaving it dangling.
     QQmlEngine::setObjectOwnership(el, QQmlEngine::CppOwnership);
-    el->setParent(this);
     connect(el, &QObject::destroyed, this, &WuiSlot::itemDestroyed);
     *ctxOut = ctx;
     return el;

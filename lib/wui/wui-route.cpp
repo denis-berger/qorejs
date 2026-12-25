@@ -6,6 +6,8 @@
 #include <QQmlContext>
 #include <QtDebug>
 
+#include <utility>
+
 WuiRoute::WuiRoute(QObject* parent) : WuiSlot(parent) {}
 
 WuiRoute::~WuiRoute()
@@ -35,7 +37,7 @@ void WuiRoute::setDelegate(QQmlComponent* d)
         return;
     m_delegate = d;
     emit delegateChanged();
-    drop();
+    m_reset = true;
     evaluate();
 }
 
@@ -47,6 +49,7 @@ void WuiRoute::componentComplete()
             m_page = page;
             break;
         }
+        m_nested = m_nested || qobject_cast<WuiRoute*>(p);
     }
     if (!m_page) {
         qWarning("Wui: a Route must be inside a Page");
@@ -71,30 +74,47 @@ void WuiRoute::bindRouter()
     evaluate();
 }
 
+bool WuiRoute::matches(QVariantMap* params) const
+{
+    if (!m_router || !m_delegate)
+        return false;
+    // Nested in another route's page, it follows the document's path (§9.18a):
+    // its nodes go to every viewer of the outer route.
+    if (m_nested || !m_router->perViewerEffective())
+        return m_router->matches(m_path, params);
+    // The document's path decides the params (the last navigation); any viewer's
+    // location keeps the route alive.
+    for (const QString& path : m_router->locations())
+        if (WuiRouter::matchesPath(m_path, path, params))
+            return true;
+    return false;
+}
+
 void WuiRoute::evaluate()
 {
     if (!m_complete)
         return;
-    QVariantMap params;
-    bool matched = false;
-    if (m_router && m_delegate) {
-        if (m_router->perViewerEffective()) {
-            // The document's path decides the params (the last navigation);
-            // any viewer's location keeps the route alive.
-            for (const QString& loc : m_router->locations()) {
-                if (m_router->matchesLoc(m_path, loc, &params)) {
-                    matched = true;
-                    break;
-                }
-            }
-        } else {
-            matched = m_router->matches(m_path, &params);
-        }
-    }
-    if (!matched) {
-        drop();
+    // Creating the delegate or changing its params can navigate again.
+    if (m_evaluating) {
+        m_again = true;
         return;
     }
+    m_evaluating = true;
+    do {
+        m_again = false;
+        evaluateOnce();
+    } while (m_again);
+    m_evaluating = false;
+}
+
+void WuiRoute::evaluateOnce()
+{
+    QVariantMap params;
+    const bool matched = matches(&params);
+    if (std::exchange(m_reset, false) || !matched)
+        drop();
+    if (!matched)
+        return;
     if (m_item) {
         if (params == m_params)
             return;
@@ -107,10 +127,18 @@ void WuiRoute::evaluate()
         return;
     }
     m_params = params;
-    m_declared.clear();
-    m_item = instantiate(m_delegate, {{QStringLiteral("params"), params}}, &m_ctx, &m_declared);
-    if (!m_item)
+    QQmlContext* ctx = nullptr;
+    QSet<QString> declared;
+    WuiElement* item = instantiate(m_delegate, {{QStringLiteral("params"), params}}, &ctx, &declared);
+    if (!item)
         return;
+    if (QVariantMap now; m_reset || !matches(&now)) {
+        retire(item, ctx);       // it left while it was created: never shown
+        return;
+    }
+    m_item = item;
+    m_ctx = ctx;
+    m_declared = declared;
     m_items = {m_item};
     itemsChanged();
     emit paramsChanged();

@@ -18,7 +18,8 @@ class WuiRouter;
 // Captures reach the delegate as `params` (a context property, or its own
 // declared `params` property); moving between two matching paths (/todo/1 ->
 // /todo/2) keeps the delegate and updates `params`. Routes are independent:
-// two that match both show.
+// two that match both show. A delegate that navigates while it is created (a
+// redirect in its Component.onCompleted) is never shown.
 class WuiRoute : public WuiSlot {
     Q_OBJECT
     QML_NAMED_ELEMENT(Route)
@@ -54,6 +55,8 @@ signals:
 private:
     void bindRouter();
     void evaluate();
+    void evaluateOnce();
+    bool matches(QVariantMap* params) const;
     void drop();
     void itemDestroyed(QObject* obj) override;
 
@@ -66,4 +69,8 @@ private:
     QSet<QString> m_declared;
     QVariantMap m_params;
     bool m_complete = false;
+    bool m_nested = false;         // inside another Route's delegate
+    bool m_evaluating = false;
+    bool m_again = false;
+    bool m_reset = false;          // another delegate: the item is to be created anew
 };

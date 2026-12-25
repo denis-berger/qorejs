@@ -12,6 +12,7 @@
 #include <QVector>
 
 #include "wui-route.h"
+#include "wui-router.h"
 
 class QTimer;
 class WuiElement;
@@ -26,6 +27,7 @@ class WuiPage;
 // Down:  {t:"schema",schema}  {t:"env",route?,media?}  {t:"reset"}  {t:"ready"}
 //        {t:"ins",id,parent,index,tag,props,listen[,epochs]}  {t:"rm",id}
 //        {t:"mv",id,parent,index}  {t:"prop",id,name,value[,epoch]}
+//        {t:"listen",id,listen}
 //        {t:"focus",id}  {t:"modal",id,show}  {t:"push",id,name,data}
 //        {t:"nav",href,replace}  {t:"back"}
 // `mv` is "take it out, then insert it at `index` of `parent`" — same parent
@@ -56,7 +58,8 @@ class WuiPage;
 // first dump, so the first paint is already the right route and layout.
 //
 // Three §9.1a mechanisms: a client write is applied with the echo to THAT
-// peer suppressed (provenance — every other peer gets it); every
+// peer suppressed (provenance — every other peer gets it), unless the document
+// corrected the value while handling it: that is a server write; every
 // server-originated change to an input-owned property bumps a per-property
 // epoch and crosses even into a focused input (server wins), and a client write
 // carrying an older epoch is dropped; discrete input events carry the value as
@@ -65,8 +68,11 @@ class WuiPage;
 // Inbound is hostile by default (§9.9b), per peer: node must exist (1), the
 // event must be a schema event the document HANDLES (2), the node and its
 // ancestors must be visible and the node not disabled (3), a write must target
-// an input-owned property (4), payloads are type-checked and capped (5), and a
-// flood or repeated violations close that peer's connection (6). A client
+// an input-owned property (4) and be one the control could hold (offers()),
+// payloads are type-checked and capped (5), and a flood or repeated violations
+// close that peer's connection (6). What an honest browser can send when it
+// races a change of the document (a click on a row just removed) is dropped
+// without being counted. A client
 // hook's `emit` (§9.8a, rule 7) rides the same checks: a hooked node, a signal
 // the document declared on that element itself (never a schema event, a
 // property NOTIFY or a C++ signal) that it handles, at most one `var` argument.
@@ -80,11 +86,12 @@ public:
     void attach(QObject* channel);         // a new peer
     int viewers() const;                   // peers past the dump
     int actingViewer() const;              // the acting peer's serial, 0 outside a handler
-    bool hasViewer(int serial) const;      // a live peer with that serial
+    bool hasViewer(int serial, QObject* el) const;   // a live peer with that serial that has `el`
+    int viewersOf(QObject* el) const;      // live peers that have the element
     void deliverFocus(WuiElement* el);     // WuiElement::focus()
     void deliverPushes(WuiElement* el);    // WuiElement::push()
     void deliverModal(WuiElement* el, bool show);   // WuiElement::showModal()/close()
-    void navigated(const QString& href, bool replace);   // Router.navigate()/replace()
+    void navigated(const WuiRouter::Location& to, bool replace);   // Router.navigate()/replace()
     void back();                           // Router.back()
     void mediaChanged();                   // Viewport.breakpoints reassigned
     // Server-side first paint (plans/020-wui.md §9.13b): the registry as HTML with
@@ -92,10 +99,10 @@ public:
     // it would have been sent (the schema and the `ins` frames). Starts the
     // registry when the first dump has not run yet. Changes nothing: a peer
     // that attaches later is dumped as usual, and the browser adopts.
-    // `renderLoc` (§9.18a): under a perViewer broadcast router, render the
-    // projection that location would see — its routes join the union for the
-    // render, and are restored after.
-    QVariantMap render(const QString& renderLoc = QString());
+    // `path` (§9.18a): under a perViewer broadcast router, render the projection
+    // that location would see. Its route stays for some seconds after, so the
+    // browser that connects finds the nodes it was sent.
+    QVariantMap render(const QString& path = QString());
 
     struct PropSpec {
         QString type;          // string bool int real enum list map var
@@ -106,6 +113,7 @@ public:
         QString attrName;      // route "attr": the attribute, when not lowercase(name)
     };
     struct EventSpec {
+        QStringList argNames;
         QStringList argTypes;
     };
     struct TagSpec {
@@ -123,6 +131,8 @@ private slots:
     void onNotify();
     void onChildrenChanged();
     void onNodeDestroyed(QObject* obj);
+    void onTagChanged();
+    void onHandlersChanged();
     void onMessage(const QString& text);
     void onChannelClosed();
     void onChannelDestroyed(QObject* obj);
@@ -138,6 +148,7 @@ private:
         QHash<int, QStringList> propsBySignal; // NOTIFY index -> props
         QHash<QString, int> epoch;             // input-owned props only
         QHash<QString, QJsonValue> sent;       // what the browsers have, per prop
+        QStringList listen;                    // … and the events they listen for
     };
     struct Peer {
         QObject* key = nullptr;                // the channel, also after it dies
@@ -146,16 +157,21 @@ private:
         QMetaMethod send;
         int sendArg = 0;                       // 0 QString, 1 QJSValue, 2 QVariant
         bool live = false;                     // dumped; receives the fan-out
-        QString loc;                           // §9.18a: this viewer's path
-        QSet<int> nodes;                       // §9.18a: the ids this peer has
+        bool gone = false;                     // its channel closed inside a send()
+        WuiRouter::Location loc;               // §9.18a: where this viewer is
+        QSet<int> nodes;                       // the ids this peer has
+        QSet<int> left;                        // … and had before its last move
         QTimer* envTimer = nullptr;            // waiting for the env reply
         QElapsedTimer clock;                   // §9.9b rule 6
         double tokens = 0;
         int violations = 0;
+        bool warnedSize = false;
     };
 
     Peer* peerOf(QObject* ch) const;
     void sendTo(Peer* p, const QJsonObject& frame);
+    void sendText(Peer* p, const QString& text);
+    void channelGone(QObject* ch);
     void broadcast(const QJsonObject& frame, Peer* except = nullptr);
     bool anyLive() const;
     void dump(Peer* p);
@@ -164,17 +180,23 @@ private:
     void closePeer(Peer* p, int code, const QString& reason);
     // --- §9.18a per-viewer projection ---
     bool perViewer() const;                    // perViewer router on a broadcast page
-    bool visibleAt(const Node* n, const QString& loc) const;    // loc holds the node's route ("" = all)
-    bool visibleTo(const Peer* p, const Node* n) const;   // the peer's location holds the node's route
-    bool anyHolder(const Node* n) const;       // a live peer whose view has the node
-    void sendHolders(Node* n, const QJsonObject& frame, Peer* except = nullptr);
-    int peerIndex(const Peer* p, Node* parent, int child) const;  // index among the peer's held siblings
+    QString viewOf(const Peer* p) const;       // the path that picks its routes, "" = all
+    // A view at `path` that has `parent` has `child`: only a route's delegate
+    // root is picked by the path, everything below follows it.
+    static bool viewHas(const QString& path, const Node* parent, const Node* child);
+    static bool holds(const Peer* p, const Node* n) { return p->live && p->nodes.contains(n->id); }
+    bool anyHolder(const Node* n) const;
+    void sendHolders(const Node* n, const QJsonObject& frame, const Peer* except = nullptr);
+    void sendActing(const Node* n, const QJsonObject& frame);   // to the acting peer, else every holder
     void refreshLocations();                   // the union follows the peers' locations
     void syncPeerView(Peer* p);                // diff the peer's stream to its view
     void dropFromPeers(int id);                // a subtree's ids leave every peer's view set
 
     Node* registerSubtree(WuiElement* el, int parent, int index);
     void unregisterSubtree(int id);
+    void removeNode(Node* n);                  // … and out of every browser
+    void diffChildren(Node* n);
+    void refreshListen(Node* n);
     QJsonObject insFrame(Node* n, int index) const;
     void dumpFrames(Node* n, int index, QJsonArray& out) const;
     void renderNode(Node* n, QString& out) const;
@@ -183,6 +205,9 @@ private:
     QJsonValue wireValue(Node* n, const QString& prop) const;
     QStringList listenedEvents(Node* n) const;
     bool interactive(Node* n) const;
+    bool offers(Node* n, const QString& prop, const QVariant& v) const;
+    bool selectOffers(Node* n, const QString& value) const;
+    void settle(Node* n, const QString& prop);  // a server write of the value it has
     void flushFocus();
     void setPendingModal(WuiElement* el, bool show);
     void flushModal();
@@ -193,6 +218,7 @@ private:
     void handleEvent(Peer* p, Node* n, const QJsonObject& f);
     void handleSet(Peer* p, Node* n, const QJsonObject& f);
     void handleHook(Peer* p, Node* n, const QJsonObject& f);
+    void handleOversized(Peer* p, const QString& text);
     void handleEnv(Peer* p, const QJsonObject& f);
     bool applyLocation(Peer* p, const QJsonValue& href);
     bool applyBreakpoint(Peer* p, const QJsonValue& index);
@@ -207,8 +233,7 @@ private:
     QHash<QObject*, Node*> m_byObj;
     int m_nextId = 1;
 
-    // provenance: the (peer, node, prop) a client write is being applied to
-    Peer* m_applyingPeer = nullptr;
+    // provenance: the (node, prop) a client write is being applied to
     Node* m_applyingNode = nullptr;
     QString m_applyingProp;
     Peer* m_actingPeer = nullptr;          // whose event is being handled
@@ -216,6 +241,10 @@ private:
     QPointer<WuiElement> m_pendingModal;   // + m_pendingModalShow (§9.15a)
     bool m_pendingModalShow = false;
     QList<QPointer<WuiElement>> m_pushers; // elements with push()es not yet sent
-    QString m_renderLoc;                   // §9.18a: render()'s projected location
+    QString m_renderPath;                  // §9.18a: render()'s projected location
+    struct Held { int id; QString path; };
+    QList<Held> m_held;                    // routes kept for a browser about to connect
+    int m_nextHeld = 1;
+    int m_sending = 0;
     bool m_warnedSharedViewport = false;
 };

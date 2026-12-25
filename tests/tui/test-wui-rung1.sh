@@ -167,7 +167,7 @@ echo "ok: examples/wui/hello.qml renders"
 start_server fixtures/wui-list.qml 127.0.0.1:0
 check list 'LIST OK'
 grep -q "Repeater key '2' appears twice" "$tmp/srv.log" || die "duplicate key not warned"
-grep -q 'unknown node' "$tmp/srv.log" || die "an event for a removed row was not refused"
+grep -q 'refused inbound' "$tmp/srv.log" && die "an event for a row just removed was counted as a violation"
 stop_server
 start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
 check todo 'TODO OK'
