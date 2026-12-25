@@ -6,6 +6,8 @@
 #include <QQmlListProperty>
 #include <QtQmlIntegration>
 
+#include <optional>
+
 #include "gc-pin.h"
 #include "js-dbus-object.h"
 
@@ -37,7 +39,8 @@ class JsDBusObjectQml;
 // (answer GetManagedObjects for the exports below this path; `interface`
 // then defaults to org.freedesktop.DBus.ObjectManager). Returns a
 // JsDBusObject handle (`.path`, `.unregister()`,
-// `.isRegistered()`). Descriptor violations are TypeErrors (programmer
+// `.isRegistered()`). A `bus` that is neither "session" nor "system" is not
+// connected, and lastError() says why. Descriptor violations are TypeErrors (programmer
 // errors); runtime conditions (path taken, bus down) also throw, carrying
 // the connection's lastError().
 //
@@ -58,7 +61,7 @@ public:
 
     Q_INVOKABLE explicit JsDBusConnection(
         const QString& bus = QStringLiteral("session"));
-    ~JsDBusConnection() override;   // child JsDBusObjects unregister first
+    ~JsDBusConnection() override;
 
     Q_INVOKABLE bool    isConnected() const;
     Q_INVOKABLE QString lastError() const;
@@ -69,7 +72,8 @@ public:
                                       const QJSValue& descriptor);
     // Wildcard-capable signal subscription: empty service/path match any
     // sender/object. callback(argsArray, objectPath). Returns a handle with
-    // unsubscribe(), or null (lastError()) when the match was refused.
+    // unsubscribe(), or null when the match was refused. A subscription keeps this
+    // object, not the process.
     Q_INVOKABLE QObject* subscribe(const QString& service, const QString& path,
                                    const QString& interface, const QString& member,
                                    const QJSValue& callback);
@@ -88,22 +92,22 @@ public:
                                  const QList<JsDBusVirtualObject::Property>& properties = {},
                                  bool objectManager = false);
 
-    // GetManagedObjects body for an ObjectManager at `root`: every registered
-    // export strictly below it -> { interface: all properties }.
-    bool managedObjectsUnder(const QString& root, QVariant* out, QString* err);
-
-    QDBusConnection connection();
+    // The bus of m_busName, opened on first use: a QML document sets `bus` after
+    // the constructor.
+    const QDBusConnection& connection() const;
     void decExported();
 
 private:
     void incExported();
+    // An export or a subscription begins or ends: this object is pinned meanwhile.
+    void hold();
+    void letGo();
 
-    QString m_busName = QStringLiteral("session");
-    // QDBusConnection has no default ctor; start from the session-bus handle
-    // and re-resolve lazily per m_busName.
-    mutable QDBusConnection m_conn = QDBusConnection::sessionBus();
-    mutable bool m_resolved = false;
+    QString m_busName;
+    mutable std::optional<QDBusConnection> m_conn;
+    mutable QString m_busError;     // why there is none of that name
     int  m_exported = 0;
+    int  m_holds = 0;
     bool m_retained = false;
     GcPin m_pin;
     QList<JsDBusObjectQml*> m_qmlObjects;

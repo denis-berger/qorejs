@@ -787,7 +787,6 @@ function injectRemoteRecord(rec, prefix) {
 // a device — or restarts gets the entry (again). A host-name change in Avahi
 // (its Server state leaves "running") resets the entry and registers it again
 // once running, so the SRV record names the new host.
-var mdnsKeep = [];      // the D-Bus wrappers + their signal relays, for life
 
 function mdnsScope(host, log) {
     var every = { iface: -1, proto: -1, where: "" };
@@ -822,14 +821,18 @@ function announceMdns(mode, host, port, scheme, log) {
     var name = Sys.getenv("QOREJS_MDNS_NAME") || (Sys.hostname() + " (" + mode + ")");
     var txt = ["mode=" + mode, "scheme=" + scheme];
     var scope = mdnsScope(host, log);
-    // One generation per Avahi instance: the group of an Avahi that went away
-    // is dead, and a restarted one may hand out the same object path, so a
-    // relay of an older generation must ignore what it hears.
-    var gen = 0;
+    // The wrappers subscribed for the present Avahi instance: the group of one that
+    // went away is dead, and a restarted one may hand out the same object path.
+    var heard = [];
     var watching = false;   // NameOwnerChanged subscribed: a later Avahi is seen
 
+    function forgetAvahi() {
+        heard.forEach(function (o) { o.unsubscribe("StateChanged"); });
+        heard = [];
+    }
+
     function announce() {
-        var my = ++gen;
+        forgetAvahi();
         var srv = new D.QDBusInterface(AVAHI, "/", AVAHI + ".Server", "system");
         var path = srv.isValid() ? srv.call("EntryGroupNew") : undefined;
         if (!path) {
@@ -876,7 +879,6 @@ function announceMdns(mode, host, port, scheme, log) {
         // EntryGroup states: 0 uncommitted, 1 registering, 2 established,
         // 3 collision, 4 failure.
         group.subscribe("StateChanged", function (args) {
-            if (my !== gen) return;
             var state = args[0];
             if (state === 2) {
                 log("mDNS: announced \"" + name + "\" as _qorejs._tcp" + scope.where +
@@ -891,7 +893,6 @@ function announceMdns(mode, host, port, scheme, log) {
         // name), 4 failure. Leaving "running" withdraws the host's records;
         // an entry registered before would keep naming the old host.
         srv.subscribe("StateChanged", function (args) {
-            if (my !== gen) return;
             var state = args[0];
             if (state === 2) {
                 forgetAvahiHostName();
@@ -904,7 +905,7 @@ function announceMdns(mode, host, port, scheme, log) {
                 added = false;
             }
         });
-        mdnsKeep.push(srv, group);
+        heard = [srv, group];
         // Avahi still establishing its host name: wait for "running".
         var st = srv.call("GetState");
         if (st && st[0] !== 2) return true;
@@ -921,11 +922,10 @@ function announceMdns(mode, host, port, scheme, log) {
                 log("mDNS: Avahi " + (args[1] ? "restarted" : "started") + ", announcing");
                 announce();
             } else {
-                ++gen;  // its group died with it
+                forgetAvahi();
                 log("mDNS: Avahi stopped — will announce again when it starts");
             }
         });
-        mdnsKeep.push(bus);
         watching = true;
     }
     return announce();
@@ -1109,6 +1109,8 @@ function browseMdns(ms, done) {
     browser.call("Start");
     setTimeout(function () {
         browser.call("Free");
+        browser.unsubscribe("ItemNew");
+        browser.unsubscribe("Failure");
         if (failed) return done("browsing failed: " + failed);
         var keys = Object.keys(names).sort(), list = [], left = keys.length;
         if (!left) return done(null, list);

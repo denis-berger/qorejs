@@ -256,19 +256,37 @@ const avahi = new QDBusInterface("org.freedesktop.Avahi", groupPath,
 avahi.call("AddService",
            [-1, -1, 0, "my device", "_http._tcp", "", "", 8080, ["path=/"]],
            "iiussssqaay");
-iface.callAsync("Method", [{ key: "value" }], (reply, err) => {}, "a{sv}");
+iface.callAsync("Method", [{ key: "value" }], (reply, err, errName) => {}, "a{sv}");
 ```
 
 Every scalar type is supported. Containers: an array `a<T>` from a JS array
 (`ay` also from an `ArrayBuffer` or a string, sent as UTF-8), a dict `a{KV}`
-from a JS object (a numeric key type takes the key as a number) and a struct
+from a JS object (a key of a numeric type is read as a number, `"0xffff"` too,
+one of type `b` is `"true"` or `"false"`) and a struct
 `(...)` from a JS array of its members. An array or dict whose element type Qt
 has no metatype for (an array of structs) is refused. A number inside a `v` is
-sent as `d`. A value that does not fit its type (`70000` for `q`), a wrong
-argument count or a malformed signature throws a `TypeError`.
+sent as `d`. A value that does not fit its type (`70000` for `q`, a text with a
+NUL character), a wrong argument count or a malformed signature throws a
+`TypeError`.
 
 Replies decode the other way: arrays to JS arrays, dicts to objects, structs
-to arrays, a byte array (`ay`) to an `ArrayBuffer`.
+to arrays, a byte array (`ay`) to an `ArrayBuffer`. A method that returns nothing
+gives `[]`.
+
+#### Errors, subscriptions, buses
+
+- A failed `call()` returns `undefined`: `lastError()` has the text,
+  `lastErrorName()` the D-Bus name (`org.freedesktop.DBus.Error.ServiceUnknown`).
+  `callAsync()` passes both to its callback, and both are empty on success. An
+  error that comes without a text has its name for the text.
+- `iface.subscribe(signal, cb)` calls `cb(args, path)`; `iface.unsubscribe(signal)`
+  ends every subscription of that object to the signal.
+- An object with a call in flight or a subscription is not garbage-collected. A
+  call in flight keeps the process too; a subscription does not. A script that only
+  listens needs something else to stay for, or an `exit()` of its own.
+- What a callback throws is printed as a warning, the script goes on.
+- A bus is `"session"` (default) or `"system"`. With any other name nothing is
+  connected: `isValid()` / `isConnected()` are false and `lastError()` says why.
 
 #### Service-side export
 
@@ -316,12 +334,15 @@ Rules and limits:
   are rejected at export time. Container arguments arrive decoded (an
   `a{sv}` as an object, `ay` as an ArrayBuffer). With more than one `out`
   type the JS function returns an array.
+- A call whose arguments are not of the `in` types is answered with
+  `org.freedesktop.DBus.Error.InvalidArgs`, and the function does not run.
 - Integer out-codes are never rounded: a JS `1.5` for `u` is an
   `InvalidArgs` error reply, not `2`. `x`/`t` values above 2^53 lose
   precision in JS (V4 has no 64-bit integer type).
-- Error replies: return `{ __dbusError: 'org.bluez.Error.Rejected', message: '...' }`
-  from the JS function, or just `throw` — a throw becomes
-  `io.qorejs.Error.JsError` with the exception text.
+- Error replies: return or throw `{ __dbusError: 'org.bluez.Error.Rejected',
+  message: '...' }` in the JS function. Anything else it throws becomes
+  `io.qorejs.Error.JsError` with the exception text, and so does an error name
+  D-Bus does not allow (it needs a dot).
 - **Delayed replies** — `async: true` on a method (JS descriptor only): the
   function gets a reply handle as its LAST argument and answers whenever it
   likes; its return value is ignored. `reply.resolve(value)` encodes like a
@@ -352,7 +373,10 @@ set? } }` serves `org.freedesktop.DBus.Properties` (`Get` / `GetAll`) and
 lists them in `Introspect`. `type` is ONE complete D-Bus type, containers
 included (`as`, `a{qv}`, `a{sv}` — as typed calls encode them); `value` is a
 constant (checked at export), `get()` is called on every read; `set(v)`
-makes the property `readwrite` (without it `Set` replies `PropertyReadOnly`).
+makes the property `readwrite` (without it `Set` replies `PropertyReadOnly`)
+and refuses a value like a method does. A written value has to be of the
+property's type (`InvalidArgs` otherwise); among the number types the value has
+to fit.
 An `ArrayBuffer` inside a `v` goes out as `ay`. `obj.propertiesChanged(
 [names])` emits `PropertiesChanged` with the current values (all when no
 names) — how a peer (BlueZ) is told to re-read. A descriptor may have only
@@ -375,7 +399,8 @@ adv.propertiesChanged(['ManufacturerData']);
 
 ObjectManager: `exportObject(root, { objectManager: true })` answers
 `org.freedesktop.DBus.ObjectManager.GetManagedObjects` with every object
-exported (on that connection) strictly below `root`, each as `{ interface:
+exported on that bus (by any `DBusConnection` of the thread) strictly below
+`root`, each as `{ interface:
 { its properties, typed } }` — the tree BlueZ reads from a GATT application.
 `interface` may be omitted for such a root. `InterfacesAdded`/`Removed` are
 not emitted: export the whole tree before handing the root to a peer.
@@ -383,8 +408,7 @@ not emitted: export the whole tree before handing the root to a peer.
 Signal subscriptions with wildcards — `bus.subscribe(service, path,
 interface, member, cb)`: an empty `service` or `path` matches any sender /
 object; `cb(args, path)` gets the decoded arguments and the emitting
-object's path. Returns a handle with `unsubscribe()`. (`QDBusInterface
-.subscribe` callbacks now receive the path as a second argument too.)
+object's path. Returns a handle with `unsubscribe()`.
 
 ```js
 bus.subscribe("org.bluez", "", "org.freedesktop.DBus.Properties", "PropertiesChanged",
@@ -888,6 +912,11 @@ adv.register().then(function () {
 adv.unregister();                      // Promise; the export keeps the process alive
 ```
 
+In all three `lib/bluez-*.js` a `register()` or `unregister()` waits for the one
+before it, and a registration BlueZ refuses rejects with an `Error` whose
+`dbusError` is the D-Bus name (`"org.bluez.Error.Failed"`).
+
+
 - **Extended (any `SecondaryChannel`) + a name is refused**: BlueZ puts
   `LocalName` / the `local-name` include in a scan response, making the
   advertisement scannable with EMPTY advertising data — and phones do not
@@ -896,7 +925,9 @@ adv.unregister();                      // Promise; the export keeps the process 
   advertisement cannot also carry advertising data (kernel `Invalid
   Parameters`).
 - `bluez-advertisement.js`: the property set is fixed at construction;
-  `update()` changes values.
+  `update()` changes values, all of them or, when it throws, none. An object is
+  good for one registration: after a refused `register()`, an `unregister()` or a
+  release by BlueZ its export is gone. Make a new one to try again.
 - **A payload that changes needs `Type: "peripheral"`**: BlueZ re-adds the
   set on every `update()`, and a non-connectable one gets a new random
   address each time — a phone sees a new device per update, its counter
@@ -978,6 +1009,13 @@ app.register().then(function () { ch.notify([1]); });  // advertise separately
 - `ReadValue` returns the WHOLE value; the module applies `options.offset`.
   Without `ReadValue` the stored value is served; without `WriteValue` a
   write replaces it (an offset write splices).
+- A `WriteValue` with `options["prepare-authorize"]` only asks whether the write
+  that follows is allowed (a characteristic with the `authorize` flag): answer it,
+  but do not store the value.
+- Add services, characteristics and descriptors before `register()`; later they
+  throw.
+- A `StartNotify` that throws or returns an error refuses the subscription.
+  `unregister()` ends one that is on, and calls `StopNotify`.
 - `notify(value)` stores it and pushes it only while a central is
   subscribed (`StartNotify`); returns whether it was pushed.
 - `ReadValue` / `WriteValue` handlers return a value or a **Promise** of one
@@ -1044,8 +1082,8 @@ bluez.addressOf(device);                       // object path -> "AA:BB:..."
 - Handlers get the device object path first and answer with a value or a
   Promise of one: `RequestPasskey` -> 0..999999, `RequestPinCode` -> 1..16
   chars, `RequestConfirmation` / `RequestAuthorization` / `AuthorizeService`
-  -> `true`/`undefined` accept, `false` reject. `Display*`, `Cancel`,
-  `Release` are notices. Throw, return or reject with `bluez.error("Canceled")`
+  -> `true` accepts, **anything else rejects** (`null` of a closed dialog, a
+  forgotten `return`). `Display*`, `Cancel`, `Release` are notices. Throw, return or reject with `bluez.error("Canceled")`
   for `org.bluez.Error.<Name>`; any other rejection answers `Rejected`.
 - **A missing request handler rejects** (except the fixed `Passkey` /
   `PinCode`): nothing pairs unless the script said yes.

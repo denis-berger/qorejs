@@ -111,7 +111,8 @@ QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
     // them: handle them HERE, or the two functions recurse until the stack
     // overflows. `ay` -> ArrayBuffer (the binary-data convention).
     if (sig == QLatin1String("ay")) { QByteArray v;  arg >> v; return engine->toScriptValue(v); }
-    if (sig == QLatin1String("as")) { QStringList v; arg >> v; return engine->toScriptValue(v); }
+    // `as` -> a real array, which a QStringList is not in V4 (quirk #10).
+    if (sig == QLatin1String("as")) { QStringList v; arg >> v; return convertVariant(engine, v); }
 
     // Containers: convertDbusArgument. Anything it would bounce back here is
     // consumed as a variant instead, so a type neither knows cannot loop.
@@ -212,25 +213,37 @@ bool isValidObjectPath(const QString& p)
     return true;
 }
 
-// Extract an integral double in [min, max]; never rounds.
+// Extract an integral double that T can hold; never rounds.
 template <typename T>
-bool integralNumber(const QJSValue& v, double min, double max,
-                    QVariant* out, QString* err, const char* code)
+bool integralNumber(const QJSValue& v, QVariant* out, QString* err, char code)
 {
     if (!v.isNumber()) {
-        *err = QStringLiteral("expected a number for D-Bus type '%1'").arg(QChar::fromLatin1(code[0]));
+        *err = QStringLiteral("expected a number for D-Bus type '%1'").arg(QChar::fromLatin1(code));
         return false;
     }
+    // One above the maximum: that of a 64-bit type is no double, and rounds up.
+    const double min = double(std::numeric_limits<T>::min());
+    const double end = std::ldexp(1.0, std::numeric_limits<T>::digits);
     const double d = v.toNumber();
-    if (std::isnan(d) || std::isinf(d) || std::trunc(d) != d || d < min || d > max) {
+    if (std::isnan(d) || std::trunc(d) != d || d < min || d >= end) {
         *err = QStringLiteral("%1 is not an integral value in [%2, %3] for D-Bus type '%4'")
-                   .arg(d).arg(min).arg(max).arg(QChar::fromLatin1(code[0]));
+                   .arg(d).arg(std::numeric_limits<T>::min()).arg(std::numeric_limits<T>::max())
+                   .arg(QChar::fromLatin1(code));
         return false;
     }
     // fromValue: QVariant(ushort) would pick the int constructor and send
     // y/n/q as "i".
     *out = QVariant::fromValue(static_cast<T>(d));
     return true;
+}
+
+// libdbus ends a text at its first NUL.
+bool isText(const QString& s, QString* err)
+{
+    if (!s.contains(QChar(u'\0')))
+        return true;
+    *err = QStringLiteral("a D-Bus text cannot contain a NUL character");
+    return false;
 }
 
 } // namespace detail
@@ -242,6 +255,8 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
     return detail::convertVariant(engine, v);
 }
 
+static bool isSignature(const QString& s);
+
 bool jsValueToArgument(const QJSValue& v, QChar dbusType,
                        QVariant* out, QString* err)
 {
@@ -250,16 +265,13 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
     case 'b':
         *out = QVariant(v.toBool());
         return true;
-    case 'y': return detail::integralNumber<uchar  >(v,    0,    255, out, err, "y");
-    case 'n': return detail::integralNumber<short  >(v, -32768,  32767, out, err, "n");
-    case 'q': return detail::integralNumber<ushort >(v,    0,  65535, out, err, "q");
-    case 'i': return detail::integralNumber<int    >(v, INT_MIN, INT_MAX, out, err, "i");
-    case 'u': return detail::integralNumber<uint   >(v,    0, UINT_MAX, out, err, "u");
-    case 'x': return detail::integralNumber<qlonglong >(v, double(std::numeric_limits<qlonglong>::min()),
-                                                   double(std::numeric_limits<qlonglong>::max()),
-                                                   out, err, "x");
-    case 't': return detail::integralNumber<qulonglong>(v, 0, double(std::numeric_limits<qulonglong>::max()),
-                                                   out, err, "t");
+    case 'y': return detail::integralNumber<uchar>(v, out, err, t);
+    case 'n': return detail::integralNumber<short>(v, out, err, t);
+    case 'q': return detail::integralNumber<ushort>(v, out, err, t);
+    case 'i': return detail::integralNumber<int>(v, out, err, t);
+    case 'u': return detail::integralNumber<uint>(v, out, err, t);
+    case 'x': return detail::integralNumber<qlonglong>(v, out, err, t);
+    case 't': return detail::integralNumber<qulonglong>(v, out, err, t);
     case 'd': {
         if (!v.isNumber()) {
             *err = QStringLiteral("expected a number for D-Bus type 'd'");
@@ -279,7 +291,7 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
             return false;
         }
         *out = QVariant(v.toString());
-        return true;
+        return detail::isText(v.toString(), err);
     case 'o': {
         if (!v.isString()) {
             *err = QStringLiteral("expected an object path string for D-Bus type 'o'");
@@ -298,18 +310,19 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
             *err = QStringLiteral("expected a signature string for D-Bus type 'g'");
             return false;
         }
-        QString whyNot;
-        if (!isSupportedSignature(v.toString(), &whyNot)) {
-            *err = QStringLiteral("'%1' is not a supported D-Bus signature: %2")
-                       .arg(v.toString(), whyNot);
+        if (!isSignature(v.toString())) {
+            *err = QStringLiteral("'%1' is not a D-Bus signature").arg(v.toString());
             return false;
         }
         *out = QVariant::fromValue(QDBusSignature(v.toString()));
         return true;
     }
     case 'v': {
-        // v1: guess the inner type from the JS value (string/bool/number).
-        if (v.isString())  { *out = QVariant::fromValue(QDBusVariant(v.toString())); return true; }
+        // The inner type follows the JS value.
+        if (v.isString()) {
+            *out = QVariant::fromValue(QDBusVariant(v.toString()));
+            return detail::isText(v.toString(), err);
+        }
         if (v.isBool())    { *out = QVariant::fromValue(QDBusVariant(v.toBool()));   return true; }
         if (v.isNumber())  { *out = QVariant::fromValue(QDBusVariant(v.toNumber())); return true; }
         // An ArrayBuffer rides as 'ay' — BlueZ's a{qv}/a{sv} payloads.
@@ -435,6 +448,28 @@ struct Encoded {
     QList<Encoded> items;      // of an array or a struct; of a dict: key, value, key, ...
 };
 
+// Keys are strings in JS: one for a numeric type is read as JS reads a number
+// ("0xffff" too), one for a boolean is "true" or "false".
+bool keyFrom(const QString& name, const QString& t, QJSValue* key, QString* err)
+{
+    if (t == u"s" || t == u"o" || t == u"g") {
+        *key = name;
+        return true;
+    }
+    bool ok = false;
+    if (t == u"b") {
+        ok = name == u"true" || name == u"false";
+        *key = name == u"true";
+    } else if (name.startsWith(u"0x", Qt::CaseInsensitive)) {
+        *key = double(name.toULongLong(&ok, 16));
+    } else {
+        *key = name.toDouble(&ok);
+    }
+    if (!ok)
+        *err = QStringLiteral("not a value of D-Bus type '%1'").arg(t);
+    return ok;
+}
+
 bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
 {
     out->type = t;
@@ -461,11 +496,10 @@ bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
         QJSValueIterator it(v);
         while (it.hasNext()) {
             it.next();
-            // Keys are strings in JS; a numeric key type takes the number.
-            const QJSValue key = (k == u"s" || k == u"o" || k == u"g")
-                ? QJSValue(it.name()) : QJSValue(it.name().toDouble());
+            QJSValue key;
             Encoded ek, ev;
-            if (!encode(key, k, &ek, err) || !encode(it.value(), val, &ev, err)) {
+            if (!keyFrom(it.name(), k, &key, err) || !encode(key, k, &ek, err)
+                || !encode(it.value(), val, &ev, err)) {
                 *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
                 return false;
             }
@@ -603,14 +637,14 @@ bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
             return false;
         }
         *out = q;
-        return true;
+        return detail::isText(q.toStringList().join(QString()), err);
     }
     QVariantMap map;                                        // a{sv}
     QJSValueIterator it(v);
     while (it.hasNext()) {
         it.next();
         QVariant item;
-        if (!natural(it.value(), containers + 3, &item, err)) {
+        if (!detail::isText(it.name(), err) || !natural(it.value(), containers + 3, &item, err)) {
             *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
             return false;
         }
@@ -621,6 +655,18 @@ bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
 }
 
 } // namespace
+
+static bool isSignature(const QString& s)
+{
+    qsizetype i = 0;
+    while (i < s.size()) {
+        const qsizetype n = completeTypeLength(s, i);
+        if (!n)
+            return false;
+        i += n;
+    }
+    return s.size() <= 255;
+}
 
 bool splitSignature(const QString& sig, QStringList* types, QString* err)
 {
@@ -659,35 +705,6 @@ bool encodeArgument(const QJSValue& v, const QString& t, QVariant* out, QString*
 bool naturalArgument(const QJSValue& v, QVariant* out, QString* err)
 {
     return natural(v, 0, out, err);
-}
-
-bool isSupportedSignature(const QString& sig, QString* whyNot)
-{
-    for (const QChar c : sig) {
-        const char t = c.toLatin1();
-        switch (t) {
-        case 'b': case 'y': case 'n': case 'q': case 'i': case 'u':
-        case 'x': case 't': case 'd': case 's': case 'o': case 'g': case 'v':
-            continue;
-        case 'a':
-            if (whyNot) *whyNot = QStringLiteral("arrays ('a') are not supported yet");
-            return false;
-        case '(':
-            if (whyNot) *whyNot = QStringLiteral("structs ('(') are not supported yet");
-            return false;
-        case '{':
-            if (whyNot) *whyNot = QStringLiteral("dict entries ('{') are not supported yet");
-            return false;
-        case 'h':
-            if (whyNot) *whyNot = QStringLiteral("unix fds ('h') are not supported");
-            return false;
-        default:
-            if (whyNot)
-                *whyNot = QStringLiteral("'%1' is not a D-Bus type code").arg(c);
-            return false;
-        }
-    }
-    return true;
 }
 
 bool isValidMemberName(const QString& name)

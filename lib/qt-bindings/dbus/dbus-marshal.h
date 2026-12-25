@@ -5,10 +5,8 @@
 
 class QJSEngine;
 
-// Shared QVariant <-> JS marshaling for the DBus bindings. The decode side
-// (wire -> JS) is used by both QDBusInterface replies and service-side
-// inbound method arguments; the encode side (JS -> wire) is used by the
-// service-side export for reply values.
+// Shared QVariant <-> JS marshaling for the DBus bindings, for calls, exported
+// methods and properties, and signals.
 namespace DbusMarshal {
 
 // QVariant -> QJSValue. Decodes the plain scalar metatypes plus the D-Bus
@@ -23,13 +21,8 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v);
 bool jsValueToArgument(const QJSValue& v, QChar dbusType,
                        QVariant* out, QString* err);
 
-// True when every char of `sig` is a supported single-char code. Container
-// starts ('a', '(', '{') and 'h' (unix fd) are rejected with a message
-// saying so — v1 of the service-side export is scalar-only.
-bool isSupportedSignature(const QString& sig, QString* whyNot);
-
 // Split a signature into its complete types ("iiussssqaay" -> i i u s s s
-// s q aay). False with `err` on a malformed signature.
+// s q aay). False with `err` on a malformed signature and on a unix fd ('h').
 bool splitSignature(const QString& sig, QStringList* types, QString* err);
 
 // JS value -> QVariant for ONE complete D-Bus type, containers included:

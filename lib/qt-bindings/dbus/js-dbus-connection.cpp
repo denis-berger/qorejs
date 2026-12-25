@@ -1,5 +1,6 @@
 #include "js-dbus-connection.h"
 
+#include "dbus-bus.h"
 #include "dbus-marshal.h"
 #include "dbus-signal-relay.h"
 #include "event-tracker.h"
@@ -7,8 +8,6 @@
 #include "js-dbus-declarative.h"
 
 #include <QDBusError>
-#include <QDBusMetaType>
-#include <QDBusObjectPath>
 #include <QJSEngine>
 #include <QJSValueIterator>
 #include <QQmlEngine>
@@ -18,109 +17,95 @@ thread_local EventTracker* JsDBusConnection::s_tracker = nullptr;
 // -----------------------------------------------------------------------------
 
 JsDBusConnection::JsDBusConnection(const QString& bus)
-    : m_busName(bus == QLatin1String("system") ? bus : QStringLiteral("session"))
+    : m_busName(bus)
 {
 }
 
 JsDBusConnection::~JsDBusConnection()
 {
-    // They unregister in their destructors, through our members: ~QObject, which
-    // would delete them too, runs when those are gone.
+    // They end in their destructors, through our members: ~QObject, which would
+    // delete them too, runs when those are gone.
     qDeleteAll(findChildren<JsDBusObject*>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<DbusSignalRelay*>(Qt::FindDirectChildrenOnly));
 }
 
 // -----------------------------------------------------------------------------
 
-static QDBusConnection resolveBus(const QString& name)
+const QDBusConnection& JsDBusConnection::connection() const
 {
-    return (name == QLatin1String("system"))
-               ? QDBusConnection::systemBus()
-               : QDBusConnection::sessionBus();
-}
-
-QDBusConnection JsDBusConnection::connection()
-{
-    if (!m_resolved) {
-        m_conn = resolveBus(m_busName);
-        m_resolved = true;
-    }
-    return m_conn;
+    if (!m_conn)
+        m_conn = busNamed(m_busName, &m_busError);
+    return *m_conn;
 }
 
 bool JsDBusConnection::isConnected() const
 {
-    if (!m_resolved) {
-        m_conn = resolveBus(m_busName);
-        m_resolved = true;
-    }
-    return m_conn.isConnected();
+    return connection().isConnected();
 }
 
 QString JsDBusConnection::lastError() const
 {
-    if (!m_resolved) {
-        m_conn = resolveBus(m_busName);
-        m_resolved = true;
-    }
-    return m_conn.lastError().message();
+    const QString error = connection().lastError().message();
+    return m_busError.isEmpty() ? error : m_busError;
 }
 
 QString JsDBusConnection::baseService() const
 {
-    if (!m_resolved) {
-        m_conn = resolveBus(m_busName);
-        m_resolved = true;
-    }
-    return m_conn.baseService();
+    return connection().baseService();
 }
 
 void JsDBusConnection::setBus(const QString& name)
 {
     // Only affects FUTURE registrations: objects already exported stay on
     // the connection they registered on.
-    m_busName = (name == QLatin1String("system")) ? name : QStringLiteral("session");
-    m_resolved = false;
+    m_busName = name;
+    m_conn.reset();
 }
 
 bool JsDBusConnection::registerService(const QString& name)
 {
-    return connection().registerService(name);
+    return QDBusConnection(connection()).registerService(name);
 }
 
 bool JsDBusConnection::unregisterService(const QString& name)
 {
-    return connection().unregisterService(name);
+    return QDBusConnection(connection()).unregisterService(name);
 }
 
 // -----------------------------------------------------------------------------
-// Lifetime: while any object is exported this wrapper holds the tracker and
-// a GcPin (js-serial-port pattern) — the loop must stay alive to answer
-// calls, and a script dropping its last JS reference must not collect the
-// connection out from under a registration.
+// Lifetime: while any object is exported this wrapper holds the tracker, for the
+// loop must stay alive to answer calls. With an export or a subscription it is
+// pinned as well: a script that drops its last reference must not have the
+// connection collected from under them.
+
+void JsDBusConnection::hold()
+{
+    if (m_holds++ == 0)
+        m_pin.pin(this);
+}
+
+void JsDBusConnection::letGo()
+{
+    if (--m_holds == 0)
+        m_pin.unpin(this);
+}
 
 void JsDBusConnection::incExported()
 {
-    if (m_exported == 0) {
-        if (s_tracker) {
-            s_tracker->retain();
-            m_retained = true;
-        }
-        m_pin.pin(this);
+    if (m_exported++ == 0 && s_tracker) {
+        s_tracker->retain();
+        m_retained = true;
     }
-    ++m_exported;
+    hold();
 }
 
 void JsDBusConnection::decExported()
 {
-    if (m_exported > 0)
-        --m_exported;
-    if (m_exported == 0) {
-        if (m_retained && s_tracker) {
-            s_tracker->release();
-            m_retained = false;
-        }
-        m_pin.unpin(this);
+    if (--m_exported == 0 && m_retained && s_tracker) {
+        s_tracker->release();
+        m_retained = false;
     }
+    letGo();
 }
 
 // -----------------------------------------------------------------------------
@@ -193,18 +178,19 @@ JsDBusObject* JsDBusConnection::registerExport(
         return nullptr;
     }
 
-    auto* handle = new JsDBusObject(this, path, interface, methods, properties,
-                                    objectManager, engineOf(this));
-
-    if (!connection().registerVirtualObject(path, handle->m_vobj,
-                                            QDBusConnection::SingleNode)) {
-        *errMsg = QStringLiteral("registerVirtualObject(%1) failed: %2")
-                      .arg(path, lastError());
-        delete handle;   // takes vobj (child) with it
+    QQmlEngine* engine = engineOf(this);
+    if (!engine) {
+        *errMsg = QStringLiteral("the connection belongs to no engine");
         return nullptr;
     }
 
-    handle->m_registered = true;
+    auto* handle = new JsDBusObject(this, path, interface, methods, properties,
+                                    objectManager, *engine);
+    if (!handle->doRegister()) {
+        *errMsg = QStringLiteral("the path is taken");
+        delete handle;
+        return nullptr;
+    }
     incExported();
     return handle;
 }
@@ -352,39 +338,8 @@ QQmlListProperty<JsDBusObjectQml> JsDBusConnection::objects()
         });
 }
 
-#include "js-dbus-connection.moc"
-
 // -----------------------------------------------------------------------------
-// ObjectManager + wildcard subscriptions
-
-using DBusInterfaceMap   = QMap<QString, QVariantMap>;
-using DBusManagedObjects = QMap<QDBusObjectPath, DBusInterfaceMap>;
-
-bool JsDBusConnection::managedObjectsUnder(const QString& root, QVariant* out, QString* err)
-{
-    static const bool registered = [] {
-        qDBusRegisterMetaType<DBusInterfaceMap>();
-        qDBusRegisterMetaType<DBusManagedObjects>();
-        return true;
-    }();
-    Q_UNUSED(registered);
-
-    const QString prefix = root == QLatin1String("/") ? root : root + QLatin1Char('/');
-    DBusManagedObjects objects;
-    const auto exports = findChildren<JsDBusObject*>(Qt::FindDirectChildrenOnly);
-    for (const JsDBusObject* o : exports) {
-        if (!o->isRegistered() || !o->path().startsWith(prefix))
-            continue;
-        QVariantMap props;
-        if (!o->virtualObject()->allProperties(&props, err)) {
-            *err = QStringLiteral("%1: %2").arg(o->path(), *err);
-            return false;
-        }
-        objects[QDBusObjectPath(o->path())].insert(o->interfaceName(), props);
-    }
-    *out = QVariant::fromValue(objects);
-    return true;
-}
+// Wildcard subscriptions
 
 QObject* JsDBusConnection::subscribe(const QString& service, const QString& path,
                                      const QString& interface, const QString& member,
@@ -404,10 +359,11 @@ QObject* JsDBusConnection::subscribe(const QString& service, const QString& path
                            "(service/path may be empty = any)"));
         return nullptr;
     }
-    auto* relay = new DbusSignalRelay(callback, engine, this);
-    if (!relay->subscribe(connection(), service, path, interface, member)) {
+    auto* relay = new DbusSignalRelay(callback, *engine, connection(), this);
+    if (!relay->subscribe(service, path, interface, member, [this] { letGo(); })) {
         delete relay;
         return nullptr;
     }
+    hold();
     return relay;
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gc-pin.h"
+
 #include <QJSValue>
 #include <QtQmlIntegration>
 #include <QObject>
@@ -13,19 +15,25 @@ class EventTracker;
 // causes crashes when the engine tries to dispatch our Q_INVOKABLE methods
 // via the D-Bus introspection-generated method table.
 //
-// Constructor bus argument: "session" (default) or "system".
+// Constructor bus argument: "session" (default) or "system". With any other, or
+// with a name D-Bus does not allow, the object is not isValid() and lastError()
+// says why.
 //
 // call(method, args)
 //   Synchronous D-Bus method call. Returns a JS array of reply arguments,
-//   or undefined on error (inspect lastError() for the message).
+//   or undefined on error: lastError() has the message, lastErrorName() the name.
 //
 // callAsync(method, args, callback)
-//   Async call. Invokes callback(argsArray, errorString) on completion.
-//   Empty errorString means success.
+//   Async call. Invokes callback(argsArray, errorString, errorName) on
+//   completion. Both are empty on success, and neither is on an error.
 //
-// subscribe(signal, callback)
+// subscribe(signal, callback) / unsubscribe(signal)
 //   Connect to a D-Bus signal by name. Callback receives a JS array of
-//   signal arguments. Returns true on success.
+//   signal arguments. Returns true on success. unsubscribe() ends every
+//   subscription of this object to that signal.
+//
+// With a call in flight or a subscription the object is not garbage-collected.
+// A subscription does not keep the process, though.
 class JsDBusInterface : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DBusInterface)
@@ -57,15 +65,20 @@ public:
                                const QString& signature = QString());
 
     Q_INVOKABLE bool subscribe(const QString& signal, const QJSValue& callback);
+    Q_INVOKABLE bool unsubscribe(const QString& signal);
 
     Q_INVOKABLE bool    isValid()     const;
     Q_INVOKABLE QString lastError()   const;
+    Q_INVOKABLE QString lastErrorName() const;
     Q_INVOKABLE QString serviceName() const;
     Q_INVOKABLE QString objectPath()  const;
     Q_INVOKABLE QString ifaceName()   const;
 
 private:
-    QJSValue replyToJS(const QList<QVariant>& args) const;
+    // A call or a subscription begins or ends: this object is pinned meanwhile.
+    void hold();
+    void letGo();
+
     // What to send for `args`, typed by `signature` unless that is null; false
     // after throwing a TypeError.
     bool toArguments(const QJSValue& args, const QString& signature,
@@ -75,6 +88,8 @@ private:
     // in m_invalid: QDBusInterface would hand it to libdbus, which aborts.
     QDBusInterface* m_iface = nullptr;
     QString         m_invalid;
+    int             m_holds = 0;
+    GcPin           m_pin;
 
     static thread_local EventTracker* s_tracker;
 };

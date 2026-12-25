@@ -1,14 +1,16 @@
 #pragma once
 
+#include "js-call.h"
+
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusVirtualObject>
+#include <QHash>
 #include <QJSValue>
 #include <QObject>
+#include <QPointer>
 
-#include <functional>
-
-class QJSEngine;
+class QQmlEngine;
 class JsDBusConnection;
 
 // The D-Bus-facing half of a service-side export. Never exposed to JS —
@@ -17,12 +19,11 @@ class JsDBusConnection;
 // rule only forbids subclassing QDBusInterface.
 //
 // handleMessage dispatches each incoming method call to the JS function the
-// caller declared, decodes arguments per the declared 'in' signature and
-// marshals the return per the 'out' signature (complete types, containers
+// caller declared: a call whose signature is not the declared 'in' is refused,
+// the result is marshalled per the 'out' signature (complete types, containers
 // included — DbusMarshal::encodeArgument). Declared properties are served over
 // org.freedesktop.DBus.Properties (Get/GetAll; Set only where a `set`
-// function was declared), each encoded per its ONE complete type,
-// containers included (DbusMarshal::encodeArgument).
+// function was declared), each encoded per its ONE complete type.
 class JsDBusVirtualObject : public QDBusVirtualObject {
 public:
     struct Method {
@@ -30,9 +31,10 @@ public:
         QString  inSig;   // e.g. "oa{sv}" — one complete type per argument
         QString  outSig;  // e.g. "ay" — one complete type per return value
         QJSValue call;    // JS function; receives decoded args, returns
-                          // the value (or array for multi-out), an object
-                          // { __dbusError, message } for a D-Bus error reply,
-                          // or throws for an io.qorejs.Error.JsError reply.
+                          // the value (or array for multi-out). Returning or
+                          // throwing { __dbusError, message } answers that
+                          // error, throwing anything else
+                          // io.qorejs.Error.JsError.
         bool     async = false;  // the call gets a trailing DBusPendingReply
                                  // and answers through it; its return value
                                  // is ignored (a throw still error-replies).
@@ -50,44 +52,37 @@ public:
     JsDBusVirtualObject(const QString& interface,
                         const QList<Method>& methods,
                         const QList<Property>& properties,
-                        QJSEngine* engine,
+                        bool objectManager,
+                        QQmlEngine& engine,
                         QObject* parent);
 
     bool handleMessage(const QDBusMessage& message,
                        const QDBusConnection& connection) override;
     QString introspect(const QString& path) const override;
 
-    // Current value of `p`, encoded for the wire (NOT wrapped in a
-    // QDBusVariant — callers wrap for a bare 'v', a{sv} wraps itself).
-    bool readProperty(const Property& p, QVariant* out, QString* err) const;
-
     // org.freedesktop.DBus.Properties.PropertiesChanged at `path` for `names`
     // (every property when empty), carrying their current values.
     bool emitPropertiesChanged(const QDBusConnection& conn, const QString& path,
-                               const QStringList& names, QString* err) const;
+                               const QStringList& names, QString* err);
 
     // Every property, encoded (the GetAll body; also what an ObjectManager
-    // above this object reports for it).
-    bool allProperties(QVariantMap* out, QString* err) const;
-
-    // Serve org.freedesktop.DBus.ObjectManager.GetManagedObjects from
-    // `provider` (fills an a{oa{sa{sv}}} QVariant). Set by JsDBusObject for
-    // a descriptor with `objectManager: true`.
-    using ManagedObjectsProvider = std::function<bool(QVariant*, QString*)>;
-    void setObjectManager(ManagedObjectsProvider provider);
-
-    QString interfaceName() const { return m_interface; }
+    // above this object reports for it). Not wrapped in a QDBusVariant: an
+    // a{sv} wraps each value itself.
+    bool allProperties(QVariantMap* out, QString* err);
 
 private:
     QString buildIntrospectXml() const;
-    bool handleProperties(const QDBusMessage& msg, const QDBusConnection& conn);
+    bool readProperty(const Property& p, QVariant* out, QString* err);
+    void handleProperties(const QDBusMessage& msg, const QDBusConnection& conn);
+    void handleMethod(const QDBusMessage& msg, const QDBusConnection& conn);
 
-    QString                       m_interface;
-    QHash<QString, Method>        m_methods;  // keyed by member name
-    QHash<QString, Property>      m_props;    // keyed by property name
-    ManagedObjectsProvider        m_managedObjects;  // set => ObjectManager
-    QString                       m_introspectXml;
-    QJSEngine*                    m_engine;
+    QString                  m_interface;
+    QHash<QString, Method>   m_methods;  // keyed by member name
+    QHash<QString, Property> m_props;    // keyed by property name
+    bool                     m_objectManager;  // answers GetManagedObjects
+    QString                  m_introspectXml;
+    QQmlEngine&              m_engine;
+    JsCaller                 m_call;
 };
 
 // The reply handle an `async: true` method receives as its last argument:
@@ -109,6 +104,9 @@ public:
     Q_INVOKABLE void resolve(const QJSValue& value = QJSValue());
     Q_INVOKABLE void reject(const QString& name, const QString& message = {});
 
+    // The method ended without a throw, or with one (which answers).
+    void settle(const JsOutcome& outcome);
+
     bool answered() const { return m_answered; }
 
 private:
@@ -119,17 +117,23 @@ private:
 };
 
 // JS handle for one exported object; factory-returned by
-// JsDBusConnection::exportObject (parented to the connection, JsRttChannel
-// shape — never JS-constructible). Being C++-parented it is already
-// CppOwnership: V4 GC cannot collect it out from under the registration, so
-// no GcPin is needed here; the connection pins itself while any object is
-// exported.
+// JsDBusConnection::exportObject, never JS-constructible. While registered it is
+// a child of the connection, which pins itself; unregister() hands it to the
+// script, so that it goes when the script drops it.
 class JsDBusObject : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString path READ path CONSTANT)
     Q_PROPERTY(QString interfaceName READ interfaceName CONSTANT)
 
 public:
+    // The virtual object is a child of this; it dies after ~JsDBusObject has
+    // unregistered it.
+    JsDBusObject(JsDBusConnection* owner, const QString& path,
+                 const QString& interface,
+                 const QList<JsDBusVirtualObject::Method>& methods,
+                 const QList<JsDBusVirtualObject::Property>& properties,
+                 bool objectManager,
+                 QQmlEngine& engine);
     ~JsDBusObject() override;          // unregisters if still registered
 
     Q_INVOKABLE void unregister();     // idempotent
@@ -141,27 +145,24 @@ public:
     QString path() const { return m_path; }
     QString interfaceName() const { return m_interface; }
 
-private:
-    friend class JsDBusConnection;
-    // Creates the virtual object as a child of the handle (registered later
-    // by JsDBusConnection::registerExport).
-    JsDBusObject(JsDBusConnection* owner, const QString& path,
-                 const QString& interface,
-                 const QList<JsDBusVirtualObject::Method>& methods,
-                 const QList<JsDBusVirtualObject::Property>& properties,
-                 bool objectManager,
-                 QJSEngine* engine);
-
-public:
-    // C++-side (JsDBusConnection::managedObjectsUnder).
-    const JsDBusVirtualObject* virtualObject() const { return m_vobj; }
-
+    bool doRegister();                 // false: the path is taken
     void doUnregister();
 
-    JsDBusConnection*  m_owner;
-    JsDBusVirtualObject* m_vobj;       // child of this; dies after doUnregister in ~JsDBusObject
-    QJSEngine*         m_engine;
-    QString            m_path;
-    QString            m_interface;
-    bool               m_registered = false;
+    // The registered objects strictly below `root` on the bus of `conn`, whichever
+    // DBusConnection of this thread exported them.
+    static QList<JsDBusObject*> below(const QString& root, const QDBusConnection& conn);
+
+    // GetManagedObjects body: each of those -> { interface: all properties }.
+    static bool managedObjects(const QString& root, const QDBusConnection& conn,
+                               QVariant* out, QString* err);
+
+private:
+    QPointer<JsDBusConnection> m_owner;
+    // The bus it was registered on: the owner's `bus` may change.
+    QDBusConnection            m_conn;
+    JsDBusVirtualObject*       m_vobj;
+    QQmlEngine&                m_engine;
+    QString                    m_path;
+    QString                    m_interface;
+    bool                       m_registered = false;
 };

@@ -29,7 +29,8 @@ class JsDBusConnection;
 //   }
 //
 // Children complete before parents in QML, so each DBusObject registers
-// itself (and its DBusMethod children) in componentComplete; registration
+// itself (and its DBusMethod children) in componentComplete, with the values of that
+// moment: a later change of `path` or `interfaceName` only warns; registration
 // failures are qWarnings, not throws (quirk #28 — a throwError during
 // componentComplete wedges V4 dispatch).
 
@@ -106,11 +107,11 @@ protected:
 
 private:
     void appendMethod(JsDBusMethod* m);
+    void warnIfRegistered(const char* property) const;
 
     QString m_path;
     QString m_interface;
     bool m_registered = false;
-    bool m_completed = false;
     QList<JsDBusMethod*> m_methods;
     // JsDBusObject (opaque here); owned by the connection, which may go first.
     QPointer<QObject> m_handle;

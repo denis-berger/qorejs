@@ -1,22 +1,19 @@
 #include "js-dbus-interface.h"
 
+#include "dbus-bus.h"
 #include "dbus-marshal.h"
 #include "dbus-signal-relay.h"
 
 #include "event-tracker.h"
 #include "js-args.h"
+#include "js-call.h"
 
-#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDBusInterface>
 #include <QDBusMessage>
-#include <QDBusObjectPath>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
-#include <QDBusSignature>
-#include <QDBusVariant>
-#include <QJSEngine>
 #include <QQmlEngine>
 
 #include <utility>
@@ -25,8 +22,21 @@ thread_local EventTracker* JsDBusInterface::s_tracker = nullptr;
 
 // -----------------------------------------------------------------------------
 
+static QJSValue toArray(QQmlEngine& engine, const QVariantList& args)
+{
+    QJSValue arr = engine.newArray(quint32(args.size()));
+    for (qsizetype i = 0; i < args.size(); ++i)
+        arr.setProperty(quint32(i), DbusMarshal::convertVariant(&engine, args[i]));
+    return arr;
+}
+
+// An error reply may come without a text, and an empty one means success.
+static QString textOf(const QDBusError& error)
+{
+    return error.message().isEmpty() ? error.name() : error.message();
+}
+
 // -----------------------------------------------------------------------------
-// Internal relay objects
 
 // Handles one async pending D-Bus call, fires JS callback on completion.
 class DbusPendingCallHandler : public QObject
@@ -35,12 +45,12 @@ class DbusPendingCallHandler : public QObject
 
 public:
     DbusPendingCallHandler(const QDBusPendingCall& call,
-                           QJSValue cb,
-                           QQmlEngine* engine,
+                           const QJSValue& cb,
+                           QQmlEngine& engine,
                            EventTracker* tracker,
                            QObject* parent)
         : QObject(parent)
-        , m_cb(std::move(cb))
+        , m_cb(cb)
         , m_engine(engine)
         , m_tracker(tracker)
     {
@@ -58,34 +68,29 @@ public:
             m_tracker->release();
     }
 
+signals:
+    void done();
+
 private slots:
     void onFinished(QDBusPendingCallWatcher* w)
     {
-        if (m_engine && m_cb.isCallable()) {
-            QJSValue arr = m_engine->newArray(0);
-            QString errStr;
-
-            if (w->isError()) {
-                errStr = w->error().message();
-            } else {
-                const auto& a = w->reply().arguments();
-                arr = m_engine->newArray(quint32(a.size()));
-                for (qsizetype i = 0; i < a.size(); ++i)
-                    arr.setProperty(quint32(i), DbusMarshal::convertVariant(m_engine, a[i]));
-            }
-
-            m_cb.call({arr, m_engine->toScriptValue(errStr)});
-        }
+        const QDBusError error = w->error();
+        const JsOutcome r = JsCaller(m_engine)(m_cb, {
+            toArray(m_engine, w->isError() ? QVariantList() : w->reply().arguments()),
+            QJSValue(textOf(error)), QJSValue(error.name()) });
+        if (r.threw)
+            qWarning("Uncaught exception in the callback of a D-Bus call: %s",
+                     qPrintable(r.describe()));
 
         if (EventTracker* tracker = std::exchange(m_tracker, nullptr))
             tracker->release();
-
         deleteLater();
+        emit done();
     }
 
 private:
-    QJSValue    m_cb;
-    QQmlEngine* m_engine;
+    QJSValue      m_cb;
+    QQmlEngine&   m_engine;
     EventTracker* m_tracker;
 };
 
@@ -103,17 +108,35 @@ JsDBusInterface::JsDBusInterface(const QString& service, const QString& path,
         m_invalid = QStringLiteral("'%1' is not a valid D-Bus interface name").arg(interface);
     if (!m_invalid.isEmpty())
         return;
+    const QDBusConnection conn = busNamed(bus, &m_invalid);
+    if (!m_invalid.isEmpty())
+        return;
 
-    QDBusConnection conn = (bus == QLatin1String("system"))
-                           ? QDBusConnection::systemBus()
-                           : QDBusConnection::sessionBus();
     // Parent m_iface to this so it is destroyed with us.
     m_iface = new QDBusInterface(service, path, interface, conn, this);
 }
 
 // -----------------------------------------------------------------------------
 
-JsDBusInterface::~JsDBusInterface() = default;
+JsDBusInterface::~JsDBusInterface()
+{
+    // They end through our members, which ~QObject would find gone.
+    qDeleteAll(findChildren<DbusSignalRelay*>(Qt::FindDirectChildrenOnly));
+}
+
+// -----------------------------------------------------------------------------
+
+void JsDBusInterface::hold()
+{
+    if (m_holds++ == 0)
+        m_pin.pin(this);
+}
+
+void JsDBusInterface::letGo()
+{
+    if (--m_holds == 0)
+        m_pin.unpin(this);
+}
 
 // -----------------------------------------------------------------------------
 
@@ -130,26 +153,14 @@ bool JsDBusInterface::isValid() const
 
 // -----------------------------------------------------------------------------
 
-QString JsDBusInterface::lastError()   const { return m_iface ? m_iface->lastError().message() : m_invalid; }
+QString JsDBusInterface::lastError()   const { return m_iface ? textOf(m_iface->lastError()) : m_invalid; }
+QString JsDBusInterface::lastErrorName() const
+{
+    return m_iface ? m_iface->lastError().name() : QDBusError::errorString(QDBusError::InvalidArgs);
+}
 QString JsDBusInterface::serviceName() const { return m_iface ? m_iface->service()    : QString(); }
 QString JsDBusInterface::objectPath()  const { return m_iface ? m_iface->path()       : QString(); }
 QString JsDBusInterface::ifaceName()   const { return m_iface ? m_iface->interface()  : QString(); }
-
-// -----------------------------------------------------------------------------
-
-QJSValue JsDBusInterface::replyToJS(const QList<QVariant>& args) const
-{
-    QQmlEngine* engine = engineOf(this);
-    if (!engine)
-        return QJSValue();
-
-    QJSValue arr = engine->newArray(quint32(args.size()));
-
-    for (qsizetype i = 0; i < args.size(); ++i)
-        arr.setProperty(quint32(i), DbusMarshal::convertVariant(engine, args[i]));
-
-    return arr;
-}
 
 // -----------------------------------------------------------------------------
 
@@ -196,7 +207,8 @@ bool JsDBusInterface::toArguments(const QJSValue& args, const QString& signature
 QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
                                const QString& signature)
 {
-    if (!m_iface)
+    QQmlEngine* engine = engineOf(this);
+    if (!m_iface || !engine)
         return QJSValue(QJSValue::UndefinedValue);
 
     QVariantList vargs;
@@ -207,7 +219,11 @@ QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
     if (reply.type() == QDBusMessage::ErrorMessage)
         return QJSValue(QJSValue::UndefinedValue);
 
-    return replyToJS(reply.arguments());
+    // Qt gives a reply without values an invalid one.
+    QVariantList values = reply.arguments();
+    if (values.size() == 1 && !values.constFirst().isValid())
+        values.clear();
+    return toArray(*engine, values);
 }
 
 // -----------------------------------------------------------------------------
@@ -218,10 +234,11 @@ void JsDBusInterface::callAsync(const QString& method,
                                 const QString& signature)
 {
     QQmlEngine* engine = engineOf(this);
+    if (!engine)
+        return;
     if (!callback.isCallable()) {
-        if (engine)
-            engine->throwError(QJSValue::TypeError,
-                QStringLiteral("QDBusInterface.callAsync: third argument must be a function"));
+        engine->throwError(QJSValue::TypeError,
+            QStringLiteral("QDBusInterface.callAsync: third argument must be a function"));
         return;
     }
 
@@ -231,7 +248,9 @@ void JsDBusInterface::callAsync(const QString& method,
     const QDBusPendingCall pc = m_iface
         ? m_iface->asyncCallWithArgumentList(method, vargs)
         : QDBusPendingCall::fromError(QDBusError(QDBusError::InvalidArgs, m_invalid));
-    new DbusPendingCallHandler(pc, callback, engine, s_tracker, this);
+    auto* handler = new DbusPendingCallHandler(pc, callback, *engine, s_tracker, this);
+    hold();
+    connect(handler, &DbusPendingCallHandler::done, this, &JsDBusInterface::letGo);
 }
 
 // -----------------------------------------------------------------------------
@@ -248,9 +267,29 @@ bool JsDBusInterface::subscribe(const QString& signal, const QJSValue& callback)
         return false;
     }
 
-    auto* relay = new DbusSignalRelay(callback, engine, this);
-    return relay->subscribe(m_iface->connection(), m_iface->service(), m_iface->path(),
-                            m_iface->interface(), signal);
+    auto* relay = new DbusSignalRelay(callback, *engine, m_iface->connection(), this);
+    if (!relay->subscribe(m_iface->service(), m_iface->path(), m_iface->interface(), signal,
+                          [this] { letGo(); })) {
+        delete relay;
+        return false;
+    }
+    hold();
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+
+bool JsDBusInterface::unsubscribe(const QString& signal)
+{
+    bool any = false;
+    const auto relays = findChildren<DbusSignalRelay*>(Qt::FindDirectChildrenOnly);
+    for (DbusSignalRelay* relay : relays) {
+        if (relay->member() != signal || !relay->stop())
+            continue;
+        relay->deleteLater();       // it may be the caller
+        any = true;
+    }
+    return any;
 }
 
 #include "js-dbus-interface.moc"

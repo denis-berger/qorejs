@@ -1,0 +1,335 @@
+#!/usr/bin/env bash
+# requires: dbus
+# The D-Bus binding on a private bus, against a python peer
+# (plans/030-global-review.md, R6-3 to R6-10 and R6-17 to R6-23):
+#   answers   what a served object answers: errors by name, types, limits
+#   calls     errors without a text, void replies, a callback that throws
+#   lifetime  calls and subscriptions outlive the garbage collector, but a
+#             subscription keeps no process; unregister() gives the memory back
+#   buses     names of buses, and a `bus` that changes after an export
+#   tree      Introspect and GetManagedObjects across two DBusConnections
+set -u
+cd "$(dirname "$0")"
+BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
+ROOT="$(dirname "$BIN")"
+if [ ! -d "$ROOT/qml/Qore/DBus" ] || ! command -v dbus-run-session >/dev/null \
+   || ! python3 -c 'import dbus, gi' 2>/dev/null; then
+    echo "SKIP: no Qore.DBus plugin, dbus-run-session or python3-dbus"; exit 0
+fi
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export BIN ROOT tmp
+fail=0
+
+check() {   # check <name> <expected output> <command>
+    (
+        printf '%s\n' "$2" >"$tmp/$1.want"
+        cd "$tmp" || exit
+        timeout 20 dbus-run-session -- bash -c "$3" >"$1.out" 2>"$1.err"; rc=$?
+        [ $rc = 0 ] && cmp -s "$1.want" "$1.out" ||
+            { echo "FAIL: $1 (exit code $rc)"; diff "$1.want" "$1.out"; head -8 "$1.err"; } >"$1.fail"
+    ) &
+}
+
+# call.py: one line per call read from stdin, "member | arguments | signature".
+cat >"$tmp/call.py" <<'PY'
+import sys, dbus
+bus = dbus.SessionBus()
+for _ in range(100):
+    if bus.name_has_owner("a.b"):
+        break
+    __import__("time").sleep(0.05)
+for line in sys.stdin:
+    if not line.strip():
+        continue
+    member, args, sig = [x.strip() for x in line.split("|")]
+    iface, _, name = member.rpartition(".")
+    try:
+        r = bus.call_blocking("a.b", "/x", iface or "a.b", name, sig, eval("[" + args + "]"), timeout=3)
+        print(name, "ok", "" if r is None else str(r) if isinstance(r, str) else
+              [str(x) for x in r] if isinstance(r, (list, dict)) else int(r))
+    except dbus.DBusException as e:
+        print(name, e.get_dbus_name().replace("org.freedesktop.DBus.Error", "DBus"), "-", e.get_dbus_message())
+PY
+
+cat >"$tmp/served.js" <<'JS'
+var D = require("qore:dbus"), c = new D.DBusConnection();
+var stored = 1;
+c.exportObject("/x", { interface: "a.b",
+    properties: {
+        P: { type: "s", get() { throw "getter text"; } },
+        N: { type: "q", get() { return stored; }, set(v) {
+            if (v === 7) throw { __dbusError: "a.b.Refused", message: "not seven" };
+            if (v === 8) throw "not eight";
+            stored = v;
+        } }
+    },
+    methods: {
+        ThrowText:  { call() { throw "refused"; } },
+        ThrowNamed: { call() { throw { __dbusError: "a.b.Named", message: "by name" }; } },
+        ThrowInOut: { out: "s", call() { throw "no result"; } },
+        AsyncText:  { async: true, call(r) { throw "refused later"; } },
+        NoText:     { call() { return { __dbusError: "a.b.Silent" }; } },
+        BadName:    { call() { return { __dbusError: "Failed", message: "m" }; } },
+        BadReject:  { async: true, call(r) { r.reject("Failed", "m"); } },
+        Error:      { out: "s", call() { return "" + new Error("a value"); } },
+        BadPath:    { out: "o", call() { return "/\u00fc"; } },
+        Nul:        { out: "s", call() { return "a\u0000b"; } },
+        Big:        { out: "x", call() { return 9223372036854775808; } },
+        BigT:       { out: "t", call() { return 18446744073709551616; } },
+        MinX:       { out: "x", call() { return -9223372036854775808; } },
+        Key:        { out: "a{qs}", call() { return { "12abc": "x" }; } },
+        HexKey:     { out: "a{qs}", call() { return { "0xffff": "x" }; } },
+        BoolKey:    { out: "a{bs}", call() { return { "yes": "x" }; } },
+        Sig:        { out: "g", call() { return "a{sv}"; } },
+        Takes:      { in: "o", call(v) { console.log("ran with", typeof v); } },
+        List:       { in: "a{sas}", out: "as", call(v) { return Array.isArray(v.k) ? v.k : ["no array"]; } },
+        Quit:       { call() { setTimeout(function () { exit(0); }, 50); } }
+    } });
+c.registerService("a.b");
+JS
+cat >"$tmp/asked" <<'TXT'
+ThrowText  | |
+ThrowNamed | |
+ThrowInOut | |
+AsyncText  | |
+NoText     | |
+BadName    | |
+BadReject  | |
+Error      | |
+BadPath    | |
+Nul        | |
+Big        | |
+BigT       | |
+MinX       | |
+Key        | |
+HexKey     | |
+BoolKey    | |
+Sig        | |
+Takes      | 5 | i
+Takes      | "a", "b" | ss
+List       | {"k": ["1", "2"]} | a{sas}
+org.freedesktop.DBus.Properties.Get | "a.b", "P" | ss
+org.freedesktop.DBus.Properties.Get | "a.b" | s
+org.freedesktop.DBus.Properties.Set | "a.b", "N", "text" | ssv
+org.freedesktop.DBus.Properties.Set | "a.b", "N", dbus.Int32(70000) | ssv
+org.freedesktop.DBus.Properties.Set | "a.b", "N", dbus.Int32(7) | ssv
+org.freedesktop.DBus.Properties.Set | "a.b", "N", dbus.UInt16(8) | ssv
+org.freedesktop.DBus.Properties.Set | "a.b", "N", dbus.UInt16(9) | ssv
+org.freedesktop.DBus.Properties.Get | "a.b", "N" | ss
+Quit       | |
+TXT
+check answers "ThrowText io.qorejs.Error.JsError - refused
+ThrowNamed a.b.Named - by name
+ThrowInOut io.qorejs.Error.JsError - no result
+AsyncText io.qorejs.Error.JsError - refused later
+NoText a.b.Silent - a.b.Silent
+BadName io.qorejs.Error.JsError - Failed: m
+BadReject io.qorejs.Error.JsError - Failed: m
+Error ok Error: a value
+BadPath DBus.InvalidArgs - Method BadPath return value: '/ü' is not a valid D-Bus object path
+Nul DBus.InvalidArgs - Method Nul return value: a D-Bus text cannot contain a NUL character
+Big DBus.InvalidArgs
+BigT DBus.InvalidArgs
+MinX ok -9223372036854775808
+Key DBus.InvalidArgs
+HexKey ok ['65535']
+BoolKey DBus.InvalidArgs
+Sig ok a{sv}
+Takes DBus.InvalidArgs - Method Takes takes 'o', got 'i'
+Takes DBus.InvalidArgs - Method Takes takes 'o', got 'ss'
+List ok ['1', '2']
+Get DBus.Failed - property P getter threw: getter text
+Get DBus.InvalidArgs - Get takes 'ss', got 's'
+Set DBus.InvalidArgs - Property N is of type 'q'
+Set DBus.InvalidArgs - Property N is of type 'q'
+Set a.b.Refused - not seven
+Set io.qorejs.Error.JsError - not eight
+Set ok 
+Get ok 9
+Quit ok " '"$BIN" served.js & sed "s/ *| */|/g" asked | python3 call.py |
+    sed -E "s/^((Big|BigT|Key|BoolKey) DBus.InvalidArgs) .*/\1/"; wait'
+
+# --- calls and lifetime: a python peer
+cat >"$tmp/peer.py" <<'PY'
+import os, dbus, dbus.lowlevel as low, dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+DBusGMainLoop(set_as_default=True)
+bus = dbus.SessionBus()
+class Peer(dbus.service.Object):
+    @dbus.service.method("p.q", async_callbacks=("ok", "err"))
+    def Slow(self, ok, err): GLib.timeout_add(400, lambda: (ok(), False)[1])
+    @dbus.service.method("p.q")
+    def Void(self): pass
+    @dbus.service.method("p.q")
+    def Emit(self): self.Sig()
+    @dbus.service.signal("p.q")
+    def Sig(self): pass
+def silent(connection, message):    # dbus-python cannot send an error without a text
+    if isinstance(message, low.MethodCallMessage) and message.get_member() == "Silent":
+        connection.send_message(low.ErrorMessage(message, "p.q.Silent", ""))
+        return low.HANDLER_RESULT_HANDLED
+    return low.HANDLER_RESULT_NOT_YET_HANDLED
+peer = Peer(bus, "/p")
+bus.add_message_filter(silent)
+name = dbus.service.BusName("p.q", bus)
+print("READY", flush=True)
+GLib.MainLoop().run()
+PY
+cat >"$tmp/with-peer" <<'SH2'
+coproc PEER { exec python3 peer.py; }
+read -r _ <&"${PEER[0]}"
+timeout 15 "$BIN" "$1"; rc=$?
+kill "$PEER_PID"; exit $rc
+SH2
+
+cat >"$tmp/calls.js" <<'JS'
+var D = require("qore:dbus"), p = new D.QDBusInterface("p.q", "/p", "p.q");
+console.log("void", JSON.stringify(p.call("Void")), "[" + p.lastErrorName() + "]");
+console.log("silent", String(p.call("Silent")), p.lastError(), p.lastErrorName());
+function next(what, then) {
+    p.callAsync(what, [], function (r, text, name) {
+        console.log("async", what, JSON.stringify(r), "[" + text + "]", "[" + name + "]");
+        then();
+        throw new Error("thrown in " + what);
+    });
+}
+next("Void", function () { next("Silent", function () {
+    var none = new D.QDBusInterface("not a name", "/p", "p.q");
+    none.callAsync("X", [], function (r, text, name) { console.log("invalid", text, name); });
+}); });
+JS
+check calls "void [] []
+silent undefined p.q.Silent p.q.Silent
+async Void [] [] []
+async Silent [] [p.q.Silent] [p.q.Silent]
+invalid 'not a name' is not a valid D-Bus service name org.freedesktop.DBus.Error.InvalidArgs
+2 uncaught" 'bash with-peer calls.js 2>calls.log; rc=$?
+echo "$(grep -c "Uncaught exception in the callback of a D-Bus call: Error: thrown in" calls.log) uncaught"; exit $rc'
+
+cat >"$tmp/lifetime.js" <<'JS'
+var D = require("qore:dbus"), heard = { iface: 0, conn: 0, ended: 0, thrown: 0 };
+function call(member) { new D.QDBusInterface("p.q", "/p", "p.q").call(member); }
+function after(ms, fn) { setTimeout(fn, ms); }
+(function () {
+    new D.QDBusInterface("p.q", "/p", "p.q").callAsync("Slow", [], function (r, err) { console.log("slow answered", "[" + err + "]"); });
+    new D.QDBusInterface("p.q", "/p", "p.q").subscribe("Sig", function () { heard.iface++; });
+    new D.DBusConnection().subscribe("", "", "p.q", "Sig", function () { heard.conn++; });
+    new D.DBusConnection().subscribe("", "", "p.q", "Sig", function () { heard.thrown++; throw "text"; });
+    var i = new D.QDBusInterface("p.q", "/p", "p.q");
+    i.subscribe("Sig", function () { heard.ended++; });
+    console.log("unsubscribe", i.unsubscribe("Sig"), i.unsubscribe("Sig"), i.unsubscribe("Other"));
+    var s = new D.DBusConnection().subscribe("", "", "p.q", "Sig", function () { heard.ended++; });
+    s.unsubscribe(); s.unsubscribe();
+})();
+after(20, function () { gc(); gc(); });
+after(100, function () { call("Emit"); });
+after(500, function () {
+    console.log(JSON.stringify(heard));
+    // Exports and subscriptions, taken back: once the heap has its size (some 15000
+    // of them), 10000 more take no memory.
+    var c = new D.DBusConnection();
+    function kib() { var f = new QFile("/proc/self/statm"); f.open(QIODevice.ReadOnly);
+                     var s = f.readAll().toString(); f.close(); return +s.split(" ")[1] * 4; }
+    var left = 10, start = 0;
+    (function round() {
+        for (var k = 0; k < 2500; k++) {
+            c.exportObject("/g", { interface: "a.b", methods: { M: { call() {} } } }).unregister();
+            c.subscribe("", "/g", "a.b", "S", round).unsubscribe();
+        }
+        gc();
+        if (left === 4) start = kib();
+        if (left--) { after(1, round); return; }
+        var grown = kib() - start;
+        console.log("memory", grown < 2000 ? "bounded" : "grew by " + grown + " KiB");
+    })();
+});     // and then the script ends, subscribed
+JS
+check lifetime 'unsubscribe true false false
+slow answered []
+{"iface":1,"conn":1,"ended":0,"thrown":1}
+memory bounded
+1 uncaught' 'bash with-peer lifetime.js 2>lifetime.log; rc=$?
+echo "$(grep -c "Uncaught exception in the handler of D-Bus signal Sig: text" lifetime.log) uncaught"; exit $rc'
+
+# --- buses: there is no system bus here, and nothing may look for another one
+cat >"$tmp/buses.js" <<'JS'
+var D = require("qore:dbus");
+var typo = new D.DBusConnection("System");
+console.log("typo", typo.isConnected(), typo.lastError());
+var i = new D.QDBusInterface("a.b", "/x", "a.b", "sytem");
+console.log("typo", i.isValid(), i.lastError());
+var c = new D.DBusConnection("session"), peer = new D.DBusConnection("session");
+function M() { return "x"; }
+var o = c.exportObject("/x", { interface: "a.b", methods: { M: { out: "s", call: M } } });
+try { peer.exportObject("/x", { interface: "a.b", methods: { M: { out: "s", call: M } } }); }
+catch (e) { console.log(e.message); }
+c.bus = "system";
+o.unregister();
+// The path is free again: it was unregistered where it had been registered.
+var again = peer.exportObject("/x", { interface: "a.b", methods: { M: { out: "s", call: M } } });
+console.log("free again", again.isRegistered());
+again.unregister();
+JS
+check buses "typo false 'System' is not a bus: use \"session\" or \"system\"
+typo false 'sytem' is not a bus: use \"session\" or \"system\"
+DBusConnection.exportObject: /x: the path is taken
+free again true" 'DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent "$BIN" buses.js'
+
+cat >"$tmp/system.js" <<'JS'
+var c = new (require("qore:dbus").DBusConnection)("system");
+console.log("system", c.isConnected());
+JS
+check system-only "system true
+0" 'export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="unixexec:path=/bin/sh,argv1=-c,argv2=touch%20opened"
+"$BIN" system.js; [ -e opened ] && echo "opened a session bus" || echo 0'
+
+# --- tree
+cat >"$tmp/tree.js" <<'JS'
+var D = require("qore:dbus"), c = new D.DBusConnection(), other = new D.DBusConnection();
+function thing(n) { return { interface: "a.b", properties: { N: { type: "u", value: n } } }; }
+c.exportObject("/x", { objectManager: true });
+c.exportObject("/x/one", thing(1));
+other.exportObject("/x/two/deep", thing(2));
+other.exportObject("/xy", thing(3));
+c.registerService("a.b");
+setTimeout(function () { exit(0); }, 3000);
+JS
+cat >"$tmp/tree.py" <<'PY'
+import dbus, time, xml.etree.ElementTree as ET
+bus = dbus.SessionBus()
+while not bus.name_has_owner("a.b"):
+    time.sleep(0.05)
+node = ET.fromstring(bus.call_blocking("a.b", "/x", "org.freedesktop.DBus.Introspectable", "Introspect", "", []))
+print("children", [n.get("name") for n in node.findall("node")])
+print("managers", [i.get("name") for i in node.findall("interface")].count("org.freedesktop.DBus.ObjectManager"))
+print("managed", sorted(map(str, bus.call_blocking("a.b", "/x", "org.freedesktop.DBus.ObjectManager",
+                                                   "GetManagedObjects", "", []))))
+PY
+check tree "children ['one', 'two']
+managers 1
+managed ['/x/one', '/x/two/deep']" '"$BIN" tree.js & python3 tree.py; kill $!'
+
+# --- the QML face: a changed path only warns
+cat >"$tmp/late.qml" <<'QML'
+import QtQml
+import Qore.DBus
+DBusConnection {
+    DBusObject {
+        id: o; path: "/x"; interfaceName: "a.b"
+        DBusMethod { name: "M"; call: function () {} }
+    }
+    property Timer t: Timer {
+        running: true; interval: 1
+        onTriggered: { o.path = "/y"; console.log(o.registered); o.unregister(); o.path = "/z"; Qt.exit(0) }
+    }
+}
+QML
+check late "true
+1 warning" '"$BIN" late.qml 2>late.log; rc=$?
+echo "$(grep -c "DBusObject: a new path has no effect" late.log) warning"; exit $rc'
+
+wait
+cat "$tmp"/*.fail 2>/dev/null && fail=1
+[ $fail = 0 ] && echo "ok: the D-Bus binding answers, calls and lets go as it should"
+exit $fail

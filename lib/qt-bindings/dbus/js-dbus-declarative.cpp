@@ -61,10 +61,18 @@ void JsDBusObjectQml::unregister()
     if (!m_registered)
         return;
     m_registered = false;
-    if (auto* handle = static_cast<JsDBusObject*>(m_handle.data()))
-        handle->unregister();
+    if (auto* handle = static_cast<JsDBusObject*>(m_handle.data())) {
+        handle->doUnregister();
+        handle->deleteLater();      // one of its methods may be running
+    }
     m_handle = nullptr;
     emit registeredChanged();
+}
+
+void JsDBusObjectQml::warnIfRegistered(const char* property) const
+{
+    if (m_registered)
+        qWarning("DBusObject: a new %s has no effect, the object is registered", property);
 }
 
 void JsDBusObjectQml::setPath(const QString& p)
@@ -72,6 +80,7 @@ void JsDBusObjectQml::setPath(const QString& p)
     if (m_path == p)
         return;
     m_path = p;
+    warnIfRegistered("path");
     emit pathChanged();
 }
 
@@ -80,6 +89,7 @@ void JsDBusObjectQml::setInterfaceName(const QString& i)
     if (m_interface == i)
         return;
     m_interface = i;
+    warnIfRegistered("interfaceName");
     emit interfaceNameChanged();
 }
 
@@ -109,8 +119,6 @@ QQmlListProperty<JsDBusMethod> JsDBusObjectQml::methods()
 
 void JsDBusObjectQml::componentComplete()
 {
-    m_completed = true;
-
     // Resolve the owning DBusConnection by parent chain.
     JsDBusConnection* conn = nullptr;
     for (QObject* p = parent(); p && !conn; p = p->parent())
@@ -141,5 +149,3 @@ void JsDBusObjectQml::componentComplete()
     m_registered = true;
     emit registeredChanged();
 }
-
-#include "js-dbus-declarative.moc"

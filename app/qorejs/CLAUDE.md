@@ -62,7 +62,8 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   + `Start` (no race). Tests bind 0.0.0.0: resolved addresses are LAN ones.
   Avahi lifecycle (restart, late start, host rename) is tested without root
   against `tests/tui/fake-avahi.py` on a private bus via
-  `DBUS_SYSTEM_BUS_ADDRESS`; announce relays are generation-guarded.
+  `DBUS_SYSTEM_BUS_ADDRESS`; a new announcement first ends the subscriptions of the
+  one before it.
 
 ## WASM host (`plans/027-wui-local-home.md`, `wasm/`, `wui-wasm.html`)
 

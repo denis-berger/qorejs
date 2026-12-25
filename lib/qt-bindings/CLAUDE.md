@@ -120,13 +120,22 @@ public:
   served by `handleProperties`; `GetAll` replies a bare-valued `QVariantMap` —
   a `QDBusVariant` value there would nest v-in-v, only `Get` wraps;
   `objectManager` roots build `GetManagedObjects` in
-  `JsDBusConnection::managedObjectsUnder` from registered child exports); never
+  `JsDBusObject::managedObjects` from the thread's registered exports: two
+  `DBusConnection`s of a bus are one connection to a peer); never
   `setParent()` in a `QQmlListProperty` append callback (runs mid-creation);
   pass `this` as the list's `data`. Delayed replies (`async: true`) keep the
   `QDBusMessage` in a JS-owned `JsDBusPendingReply` (a virtual object's call
   is never auto-answered); never await a JS Promise from C++ (quirk #33) —
   JS calls `resolve`. Qt's in-process loop refuses delayed replies: test
   them from another process.
+- **DBus answers**: every answer goes through `answer()` / `answerFor()` in
+  `js-dbus-object.cpp`: a reply Qt cannot send is only logged, and the caller would
+  wait 25 s. An export, a pending call and a subscription pin their wrapper
+  (`hold()`/`letGo()`); a subscription does not retain the tracker. Tests:
+  `tests/test-dbus-binding.sh`, `tests/test-bluez-scripts.sh`.
+- `lib/bluez-*.js`: `register()`/`unregister()` run through `common.Queue`. A step
+  that needs another manager call makes it itself (`_leave()`): waiting for the queue
+  inside a step never ends.
 - **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols
   per-symbol across `JLINK_`/`JLINKARM_`.
 
