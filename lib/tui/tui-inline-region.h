@@ -50,8 +50,8 @@ protected:
 private:
     // Move the cursor out of the live region (or erase it) so the shell prompt
     // resumes on a clean line. Idempotent — runs on QCoreApplication::aboutToQuit
-    // (the engine, and thus this object, is typically leaked at exit so the
-    // destructor never fires) and again from the destructor as a fallback.
+    // (a host may leak its engine at exit, and then the destructor never
+    // fires) and again from the destructor as a fallback.
     void emitExitSequence();
     // Push regionHeight newlines so the region claims fresh lines. Once, on the
     // first ready tty — componentComplete, or the first frame after a

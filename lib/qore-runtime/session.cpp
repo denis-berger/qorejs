@@ -3,6 +3,7 @@
 #include "event-tracker.h"
 #include "repl.h"
 #include "require.h"
+#include "worker.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -171,6 +172,7 @@ void JsSession::teardownNow()
 {
     if (!m_engine)
         return;
+    JsWorker::stopAll(m_engine);
     delete m_root;
     delete m_component;
     delete m_engine;

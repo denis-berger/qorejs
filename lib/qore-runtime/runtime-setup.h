@@ -36,8 +36,18 @@ struct RuntimeOptions {
 Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
                          const RuntimeOptions& opts = {});
 
-// Convenience for the single-engine-per-process CLI: builds the QQmlEngine, a
-// fresh tracker parented to it, and wires everything. Everything lives on the
-// engine (which the caller owns).
-Runtime makeRuntime(const QString& scriptPath,
-                    const QStringList& scriptArgs);
+// A Runtime that owns its engine and tracker. Must be destroyed BEFORE the
+// QCoreApplication: an engine that outlives it takes the process down when one
+// of its threads (an XMLHttpRequest in flight, a Worker) next runs an event.
+// The tracker goes last, because what the engine still holds releases it.
+struct OwnedRuntime : Runtime {
+    explicit OwnedRuntime(const Runtime& rt) : Runtime(rt) {}
+    ~OwnedRuntime();
+    OwnedRuntime(const OwnedRuntime&) = delete;
+    OwnedRuntime& operator=(const OwnedRuntime&) = delete;
+};
+
+// Convenience for the single-engine-per-process CLI: builds the QQmlEngine and
+// a fresh tracker and wires everything.
+OwnedRuntime makeRuntime(const QString& scriptPath,
+                         const QStringList& scriptArgs);

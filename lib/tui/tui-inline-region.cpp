@@ -113,9 +113,9 @@ void TuiInlineRegion::componentComplete()
     if (!m_initDone)
         return;
 
-    // The engine (and this object) is normally leaked at process exit, so the
-    // destructor's restore never runs — finalize the region on app shutdown
-    // instead, which covers exit()/Qt.quit() and the raw-mode Ctrl-C path
+    // Finalize the region on app shutdown, while the event loop and the
+    // terminal are still whole, and not only in the destructor: a host may leak
+    // its engine at exit. Covers exit()/Qt.quit() and the raw-mode Ctrl-C path
     // (QCoreApplication::exit(0) from the terminal's interrupted signal).
     if (auto* app = QCoreApplication::instance())
         connect(app, &QCoreApplication::aboutToQuit,

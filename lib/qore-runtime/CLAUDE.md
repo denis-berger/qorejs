@@ -66,6 +66,9 @@ repl                                    // shared REPL eval core: evaluate(src)-
 24. **Construct a Worker's `QQmlEngine` inside the thread's started-lambda**,
     not via `moveToThread()`.
 25. **`Worker::terminate()` must NOT chain `finished -> deleteLater`** (segfault).
+    The worker function is the thread's `run()`, never a slot on `started()` with
+    a main-thread context (that ran every worker on the main thread). The threads
+    share only `JsWorker::Link`.
 26. **Worker messages are JSON**: circular ⇒ `TypeError`; functions/`undefined`/
     `Symbol` silently DROPPED; no `Date`/`Map`/`Set`/`QObject`.
 31. **A Worker with `onmessage` must `tracker.retain()`** (no idle auto-quit);
@@ -73,5 +76,7 @@ repl                                    // shared REPL eval core: evaluate(src)-
 33. **`.then` from C++ on a held promise never fires** — route through a temp
     global and `.then` inside a fresh `evaluate` (`Repl::evaluate`).
 
-`JsWorker::s_registrar` cycle-breaker is redundant (worker now lives here);
-kept, not load-bearing. Hard exit: see `lib/qore-core/CLAUDE.md`.
+Teardown order, for every engine: `JsWorker::stopAll(engine)`, engine, tracker
+(destructors release it), all before `QCoreApplication` (`OwnedRuntime`). Never
+leak the engine: unclosed files lose their data. Hard exit: see
+`lib/qore-core/CLAUDE.md`.

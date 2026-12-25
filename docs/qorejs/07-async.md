@@ -111,6 +111,13 @@ API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
   semantics) until you `terminate()` it; the idle auto-quit is suppressed so a
   later message can't hit a dead loop. A fire-and-forget worker (no handler)
   auto-quits when its work drains.
+- **`terminate()` stops JavaScript at once**, also an endless loop. A blocking
+  native call (`p.waitForFinished(-1)`, a long query) runs to its end; if one is
+  still running when the script exits, the process waits for it for 2 s.
+- **Uncaught errors are printed to stderr** with the worker's script name, as is a
+  script that cannot be opened. The worker and the main script carry on.
+- **Children you start and do not wait for** (`QProcess`) keep running after the
+  script exits. Those of a worker you `terminate()` are killed.
 
 > **Always `terminate()` a handler-worker when you're done with it.** Because it
 > holds itself alive, a worker you stop messaging but never terminate keeps the

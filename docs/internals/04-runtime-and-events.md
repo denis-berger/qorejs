@@ -18,7 +18,12 @@ There are two entry points, in
   engine + tracker and calls `installRuntimeOn`. This is what `app/qorejs/main.cpp`
   uses.
 
-Both return a `Runtime { engine, tracker, require, esm }`.
+The first returns a `Runtime { engine, tracker, require, esm }`, the second an
+`OwnedRuntime`: the same, but its destructor stops the workers and deletes the
+engine, then the tracker. That has to happen before the `QCoreApplication` goes:
+an engine that outlives it crashes the process when one of its threads (an
+`XMLHttpRequest` in flight, a `Worker`) next runs an event. It is also what closes
+the files and removes the temporary directories a script left open.
 
 ## The wiring order
 
@@ -32,8 +37,7 @@ earlier ones — e.g. the singleton aliases need the import paths set first):
 3. `RequireHost` (`installRequire`) → `ModuleLoader` (`installEsmLoader`).
 4. `registerQtBindings(engine, tracker)` → `registerQmlBindings()`
    ([Adding a binding](02-adding-a-binding.md)).
-5. `Worker` global + `JsWorker::s_registrar = registerQtBindings` (the
-   cycle-breaker — below).
+5. The `Worker` and `Session` globals.
 6. `addHostImportPaths(engine)` — adds `<exe-dir>/qml` and the standard
    `$QML_IMPORT_PATH` so `import Tui` / `import Qore.*` resolve.
 7. `aliasQoreSingletons` + `aliasLogSingleton` — expose the host-portable
@@ -113,15 +117,22 @@ communicating by JSON-serialized messages. Three things to know when touching it
 - The worker's engine must be **constructed inside the thread's started-lambda**,
   not moved via `moveToThread()` — V4 ties handles to the constructing thread
   (quirk #24).
-- `s_registrar` is the **cycle-breaker**: `qore-core` can't depend on
-  `qt-bindings`, so the host injects `registerQtBindings` into `JsWorker::s_registrar`
-  (step 5 above) and each worker engine re-registers the same bindings through
-  that pointer.
-- A worker with an `onmessage` handler **retains** the tracker (Web-Worker actor
+- The worker function **is** the thread's `run()`. Do not connect it to
+  `started()` with the `QThread` as context: that object lives in the creating
+  thread, so the whole worker runs there, inside a nested loop (it did until
+  2026-12, and every test but `test-worker-thread.js` passes that way).
+- The two threads share only `JsWorker::Link`, under its mutex. The worker thread
+  never touches the `JsWorker`, which may go first.
+- A worker with an `onmessage` handler **retains** its tracker (Web-Worker actor
   semantics) and must be `terminate()`d; a fire-and-forget worker auto-quits when
   its work drains. `terminate()` must **not** chain `finished → deleteLater`
   (races, segfaults — quirk #25); under load a handler-worker that skipped the
   retain quits mid-conversation (quirk #31).
+- `terminate()` interrupts running JavaScript (`QJSEngine::setInterrupted`) and
+  queues the loop's `quit()`; called directly it is lost before `exec()`.
+- A running worker is pinned, so its engine does not delete it. Whoever deletes an
+  engine calls `JsWorker::stopAll(engine)` first. A thread stuck in a native call
+  is given up after 2 s, and `main()` then leaves through `_Exit`.
 
 ## See also
 

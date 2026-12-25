@@ -27,8 +27,13 @@ engine.evaluate("…");
 
 `makeRuntime(scriptPath, scriptArgs)` is the single-engine CLI convenience: it
 constructs the `QQmlEngine` + `EventTracker` and calls `installRuntimeOn` for
-you (that's what the `qorejs` binary uses). Both return a `Runtime` struct
-(`{ engine, tracker, require, esm }`).
+you (that's what the `qorejs` binary uses). `installRuntimeOn` returns a
+`Runtime` struct (`{ engine, tracker, require, esm }`), `makeRuntime` an
+`OwnedRuntime`, which deletes engine and tracker when it goes out of scope.
+
+If you own the engine, tear it down in this order: `JsWorker::stopAll(&engine)`
+(`worker.h`; a running `Worker` is a thread that must not outlive Qt), the engine,
+the tracker, and all of that before the `QCoreApplication`.
 
 ## `RuntimeOptions`
 
@@ -97,9 +102,7 @@ only):
   libqore-core.so (shared) }`. `libqore-core.so` is the plugin contract
   (`event-tracker`, `promise`, plus the helpers formerly in `qt-bindings-base`)
   — the ONE core surface a dlopen'd `Qore.*` plugin may link. `Worker` now lives
-  in `qore-runtime` (which already links `qt-bindings`), so the old
-  `qore-core ↔ qt-bindings` cycle-breaker registrar is no longer load-bearing
-  (kept for now).
-- `installRuntimeOn` wires `JsWorker::s_registrar` (so `Worker` threads get the
-  full binding surface) and adds `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the
-  engine's import path (so `import Tui` / `import Qore.*` resolve).
+  in `qore-runtime`, which already links `qt-bindings`, so `Worker` threads get the
+  full binding surface.
+- `installRuntimeOn` adds `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the engine's
+  import path (so `import Tui` / `import Qore.*` resolve).

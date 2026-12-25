@@ -6,6 +6,7 @@
 #include "repl-mode.h"
 #include "runner.h"
 #include "wasm-mode.h"
+#include "worker.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -14,6 +15,7 @@
 #include <QStringList>
 #include <QTextStream>
 #include <cstdio>
+#include <cstdlib>
 #ifndef Q_OS_WASM
 #include <unistd.h>
 #endif
@@ -82,6 +84,173 @@ static void printHelp()
 
 // -----------------------------------------------------------------------------
 
+// Pick the mode from the arguments, run it to the end and return the exit code.
+static int run(QCoreApplication& app, const QStringList& args)
+{
+    if (args.isEmpty()) {
+        printHelp();
+        return 1;
+    }
+
+    const QString& first = args.first();
+
+    if (first == "--help" || first == "-h") {
+        printHelp();
+        return 0;
+    }
+
+    if (first == "--version" || first == "-v") {
+        QTextStream(stdout) << kVersion << "\n";
+        return 0;
+    }
+
+    if (first == "-i" || first == "--interactive") {
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<repl>"), args.mid(1));
+        // On an interactive terminal use the rich Tui front-end (line editing,
+        // history, multi-line); when input or output is redirected (pipes,
+        // tests) fall back to the cooked-mode line reader. Both drive the same
+        // shared `repl` core. (No tty in a browser tab — unreachable under
+        // wasm, where main() returned before the mode dispatch.)
+#ifndef Q_OS_WASM
+        const bool interactiveTty =
+            ::isatty(STDIN_FILENO) && ::isatty(STDOUT_FILENO);
+#else
+        const bool interactiveTty = false;
+#endif
+        int immediate = interactiveTty ? runReplTui(*rt.engine, *rt.tracker)
+                                       : runRepl(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--serve") {
+        // args: --serve <app.qml> [host:port]
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --serve requires a .qml path\n";
+            return 1;
+        }
+        // argv[1] = app.qml, argv[2] = host:port (serve-host.js reads both).
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<serve>"), args.mid(1));
+        int immediate = runServe(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--remote-ui") {
+        // args: --remote-ui <host:port>
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --remote-ui requires a host:port\n";
+            return 1;
+        }
+        // argv passes through VERBATIM (like --remote-state): the address may
+        // carry a `ws://`/`wss://`/`tcp://` scheme, which a naive colon split
+        // would mangle. remote-client.qml parses the token and owns the
+        // "expects host:port" error.
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<remote-ui>"), args.mid(1));
+        int immediate = runRemoteUi(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--serve-state") {
+        // args: --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]] [--ble-phy=..]
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --serve-state requires a .qml path\n";
+            return 1;
+        }
+        // Passed through verbatim; the host script parses positionals + flags.
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<serve-state>"), args.mid(1));
+        int immediate = runServeState(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--serve-web") {
+        // args: --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
+        if (args.size() < 2) {
+            QTextStream(stderr) << "qorejs: --serve-web requires a .qml path\n";
+            return 1;
+        }
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<serve-web>"), args.mid(1));
+        int immediate = runServeWeb(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--remote-state") {
+        // args: --remote-state <host:port> <app.qml>. No split (unlike
+        // --remote-ui): the host script parses the host:port token itself, so
+        // argv passes through verbatim. A colon-less token there is a HOST and
+        // the port defaults to 4242 (`--remote-state dev app.qml`) — the mirror
+        // image of the serving modes, where a colon-less token is a PORT and
+        // the host defaults to 0.0.0.0.
+        // The app.qml is OPTIONAL: with none, the client asks the device to
+        // serve its own document (§10.3).
+        if (args.size() < 2) {
+            QTextStream(stderr)
+                << "qorejs: --remote-state requires <host:port> [app.qml]\n";
+            return 1;
+        }
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<remote-state>"), args.mid(1));
+        int immediate = runRemoteState(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "--discover") {
+        // args: --discover [seconds]
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<discover>"), args.mid(1));
+        int immediate = runDiscover(*rt.engine, *rt.tracker);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    if (first == "-e") {
+        if (args.size() < 2) {
+            QTextStream(stderr) << "qorejs: -e requires an argument\n";
+            return 1;
+        }
+        QString source = args.at(1);
+        QStringList scriptArgs = args.mid(2);
+
+        OwnedRuntime rt = makeRuntime(QStringLiteral("<eval>"), scriptArgs);
+        int immediate = runJsEval(*rt.engine, *rt.tracker, source);
+        if (immediate >= 0)
+            return immediate;
+        return app.exec();
+    }
+
+    QString path = first;
+    QStringList scriptArgs = args.mid(1);
+
+    OwnedRuntime rt = makeRuntime(path, scriptArgs);
+
+    QString suffix = QFileInfo(path).suffix().toLower();
+    int immediate;
+    if (suffix == "qml")
+        immediate = runQmlFile(*rt.engine, *rt.tracker, path);
+    else if (suffix == "mjs")
+        immediate = runEsmFile(*rt.engine, *rt.tracker, path);
+    else
+        immediate = runJsFile(*rt.engine, *rt.tracker, path);
+
+    if (immediate >= 0)
+        return immediate;
+    return app.exec();
+}
+
+// -----------------------------------------------------------------------------
+
 int main(int argc, char** argv)
 {
     // Plain console output — strip QtQml's default "qml: " / category prefix
@@ -127,164 +296,10 @@ int main(int argc, char** argv)
     QStringList args = app.arguments();
     args.removeFirst(); // argv[0] = qorejs binary
 
-    if (args.isEmpty()) {
-        printHelp();
-        return 1;
+    const int rc = run(app, args);   // its engine is gone when it returns
+    if (JsWorker::abandonedThreads() > 0) {
+        fflush(nullptr);
+        std::_Exit(rc);
     }
-
-    const QString& first = args.first();
-
-    if (first == "--help" || first == "-h") {
-        printHelp();
-        return 0;
-    }
-
-    if (first == "--version" || first == "-v") {
-        QTextStream(stdout) << kVersion << "\n";
-        return 0;
-    }
-
-    if (first == "-i" || first == "--interactive") {
-        Runtime rt = makeRuntime(QStringLiteral("<repl>"), args.mid(1));
-        // On an interactive terminal use the rich Tui front-end (line editing,
-        // history, multi-line); when input or output is redirected (pipes,
-        // tests) fall back to the cooked-mode line reader. Both drive the same
-        // shared `repl` core. (No tty in a browser tab — unreachable under
-        // wasm, where main() returned before the mode dispatch.)
-#ifndef Q_OS_WASM
-        const bool interactiveTty =
-            ::isatty(STDIN_FILENO) && ::isatty(STDOUT_FILENO);
-#else
-        const bool interactiveTty = false;
-#endif
-        int immediate = interactiveTty ? runReplTui(*rt.engine, *rt.tracker)
-                                       : runRepl(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "--serve") {
-        // args: --serve <app.qml> [host:port]
-        if (args.size() < 2) {
-            QTextStream(stderr)
-                << "qorejs: --serve requires a .qml path\n";
-            return 1;
-        }
-        // argv[1] = app.qml, argv[2] = host:port (serve-host.js reads both).
-        Runtime rt = makeRuntime(QStringLiteral("<serve>"), args.mid(1));
-        int immediate = runServe(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "--remote-ui") {
-        // args: --remote-ui <host:port>
-        if (args.size() < 2) {
-            QTextStream(stderr)
-                << "qorejs: --remote-ui requires a host:port\n";
-            return 1;
-        }
-        // argv passes through VERBATIM (like --remote-state): the address may
-        // carry a `ws://`/`wss://`/`tcp://` scheme, which a naive colon split
-        // would mangle. remote-client.qml parses the token and owns the
-        // "expects host:port" error.
-        Runtime rt = makeRuntime(QStringLiteral("<remote-ui>"), args.mid(1));
-        int immediate = runRemoteUi(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "--serve-state") {
-        // args: --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]] [--ble-phy=..]
-        if (args.size() < 2) {
-            QTextStream(stderr)
-                << "qorejs: --serve-state requires a .qml path\n";
-            return 1;
-        }
-        // Passed through verbatim; the host script parses positionals + flags.
-        Runtime rt = makeRuntime(QStringLiteral("<serve-state>"), args.mid(1));
-        int immediate = runServeState(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "--serve-web") {
-        // args: --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
-        if (args.size() < 2) {
-            QTextStream(stderr) << "qorejs: --serve-web requires a .qml path\n";
-            return 1;
-        }
-        Runtime rt = makeRuntime(QStringLiteral("<serve-web>"), args.mid(1));
-        int immediate = runServeWeb(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "--remote-state") {
-        // args: --remote-state <host:port> <app.qml>. No split (unlike
-        // --remote-ui): the host script parses the host:port token itself, so
-        // argv passes through verbatim. A colon-less token there is a HOST and
-        // the port defaults to 4242 (`--remote-state dev app.qml`) — the mirror
-        // image of the serving modes, where a colon-less token is a PORT and
-        // the host defaults to 0.0.0.0.
-        // The app.qml is OPTIONAL: with none, the client asks the device to
-        // serve its own document (§10.3).
-        if (args.size() < 2) {
-            QTextStream(stderr)
-                << "qorejs: --remote-state requires <host:port> [app.qml]\n";
-            return 1;
-        }
-        Runtime rt = makeRuntime(QStringLiteral("<remote-state>"), args.mid(1));
-        int immediate = runRemoteState(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "--discover") {
-        // args: --discover [seconds]
-        Runtime rt = makeRuntime(QStringLiteral("<discover>"), args.mid(1));
-        int immediate = runDiscover(*rt.engine, *rt.tracker);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    if (first == "-e") {
-        if (args.size() < 2) {
-            QTextStream(stderr) << "qorejs: -e requires an argument\n";
-            return 1;
-        }
-        QString source = args.at(1);
-        QStringList scriptArgs = args.mid(2);
-
-        Runtime rt = makeRuntime(QStringLiteral("<eval>"), scriptArgs);
-        int immediate = runJsEval(*rt.engine, *rt.tracker, source);
-        if (immediate >= 0)
-            return immediate;
-        return app.exec();
-    }
-
-    QString path = first;
-    QStringList scriptArgs = args.mid(1);
-
-    Runtime rt = makeRuntime(path, scriptArgs);
-
-    QString suffix = QFileInfo(path).suffix().toLower();
-    int immediate;
-    if (suffix == "qml")
-        immediate = runQmlFile(*rt.engine, *rt.tracker, path);
-    else if (suffix == "mjs")
-        immediate = runEsmFile(*rt.engine, *rt.tracker, path);
-    else
-        immediate = runJsFile(*rt.engine, *rt.tracker, path);
-
-    if (immediate >= 0)
-        return immediate;
-    return app.exec();
+    return rc;
 }

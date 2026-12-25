@@ -230,9 +230,10 @@ void TuiScreenBase::initTerminal(bool altScreen)
         tty->write("\x1b[?1006h");
     }
 
-    // Exit restore for a non-self-restoring tty (§5.3). The owning objects are
-    // leaked at process exit, so ~TuiTerminal (which calls stop()) never runs;
-    // and a StreamTty has no atexit/signal path of its own. Drive stop() at
+    // Exit restore for a non-self-restoring tty (§5.3). ~TuiTerminal calls
+    // stop(), but at process exit that is too late for a socket, and never comes
+    // if the host leaks its engine; a StreamTty has no atexit/signal path of its
+    // own. Drive stop() at
     // aboutToQuit so the restore sequence reaches the client (leave alt-screen,
     // show cursor, disable mouse). LocalTty opts out (selfRestoresOnExit) — its
     // byte-pinned signal path stays authoritative. stop() is idempotent; for

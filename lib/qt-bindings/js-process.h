@@ -7,6 +7,8 @@
 #include <QStringList>
 #include <QVariantMap>
 
+#include <atomic>
+
 // JS-facing wrapper for QProcess. Constructor + re-exposed slots/getters.
 // QProcess's Q_ENUMs (ProcessState, ExitStatus, ProcessError,
 // ProcessChannelMode) surface through newQMetaObject unmirrored — inherited
@@ -17,6 +19,16 @@ class JsProcess : public QProcess {
 
 public:
     Q_INVOKABLE JsProcess() = default;
+
+    // ~QProcess kills a running child. That fits an object that goes away
+    // while the program runs, not the end of the script: what it started and
+    // did not wait for keeps running, as it does under a shell. The host sets
+    // this just before it deletes the engine at exit.
+    ~JsProcess() override {
+        if (s_leaveRunning && QProcess::state() != QProcess::NotRunning)
+            setProcessState(QProcess::NotRunning);
+    }
+    static void leaveRunningOnDelete(bool on) { s_leaveRunning = on; }
 
     Q_INVOKABLE void start(const QString& program, const QStringList& args) {
         QProcess::start(program, args);
@@ -80,4 +92,7 @@ public:
         const bool ok = QProcess::startDetached(program, args, workingDir, &pid);
         return ok ? pid : -1;
     }
+
+private:
+    static inline std::atomic<bool> s_leaveRunning { false };
 };

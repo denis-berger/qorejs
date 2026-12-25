@@ -4,6 +4,9 @@
 #include "event-tracker.h"
 #include "exit.h"
 #include "import-path.h"
+#ifndef Q_OS_WASM
+#include "js-process.h"
+#endif
 #include "promise.h"
 #include "native-bindings.h"
 #include "require.h"
@@ -157,10 +160,6 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     JsWorker::s_tracker = &tracker;
     global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
 
-    // Inject the binding registrar so Worker threads register the same Qt
-    // bindings on their own engines (keeps qore-core free of a qt-bindings dep).
-    JsWorker::s_registrar = registerQtBindings;
-
     // Session is Worker's same-thread sibling: an isolated engine per
     // connection, sharing this thread's ONE tracker (quirk #22). Registered
     // here — not in register-all.cpp — because only qore-runtime knows
@@ -206,10 +205,20 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     return Runtime { &engine, &tracker, requireHost, esmLoader };
 }
 
-Runtime makeRuntime(const QString& scriptPath,
-                    const QStringList& scriptArgs)
+OwnedRuntime makeRuntime(const QString& scriptPath,
+                         const QStringList& scriptArgs)
 {
     auto* engine  = new QQmlEngine();
-    auto* tracker = new EventTracker(engine);
-    return installRuntimeOn(*engine, *tracker, { scriptPath, scriptArgs });
+    auto* tracker = new EventTracker();
+    return OwnedRuntime(installRuntimeOn(*engine, *tracker, { scriptPath, scriptArgs }));
+}
+
+OwnedRuntime::~OwnedRuntime()
+{
+#ifndef Q_OS_WASM
+    JsProcess::leaveRunningOnDelete(true);
+#endif
+    JsWorker::stopAll(engine);
+    delete engine;
+    delete tracker;
 }

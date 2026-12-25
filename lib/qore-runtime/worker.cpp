@@ -5,10 +5,12 @@
 #include "exit.h"
 #include "native-bindings.h"
 #include "promise.h"
+#include "register-all.h"
 #include "require.h"
 #include "timers.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -16,8 +18,13 @@
 #include <QJSValue>
 #include <QMetaObject>
 #include <QMutex>
+#include <QMutexLocker>
 #include <QQmlEngine>
+#include <QStringList>
 #include <QThread>
+
+#include <atomic>
+#include <functional>
 
 // -----------------------------------------------------------------------------
 
@@ -54,17 +61,44 @@ static QString stringifyInEngine(QJSEngine& engine, const QJSValue& data,
 }
 
 // -----------------------------------------------------------------------------
+// Link — the state both threads share, guarded by its mutex. The owner pointer
+// is cleared by ~JsWorker, the worker-side pointers by the worker thread before
+// its engine goes; whoever reads one holds the mutex while using it.
+
+struct JsWorker::Link {
+    QMutex      mutex;
+    JsWorker*   owner      = nullptr;   // lives in the creating thread
+    QQmlEngine* engine     = nullptr;   // worker thread, as are the next two
+    QObject*    inbox      = nullptr;
+    QEventLoop* loop       = nullptr;
+    QStringList pending;                // posted before the inbox existed
+    bool        started    = false;     // the inbox exists, or has existed
+    bool        terminated = false;
+};
+
+// -----------------------------------------------------------------------------
+
+// A worker has no console of its own to show a stack on; name the script.
+static void reportWorkerError(const QString& script, const QJSValue& error)
+{
+    const QString stack = error.isError()
+        ? error.property(QStringLiteral("stack")).toString() : QString();
+    qWarning("Worker %s: uncaught %s%s%s", qPrintable(script),
+             qPrintable(error.toString()), stack.isEmpty() ? "" : "\n",
+             qPrintable(stack));
+}
+
+// -----------------------------------------------------------------------------
 // WorkerInbox
-// Lives in the worker thread. Main thread posts messages via
-// QMetaObject::invokeMethod(inbox, "deliver", QueuedConnection, ...), which
-// wakes the worker's event loop and dispatches into the worker's engine.
+// Lives in the worker thread. The creating thread posts messages through its
+// queued deliver(), which runs in the worker's event loop and engine.
 
 class WorkerInbox : public QObject {
     Q_OBJECT
 
 public:
-    explicit WorkerInbox(QQmlEngine* engine, QObject* parent = nullptr)
-        : QObject(parent), m_engine(engine) {}
+    WorkerInbox(QQmlEngine* engine, const QString& script)
+        : QObject(engine), m_engine(engine), m_script(script) {}
 
     Q_INVOKABLE void deliver(const QString& json) {
         QJSValue fn = m_engine->globalObject().property(QStringLiteral("onmessage"));
@@ -72,175 +106,293 @@ public:
         QJSValue parsed = parseJsonInEngine(*m_engine, json);
         QJSValue args = m_engine->newArray(1);
         args.setProperty(0, parsed);
-        fn.call({ args });
+        const QJSValue result = fn.call({ args });
+        if (result.isError() && !m_engine->isInterrupted())
+            reportWorkerError(m_script, result);
     }
 
 private:
     QQmlEngine* m_engine;
+    QString     m_script;
 };
 
 // -----------------------------------------------------------------------------
 // WorkerBridge
-// Lives in the worker thread. The worker script calls bridge.send() which
-// delivers a JSON string to the main thread via QMetaObject::invokeMethod.
+// Lives in the worker thread. The worker script's postMessage() calls send(),
+// which queues the JSON to the creating thread.
 
 class WorkerBridge : public QObject {
     Q_OBJECT
 
 public:
-    explicit WorkerBridge(JsWorker* parentWorker, QObject* parent = nullptr)
-        : QObject(parent), m_parent(parentWorker) {}
+    using Deliver = std::function<void(const QString&)>;
+    WorkerBridge(Deliver deliver, QObject* parent)
+        : QObject(parent), m_deliver(std::move(deliver)) {}
 
-    Q_INVOKABLE void send(const QString& json) {
-        QMetaObject::invokeMethod(m_parent, "deliverToMain",
-                                  Qt::QueuedConnection,
-                                  Q_ARG(QString, json));
-    }
+    Q_INVOKABLE void send(const QString& json) { m_deliver(json); }
 
 private:
-    JsWorker* m_parent;
+    Deliver m_deliver;
 };
+
+// -----------------------------------------------------------------------------
+// Runs a function as the thread. (QThread::create() does the same, but is not
+// there in a Qt built without threads, as for single-threaded WebAssembly.)
+
+class WorkerThread : public QThread {
+public:
+    explicit WorkerThread(std::function<void()> fn) : m_fn(std::move(fn)) {}
+
+protected:
+    void run() override { m_fn(); }
+
+private:
+    std::function<void()> m_fn;
+};
+
+// -----------------------------------------------------------------------------
+// The worker thread's whole life.
+
+static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
+                      const QString& scriptPath,
+                      const WorkerBridge::Deliver& deliver)
+{
+    // Declared before the engine: whatever the engine still holds at teardown
+    // (a timer, a socket) releases the tracker from its destructor.
+    EventTracker tracker;
+    QQmlEngine engine;
+    QEventLoop loop;
+
+    // Auto-quit on this worker exits the local loop, not the main app.
+    tracker.setQuitFn([&loop]() { loop.quit(); });
+
+    auto global = engine.globalObject();
+
+    const QFileInfo fi(scriptPath);
+    const QString absPath = fi.absoluteFilePath();
+    QJSValue argv = engine.newArray(1);
+    argv.setProperty(0, absPath);
+    global.setProperty(QStringLiteral("argv"), argv);
+    global.setProperty(QStringLiteral("__filename"), absPath);
+    global.setProperty(QStringLiteral("__dirname"),  fi.absolutePath());
+
+    installExit(engine, tracker);
+    installTimers(engine, tracker);
+    installPromise(engine, tracker);
+
+    // Mirror the host's QML import paths onto the worker engine so the
+    // `qore:` require loader (and `import Qore.*`) resolves the dlopen'd
+    // binding plugins in this thread too — registration is per-engine, but
+    // the .so is already mapped, so the second load is a cheap refcount
+    // bump. Without this a worker's `require('qore:sql')` couldn't find the
+    // plugin (the worker engine starts with no extra import paths).
+    addHostImportPaths(engine);
+
+    auto* requireHost = new RequireHost(engine, &engine);
+    requireHost->setTracker(&tracker);
+    installRequire(engine, *requireHost, fi.absolutePath());
+
+    auto* esmLoader = new ModuleLoader(engine, &engine);
+    esmLoader->setRequireHost(requireHost);   // quirk #39 guard
+    installEsmLoader(engine, *esmLoader, fi.absolutePath());
+
+    registerQtBindings(engine, tracker);
+
+    // Worker is a host primitive registered by the host (qore-runtime), not
+    // by registerQtBindings; mirror that here so this worker engine has it.
+    JsWorker::s_tracker = &tracker;
+    global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
+
+    // Worker-side postMessage: bridge to the creating thread.
+    auto* bridge = new WorkerBridge(deliver, &engine);
+    QQmlEngine::setObjectOwnership(bridge, QQmlEngine::CppOwnership);
+    QJSValue postMsgFactory = engine.evaluate(QStringLiteral(R"JS(
+        (function(bridge){
+            return function postMessage(data) {
+                var json = JSON.stringify(data);
+                if (json === undefined)
+                    throw new TypeError("postMessage: payload is not JSON-serializable");
+                bridge.send(json);
+            };
+        })
+    )JS"));
+    global.setProperty(QStringLiteral("postMessage"),
+                       postMsgFactory.call({ engine.newQObject(bridge) }));
+    global.setProperty(QStringLiteral("onmessage"), QJSValue::UndefinedValue);
+
+    // Open the inbox, unless terminate() came first.
+    auto* inbox = new WorkerInbox(&engine, absPath);
+    {
+        QMutexLocker lock(&link->mutex);
+        if (link->terminated)
+            return;
+        link->engine = &engine;
+        link->inbox  = inbox;
+        link->loop   = &loop;
+        link->started = true;
+        for (const auto& json : std::as_const(link->pending)) {
+            QMetaObject::invokeMethod(inbox, "deliver", Qt::QueuedConnection,
+                                      Q_ARG(QString, json));
+        }
+        link->pending.clear();
+    }
+
+    // Load the script.
+    QJSValue result;
+    QStringList thrown;   // non-empty when the script threw, whatever it threw
+    if (fi.suffix().compare(QLatin1String("mjs"), Qt::CaseInsensitive) == 0) {
+        result = engine.importModule(absPath);
+        if (engine.hasError())
+            result = engine.catchError();
+        if (result.isError())
+            thrown << absPath;
+    } else {
+        QFile f(scriptPath);
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            QString src = QString::fromUtf8(f.readAll());
+            f.close();
+            if (src.startsWith(QLatin1String("#!")))
+                src.replace(0, 2, QStringLiteral("//"));
+            result = engine.evaluate(src, absPath, 1, &thrown);
+        } else {
+            qWarning("Worker: cannot open %s: %s", qPrintable(absPath),
+                     qPrintable(f.errorString()));
+        }
+    }
+    if (!thrown.isEmpty() && !engine.isInterrupted())
+        reportWorkerError(absPath, result);
+
+    // A worker that registered an onmessage handler is a long-lived
+    // message actor (Web Worker semantics): it must stay alive for inbound
+    // messages until terminate(), NOT idle-quit when its top level
+    // finishes. Model the handler as an implicit async consumer by
+    // retaining the tracker, so the idle auto-quit can't fire mid-
+    // conversation (a race that dropped messages under load — the worker's
+    // 5 ms idle-quit firing before the next deliver was processed). Fire-
+    // and-forget workers (no handler) still auto-quit once their async
+    // work drains; terminate() ends the loop directly.
+    if (global.property(QStringLiteral("onmessage")).isCallable())
+        tracker.retain();
+
+    tracker.topLevelFinished();
+    loop.exec();
+
+    // Tear-down: stop accepting messages BEFORE the engine is destroyed.
+    {
+        QMutexLocker lock(&link->mutex);
+        link->engine = nullptr;
+        link->inbox  = nullptr;
+        link->loop   = nullptr;
+    }
+    JsWorker::stopAll(&engine);   // workers this one started
+}
 
 // -----------------------------------------------------------------------------
 // JsWorker
 
 thread_local EventTracker* JsWorker::s_tracker = nullptr;
-std::function<void(QQmlEngine&, EventTracker&)> JsWorker::s_registrar;
+
+namespace {
+thread_local QList<JsWorker*> t_workers;   // created on this thread, not yet deleted
+std::atomic<int> g_abandoned { 0 };
+}
 
 // -----------------------------------------------------------------------------
 
 JsWorker::JsWorker(const QString& scriptPath)
     : QObject(nullptr)
-    , m_scriptPath(scriptPath)
+    , m_link(std::make_shared<Link>())
 {
+    m_link->owner = this;
+    t_workers.append(this);
+
     if (s_tracker) {
         s_tracker->retain();
         m_retainedTracker = true;
     }
-    m_thread = new QThread(this);
-    QString scriptPathCopy = scriptPath;
-    JsWorker* self = this;
+    // Not GcPin: that hands an object back to an owner it already has, and one
+    // under construction has none yet. onThreadFinished() gives it to the GC.
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
 
-    connect(m_thread, &QThread::started, m_thread, [self, scriptPathCopy]() {
-        QQmlEngine engine;
-        EventTracker tracker(&engine);
-        QEventLoop loop;
-
-        // Auto-quit on this worker exits the local loop, not the main app.
-        tracker.setQuitFn([&loop]() { loop.quit(); });
-
-        auto global = engine.globalObject();
-
-        QFileInfo fi(scriptPathCopy);
-        QJSValue argv = engine.newArray(1);
-        argv.setProperty(0, fi.absoluteFilePath());
-        global.setProperty(QStringLiteral("argv"), argv);
-        global.setProperty(QStringLiteral("__filename"), fi.absoluteFilePath());
-        global.setProperty(QStringLiteral("__dirname"),  fi.absolutePath());
-
-        installExit(engine, tracker);
-        installTimers(engine, tracker);
-        installPromise(engine, tracker);
-
-        // Mirror the host's QML import paths onto the worker engine so the
-        // `qore:` require loader (and `import Qore.*`) resolves the dlopen'd
-        // binding plugins in this thread too — registration is per-engine, but
-        // the .so is already mapped, so the second load is a cheap refcount
-        // bump. Without this a worker's `require('qore:sql')` couldn't find the
-        // plugin (the worker engine starts with no extra import paths).
-        addHostImportPaths(engine);
-
-        auto* requireHost = new RequireHost(engine, &engine);
-        requireHost->setTracker(&tracker);
-        installRequire(engine, *requireHost, fi.absolutePath());
-
-        auto* esmLoader = new ModuleLoader(engine, &engine);
-
-        esmLoader->setRequireHost(requireHost);   // quirk #39 guard
-        installEsmLoader(engine, *esmLoader, fi.absolutePath());
-
-        if (s_registrar)
-            s_registrar(engine, tracker);
-
-        // Worker is a host primitive registered by the host (qore-runtime), not
-        // by registerQtBindings; mirror that here so this worker engine has it.
-        JsWorker::s_tracker = &tracker;
-        global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
-
-        // Worker-side postMessage: bridge to main thread.
-        auto* bridge = new WorkerBridge(self, &engine);
-        QQmlEngine::setObjectOwnership(bridge, QQmlEngine::CppOwnership);
-        QJSValue bridgeJs = engine.newQObject(bridge);
-
-        QJSValue postMsgFactory = engine.evaluate(QStringLiteral(R"JS(
-            (function(bridge){
-                return function postMessage(data) {
-                    bridge.send(JSON.stringify(data));
-                };
-            })
-        )JS"));
-        QJSValue postMsgFn = postMsgFactory.call({ bridgeJs });
-        global.setProperty(QStringLiteral("postMessage"), postMsgFn);
-        global.setProperty(QStringLiteral("onmessage"), QJSValue::UndefinedValue);
-
-        // Inbox for main→worker messages.
-        auto* inbox = new WorkerInbox(&engine, &engine);
-        self->setWorkerHandles(inbox, &loop);
-
-        // Load the script.
-        QString suffix = fi.suffix().toLower();
-        if (suffix == "mjs") {
-            engine.importModule(fi.absoluteFilePath());
-        } else {
-            QFile f(scriptPathCopy);
-            if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                QString src = QString::fromUtf8(f.readAll());
-                f.close();
-                if (src.startsWith("#!")) {
-                    int nl = src.indexOf('\n');
-                    src = "//" + src.mid(2, nl >= 0 ? nl - 2 : src.size() - 2)
-                          + (nl >= 0 ? src.mid(nl) : QString());
-                }
-                engine.evaluate(src, fi.absoluteFilePath());
+    // The function IS the thread's run(). A lambda connected to started() with
+    // an object of the creating thread as context would run over there.
+    auto link = m_link;
+    m_thread = new WorkerThread([link, scriptPath] {
+        runWorker(link, scriptPath, [link](const QString& json) {
+            QMutexLocker lock(&link->mutex);
+            if (JsWorker* owner = link->owner; owner && !link->terminated) {
+                QMetaObject::invokeMethod(owner, [owner, json] {
+                    owner->deliverToMain(json);
+                }, Qt::QueuedConnection);
             }
-        }
-
-        // A worker that registered an onmessage handler is a long-lived
-        // message actor (Web Worker semantics): it must stay alive for inbound
-        // messages until terminate(), NOT idle-quit when its top level
-        // finishes. Model the handler as an implicit async consumer by
-        // retaining the tracker, so the idle auto-quit can't fire mid-
-        // conversation (a race that dropped messages under load — the worker's
-        // 5 ms idle-quit firing before the next deliver was processed). Fire-
-        // and-forget workers (no handler) still auto-quit once their async
-        // work drains; terminate() ends the loop directly via m_loop->quit().
-        if (global.property(QStringLiteral("onmessage")).isCallable())
-            tracker.retain();
-
-        tracker.topLevelFinished();
-        loop.exec();
-
-        // Tear-down: stop accepting messages BEFORE the engine is destroyed.
-        self->setWorkerHandles(nullptr, nullptr);
+        });
     });
-
+    connect(m_thread, &QThread::finished, this, &JsWorker::onThreadFinished);
+#if QT_CONFIG(thread)
     m_thread->start();
+#else
+    qWarning("Worker: not available, this Qt is built without threads");
+    QMetaObject::invokeMethod(this, &JsWorker::onThreadFinished, Qt::QueuedConnection);
+#endif
 }
 
 // -----------------------------------------------------------------------------
 
 JsWorker::~JsWorker()
 {
-    if (m_thread) {
-        if (m_thread->isRunning()) {
-            terminate();
-            m_thread->wait(2000);
-            if (m_thread->isRunning())
-                m_thread->terminate();
-        }
-        delete m_thread;
+    join(QDeadlineTimer(2000));
+    t_workers.removeOne(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void JsWorker::join(const QDeadlineTimer& deadline)
+{
+    if (!m_thread)
+        return;
+    terminate();
+    {
+        QMutexLocker lock(&m_link->mutex);
+        m_link->owner = nullptr;
     }
-    releaseTrackerOnce();
+    // terminate() stops JavaScript; only a blocking native call can hold the
+    // thread now. Killing it there would leave locks held, so let it go.
+    if (m_thread->wait(deadline)) {
+        delete m_thread;
+    } else {
+        qWarning("Worker: thread still busy in a native call, abandoned");
+        ++g_abandoned;
+        connect(m_thread, &QThread::finished, m_thread, [t = m_thread] {
+            --g_abandoned;
+            t->deleteLater();
+        });
+    }
+    m_thread = nullptr;
+}
+
+// -----------------------------------------------------------------------------
+
+void JsWorker::stopAll(QJSEngine* engine)
+{
+    QList<JsWorker*> mine;
+    for (JsWorker* w : std::as_const(t_workers)) {
+        if (qjsEngine(w) == engine)
+            mine.append(w);
+    }
+    for (JsWorker* w : std::as_const(mine))
+        w->terminate();   // all at once, so they stop side by side
+    const QDeadlineTimer deadline(2000);
+    for (JsWorker* w : std::as_const(mine)) {
+        w->join(deadline);
+        delete w;
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+int JsWorker::abandonedThreads()
+{
+    return g_abandoned;
 }
 
 // -----------------------------------------------------------------------------
@@ -248,9 +400,20 @@ JsWorker::~JsWorker()
 void JsWorker::releaseTrackerOnce()
 {
     if (m_retainedTracker && s_tracker) {
-        s_tracker->release();
         m_retainedTracker = false;
+        s_tracker->release();
     }
+}
+
+// -----------------------------------------------------------------------------
+
+void JsWorker::onThreadFinished()
+{
+    releaseTrackerOnce();
+    // Every message is in by now. The handler usually refers to the worker, and
+    // a cycle through a C++-held value is one the GC cannot see.
+    m_onmessage = QJSValue();
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::JavaScriptOwnership);
 }
 
 // -----------------------------------------------------------------------------
@@ -271,9 +434,6 @@ void JsWorker::setOnmessage(const QJSValue& fn)
 
 void JsWorker::postMessage(const QJSValue& data)
 {
-    if (m_terminated)
-        return;
-
     QJSEngine* engine = qjsEngine(this);
     if (!engine)
         return;
@@ -290,15 +450,15 @@ void JsWorker::postMessage(const QJSValue& data)
         return;
     }
 
-    QMutexLocker lock(&m_mutex);
-    if (m_inbox) {
-        QMetaObject::invokeMethod(m_inbox, "deliver",
+    QMutexLocker lock(&m_link->mutex);
+    if (m_link->terminated)
+        return;
+    if (m_link->inbox) {
+        QMetaObject::invokeMethod(m_link->inbox, "deliver",
                                   Qt::QueuedConnection,
                                   Q_ARG(QString, json));
-    } else {
-        // Worker engine isn't bootstrapped yet — queue and flush in
-        // setWorkerHandles once the inbox exists.
-        m_pending.append(json);
+    } else if (!m_link->started) {
+        m_link->pending.append(json);   // flushed once the inbox exists
     }
 }
 
@@ -306,14 +466,16 @@ void JsWorker::postMessage(const QJSValue& data)
 
 void JsWorker::terminate()
 {
-    m_terminated = true;
     {
-        QMutexLocker lock(&m_mutex);
-        if (m_loop) {
-            // QEventLoop::quit() forwards to the dispatcher's interrupt(),
-            // which is implemented with atomic ops — safe to call across
-            // threads.
-            m_loop->quit();
+        QMutexLocker lock(&m_link->mutex);
+        m_link->terminated = true;
+        m_link->pending.clear();
+        if (m_link->engine) {
+            // Abort running JavaScript, then leave the loop. quit() is queued:
+            // called directly, it is lost if exec() has not been entered yet.
+            m_link->engine->setInterrupted(true);
+            QMetaObject::invokeMethod(m_link->loop, &QEventLoop::quit,
+                                      Qt::QueuedConnection);
         }
     }
     releaseTrackerOnce();
@@ -321,27 +483,13 @@ void JsWorker::terminate()
 
 // -----------------------------------------------------------------------------
 
-void JsWorker::setWorkerHandles(QObject* inbox, QEventLoop* loop)
-{
-    QMutexLocker lock(&m_mutex);
-    m_inbox = inbox;
-    m_loop  = loop;
-    if (inbox && !m_pending.isEmpty()) {
-        for (const auto& json : m_pending) {
-            QMetaObject::invokeMethod(inbox, "deliver",
-                                      Qt::QueuedConnection,
-                                      Q_ARG(QString, json));
-        }
-        m_pending.clear();
-    }
-}
-
-// -----------------------------------------------------------------------------
-
 void JsWorker::deliverToMain(const QString& json)
 {
-    if (m_terminated)
-        return;
+    {
+        QMutexLocker lock(&m_link->mutex);
+        if (m_link->terminated)
+            return;   // queued before terminate()
+    }
     if (!m_onmessage.isCallable())
         return;
 
@@ -354,7 +502,12 @@ void JsWorker::deliverToMain(const QString& json)
     QJSValue parsed = parseFn.callWithInstance(jsonGlobal, { QJSValue(json) });
     QJSValue args = engine->newArray(1);
     args.setProperty(0, parsed);
-    m_onmessage.call({ args });
+    const QJSValue result = m_onmessage.call({ args });
+    if (result.isError()) {
+        qWarning("Uncaught exception in Worker onmessage handler: %s\n%s",
+                 qPrintable(result.toString()),
+                 qPrintable(result.property(QStringLiteral("stack")).toString()));
+    }
 }
 
 #include "worker.moc"
