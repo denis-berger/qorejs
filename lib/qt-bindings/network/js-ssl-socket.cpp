@@ -1,5 +1,6 @@
 #include "js-ssl-socket.h"
 #include "event-tracker.h"
+#include "js-args.h"
 
 #include <QFile>
 #include <QSslCertificate>
@@ -14,14 +15,14 @@ thread_local EventTracker* JsSslSocket::s_tracker = nullptr;
 JsSslSocket::JsSslSocket()
     : QSslSocket()
 {
-    connect(this, &QAbstractSocket::disconnected,
-            this, &JsSslSocket::onDisconnected);
+    connect(this, &QAbstractSocket::stateChanged,
+            this, &JsSslSocket::onStateChanged);
 }
 
 JsSslSocket::~JsSslSocket()
 {
-    // A connected socket still emits disconnected() from the base destructor.
-    disconnect(this, &QAbstractSocket::disconnected, this, &JsSslSocket::onDisconnected);
+    // A connected socket still changes state in the base destructor.
+    disconnect(this, &QAbstractSocket::stateChanged, this, &JsSslSocket::onStateChanged);
     if (m_retained)
         releaseTracker();
 }
@@ -30,14 +31,18 @@ JsSslSocket::~JsSslSocket()
 
 void JsSslSocket::connectToHostEncrypted(const QString& host, int port)
 {
-    retainTracker();
-    QSslSocket::connectToHostEncrypted(host, quint16(port));
+    if (const auto p = portArg(this, port)) {
+        retainTracker();
+        QSslSocket::connectToHostEncrypted(host, *p);
+    }
 }
 
 void JsSslSocket::connectToHost(const QString& host, int port)
 {
-    retainTracker();
-    QSslSocket::connectToHost(host, quint16(port));
+    if (const auto p = portArg(this, port)) {
+        retainTracker();
+        QSslSocket::connectToHost(host, *p);
+    }
 }
 
 void JsSslSocket::disconnectFromHost()
@@ -88,10 +93,10 @@ bool JsSslSocket::setLocalCertificateFromFile(const QString& path)
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         return false;
-    const QSslCertificate cert(&f, QSsl::Pem);
-    if (cert.isNull())
+    const QList<QSslCertificate> chain = QSslCertificate::fromDevice(&f, QSsl::Pem);
+    if (chain.isEmpty())
         return false;
-    QSslSocket::setLocalCertificate(cert);
+    QSslSocket::setLocalCertificateChain(chain);
     return true;
 }
 
@@ -111,9 +116,9 @@ bool JsSslSocket::setPrivateKeyFromFile(const QString& path, const QString& algo
 
 // --- tracker lifecycle (mirrors JsTcpSocket) --------------------------------
 
-void JsSslSocket::onDisconnected()
+void JsSslSocket::onStateChanged(QAbstractSocket::SocketState state)
 {
-    if (m_retained)
+    if (state == QAbstractSocket::UnconnectedState)
         releaseTracker();
 }
 

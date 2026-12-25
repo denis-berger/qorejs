@@ -27,6 +27,13 @@ server.setWebSocketAuth(function (req) {
     for (var k in req.headers)
         if (String(k).toLowerCase() === "authorization") sawAuthHeader = req.headers[k];
     if (mode === "throw") throw new Error("boom");
+    if (mode === "throw text") throw "boom";
+    if (mode === "throw nothing") throw undefined;
+    if (mode === "promise") return Promise.resolve(true);
+    if (mode === "rejected") return Promise.reject(new Error("boom"));
+    if (mode === "error") return new Error("boom");
+    if (mode === "null") return null;
+    if (mode === "bad status") return { status: 200 };
     if (mode === "false") return false;
     if (mode === "status") return { status: 401, reason: "nope" };
     return true;
@@ -36,7 +43,7 @@ var port = server.listen('127.0.0.1', 0);
 assert(port > 0, 'listen returned a port');
 var url = 'ws://127.0.0.1:' + port + '/gate';
 
-var done = 0, total = 5;
+var done = 0, total = 12;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { console.log('OK: httpserver_wsauth'); exit(0); }
@@ -64,6 +71,14 @@ var cases = [
     function refusedFalse(next) { refuse("false", 'false verdict refuses', next); },
     function refusedStatus(next) { refuse("status", '{status} verdict refuses', next); },
     function refusedThrow(next) { refuse("throw", 'throwing handler fails closed', next); },
+    // Anything that is no answer (plans/030-global-review.md, R3-4).
+    function refusedText(next) { refuse("throw text", 'thrown string fails closed', next); },
+    function refusedNothing(next) { refuse("throw nothing", 'thrown undefined fails closed', next); },
+    function refusedPromise(next) { refuse("promise", 'a Promise is no answer', next); },
+    function refusedRejected(next) { refuse("rejected", 'a rejected Promise is no answer', next); },
+    function refusedError(next) { refuse("error", 'a returned Error is no answer', next); },
+    function refusedNull(next) { refuse("null", 'null refuses', next); },
+    function refusedOdd(next) { refuse("bad status", 'a refusal with a success status still refuses', next); },
     function pathStillWins(next) {
         // An unregistered path is passed to the next verifier (default deny)
         // WITHOUT consulting the auth hook — routing precedence is unchanged.

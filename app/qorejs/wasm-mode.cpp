@@ -33,7 +33,6 @@ class EventTracker;
 static QJSValue registerHttpserverModule(QQmlEngine* engine, EventTracker* tracker)
 {
     JsWebSocketClient::setTracker(tracker);
-    JsWebSocketClient::setEngine(engine);
 
     QJSValue ns = engine->newObject();
     ns.setProperty(QStringLiteral("WebSocket"),

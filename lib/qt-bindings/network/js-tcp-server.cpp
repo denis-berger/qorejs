@@ -1,8 +1,10 @@
 #include "js-tcp-server.h"
 #include "js-tcp-socket.h"
 #include "event-tracker.h"
+#include "js-args.h"
 
 #include <QHostAddress>
+#include <QQmlEngine>
 
 // -----------------------------------------------------------------------------
 
@@ -25,8 +27,11 @@ JsTcpServer::~JsTcpServer()
 
 bool JsTcpServer::listen(const QString& host, int port)
 {
+    const auto p = portArg(this, port);
+    if (!p)
+        return false;
     QHostAddress addr = host.isEmpty() ? QHostAddress::Any : QHostAddress(host);
-    bool ok = QTcpServer::listen(addr, quint16(port));
+    bool ok = QTcpServer::listen(addr, *p);
     if (ok)
         retainTracker();
     return ok;
@@ -87,7 +92,17 @@ void JsTcpServer::setMaxPendingConnections(int n)
 
 QTcpSocket* JsTcpServer::nextPendingConnection()
 {
-    return QTcpServer::nextPendingConnection();
+    QTcpSocket* next = QTcpServer::nextPendingConnection();
+    auto* sock = qobject_cast<JsTcpSocket*>(next);
+    if (!sock)
+        return next;
+    sock->setParent(nullptr);
+    // Wrapped here and not by the return: only an object its engine knows can be
+    // pinned while the connection is up (see gc-pin.h).
+    if (QQmlEngine* engine = engineOf(this))
+        engine->newQObject(sock);
+    sock->holdWhileConnected();
+    return sock;
 }
 
 // -----------------------------------------------------------------------------
@@ -95,6 +110,7 @@ QTcpSocket* JsTcpServer::nextPendingConnection()
 void JsTcpServer::incomingConnection(qintptr socketDescriptor)
 {
     auto* sock = new JsTcpSocket();
+    sock->setParent(this);          // until the script takes it
     sock->setSocketDescriptor(socketDescriptor);
     addPendingConnection(sock);
 }

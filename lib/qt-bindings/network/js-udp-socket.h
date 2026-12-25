@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJSValue>
 #include <QUdpSocket>
 #include <QtQmlIntegration>
 #include "gc-pin.h"
@@ -9,9 +10,8 @@ class EventTracker;
 // JS-facing QUdpSocket wrapper. Retains the auto-quit tracker while
 // bound so datagram receive scripts don't auto-quit.
 //
-// readDatagram() returns only the data (QByteArray → ArrayBuffer).
-// Sender address/port are not returned — V4 can't handle output
-// parameters. Use separate accessors if needed.
+// readDatagram() returns only the data (QByteArray → ArrayBuffer), since V4 has
+// no output parameters. receiveDatagram() returns the sender with it.
 //
 // QAbstractSocket's own Q_ENUMs (SocketState, SocketError,
 // NetworkLayerProtocol) reach JS through inheritance (quirk #1) and are NOT
@@ -44,6 +44,9 @@ public:
     Q_INVOKABLE qint64 writeDatagram(const QByteArray& data,
                                       const QString& host, int port);
     Q_INVOKABLE QByteArray readDatagram();
+    // QNetworkDatagram as a plain object: { data, senderAddress, senderPort,
+    // destinationAddress, destinationPort }. Null when nothing is pending.
+    Q_INVOKABLE QJSValue receiveDatagram();
 
     Q_INVOKABLE bool hasPendingDatagrams() const;
     Q_INVOKABLE qint64 pendingDatagramSize() const;

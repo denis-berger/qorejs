@@ -1,6 +1,8 @@
 #include "js-web-socket.h"
 #include "event-tracker.h"
+#include "js-args.h"
 #include "web-socket-device.h"
+#include "web-socket-util.h"
 
 #include <QNetworkRequest>
 #include <QUrl>
@@ -11,19 +13,22 @@
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslError>
+#include <QSslSocket>
 #endif
 
 thread_local EventTracker* JsWebSocketClient::s_tracker = nullptr;
-thread_local QQmlEngine*   JsWebSocketClient::s_engine  = nullptr;
 
 JsWebSocketClient::JsWebSocketClient(QObject* parent)
     : QObject(parent), m_sock(new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this))
 {
+    limitMessages(m_sock, kDefaultMaxMessage);
     connect(m_sock, &QWebSocket::connected, this, &JsWebSocketClient::connected);
     connect(m_sock, &QWebSocket::textMessageReceived, this, &JsWebSocketClient::message);
     connect(m_sock, &QWebSocket::binaryMessageReceived, this, &JsWebSocketClient::binaryMessage);
     connect(m_sock, &QWebSocket::pong, this,
             [this](quint64 elapsed, const QByteArray&) { emit pong(double(elapsed)); });
+    connect(m_sock, &QWebSocket::bytesWritten, this,
+            [this](qint64 n) { emit bytesWritten(double(n)); });
     connect(m_sock, &QWebSocket::disconnected, this, [this] {
         emit closed(int(m_sock->closeCode()), m_sock->closeReason());
         releaseTracker();
@@ -64,8 +69,7 @@ void JsWebSocketClient::open(const QString& url)
 #ifndef Q_OS_WASM
     m_sock->setSslConfiguration(QSslConfiguration::defaultConfiguration());
 #endif
-    retainTracker();
-    m_sock->open(QUrl(url));
+    start(QNetworkRequest(QUrl(url)));
 }
 
 void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
@@ -106,28 +110,62 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
     // emit sslErrors N times and call ignoreSslErrors N times.
     m_insecure = insecure;
 
+    start(req);
+}
+
+void JsWebSocketClient::start(const QNetworkRequest& request)
+{
+#ifndef Q_OS_WASM
+    // QWebSocket::open() would drop a connection without a word.
+    if (m_sock->state() != QAbstractSocket::UnconnectedState)
+        m_sock->abort();
+#endif
+    m_warned = false;
     retainTracker();
-    m_sock->open(req);
+    m_sock->open(request);
 }
 
 QObject* JsWebSocketClient::device()
 {
     if (!m_device)
-        m_device = new WebSocketDevice(m_sock, this);
+        m_device = new WebSocketDevice(m_sock, {
+            [sock = m_sock](const QByteArray& bytes) { return sock->sendBinaryMessage(bytes); },
+            [this] { return bytesToWrite(); } }, this);
     return m_device;
 }
 
-void JsWebSocketClient::send(const QJSValue& msg)
+qint64 JsWebSocketClient::send(const QJSValue& msg)
 {
-    if (msg.isString()) {
-        m_sock->sendTextMessage(msg.toString());
-        return;
+    if (m_sock->state() != QAbstractSocket::ConnectedState) {
+        if (!m_warned)
+            qWarning("WebSocket.send: not connected, the message is lost");
+        m_warned = true;
+        return 0;
     }
-    const QVariant v = msg.toVariant();
-    if (v.metaType().id() == QMetaType::QByteArray)
-        m_sock->sendBinaryMessage(v.toByteArray());
-    else
-        m_sock->sendTextMessage(msg.toString());
+    if (const auto bytes = bytesOf(msg))
+        return m_sock->sendBinaryMessage(*bytes);
+    return m_sock->sendTextMessage(msg.toString());
+}
+
+qint64 JsWebSocketClient::bytesToWrite() const
+{
+    qint64 encrypted = 0;
+#ifndef Q_OS_WASM
+    // Over TLS most of it waits in the raw socket, which QWebSocket does not count.
+    if (const auto* raw = m_sock->findChild<QSslSocket*>())
+        encrypted = raw->encryptedBytesToWrite();
+#endif
+    return m_sock->bytesToWrite() + encrypted;
+}
+
+void JsWebSocketClient::setMaxAllowedIncomingMessageSize(qint64 bytes)
+{
+    limitMessages(m_sock, bytes);
+}
+
+qint64 JsWebSocketClient::maxAllowedIncomingMessageSize() const
+{
+    return qint64(m_sock->maxAllowedIncomingMessageSize());
 }
 
 void JsWebSocketClient::ping(const QJSValue& payload)
@@ -138,6 +176,12 @@ void JsWebSocketClient::ping(const QJSValue& payload)
 void JsWebSocketClient::close(int code, const QString& reason)
 {
     m_sock->close(QWebSocketProtocol::CloseCode(code), reason);
+    abortWhenStalled(m_sock, [this] { return bytesToWrite(); });
+}
+
+void JsWebSocketClient::abort()
+{
+    m_sock->abort();
 }
 
 QString JsWebSocketClient::url() const

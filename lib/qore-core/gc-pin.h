@@ -57,3 +57,13 @@ private:
     bool                    m_pinned = false;
     QMetaObject::Connection m_engineGone;
 };
+
+// Gives an object that has done its work to the script that may still hold it:
+// it goes when the script drops it. Its connections go now, because a handler
+// that uses the object keeps it alive through its own connection.
+inline void handToScript(QObject* o)
+{
+    QObject::disconnect(o, nullptr, nullptr, nullptr);
+    o->setParent(nullptr);
+    QQmlEngine::setObjectOwnership(o, QQmlEngine::JavaScriptOwnership);
+}

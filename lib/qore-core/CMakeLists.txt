@@ -8,6 +8,7 @@
 #   - hard-exit.h   : header-only sentinel shared by qt-bindings (throws) and
 #                     runner (catches) — no object code
 #   - js-call       : evaluate/import/call JS from C++, telling thrown from returned
+#   - js-args       : a wrapper's engine, port and byte arguments from JS
 #   - js-io-device, register-util : (absorbed from the former qt-bindings-base)
 #                     the enum-mirror base + enum-copy helper reused by both the
 #                     in-binary bindings and every plugin entrypoint.

@@ -8,14 +8,14 @@
 
 class EventTracker;
 
-// JS-facing QSslSocket wrapper — raw TLS client/server (Python `ssl`/`socket`,
-// Node `tls`). Mirrors js-tcp-socket's tracker lifecycle and adds the SSL
-// surface.
+// JS-facing QSslSocket wrapper — raw TLS client (Python `ssl`, Node `tls`).
+// Mirrors js-tcp-socket's tracker lifecycle and adds the SSL surface. A TLS
+// server is HttpServer.listenTls().
 //
 // Minimal cert/key handling uses FILE-BASED loaders (PEM) rather than exposing
 // full QSslCertificate/QSslKey wrapper classes — enough for client-cert auth
-// and a TLS server without a second binding surface. peerCertificate() returns
-// a plain info map; sslErrors() a list of {error, errorString}.
+// without a second binding surface. peerCertificate() returns a plain info map;
+// sslErrorsList() a list of {error, errorString}.
 //
 //   var s = new QSslSocket();
 //   s.setPeerVerifyMode(QSslSocket.VerifyPeer);
@@ -76,9 +76,9 @@ public:
     // un-connectable from JS).
     Q_INVOKABLE QVariantList sslErrorsList() const;
 
-    // File-based cert/key loaders (PEM) — enough for client-cert auth / server
-    // mode without a QSslCertificate/QSslKey wrapper class. Return false on a
-    // read/parse failure (no throw).
+    // File-based cert/key loaders (PEM) for client-cert auth. A certificate file
+    // may hold a chain, own certificate first; all of it is sent. Return false on
+    // a read/parse failure (no throw).
     Q_INVOKABLE bool setLocalCertificateFromFile(const QString& path);
     Q_INVOKABLE bool setPrivateKeyFromFile(const QString& path, const QString& algorithm = QStringLiteral("rsa"));
 
@@ -88,7 +88,11 @@ public:
     Q_INVOKABLE QString errorString() const { return QAbstractSocket::errorString(); }
 
     Q_INVOKABLE qint64 bytesAvailable() const  { return QIODevice::bytesAvailable(); }
-    Q_INVOKABLE qint64 bytesToWrite() const    { return QAbstractSocket::bytesToWrite(); }
+    // Encrypted bytes count too: they wait in the socket below, where Qt's
+    // bytesToWrite() does not see them.
+    Q_INVOKABLE qint64 bytesToWrite() const override {
+        return QSslSocket::bytesToWrite() + encryptedBytesToWrite();
+    }
     Q_INVOKABLE QString localAddress() const   { return QAbstractSocket::localAddress().toString(); }
     Q_INVOKABLE int     localPort() const      { return QAbstractSocket::localPort(); }
     Q_INVOKABLE QString peerAddress() const    { return QAbstractSocket::peerAddress().toString(); }
@@ -103,10 +107,8 @@ public:
     Q_INVOKABLE bool       atEnd() const      { return QIODevice::atEnd(); }
     Q_INVOKABLE void       abort()            { QAbstractSocket::abort(); }
 
-private slots:
-    void onDisconnected();
-
 private:
+    void onStateChanged(QAbstractSocket::SocketState state);
     void retainTracker();
     void releaseTracker();
 

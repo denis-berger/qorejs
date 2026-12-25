@@ -11,13 +11,18 @@
 // errorString() and attribute() are invisible. This wrapper makes them
 // accessible from JavaScript.
 //
-// Parented to the reply so it is destroyed automatically when QNAM
-// cleans up the reply.
+// While the request is in flight this is a child of the reply, which its manager
+// owns. A finished reply belongs to the script: it is then a child of this
+// wrapper, and both go when the script drops it. Otherwise a manager that lives
+// as long as the process would keep every body it ever received.
 class JsNetworkReplyWrapper : public QObject {
     Q_OBJECT
 
 public:
-    explicit JsNetworkReplyWrapper(QNetworkReply* reply, QObject* parent = nullptr);
+    explicit JsNetworkReplyWrapper(QNetworkReply* reply);
+
+    // Called once, when `finished` has been delivered.
+    void settled();
 
     Q_INVOKABLE QByteArray readAll()            { return m_reply->readAll(); }
     Q_INVOKABLE QByteArray read(qint64 n)       { return m_reply->read(n); }

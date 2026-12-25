@@ -123,10 +123,29 @@ Sockets, HTTP, host/network info.
 
 `QNetworkReply` is enum-access only (instances come from a `NetworkAccessManager`).
 
+A port outside 0–65535 throws a `RangeError`, in every `listen`, `bind`, `connect`
+and `writeDatagram` of this module and of `Qore.HttpServer`.
+
+A socket or server keeps the script running while it listens, connects or is
+connected. That includes a connection a `QTcpServer` accepted, once you have taken it
+with `nextPendingConnection()`: it lives on when its server closes. Connections
+nobody took go with the server.
+
+A `QUdpSocket` reads with `receiveDatagram()`, which returns `{ data, senderAddress,
+senderPort, destinationAddress, destinationPort }`, or `null` when nothing waits:
+
+```js
+sock.readyRead.connect(() => {
+    for (let d; (d = sock.receiveDatagram()); )
+        sock.writeDatagram("got " + d.data.toString(), d.senderAddress, d.senderPort)
+})
+```
+
 `QSslSocket` is a raw TLS client (below the NAM/HTTP layer): `connectToHostEncrypted(host, port)`,
 `waitForEncrypted()`, `isEncrypted()`, `setProtocol()` / `setPeerVerifyMode()`,
 `ignoreSslErrors()`, `sslErrorsList()`, `peerCertificate()` → info map, plus
-file-based PEM loaders (`setLocalCertificateFromFile` / `setPrivateKeyFromFile`).
+file-based PEM loaders (`setLocalCertificateFromFile` / `setPrivateKeyFromFile`; the
+certificate file may hold a chain, own certificate first).
 Same tracker lifecycle as `QTcpSocket`.
 
 #### HTTP walkthrough
@@ -167,8 +186,8 @@ const reply = nam.post(req, JSON.stringify({ hi: "there" }))
 ```
 
 Notes: the NAM keeps the loop alive while a request is in flight, so you don't
-need to hold a reference to keep the script running — but **do** keep the `nam`
-and `reply` in scope until `finished` (a GC'd NAM aborts its replies). Both
+need to hold a reference to keep the script running. A finished reply belongs to the
+script: keep the reference as long as you need it, and its body is freed with it. Both
 `errorOccurred` and `finished` fire on failure; guard with `reply.error()` if you
 share one handler. See `examples/http-get.js`.
 
@@ -385,7 +404,7 @@ An HTTP endpoint (`QHttpServer`). Register route handlers per method, then
 
 | JS (`require('qore:httpserver')`) | QML (`import Qore.HttpServer`) |
 |-----------------------------------|-------------------------------|
-| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `setWebSocketAuth`, `listen`/`listenTls`/`close`/`isListening`/`serverPort`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
+| `HttpServer` (`get`/`post`/`put`/`del`/`patch`/`head`/`options`/`route`, `stream`, `ws`, `serveStatic`, `setWebSocketAuth`, `listen`/`listenTls`/`close`/`isListening`/`serverPort`, `setMaximumBodySize`/`setMaxAllowedIncomingMessageSize`/`setMaximumBacklog`), `WebSocket` (client) | `HttpServer`, `WebSocket` |
 
 ```js
 const { HttpServer } = require("qore:httpserver")
@@ -412,16 +431,21 @@ plain IPv4).
 | return | response |
 |--------|----------|
 | string | 200 `text/plain` |
-| plain object | 200 `application/json` |
-| `ArrayBuffer` | 200 `application/octet-stream` |
-| `{ status, body, type, headers }` | explicit (any key present ⇒ descriptor) |
+| plain object, array | 200 `application/json` (as `JSON.stringify` writes it) |
+| `ArrayBuffer`, typed array | 200 `application/octet-stream` |
+| `{ status, body, type, headers }` | explicit (any key present ⇒ descriptor); an object or array as `body` is sent as JSON |
 | `undefined` / `null` | 204 No Content |
 | `Promise<any-of-the-above>` | async (below) |
 
 **Async handlers.** Return a Promise and the connection stays open until it
 settles — await a DB query, an outbound fetch, a timer. A rejected Promise (or a
-handler that throws) becomes 500 (never silent — quirk #17). End `.then` chains
+handler that throws, whatever it throws) becomes 500 (never silent — quirk #17), and
+so does a value without a JSON form, such as a circular object. End `.then` chains
 with a terminal value; don't leave a throw unhandled.
+
+A HEAD request gets the headers of the answer without its body, whichever route
+answers it. For a body you do not want to build, return a descriptor with a
+`Content-Length` header.
 
 ```js
 server.get("/slow", (req) => new Promise((resolve) => {
@@ -439,9 +463,11 @@ server.get("/a/<arg>/b/<arg>",    (req, x, y) => `${x}-${y}`)   // also req.para
 ```
 
 **Static files.** `serveStatic(dir, urlPrefix = "/")` serves files under `dir`
-for any request path beginning with `urlPrefix` that no explicit route claimed
+for any request path at or below `urlPrefix` that no explicit route claimed
 (explicit routes always win — it's a fallback). Auto-mime; a directory request
-serves `index.html`; traversal outside `dir` is refused. Mounts stack.
+serves `index.html`; a path or symlink that leads outside `dir` is a 404 like any
+missing file. Only GET and HEAD are served, anything else is a 405. Files are sent
+from disk as the client takes them, not read into memory first. Mounts stack.
 A third argument names a single-page-app fallback. A browser navigating to a
 path under the prefix that has no file (the request accepts `text/html`) gets
 that file instead of a 404. This serves a deep link into a client-routed
@@ -490,13 +516,30 @@ server.stream("GET", "/events", (req, res) => {
 ```
 
 `res.write`/`res.end` auto-begin the response if `writeHead` was skipped.
+
+When the client leaves, `res` emits `closed`: stop producing there. `res.write()`
+returns `false` from then on, and after `end()`. For a client that reads slower than
+you write, look at `res.bytesToWrite()` (bytes waiting in memory) or the `bytesWritten`
+signal, and hold back:
+
+```js
+server.stream("GET", "/feed", (req, res) => {
+    const iv = setInterval(() => { if (res.bytesToWrite() < 1e6) res.write(nextChunk()) }, 20)
+    res.closed.connect(() => clearInterval(iv))
+})
+```
+
+A handler that throws (or whose Promise rejects) before it wrote anything answers 500;
+later, the connection closes without the final chunk, so the client sees that the
+answer is incomplete.
+
 Handlers run on the main thread — safe to touch any binding. See
 `examples/http-server.js`.
 
 **WebSocket.** `ws(path, handler)` registers a WebSocket endpoint (exact path,
 no captures). Only registered paths upgrade; every other path stays plain HTTP.
-On upgrade, `handler(socket)` runs with a socket exposing `send(text |
-ArrayBuffer)`, `close()`, `path()`/`url()`/`peerAddress()`, `requestHeaders()`
+On upgrade, `handler(socket)` runs with a socket exposing `send(text | ArrayBuffer |
+typed array)`, `close()`, `path()`/`url()`/`peerAddress()`, `requestHeaders()`
 (the upgrade request's headers as `{name: value}`, names lowercased), and the
 signals `message` (text), `binaryMessage` (ArrayBuffer), `closed` — connect them
 with Qt's `.connect`.
@@ -510,11 +553,20 @@ server.ws("/echo", socket => {
 
 Both sockets also expose `ping(payload?)` (the peer's reply arrives as the
 `pong` signal with the round-trip in ms) and `close(code = 1000, reason)` for a
-custom WebSocket close code; the `closed` signal carries `(code, reason)`.
+custom WebSocket close code; the `closed` signal carries `(code, reason)`. `close()`
+goes out behind everything still unsent, and gives up on a peer that has read nothing
+for five seconds; `abort()` drops it all at once.
+
+`send()` returns the bytes handed over, 0 when there is no connection. A message sent
+before `connected` is lost, with a warning. What a slow peer has not taken yet waits in
+memory: `bytesToWrite()` says how much, `bytesWritten` when some of it went. Both work
+over TLS too.
 
 The same plugin ships the outbound client, `WebSocket`: `open(url)`, `send(...)`,
 `ping(...)`, `close(...)`, plus `connected`/`message`/`binaryMessage`/`pong`/
-`closed`/`error`/`sslErrors` signals.
+`closed`/`error`/`sslErrors` signals. `open()` on a client that is still connected
+aborts that connection first (`closed`). It takes messages of up to 32 MiB
+(`setMaxAllowedIncomingMessageSize(bytes)`, -1 for no limit).
 
 `open(url, options)` is the two-argument form for a handshake that needs more
 than a URL:
@@ -546,9 +598,23 @@ c.open("ws://127.0.0.1:8080/echo")
 
 See `examples/http-websocket.js`.
 
+**Limits.** What one client can make the server keep in memory, in bytes; -1 means no
+limit:
+
+| setting | default | over it |
+|---------|---------|---------|
+| `setMaximumBodySize(bytes)` | 32 MiB | the request is answered 413, before any handler runs |
+| `setMaxAllowedIncomingMessageSize(bytes)` | 32 MiB | the WebSocket is closed with code 1009 |
+| `setMaximumBacklog(bytes)` | -1 | a WebSocket peer with more than this unread is dropped at the next `send()`: `closed(1008, …)` |
+
+The two WebSocket settings apply to connections accepted from then on. Set a backlog
+limit when you broadcast to peers you do not know; without one, a peer that stops
+reading grows the process for as long as you send.
+
 **HTTPS.** `listenTls(certFile, keyFile, host = "0.0.0.0", port = 0, keyAlgo =
 "rsa", passphrase = "")` binds over TLS instead of `listen()`: it loads the PEM
-certificate + private key and serves through a `QSslServer`. `keyAlgo` is
+certificate + private key and serves through a `QSslServer`. If an intermediate CA
+signed the certificate, put the intermediate after it in the same file. `keyAlgo` is
 `rsa`/`ec`/`dsa`. Returns 0 on any load/listen failure (a warning names the
 cause). Routes, static, streaming, and `ws` (→ `wss://`) all work unchanged over
 the encrypted transport.
@@ -560,8 +626,10 @@ const port = server.listenTls("cert.pem", "key.pem", "0.0.0.0", 8443)
 **Gating the upgrade.** `setWebSocketAuth(fn)` installs an optional check that
 runs *before* a WebSocket connection exists: `fn(req)` gets the same request
 object a route handler sees (`path`, `query`, `headers`, …; there is no body at
-upgrade time). Return `false` or `{status, reason}` to refuse, anything else to
-accept; a handler that throws refuses (fail closed). Path routing still comes
+upgrade time). Return `false`, `null` or `{status, reason}` to refuse, anything else
+to accept; a handler that throws, returns an `Error` or returns a Promise refuses (fail
+closed: the answer is needed at once). Mind that a hook without a `return` accepts.
+Path routing still comes
 first — an unregistered path is denied without consulting the hook.
 
 ```js

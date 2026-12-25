@@ -1,5 +1,6 @@
 #include "js-tcp-socket.h"
 #include "event-tracker.h"
+#include "js-args.h"
 
 // -----------------------------------------------------------------------------
 
@@ -10,16 +11,16 @@ thread_local EventTracker* JsTcpSocket::s_tracker = nullptr;
 JsTcpSocket::JsTcpSocket()
     : QTcpSocket()
 {
-    connect(this, &QAbstractSocket::disconnected,
-            this, &JsTcpSocket::onDisconnected);
+    connect(this, &QAbstractSocket::stateChanged,
+            this, &JsTcpSocket::onStateChanged);
 }
 
 // -----------------------------------------------------------------------------
 
 JsTcpSocket::~JsTcpSocket()
 {
-    // A connected socket still emits disconnected() from the base destructor.
-    disconnect(this, &QAbstractSocket::disconnected, this, &JsTcpSocket::onDisconnected);
+    // A connected socket still changes state in the base destructor.
+    disconnect(this, &QAbstractSocket::stateChanged, this, &JsTcpSocket::onStateChanged);
     if (m_retained)
         releaseTracker();
 }
@@ -28,16 +29,20 @@ JsTcpSocket::~JsTcpSocket()
 
 void JsTcpSocket::connectToHost(const QString& host, int port)
 {
-    retainTracker();
-    QTcpSocket::connectToHost(host, quint16(port));
+    if (const auto p = portArg(this, port)) {
+        retainTracker();
+        QTcpSocket::connectToHost(host, *p);
+    }
 }
 
 // -----------------------------------------------------------------------------
 
 void JsTcpSocket::connectToHost(const QString& host, int port, int openMode)
 {
-    retainTracker();
-    QTcpSocket::connectToHost(host, quint16(port), QIODevice::OpenMode(openMode));
+    if (const auto p = portArg(this, port)) {
+        retainTracker();
+        QTcpSocket::connectToHost(host, *p, QIODevice::OpenMode(openMode));
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -77,10 +82,18 @@ bool JsTcpSocket::waitForBytesWritten(int msecs)
 
 // -----------------------------------------------------------------------------
 
-void JsTcpSocket::onDisconnected()
+void JsTcpSocket::onStateChanged(QAbstractSocket::SocketState state)
 {
-    if (m_retained)
+    if (state == QAbstractSocket::UnconnectedState)
         releaseTracker();
+}
+
+// -----------------------------------------------------------------------------
+
+void JsTcpSocket::holdWhileConnected()
+{
+    if (QAbstractSocket::state() == QAbstractSocket::ConnectedState)
+        retainTracker();
 }
 
 // -----------------------------------------------------------------------------

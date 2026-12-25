@@ -6,9 +6,10 @@
 
 class EventTracker;
 
-// JS-facing QTcpSocket wrapper. Retains the auto-quit tracker while
-// connected so scripts using .connect() or signalToPromise on socket
-// signals don't auto-quit prematurely.
+// JS-facing QTcpSocket wrapper. Retains the auto-quit tracker from the start of a
+// connection to its end, whichever way it ends (refused and aborted ones too), so
+// scripts using .connect() or signalToPromise on socket signals don't auto-quit
+// prematurely. An accepted socket does the same once the script has taken it.
 //
 // QAbstractSocket's own Q_ENUMs (SocketState, SocketError,
 // NetworkLayerProtocol) reach JS through inheritance (quirk #1) and are NOT
@@ -75,10 +76,11 @@ public:
     Q_INVOKABLE void       close()            { QTcpSocket::close(); }
     Q_INVOKABLE bool       atEnd() const      { return QIODevice::atEnd(); }
 
-private slots:
-    void onDisconnected();
+    // For the server that accepted this socket: its connection is up already.
+    void holdWhileConnected();
 
 private:
+    void onStateChanged(QAbstractSocket::SocketState state);
     void retainTracker();
     void releaseTracker();
 

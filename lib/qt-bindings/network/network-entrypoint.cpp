@@ -30,9 +30,7 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
     JsSslSocket::setTracker(tracker);
     JsUdpSocket::setTracker(tracker);
     JsNetworkAccessManager::setTracker(tracker);
-    JsNetworkAccessManager::setEngine(engine);
     JsHostInfo::setTracker(tracker);
-    JsHostInfo::setEngine(engine);
 
     QJSValue ns = engine->newObject();
 

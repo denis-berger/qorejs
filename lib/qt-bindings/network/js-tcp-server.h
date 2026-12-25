@@ -8,7 +8,9 @@ class EventTracker;
 class JsTcpSocket;
 
 // JS-facing QTcpServer wrapper. Retains the auto-quit tracker while
-// listening so scripts don't auto-quit prematurely.
+// listening so scripts don't auto-quit prematurely. A connection handed out by
+// nextPendingConnection() is the script's: it holds the loop itself and outlives
+// the server.
 //
 // incomingConnection() is overridden to create JsTcpSocket instances
 // so accepted connections get the full wrapper surface.

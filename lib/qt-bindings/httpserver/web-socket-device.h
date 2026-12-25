@@ -4,6 +4,8 @@
 #include <QIODevice>
 #include <QPointer>
 
+#include <functional>
+
 class QWebSocket;
 
 // WebSocketDevice — a QIODevice facade over a QWebSocket's BINARY channel, so a
@@ -31,7 +33,14 @@ class WebSocketDevice : public QIODevice {
     Q_OBJECT
 
 public:
-    explicit WebSocketDevice(QWebSocket* sock, QObject* parent = nullptr);
+    // What the owner of the socket does for this view of it: send one binary
+    // message (the bytes taken, 0 for none), and tell how much is still unsent —
+    // which QWebSocket::bytesToWrite() does not know over TLS.
+    struct Link {
+        std::function<qint64(const QByteArray&)> send;
+        std::function<qint64()>                  backlog;
+    };
+    WebSocketDevice(QWebSocket* sock, Link link, QObject* parent = nullptr);
 
     bool   isSequential() const override { return true; }
     qint64 bytesAvailable() const override;
@@ -43,6 +52,7 @@ public:
     Q_INVOKABLE QByteArray readAllBytes()                 { return QIODevice::readAll(); }
     Q_INVOKABLE qint64     writeBytes(const QByteArray& d) { return QIODevice::write(d); }
     Q_INVOKABLE qint64     available() const              { return bytesAvailable(); }
+    Q_INVOKABLE qint64     bytesToWrite() const override;
     bool   waitForBytesWritten(int msecs) override;
     void   close() override;
 
@@ -60,6 +70,7 @@ private:
     static constexpr qint64 kMaxBuffered = 4 * 1024 * 1024;
 
     QPointer<QWebSocket> m_sock;    // may die before this device
+    Link                 m_link;
     QByteArray           m_rx;      // inbound binary payloads, concatenated (<= kMaxBuffered)
     bool                 m_gone = false;
 };

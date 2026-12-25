@@ -7,7 +7,7 @@
 #include "gc-pin.h"
 
 class EventTracker;
-class QQmlEngine;
+class QNetworkRequest;
 class QWebSocket;
 class WebSocketDevice;
 
@@ -29,13 +29,12 @@ class JsWebSocketClient : public QObject {
 
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
-    static void setEngine(QQmlEngine* e)    { s_engine = e; }
 
     Q_INVOKABLE explicit JsWebSocketClient(QObject* parent = nullptr);
     ~JsWebSocketClient() override;
 
     // Opens a connection to a ws:// or wss:// URL. Retains the tracker until the
-    // connection closes or errors.
+    // connection closes or errors. One still open is aborted first, with `closed`.
     Q_INVOKABLE void open(const QString& url);
 
     // Same, with handshake/TLS options — the door a remote peer needs:
@@ -49,14 +48,25 @@ public:
     // arity from the 1-arg form, so V4 dispatches correctly (quirk #11).
     Q_INVOKABLE void open(const QString& url, const QVariantMap& options);
 
-    // Sends text for a string, binary for an ArrayBuffer/QByteArray.
-    Q_INVOKABLE void send(const QJSValue& msg);
+    // Sends binary for an ArrayBuffer or typed array, else text. Returns the bytes
+    // sent or queued; 0, with a warning, while there is no connection: wait for
+    // `connected`.
+    Q_INVOKABLE qint64 send(const QJSValue& msg);
+
+    // Bytes the server has not taken yet (see the accepted socket's).
+    Q_INVOKABLE qint64 bytesToWrite() const;
+
+    // A larger message ends the connection with 1009; default 32 MiB, -1 = no limit.
+    Q_INVOKABLE void   setMaxAllowedIncomingMessageSize(qint64 bytes);
+    Q_INVOKABLE qint64 maxAllowedIncomingMessageSize() const;
 
     // Sends a ping; the reply arrives as the `pong` signal (round-trip ms).
     Q_INVOKABLE void ping(const QJSValue& payload = QJSValue());
 
-    // Closes with an optional close code (default 1000 normal) + reason.
+    // Closes with an optional close code (default 1000 normal) + reason, behind
+    // what is still unsent. abort() drops that and closes at once.
     Q_INVOKABLE void close(int code = 1000, const QString& reason = QString());
+    Q_INVOKABLE void abort();
     Q_INVOKABLE QString url() const;
 
     // Byte-stream door onto this socket (BINARY messages only) for a consumer
@@ -69,6 +79,7 @@ signals:
     void message(const QString& text);
     void binaryMessage(const QByteArray& data);
     void pong(double elapsedMs);
+    void bytesWritten(double bytes);
     void closed(int code, const QString& reason);
     void error(const QString& reason);
     // TLS handshake complaints, as human-readable strings. Emitted even when
@@ -76,15 +87,16 @@ signals:
     void sslErrors(const QStringList& errors);
 
 private:
+    void start(const QNetworkRequest& request);
     void retainTracker();
     void releaseTracker();
 
     static thread_local EventTracker* s_tracker;
-    static thread_local QQmlEngine*   s_engine;
 
     QWebSocket* m_sock;
     QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
     bool m_retained = false;
+    bool m_warned = false;      // of a send() without a connection, once per open()
     bool m_insecure = false;    // last open()'s waiver; read by the ctor's sslErrors handler
     GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };

@@ -40,7 +40,15 @@ public:
   connections itself: base-class destructors run when its members are gone.
   Tested in `tests/test-exit-live-objects.sh`; run the suite under ASAN after a
   change to teardown.
-- HttpServer API: `docs/qorejs/06-qore-namespace.md`.
+- The engine is `engineOf(this)` (`js-args.h`), never a pointer set at registration:
+  the last `require()` on the thread, often a session's, would win.
+- A socket releases the tracker on `stateChanged(Unconnected)`: `disconnected` never
+  comes for a connection that never was.
+- HttpServer API: `docs/qorejs/06-qore-namespace.md`. Pieces: `HttpConnection` (one per
+  accepted socket: body limit, `closed`, bytes unsent; Qt shows none of it before 6.11),
+  `HttpAnswer` (the one place a response is written, HEAD included), `StaticMount`,
+  `JsWebSocket`. Never `setReadBufferSize()` on its sockets: Qt waits for the whole body
+  there and stalls. Memory bounds: `tests/test-http-limits.sh`.
 
 ## V4 quirks for bindings (numbers per `plans/014-v4-quirks.md`)
 

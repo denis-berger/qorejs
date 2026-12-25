@@ -1,7 +1,10 @@
 #include "js-udp-socket.h"
 #include "event-tracker.h"
+#include "js-args.h"
 
 #include <QHostAddress>
+#include <QNetworkDatagram>
+#include <QQmlEngine>
 
 // -----------------------------------------------------------------------------
 
@@ -24,18 +27,22 @@ JsUdpSocket::~JsUdpSocket()
 
 bool JsUdpSocket::bind(int port, int mode)
 {
+    const auto p = portArg(this, port);
+    if (!p || !QUdpSocket::bind(*p, QAbstractSocket::BindMode(mode)))
+        return false;
     retainTracker();
-    return QUdpSocket::bind(quint16(port),
-                            QAbstractSocket::BindMode(mode));
+    return true;
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsUdpSocket::bindAddress(const QString& address, int port, int mode)
 {
+    const auto p = portArg(this, port);
+    if (!p || !QUdpSocket::bind(QHostAddress(address), *p, QAbstractSocket::BindMode(mode)))
+        return false;
     retainTracker();
-    return QUdpSocket::bind(QHostAddress(address), quint16(port),
-                            QAbstractSocket::BindMode(mode));
+    return true;
 }
 
 // -----------------------------------------------------------------------------
@@ -43,7 +50,8 @@ bool JsUdpSocket::bindAddress(const QString& address, int port, int mode)
 qint64 JsUdpSocket::writeDatagram(const QByteArray& data,
                                   const QString& host, int port)
 {
-    return QUdpSocket::writeDatagram(data, QHostAddress(host), quint16(port));
+    const auto p = portArg(this, port);
+    return p ? QUdpSocket::writeDatagram(data, QHostAddress(host), *p) : -1;
 }
 
 // -----------------------------------------------------------------------------
@@ -51,10 +59,35 @@ qint64 JsUdpSocket::writeDatagram(const QByteArray& data,
 QByteArray JsUdpSocket::readDatagram()
 {
     QByteArray buf(pendingDatagramSize(), Qt::Uninitialized);
-    QHostAddress sender;
-    quint16 senderPort = 0;
-    QUdpSocket::readDatagram(buf.data(), buf.size(), &sender, &senderPort);
+    QUdpSocket::readDatagram(buf.data(), buf.size());
     return buf;
+}
+
+// -----------------------------------------------------------------------------
+
+// An IPv4 address that reached a dual-stack socket, without its IPv6 prefix.
+static QString plainAddress(const QHostAddress& address)
+{
+    bool v4 = false;
+    const quint32 a4 = address.toIPv4Address(&v4);
+    return v4 ? QHostAddress(a4).toString() : address.toString();
+}
+
+QJSValue JsUdpSocket::receiveDatagram()
+{
+    QQmlEngine* engine = engineOf(this);
+    if (!engine || !QUdpSocket::hasPendingDatagrams())
+        return QJSValue(QJSValue::NullValue);
+    const QNetworkDatagram d = QUdpSocket::receiveDatagram();
+    if (!d.isValid())
+        return QJSValue(QJSValue::NullValue);
+    QJSValue out = engine->newObject();
+    out.setProperty(QStringLiteral("data"), engine->toScriptValue(d.data()));
+    out.setProperty(QStringLiteral("senderAddress"), plainAddress(d.senderAddress()));
+    out.setProperty(QStringLiteral("senderPort"), d.senderPort());
+    out.setProperty(QStringLiteral("destinationAddress"), plainAddress(d.destinationAddress()));
+    out.setProperty(QStringLiteral("destinationPort"), d.destinationPort());
+    return out;
 }
 
 // -----------------------------------------------------------------------------

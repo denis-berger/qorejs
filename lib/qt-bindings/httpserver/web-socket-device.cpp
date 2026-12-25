@@ -4,8 +4,8 @@
 
 #include <cstring>
 
-WebSocketDevice::WebSocketDevice(QWebSocket* sock, QObject* parent)
-    : QIODevice(parent), m_sock(sock)
+WebSocketDevice::WebSocketDevice(QWebSocket* sock, Link link, QObject* parent)
+    : QIODevice(parent), m_sock(sock), m_link(std::move(link))
 {
     setOpenMode(QIODevice::ReadWrite);
 
@@ -73,8 +73,13 @@ qint64 WebSocketDevice::writeData(const char* data, qint64 len)
     // invisible to the framing layer above. Report what actually went out: a
     // short count is a partial write the caller must finish, and claiming `len`
     // for it would silently drop the tail of a frame.
-    const qint64 sent = m_sock->sendBinaryMessage(QByteArray(data, int(len)));
+    const qint64 sent = m_link.send(QByteArray(data, qsizetype(len)));
     return sent > 0 ? sent : -1;
+}
+
+qint64 WebSocketDevice::bytesToWrite() const
+{
+    return m_sock && !m_gone ? m_link.backlog() : 0;
 }
 
 // The restore-sequence flush at teardown (StreamTty::stop) blocks on this so the

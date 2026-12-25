@@ -1,64 +1,72 @@
 #include "js-host-info.h"
 
 #include "event-tracker.h"
+#include "js-args.h"
 
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QQmlEngine>
 
 thread_local EventTracker* JsHostInfo::s_tracker = nullptr;
-thread_local QQmlEngine*   JsHostInfo::s_engine  = nullptr;
+
+JsHostInfo::~JsHostInfo()
+{
+    while (m_retained > 0)
+        releaseTracker();
+}
+
+void JsHostInfo::releaseTracker()
+{
+    if (m_retained == 0)
+        return;
+    --m_retained;
+    s_tracker->release();
+}
+
+template <typename Answer>
+void JsHostInfo::start(const QString& what, QJSValue resolve, QJSValue reject, Answer answer)
+{
+    if (s_tracker) {
+        s_tracker->retain();
+        ++m_retained;
+    }
+    QHostInfo::lookupHost(what, this,
+        [this, resolve, reject, answer](const QHostInfo& info) {
+            if (QQmlEngine* engine = engineOf(this)) {
+                if (info.error() == QHostInfo::NoError)
+                    resolve.call({ answer(engine, info) });
+                else
+                    reject.call({ engine->newErrorObject(QJSValue::GenericError,
+                                                         info.errorString()) });
+            }
+            releaseTracker();
+        });
+}
 
 void JsHostInfo::lookup(const QString& name, QJSValue resolve, QJSValue reject)
 {
-    if (s_tracker)
-        s_tracker->retain();
-
-    // Tie the lookup's lifetime to the engine so a still-pending callback never
-    // fires after teardown.
-    QObject* ctx = s_engine ? static_cast<QObject*>(s_engine) : this;
-    QHostInfo::lookupHost(name, ctx,
-        [resolve, reject](const QHostInfo& info) mutable {
-            if (info.error() == QHostInfo::NoError) {
-                const auto addrs = info.addresses();
-                QJSValue arr = s_engine->newArray(quint32(addrs.size()));
-                for (int i = 0; i < addrs.size(); ++i)
-                    arr.setProperty(quint32(i), addrs.at(i).toString());
-                resolve.call({ arr });
-            } else {
-                reject.call({ s_engine->newErrorObject(QJSValue::GenericError,
-                                                       info.errorString()) });
-            }
-            if (s_tracker)
-                s_tracker->release();
-        });
+    start(name, resolve, reject, [](QQmlEngine* engine, const QHostInfo& info) {
+        const auto addrs = info.addresses();
+        QJSValue arr = engine->newArray(quint32(addrs.size()));
+        for (int i = 0; i < addrs.size(); ++i)
+            arr.setProperty(quint32(i), addrs.at(i).toString());
+        return arr;
+    });
 }
 
 void JsHostInfo::reverse(const QString& address, QJSValue resolve, QJSValue reject)
 {
-    QHostAddress addr(address);
-    if (addr.isNull()) {
-        reject.call({ s_engine->newErrorObject(QJSValue::TypeError,
-            QStringLiteral("QHostInfo.reverse: invalid address '%1'").arg(address)) });
+    if (QHostAddress(address).isNull()) {
+        if (QQmlEngine* engine = engineOf(this))
+            reject.call({ engine->newErrorObject(QJSValue::TypeError,
+                QStringLiteral("QHostInfo.reverse: invalid address '%1'").arg(address)) });
         return;
     }
-
-    if (s_tracker)
-        s_tracker->retain();
-
-    QObject* ctx = s_engine ? static_cast<QObject*>(s_engine) : this;
     // QHostInfo::lookupHost with a literal IP performs the reverse (PTR) lookup;
     // hostName() comes back as the address itself when no PTR record exists.
-    QHostInfo::lookupHost(address, ctx,
-        [resolve, reject](const QHostInfo& info) mutable {
-            if (info.error() == QHostInfo::NoError)
-                resolve.call({ info.hostName() });
-            else
-                reject.call({ s_engine->newErrorObject(QJSValue::GenericError,
-                                                       info.errorString()) });
-            if (s_tracker)
-                s_tracker->release();
-        });
+    start(address, resolve, reject, [](QQmlEngine*, const QHostInfo& info) {
+        return QJSValue(info.hostName());
+    });
 }
 
 QString JsHostInfo::localHostName() const

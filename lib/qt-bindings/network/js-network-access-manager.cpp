@@ -1,5 +1,6 @@
 #include "js-network-access-manager.h"
 #include "event-tracker.h"
+#include "js-args.h"
 #include "js-network-request.h"
 #include "js-network-reply-wrapper.h"
 
@@ -10,7 +11,6 @@
 // -----------------------------------------------------------------------------
 
 thread_local EventTracker* JsNetworkAccessManager::s_tracker = nullptr;
-thread_local QQmlEngine*   JsNetworkAccessManager::s_engine  = nullptr;
 
 // -----------------------------------------------------------------------------
 
@@ -26,15 +26,16 @@ JsNetworkAccessManager::~JsNetworkAccessManager()
 
 // -----------------------------------------------------------------------------
 
-QNetworkRequest JsNetworkAccessManager::extractRequest(QObject* obj)
+std::optional<QNetworkRequest> JsNetworkAccessManager::extractRequest(QObject* obj)
 {
     auto* jsReq = qobject_cast<JsNetworkRequest*>(obj);
-    if (jsReq)
+    if (jsReq && jsReq->rawRequest().url().isValid())
         return jsReq->rawRequest();
-    if (s_engine)
-        s_engine->throwError(QJSValue::TypeError,
-            QStringLiteral("QNetworkAccessManager: argument must be a QNetworkRequest"));
-    return QNetworkRequest(); // invalid URL — callers check isValid()
+    if (QQmlEngine* engine = engineOf(this))
+        engine->throwError(QJSValue::TypeError, jsReq
+            ? QStringLiteral("QNetworkAccessManager: the request has no valid URL")
+            : QStringLiteral("QNetworkAccessManager: argument must be a QNetworkRequest"));
+    return std::nullopt;
 }
 
 // -----------------------------------------------------------------------------
@@ -43,9 +44,7 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::wrapReply(QNetworkReply* reply)
 {
     if (!reply)
         return nullptr;
-    // Parent wrapper to the reply so it is destroyed when QNAM cleans up.
-    auto* wrapper = new JsNetworkReplyWrapper(reply, reply);
-    QQmlEngine::setObjectOwnership(wrapper, QQmlEngine::CppOwnership);
+    auto* wrapper = new JsNetworkReplyWrapper(reply);
 
     // A request in flight is a live resource, so the manager that owns it must
     // not be collectable — a script that keeps only the reply
@@ -73,7 +72,12 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::wrapReply(QNetworkReply* reply)
         if (--m_inFlight == 0)
             m_gcPin.unpin(this);
     };
-    connect(reply, &QNetworkReply::finished, this, settle);
+    // Connected after the wrapper forwarded the signal, so the script's handlers
+    // have run by then.
+    connect(reply, &QNetworkReply::finished, this, [settle, wrapper] {
+        settle();
+        wrapper->settled();
+    });
     connect(reply, &QObject::destroyed, this, settle);
     return wrapper;
 }
@@ -82,48 +86,48 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::wrapReply(QNetworkReply* reply)
 
 JsNetworkReplyWrapper* JsNetworkAccessManager::get(QObject* request)
 {
-    auto req = extractRequest(request);
-    if (!req.url().isValid())
+    const auto req = extractRequest(request);
+    if (!req)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::get(req));
+    return wrapReply(QNetworkAccessManager::get(*req));
 }
 
 // -----------------------------------------------------------------------------
 
 JsNetworkReplyWrapper* JsNetworkAccessManager::post(QObject* request, const QByteArray& data)
 {
-    auto req = extractRequest(request);
-    if (!req.url().isValid())
+    const auto req = extractRequest(request);
+    if (!req)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::post(req, data));
+    return wrapReply(QNetworkAccessManager::post(*req, data));
 }
 
 // -----------------------------------------------------------------------------
 
 JsNetworkReplyWrapper* JsNetworkAccessManager::put(QObject* request, const QByteArray& data)
 {
-    auto req = extractRequest(request);
-    if (!req.url().isValid())
+    const auto req = extractRequest(request);
+    if (!req)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::put(req, data));
+    return wrapReply(QNetworkAccessManager::put(*req, data));
 }
 
 // -----------------------------------------------------------------------------
 
 JsNetworkReplyWrapper* JsNetworkAccessManager::deleteResource(QObject* request)
 {
-    auto req = extractRequest(request);
-    if (!req.url().isValid())
+    const auto req = extractRequest(request);
+    if (!req)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::deleteResource(req));
+    return wrapReply(QNetworkAccessManager::deleteResource(*req));
 }
 
 // -----------------------------------------------------------------------------
 
 JsNetworkReplyWrapper* JsNetworkAccessManager::head(QObject* request)
 {
-    auto req = extractRequest(request);
-    if (!req.url().isValid())
+    const auto req = extractRequest(request);
+    if (!req)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::head(req));
+    return wrapReply(QNetworkAccessManager::head(*req));
 }

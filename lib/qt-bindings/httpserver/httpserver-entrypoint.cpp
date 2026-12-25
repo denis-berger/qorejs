@@ -18,9 +18,7 @@ extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {
     JsHttpServer::setTracker(tracker);
-    JsHttpServer::setEngine(engine);
     JsWebSocketClient::setTracker(tracker);
-    JsWebSocketClient::setEngine(engine);
 
     QJSValue ns = engine->newObject();
     ns.setProperty(QStringLiteral("HttpServer"),
