@@ -67,7 +67,16 @@ echo "ok: a cert not naming the address is refused"
 kill "$srv_pid"; wait "$srv_pid" 2>/dev/null; srv_pid=""
 
 # --- 4. guards -------------------------------------------------------------------------
-ca init >/dev/null 2>&1 && die "second init clobbered the CA"
+# The exit code alone proves nothing: exit() is deferred, so a refusal that
+# forgets to stop still exits 1 AFTER doing the damage. Compare the files.
+before=$(cat "$QOREJS_CA_DIR/ca-key.pem" "$QOREJS_CA_DIR/ca.pem" | sha256sum)
+ca init >/dev/null 2>&1 && die "second init succeeded"
+[ "$before" = "$(cat "$QOREJS_CA_DIR/ca-key.pem" "$QOREJS_CA_DIR/ca.pem" | sha256sum)" ] \
+    || die "second init clobbered the CA"
 QOREJS_CA_DIR="$dir/none" "$BIN" "$CA_TOOL" issue x >/dev/null 2>&1 && die "issue without a CA"
+[ -e "$dir/none" ] && die "issue without a CA left files behind"
+out=$(ca issue badip notanip 2>&1) && die "issue accepted a bad IP address"
+[[ "$out" != *"issued badip"* ]] && [ ! -e "$QOREJS_CA_DIR/issued/badip" ] \
+    || die "issue went on after a bad IP address: $out"
 echo "ok: init refuses an existing CA; issue needs one"
 echo "OK"

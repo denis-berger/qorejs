@@ -19,7 +19,11 @@
 // default QOREJS_TLS_KEY_ALGO=rsa); device certs carry serverAuth and default
 // to 825 days, the longest iOS accepts.
 
-function die(msg) { console.error("qorejs-ca: " + msg); exit(1); }
+// exit() is deferred: the code after it still runs. So die() also throws, to
+// unwind to the bottom of this file — without that, a refused `init` would go
+// on to overwrite the existing CA key.
+var DIED = {};
+function die(msg) { console.error("qorejs-ca: " + msg); exit(1); throw DIED; }
 
 var args = argv.slice(1);
 function option(flag, fallback) {
@@ -63,59 +67,63 @@ function needCa() {
         die("no CA in " + caDir + " — run `qorejs-ca init` first (or set QOREJS_CA_DIR)");
 }
 
-var cmd = args.shift();
-if (cmd === "init") {
-    var name = option("--name", "qorejs CA (" + Sys.hostname() + ")");
-    var days = option("--days", "3650");
-    if (args.length) die("init: unexpected " + args[0]);
-    if (new QFile(caKey).exists()) die("a CA already exists in " + caDir);
-    new QDir("/").mkpath(caDir);
-    privateKey(caKey);
-    openssl(["req", "-x509", "-new", "-key", caKey, "-sha256", "-days", days,
-             "-subj", "/CN=" + name, "-out", caCert,
-             "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
-             "-addext", "keyUsage=critical,keyCertSign,cRLSign"]);
-    print("CA \"" + name + "\" created:");
-    print("  " + caCert + "   trust this on phones / pass as QOREJS_TLS_CA");
-    print("  " + caKey + "   keep private");
-} else if (cmd === "issue") {
-    var leafDays = option("--days", "825");
-    var host = args.shift();
-    if (!host) die("issue: which host? (qorejs-ca issue <host> [ip...])");
-    var out = option("--out", caDir + "/issued/" + host);
-    needCa();
-    var san = ["DNS:" + host];
-    if (host.indexOf(".") < 0) san.push("DNS:" + host + ".local");
-    args.forEach(function (a) {
-        if (!/^[0-9.]+$/.test(a) && a.indexOf(":") < 0) die("not an IP address: " + a);
-        san.push("IP:" + a);
-    });
-    new QDir("/").mkpath(out);
-    var key = out + "/key.pem", cert = out + "/cert.pem", csr = out + "/cert.csr";
-    var ext = out + "/cert.ext";
-    privateKey(key);
-    openssl(["req", "-new", "-key", key, "-subj", "/CN=" + host, "-out", csr]);
-    writeText(ext, "basicConstraints=critical,CA:FALSE\n" +
-                   "keyUsage=critical,digitalSignature,keyEncipherment\n" +
-                   "extendedKeyUsage=serverAuth\n" +
-                   "subjectAltName=" + san.join(",") + "\n");
-    openssl(["x509", "-req", "-in", csr, "-CA", caCert, "-CAkey", caKey,
-             "-CAcreateserial", "-CAserial", caDir + "/ca.srl", "-sha256",
-             "-days", leafDays, "-extfile", ext, "-out", cert]);
-    new QFile(csr).remove();
-    new QFile(ext).remove();
-    print("issued " + host + " (" + san.join(", ") + "), " + leafDays + " days:");
-    print("  QOREJS_TLS_CERT=" + cert);
-    print("  QOREJS_TLS_KEY=" + key);
-    print("copy both to the device; clients trust " + caCert);
-} else if (cmd === "show") {
-    needCa();
-    print(caDir);
-    print(openssl(["x509", "-in", caCert, "-noout", "-subject", "-enddate", "-fingerprint", "-sha256"]).trim());
-} else {
-    print("usage: qorejs-ca init [--name <CN>] [--days N]");
-    print("       qorejs-ca issue <host> [ip...] [--days N] [--out <dir>]");
-    print("       qorejs-ca show");
-    print("CA directory: $QOREJS_CA_DIR, default ~/.config/qorejs/ca");
-    exit(cmd ? 1 : 0);
+function main() {
+    var cmd = args.shift();
+    if (cmd === "init") {
+        var name = option("--name", "qorejs CA (" + Sys.hostname() + ")");
+        var days = option("--days", "3650");
+        if (args.length) die("init: unexpected " + args[0]);
+        if (new QFile(caKey).exists()) die("a CA already exists in " + caDir);
+        new QDir("/").mkpath(caDir);
+        privateKey(caKey);
+        openssl(["req", "-x509", "-new", "-key", caKey, "-sha256", "-days", days,
+                 "-subj", "/CN=" + name, "-out", caCert,
+                 "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
+                 "-addext", "keyUsage=critical,keyCertSign,cRLSign"]);
+        print("CA \"" + name + "\" created:");
+        print("  " + caCert + "   trust this on phones / pass as QOREJS_TLS_CA");
+        print("  " + caKey + "   keep private");
+    } else if (cmd === "issue") {
+        var leafDays = option("--days", "825");
+        var host = args.shift();
+        if (!host) die("issue: which host? (qorejs-ca issue <host> [ip...])");
+        var out = option("--out", caDir + "/issued/" + host);
+        needCa();
+        var san = ["DNS:" + host];
+        if (host.indexOf(".") < 0) san.push("DNS:" + host + ".local");
+        args.forEach(function (a) {
+            if (!/^[0-9.]+$/.test(a) && a.indexOf(":") < 0) die("not an IP address: " + a);
+            san.push("IP:" + a);
+        });
+        new QDir("/").mkpath(out);
+        var key = out + "/key.pem", cert = out + "/cert.pem", csr = out + "/cert.csr";
+        var ext = out + "/cert.ext";
+        privateKey(key);
+        openssl(["req", "-new", "-key", key, "-subj", "/CN=" + host, "-out", csr]);
+        writeText(ext, "basicConstraints=critical,CA:FALSE\n" +
+                       "keyUsage=critical,digitalSignature,keyEncipherment\n" +
+                       "extendedKeyUsage=serverAuth\n" +
+                       "subjectAltName=" + san.join(",") + "\n");
+        openssl(["x509", "-req", "-in", csr, "-CA", caCert, "-CAkey", caKey,
+                 "-CAcreateserial", "-CAserial", caDir + "/ca.srl", "-sha256",
+                 "-days", leafDays, "-extfile", ext, "-out", cert]);
+        new QFile(csr).remove();
+        new QFile(ext).remove();
+        print("issued " + host + " (" + san.join(", ") + "), " + leafDays + " days:");
+        print("  QOREJS_TLS_CERT=" + cert);
+        print("  QOREJS_TLS_KEY=" + key);
+        print("copy both to the device; clients trust " + caCert);
+    } else if (cmd === "show") {
+        needCa();
+        print(caDir);
+        print(openssl(["x509", "-in", caCert, "-noout", "-subject", "-enddate", "-fingerprint", "-sha256"]).trim());
+    } else {
+        print("usage: qorejs-ca init [--name <CN>] [--days N]");
+        print("       qorejs-ca issue <host> [ip...] [--days N] [--out <dir>]");
+        print("       qorejs-ca show");
+        print("CA directory: $QOREJS_CA_DIR, default ~/.config/qorejs/ca");
+        exit(cmd ? 1 : 0);
+    }
 }
+
+try { main(); } catch (e) { if (e !== DIED) throw e; }
