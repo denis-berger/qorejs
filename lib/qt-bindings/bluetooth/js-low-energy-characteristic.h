@@ -7,10 +7,8 @@ class JsLowEnergyService;
 class JsLowEnergyDescriptor;
 
 // Handle for one GATT characteristic (value type wrapped as a QObject
-// member — value-type rule). Cached by uuid inside JsLowEnergyService so a
-// characteristicChanged handle === characteristics() handle; the service
-// refreshes the member from its own live lookup before every re-emission
-// (a value-type copy taken at discovery would go stale).
+// member, value-type rule), one per characteristic, kept by its JsLowEnergyService.
+// `value` is the last one a signal reported, else the one from the discovery.
 //
 // Named property-flags mirror QLowEnergyCharacteristic::PropertyType bits
 // (readable=Read, writable=Write, writeNoResponse=WriteNoResponse,
@@ -29,11 +27,10 @@ class JsLowEnergyCharacteristic : public QObject {
     Q_PROPERTY(bool indicating READ indicating CONSTANT)
 
 public:
-    explicit JsLowEnergyCharacteristic(const QLowEnergyCharacteristic& c,
-                                       JsLowEnergyService* service,
-                                       QObject* parent = nullptr);
+    JsLowEnergyCharacteristic(const QLowEnergyCharacteristic& c, JsLowEnergyService* service);
 
-    void refresh(const QLowEnergyCharacteristic& c, const QByteArray& value);
+    void refresh(const QByteArray& value);
+    const QLowEnergyCharacteristic& characteristic() const { return m_char; }
 
     QString uuid() const;
     QString name() const;
@@ -47,7 +44,7 @@ public:
     bool indicating() const;
 
     Q_INVOKABLE int properties() const;
-    // Delegate to the owning service's handle caches (same handles).
+    // The service's handles: the same ones its signals carry.
     Q_INVOKABLE QVariantList descriptors() const;
     Q_INVOKABLE QObject* descriptor(const QString& uuid) const;
     Q_INVOKABLE QObject* cccd() const;   // clientCharacteristicConfiguration()

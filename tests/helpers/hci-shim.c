@@ -1,6 +1,6 @@
 // LD_PRELOAD: a Bluetooth adapter behind a socketpair, for LePhy
-// (tests/test-bluetooth-crash.sh). Every device is linked, its handle is the last byte
-// of its address. It answers LE Read PHY (1M) and LE Set PHY (accepted, then an
+// (tests/test-bluetooth-crash.sh, tests/test-bluetooth-binding.sh). AA:BB:CC:DD:EE:01 to
+// :09 are linked, with handles 1 to 9. It answers LE Read PHY (1M) and LE Set PHY (accepted, then an
 // update to 2M). HCI_MODE, any of: "event-first" an update of link 1 before the answer to a read,
 // "refuse-2" refuses the second Set PHY, "silent" sends no update, "gone" drops the
 // adapter at the first Set PHY.
@@ -56,6 +56,15 @@ int ioctl(int fd, unsigned long request, ...)
     va_end(args);
     if (fd != ours)
         return real(fd, request, p);
+    if ((request & 0xff) == 212) {      // hci_conn_list_req: dev, count, then the links
+        for (int h = 1; h <= 9; h++) {
+            unsigned char* c = p + 4 + (h - 1) * 16;
+            const unsigned char link[] = { h, 0, h, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x80 };
+            memcpy(c, link, sizeof link);
+        }
+        p[2] = 9;
+        return 0;
+    }
     p[8] = p[0];                        // hci_conn_info_req: bdaddr first, handle at 8
     p[9] = 0;
     return 0;

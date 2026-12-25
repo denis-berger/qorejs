@@ -166,6 +166,7 @@ protected:
 
     Transport m_transport = Auto;
     bool    m_connected = false;
+    int     m_opens = 0;            // tells one open() from the next
     int     m_pollInterval = 10;
     QString m_errorString;
     QString m_libraryPath;

@@ -1,9 +1,8 @@
 #include "js-low-energy-controller.h"
 
+#include "central-util.h"
 #include "event-tracker.h"
 #include "js-low-energy-service.h"
-
-#include <QBluetoothUuid>
 
 thread_local EventTracker* JsLowEnergyController::s_tracker = nullptr;
 
@@ -49,10 +48,12 @@ JsLowEnergyController::JsLowEnergyController(const QBluetoothDeviceInfo& remote,
             [this](const QBluetoothUuid& u) { emit serviceDiscovered(u.toString()); });
     connect(m_ctrl, &QLowEnergyController::stateChanged, this,
             [this](QLowEnergyController::ControllerState s) {
-                if (s == QLowEnergyController::UnconnectedState)
+                if (s == QLowEnergyController::UnconnectedState) {
+                    forgetServices();
                     releaseTracker();
-                else
+                } else {
                     retainTracker();
+                }
                 emit stateChanged(int(s));
             });
     connect(m_ctrl, &QLowEnergyController::errorOccurred, this,
@@ -81,18 +82,29 @@ QStringList JsLowEnergyController::services() const
 
 QObject* JsLowEnergyController::createServiceObject(const QString& uuid)
 {
-    const auto it = m_services.constFind(uuid);
+    const QBluetoothUuid id(uuid);
+    const auto it = m_services.constFind(id);
     if (it != m_services.cend())
         return it.value();
 
-    // The raw Qt service object is parented to THIS wrapper (Qt gives the
-    // caller ownership); the handle is parented to this too, one chain.
-    QLowEnergyService* svc = m_ctrl->createServiceObject(QBluetoothUuid(uuid), this);
+    QLowEnergyService* svc = m_ctrl->createServiceObject(id);
     if (!svc)
         return nullptr;   // unknown uuid or disconnected — surfaces as JS null
     auto* handle = new JsLowEnergyService(svc, this);
-    m_services.insert(uuid, handle);
+    m_services.insert(id, handle);
     return handle;
+}
+
+// A turn later: Qt still tells the services that they are invalid.
+void JsLowEnergyController::forgetServices()
+{
+    const auto services = std::exchange(m_services, {});
+    if (services.isEmpty())
+        return;
+    QMetaObject::invokeMethod(this, [this, services] {
+        for (JsLowEnergyService* s : services)
+            CentralUtil::leaveToScript(this, s);
+    }, Qt::QueuedConnection);
 }
 
 void JsLowEnergyController::setRemoteAddressType(int type)
@@ -107,5 +119,3 @@ QString JsLowEnergyController::errorString() const  { return m_ctrl->errorString
 QString JsLowEnergyController::remoteAddress() const{ return m_ctrl->remoteAddress().toString(); }
 QString JsLowEnergyController::remoteName() const   { return m_ctrl->remoteName(); }
 int     JsLowEnergyController::mtu() const          { return m_ctrl->mtu(); }
-
-#include "js-low-energy-controller.moc"

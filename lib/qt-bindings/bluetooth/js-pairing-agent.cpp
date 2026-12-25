@@ -23,12 +23,12 @@ bool rejected(QString* errName, QString* errText, const QString& text)
     return false;
 }
 
-// resolve(n): a passkey 0..999999 -> u.
+// resolve(n): a passkey 0..999999 -> u. Only a number: true would be passkey 1.
 bool passkeyReply(const QVariant& v, QVariantList* args, QString* errName, QString* errText)
 {
-    bool ok = false;
-    const double d = v.toDouble(&ok);
-    if (!ok || d != qint64(d) || d < 0 || d > 999999)
+    const bool number = v.typeId() == QMetaType::Int || v.typeId() == QMetaType::Double;
+    const double d = number ? v.toDouble() : -1;
+    if (!(d >= 0 && d <= 999999 && d == qint64(d)))
         return rejected(errName, errText,
                         QStringLiteral("passkey must be an integer 0..999999, got %1")
                             .arg(v.toString()));
@@ -39,7 +39,7 @@ bool passkeyReply(const QVariant& v, QVariantList* args, QString* errName, QStri
 // resolve("..."): a PIN code of 1..16 characters -> s.
 bool pinReply(const QVariant& v, QVariantList* args, QString* errName, QString* errText)
 {
-    const QString pin = v.metaType() == QMetaType::fromType<QString>() ? v.toString() : QString();
+    const QString pin = v.typeId() == QMetaType::QString ? v.toString() : QString();
     if (pin.isEmpty() || pin.size() > 16)
         return rejected(errName, errText,
                         QStringLiteral("PIN code must be a string of 1..16 characters"));
@@ -47,12 +47,13 @@ bool pinReply(const QVariant& v, QVariantList* args, QString* errName, QString* 
     return true;
 }
 
-// resolve() / resolve(true) accepts, resolve(false) refuses.
+// resolve() / resolve(true) accepts. Any other value refuses: the null of a dialog
+// somebody closed is not a yes.
 bool acceptReply(const QVariant& v, QVariantList*, QString* errName, QString* errText)
 {
-    if (v.metaType() == QMetaType::fromType<bool>() && !v.toBool())
-        return rejected(errName, errText, QStringLiteral("refused"));
-    return true;
+    if (!v.isValid() || (v.typeId() == QMetaType::Bool && v.toBool()))
+        return true;
+    return rejected(errName, errText, QStringLiteral("refused"));
 }
 
 } // namespace
@@ -128,6 +129,7 @@ void JsPairingAgent::setCapability(const QString& c)
         return;
     m_capability = c;
     emit capabilityChanged();
+    restart();
 }
 
 void JsPairingAgent::setDefaultAgent(bool d)
@@ -136,6 +138,7 @@ void JsPairingAgent::setDefaultAgent(bool d)
         return;
     m_defaultAgent = d;
     emit defaultAgentChanged();
+    restart();
 }
 
 void JsPairingAgent::setPasskey(int p)
@@ -226,7 +229,7 @@ bool JsPairingAgent::handleCall(const QDBusMessage& msg, const QDBusConnection& 
             r->setPasskey(int(args.at(1).toUInt()));
         if (member == QLatin1String("AuthorizeService") && args.size() > 1)
             r->setUuid(args.at(1).toString());
-        JsBluezRequest::dispatch(r, [this, r, signal]() { emit (this->*signal)(r); },
+        JsBluezRequest::dispatch(r, this, [this, r, signal]() { emit (this->*signal)(r); },
                                  fallback ? fallback : [member](JsBluezRequest* q) {
                                      q->reject(QStringLiteral("Rejected"),
                                                QStringLiteral("no %1 answer").arg(member));

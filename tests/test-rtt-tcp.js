@@ -125,7 +125,7 @@ function step5() {
     s.error.connect(function () { errors++; });
     s.closed.connect(function () { closes++; connectedAtClose = s.connected; });
     logPeer.close();
-    setTimeout(step6, 200);
+    setTimeout(step6, 500);      // the shell channel has 250 ms for its last lines
 }
 
 function step6() {

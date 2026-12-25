@@ -36,15 +36,16 @@ bool toBytes(const QVariant& v, QByteArray* out, QString* err)
     return BluezUtil::toBytes(v, BluezUtil::StringBytes::Hex, out, err);
 }
 
-// a{qv} / a{yv}: integer keys ("65535" from a JS object key, or "0xffff").
+// a{qv} / a{yv}: integer keys ("65535" from a JS object key, or "0xffff"). Worked out
+// in full first: libdbus leaks a map that was begun and not finished.
 template <typename Key>
 bool encodeIntKeyed(const QVariantMap& map, uint max, QVariant* out, QString* err)
 {
-    QDBusArgument arg;
-    arg.beginMap(QMetaType::fromType<Key>(), QMetaType::fromType<QDBusVariant>());
+    QMap<Key, QByteArray> entries;
     for (auto it = map.cbegin(); it != map.cend(); ++it) {
         bool ok = false;
-        const uint key = it.key().toUInt(&ok, 0);
+        const bool hex = it.key().startsWith(QLatin1String("0x"), Qt::CaseInsensitive);
+        const uint key = it.key().toUInt(&ok, hex ? 16 : 10);
         if (!ok || key > max) {
             *err = QStringLiteral("key %1: integer 0..%2 expected").arg(it.key()).arg(max);
             return false;
@@ -54,8 +55,13 @@ bool encodeIntKeyed(const QVariantMap& map, uint max, QVariant* out, QString* er
             *err = QStringLiteral("[%1]: %2").arg(it.key(), *err);
             return false;
         }
+        entries.insert(Key(key), bytes);
+    }
+    QDBusArgument arg;
+    arg.beginMap(QMetaType::fromType<Key>(), QMetaType::fromType<QDBusVariant>());
+    for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
         arg.beginMapEntry();
-        arg << Key(key) << QDBusVariant(bytes);
+        arg << it.key() << QDBusVariant(it.value());
         arg.endMapEntry();
     }
     arg.endMap();
@@ -393,7 +399,7 @@ void JsLeAdvertisement::unexportObjects()
 
 QList<QDBusMessage> JsLeAdvertisement::registerCalls() const
 {
-    QDBusMessage call = managerCall(QStringLiteral("/org/bluez/") + adapter(),
+    QDBusMessage call = managerCall(adapterPath(),
                                     QStringLiteral("org.bluez.LEAdvertisingManager1"),
                                     QStringLiteral("RegisterAdvertisement"));
     call << QVariant::fromValue(QDBusObjectPath(path())) << QVariantMap();
@@ -402,7 +408,7 @@ QList<QDBusMessage> JsLeAdvertisement::registerCalls() const
 
 QDBusMessage JsLeAdvertisement::unregisterCall() const
 {
-    QDBusMessage call = managerCall(QStringLiteral("/org/bluez/") + adapter(),
+    QDBusMessage call = managerCall(adapterPath(),
                                     QStringLiteral("org.bluez.LEAdvertisingManager1"),
                                     QStringLiteral("UnregisterAdvertisement"));
     call << QVariant::fromValue(QDBusObjectPath(path()));

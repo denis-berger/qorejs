@@ -2,6 +2,8 @@
 
 #include "rtt-backend.h"
 
+#include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QTimer>
 
@@ -19,6 +21,9 @@
 // bytes drops back to the floor, a run of empty ticks doubles the interval up to
 // a ceiling, and a write() resets to the floor immediately so a keystroke echoes
 // without waiting out the backoff.
+//
+// The target's down buffer is small (16 bytes by default) and has no "writable"
+// signal either: what does not fit is kept and follows with the next polls.
 //
 // All polling and all emission stay on the owning thread (quirk #22:
 // s_tracker is thread_local, so a worker-thread poller must never touch it).
@@ -38,7 +43,18 @@ public:
     void setPollInterval(int ms) override;
 
 private:
+    // What open() takes from the option map, checked before the probe is touched.
+    struct Options {
+        QString device;
+        int interface = 1;          // TIF_Select: 0 JTAG, 1 SWD
+        int speedKhz = 4000;        // 0: the DLL chooses
+        bool hasSerial = false;
+        quint32 serial = 0;
+    };
+    static bool parse(const QVariantMap& opts, Options* out, QString* err);
+
     void tick();
+    bool flush(int down);
     void goFatal(const QString& message);
     // Stop the timer and let the DLL go, without emitting anything. Shared by
     // close() and the fatal path.
@@ -50,9 +66,15 @@ private:
 
     int m_baseInterval = 10;    // the floor, from RttSession::pollInterval
     int m_emptyTicks = 0;
-    int m_errStreak = 0;
 
     QList<int> m_upChannels;
+    QHash<int, int> m_errStreak;    // up channel -> failed reads in a row
+
+    struct Unsent {
+        QByteArray bytes;
+        QElapsedTimer waiting;      // since the target last took some
+    };
+    QHash<int, Unsent> m_unsent;    // down channel -> what did not fit yet
     QString m_device;
     int m_speedKhz = 4000;
 };

@@ -2,6 +2,7 @@
 
 #include <QBluetoothAddress>
 #include <QBluetoothUuid>
+#include <QQmlEngine>
 #include <QVariant>
 
 JsBluetoothDevice::JsBluetoothDevice(const QBluetoothDeviceInfo& info,
@@ -9,6 +10,7 @@ JsBluetoothDevice::JsBluetoothDevice(const QBluetoothDeviceInfo& info,
     : QObject(parent)
     , m_info(info)
 {
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
 }
 
 void JsBluetoothDevice::refresh(const QBluetoothDeviceInfo& info)
@@ -22,13 +24,9 @@ const QBluetoothDeviceInfo& JsBluetoothDevice::info() const
     return m_info;
 }
 
-QString JsBluetoothDevice::key() const
+QString JsBluetoothDevice::keyOf(const QBluetoothDeviceInfo& info)
 {
-    // On Linux the address is valid for LE devices; the uuid is the
-    // cross-platform identity. Either way: one stable key per device.
-    return m_info.address().isNull()
-               ? m_info.deviceUuid().toString()
-               : m_info.address().toString();
+    return info.address().isNull() ? info.deviceUuid().toString() : info.address().toString();
 }
 
 QString JsBluetoothDevice::name() const      { return m_info.name(); }
@@ -77,5 +75,3 @@ int JsBluetoothDevice::coreConfigurations() const
 {
     return int(m_info.coreConfigurations());
 }
-
-#include "js-bluetooth-device.moc"

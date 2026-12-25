@@ -23,6 +23,9 @@ class EventTracker;
 //
 // Subclasses provide the export and the manager calls; QML-created ones
 // register at componentComplete, JS-created ones as soon as `active` is set.
+// `adapter`, `bus` and what a subclass passes to restart() belong to a
+// registration: a change while there is one unregisters it where it is and
+// registers anew.
 //
 // bluetoothd restarting forgets every registration. Once registered, the
 // element watches org.bluez: when its owner goes, the state becomes Lost
@@ -83,12 +86,17 @@ protected:
     virtual void stateChanged() {}      // after every transition
 
     void setPath(const QString& p) { m_path = p; }
+    // A property a registration was made with has changed.
+    void restart();
+    // The adapter's object, of the registration there is or is being made.
+    QString adapterPath() const { return QStringLiteral("/org/bluez/") + m_usedAdapter; }
     // Every subclass destructor calls this: unregister (fire and forget) and
     // unexport while the subclass hooks still exist.
     void shutdown();
     State state() const { return m_state; }
     // The bus the objects are (or will be) exported on.
     QDBusConnection connection() const;
+    QString usedBus() const { return m_exported ? m_exportedBus : m_bus; }
     QDBusMessage managerCall(const QString& path, const QString& iface,
                              const QString& method) const;
     void fail(const QString& message);
@@ -127,11 +135,13 @@ private:
     bool m_active = false;
     bool m_complete = true;          // false between classBegin and componentComplete
     bool m_exported = false;
+    bool m_restart = false;          // unregister, then register with the new values
     bool m_retained = false;
     GcPin m_gcPin;
     QString m_path;
     QString m_adapter = QStringLiteral("hci0");
     QString m_bus = QStringLiteral("system");
     QString m_exportedBus;
+    QString m_usedAdapter = m_adapter;
     QString m_error;
 };

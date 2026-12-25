@@ -819,3 +819,10 @@ method; #11 was rewritten this way on Qt 6.8.2).
     through a helper that keeps it in an object the engine owns
     (`WuiSlot::setName`, `TuiItem::setContextName`). An embedding application that
     calls `setContextProperty()` on a running engine has the same problem.
+
+43. **A trailing `undefined` is no argument when an overload is chosen.**
+    V4 counts the arguments up to the last one that is not `undefined`, and a
+    default argument in C++ is an overload to it: `t.start(undefined)` runs
+    `QTimer.start()`, not `start(0)`. A binding cannot tell `resolve(undefined)`
+    from `resolve()` (Qt 6.8.2). Found 2026-12-25 with `PairingAgent`, where an
+    empty `resolve()` accepts a pairing. Regression: `tests/test-v4-quirks.js` #43.

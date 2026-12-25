@@ -3,20 +3,20 @@
 #include "js-low-energy-descriptor.h"
 #include "js-low-energy-service.h"
 
-JsLowEnergyCharacteristic::JsLowEnergyCharacteristic(
-    const QLowEnergyCharacteristic& c, JsLowEnergyService* service,
-    QObject* parent)
-    : QObject(parent)
+#include <QQmlEngine>
+
+JsLowEnergyCharacteristic::JsLowEnergyCharacteristic(const QLowEnergyCharacteristic& c,
+                                                     JsLowEnergyService* service)
+    : QObject(service)
     , m_char(c)
     , m_value(c.value())
     , m_service(service)
 {
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
 }
 
-void JsLowEnergyCharacteristic::refresh(const QLowEnergyCharacteristic& c,
-                                        const QByteArray& value)
+void JsLowEnergyCharacteristic::refresh(const QByteArray& value)
 {
-    m_char = c;
     m_value = value;
     emit valueChanged();
 }
@@ -43,26 +43,19 @@ int JsLowEnergyCharacteristic::properties() const
 QVariantList JsLowEnergyCharacteristic::descriptors() const
 {
     QVariantList out;
-    if (!m_service)
-        return out;
     const auto descs = m_char.descriptors();
     for (const auto& d : descs)
-        if (auto* h = m_service->descHandle(d.uuid()))
+        if (auto* h = m_service->handleOf(d))
             out.append(QVariant::fromValue(h));
     return out;
 }
 
 QObject* JsLowEnergyCharacteristic::descriptor(const QString& uuid) const
 {
-    return m_service ? m_service->descHandle(QBluetoothUuid(uuid)) : nullptr;
+    return m_service->handleOf(m_char.descriptor(QBluetoothUuid(uuid)));
 }
 
 QObject* JsLowEnergyCharacteristic::cccd() const
 {
-    if (!m_service)
-        return nullptr;
-    const QLowEnergyDescriptor d = m_char.clientCharacteristicConfiguration();
-    return d.isValid() ? m_service->descHandle(d.uuid()) : nullptr;
+    return m_service->handleOf(m_char.clientCharacteristicConfiguration());
 }
-
-#include "js-low-energy-characteristic.moc"

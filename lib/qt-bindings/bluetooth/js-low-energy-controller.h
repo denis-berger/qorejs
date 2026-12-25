@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QBluetoothUuid>
 #include <QLowEnergyController>
 #include <QObject>
 
@@ -71,7 +72,9 @@ public:
     Q_INVOKABLE void disconnectFromDevice();
     Q_INVOKABLE void discoverServices();
     Q_INVOKABLE QStringList services() const;   // uuid strings (quirk #10: not Array.isArray)
-    Q_INVOKABLE QObject* createServiceObject(const QString& uuid);  // handle or null, cached
+    // The handle or null; the same one until the link ends. A service object of an ended
+    // link is dead for good, so after a reconnect this makes a new one.
+    Q_INVOKABLE QObject* createServiceObject(const QString& uuid);
     Q_INVOKABLE void setRemoteAddressType(int type);
 
     int state() const;
@@ -92,9 +95,10 @@ signals:
 private:
     void retainTracker();
     void releaseTracker();
+    void forgetServices();
 
     QLowEnergyController* m_ctrl;   // owned (unparented Qt factory result)
-    QHash<QString, JsLowEnergyService*> m_services;
+    QHash<QBluetoothUuid, JsLowEnergyService*> m_services;
     bool m_retained = false;
     GcPin m_gcPin;
 

@@ -45,8 +45,9 @@ public:
     // Bytes to the device. ONE arity-1 method doing its own type dispatch,
     // never a QString/QByteArray overload pair — V4 has no integer type and
     // same-arity overload resolution is a known hazard (quirk #11). Accepts a
-    // string (sent as UTF-8) or an ArrayBuffer; anything else warns and
-    // returns -1.
+    // string (sent as UTF-8), an ArrayBuffer or a typed array; anything else
+    // warns and returns -1. Else the number of bytes, all of them: what the
+    // target has no room for yet follows by itself.
     Q_INVOKABLE qint64 write(const QJSValue& data);
 
     // A distinct NAME rather than an overload of write(), for the same reason.

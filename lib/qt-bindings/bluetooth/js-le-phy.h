@@ -1,8 +1,9 @@
 #pragma once
 
-#include <QHash>
+#include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
@@ -24,7 +25,8 @@ class QSocketNotifier;
 // command on a raw HCI socket needs CAP_NET_RAW (root on most targets) —
 // request() then fails with errorOccurred("…: Operation not permitted").
 // `updated` fires for every PHY change the adapter reports, including ones
-// the peer started.
+// the peer started. An adapter that is unplugged ends in errorOccurred; the next
+// call looks for it again.
 class JsLePhy : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(LePhy)
@@ -55,6 +57,7 @@ private:
     bool ensureSocket(QString* err);
     void closeSocket();
     int handleOf(const QString& address, QString* err) const;
+    QString addressOf(int handle) const;
     bool sendCommand(quint16 opcode, const QByteArray& params, QString* err);
     void onReadable();
     void handleEvent(const QByteArray& ev);
@@ -65,5 +68,6 @@ private:
     int m_fd = -1;
     QSocketNotifier* m_notifier = nullptr;
     QList<QByteArray> m_held;           // events that came while read() waited
-    QHash<int, QString> m_pending;      // handle -> address with a Set PHY in flight
+    // Set PHY commands without their Command Status, oldest first: it names no link.
+    QStringList m_sent;
 };

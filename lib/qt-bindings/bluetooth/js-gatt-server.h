@@ -44,7 +44,9 @@ private:
 // wait for the next registration. connectionChanged reports Device1
 // Connected on this adapter — any link, also one this host opened as a
 // central; a phone's fresh random address arrives as InterfacesAdded.
-// `connections` lists the connected addresses.
+// `connections` lists the connected addresses, those from before the server
+// registered included. When bluetoothd goes, so do the links and the
+// subscriptions: `connections` is empty then and `notifying` false.
 class JsGattServer : public JsBluezObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(GattServer)
@@ -76,12 +78,15 @@ protected:
     void unexportObjects() override;
     QList<QDBusMessage> registerCalls() const override;
     QDBusMessage unregisterCall() const override;
+    void stateChanged() override;
 
 private slots:
     void onPropertiesChanged(const QDBusMessage& msg);
     void onInterfacesAdded(const QDBusMessage& msg);
+    void onManagedObjects(const QDBusMessage& msg);
 
 private:
+    bool isDevice(const QString& path) const;
     void report(const QString& devicePath, bool connected);
     QString bluezService() const;
 

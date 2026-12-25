@@ -19,8 +19,10 @@ class JsBluetoothDevice;
 // names with QObject handles — a documented naming deviation:
 //   deviceDiscovered(info)  ->  deviceFound(JsBluetoothDevice*)
 //   deviceUpdated(info,f)   ->  deviceUpdated(JsBluetoothDevice*, int f)
-// Handles are cached per device (same handle on updates), parented to the
-// agent, and refreshed before every re-emission.
+// A device has one handle for the time of a scan, parented to the agent and refreshed
+// before every re-emission. The next start() lets go of them: phones change their
+// address all the time, so a scanner that ran for weeks would keep one for each. A
+// handle a script still holds stays as it was.
 //
 // Forwarders are mandatory for everything but the ctors: start/stop are
 // base slots (quirk #20) and the rest are plain publics (quirk #16).
@@ -56,9 +58,11 @@ private:
     void wireSignals();
     void retainTracker();
     void releaseTracker();
+    void forgetDevices();
     JsBluetoothDevice* handleFor(const QBluetoothDeviceInfo& info);
 
     QHash<QString, JsBluetoothDevice*> m_devices;
+    QString m_adapterAddress;       // as given, checked by start()
     bool m_retained = false;
     GcPin m_gcPin;
 

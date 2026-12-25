@@ -1,5 +1,6 @@
 #include "js-rtt-channel.h"
 
+#include "js-args.h"
 #include "js-rtt-session.h"
 
 #include <QJSValue>
@@ -113,14 +114,12 @@ qint64 JsRttChannel::write(const QJSValue& data)
     if (data.isString())
         return writeBytes(data.toString().toUtf8());
 
-    // ArrayBuffer (and anything else V4 converts to QByteArray).
-    const QVariant v = data.toVariant();
-    if (v.typeId() == QMetaType::QByteArray)
-        return writeBytes(v.toByteArray());
+    if (const auto bytes = bytesOf(data))
+        return writeBytes(*bytes);
 
     if (m_session)
         m_session->reportWarning(
-            QStringLiteral("channel %1: write() expects a string or an ArrayBuffer")
+            QStringLiteral("channel %1: write() expects a string, an ArrayBuffer or a typed array")
                 .arg(m_up));
     return -1;
 }

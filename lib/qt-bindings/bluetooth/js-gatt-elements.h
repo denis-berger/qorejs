@@ -42,7 +42,8 @@ class JsGattService;
 //       answer serves `value`.
 //   writeRequested(request) — request.value holds the bytes; no answer (or
 //       resolve()) stores them into `value` (splicing at request.offset);
-//       reject(name) refuses.
+//       reject(name) refuses. With request.prepareAuthorize BlueZ only asks
+//       (flag "authorize"): nothing is stored, the write itself follows.
 class JsGattAttribute : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
@@ -82,7 +83,7 @@ signals:
     void writeRequested(JsBluezRequest* request);
 
 protected:
-    virtual void valueStored() {}       // after setValue / a stored write
+    virtual void valueStored() {}       // after setValue
     void emitPropertiesChanged(const QVariantMap& changed);
 
     QString m_uuid;
@@ -134,6 +135,8 @@ public:
     QVariantMap dbusProperties() const override;
     bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn) override;
     void detachTree();
+    // No central is subscribed any more, and there is nobody to tell.
+    void endSubscription();
 
 signals:
     void notifyingChanged();

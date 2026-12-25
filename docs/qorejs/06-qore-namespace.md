@@ -732,8 +732,22 @@ Things worth knowing before you build on it:
   write). The native transport has no such restriction.
 - **`pollInterval`** (ms, clamped `[1, 1000]`, default 10) applies only to the
   native transport: RTT has no readiness signal, so it is polled, adaptively —
-  a run of empty reads backs off toward 100 ms and any traffic or write snaps
-  back to the floor. The TCP transport is `readyRead`-driven and ignores it.
+  a run of empty reads backs off toward 100 ms (or `pollInterval`, if that is
+  longer) and any traffic or write snaps back to the floor. It can be changed
+  while the session is open. The TCP transport is `readyRead`-driven and ignores it.
+- **`open()` for a probe** checks its options before it touches one: `interface`
+  is `"swd"` (default), `"jtag"` or `RttSession.SWD` / `.JTAG`, `speed` kHz or
+  `"auto"`, `serialNumber` the probe to take. An unknown value, or a serial
+  number that is not attached, fails; it never falls back to another probe.
+- **`write()` and `writeLine()` take everything or nothing.** The target's input
+  buffer is small (16 bytes by default); what does not fit follows with the next
+  polls. Returns the number of bytes, or `-1`: not a string, `ArrayBuffer` or typed
+  array, no down channel, not open, or more than 64 KiB waiting. Input that the
+  target does not take for 2 s is dropped with a `warning`.
+- **A channel that cannot be read is told once** (`warning`) and polled on, since
+  firmware may set it up later. `error` comes when no channel can be read.
+- **Over TCP the first channel that closes ends the session**, after the others had
+  up to 250 ms to deliver what was still on its way.
 - Licensing: no SEGGER material is copied or redistributed here. The library is
   opened from the user's own installation, under whatever licence SEGGER granted
   them; J-Link software is licensed separately and is typically restricted to
@@ -762,6 +776,7 @@ Bluetooth here: they talk to BlueZ D-Bus directly — the `LEAdvertisement`,
 | `LEAdvertisement` (beacon, BlueZ D-Bus; below) | `LEAdvertisement` |
 | `GattServer`, `GattService`, `GattCharacteristic`, `GattDescriptor` (peripheral; below) | same |
 | `PairingAgent` (below) | `PairingAgent` |
+| `LePhy` (below) | `LePhy` |
 
 ```js
 const { QBluetoothDeviceDiscoveryAgent, Bluetooth,
@@ -799,7 +814,17 @@ Things worth knowing:
   `characteristics()` / `manufacturerData()` are calls.
 - **Handle identity**: a signal's handle is always `===` the handle from
   `characteristics()` / `characteristic(uuid)` / `cccd()` for the same
-  uuid (the service caches and refreshes them from its live lookup).
+  characteristic or descriptor. Two characteristics of one UUID (the reports
+  of a HID device) have a handle each, but Qt's BlueZ backend reads and
+  writes by UUID and always takes the first.
+- **What a handle belongs to**: a device to the scan that found it (the next
+  `start()` makes new ones), a service object to its link. After a reconnect
+  call `createServiceObject()` again: the old object stays `InvalidService`.
+- **Values to write** are an `ArrayBuffer`, a typed array, an array of byte
+  values (0..255) or a string (UTF-8). Anything else throws a `TypeError`, and
+  so does an adapter address that is none.
+- A descriptor handle has `uuid`, `name`, `valid` and `value`, like a
+  characteristic.
 - `manufacturerData()` values are HEX STRINGS keyed by company id, and
   `serviceData()` the same keyed by braced service uuid — a QByteArray
   nested in a QVariant does not reliably convert at the V4 boundary, and
@@ -850,15 +875,21 @@ under `qoreml`. Properties are BlueZ's names, lowerCamel.
   false. `released()` fires when BlueZ drops the object (adapter off).
 - Keeps the process alive from register until unregistered.
 - `adapter` (`"hci0"`); `bus: "session"` is for tests only (no BlueZ
-  there: the export stays, a test drives it with gdbus).
+  there: the export stays, a test drives it with gdbus). Any other `bus` but
+  `"system"` is an error.
+- **Changing `adapter`, `bus`, or a `PairingAgent`'s `capability` or
+  `defaultAgent` while registered registers anew** with the new value;
+  `registered` is false in between.
 - **Requests** (GATT reads / writes, agent decisions) arrive as a signal
   with a request object: answer now — `request.resolve(value)` /
   `request.reject(name[, message])` (`"NotPermitted"` ->
   `org.bluez.Error.NotPermitted`) — or `request.defer()` and answer later
-  (a `Timer`, a Promise's `then`). No answer leaves the element's default.
+  (a `Timer`, a Promise's `then`). No answer leaves the element's default; a
+  script error while the handler runs refuses the request instead. An error name
+  D-Bus does not allow (`"not permitted"`) goes out as `Failed`.
   Fields: `address`, `device` (object path), `offset`, `mtu`, `link`,
-  `type` (write type), `value` (written bytes, ArrayBuffer), `passkey`,
-  `uuid`. A deferred request collected unanswered answers
+  `type` (write type), `value` (written bytes, ArrayBuffer),
+  `prepareAuthorize`, `passkey`, `uuid`. A deferred request collected unanswered answers
   `org.bluez.Error.Failed`; one not deferred is gone after the handler.
 
 #### Beacons (advertising): `LEAdvertisement`, `lib/bluez-advertisement.js`
@@ -977,12 +1008,18 @@ GattServer {
   `request.resolve(bytes)` answers with the WHOLE value — the offset (long
   reads) is applied for you. **Writes**: unanswered (or `resolve()`), the
   bytes are stored into `value`, spliced at `request.offset`;
-  `reject("NotPermitted")` refuses.
+  `reject("NotPermitted")` refuses. With `request.prepareAuthorize` BlueZ only
+  asks whether the write that follows is allowed (a characteristic with the
+  `authorize` flag): answer it, nothing is stored.
 - `notifying` follows the central's subscription; while true every `value`
   change is a notification / indication, and `notify([value])` pushes even
   an unchanged one.
 - `connectionChanged(address, connected)` + `connections` (connected
-  addresses): `Device1.Connected` on the adapter, as below.
+  addresses): `Device1.Connected` on the adapter, as below. `connections` also
+  has the devices that were connected before the server registered. When
+  bluetoothd goes, `connections` empties and `notifying` becomes false.
+- From JS build the tree with `addService()`, `addCharacteristic()` and
+  `addDescriptor()`; `push()` on the list properties does not add.
 - The tree (uuids, flags, children) is read at registration; `value` stays
   live. Advertise with an `LEAdvertisement` (`serviceUuids`, `localName` on
   legacy advertising).
@@ -1057,8 +1094,10 @@ PairingAgent {
   property, `-1` = none), `pinCodeRequested` -> `resolve("1..16 chars")`
   (or `pinCode`), `confirmationRequested` (`request.passkey`),
   `authorizationRequested`, `serviceAuthorizationRequested`
-  (`request.uuid`) -> `resolve()` / `resolve(true)` accept,
-  `resolve(false)` / `reject("Canceled")` refuse.
+  (`request.uuid`) -> `resolve()` / `resolve(true)` accept, **any other value
+  refuses** (`null` of a closed dialog), and so does `reject("Canceled")`. The
+  engine drops an `undefined` argument, so `resolve(undefined)` is `resolve()`:
+  test an answer that may be missing before you pass it on.
 - Notices: `passkeyDisplayed(address, passkey, entered)`,
   `pinCodeDisplayed(address, pinCode)`, `canceled()`; `released()`.
 
@@ -1097,6 +1136,27 @@ bluez.addressOf(device);                       // object path -> "AA:BB:..."
   pairing, MITM-protected) — and `-write` likewise.
 
 See `examples/bluetooth-peripheral.js secure`.
+
+#### PHY of a link: `LePhy`
+
+Neither BlueZ nor Qt says which LE PHY a connection uses, so this element speaks
+HCI to the adapter (`plans/027-wui-local-home.md` §8.3). Sending a command needs
+`CAP_NET_RAW` (root on most targets).
+
+```js
+var phy = new bt.LePhy();                    // phy.adapter = "hci0"
+phy.read("AA:BB:CC:DD:EE:FF");               // {tx: "1M", rx: "1M"} or {error: "..."}
+phy.updated.connect(function (address, tx, rx, status) {});   // status 0: done
+phy.errorOccurred.connect(function (message) {});
+phy.request("AA:BB:CC:DD:EE:FF", "2m");      // "1m" | "2m" | "coded" | a set "2m,1m"
+phy.request("AA:BB:CC:DD:EE:FF", "coded", "s8");              // coding "s2" | "s8" | ""
+```
+
+- `read()` waits for the controller, up to 1 s. `request()` returns whether the
+  command went out; the outcome comes as `updated` or `errorOccurred`.
+- `updated` reports every change on the adapter, also one the peer started, with
+  the address in upper case.
+- It does not keep the process alive.
 
 ## Notes
 

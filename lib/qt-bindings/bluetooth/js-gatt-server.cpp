@@ -153,14 +153,21 @@ void JsGattServer::addService(JsGattService* service)
 
 QString JsGattServer::bluezService() const
 {
-    // Tests fake BlueZ's signals on the session bus from another sender.
-    return bus() == QLatin1String("session") ? QString() : QStringLiteral("org.bluez");
+    // Tests fake BlueZ's signals on the session bus from another sender. The bus in
+    // use, not the `bus` property, which may already name the next one.
+    return usedBus() == QLatin1String("session") ? QString() : QStringLiteral("org.bluez");
 }
 
 QString JsGattServer::validate() const
 {
     if (m_services.list().isEmpty())
         return QStringLiteral("GattServer: no services");
+    QSet<const QObject*> seen;
+    const auto shared = [&seen](const QObject* o) {
+        const bool known = seen.contains(o);
+        seen.insert(o);
+        return known;
+    };
     for (JsGattService* s : m_services.list()) {
         if (BluezUtil::fullUuid(s->uuid()).isEmpty())
             return QStringLiteral("GattService: '%1' is not a UUID").arg(s->uuid());
@@ -169,7 +176,11 @@ QString JsGattServer::validate() const
                 return QStringLiteral("GattCharacteristic: '%1' is not a UUID").arg(c->uuid());
             if (c->flags().isEmpty())
                 return QStringLiteral("GattCharacteristic %1: no flags").arg(c->uuid());
+            if (shared(c))
+                return QStringLiteral("GattCharacteristic %1: in two services").arg(c->uuid());
             for (JsGattDescriptor* d : c->descriptorList()) {
+                if (shared(d))
+                    return QStringLiteral("GattDescriptor %1: in two characteristics").arg(d->uuid());
                 if (BluezUtil::fullUuid(d->uuid()).isEmpty())
                     return QStringLiteral("GattDescriptor: '%1' is not a UUID").arg(d->uuid());
             }
@@ -241,7 +252,7 @@ void JsGattServer::unexportObjects()
 
 QList<QDBusMessage> JsGattServer::registerCalls() const
 {
-    QDBusMessage call = managerCall(QStringLiteral("/org/bluez/") + adapter(),
+    QDBusMessage call = managerCall(adapterPath(),
                                     QStringLiteral("org.bluez.GattManager1"),
                                     QStringLiteral("RegisterApplication"));
     call << QVariant::fromValue(QDBusObjectPath(path())) << QVariantMap();
@@ -250,7 +261,7 @@ QList<QDBusMessage> JsGattServer::registerCalls() const
 
 QDBusMessage JsGattServer::unregisterCall() const
 {
-    QDBusMessage call = managerCall(QStringLiteral("/org/bluez/") + adapter(),
+    QDBusMessage call = managerCall(adapterPath(),
                                     QStringLiteral("org.bluez.GattManager1"),
                                     QStringLiteral("UnregisterApplication"));
     call << QVariant::fromValue(QDBusObjectPath(path()));
@@ -292,7 +303,18 @@ QString JsGattServer::introspectXml(const QString& at) const
                 "<arg type=\"a{sv}\" direction=\"in\"/></method>");
         if (qobject_cast<JsGattCharacteristic*>(o))
             xml += QStringLiteral("<method name=\"StartNotify\"/><method name=\"StopNotify\"/>");
-        xml += QStringLiteral("</interface>");
+        for (auto it = props.cbegin(); it != props.cend(); ++it)
+            xml += QStringLiteral("<property name=\"%1\" type=\"%2\" access=\"read\"/>")
+                       .arg(it.key(), QLatin1String(QDBusMetaType::typeToSignature(it->metaType())));
+        xml += QStringLiteral(
+            "</interface>"
+            "<interface name=\"org.freedesktop.DBus.Properties\">"
+            "<method name=\"Get\"><arg type=\"s\" direction=\"in\"/>"
+            "<arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method>"
+            "<method name=\"GetAll\"><arg type=\"s\" direction=\"in\"/>"
+            "<arg type=\"a{sv}\" direction=\"out\"/></method>"
+            "<signal name=\"PropertiesChanged\"><arg type=\"s\"/><arg type=\"a{sv}\"/>"
+            "<arg type=\"as\"/></signal></interface>");
     }
     // Child nodes, one level down.
     const QString prefix = at + QLatin1Char('/');
@@ -309,13 +331,16 @@ QString JsGattServer::introspectXml(const QString& at) const
 // -----------------------------------------------------------------------------
 // Connections: Device1.Connected on this adapter.
 
+bool JsGattServer::isDevice(const QString& path) const
+{
+    const QString prefix = adapterPath() + QStringLiteral("/dev_");
+    return path.startsWith(prefix) && path.indexOf(QLatin1Char('/'), prefix.size()) < 0;
+}
+
 void JsGattServer::report(const QString& devicePath, bool connected)
 {
-    const QString prefix = QStringLiteral("/org/bluez/") + adapter() + QStringLiteral("/dev_");
-    if (!devicePath.startsWith(prefix) || devicePath.indexOf(QLatin1Char('/'), prefix.size()) >= 0)
-        return;
     const QString address = BluezUtil::addressOf(devicePath);
-    if (address.isEmpty() || m_connections.contains(address) == connected)
+    if (!isDevice(devicePath) || address.isEmpty() || m_connections.contains(address) == connected)
         return;
     if (connected)
         m_connections.append(address);
@@ -354,4 +379,49 @@ void JsGattServer::onInterfacesAdded(const QDBusMessage& msg)
     const auto dev = ifaces.constFind(QStringLiteral("org.bluez.Device1"));
     if (dev != ifaces.cend() && dev->value(QStringLiteral("Connected")).toBool())
         report(devicePath, true);
+}
+
+// Devices that were connected before the server registered. No connectionChanged: that
+// reports a change.
+void JsGattServer::onManagedObjects(const QDBusMessage& msg)
+{
+    if (state() != Registered || msg.signature() != QLatin1String("a{oa{sa{sv}}}"))
+        return;
+    const auto all = qdbus_cast<ManagedObjects>(msg.arguments().at(0));
+    bool added = false;
+    for (auto it = all.cbegin(); it != all.cend(); ++it) {
+        const QString path = it.key().path();
+        const QString address = BluezUtil::addressOf(path);
+        const QVariantMap device = it->value(QStringLiteral("org.bluez.Device1"));
+        if (!isDevice(path) || address.isEmpty() || m_connections.contains(address)
+            || !device.value(QStringLiteral("Connected")).toBool())
+            continue;
+        m_connections.append(address);
+        added = true;
+    }
+    if (added)
+        emit connectionsChanged();
+}
+
+void JsGattServer::stateChanged()
+{
+    if (state() == Registered) {
+        connection().callWithCallback(
+            managerCall(QStringLiteral("/"), QLatin1String(kObjectManagerIface),
+                        QStringLiteral("GetManagedObjects")),
+            this, SLOT(onManagedObjects(QDBusMessage)));
+        return;
+    }
+    if (state() != Lost)
+        return;
+    const auto tree = m_byPath;
+    for (const auto& o : tree)
+        if (auto* c = qobject_cast<JsGattCharacteristic*>(o.data()))
+            c->endSubscription();
+    const auto gone = std::exchange(m_connections, {});
+    if (gone.isEmpty())
+        return;
+    emit connectionsChanged();
+    for (const QString& address : gone)
+        emit connectionChanged(address, false);
 }

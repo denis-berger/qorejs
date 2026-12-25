@@ -220,8 +220,11 @@ bool JsRttSession::open(const QVariantMap& opts)
     emit descriptionChanged();
     // Queued so a handler connected immediately AFTER open() returns still sees
     // it — open() is synchronous, so a direct emit would fire before the caller
-    // has had a chance to wire anything up.
-    QTimer::singleShot(0, this, [this] { emit opened(); });
+    // has had a chance to wire anything up. Not when it closed the session at once.
+    QTimer::singleShot(0, this, [this, open = ++m_opens] {
+        if (m_connected && open == m_opens)
+            emit opened();
+    });
     return true;
 }
 
@@ -303,6 +306,8 @@ void JsRttSession::setPollInterval(int ms)
     if (clamped == m_pollInterval)
         return;
     m_pollInterval = clamped;
+    if (m_backend)
+        m_backend->setPollInterval(clamped);
     emit pollIntervalChanged();
 }
 

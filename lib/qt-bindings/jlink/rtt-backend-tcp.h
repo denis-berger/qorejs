@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QTimer>
 
 class QTcpSocket;
 
@@ -19,7 +20,7 @@ class QTcpSocket;
 //     rtt server start 9090 0
 //     rtt server start 9091 1
 //
-// NO QTimer here, by design (see RttBackend): QTcpSocket::readyRead is free.
+// Nothing polls here (see RttBackend): QTcpSocket::readyRead is free.
 //
 // CONSTRAINT worth knowing: an openocd rtt server routes socket input to the
 // down channel with the SAME index as its up channel, so `channel(0, 1)` — up
@@ -41,6 +42,7 @@ public:
 
 private:
     void onSocketDown(int channel, const QString& why);
+    void goFatal();
 
     QString m_host;
     QHash<int, int> m_ports;            // channel -> TCP port
@@ -48,7 +50,8 @@ private:
     QHash<int, int> m_downMap;          // up -> down, for the equality check
 
     bool m_closing = false;
-    // Every socket fires disconnected() as we tear the others down, so without
-    // this one dropped connection would produce a burst of fatal()s.
     bool m_fatalEmitted = false;
+    // Set by the first channel that goes; the others get a moment to deliver.
+    QString m_downReason;
+    QTimer m_lastWords;
 };

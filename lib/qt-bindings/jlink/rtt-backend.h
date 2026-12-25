@@ -40,8 +40,9 @@ public:
     // the session lets callers bind channels before connecting.
     virtual void registerChannel(int up, int down) = 0;
 
-    // Bytes to the device's down channel. Returns the count written, or -1 when
-    // the channel is not writable or the link is not open.
+    // Bytes to the device's down channel. All of them are taken (and may wait for the
+    // target), or none: returns the count, or -1 when the channel is not writable or
+    // the link is not open.
     virtual qint64 write(int down, const QByteArray& data) = 0;
 
     // One line for a status bar, e.g. "/opt/SEGGER/.../libjlinkarm.so (V9.24a)"

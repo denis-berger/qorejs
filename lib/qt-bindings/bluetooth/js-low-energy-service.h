@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJSValue>
 #include <QLowEnergyService>
 #include <QObject>
 
@@ -10,18 +11,18 @@ class JsLowEnergyController;
 class JsLowEnergyCharacteristic;
 class JsLowEnergyDescriptor;
 
-// QLowEnergyService wrapper (composition — it is a QObject we do not own a
-// subclass relationship for; the raw Qt service object is parented to the
-// CONTROLLER wrapper by createServiceObject). Enums mirrored with = Qt::X
+// QLowEnergyService wrapper (composition: only a controller makes one; this owns it).
+// Enums mirrored with = Qt::X
 // initializers (SslProtocol pattern) because composition gives no
 // inheritance path for Q_ENUMs.
 //
 // Signal contract: Qt's characteristic/descriptor signals carry VALUE-TYPE
-// arguments, which cannot cross to JS — this wrapper intercepts each one,
-// re-looks-up the live characteristic/descriptor from its own service
-// object, refreshes the cached handle, and re-emits with the HANDLE plus
-// the QByteArray value (ArrayBuffer on the JS side). A signal handle is
-// always === the characteristics()/descriptor() handle for the same uuid.
+// arguments, which cannot cross to JS. This wrapper intercepts each one and
+// re-emits it with the HANDLE plus the QByteArray value (ArrayBuffer on the
+// JS side). There is one handle per characteristic and per descriptor, so a
+// signal's handle is === the one from characteristics() / descriptors().
+// Never look one up by UUID alone: every characteristic that notifies has a
+// CCCD of the same UUID, and a service may have several characteristics of one.
 class JsLowEnergyService : public QObject {
     Q_OBJECT
 
@@ -73,16 +74,17 @@ public:
     Q_INVOKABLE QVariantList characteristics() const;         // handles
     Q_INVOKABLE QObject* characteristic(const QString& uuid);  // handle or null
     Q_INVOKABLE void readCharacteristic(JsLowEnergyCharacteristic* c);
+    // value: ArrayBuffer, typed array, array of byte values or string; TypeError else.
     Q_INVOKABLE void writeCharacteristic(JsLowEnergyCharacteristic* c,
-                                         const QByteArray& value,
+                                         const QJSValue& value,
                                          int mode = WriteWithResponse);
     Q_INVOKABLE void readDescriptor(JsLowEnergyDescriptor* d);
-    Q_INVOKABLE void writeDescriptor(JsLowEnergyDescriptor* d,
-                                     const QByteArray& value);
+    Q_INVOKABLE void writeDescriptor(JsLowEnergyDescriptor* d, const QJSValue& value);
 
-    // C++-side handle caches (the characteristic back-pointer delegates here)
-    JsLowEnergyCharacteristic* charHandle(const QBluetoothUuid& uuid);
-    JsLowEnergyDescriptor* descHandle(const QBluetoothUuid& uuid);
+    // The handle of a valid characteristic / descriptor of this service, made on first
+    // use; null for an invalid one.
+    JsLowEnergyCharacteristic* handleOf(const QLowEnergyCharacteristic& c);
+    JsLowEnergyDescriptor* handleOf(const QLowEnergyDescriptor& d);
 
     int state() const;
     int error() const;
@@ -102,9 +104,9 @@ private:
     void retainTracker();
     void releaseTracker();
 
-    QLowEnergyService* m_svc;   // parented to the controller wrapper
-    QHash<QBluetoothUuid, JsLowEnergyCharacteristic*> m_chars;
-    QHash<QBluetoothUuid, JsLowEnergyDescriptor*> m_descs;
+    QLowEnergyService* m_svc;   // a child of this
+    QList<JsLowEnergyCharacteristic*> m_chars;
+    QList<JsLowEnergyDescriptor*> m_descs;
     bool m_retained = false;
     GcPin m_gcPin;
 

@@ -111,10 +111,15 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
         auto* request = new JsBluezRequest(msg, conn,
             [self, offset](const QVariant& value, QVariantList* out, QString* errName,
                            QString* errText) {
-                QByteArray whole = self ? self->m_value : QByteArray();
-                if (value.isValid() && !value.isNull()
-                    && !BluezUtil::toBytes(value, BluezUtil::StringBytes::Utf8, &whole, errText)) {
-                    *errName = QStringLiteral("org.bluez.Error.Failed");
+                *errName = QStringLiteral("org.bluez.Error.Failed");
+                QByteArray whole;
+                if (value.isValid() && !value.isNull()) {
+                    if (!BluezUtil::toBytes(value, BluezUtil::StringBytes::Utf8, &whole, errText))
+                        return false;
+                } else if (self) {
+                    whole = self->m_value;
+                } else {
+                    *errText = QStringLiteral("the attribute is gone");
                     return false;
                 }
                 if (offset > whole.size()) {
@@ -126,7 +131,7 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
                 return true;
             });
         request->setOptions(options);
-        JsBluezRequest::dispatch(request, [this, request]() { emit readRequested(request); },
+        JsBluezRequest::dispatch(request, this, [this, request]() { emit readRequested(request); },
                                  [](JsBluezRequest* r) { r->resolve(); });
         return true;
     }
@@ -134,11 +139,17 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
         const QByteArray written = args.at(0).toByteArray();
         const QVariantMap options = optionsOf(args.at(1));
         const int offset = options.value(QStringLiteral("offset")).toInt();
+        const bool asksOnly = options.value(QStringLiteral("prepare-authorize")).toBool();
         QPointer<JsGattAttribute> self(this);
         auto* request = new JsBluezRequest(msg, conn,
-            [self, written, offset](const QVariant&, QVariantList*, QString* errName,
-                                    QString* errText) {
-                if (!self)
+            [self, written, offset, asksOnly](const QVariant&, QVariantList*, QString* errName,
+                                              QString* errText) {
+                if (!self) {
+                    *errName = QStringLiteral("org.bluez.Error.Failed");
+                    *errText = QStringLiteral("the attribute is gone");
+                    return false;
+                }
+                if (asksOnly)
                     return true;
                 QByteArray next = self->m_value;
                 if (offset > next.size()) {
@@ -158,7 +169,7 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
             });
         request->setOptions(options);
         request->setValue(written);
-        JsBluezRequest::dispatch(request, [this, request]() { emit writeRequested(request); },
+        JsBluezRequest::dispatch(request, this, [this, request]() { emit writeRequested(request); },
                                  [](JsBluezRequest* r) { r->resolve(); });
         return true;
     }
@@ -272,12 +283,17 @@ bool JsGattCharacteristic::handleCall(const QDBusMessage& msg, const QDBusConnec
     return JsGattAttribute::handleCall(msg, conn);
 }
 
+void JsGattCharacteristic::endSubscription()
+{
+    if (!m_notifying)
+        return;
+    m_notifying = false;
+    emit notifyingChanged();
+}
+
 void JsGattCharacteristic::detachTree()
 {
-    if (m_notifying) {
-        m_notifying = false;
-        emit notifyingChanged();
-    }
+    endSubscription();
     detach();
     for (JsGattDescriptor* d : m_descriptors.list())
         d->detach();

@@ -101,8 +101,8 @@ activate(full).then(function (fullErr) {
         t.run("D-Bus types", function () {
             var all = got.all;
             t.ok(has(all, "'ManufacturerData': <{uint16 1: <[byte 0x01, 0x02]>, " +
-                          "2: <[byte 0x03, 0x04]>, 65535: <[byte 0x71, 0x6f, 0x07]>, " +
-                          "76: <[byte 0x02, 0x15, 0xaa]>}>"),
+                          "2: <[byte 0x03, 0x04]>, 76: <[byte 0x02, 0x15, 0xaa]>, " +
+                          "65535: <[byte 0x71, 0x6f, 0x07]>}>"),
                  "a{qv}, ArrayBuffer / typed array / array / hex (" + all + ")");
             t.ok(has(all, "'ServiceData': <{'fff0': <[byte 0x09]>}>"), "a{sv} bytes");
             t.ok(has(all, "'Data': <{byte 0x16: <[byte 0x00, 0xff]>}>"), "a{yv}");

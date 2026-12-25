@@ -86,6 +86,8 @@ public:
     Qt 6.12's type loader trusts its cached listing of a directory, so a file
     written after a sibling document loaded fails with "File name case
     mismatch" (`remote-state-host.js` writes served sources to `src/`).
+43. **A trailing `undefined` is no argument** when V4 picks an overload, and a C++
+    default argument is one: `resolve(undefined)` arrives as `resolve()`.
 
 ## Plugin-specific rules
 
@@ -95,20 +97,31 @@ public:
   Value-type signal args (`QBluetoothDeviceInfo`, `QLowEnergyCharacteristic`)
   can't cross to JS — re-emit with a cached QObject handle (`===`-stable),
   refreshed before each emit; return nested `QByteArray`s as hex strings.
+  Never key a handle by UUID (every notifying characteristic has a CCCD of the
+  same one): compare as Qt does (`handleOf`). Handles end with their scan or link
+  and go to the garbage collector (`CentralUtil::leaveToScript`).
   The BlueZ elements (`LEAdvertisement`, `GattServer` + `Gatt*`,
   `PairingAgent`) are NOT Qt wrappers: they export BlueZ's interfaces over
   QtDBus themselves (plugin links Qt6::DBus) on the `JsBluezObject` base
   (state machine; subclass destructors call `shutdown()`). A registered one
   survives a bluetoothd restart (state `Lost`, watches `org.bluez`; a
   Release while registered waits 1 s for the name to go) — tested against
-  `tests/helpers/fake-bluez.py` (`test-bluez-restart.js`). Setters never
+  `tests/helpers/fake-bluez.py` (`test-bluez-restart.js`). What a registration was
+  made with (`adapterPath()`, `usedBus()`) is not the property: a changed property
+  calls `restart()`. The `Gatt*` tree keeps children in `GattChildren` and weak
+  pointers, a script may destroy one while BlueZ reads. Check `msg.signature()`
+  before reading a `QDBusArgument`: another container crashes in libdbus. Setters never
   throw (QML-created: no engine) — failures go to `errorOccurred` +
   `active = false`. Script answers go through `JsBluezRequest`
-  (`dispatch`: emit, then the default unless answered / deferred). A
+  (`dispatch`: emit, then the default unless answered / deferred; a script error
+  meanwhile, seen by `QQmlEngine::warnings`, refuses). A
   typed array inside a `QVariantMap` arrives as `{ "0": b0, ... }`
   (`BluezUtil::toBytes`). `LePhy` is the one raw-HCI element (BlueZ has
   no PHY API): kernel ABI structs spelled out in the .cpp, handle via
-  `HCIGETCONNINFO` (no privilege), commands need CAP_NET_RAW.
+  `HCIGETCONNINFO` (no privilege), commands need CAP_NET_RAW. Tests without a
+  radio: `test-bluetooth-crash.sh`, `test-bluetooth-binding.sh`
+  (`helpers/fake-ble-peer.py` is a peer for the central, `helpers/hci-shim.c` an
+  adapter for `LePhy`).
 - **DBus arguments**: libdbus aborts the process over a dict entry or array that was
   begun and not finished, and over an invalid name: check names first, and work a value
   out in full before writing it (`encodeArgument` with a signature, `naturalArgument`
@@ -137,7 +150,9 @@ public:
   that needs another manager call makes it itself (`_leave()`): waiting for the queue
   inside a step never ends.
 - **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols
-  per-symbol across `JLINK_`/`JLINKARM_`.
+  per-symbol across `JLINK_`/`JLINKARM_`. Every signal of a backend may run a handler
+  that closes the session or adds a channel: walk copies, look at `m_open` after.
+  Test without a probe: `test-jlink-binding.sh` (`helpers/jlink-stub.c`).
 
 ## SQLite (QSQLITE)
 

@@ -9,10 +9,8 @@
 // so it cannot cross to JS as a signal argument — the discovery agent emits
 // THESE handles instead (deviceFound/deviceUpdated).
 //
-// The member is a snapshot; the agent calls refresh() on deviceUpdated so a
-// held handle tracks RSSI/manufacturer-data updates. Properties are
-// read-only WITHOUT NOTIFY: a scan table reads once per row; live updates
-// arrive as the agent's deviceUpdated signal (documented deviation).
+// The member is a snapshot. The agent refreshes it while the scan that found the device
+// runs, so a held handle tracks RSSI and payload; `updated` tells a binding on `rssi`.
 class JsBluetoothDevice : public QObject {
     Q_OBJECT
     // Q_PROPERTY, not plain getters: a plain public method is invisible to
@@ -30,8 +28,8 @@ public:
     void refresh(const QBluetoothDeviceInfo& info);
     const QBluetoothDeviceInfo& info() const;   // C++-side only (Bluetooth.central)
 
-    // Stable cache key: the address when there is one, else the uuid.
-    QString key() const;
+    // Names a device within a scan: the address when there is one, else the uuid.
+    static QString keyOf(const QBluetoothDeviceInfo& info);
 
     QString name() const;
     QString address() const;

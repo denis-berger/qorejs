@@ -15,6 +15,21 @@ function roundTrip(text, payload) {
     return out;
 }
 
+// First: a heap that others have grown would hide it.
+t.run("chunks without payload take no memory", function () {
+    function kib() {
+        var f = new QFile("/proc/self/statm");
+        f.open(QIODevice.ReadOnly);
+        return +f.readAll().toString().split(" ")[1] * 4;
+    }
+    var dec = new F.Decoder(), chunk = new Uint8Array(1), before = kib();
+    for (var i = 0; i < 100000; i++) { chunk[0] = i & 0x7f; dec.push(new Uint8Array(chunk)); }
+    gc();
+    t.ok(kib() - before < 8000, "grew by " + (kib() - before) + " KiB");
+    var last = new Uint8Array([0x80 | i & 0x7f, 0x6f, 0x6b]);
+    t.equal(dec.push(last), "ok");
+});
+
 t.run("single-chunk frame", function () {
     var c = new F.Encoder().encode('{"t":"hello"}', 100);
     t.equal(c.length, 1);
@@ -76,6 +91,13 @@ t.run("oversized frame refused both ways", function () {
         }
     } catch (e) { threw = /over/.test(e.message); }
     t.ok(threw, "decoder stops at MAX_FRAME");
+});
+
+t.run("a long frame, then a short one", function () {
+    var enc = new F.Encoder(), dec = new F.Decoder(), long = new Array(20001).join("a\u00e9"), got = null;
+    enc.encode(long, 100).forEach(function (c) { got = dec.push(c); });
+    t.ok(got === long, "the long one, over several buffers");
+    t.equal(dec.push(enc.encode("b", 100)[0]), "b");
 });
 
 t.run("decoder accepts ArrayBuffer and arrays", function () {

@@ -54,6 +54,12 @@ struct HciConnInfoReq {
     quint8 type;
     HciConnInfo info;       // conn_info[1]
 };
+struct HciConnListReq {
+    quint16 devId;
+    quint16 connNum;
+    HciConnInfo info[16];
+};
+const unsigned long kHciGetConnList = _IOR('H', 212, int);
 const unsigned long kHciGetConnInfo = _IOR('H', 213, int);
 
 QString phyName(quint8 p)
@@ -105,13 +111,16 @@ void JsLePhy::setAdapter(const QString& a)
 
 void JsLePhy::closeSocket()
 {
-    delete m_notifier;
-    m_notifier = nullptr;
+    if (m_notifier) {
+        m_notifier->setEnabled(false);
+        m_notifier->deleteLater();      // we may be in its signal
+        m_notifier = nullptr;
+    }
     if (m_fd >= 0)
         ::close(m_fd);
     m_fd = -1;
     m_held.clear();
-    m_pending.clear();
+    m_sent.clear();
 }
 
 bool JsLePhy::ensureSocket(QString* err)
@@ -170,6 +179,23 @@ int JsLePhy::handleOf(const QString& address, QString* err) const
     return req.info.handle;
 }
 
+// The device a connection handle belongs to, "" when the link is gone. The kernel is
+// asked each time: a handle is given to the next link once its own has ended.
+QString JsLePhy::addressOf(int handle) const
+{
+    HciConnListReq req{};
+    req.devId = quint16(m_dev);
+    req.connNum = sizeof req.info / sizeof req.info[0];
+    if (::ioctl(m_fd, kHciGetConnList, &req) < 0)
+        return QString();
+    for (int i = 0; i < req.connNum && i < int(sizeof req.info / sizeof req.info[0]); ++i) {
+        const quint8* b = req.info[i].bdaddr.b;
+        if (req.info[i].type == kLeLink && req.info[i].handle == handle)
+            return QString::asprintf("%02X:%02X:%02X:%02X:%02X:%02X", b[5], b[4], b[3], b[2], b[1], b[0]);
+    }
+    return QString();
+}
+
 bool JsLePhy::sendCommand(quint16 opcode, const QByteArray& params, QString* err)
 {
     QByteArray pkt;
@@ -182,6 +208,8 @@ bool JsLePhy::sendCommand(quint16 opcode, const QByteArray& params, QString* err
         *err = QStringLiteral("LePhy: HCI command 0x%1: %2")
                    .arg(opcode, 4, 16, QLatin1Char('0'))
                    .arg(QString::fromLocal8Bit(strerror(errno)));
+        if (errno != EPERM && errno != EAGAIN)
+            closeSocket();              // the adapter is gone; the next call looks again
         return false;
     }
     return true;
@@ -214,8 +242,10 @@ QVariantMap JsLePhy::read(const QString& address)
             break;
         char buf[260];
         const ssize_t n = ::read(m_fd, buf, sizeof buf);
-        if (n <= 0)
+        if (n < 0 && (errno == EAGAIN || errno == EINTR))
             continue;
+        if (n <= 0)
+            break;                      // the adapter went; onReadable() says so
         const QByteArray ev(buf, int(n));
         if (n >= 11 && quint8(ev[0]) == kEventPkt && quint8(ev[1]) == kEvtCmdComplete
             && le16(ev, 4) == kOpLeReadPhy) {
@@ -255,6 +285,10 @@ bool JsLePhy::request(const QString& address, const QString& phys, const QString
         return false;
     }
     const QString c = coding.toLower();
+    if (!c.isEmpty() && c != QLatin1String("s2") && c != QLatin1String("s8")) {
+        emit errorOccurred(QStringLiteral("LePhy: unknown coding '%1' (s2, s8)").arg(coding));
+        return false;
+    }
     const quint8 options = c == QLatin1String("s2") ? 1 : c == QLatin1String("s8") ? 2 : 0;
     QString err;
     int handle = -1;
@@ -273,7 +307,7 @@ bool JsLePhy::request(const QString& address, const QString& phys, const QString
         emit errorOccurred(err);
         return false;
     }
-    m_pending.insert(handle, address);
+    m_sent.append(address);
     return true;
 }
 
@@ -287,11 +321,20 @@ void JsLePhy::onReadable()
 {
     deliverHeld();                      // first come, first told
     char buf[260];
-    for (;;) {
-        const ssize_t n = ::read(m_fd, buf, sizeof buf);
-        if (n <= 0)
+    const int fd = m_fd;
+    while (m_fd == fd && fd >= 0) {      // a handler may close it
+        const ssize_t n = ::read(fd, buf, sizeof buf);
+        if (n > 0) {
+            handleEvent(QByteArray(buf, int(n)));
+            continue;
+        }
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
             return;
-        handleEvent(QByteArray(buf, int(n)));
+        closeSocket();
+        emit errorOccurred(QStringLiteral("LePhy: adapter %1 is gone").arg(m_adapter));
+        return;
     }
 }
 
@@ -303,11 +346,10 @@ void JsLePhy::handleEvent(const QByteArray& ev)
     if (code == kEvtCmdStatus && ev.size() >= 7 && le16(ev, 5) == kOpLeSetPhy) {
         // pkt evt plen status ncmd opcode(2)
         const quint8 status = quint8(ev[3]);
-        if (status != 0 && !m_pending.isEmpty()) {
-            // The command names no handle: the oldest request failed.
-            const auto it = m_pending.begin();
-            const QString addr = it.value();
-            m_pending.erase(it);
+        if (m_sent.isEmpty())
+            return;                     // somebody else's command
+        const QString addr = m_sent.takeFirst();
+        if (status != 0) {
             emit errorOccurred(QStringLiteral("LePhy: LE Set PHY to %1 refused (status 0x%2)")
                                    .arg(addr).arg(status, 2, 16, QLatin1Char('0')));
         }
@@ -316,8 +358,6 @@ void JsLePhy::handleEvent(const QByteArray& ev)
     if (code == kEvtLeMeta && ev.size() >= 9 && quint8(ev[3]) == kLePhyUpdateComplete) {
         // pkt evt plen sub status handle(2) tx rx
         const quint8 status = quint8(ev[4]);
-        const int handle = le16(ev, 5) & 0x0fff;
-        const QString addr = m_pending.take(handle);
-        emit updated(addr, phyName(quint8(ev[7])), phyName(quint8(ev[8])), status);
+        emit updated(addressOf(le16(ev, 5) & 0x0fff), phyName(quint8(ev[7])), phyName(quint8(ev[8])), status);
     }
 }

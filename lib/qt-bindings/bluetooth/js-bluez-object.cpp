@@ -56,7 +56,7 @@ void JsBluezObject::componentComplete()
 
 QDBusConnection JsBluezObject::connection() const
 {
-    return BluezUtil::busFor(m_exported ? m_exportedBus : m_bus);
+    return BluezUtil::busFor(usedBus());
 }
 
 QDBusMessage JsBluezObject::managerCall(const QString& path, const QString& iface,
@@ -80,6 +80,7 @@ void JsBluezObject::setAdapter(const QString& a)
         return;
     m_adapter = a;
     emit adapterChanged();
+    restart();
 }
 
 void JsBluezObject::setBus(const QString& b)
@@ -88,6 +89,15 @@ void JsBluezObject::setBus(const QString& b)
         return;
     m_bus = b;
     emit busChanged();
+    restart();
+}
+
+void JsBluezObject::restart()
+{
+    if (m_state == Idle)
+        return;
+    m_restart = true;
+    reconcile();
 }
 
 void JsBluezObject::setState(State s)
@@ -109,14 +119,16 @@ void JsBluezObject::reconcile()
         return;
     if (m_active && m_state == Idle)
         startRegister();
-    else if (!m_active && m_state == Registered)
+    else if ((!m_active || m_restart) && m_state == Registered)
         startUnregister();
-    else if (!m_active && m_state == Lost) {
+    else if (m_state == Lost && (!m_active || m_exportedBus != m_bus)) {
         // Nothing to unregister: the daemon that held it is gone.
+        ++m_generation;
         unexportObjects();
         m_exported = false;
         m_recovering = 0;
         setState(Idle);
+        reconcile();                 // still wanted, on another bus
     }
 }
 
@@ -133,7 +145,11 @@ void JsBluezObject::fail(const QString& message)
 
 void JsBluezObject::startRegister()
 {
+    m_restart = false;
+    m_usedAdapter = m_adapter;
     QString err = validate();
+    if (m_bus != QLatin1String("system") && m_bus != QLatin1String("session"))
+        err = QStringLiteral("bus must be \"system\" or \"session\", got \"%1\"").arg(m_bus);
     if (err.isEmpty() && m_exported && m_exportedBus != m_bus) {
         unexportObjects();           // bus changed since the last run
         m_exported = false;
@@ -166,7 +182,7 @@ void JsBluezObject::runRegisterCall(QList<QDBusMessage> calls, int index)
     if (index == calls.size()) {
         m_recovering = 0;
         setState(Registered);
-        reconcile();                 // deactivated meanwhile
+        reconcile();                 // deactivated or changed meanwhile
         return;
     }
     const unsigned gen = m_generation;
@@ -263,6 +279,7 @@ void JsBluezObject::bluezReleased()
 
 void JsBluezObject::releasedForGood()
 {
+    ++m_generation;                  // an unregister call may still be open
     QMetaObject::invokeMethod(this, [this]() {
         if (m_state == Idle && m_exported) {   // not re-activated meanwhile
             unexportObjects();

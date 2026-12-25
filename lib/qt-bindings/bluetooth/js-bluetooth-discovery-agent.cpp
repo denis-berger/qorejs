@@ -1,5 +1,6 @@
 #include "js-bluetooth-discovery-agent.h"
 
+#include "central-util.h"
 #include "event-tracker.h"
 #include "js-bluetooth-device.h"
 
@@ -39,6 +40,7 @@ JsBluetoothDiscoveryAgent::JsBluetoothDiscoveryAgent(QObject* parent)
 JsBluetoothDiscoveryAgent::JsBluetoothDiscoveryAgent(const QString& adapterAddress,
                                                      QObject* parent)
     : QBluetoothDeviceDiscoveryAgent(QBluetoothAddress(adapterAddress), parent)
+    , m_adapterAddress(adapterAddress)
 {
     wireSignals();
 }
@@ -76,11 +78,7 @@ JsBluetoothDiscoveryAgent::~JsBluetoothDiscoveryAgent()
 JsBluetoothDevice*
 JsBluetoothDiscoveryAgent::handleFor(const QBluetoothDeviceInfo& info)
 {
-    // Placeholder-constructed on first insert; refresh BEFORE emitting so a
-    // handle holds the newest snapshot even at creation.
-    const QString key = info.address().isNull()
-                            ? info.deviceUuid().toString()
-                            : info.address().toString();
+    const QString key = JsBluetoothDevice::keyOf(info);
     const auto it = m_devices.constFind(key);
     if (it != m_devices.cend()) {
         it.value()->refresh(info);
@@ -91,14 +89,27 @@ JsBluetoothDiscoveryAgent::handleFor(const QBluetoothDeviceInfo& info)
     return handle;
 }
 
+void JsBluetoothDiscoveryAgent::forgetDevices()
+{
+    const auto devices = std::exchange(m_devices, {});
+    for (JsBluetoothDevice* d : devices)
+        CentralUtil::leaveToScript(this, d);
+}
+
 void JsBluetoothDiscoveryAgent::start(int methods)
 {
+    if (!CentralUtil::adapterArg(this, m_adapterAddress))
+        return;
+    if (!isActive())
+        forgetDevices();            // Qt starts a new list as well
     retainTracker();
     if (methods < 0)
         QBluetoothDeviceDiscoveryAgent::start();
     else
         QBluetoothDeviceDiscoveryAgent::start(
             static_cast<QBluetoothDeviceDiscoveryAgent::DiscoveryMethods>(methods));
+    if (!isActive())
+        releaseTracker();           // nothing to do, start(0): no signal says so
 }
 
 void JsBluetoothDiscoveryAgent::stop()
@@ -133,10 +144,7 @@ QVariantList JsBluetoothDiscoveryAgent::discoveredDevices() const
     QVariantList out;
     const auto devs = QBluetoothDeviceDiscoveryAgent::discoveredDevices();
     for (const auto& info : devs) {
-        const QString key = info.address().isNull()
-                                ? info.deviceUuid().toString()
-                                : info.address().toString();
-        const auto it = m_devices.constFind(key);
+        const auto it = m_devices.constFind(JsBluetoothDevice::keyOf(info));
         if (it != m_devices.cend()) {
             it.value()->refresh(info);
             out.append(QVariant::fromValue(it.value()));
@@ -144,5 +152,3 @@ QVariantList JsBluetoothDiscoveryAgent::discoveredDevices() const
     }
     return out;
 }
-
-#include "js-bluetooth-discovery-agent.moc"

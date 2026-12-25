@@ -221,6 +221,14 @@ function check15() {
     console.log("OK: #15 QTimer.start(int) and start() both fire");
 }
 
+// --- #43: a trailing undefined does not count when an overload is chosen ---
+var t43 = new QTimer();
+t43.interval = 4321;
+t43.start(undefined);
+ok(t43.interval === 4321, "#43 start(undefined) should run start(), interval is " + t43.interval);
+t43.stop();
+console.log("OK: #43 start(undefined) is start()");
+
 // --- #3: signalToPromise resolves with the arg LIST (multi-arg works) ---
 // Pins the quirk-#3 refutation: a .connect(fn) handler receives all signal
 // args, and signalToPromise slices `arguments` into the resolved Array. A

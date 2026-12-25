@@ -15,7 +15,8 @@
 // reject(name) — or calls defer() and answers later (from a timer, a
 // Promise's then, another request). A handler that does neither leaves the
 // element's default answer (serve the stored value, store the write,
-// reject an agent request).
+// reject an agent request). A script error while the handler runs refuses the
+// request instead: what the handler meant to say is not known.
 //
 // After a deferred request is GC-collected unanswered, BlueZ gets
 // org.bluez.Error.Failed. The first answer wins; later ones are ignored.
@@ -31,13 +32,16 @@ class JsBluezRequest : public QObject {
     Q_PROPERTY(QString link READ link CONSTANT)         // GATT: "LE" / "BR/EDR"
     Q_PROPERTY(QString type READ type CONSTANT)         // GATT write: "command" / "request" / "reliable"
     Q_PROPERTY(QByteArray value READ value CONSTANT)    // GATT write: the bytes (ArrayBuffer)
+    // GATT write: BlueZ only asks whether this central may write; nothing is stored.
+    Q_PROPERTY(bool prepareAuthorize READ prepareAuthorize CONSTANT)
     Q_PROPERTY(int passkey READ passkey CONSTANT)       // agent: RequestConfirmation
     Q_PROPERTY(QString uuid READ uuid CONSTANT)         // agent: AuthorizeService
     Q_PROPERTY(bool answered READ answered NOTIFY answeredChanged)
     Q_PROPERTY(bool deferred READ deferred CONSTANT)
 
 public:
-    // value -> reply args, or an error (errName "org.bluez.Error.X" + text).
+    // value -> reply args, or an error (errName "org.bluez.Error.X" + text). An invalid
+    // value: resolve() without an argument.
     using Finish = std::function<bool(const QVariant& value, QVariantList* args,
                                       QString* errName, QString* errText)>;
 
@@ -45,13 +49,17 @@ public:
                    QObject* parent = nullptr);
     ~JsBluezRequest() override;
 
-    // Emit (via `emitFn`), then apply `fallback` unless answered / deferred.
-    static void dispatch(JsBluezRequest* request, const std::function<void()>& emitFn,
+    // Emit a signal of `element` (via `emitFn`), then apply `fallback` unless answered /
+    // deferred.
+    static void dispatch(JsBluezRequest* request, const QObject* element,
+                         const std::function<void()>& emitFn,
                          const std::function<void(JsBluezRequest*)>& fallback);
 
     Q_INVOKABLE void defer();
+    // V4 drops a trailing undefined: resolve(undefined) arrives as resolve() (quirk #43).
     Q_INVOKABLE void resolve(const QVariant& value = QVariant());
-    // name: "NotPermitted" -> org.bluez.Error.NotPermitted (a dotted name as is).
+    // name: "NotPermitted" -> org.bluez.Error.NotPermitted (a dotted name as is). One
+    // D-Bus would not send goes out as org.bluez.Error.Failed.
     Q_INVOKABLE void reject(const QString& name = QStringLiteral("Failed"),
                             const QString& message = QString());
 
@@ -62,6 +70,7 @@ public:
     QString link() const { return m_link; }
     QString type() const { return m_type; }
     QByteArray value() const { return m_value; }
+    bool prepareAuthorize() const { return m_prepareAuthorize; }
     int passkey() const { return m_passkey; }
     QString uuid() const { return m_uuid; }
     bool answered() const { return m_answered; }
@@ -91,6 +100,7 @@ private:
     QString m_link;
     QString m_type;
     QByteArray m_value;
+    bool m_prepareAuthorize = false;
     int m_passkey = -1;
     QString m_uuid;
 };

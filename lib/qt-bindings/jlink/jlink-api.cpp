@@ -108,8 +108,15 @@ void* JlinkApi::resolve(const char* base)
 
 bool JlinkApi::load(const QString& explicitPath)
 {
-    if (m_loaded)
-        return true;
+    if (m_loaded) {
+        const QFileInfo wanted(explicitPath);
+        if (explicitPath.isEmpty() || explicitPath == m_path
+            || (wanted.exists() && wanted.canonicalFilePath() == QFileInfo(m_path).canonicalFilePath()))
+            return true;
+        m_error = QStringLiteral("cannot use %1: this process has already loaded %2")
+                      .arg(explicitPath, m_path);
+        return false;
+    }
 
     const QStringList candidates = searchPaths(explicitPath);
     QStringList tried;

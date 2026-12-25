@@ -2,13 +2,20 @@
 
 #include <QTcpSocket>
 
+#include <algorithm>
+
 namespace {
 constexpr int kDefaultConnectTimeout = 5000;
+// How long the other channels may go on once the first has closed.
+constexpr int kLastWordsMs = 250;
 }
 
 TcpBackend::TcpBackend(QObject* parent)
     : RttBackend(parent)
 {
+    m_lastWords.setSingleShot(true);
+    m_lastWords.setInterval(kLastWordsMs);
+    connect(&m_lastWords, &QTimer::timeout, this, &TcpBackend::goFatal);
 }
 
 TcpBackend::~TcpBackend()
@@ -68,6 +75,7 @@ bool TcpBackend::open(const QVariantMap& opts, QString* err)
 
     m_closing = false;
     m_fatalEmitted = false;
+    m_downReason.clear();
 
     // Connect synchronously so open()'s bool return is meaningful — it matches
     // the jlink transport's inherently synchronous shape, and lets a caller do
@@ -116,17 +124,34 @@ void TcpBackend::onSocketDown(int channel, const QString& why)
     // One dead channel is fatal for the whole session: openocd's rtt servers
     // die as a unit when the target or the debug session goes away, and a
     // half-live session whose log pane is silently dead while the shell still
-    // works is worse than one clear error the UI can show.
+    // works is worse than one clear error the UI can show. But the log's last lines,
+    // the ones that say why, may still be on their way.
+    if (m_downReason.isEmpty()) {
+        m_downReason = QStringLiteral("rtt: channel %1: %2").arg(channel).arg(why);
+        m_lastWords.start();
+    }
+    const bool allDown = std::all_of(m_socks.cbegin(), m_socks.cend(), [](const QTcpSocket* s) {
+        return s->state() == QAbstractSocket::UnconnectedState;
+    });
+    if (allDown)
+        goFatal();
+}
+
+void TcpBackend::goFatal()
+{
+    if (m_closing || m_fatalEmitted)
+        return;
     m_fatalEmitted = true;
+    m_lastWords.stop();
     for (QTcpSocket* s : std::as_const(m_socks))
         s->abort();
-
-    emit fatal(QStringLiteral("rtt: channel %1: %2").arg(channel).arg(why));
+    emit fatal(m_downReason);
 }
 
 void TcpBackend::close()
 {
     m_closing = true;
+    m_lastWords.stop();
     for (QTcpSocket* s : std::as_const(m_socks)) {
         s->abort();
         s->deleteLater();

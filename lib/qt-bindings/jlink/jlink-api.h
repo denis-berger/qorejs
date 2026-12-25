@@ -22,7 +22,8 @@ public:
     static JlinkApi& instance();
 
     // Locate + dlopen + resolve. Idempotent: a second call with the library
-    // already bound is a no-op returning true.
+    // already bound is a no-op returning true, unless it names another library:
+    // a process has only one, so that fails.
     //
     // An EXPLICIT path — `explicitPath` (the open() option) or $QOREJS_JLINK_LIB
     // — is AUTHORITATIVE: if it fails to load, the search stops there rather

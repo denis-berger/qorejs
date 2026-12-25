@@ -107,7 +107,22 @@ class Root(dbus.service.Object):
         self.device.PropertiesChanged("org.bluez.Device1", {"Connected": True}, [])
 
 
+class Manager(dbus.service.Object):
+    root = None
+
+    @dbus.service.method("org.freedesktop.DBus.ObjectManager", out_signature="a{oa{sa{sv}}}")
+    def GetManagedObjects(self):
+        known = {"/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": True}}}
+        if self.root.device:
+            known[self.root.device.path] = {"org.bluez.Device1": {"Connected": True}}
+        return known
+
+
 class Device(dbus.service.Object):
+    def __init__(self, connection, path):
+        super().__init__(connection, path)
+        self.path = path
+
     @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
     def PropertiesChanged(self, interface, changed, invalidated):
         pass
@@ -143,7 +158,8 @@ def main():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     name = dbus.service.BusName("org.bluez", bus, do_not_queue=True)
-    Root(bus, "/org/bluez")
+    Manager.root = Root(bus, "/org/bluez")
+    Manager(bus, "/")
     adapter = []
 
     def export_adapter():

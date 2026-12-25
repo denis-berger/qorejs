@@ -42,8 +42,8 @@ private:
 // `passkey` (>= 0) / `pinCode`.
 //   passkeyRequested(request)               resolve(0..999999)
 //   pinCodeRequested(request)               resolve("1..16 chars")  (legacy BR/EDR)
-//   confirmationRequested(request)          resolve() / resolve(true) accepts
-//   authorizationRequested(request)         resolve(false) refuses
+//   confirmationRequested(request)          resolve() / resolve(true) accepts,
+//   authorizationRequested(request)         any other value refuses
 //   serviceAuthorizationRequested(request)  request.uuid
 // Notices: passkeyDisplayed(address, passkey, entered),
 // pinCodeDisplayed(address, pinCode), canceled(); released() when BlueZ
