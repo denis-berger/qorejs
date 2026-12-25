@@ -17,6 +17,8 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
 - Under `Router { perViewer: true }` the registry is the document's, each peer's
   stream a projection: a node's rm reaches whoever HAD it, an mv's index is per
   peer, nav is never rebroadcast, a nested Route is document-routed.
+- A context property is set with `WuiSlot::setName()`, never
+  `QQmlContext::setContextProperty()` (V4 quirk #42: the collector frees the name).
 - Thread-per-connection parked (§9.6a): only a synchronous handler stalls —
   cure it with a `Worker`.
 - CLI web view (`lib/cli-web`) calls `core.exec` only, never `dispatch`; write

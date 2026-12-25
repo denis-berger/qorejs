@@ -126,6 +126,7 @@ public:
     bool m_accepted = true;
 };
 
+class QQmlContext;
 class TuiItem : public QObject, public QQmlParserStatus {
     Q_OBJECT
     QML_NAMED_ELEMENT(Item)
@@ -499,6 +500,12 @@ signals:
     // Emitted by the base paint() so QML (or any item) can draw its content.
     // `p` is valid only for the duration of the handler.
     void paintRequested(TuiPainter* p);
+
+public:
+    // QQmlContext::setContextProperty(), with the name kept alive for as long as
+    // the engine. Qt does not: a name nothing else uses can be freed by a garbage
+    // collection that is under way, and the next one crashes on it (V4 quirk #42).
+    static void setContextName(QQmlContext* ctx, const QString& name, const QVariant& value);
 
 protected:
     void        scheduleRender();

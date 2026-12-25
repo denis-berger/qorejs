@@ -39,6 +39,10 @@ protected:
     // is usually retired from inside its OWN handler (`onClicked:
     // page.remove(modelData.id)`), and deleting an object mid-emission crashes.
     void retire(WuiElement* item, QQmlContext* ctx);
+    // QQmlContext::setContextProperty(), with the name kept alive for as long as
+    // the engine. Qt does not: a name nothing else uses can be freed by a garbage
+    // collection that is under way, and the next one crashes on it (V4 quirk #42).
+    static void setName(QQmlContext* ctx, const QString& name, const QVariant& value);
     void itemsChanged();          // the host re-expands its children
     virtual void itemDestroyed(QObject*) {}
 

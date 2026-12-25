@@ -119,7 +119,7 @@ void WuiRepeater::setData(Row& row, const QJSValue& data)
     if (row.declared.contains(QStringLiteral("modelData")))
         row.item->setProperty("modelData", QVariant::fromValue(data));
     else
-        row.ctx->setContextProperty(QStringLiteral("modelData"), QVariant::fromValue(data));
+        setName(row.ctx, QStringLiteral("modelData"), QVariant::fromValue(data));
 }
 
 void WuiRepeater::setIndex(Row& row, int index)
@@ -130,7 +130,7 @@ void WuiRepeater::setIndex(Row& row, int index)
     if (row.declared.contains(QStringLiteral("index")))
         row.item->setProperty("index", index);
     else
-        row.ctx->setContextProperty(QStringLiteral("index"), index);
+        setName(row.ctx, QStringLiteral("index"), index);
 }
 
 void WuiRepeater::sync()

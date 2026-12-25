@@ -102,7 +102,7 @@ void WuiRoute::evaluate()
         if (m_declared.contains(QStringLiteral("params")))
             m_item->setProperty("params", params);
         else
-            m_ctx->setContextProperty(QStringLiteral("params"), params);
+            setName(m_ctx, QStringLiteral("params"), params);
         emit paramsChanged();
         return;
     }

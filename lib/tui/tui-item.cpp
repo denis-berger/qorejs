@@ -8,6 +8,7 @@
 #include "tui/render/ansi-emitter.h"
 #include "tui/render/cell-buffer.h"
 
+#include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -1205,6 +1206,22 @@ void TuiItem::engageContainerLayout()
 
 // -----------------------------------------------------------------------------
 
+void TuiItem::setContextName(QQmlContext* ctx, const QString& name, const QVariant& value)
+{
+    static const char kept[] = "_qore_contextNames";
+    QQmlEngine* engine = ctx->engine();
+    QJSValue names = engine->property(kept).value<QJSValue>();
+    if (!names.isObject()) {
+        names = engine->newObject();
+        engine->setProperty(kept, QVariant::fromValue(names));
+    }
+    if (!names.hasProperty(name))
+        names.setProperty(name, true);
+    ctx->setContextProperty(name, value);
+}
+
+// -----------------------------------------------------------------------------
+
 TuiItem* TuiItem::instantiateSkinAppearance(const QString& name)
 {
     QQmlComponent* comp = resolveSkin(name);
@@ -1213,7 +1230,7 @@ TuiItem* TuiItem::instantiateSkinAppearance(const QString& name)
     // Inject the canonical host as the `host` context property so the skin's
     // QML appearance reads the widget's live state/bindings.
     QQmlContext* ctx = new QQmlContext(qmlContext(comp), comp);
-    ctx->setContextProperty(QStringLiteral("host"), this);
+    setContextName(ctx, QStringLiteral("host"), QVariant::fromValue<QObject*>(this));
     QObject* obj = comp->beginCreate(ctx);
     auto* app = qobject_cast<TuiItem*>(obj);
     if (app) {

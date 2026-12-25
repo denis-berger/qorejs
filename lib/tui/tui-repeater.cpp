@@ -120,7 +120,7 @@ void TuiRepeater::regenerate()
     int base = m_ownIndex + 1;
     for (int i = 0; i < n; ++i) {
         auto* ctx = new QQmlContext(qmlContext(m_delegate), m_delegate);
-        ctx->setContextProperty("index", i);
+        TuiItem::setContextName(ctx, QStringLiteral("index"), i);
 
         QObject* obj = m_delegate->beginCreate(ctx);
         if (!obj) {

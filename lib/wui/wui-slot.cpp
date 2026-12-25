@@ -1,6 +1,7 @@
 #include "wui-slot.h"
 #include "wui-element.h"
 
+#include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -27,6 +28,20 @@ void WuiSlot::itemsChanged()
         m_host->rebuildChildren();
 }
 
+void WuiSlot::setName(QQmlContext* ctx, const QString& name, const QVariant& value)
+{
+    static const char kept[] = "_qore_contextNames";
+    QQmlEngine* engine = ctx->engine();
+    QJSValue names = engine->property(kept).value<QJSValue>();
+    if (!names.isObject()) {
+        names = engine->newObject();
+        engine->setProperty(kept, QVariant::fromValue(names));
+    }
+    if (!names.hasProperty(name))
+        names.setProperty(name, true);
+    ctx->setContextProperty(name, value);
+}
+
 WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
                                  QQmlContext** ctxOut, QSet<QString>* declared)
 {
@@ -37,7 +52,7 @@ WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
         return nullptr;
     auto* ctx = new QQmlContext(parentCtx, this);
     for (auto it = names.begin(); it != names.end(); ++it)
-        ctx->setContextProperty(it.key(), it.value());
+        setName(ctx, it.key(), it.value());
 
     QObject* obj = c->beginCreate(ctx);
     if (!obj) {
