@@ -42,6 +42,11 @@ public:
   change to teardown.
 - The engine is `engineOf(this)` (`js-args.h`), never a pointer set at registration:
   the last `require()` on the thread, often a session's, would win.
+- Bytes from a script come in as a `QJSValue` through `bytesArg()` (`js-args.h`), never
+  as a `QByteArray` parameter: V4 makes an empty one of a typed array, silently. A size
+  goes through `readSize()`: Qt allocates it first, and aborts.
+- Never `setParent()` an object a script holds to keep it alive: it then dies with its
+  parent. Hold the script's `QJSValue` of it (`JsTextStream`) and watch `destroyed`.
 - A socket releases the tracker on `stateChanged(Unconnected)`: `disconnected` never
   comes for a connection that never was.
 - HttpServer API: `docs/qorejs/06-qore-namespace.md`. Pieces: `HttpConnection` (one per

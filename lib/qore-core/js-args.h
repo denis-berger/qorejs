@@ -5,6 +5,7 @@
 
 #include <optional>
 
+class QIODevice;
 class QObject;
 class QQmlEngine;
 
@@ -25,3 +26,13 @@ std::optional<QByteArray> bytesOf(const QJSValue& value);
 
 // The same, with everything else as UTF-8 text.
 QByteArray bytesOrText(const QJSValue& value);
+
+// The bytes of an argument: an ArrayBuffer, a typed array, an array of byte values or
+// a string (UTF-8). Any other value throws a TypeError in the engine of `self`. Take a
+// QJSValue and this instead of a QByteArray parameter: V4 makes an empty one of a typed
+// array, without a word.
+std::optional<QByteArray> bytesArg(const QObject* self, const QJSValue& value);
+
+// How much to ask `device` for when a script wants up to `max` bytes. Qt allocates all
+// of it first, and a number the memory has no room for ends the process.
+qint64 readSize(const QIODevice& device, qint64 max);

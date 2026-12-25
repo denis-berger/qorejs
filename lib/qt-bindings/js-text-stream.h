@@ -1,32 +1,21 @@
 #pragma once
 
 #include <QIODevice>
-#include <QJSEngine>
+#include <QJSValue>
 #include <QObject>
 #include <QStringConverter>
 #include <QTextStream>
 
 // JS-facing wrapper for QTextStream. QTextStream is not a QIODevice — it
-// operates on one. Takes a QObject* in the constructor (V4 quirk #12 — can't
-// pass wrapper-typed refs); casts to QIODevice* at runtime.
-// The device is parented to this stream to prevent V4 GC from collecting it
-// while the stream holds a raw pointer through m_ts.
+// operates on one, and holds a bare pointer to it. The device is not the stream's: a
+// script goes on using it, and may put several streams on it. So the stream holds the
+// script's value of it, which keeps the garbage collector off, and lets go of a device
+// that is destroyed.
 class JsTextStream : public QObject {
     Q_OBJECT
 
 public:
-    Q_INVOKABLE explicit JsTextStream(QObject* device) : QObject(nullptr) {
-        auto* io = qobject_cast<QIODevice*>(device);
-        if (!io) {
-            auto eng = qjsEngine(this);
-            if (eng) eng->throwError(
-                QJSValue::TypeError,
-                QStringLiteral("QTextStream requires a QIODevice argument"));
-            return;
-        }
-        m_ts.setDevice(io);
-        device->setParent(this);
-    }
+    Q_INVOKABLE explicit JsTextStream(const QJSValue& device);
 
     Q_INVOKABLE QString  readLine()            { return m_ts.readLine(); }
     Q_INVOKABLE QString  readLine(qint64 max)  { return m_ts.readLine(max); }
@@ -39,7 +28,7 @@ public:
     Q_INVOKABLE int      status() const        { return int(m_ts.status()); }
     Q_INVOKABLE void     setStatus(int s)      { m_ts.setStatus(QTextStream::Status(s)); }
     Q_INVOKABLE void     resetStatus()         { m_ts.resetStatus(); }
-    Q_INVOKABLE void     setEncoding(int enc)  { m_ts.setEncoding(QStringConverter::Encoding(enc)); }
+    Q_INVOKABLE void     setEncoding(int enc);
     Q_INVOKABLE int      encoding() const      { return int(m_ts.encoding()); }
     Q_INVOKABLE bool     isValid() const       { return m_ts.device() != nullptr; }
 
@@ -64,5 +53,6 @@ public:
     Q_ENUM(Encoding)
 
 private:
+    QJSValue    m_device;       // the value a script gave; empty once the device is gone
     QTextStream m_ts;
 };

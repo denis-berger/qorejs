@@ -4,6 +4,8 @@
 #include <QByteArray>
 #include <QString>
 
+#include "js-args.h"
+
 // JS-facing wrapper for QFile. Adds Q_INVOKABLE constructors and re-exposes
 // the methods that QFile/QIODevice declare as plain (non-invokable)
 // public functions so they become callable from QJSEngine.
@@ -21,8 +23,8 @@ public:
     Q_INVOKABLE void       close()                    { QFile::close(); }
     Q_INVOKABLE bool       isOpen() const             { return QFile::isOpen(); }
     Q_INVOKABLE QByteArray readAll()                  { return QFile::readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 max)           { return QFile::read(max); }
-    Q_INVOKABLE QByteArray readLine(qint64 max = 0)   { return QFile::readLine(max); }
+    Q_INVOKABLE QByteArray read(qint64 max)           { return QFile::read(readSize(*this, max)); }
+    Q_INVOKABLE QByteArray readLine(qint64 max = 0)   { return QFile::readLine(readSize(*this, max)); }
     Q_INVOKABLE qint64     write(const QByteArray& d) { return QFile::write(d); }
     Q_INVOKABLE bool       atEnd() const              { return QFile::atEnd(); }
     Q_INVOKABLE qint64     size() const               { return QFile::size(); }

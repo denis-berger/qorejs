@@ -4,6 +4,8 @@
 #include <QIODevice>
 #include <QTemporaryFile>
 
+#include "js-args.h"
+
 // JS-facing wrapper for QTemporaryFile. Subclasses QTemporaryFile directly
 // (same pattern as JsFile) and re-exposes QFile/QIODevice methods as
 // Q_INVOKABLE. Uses QIODevice.ReadOnly etc. from js-io-device.h for modes.
@@ -26,9 +28,9 @@ public:
 
     // Re-exposed QFile/QIODevice methods (V4 quirk #16)
     Q_INVOKABLE QByteArray readAll()                     { return QTemporaryFile::readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 max)              { return QTemporaryFile::read(max); }
+    Q_INVOKABLE QByteArray read(qint64 max)              { return QTemporaryFile::read(readSize(*this, max)); }
     Q_INVOKABLE QByteArray readLine()                    { return QTemporaryFile::readLine(); }
-    Q_INVOKABLE QByteArray readLine(qint64 max)          { return QTemporaryFile::readLine(max); }
+    Q_INVOKABLE QByteArray readLine(qint64 max)          { return QTemporaryFile::readLine(readSize(*this, max)); }
     Q_INVOKABLE qint64     write(const QByteArray& d)    { return QTemporaryFile::write(d); }
     Q_INVOKABLE void       close()                       { QTemporaryFile::close(); }
     Q_INVOKABLE bool       atEnd() const                 { return QTemporaryFile::atEnd(); }

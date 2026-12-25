@@ -3,6 +3,7 @@
 #include <QSerialPort>
 #include <QtQmlIntegration>
 #include "gc-pin.h"
+#include "js-args.h"
 
 class EventTracker;
 
@@ -70,7 +71,7 @@ public:
     // QIODevice methods re-exposed as Q_INVOKABLE — V4 can't call plain public
     // methods, only Q_INVOKABLE, slots, and properties (quirk #16).
     Q_INVOKABLE QByteArray readAll()                   { return QIODevice::readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 maxSize)        { return QIODevice::read(maxSize); }
+    Q_INVOKABLE QByteArray read(qint64 maxSize)        { return QIODevice::read(readSize(*this, maxSize)); }
     Q_INVOKABLE QByteArray readLine()                  { return QIODevice::readLine(); }
     Q_INVOKABLE qint64     write(const QByteArray& d)  { return QIODevice::write(d); }
     Q_INVOKABLE qint64     bytesAvailable() const      { return QIODevice::bytesAvailable(); }

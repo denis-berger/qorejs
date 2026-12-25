@@ -34,7 +34,7 @@ are re-exposed as `Q_INVOKABLE` forwarders.
 | `QFileInfo` | stat-like: `size`, `isFile()` / `isDir()`, `lastModified()`, `permissions`, … |
 | `QStorageInfo` | mounted volumes via an index API (V4 can't marshal `QList<QStorageInfo>`): `mountedVolumesCount()` + `mountedVolume(i)`, plus `root()`. |
 | `QFileSystemWatcher` | async — watch paths, get `fileChanged` / `directoryChanged` signals. Keeps the loop alive while watching. |
-| `QTextStream` | construct on a device: `new QTextStream(fileObj)`; `readLine`, `readAll`, `write`, `seek`, `atEnd`. |
+| `QTextStream` | construct on a device: `new QTextStream(fileObj)`; `readLine`, `readAll`, `write`, `seek`, `atEnd`. Keeps the device from being collected, but does not own it: go on using it, or put another stream on it. |
 | `QIODevice` | **enum-only** (not instantiable) — `QIODevice.ReadOnly`, `.WriteOnly`, `.Text`, etc. for `open()` modes. |
 
 ```js
@@ -98,8 +98,8 @@ Value-type globals for binary and XML (de)serialization — each holds a backing
 
 | Global | Notes |
 |--------|-------|
-| `QCryptographicHash` | streaming: `new QCryptographicHash(algo)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QCryptographicHash.hash(data, algo)` / `.hashHex(...)`; `Algorithm` enum (`Sha256`, `Md5`, `Sha512`, …). |
-| `QMessageAuthenticationCode` | HMAC, same shape: `new QMessageAuthenticationCode(algo, key)`, `setKey(key)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QMessageAuthenticationCode.hash(message, key, algo)` / `.hashHex(...)`. `algo` is a `QCryptographicHash` value (`QCryptographicHash.Sha256`). |
+| `QCryptographicHash` | streaming: `new QCryptographicHash(algo)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. Data is an `ArrayBuffer`, a typed array, an array of byte values or a string (UTF-8); anything else throws a `TypeError`. **One-shot statics** `QCryptographicHash.hash(data, algo)` / `.hashHex(...)`; `Algorithm` enum (`Sha256`, `Md5`, `Sha512`, …). |
+| `QMessageAuthenticationCode` | HMAC, same shape: `new QMessageAuthenticationCode(algo, key)`, `setKey(key)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QMessageAuthenticationCode.hash(message, key, algo)` / `.hashHex(...)`. `algo` is a `QCryptographicHash` value (`QCryptographicHash.Sha256`). Without a key `result()` throws; an empty key that is meant is `setKey("")`. |
 
 `QByteArray` results come back as `ArrayBuffer` — see
 [Binary data](10-binary-data.md).

@@ -2,8 +2,11 @@
 
 #include <QByteArray>
 #include <QCryptographicHash>
+#include <QJSValue>
 #include <QObject>
 #include <QString>
+
+#include "js-args.h"
 
 // JS-facing wrapper for QCryptographicHash. Supports both incremental usage
 // (new QCryptographicHash(algo) + addData + result) and one-shot usage via
@@ -17,7 +20,10 @@ public:
     Q_INVOKABLE explicit JsCryptographicHash(int algo)
         : QObject(nullptr), m_hash(QCryptographicHash::Algorithm(algo)) {}
 
-    Q_INVOKABLE void       addData(const QByteArray& data) { m_hash.addData(data); }
+    Q_INVOKABLE void       addData(const QJSValue& data) {
+        if (const auto bytes = bytesArg(this, data))
+            m_hash.addData(*bytes);
+    }
     Q_INVOKABLE QByteArray result() const                  { return m_hash.result(); }
     Q_INVOKABLE QString    resultHex() const
         { return QString::fromLatin1(m_hash.result().toHex()); }

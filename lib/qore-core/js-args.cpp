@@ -1,5 +1,6 @@
 #include "js-args.h"
 
+#include <QIODevice>
 #include <QQmlEngine>
 #include <QVariant>
 
@@ -61,4 +62,44 @@ QByteArray bytesOrText(const QJSValue& value)
     if (auto bytes = bytesOf(value))
         return *bytes;
     return value.toString().toUtf8();
+}
+
+// -----------------------------------------------------------------------------
+
+static std::optional<QByteArray> arrayBytes(const QJSValue& value)
+{
+    const quint32 length = value.property(QStringLiteral("length")).toUInt();
+    QByteArray bytes;
+    for (quint32 i = 0; i < length; ++i) {
+        const QJSValue item = value.property(i);
+        const double number = item.isNumber() ? item.toNumber() : -1;
+        if (!(number >= 0 && number <= 255) || number != int(number))
+            return std::nullopt;
+        bytes.append(char(int(number)));
+    }
+    return bytes;
+}
+
+std::optional<QByteArray> bytesArg(const QObject* self, const QJSValue& value)
+{
+    if (value.isString())
+        return value.toString().toUtf8();
+    if (auto bytes = value.isArray() ? arrayBytes(value) : bytesOf(value))
+        return bytes;
+    const QString what = QStringLiteral("expected an ArrayBuffer, a typed array, an array of "
+                                        "byte values (0..255) or a string");
+    if (QQmlEngine* engine = engineOf(self))
+        engine->throwError(QJSValue::TypeError, what);
+    else
+        qWarning("%s", qPrintable(what));
+    return std::nullopt;
+}
+
+// -----------------------------------------------------------------------------
+
+qint64 readSize(const QIODevice& device, qint64 max)
+{
+    // More than the device says it has: /proc files and pipes do not know.
+    constexpr qint64 kUnknown = 16 << 20;
+    return qMin(max, qMax(kUnknown, device.bytesAvailable()));
 }
