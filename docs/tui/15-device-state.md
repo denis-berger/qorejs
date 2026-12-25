@@ -427,7 +427,11 @@ qorejs --remote-ui "mdns:cm4 (screen)"
 
 It resolves to the host's IPv4 address when it has one (IPv6 otherwise), so
 the client needs no `.local` name resolution of its own, and uses the scheme
-the host announced. A wss host is reached by address: its certificate must
+the host announced. Any machine on the link can announce any name, so the
+announcement cannot lower the transport: with `QOREJS_TLS_CA` or
+`QOREJS_TLS_INSECURE` set, a host that announces `ws` or `tcp` is refused before
+anything is sent. Without either, a token goes out over an announced `ws` with a
+warning. A wss host is reached by address: its certificate must
 name that address, or set `QOREJS_TLS_CA` / `QOREJS_TLS_INSECURE` as usual.
 A host of the other mode is refused with a message; a name nobody announced
 fails after Avahi's 5 s timeout. Both need the `Qore.DBus` plugin and Avahi on

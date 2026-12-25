@@ -968,13 +968,29 @@ function txtRecords(list) {
     return out;
 }
 
+// Everything here is the announcer's word, and any machine on the link can
+// announce any name. The scheme lands in the URL, so only a known one passes;
+// what a client may do with it is announcedLinkError's business.
 function resolvedHost(r) {
     var txt = txtRecords(r[9]);
     var h = { name: r[2], host: r[5], address: r[7], port: r[8],
-              mode: txt.mode || "", scheme: txt.scheme || "ws" };
+              mode: txt.mode || "", scheme: /^(ws|wss|tcp)$/.test(txt.scheme) ? txt.scheme : "ws" };
     h.url = h.scheme + "://" + (h.address.indexOf(":") >= 0 ? "[" + h.address + "]" : h.address) +
             ":" + h.port;
     return h;
+}
+
+// May a client connect to an announced host the way it announced itself?
+// Returns the reason why not, or "". A client with a TLS knob set expects wss
+// (the rule for an address without a scheme, remote-state-host.js), and an
+// announcement must not talk it out of that: whoever answers first with
+// `scheme=ws` would get its tokens in clear text.
+function announcedLinkError(h) {
+    var o = clientOptions();
+    if (h.scheme === "wss" || !(o.caFile || o.insecure)) return "";
+    return "\"" + h.name + "\" announces " + h.scheme + ", but " +
+           (o.caFile ? "QOREJS_TLS_CA" : "QOREJS_TLS_INSECURE") + " is set, which requires wss" +
+           " — not connecting (to connect without TLS anyway, give the address: " + h.url + ")";
 }
 
 // Resolve one announced host: done(err, {name, host, address, port, mode,
@@ -1057,6 +1073,7 @@ module.exports = {
     announceMdns: announceMdns,
     printPageQr: printPageQr,
     resolveMdns: resolveMdns,
+    announcedLinkError: announcedLinkError,
     browseMdns: browseMdns,
     listenOn: listenOn,
     clientOptions: clientOptions,

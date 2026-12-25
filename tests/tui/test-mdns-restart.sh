@@ -9,7 +9,9 @@
 #   4. Avahi still "registering" at announce time: added once running;
 #   5. a specific bind is scoped to its interface and address family;
 #   6. the gate trusts the host name Avahi ANSWERS for (a conflict rename),
-#      not only the device's own.
+#      not only the device's own;
+#   7. the client side: an announcement cannot talk a client that expects TLS
+#      (QOREJS_TLS_CA / _INSECURE) into plain ws or tcp (review finding R1-5).
 # Needs dbus-daemon and python3 with dbus + gi; SKIPs otherwise.
 set -u
 cd "$(dirname "$0")"
@@ -146,5 +148,52 @@ c=$(upgrade_code "${own%.local}.lan:$port" "http://${own%.local}.lan:$port")
 c=$(upgrade_code "$own:$port" "http://$own:$port")
 [ "$c" = 101 ] || die "own mDNS name refused ($c)"
 echo "ok: only a .local name from Avahi is trusted; a dropped one is forgotten"
+stop_all; fake_down
+
+# --- 7. an announced scheme cannot lower the client's transport ----------------------
+start h7 --serve-state "$DEVICE" 127.0.0.1:0
+port=$(sed -n 's/^serving .* on 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$tmp/h7.log")
+[ -n "$port" ] || die "no port in h7.log"
+# client <env...> -- <mode> <args...>: output in $out, exit code in $rc.
+client() {
+    local envs=()
+    while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
+    out=$(env "${envs[@]}" DBUS_SYSTEM_BUS_ADDRESS="$addr" QOREJS_CONNECT_TIMEOUT=2000 \
+          timeout 15 "$BIN" "$@" 2>&1 </dev/null); rc=$?
+}
+# fake_up waits for the "up" line, which an earlier run has left in the log.
+fresh_fake() { : >"$tmp/avahi.log"; fake_up "$@"; }
+fresh_fake FAKE_AVAHI_RESOLVE="$port mode=state scheme=ws"
+# Without a TLS knob the announced ws is used, with a warning for a token.
+client QOREJS_REMOTE_TOKEN=tok -- --remote-state "mdns:x (state)" rung5-check.qml
+[[ $rc -eq 0 && "$out" == *"RUNG5 ALL PASS"* && "$out" == *"token unencrypted"* ]] \
+    || die "plain ws over mdns: rc $rc: $out"
+client -- --remote-state "mdns:x (state)" rung5-check.qml
+[[ $rc -eq 0 && "$out" != *"unencrypted"* ]] || die "no token, but a warning (rc $rc): $out"
+peers() { grep -c 'connected from' "$tmp/h7.log"; }
+before=$(peers)
+[ "$before" -eq 2 ] || die "expected 2 connections so far, got $before"
+for knob in QOREJS_TLS_CA=/nonexistent/ca.pem QOREJS_TLS_INSECURE=1; do
+    client "$knob" QOREJS_REMOTE_TOKEN=tok -- --remote-state "mdns:x (state)" rung5-check.qml
+    [[ $rc -eq 1 && "$out" == *"announces ws, but ${knob%%=*} is set"* ]] \
+        || die "$knob: not refused (rc $rc): $out"
+done
+fake_down
+fresh_fake FAKE_AVAHI_RESOLVE="$port mode=screen scheme=tcp"
+client QOREJS_TLS_CA=/nonexistent/ca.pem -- --remote-ui "mdns:x (screen)"
+[[ $rc -eq 1 && "$out" == *"announces tcp, but"* ]] || die "tcp not refused (rc $rc): $out"
+fake_down
+# A scheme that is not one lands nowhere near the URL.
+fresh_fake FAKE_AVAHI_RESOLVE="$port mode=state scheme=wss://evil.example/"
+client QOREJS_TLS_CA=/nonexistent/ca.pem -- --remote-state "mdns:x (state)" rung5-check.qml
+[[ $rc -eq 1 && "$out" == *"announces ws, but"* && "$out" != *evil* ]] \
+    || die "a made-up scheme (rc $rc): $out"
+[ "$(peers)" -eq "$before" ] || die "a refused client connected anyway"
+fake_down
+# wss as announced is still followed.
+fresh_fake FAKE_AVAHI_RESOLVE="$port mode=state scheme=wss"
+client QOREJS_TLS_INSECURE=1 -- --remote-state "mdns:x (state)" rung5-check.qml
+[[ "$out" == *"is wss://127.0.0.1:$port"* ]] || die "announced wss not used: $out"
+echo "ok: with a TLS knob set, an announced ws/tcp is refused before connecting"
 stop_all; fake_down
 echo "PASS"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # A stand-in for avahi-daemon's D-Bus API, just enough for remote-shared.js
-# announceMdns (test-mdns-restart.sh). Owns org.freedesktop.Avahi on the bus
+# announceMdns and resolveMdns (test-mdns-restart.sh). Owns org.freedesktop.Avahi on the bus
 # in DBUS_SESSION_BUS_ADDRESS and appends one line per call to <log>:
 #   add <iface> <proto> <name> <port>   reset   commit
 # SIGUSR1 plays a host-name change: Server StateChanged 1 (registering), then
@@ -71,6 +71,15 @@ class Server(dbus.service.Object):
     @dbus.service.method(AVAHI + ".Server", out_signature="s")
     def GetHostNameFqdn(self):
         return os.environ.get("FAKE_AVAHI_HOSTNAME", "")
+
+    # FAKE_AVAHI_RESOLVE="<port> <txt>...": what every ResolveService answers,
+    # at 127.0.0.1 — the client side, and what an impostor could announce.
+    @dbus.service.method(AVAHI + ".Server", in_signature="iisssiu", out_signature="iissssisqaayu")
+    def ResolveService(self, iface, proto, name, type_, domain, aproto, flags):
+        port, *txt = os.environ["FAKE_AVAHI_RESOLVE"].split(" ")
+        note("resolve " + name)
+        return (1, 0, name, type_, domain, "fake.local", 0, "127.0.0.1", int(port),
+                [dbus.ByteArray(t.encode()) for t in txt], 0)
 
     @dbus.service.signal(AVAHI + ".Server", signature="is")
     def StateChanged(self, state, error):

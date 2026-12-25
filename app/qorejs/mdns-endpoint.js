@@ -20,7 +20,15 @@ if (!name) {
 } else {
     shared.resolveMdns(name, remoteUi ? "screen" : "state", function (err, h) {
         if (err) { console.error("qorejs: " + err); exit(1); return; }
+        var refused = shared.announcedLinkError(h);
+        if (refused) { console.error("qorejs: " + refused); exit(1); return; }
         print("mDNS: \"" + h.name + "\" is " + h.url + " (" + h.host + ")");
+        // No TLS knob: plain ws is the normal case on a LAN, but a name anybody
+        // there can announce is about to get a credential.
+        if (h.scheme === "ws" &&
+            (Sys.getenv("QOREJS_REMOTE_TOKEN") || Sys.getenv("QOREJS_REMOTE_PRINCIPAL_TOKEN")))
+            console.warn("qorejs: ⚠ sending the token unencrypted to a host found over mDNS" +
+                         " (set QOREJS_TLS_CA to require wss)");
         argv[1] = h.url;
         if (!remoteUi) {
             require(':/qorejs/remote-state-host.js');
