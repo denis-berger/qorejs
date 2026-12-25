@@ -511,8 +511,19 @@ function installWebLogin(server, sessions, log) {
 // peer is welcomed with an undefined role, its hello timeout is cleared and its
 // log backend is attached with an undefined (⇒ unrestricted) grant. Callers must
 // still go through lookupPrincipal, which re-checks ownership and shape.
+//
+// A knob that is set but yields no principal at all (a bare token without
+// "principal:", an ACL without usable entries) is an error, not an empty table:
+// the operator asked for a login, and a host that derives "is a login needed"
+// from the number of credentials (webSessions) would otherwise serve everyone.
 function loadPrincipals(warn) {
     var byToken = Object.create(null);
+    function loaded(knob) {
+        admitLegacy(true);
+        var none = Object.keys(byToken).length === 0;
+        return { configured: true, byToken: byToken,
+                 error: none ? knob + " is set but names no usable principal" : null };
+    }
     function note(msg) { if (warn) warn(msg); }
     function admitLegacy(configured) {
         // Only meaningful beside multi-principal config: alone, the legacy token
@@ -552,8 +563,7 @@ function loadPrincipals(warn) {
                 doc: (entry && entry.doc) ? entry.doc : null
             };
         }
-        admitLegacy(true);
-        return { configured: true, byToken: byToken, error: null };
+        return loaded("QOREJS_REMOTE_ACL");
     }
     var list = Sys.getenv("QOREJS_REMOTE_TOKENS") || "";
     if (list.length) {
@@ -575,8 +585,7 @@ function loadPrincipals(warn) {
             }
             byToken[cred] = { principal: principal, role: principal, logGrant: [], src: false, doc: null };
         });
-        admitLegacy(true);
-        return { configured: true, byToken: byToken, error: null };
+        return loaded("QOREJS_REMOTE_TOKENS");
     }
     return { configured: false, byToken: byToken, error: null };
 }

@@ -648,4 +648,18 @@ out=$(timeout 10 "$BIN" --serve-web fixtures/wui-device-app.qml 127.0.0.1:0 --de
 printf '%s' "$out" | grep -q "could not load" || die "broken --device: no load error ($out)"
 echo "ok: local Device back — state, calls, signals bridged in-process; a broken device fails fast"
 
+# --- 15. a credential knob without a usable principal --------------------------
+# "Is a login needed" follows from the number of credentials, so a typo that
+# drops the only one would serve the app to everyone. It must not start.
+echo '{ "ops": { "tokn": "s3cr3t" } }' >"$tmp/typo-acl.json"
+for knob in "QOREJS_REMOTE_TOKENS=s3cr3t" "QOREJS_REMOTE_ACL=$tmp/typo-acl.json"; do
+    for mode in "--serve-web $APP" "--serve-state fixtures/devhome.qml"; do
+        out=$(env "$knob" timeout 10 "$BIN" $mode 127.0.0.1:0 2>&1); rc=$?
+        [ "$rc" -eq 1 ] || die "$mode with $knob exited $rc, want 1 ($out)"
+        printf '%s' "$out" | grep -q "no usable principal" || die "$mode with $knob: no reason given ($out)"
+        printf '%s' "$out" | grep -q "waiting for" && die "$mode with $knob bound a port ($out)"
+    done
+done
+echo "ok: a credential knob without a usable principal refuses to start"
+
 echo "OK"
