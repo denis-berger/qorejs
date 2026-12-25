@@ -18,6 +18,8 @@ JsTcpSocket::JsTcpSocket()
 
 JsTcpSocket::~JsTcpSocket()
 {
+    // A connected socket still emits disconnected() from the base destructor.
+    disconnect(this, &QAbstractSocket::disconnected, this, &JsTcpSocket::onDisconnected);
     if (m_retained)
         releaseTracker();
 }

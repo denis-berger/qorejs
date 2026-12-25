@@ -22,9 +22,12 @@ JsDBusConnection::JsDBusConnection(const QString& bus)
 {
 }
 
-JsDBusConnection::~JsDBusConnection() = default;
-// Child JsDBusObjects unregister themselves in their own destructors, which
-// run inside ~QObject — after this body, while the members are still alive.
+JsDBusConnection::~JsDBusConnection()
+{
+    // They unregister in their destructors, through our members: ~QObject, which
+    // would delete them too, runs when those are gone.
+    qDeleteAll(findChildren<JsDBusObject*>(Qt::FindDirectChildrenOnly));
+}
 
 // -----------------------------------------------------------------------------
 

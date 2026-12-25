@@ -35,6 +35,7 @@ public:
     static void setEngine(QQmlEngine* e)    { s_engine = e; }
 
     Q_INVOKABLE JsNetworkAccessManager();
+    ~JsNetworkAccessManager() override;
 
     Q_INVOKABLE JsNetworkReplyWrapper* get(QObject* request);
     Q_INVOKABLE JsNetworkReplyWrapper* post(QObject* request, const QByteArray& data);

@@ -35,6 +35,11 @@ public:
 - `Process`/`FileSystemWatcher` QML registration: `register-qml-bindings.cpp`.
 - A binding that retains the tracker must `GcPin` its wrapper
   (`lib/qore-core/gc-pin.h`).
+- Destructors run with the resource still live (exit, `Session.destroy()`), so a
+  wrapper deletes the children that call back into it and drops its own signal
+  connections itself: base-class destructors run when its members are gone.
+  Tested in `tests/test-exit-live-objects.sh`; run the suite under ASAN after a
+  change to teardown.
 - HttpServer API: `docs/qorejs/06-qore-namespace.md`.
 
 ## V4 quirks for bindings (numbers per `plans/014-v4-quirks.md`)

@@ -2,6 +2,7 @@
 
 #include <QJSValue>
 #include <QObject>
+#include <QPointer>
 #include <QQmlListProperty>
 #include <QQmlParserStatus>
 #include <QtQmlIntegration>
@@ -111,7 +112,8 @@ private:
     bool m_registered = false;
     bool m_completed = false;
     QList<JsDBusMethod*> m_methods;
-    QObject* m_handle = nullptr;   // JsDBusObject (opaque here; owned by the connection)
+    // JsDBusObject (opaque here); owned by the connection, which may go first.
+    QPointer<QObject> m_handle;
 
     friend class JsDBusConnection;
 };

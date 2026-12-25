@@ -61,7 +61,7 @@ void JsDBusObjectQml::unregister()
     if (!m_registered)
         return;
     m_registered = false;
-    if (auto* handle = static_cast<JsDBusObject*>(m_handle))
+    if (auto* handle = static_cast<JsDBusObject*>(m_handle.data()))
         handle->unregister();
     m_handle = nullptr;
     emit registeredChanged();

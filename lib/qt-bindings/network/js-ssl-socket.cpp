@@ -20,6 +20,8 @@ JsSslSocket::JsSslSocket()
 
 JsSslSocket::~JsSslSocket()
 {
+    // A connected socket still emits disconnected() from the base destructor.
+    disconnect(this, &QAbstractSocket::disconnected, this, &JsSslSocket::onDisconnected);
     if (m_retained)
         releaseTracker();
 }

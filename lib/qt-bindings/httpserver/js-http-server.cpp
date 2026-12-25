@@ -38,12 +38,6 @@ thread_local QQmlEngine*   JsHttpServer::s_engine  = nullptr;
 JsHttpServer::JsHttpServer(QObject* parent)
     : QObject(parent), m_server(new QHttpServer(this)) {}
 
-JsHttpServer::~JsHttpServer()
-{
-    if (m_retained)
-        releaseTracker();
-}
-
 // -----------------------------------------------------------------------------
 
 bool JsHttpServer::route(const QString& method,
@@ -364,6 +358,21 @@ private:
     QWebSocket*             m_sock;
     QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
 };
+
+// -----------------------------------------------------------------------------
+
+JsHttpServer::~JsHttpServer()
+{
+    if (m_retained)
+        releaseTracker();
+
+    // An unanswered request holds a QHttpServerResponder, and that uses the
+    // connection m_server owns: the answers go first. (A pending resolver holds
+    // the one of a serveStatic() fallback, through its future's continuation.)
+    qDeleteAll(findChildren<HttpAsyncResolver*>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<HttpStreamResponder*>(Qt::FindDirectChildrenOnly));
+    delete m_server;
+}
 
 // -----------------------------------------------------------------------------
 

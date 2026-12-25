@@ -17,6 +17,13 @@ thread_local QQmlEngine*   JsNetworkAccessManager::s_engine  = nullptr;
 JsNetworkAccessManager::JsNetworkAccessManager()
     : QNetworkAccessManager() {}
 
+JsNetworkAccessManager::~JsNetworkAccessManager()
+{
+    // The base class would delete them too, but after our members are gone, and a
+    // reply still in flight settles (see wrapReply) when it is destroyed.
+    qDeleteAll(findChildren<QNetworkReply*>(Qt::FindDirectChildrenOnly));
+}
+
 // -----------------------------------------------------------------------------
 
 QNetworkRequest JsNetworkAccessManager::extractRequest(QObject* obj)
