@@ -58,10 +58,12 @@ QtObject {
     // can surface this and the operator restarts the client.
     signal interfaceChanged()
 
-    // objectId -> proxy instance; request_id -> {resolve,reject}
-    property var _proxies: ({})
-    property var _state: ({})       // objectId -> {prop: lastValue}, replayed on register
-    property var _pending: ({})
+    // objectId -> proxy instance; request_id -> {resolve,reject}. The keys come
+    // off the wire: without a null prototype, an id of "__proto__" would write
+    // the device's values into Object.prototype.
+    property var _proxies: Object.create(null)
+    property var _state: Object.create(null)   // objectId -> {prop: lastValue}, replayed on register
+    property var _pending: Object.create(null)
     property int _rid: 0
 
     property string _url: ""
@@ -240,7 +242,7 @@ QtObject {
     }
 
     function _apply(id, name, value) {
-        if (!_state[id]) _state[id] = {};
+        if (!_state[id]) _state[id] = Object.create(null);
         _state[id][name] = value;
         var pr = _proxies[id];
         if (!pr) return;

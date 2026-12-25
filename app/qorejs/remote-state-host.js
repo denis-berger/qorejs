@@ -149,7 +149,7 @@ function main() {
         fd.close();
         var f;
         try { f = JSON.parse(text); } catch (e) { f = null; }
-        if (!f || f.t !== "iface" || !f.iface || typeof f.iface !== "object") {
+        if (!f || f.t !== "iface" || proxy.frameError(f)) {
             console.warn("Device: ignoring unreadable interface cache " + cacheFile);
             return null;
         }
@@ -173,7 +173,9 @@ function main() {
         if (text.indexOf('"iface"') < 0) return;
         var f;
         try { f = JSON.parse(text); } catch (e) { return; }
-        if (f.t === "iface") saveIface(f);
+        // A frame start() is about to refuse must not be kept: the next offline
+        // start would fail on it, with a good device too.
+        if (f && f.t === "iface" && !proxy.frameError(f)) saveIface(f);
     }
 
     // Offline start needs a local app document: a device-served one (§10.3)
@@ -271,7 +273,10 @@ function main() {
 
     // `offline`: f came from the cache and the socket is not open yet.
     function start(f, offline) {
-        // 1) codegen the proxy module into a private import dir.
+        // 1) codegen the proxy module into a private import dir. The frame is
+        //    the peer's: see frameError in device-proxy.js.
+        var unusable = proxy.frameError(f);
+        if (unusable) return fail("device sent an unusable interface: " + unusable);
         var name = f.name || "Device1";
         var source = proxy.generateType(name, f.iface, f.id);
         tmp = new QTemporaryDir();

@@ -134,6 +134,35 @@ t.run("unemittable members are dropped, never emitted half-formed", function () 
     t.match(h, /\/\/ dropped: signal "ok"/, "drops are recorded in the source");
 });
 
+t.run("nothing of the peer's descriptor lands in the source unchecked", function () {
+    // End to end, against a hostile device: tests/tui/test-rung5-evil.sh.
+    function frame(o) {
+        return Object.assign({ t: "iface", id: 0, name: "Dev", iface: IFACE }, o);
+    }
+    t.equal(proxy.frameError(frame({})), "", "a well-formed frame passes");
+    t.equal(proxy.frameError(frame({ name: undefined, id: undefined })), "", "name and id are optional");
+    ["0", "0)", -1, 1.5, null, {}].forEach(function (id) {
+        t.match(proxy.frameError(frame({ id: id })), /object id/, "id refused: " + JSON.stringify(id));
+    });
+    ["../x", "a/b", "dev", "My-dev", "Remote", "X\nY", ["Dev"], 7].forEach(function (n) {
+        t.match(proxy.frameError(frame({ name: n })), /type name/, "name refused: " + JSON.stringify(n));
+    });
+    [null, "x", { properties: {} }, { properties: [null] }, { signals: [{ name: 1 }] },
+     { methods: [{ name: "f", args: "x" }] }, { methods: [{ name: "f", args: [null] }] }]
+        .forEach(function (d) {
+            t.ok(proxy.frameError(frame({ iface: d })) !== "", "refused: " + JSON.stringify(d));
+        });
+    [null, 7, "iface"].forEach(function (f) { t.ok(proxy.frameError(f) !== "", "not a frame"); });
+
+    // The sinks check again, for a caller that did not.
+    t.throws(function () { proxy.generateType("Dev", IFACE, "0)"); }, "generateType: id");
+    t.throws(function () { proxy.writeModule("/nonexistent", [{ name: "../x", source: "" }]); },
+             "writeModule: name");
+    var sep = proxy.generateType("Dev", { typeName: "a\u2028b", properties: [{ name: "c\u2029d" }] }, 0);
+    t.ok(!/[\u2028\u2029]/.test(sep), "no line separator in a comment");
+    t.equal(proxy.qmlType({ type: "constructor" }), "var", "an inherited name is not a type");
+});
+
 t.run("proxies self-register with the relay", function () {
     t.ok(has("Component.onCompleted: Remote.register(0, root)"), "registration emitted");
     t.match(src, /^import Device$/m, "imports the module it lives in");

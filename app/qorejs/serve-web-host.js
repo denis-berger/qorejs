@@ -615,8 +615,8 @@ function makeDeviceModule(deviceName) {
     var tmp = new QTemporaryDir();
     if (!tmp.isValid())
         return { error: "cannot create a temp dir: " + tmp.errorString };
-    var source = proxy.generateType(name, iface, 0);
     try {
+        var source = proxy.generateType(name, iface, 0);
         proxy.writeLocalModule(tmp.path(), [{ name: name, source: source }], abs, iface);
     } catch (e) {
         return { error: "cannot generate the Device module: " + e.message };

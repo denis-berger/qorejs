@@ -133,6 +133,13 @@ change back to the peer whose write caused it. With several peers connected the
 suppression is per-peer — everyone else still gets the update, so a write by one
 client is visible to the others.
 
+**A device is not trusted by its client.** The interface it sends becomes QML
+source on the client, so a type name that is not a plain QML type name (set it
+with `objectName`), an object id that is not a number, or a malformed member list
+is refused with "device sent an unusable interface". That does not cover
+`--remote-state` *without* an app document: there the client runs the device's own
+QML by design.
+
 **Multiple clients** are served concurrently (§10.5). They share one device
 object: one set of NOTIFY connections, fanned out. Consequences worth knowing:
 a method call mutates state every peer sees, the log subscription (`logfilter`)
