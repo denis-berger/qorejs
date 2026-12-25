@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-5 done, slice 6 reviewed. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-6 done. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -19,7 +19,7 @@ changes to a finished slice need only a diff review from there.
 | 3 | Network + HTTP server | `lib/qt-bindings/{network,httpserver,lognet}` | 3.2k | done | `67f9737` |
 | 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | done | `017fb76` |
 | 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | done | `9f70ea8` |
-| 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | reviewed, triage | `4dda733` |
+| 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | done | `4dda733` |
 | 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | open | |
 | 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | open | |
 | 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | open | |
@@ -178,27 +178,27 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R5-23 | low | `lib/web` | Dead code: `_probing`, `window.wuiApp`. `_sheets()` runs again for every element with `styles`: 2000 of them 154 ms on a PC. | fixed (`78bd679`) |
 | R6-1 | critical | `js-dbus-connection.cpp`, `js-dbus-interface.cpp` (`s_engine`) | One engine pointer per thread, set by `require('qore:dbus')`. A QML document that only imports `Qore.DBus` has none: any peer that calls one of its methods with an argument ends the process (SIGSEGV), under `qorejs` and `qoreml`. After a Session that used `qore:dbus` is gone the host crashes on its next call; next to a live one the host gets values of the wrong engine and its callbacks never run. | fixed (`a8ae783`): `engineOf(this)` |
 | R6-2 | critical | `dbus-marshal.cpp` (`encodeInto`), `js-dbus-interface.cpp` | libdbus aborts the process over a dict entry without a value and over an invalid name. `call("M", [{ a: null }])` does it, with and without a signature, and so does a peer's `GetAll` when a getter returns such an object. Also a service or method name with a space. An object nested 22 deep makes the bus close the connection. A refused array leaked 0.5 KiB. | fixed (`a8ae783`): a value is worked out in full before it is written; `TypeError` |
-| R6-3 | high | `js-dbus-object.cpp` (`handleMessage`, `readProperty`, `handleProperties`) | Judges by `isError()`: `throw "refused"` in a method is answered as success, with an `out` type the thrown text is the result, a setter that refuses that way reports success, a getter's thrown text is served as the value. In an `async` method the caller gets no answer. An `Error` that was only returned counts as thrown. | open |
-| R6-4 | high | `js-dbus-interface.cpp` (`onFinished`) | `callAsync` tells failure by a non-empty text, so an error reply without text arrives as success. The error's name is never available, sync or async, although `bluez-advertisement.js` promises it. | open |
-| R6-5 | high | `js-dbus-interface.cpp` (`callAsync`, `subscribe`), `js-dbus-connection.cpp` (`subscribe`) | Nothing pins the wrapper. Collected with a call in flight, the callback never comes and the script ends with 0 as if done; collected with a subscription, the signals stop without a word. | open |
-| R6-6 | medium | `js-dbus-object.cpp` (`sendError`, every `conn.send`) | A reply that cannot be sent is dropped, and the caller waits for its whole timeout (25 s). `reply.reject("Failed", ...)` is enough: an error name needs a dot. | open |
-| R6-7 | medium | `js-dbus-object.cpp` (`handleMessage`, `Set`) | Only the number of arguments is checked, not their types: a method declared `in: "o"` runs with a number or a dict, a property of type `u` is set to a text. | open |
-| R6-8 | medium | `dbus-marshal.cpp` (`encode`) | A numeric dict key that is no number becomes 0: `ManufacturerData: { "0xffff": ... }` advertises company 0. A boolean key is always false. | open |
-| R6-9 | medium | `dbus-signal-relay.h`, `js-dbus-interface.cpp` | An exception in a signal or `callAsync` callback disappears; nothing is printed. | open |
-| R6-10 | medium | `js-dbus-connection.cpp` (`setBus`), `js-dbus-object.cpp` (`doUnregister`) | After `bus` changes, `unregister()` goes to the new bus: `isRegistered()` is false and the object is still served on the old one. `propertiesChanged()` goes to the wrong bus too. | open |
-| R6-11 | medium | `bluez-advertisement.js`, `bluez-gatt.js` (`_exportTree`) | A failure keeps the process alive: after a refused advertisement the script never ends. A GATT tree that fails halfway (`Flags: "read"`) stays half exported, and the next `register()` registers that half. | open |
-| R6-12 | medium | `bluez-*.js` (`register`, `unregister`) | Overlapping calls: `unregister()` while `register()` is pending resolves, then BlueZ keeps a registration whose object is gone and `registered` is true. A second `register()` gets AlreadyExists and takes down the exports of the first, which then resolves. | open |
-| R6-13 | medium | `bluez-agent.js` (`accept`) | A pairing handler that answers `null`, `0`, `""` or `"no"` accepts the pairing; only `false` refuses. `undefined` accepts by documentation. | open |
-| R6-14 | medium | `bluez-gatt.js` (`StartNotify`, `_teardown`) | `notifying` stays true when the `StartNotify` handler throws and after `unregister()`: the next subscription never calls the handler. | open |
-| R6-15 | low | `bluez-advertisement.js` (`update`) | A refused `update()` keeps its values, so BlueZ's next read of the properties fails. | open |
-| R6-16 | low | `bluez-gatt.js` | The default write stores the value of a `prepare-authorize` request, which only asks. `Value: [300, -1, "x"]` is stored as 44, 255, 0. A lone surrogate gives wrong bytes. A characteristic added while `register()` is pending is silently missing. | open |
-| R6-17 | low | `js-dbus-object.cpp` | An unregistered export stays with its connection: 73 MB after 10,000 rounds of export and unregister. | open |
-| R6-18 | low | `dbus-marshal.cpp` | 2^63 as `x` is sent as -2^63 and 2^64 as `t` as 0. A text with a NUL is cut there. `g` refuses a signature with a container. | open |
-| R6-19 | low | `dbus-marshal.cpp` (`readElement`) | An `as` inside a container is no real array: `Array.isArray` is false and sending it back throws. | open |
-| R6-20 | low | `js-dbus-interface.cpp` (`call`) | A method that returns nothing gives `[""]` from `call()` and `[]` from `callAsync()`. | open |
-| R6-21 | low | `js-dbus-connection.h`, `dbus-signal-relay.h` | A `DBusConnection("system")` also connects to the session bus. Any other bus name (`"System"`) silently means the session bus. A path that is taken fails without a reason. | open |
-| R6-22 | low | `js-dbus-connection.cpp` (`managedObjectsUnder`), `buildIntrospectXml` | `GetManagedObjects` misses what another `DBusConnection` exported on the same bus, which the documentation calls the same connection. `Introspect` lists ObjectManager twice and no child nodes, so `busctl tree` ends at the root. | open |
-| R6-23 | low | `lib/qt-bindings/dbus` | Dead: `m_completed`, three empty `.moc` includes, comments about a scalar-only version 1. A `DBusObject` whose `path` changes after completion keeps the old one without a warning (code trace). | open |
+| R6-3 | high | `js-dbus-object.cpp` (`handleMessage`, `readProperty`, `handleProperties`) | Judges by `isError()`: `throw "refused"` in a method is answered as success, with an `out` type the thrown text is the result, a setter that refuses that way reports success, a getter's thrown text is served as the value. In an `async` method the caller gets no answer. An `Error` that was only returned counts as thrown. | fixed (`25b9f9b`) |
+| R6-4 | high | `js-dbus-interface.cpp` (`onFinished`) | `callAsync` tells failure by a non-empty text, so an error reply without text arrives as success. The error's name is never available, sync or async, although `bluez-advertisement.js` promises it. | fixed (`25b9f9b`) |
+| R6-5 | high | `js-dbus-interface.cpp` (`callAsync`, `subscribe`), `js-dbus-connection.cpp` (`subscribe`) | Nothing pins the wrapper. Collected with a call in flight, the callback never comes and the script ends with 0 as if done; collected with a subscription, the signals stop without a word. | fixed (`25b9f9b`) |
+| R6-6 | medium | `js-dbus-object.cpp` (`sendError`, every `conn.send`) | A reply that cannot be sent is dropped, and the caller waits for its whole timeout (25 s). `reply.reject("Failed", ...)` is enough: an error name needs a dot. | fixed (`25b9f9b`) |
+| R6-7 | medium | `js-dbus-object.cpp` (`handleMessage`, `Set`) | Only the number of arguments is checked, not their types: a method declared `in: "o"` runs with a number or a dict, a property of type `u` is set to a text. | fixed (`25b9f9b`) |
+| R6-8 | medium | `dbus-marshal.cpp` (`encode`) | A numeric dict key that is no number becomes 0: `ManufacturerData: { "0xffff": ... }` advertises company 0. A boolean key is always false. | fixed (`25b9f9b`) |
+| R6-9 | medium | `dbus-signal-relay.h`, `js-dbus-interface.cpp` | An exception in a signal or `callAsync` callback disappears; nothing is printed. | fixed (`25b9f9b`) |
+| R6-10 | medium | `js-dbus-connection.cpp` (`setBus`), `js-dbus-object.cpp` (`doUnregister`) | After `bus` changes, `unregister()` goes to the new bus: `isRegistered()` is false and the object is still served on the old one. `propertiesChanged()` goes to the wrong bus too. | fixed (`25b9f9b`) |
+| R6-11 | medium | `bluez-advertisement.js`, `bluez-gatt.js` (`_exportTree`) | A failure keeps the process alive: after a refused advertisement the script never ends. A GATT tree that fails halfway (`Flags: "read"`) stays half exported, and the next `register()` registers that half. | fixed (`25b9f9b`) |
+| R6-12 | medium | `bluez-*.js` (`register`, `unregister`) | Overlapping calls: `unregister()` while `register()` is pending resolves, then BlueZ keeps a registration whose object is gone and `registered` is true. A second `register()` gets AlreadyExists and takes down the exports of the first, which then resolves. | fixed (`25b9f9b`) |
+| R6-13 | medium | `bluez-agent.js` (`accept`) | A pairing handler that answers `null`, `0`, `""` or `"no"` accepts the pairing; only `false` refuses. `undefined` accepts by documentation. | fixed (`25b9f9b`) |
+| R6-14 | medium | `bluez-gatt.js` (`StartNotify`, `_teardown`) | `notifying` stays true when the `StartNotify` handler throws and after `unregister()`: the next subscription never calls the handler. | fixed (`25b9f9b`) |
+| R6-15 | low | `bluez-advertisement.js` (`update`) | A refused `update()` keeps its values, so BlueZ's next read of the properties fails. | fixed (`25b9f9b`) |
+| R6-16 | low | `bluez-gatt.js` | The default write stores the value of a `prepare-authorize` request, which only asks. `Value: [300, -1, "x"]` is stored as 44, 255, 0. A lone surrogate gives wrong bytes. A characteristic added while `register()` is pending is silently missing. | fixed (`25b9f9b`) |
+| R6-17 | low | `js-dbus-object.cpp` | An unregistered export stays with its connection: 73 MB after 10,000 rounds of export and unregister. | fixed (`25b9f9b`) |
+| R6-18 | low | `dbus-marshal.cpp` | 2^63 as `x` is sent as -2^63 and 2^64 as `t` as 0. A text with a NUL is cut there. `g` refuses a signature with a container. | fixed (`25b9f9b`) |
+| R6-19 | low | `dbus-marshal.cpp` (`readElement`) | An `as` inside a container is no real array: `Array.isArray` is false and sending it back throws. | fixed (`25b9f9b`) |
+| R6-20 | low | `js-dbus-interface.cpp` (`call`) | A method that returns nothing gives `[""]` from `call()` and `[]` from `callAsync()`. | fixed (`25b9f9b`) |
+| R6-21 | low | `js-dbus-connection.h`, `dbus-signal-relay.h` | A `DBusConnection("system")` also connects to the session bus. Any other bus name (`"System"`) silently means the session bus. A path that is taken fails without a reason. | fixed (`25b9f9b`) |
+| R6-22 | low | `js-dbus-connection.cpp` (`managedObjectsUnder`), `buildIntrospectXml` | `GetManagedObjects` misses what another `DBusConnection` exported on the same bus, which the documentation calls the same connection. `Introspect` lists ObjectManager twice and no child nodes, so `busctl tree` ends at the root. | fixed (`25b9f9b`) |
+| R6-23 | low | `lib/qt-bindings/dbus` | Dead: `m_completed`, three empty `.moc` includes, comments about a scalar-only version 1. A `DBusObject` whose `path` changes after completion keeps the old one without a warning (code trace). | fixed (`25b9f9b`) |
 | R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
 
 ## Status record
@@ -292,7 +292,8 @@ Carried over to later slices:
 
 - Slice 3: R1-14; the rest became R3-2, R3-6 and R3-7.
 - Slice 6: `js-dbus-object.cpp` judges by `isError()` alone; the D-Bus classes keep
-  one engine pointer per thread, as in R3-2.
+  one engine pointer per thread, as in R3-2. Became R6-1 and R6-3.
+- Slice 7: `GattServer` stores the value of a `prepare-authorize` request, as in R6-16.
 - Slice 8: `JsProcess` is not pinned while it runs.
 - Slice 12: `lib/log/qml/log-callback-backend.cpp`, the same. So does
   `app/qorejs/tui-host.cpp`; take it with the TUI slices.
@@ -422,6 +423,25 @@ Carried over to later slices:
 - Behaviour change with R6-2: `call(method, [null])` throws a `TypeError` instead of
   returning `undefined` with `lastError()`, and so does an invalid method name; an
   interface made with an invalid service, path or interface name is not `isValid()`.
+- R6-3 to R6-23 fixed as one batch. The three `lib/bluez-*.js` share `lib/bluez-common.js`
+  now. An answer goes out through one function, which sends an error when Qt cannot send
+  the reply. `QDBusInterface` got `unsubscribe()` and `lastErrorName()`, the `callAsync`
+  callback the error's name; the mDNS announcement uses the first to drop what it heard
+  of an Avahi that is gone.
+- New tests: `tests/test-dbus-binding.sh` (7 parts) and `tests/test-bluez-scripts.sh`
+  (6 parts, against `tests/helpers/fake-bluez.py`, which learned to delay and to refuse).
+  Every part fails on the old code. Memory: 10,000 exports and 10,000 subscriptions taken
+  back grow the process by less than 2 MB, against 73 MB for the exports alone.
+- Checks: full suite 345 tests, 0 failed, 3 skipped; the D-Bus, BlueZ, mDNS and teardown
+  tests under AddressSanitizer without a report. Not checked with a real bluetoothd or a phone.
+- Behaviour changes: a pairing handler accepts with `true` only; a call or a property
+  write of other types than declared is answered `InvalidArgs` (among the number types a
+  property takes any that fits, because a script cannot choose the one inside a `v`);
+  subscriptions stay until they are ended, without keeping the process; a bus name other
+  than `session` and `system` is not connected; a refused advertisement gives up its
+  export, a retry needs a new object; `register()` and `unregister()` wait for the one
+  before; services, characteristics and descriptors cannot be added once `register()` was
+  called.
 - Checked and fine: replies nested to the limit of the bus decode; `ay` and `as` in
   containers; a delayed reply given after its object and its connection are gone.
 - For slice 15: `lib/bluez-*.js` and the `Qore.Bluetooth` elements do the same twice, and
