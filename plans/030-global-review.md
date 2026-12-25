@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-1 done, slice 2 reviewed. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-2 done. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -14,8 +14,8 @@ changes to a finished slice need only a diff review from there.
 | # | Slice | Paths | Lines | State | Reviewed at |
 |---|---|---|---|---|---|
 | 0 | Baseline: tests, sanitizers, static analysis | everything | - | done | `5b0c9f7` |
-| 1 | Remote/serve hosts, authz, TLS, device seam | `app/qorejs` (incl. `wasm/`), `app/qorejs-ca`, `lib/device-*` | 7.3k | done (R1-14, R1-15 carried over) | `1784403` |
-| 2 | Core + runtime | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 4.0k | reviewed, R2-5 to R2-26 to triage | `53c0f22` |
+| 1 | Remote/serve hosts, authz, TLS, device seam | `app/qorejs` (incl. `wasm/`), `app/qorejs-ca`, `lib/device-*` | 7.3k | done (R1-14 carried over) | `1784403` |
+| 2 | Core + runtime | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 4.0k | done | `53c0f22` |
 | 3 | Network + HTTP server | `lib/qt-bindings/{network,httpserver,lognet}` | 3.1k | open | |
 | 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | open | |
 | 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | open | |
@@ -71,7 +71,7 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R1-12 | medium | `serve-host.js` | `--serve tcp://` with `QOREJS_REMOTE_TOKEN` set serves without authentication and without a warning (with principals it refuses). The docs do say tcp has no auth. | fixed (`4e24231`) |
 | R1-13 | medium | `serve-web-host.js` (`--broadcast`) | `--broadcast --device` does not start (`module "Device" is not installed`): the shared session never gets the generated module's import path. This is the combination the comments recommend for exclusive hardware. | fixed (`4e24231`) |
 | R1-14 | medium | serve hosts, `js-http-server.cpp` (`send`) | No backpressure: a peer that stops reading grew the host by about 7.5 MB/s on a fast stream, without limit. Needs `bytesToWrite` from the binding. | open (with slice 3) |
-| R1-15 | medium | `remote-state-host.js`, `serve-web-host.js` | The generated-module temp dir is never removed (the engine is leaked at exit). 189 `qorejs-*` directories were in `/tmp`. | open: fixed for a clean exit (`be1c442`); a host stopped by SIGTERM or SIGINT still leaves it |
+| R1-15 | medium | `remote-state-host.js`, `serve-web-host.js` | The generated-module temp dir is never removed (the engine is leaked at exit). 189 `qorejs-*` directories were in `/tmp`. | fixed: for a clean exit (`be1c442`), then for good, the files are in memory (`f7d75cb`) |
 | R1-16 | low | `serve-host.js` | After a config error (bad ACL, tcp with principals, wss without cert) the script goes on, binds, and prints the "serving" line before the deferred exit lands. Exit code is right. | fixed (`4e24231`) |
 | R1-17 | low | `serve-host.js` (`MAX_PENDING`) | `QOREJS_MAX_PENDING=0` refuses every peer on the screen seam; the docs and the state seam say 0 disables the cap. | fixed (`4e24231`) |
 | R1-18 | low | `serve-state-host.js` (`methods`) | Plain-object lookup: `hasOwnProperty`, `toString` and `constructor` are callable by a peer; the first reveals private `_` names. | fixed (`4e24231`) |
@@ -86,28 +86,28 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R2-2 | high | `worker.cpp` | Worker lifecycle: a process with a finished or terminated worker never exits; `terminate()` before the loop runs is lost; a collected running worker aborts the process (134); messages to an ended worker pile up. | fixed (`be1c442`) |
 | R2-3 | medium | `worker.cpp` | Worker errors vanish: missing script, throw at top level or in a module, throw in either `onmessage`. | fixed (`be1c442`) |
 | R2-4 | high | `runtime-setup.cpp` (`makeRuntime`) | A `QFile` written and not closed loses its data: the engine is leaked at exit, so nothing is flushed. Same cause as R0-1. | fixed (`be1c442`) |
-| R2-5 | high | `runner.cpp`, `esm-loader.cpp`, `require.cpp`, `timers.cpp`, `signal-handler.cpp`, `repl.cpp`, `session.cpp` | Only `isError()` decides whether something was thrown. `throw "x"` exits 0 without a word, a module that throws a string is returned half-built. An `.mjs` that throws anything, an `Error` too, exits 0 silently. The reverse: a script ending in an `Error` value exits 1. | open |
-| R2-6 | high | `qore-core/promise.cpp` | `signalToPromise` with an unknown signal releases a tracker it did not retain: the process hangs, or quits with 0 while other work is pending. | open |
-| R2-7 | medium | `session.cpp`, `timers.cpp`, `promise.cpp`, `gc-pin.h` | A destroyed `Session` keeps the tracker retained for its timers and pending promises, so the host never auto-quits; a listening `QTcpServer` of it keeps its port. | open |
-| R2-8 | medium | `session.cpp` | A host object given to `load()` (`{ dev: file }`) is deleted with the session. | open |
-| R2-9 | medium | `session.cpp` | Objects and arrays do not cross the session seam: `get`/`invoke` give `undefined`, `set` stores `undefined` and returns true, `on` gives `{}`. A `QObject` does cross, against the documentation. | open |
-| R2-10 | medium | `require.cpp`, `session.cpp` | `setRootDir()` has no effect: `require("./x")` in a session's document resolves against the process's working directory. Affects `--serve` and `--serve-web` started from elsewhere. | open |
-| R2-11 | medium | `esm-loader.cpp` | `importModule("./x")` in a required module resolves against the main script's directory. | open |
-| R2-12 | medium | `runner.cpp` | `importModule(__filename)` in the main script crashes (139): the quirk #39 guard knows only `require()`d files. | open |
-| R2-13 | medium | `session.cpp` | `invoke("deleteLater")` deletes the root behind the session's back; the next call or `destroy()` crashes (139). | open |
-| R2-14 | medium | `signal-handler.cpp` | If `pipe()` fails, `onSignal("SIGTERM")` makes the process ignore SIGTERM. The pipe is blocking and inherited by children; the handler does not save `errno`. | open |
-| R2-15 | low | `session.cpp` (`SignalRelay`) | An `on()` callback that calls `destroy()` and then throws makes the relay read its own freed members. Code trace. | open |
-| R2-16 | low | `require.cpp`, `esm-loader.cpp` | A directory `util/` hides `util.js`. | open |
-| R2-17 | low | `require.cpp` | Line numbers in required modules are one too high. | open |
-| R2-18 | low | `session.cpp` | The first `Session` resets an embedder's `maxSessions` to 16. | open |
-| R2-19 | low | `native-bindings.cpp`, `qoreml-main.cpp` | `QML_IMPORT_PATH=a:b` searches `b` first; Qt searches `a` first. | open |
-| R2-20 | low | `runner.cpp` | An empty script exits 1 without a message. | open |
-| R2-21 | low | `session.cpp` | A failed `load()` with an origin set leaves its log scope connected to the device, and can leak the component. Code trace. | open |
-| R2-22 | low | `session.cpp` | `set()` of an unknown property says "no such property" and creates it; a read-only one gets the same message. | open |
-| R2-23 | low | `repl.cpp` | A nested `evaluateLogged()` ends the outer capture. The previous message handler is stored after the new one is live, a race now that workers are threads (the race is a code trace). | open |
-| R2-24 | low | `timers.cpp` | `setTimeout(undefined, 10, 1)` is not refused; a delay above 2^31 ms fires at once. | open |
-| R2-25 | low | `signal-handler.cpp` | Two engines with POSIX signals enabled share one static pointer; the later one takes the signals. Embedders only. Code trace. | open |
-| R2-26 | low | `js-io-device.cpp`, `native-bindings.cpp` | A comment that describes something else; a type declared twice. | open |
+| R2-5 | high | `runner.cpp`, `esm-loader.cpp`, `require.cpp`, `timers.cpp`, `signal-handler.cpp`, `repl.cpp`, `session.cpp` | Only `isError()` decides whether something was thrown. `throw "x"` exits 0 without a word, a module that throws a string is returned half-built. An `.mjs` that throws anything, an `Error` too, exits 0 silently. The reverse: a script ending in an `Error` value exits 1. | fixed (`8ec9732`) |
+| R2-6 | high | `qore-core/promise.cpp` | `signalToPromise` with an unknown signal releases a tracker it did not retain: the process hangs, or quits with 0 while other work is pending. | fixed (`8ec9732`) |
+| R2-7 | medium | `session.cpp`, `timers.cpp`, `promise.cpp`, `gc-pin.h` | A destroyed `Session` keeps the tracker retained for its timers and pending promises, so the host never auto-quits; a listening `QTcpServer` of it keeps its port. | fixed (`8ec9732`) |
+| R2-8 | medium | `session.cpp` | A host object given to `load()` (`{ dev: file }`) is deleted with the session. | fixed (`8ec9732`) |
+| R2-9 | medium | `session.cpp` | Objects and arrays do not cross the session seam: `get`/`invoke` give `undefined`, `set` stores `undefined` and returns true, `on` gives `{}`. A `QObject` does cross, against the documentation. | fixed (`8ec9732`) |
+| R2-10 | medium | `require.cpp`, `session.cpp` | `setRootDir()` has no effect: `require("./x")` in a session's document resolves against the process's working directory. Affects `--serve` and `--serve-web` started from elsewhere. | fixed (`8ec9732`) |
+| R2-11 | medium | `esm-loader.cpp` | `importModule("./x")` in a required module resolves against the main script's directory. | fixed (`8ec9732`) |
+| R2-12 | medium | `runner.cpp` | `importModule(__filename)` in the main script crashes (139): the quirk #39 guard knows only `require()`d files. | fixed (`8ec9732`) |
+| R2-13 | medium | `session.cpp` | `invoke("deleteLater")` deletes the root behind the session's back; the next call or `destroy()` crashes (139). | fixed (`8ec9732`) |
+| R2-14 | medium | `signal-handler.cpp` | If `pipe()` fails, `onSignal("SIGTERM")` makes the process ignore SIGTERM. The pipe is blocking and inherited by children; the handler does not save `errno`. | fixed (`8ec9732`) |
+| R2-15 | low | `session.cpp` (`SignalRelay`) | An `on()` callback that calls `destroy()` and then throws makes the relay read its own freed members. Code trace. | fixed (`8ec9732`) |
+| R2-16 | low | `require.cpp`, `esm-loader.cpp` | A directory `util/` hides `util.js`. | fixed (`8ec9732`) |
+| R2-17 | low | `require.cpp` | Line numbers in required modules are one too high. | fixed (`8ec9732`) |
+| R2-18 | low | `session.cpp` | The first `Session` resets an embedder's `maxSessions` to 16. | fixed (`8ec9732`) |
+| R2-19 | low | `native-bindings.cpp`, `qoreml-main.cpp` | `QML_IMPORT_PATH=a:b` searches `b` first; Qt searches `a` first. | fixed (`8ec9732`) |
+| R2-20 | low | `runner.cpp` | An empty script exits 1 without a message. | fixed (`8ec9732`) |
+| R2-21 | low | `session.cpp` | A failed `load()` with an origin set leaves its log scope connected to the device, and can leak the component. Code trace. | fixed (`8ec9732`) |
+| R2-22 | low | `session.cpp` | `set()` of an unknown property says "no such property" and creates it; a read-only one gets the same message. | fixed (`8ec9732`) |
+| R2-23 | low | `repl.cpp` | A nested `evaluateLogged()` ends the outer capture. The previous message handler is stored after the new one is live, a race now that workers are threads (the race is a code trace). | fixed (`8ec9732`) |
+| R2-24 | low | `timers.cpp` | `setTimeout(undefined, 10, 1)` is not refused; a delay above 2^31 ms fires at once. | fixed (`8ec9732`) |
+| R2-25 | low | `signal-handler.cpp` | Two engines with POSIX signals enabled share one static pointer; the later one takes the signals. Embedders only. Code trace. | fixed (`8ec9732`) |
+| R2-26 | low | `js-io-device.cpp`, `native-bindings.cpp` | A comment that describes something else; a type declared twice. | fixed (`8ec9732`) |
 
 ## Status record
 
@@ -176,3 +176,32 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 - For slice 15: `exit()` in a worker ends the whole process; a host cannot learn
   that its worker failed (no `onerror`); a worker has no `Sys`, `Fs`, `Crypto` or
   `Log` global.
+- R2-5 to R2-26 and the rest of R1-15 fixed as one batch. New tests:
+  `test-script-errors.sh`, `test-session-seam.js`, `test-signal-handler-fds.sh`,
+  `tui/test-host-leftovers.sh`, `embed-check.cpp` (run by `test-shared-tracker.sh`),
+  and two sections in `test-repl.sh`. All but `embed-check` were run against the old
+  build and fail there; R2-18 was reproduced there with a separate probe.
+- Found on the way: `Session` had a `destroy()` of its own that JavaScript never
+  reached, since QML gives every object one. It is removed with its unused
+  `ended` signal; the destructor does the work.
+- Checks: full suite 329 tests, 0 failed, 3 skipped; both wasm smoke tests; no
+  AddressSanitizer or UBSAN report in the core, session, worker, exit and REPL
+  tests; 0 of 1000 failed exits with a session, timer, promise and signal
+  handler alive.
+- Behaviour changes: a script or module that throws a non-`Error` exits 1, a script
+  that ends in an `Error` value exits 0; `signalToPromise` with an unknown signal
+  rejects; `require`/`importModule` in a session's document start at the document;
+  `QML_IMPORT_PATH` is searched first entry first; a host object made with `new`
+  and lent to a session is no longer garbage-collected.
+- Not fixed: `importModule()` of a `.js` that a QML document imported still crashes
+  (quirk #39); nothing tells the loader about it.
+
+Carried over to later slices:
+
+- Slice 3: R1-14. `JsHostInfo` uses the thread's last engine, the wrong one with
+  several, and keeps its tracker hold when the engine goes. `js-http-server.cpp`
+  judges handlers by `isError()` alone (R2-5).
+- Slice 6: `js-dbus-object.cpp` judges by `isError()` alone.
+- Slice 8: `JsProcess` is not pinned while it runs.
+- Slice 12: `lib/log/qml/log-callback-backend.cpp`, the same. So does
+  `app/qorejs/tui-host.cpp`; take it with the TUI slices.
