@@ -220,10 +220,14 @@ QtObject {
         return p;
     }
 
-    // Client-originated property write. The device suppresses the echo.
+    // Client-originated property write. The proxy takes the value at once: the
+    // device does not echo an accepted write back to its writer, only the value
+    // it ended up with if that is a different one (clamped, rounded, refused).
+    // Not while down: the write goes nowhere, and values are frozen (§10.8).
     function setProp(id, name, value) {
-        if (_stale || !_ws) return;
+        if (_stale || !_ws || !connected) return;
         _ws.send(JSON.stringify({ t: "set", id: id, name: name, value: value }));
+        _apply(id, name, value);
     }
 
     // On disconnect (or a forced flush), reject every still-open call() promise
@@ -247,9 +251,9 @@ QtObject {
         var pr = _proxies[id];
         if (!pr) return;
         // The generated proxy declares every streamed property; warn (don't
-        // crash) if the device sends one it doesn't have.
+        // crash) about one it doesn't have, or a value of the wrong type.
         try { pr[name] = value; }               // external write drives bindings
-        catch (e) { console.warn("Device: proxy", id, "has no property", name); }
+        catch (e) { console.warn("Device: cannot set", name + ":", e.message); }
     }
 
     // §10.14: a reconnect that lands on a changed device must fail cleanly, not

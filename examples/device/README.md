@@ -134,10 +134,12 @@ via `objectName`); `hash` is the §10.14 version guard — a client that reconne
 to a device whose interface changed refuses to keep running (its proxy types are
 already compiled) and fires `Device.Remote.interfaceChanged()`.
 
-Two-way writes use **provenance suppression** (the device skips echoing a change
-back to the peer whose write caused it, `020-wui.md` §9.1a mechanism 1). Several
+Two-way writes use **provenance suppression** (the device does not echo an accepted
+value back to the peer that wrote it, `020-wui.md` §9.1a mechanism 1); the writer's
+proxy takes the value at once. It is told about other properties the write changed,
+and about the written one if the device ended up with a different value. Several
 clients are served at once, sharing one device object, so the suppression is
-per-peer: everyone except the writer sees the update.
+per-peer: everyone else sees the update.
 
 ## Tests
 
@@ -147,6 +149,10 @@ per-peer: everyone except the writer sees the update.
   buffer-TTY render check (`fixtures/rung5-tui.qml`), and the negative shape
   (`fixtures/rung5-negative.qml`: rejected call, no setter for a readonly
   property, non-streamable property absent) against a live server.
+- `tests/tui/test-rung5-write.sh` — what a writing client ends up with: derived,
+  clamped, rounded and refused values, on the wire and in the proxies.
+- `tests/tui/test-rung5-evil.sh` — a hostile device cannot run code, write files or
+  reach `Object.prototype` on the client.
 - `tests/tui/test-rung5-lifecycle.sh` — wire behaviors, disconnect cleanup,
   freeze, pending-call reject, unreachable device.
 - `tests/tui/test-rung5-guard.sh` — the version guard across a reconnect;

@@ -108,6 +108,7 @@ down (device -> client):
   {"t":"error","code":"unauthorized"}        bad/missing hello token (then close)
   {"t":"error","code":"busy"}                too many unidentified peers (then close)
   {"t":"error","code":"forbidden","name":"…"} write/exec denied on a readable member
+  {"t":"error","code":"invalid","name":"…"}  a set value the property cannot take
   {"t":"log","rec":{"level":"wrn","category":"device","file":"…","line":N,
                     "time":1753500000000,"msg":"…"}}   a device log record
   {"t":"src","entry":"app.qml","files":{"app.qml":"…","Panel.qml":"…"}}
@@ -128,10 +129,14 @@ reconnects to a device whose interface changed under it logs, rejects pending
 calls, fires `Device.Remote.interfaceChanged()`, closes and freezes — its proxy
 types are already compiled into the engine and cannot be regenerated in place.
 
-**Two-way writes** use *provenance suppression*: the device skips echoing a
-change back to the peer whose write caused it. With several peers connected the
-suppression is per-peer — everyone else still gets the update, so a write by one
-client is visible to the others.
+**Two-way writes** use *provenance suppression*: the device does not echo an
+accepted value back to the peer that wrote it, so a client shows its own write at
+once (`set<Name>()` updates the proxy, `DeviceClient.set` its `state`). The
+writer still gets everything else the write led to: other properties that changed
+with it, and a `prop` frame for the written one when the device ended up with a
+different value — clamped, rounded to the property's type, or refused. With
+several peers connected the suppression is per-peer — everyone else gets the
+update, so a write by one client is visible to the others.
 
 **A device is not trusted by its client.** The interface it sends becomes QML
 source on the client, so a type name that is not a plain QML type name (set it

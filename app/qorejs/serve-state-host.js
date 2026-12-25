@@ -474,8 +474,8 @@ function main() {
         }
     }
 
-    // Fan a frame out to every peer except `except` (the originator of a write,
-    // suppressed by provenance — wui §9.1a mech 1), and — NEW — skipping any peer
+    // Fan a frame out to every peer except `except` (the peer that wrote this very
+    // property, suppressed by provenance — wui §9.1a mech 1), and skipping any peer
     // whose role may not receive it (§4.2 per-peer filter over the fan-out).
     // Logged ONCE, not per peer.
     function broadcast(frame, except, verb, kind) {
@@ -486,6 +486,15 @@ function main() {
             if (verb && !allowed(p.role, verb, frame.name, kind)) return;
             sendTo(p, frame);
         });
+    }
+
+    // The end of a `set`. A client shows its own write at once and gets no echo
+    // of it, so it has to be told when the device holds something else: a value
+    // that was clamped, rounded to the property's type, or refused.
+    function settleWrite(peer, f) {
+        var now = device[f.name], same = now === f.value;
+        try { same = same || JSON.stringify(now) === JSON.stringify(f.value); } catch (e) {}
+        if (!same) sendTo(peer, { t: "prop", id: OBJECT_ID, name: f.name, value: now });
     }
 
     // The single idempotent exit. Reached from `closed`, from a failed send, and
@@ -528,18 +537,19 @@ function main() {
     // would fire the same NOTIFY N times and leave one connection per client
     // ever seen. The device is a single shared object — one connection, one
     // fan-out.
-    var writer = null;   // peer whose inbound `set` is currently being applied
+    var writing = null;  // {peer, name} of the inbound `set` being applied
 
     propNames.forEach(function (n) {
         var sig = notifyOf[n];
         if (!sig || !device[sig] || !device[sig].connect) return;
         device[sig].connect(function () {
             if (!peers.length) return;
-            // Provenance suppression: the peer that wrote this value already
-            // has it — echoing it back would fight its own local state. Every
-            // OTHER peer still needs the update.
+            // Provenance suppression: the peer that wrote THIS property already
+            // has the value — echoing it back would fight its own local state.
+            // Every other peer needs the update, and so does the writer for any
+            // other property its write changed (a binding, a handler).
             broadcast({ t: "prop", id: OBJECT_ID, name: n, value: device[n] },
-                      writer, "r", "property");
+                      writing && writing.name === n ? writing.peer : null, "r", "property");
         });
     });
 
@@ -679,7 +689,8 @@ function main() {
                 if (!allowed(peer.role, "w", f.name, "property")) {
                     denyLog(peer, "w", f.name);
                     sendTo(peer, { t: "error", code: "forbidden", name: f.name,
-                                   msg: "forbidden: " + f.name }); return;
+                                   msg: "forbidden: " + f.name });
+                    settleWrite(peer, f); return;
                 }
                 // Provenance: name the writer for the duration of the assignment.
                 // QML property NOTIFY emits synchronously inside it, so the
@@ -687,10 +698,16 @@ function main() {
                 // already happened by the time the assignment returns — clear
                 // inline, not on a 0-timer (that left it set across a tick and
                 // could wrongly suppress a device-originated change).
-                writer = peer;
-                try { device[f.name] = f.value; } finally { writer = null; }
-                log("  set", f.name, "=", JSON.stringify(f.value),
-                    "(echo suppressed for peer " + peer.id + ")");
+                writing = { peer: peer, name: f.name };
+                try {
+                    device[f.name] = f.value;
+                    log("  set", f.name, "=", JSON.stringify(f.value));
+                } catch (e) {                    // a value of the wrong type
+                    log("  set", f.name, "refused:", String(e && e.message || e));
+                    sendTo(peer, { t: "error", code: "invalid", name: f.name,
+                                   msg: f.name + ": " + String(e && e.message || e) });
+                } finally { writing = null; }
+                settleWrite(peer, f);
             } else if (f.t === "logfilter") {
                 // The client narrows its OWN log subscription (§6.4) — the filter
                 // lives in that peer's backend, so one peer's choice cannot widen

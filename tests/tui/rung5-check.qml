@@ -9,8 +9,8 @@
 //   method  — proxy.toggleLed() -> Promise resolves with the MethodReturn value
 //   signal  — device temperatureAlarm -> proxy onTemperatureAlarm
 //   write   — proxy.setLedOn(false) reaches the device (verified via getLed()
-//             read-back, since the echo is provenance-suppressed and never
-//             streams back to us)
+//             read-back: the proxy shows its own write at once, and the device
+//             does not echo it, so the proxy alone proves nothing)
 import QtQml
 import Device
 
