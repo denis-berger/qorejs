@@ -9,6 +9,11 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
   navigation, within the SSR budget (4 unclaimed per peer, half the engine cap
   in all — 020-wui.md §11.11).
 - `Repeater.model` is a `QJSValue` (identity).
+- Browser client (`lib/web/wui.js`): the user's own input lives in `node.own`, the
+  server's in `node.values`; never compare the DOM with either to find an edit (a
+  browser normalises values). The inline-HTML scanner exists twice
+  (`wui-html.cpp` `TagReader`, `wui.js` `tagReader`): change both.
+  Tests without a server: `tests/test-wui-client.js` on `tests/tui/fake-dom.js`.
 - Flush all pending write-backs before any event.
 - Server HTML is first paint only — hydration re-applies every prop from the
   embedded frames.

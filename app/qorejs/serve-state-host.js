@@ -682,6 +682,10 @@ function main() {
                 return;
             }
 
+            // The client's question whether anybody is still there: a device that
+            // lost power closes nothing, and its sockets look open for minutes.
+            if (f.t === "ping") { sendTo(peer, { t: "pong" }); return; }
+
             log("◀", peer.id, text);
             if (f.t === "call") {
                 var res = { t: "ret", rid: f.rid, value: null, error: "" };

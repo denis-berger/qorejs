@@ -74,6 +74,10 @@ QOREJS_DEVICE_CACHE=~/.cache/qorejs/device qorejs --remote-state pi.local:4242 a
 Once connected, a dropped link does *not* end the process: proxy properties
 **freeze at their last value**, `Device.Remote.connected` flips false and
 `disconnected()` fires, so a document can opt into a banner or a retry.
+A device that loses power or leaves the network closes nothing, so the client asks
+one that has been quiet for `Device.Remote.idleInterval` ms (10000; 0 = never) for a
+sign of life, and gives the link up when none comes within `answerTimeout` ms
+(5000). Browser pages do the same. Not over BLE, where the link itself tells.
 `Device.Remote.reconnect()` dials the same endpoint again; if the device came
 back with the *same* interface the session resumes, and if its interface changed
 the version guard below trips instead.
@@ -112,12 +116,14 @@ down (device -> client):
   {"t":"log","rec":{"level":"wrn","category":"device","file":"…","line":N,
                     "time":1753500000000,"msg":"…"}}   a device log record
   {"t":"src","entry":"app.qml","files":{"app.qml":"…","Panel.qml":"…"}}
+  {"t":"pong"}                               the answer to a ping
 up (client -> device):
   {"t":"hello","token":"<cred>","proto":1}   identify (authz hosts withhold iface until this)
   {"t":"call","rid":N,"id":0,"method":"...","args":[…]}
   {"t":"set","id":0,"name":"...","value":…}
   {"t":"logfilter","default":"wrn","filters":{"net":"inf","sys.*":"err"}}
   {"t":"srcget"}                             ask the device for its app document
+  {"t":"ping"}                               still there? (once identified; an older device ignores it)
 ```
 
 `name` is the proxy type name — a QML document's own metaobject is called
@@ -255,7 +261,7 @@ led.onchange = function () { dev.set("ledOn", led.checked); };
 | `call(method, ...args) → Promise` | rejects with the device's error, on an undeclared method, or on disconnect |
 | `logFilter(level, filters)` | narrow this page's log subscription at the device; re-sent on reconnect |
 | `login(token) → Promise` | trade a credential for the session cookie, then connect; resolves `{principal, role}`, rejects with `err.status` 401 (wrong token) or 404 (the device has no credentials) |
-| `logout() → Promise` | clear the cookie and stop (status `unauthorized`) |
+| `logout() → Promise` | clear the cookie and stop (status `unauthorized`); rejects, still logged in, if the device did not confirm it (`err.status`, 0 = unreachable) |
 | `session() → Promise` | `{auth: "none" \| "session" \| "required", principal?, role?}` |
 | `principal`, `role` | who the device admitted this page as (authz hosts) |
 

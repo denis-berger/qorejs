@@ -106,6 +106,12 @@ instance.
 A detached instance still counts against `QOREJS_MAX_SESSIONS`. During an
 outage the page is veiled, and clicks are dropped, not queued.
 
+A device that loses power or leaves the network closes nothing, and a browser
+alone notices only after minutes. So the page asks a device that has been quiet for
+10 seconds for a sign of life, and goes under the veil when none comes within 5
+more. The device answers from its one thread: a handler that blocks it for longer
+than that looks the same.
+
 ### First paint
 
 **The page arrives with the document already in it.** The server answers the
@@ -114,8 +120,8 @@ browser shows that at once, styled (its stylesheets are in the `<head>`), before
 any script runs or any socket opens. The patcher then takes over the elements
 that are there instead of building new ones, and the socket picks up the
 instance the page was rendered from. Anything that changed in between is
-patched in place, like a reconnect. Text typed before the socket opened is kept
-and sent. Until the socket is open, clicks do nothing; the "Connecting…" veil
+patched in place, like a reconnect. Text typed before the socket opened, or before
+the script ran, is kept and sent. Until the socket is open, clicks do nothing; the "Connecting…" veil
 appears only if that takes more than 3 seconds.
 
 A reload renders the tab's own instance, so its state survives: on the way out
@@ -625,6 +631,12 @@ Three rules make this behave over a network:
   the inputs' `value`s are current: `onBlurred: commit(edit.value)` works
   (`blurred` carries no payload), and so does a Save button that reads
   several fields: `onClicked: save(name.value, mtu.value)`.
+
+Only what the user does is written back. A browser shows some values its own way (37
+on a slider with `step: 10`, black for an empty `Input.Color`), and the document keeps
+the one it has. A `Select` whose `value` matches no `Option` shows blank, not the
+first option. Of a group of radio buttons (`Input.Radio`, one `name`) each has its own
+`checked`: choosing one also writes `false` to the one it turns off.
 
 Never reformat a value while it is being typed (an `onValueChanged` that writes
 back something different). Every such write moves the caret.

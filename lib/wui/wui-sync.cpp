@@ -1163,6 +1163,12 @@ void WuiSync::onMessage(const QString& text)
     }
     const QJsonObject f = QJsonDocument::fromJson(text.toUtf8()).object();
     const QString t = f.value("t").toString();
+    if (t == "ping") {
+        // The browser's question whether anybody is still there. Frames are handled
+        // in order, so the answer also says that everything before it has arrived.
+        sendTo(p, QJsonObject{{"t", "pong"}});
+        return;
+    }
     if (t == "env") {
         if (p->live || !p->envTimer) {
             violation(p, QStringLiteral("unexpected env"));
@@ -1506,7 +1512,9 @@ QString WuiSync::renderAttrs(Node* n, bool root) const
                 const QString val = jsString(it.value());
                 // A value that could close the declaration early is not emitted;
                 // the browser applies it at hydration.
-                if (!wuihtml::validName(prop.startsWith(u'-') ? prop.mid(1) : prop)
+                const QString bare = prop.startsWith(QLatin1String("--")) ? u'x' + prop.mid(2)
+                                   : prop.startsWith(u'-') ? prop.mid(1) : prop;
+                if (!wuihtml::validName(bare)
                     || val.contains(u';') || val.isEmpty())
                     continue;
                 style << prop + QStringLiteral(": ") + val;

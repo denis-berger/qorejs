@@ -34,6 +34,7 @@ class WuiPage;
 // for a reorder (the keyed Repeater, §6.5.7).
 // Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}   {t:"hook",id,name,data}
 //        {t:"env",loc,bp}  {t:"loc",href}  {t:"bp",index}
+//        {t:"ping"} — answered with {t:"pong"}, after everything sent before it
 //
 // The registry (node ids, the values the browser has, the §9.1a epochs) is the
 // DOCUMENT's and outlives every connection: a channel is a PEER that is dumped

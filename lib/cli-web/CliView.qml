@@ -275,6 +275,8 @@ Div {
     }
 
     Component.onCompleted: buildNav()
+    // The core outlives the view (a page left, a viewer gone).
+    Component.onDestruction: if (unsub) unsub()
 
     // ---- layout --------------------------------------------------------------
     Div {

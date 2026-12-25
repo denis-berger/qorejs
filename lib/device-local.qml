@@ -39,6 +39,8 @@ QtObject {
     property bool autoReconnect: false
     property int reconnectDelay: 250
     property int reconnectInterval: 3000
+    property int idleInterval: 10000
+    property int answerTimeout: 5000
     function requestPhy(want) { return Promise.reject(new Error("not a BLE link")); }
 
     // The remote relay dials its endpoint again; locally the device is right

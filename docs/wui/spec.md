@@ -61,6 +61,15 @@ Semantic notes the schema cannot carry:
   (§2.3, §2.4).
 - **Deliberate server write wins**: a `prop` frame carrying an `epoch`
   cancels any pending client write-back for that prop (§2.2).
+- **Only what the user did is written back** (`set`), never a difference
+  between the control and the document: a platform shows some values its own
+  way (a slider's steps, an option that is not there). Sent again after a
+  reconnect: what the user did last, unless a later `pong` or a server write
+  settled it.
+- **A `Select` shows its `value`** also when options come, go or change
+  later; blank when no `Option` has it.
+- **A radio button turned off by another one** is written back as well
+  (`checked: false`), before the one turned on.
 - **`Input.type` is an enum** whose wire values are the lowercased schema
   names (`"text"`, `"checkbox"`, …); defaults to the first value.
 - **`Dialog` has NO `open` prop** — modality is an imperative per-viewer
@@ -72,7 +81,12 @@ Semantic notes the schema cannot carry:
   `listen` frame when handlers come or go).
 - **Default actions**: a handled `click`, `submit` or keyed event belongs to
   the document, not the platform — the client suppresses the platform
-  default. UNVERIFIED for native platforms (what "default action" means
+  default. For a `click` only the element's own: a control inside it (`A`,
+  `Button`, `Input`, `Select`, `Textarea`, `Label`, `Summary`) does what it
+  does, and the element gets its `clicked` as well; a checkbox or radio
+  button always ticks, and its `checked` arrives before the `clicked`. A
+  click on a `Label` counts once. Keys that go to an input method are not
+  relayed. UNVERIFIED for native platforms (what "default action" means
   outside a browser needs per-host wording).
 
 ### 1.4 Keyed reconciliation (`Repeater`)
@@ -116,6 +130,7 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
 | `push` | `id`, `name`, `data` | Deliver a push message to the node's client hook (§3.3). |
 | `nav` | `href`, `replace?` | Client-side navigation (router). |
 | `back` | — | History back. |
+| `pong` | — | Answer to a `ping`: the server is there, and has handled every frame sent before it. |
 
 ### 2.3 Client → server
 
@@ -126,6 +141,7 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
 | `env` | `loc?`, `bp?` | Reply to server `env` (§2.1). |
 | `loc` | `href` | Router location change (routed clients only). |
 | `bp` | `index` | Breakpoint/media index change. |
+| `ping` | — | Is the server still there? Sent at `ready`, after 10 s of silence, and while a `set` is unconfirmed. No `pong` within 5 s: treat the connection as closed. |
 | `hook` | `id`, `name`, … | Client hook emission to the document. UNVERIFIED detail. |
 
 ### 2.4 Hard rules (every client, no exceptions)
@@ -134,8 +150,8 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
    BEFORE any `ev` (or hook emission): the user's edits happened before the
    click, so they must reach the document first — a Save button must not see
    a field a debounce interval late. (`_flushAll` in the web client.)
-2. **Write-back debounce is client-local**; the default minimum interval is
-   250 ms (`minDelay`), overridden per-prop. Debounce never reorders against
+2. **Write-back debounce is client-local**; 150 ms by default
+   (`debounce`), none for ticks and choices. Debounce never reorders against
    rule 1.
 3. **Epoch conflict**: server `prop` with `epoch` beats a racing client
    write-back — client cancels its pending `set` for that prop.

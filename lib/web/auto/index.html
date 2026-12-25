@@ -289,7 +289,12 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
     // JSON (42, true, "x", [1,2]) and falls back to the raw text — typing `on`
     // means the string "on", not a parse error.
     function parseArg(text, type) {
-        if (INT_TYPES.indexOf(type) >= 0 || REAL_TYPES.indexOf(type) >= 0) return Number(text);
+        if (INT_TYPES.indexOf(type) >= 0 || REAL_TYPES.indexOf(type) >= 0) {
+            var n = Number(text);
+            // An empty field is no 0: a method must not run on a number nobody gave.
+            if (text.trim() === "" || isNaN(n)) throw new Error("not a number: \"" + text + "\"");
+            return n;
+        }
         if (type === "bool") return text === "true" || text === "1";
         if (type === "QString") return text;
         try { return JSON.parse(text); } catch (e) { return text; }
@@ -314,7 +319,13 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
             row.appendChild(btn);
             var out = el("div", "result");
             btn.addEventListener("click", function () {
-                var args = inputs.map(function (inp, i) { return parseArg(inp.value, m.args[i].type); });
+                var args;
+                try {
+                    args = inputs.map(function (inp, i) { return parseArg(inp.value, m.args[i].type); });
+                } catch (e) {
+                    out.className = "result err"; out.textContent = "✗ " + e.message;
+                    return;
+                }
                 btn.disabled = true;
                 out.className = "result"; out.textContent = "…";
                 dev.call.apply(dev, [m.name].concat(args)).then(function (v) {
@@ -387,9 +398,14 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
         });
     }
     $("logout").addEventListener("click", function () {
-        $("logout").hidden = true;
-        $("who").textContent = "";
-        dev.logout();
+        var btn = $("logout");
+        btn.disabled = true;
+        dev.logout().then(function () {
+            btn.hidden = true;
+            $("who").textContent = "";
+        }, function (e) {
+            flashError("Still logged in: " + e.message);
+        }).then(function () { btn.disabled = false; });
     });
 
     dev.on("welcome", function (w) {

@@ -36,6 +36,9 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   tables; an mDNS answer never lowers the transport (`announcedLinkError`).
 - A `set` is not echoed to its writer; the writer IS sent derived properties and
   the final value when it differs (`settleWrite`). Clients apply their own write.
+- A dead peer closes nothing: clients ask (`{t:"ping"}` after 10 s of silence, 5 s for
+  the `pong`) once a device has answered one; never before the peer is identified.
+  Not over BLE. Test: `tests/tui/test-rung5-silent.sh` (SIGSTOP).
 - Startup checks go through `fail()` and nothing binds after one (`exit()` is
   deferred). Addresses via `shared.parseBind`/`urlHost`, document paths via
   `shared.docUrl` — never `"file://" + path`.

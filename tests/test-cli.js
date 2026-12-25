@@ -183,6 +183,15 @@ t.run("dispatch unknown path -> failure", function () {
     t.match(out, /no such path/, 'path msg');
 });
 
+t.run("names every object has are no paths", function () {
+    var d = navTree();
+    ['/constructor', '/interface/toString', '/__proto__'].forEach(function (p) {
+        t.equal(d.node(p), null, p);
+        t.match(d.dispatch(p), /no such path/, p);
+    });
+    t.match(d.dispatch('constructor'), /unknown verb/, 'a bare word');
+});
+
 t.run("dispatch unknown verb -> failure", function () {
     var d = navTree();
     var out = d.dispatch('/interface bogusverb');

@@ -329,14 +329,44 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: auto page renders live in headless Chrome"
 
+        # A number nobody typed is no 0: the method is not called.
+        start_server fixtures/auto-args.qml 127.0.0.1:0
+        cdp_dom / 1280x800 "(function () {
+                var w = window, i = document.querySelector('.method input'), out = document.querySelector('.method .result');
+                if (!i || !document.querySelector('.pill.open')) return false;
+                var call = function (v) { i.value = v; document.querySelector('.method button').click(); };
+                if (!w.__s) { w.__s = 1; call(' '); w.__no = out.textContent; call('x'); w.__no += out.textContent; call('3'); }
+                return w.__no.indexOf('not a number') > 0 && out.textContent.indexOf('moved 3') > 0;
+            })()" || die "auto page: a method with a number missing"
+        grep -q '"args":\[\(0\|null\)\]' "$tmp/srv.log" && die "auto page called the method with no number"
+        stop_server
+        echo "ok: the auto page calls no method on a number nobody gave"
+
         # A credentialed device: the refused upgrade must turn into the login
         # form (probe -> 401 -> "required"), not an endless "reconnecting" veil.
         QOREJS_REMOTE_TOKENS="ops:s3cr3t" start_server "$DEVICE" 127.0.0.1:0
         cdp_dom / 1280x800 "document.querySelector('.pill.unauthorized')" \
             || die "browser status never reached unauthorized"
         grep -q '<form id="login">' "$tmp/dom.html" || die "browser did not offer the login form"
+        # Logged in; then the logout request gets nowhere: the page must say so.
+        cdp_dom / 1280x800 "(function () {
+                var w = window, out = document.getElementById('logout'), open = document.querySelector('.pill.open');
+                if (!w.__s && !document.getElementById('login').hidden) {
+                    w.__s = 1;
+                    document.getElementById('token').value = 's3cr3t';
+                    document.querySelector('#login button').click();
+                }
+                if (w.__s === 1 && open && !out.hidden) {
+                    w.__s = 2;
+                    var real = XMLHttpRequest.prototype.open;
+                    XMLHttpRequest.prototype.open = function (m, u) { real.call(this, m, u.replace(/^.*logout/, 'http://127.0.0.1:1/')); };
+                    out.click();
+                }
+                return w.__s === 2 && open && !out.hidden && !out.disabled
+                    && document.getElementById('error').textContent.indexOf('Still logged in') === 0;
+            })()" || die "a logout the device never heard of looked like one"
         stop_server
-        echo "ok: credentialed device shows the login form in headless Chrome"
+        echo "ok: credentialed device shows the login form in headless Chrome; a failed logout is said"
     fi
 fi
 

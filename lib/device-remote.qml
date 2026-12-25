@@ -75,6 +75,46 @@ QtObject {
     property bool _everUp: false
     property var _phyAsk: null      // {resolve, reject} of requestPhy() in flight
 
+    // Is the device still there? One that lost power or left the network closes
+    // nothing, and TCP notices after minutes: the document would go on showing old
+    // values as current. So a quiet link is asked ({t:"ping"}), and one that does
+    // not answer ({t:"pong"}) in time is given up. Not on a BLE link, which knows by
+    // itself; and a device that never answered one does not know the question.
+    // idleInterval 0 = never ask.
+    property int idleInterval: 10000
+    property int answerTimeout: 5000
+    property bool _answers: false   // answered on this connection
+    property bool _heard: false     // a frame came since the last question
+    property real _asked: 0
+    property string _why: ""        // why the relay itself gave the link up
+    property Timer _idle: Timer {
+        interval: Math.max(1, root.idleInterval)
+        repeat: true
+        running: root.connected && root.idleInterval > 0 && root.transport !== "ble"
+                 && !root._answer.running
+        onTriggered: root._ask()
+    }
+    property Timer _answer: Timer {
+        interval: root.answerTimeout
+        onTriggered: {
+            if (root._heard || !root._answers || !root.connected) return;
+            // Much too late: this machine was suspended, and the answer may be waiting.
+            if (Date.now() - root._asked > 3 * interval) { root._ask(); return; }
+            root._why = "no answer from the device";
+            if (typeof root._ws.abort === "function") root._ws.abort();
+            else root._ws.close(1000, root._why);
+            // A browser's socket reports it seconds later.
+            if (root.connected) root._closed(1006, "");
+        }
+    }
+    function _ask() {
+        if (idleInterval <= 0 || transport === "ble" || !connected) return;
+        _heard = false;
+        _asked = Date.now();
+        _ws.send(JSON.stringify({ t: "ping" }));
+        _answer.restart();
+    }
+
     // A new interval restarts a running Timer, so each attempt re-arms it
     // with the next, longer delay.
     property Timer _redial: Timer {
@@ -112,6 +152,7 @@ QtObject {
         ws.connected.connect(function () {
             if (root._stale) return;
             root._everUp = true;
+            root._answers = false;
             root.attempts = 0;
             root.lastError = "";
             root.link = typeof ws.linkInfo === "function" ? ws.linkInfo() : ({});
@@ -119,15 +160,7 @@ QtObject {
             root.connected = true;
             root._setState("connected");
         });
-        ws.closed.connect(function (code, reason) {
-            root._failPending("device disconnected");
-            if (root._phyAsk) { root._phyAsk.reject(new Error("link down")); root._phyAsk = null; }
-            var was = root.connected;
-            root.connected = false;
-            if (!root._stale)
-                root._down(reason ? String(reason) : "closed (code " + code + ")");
-            if (was) root.disconnected();
-        });
+        ws.closed.connect(function (code, reason) { root._closed(code, reason); });
         ws.error.connect(function (e) {
             console.warn("Device.Remote error:", e);
             if (!root.connected && !root._stale) root.lastError = String(e);
@@ -140,6 +173,18 @@ QtObject {
             if (transport === "ble" && link.name) endpoint = link.name;
         }
         _setState(root.connected ? "connected" : "connecting");
+        _ask();
+    }
+
+    function _closed(code, reason) {
+        _failPending("device disconnected");
+        if (_phyAsk) { _phyAsk.reject(new Error("link down")); _phyAsk = null; }
+        var was = connected, why = _why || (reason ? String(reason) : "closed (code " + code + ")");
+        _why = "";
+        _answer.stop();
+        connected = false;
+        if (!_stale) _down(why);
+        if (was) disconnected();
     }
 
     // Asks the BLE link for a PHY: "1m" | "2m" | "coded" | "coded/s2" |
@@ -289,10 +334,12 @@ QtObject {
 
     function _deliver(text) {
         if (_stale) return;
+        _heard = true;
+        if (_idle.running) _idle.restart();         // asked only after silence
         var f;
         try { f = JSON.parse(text); } catch (e) { return; }
         if (f.t === "iface") {
-            _checkIface(f);
+            if (_checkIface(f)) _ask();             // identified, on a device that wants that
         } else if (f.t === "dump") {
             var props = f.props || {};
             for (var k in props) _apply(f.id, k, props[k]);
@@ -308,6 +355,8 @@ QtObject {
             if (!d) return;
             delete _pending[f.rid];
             if (f.error) d.reject(new Error(f.error)); else d.resolve(f.value);
+        } else if (f.t === "pong") {
+            _answers = true;
         } else if (f.t === "blephy") {
             _onPhy(f);
         } else if (f.t === "error") {

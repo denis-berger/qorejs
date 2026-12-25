@@ -410,6 +410,31 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: the fixture renders in headless Chrome, server-rendered and reload-resumed"
 
+        # What a browser does by itself: its own form of a value is never written
+        # back, not even after a reconnect; an unknown option shows blank; the radio
+        # button turned off is told; controls in a clickable element work.
+        start_server fixtures/wui-browser.qml 127.0.0.1:0
+        cdp_dom / 1280x800 "(function () {
+                var w = window, k = function (n) { return document.querySelector('[data-k=' + n + ']'); };
+                if (!w.wui || !k('state') || w.wui.status !== 'open') return false;
+                var state = k('state').textContent;
+                if (!w.__s) {
+                    w.__first = [state, k('range').value, k('color').value, k('select').value, getComputedStyle(k('row')).getPropertyValue('--Accent')].join('|');
+                    w.__s = 1; w.__sid = w.wui._sid; w.wui._ws.close(); return false;
+                }
+                if (w.__s === 1) {
+                    if (w.wui._sid !== w.__sid || !w.wui._resumed) return false;
+                    w.__second = state;
+                    k('r2').click(); k('label').click(); k('link').click(); k('more').click();
+                    w.__s = 2; return false;
+                }
+                console.log('BROWSER', w.__first, '/', w.__second, '/', state, '/', k('select').value, location.hash);
+                return w.__first === '137,,c,true,false,false,0,|140|#000000||red' && w.__second === '137,,c,true,false,false,0,'
+                    && state === '137,,c,false,true,true,2,' && k('select').value === 'c' && k('box').checked && location.hash === '#there';
+            })()" || { grep BROWSER "$tmp/cdp.out" | tail -1; die "what the browser does by itself"; }
+        stop_server
+        echo "ok: Chrome's own values, options, ticks and links"
+
         start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
         cdp_dom / 1280x800 || die "TodoMVC never reached open"
         grep -q '<section class="todoapp">' "$tmp/dom.html" || die "TodoMVC not rendered"

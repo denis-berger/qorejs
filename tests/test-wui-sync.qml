@@ -62,6 +62,12 @@ QtObject {
     // Each case: a page, and steps with a turn of the event loop between them.
     // A step gets the page and two browsers, attached already.
     property var cases: ({
+        "ping": [customProperty, [
+            (p, a) => { a.take(); a.up({ t: "ping" }); is(a.said(), "pong", "answer"); is(p.viewers, 1, "no violation"); }]],
+
+        "custom-property": [customProperty, [
+            (p) => { is(/style="([^"]*)"/.exec(p.render("/", -2, "/").html)[1], "--1x: 1; --Accent: red; -webkit-order: 2; font-size: 2px;", "server render"); }]],
+
         "delegate-in-sync": [delegateInSync, [
             (p, a) => { a.take(); p.rows = [{ id: 9 }, { id: 1 }, { id: 2 }]; is(p.rep.count, 3, "rows"); is(p.rep.itemAt(1).text, "two 1", "the new delegate"); },
             (p, a) => { p.rows = [{ id: 2 }]; is(p.rep.count, 1, "rows after"); }]],
@@ -200,6 +206,9 @@ QtObject {
         property Component c1: Component { Li { text: "one " + modelData.id; Component.onCompleted: if (modelData.id === 9) p1.compact = true } }
         property Component c2: Component { Li { text: "two " + modelData.id } }
         Repeater { id: rep1; model: p1.rows; keyField: "id"; delegate: p1.compact ? p1.c2 : p1.c1 }
+    } }
+    property Component customProperty: Component { Page {
+        Div { css: ({ "--Accent": "red", "--1x": 1, "fontSize": "2px", "WebkitOrder": 2 }) }
     } }
     property Component redirect: Component { Page {
         property alias router: r2

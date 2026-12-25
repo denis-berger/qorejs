@@ -308,6 +308,8 @@ QString cssName(const QString& key)
 {
     if (key == "cssFloat")
         return QStringLiteral("float");
+    if (key.startsWith(QLatin1String("--")))         // a custom property: case counts
+        return key;
     if (key.contains(u'-'))
         return key.toLower();
     QString out;

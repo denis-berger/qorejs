@@ -81,223 +81,10 @@ function fail(msg) { if (failed) return; failed = true; print("FAIL " + msg); ex
 function pass(msg) { print("PASS " + msg); }
 var guard = setTimeout(function () { fail("timeout in mode " + mode); }, 30000);
 
-// --- a fake DOM: just what wui.js touches ------------------------------------
-function Text(data) { this.nodeType = 3; this.data = data; this.parentNode = null; }
-function Elem(tag) {
-    this.nodeType = 1;
-    this.tagName = tag.toUpperCase();
-    this.childNodes = [];
-    this.parentNode = null;
-    this.attributes = {};
-    this.style = {};
-    this.className = "";
-    this.listeners = {};
-}
-Object.defineProperty(Elem.prototype, "firstChild", {
-    get: function () { return this.childNodes[0] || null; }
-});
-Elem.prototype.insertBefore = function (n, ref) {
-    if (n.parentNode) n.parentNode.removeChild(n);
-    var i = ref ? this.childNodes.indexOf(ref) : -1;
-    if (i < 0) this.childNodes.push(n); else this.childNodes.splice(i, 0, n);
-    n.parentNode = this;
-    return n;
-};
-Elem.prototype.appendChild = function (n) { return this.insertBefore(n, null); };
-[Elem.prototype, Text.prototype].forEach(function (proto) {
-    Object.defineProperty(proto, "previousSibling", { get: function () {
-        var s = this.parentNode ? this.parentNode.childNodes : [], i = s.indexOf(this);
-        return i > 0 ? s[i - 1] : null;
-    } });
-    Object.defineProperty(proto, "nextSibling", { get: function () {
-        var s = this.parentNode ? this.parentNode.childNodes : [], i = s.indexOf(this);
-        return i >= 0 && i + 1 < s.length ? s[i + 1] : null;
-    } });
-});
-Elem.prototype.removeChild = function (n) {
-    var i = this.childNodes.indexOf(n);
-    if (i >= 0) this.childNodes.splice(i, 1);
-    n.parentNode = null;
-    return n;
-};
-Elem.prototype.setAttribute = function (k, v) { this.attributes[k] = String(v); };
-Elem.prototype.removeAttribute = function (k) {
-    delete this.attributes[k];
-    if (k === "style") this.style = {};
-};
-Elem.prototype.getAttribute = function (k) { return k in this.attributes ? this.attributes[k] : null; };
-Elem.prototype.addEventListener = function (type, fn) {
-    (this.listeners[type] || (this.listeners[type] = [])).push(fn);
-};
-Elem.prototype.removeEventListener = function (type, fn) {
-    var l = this.listeners[type] || [], i = l.indexOf(fn);
-    if (i >= 0) l.splice(i, 1);
-};
-Elem.prototype.dispatch = function (type, init) {
-    var e = { type: type, defaultPrevented: false,
-              preventDefault: function () { this.defaultPrevented = true; } };
-    for (var k in (init || {})) e[k] = init[k];
-    (this.listeners[type] || []).slice().forEach(function (fn) { fn(e); });
-    return e;
-};
-// Focus, as far as wui.js can observe it: one focused element per process
-// (each mode drives one document), blur/focus events on the change.
-var focusedEl = null;
-Elem.prototype.focus = function () {
-    if (focusedEl === this) return;
-    var prev = focusedEl;
-    focusedEl = this;
-    if (prev) prev.dispatch("blur");
-    this.dispatch("focus");
-};
-Elem.prototype.setSelectionRange = function (a, b) { this.selectionStart = a; this.selectionEnd = b; };
-// <dialog>, as far as wui.js can observe it: showModal sets `open`, close
-// clears it and fires `close` (that event is what makes Dialog.closed
-// testable here). Only DIALOG elements get them — like a real browser, so
-// the patcher's typeof guard is exercised honestly.
-Object.defineProperty(Elem.prototype, "showModal", {
-    get: function () {
-        if (this.tagName !== "DIALOG") return undefined;
-        var self = this;
-        return function () { self.attributes.open = ""; };
-    }
-});
-Object.defineProperty(Elem.prototype, "close", {
-    get: function () {
-        if (this.tagName !== "DIALOG") return undefined;
-        var self = this;
-        return function () {
-            if (!("open" in self.attributes)) return;   // already closed: no-op, no event
-            delete self.attributes.open;
-            self.dispatch("close");
-        };
-    }
-});
-Elem.prototype.text = function () {
-    return this.childNodes.map(function (c) { return c.nodeType === 3 ? c.data : c.text(); }).join("");
-};
-Object.defineProperty(Elem.prototype, "textContent", { get: function () { return this.text(); } });
-function FakeDocument() {
-    this.title = "";
-    this.head = new Elem("head");
-    this.body = new Elem("body");
-    this.root = new Elem("div");
-    this.body.appendChild(this.root);
-}
-Object.defineProperty(FakeDocument.prototype, "activeElement", {
-    get: function () { return focusedEl; }
-});
-FakeDocument.prototype.createElement = function (t) { return new Elem(t); };
-// SVG elements keep their tag case (linearGradient) and namespace, like a
-// browser; an HTML Elem's namespaceURI is XHTML.
-var XHTML_NS = "http://www.w3.org/1999/xhtml";
-Elem.prototype.namespaceURI = XHTML_NS;
-FakeDocument.prototype.createElementNS = function (ns, t) {
-    var e = new Elem(t);
-    e.namespaceURI = ns;
-    if (ns !== XHTML_NS) e.tagName = t;
-    return e;
-};
-
-// --- a fake window: location + history + matchMedia + sessionStorage ----------
-// Enough of the browser's navigation model for wui.js: pushState/replaceState
-// fire nothing (as in a browser), back() fires popstate, a native hash link is
-// `followHash` (hashchange), and `resize` flips the max-width queries whose
-// answer changed, firing their `change` listeners.
-function FakeWindow(href, width) {
-    var self = this, store = {};
-    this.listeners = {};
-    this.location = { pathname: "/", search: "", hash: "" };
-    this.width = width || 1000;
-    this.mqls = [];
-    this.sessionStorage = {
-        getItem: function (k) { return k in store ? store[k] : null; },
-        setItem: function (k, v) { store[k] = String(v); },
-        removeItem: function (k) { delete store[k]; }
-    };
-    var snap = function () {
-        return { pathname: self.location.pathname, search: self.location.search, hash: self.location.hash };
-    };
-    this._set = function (h) {
-        if (h.charAt(0) === "#") { self.location.hash = h; return; }
-        var i = h.indexOf("#"), before = i < 0 ? h : h.slice(0, i);
-        self.location.hash = i < 0 ? "" : h.slice(i);
-        var q = before.indexOf("?");
-        self.location.pathname = q < 0 ? before : before.slice(0, q);
-        self.location.search = q < 0 ? "" : before.slice(q);
-    };
-    this.entries = [];
-    this.at = -1;
-    this.history = {
-        pushState: function (st, t, h) {
-            self._set(h);
-            self.entries.length = self.at + 1;
-            self.entries.push(snap());
-            self.at++;
-        },
-        replaceState: function (st, t, h) { self._set(h); self.entries[self.at] = snap(); },
-        back: function () {
-            if (self.at <= 0) return;
-            self.at--;
-            var e = self.entries[self.at];
-            self.location.pathname = e.pathname; self.location.search = e.search; self.location.hash = e.hash;
-            setTimeout(function () { self.dispatch("popstate"); }, 0);
-        }
-    };
-    this.matchMedia = function (q) {
-        var m = /max-width:\s*(\d+)px/.exec(q);
-        var l = { media: q, max: m ? Number(m[1]) : Infinity, fns: [],
-                  addEventListener: function (t, fn) { this.fns.push(fn); } };
-        l.matches = self.width <= l.max;
-        self.mqls.push(l);
-        return l;
-    };
-    this._set(href || "/");
-    this.entries.push(snap());
-    this.at = 0;
-}
-FakeWindow.prototype.addEventListener = function (t, fn) {
-    (this.listeners[t] || (this.listeners[t] = [])).push(fn);
-};
-FakeWindow.prototype.dispatch = function (t) {
-    (this.listeners[t] || []).slice().forEach(function (fn) { fn({ type: t }); });
-};
-FakeWindow.prototype.followHash = function (h) {
-    this.history.pushState(null, "", h);
-    this.dispatch("hashchange");
-};
-FakeWindow.prototype.resize = function (w) {
-    this.width = w;
-    this.mqls.forEach(function (l) {
-        var now = w <= l.max;
-        if (now === l.matches) return;
-        l.matches = now;
-        l.fns.forEach(function (fn) { fn({ matches: now }); });
-    });
-};
-FakeDocument.prototype.createTextNode = function (d) { return new Text(d); };
-FakeDocument.prototype.getElementById = function () { return this.root; };
-
-function hasClass(el, c) { return (" " + el.className + " ").indexOf(" " + c + " ") >= 0; }
-function all(el, pred, out) {
-    out = out || [];
-    if (el.nodeType !== 1) return out;
-    if (pred(el)) out.push(el);
-    el.childNodes.forEach(function (c) { all(c, pred, out); });
-    return out;
-}
-function byClass(el, c) { return all(el, function (e) { return hasClass(e, c); }); }
-function kids(el) { return el.childNodes.filter(function (c) { return c.nodeType === 1; }); }
-
-function byKey(el, k) {
-    if (el.nodeType !== 1) return null;
-    if (el.attributes["data-k"] === k) return el;
-    for (var i = 0; i < el.childNodes.length; i++) {
-        var r = byKey(el.childNodes[i], k);
-        if (r) return r;
-    }
-    return null;
-}
+// The fake DOM: fake-dom.js.
+var Dom = require('./fake-dom.js');
+var Elem = Dom.Elem, Text = Dom.Text, FakeDocument = Dom.FakeDocument, FakeWindow = Dom.FakeWindow;
+var hasClass = Dom.hasClass, all = Dom.all, byClass = Dom.byClass, kids = Dom.kids, byKey = Dom.byKey;
 
 // --- browser WebSocket API over qore's ----------------------------------------
 var shimOrigin = "", shimCookie = "";
@@ -685,7 +472,7 @@ if (mode === "dom") {
     var survived = function (where) {
         if (kk("edit2") !== edit2) throw new Error(where + ": the edited row's input was recreated");
         if (edit2.value !== "half-typed") throw new Error(where + ": edit value " + edit2.value);
-        if (focusedEl !== edit2) throw new Error(where + ": focus lost");
+        if (Dom.focused() !== edit2) throw new Error(where + ": focus lost");
     };
 
     until("open", function () { return appK.status === "open"; }).then(function () {
@@ -695,7 +482,7 @@ if (mode === "dom") {
 
         edit2 = kk("edit2");
         kk("label2").dispatch("dblclick");
-        return until("focus frame", function () { return focusedEl === edit2; });
+        return until("focus frame", function () { return Dom.focused() === edit2; });
     }).then(function () {
         pass("Element.focus() -> focus frame -> the browser focuses the row's input");
 
@@ -805,12 +592,12 @@ if (mode === "dom") {
         if (!hasClass(walk, "editing")) throw new Error(where + ": left editing mode");
         if (byClass(walk, "edit")[0] !== walkEdit) throw new Error(where + ": edit input recreated");
         if (walkEdit.value !== "walk the dog") throw new Error(where + ": edit value " + walkEdit.value);
-        if (focusedEl !== walkEdit) throw new Error(where + ": focus lost");
+        if (Dom.focused() !== walkEdit) throw new Error(where + ": focus lost");
     };
 
     until("open", function () { return appT.status === "open"; }).then(function () {
         if (docT.title !== "Wui • TodoMVC") throw new Error("title " + docT.title);
-        if (focusedEl !== q("new-todo")) throw new Error("new-todo not focused at start");
+        if (Dom.focused() !== q("new-todo")) throw new Error("new-todo not focused at start");
         if (q("main").style.display !== "none" || q("footer").style.display !== "none")
             throw new Error("main/footer shown with no todos");
         pass("start: empty list, main + footer hidden, the new-todo input focused");
@@ -829,7 +616,7 @@ if (mode === "dom") {
         walkEdit = byClass(walk, "edit")[0];
         labelOf(walk).dispatch("dblclick");
         return until("editing", function () {
-            return hasClass(walk, "editing") && focusedEl === walkEdit && walkEdit.value === "walk dog";
+            return hasClass(walk, "editing") && Dom.focused() === walkEdit && walkEdit.value === "walk dog";
         });
     }).then(function () {
         pass("double-click: the row enters editing, its input is filled and focused");
@@ -1083,7 +870,7 @@ if (mode === "dom") {
             // elements are the same objects, never moved, so focus never left.
             if (inp !== oldInput) throw new Error("the input was rebuilt, not adopted");
             if (blurs !== 0) throw new Error("the focused input was blurred " + blurs + "x");
-            if (focusedEl !== inp) throw new Error("focus lost");
+            if (Dom.focused() !== inp) throw new Error("focus lost");
             if (inp.selectionStart !== 2) throw new Error("caret moved");
             if ((inp.listeners.input || []).length !== 1) throw new Error("listeners doubled on adopt");
             if (hookLog.join() !== "mounted") throw new Error("hook lifecycle across resume: " + hookLog.join());
@@ -1484,6 +1271,7 @@ if (mode === "dom") {
     };
     // Geolocation: watches recorded; emitFix() feeds every watch.
     var watches = {}, nextWatch = 1, watchOpts = [], watchCalls = 0;
+    var geoPermission = { state: "prompt", onchange: null };
     var fix = function (lat, lon) {
         return { coords: { latitude: lat, longitude: lon, altitude: null, accuracy: 5,
                            altitudeAccuracy: null, speed: null, heading: null }, timestamp: Date.now() };
@@ -1512,6 +1300,7 @@ if (mode === "dom") {
             userActivation: activation,
             geolocation: geolocation,
             permissions: { query: function (d) {
+                if (d.name === "geolocation") return Promise.resolve(geoPermission);
                 return d.name === "clipboard-write" ? Promise.resolve({ state: "granted" })
                                                     : Promise.reject(new TypeError("unknown name"));
             } },
@@ -1655,11 +1444,20 @@ if (mode === "dom") {
     }).then(function () {
         pass("play(): source / volume applied, loops: 2 plays twice, playing follows");
         c.k("play").dispatch("click");
+        return until("playing again", function () { return c.k("log").text().split("playing true").length === 3; });
+    }).then(function () {
+        // Another source: the browser drops the old one and says only this.
+        audios[0].paused = true;
+        audios[0].fire("emptied");
+        return until("ended by the new source", function () { return c.k("log").text().split("playing false").length === 3; });
+    }).then(function () {
+        pass("another source ends the playback");
+        c.k("play").dispatch("click");
         return sleep(150).then(function () {
             c.k("stop").dispatch("click");
             return until("stopped", function () {
                 var l = c.k("log").text().split("\n");
-                return l[l.length - 1] === "playing false" && l.filter(function (x) { return x === "playing true"; }).length === 2;
+                return l[l.length - 1] === "playing false" && l.filter(function (x) { return x === "playing true"; }).length === 3;
             });
         });
     }).then(function () {
@@ -1695,10 +1493,16 @@ if (mode === "dom") {
         Object.keys(watches).forEach(function (k) { watches[k].err({ code: 1 }); });
         return until("denied", function () { return logHas("pview denied/denied/false"); });
     }).then(function () {
+        // A browser never reports to a refused watch again: allowed later, it
+        // takes a new one.
+        if (Object.keys(watches).length) throw new Error("the refused watch was kept");
+        geoPermission.state = "granted";
+        geoPermission.onchange();
+        if (Object.keys(watches).length !== 1) throw new Error("allowed again: no new watch");
         emitFix(48.3, 2);
         return until("granted again", function () { return c.k("log").text().split("\n").slice(-3).indexOf("pview granted//true") >= 0; });
     }).then(function () {
-        pass("a PERMISSION_DENIED error -> denied / unavailable; a later fix -> granted again");
+        pass("a PERMISSION_DENIED error -> denied / unavailable; allowed again -> a new watch, granted");
         c.k("gps-on").dispatch("click");
         return until("stopped watching", function () { return Object.keys(watches).length === 0; });
     }).then(function () {
@@ -1870,7 +1674,7 @@ if (mode === "dom") {
         // fixture's push Timer fires at 1600ms, safely after this window).
         var frames = [];
         var orig = appC._frame;
-        appC._frame = function (f) { frames.push(f); return orig.call(this, f); };
+        appC._frame = function (f) { if (f.t !== "pong") frames.push(f); return orig.call(this, f); };
         return sleep(700).then(function () {
             appC._frame = orig;
             if (frames.length) throw new Error(frames.length + " frames during idle polls: " +
@@ -2559,7 +2363,7 @@ if (mode === "dom") {
         ["svg", "ring", "arc", "label", "grad", "stop", "fo"].forEach(function (key) {
             if (v(key).namespaceURI !== SVG) throw new Error(key + " not SVG: " + v(key).namespaceURI);
         });
-        if (v("inner").namespaceURI !== XHTML_NS) throw new Error("foreignObject child not HTML");
+        if (v("inner").namespaceURI !== Dom.XHTML_NS) throw new Error("foreignObject child not HTML");
         if (v("grad").tagName !== "linearGradient") throw new Error("tag case " + v("grad").tagName);
         if (v("svg").getAttribute("viewBox") !== "0 0 100 100") throw new Error("viewBox " + JSON.stringify(v("svg").attributes));
         if (v("svg").getAttribute("class") !== "gauge" || v("svg").className !== "")
