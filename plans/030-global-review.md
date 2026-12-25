@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-6 done. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-6 done, 7 reviewed. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -20,7 +20,7 @@ changes to a finished slice need only a diff review from there.
 | 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | done | `017fb76` |
 | 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | done | `9f70ea8` |
 | 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | done | `4dda733` |
-| 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | open | |
+| 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | reviewed, triage | `13abd8a` |
 | 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | open | |
 | 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | open | |
 | 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | open | |
@@ -199,6 +199,31 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R6-21 | low | `js-dbus-connection.h`, `dbus-signal-relay.h` | A `DBusConnection("system")` also connects to the session bus. Any other bus name (`"System"`) silently means the session bus. A path that is taken fails without a reason. | fixed (`25b9f9b`) |
 | R6-22 | low | `js-dbus-connection.cpp` (`managedObjectsUnder`), `buildIntrospectXml` | `GetManagedObjects` misses what another `DBusConnection` exported on the same bus, which the documentation calls the same connection. `Introspect` lists ObjectManager twice and no child nodes, so `busctl tree` ends at the root. | fixed (`25b9f9b`) |
 | R6-23 | low | `lib/qt-bindings/dbus` | Dead: `m_completed`, three empty `.moc` includes, comments about a scalar-only version 1. A `DBusObject` whose `path` changes after completion keeps the old one without a warning (code trace). | fixed (`25b9f9b`) |
+| R7-1 | critical | `js-gatt-server.cpp`, `js-gatt-elements.cpp` | The served tree keeps bare pointers. A service or characteristic of a registered `GattServer` that a script destroys leaves them behind, and BlueZ's next read ends the process (SIGSEGV). A `push()` into `services` or `characteristics` from a script stores a null, with the same end at registration. A call with other argument types than BlueZ's (`ReadValue` with a struct) crashes in libdbus. | fixed (`f80cd63`): children leave their list when they go, weak pointers, signatures checked |
+| R7-2 | critical | `rtt-backend-jlink.cpp` (`tick`) | A data handler that asks the session for a channel changes the list being walked: use after free (AddressSanitizer), and the DLL is asked for a channel number out of freed memory. | fixed (`f80cd63`) |
+| R7-3 | high | `js-le-phy.cpp` (`read`) | Other events are delivered while `read()` waits. An `updated` handler that changes `adapter` ends the process, one that calls `read()` takes away the answer of the outer one. | fixed (`f80cd63`): held back until `read()` is done |
+| R7-4 | high | `js-low-energy-service.cpp` (`descHandle`, `charHandle`) | Handles are kept by UUID per service. Every characteristic of a service gets the first one's CCCD, so notifications are switched on for the wrong characteristic, and `descriptorWritten` reports success. Of two characteristics with one UUID (HID reports) only the first can be reached. | open |
+| R7-5 | high | `js-low-energy-service.h` (`writeCharacteristic`, `writeDescriptor`) | A typed array, a `DataView`, a number and `null` are written as an empty value, `[300, -1, "x"]` as 44, 255, 0. No error. The same for every `QByteArray` parameter: see slice 8 below. | open |
+| R7-6 | high | `js-low-energy-controller.cpp` (`createServiceObject`) | After a reconnect the controller returns the service object of the old link, which is dead (`OperationError`). A script must make a new controller; nothing says so. | open |
+| R7-7 | high | `rtt-backend-jlink.cpp` (`open`) | The answer to `serialNumber` is ignored: with that probe absent, the session opens any other one and reads the wrong board. `interface: RttSession.JTAG` selects SWD, as does any unknown name; an unknown `speed` means automatic. | open |
+| R7-8 | medium | `js-low-energy-descriptor.h` | A descriptor handle has no properties: `uuid`, `name`, `value` and `valid` are `undefined` in a script. | open |
+| R7-9 | medium | `js-bluetooth-discovery-agent.cpp` (`start`) | `start(0)` starts nothing and keeps the process forever. | open |
+| R7-10 | medium | `js-bluetooth-discovery-agent.cpp` (`handleFor`) | A handle per address is kept until the agent goes, also over a restarted scan. Phones change theirs all the time: 0.75 KiB each, 43 MB after 56,000. | open |
+| R7-11 | medium | `js-gatt-elements.cpp` (`WriteValue`) | A `prepare-authorize` request, which only asks, is stored as a write, and the script cannot tell it from one. A handler that throws accepts the write or the read. | open |
+| R7-12 | medium | `js-pairing-agent.cpp` (`acceptReply`, `passkeyReply`) | As R6-13: `resolve(null)`, `resolve(0)`, `resolve("")`, `resolve("no")` accept a pairing. `resolve(true)` answers a passkey request with 000001, `resolve(false)` with 000000. | open |
+| R7-13 | medium | `js-bluez-request.cpp` (`reject`) | As R6-6: a name that is no D-Bus error name (`reject("not permitted")`) is never sent, and BlueZ waits for its whole timeout. | open |
+| R7-14 | medium | `js-bluez-object.cpp`, `js-gatt-server.cpp` | When bluetoothd restarts, `notifying` and `connections` keep the state of the old one. The next subscription and the next connection of the same device are not reported. | open |
+| R7-15 | medium | `js-bluez-object.cpp` (`setAdapter`) | With `adapter` changed while registered, `active = false` goes to the new adapter: the old one goes on advertising, with its object gone. | open |
+| R7-16 | medium | `rtt-backend-tcp.cpp` (`onSocketDown`) | The first channel that closes drops what the others still have to read. When openocd ends, the last log lines are lost (19 of 20 runs). | open |
+| R7-17 | medium | `rtt-backend-jlink.cpp` (`write`) | The target's buffer (16 bytes for a Zephyr shell) cuts a longer line: 15 of 40 bytes are written, the rest is dropped, line end included. `examples/rtt-cli.js` does not look at the count. | open |
+| R7-18 | medium | `rtt-backend-jlink.cpp` (`tick`) | A channel that always fails next to one that works is never fatal: the good one resets the count, and a warning comes with every poll (33 a second). | open |
+| R7-19 | medium | `ble-frames.js` (`Decoder.push`) | Chunks without payload are kept and not counted: 300,000 of them take 76 MB, from a device that has not identified itself. | open |
+| R7-20 | low | `js-rtt-session.cpp`, `rtt-backend-jlink.cpp` | `pollInterval` has no effect while the session is open. Above 100 ms the idle poll gets faster instead of slower. `opened` comes after `closed` when a script closes at once. A `libraryPath` other than the loaded one is ignored without a word (code trace). | open |
+| R7-21 | low | `js-rtt-channel.cpp` (`write`) | Refuses a typed array. | open |
+| R7-22 | low | `js-le-phy.cpp` | A refused request names the wrong device when several are open. `updated` for a change the peer started has no address; an address stays with a handle that was given to another link (code trace). After the adapter was unplugged the element stays dead (code trace). An unknown coding means any. Not in the documentation. | open |
+| R7-23 | low | `js-bluetooth-factory.cpp`, `js-bluetooth-discovery-agent.cpp` | An adapter address that is none (`"garbage"`) means the default adapter. From QML `Bluetooth.central(null)` returns null without the `TypeError`. | open |
+| R7-24 | low | `js-bluez-object.cpp`, `js-gatt-server.cpp`, `js-pairing-agent.cpp`, `js-le-advertisement.cpp` | `bus: "sesion"` means the system bus. `capability`, `defaultAgent` and the GATT tree can be changed while registered without effect or word. A device that was connected before the server registered is not in `connections`. One characteristic can sit in two services. The key `"010"` is company 8. A refused advertisement leaks 0.5 KiB. A Release during an unregister can end a registration made meanwhile (code trace). | open |
+| R7-25 | low | `lib/qt-bindings/bluetooth` | Dead: seven empty `.moc` includes (a build warning each), comments that no longer hold. | open |
 | R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
 
 ## Status record
@@ -294,7 +319,10 @@ Carried over to later slices:
 - Slice 6: `js-dbus-object.cpp` judges by `isError()` alone; the D-Bus classes keep
   one engine pointer per thread, as in R3-2. Became R6-1 and R6-3.
 - Slice 7: `GattServer` stores the value of a `prepare-authorize` request, as in R6-16.
-- Slice 8: `JsProcess` is not pinned while it runs.
+  Became R7-11.
+- Slice 8: `JsProcess` is not pinned while it runs. A typed array given to a `QByteArray`
+  parameter arrives empty: `QFile.write(new Uint8Array([1, 2]))` writes nothing and returns
+  0, `QCryptographicHash.addData()` hashes nothing (found with R7-5).
 - Slice 12: `lib/log/qml/log-callback-backend.cpp`, the same. So does
   `app/qorejs/tui-host.cpp`; take it with the TUI slices.
 
@@ -448,3 +476,13 @@ Carried over to later slices:
   only the elements survive a bluetoothd restart; a value inside a `v` cannot be given a
   type (a number is always `d`, a list is refused, so notification hints cannot be sent);
   no timeout for a call; a script cannot see who called it or sent a signal.
+
+### Slice 7 — Bluetooth and J-Link (2026-12-25)
+
+- Read in full at `13abd8a`, without agents. 25 findings: 2 critical, 5 high, 12 medium, 6
+  low. All reproduced except the parts marked as code traces: the central against a
+  stand-in BlueZ with one device, the server elements against `tests/helpers/fake-bluez.py`,
+  J-Link against a stand-in library, `LePhy` against a socket pair. No radio, no probe.
+- R7-1 to R7-3 fixed at once. `tests/test-bluetooth-crash.sh` fails in all three parts on
+  the old plugins. Full suite 346 tests, 0 failed, 3 skipped; the Bluetooth and J-Link tests under
+  AddressSanitizer without a report.
