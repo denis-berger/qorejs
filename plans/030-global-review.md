@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-4 done. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-4 done, slice 5 reviewed. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -18,7 +18,7 @@ changes to a finished slice need only a diff review from there.
 | 2 | Core + runtime | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 4.0k | done | `53c0f22` |
 | 3 | Network + HTTP server | `lib/qt-bindings/{network,httpserver,lognet}` | 3.2k | done | `67f9737` |
 | 4 | WUI C++ | `lib/wui` except `web/` | 4.6k | done | `017fb76` |
-| 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | open | |
+| 5 | Browser side | `lib/web`, `lib/wui/web`, `lib/cli-web` | 3.4k | reviewed, triage | `9f70ea8` |
 | 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | open | |
 | 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | open | |
 | 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | open | |
@@ -153,6 +153,29 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R4-21 | low | `wui-sync.cpp` (`fromWire`, `applyBreakpoint`) | A number from the browser is converted to an integer before its range is checked, which is undefined for a huge one. `<algorithm>` is missing. Code trace. | fixed (`68f1f5b`) |
 | R4-22 | critical | `wui-slot.cpp`, `wui-route.cpp`, `wui-repeater.cpp`; `tui-item.cpp`, `tui-repeater.cpp` | `QQmlContext::setContextProperty()` can leave the freed name in the context, and a later garbage collection crashes the process (139): V4 quirk #42. Needs a page to go and another to come while a collection is under way. Found by the test of this batch, older than it. | fixed (`1c34e39`) |
 | R4-23 | low | `wui-element.cpp` (`appendData`) | An element pushed into a second parent's `data` stayed in the list of the first as well. | fixed (`68f1f5b`) |
+| R5-1 | high | `lib/web/wui.js` (`_snapshot`, `_isDraft`) | Opening a page writes values nobody entered. Whatever the browser shows differently from the document counts as typed text and is sent as soon as the socket is up: a `Range` with `value: "37"; step: "10"` becomes 40, one from 0 to 1 without `step` turns 0.5 into 1, a `Select` without a value becomes its first option, a `Color` `#000000`. With server-side rendering at every page load, with `--broadcast` and `--no-ssr` at every reconnect. `onValueChanged: device.level = value` then changes the device. | open |
+| R5-2 | high | `wui.js` (`_hookSchedule`), `capabilities.js` | Hooks wait for an animation frame, and a hidden tab gets none. A `Notification` whose text has just changed, or whose page reconnected in the background, is not shown while the tab is hidden, and its Promise never settles. `SoundEffect` the same. Documented as "for a page nobody looks at". | open |
+| R5-3 | high | `wui.js` (`_wireOwned`, `_place`, `_adoptNode`) | The patcher forgets the user's own last input and goes on with the last value from the server. Closing a `Details` one has opened is never reported; a `Select` jumps back to the old choice when an option is added, while the document has the new one; a field the user emptied has the old text again after a reconnect. | open |
+| R5-4 | medium | `wui.js` (`_wireOwned`) | Radio buttons: the browser unchecks the previous one without an event, so the document has both `checked`. Choosing the first again changes nothing there, and its `onCheckedChanged` stays silent. | open |
+| R5-5 | medium | `wui.js`, `device-client.js`, `lib/device-remote.qml` | A device that loses power or leaves the network is not noticed: the page stays "open", without the veil, and shows its last values as current. Measured with the device's address taken away: Chrome gives up after 7.5 minutes. Only the server pings. `device-client.js` and `--remote-state` have the same gap (code trace). | open |
+| R5-6 | medium | `wui.js` (`_listen`) | A handled click cancels the browser's action for everything inside the element: in a row with `onClicked`, checkboxes cannot be ticked, links do nothing, a form's button does not submit, `Summary` does not open. A checkbox with its own `onClicked` can never be ticked. | open |
+| R5-7 | medium | `wui.js` (`_reset`) | After the grace period the page gets a fresh session, but the handlers of `Page` stay on the root element: every click or key on the page is reported twice, then three times. Its `attrs` and the title stay as well. | open |
+| R5-8 | medium | `wui.js` (`_ins`, `_hydrate`) | An invalid attribute name (`attrs: ({ "a b": 1 })`) throws. With server-side rendering the whole patcher stops: the page looks right, but it never connects and shows no veil. Without it, the element and everything in it is missing. | open |
+| R5-9 | medium | `wui.js` (`_place`, `_apply`) | The value of a `Select` is not applied to options in an `Optgroup`, nor again when options change their `value` (a `Repeater` without `keyField`): the wrong choice shows, or none, and R5-1 then writes it back. | open |
+| R5-10 | medium | `wui.js` (`_recover`, `_claim`) | Typed text is lost in two windows: while the tree is sent again after a reconnect, and in a server-rendered field with a value before the script runs. `docs/wui/README.md` promises to keep it. | open |
+| R5-11 | medium | `wui.js` (`_listenLocation`, `_watchMedia`) | A link followed (or a breakpoint crossed) while the tree is being sent never reaches the document: address bar and page disagree until the next navigation. | open |
+| R5-12 | medium | `wui.js` (`sanitize`) | Quadratic for unfinished tags, like R4-13 was: 64 KB of `<b ` in `html` block the tab for 8.5 s. | open |
+| R5-13 | low | `wui.js` (`_html`) | `html` that changed during an outage lands after the element's children instead of before them. | open |
+| R5-14 | low | `wui.js` (`_apply`), `wui-sync.cpp`, `wui-html.cpp` (`cssName`) | `css: ({ "--accent": "red" })`: custom properties are dropped without a word, by the browser and by the server's rendering. | open |
+| R5-15 | low | `wui.js` (`_apply`) | `value` raised together with `max`: the browser cuts it to the old maximum if `value` arrives first, and shows 100 for 150. | open |
+| R5-16 | low | `wui.js`, `device-client.js` (`logout`) | `logout()` with the device out of reach reports success. The page says it is logged out, but the cookie is still valid. | open |
+| R5-17 | low | `wui.js`, `device-client.js` (`open`) | A second `open()` leaves the first socket connected. | open |
+| R5-18 | low | `wui.js` (`_loadScripts`) | A script that failed to load once is never asked for again: its hooks stay dead until a reload. | open |
+| R5-19 | low | `capabilities.js`, `notification-sw.js` | `PositionSource` does not come back when the permission is granted again; one click on a notification counts twice after a failed service worker registration; `SoundEffect.playing` stays true when `source` changes; with two tabs, a click brings the last used one forward, not the one that showed the notification (code trace). | open |
+| R5-20 | low | `wui.js` (`_listen`) | The Enter that ends an input method's composition (Japanese, Chinese) fires `enterPressed`. | open |
+| R5-21 | low | `lib/cli-web/CliView.qml`, `lib/cli.js` (`resolvePath`) | A destroyed `CliView` (in a `Route`) stays subscribed: 5 views gone, 5 subscriptions left. The path `/constructor` shows a broken node instead of "no such node", on the command line too. | open |
+| R5-22 | low | `lib/web/auto/index.html` (`parseArg`) | Text in a number argument is sent as `null`, and the device calls the method with 0. | open |
+| R5-23 | low | `lib/web` | Dead code: `_probing`, `window.wuiApp`. `_sheets()` runs again for every element with `styles`: 2000 of them 154 ms on a PC. | open |
 | R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
 
 ## Status record
@@ -333,3 +356,15 @@ Carried over to later slices:
 - For slice 15: `perViewer` changed at runtime does not bring the views in line; nested
   routes could be per viewer. For slice 5: `sanitize()` in `lib/web/wui.js` is quadratic
   like R4-13 was.
+
+### Slice 5 — browser side (2026-12-25)
+
+- Read in full at `9f70ea8`, without agents. 23 findings: 3 high, 9 medium, 11 low. All
+  reproduced in a real Chrome, in node or in qorejs, except the two marked as a code
+  trace. R5-1, R5-2, R5-5 and R5-8 with a real `--serve-web` host.
+- The patcher was checked against a fresh build of the same tree: 1500 random trees, each
+  with live changes and a resume. R5-13 is the only cause of a difference (29 trees, 0 with
+  it corrected in a copy).
+- Checked and fine: the sanitizer lets no script, handler or `javascript:` link through;
+  `CliView` creates no write control under `readOnly`, and an id-less row cannot be
+  removed; focus and caret survive a resume.
