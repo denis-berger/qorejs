@@ -36,7 +36,6 @@ class JsDBusInterface : public QObject {
 
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
-    static void setEngine(QQmlEngine* e)    { s_engine = e; }
 
     Q_INVOKABLE JsDBusInterface(const QString& service,
                                 const QString& path,
@@ -66,14 +65,16 @@ public:
     Q_INVOKABLE QString ifaceName()   const;
 
 private:
-    QJSValue    replyToJS(const QList<QVariant>& args) const;
-    QVariantList jsToVariantList(const QJSValue& arr) const;
-    // Typed by `signature`; false after throwing a TypeError.
-    bool jsToTypedList(const QJSValue& arr, const QString& signature,
-                       const QString& method, QVariantList* out) const;
+    QJSValue replyToJS(const QList<QVariant>& args) const;
+    // What to send for `args`, typed by `signature` unless that is null; false
+    // after throwing a TypeError.
+    bool toArguments(const QJSValue& args, const QString& signature,
+                     const QString& method, QVariantList* out) const;
 
+    // Null for a service, path or interface that is no valid name, with the reason
+    // in m_invalid: QDBusInterface would hand it to libdbus, which aborts.
     QDBusInterface* m_iface = nullptr;
+    QString         m_invalid;
 
     static thread_local EventTracker* s_tracker;
-    static thread_local QQmlEngine*   s_engine;
 };

@@ -44,8 +44,8 @@ class JsDBusObjectQml;
 // Declarative QML face: DBusConnection { DBusObject { DBusMethod {...} } }
 // (see js-dbus-declarative.h) — children register themselves on completion.
 //
-// Main-thread only (the qorejs model): the tracker is thread_local and the
-// QJSValue callbacks are engine-bound (quirks #22/#24).
+// Stays on the thread that made it: the tracker is thread_local and the QJSValue
+// callbacks belong to one engine (quirks #22/#24).
 class JsDBusConnection : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DBusConnection)
@@ -55,7 +55,6 @@ class JsDBusConnection : public QObject {
 
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
-    static void setEngine(QQmlEngine* e)    { s_engine = e; }
 
     Q_INVOKABLE explicit JsDBusConnection(
         const QString& bus = QStringLiteral("session"));
@@ -110,5 +109,4 @@ private:
     QList<JsDBusObjectQml*> m_qmlObjects;
 
     static thread_local EventTracker* s_tracker;
-    static thread_local QQmlEngine*   s_engine;
 };

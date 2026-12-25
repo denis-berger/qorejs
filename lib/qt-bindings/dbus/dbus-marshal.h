@@ -41,6 +41,15 @@ bool splitSignature(const QString& sig, QStringList* types, QString* err);
 bool encodeArgument(const QJSValue& v, const QString& completeType,
                     QVariant* out, QString* err);
 
+// JS value -> QVariant of its natural type, for a call without a signature: bool,
+// number (i or d), string, bytes (ay), array (av), object (a{sv}), and what else Qt
+// has a D-Bus form for (a Date). False with `err` for anything without one, at any
+// depth: libdbus aborts the process over a dict entry left without its value.
+bool naturalArgument(const QJSValue& v, QVariant* out, QString* err);
+
+// True if `name` is a valid D-Bus bus name, well-known or unique (":1.5").
+bool isValidBusName(const QString& name);
+
 // True if `name` is a valid D-Bus member name ([A-Za-z_][A-Za-z0-9_]*).
 bool isValidMemberName(const QString& name);
 

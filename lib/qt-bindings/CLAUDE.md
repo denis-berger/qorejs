@@ -109,8 +109,10 @@ public:
   (`BluezUtil::toBytes`). `LePhy` is the one raw-HCI element (BlueZ has
   no PHY API): kernel ABI structs spelled out in the .cpp, handle via
   `HCIGETCONNINFO` (no privilege), commands need CAP_NET_RAW.
-- **DBus typed calls**: `call/callAsync(..., signature)` encode via
-  `DbusMarshal::encodeArgument`; array/dict elements need a Qt metatype
+- **DBus arguments**: libdbus aborts the process over a dict entry or array that was
+  begun and not finished, and over an invalid name: check names first, and work a value
+  out in full before writing it (`encodeArgument` with a signature, `naturalArgument`
+  without). Test: `tests/test-dbus-crash.sh`. Array and dict elements need a Qt metatype
   (`metaTypeFor`), so arrays of structs are refused. Small ints go in a
   `QVariant` via `fromValue` — `QVariant(ushort)` silently becomes `int`.
 - **DBus export** (`DBusConnection.exportObject`, `QDBusVirtualObject`): answer

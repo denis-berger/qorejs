@@ -1,5 +1,7 @@
 #include "dbus-marshal.h"
 
+#include "js-args.h"
+
 #include <QDBusArgument>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
@@ -9,6 +11,7 @@
 #include <QJSEngine>
 #include <QJSValueIterator>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -184,6 +187,12 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
 
 // A D-Bus object path: must start with '/', have no empty segments ("//"),
 // and use only [A-Za-z0-9_] per segment ("/" alone is valid).
+bool isNameChar(QChar c)
+{
+    return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z')
+        || (c >= u'0' && c <= u'9') || c == u'_';
+}
+
 bool isValidObjectPath(const QString& p)
 {
     if (!p.startsWith(QLatin1Char('/')))
@@ -197,7 +206,7 @@ bool isValidObjectPath(const QString& p)
         if (seg.isEmpty())
             return false;
         for (const QChar c : seg)
-            if (!(c.isLetterOrNumber() || c == QLatin1Char('_')))
+            if (!isNameChar(c))
                 return false;
     }
     return true;
@@ -325,18 +334,24 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
 
 namespace {
 
+constexpr QStringView kBasicTypes = u"ybnqiuxtdsogh";
+
 // Length of the complete type starting at `pos`; 0 when malformed.
-qsizetype completeTypeLength(QStringView sig, qsizetype pos, int depth = 0)
+qsizetype completeTypeLength(QStringView sig, qsizetype pos, int depth = 0,
+                             bool dictEntry = false)
 {
     if (pos >= sig.size() || depth > 32)
         return 0;
     const QChar c = sig[pos];
     if (c == u'a') {
-        const qsizetype n = completeTypeLength(sig, pos + 1, depth + 1);
+        const bool dict = pos + 1 < sig.size() && sig[pos + 1] == u'{';
+        const qsizetype n = completeTypeLength(sig, pos + 1, depth + 1, dict);
         return n ? n + 1 : 0;
     }
-    if (c == u'(' || c == u'{') {
+    if (c == u'(' || (c == u'{' && dictEntry)) {
         const QChar close = c == u'(' ? u')' : u'}';
+        if (c == u'{' && (pos + 1 >= sig.size() || !kBasicTypes.contains(sig[pos + 1])))
+            return 0;
         qsizetype i = pos + 1, members = 0;
         while (i < sig.size() && sig[i] != close) {
             const qsizetype n = completeTypeLength(sig, i, depth + 1);
@@ -349,7 +364,7 @@ qsizetype completeTypeLength(QStringView sig, qsizetype pos, int depth = 0)
             return 0;
         return i + 1 - pos;
     }
-    return QStringView(u"ybnqiuxtdsogvh").contains(c) ? 1 : 0;
+    return c == u'v' || kBasicTypes.contains(c) ? 1 : 0;
 }
 
 // The metatype Qt marshals as exactly `sig` — what beginArray()/beginMap()
@@ -411,45 +426,30 @@ bool bytesFrom(const QJSValue& v, QByteArray* out, QString* err)
     return false;
 }
 
-bool encodeInto(QDBusArgument& arg, const QJSValue& v, const QString& t, QString* err)
+// A value that is known to fit its type. It is worked out in full before the first
+// byte is written: libdbus aborts the process over an array or a dict entry that was
+// begun and not finished.
+struct Encoded {
+    QString        type;
+    QVariant       scalar;     // a basic type, a variant or "ay"
+    QList<Encoded> items;      // of an array or a struct; of a dict: key, value, key, ...
+};
+
+bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
 {
-    if (t.size() == 1) {
-        QVariant s;
-        if (!jsValueToArgument(v, t[0], &s, err))
-            return false;
-        switch (t[0].toLatin1()) {
-        case 'y': arg << s.value<uchar>(); break;
-        case 'b': arg << s.toBool(); break;
-        case 'n': arg << s.value<short>(); break;
-        case 'q': arg << s.value<ushort>(); break;
-        case 'i': arg << s.toInt(); break;
-        case 'u': arg << s.toUInt(); break;
-        case 'x': arg << s.toLongLong(); break;
-        case 't': arg << s.toULongLong(); break;
-        case 'd': arg << s.toDouble(); break;
-        case 's': arg << s.toString(); break;
-        case 'o': arg << s.value<QDBusObjectPath>(); break;
-        case 'g': arg << s.value<QDBusSignature>(); break;
-        case 'v': arg << s.value<QDBusVariant>(); break;
-        default:
-            *err = QStringLiteral("unsupported D-Bus type code '%1'").arg(t);
-            return false;
-        }
-        return true;
-    }
+    out->type = t;
+    if (t.size() == 1)
+        return jsValueToArgument(v, t[0], &out->scalar, err);
     if (t == u"ay") {
         QByteArray b;
         if (!bytesFrom(v, &b, err))
             return false;
-        arg << b;
+        out->scalar = b;
         return true;
     }
     if (t.startsWith(u"a{")) {
-        const QStringView inner = QStringView(t).mid(2, t.size() - 3);
-        const qsizetype kn = completeTypeLength(inner, 0);
-        const QString k = inner.left(kn).toString(), val = inner.mid(kn).toString();
-        const QMetaType km = metaTypeFor(k), vm = metaTypeFor(val);
-        if (!km.isValid() || !vm.isValid()) {
+        const QString k = t.mid(2, 1), val = t.mid(3, t.size() - 4);
+        if (!metaTypeFor(val).isValid()) {
             *err = QStringLiteral("dict '%1': element types without a Qt metatype "
                                   "(e.g. structs) are not supported").arg(t);
             return false;
@@ -458,27 +458,24 @@ bool encodeInto(QDBusArgument& arg, const QJSValue& v, const QString& t, QString
             *err = QStringLiteral("expected an object for D-Bus type '%1'").arg(t);
             return false;
         }
-        arg.beginMap(km, vm);
         QJSValueIterator it(v);
         while (it.hasNext()) {
             it.next();
-            arg.beginMapEntry();
             // Keys are strings in JS; a numeric key type takes the number.
             const QJSValue key = (k == u"s" || k == u"o" || k == u"g")
                 ? QJSValue(it.name()) : QJSValue(it.name().toDouble());
-            if (!encodeInto(arg, key, k, err) || !encodeInto(arg, it.value(), val, err)) {
+            Encoded ek, ev;
+            if (!encode(key, k, &ek, err) || !encode(it.value(), val, &ev, err)) {
                 *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
                 return false;
             }
-            arg.endMapEntry();
+            out->items << ek << ev;
         }
-        arg.endMap();
         return true;
     }
     if (t.startsWith(u'a')) {
         const QString el = t.mid(1);
-        const QMetaType em = metaTypeFor(el);
-        if (!em.isValid()) {
+        if (!metaTypeFor(el).isValid()) {
             *err = QStringLiteral("array '%1': element type '%2' has no Qt metatype "
                                   "(arrays of structs are not supported)").arg(t, el);
             return false;
@@ -487,15 +484,15 @@ bool encodeInto(QDBusArgument& arg, const QJSValue& v, const QString& t, QString
             *err = QStringLiteral("expected an array for D-Bus type '%1'").arg(t);
             return false;
         }
-        arg.beginArray(em);
         const quint32 n = v.property(QStringLiteral("length")).toUInt();
         for (quint32 i = 0; i < n; ++i) {
-            if (!encodeInto(arg, v.property(i), el, err)) {
+            Encoded item;
+            if (!encode(v.property(i), el, &item, err)) {
                 *err = QStringLiteral("[%1]: %2").arg(i).arg(*err);
                 return false;
             }
+            out->items << item;
         }
-        arg.endArray();
         return true;
     }
     if (t.startsWith(u'(')) {
@@ -510,15 +507,117 @@ bool encodeInto(QDBusArgument& arg, const QJSValue& v, const QString& t, QString
             *err = QStringLiteral("struct '%1' needs %2 members").arg(t).arg(members.size());
             return false;
         }
-        arg.beginStructure();
-        for (qsizetype i = 0; i < members.size(); ++i)
-            if (!encodeInto(arg, v.property(quint32(i)), members[i], err))
+        for (qsizetype i = 0; i < members.size(); ++i) {
+            Encoded item;
+            if (!encode(v.property(quint32(i)), members[i], &item, err))
                 return false;
-        arg.endStructure();
+            out->items << item;
+        }
         return true;
     }
     *err = QStringLiteral("unsupported D-Bus type '%1'").arg(t);
     return false;
+}
+
+void write(QDBusArgument& arg, const Encoded& e)
+{
+    const QVariant& s = e.scalar;
+    if (e.type == u"ay") {
+        arg << s.toByteArray();
+    } else if (e.type.startsWith(u"a{")) {
+        arg.beginMap(metaTypeFor(e.type.mid(2, 1)),
+                     metaTypeFor(e.type.mid(3, e.type.size() - 4)));
+        for (qsizetype i = 0; i < e.items.size(); i += 2) {
+            arg.beginMapEntry();
+            write(arg, e.items[i]);
+            write(arg, e.items[i + 1]);
+            arg.endMapEntry();
+        }
+        arg.endMap();
+    } else if (e.type.startsWith(u'a')) {
+        arg.beginArray(metaTypeFor(e.type.mid(1)));
+        for (const Encoded& item : e.items)
+            write(arg, item);
+        arg.endArray();
+    } else if (e.type.startsWith(u'(')) {
+        arg.beginStructure();
+        for (const Encoded& item : e.items)
+            write(arg, item);
+        arg.endStructure();
+    } else {
+        switch (e.type[0].toLatin1()) {
+        case 'y': arg << s.value<uchar>(); break;
+        case 'b': arg << s.toBool(); break;
+        case 'n': arg << s.value<short>(); break;
+        case 'q': arg << s.value<ushort>(); break;
+        case 'i': arg << s.toInt(); break;
+        case 'u': arg << s.toUInt(); break;
+        case 'x': arg << s.toLongLong(); break;
+        case 't': arg << s.toULongLong(); break;
+        case 'd': arg << s.toDouble(); break;
+        case 's': arg << s.toString(); break;
+        case 'o': arg << s.value<QDBusObjectPath>(); break;
+        case 'g': arg << s.value<QDBusSignature>(); break;
+        case 'v': arg << s.value<QDBusVariant>(); break;
+        }
+    }
+}
+
+// The bus closes the connection of a sender whose message is nested deeper.
+constexpr int kMaxContainers = 64;
+
+bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
+{
+    if (containers > kMaxContainers) {
+        *err = QStringLiteral("nested too deeply for D-Bus");
+        return false;
+    }
+    if (v.isUndefined() || v.isNull() || v.isCallable()) {
+        *err = QStringLiteral("%1 has no D-Bus form")
+                   .arg(v.isCallable() ? QStringLiteral("a function") : v.toString());
+        return false;
+    }
+    if (const auto bytes = bytesOf(v)) {
+        *out = *bytes;
+        return true;
+    }
+    if (v.isArray()) {                                      // av
+        QVariantList list;
+        const quint32 n = v.property(QStringLiteral("length")).toUInt();
+        for (quint32 i = 0; i < n; ++i) {
+            QVariant item;
+            if (!natural(v.property(i), containers + 2, &item, err)) {
+                *err = QStringLiteral("[%1]: %2").arg(i).arg(*err);
+                return false;
+            }
+            list << item;
+        }
+        *out = list;
+        return true;
+    }
+    const QVariant q = v.toVariant();
+    if (q.typeId() != QMetaType::QVariantMap) {
+        if (!QDBusMetaType::typeToSignature(q.metaType())) {
+            *err = QStringLiteral("a %1 has no D-Bus form")
+                       .arg(QString::fromLatin1(q.metaType().name()));
+            return false;
+        }
+        *out = q;
+        return true;
+    }
+    QVariantMap map;                                        // a{sv}
+    QJSValueIterator it(v);
+    while (it.hasNext()) {
+        it.next();
+        QVariant item;
+        if (!natural(it.value(), containers + 3, &item, err)) {
+            *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
+            return false;
+        }
+        map.insert(it.name(), item);
+    }
+    *out = map;
+    return true;
 }
 
 } // namespace
@@ -544,20 +643,22 @@ bool splitSignature(const QString& sig, QStringList* types, QString* err)
 
 bool encodeArgument(const QJSValue& v, const QString& t, QVariant* out, QString* err)
 {
-    if (t.size() == 1)
-        return jsValueToArgument(v, t[0], out, err);
-    if (t == u"ay") {                       // QByteArray marshals as ay itself
-        QByteArray b;
-        if (!bytesFrom(v, &b, err))
-            return false;
-        *out = QVariant(b);
+    Encoded e;
+    if (!encode(v, t, &e, err))
+        return false;
+    if (e.scalar.isValid()) {               // QByteArray marshals as ay itself
+        *out = e.scalar;
         return true;
     }
     QDBusArgument arg;
-    if (!encodeInto(arg, v, t, err))
-        return false;
+    write(arg, e);
     *out = QVariant::fromValue(arg);
     return true;
+}
+
+bool naturalArgument(const QJSValue& v, QVariant* out, QString* err)
+{
+    return natural(v, 0, out, err);
 }
 
 bool isSupportedSignature(const QString& sig, QString* whyNot)
@@ -593,13 +694,9 @@ bool isValidMemberName(const QString& name)
 {
     if (name.isEmpty() || name.size() > 255)
         return false;
-    const QChar first = name[0];
-    if (!(first.isLetter() || first == QLatin1Char('_')))
+    if (name[0] >= u'0' && name[0] <= u'9')
         return false;
-    for (const QChar c : name)
-        if (!(c.isLetterOrNumber() || c == QLatin1Char('_')))
-            return false;
-    return true;
+    return std::all_of(name.cbegin(), name.cend(), detail::isNameChar);
 }
 
 bool isValidObjectPath(const QString& p)
@@ -617,6 +714,24 @@ bool isValidInterfaceName(const QString& name)
     for (const auto& seg : segments)
         if (!isValidMemberName(seg.toString()))
             return false;
+    return true;
+}
+
+bool isValidBusName(const QString& name)
+{
+    if (name.isEmpty() || name.size() > 255)
+        return false;
+    const bool unique = name.startsWith(u':');
+    const auto segments = QStringView{name}.mid(unique ? 1 : 0).split(u'.');
+    if (segments.size() < 2)
+        return false;
+    for (const auto& seg : segments) {
+        if (seg.isEmpty() || (!unique && seg[0] >= u'0' && seg[0] <= u'9'))
+            return false;
+        for (const QChar c : seg)
+            if (!detail::isNameChar(c) && c != u'-')
+                return false;
+    }
     return true;
 }
 

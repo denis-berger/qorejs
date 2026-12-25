@@ -243,7 +243,9 @@ For CPU-bound or long-running queries, run the database on a
 #### Typed calls
 
 `call(method, args)` sends each JS value as its natural type (a whole number
-as `i`, other numbers as `d`, an array as `av`). A method declared with other
+as `i`, other numbers as `d`, an array as `av`, an object as `a{sv}`, an
+`ArrayBuffer` as `ay`). `null`, `undefined` and functions have no D-Bus form and
+throw a `TypeError`, at any depth. A method declared with other
 types (`uint16`, byte arrays, dicts) refuses that. Pass the D-Bus signature as
 the last argument and the values are encoded to it:
 

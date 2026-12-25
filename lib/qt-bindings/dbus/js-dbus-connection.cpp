@@ -3,6 +3,7 @@
 #include "dbus-marshal.h"
 #include "dbus-signal-relay.h"
 #include "event-tracker.h"
+#include "js-args.h"
 #include "js-dbus-declarative.h"
 
 #include <QDBusError>
@@ -13,7 +14,6 @@
 #include <QQmlEngine>
 
 thread_local EventTracker* JsDBusConnection::s_tracker = nullptr;
-thread_local QQmlEngine*   JsDBusConnection::s_engine  = nullptr;
 
 // -----------------------------------------------------------------------------
 
@@ -194,7 +194,7 @@ JsDBusObject* JsDBusConnection::registerExport(
     }
 
     auto* handle = new JsDBusObject(this, path, interface, methods, properties,
-                                    objectManager, s_engine);
+                                    objectManager, engineOf(this));
 
     if (!connection().registerVirtualObject(path, handle->m_vobj,
                                             QDBusConnection::SingleNode)) {
@@ -216,10 +216,9 @@ QObject* JsDBusConnection::exportObject(const QString& path,
                                         const QJSValue& descriptor)
 {
     auto throwError = [this](const QString& what) -> QObject* {
-        if (s_engine)
-            s_engine->throwError(QJSValue::TypeError,
-                                 QStringLiteral("DBusConnection.exportObject: ")
-                                     + what);
+        if (QQmlEngine* engine = engineOf(this))
+            engine->throwError(QJSValue::TypeError,
+                               QStringLiteral("DBusConnection.exportObject: ") + what);
         return nullptr;
     };
 
@@ -391,20 +390,21 @@ QObject* JsDBusConnection::subscribe(const QString& service, const QString& path
                                      const QString& interface, const QString& member,
                                      const QJSValue& callback)
 {
-    if (!s_engine)
+    QQmlEngine* engine = engineOf(this);
+    if (!engine)
         return nullptr;
     if (!callback.isCallable()) {
-        s_engine->throwError(QJSValue::TypeError,
+        engine->throwError(QJSValue::TypeError,
             QStringLiteral("DBusConnection.subscribe: callback must be a function"));
         return nullptr;
     }
     if (interface.isEmpty() || member.isEmpty()) {
-        s_engine->throwError(QJSValue::TypeError,
+        engine->throwError(QJSValue::TypeError,
             QStringLiteral("DBusConnection.subscribe: interface and member are required "
                            "(service/path may be empty = any)"));
         return nullptr;
     }
-    auto* relay = new DbusSignalRelay(callback, s_engine, this);
+    auto* relay = new DbusSignalRelay(callback, engine, this);
     if (!relay->subscribe(connection(), service, path, interface, member)) {
         delete relay;
         return nullptr;

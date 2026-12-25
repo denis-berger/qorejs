@@ -4,6 +4,7 @@
 #include "dbus-signal-relay.h"
 
 #include "event-tracker.h"
+#include "js-args.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -21,7 +22,6 @@
 #include <utility>
 
 thread_local EventTracker* JsDBusInterface::s_tracker = nullptr;
-thread_local QQmlEngine*   JsDBusInterface::s_engine  = nullptr;
 
 // -----------------------------------------------------------------------------
 
@@ -95,6 +95,15 @@ private:
 JsDBusInterface::JsDBusInterface(const QString& service, const QString& path,
                                  const QString& interface, const QString& bus)
 {
+    if (!service.isEmpty() && !DbusMarshal::isValidBusName(service))
+        m_invalid = QStringLiteral("'%1' is not a valid D-Bus service name").arg(service);
+    else if (!path.isEmpty() && !DbusMarshal::isValidObjectPath(path))
+        m_invalid = QStringLiteral("'%1' is not a valid D-Bus object path").arg(path);
+    else if (!interface.isEmpty() && !DbusMarshal::isValidInterfaceName(interface))
+        m_invalid = QStringLiteral("'%1' is not a valid D-Bus interface name").arg(interface);
+    if (!m_invalid.isEmpty())
+        return;
+
     QDBusConnection conn = (bus == QLatin1String("system"))
                            ? QDBusConnection::systemBus()
                            : QDBusConnection::sessionBus();
@@ -121,7 +130,7 @@ bool JsDBusInterface::isValid() const
 
 // -----------------------------------------------------------------------------
 
-QString JsDBusInterface::lastError()   const { return m_iface ? m_iface->lastError().message() : QString(); }
+QString JsDBusInterface::lastError()   const { return m_iface ? m_iface->lastError().message() : m_invalid; }
 QString JsDBusInterface::serviceName() const { return m_iface ? m_iface->service()    : QString(); }
 QString JsDBusInterface::objectPath()  const { return m_iface ? m_iface->path()       : QString(); }
 QString JsDBusInterface::ifaceName()   const { return m_iface ? m_iface->interface()  : QString(); }
@@ -130,66 +139,59 @@ QString JsDBusInterface::ifaceName()   const { return m_iface ? m_iface->interfa
 
 QJSValue JsDBusInterface::replyToJS(const QList<QVariant>& args) const
 {
-    if (!s_engine)
+    QQmlEngine* engine = engineOf(this);
+    if (!engine)
         return QJSValue();
 
-    QJSValue arr = s_engine->newArray(quint32(args.size()));
+    QJSValue arr = engine->newArray(quint32(args.size()));
 
     for (qsizetype i = 0; i < args.size(); ++i)
-        arr.setProperty(quint32(i), DbusMarshal::convertVariant(s_engine, args[i]));
+        arr.setProperty(quint32(i), DbusMarshal::convertVariant(engine, args[i]));
 
     return arr;
 }
 
 // -----------------------------------------------------------------------------
 
-QVariantList JsDBusInterface::jsToVariantList(const QJSValue& arr) const
-{
-    QVariantList result;
-
-    if (arr.isUndefined() || arr.isNull())
-        return result;
-
-    if (!arr.isArray()) {
-        result.append(arr.toVariant());
-        return result;
-    }
-
-    const quint32 len = arr.property(QStringLiteral("length")).toUInt();
-    for (quint32 i = 0; i < len; ++i)
-        result.append(arr.property(i).toVariant());
-    return result;
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsDBusInterface::jsToTypedList(const QJSValue& arr, const QString& signature,
-                                    const QString& method, QVariantList* out) const
+bool JsDBusInterface::toArguments(const QJSValue& args, const QString& signature,
+                                  const QString& method, QVariantList* out) const
 {
     auto fail = [&](const QString& msg) {
-        if (s_engine)
-            s_engine->throwError(QJSValue::TypeError,
+        if (QQmlEngine* engine = engineOf(this))
+            engine->throwError(QJSValue::TypeError,
                 QStringLiteral("QDBusInterface %1(%2): %3").arg(method, signature, msg));
         return false;
     };
+    // Qt cuts a method name at the first dot; the rest is not sent.
+    if (!DbusMarshal::isValidMemberName(method.section(u'.', 0, 0)))
+        return fail(QStringLiteral("not a valid D-Bus method name"));
+
+    const bool typed = !signature.isNull();
     QStringList types;
     QString err;
-    if (!DbusMarshal::splitSignature(signature, &types, &err))
+    if (typed && !DbusMarshal::splitSignature(signature, &types, &err))
         return fail(err);
-    const quint32 n = arr.isArray() ? arr.property(QStringLiteral("length")).toUInt()
-                    : (arr.isUndefined() || arr.isNull()) ? 0 : 1;
-    if (n != quint32(types.size()))
+    const quint32 n = args.isArray() ? args.property(QStringLiteral("length")).toUInt()
+                    : (args.isUndefined() || args.isNull()) ? 0 : 1;
+    if (typed && n != quint32(types.size()))
         return fail(QStringLiteral("%1 argument(s) for %2 type(s)").arg(n).arg(types.size()));
-    out->clear();
+
     for (quint32 i = 0; i < n; ++i) {
         QVariant v;
-        const QJSValue a = arr.isArray() ? arr.property(i) : arr;
-        if (!DbusMarshal::encodeArgument(a, types[qsizetype(i)], &v, &err))
-            return fail(QStringLiteral("argument %1 ('%2'): %3").arg(i).arg(types[qsizetype(i)], err));
+        const QJSValue a = args.isArray() ? args.property(i) : args;
+        if (typed) {
+            const QString& type = types[qsizetype(i)];
+            if (!DbusMarshal::encodeArgument(a, type, &v, &err))
+                return fail(QStringLiteral("argument %1 ('%2'): %3").arg(i).arg(type, err));
+        } else if (!DbusMarshal::naturalArgument(a, &v, &err)) {
+            return fail(QStringLiteral("argument %1: %2").arg(i).arg(err));
+        }
         out->append(v);
     }
     return true;
 }
+
+// -----------------------------------------------------------------------------
 
 QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
                                const QString& signature)
@@ -198,9 +200,7 @@ QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
         return QJSValue(QJSValue::UndefinedValue);
 
     QVariantList vargs;
-    if (signature.isNull())
-        vargs = jsToVariantList(args);
-    else if (!jsToTypedList(args, signature, method, &vargs))
+    if (!toArguments(args, signature, method, &vargs))
         return QJSValue(QJSValue::UndefinedValue);
     QDBusMessage reply = m_iface->callWithArgumentList(QDBus::AutoDetect, method, vargs);
 
@@ -217,39 +217,38 @@ void JsDBusInterface::callAsync(const QString& method,
                                 const QJSValue& callback,
                                 const QString& signature)
 {
-    if (!m_iface)
-        return;
-
+    QQmlEngine* engine = engineOf(this);
     if (!callback.isCallable()) {
-        if (s_engine)
-            s_engine->throwError(QJSValue::TypeError,
+        if (engine)
+            engine->throwError(QJSValue::TypeError,
                 QStringLiteral("QDBusInterface.callAsync: third argument must be a function"));
         return;
     }
 
     QVariantList vargs;
-    if (signature.isNull())
-        vargs = jsToVariantList(args);
-    else if (!jsToTypedList(args, signature, method, &vargs))
+    if (!toArguments(args, signature, method, &vargs))
         return;
-    QDBusPendingCall pc = m_iface->asyncCallWithArgumentList(method, vargs);
-    new DbusPendingCallHandler(pc, callback, s_engine, s_tracker, this);
+    const QDBusPendingCall pc = m_iface
+        ? m_iface->asyncCallWithArgumentList(method, vargs)
+        : QDBusPendingCall::fromError(QDBusError(QDBusError::InvalidArgs, m_invalid));
+    new DbusPendingCallHandler(pc, callback, engine, s_tracker, this);
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsDBusInterface::subscribe(const QString& signal, const QJSValue& callback)
 {
-    if (!m_iface || !s_engine)
+    QQmlEngine* engine = engineOf(this);
+    if (!m_iface || !engine)
         return false;
 
     if (!callback.isCallable()) {
-        s_engine->throwError(QJSValue::TypeError,
+        engine->throwError(QJSValue::TypeError,
             QStringLiteral("QDBusInterface.subscribe: second argument must be a function"));
         return false;
     }
 
-    auto* relay = new DbusSignalRelay(callback, s_engine, this);
+    auto* relay = new DbusSignalRelay(callback, engine, this);
     return relay->subscribe(m_iface->connection(), m_iface->service(), m_iface->path(),
                             m_iface->interface(), signal);
 }
