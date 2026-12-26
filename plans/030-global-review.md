@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-11 done, slice 12 reviewed. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-12 done. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -25,7 +25,7 @@ changes to a finished slice need only a diff review from there.
 | 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | done | `b9cf41c` |
 | 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | done | `828563d` |
 | 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | done | `ca398dc` |
-| 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | reviewed, triage | `5a89eda` |
+| 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | done | `5a89eda` |
 | 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | open | |
 | 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | open | |
 | 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | open | |
@@ -326,29 +326,29 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R12-1 | critical | `qore-fs.cpp` (`removeTree`) | `Fs.removeTree("")`, also with an `undefined`, removes everything in the working directory and returns true. With a link to a directory it empties that directory. For a file it returns true and removes nothing. | fixed (`89dc716`) |
 | R12-2 | critical | `qore-crypto.cpp` | `Crypto` is documented for tokens but was a Mersenne Twister: from 624 numbers seen, all later ones were predicted in a test. `--serve-web` makes its session ids and its cookie key with it. | fixed (`89dc716`) |
 | R12-3 | critical | `log-core.cpp` (`instance`) | The logger is destroyed at the end of the process while messages still come. With a `NetworkBackend` whose host name does not resolve, every exit is a crash with exit code 139 instead of the one of the script. | fixed (`89dc716`) |
-| R12-4 | high | `network-backend.cpp` | The backend logs warnings about itself and then has to send them: with a collector that is not reachable, a wrong `facility`, or `listen` with `udp`, one record starts an endless loop of warnings on stderr and in the ring (4096 in half a second). | open |
-| R12-5 | high | `network-backend.cpp`, `log-core.cpp` (`flushNow`) | The last records before `exit()` never reach a TCP collector: 0 of 20, also with the connection open. The reason why a script ended is just such a record. | open |
-| R12-6 | high | `log-core.cpp` (`setRules`) | Qt applies rules in their order, but they are merged in a hash with a random one: with `*.debug=false` and then `net.debug=true`, `net` was on in 18 of 24 runs and off in the others. | open |
-| R12-7 | high | `tui-screen-base.cpp` (`tuiMessageHandler`) | While an `InlineRegion` is open, no record gets to `Log`: nothing in `Log.history()`, in a file backend or at a collector, only in the scrollback. | open |
-| R12-8 | high | `tui-screen-base.cpp` (destructor) | An `InlineRegion` that goes puts back the message handler from before it, over one installed since. In `qoreml` logging is dead from then on, and `repl.evaluateLogged()` returns no output any more. | open |
-| R12-9 | high | `LogView.qml` (`_color`) | Errors, warnings and debug records are black: 1, 3 and 8 are meant as terminal colors, but are RGB values. On a dark terminal the errors are the lines that cannot be read. | open |
-| R12-10 | high | `log-callback-backend.cpp` | A record logged in the callback is given to the callback again, without end (32,000 calls in 0.3 s). The docs say it is skipped; the guard only works for a nested drain. | open |
-| R12-11 | high | `network-backend.cpp` (`onClientData`, `emitRecord`) | In `listen` mode, anybody who can connect can use up the memory: a line without an end is kept (350 MB in two seconds), and so is all that a client does not read. | open |
-| R12-12 | medium | `LogView.qml` (`refresh`) | One row is reckoned for each record. With a message of several lines, such as a hexdump, the last rows cannot be reached. Worse since slice 11, where a `\n` became a new row. | open |
-| R12-13 | medium | `LogView.qml` (`refresh`, `Repeater`) | Each new record makes all rows anew: 23 ms with 1000 records and 43 ms with 4096, on a desktop. | open |
-| R12-14 | medium | `LogView.qml` (`follow`) | Who scrolls up to read is taken back to the end by the next record. | open |
-| R12-15 | medium | `network-backend.cpp`, `log-core.cpp` (`flushNow`) | Records are lost without a word: while the collector is down, at the start with `udp` and a host name, and all above 4096 in one turn of the loop. | open |
-| R12-16 | medium | `log-core.cpp` (`handler`) | Names with letters outside ASCII are mangled: the category `größe` arrives as `grÃ¶Ã…`, so no filter for it matches. The same for file names. | open |
-| R12-17 | medium | `qore-fs.cpp` (`list`, `glob`, `walk`) | Devices, pipes, sockets and links to nowhere are left out: `Fs.glob("/dev/ttyUSB*")` is always empty. The docs promise everything. | open |
-| R12-18 | medium | `qore-fs.cpp` (`copyTree`) | A copy into the directory itself goes on until the path is too long (1011 directories). Links to directories are followed, which the docs deny: two links to `.` made 73,000 files in five seconds. Pipes and links to nowhere are left out and the result is still true. A directory with mode 700 becomes one with 775. | open |
-| R12-19 | medium | `qore-fs.cpp` (`list`, `glob`, `walk`) | Patterns ignore the case: `*.conf` matches `A.CONF`. | open |
-| R12-20 | medium | `log-core.cpp` (`inject`), `remote-state-host.js` | The log records of a remote device go to the terminal of the user with their escape sequences. | open |
-| R12-21 | medium | `log-backend.cpp`, `network-backend.cpp`, `log-singleton.cpp` | Wrong values are taken without a word: a level `"wanr"` in `setFilter()` (then all records pass), an unknown `mode`, `format` or `transport` (then the default), port 70000 (then 4464), `callbackBackend(5)`. | open |
-| R12-22 | medium | `log-core.cpp` (`addBackend`) | C++ only: called in another thread it blocks forever, and then every thread that logs: the warning of Qt about the thread comes while the mutex is held. | open |
-| R12-23 | low | `log-logger.cpp` | `inf("value", undefined)` logs `value`, text is cut at a NUL character, and `hexdump()` of something without bytes says `(0 bytes)`. | open |
-| R12-24 | low | `file-backend.cpp` | A write that fails (disk full) is not reported. The lines have a time but no date. A message with a line break looks like several records; the `line` format of the `NetworkBackend` too. | open |
-| R12-25 | low | `log-core.cpp` (`flushNow`), `network-backend.cpp` | A backend removed in its own callback still gets the rest of the drain. A `NetworkBackend` that is removed leaks its client list. | open |
-| R12-26 | low | `docs/qorejs/14-logging.md`, `qore-crypto.h` | Debug records are said to be off by default, they are on. `QT_LOGGING_RULES` wins over `setRules()`, which is not said. Arguments are not joined as `console.*` does it. The bounds of `randomInt()` are not clamped to 32 bit but wrap. | open |
+| R12-4 | high | `network-backend.cpp` | The backend logs warnings about itself and then has to send them: with a collector that is not reachable, a wrong `facility`, or `listen` with `udp`, one record starts an endless loop of warnings on stderr and in the ring (4096 in half a second). | fixed (`31cf94a`) |
+| R12-5 | high | `network-backend.cpp`, `log-core.cpp` (`flushNow`) | The last records before `exit()` never reach a TCP collector: 0 of 20, also with the connection open. The reason why a script ended is just such a record. | fixed (`31cf94a`) |
+| R12-6 | high | `log-core.cpp` (`setRules`) | Qt applies rules in their order, but they are merged in a hash with a random one: with `*.debug=false` and then `net.debug=true`, `net` was on in 18 of 24 runs and off in the others. | fixed (`31cf94a`) |
+| R12-7 | high | `tui-screen-base.cpp` (`tuiMessageHandler`) | While an `InlineRegion` is open, no record gets to `Log`: nothing in `Log.history()`, in a file backend or at a collector, only in the scrollback. | fixed (`31cf94a`) |
+| R12-8 | high | `tui-screen-base.cpp` (destructor) | An `InlineRegion` that goes puts back the message handler from before it, over one installed since. In `qoreml` logging is dead from then on, and `repl.evaluateLogged()` returns no output any more. | fixed (`31cf94a`) |
+| R12-9 | high | `LogView.qml` (`_color`) | Errors, warnings and debug records are black: 1, 3 and 8 are meant as terminal colors, but are RGB values. On a dark terminal the errors are the lines that cannot be read. | fixed (`31cf94a`) |
+| R12-10 | high | `log-callback-backend.cpp` | A record logged in the callback is given to the callback again, without end (32,000 calls in 0.3 s). The docs say it is skipped; the guard only works for a nested drain. | fixed (`31cf94a`) |
+| R12-11 | high | `network-backend.cpp` (`onClientData`, `emitRecord`) | In `listen` mode, anybody who can connect can use up the memory: a line without an end is kept (350 MB in two seconds), and so is all that a client does not read. | fixed (`31cf94a`) |
+| R12-12 | medium | `LogView.qml` (`refresh`) | One row is reckoned for each record. With a message of several lines, such as a hexdump, the last rows cannot be reached. Worse since slice 11, where a `\n` became a new row. | fixed (`31cf94a`) |
+| R12-13 | medium | `LogView.qml` (`refresh`, `Repeater`) | Each new record makes all rows anew: 23 ms with 1000 records and 43 ms with 4096, on a desktop. | fixed (`31cf94a`) |
+| R12-14 | medium | `LogView.qml` (`follow`) | Who scrolls up to read is taken back to the end by the next record. | fixed (`31cf94a`) |
+| R12-15 | medium | `network-backend.cpp`, `log-core.cpp` (`flushNow`) | Records are lost without a word: while the collector is down, at the start with `udp` and a host name, and all above 4096 in one turn of the loop. | fixed (`31cf94a`) |
+| R12-16 | medium | `log-core.cpp` (`handler`) | Names with letters outside ASCII are mangled: the category `größe` arrives as `grÃ¶Ã…`, so no filter for it matches. The same for file names. | fixed (`31cf94a`) |
+| R12-17 | medium | `qore-fs.cpp` (`list`, `glob`, `walk`) | Devices, pipes, sockets and links to nowhere are left out: `Fs.glob("/dev/ttyUSB*")` is always empty. The docs promise everything. | fixed (`31cf94a`) |
+| R12-18 | medium | `qore-fs.cpp` (`copyTree`) | A copy into the directory itself goes on until the path is too long (1011 directories). Links to directories are followed, which the docs deny: two links to `.` made 73,000 files in five seconds. Pipes and links to nowhere are left out and the result is still true. A directory with mode 700 becomes one with 775. | fixed (`31cf94a`) |
+| R12-19 | medium | `qore-fs.cpp` (`list`, `glob`, `walk`) | Patterns ignore the case: `*.conf` matches `A.CONF`. | fixed (`31cf94a`) |
+| R12-20 | medium | `log-core.cpp` (`inject`), `remote-state-host.js` | The log records of a remote device go to the terminal of the user with their escape sequences. | fixed (`31cf94a`) |
+| R12-21 | medium | `log-backend.cpp`, `network-backend.cpp`, `log-singleton.cpp` | Wrong values are taken without a word: a level `"wanr"` in `setFilter()` (then all records pass), an unknown `mode`, `format` or `transport` (then the default), port 70000 (then 4464), `callbackBackend(5)`. | fixed (`31cf94a`) |
+| R12-22 | medium | `log-core.cpp` (`addBackend`) | C++ only: called in another thread it blocks forever, and then every thread that logs: the warning of Qt about the thread comes while the mutex is held. | fixed (`31cf94a`) |
+| R12-23 | low | `log-logger.cpp` | `inf("value", undefined)` logs `value`, text is cut at a NUL character, and `hexdump()` of something without bytes says `(0 bytes)`. | fixed (`31cf94a`) |
+| R12-24 | low | `file-backend.cpp` | A write that fails (disk full) is not reported. The lines have a time but no date. A message with a line break looks like several records; the `line` format of the `NetworkBackend` too. | fixed (`31cf94a`) |
+| R12-25 | low | `log-core.cpp` (`flushNow`), `network-backend.cpp` | A backend removed in its own callback still gets the rest of the drain. A `NetworkBackend` that is removed leaks its client list. | fixed (`31cf94a`) |
+| R12-26 | low | `docs/qorejs/14-logging.md`, `qore-crypto.h` | Debug records are said to be off by default, they are on. `QT_LOGGING_RULES` wins over `setRules()`, which is not said. Arguments are not joined as `console.*` does it. The bounds of `randomInt()` are not clamped to 32 bit but wrap. | fixed (`31cf94a`) |
 
 ## Status record
 
@@ -819,3 +819,24 @@ Carried over to later slices:
   `examples/find.js` walked through a link loop made for R12-18 in `/tmp`; it passes without that);
   the log and singleton tests under AddressSanitizer and UBSAN without a report;
   `lib/log/tests/check-standalone.sh` passes.
+- R12-4 to R12-26 fixed, with the ten behaviour changes that were agreed. Decided on the way:
+  - Records carry `via`, the backends that logged them while they handled another one. No backend
+    gets its own, which ends the loops of R12-4 and R12-10, also between two backends.
+  - A message handler of an `InlineRegion` is never taken away. It gives the records to `Log`
+    through a property of the application, since `lib/tui` does not link QoreLog.
+  - An unknown syslog `facility` still falls back to `local0`, as documented, with one warning.
+  - The `line` format of the `NetworkBackend` has the date too: it is the one of the file.
+  - New: `seq` in the records and `Log.history(from)`, `atYEnd` of `Viewport`/`ScrollView`,
+    bounds up to 2^53 for `Crypto.randomInt()`.
+  - A log level from a peer that is not known is now an exception in the backend.
+    `applyLogFilter()` catches it, or the limits of the peer would not have been set again.
+- Measured on the desktop: a new record in a `LogView` with 4096 of them takes 0.4 ms instead of
+  43 ms. Memory with a client that sends an endless line: 25 MB instead of 350 MB.
+- `exit()` with a name that is still being looked up waits for that, up to the timeout of the
+  resolver. It did before too, Qt waits for its lookup.
+- Checks: full suite 386 tests, 0 failed, 3 skipped, then after two last corrections once more
+  with 1 failed (`test-http-limits.sh`, R3-23; three times alone it passes); 33 tests of the logs,
+  singletons and views under AddressSanitizer and UBSAN without a report; `check-standalone.sh`
+  passes. New: `test-log-values.js`, `test-lognet-end.js`, `test-fs-tree.js`,
+  `test-tui-logview-lines.js`, `test-tui-inline-log.sh` and cases in the QtTest suites. On the old
+  build they fail, except `test-fs-tree.js`, which was not run there: its copy would not end.
