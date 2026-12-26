@@ -11,9 +11,14 @@ public:
     Q_INVOKABLE explicit JsUrl(const QString& url) : QObject(nullptr), m_url(url) {}
 
     Q_INVOKABLE void setUrl(const QString& url) { m_url.setUrl(url); }
-    Q_INVOKABLE QString url() const             { return m_url.url(); }
+    Q_INVOKABLE void setUrl(const QString& url, int mode) { m_url.setUrl(url, QUrl::ParsingMode(mode)); }
+    // The options are UrlFormattingOption values. toString() takes none: V4 calls its own
+    // for any toString(), without arguments.
+    Q_INVOKABLE QString url(int options = QUrl::PrettyDecoded) const
+        { return m_url.url(formatting(options)); }
     Q_INVOKABLE QString toString() const        { return m_url.toString(); }
-    Q_INVOKABLE QString toDisplayString() const { return m_url.toDisplayString(); }
+    Q_INVOKABLE QString toDisplayString(int options = QUrl::PrettyDecoded) const
+        { return m_url.toDisplayString(formatting(options)); }
 
     Q_INVOKABLE QString scheme() const      { return m_url.scheme(); }
     Q_INVOKABLE void setScheme(const QString& s) { m_url.setScheme(s); }
@@ -66,5 +71,8 @@ public:
     Q_ENUM(UrlFormattingOption)
 
 private:
+    static QUrl::FormattingOptions formatting(int options)
+        { return QUrl::FormattingOptions(QUrl::UrlFormattingOption(options)); }
+
     QUrl m_url;
 };

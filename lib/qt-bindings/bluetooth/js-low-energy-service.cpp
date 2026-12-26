@@ -2,6 +2,7 @@
 
 #include "central-util.h"
 #include "event-tracker.h"
+#include "js-args.h"
 #include "js-low-energy-characteristic.h"
 #include "js-low-energy-controller.h"
 #include "js-low-energy-descriptor.h"
@@ -173,7 +174,7 @@ void JsLowEnergyService::readCharacteristic(JsLowEnergyCharacteristic* c)
 void JsLowEnergyService::writeCharacteristic(JsLowEnergyCharacteristic* c,
                                              const QJSValue& value, int mode)
 {
-    const auto bytes = CentralUtil::bytesArg(this, value);
+    const auto bytes = bytesArg(this, value);
     if (c && bytes)
         m_svc->writeCharacteristic(c->characteristic(), *bytes,
                                    static_cast<QLowEnergyService::WriteMode>(mode));
@@ -187,7 +188,7 @@ void JsLowEnergyService::readDescriptor(JsLowEnergyDescriptor* d)
 
 void JsLowEnergyService::writeDescriptor(JsLowEnergyDescriptor* d, const QJSValue& value)
 {
-    const auto bytes = CentralUtil::bytesArg(this, value);
+    const auto bytes = bytesArg(this, value);
     if (d && bytes)
         m_svc->writeDescriptor(d->lowEnergyDescriptor(), *bytes);
 }

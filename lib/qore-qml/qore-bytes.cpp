@@ -1,31 +1,37 @@
 #include "qore-bytes.h"
 
-QString QoreBytes::toBase64(const QByteArray& data) const
+#include "js-bytes.h"
+
+QString QoreBytes::toBase64(const QJSValue& data) const
 {
-    return QString::fromLatin1(data.toBase64());
+    const auto bytes = bytesArg(this, data);
+    return bytes ? QString::fromLatin1(bytes->toBase64()) : QString();
 }
 
 QByteArray QoreBytes::fromBase64(const QString& b64) const
 {
-    return QByteArray::fromBase64(b64.toLatin1());
+    return toScript(QByteArray::fromBase64(b64.toLatin1()));
 }
 
-QString QoreBytes::toHex(const QByteArray& data) const
+QString QoreBytes::toHex(const QJSValue& data) const
 {
-    return QString::fromLatin1(data.toHex());
+    const auto bytes = bytesArg(this, data);
+    return bytes ? QString::fromLatin1(bytes->toHex()) : QString();
 }
 
 QByteArray QoreBytes::fromHex(const QString& hex) const
 {
-    return QByteArray::fromHex(hex.toLatin1());
+    return toScript(QByteArray::fromHex(hex.toLatin1()));
 }
 
-QByteArray QoreBytes::compress(const QByteArray& data, int level) const
+QByteArray QoreBytes::compress(const QJSValue& data, int level) const
 {
-    return qCompress(data, level);
+    const auto bytes = bytesArg(this, data);
+    return bytes ? qCompress(*bytes, level) : QByteArray();
 }
 
-QByteArray QoreBytes::uncompress(const QByteArray& data) const
+QByteArray QoreBytes::uncompress(const QJSValue& data) const
 {
-    return qUncompress(data);
+    const auto bytes = bytesArg(this, data);
+    return toScript(bytes ? qUncompress(*bytes) : QByteArray());
 }

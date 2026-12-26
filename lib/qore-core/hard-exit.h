@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJSValue>
 #include <QString>
 
 // Hard (synchronous) script abort carrying an exit code.
@@ -13,9 +14,10 @@
 // silently (no "Uncaught ..." print). main() then returns that code WITHOUT
 // entering the event loop — a genuinely synchronous, terminal abort.
 //
-// JS-mode-only (the QCommandLineParser path); exit() itself stays deferred
-// (timer/signal/REPL callers expect a request, not an abort). See
-// plans/done/015-hard-exit.md.
+// In a callback (a timer, a signal, a promise) the throw ends only that callback, so
+// QCommandLineParser asks for a deferred exit() as well, and whoever reports what a
+// callback threw stays silent about this. exit() itself stays deferred: its callers
+// expect a request, not an abort. See plans/done/015-hard-exit.md.
 
 namespace qorejs {
 
@@ -39,6 +41,13 @@ inline int hardExitCode(const QString& message)
     bool ok = false;
     int code = message.mid(prefix.length()).toInt(&ok);
     return ok ? code : -1;
+}
+
+// The same for what a script threw.
+inline int hardExitCode(const QJSValue& thrown)
+{
+    return thrown.isError()
+        ? hardExitCode(thrown.property(QStringLiteral("message")).toString()) : -1;
 }
 
 } // namespace qorejs

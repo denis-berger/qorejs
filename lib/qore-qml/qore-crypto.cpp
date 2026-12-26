@@ -1,5 +1,7 @@
 #include "qore-crypto.h"
 
+#include "js-bytes.h"
+
 #include <QRandomGenerator>
 #include <QUuid>
 
@@ -13,7 +15,7 @@ QString QoreCrypto::randomUUID() const
 QByteArray QoreCrypto::randomBytes(int n) const
 {
     if (n <= 0)
-        return QByteArray();
+        return toScript({});
     // QRandomGenerator::fillRange requires a 32/64-bit element type, so fill in
     // 4-byte chunks and copy the remainder rather than over a quint8 buffer.
     QByteArray out(n, Qt::Uninitialized);

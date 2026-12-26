@@ -22,10 +22,10 @@ public:
     Q_INVOKABLE bool       open(int mode)            { return QFile::open(QIODevice::OpenMode(mode)); }
     Q_INVOKABLE void       close()                    { QFile::close(); }
     Q_INVOKABLE bool       isOpen() const             { return QFile::isOpen(); }
-    Q_INVOKABLE QByteArray readAll()                  { return QFile::readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 max)           { return QFile::read(readSize(*this, max)); }
-    Q_INVOKABLE QByteArray readLine(qint64 max = 0)   { return QFile::readLine(readSize(*this, max)); }
-    Q_INVOKABLE qint64     write(const QByteArray& d) { return QFile::write(d); }
+    Q_INVOKABLE QByteArray readAll()                  { return toScript(QFile::readAll()); }
+    Q_INVOKABLE QByteArray read(qint64 max)           { return toScript(QFile::read(readSize(*this, max))); }
+    Q_INVOKABLE QByteArray readLine(qint64 max = 0)   { return toScript(QFile::readLine(readSize(*this, max))); }
+    Q_INVOKABLE qint64     write(const QJSValue& d) { return writeArg(*this, d); }
     Q_INVOKABLE bool       atEnd() const              { return QFile::atEnd(); }
     Q_INVOKABLE qint64     size() const               { return QFile::size(); }
     Q_INVOKABLE qint64     pos() const                { return QFile::pos(); }

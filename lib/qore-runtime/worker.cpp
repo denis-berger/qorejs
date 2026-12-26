@@ -2,6 +2,7 @@
 
 #include "esm-loader.h"
 #include "event-tracker.h"
+#include "hard-exit.h"
 #include "exit.h"
 #include "native-bindings.h"
 #include "promise.h"
@@ -75,6 +76,8 @@ struct JsWorker::Link {
 // A worker has no console of its own to show a stack on; name the script.
 static void reportWorkerError(const QString& script, const JsOutcome& outcome)
 {
+    if (qorejs::hardExitCode(outcome.value) >= 0)
+        return;                 // process() --help: an exit is on its way
     qWarning("Worker %s: uncaught %s", qPrintable(script),
              qPrintable(outcome.describe()));
 }

@@ -66,6 +66,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     // Wire wrappers that hold async lifecycle to the tracker so a script
     // using `new QTimer()` or `new QFileSystemWatcher()` doesn't auto-quit
     // before the work completes.
+    JsCommandLineParser::setTracker(&tracker);
     JsTimer::setTracker(&tracker);
     JsFileSystemWatcher::setTracker(&tracker);
 

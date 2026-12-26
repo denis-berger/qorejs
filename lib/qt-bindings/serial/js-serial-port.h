@@ -6,11 +6,15 @@
 #include "js-args.h"
 
 class EventTracker;
+class QSocketNotifier;
 
 // JS/QML-facing QSerialPort wrapper (pyserial / Node serialport equivalent —
 // roadmap #15). Retains the auto-quit tracker while the port is open so a
 // script driving a UART via readyRead/.connect() or signalToPromise doesn't
 // auto-quit before the conversation finishes.
+//
+// A device that goes away (an unplugged adapter) ends in one errorOccurred(ResourceError)
+// and a closed port. Qt only sees that there is nothing to read, over and over.
 //
 // QSerialPort's own enums (BaudRate, DataBits, Parity, StopBits, FlowControl,
 // SerialPortError, and the Q_FLAG'd Direction) reach JS through inheritance
@@ -64,16 +68,18 @@ public:
 
     Q_INVOKABLE bool flush()                  { return QSerialPort::flush(); }
     Q_INVOKABLE bool clear()                  { return QSerialPort::clear(QSerialPort::AllDirections); }
-    Q_INVOKABLE int  error() const            { return QSerialPort::error(); }
-    Q_INVOKABLE void clearError()             { QSerialPort::clearError(); }
+    Q_INVOKABLE int  error() const
+        { return m_lost ? QSerialPort::ResourceError : QSerialPort::error(); }
+    Q_INVOKABLE void clearError()             { m_lost = false; QSerialPort::clearError(); }
     Q_INVOKABLE QString errorString() const   { return QIODevice::errorString(); }
 
     // QIODevice methods re-exposed as Q_INVOKABLE — V4 can't call plain public
     // methods, only Q_INVOKABLE, slots, and properties (quirk #16).
-    Q_INVOKABLE QByteArray readAll()                   { return QIODevice::readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 maxSize)        { return QIODevice::read(readSize(*this, maxSize)); }
-    Q_INVOKABLE QByteArray readLine()                  { return QIODevice::readLine(); }
-    Q_INVOKABLE qint64     write(const QByteArray& d)  { return QIODevice::write(d); }
+    Q_INVOKABLE QByteArray readAll()                   { return toScript(QIODevice::readAll()); }
+    Q_INVOKABLE QByteArray read(qint64 maxSize)        { return toScript(QIODevice::read(readSize(*this, maxSize))); }
+    Q_INVOKABLE QByteArray readLine()                  { return toScript(QIODevice::readLine()); }
+    Q_INVOKABLE bool       canReadLine() const         { return QSerialPort::canReadLine(); }
+    Q_INVOKABLE qint64     write(const QJSValue& d)    { return writeArg(*this, d); }
     Q_INVOKABLE qint64     bytesAvailable() const      { return QIODevice::bytesAvailable(); }
     Q_INVOKABLE qint64     bytesToWrite() const        { return QSerialPort::bytesToWrite(); }
     Q_INVOKABLE bool       atEnd() const               { return QIODevice::atEnd(); }
@@ -81,10 +87,13 @@ public:
     Q_INVOKABLE bool       waitForBytesWritten(int msecs = 30000) { return QSerialPort::waitForBytesWritten(msecs); }
 
 private:
+    void checkHangup();
     void retainTracker();
     void releaseTracker();
 
     static thread_local EventTracker* s_tracker;
+    QSocketNotifier* m_hangup = nullptr;
+    bool m_lost     = false;    // the device went away while the port was open
     bool m_retained = false;
     GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };

@@ -100,8 +100,7 @@ QString Repl::evaluate(const QString& src)
         // plans/done/015-hard-exit.md) is not a real error; render it cleanly instead
         // of dumping the raw sentinel message. The REPL session continues: a
         // hard exit can't unwind out of a single eval here.
-        const int code = r.isError()
-            ? qorejs::hardExitCode(r.property("message").toString()) : -1;
+        const int code = qorejs::hardExitCode(r);
         if (code >= 0)
             return QStringLiteral("[process() requested exit(%1) — session continues]")
                 .arg(code);

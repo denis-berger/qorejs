@@ -7,10 +7,13 @@
 #include <QString>
 #include <QVariant>
 
+#include <optional>
+
 class JsSqlDatabase;
 
-// JS-facing wrapper for QSqlQuery. Parented to its JsSqlDatabase so Qt
-// destroys the query before the parent database (see plans/done/002-database.md §3).
+// JS-facing wrapper for QSqlQuery. Keeps its database, which a script may have dropped,
+// for as long as it lives; it goes itself when the script drops it, and with it the lock
+// an unfinished SELECT holds. After db.close() exec() fails.
 class JsSqlQuery : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(SqlQuery)
@@ -22,7 +25,11 @@ public:
     Q_INVOKABLE bool exec();
     Q_INVOKABLE bool exec(const QString& sql);
     Q_INVOKABLE bool prepare(const QString& sql);
+    // A value is null, a boolean, a number, a string, a Date or bytes; anything else
+    // throws a TypeError. A placeholder is its index or its name, with or without the
+    // colon; one the prepared statement does not have throws too.
     Q_INVOKABLE void bindValue(const QJSValue& placeholder, const QJSValue& value);
+    // An array holds one value per row, for execBatch().
     Q_INVOKABLE void addBindValue(const QJSValue& valueOrArray);
     Q_INVOKABLE bool execBatch();
 
@@ -51,7 +58,9 @@ public:
 
 private:
     QJSValue variantToJs(const QVariant& v) const;
-    static QVariant jsToVariant(const QJSValue& v);
+    std::optional<QVariant> jsToVariant(const QJSValue& v) const;
 
+    QJSValue  m_database;       // the script's value of it
     QSqlQuery m_query;
+    bool      m_prepared = false;
 };

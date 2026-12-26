@@ -41,7 +41,7 @@ public:
     Q_INVOKABLE bool bindAddress(const QString& address, int port,
                                   int mode = int(QAbstractSocket::DefaultForPlatform));
 
-    Q_INVOKABLE qint64 writeDatagram(const QByteArray& data,
+    Q_INVOKABLE qint64 writeDatagram(const QJSValue& data,
                                       const QString& host, int port);
     Q_INVOKABLE QByteArray readDatagram();
     // QNetworkDatagram as a plain object: { data, senderAddress, senderPort,

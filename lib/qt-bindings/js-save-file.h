@@ -5,6 +5,8 @@
 #include <QSaveFile>
 #include <QString>
 
+#include "js-args.h"
+
 // JS-facing wrapper for QSaveFile. Subclasses QSaveFile directly and
 // re-exposes write methods plus the commit/cancelWriting atomics as
 // Q_INVOKABLE. Uses QIODevice.WriteOnly from js-io-device.h for open mode.
@@ -16,7 +18,7 @@ public:
     Q_INVOKABLE explicit JsSaveFile(const QString& name) : QSaveFile(name) {}
 
     Q_INVOKABLE bool    open(int mode)              { return QSaveFile::open(QIODevice::OpenMode(mode)); }
-    Q_INVOKABLE qint64  write(const QByteArray& d)  { return QSaveFile::write(d); }
+    Q_INVOKABLE qint64  write(const QJSValue& d)  { return writeArg(*this, d); }
     Q_INVOKABLE bool    commit()                    { return QSaveFile::commit(); }
     Q_INVOKABLE void    cancelWriting()             { QSaveFile::cancelWriting(); }
     Q_INVOKABLE QString fileName() const            { return QSaveFile::fileName(); }

@@ -5,6 +5,8 @@
 #include <QIODevice>
 #include <QObject>
 
+#include "js-args.h"
+
 // `QDataStream` — typed, endian-aware binary pack/unpack (Python `struct`,
 // Node `Buffer` typed reads). QtCore only. Wraps QDataStream over a backing
 // QByteArray; ArrayBuffer <-> QByteArray auto-converts at the V4 boundary.
@@ -25,16 +27,15 @@
 // wire format, useless for interop). Strings = write a length + raw bytes.
 // Byte order mirrors QDataStream::ByteOrder (BigEndian=0/LittleEndian=1); the
 // default is big-endian (network order). On a read past end the value comes
-// back 0 and status() flips to ReadPastEnd — check atEnd()/status().
+// back 0 and status() flips to ReadPastEnd — check atEnd()/status(). readBytes() gives
+// what there is.
 class JsDataStream : public QObject {
     Q_OBJECT
 
 public:
-    // QDataStream::ByteOrder mirrored (quirk #1 — inherited enums don't
-    // propagate through newQMetaObject). Values: BigEndian=0, LittleEndian=1.
+    // Mirrored: QDataStream is no QObject, there is nothing to inherit an enum from.
     enum ByteOrder { BigEndian = QDataStream::BigEndian, LittleEndian = QDataStream::LittleEndian };
     Q_ENUM(ByteOrder)
-    // QDataStream::Status mirrored.
     enum Status { Ok = QDataStream::Ok, ReadPastEnd = QDataStream::ReadPastEnd,
                   ReadCorruptData = QDataStream::ReadCorruptData,
                   WriteFailed = QDataStream::WriteFailed };
@@ -43,8 +44,8 @@ public:
     // Write mode — append typed values; bytes() yields the buffer.
     Q_INVOKABLE JsDataStream() : QObject(nullptr), m_ds(&m_buf, QIODevice::WriteOnly) {}
     // Read mode — parse the given buffer (ArrayBuffer auto-converts).
-    Q_INVOKABLE explicit JsDataStream(const QByteArray& data)
-        : QObject(nullptr), m_buf(data), m_ds(&m_buf, QIODevice::ReadOnly) {}
+    Q_INVOKABLE explicit JsDataStream(const QJSValue& data)
+        : QObject(nullptr), m_buf(bytesArg(this, data).value_or(QByteArray())), m_ds(&m_buf, QIODevice::ReadOnly) {}
 
     // --- byte order ---
     Q_INVOKABLE int byteOrder() const          { return m_ds.byteOrder(); }
@@ -76,11 +77,18 @@ public:
 
     // --- raw bytes ---
     Q_INVOKABLE QByteArray readBytes(int len) {
-        QByteArray b(len, '\0');
-        if (len > 0) m_ds.readRawData(b.data(), len);
-        return b;
+        // The length often comes out of the data: look before allocating it.
+        const qint64 there = qBound(qint64(0), qint64(len), m_ds.device()->bytesAvailable());
+        QByteArray b(there, Qt::Uninitialized);
+        m_ds.readRawData(b.data(), there);
+        if (there < len)
+            m_ds.setStatus(QDataStream::ReadPastEnd);
+        return toScript(b);
     }
-    Q_INVOKABLE int writeBytes(const QByteArray& d) { return m_ds.writeRawData(d.constData(), d.size()); }
+    Q_INVOKABLE int writeBytes(const QJSValue& d) {
+        const auto bytes = bytesArg(this, d);
+        return bytes ? m_ds.writeRawData(bytes->constData(), bytes->size()) : -1;
+    }
     Q_INVOKABLE int skip(int len) { return m_ds.skipRawData(len); }
 
     // --- position / state ---
@@ -90,7 +98,7 @@ public:
     Q_INVOKABLE int status() const      { return m_ds.status(); }
     Q_INVOKABLE void resetStatus()      { m_ds.resetStatus(); }
     Q_INVOKABLE void reset()            { m_ds.device()->seek(0); m_ds.resetStatus(); }
-    Q_INVOKABLE QByteArray bytes() const { return m_buf; }
+    Q_INVOKABLE QByteArray bytes() const { return toScript(m_buf); }
 
 private:
     QByteArray m_buf;     // declared before m_ds; m_ds attaches to &m_buf

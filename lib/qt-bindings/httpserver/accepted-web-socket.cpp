@@ -12,7 +12,8 @@ JsWebSocket::JsWebSocket(std::unique_ptr<QWebSocket> socket, HttpConnection* con
 {
     m_socket->setParent(this);
     connect(m_socket, &QWebSocket::textMessageReceived, this, &JsWebSocket::message);
-    connect(m_socket, &QWebSocket::binaryMessageReceived, this, &JsWebSocket::binaryMessage);
+    connect(m_socket, &QWebSocket::binaryMessageReceived, this,
+            [this](const QByteArray& data) { emit binaryMessage(toScript(data)); });
     connect(m_socket, &QWebSocket::pong, this,
             [this](quint64 elapsed, const QByteArray&) { emit pong(double(elapsed)); });
     if (m_connection)

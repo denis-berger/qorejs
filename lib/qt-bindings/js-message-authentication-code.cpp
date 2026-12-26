@@ -1,9 +1,5 @@
 #include "js-message-authentication-code.h"
 
-#include "js-args.h"
-
-#include <QQmlEngine>
-
 // -----------------------------------------------------------------------------
 
 void JsMessageAuthenticationCode::setKey(const QJSValue& key)
@@ -19,6 +15,8 @@ void JsMessageAuthenticationCode::setKey(const QJSValue& key)
 
 void JsMessageAuthenticationCode::addData(const QJSValue& data)
 {
+    if (!JsCryptographicHash::check(this, m_algo))
+        return;
     if (const auto bytes = bytesArg(this, data))
         m_mac.addData(*bytes);
 }
@@ -27,10 +25,10 @@ void JsMessageAuthenticationCode::addData(const QJSValue& data)
 
 QByteArray JsMessageAuthenticationCode::result() const
 {
+    if (!JsCryptographicHash::check(this, m_algo))
+        return QByteArray();
     if (m_haveKey)
         return m_mac.result();
-    if (QQmlEngine* engine = engineOf(this))
-        engine->throwError(QJSValue::TypeError,
-                           QStringLiteral("QMessageAuthenticationCode has no key"));
+    throwFor(this, QJSValue::TypeError, QStringLiteral("QMessageAuthenticationCode has no key"));
     return QByteArray();
 }

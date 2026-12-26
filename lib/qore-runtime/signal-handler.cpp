@@ -1,5 +1,6 @@
 #include "signal-handler.h"
 #include "event-tracker.h"
+#include "hard-exit.h"
 
 #include <QHash>
 #include <QList>
@@ -139,7 +140,7 @@ void SignalHandler::onPipeActivated()
         auto it = m_callbacks.find(signo);
         if (it != m_callbacks.end()) {
             const JsOutcome result = m_call(it.value());
-            if (result.threw) {
+            if (result.threw && qorejs::hardExitCode(result.value) < 0) {
                 qWarning("Uncaught exception in signal handler: %s",
                          qPrintable(result.summary()));
             }

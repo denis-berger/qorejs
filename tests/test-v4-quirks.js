@@ -27,6 +27,7 @@
 //   #38 no TDZ for closure writes     → closure write-before-let is reset by
 //                                     the declaration; direct write/read throw
 //   #40 null/undefined → QString param → "" (6.8) or "null"/"undefined" (6.12)
+//   #44 null QByteArray → detached ArrayBuffer → what bindings return is usable
 //   #41 type-loader directory cache   → late-written .qml in a loaded dir
 //                                     loads (6.8) or "case mismatch" (6.12)
 //
@@ -228,6 +229,16 @@ t43.start(undefined);
 ok(t43.interval === 4321, "#43 start(undefined) should run start(), interval is " + t43.interval);
 t43.stop();
 console.log("OK: #43 start(undefined) is start()");
+
+// --- #44: a null QByteArray is a detached buffer; what a binding returns is not ---
+var f44 = new QTemporaryFile();
+f44.open();
+[f44.readAll(), f44.readLine(), Bytes.fromHex("")].forEach(function (b, i) {
+    var n = -1;
+    try { n = new Uint8Array(b).length; } catch (e) { n = "" + e; }
+    ok(n === 0, "#44 empty result " + i + " should be an empty buffer, got " + n);
+});
+console.log("OK: #44 an empty QByteArray result is a usable buffer");
 
 // --- #3: signalToPromise resolves with the arg LIST (multi-arg works) ---
 // Pins the quirk-#3 refutation: a .connect(fn) handler receives all signal

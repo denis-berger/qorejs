@@ -1,13 +1,19 @@
 #include "js-sql-database.h"
 
+#include <QHash>
 #include <QJSEngine>
-#include <QSqlDatabase>
+#include <QMutex>
 #include <QSqlError>
 #include <atomic>
 
 // -----------------------------------------------------------------------------
 
 static std::atomic<int> s_connCounter{0};
+
+// Which wrapper a connection belongs to. Connection names are known to the whole
+// process, also to other threads.
+static QMutex s_ownersMutex;
+static QHash<QString, const JsSqlDatabase*> s_owners;
 
 // -----------------------------------------------------------------------------
 
@@ -42,162 +48,164 @@ JsSqlDatabase::JsSqlDatabase(const QString& driver, const QString& connName)
 void JsSqlDatabase::initConnection(const QString& driver, const QString& connName)
 {
     m_connName = connName;
-    // addDatabase silently replaces an existing connection with the same name.
-    // We don't try to detect that here — it matches Qt's behaviour and is
-    // useful for explicit-name reuse.
+    QMutexLocker lock(&s_ownersMutex);
+    // Replaces an existing connection with the same name, as Qt does.
+    s_owners.insert(connName, this);
     QSqlDatabase::addDatabase(driver, m_connName);
+}
+
+// -----------------------------------------------------------------------------
+
+bool JsSqlDatabase::ownsConnection() const
+{
+    QMutexLocker lock(&s_ownersMutex);
+    return s_owners.value(m_connName) == this;
+}
+
+// -----------------------------------------------------------------------------
+
+QSqlDatabase JsSqlDatabase::connection() const
+{
+    return ownsConnection() ? QSqlDatabase::database(m_connName, /*open=*/false)
+                            : QSqlDatabase();
 }
 
 // -----------------------------------------------------------------------------
 
 JsSqlDatabase::~JsSqlDatabase()
 {
-    if (!m_closed && QSqlDatabase::contains(m_connName)) {
-        {
-            QSqlDatabase db = QSqlDatabase::database(m_connName, /*open=*/false);
-            if (db.isOpen())
-                db.close();
-        }
-        QSqlDatabase::removeDatabase(m_connName);
-    }
+    close();
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::setDatabaseName(const QString& name)
 {
-    QSqlDatabase::database(m_connName, false).setDatabaseName(name);
+    connection().setDatabaseName(name);
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::setHostName(const QString& host)
 {
-    QSqlDatabase::database(m_connName, false).setHostName(host);
+    connection().setHostName(host);
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::setPort(int port)
 {
-    QSqlDatabase::database(m_connName, false).setPort(port);
+    connection().setPort(port);
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::setUserName(const QString& user)
 {
-    QSqlDatabase::database(m_connName, false).setUserName(user);
+    connection().setUserName(user);
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::setPassword(const QString& pass)
 {
-    QSqlDatabase::database(m_connName, false).setPassword(pass);
+    connection().setPassword(pass);
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::setConnectOptions(const QString& opts)
 {
-    QSqlDatabase::database(m_connName, false).setConnectOptions(opts);
+    connection().setConnectOptions(opts);
 }
 
 // -----------------------------------------------------------------------------
 
 QString JsSqlDatabase::databaseName() const
 {
-    return QSqlDatabase::database(m_connName, false).databaseName();
+    return connection().databaseName();
 }
 
 // -----------------------------------------------------------------------------
 
 QString JsSqlDatabase::hostName() const
 {
-    return QSqlDatabase::database(m_connName, false).hostName();
+    return connection().hostName();
 }
 
 // -----------------------------------------------------------------------------
 
 int JsSqlDatabase::port() const
 {
-    return QSqlDatabase::database(m_connName, false).port();
+    return connection().port();
 }
 
 // -----------------------------------------------------------------------------
 
 QString JsSqlDatabase::userName() const
 {
-    return QSqlDatabase::database(m_connName, false).userName();
+    return connection().userName();
 }
 
 // -----------------------------------------------------------------------------
 
 QString JsSqlDatabase::connectOptions() const
 {
-    return QSqlDatabase::database(m_connName, false).connectOptions();
+    return connection().connectOptions();
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlDatabase::open()
 {
-    return QSqlDatabase::database(m_connName, false).open();
+    return connection().open();
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlDatabase::close()
 {
-    if (m_closed)
+    if (!ownsConnection())
         return;
-    {
-        QSqlDatabase db = QSqlDatabase::database(m_connName, false);
-        if (db.isOpen())
-            db.close();
-    }
+    connection().close();
+    QMutexLocker lock(&s_ownersMutex);
     QSqlDatabase::removeDatabase(m_connName);
-    m_closed = true;
+    s_owners.remove(m_connName);
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlDatabase::isOpen() const
 {
-    if (m_closed)
-        return false;
-    return QSqlDatabase::database(m_connName, false).isOpen();
+    return connection().isOpen();
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlDatabase::isValid() const
 {
-    if (m_closed)
-        return false;
-    return QSqlDatabase::database(m_connName, false).isValid();
+    return connection().isValid();
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlDatabase::transaction()
 {
-    return QSqlDatabase::database(m_connName, false).transaction();
+    return connection().transaction();
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlDatabase::commit()
 {
-    return QSqlDatabase::database(m_connName, false).commit();
+    return connection().commit();
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlDatabase::rollback()
 {
-    return QSqlDatabase::database(m_connName, false).rollback();
+    return connection().rollback();
 }
 
 // -----------------------------------------------------------------------------
@@ -207,7 +215,7 @@ QJSValue JsSqlDatabase::lastError() const
     QJSEngine* eng = qjsEngine(this);
     if (!eng)
         return QJSValue();
-    QSqlError err = QSqlDatabase::database(m_connName, false).lastError();
+    QSqlError err = connection().lastError();
     QJSValue obj = eng->newObject();
     obj.setProperty("type",       int(err.type()));
     obj.setProperty("text",       err.text());
@@ -222,5 +230,5 @@ QJSValue JsSqlDatabase::lastError() const
 
 QString JsSqlDatabase::driverName() const
 {
-    return QSqlDatabase::database(m_connName, false).driverName();
+    return connection().driverName();
 }

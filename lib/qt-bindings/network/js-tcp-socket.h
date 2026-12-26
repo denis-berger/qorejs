@@ -3,6 +3,7 @@
 #include <QTcpSocket>
 #include <QtQmlIntegration>
 #include "gc-pin.h"
+#include "js-args.h"
 
 class EventTracker;
 
@@ -70,9 +71,10 @@ public:
 
     // QIODevice methods re-exposed as Q_INVOKABLE — V4 can't call plain
     // public methods, only Q_INVOKABLE, slots, and properties.
-    Q_INVOKABLE QByteArray readAll()          { return QIODevice::readAll(); }
-    Q_INVOKABLE QByteArray readLine()         { return QIODevice::readLine(); }
-    Q_INVOKABLE qint64     write(const QByteArray& d) { return QIODevice::write(d); }
+    Q_INVOKABLE QByteArray readAll()          { return toScript(QIODevice::readAll()); }
+    Q_INVOKABLE QByteArray readLine()         { return toScript(QIODevice::readLine()); }
+    Q_INVOKABLE bool       canReadLine() const { return QAbstractSocket::canReadLine(); }
+    Q_INVOKABLE qint64     write(const QJSValue& d) { return writeArg(*this, d); }
     Q_INVOKABLE void       close()            { QTcpSocket::close(); }
     Q_INVOKABLE bool       atEnd() const      { return QIODevice::atEnd(); }
 

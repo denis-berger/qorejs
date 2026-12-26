@@ -2,9 +2,11 @@
 
 #include <QSettings>
 
+#include "js-args.h"
+
 // JS-facing wrapper for QSettings. QSettings is already a QObject, so we
 // subclass directly and re-expose the non-slot methods as Q_INVOKABLE.
-// Constructors: 0-arg (default scope) or 2-arg (fileName + Format enum).
+// Constructors as Qt's: none, (organization[, application]), (fileName, format).
 // Slots (setValue, remove, clear, sync) are inherited and callable from V4.
 class JsSettings : public QSettings {
     Q_OBJECT
@@ -13,10 +15,22 @@ public:
     Q_INVOKABLE JsSettings() : QSettings() {}
     Q_INVOKABLE JsSettings(const QString& fileName, int format)
         : QSettings(fileName, QSettings::Format(format)) {}
+    Q_INVOKABLE explicit JsSettings(const QString& organization) : QSettings(organization) {}
+    Q_INVOKABLE JsSettings(const QString& organization, const QString& application)
+        : QSettings(organization, application) {}
 
     // Re-expose QSettings slots explicitly — inherited slots are not always
     // visible through newQMetaObject() in V4.
-    Q_INVOKABLE void    setValue(const QString& key, const QVariant& value) { QSettings::setValue(key, value); }
+    // Not a QVariant parameter: V4 puts an array or an object in there as a QJSValue,
+    // which QSettings writes in a form nobody can read.
+    Q_INVOKABLE void    setValue(const QString& key, const QJSValue& value) {
+        if (value.isCallable())
+            throwFor(this, QJSValue::TypeError, QStringLiteral("a function cannot be stored"));
+        else if (const auto bytes = bytesOf(value))
+            QSettings::setValue(key, *bytes);
+        else
+            QSettings::setValue(key, value.toVariant());
+    }
     Q_INVOKABLE void    remove(const QString& key)                          { QSettings::remove(key); }
     Q_INVOKABLE void    clear()                                             { QSettings::clear(); }
     Q_INVOKABLE void    sync()                                              { QSettings::sync(); }

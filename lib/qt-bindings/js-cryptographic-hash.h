@@ -13,20 +13,32 @@
 // QCryptographicHash.hash / QCryptographicHash.hashHex which are installed
 // as JS properties by register-all.cpp because V4 does not dispatch
 // Q_INVOKABLE static methods through newQMetaObject().
+//
+// An algorithm there is none (a misspelt QCryptographicHash.SHA256 is undefined, which as
+// a number means MD4) makes every call throw: the constructor cannot.
 class JsCryptographicHash : public QObject {
     Q_OBJECT
 
 public:
-    Q_INVOKABLE explicit JsCryptographicHash(int algo)
-        : QObject(nullptr), m_hash(QCryptographicHash::Algorithm(algo)) {}
+    Q_INVOKABLE explicit JsCryptographicHash(const QJSValue& algo)
+        : QObject(nullptr), m_algo(algorithm(algo)),
+          m_hash(m_algo.value_or(QCryptographicHash::Sha256)) {}
+
+    // The algorithm a script asks for, nothing when there is no such one.
+    static std::optional<QCryptographicHash::Algorithm> algorithm(const QJSValue& value);
+    // Whether there is one; throws in the engine of `self` if not.
+    static bool check(const QObject* self,
+                      const std::optional<QCryptographicHash::Algorithm>& algo);
 
     Q_INVOKABLE void       addData(const QJSValue& data) {
+        if (!check(this, m_algo))
+            return;
         if (const auto bytes = bytesArg(this, data))
             m_hash.addData(*bytes);
     }
-    Q_INVOKABLE QByteArray result() const                  { return m_hash.result(); }
-    Q_INVOKABLE QString    resultHex() const
-        { return QString::fromLatin1(m_hash.result().toHex()); }
+    Q_INVOKABLE QByteArray result() const
+        { return check(this, m_algo) ? m_hash.result() : QByteArray(); }
+    Q_INVOKABLE QString    resultHex() const { return QString::fromLatin1(result().toHex()); }
     Q_INVOKABLE void       reset()                         { m_hash.reset(); }
 
     enum Algorithm {
@@ -57,5 +69,6 @@ public:
     Q_ENUM(Algorithm)
 
 private:
+    std::optional<QCryptographicHash::Algorithm> m_algo;
     QCryptographicHash m_hash;
 };

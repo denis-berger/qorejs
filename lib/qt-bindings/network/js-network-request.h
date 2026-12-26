@@ -4,6 +4,8 @@
 #include <QtQmlIntegration>
 #include <QObject>
 
+#include "js-args.h"
+
 // Value-type wrapper for QNetworkRequest (not a QObject — use
 // QObject-with-member pattern, same as JsUrl / JsDir).
 class JsNetworkRequest : public QObject {
@@ -25,11 +27,12 @@ public:
         return m_req.header(QNetworkRequest::KnownHeaders(header));
     }
 
-    Q_INVOKABLE void setRawHeader(const QString& name, const QByteArray& value) {
-        m_req.setRawHeader(name.toUtf8(), value);
+    Q_INVOKABLE void setRawHeader(const QString& name, const QJSValue& value) {
+        if (const auto bytes = bytesArg(this, value))
+            m_req.setRawHeader(name.toUtf8(), *bytes);
     }
     Q_INVOKABLE QByteArray rawHeader(const QString& name) const {
-        return m_req.rawHeader(name.toUtf8());
+        return toScript(m_req.rawHeader(name.toUtf8()));
     }
     Q_INVOKABLE bool hasRawHeader(const QString& name) const {
         return m_req.hasRawHeader(name.toUtf8());

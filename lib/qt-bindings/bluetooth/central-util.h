@@ -13,10 +13,6 @@ class QObject;
 // `self` when it returns nothing.
 namespace CentralUtil {
 
-// The bytes of a value to write: an ArrayBuffer, a typed array, an array of byte
-// values, or a string (UTF-8).
-std::optional<QByteArray> bytesArg(const QObject* self, const QJSValue& value);
-
 // A local adapter's address; "" is the default adapter.
 std::optional<QBluetoothAddress> adapterArg(const QObject* self, const QString& address);
 

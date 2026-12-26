@@ -1,12 +1,14 @@
 #include "js-command-line-parser.h"
 #include "js-command-line-option.h"
+#include "event-tracker.h"
 #include "hard-exit.h"   // qore-core shared sentinel
+#include "js-args.h"
 
 #include <QCoreApplication>
-#include <QJSEngine>
-#include <QJSValue>
 #include <QTimer>
 #include <QTextStream>
+
+thread_local EventTracker* JsCommandLineParser::s_tracker = nullptr;
 
 // Abort the script synchronously with `code` by throwing a hard-exit sentinel
 // (lib/qore-core/hard-exit.h). Unlike the deferred exit() global — a request
@@ -20,15 +22,28 @@
 // here normally, but the JS frame for the call throws, aborting everything
 // after the process()/showHelp() call site.
 //
+// In a timer, a signal handler or a promise the throw ends that callback only, and
+// in QML just the handler: the exit is asked for as well. Not where auto-quit is off:
+// a REPL goes on, and after exit() the first code counts.
+//
 // Fallback (no JS engine attached — a bare embed without the runtime): a
 // deferred QCoreApplication::exit, the old non-terminal behavior.
-static void hardExit(QObject* self, int code)
+void JsCommandLineParser::hardExit(int code)
 {
-    if (auto* eng = qjsEngine(self)) {
-        eng->throwError(QJSValue::GenericError, qorejs::hardExitMessage(code));
+    QQmlEngine* engine = engineOf(this);
+    if (!engine) {
+        QTimer::singleShot(0, qApp, [code] { QCoreApplication::exit(code); });
         return;
     }
-    QTimer::singleShot(0, qApp, [code] { QCoreApplication::exit(code); });
+    if (s_tracker && !s_tracker->autoQuitDisabled()) {
+        const QJSValue exit = engine->globalObject().property(QStringLiteral("exit"));
+        if (exit.isCallable()) {
+            exit.call({ code });
+            // Qt would report the throw out of a signal handler as an error.
+            engine->setOutputWarningsToStandardError(false);
+        }
+    }
+    engine->throwError(QJSValue::GenericError, qorejs::hardExitMessage(code));
 }
 
 // -----------------------------------------------------------------------------
@@ -47,7 +62,7 @@ bool JsCommandLineParser::process(const QStringList& arguments)
 {
     if (!m_p.parse(arguments)) {
         QTextStream(stderr) << m_p.errorText() << "\n\n" << m_p.helpText();
-        hardExit(this, 1);
+        hardExit(1);
         return true;
     }
     // Only consult isSet() for options the script actually registered —
@@ -55,12 +70,12 @@ bool JsCommandLineParser::process(const QStringList& arguments)
     // unknown name, which would spam stderr on every process() call.
     if (m_hasHelp && m_p.isSet(QStringLiteral("help"))) {
         QTextStream(stdout) << m_p.helpText();
-        hardExit(this, 0);
+        hardExit(0);
         return true;
     }
     if (m_hasVersion && m_p.isSet(QStringLiteral("version"))) {
         QTextStream(stdout) << QCoreApplication::applicationVersion() << "\n";
-        hardExit(this, 0);
+        hardExit(0);
         return true;
     }
     return false;
@@ -68,7 +83,12 @@ bool JsCommandLineParser::process(const QStringList& arguments)
 
 bool JsCommandLineParser::process()
 {
-    return process(QCoreApplication::arguments());
+    // Of the application's arguments the first is qorejs itself, not the script.
+    const QQmlEngine* engine = engineOf(this);
+    const QJSValue argv = engine ? engine->globalObject().property(QStringLiteral("argv"))
+                                 : QJSValue();
+    return process(argv.isArray() ? argv.toVariant().toStringList()
+                                  : QCoreApplication::arguments());
 }
 
 // -----------------------------------------------------------------------------
@@ -76,11 +96,11 @@ bool JsCommandLineParser::process()
 void JsCommandLineParser::showHelp()
 {
     QTextStream(stdout) << m_p.helpText();
-    hardExit(this, 0);
+    hardExit(0);
 }
 
 void JsCommandLineParser::showVersion()
 {
     QTextStream(stdout) << QCoreApplication::applicationVersion() << "\n";
-    hardExit(this, 0);
+    hardExit(0);
 }

@@ -1,5 +1,6 @@
 #include "js-low-energy-characteristic.h"
 
+#include "js-args.h"
 #include "js-low-energy-descriptor.h"
 #include "js-low-energy-service.h"
 
@@ -24,7 +25,7 @@ void JsLowEnergyCharacteristic::refresh(const QByteArray& value)
 QString JsLowEnergyCharacteristic::uuid() const { return m_char.uuid().toString(); }
 QString JsLowEnergyCharacteristic::name() const { return m_char.name(); }
 bool    JsLowEnergyCharacteristic::isValid() const { return m_char.isValid(); }
-QByteArray JsLowEnergyCharacteristic::value() const { return m_value; }
+QByteArray JsLowEnergyCharacteristic::value() const { return toScript(m_value); }
 
 bool JsLowEnergyCharacteristic::readable() const
 { return m_char.properties() & QLowEnergyCharacteristic::Read; }

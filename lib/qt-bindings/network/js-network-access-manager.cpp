@@ -94,22 +94,24 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::get(QObject* request)
 
 // -----------------------------------------------------------------------------
 
-JsNetworkReplyWrapper* JsNetworkAccessManager::post(QObject* request, const QByteArray& data)
+JsNetworkReplyWrapper* JsNetworkAccessManager::post(QObject* request, const QJSValue& data)
 {
     const auto req = extractRequest(request);
-    if (!req)
+    const auto body = req ? bytesArg(this, data) : std::nullopt;
+    if (!body)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::post(*req, data));
+    return wrapReply(QNetworkAccessManager::post(*req, *body));
 }
 
 // -----------------------------------------------------------------------------
 
-JsNetworkReplyWrapper* JsNetworkAccessManager::put(QObject* request, const QByteArray& data)
+JsNetworkReplyWrapper* JsNetworkAccessManager::put(QObject* request, const QJSValue& data)
 {
     const auto req = extractRequest(request);
-    if (!req)
+    const auto body = req ? bytesArg(this, data) : std::nullopt;
+    if (!body)
         return nullptr;
-    return wrapReply(QNetworkAccessManager::put(*req, data));
+    return wrapReply(QNetworkAccessManager::put(*req, *body));
 }
 
 // -----------------------------------------------------------------------------

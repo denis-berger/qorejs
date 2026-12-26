@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJSValue>
 #include <QMimeDatabase>
 #include <QObject>
 #include <QString>
@@ -30,8 +31,8 @@ public:
     // Look up a MIME type by its canonical name, e.g. "text/plain".
     Q_INVOKABLE QVariantMap mimeTypeForName(const QString& name) const;
 
-    // Sniff from in-memory bytes (ArrayBuffer / QByteArray auto-converts).
-    Q_INVOKABLE QVariantMap mimeTypeForData(const QByteArray& data) const;
+    // Sniff from bytes in memory, or text.
+    Q_INVOKABLE QVariantMap mimeTypeForData(const QJSValue& data) const;
 
     // Convenience: preferred file suffix for a MIME name (empty if unknown).
     Q_INVOKABLE QString suffixForType(const QString& name) const;

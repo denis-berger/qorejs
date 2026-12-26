@@ -5,6 +5,7 @@
 #include <QVariantMap>
 #include <QtQmlIntegration>
 #include "gc-pin.h"
+#include "js-args.h"
 
 class EventTracker;
 
@@ -100,9 +101,10 @@ public:
     Q_INVOKABLE int     peerPort() const       { return QAbstractSocket::peerPort(); }
     Q_INVOKABLE bool    isValid() const        { return QAbstractSocket::isValid(); }
 
-    Q_INVOKABLE QByteArray readAll()          { return QIODevice::readAll(); }
-    Q_INVOKABLE QByteArray readLine()         { return QIODevice::readLine(); }
-    Q_INVOKABLE qint64     write(const QByteArray& d) { return QIODevice::write(d); }
+    Q_INVOKABLE QByteArray readAll()          { return toScript(QIODevice::readAll()); }
+    Q_INVOKABLE QByteArray readLine()         { return toScript(QIODevice::readLine()); }
+    Q_INVOKABLE bool       canReadLine() const { return QAbstractSocket::canReadLine(); }
+    Q_INVOKABLE qint64     write(const QJSValue& d) { return writeArg(*this, d); }
     Q_INVOKABLE void       close()            { QSslSocket::close(); }
     Q_INVOKABLE bool       atEnd() const      { return QIODevice::atEnd(); }
     Q_INVOKABLE void       abort()            { QAbstractSocket::abort(); }

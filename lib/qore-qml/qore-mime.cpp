@@ -1,5 +1,7 @@
 #include "qore-mime.h"
 
+#include "js-bytes.h"
+
 #include <QMimeType>
 
 namespace {
@@ -30,9 +32,10 @@ QVariantMap QoreMime::mimeTypeForName(const QString& name) const
     return toMap(m_db.mimeTypeForName(name));
 }
 
-QVariantMap QoreMime::mimeTypeForData(const QByteArray& data) const
+QVariantMap QoreMime::mimeTypeForData(const QJSValue& data) const
 {
-    return toMap(m_db.mimeTypeForData(data));
+    const auto bytes = bytesArg(this, data);
+    return bytes ? toMap(m_db.mimeTypeForData(*bytes)) : QVariantMap();
 }
 
 QString QoreMime::suffixForType(const QString& name) const

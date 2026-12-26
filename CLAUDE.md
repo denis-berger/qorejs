@@ -63,8 +63,8 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
 - **TUI is a standalone QML module** (`lib/tui/`, `import Tui`); qorejs only
   adds `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the import path, does NOT link it.
   `qoreml` = bare `QCoreApplication` + `QQmlEngine`, no globals.
-- **The `Qore` URI**: (a) `Process`, `FileSystemWatcher` (retain `EventTracker`)
-  registered imperatively by qorejs, dual-exposed `new QProcess()` / `Process {}`;
+- **The `Qore` URI**: (a) `Process`, `FileSystemWatcher` (the watcher retains the
+  `EventTracker`, a process only pins itself) registered imperatively by qorejs, dual-exposed `new QProcess()` / `Process {}`;
   (b) stateless singletons `Sys`/`Crypto`/`Bytes`/`Fs` in `lib/qore-qml`, aliased
   to bare JS globals; (c) optional `Qore.<Name>` plugins with two doors:
   `import Qore.<Name>` AND `require('qore:<name>')`. Details:

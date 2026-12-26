@@ -1,4 +1,5 @@
 #include "js-sql-query.h"
+#include "js-args.h"
 #include "js-sql-database.h"
 
 #include <QDate>
@@ -13,6 +14,8 @@
 #include <QTimeZone>
 #include <QVariantList>
 
+#include <cmath>
+
 // -----------------------------------------------------------------------------
 
 JsSqlQuery::JsSqlQuery(JsSqlDatabase* db)
@@ -23,14 +26,23 @@ JsSqlQuery::JsSqlQuery(JsSqlDatabase* db)
     // fail and lastError() will report it.
     if (!db)
         return;
-    setParent(db);
-    m_query = QSqlQuery(QSqlDatabase::database(db->internalConnName(), false));
+    if (QJSEngine* engine = qjsEngine(db))
+        m_database = engine->toScriptValue<QObject*>(db);
+    m_query = QSqlQuery(db->connection());
 }
 
 // -----------------------------------------------------------------------------
 
 bool JsSqlQuery::exec()
 {
+    const QVariantList bound = m_query.boundValues();
+    for (const QVariant& value : bound) {
+        if (value.typeId() == QMetaType::QVariantList) {
+            throwFor(this, QJSValue::TypeError,
+                     QStringLiteral("an array is bound, which is for execBatch()"));
+            return false;
+        }
+    }
     return m_query.exec();
 }
 
@@ -38,6 +50,7 @@ bool JsSqlQuery::exec()
 
 bool JsSqlQuery::exec(const QString& sql)
 {
+    m_prepared = false;
     return m_query.exec(sql);
 }
 
@@ -45,21 +58,41 @@ bool JsSqlQuery::exec(const QString& sql)
 
 bool JsSqlQuery::prepare(const QString& sql)
 {
-    return m_query.prepare(sql);
+    m_prepared = m_query.prepare(sql);
+    return m_prepared;
 }
 
 // -----------------------------------------------------------------------------
 
 void JsSqlQuery::bindValue(const QJSValue& placeholder, const QJSValue& value)
 {
-    QVariant v = jsToVariant(value);
+    const auto v = jsToVariant(value);
+    if (!v)
+        return;
     if (placeholder.isNumber()) {
-        m_query.bindValue(placeholder.toInt(), v);
-    } else {
-        QString name = placeholder.toString();
-        // Qt accepts ":name" form; users may pass "name" or ":name" — pass through.
-        m_query.bindValue(name, v);
+        // Qt makes room for as many values as the index says.
+        constexpr int kMost = 65535;
+        const double index = placeholder.toNumber();
+        if (!(index >= 0 && index < kMost)) {
+            throwFor(this, QJSValue::RangeError,
+                     QStringLiteral("placeholder index out of range: %1").arg(index));
+            return;
+        }
+        m_query.bindValue(int(index), *v);
+        return;
     }
+    QString name = placeholder.toString();
+    if (!name.startsWith(u':'))
+        name.prepend(u':');
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    // Qt drops the value. After a failed prepare() it is for exec() to tell.
+    if (m_prepared && !m_query.boundValueNames().contains(name)) {
+        throwFor(this, QJSValue::TypeError,
+                 QStringLiteral("the statement has no placeholder %1").arg(name));
+        return;
+    }
+#endif
+    m_query.bindValue(name, *v);
 }
 
 // -----------------------------------------------------------------------------
@@ -70,11 +103,15 @@ void JsSqlQuery::addBindValue(const QJSValue& valueOrArray)
         QVariantList list;
         const int n = valueOrArray.property("length").toInt();
         list.reserve(n);
-        for (int i = 0; i < n; ++i)
-            list.append(jsToVariant(valueOrArray.property(i)));
+        for (int i = 0; i < n; ++i) {
+            const auto v = jsToVariant(valueOrArray.property(i));
+            if (!v)
+                return;
+            list.append(*v);
+        }
         m_query.addBindValue(list);
-    } else {
-        m_query.addBindValue(jsToVariant(valueOrArray));
+    } else if (const auto v = jsToVariant(valueOrArray)) {
+        m_query.addBindValue(*v);
     }
 }
 
@@ -82,6 +119,17 @@ void JsSqlQuery::addBindValue(const QJSValue& valueOrArray)
 
 bool JsSqlQuery::execBatch()
 {
+    // Qt goes through the rows of the first and reads the others unchecked.
+    const QVariantList bound = m_query.boundValues();
+    for (const QVariant& value : bound) {
+        if (value.typeId() != QMetaType::QVariantList
+            || value.toList().size() != bound.first().toList().size()) {
+            throwFor(this, QJSValue::TypeError,
+                     QStringLiteral("execBatch() needs an array for every placeholder, all "
+                                    "of the same length"));
+            return false;
+        }
+    }
     return m_query.execBatch();
 }
 
@@ -239,10 +287,28 @@ void JsSqlQuery::clear()
 
 // -----------------------------------------------------------------------------
 
-QVariant JsSqlQuery::jsToVariant(const QJSValue& v)
+std::optional<QVariant> JsSqlQuery::jsToVariant(const QJSValue& v) const
 {
     if (v.isNull() || v.isUndefined())
         return QVariant();
+    if (v.isDate())
+        return v.toDateTime();
+    if (v.isObject()) {
+        if (const auto bytes = bytesOf(v))
+            return *bytes;
+        throwFor(this, QJSValue::TypeError,
+                 QStringLiteral("cannot bind %1: expected null, a boolean, a number, a "
+                                "string, a Date or bytes")
+                     .arg(v.isArray() ? QStringLiteral("an array") : v.toString()));
+        return std::nullopt;
+    }
+    if (v.isNumber()) {
+        // V4 has an int for small whole numbers only; the rest would be stored as REAL.
+        constexpr double kExact = 9007199254740992.0;       // 2^53
+        const double number = v.toNumber();
+        if (std::abs(number) <= kExact && number == std::floor(number))
+            return qint64(number);
+    }
     return v.toVariant();
 }
 
@@ -256,6 +322,9 @@ QJSValue JsSqlQuery::variantToJs(const QVariant& v) const
     if (!v.isValid() || v.isNull())
         return QJSValue(QJSValue::NullValue);
     switch (v.typeId()) {
+    case QMetaType::QByteArray:
+        return eng->toScriptValue(toScript(v.toByteArray()));
+
     case QMetaType::QDateTime: {
         qint64 ms = v.toDateTime().toMSecsSinceEpoch();
         return eng->evaluate(QStringLiteral("new Date(%1)").arg(ms));

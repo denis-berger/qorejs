@@ -63,8 +63,9 @@ public:
     }
 
     Q_INVOKABLE QStringList split(const QString& subject) const {
-        // Mirror String.prototype.split semantics: emit the segment before
-        // every match (even if empty) and always emit a trailing segment.
+        // The text before every match (even if empty) and the rest after the last. Not
+        // String.prototype.split: a pattern that matches nothing at all gives an empty
+        // text at both ends, and captured groups are not in the result.
         QStringList result;
         if (subject.isEmpty()) { result.append(QString()); return result; }
         auto it = m_re.globalMatch(subject);

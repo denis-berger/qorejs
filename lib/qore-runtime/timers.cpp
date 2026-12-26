@@ -1,5 +1,6 @@
 #include "timers.h"
 #include "event-tracker.h"
+#include "hard-exit.h"
 
 #include <QQmlEngine>
 #include <QTimer>
@@ -106,7 +107,7 @@ void Timers::fire(int handle)
     }
 
     const JsOutcome result = m_call(fn);
-    if (result.threw) {
+    if (result.threw && qorejs::hardExitCode(result.value) < 0) {
         qWarning("Uncaught exception in timer callback: %s",
                  qPrintable(result.summary()));
     }

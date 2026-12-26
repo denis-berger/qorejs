@@ -47,11 +47,12 @@ bool JsUdpSocket::bindAddress(const QString& address, int port, int mode)
 
 // -----------------------------------------------------------------------------
 
-qint64 JsUdpSocket::writeDatagram(const QByteArray& data,
+qint64 JsUdpSocket::writeDatagram(const QJSValue& data,
                                   const QString& host, int port)
 {
     const auto p = portArg(this, port);
-    return p ? QUdpSocket::writeDatagram(data, QHostAddress(host), *p) : -1;
+    const auto bytes = p ? bytesArg(this, data) : std::nullopt;
+    return bytes ? QUdpSocket::writeDatagram(*bytes, QHostAddress(host), *p) : -1;
 }
 
 // -----------------------------------------------------------------------------
@@ -82,7 +83,7 @@ QJSValue JsUdpSocket::receiveDatagram()
     if (!d.isValid())
         return QJSValue(QJSValue::NullValue);
     QJSValue out = engine->newObject();
-    out.setProperty(QStringLiteral("data"), engine->toScriptValue(d.data()));
+    out.setProperty(QStringLiteral("data"), engine->toScriptValue(toScript(d.data())));
     out.setProperty(QStringLiteral("senderAddress"), plainAddress(d.senderAddress()));
     out.setProperty(QStringLiteral("senderPort"), d.senderPort());
     out.setProperty(QStringLiteral("destinationAddress"), plainAddress(d.destinationAddress()));

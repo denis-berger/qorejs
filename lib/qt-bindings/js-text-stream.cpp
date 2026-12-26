@@ -2,8 +2,6 @@
 
 #include "js-args.h"
 
-#include <QQmlEngine>
-
 // -----------------------------------------------------------------------------
 
 JsTextStream::JsTextStream(const QJSValue& device)
@@ -30,9 +28,7 @@ JsTextStream::JsTextStream(const QJSValue& device)
 void JsTextStream::setEncoding(int enc)
 {
     if (enc < 0 || enc > QStringConverter::LastEncoding) {   // Qt indexes a table with it
-        if (QQmlEngine* engine = engineOf(this))
-            engine->throwError(QJSValue::RangeError,
-                               QStringLiteral("unknown encoding: %1").arg(enc));
+        throwFor(this, QJSValue::RangeError, QStringLiteral("unknown encoding: %1").arg(enc));
         return;
     }
     m_ts.setEncoding(QStringConverter::Encoding(enc));

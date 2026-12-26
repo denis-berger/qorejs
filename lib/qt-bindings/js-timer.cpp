@@ -1,5 +1,8 @@
 #include "js-timer.h"
 #include "event-tracker.h"
+#include "js-args.h"
+
+#include <limits>
 
 // -----------------------------------------------------------------------------
 
@@ -23,10 +26,31 @@ JsTimer::~JsTimer()
 
 // -----------------------------------------------------------------------------
 
-void JsTimer::start(int msec)
+static bool checkInterval(const QObject* self, double msec)
 {
+    if (msec >= 0 && msec <= std::numeric_limits<int>::max())
+        return true;
+    throwFor(self, QJSValue::RangeError,
+             QStringLiteral("interval out of range: %1 ms").arg(msec));
+    return false;
+}
+
+void JsTimer::start(double msec)
+{
+    if (!checkInterval(this, msec))
+        return;
     retainTracker();
-    QTimer::start(msec);
+    QTimer::start(int(msec));
+}
+
+// -----------------------------------------------------------------------------
+
+void JsTimer::setIntervalProp(double msec)
+{
+    if (!checkInterval(this, msec))
+        return;
+    QTimer::setInterval(int(msec));
+    emit intervalChanged();
 }
 
 // -----------------------------------------------------------------------------

@@ -45,8 +45,8 @@ references, so it accepts the object and unwraps it.)
 | `parser.positionalArguments()` | the non-option args |
 | `parser.errorText()` / `parser.helpText()` | last error / full help text |
 
-`process()` with no argument falls back to `QCoreApplication::arguments()`, so
-it works under hosts that define no `argv` (e.g. `qoreml`).
+`process()` with no argument takes `argv`, whose first entry is the script and does
+not count.
 
 ## `process()` is terminal
 
@@ -62,7 +62,9 @@ And it's **terminal in JS mode**: code after a triggered `process()` does **not*
 run. Unlike the [`exit()`](03-globals.md) global — which is *deferred*, so later
 code in the same block still executes — `process()` throws a hard-exit sentinel
 that unwinds the rest of the script at once. `main()` returns the carried code
-without entering the event loop.
+without entering the event loop. In a timer, a signal handler, a promise or a QML
+handler it ends that callback, and the script right after it. (In the REPL the
+session goes on.)
 
 ```js
 const parser = new QCommandLineParser()
@@ -78,6 +80,4 @@ running the script body.
 
 ## Notes
 
-- `process()` is JS-mode-only (QML swallows `onCompleted` throws). In QML, use
-  `parse()` + `isSet()` and react yourself.
 - See also: `tests/test-command-line-parser.js` for usage patterns.

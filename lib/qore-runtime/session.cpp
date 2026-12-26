@@ -1,6 +1,7 @@
 #include "session.h"
 
 #include "event-tracker.h"
+#include "js-bytes.h"
 #include "js-call.h"
 #include "repl.h"
 #include "require.h"
@@ -128,6 +129,8 @@ QJSValue toEngine(QJSEngine* engine, const QVariant& v)
             object.setProperty(it.key(), toEngine(engine, it.value()));
         return object;
     }
+    if (v.metaType() == QMetaType::fromType<QByteArray>())
+        return engine->toScriptValue(toScript(v.toByteArray()));
     return engine->toScriptValue(v);
 }
 

@@ -26,8 +26,8 @@ public:
     // Called once, when `finished` has been delivered.
     void settled();
 
-    Q_INVOKABLE QByteArray readAll()            { return m_reply->readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 n)       { return m_reply->read(readSize(*m_reply, n)); }
+    Q_INVOKABLE QByteArray readAll()            { return toScript(m_reply->readAll()); }
+    Q_INVOKABLE QByteArray read(qint64 n)       { return toScript(m_reply->read(readSize(*m_reply, n))); }
     Q_INVOKABLE qint64 bytesAvailable() const   { return m_reply->bytesAvailable(); }
     Q_INVOKABLE int    error() const            { return int(m_reply->error()); }
     Q_INVOKABLE QString errorString() const     { return m_reply->errorString(); }

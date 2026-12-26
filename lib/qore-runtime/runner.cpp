@@ -28,12 +28,9 @@ int exitCodeOf(const JsOutcome& outcome)
     // the throw already aborted the script body synchronously; return the
     // carried code silently so main() exits with it without entering the event
     // loop (no "Uncaught ..." noise). See plans/done/015-hard-exit.md.
-    if (outcome.value.isError()) {
-        const int code = qorejs::hardExitCode(
-            outcome.value.property(QStringLiteral("message")).toString());
-        if (code >= 0)
-            return code;
-    }
+    const int code = qorejs::hardExitCode(outcome.value);
+    if (code >= 0)
+        return code;
 
     QTextStream(stderr) << "Uncaught " << outcome.describe() << "\n";
     return 1;

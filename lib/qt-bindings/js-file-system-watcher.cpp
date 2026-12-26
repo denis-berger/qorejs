@@ -7,14 +7,37 @@ thread_local EventTracker* JsFileSystemWatcher::s_tracker = nullptr;
 
 // -----------------------------------------------------------------------------
 
-JsFileSystemWatcher::JsFileSystemWatcher() = default;
+JsFileSystemWatcher::JsFileSystemWatcher()
+{
+    watchForLosses();
+}
 
 // -----------------------------------------------------------------------------
 
 JsFileSystemWatcher::JsFileSystemWatcher(const QStringList& paths)
     : QFileSystemWatcher(paths)
 {
+    watchForLosses();
+    // Made by a script, which owns it from here on; GcPin leaves an object alone that
+    // no engine has seen. The second look, once it has an engine, lets the pin follow
+    // that engine.
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::JavaScriptOwnership);
     syncTracker();
+    QMetaObject::invokeMethod(this, [this] {
+        m_gcPin.unpin(this);
+        syncTracker();
+    }, Qt::QueuedConnection);
+}
+
+// -----------------------------------------------------------------------------
+
+void JsFileSystemWatcher::watchForLosses()
+{
+    // Queued: after the script's handlers, which may watch the file again.
+    connect(this, &QFileSystemWatcher::fileChanged, this, &JsFileSystemWatcher::syncTracker,
+            Qt::QueuedConnection);
+    connect(this, &QFileSystemWatcher::directoryChanged, this, &JsFileSystemWatcher::syncTracker,
+            Qt::QueuedConnection);
 }
 
 // -----------------------------------------------------------------------------

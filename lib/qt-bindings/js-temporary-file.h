@@ -27,11 +27,11 @@ public:
     Q_INVOKABLE void    setAutoRemove(bool b)            { QTemporaryFile::setAutoRemove(b); }
 
     // Re-exposed QFile/QIODevice methods (V4 quirk #16)
-    Q_INVOKABLE QByteArray readAll()                     { return QTemporaryFile::readAll(); }
-    Q_INVOKABLE QByteArray read(qint64 max)              { return QTemporaryFile::read(readSize(*this, max)); }
-    Q_INVOKABLE QByteArray readLine()                    { return QTemporaryFile::readLine(); }
-    Q_INVOKABLE QByteArray readLine(qint64 max)          { return QTemporaryFile::readLine(readSize(*this, max)); }
-    Q_INVOKABLE qint64     write(const QByteArray& d)    { return QTemporaryFile::write(d); }
+    Q_INVOKABLE QByteArray readAll()                     { return toScript(QTemporaryFile::readAll()); }
+    Q_INVOKABLE QByteArray read(qint64 max)              { return toScript(QTemporaryFile::read(readSize(*this, max))); }
+    Q_INVOKABLE QByteArray readLine()                    { return toScript(QTemporaryFile::readLine()); }
+    Q_INVOKABLE QByteArray readLine(qint64 max)          { return toScript(QTemporaryFile::readLine(readSize(*this, max))); }
+    Q_INVOKABLE qint64     write(const QJSValue& d)    { return writeArg(*this, d); }
     Q_INVOKABLE void       close()                       { QTemporaryFile::close(); }
     Q_INVOKABLE bool       atEnd() const                 { return QTemporaryFile::atEnd(); }
     Q_INVOKABLE qint64     size() const                  { return QTemporaryFile::size(); }

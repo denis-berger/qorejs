@@ -8,6 +8,8 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
+#include "js-args.h"
+
 // `QXmlStreamReader` / `QXmlStreamWriter` — streaming XML (Python
 // `xml.etree` / ElementTree, Node `sax`/pull). QtCore only (NOT QtXml's DOM).
 // The reader is a forward pull cursor the script drives in a loop; the writer
@@ -33,9 +35,9 @@
 //   w.writeEndDocument();
 //   w.asString();                          // "<?xml ...?><root x=\"1\">hi</root>"
 //
-// `attributes()` returns a name→value map (well-formed XML has unique attr
-// names per element). TokenType/Error enums are mirrored on the wrapper
-// (quirk #1 — inherited enums don't propagate through newQMetaObject).
+// `attributes()` returns a name→value map; a name with a prefix keeps it ("xlink:href"),
+// only so it is unique in its element. The TokenType/Error enums are mirrored: the Qt
+// classes are no QObjects, there is nothing to inherit them from.
 class JsXmlStreamReader : public QObject {
     Q_OBJECT
 
@@ -64,8 +66,13 @@ public:
     Q_ENUM(Error)
 
     Q_INVOKABLE JsXmlStreamReader() : QObject(nullptr) {}
-    Q_INVOKABLE explicit JsXmlStreamReader(const QString& xml) : QObject(nullptr), m_r(xml) {}
-    Q_INVOKABLE explicit JsXmlStreamReader(const QByteArray& xml) : QObject(nullptr), m_r(xml) {}
+    // Text, or bytes in the encoding the document names.
+    Q_INVOKABLE explicit JsXmlStreamReader(const QJSValue& xml) : QObject(nullptr) {
+        if (xml.isString())
+            m_r.addData(xml.toString());
+        else if (const auto bytes = bytesArg(this, xml))
+            m_r.addData(*bytes);
+    }
 
     // Advance. readNext() returns the new tokenType; readNextStartElement()
     // loops until a StartElement (true) or end/error (false).
@@ -83,12 +90,11 @@ public:
         return m_r.processingInstructionTarget().toString();
     }
 
-    // name → value (well-formed XML: unique attr names per element).
     Q_INVOKABLE QVariantMap attributes() const {
         QVariantMap m;
         const auto attrs = m_r.attributes();
         for (const auto& a : attrs)
-            m.insert(a.name().toString(), a.value().toString());
+            m.insert(a.qualifiedName().toString(), a.value().toString());
         return m;
     }
 
@@ -136,7 +142,7 @@ public:
     Q_INVOKABLE void setAutoFormatting(bool on)                 { m_w.setAutoFormatting(on); }
     Q_INVOKABLE bool autoFormatting() const                     { return m_w.autoFormatting(); }
 
-    Q_INVOKABLE QByteArray bytes() const   { return m_buf; }
+    Q_INVOKABLE QByteArray bytes() const   { return toScript(m_buf); }
     Q_INVOKABLE QString asString() const   { return QString::fromUtf8(m_buf); }
 
 private:

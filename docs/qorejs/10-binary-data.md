@@ -6,8 +6,9 @@ automatically by V4:
 - **Reading:** a `Q_INVOKABLE` that returns `QByteArray` yields a JS
   `ArrayBuffer`. `ArrayBuffer.prototype.toString()` is overridden to return the
   bytes as a **UTF-8** string.
-- **Writing:** a `Q_INVOKABLE` taking `QByteArray` accepts a JS `ArrayBuffer`
-  (auto-converted back).
+- **Writing:** what takes bytes (`write()`, `post()`, `addData()`, `Bytes.toHex()`, …)
+  accepts an `ArrayBuffer`, a typed array, an array of byte values (0…255) or a
+  string (as UTF-8). Anything else throws a `TypeError`.
 
 ```js
 const hash = QCryptographicHash.hash(file.readAll(), QCryptographicHash.Sha256)
@@ -15,8 +16,8 @@ const hash = QCryptographicHash.hash(file.readAll(), QCryptographicHash.Sha256)
 print(Bytes.toHex(hash))        // hex string for display
 ```
 
-This is V4's built-in `QByteArray` marshalling — qorejs relies on it rather than
-re-implementing it.
+Reading is V4's built-in `QByteArray` marshalling. An empty result is an empty
+`ArrayBuffer`.
 
 ## When you actually get bytes
 

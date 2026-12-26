@@ -86,14 +86,14 @@ parentMimeTypes[], valid }`; an unknown type has `valid: false`.
 
 ## qorejs-only async types
 
-These are the declarative QML forms of `QProcess` and `QFileSystemWatcher`, on
-the bare `Qore` URI. They keep qorejs's event-loop tracker alive, so they're
-qorejs-only (not in `qoreml`).
+These are the QML forms of `QProcess` and `QFileSystemWatcher`, on the bare
+`Qore` URI, qorejs-only (not in `qoreml`). They are started by a call, as in JS:
+what to run or watch is no property.
 
 | QML element | Wraps | Use |
 |-------------|-------|-----|
-| `Process` | `QProcess` | `Process { program: "…"; args: […]; onFinished: … }` |
-| `FileSystemWatcher` | `QFileSystemWatcher` | `FileSystemWatcher { paths: […]; onFileChanged: … }` |
+| `Process` | `QProcess` | `Process { id: p; onFinished: …; Component.onCompleted: p.start("ls", ["-l"]) }` |
+| `FileSystemWatcher` | `QFileSystemWatcher` | `FileSystemWatcher { id: w; onFileChanged: …; Component.onCompleted: w.addPath("…") }` |
 
 (In JS you just use `new QProcess()` / `new QFileSystemWatcher()` directly — see
 [The Qt surface](05-qt-surface.md).)
@@ -196,7 +196,7 @@ share one handler. See `examples/http-get.js`.
 | JS (`require('qore:sql')`) | QML (`import Qore.Sql`) |
 |-----------------------------|-------------------------|
 | `QSqlDatabase` (statics `addDatabase(driver)`, `drivers()`, `isDriverAvailable(name)`) | `SqlDatabase` |
-| `QSqlQuery` (`prepare`, `exec`, `next`, `value`, …) | `SqlQuery` |
+| `QSqlQuery` (`prepare`, `exec`, `next`, `value`, …) | — (made in JS: `new QSqlQuery(db)`) |
 
 ```js
 const { QSqlDatabase, QSqlQuery } = require("qore:sql")
@@ -212,6 +212,16 @@ q.bindValue(":n", "alice"); q.bindValue(":a", 30); q.exec()
 q.exec("SELECT name, age FROM people ORDER BY name")
 while (q.next()) console.log(q.value(0), q.value(1))
 ```
+
+`bindValue(placeholder, value)` takes the index or the name, with or without the
+colon, and throws for one the statement does not have. A value is `null`, a boolean,
+a number, a string, a `Date` or bytes; an array, an object or a function throws a
+`TypeError` (store `JSON.stringify(v)`). `addBindValue([…])` with one value per row
+is for `execBatch()`.
+
+A `SELECT` that is not read to its end keeps its lock until the query is collected:
+call `q.finish()` when you stop early. A second database under the name of an earlier
+one takes the connection over, and the earlier one is closed.
 
 #### SQLite gotchas
 
@@ -420,7 +430,7 @@ bus.subscribe("org.bluez", "", "org.freedesktop.DBus.Properties", "PropertiesCha
 
 | JS (`require('qore:serial')`) | QML (`import Qore.Serial`) |
 |--------------------------------|---------------------------|
-| `QSerialPort` (baud/parity/stop bits, `QSerialPort.*` enum values) | `SerialPort` |
+| `QSerialPort` (baud/parity/stop bits, `QSerialPort.*` enum values; `canReadLine()` / `readLine()`; `errorOccurred(ResourceError)` and a closed port when the device goes away) | `SerialPort` |
 | `QSerialPortInfo` (singleton: `availablePorts()`, `availablePortNames()`) | `SerialPortInfo` |
 
 ### `Qore.HttpServer`

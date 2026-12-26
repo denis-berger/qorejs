@@ -826,3 +826,10 @@ method; #11 was rewritten this way on Qt 6.8.2).
     `QTimer.start()`, not `start(0)`. A binding cannot tell `resolve(undefined)`
     from `resolve()` (Qt 6.8.2). Found 2026-12-25 with `PairingAgent`, where an
     empty `resolve()` accepts a pairing. Regression: `tests/test-v4-quirks.js` #43.
+
+44. **A null `QByteArray` reaches JS as a detached `ArrayBuffer`.** Its `byteLength` is
+    0 and `toString()` gives "", but `new Uint8Array(buffer)` throws "Type error"
+    (Qt 6.8.2: V4 calls a buffer detached when its data pointer is null). Qt returns a
+    null one wherever there is nothing to read, `QFile::readAll()` of an empty file for
+    one. An empty `QByteArray` that is not null is fine: `toScript()` in `js-bytes.h`.
+    Found 2026-12-25. Regression: `tests/test-v4-quirks.js` #44.

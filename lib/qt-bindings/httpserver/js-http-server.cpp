@@ -362,7 +362,7 @@ QJSValue JsHttpServer::requestObject(const QHttpServerRequest& req, const QStrin
     obj.setProperty(QStringLiteral("headers"), headers);
 
     // body (QByteArray) -> ArrayBuffer
-    obj.setProperty(QStringLiteral("body"), engine->toScriptValue(req.body()));
+    obj.setProperty(QStringLiteral("body"), engine->toScriptValue(toScript(req.body())));
     return obj;
 }
 

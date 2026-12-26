@@ -25,18 +25,20 @@ public:
     Q_INVOKABLE JsTimer();
     ~JsTimer() override;
 
-    Q_INVOKABLE void start(int msec);
+    // An interval is 0..2147483647 ms, anything else throws a RangeError: Qt would not
+    // start the timer. A double, because V4 wraps a number around to make an int of it.
+    Q_INVOKABLE void start(double msec);
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
 
     Q_INVOKABLE bool isActive() const     { return QTimer::isActive(); }
     Q_INVOKABLE bool isSingleShot() const { return QTimer::isSingleShot(); }
     Q_INVOKABLE void setSingleShot(bool s) { QTimer::setSingleShot(s); }
-    Q_INVOKABLE void setInterval(int msec) { setIntervalProp(msec); }
+    Q_INVOKABLE void setInterval(double msec) { setIntervalProp(msec); }
 
     Q_INVOKABLE int  timerId() const { return QTimer::timerId(); }
 
-    void setIntervalProp(int msec) { QTimer::setInterval(msec); emit intervalChanged(); }
+    void setIntervalProp(double msec);
 
 signals:
     void intervalChanged();

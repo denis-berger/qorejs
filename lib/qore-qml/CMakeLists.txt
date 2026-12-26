@@ -30,6 +30,8 @@ qt_add_qml_module(qore-qml-module
     SOURCES ${QORE_QML_SOURCES}
 )
 target_link_libraries(qore-qml-module PRIVATE Qt6::Core Qt6::Qml)
+# js-bytes.h, header-only; the library itself stays out.
+target_include_directories(qore-qml-module PRIVATE ${CMAKE_SOURCE_DIR}/lib/qore-core)
 target_compile_options(qore-qml-module PRIVATE -Wall -Wextra -Wpedantic)
 if(EMSCRIPTEN)
     target_compile_definitions(qore-qml-module PRIVATE QT_STATICPLUGIN)

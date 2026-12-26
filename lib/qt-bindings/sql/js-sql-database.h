@@ -3,12 +3,16 @@
 #include <QJSValue>
 #include <QtQmlIntegration>
 #include <QObject>
+#include <QSqlDatabase>
 #include <QString>
 
 // JS-facing wrapper for QSqlDatabase. Holds an auto-generated unique
-// connection name; the actual QSqlDatabase handle is looked up via
-// QSqlDatabase::database(m_connName) on each call, so close() can safely
-// remove the registry entry without leaving stale members behind.
+// connection name; the actual QSqlDatabase handle is looked up on each call
+// (connection()), so close() can safely remove the registry entry without
+// leaving stale members behind.
+//
+// As in Qt a second one under the same name takes the connection over. The first is
+// then closed for good, and leaves the connection of the second alone.
 //
 // close() is more aggressive than Qt's: it closes AND removeDatabase(),
 // freeing the registry slot. After close() the object must not be reopened.
@@ -49,12 +53,13 @@ public:
     Q_INVOKABLE QString  driverName() const;
     Q_INVOKABLE QString  connectionName() const { return m_connName; }
 
-    // Internal: used by JsSqlQuery to look up the underlying QSqlDatabase.
-    QString internalConnName() const { return m_connName; }
+    // Internal: the Qt connection, an invalid one after close().
+    QSqlDatabase connection() const;
 
 private:
     void initConnection(const QString& driver, const QString& connName);
 
+    bool ownsConnection() const;
+
     QString m_connName;
-    bool    m_closed = false;
 };

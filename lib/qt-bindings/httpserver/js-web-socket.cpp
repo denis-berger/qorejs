@@ -24,7 +24,8 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
     limitMessages(m_sock, kDefaultMaxMessage);
     connect(m_sock, &QWebSocket::connected, this, &JsWebSocketClient::connected);
     connect(m_sock, &QWebSocket::textMessageReceived, this, &JsWebSocketClient::message);
-    connect(m_sock, &QWebSocket::binaryMessageReceived, this, &JsWebSocketClient::binaryMessage);
+    connect(m_sock, &QWebSocket::binaryMessageReceived, this,
+            [this](const QByteArray& data) { emit binaryMessage(toScript(data)); });
     connect(m_sock, &QWebSocket::pong, this,
             [this](quint64 elapsed, const QByteArray&) { emit pong(double(elapsed)); });
     connect(m_sock, &QWebSocket::bytesWritten, this,

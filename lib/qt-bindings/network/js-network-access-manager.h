@@ -38,8 +38,8 @@ public:
     ~JsNetworkAccessManager() override;
 
     Q_INVOKABLE JsNetworkReplyWrapper* get(QObject* request);
-    Q_INVOKABLE JsNetworkReplyWrapper* post(QObject* request, const QByteArray& data);
-    Q_INVOKABLE JsNetworkReplyWrapper* put(QObject* request, const QByteArray& data);
+    Q_INVOKABLE JsNetworkReplyWrapper* post(QObject* request, const QJSValue& data);
+    Q_INVOKABLE JsNetworkReplyWrapper* put(QObject* request, const QJSValue& data);
     Q_INVOKABLE JsNetworkReplyWrapper* deleteResource(QObject* request);
     Q_INVOKABLE JsNetworkReplyWrapper* head(QObject* request);
 

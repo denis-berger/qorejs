@@ -40,11 +40,16 @@ public:
   connections itself: base-class destructors run when its members are gone.
   Tested in `tests/test-exit-live-objects.sh`; run the suite under ASAN after a
   change to teardown.
-- The engine is `engineOf(this)` (`js-args.h`), never a pointer set at registration:
-  the last `require()` on the thread, often a session's, would win.
-- Bytes from a script come in as a `QJSValue` through `bytesArg()` (`js-args.h`), never
-  as a `QByteArray` parameter: V4 makes an empty one of a typed array, silently. A size
-  goes through `readSize()`: Qt allocates it first, and aborts.
+- The engine is `engineOf(this)` (`js-bytes.h`), never a pointer set at registration:
+  the last `require()` on the thread, often a session's, would win. A constructor has
+  none yet: it cannot throw (`throwFor()` warns there) nor `GcPin`; the first call that
+  needs what is missing throws.
+- Bytes from a script come in as a `QJSValue` through `bytesArg()` (`js-bytes.h`; `write`
+  is `writeArg()`), never as a `QByteArray` parameter: V4 makes an empty one of a typed
+  array, silently. A size goes through `readSize()`: Qt allocates it first, and aborts.
+  The same for an array or object in a `QVariant` parameter: it is a `QJSValue` in there.
+- Bytes to a script go out through `toScript()`: V4 makes a detached buffer of a null
+  `QByteArray` (#44). The header-only `js-bytes.h` is also for `lib/qore-qml`.
 - Never `setParent()` an object a script holds to keep it alive: it then dies with its
   parent. Hold the script's `QJSValue` of it (`JsTextStream`) and watch `destroyed`.
 - A socket releases the tracker on `stateChanged(Unconnected)`: `disconnected` never
@@ -66,7 +71,7 @@ public:
 11. **Overloads dispatch by arity and `int`/`QString`** — test each overload.
     Can't disambiguate `qint64` vs `double` — one `double` overload routing
     internally (`js-locale.h`). Never name a method `toString` — use
-    `format`/`formatNumber`.
+    `format`/`formatNumber`: V4's own calls the one without parameters.
 12. **Wrapper objects can't be passed as `const JsFoo&`** — use `JsFoo*`,
     `QObject*`, `QString`, or primitives.
 13. **`Q_PROPERTY` shadows same-name `Q_INVOKABLE`** — one or the other.
@@ -166,3 +171,6 @@ public:
 - `q.size()` is `-1` for SELECTs; use `numRowsAffected()` for writes.
 - `lastInsertId()` truncates silently above 2^53.
 - `close()` calls `removeDatabase()` — irreversible.
+- A connection name belongs to one wrapper (`ownsConnection()`); a query holds the script's
+  value of its database and is nobody's child. Qt checks neither the index of `bindValue()`
+  nor the lengths in `execBatch()`, and crashes: both are checked here.

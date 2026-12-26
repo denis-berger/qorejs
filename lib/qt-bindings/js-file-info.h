@@ -19,6 +19,10 @@ public:
     Q_INVOKABLE explicit JsFileInfo(const QString& path) : QObject(nullptr), m_fi(path) {}
 
     Q_INVOKABLE void setFile(const QString& path) { m_fi.setFile(path); }
+    // What was read once stays until refresh(), unless setCaching(false).
+    Q_INVOKABLE void refresh()                    { m_fi.refresh(); }
+    Q_INVOKABLE bool caching() const              { return m_fi.caching(); }
+    Q_INVOKABLE void setCaching(bool on)          { m_fi.setCaching(on); }
 
     Q_INVOKABLE QString path() const              { return m_fi.path(); }
     Q_INVOKABLE QString absolutePath() const      { return m_fi.absolutePath(); }

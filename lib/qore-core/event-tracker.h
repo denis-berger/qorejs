@@ -26,6 +26,7 @@ public:
     // Inhibit auto-quit permanently. Called by exit() so the user-chosen
     // exit code can't be clobbered by a racing auto-quit-with-0.
     void disableAutoQuit() { m_disabled = true; }
+    bool autoQuitDisabled() const { return m_disabled; }
 
     // Override what "quit" means for this tracker. Default is
     // QCoreApplication::quit(), which only works on the main thread. Workers

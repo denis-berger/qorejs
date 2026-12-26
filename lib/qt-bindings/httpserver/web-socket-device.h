@@ -6,6 +6,8 @@
 
 #include <functional>
 
+#include "js-args.h"
+
 class QWebSocket;
 
 // WebSocketDevice — a QIODevice facade over a QWebSocket's BINARY channel, so a
@@ -49,8 +51,8 @@ public:
     // returned to JS are invisible — only slots/Q_INVOKABLE/properties are). The
     // C++ consumer (StreamTty) uses the QIODevice API directly; these exist so a
     // script can drive or observe the same stream.
-    Q_INVOKABLE QByteArray readAllBytes()                 { return QIODevice::readAll(); }
-    Q_INVOKABLE qint64     writeBytes(const QByteArray& d) { return QIODevice::write(d); }
+    Q_INVOKABLE QByteArray readAllBytes()                 { return toScript(QIODevice::readAll()); }
+    Q_INVOKABLE qint64     writeBytes(const QJSValue& d) { return writeArg(*this, d); }
     Q_INVOKABLE qint64     available() const              { return bytesAvailable(); }
     Q_INVOKABLE qint64     bytesToWrite() const override;
     bool   waitForBytesWritten(int msecs) override;

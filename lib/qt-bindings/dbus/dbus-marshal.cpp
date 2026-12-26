@@ -110,7 +110,7 @@ QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
     // QStringList), so convertDbusArgument's default branch lands here for
     // them: handle them HERE, or the two functions recurse until the stack
     // overflows. `ay` -> ArrayBuffer (the binary-data convention).
-    if (sig == QLatin1String("ay")) { QByteArray v;  arg >> v; return engine->toScriptValue(v); }
+    if (sig == QLatin1String("ay")) { QByteArray v;  arg >> v; return engine->toScriptValue(toScript(v)); }
     // `as` -> a real array, which a QStringList is not in V4 (quirk #10).
     if (sig == QLatin1String("as")) { QStringList v; arg >> v; return convertVariant(engine, v); }
 
@@ -144,7 +144,7 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
     case QMetaType::ULongLong:    return engine->toScriptValue(v.toULongLong());
     case QMetaType::Double:       return engine->toScriptValue(v.toDouble());
     case QMetaType::QString:      return engine->toScriptValue(v.toString());
-    case QMetaType::QByteArray:   return engine->toScriptValue(v.toByteArray());
+    case QMetaType::QByteArray:   return engine->toScriptValue(toScript(v.toByteArray()));
 
     case QMetaType::QStringList: {
         const auto sl = v.toStringList();

@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QStorageInfo>
 
+#include "js-args.h"
+
 // JS-facing wrapper for QStorageInfo. QStorageInfo is a value type, so this
 // wrapper holds a QStorageInfo member and forwards all calls.
 //
@@ -27,9 +29,9 @@ public:
     Q_INVOKABLE bool    isReadOnly() const          { return m_si.isReadOnly(); }
     Q_INVOKABLE bool    isRoot() const              { return m_si.isRoot(); }
     Q_INVOKABLE QString rootPath() const            { return m_si.rootPath(); }
-    Q_INVOKABLE QByteArray device() const           { return m_si.device(); }
-    Q_INVOKABLE QByteArray subvolume() const        { return m_si.subvolume(); }
-    Q_INVOKABLE QByteArray fileSystemType() const   { return m_si.fileSystemType(); }
+    Q_INVOKABLE QByteArray device() const           { return toScript(m_si.device()); }
+    Q_INVOKABLE QByteArray subvolume() const        { return toScript(m_si.subvolume()); }
+    Q_INVOKABLE QByteArray fileSystemType() const   { return toScript(m_si.fileSystemType()); }
     Q_INVOKABLE QString name() const                { return m_si.name(); }
     Q_INVOKABLE QString displayName() const         { return m_si.displayName(); }
     Q_INVOKABLE qint64  bytesTotal() const          { return m_si.bytesTotal(); }

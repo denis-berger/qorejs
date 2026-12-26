@@ -31,9 +31,9 @@ are re-exposed as `Q_INVOKABLE` forwarders.
 | `QTemporaryFile` | `open()` returns an auto-named temp file; `autoRemove` defaults on. |
 | `QTemporaryDir` | `path()`, `autoRemove`, `remove()`. |
 | `QDir` | added ctors; `entryList`, `mkdir` / `mkpath`, `removeRecursively`, `exists`, …; `Filter` / `SortFlag` enums mirrored. |
-| `QFileInfo` | stat-like: `size`, `isFile()` / `isDir()`, `lastModified()`, `permissions`, … |
+| `QFileInfo` | stat-like: `size`, `isFile()` / `isDir()`, `lastModified()`, `permissions`, … Keeps what it read first; `refresh()` looks again, `setCaching(false)` always does. |
 | `QStorageInfo` | mounted volumes via an index API (V4 can't marshal `QList<QStorageInfo>`): `mountedVolumesCount()` + `mountedVolume(i)`, plus `root()`. |
-| `QFileSystemWatcher` | async — watch paths, get `fileChanged` / `directoryChanged` signals. Keeps the loop alive while watching. |
+| `QFileSystemWatcher` | async — watch paths, get `fileChanged` / `directoryChanged` signals. Keeps the loop alive while watching. A file that is deleted, or replaced by another (as most editors save), is no longer watched: `addPath()` it again in the handler. |
 | `QTextStream` | construct on a device: `new QTextStream(fileObj)`; `readLine`, `readAll`, `write`, `seek`, `atEnd`. Keeps the device from being collected, but does not own it: go on using it, or put another stream on it. |
 | `QIODevice` | **enum-only** (not instantiable) — `QIODevice.ReadOnly`, `.WriteOnly`, `.Text`, etc. for `open()` modes. |
 
@@ -52,7 +52,7 @@ f.close()
 
 | Global | Notes |
 |--------|-------|
-| `QProcess` | `start(prog, args)`, `waitForFinished()`, `readAllStandardOutput()` / `readAllStandardError()`, `write`, `exitCode`, `state`; enums `ProcessState`, `ExitStatus`, `ProcessError`, `ProcessChannelMode` mirrored. Also declarative as `Process {}` in QML (`import Qore`). |
+| `QProcess` | `start(prog[, args])`, `waitForFinished()`, `readAllStandardOutput()` / `readAllStandardError()`, `canReadLine()` / `readLine()` / `readAll()` (standard output, or what `setReadChannel(1)` chose), `write`, `exitCode`, `state`; `startDetached(prog[, args[, dir]])` with the environment, directory and files set before. `setEnvironment({…})` replaces the whole environment; a `null` value leaves a variable out. A running process is not collected when the script drops it, and does not keep the script running; enums `ProcessState`, `ExitStatus`, `ProcessError`, `ProcessChannelMode` mirrored. Also declarative as `Process {}` in QML (`import Qore`). |
 
 ## System
 
@@ -60,22 +60,22 @@ f.close()
 |--------|-------|
 | `QSysInfo` | singleton — `machineHostName()`, `kernelVersion()`, `kernelType()`, `productType()` / `productVersion()`, `currentCpuArchitecture()`, `machineUniqueId()` (→ ArrayBuffer). |
 | `QStandardPaths` | singleton — `writableLocation(type)`, `standardLocations(type)`, `findExecutable(name)`, `locate(type, file)`; `StandardLocation` enum (e.g. `AppLocalDataLocation`, `ConfigLocation`). |
-| `QSettings` | persistent config — `setValue` / `value` / `remove`, `beginGroup`, arrays; `Format` (`NativeFormat`, `IniFormat`), `Status` enums. |
+| `QSettings` | persistent config — `new QSettings("Org", "App")` or `new QSettings(path, QSettings.IniFormat)`; `setValue` / `value` / `remove`, `beginGroup`, arrays; `Format` (`NativeFormat`, `IniFormat`), `Status` enums. Values are what JSON has, a `Date` or bytes; from an INI file numbers and booleans come back as text. |
 
 ## Time
 
 | Global | Notes |
 |--------|-------|
-| `QDateTime` | ctors incl. `QDateTime(isoString)`. **`format(fmt)`** — renamed from `toString(fmt)` (the `toString()`-vs-`toString(fmt)` overload shape mis-dispatched in V4). Bare `toString()` still returns ISO. |
+| `QDateTime` | ctors incl. `QDateTime(isoString)`. **`format(fmt)`** — renamed from `toString(fmt)` (the `toString()`-vs-`toString(fmt)` overload shape mis-dispatched in V4). Bare `toString()` still returns ISO. `addDays(n)`, `addMonths(n)`, `addSecs(n)`, … change the object and return nothing, unlike Qt's. |
 | `QElapsedTimer` | monotonic — `start()`, `restart()`, `elapsed()` (ms), `nsecsElapsed()`, `hasExpired(ms)`. |
-| `QTimer` | `new QTimer()`; `start(ms)` / `start()` / `stop`, `isActive`, `singleShot` / `interval`; `timeout` signal. Keeps the loop alive while running. |
+| `QTimer` | `new QTimer()`; `start(ms)` / `start()` / `stop`, `isActive`, `singleShot` / `interval`; `timeout` signal. A time outside 0…2147483647 ms throws a `RangeError`. Keeps the loop alive while running. |
 
 ## Strings & parsing
 
 | Global | Notes |
 |--------|-------|
 | `QRegularExpression` | ctors incl. `(pattern, options)`; `match(s)` → bool, `capture(s)` → `QStringList` (index 0 = whole match), `allCaptures`, `split`, `replace`; `PatternOption` enum. |
-| `QUrl` | `new QUrl(str)`; `scheme` / `host` / `path` / `query`, `toLocalFile`, `isValid`; `ParsingMode`, `UrlFormattingOption` enums. |
+| `QUrl` | `new QUrl(str)`; `scheme` / `host` / `path` / `query`, `toLocalFile`, `isValid`; `setUrl(str, mode)` with a `ParsingMode`, `url(options)` / `toDisplayString(options)` with `UrlFormattingOption` flags. |
 
 ## Locale & formatting
 
@@ -90,15 +90,15 @@ Value-type globals for binary and XML (de)serialization — each holds a backing
 
 | Global | Notes |
 |--------|-------|
-| `QDataStream` | typed, endian-aware pack/unpack. `new QDataStream()` (write) or `new QDataStream(arrayBuffer)` (read). `writeInt8/16/32/64`, `writeUInt*`, `writeFloat` / `writeDouble`, `writeBytes(buf)`; matching `readInt*` / `readUInt*` / `readFloat` / `readDouble` / `readBytes(len)`; `atEnd`, `pos`, `size`, `skip(n)`, `status()` / `resetStatus()`, `bytes()` → `ArrayBuffer`; `ByteOrder` (`BigEndian` / `LittleEndian`) + `Status` enums. **Primitive ops only** — no Qt-framed `<<` on containers/strings. 64-bit and `uint32` values pass as JS `double` (precision caveat above 2⁵³). |
-| `QXmlStreamReader` | pull cursor. `new QXmlStreamReader(str)` (or `ArrayBuffer`); `readNext()` / `readNextStartElement()` / `readElementText()`, `tokenType()`, `name()`, `text()`, `attributes()` → object, `isStartElement()` / `isEndElement()` / …, `atEnd()`, `hasError()` / `error()` / `errorString()`, `lineNumber` / `columnNumber`; `TokenType` / `Error` enums (Qt6's non-contiguous values are mirrored verbatim — `StartDocument=2`, `StartElement=4`, …). |
+| `QDataStream` | typed, endian-aware pack/unpack. `new QDataStream()` (write) or `new QDataStream(bytes)` (read). `writeInt8/16/32/64`, `writeUInt*`, `writeFloat` / `writeDouble`, `writeBytes(buf)`; matching `readInt*` / `readUInt*` / `readFloat` / `readDouble` / `readBytes(len)` (what is there, at most `len`); `atEnd`, `pos`, `size`, `skip(n)`, `status()` / `resetStatus()`, `bytes()` → `ArrayBuffer`; `ByteOrder` (`BigEndian` / `LittleEndian`) + `Status` enums. **Primitive ops only** — no Qt-framed `<<` on containers/strings. 64-bit and `uint32` values pass as JS `double` (precision caveat above 2⁵³). |
+| `QXmlStreamReader` | pull cursor. `new QXmlStreamReader(str)` (or bytes); `readNext()` / `readNextStartElement()` / `readElementText()`, `tokenType()`, `name()`, `text()`, `attributes()` → object (a name with a prefix keeps it: `xml:lang`), `isStartElement()` / `isEndElement()` / …, `atEnd()`, `hasError()` / `error()` / `errorString()`, `lineNumber` / `columnNumber`; `TokenType` / `Error` enums (Qt6's non-contiguous values are mirrored verbatim — `StartDocument=2`, `StartElement=4`, …). |
 | `QXmlStreamWriter` | `new QXmlStreamWriter()`; `writeStartDocument()`, `writeStartElement(name)` / `writeEndElement()`, `writeAttribute(k, v)`, `writeCharacters(t)`, `writeTextElement(name, t)`, `writeCDATA`, `writeComment`, `setAutoFormatting(bool)`; read the result with `asString()` or `bytes()` → `ArrayBuffer`. |
 
 ## Crypto
 
 | Global | Notes |
 |--------|-------|
-| `QCryptographicHash` | streaming: `new QCryptographicHash(algo)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. Data is an `ArrayBuffer`, a typed array, an array of byte values or a string (UTF-8); anything else throws a `TypeError`. **One-shot statics** `QCryptographicHash.hash(data, algo)` / `.hashHex(...)`; `Algorithm` enum (`Sha256`, `Md5`, `Sha512`, …). |
+| `QCryptographicHash` | streaming: `new QCryptographicHash(algo)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. Data is an `ArrayBuffer`, a typed array, an array of byte values or a string (UTF-8); anything else throws a `TypeError`. **One-shot statics** `QCryptographicHash.hash(data, algo)` / `.hashHex(...)`; `Algorithm` enum (`Sha256`, `Md5`, `Sha512`, …); one there is none throws a `TypeError`. |
 | `QMessageAuthenticationCode` | HMAC, same shape: `new QMessageAuthenticationCode(algo, key)`, `setKey(key)`, `addData(bytes)`, `result()` / `resultHex()`, `reset()`. **One-shot statics** `QMessageAuthenticationCode.hash(message, key, algo)` / `.hashHex(...)`. `algo` is a `QCryptographicHash` value (`QCryptographicHash.Sha256`). Without a key `result()` throws; an empty key that is meant is `setKey("")`. |
 
 `QByteArray` results come back as `ArrayBuffer` — see

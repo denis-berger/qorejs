@@ -15,7 +15,8 @@ class EventTracker;
 //
 // Retains the auto-quit tracker while at least one path is being watched
 // so `new QFileSystemWatcher(); w.addPath(p); w.fileChanged.connect(...)`
-// doesn't immediately auto-quit after top-level returns.
+// doesn't immediately auto-quit after top-level returns. Qt stops watching a file that
+// is deleted or replaced, and tells only through files(): looked at after each signal.
 class JsFileSystemWatcher : public QFileSystemWatcher {
     Q_OBJECT
 
@@ -34,6 +35,7 @@ public:
     Q_INVOKABLE QStringList directories() const                   { return QFileSystemWatcher::directories(); }
 
 private:
+    void watchForLosses();
     void syncTracker();
 
     static thread_local EventTracker* s_tracker;

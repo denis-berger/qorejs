@@ -29,6 +29,7 @@ public:
 
     Q_INVOKABLE bool isValid() const { return m_dt.isValid(); }
 
+    // Unlike Qt's, these change the object and return nothing.
     Q_INVOKABLE void addDays(qint64 n)    { m_dt = m_dt.addDays(n); }
     Q_INVOKABLE void addMonths(int n)     { m_dt = m_dt.addMonths(n); }
     Q_INVOKABLE void addYears(int n)      { m_dt = m_dt.addYears(n); }
