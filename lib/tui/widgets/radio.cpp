@@ -120,8 +120,15 @@ void TuiRadioButton::setChecked(bool v)
     // A direct (programmatic) check must still enforce exclusivity through the
     // enclosing set. selectButton() is re-entrancy-guarded, so the setChecked()
     // calls it drives on the siblings (and back on us) don't recurse.
-    if (v && m_set)
-        m_set->selectButton(this, /*userInitiated=*/false);
+    if (TuiRadioSet* s = v ? set() : nullptr)
+        s->selectButton(this, /*userInitiated=*/false);
+}
+
+// -----------------------------------------------------------------------------
+
+TuiRadioSet* TuiRadioButton::set() const
+{
+    return qobject_cast<TuiRadioSet*>(m_parentItem);
 }
 
 // -----------------------------------------------------------------------------
@@ -130,7 +137,8 @@ void TuiRadioButton::setChecked(bool v)
 // active focus. Standalone (no set), fall back to the button's own focus.
 bool TuiRadioButton::highlighted() const
 {
-    return m_set ? (m_set->hasActiveFocus() && m_checked) : hasActiveFocus();
+    const TuiRadioSet* s = set();
+    return s ? (s->hasActiveFocus() && m_checked) : hasActiveFocus();
 }
 
 // -----------------------------------------------------------------------------
@@ -218,8 +226,8 @@ void TuiRadioButton::mousePressEvent(TuiMouseEvent* ev)
 void TuiRadioButton::activate()
 {
     bool was = m_checked;
-    if (m_set) {
-        m_set->selectButton(this, /*userInitiated=*/true);
+    if (TuiRadioSet* s = set()) {
+        s->selectButton(this, /*userInitiated=*/true);
     } else if (!m_checked) {
         m_checked = true;
         emit checkedChanged();
@@ -274,12 +282,7 @@ void TuiRadioSet::componentComplete()
 {
     TuiItem::componentComplete();
 
-    // QML children are appended through the `data` default property, which
-    // bypasses insertChild — so adopt them here, once the tree is built.
-    // (insertChild() adopts radios added later, e.g. via Repeater.)
     QVector<TuiRadioButton*> rs = radios();
-    for (TuiRadioButton* rb : rs)
-        rb->m_set = this;
 
     // The set is the focusable; its active-focus changes flip the checked
     // button's highlight. (The activeFocusChanged itself re-renders the screen,
@@ -302,15 +305,6 @@ void TuiRadioSet::componentComplete()
         initial = 0;
     if (initial >= 0)
         selectButton(rs[initial], /*userInitiated=*/false);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRadioSet::insertChild(int index, TuiItem* child)
-{
-    TuiItem::insertChild(index, child);
-    if (auto* rb = qobject_cast<TuiRadioButton*>(child))
-        rb->m_set = this;
 }
 
 // -----------------------------------------------------------------------------

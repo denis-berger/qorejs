@@ -54,12 +54,13 @@ protected:
 private:
     friend class TuiRadioSet;
     void activate();   // user select: check + notify
+    // The set it is in, for the exclusivity. Asked for each time: a button may move.
+    TuiRadioSet* set() const;
 
     QString m_text;
     bool    m_checked = false;
     int     m_fg = -1;
     int     m_bg = -1;
-    TuiRadioSet* m_set = nullptr;   // enclosing set, set when adopted (exclusivity)
 };
 
 // Container owning mutual exclusion across its RadioButton children. Lays them
@@ -79,7 +80,6 @@ public:
     QString currentValue() const;
 
     void componentComplete() override;
-    void insertChild(int index, TuiItem* child) override;
     // The set is the single focus stop: Up/Down/Home/End move+select among the
     // radios (radio groups select on move); Space/Enter re-activate the current
     // one.  Left/Right bubble for inter-control directional navigation.
