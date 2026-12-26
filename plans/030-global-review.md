@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-14 done. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-14 done, slice 15 reviewed. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -28,7 +28,7 @@ changes to a finished slice need only a diff review from there.
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | done | `5a89eda` |
 | 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | done | `687e690` |
 | 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | done | `2801d8a` |
-| 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | open | |
+| 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | reviewed, triage | `eb34c63` |
 
 ## Procedure per slice
 
@@ -401,6 +401,18 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R14-19 | low | docs | Not documented: `QOREJS_SERVE_DOCS`, `--ble-phy`, `QOREJS_BLE_PHY`, `QOREJS_BLE_PHY_ALLOW`, `addImportPath()`, `importPaths()`. Two dead anchors (`#exit-two-kinds`), two references to a list of quirks that `CLAUDE.md` no longer has. `examples/README.md` leaves out 23 examples. | fixed (`9dd810a`) |
 | R14-20 | low | `tests/run-tests.sh` | One test after the other. With 8 at a time the suite takes about a minute and has been stable in this review. | fixed (`9dd810a`) |
 | R14-21 | low | tests | Coverage: 88% of the lines of `lib` and `app`. Never called, among others: most of `QSqlDatabase` and `QSerialPort`, `QHttpServer` routes with more than one argument, `QHostInfo.reverse()`, the sync functions of the sockets, insert and delete of lines in the terminal emulator, colour setters of the widgets. Called by hand now: right, except R14-1, R14-2 and R14-6. Four files in `tests` are used by nothing. | fixed (`9dd810a`) |
+| R15-1 | high | `js-http-server.cpp` | Nothing closes an HTTP connection that sends no request. About 250 of them (limit 256 files), or 1050 (limit 1024), make a serve host unreachable without any login, and it then uses a whole CPU core: the port stays readable while `accept()` fails. It recovers when they leave. | open |
+| R15-2 | medium | `js-tcp-server.cpp`, `log/net/network-backend.cpp` | The same full CPU core in a `QTcpServer` that has no file left (measured). The listener of the network log uses the same Qt class without a guard (read, not measured). | open |
+| R15-3 | medium | `cli.js` (`cellWidth`) | An own, shorter table of character widths than `tui::charWidth()`: 76504 code points differ. `✅ ok` counts 4 cells and takes 5, so the columns after it are shifted. | open |
+| R15-4 | medium | `cli.js` (`runVerb`) | A verb that returns a promise prints `[object Promise]` with `ok: true`; its failure is not seen. | open |
+| R15-5 | medium | `worker.cpp` | The host cannot learn that its worker failed: the error only goes to stderr, `onerror` is never called. | open |
+| R15-6 | medium | `worker.cpp` | `Sys`, `Fs`, `Crypto`, `Bytes` and `Log` are undefined in a worker. Not documented. | open |
+| R15-7 | low | `ScrollView` | The scroll bar covers the last column of the content: `123456789X` shows no `X`. | open |
+| R15-8 | low | `TuiPopup` | `closeOnClickOutside` has no effect with `modal: false`, and the table in the docs does not say so. | open |
+| R15-9 | low | `js-web-socket.cpp` | `send()` on an accepted `WebSocket` after it closed throws `Property 'send' of object TypeError: Type error is not a function`; one opened by the script returns 0 and warns. | open |
+| R15-10 | low | `lib/tui-qml` | `_paintStyled` is there twice, 31 lines (`Label.qml`, `List.qml`). | open |
+| R15-11 | low | `js-ssl-socket.h`, docs | `connectToHost()` lacks the form with an open mode that `QTcpSocket` has. The differences of (c) are not documented in one place. | open |
+| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | open |
 
 ## Status record
 
@@ -967,3 +979,32 @@ Carried over to later slices:
 - Quirk #41 (late-written documents) is in Qt 6.11.3 already; `test-device-local.js` ran into it.
 - Not checked: `ci.yml` and `release.yml` on GitHub, no remote of this clone is there; arm64 and
   armhf packages; the serial functions with a real adapter.
+
+### Slice 15 — cross-cutting (started 2026-12-26)
+
+- Method: (a) layering by link dependencies and includes; (b) duplicated code by script;
+  (c) the script API by reflection; (d) the fixes of slices 1 to 14 read a second time (13,000 new
+  lines since each slice was read); (e) the suite under AddressSanitizer and UBSAN and the clang
+  analyzer again; (f) the parked ideas.
+- (a) Clean: no QtQuick, no private Qt headers, plugins link `libqore-core` only, `qoreml`, `Tui`,
+  `Log`, `Wui` none of ours. `lib/qore-qml` uses the header-only `js-bytes.h` on purpose.
+- (b) 282 duplicated lines in `lib` and `app`: `repl-tui.qml` / `cli-tui.qml` (64),
+  `js-keys.h` / `tui-keys.h` (36), `device-client.js` / `wui.js` (44), `Label.qml` / `List.qml` (31).
+- (c) 53 classes, coherent. Differences: errors come as `error` (`WebSocket`, `RttSession`) or
+  `errorOccurred` (all others), `listen()` returns the port (`HttpServer`) or a bool
+  (`QTcpServer`), `readLine()` of sockets, serial port and process takes no maximum.
+- (d) All 14 read again. One new finding, in slice 13 (character width in the CLI).
+- (e) AddressSanitizer and UBSAN: 398 tests, no report. Nine tests failed because of the tool: five
+  compare memory growth, four preload a library (without the check of the link order three of those
+  pass, the fourth compares memory growth too).
+- (e) ThreadSanitizer, for the first time: 37 tests of workers, sessions, signals, log and SQL, no
+  race in our code. Not built for it: D-Bus, Bluetooth, serial, J-Link.
+- (e) Clang analyzer: 7 reports, 3 in Qt headers or seen in slice 0, the other 4 false.
+- (f) Parked ideas that became findings: R15-1, R15-4 to R15-10, R15-12.
+- (f) Proposed to drop: `exit()` in a worker ends the process (to be documented); `x` and `y`
+  (documented); skipping frames for a slow peer (it is dropped, tested); `perViewer` changed at
+  runtime and nested routes per viewer; `phyOf` (an entry goes when the link ends); `Shift` guessed
+  from a US keyboard; line drawing, query answers and cursor key mode in the emulator; one session per
+  CLI tree; `lib/bluez-*.js` beside the elements (the docs should recommend the elements); the other
+  duplicated code, which belongs to separate libraries.
+- (f) Proposed for later, with a plan: a `Repeater` that keeps its delegates when the model changes.
