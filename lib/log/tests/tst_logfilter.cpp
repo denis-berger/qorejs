@@ -28,6 +28,30 @@ private slots:
         QVERIFY(f.accepts(rec("any", QtCriticalMsg)));
     }
 
+    void unknownLevelChangesNothing()
+    {
+        LogFilter f;
+        QVERIFY(f.setFilter(QStringLiteral("net"), QStringLiteral("err")));
+        QVERIFY(!f.setFilter(QStringLiteral("net"), QStringLiteral("wanr")));
+        QVERIFY(!f.setDefaultLevel(QStringLiteral("loud")));
+        QVERIFY(!f.accepts(rec("net", QtWarningMsg)));
+        QVERIFY(f.accepts(rec("db", QtDebugMsg)));
+    }
+
+    // Such a pattern can come from a client of NetworkBackend.
+    void globWithManyStarsIsQuick()
+    {
+        LogFilter f;
+        f.setDefaultLevel(QStringLiteral("off"));
+        f.setFilter(QStringLiteral("a*").repeated(40) + u'b', QStringLiteral("dbg"));
+        const QByteArray name(400, 'a');
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!f.accepts(rec(name.constData(), QtInfoMsg)));
+        QVERIFY(f.accepts(rec((name + 'b').constData(), QtInfoMsg)));
+        QVERIFY2(t.elapsed() < 100, qPrintable(QString::number(t.elapsed())));
+    }
+
     void exactKey()
     {
         LogFilter f;

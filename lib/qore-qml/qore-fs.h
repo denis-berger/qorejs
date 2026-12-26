@@ -14,7 +14,9 @@
 // stateful C++ iterator across the V4 boundary). A nonexistent or unreadable
 // directory yields an empty array, not an error. Hidden entries (dotfiles) are
 // INCLUDED everywhere — "list everything, you filter" — which differs from
-// Python glob, where `*` skips leading dots. Symlinked subdirectories are NOT
+// Python glob, where `*` skips leading dots. So are devices, pipes, sockets and links
+// that lead nowhere: do not open all that walk() finds, a pipe waits for its other end.
+// Patterns are case-sensitive, as the file system. Symlinked subdirectories are NOT
 // followed during walk(), so cyclic trees can't loop. Pure QtCore.
 class QoreFs : public QObject {
     Q_OBJECT
@@ -52,6 +54,10 @@ public:
     // shutil.rmtree. False, and nothing removed, for an empty path, a file and a link to a
     // directory; true for what is not there.
     Q_INVOKABLE bool removeTree(const QString& dir) const;
-    Q_INVOKABLE bool copyTree(const QString& src, const QString& dst) const;   // recursive copy
+    // shutil.copytree. Links are copied as links; new directories get the permissions of
+    // theirs. False, and nothing copied, for a copy into the tree itself. False too if
+    // something could not be copied (a device, a pipe, a file that is there already): the
+    // rest is there then.
+    Q_INVOKABLE bool copyTree(const QString& src, const QString& dst) const;
     Q_INVOKABLE bool mkpath(const QString& dir) const;                         // os.makedirs
 };

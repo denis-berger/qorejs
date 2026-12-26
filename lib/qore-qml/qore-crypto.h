@@ -25,9 +25,9 @@ public:
     Q_INVOKABLE QByteArray randomBytes(int n) const;
 
     // Uniform random integer in [lo, hi). With one argument, [0, hi).
-    // Bounds are clamped to 32-bit; JS numbers above 2^53 aren't representable.
-    Q_INVOKABLE qint64 randomInt(int hi) const;
-    Q_INVOKABLE qint64 randomInt(int lo, int hi) const;
+    // Bounds are clamped to +-2^53, the integers that a JS number has.
+    Q_INVOKABLE qint64 randomInt(double hi) const;
+    Q_INVOKABLE qint64 randomInt(double lo, double hi) const;
 
     // Uniform double in [0, 1) (crypto-grade; unlike Math.random).
     Q_INVOKABLE double randomDouble() const;

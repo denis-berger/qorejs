@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QAtomicInt>
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QReadWriteLock>
 #include <QString>
@@ -19,14 +21,23 @@ public:
     explicit LogBackend(QObject* parent = nullptr) : QObject(parent) {}
 
     // Called only for accepted records. Runs on the emitting thread, so it
-    // must be thread-safe — unless deferred().
+    // must be thread-safe — unless deferred(). What a deferred one logs itself goes
+    // to the others only; what an inline one logs Qt prints on stderr, see report().
     virtual void emitRecord(const LogRecord& r) = 0;
 
     // true → drained on the main thread from the event loop instead of inline
     // (for sinks touching main-thread state: sockets, terminal cells).
     virtual bool deferred() const { return false; }
 
-    // Levels: "dbg"/"inf"/"wrn"/"err" (or long forms). See LogFilter.
+    // The process ends: send what is still here, until `deadline` at the latest.
+    // Main thread, no event loop. May be called more than once.
+    virtual void finish(const QDeadlineTimer& deadline) { Q_UNUSED(deadline) }
+
+    // What is wrong with the settings of this backend, empty if nothing.
+    virtual QString problem() const { return {}; }
+
+    // Levels: "dbg"/"inf"/"wrn"/"err" (or long forms), "off". See LogFilter. An
+    // unknown one changes nothing and is LogCore::misuse().
     Q_INVOKABLE void setFilter(const QString& category, const QString& minLevel);
     Q_INVOKABLE void setDefaultLevel(const QString& minLevel);
 
@@ -43,7 +54,15 @@ public:
 
     bool accepts(const LogRecord& r) const;
 
+protected:
+    // A warning about this backend itself, which it does not get.
+    void report(const QString& what) const;
+
 private:
+    friend class LogCore;
+    void misusedLevel(const QString& level) const;
+
+    QAtomicInt m_removed{0};
     mutable QReadWriteLock m_filterLock;   // set on main thread, read on emitting thread
     LogFilter m_filter;
     QString   m_origin;

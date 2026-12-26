@@ -12,6 +12,7 @@
 #include <QQmlEngine>
 #include <QCoreApplication>
 #include <QIODevice>
+#include <QMutex>
 #include <QScopedValueRollback>
 #include <QThread>
 #include <QRect>
@@ -25,6 +26,16 @@
 QSet<TuiScreenBase*> TuiScreenBase::s_screens;
 TuiScreenBase* TuiScreenBase::s_consoleScreen = nullptr;
 QtMessageHandler TuiScreenBase::s_previousHandler = nullptr;
+QtMessageHandler TuiScreenBase::s_recordOnly = nullptr;
+
+// Messages come from any thread, the screen goes in its own. Recursive: a line that the
+// region takes may be the reason for a message. Never destroyed: they come until the
+// process is gone.
+static QRecursiveMutex* consoleMutex()
+{
+    static QRecursiveMutex* const mutex = new QRecursiveMutex;
+    return mutex;
+}
 
 // -----------------------------------------------------------------------------
 
@@ -129,14 +140,9 @@ TuiScreenBase::~TuiScreenBase()
     // Each screen disables its own (per-instance) mouse tracking.
     m_mouseMode = None;
     syncMouseTracking();
-    // Only the console-capturing screen restores the process-global handler.
-    if (s_consoleScreen == this) {
-        if (s_previousHandler) {
-            qInstallMessageHandler(s_previousHandler);
-            s_previousHandler = nullptr;
-        }
+    // The handler stays: one that was installed after it relies on it.
+    if (QMutexLocker lock(consoleMutex()); s_consoleScreen == this)
         s_consoleScreen = nullptr;
-    }
     s_screens.remove(this);
 }
 
@@ -1244,36 +1250,52 @@ void TuiScreenBase::grantInitialFocus()
 // -----------------------------------------------------------------------------
 // Console redirect
 
+void TuiScreenBase::captureMessages()
+{
+    const QMutexLocker lock(consoleMutex());
+    s_consoleScreen = this;
+    static bool s_installed = false;
+    if (std::exchange(s_installed, true))
+        return;
+    s_previousHandler = qInstallMessageHandler(tuiMessageHandler);
+    // Set by QoreLog, which we do not link, when it installs its handler. One that comes
+    // later is on top of ours and has the message already when it gets here.
+    s_recordOnly = qApp->property("logRecordOnly").value<QtMessageHandler>();
+}
+
+// -----------------------------------------------------------------------------
+
 void TuiScreenBase::tuiMessageHandler(QtMsgType type,
                                       const QMessageLogContext& ctx,
                                       const QString& msg)
 {
-    static bool s_inHandler = false;
-    if (s_inHandler || !s_consoleScreen) {
-        if (s_previousHandler)
-            s_previousHandler(type, ctx, msg);
+    thread_local bool t_inHandler = false;
+    QMutexLocker lock(consoleMutex());
+    if (t_inHandler || !s_consoleScreen) {
+        const QtMessageHandler previous = s_previousHandler;
+        lock.unlock();
+        if (previous)
+            previous(type, ctx, msg);
         return;
     }
-    s_inHandler = true;
-
-    // Forward-declared in tui-inline-region.h; checked at runtime via
-    // QMetaObject::invokeMethod to avoid a hard dependency from the base.
-    bool handled = false;
-    if (s_consoleScreen->metaObject()->indexOfMethod("log(QString)") >= 0) {
-        QString routed = msg;
-        if (type == QtWarningMsg)
-            routed = QStringLiteral("warn: ") + msg;
-        else if (type == QtCriticalMsg || type == QtFatalMsg)
-            routed = QStringLiteral("error: ") + msg;
-        handled = QMetaObject::invokeMethod(s_consoleScreen, "log",
-                                            Q_ARG(QString, routed));
+    // Without the lock: a backend of the logger may take its time.
+    if (const QtMessageHandler record = s_recordOnly) {
+        lock.unlock();
+        record(type, ctx, msg);
+        lock.relock();
+        if (!s_consoleScreen)
+            return;
     }
+    const QScopedValueRollback<bool> inside(t_inHandler, true);
 
-    if (!handled) {
-        // TuiScreen (fullscreen) — suppress to avoid frame corruption.
-    }
-
-    s_inHandler = false;
+    // A slot of the InlineRegion, by name to avoid a hard dependency from the base. From
+    // another thread it is queued.
+    QString routed = msg;
+    if (type == QtWarningMsg)
+        routed = QStringLiteral("warn: ") + msg;
+    else if (type == QtCriticalMsg || type == QtFatalMsg)
+        routed = QStringLiteral("error: ") + msg;
+    QMetaObject::invokeMethod(s_consoleScreen, "log", Q_ARG(QString, routed));
 }
 
 // -----------------------------------------------------------------------------

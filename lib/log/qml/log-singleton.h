@@ -28,8 +28,8 @@ public:
     // `Log.setRules("net.info=false;db.debug=true")`, merged into earlier rules.
     Q_INVOKABLE void setRules(const QString& line);
 
-    // [{level,category,file,line,time,msg}, …]
-    Q_INVOKABLE QVariantList history();
+    // [{level,category,file,line,time,msg,seq}, …], from record number `from` on.
+    Q_INVOKABLE QVariantList history(qint64 from = 0);
 
     // Unregistered — configure, then addBackend:
     //   const fb = Log.fileBackend("/var/log/app.log")
@@ -44,7 +44,7 @@ public:
     // `level` → "dbg", missing `time` → now.
     Q_INVOKABLE void inject(const QVariantMap& rec);
 
-    // Takes ownership.
+    // Takes ownership. A TypeError for a backend with settings it cannot use.
     Q_INVOKABLE void addBackend(QObject* backend);
 
     // Deletes the backend; the JS handle dangles afterwards.

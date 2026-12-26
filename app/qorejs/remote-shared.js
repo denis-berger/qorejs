@@ -738,10 +738,13 @@ function attachLogBackend(peer, send, ownCategory, grant) {
 // the principal was already allowed (§4.4).
 function applyLogFilter(backend, frame, ownCategory, grant) {
     if (!backend) return;
+    // A level the backend does not know throws; from a peer it changes nothing, and what
+    // comes below must not be left out for it.
+    function peer(set) { try { set(); } catch (e) {} }
     backend.clearFilters();
-    if (frame["default"]) backend.setDefaultLevel(frame["default"]);
+    if (frame["default"]) peer(() => backend.setDefaultLevel(frame["default"]));
     var f = frame.filters || {};
-    for (var k in f) backend.setFilter(k, f[k]);
+    for (let k in f) peer(() => backend.setFilter(k, f[k]));
     muteOwn(backend, ownCategory);
     if (grant) {
         if (grant.indexOf("*") < 0) backend.setDefaultLevel("off");

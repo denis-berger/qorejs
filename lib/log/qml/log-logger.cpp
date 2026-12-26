@@ -3,6 +3,7 @@
 #include <qorelog/log-core.h>
 
 #include <QByteArray>
+#include <QDebug>
 #include <QHash>
 #include <QJSEngine>
 #include <QLatin1Char>
@@ -17,6 +18,12 @@
 
 Logger::Logger(QLoggingCategory* cat, QObject* parent)
     : QObject(parent), m_cat(cat) {}
+
+const QJSValue& Logger::omitted()
+{
+    static const QJSValue nothing;
+    return nothing;
+}
 
 Logger* Logger::forName(const QString& name)
 {
@@ -35,23 +42,16 @@ Logger* Logger::forName(const QString& name)
     return log;
 }
 
-// Not qPrintable(): its temporary dies before the emit reads it.
+// As a stream: with a format, the text would end at a NUL character.
 static void emitCategorized(QtMsgType type, QLoggingCategory& cat, const QString& msg)
 {
-    const QByteArray raw = msg.toUtf8();
-    const char* const s = raw.constData();
+    const QMessageLogger logger(nullptr, 0, nullptr);
     switch (type) {
-    case QtDebugMsg:
-        QMessageLogger(nullptr, 0, nullptr).debug(cat, "%s", s); break;
-    case QtInfoMsg:
-        QMessageLogger(nullptr, 0, nullptr).info(cat, "%s", s); break;
-    case QtWarningMsg:
-        QMessageLogger(nullptr, 0, nullptr).warning(cat, "%s", s); break;
-    case QtCriticalMsg:
-        QMessageLogger(nullptr, 0, nullptr).critical(cat, "%s", s); break;
-    default:
-        // Never fatal(): it aborts.
-        QMessageLogger(nullptr, 0, nullptr).critical(cat, "%s", s); break;
+    case QtDebugMsg:    logger.debug(cat).noquote().nospace() << msg; break;
+    case QtInfoMsg:     logger.info(cat).noquote().nospace() << msg; break;
+    case QtWarningMsg:  logger.warning(cat).noquote().nospace() << msg; break;
+    // Never fatal(): it aborts.
+    default:            logger.critical(cat).noquote().nospace() << msg; break;
     }
 }
 
@@ -77,13 +77,13 @@ void Logger::err(const QJSValue& a, const QJSValue& b, const QJSValue& c, const 
 
 static constexpr int kHexdumpCap = 4096;
 
-// First `cap` bytes; `totalOut` = full size. Tries string, then anything with
-// a numeric `length` (Array, typed array; stops at a non-byte), then an
+// First `cap` bytes; `totalOut` = full size, -1 for what has no bytes. Tries string, then
+// anything with a numeric `length` (Array, typed array; stops at a non-byte), then an
 // ArrayBuffer via toVariant() — which not every Qt build bridges (wrap it in a
 // Uint8Array there).
 static QByteArray extractBytes(const QJSValue& v, int cap, int& totalOut)
 {
-    totalOut = 0;
+    totalOut = -1;
     if (v.isUndefined() || v.isNull())
         return {};
 
@@ -101,7 +101,7 @@ static QByteArray extractBytes(const QJSValue& v, int cap, int& totalOut)
         out.reserve(int(read));
         for (quint32 i = 0; i < read; ++i) {
             const int b = v.property(i).toInt();
-            if (b < 0 || b > 255) {
+            if (b < -128 || b > 255) {       // an Int8Array has negative ones
                 totalOut = out.size();
                 return out;
             }
@@ -181,24 +181,23 @@ static QString formatHexdump(const QString& label, const QByteArray& data, int t
 
 void Logger::hexdump(const QJSValue& label, const QJSValue& buf, const QString& level)
 {
-    QtMsgType type;
-    bool enabled;
-    const QString lv = level.isEmpty() ? QStringLiteral("dbg") : level.toLower();
-    if (lv == QLatin1String("inf")) {
-        type = QtInfoMsg;     enabled = m_cat->isInfoEnabled();
-    } else if (lv == QLatin1String("wrn")) {
-        type = QtWarningMsg;  enabled = m_cat->isWarningEnabled();
-    } else if (lv == QLatin1String("err")) {
-        type = QtCriticalMsg; enabled = m_cat->isCriticalEnabled();
-    } else {
-        type = QtDebugMsg;    enabled = m_cat->isDebugEnabled();
+    const QtMsgType type = level.isEmpty() ? QtDebugMsg
+                                           : QoreLog::logTypeFromLabel(level, QtFatalMsg);
+    if (type == QtFatalMsg) {      // which is no name of a level
+        QoreLog::LogCore::misuse(this, QStringLiteral("hexdump: unknown level '%1' (dbg, inf, "
+                                                      "wrn or err)").arg(level));
+        return;
     }
-    if (!enabled)
+    if (!m_cat->isEnabled(type))
         return;
     int total = 0;
     const QByteArray bytes = extractBytes(buf, kHexdumpCap, total);
     const QString text = label.isNull() || label.isUndefined() ? QString() : label.toString();
-    emitCategorized(type, *m_cat, formatHexdump(text, bytes, total));
+    if (total < 0)
+        emitCategorized(type, *m_cat, QStringLiteral("%1(no bytes: %2)")
+                                          .arg(text.isEmpty() ? text : text + u'\n', buf.toString()));
+    else
+        emitCategorized(type, *m_cat, formatHexdump(text, bytes, total));
 }
 
 QString Logger::joinArgs(const QJSValue& a, const QJSValue& b,
@@ -216,13 +215,11 @@ QString Logger::joinArgs(const QJSValue& a, const QJSValue& b,
         return ret.toString();
     }
 
-    // Omitted args are undefined too, so stop at the first one:
-    // inf("a", undefined, "c") logs "a".
     QStringList parts;
-    for (const QJSValue& v : {a, b, c, d}) {
-        if (v.isUndefined())
+    for (const QJSValue* v : {&a, &b, &c, &d}) {
+        if (v == &omitted())
             break;
-        parts << v.toString();
+        parts << v->toString();
     }
     return parts.join(u' ');
 }

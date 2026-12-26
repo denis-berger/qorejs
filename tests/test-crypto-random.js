@@ -35,5 +35,11 @@ for (i = 0; i < 2000; ++i) {
     var a = Crypto.randomInt(6), c = Crypto.randomInt(-3, 4), d = Crypto.randomDouble();
     if (a < 0 || a > 5 || c < -3 || c > 3 || d < 0 || d >= 1) { ok = false; console.error("FAIL: out of range", a, c, d); break; }
 }
+// Bounds above 32 bit used to wrap (R12-26).
+var big = Crypto.randomInt(5e9, 5e9 + 3);
+if (big < 5e9 || big > 5e9 + 2 || Crypto.randomInt(-5, -4) !== -5 || Crypto.randomInt(0) !== 0) {
+    ok = false;
+    console.error("FAIL: large, negative or no range", big);
+}
 if (ok) print("OK");
 exit(ok ? 0 : 1);

@@ -7,7 +7,7 @@
 // harness) — dog-foods qorejs's own QProcess to test the network log sink.
 var { QTcpServer } = require('qore:network');
 
-var BIN       = __dirname + "/../build/qorejs";
+var BIN       = new QFileInfo("/proc/self/exe").canonicalFilePath();
 var COLLECTOR = __dirname + "/../examples/log-net-collector.js";
 var FORWARD   = __dirname + "/../examples/log-net-forward.js";
 
@@ -50,8 +50,8 @@ collector.finished.connect(function () {
 
 collector.start(BIN, [COLLECTOR, String(port), "--once"]);
 
-// Give the collector time to bind before the device dials (connect mode drops
-// records written while unconnected).
+// Give the collector time to bind: the device would dial again, but the example ends
+// before that.
 setTimeout(function () {
     forward.start(BIN, [FORWARD, "127.0.0.1", String(port)]);
 }, 500);

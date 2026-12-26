@@ -5,6 +5,7 @@
 #include <QRandomGenerator>
 #include <QUuid>
 #include <QVarLengthArray>
+#include <QtNumeric>
 
 namespace {
 
@@ -13,6 +14,12 @@ namespace {
 QRandomGenerator* generator()
 {
     return QRandomGenerator::system();
+}
+
+qint64 toInteger(double value)
+{
+    constexpr double kLargest = 9007199254740992.0;   // 2^53
+    return qIsNaN(value) ? 0 : qint64(qBound(-kLargest, value, kLargest));
 }
 
 } // namespace
@@ -32,18 +39,15 @@ QByteArray QoreCrypto::randomBytes(int n) const
     return QByteArray(reinterpret_cast<const char*>(words.constData()), n);
 }
 
-qint64 QoreCrypto::randomInt(int hi) const
+qint64 QoreCrypto::randomInt(double hi) const
 {
-    if (hi <= 0)
-        return 0;
-    return generator()->bounded(quint32(hi));
+    return randomInt(0, hi);
 }
 
-qint64 QoreCrypto::randomInt(int lo, int hi) const
+qint64 QoreCrypto::randomInt(double lo, double hi) const
 {
-    if (hi <= lo)
-        return lo;
-    return generator()->bounded(lo, hi);
+    const qint64 from = toInteger(lo), to = toInteger(hi);
+    return to <= from ? from : generator()->bounded(from, to);
 }
 
 double QoreCrypto::randomDouble() const

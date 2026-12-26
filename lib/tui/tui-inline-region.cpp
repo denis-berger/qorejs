@@ -132,10 +132,8 @@ void TuiInlineRegion::componentComplete()
 
     // Only the local controlling-terminal screen captures console.log; a remote
     // (StreamTty) InlineRegion must not seize the process-global handler (§6).
-    if (m_terminal->tty()->ownsControllingTerminal()) {
-        s_previousHandler = qInstallMessageHandler(tuiMessageHandler);
-        s_consoleScreen = this;
-    }
+    if (m_terminal->tty()->ownsControllingTerminal())
+        captureMessages();
 
     doRender();
     grantInitialFocus();

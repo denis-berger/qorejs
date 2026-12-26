@@ -14,6 +14,9 @@ class TuiViewport : public TuiItem {
     // a viewport is sized by its parent, never by its content.
     Q_PROPERTY(int scrollX READ scrollX WRITE setScrollX NOTIFY scrollXChanged)
     Q_PROPERTY(int scrollY READ scrollY WRITE setScrollY NOTIFY scrollYChanged)
+    // The last row is seen, as Flickable has it: a view that follows its content asks
+    // for this before the content grows.
+    Q_PROPERTY(bool atYEnd READ atYEnd NOTIFY atYEndChanged)
 
 public:
     explicit TuiViewport(QObject* parent = nullptr);
@@ -25,6 +28,7 @@ public:
     void setScrollX(int v);
     int  scrollY() const;
     void setScrollY(int v);
+    bool atYEnd() const { return m_scrollY.now >= maxScrollY(); }
 
     bool clipsChildren() const override;
     int  contentScrollX() const override { return m_scrollX.now; }
@@ -41,6 +45,7 @@ public:
 signals:
     void scrollXChanged();
     void scrollYChanged();
+    void atYEndChanged();
 
 protected:
     int  takeGeometryChanges() override;
@@ -72,5 +77,6 @@ protected:
     int  m_measuredContentHeight = 0;
     Scroll m_scrollX;
     Scroll m_scrollY;
+    bool m_atYEndSeen = true;    // what the last atYEndChanged() was about
     tui::CellBuffer m_window;    // what is seen of the content
 };

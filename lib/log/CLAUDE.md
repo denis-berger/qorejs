@@ -16,6 +16,14 @@
   sends an event to a host-owned object (e.g. `setParent` → `ChildAdded`)
   clears the record's origin. Keep the emit path event-free.
 - Fullscreen apps call `Log.muteChain(true)`.
+- A backend warns about itself with `report()`, never `qWarning()`: it would get its own
+  warning, warn again, and so on. Records carry `via` for that, the backends they came from.
+- Values from a script: a wrong one is `LogCore::misuse()` (a TypeError through the reporter
+  the QML module installs), settings are checked in `LogBackend::problem()`. Values from a
+  peer (`applyLogFilter()`) must not throw past the limits that come after them.
+- Whatever a socket brings or does not take has a limit (`kMax…` in `network-backend.cpp`).
+- `LogCore` is never destroyed and nothing it uses may be: messages come until the process
+  is gone. Work at the end belongs in `LogBackend::finish()`.
 - Quirk #34: attached-type wrappers forward only property reads, not methods —
   reach methods via a `QObject*` property (`LOG.self.INF(...)`).
 - Quirk #35: QML `console.*` fills `QMessageLogContext` (file/line/function)

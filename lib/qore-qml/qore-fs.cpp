@@ -5,12 +5,56 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <filesystem>
+
 namespace {
 
 // Filters used everywhere: real entries only (drop "." / ".."), hidden
-// included (dotfiles matter on embedded boxes — /etc, /proc, config dirs).
+// included (dotfiles matter on embedded boxes — /etc, /proc, config dirs). System:
+// devices, pipes, sockets and links that lead nowhere.
 constexpr QDir::Filters kEntryFilters =
-    QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot;
+    QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot
+    | QDir::CaseSensitive;
+
+std::filesystem::path nativePath(const QString& path)
+{
+    return std::filesystem::path(QFile::encodeName(path).toStdString());
+}
+
+bool copyLink(const QString& from, const QString& to)
+{
+    std::error_code error;
+    std::filesystem::copy_symlink(nativePath(from), nativePath(to), error);
+    return !error;
+}
+
+bool copyEntries(const QString& src, const QString& dst)
+{
+    const QFileInfo from(src);
+    if (!from.isReadable())
+        return false;
+    // For us alone while it fills: what is in it may be private too. A directory that was
+    // there keeps its permissions.
+    const bool created = !QFileInfo::exists(dst);
+    if (created && !QDir().mkdir(dst, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
+        return false;
+
+    bool all = true;
+    const QFileInfoList entries = QDir(src).entryInfoList(kEntryFilters, QDir::Name);
+    for (const QFileInfo& entry : entries) {
+        const QString path = entry.absoluteFilePath();
+        const QString to = dst + QLatin1Char('/') + entry.fileName();
+        if (entry.isSymLink())
+            all &= copyLink(path, to);
+        else if (entry.isDir())
+            all &= copyEntries(path, to);
+        else                                    // not a pipe: opening it waits
+            all &= entry.isFile() && QFile::copy(path, to);
+    }
+    if (created)
+        all &= QFile::setPermissions(dst, from.permissions());
+    return all;
+}
 
 } // namespace
 
@@ -40,7 +84,7 @@ QStringList QoreFs::walk(const QString& dir, const QStringList& filters) const
         return out;
     // Files only, recursing into real subdirectories (NOT symlinks — avoids
     // cyclic-tree loops). Hidden files included to match list().
-    QDirIterator it(dir, filters, QDir::Files | QDir::Hidden,
+    QDirIterator it(dir, filters, QDir::Files | QDir::Hidden | QDir::System | QDir::CaseSensitive,
                     QDirIterator::Subdirectories);
     while (it.hasNext())
         out.append(it.next());
@@ -102,26 +146,20 @@ bool QoreFs::removeTree(const QString& dir) const
 
 bool QoreFs::copyTree(const QString& src, const QString& dst) const
 {
-    QDir srcDir(src);
-    if (!srcDir.exists())
+    // For QDir an empty path is the working directory.
+    if (src.isEmpty() || dst.isEmpty())
         return false;
-    if (!QDir().mkpath(dst))
+    const QString from = QFileInfo(src).canonicalFilePath();
+    if (!QFileInfo(from).isDir())
         return false;
-
-    // Recurse real entries (hidden included, no "."/".."); follow the same
-    // entry-filter contract as list()/walk(). Symlinks are copied as files.
-    const QFileInfoList entries =
-        srcDir.entryInfoList(kEntryFilters, QDir::Name);
-    for (const QFileInfo& fi : entries) {
-        const QString to = dst + QLatin1Char('/') + fi.fileName();
-        if (fi.isDir()) {
-            if (!copyTree(fi.absoluteFilePath(), to))
-                return false;
-        } else if (!QFile::copy(fi.absoluteFilePath(), to)) {
-            return false;
-        }
-    }
-    return true;
+    // Also through links, and before anything of `dst` is there.
+    std::error_code error;
+    const std::filesystem::path real =
+        std::filesystem::weakly_canonical(nativePath(QFileInfo(dst).absoluteFilePath()), error);
+    const QString to = QFile::decodeName(QByteArray::fromStdString(real.string()));
+    if (error || to == from || to.startsWith(from == u"/" ? from : from + QLatin1Char('/')))
+        return false;
+    return QDir().mkpath(QFileInfo(to).path()) && copyEntries(from, to);
 }
 
 bool QoreFs::mkpath(const QString& dir) const

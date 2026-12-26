@@ -48,6 +48,9 @@ dialog can open.
 - Never `delete` an item where one of its handlers may run: Qt aborts. Unlink it, then
   `deleteLater()` (`TuiRepeater::clearDelegates()`).
 - A `DeviceTty` that is done with its peer calls `giveUp()`, never `closed()` itself.
+- The message handler of an `InlineRegion` is installed once and stays
+  (`captureMessages()`): taking it away would take those on top of it away too. `Log` below
+  it gets the records through the `logRecordOnly` property of the application.
 - What is written to a remote terminal before its handshake is lost: mode switches go out
   from `doRender()` too (`syncMouseTracking()`). During construction `tty()` may still be
   the terminal the host was started from: write nothing before `m_initDone`.

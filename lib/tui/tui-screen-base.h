@@ -262,18 +262,22 @@ protected:
     // per-instance via m_initDone; console redirect targets s_consoleScreen).
     static QSet<TuiScreenBase*>  s_screens;
 
-    // The one screen capturing qInstallMessageHandler (console.log -> log()).
-    // Only the local controlling-terminal InlineRegion installs it; remote/
-    // StreamTty screens do not seize the process-global handler (§6).
+    // Makes this screen the one that shows the messages of the process (console.log ->
+    // log()). Only the local controlling-terminal InlineRegion does; remote/StreamTty
+    // screens do not seize the process-global handler (§6). The destructor ends it.
+    void captureMessages();
+
+private:
     static TuiScreenBase*        s_consoleScreen;
 
     static QtMessageHandler      s_previousHandler;
+    // The logger among the handlers before ours, without its way to the terminal.
+    static QtMessageHandler      s_recordOnly;
 
     static void tuiMessageHandler(QtMsgType type,
                                   const QMessageLogContext& ctx,
                                   const QString& msg);
 
-private:
     enum class Direction { Up, Down, Left, Right };
 
     void dispatchKeyEvent(const tui::KeyEvent& ev);

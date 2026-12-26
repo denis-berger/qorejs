@@ -10,11 +10,10 @@ import Log
 //   Screen { LogView { Tui.fillHeight: true; Tui.fillWidth: true; focus: true } }
 //
 // It is a composition (pure QML) over `Tui.ScrollView` — NOT a C++ Tui widget —
-// so it needs no cross-plugin C++ linkage: Tui renders it, `Log` feeds it. It
-// refreshes on `Log.onLogged` (the coalesced main-thread change signal from the
-// deferred flush — plan §2.2), pulling `Log.history()` and re-filtering; when
-// `follow` is set it auto-tails to the newest line. Scroll with the ScrollView's
-// own keys/wheel (Up/Down/PgUp/PgDn) once focused.
+// so it needs no cross-plugin C++ linkage: Tui renders it, `Log` feeds it. On
+// `Log.onLogged` (at most once per loop turn) it reads the records that are new;
+// only the lines that are seen are items. Scroll with the ScrollView's own
+// keys/wheel (Up/Down/PgUp/PgDn/Home/End) once focused.
 ScrollView {
     id: root
 
@@ -32,80 +31,120 @@ ScrollView {
     // whenever origin tracking is off, and an empty filter shows everything.
     // Set to "" to deliberately watch the whole process.
     property string originFilter: Log.origin
-    // Auto-scroll to the newest line as records arrive.
+    // Auto-scroll to the newest line as records arrive, while the end is seen: who
+    // scrolls up can read there, and End goes on following.
     property bool follow: true
     // Prefix each line with a [HH:mm:ss] wall-clock time from the record.
     property bool showTime: false
 
-    // The filtered rows currently shown (array of Log.history() records).
+    // The records shown (as Log.history() has them), the newest 4096 of them.
     property var rows: []
     readonly property int count: rows.length
 
     showScrollBar: true
+    contentHeight: Math.max(1, _lines.length)      // 0 would be: as high as the content is
 
-    // Severity rank mirroring LogBackend::logSeverityRank (dbg<inf<wrn<err).
-    function _rank(l) { return l === "err" ? 3 : l === "wrn" ? 2 : l === "inf" ? 1 : 0; }
-    // ANSI 16-color per level: dbg=bright-black(8), inf=default(-1),
-    // wrn=yellow(3), err=red(1). A future revision can route these through
-    // Theme roles; fixed indices keep the first cut host-agnostic.
-    function _color(l) { return l === "err" ? 1 : l === "wrn" ? 3 : l === "dbg" ? 8 : -1; }
+    // A message with line breaks takes several rows: { text, fg, first } for each,
+    // `first` at the one a record begins with.
+    property var _lines: []
+    property int _next: 0            // number of the first record not read yet
+    property bool _tail: true        // the end is seen, or was when it moved away
+    readonly property int _maxRows: 4096
+
+    readonly property var _ranks: ({ dbg: 0, debug: 0, inf: 1, info: 1, wrn: 2, warn: 2,
+                                     warning: 2, err: 3, error: 3, critical: 3 })
+    // Colors that can be read on a dark and on a light background.
+    readonly property var _colors: [0x808080, -1, 0xB58900, 0xD04040]
+
     function _time(ms) {
         var d = new Date(ms);
         function p(n) { return (n < 10 ? "0" : "") + n; }
         return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
     }
 
-    // Rebuild the visible rows from the ring, applying the category + level
-    // filters, then re-tail if following. O(ring) per call — acceptable at the
-    // 4096-record cap and low log volume; coalesced to one call per loop turn by
-    // Log.logged.
-    function refresh() {
-        var h = Log.history();
-        var min = _rank(minLevel);
-        var out = [];
-        for (var i = 0; i < h.length; ++i) {
-            var r = h[i];
-            if (categoryFilter.length && r.category !== categoryFilter)
-                continue;
+    function _shown(r) {
+        return (!categoryFilter.length || r.category === categoryFilter)
             // An empty record origin (the host's own records) never matches a
             // non-empty filter — same rule as LogBackend::setOriginFilter.
-            if (originFilter.length && r.origin !== originFilter)
-                continue;
-            if (_rank(r.level) < min)
-                continue;
-            out.push(r);
+            && (!originFilter.length || r.origin === originFilter)
+            && _ranks[r.level] >= _ranks[minLevel];
+    }
+
+    function _addLines(r) {
+        var text = (showTime ? "[" + _time(r.time) + "] " : "")
+                 + "[" + r.level.toUpperCase() + "] "
+                 + (r.category.length ? "[" + r.category + "] " : "")
+                 + r.msg;
+        var fg = _colors[_ranks[r.level]];
+        text.split("\n").forEach((line, i) => _lines.push({ text: line, fg: fg, first: i === 0 }));
+    }
+
+    // Reads what is new.
+    function _read() {
+        var fresh = Log.history(_next);
+        if (!fresh.length)
+            return;
+        _next = fresh[fresh.length - 1].seq + 1;
+        fresh = fresh.filter(_shown);
+        if (!fresh.length)
+            return;
+        fresh.forEach(r => { rows.push(r); _addLines(r); });
+
+        // The oldest go. Who reads further down goes on seeing the same lines.
+        var gone = 0;
+        if (rows.length > _maxRows) {
+            var records = rows.length - _maxRows;
+            rows.splice(0, records);
+            while (records > 0 || !_lines[gone].first)
+                if (_lines[gone++].first)
+                    --records;
+            _lines.splice(0, gone);
         }
-        rows = out;
-        contentHeight = out.length;   // one row per record (no wrap)
-        if (follow)
-            Qt.callLater(function() { root.scrollY = root.contentHeight; });
+        var y = scrollY - gone;
+        rowsChanged();
+        _linesChanged();
+        if (follow && _tail)
+            scrollY = _lines.length;
+        else if (gone)
+            scrollY = y;
+    }
+
+    // Begins again with all records that are there.
+    function refresh() {
+        if (_ranks[minLevel] === undefined)
+            console.warn("LogView: unknown minLevel '" + minLevel + "' (dbg, inf, wrn or err)");
+        rows = [];
+        _lines = [];
+        _next = 0;
+        _tail = true;
+        _read();
     }
 
     onOriginFilterChanged: refresh()
     onCategoryFilterChanged: refresh()
     onMinLevelChanged: refresh()
+    onShowTimeChanged: refresh()
+    onScrollYChanged: _tail = atYEnd
+    onHeightChanged: if (follow && _tail) scrollY = _lines.length
+    onFollowChanged: if (follow) scrollY = _lines.length
 
     Component.onCompleted: refresh()
     Connections {
         target: Log
-        function onLogged() { root.refresh(); }
+        function onLogged() { root._read(); }
     }
 
-    // Tui's Repeater takes an INTEGER model (a count + `index` context prop —
-    // no `modelData`), so drive it by rows.length and index into rows[index].
+    // As many labels as there can be rows, moved to where the view is.
     Vbox {
+        Tui.topMargin: root.scrollY
         Repeater {
-            model: root.rows.length
+            model: root.height
             delegate: Label {
                 Tui.fillWidth: true
-                property var rec: root.rows[index]
-                fg: rec ? root._color(rec.level) : -1
-                text: rec
-                    ? ((root.showTime ? "[" + root._time(rec.time) + "] " : "")
-                       + "[" + rec.level.toUpperCase() + "] "
-                       + (rec.category.length ? "[" + rec.category + "] " : "")
-                       + rec.msg)
-                    : ""
+                readonly property var line: root._lines[root.scrollY + index]
+                visible: line !== undefined
+                fg: line ? line.fg : -1
+                text: line ? line.text : ""
             }
         }
     }

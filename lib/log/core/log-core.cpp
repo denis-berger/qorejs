@@ -10,6 +10,7 @@
 #include <QMessageLogger>
 #include <QMessageLogContext>
 #include <QMutexLocker>
+#include <QScopedValueRollback>
 #include <QThread>
 #include <QUrl>
 #include <QVariantMap>
@@ -44,8 +45,44 @@ QAtomicInt g_trackOrigins{0};
 thread_local QString g_eventOrigin;
 std::atomic<LogOriginResolver> g_originResolver{nullptr};
 
-// A plain dynamic property, so the host needn't link this library to set it.
+std::atomic<LogMisuseReporter> g_misuseReporter{nullptr};
+
+// Plain dynamic properties, so nobody needs to link this library for them. The first is
+// set by the host, the second (a QtMessageHandler) by installOnce().
 constexpr char kScopeOriginProp[]  = "logOriginScope";
+constexpr char kRecordOnlyProp[]   = "logRecordOnly";
+
+// What this thread is doing for a backend: handing it `record`, or logging something
+// about the backend itself (no record). What is logged meanwhile comes `via` it.
+struct Delivery {
+    const LogBackend* to = nullptr;
+    const LogRecord* record = nullptr;
+};
+thread_local Delivery t_delivery;
+
+// Inside the handler. Qt calls none for a message from there, it prints it on stderr.
+thread_local bool t_handling = false;
+
+QList<const LogBackend*> currentVia()
+{
+    QList<const LogBackend*> via;
+    if (!t_delivery.to)
+        return via;
+    if (t_delivery.record)
+        via = t_delivery.record->via;
+    via.append(t_delivery.to);
+    return via;
+}
+
+// What another process sends must not steer the terminal it is shown on.
+QString withoutControls(QString s)
+{
+    for (QChar& c : s) {
+        if (c.category() == QChar::Other_Control && c != u'\n' && c != u'\t')
+            c = u'?';
+    }
+    return s;
+}
 
 class OriginFilter : public QObject {
 public:
@@ -88,7 +125,8 @@ bool LogCore::trackingOrigins()
 
 QString LogCore::currentOrigin()
 {
-    if (!trackingOrigins())
+    // The variables of the thread are gone when the last messages come.
+    if (!trackingOrigins() || QCoreApplication::closingDown())
         return QString();
     // The explicit scope of a direct host→session call beats the event origin.
     // qApp properties are only safe to read on the main thread.
@@ -112,9 +150,31 @@ void LogCore::installOnce()
     s_installed = true;
 
     // A queued flushDeferred never runs once the loop has stopped.
-    if (auto* app = QCoreApplication::instance())
-        QObject::connect(app, &QCoreApplication::aboutToQuit,
-                         instance(), &LogCore::flushNow);
+    auto* app = QCoreApplication::instance();
+    if (!app)
+        return;
+    QObject::connect(app, &QCoreApplication::aboutToQuit, instance(), &LogCore::finish);
+    qAddPostRoutine([] {
+        LogCore* const core = instance();
+        if (core->m_finishBy.isForever())
+            core->finish();
+        else
+            core->finishBackends();      // no second time to wait
+    });
+    // A handler installed on top of this one that draws on the terminal (a Tui
+    // InlineRegion) must not pass messages on, they would be printed into its picture.
+    // It takes this function, there when it is installed, and calls that instead.
+    app->setProperty(kRecordOnlyProp,
+                     QVariant::fromValue<QtMessageHandler>(&LogCore::recordOnly));
+}
+
+LogRecord LogCore::recordOf(QtMsgType type, const QMessageLogContext& ctx,
+                            const QString& msg)
+{
+    const QString file = QString::fromUtf8(ctx.file);
+    const QString cat  = QString::fromUtf8(ctx.category);
+    return { type, instance()->inferCategory(cat, file), file, ctx.line, msg,
+             QDateTime::currentMSecsSinceEpoch(), currentOrigin(), currentVia(), -1 };
 }
 
 void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
@@ -123,30 +183,70 @@ void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
     // Runs on the emitting thread. The chain gets the original ctx, so host
     // output is unchanged by category inference.
     auto* core = instance();
-    const QString file = QString::fromLatin1(ctx.file);
-    const QString cat  = QString::fromLatin1(ctx.category);
-    LogRecord rec{ type, core->inferCategory(cat, file), file, ctx.line, msg,
-                   QDateTime::currentMSecsSinceEpoch(), currentOrigin() };
+    LogRecord rec = recordOf(type, ctx, msg);
     core->append(rec);
 
     if (s_prev && s_prev != &LogCore::handler && !core->m_muteChain.loadRelaxed())
         s_prev(type, ctx, msg);
 
+    const QScopedValueRollback<bool> handling(t_handling, true);
     core->fanOut(rec);
-
-    // One queued flush per burst, however many records or threads.
-    if (!QCoreApplication::closingDown() && core->m_flushScheduled.testAndSetOrdered(0, 1))
-        QMetaObject::invokeMethod(core, &LogCore::flushDeferred,
-                                  Qt::QueuedConnection);
+    core->scheduleFlush();
 }
 
-void LogCore::append(const LogRecord& r)
+void LogCore::recordOnly(QtMsgType type, const QMessageLogContext& ctx,
+                         const QString& msg)
+{
+    auto* core = instance();
+    LogRecord rec = recordOf(type, ctx, msg);
+    core->append(rec);
+    const QScopedValueRollback<bool> handling(t_handling, true);
+    core->fanOut(rec);
+    core->scheduleFlush();
+}
+
+void LogCore::scheduleFlush()
+{
+    // One queued flush per burst, however many records or threads.
+    if (!QCoreApplication::closingDown() && m_flushScheduled.testAndSetOrdered(0, 1))
+        QMetaObject::invokeMethod(this, &LogCore::flushDeferred, Qt::QueuedConnection);
+}
+
+void LogCore::warnFrom(const LogBackend* b, const QString& what)
+{
+    if (t_handling) {
+        // From the event loop, so that all handlers get it. `b` is only compared then.
+        QMetaObject::invokeMethod(instance(), [b, what] { warnFrom(b, what); },
+                                  Qt::QueuedConnection);
+        return;
+    }
+    // While it handles a record, `via` counts on from that.
+    const Delivery about = t_delivery.to == b ? t_delivery : Delivery{ b, nullptr };
+    const QScopedValueRollback<Delivery> scope(t_delivery, about);
+    qWarning("%s", qPrintable(what));
+}
+
+void LogCore::setMisuseReporter(LogMisuseReporter fn)
+{
+    g_misuseReporter.store(fn, std::memory_order_release);
+}
+
+void LogCore::misuse(const QObject* object, const QString& what)
+{
+    const LogMisuseReporter report = g_misuseReporter.load(std::memory_order_acquire);
+    if (report)
+        report(object, what);
+    else
+        qWarning("%s", qPrintable(what));
+}
+
+void LogCore::append(LogRecord& r)
 {
     QMutexLocker lock(&m_ringMutex);
+    r.seq = m_totalAppended++;
     if (m_ring.size() == kRingCapacity)
         m_ring.removeFirst();      // O(n); fine while cold
     m_ring.append(r);
-    ++m_totalAppended;
 }
 
 QString LogCore::inferCategory(const QString& cat, const QString& file)
@@ -205,6 +305,8 @@ QVariantMap logRecordToMap(const LogRecord& r)
     m.insert(QStringLiteral("line"),     r.line);
     m.insert(QStringLiteral("time"),     r.timestampMs);
     m.insert(QStringLiteral("msg"),      r.msg);
+    if (r.seq >= 0)
+        m.insert(QStringLiteral("seq"),  r.seq);
     if (!r.origin.isEmpty())
         m.insert(QStringLiteral("origin"), r.origin);
     return m;
@@ -223,13 +325,32 @@ LogRecord logRecordFromMap(const QVariantMap& m)
     return r;
 }
 
-QVariantList LogCore::history()
+QString logRecordToLine(const LogRecord& r)
+{
+    QString line = QStringLiteral("[%1] [%2] [%3] ")
+                       .arg(QDateTime::fromMSecsSinceEpoch(r.timestampMs)
+                                .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")),
+                            logLevelLabel(r.type).toUpper(), r.category);
+    line += r.msg;
+    if (r.line > 0 && !r.file.isEmpty()) {
+        const QString path = r.file.startsWith(u"file:") ? QUrl(r.file).path() : r.file;
+        line += QStringLiteral("  @ %1:%2").arg(QFileInfo(path).fileName()).arg(r.line);
+    }
+    line.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    line.replace(u'\r', u'\n');
+    line.replace(QStringLiteral("\n"), QStringLiteral("\n    "));
+    return line;
+}
+
+QVariantList LogCore::history(qint64 from)
 {
     QVariantList out;
     QMutexLocker lock(&m_ringMutex);
-    out.reserve(m_ring.size());
-    for (const LogRecord& r : std::as_const(m_ring))
-        out.append(logRecordToMap(r));
+    const qint64 first = m_totalAppended - m_ring.size();
+    const qsizetype start = qsizetype(qBound(qint64(0), from - first, qint64(m_ring.size())));
+    out.reserve(m_ring.size() - start);
+    for (qsizetype i = start; i < m_ring.size(); ++i)
+        out.append(logRecordToMap(m_ring.at(i)));
     return out;
 }
 
@@ -238,6 +359,10 @@ void LogCore::inject(const LogRecord& in)
     LogRecord r = in;
     if (r.timestampMs == 0)
         r.timestampMs = QDateTime::currentMSecsSinceEpoch();
+    r.category = withoutControls(r.category);
+    r.file = withoutControls(r.file);
+    r.msg = withoutControls(r.msg);
+    r.via = currentVia();
     append(r);
 
     // QMessageLogContext keeps the raw pointers: the buffers must outlive s_prev.
@@ -250,8 +375,7 @@ void LogCore::inject(const LogRecord& in)
     }
 
     fanOut(r);
-    if (m_flushScheduled.testAndSetOrdered(0, 1))
-        QMetaObject::invokeMethod(this, &LogCore::flushDeferred, Qt::QueuedConnection);
+    scheduleFlush();
 }
 
 // -----------------------------------------------------------------------------
@@ -262,13 +386,18 @@ void LogCore::addBackend(LogBackend* b)
     if (!b)
         return;
     // Ownership moves here, not at the factory: an unregistered backend stays
-    // JS-owned and collectable.
+    // JS-owned and collectable. Before the lock: a warning of Qt would come back
+    // here and wait for it.
+    if (QThread::currentThread() == thread()) {
+        if (b->parent() != &m_backendOwner)
+            b->setParent(&m_backendOwner);
+    } else if (b->thread() == QThread::currentThread()) {
+        b->setParent(nullptr);
+        b->moveToThread(thread());
+    }
     QMutexLocker lock(&m_backendMutex);
-    if (m_backends.contains(b))
-        return;
-    if (b->parent() != &m_backendOwner)
-        b->setParent(&m_backendOwner);
-    m_backends.append(b);
+    if (!m_backends.contains(b))
+        m_backends.append(b);
 }
 
 void LogCore::removeBackend(LogBackend* b)
@@ -279,6 +408,7 @@ void LogCore::removeBackend(LogBackend* b)
         QMutexLocker lock(&m_backendMutex);
         if (m_backends.removeOne(b) == false)
             return;                      // not ours to delete
+        b->m_removed.storeRelaxed(1);    // a drain that goes on leaves it out
         // Another thread may still be iterating an unlocked snapshot holding
         // b; deleteLater alone could still land mid-iteration. The last
         // iteration out deletes it.
@@ -321,12 +451,18 @@ void LogCore::fanOut(const LogRecord& r)
     // deadlock on m_backendMutex.
     const QVector<LogBackend*> snap = beginFanOut();
     for (LogBackend* b : snap) {
-        if (b->deferred())
-            continue;
-        if (b->accepts(r))
-            b->emitRecord(r);
+        if (!b->deferred())
+            deliver(b, r);
     }
     endFanOut();
+}
+
+void LogCore::deliver(LogBackend* b, const LogRecord& r)
+{
+    if (b->m_removed.loadRelaxed() || r.via.contains(b) || !b->accepts(r))
+        return;
+    const QScopedValueRollback<Delivery> scope(t_delivery, Delivery{ b, &r });
+    b->emitRecord(r);
 }
 
 QVector<LogRecord> LogCore::snapshot()
@@ -350,22 +486,48 @@ void LogCore::flushNow()
         qint64 n = m_totalAppended - m_flushedTotal;
         if (n <= 0)
             return;
-        if (n > m_ring.size())
-            n = m_ring.size();   // a flood outran the drain past a full ring
+        const qint64 lost = n - m_ring.size();   // a flood outran the drain
+        if (lost > 0)
+            n = m_ring.size();
         pending = m_ring.mid(m_ring.size() - int(n));
         m_flushedTotal = m_totalAppended;
+        if (lost > 0) {
+            LogRecord note;
+            note.type = QtWarningMsg;
+            note.category = QStringLiteral("log");
+            note.msg = QStringLiteral("%1 records lost: more than %2 in one turn of the event loop")
+                           .arg(lost).arg(kRingCapacity);
+            note.timestampMs = pending.first().timestampMs;
+            pending.prepend(note);
+        }
     }
 
     const QVector<LogBackend*> snap = beginFanOut();
     for (const LogRecord& r : std::as_const(pending)) {
         for (LogBackend* b : snap) {
-            if (b->deferred() && b->accepts(r))
-                b->emitRecord(r);
+            if (b->deferred())
+                deliver(b, r);
         }
     }
     endFanOut();
 
     emit logged();
+}
+
+void LogCore::finish()
+{
+    m_finishBy.setRemainingTime(kFinishMs);
+    finishBackends();
+}
+
+void LogCore::finishBackends()
+{
+    flushNow();
+    const QVector<LogBackend*> snap = beginFanOut();
+    for (LogBackend* b : snap)
+        b->finish(m_finishBy);
+    endFanOut();
+    flushNow();      // what they had to say about it
 }
 
 // -----------------------------------------------------------------------------
@@ -394,24 +556,17 @@ QLoggingCategory& LogCore::category(const QString& name)
 void LogCore::setRules(const QString& line)
 {
     QMutexLocker lock(&m_registryMutex);
-    // setFilterRules replaces, so re-apply the merged set; a repeated key wins.
-    QHash<QString, QString> merged;
-    for (const QString& e : std::as_const(m_rules)) {
-        const int eq = e.indexOf(u'=');
-        if (eq > 0)
-            merged.insert(e.left(eq).trimmed(), e.mid(eq + 1).trimmed());
-    }
+    // setFilterRules replaces, so it gets all of them again. For Qt the last one that
+    // matches wins, so the order counts.
     for (const QString& part : line.split(u';', Qt::SkipEmptyParts)) {
         const int eq = part.indexOf(u'=');
-        if (eq > 0)
-            merged.insert(part.left(eq).trimmed(), part.mid(eq + 1).trimmed());
+        if (eq <= 0)
+            continue;
+        const QString key = part.left(eq).trimmed() + u'=';
+        m_rules.removeIf([&key](const QString& rule) { return rule.startsWith(key); });
+        m_rules.append(key + part.mid(eq + 1).trimmed());
     }
-
-    QStringList out;
-    for (auto it = merged.constBegin(); it != merged.constEnd(); ++it)
-        out << it.key() + u'=' + it.value();
-    m_rules = out;
-    QLoggingCategory::setFilterRules(out.join(u'\n'));
+    QLoggingCategory::setFilterRules(m_rules.join(u'\n'));
 }
 
 } // namespace QoreLog

@@ -2,20 +2,28 @@
 
 namespace QoreLog {
 
-// `*` → `.*` (spans dots), the rest escaped, anchored.
-static QRegularExpression compileCategoryGlob(const QString& pat)
+// `*` stands for any text, dots too. Not a regular expression: the pattern may come from
+// the other end of a socket, and one with many `*` would keep that busy for seconds.
+static bool globMatches(QStringView pat, QStringView text)
 {
-    QString rx;
-    rx.reserve(pat.size() * 2);
-    for (const QChar c : pat) {
-        if (c == QLatin1Char('*'))
-            rx += QStringLiteral(".*");
-        else
-            rx += QRegularExpression::escape(c);
+    qsizetype p = 0, t = 0, star = -1, from = 0;
+    while (t < text.size()) {
+        if (p < pat.size() && pat[p] == u'*') {
+            star = p++;
+            from = t;
+        } else if (p < pat.size() && pat[p] == text[t]) {
+            ++p;
+            ++t;
+        } else if (star >= 0) {      // the last star takes one character more
+            p = star + 1;
+            t = ++from;
+        } else {
+            return false;
+        }
     }
-    QRegularExpression re(u'^' + rx + u'$');
-    re.optimize();
-    return re;
+    while (p < pat.size() && pat[p] == u'*')
+        ++p;
+    return p == pat.size();
 }
 
 static int globSpecificity(const QString& pat)
@@ -43,12 +51,13 @@ static int parseLevelRank(const QString& s)
     return -1;
 }
 
-void LogFilter::setFilter(const QString& category, const QString& minLevel)
+bool LogFilter::setFilter(const QString& category, const QString& minLevel)
 {
     const int rank = parseLevelRank(minLevel);
     if (rank < 0)
-        return;
+        return false;
     setFilterRank(category, rank);
+    return true;
 }
 
 void LogFilter::setFilter(const QString& category, QtMsgType minLevel)
@@ -60,7 +69,7 @@ void LogFilter::setFilterRank(const QString& category, int rank)
 {
     if (category.contains(QLatin1Char('*'))) {
         GlobFilter g;
-        g.re = compileCategoryGlob(category);
+        g.pattern = category;
         g.specificity = globSpecificity(category);
         g.rank = rank;
         m_globs.append(g);
@@ -69,12 +78,13 @@ void LogFilter::setFilterRank(const QString& category, int rank)
     }
 }
 
-void LogFilter::setDefaultLevel(const QString& minLevel)
+bool LogFilter::setDefaultLevel(const QString& minLevel)
 {
     const int rank = parseLevelRank(minLevel);
     if (rank < 0)
-        return;
+        return false;
     m_defaultRank = rank;
+    return true;
 }
 
 void LogFilter::setDefaultLevel(QtMsgType minLevel)
@@ -100,7 +110,7 @@ bool LogFilter::accepts(const LogRecord& r) const
     int min = m_defaultRank;
     int bestSpec = -1;
     for (const GlobFilter& g : std::as_const(m_globs)) {
-        if (g.specificity >= bestSpec && g.re.match(r.category).hasMatch()) {
+        if (g.specificity >= bestSpec && globMatches(g.pattern, r.category)) {
             bestSpec = g.specificity;
             min = g.rank;
         }

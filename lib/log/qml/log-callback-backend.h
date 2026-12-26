@@ -9,8 +9,8 @@
 // Hands each record to a JS function as the history() map. Deferred, because
 // JS must run on the main thread.
 //
-// Records logged from inside the callback are dropped by this backend only:
-// otherwise a callback that logs would schedule another flush, forever.
+// Like every backend it does not get what is logged while it runs, so a callback that
+// logs is not called for that again.
 //
 // Lifetime: LogCore owns the backend, so it can outlive the engine, and
 // ~QJSValue after ~QJSEngine is a use-after-free. When the engine dies first

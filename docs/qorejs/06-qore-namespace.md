@@ -37,7 +37,7 @@ All five are singletons — call methods directly on the name, no `new`.
 |--------|---|
 | `Crypto.randomUUID()` | RFC 4122 v4 UUID (no braces) |
 | `Crypto.randomBytes(n)` | `n` bytes of the operating system's random numbers, good for keys and tokens → `ArrayBuffer` |
-| `Crypto.randomInt(hi)` / `Crypto.randomInt(lo, hi)` | uniform int in `[lo, hi)` |
+| `Crypto.randomInt(hi)` / `Crypto.randomInt(lo, hi)` | uniform int in `[lo, hi)`, bounds up to 2^53 |
 | `Crypto.randomDouble()` | uniform `[0, 1)` |
 
 ### `Bytes` — base64 / hex / compress
@@ -59,12 +59,12 @@ Hidden files are included; `.` / `..` are not; symlinks aren't followed in
 
 | Method | |
 |--------|---|
-| `Fs.list(dir[, filters])` | entry **names** (one level) |
-| `Fs.walk(dir[, filters])` | recursive **file paths** (no dirs), sorted |
-| `Fs.glob(pattern)` | matched **paths** (`Fs.glob("/etc/*.conf")`) |
+| `Fs.list(dir[, filters])` | entry **names** (one level), of every kind: devices, pipes and links to nowhere too |
+| `Fs.walk(dir[, filters])` | recursive **paths** of all that is no directory, sorted. Do not open them all: a pipe waits for its other end |
+| `Fs.glob(pattern)` | matched **paths** (`Fs.glob("/dev/ttyUSB*")`); patterns are case-sensitive |
 | `Fs.copy(src, dst)` / `Fs.move(src, dst)` | single file (move works on dirs too) |
 | `Fs.remove(path)` / `Fs.removeTree(dir)` | file / recursive dir. `removeTree` refuses an empty path, a file and a link to a directory |
-| `Fs.copyTree(src, dst)` | recursive copy (symlinks copied as files) |
+| `Fs.copyTree(src, dst)` | recursive copy; links stay links, new directories get the permissions of the old ones. `false` for a copy into itself, and when something (a pipe, a file that is there already) was not copied |
 | `Fs.mkpath(dir)` | create dir and parents |
 
 ### `Mime` — MIME types

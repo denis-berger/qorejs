@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QHash>
-#include <QRegularExpression>
 #include <QString>
 #include <QVector>
 #include <QtGlobal>
@@ -32,9 +31,9 @@ inline int logSeverityRank(QtMsgType t)
 class LogFilter {
 public:
     // Levels: "dbg"/"inf"/"wrn"/"err" (or long forms), "off"/"none" to drop
-    // all. Unknown level → ignored.
-    void setFilter(const QString& category, const QString& minLevel);
-    void setDefaultLevel(const QString& minLevel);   // default "dbg"
+    // all. An unknown level changes nothing: false.
+    bool setFilter(const QString& category, const QString& minLevel);
+    bool setDefaultLevel(const QString& minLevel);   // default "dbg"
 
     void setFilter(const QString& category, QtMsgType minLevel);
     void setDefaultLevel(QtMsgType minLevel);
@@ -48,7 +47,7 @@ private:
     void setFilterRank(const QString& category, int rank);
 
     struct GlobFilter {
-        QRegularExpression re;
+        QString pattern;
         int specificity = 0;   // literal (non-`*`) char count
         int rank = 0;
     };

@@ -89,14 +89,19 @@ int TuiViewport::scrollY() const
 
 void TuiViewport::setScrollY(int v)
 {
-    if (scrollTo(m_scrollY, v, maxScrollY()))
-        emit scrollYChanged();
+    const bool moved = scrollTo(m_scrollY, v, maxScrollY());
+    const bool atEnd = std::exchange(m_atYEndSeen, atYEnd()) != atYEnd();
     scheduleRender();
+    const QPointer<TuiViewport> guard(this);
+    if (moved)
+        emit scrollYChanged();
+    if (guard && atEnd)
+        emit atYEndChanged();
 }
 
 // -----------------------------------------------------------------------------
 
-enum { ScrollXBit = 16, ScrollYBit = 32 };
+enum { ScrollXBit = 16, ScrollYBit = 32, AtYEndBit = 64 };
 
 int TuiViewport::takeGeometryChanges()
 {
@@ -109,6 +114,8 @@ int TuiViewport::takeGeometryChanges()
         changes |= ScrollXBit;
     if (fit(m_scrollY, maxScrollY()))
         changes |= ScrollYBit;
+    if (std::exchange(m_atYEndSeen, atYEnd()) != atYEnd())
+        changes |= AtYEndBit;
     return changes;
 }
 
@@ -122,6 +129,8 @@ void TuiViewport::emitGeometryChanges(int changes)
         emit scrollXChanged();
     if (guard && (changes & ScrollYBit))
         emit scrollYChanged();
+    if (guard && (changes & AtYEndBit))
+        emit atYEndChanged();
 }
 
 // -----------------------------------------------------------------------------

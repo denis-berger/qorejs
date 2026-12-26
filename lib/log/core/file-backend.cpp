@@ -3,54 +3,46 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QMutexLocker>
-#include <QUrl>
-#include <QtGlobal>
+
+#include <utility>
 
 namespace QoreLog {
 
 FileBackend::FileBackend(const QString& path, QObject* parent)
     : LogBackend(parent), m_file(path)
 {
-    if (!m_file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+    // Unbuffered: QFile keeps what it could not write, and with a full disk that is all
+    // that comes. A device or a pipe has no end to append to.
+    const QFileInfo info(path);
+    QIODevice::OpenMode mode = QIODevice::WriteOnly | QIODevice::Unbuffered;
+    if (!info.exists() || info.isFile())
+        mode |= QIODevice::Append;
+    if (!m_file.open(mode)) {
         qWarning("FileBackend: cannot open '%s' for writing — records will be dropped",
                  qPrintable(path));
-    else
-        m_file.write(QStringLiteral("# log opened\n").toUtf8());
-}
-
-static QString levelToken(QtMsgType t)
-{
-    switch (t) {
-    case QtDebugMsg:    return QStringLiteral("DBG");
-    case QtInfoMsg:     return QStringLiteral("INF");
-    case QtWarningMsg:  return QStringLiteral("WRN");
-    case QtCriticalMsg: return QStringLiteral("ERR");
-    default:            return QStringLiteral("ERR");
+        return;
     }
+    write(QStringLiteral("# log opened ")
+          + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
 }
 
 void FileBackend::emitRecord(const LogRecord& r)
 {
-    if (!m_file.isOpen())
-        return;
+    if (m_file.isOpen())
+        write(logRecordToLine(r));
+}
 
-    const QString t = QDateTime::fromMSecsSinceEpoch(r.timestampMs)
-                          .time().toString(QStringLiteral("HH:mm:ss.zzz"));
-
-    QString line = QStringLiteral("[%1] [%2] [%3] %4")
-                       .arg(t, levelToken(r.type), r.category, r.msg);
-
-    if (r.line > 0 && !r.file.isEmpty()) {
-        QString f = r.file;
-        if (f.startsWith(u"file:"))
-            f = QUrl(f).path();
-        line += QStringLiteral("  @ %1:%2").arg(QFileInfo(f).fileName()).arg(r.line);
-    }
-    line += u'\n';
-
+void FileBackend::write(const QString& line)
+{
+    const QByteArray bytes = line.toUtf8() + '\n';
     QMutexLocker lock(&m_writeMutex);
-    m_file.write(line.toUtf8());
-    m_file.flush();
+    const bool failed = m_file.write(bytes) != bytes.size();
+    if (std::exchange(m_failed, failed) == failed || !failed)
+        return;
+    const QString why = m_file.errorString();
+    lock.unlock();
+    report(QStringLiteral("FileBackend: cannot write to '%1': %2. Records are lost.")
+               .arg(m_file.fileName(), why));
 }
 
 } // namespace QoreLog

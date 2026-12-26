@@ -25,6 +25,7 @@ ScrollView {
 | Property | | |
 |----------|---|---|
 | `scrollX` / `scrollY` | int | scroll offset in cells (from `Viewport`). What is too large goes to the end, also of content that was added just before |
+| `atYEnd` | bool | read-only: the last row is seen (from `Viewport`). A view that follows its content asks this before the content grows |
 | `contentWidth` / `contentHeight` | int | size of the scrollable content |
 | `showScrollBar` | bool | draw a vertical scrollbar thumb (default `true`) |
 

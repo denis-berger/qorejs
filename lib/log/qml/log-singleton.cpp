@@ -20,12 +20,22 @@ QString qmlOriginOf(const QObject* obj)
     return e ? e->property("logOrigin").toString() : QString();
 }
 
+// Comes from a call of a script, so it can throw there.
+void throwTypeError(const QObject* obj, const QString& what)
+{
+    if (QJSEngine* e = qjsEngine(obj))
+        e->throwError(QJSValue::TypeError, what);
+    else
+        qWarning("%s", qPrintable(what));
+}
+
 } // namespace
 
 LogSingleton::LogSingleton(QObject* parent) : QObject(parent)
 {
     LogCore::installOnce();
     LogCore::setOriginResolver(&qmlOriginOf);
+    LogCore::setMisuseReporter(&throwTypeError);
     QObject::connect(LogCore::instance(), &LogCore::logged,
                      this, &LogSingleton::logged);
 }
@@ -40,9 +50,9 @@ void LogSingleton::setRules(const QString& line)
     LogCore::instance()->setRules(line);
 }
 
-QVariantList LogSingleton::history()
+QVariantList LogSingleton::history(qint64 from)
 {
-    return LogCore::instance()->history();
+    return LogCore::instance()->history(from);
 }
 
 QObject* LogSingleton::fileBackend(const QString& path)
@@ -52,6 +62,10 @@ QObject* LogSingleton::fileBackend(const QString& path)
 
 QObject* LogSingleton::callbackBackend(const QJSValue& fn)
 {
+    if (!fn.isCallable()) {
+        throwTypeError(this, QStringLiteral("Log.callbackBackend: not a function"));
+        return nullptr;
+    }
     return new CallbackBackend(fn, qjsEngine(this));
 }
 
@@ -63,8 +77,11 @@ void LogSingleton::inject(const QVariantMap& rec)
 void LogSingleton::addBackend(QObject* backend)
 {
     auto* b = qobject_cast<LogBackend*>(backend);
-    if (b)
+    const QString problem = b ? b->problem() : QStringLiteral("not a backend");
+    if (problem.isEmpty())
         LogCore::instance()->addBackend(b);
+    else
+        throwTypeError(this, QStringLiteral("Log.addBackend: ") + problem);
 }
 
 void LogSingleton::removeBackend(QObject* backend)

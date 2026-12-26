@@ -97,17 +97,26 @@ Things to know:
 - **Backends** run synchronously on the emitting thread, so `emitRecord()` must
   be thread-safe. If `deferred()` returns `true`, the backend is instead drained
   on the main thread from the event loop (the network sink works this way),
-  which means records leave only while `exec()` runs. Pending records are
-  flushed on `aboutToQuit`.
+  which means records leave only while `exec()` runs. At the end of the process
+  (`aboutToQuit`, and `~QCoreApplication` for what comes later) pending records are
+  flushed, and `finish()` gives the backends up to a second in all to send them.
+- **A backend that logs**: what a deferred one logs while it handles a record goes to
+  the others only. For a warning about itself a backend calls `report()`.
 - **Ownership**: `addBackend()` takes the backend over. Drop one with
   `removeBackend()`, never with `delete`.
 - **Two gates**: the category rules (`setRules`) decide whether a record exists
   at all. Each backend's filter (`setFilter` / `setDefaultLevel`) then decides
   whether that sink gets it.
-- **History**: `snapshot()` returns the ring as `LogRecord`s. The `logged()`
-  signal fires once per event-loop turn when new records arrived.
+- **Rules** apply in the order they were set, the last one that matches wins. The
+  environment variable `QT_LOGGING_RULES` beats them.
+- **History**: `snapshot()` returns the ring as `LogRecord`s, `history(from)` as maps,
+  from record number `from` on. The `logged()` signal fires once per event-loop turn
+  when new records arrived.
 - **Fullscreen UIs** call `setMuteChain(true)`. Records still reach the ring and
-  the backends, but stop going to the terminal.
+  the backends, but stop going to the terminal. A message handler installed on top of
+  QoreLog that draws on the terminal itself takes the `logRecordOnly` property of the
+  application, a `QtMessageHandler`, when it is installed, and calls that instead of the
+  previous handler: a record then, and no output.
 
 ## QML quickstart
 

@@ -80,4 +80,21 @@ t.run("webSessions: every token of a principal logs in", function () {
     Sys.unsetenv("QOREJS_WEB_SECRET");
 });
 
-t.summary();
+// A level that is not known throws in the backend. From a peer it must not end the
+// function before its limits are set again: clearFilters() has taken them away.
+var got = [], backend = Log.callbackBackend(function (r) { got.push(r.category); });
+backend.setDefaultLevel("off");
+Log.addBackend(backend);
+shared.applyLogFilter(backend, { default: "loud", filters: { "ops.net": 5, secret: "dbg", "ops.x": "wrn" } },
+                      "own", ["ops.*"]);
+Log.muteChain(true);
+["secret", "own", "other"].forEach(c => Log.get(c).err("x"));
+Log.get("ops.x").inf("x");
+Log.get("ops.x").err("x");
+Log.muteChain(false);
+setTimeout(function () {
+    t.run("applyLogFilter: a wrong level from a peer", function () {
+        t.deepEqual(got, ["ops.x"], "only what the grant and the filter allow");
+    });
+    t.summary();
+}, 50);

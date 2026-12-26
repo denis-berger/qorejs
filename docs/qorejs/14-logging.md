@@ -38,13 +38,14 @@ levels, mapping to Qt's message types:
 
 | Method | Level | Default sink |
 |--------|-------|--------------|
-| `log.dbg(…)` | Debug | stderr (gated **off** by default) |
+| `log.dbg(…)` | Debug | stdout |
 | `log.inf(…)` | Info | stdout |
 | `log.wrn(…)` | Warning | stderr |
 | `log.err(…)` | Error | stderr |
 
-Each takes up to four args, space-joined via the same stringify QML `console.*`
-uses. For more, build the string in JS.
+Each takes up to four args, turned into text as `String()` does it and joined with
+spaces: an array is `1,2` and an object `[object Object]`, unlike with `console.*`. For
+more, build the string in JS. All levels are on until a rule turns them off.
 
 ### Lazy messages
 
@@ -66,8 +67,12 @@ Log.setRules("db.debug=true")      // …flip it back at runtime
 Log.setRules("net.info=false;db.debug=true")   // multiple, ';'-separated
 ```
 
+As in Qt, the **last rule that matches wins**: put `*.debug=false` before
+`net.debug=true`. A rule that is set again moves to the end.
+
 Rules also read from the standard `QT_LOGGING_RULES` env var / Qt config, since
-`Log` sits on real `QLoggingCategory` objects.
+`Log` sits on real `QLoggingCategory` objects. The env var beats `setRules()`: with
+`QT_LOGGING_RULES="net.debug=true"` a script cannot turn that off.
 
 ## Sinks (backends)
 
@@ -81,6 +86,17 @@ fb.setFilter("net.*", "wrn")   // per-backend: only net.* warnings+ reach the fi
 fb.setDefaultLevel("dbg")      // categories with no filter: accept everything
 Log.addBackend(fb)             // takes ownership (process lifetime)
 ```
+
+The file gets one line per record, with date and local time; further lines of a message
+are indented, so that only a record begins at the start of a line:
+
+```
+[2026-12-24 18:30:00.000] [INF] [net] connected to hostA  @ net.qml:42
+```
+
+If a write fails (disk full), the records are lost and `Log` gets one warning.
+
+An unknown level, or a backend with settings that cannot work, is a `TypeError`.
 
 `setFilter(category, minLevel)` keys accept **globs**: `net.*` matches `net.dns`
 / `net.tcp`. Exact keys beat globs; among globs the most specific wins. A backend
@@ -99,7 +115,8 @@ that never removes accumulates one dead sink per client it has ever served.
 
 Backends may be **synchronous** (fire inline in the handler) or **deferred**
 (coalesced main-thread drain per event-loop turn); a deferred flush fires
-`Log.logged` and runs on `aboutToQuit` at exit.
+`Log.logged` and runs at exit too. A deferred one can get at most 4096 records in one
+turn; if there were more, it gets a warning with the number that is missing.
 
 ### A backend in JavaScript
 
@@ -118,7 +135,9 @@ Log.addBackend(cb)
 one event-loop turn after the record, batched with its neighbours. A record
 logged from inside the callback is skipped rather than fed back to it (a failing
 send that warns would otherwise loop forever), and still reaches every other
-sink.
+sink. That holds for all deferred backends, also when two of them log about each
+other's records. What the callback only starts, such as a request that fails later, does
+not count as inside.
 
 ### Network sink (`NetworkBackend`)
 
@@ -150,11 +169,20 @@ NetworkBackend { id: nb; host: "10.0.0.2"; port: 5140; format: "json" }
 | `transport` | `tcp` (default) or `udp` (connect mode only) |
 | `mode` | `connect` (default) or `listen` |
 
-The connect mode dials lazily (records written during the handshake are
-buffered); `start()` connects/binds eagerly. In listen mode every record is
-broadcast to all clients; a client may narrow its own stream by sending a JSON
-line such as `{"default":"off","filters":{"net":"inf"}}`. The sink is deferred
-(main thread). Examples: `examples/log-net-forward.js`, `log-net-tail.js`,
+The connect mode dials lazily; `start()` connects/binds eagerly. Records wait while the
+collector is not there (up to 1 MB, then the oldest go and the collector is told how
+many), and it is dialled again after 1 s, later up to 30 s. `Log` gets one warning about
+it. At `exit()` there is up to a second to send what is left, longer only if the name of
+the collector is still being looked up: give an IP address where that matters. With `udp`
+nobody knows what arrived.
+
+In listen mode every record is broadcast to all clients; a client may narrow its own
+stream by sending a JSON line such as `{"default":"off","filters":{"net":"inf"}}`. There
+are at most 32 clients, and one that does not read or sends a line of more than 64 KB is
+dropped. Nothing is encrypted and nobody is asked who they are: bind to an address only
+where all may read the log.
+
+The sink is deferred (main thread). Examples: `examples/log-net-forward.js`, `log-net-tail.js`,
 `log-syslog-forward.js`, `log-net-collector.js`.
 
 (`import Qore.LogNet` no longer exists — use `import Log.Net`;
@@ -173,7 +201,8 @@ Log.inject({ level: "wrn", category: "dev.net", msg: "link down", time: Date.now
 
 Injection deliberately skips `QLoggingCategory`, so the local source gate does
 **not** apply — a remote record already passed the gate of the process that
-produced it. Per-backend filters still do.
+produced it. Per-backend filters still do. Control characters in it, other than tab and
+line break, become `?`: the text ends up on the terminal of this process.
 
 This is how `qorejs --remote-state` surfaces a device's log records locally; see
 [Device state over a network](../tui/15-device-state.md#the-log-channel). The
@@ -224,8 +253,9 @@ filter drops it. Under-attribution, never cross-attribution.
 ## History ring
 
 `Log.history()` snapshots the in-memory ring — an array of
-`{ level, category, file, line, time, msg }` records. Useful as a probe, a crash
-dump, or the data source for a viewer:
+`{ level, category, file, line, time, msg, seq }` records. `seq` counts the records of
+the process; `Log.history(n)` gives only those from number `n` on, which is how a viewer
+reads just what is new. Useful as a probe, a crash dump, or the data source for a viewer:
 
 ```js
 for (const r of Log.history())
@@ -237,7 +267,8 @@ for (const r of Log.history())
 `log.hexdump(label, buf[, level])` writes a canonical 16-byte/line dump
 (offset | hex | ASCII gutter), gated like a level method — when the category is
 below `level`, the buffer is **not even read**. `buf` accepts an `ArrayBuffer`,
-a JS `Array` / `Uint8Array`, or a string (UTF-8). `level` defaults to `"dbg"`.
+a JS `Array` / `Uint8Array` / `Int8Array`, or a string (UTF-8). `level` defaults to
+`"dbg"`.
 
 ```js
 Log.get("wire").hexdump("frame", buf, "dbg")
@@ -253,7 +284,8 @@ not). So records from `net.qml` land under a `net`-derived category without any
 ## `LogView` — on-screen viewer
 
 `LogView` (`import LogView`) is a **pure-QML** Tui widget — a `ScrollView` bound
-to `Log.history()`, refreshed on `Log.onLogged`, level-colored and auto-tailing.
+to `Log.history()`, refreshed on `Log.onLogged`, level-colored and auto-tailing. It
+follows while its end is seen: scroll up to read, `End` follows again.
 It composes `Tui` + `Log` with no C++ linkage, so it runs under any Tui host.
 
 ```qml
@@ -264,7 +296,7 @@ Screen {
     LogView {
         categoryFilter: "net"    // exact category match ("" = all)
         minLevel: "inf"          // hide below this level
-        follow: true             // auto-scroll to newest
+        follow: true             // auto-scroll to newest, while the end is seen
         showTime: false          // show the timestamp column
         // originFilter          // defaults to Log.origin — this session only
     }
@@ -283,7 +315,8 @@ Screen {
 > **Fullscreen apps must mute the stderr chain.** A raw stderr write corrupts the
 > alt-screen. Call `Log.muteChain(true)` so records still reach the ring /
 > backends / `LogView` but not the terminal; unmute on teardown. (Making that
-> swap automatic is pending the terminal-abstraction work.)
+> swap automatic is pending the terminal-abstraction work.) An `InlineRegion` needs
+> nothing: it shows the messages above itself, and `Log` gets them all the same.
 
 ## From C++ (QoreLog)
 
