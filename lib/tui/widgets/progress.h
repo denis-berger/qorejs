@@ -2,9 +2,7 @@
 
 #include "../tui-item.h"
 
-class TuiProgressAppearance;  // C++ default appearance (defined in progress.cpp)
-
-// Model-B canonical host for Progress.
+// A bar for a value from 0 to 1.
 class TuiProgress : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Progress)
@@ -32,7 +30,6 @@ public:
     bool    showPercent() const;
     void    setShowPercent(bool v);
 
-    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
 
 signals:
     void valueChanged();
@@ -43,8 +40,10 @@ signals:
     void showPercentChanged();
 
 protected:
-    QString  skinRoleName() const override { return QStringLiteral("Progress"); }
-    TuiItem* createDefaultAppearance() override;
+    QString skinRoleName() const override { return QStringLiteral("Progress"); }
+    void    drawLook(TuiPainter* p) override;
+    YGSize  measureLook(const tui::MeasureConstraint& c) override;
+    bool    lookFills() const override { return true; }
 
 private:
     qreal    m_value = 0.0;

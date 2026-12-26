@@ -43,9 +43,9 @@ public:
     bool cursorInfo(int& col, int& row, int& shapeCode) const override;
     void wheelEvent(TuiMouseEvent* event) override;
 
-    // Device stream IN: a string (UTF-8) or an ArrayBuffer (raw bytes), the
-    // same dispatch JsRttChannel::write uses. Mirrors that single-method shape
-    // to avoid a V4 same-arity overload pair (CLAUDE.md quirk #11).
+    // Device stream IN: a string (UTF-8), or an ArrayBuffer or a typed array with the
+    // raw bytes. One method for all of them: V4 cannot tell overloads with the same
+    // number of arguments apart (quirk #11).
     Q_INVOKABLE void write(const QJSValue& data);
 
     // Test seam + debugger: {ch, fg, bg, attrs} of the live-viewport cell, or
@@ -65,11 +65,12 @@ signals:
 
 private:
     QByteArray keyToBytes(const tui::KeyEvent& e) const;
-    void scrollBy(int rows);   // Shift-PgUp / wheel: move the scrollback offset
+    void scrollBy(int rows);   // Shift-PgUp / wheel: > 0 goes back into the history
+    void fitParser();          // the grid is as large as the content of the item
 
     tui::VtParser m_parser;
     tui::CellBuffer m_view;    // reused scratch for scrollback-viewport paints
-    int     m_scrollOff = 0;   // 0 = live bottom; >0 = pages into history
+    int     m_scrollOff = 0;   // 0 = live bottom; >0 = rows back into history
     int     m_scrollback = 1000;
     QString m_newline = QStringLiteral("\r");
 };

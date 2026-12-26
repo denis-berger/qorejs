@@ -1,11 +1,9 @@
 #include "spinner.h"
 
-#include "tui/render/cell-buffer.h"
-#include "tui/render/unicode-width.h"
+#include <utility>
 
 // -----------------------------------------------------------------------------
 
-// Frame sets used by both the fast-path paint and the appearance delegate.
 static const char* kDots[] = {
     "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"
 };
@@ -33,40 +31,10 @@ static FrameSet frameSetFor(TuiSpinner::SpinnerStyle s)
 
 // -----------------------------------------------------------------------------
 
-// C++ default appearance for the Model-B delegate path.
-class TuiSpinnerAppearance : public TuiItem {
-public:
-    explicit TuiSpinnerAppearance(TuiSpinner* host)
-        : TuiItem(host), m_host(host) {
-        YGNodeSetMeasureFunc(yogaNode(), measure);
-    }
-
-    static YGSize measure(YGNodeConstRef, float, YGMeasureMode,
-                          float, YGMeasureMode) {
-        return {1.0f, 1.0f};
-    }
-
-    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
-        if (!isVisible() || !m_host) return;
-        FrameSet fs = frameSetFor(m_host->style());
-        int idx = m_host->frameIndex() % fs.count;
-        QString frame = QString::fromUtf8(fs.frames[idx]);
-
-        tui::Style base = themed(tui::Role::Base, m_host->fg(), m_host->bg());
-        tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
-        beginPaint(buf)->text(0, 0, frame, acc.fg, acc.bg, uint8_t(acc.attrs));
-    }
-
-    TuiSpinner* m_host;
-};
-
-// -----------------------------------------------------------------------------
-// Fast-path (inline) measure + paint
-
-static YGSize spinnerMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
-                                 float, YGMeasureMode)
+// Which frames to draw: without unicode there are only those of Line.
+static FrameSet frameSetOf(const TuiSpinner* spinner)
 {
-    return {1.0f, 1.0f};
+    return frameSetFor(spinner->unicodeGlyphs() ? spinner->style() : TuiSpinner::Line);
 }
 
 // -----------------------------------------------------------------------------
@@ -74,11 +42,9 @@ static YGSize spinnerMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
 TuiSpinner::TuiSpinner(QObject* parent)
     : TuiItem(parent)
 {
-    YGNodeSetMeasureFunc(yogaNode(), spinnerMeasureFunc);
+    useLookMeasure();
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &TuiSpinner::advance);
-    if (m_running)
-        m_timer->start(m_interval);
 }
 
 // -----------------------------------------------------------------------------
@@ -95,9 +61,7 @@ void TuiSpinner::setRunning(bool v)
     if (m_running == v)
         return;
     m_running = v;
-    if (v)
-        m_timer->start(m_interval);
-    else
+    if (!v)
         m_timer->stop();
     emit runningChanged();
     scheduleRender();
@@ -138,7 +102,7 @@ void TuiSpinner::setInterval(int v)
     if (m_interval == v)
         return;
     m_interval = v;
-    if (m_running)
+    if (m_timer->isActive())
         m_timer->start(m_interval);
     emit intervalChanged();
 }
@@ -183,32 +147,45 @@ void TuiSpinner::setBg(int v)
 
 void TuiSpinner::advance()
 {
-    m_frameIndex = (m_frameIndex + 1) % frameSetFor(m_style).count;
-    emit frameIndexChanged();
+    if (!std::exchange(m_drawn, false)) {
+        m_timer->stop();    // paint() starts it again
+        return;
+    }
+    m_frameIndex = (m_frameIndex + 1) % frameSetOf(this).count;
     scheduleRender();
+    emit frameIndexChanged();
 }
 
 // -----------------------------------------------------------------------------
 
-TuiItem* TuiSpinner::createDefaultAppearance()
+QString TuiSpinner::frameText() const
 {
-    return new TuiSpinnerAppearance(this);
+    const FrameSet set = frameSetOf(this);
+    return QString::fromUtf8(set.frames[m_frameIndex % set.count]);
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier)
+YGSize TuiSpinner::measureLook(const tui::MeasureConstraint&)
 {
-    if (m_appearance)
-        return;
-    if (!isVisible())
-        return;
+    return {1.0f, 1.0f};
+}
 
-    FrameSet fs = frameSetFor(m_style);
-    int idx = m_frameIndex % fs.count;
-    QString frame = QString::fromUtf8(fs.frames[idx]);
+// -----------------------------------------------------------------------------
 
-    tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
-    tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
-    beginPaint(buf)->text(0, 0, frame, acc.fg, acc.bg, uint8_t(acc.attrs));
+void TuiSpinner::paint(tui::CellBuffer& buf, tui::ColorTier tier)
+{
+    // Also with the look of a skin.
+    m_drawn = true;
+    if (m_running && !m_timer->isActive())
+        m_timer->start(m_interval);
+    TuiItem::paint(buf, tier);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiSpinner::drawLook(TuiPainter* p)
+{
+    const tui::Style s = secondaryStyle(tui::Role::Accent, themed(tui::Role::Base, m_fg, m_bg));
+    p->text(0, 0, frameText(), s.fg, s.bg, s.attrs);
 }

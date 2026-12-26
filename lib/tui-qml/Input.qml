@@ -4,7 +4,7 @@
 // overwriteMode, key + mouse handling, horizontal scroll). The real hardware
 // cursor is driven by the host's cursorInfo(); this appearance only paints the
 // synthetic cursor cell when the hardware cursor is unavailable. Compare
-// src/tui/widgets/input.cpp.
+// lib/tui/widgets/input.cpp.
 import QtQml
 import Tui
 
@@ -49,9 +49,7 @@ Item {
         // (insert) into the cell's attrs, preserving its char/fg/bg. Only when
         // the real terminal cursor is not driving this widget.
         if (hFocus && !host.hardwareCursorActive()) {
-            var col = hCursor - scroll;
-            if (col >= 0 && col < p.width())
-                p.modifyAttrs(col, 0, hOver ? 16 : 8);
+            p.modifyAttrs(host.cursorCell(), 0, hOver ? 16 : 8);
         }
     }
 }

@@ -126,6 +126,10 @@ public:
     void itemDestroyed(TuiItem* item);
     void itemUnlinked(TuiItem* item, TuiItem* parent, int index);
 
+    // Draw `item` and what is in it into `buf`, without the overlays there. The one
+    // way to do it: the content of a viewport is drawn with this too.
+    static void paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier);
+
     // From within a layout pass: something depends on its result, lay out again.
     void layoutAgain() { m_layoutAgain = true; }
 
@@ -158,10 +162,6 @@ signals:
 
 protected:
     void initTerminal(bool altScreen);
-    // Paint the item subtree into `buf`. (The buffer + tier live in the
-    // terminal now; passed explicitly so paintTree has no implicit member
-    // dependency and the recursive call threads them down.)
-    void paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier);
     // Paint the open overlays on top of the already-rendered tree: optional
     // background dim, an opaque panel fill per overlay, then its subtree.
     void paintOverlays(tui::CellBuffer& buf, tui::ColorTier tier);
@@ -178,6 +178,8 @@ protected:
     int  overlayIndexOf(const TuiItem* item) const;
     int  modalIndex() const;
     bool isModalOverlay(const TuiItem* item) const;
+    // Scroll the viewports around the item that has got the focus so that it is seen.
+    void revealFocused();
     // Whether `item` is in the tree and everything around it is visible.
     bool isShown(const TuiItem* item) const;
     // Shown, focusable, and not behind a modal overlay.
@@ -238,6 +240,7 @@ protected:
     // Once an item had the focus, one always has it if any can (recoverFocus).
     bool                         m_focusGranted = false;
     QPointer<TuiItem>            m_focusWish;    // asked for it when it was not shown
+    bool                         m_revealFocused = false;    // in the next frame
     // Where the focused item was, if it left the tree or was destroyed.
     QPointer<TuiItem>            m_focusPlaceParent;
     int                          m_focusPlaceIndex = 0;

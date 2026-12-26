@@ -1304,6 +1304,30 @@ TuiItem* TuiItem::beginSkinAppearance(QQmlComponent* comp)
 
 // -----------------------------------------------------------------------------
 
+// The look of a widget that has children, and no skin: beside them, as an item.
+class TuiCppLook : public TuiItem {
+public:
+    explicit TuiCppLook(TuiItem* host) : TuiItem(host), m_host(host)
+    {
+        useLookMeasure();
+        if (host->lookFills())
+            YGNodeStyleSetFlexGrow(yogaNode(), 1.0f);
+    }
+
+    YGSize measureLook(const tui::MeasureConstraint& c) override { return m_host->measureLook(c); }
+
+    void paint(tui::CellBuffer& buf, tui::ColorTier) override
+    {
+        if (isVisible() && width() > 0 && height() > 0)
+            m_host->drawLook(beginPaint(buf));
+    }
+
+private:
+    TuiItem* m_host;
+};
+
+// -----------------------------------------------------------------------------
+
 void TuiItem::setupAppearance()
 {
     if (m_appearance || m_settingUpAppearance || skinRoleName().isEmpty())
@@ -1320,14 +1344,10 @@ void TuiItem::setupAppearance()
         comp->completeCreate();
         QQmlEngine::setObjectOwnership(app, QQmlEngine::CppOwnership);
     } else if (authorChildCount() > 0) {
-        // No skin, but author children: the C++ default look becomes an
-        // internal leaf so author children flow beside the chrome.
-        app = createDefaultAppearance();
-        if (app) {
-            engageContainerLayout();
-            insertChild(0, app);
-            m_cppApp = app;
-        }
+        engageContainerLayout();
+        app = new TuiCppLook(this);
+        insertChild(0, app);
+        m_cppApp = app;
     }
     if (!app)
         return;
@@ -1335,7 +1355,7 @@ void TuiItem::setupAppearance()
     m_appearance = app;
     app->setInternal(true);
     app->setMouseEnabled(QVariant(QStringLiteral("off")));  // clicks fall through
-    markAppearanceDirty();
+    lookChanged();
 }
 
 // -----------------------------------------------------------------------------
@@ -1360,20 +1380,76 @@ void TuiItem::setupLateAppearances()
 
 // -----------------------------------------------------------------------------
 
-void TuiItem::markAppearanceDirty()
+static YGSize lookMeasure(YGNodeConstRef node, float availW, YGMeasureMode wMode,
+                          float availH, YGMeasureMode hMode)
 {
-    // Only a leaf with a custom measure func may mark itself dirty (Yoga
-    // asserts otherwise); a flexGrow appearance (Input) self-sizes from layout.
-    if (m_cppApp && YGNodeHasMeasureFunc(m_cppApp->yogaNode()))
-        YGNodeMarkDirty(m_cppApp->yogaNode());
+    auto* item = static_cast<TuiItem*>(YGNodeGetContext(node));
+    return item ? item->measureLook({availW, wMode, availH, hMode}) : YGSize{0, 0};
+}
+
+void TuiItem::useLookMeasure()
+{
+    YGNodeSetMeasureFunc(m_ygNode, lookMeasure);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::lookChanged()
+{
+    // Yoga aborts the process over a dirty mark on a node without a measure function.
+    // The look of a skin measures itself.
+    YGNodeRef node = m_appearance ? (m_cppApp ? m_cppApp->m_ygNode : nullptr) : m_ygNode;
+    if (node && YGNodeHasMeasureFunc(node))
+        YGNodeMarkDirty(node);
     scheduleLayout();
+}
+
+// -----------------------------------------------------------------------------
+
+QRect TuiItem::contentRect() const
+{
+    const auto inset = [this](YGEdge edge) {
+        return int(YGNodeLayoutGetBorder(m_ygNode, edge) + YGNodeLayoutGetPadding(m_ygNode, edge));
+    };
+    const int left = inset(YGEdgeLeft), top = inset(YGEdgeTop);
+    return QRect(m_x + left, m_y + top, qMax(0, m_width - left - inset(YGEdgeRight)),
+                 qMax(0, m_height - top - inset(YGEdgeBottom)));
+}
+
+// -----------------------------------------------------------------------------
+
+QRect TuiItem::lookRect() const
+{
+    const QRect area = contentRect();
+    return m_appearance ? m_appearance->contentRect().intersected(area) : area;
+}
+
+// -----------------------------------------------------------------------------
+
+bool TuiItem::isLeftPress(TuiMouseEvent* ev)
+{
+    if (ev->button() == 0)
+        return true;
+    static const QMetaMethod signal = QMetaMethod::fromSignal(&TuiItem::pressed);
+    if (isSignalConnected(signal))
+        emit pressed(ev);
+    else
+        ev->setAccepted(false);
+    return false;
 }
 
 // -----------------------------------------------------------------------------
 
 TuiPainter* TuiItem::beginPaint(tui::CellBuffer& buf)
 {
-    m_painter.retarget(&buf, x(), y(), width(), height());
+    return beginPaint(buf, QRect(m_x, m_y, m_width, m_height));
+}
+
+// -----------------------------------------------------------------------------
+
+TuiPainter* TuiItem::beginPaint(tui::CellBuffer& buf, const QRect& area)
+{
+    m_painter.retarget(&buf, area.x(), area.y(), area.width(), area.height());
     return &m_painter;
 }
 
@@ -1383,7 +1459,13 @@ void TuiItem::paint(tui::CellBuffer& buf, tui::ColorTier)
 {
     if (!isVisible() || width() <= 0 || height() <= 0)
         return;
-    emit paintRequested(beginPaint(buf));
+    if (skinRoleName().isEmpty()) {
+        emit paintRequested(beginPaint(buf));
+        return;
+    }
+    const QRect area = contentRect();
+    if (!m_appearance && !area.isEmpty())
+        drawLook(beginPaint(buf, area));
 }
 
 // -----------------------------------------------------------------------------
@@ -1630,7 +1712,12 @@ void TuiItem::applyAttachedProps()
     // preferredWidth/Height — fixed dimensions when not filling. Only an item
     // without a size of its own can stretch.
     const auto points = [](float v) { return YGValue{v, YGUnitPoint}; };
-    YGValue width = own.width, height = own.height;
+    // What the constructor of a widget gave is the size of its look.
+    const float frame = 2 * (m_padding + (m_border ? 1 : 0));
+    const auto framed = [frame](YGValue v) {
+        return v.unit == YGUnitPoint ? YGValue{v.value + frame, YGUnitPoint} : v;
+    };
+    YGValue width = framed(own.width), height = framed(own.height);
     if (stretch && !inRow)
         width = YGValueAuto;
     else if (!hints.fillWidth && hints.preferredWidth > 0)
@@ -1655,8 +1742,8 @@ void TuiItem::applyAttachedProps()
     YGNodeStyleSetAlignSelf(n, align);
     ::setWidth(n, width);
     ::setHeight(n, height);
-    YGNodeStyleSetMinWidth(n, pointsOrNone(hints.minimumWidth, own.minWidth));
-    YGNodeStyleSetMinHeight(n, pointsOrNone(hints.minimumHeight, own.minHeight));
+    YGNodeStyleSetMinWidth(n, pointsOrNone(hints.minimumWidth, framed(own.minWidth)));
+    YGNodeStyleSetMinHeight(n, pointsOrNone(hints.minimumHeight, framed(own.minHeight)));
     YGNodeStyleSetMaxWidth(n, pointsOrNone(hints.maximumWidth));
     YGNodeStyleSetMaxHeight(n, pointsOrNone(hints.maximumHeight));
 

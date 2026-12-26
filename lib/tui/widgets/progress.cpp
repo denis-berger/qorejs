@@ -1,6 +1,5 @@
 #include "progress.h"
 
-#include "tui/render/cell-buffer.h"
 #include "tui/render/unicode-width.h"
 #include "tui/tui-glyphs.h"
 
@@ -9,7 +8,6 @@
 
 // -----------------------------------------------------------------------------
 
-// Shared bar fill for both Progress paint paths (fast + appearance delegate).
 // Draws `value` (0..1) of the w-cell row: full cells use `filledCp`, the rest
 // `emptyCp`.  When `unicode` is true AND block fill is in use (filledCp == █),
 // the boundary cell renders a partial left-block (eighth precision) so the bar
@@ -51,70 +49,13 @@ static void fillBar(TuiPainter* p, int w, qreal value,
 
 // -----------------------------------------------------------------------------
 
-// C++ default appearance for the Model-B delegate path.
-class TuiProgressAppearance : public TuiItem {
-public:
-    explicit TuiProgressAppearance(TuiProgress* host)
-        : TuiItem(host), m_host(host) {
-        YGNodeSetMeasureFunc(yogaNode(), measure);
-    }
-
-    static YGSize measure(YGNodeConstRef, float, YGMeasureMode,
-                          float, YGMeasureMode) {
-        return {10.0f, 1.0f};
-    }
-
-    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
-        if (!isVisible() || !m_host) return;
-        drawBar(m_host, beginPaint(buf));
-    }
-
-    static void drawBar(TuiProgress* host, TuiPainter* p) {
-        int w = host->width();
-        if (w <= 0) return;
-
-        auto cps = tui::ucs4FromQString(host->filledChar());
-        uint32_t filledCp = cps.isEmpty() ? U' ' : cps[0];
-        cps = tui::ucs4FromQString(host->emptyChar());
-        uint32_t emptyCp  = cps.isEmpty() ? U' ' : cps[0];
-
-        tui::Style base = host->themed(tui::Role::Base, host->fg(), host->bg());
-        tui::Style acc  = host->secondaryStyle(tui::Role::Accent, base);
-        tui::Style mu   = host->mutedStyle(base);
-        int fFg = acc.fg;   int fBg = acc.bg;   uint8_t fAttrs = uint8_t(acc.attrs);
-        int eFg = mu.fg;    int eBg = mu.bg;    uint8_t eAttrs = uint8_t(mu.attrs);
-
-        fillBar(p, w, host->value(), filledCp, emptyCp,
-                fFg, fBg, fAttrs, eFg, eBg, eAttrs, host->unicodeGlyphs());
-
-        if (host->showPercent()) {
-            int filledCols = static_cast<int>(std::round(host->value() * w));
-            int pct = static_cast<int>(std::round(host->value() * 100.0));
-            QString pctStr = QString::number(pct) + QStringLiteral("%");
-            int pctLen = pctStr.length();
-            int startCol = (w - pctLen) / 2;
-            if (startCol >= 0 && startCol + pctLen <= w) {
-                auto pcps = tui::ucs4FromQString(pctStr);
-                for (int i = 0; i < pcps.size(); ++i) {
-                    int c = startCol + i;
-                    bool filled = (c < filledCols);
-                    p->cell(c, 0, int(pcps[i]), filled ? fFg : eFg,
-                            filled ? fBg : eBg, filled ? fAttrs : eAttrs);
-                }
-            }
-        }
-    }
-
-    TuiProgress* m_host;
-};
-
-// -----------------------------------------------------------------------------
-// Fast-path (inline) measure + paint
-
-static YGSize progressMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
-                                  float, YGMeasureMode)
+// The character of a cell of the bar. One that takes two cells is none.
+static uint32_t barChar(const QString& text, char32_t standard)
 {
-    return {10.0f, 1.0f};
+    const QVector<uint32_t> cps = tui::ucs4FromQString(text);
+    if (cps.isEmpty())
+        return U' ';
+    return tui::charWidth(cps.first()) == 1 ? cps.first() : standard;
 }
 
 // -----------------------------------------------------------------------------
@@ -122,7 +63,7 @@ static YGSize progressMeasureFunc(YGNodeConstRef, float, YGMeasureMode,
 TuiProgress::TuiProgress(QObject* parent)
     : TuiItem(parent)
 {
-    YGNodeSetMeasureFunc(yogaNode(), progressMeasureFunc);
+    useLookMeasure();
 }
 
 // -----------------------------------------------------------------------------
@@ -236,51 +177,32 @@ void TuiProgress::setShowPercent(bool v)
 
 // -----------------------------------------------------------------------------
 
-TuiItem* TuiProgress::createDefaultAppearance()
+YGSize TuiProgress::measureLook(const tui::MeasureConstraint&)
 {
-    return new TuiProgressAppearance(this);
+    return {10.0f, 1.0f};
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiProgress::paint(tui::CellBuffer& buf, tui::ColorTier)
+void TuiProgress::drawLook(TuiPainter* p)
 {
-    if (m_appearance)
+    const int w = p->width();
+    const tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
+    const tui::Style fill = secondaryStyle(tui::Role::Accent, base);
+    const tui::Style track = mutedStyle(base);
+    fillBar(p, w, m_value, barChar(m_filledChar, U'█'), barChar(m_emptyChar, U'░'),
+            fill.fg, fill.bg, uint8_t(fill.attrs), track.fg, track.bg, uint8_t(track.attrs),
+            unicodeGlyphs());
+
+    if (!m_showPercent)
         return;
-    if (!isVisible() || width() <= 0)
+    const QString percent = QString::number(int(std::round(m_value * 100.0))) + QLatin1Char('%');
+    const int filled = int(std::round(m_value * w));
+    const int start = (w - int(percent.length())) / 2;
+    if (percent.length() > w)
         return;
-
-    int w = width();
-
-    auto cps = tui::ucs4FromQString(m_filledChar);
-    uint32_t filledCp = cps.isEmpty() ? U' ' : cps[0];
-    cps = tui::ucs4FromQString(m_emptyChar);
-    uint32_t emptyCp  = cps.isEmpty() ? U' ' : cps[0];
-
-    tui::Style base = themed(tui::Role::Base, m_fg, m_bg);
-    tui::Style acc  = secondaryStyle(tui::Role::Accent, base);
-    tui::Style mu   = mutedStyle(base);
-    int fFg = acc.fg;   int fBg = acc.bg;   uint8_t fAttrs = uint8_t(acc.attrs);
-    int eFg = mu.fg;    int eBg = mu.bg;    uint8_t eAttrs = uint8_t(mu.attrs);
-
-    auto* p = beginPaint(buf);
-    fillBar(p, w, m_value, filledCp, emptyCp,
-            fFg, fBg, fAttrs, eFg, eBg, eAttrs, unicodeGlyphs());
-
-    if (m_showPercent) {
-        int filledCols = static_cast<int>(std::round(m_value * w));
-        int pct = static_cast<int>(std::round(m_value * 100.0));
-        QString pctStr = QString::number(pct) + QStringLiteral("%");
-        int pctLen = pctStr.length();
-        int startCol = (w - pctLen) / 2;
-        if (startCol >= 0 && startCol + pctLen <= w) {
-            auto pcps = tui::ucs4FromQString(pctStr);
-            for (int i = 0; i < pcps.size(); ++i) {
-                int c = startCol + i;
-                bool filled = (c < filledCols);
-                p->cell(c, 0, int(pcps[i]), filled ? fFg : eFg,
-                        filled ? fBg : eBg, filled ? fAttrs : eAttrs);
-            }
-        }
+    for (int i = 0; i < percent.length(); ++i) {
+        const tui::Style& s = start + i < filled ? fill : track;
+        p->cell(start + i, 0, percent.at(i).unicode(), s.fg, s.bg, s.attrs);
     }
 }

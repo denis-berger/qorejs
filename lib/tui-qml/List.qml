@@ -1,9 +1,9 @@
 // Default-skin APPEARANCE for Tui.List — reads the host through the injected
 // `host` context property and paints; the canonical C++ TuiList keeps all
 // state/behavior (model/currentIndex, keyboard/mouse nav, scrolling, prefix).
-// Single-select: the current row gets the Selection role + Focus attrs when
-// focused, marked with an explicit prefix or the themed Marker glyph. Per-row
-// matched-character highlight (highlightRanges) overlays the base. Compare
+// A row has the style the host gives it (rowStyle), the current one an explicit
+// prefix or the themed Marker glyph. Per-row matched-character highlight
+// (highlightRanges) overlays that. Compare
 // lib/tui/widgets/list.cpp (the styledText highlight path).
 import QtQml
 import Tui
@@ -13,11 +13,6 @@ Item {
 
     readonly property var  hModel:   host ? host.model : []
     readonly property int  hCurrent: host ? host.currentIndex : 0
-    readonly property int  hFg:      host ? host.fg : -1
-    readonly property int  hBg:      host ? host.bg : -1
-    readonly property int  hSelFg:   host ? host.selectedFg : -1
-    readonly property int  hSelBg:   host ? host.selectedBg : -1
-    readonly property bool hFocus:   host ? host.activeFocus : false
     // Per-row matched-character highlight (index-aligned to model): an array
     // whose element i is an array of UTF-16 indices emphasized in row i, drawn
     // with highlightFg/Bg/Attrs over the row's base. Mirrors list.cpp.
@@ -44,22 +39,6 @@ Item {
         return max;
     }
 
-    onHCurrentChanged: requestRender()
-    onHFgChanged:      requestRender()
-    onHBgChanged:      requestRender()
-    onHSelFgChanged:   requestRender()
-    onHSelBgChanged:   requestRender()
-    onHFocusChanged:   requestRender()
-    onHHlRangesChanged: requestRender()
-    onHHlFgChanged:     requestRender()
-    onHHlBgChanged:     requestRender()
-    onHHlAttrsChanged:  requestRender()
-    Connections {
-        target: host
-        function onModelChanged() { root.requestLayout(); }
-        function onPrefixChanged() { root.requestLayout(); }
-    }
-
     onPaintRequested: function(p) {
         if (hModel.length === 0) return;
 
@@ -67,21 +46,14 @@ Item {
         var prefW = root._prefW;
         var spaces = " ".repeat(prefW);
 
-        // Three-role resolution (mirrors list.cpp exactly).
-        var base = resolveThemed("base", hFg, hBg, 0);
-        var sel  = resolveThemed("selection", hSelFg, hSelBg, 0);
-        var f    = resolveRole("focus");
-        var focusAttrs = (f.fg >= 0 || f.bg >= 0 || f.attrs) ? f.attrs : 16;
         var scroll = host.scrollOffset();
 
         for (var r = 0; r < p.height(); ++r) {
             var idx = scroll + r;
             if (idx >= hModel.length) break;
             var isSel = (idx === hCurrent);
-            var s = isSel ? sel : base;
-            var attrs = s.attrs;
-            if (isSel && hFocus) attrs |= focusAttrs;
-            p.text(0, r, isSel ? markerStr : spaces, s.fg, s.bg, attrs);
+            var s = host.rowStyle(idx);
+            p.text(0, r, isSel ? markerStr : spaces, s.fg, s.bg, s.attrs);
 
             // Matched-character highlight for this row (positions index-aligned
             // to model): each becomes a length-1 span over the row's base style.
@@ -93,7 +65,7 @@ Item {
                     spans.push({ start: pos[pi] | 0, length: 1,
                                  fg: hHlFg, bg: hHlBg, attrs: hHlAttrs });
             }
-            _paintStyled(p, prefW, r, hModel[idx], s.fg, s.bg, attrs, spans);
+            _paintStyled(p, prefW, r, hModel[idx], s.fg, s.bg, s.attrs, spans);
         }
     }
 

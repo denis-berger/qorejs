@@ -15,6 +15,8 @@ Item {
     readonly property string hEmpty:  host ? host.emptyChar : "░"
     readonly property bool   hPct:    host ? host.showPercent : false
 
+    // As wide as the host, which asks for 10 cells.
+    Tui.flexGrow: 1
     contentWidth: 10
     contentHeight: 1
 
@@ -25,14 +27,21 @@ Item {
     onHEmptyChanged: requestRender()
     onHPctChanged: requestRender()
 
+    // The character of a cell of the bar. One that takes two cells is none.
+    function _barChar(text, standard) {
+        if (text.length === 0) return 32;
+        var ch = String.fromCodePoint(text.codePointAt(0));
+        return Render.textWidth(ch) === 1 ? text.codePointAt(0) : standard;
+    }
+
     onPaintRequested: function(p) {
         var w = p.width();
         if (w <= 0) return;
         var base = resolveThemed("base", hFg, hBg, 0);
         var fill = resolveSecondary("accent", base);
         var empty = resolveMuted(base);
-        var fcp = hFilled.length > 0 ? hFilled.codePointAt(0) : 32;
-        var ecp = hEmpty.length > 0 ? hEmpty.codePointAt(0) : 32;
+        var fcp = _barChar(hFilled, 0x2588);   // █
+        var ecp = _barChar(hEmpty, 0x2591);    // ░
         // Sub-cell precision: with block fill (█) and a unicode terminal, the
         // boundary cell renders a partial left-block (eighths) so the bar
         // advances 8× finer; else quantize to whole cells. Mirrors progress.cpp.
@@ -57,11 +66,14 @@ Item {
             }
         }
         if (hPct) {
+            var filled = Math.round(hValue * w);
             var pct = Math.round(hValue * 100) + "%";
             var start = Math.floor((w - pct.length) / 2);
             if (start >= 0 && start + pct.length <= w)
-                for (var i = 0; i < pct.length; ++i)
-                    p.text(start + i, 0, pct.charAt(i), base.fg, base.bg, base.attrs);
+                for (var i = 0; i < pct.length; ++i) {
+                    var s = start + i < filled ? fill : empty;
+                    p.text(start + i, 0, pct.charAt(i), s.fg, s.bg, s.attrs);
+                }
         }
     }
 }

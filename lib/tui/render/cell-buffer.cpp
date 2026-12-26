@@ -37,6 +37,8 @@ void CellBuffer::swap(CellBuffer& other) noexcept
 {
     std::swap(m_cols, other.m_cols);
     std::swap(m_rows, other.m_rows);
+    std::swap(m_originCol, other.m_originCol);
+    std::swap(m_originRow, other.m_originRow);
     m_cells.swap(other.m_cells);
 }
 
@@ -68,6 +70,8 @@ void CellBuffer::mendWide()
 const Cell& CellBuffer::cellAt(int col, int row) const
 {
     static const Cell kEmpty{};
+    col -= m_originCol;
+    row -= m_originRow;
     if (col < 0 || col >= m_cols || row < 0 || row >= m_rows)
         return kEmpty;
     return m_cells[at(col, row)];
@@ -77,6 +81,8 @@ const Cell& CellBuffer::cellAt(int col, int row) const
 
 void CellBuffer::setCell(int col, int row, const Cell& c)
 {
+    col -= m_originCol;
+    row -= m_originRow;
     if (col < 0 || col >= m_cols || row < 0 || row >= m_rows)
         return;
     m_cells[at(col, row)] = c;
@@ -88,11 +94,12 @@ int CellBuffer::putString(int col, int row, const QString& text,
                           uint32_t fg, uint32_t bg, uint8_t attrs, int maxCol,
                           int minCol)
 {
+    row -= m_originRow;
     if (row < 0 || row >= m_rows)
         return col;
-    // Effective right clip: honour both the buffer edge and the optional cap.
-    const int clipCol = (maxCol >= 0 && maxCol < m_cols) ? maxCol : m_cols;
-    const int firstCol = qMax(0, minCol);
+    // Effective clip: honour both the buffer edges and the optional caps.
+    const int clipCol = qMin(m_originCol + m_cols, maxCol);
+    const int firstCol = qMax(m_originCol, minCol);
     QVector<uint32_t> cps = ucs4FromQString(text);
     for (uint32_t cp : cps) {
         if (col >= clipCol)
@@ -118,14 +125,14 @@ int CellBuffer::putString(int col, int row, const QString& text,
             continue;
         }
 
-        Cell& cell = m_cells[at(col, row)];
+        Cell& cell = m_cells[at(col - m_originCol, row)];
         cell.ch    = cp;
         cell.fg    = fg;
         cell.bg    = bg;
         cell.attrs = attrs;
 
         if (w == 2) {
-            Cell& next = m_cells[at(col + 1, row)];
+            Cell& next = m_cells[at(col - m_originCol + 1, row)];
             next.ch    = kWideContinuation;
             next.fg    = fg;
             next.bg    = bg;
@@ -176,29 +183,24 @@ void CellBuffer::drawBorder(int x, int y, int w, int h,
     setCell(x,         y + h - 1, {g.bl, fg, bg, attrs});
     setCell(x + w - 1, y + h - 1, {g.br, fg, bg, attrs});
 
-    // Top edge
-    for (int c = x + 1; c < x + w - 1; ++c)
-        setCell(c, y, {g.h, fg, bg, attrs});
+    // Only as far as it is seen: the box may be of any size.
+    const QRect view = window();
 
-    // Bottom edge
-    for (int c = x + 1; c < x + w - 1; ++c)
+    // Top and bottom edge
+    for (int c = qMax(x + 1, view.x()); c < qMin(x + w - 1, view.x() + view.width()); ++c) {
+        setCell(c, y,         {g.h, fg, bg, attrs});
         setCell(c, y + h - 1, {g.h, fg, bg, attrs});
+    }
 
     // Left and right edges
-    for (int r = y + 1; r < y + h - 1; ++r) {
+    for (int r = qMax(y + 1, view.y()); r < qMin(y + h - 1, view.y() + view.height()); ++r) {
         setCell(x,         r, {g.v, fg, bg, attrs});
         setCell(x + w - 1, r, {g.v, fg, bg, attrs});
     }
 
     // Title: centered on the top edge, overwriting ─ chars.
     if (!title.isEmpty()) {
-        QVector<uint32_t> cps = ucs4FromQString(title);
-        int titleWidth = 0;
-        for (uint32_t cp : cps) {
-            int cw = charWidth(cp);
-            if (cw > 0)
-                titleWidth += cw;
-        }
+        const int titleWidth = textWidth(title);
         int innerW = w - 2; // space between corners
         if (titleWidth > innerW)
             return; // doesn't fit

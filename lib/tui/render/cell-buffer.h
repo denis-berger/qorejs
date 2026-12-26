@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QRect>
 #include <QString>
 #include <QVector>
 #include <cstdint>
+#include <limits>
 
 namespace tui {
 
@@ -51,6 +53,12 @@ public:
     int  cols() const { return m_cols; }
     int  rows() const { return m_rows; }
 
+    // Make it a window on a larger surface, with its first cell at (col, row) there:
+    // all positions are those of the surface then, and what is beside the window is
+    // not drawn.
+    void  setOrigin(int col, int row) { m_originCol = col; m_originRow = row; }
+    QRect window() const { return QRect(m_originCol, m_originRow, m_cols, m_rows); }
+
     void fill(const Cell& c);
     void clear() { fill(Cell{}); }
     // OR the dim attribute into every cell — used to shade the background
@@ -67,14 +75,13 @@ public:
     // Write `text` starting at (col, row). Honors wide chars (sets the
     // continuation cell to ch=0). Stops at min(m_cols, maxCol). A wide
     // char that would straddle the clip boundary is skipped entirely so
-    // the continuation sentinel is never missing. maxCol < 0 means no
-    // extra clip (stop at m_cols only). Returns the next free column.
+    // the continuation sentinel is never missing. Returns the next free column.
     int putString(int col, int row, const QString& text,
                   uint32_t fg = ColorDefault,
                   uint32_t bg = ColorDefault,
                   uint8_t  attrs = 0,
-                  int      maxCol = -1,
-                  int      minCol = 0);
+                  int      maxCol = std::numeric_limits<int>::max(),
+                  int      minCol = std::numeric_limits<int>::min());
 
     // Copy a rectangular region from `src` into this buffer. Cells outside
     // either buffer's bounds are silently skipped. Wide characters clipped
@@ -98,6 +105,8 @@ private:
 
     int           m_cols = 0;
     int           m_rows = 0;
+    int           m_originCol = 0;
+    int           m_originRow = 0;
     QVector<Cell> m_cells;
 };
 

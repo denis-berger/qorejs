@@ -1,7 +1,7 @@
 // Default-skin APPEARANCE for Tui.Label — reads the host widget through the
 // injected `host` context property and paints its text; the canonical C++
-// TuiLabel keeps all state (text/fg/bg/spans). Single-line; compare
-// lib/tui/widgets/label.cpp (the styledText paint path).
+// TuiLabel keeps all state (text/fg/bg/spans) and says which rows the text has
+// (lineRanges). Compare lib/tui/widgets/label.cpp.
 import Tui
 
 Item {
@@ -12,17 +12,38 @@ Item {
     readonly property int    hFg:    host ? host.fg    : -1
     readonly property int    hBg:    host ? host.bg    : -1
     // Per-character style overrides: { start, length, fg?, bg?, attrs? } in
-    // UTF-16 index space (matches JS string indexing). Honored on the single-
-    // line path, mirroring the C++ non-wrap path (wrap is unrendered here).
+    // UTF-16 index space (matches JS string indexing).
     readonly property var    hSpans: host ? host.spans : []
+    readonly property bool   hWrap:  host ? host.wrap  : false
 
-    contentHeight: 1
-    contentWidth: Render.textWidth(hText)
+    // { start, length } of each row: with `wrap` as many as the width asks for, which
+    // is known after the layout.
+    readonly property var _lines: { var _t = hText; return host ? host.lineRanges(0) : []; }
+    readonly property var _rows: {
+        var _t = hText;
+        return host && hWrap ? host.lineRanges(root.width) : _lines;
+    }
+
+    contentHeight: _rows.length
+    contentWidth: {
+        var max = 0;
+        for (var i = 0; i < _lines.length; ++i)
+            max = Math.max(max, Render.textWidth(_slice(_lines[i])));
+        return max;
+    }
+    Tui.flexShrink: hWrap ? 1 : 0
+
+    function _slice(line) { return hText.substring(line.start, line.start + line.length); }
 
     onPaintRequested: function(p) {
-        if (hText.length === 0) return;
         var s = resolveThemed("base", hFg, hBg, 0);
-        _paintStyled(p, 0, 0, hText, s.fg, s.bg, s.attrs, hSpans);
+        for (var r = 0; r < _rows.length && r < p.height(); ++r) {
+            var line = _rows[r];
+            var spans = [];
+            for (var i = 0; i < hSpans.length; ++i)      // in the terms of this row
+                spans.push(Object.assign({}, hSpans[i], { start: hSpans[i].start - line.start }));
+            _paintStyled(p, 0, r, _slice(line), s.fg, s.bg, s.attrs, spans);
+        }
     }
 
     // Mirror of TuiPainter::styledText (lib/tui/tui-painter.cpp): paint `str`

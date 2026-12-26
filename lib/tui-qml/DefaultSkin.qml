@@ -24,10 +24,7 @@ T.Skin {
         "SelectionList": selectionListComp,
         "Tree":          treeComp,
         "RadioButton":   radioButtonComp,
-        "Table":         tableComp,
-        "Hbox":          hboxComp,
-        "Vbox":          vboxComp,
-        "Stack":         stackComp
+        "Table":         tableComp
     })
 
     property Component labelComp:    Component { Label {} }
@@ -42,7 +39,4 @@ T.Skin {
     property Component treeComp:     Component { Tree {} }
     property Component radioButtonComp:   Component { RadioButton {} }
     property Component tableComp:    Component { Table {} }
-    property Component hboxComp:     Component { Hbox {} }
-    property Component vboxComp:     Component { Vbox {} }
-    property Component stackComp:    Component { Stack {} }
 }

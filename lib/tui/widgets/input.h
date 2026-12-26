@@ -2,11 +2,7 @@
 
 #include "../tui-item.h"
 
-class TuiInputAppearance;  // C++ default appearance (defined in input.cpp)
-
-// Model-B canonical host for Input.  Fast path (no skin, no children): inline
-// paint with fixed Yoga dims, zero overhead.  Delegate path: internal
-// appearance child fills the host's space via flexGrow.
+// One line of text to type. It scrolls sideways so that the cursor is seen.
 class TuiInput : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Input)
@@ -36,9 +32,11 @@ public:
     void    setCursorPosition(int v);
     bool    overwriteMode() const;
     void    setOverwriteMode(bool v);
+    // The position of the first character that is seen, and the cell of the cursor.
     Q_INVOKABLE int scrollOffset() const { return m_scrollOffset; }
+    Q_INVOKABLE int cursorCell() const;
 
-    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
+    void applyLayoutResults() override;
     bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
     bool cursorInfo(int& col, int& row, int& shapeCode) const override;
@@ -63,11 +61,15 @@ signals:
     void tabPressed();
 
 protected:
-    QString  skinRoleName() const override { return QStringLiteral("Input"); }
-    TuiItem* createDefaultAppearance() override;
+    QString skinRoleName() const override { return QStringLiteral("Input"); }
+    void    drawLook(TuiPainter* p) override;
+    bool    lookFills() const override { return true; }
 
 private:
-    void ensureCursorVisible();
+    // Scroll as little as shows the cursor, and no further than the text needs.
+    void fitView();
+    // Replace the text from `from` to `to`, with the cursor behind the new one.
+    void edit(int from, int to, const QString& with = QString());
     void deleteWordBefore();
 
     QString m_text;
@@ -76,6 +78,7 @@ private:
     int     m_bg = -1;
     int     m_maximumLength = 0;
     int     m_cursorPos = 0;
+    int     m_wantedPos = -1;   // a plain value, which the engine may set before the text
     int     m_scrollOffset = 0;
     bool    m_overwriteMode = false;
 };

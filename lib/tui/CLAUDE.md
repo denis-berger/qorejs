@@ -35,7 +35,8 @@ dialog can open.
   (above 0x10FFFF). Test for a character with `tui::isCharacter(key)`. Text positions
   step with `text-cursor.h`: an emoji is two UTF-16 units.
 - Character width is `tui::charWidth()`, never `wcwidth()`: a target may have no locale
-  files. What is painted over half a wide character is repaired in `present()`.
+  files. What a text takes when drawn is `tui::textWidth()` (a control character is a `?`, one
+  cell). What is painted over half a wide character is repaired in `present()`.
 - Bytes to a terminal go through `tui::writeAll()` (`terminal/fd-write.h`): a `write()`
   may take a part. UTF-8 from outside goes through `Utf8Decoder`.
 - `RawMode` takes only signals at `SIG_DFL`: a script's `onSignal` handler stays.
@@ -65,6 +66,20 @@ dialog can open.
   what is in a `clipsChildren()` container has its place in the content of that.
 - Only overlays that are on the screen are in `m_overlays` (`syncOverlays()`); what is below
   the topmost modal one gets no focus, key or click.
+- A widget with a skin role draws in `drawLook(p)` and measures in `measureLook()`, never in
+  `paint()`: `TuiItem` calls them inside border and padding, and for the look beside children
+  (`TuiCppLook`). Mouse and cursor positions count from `lookRect()`. What changes the size
+  calls `lookChanged()`; the twin in `lib/tui-qml` draws the same cells
+  (`test-tui-skin-twins.js`).
+- Lists of rows derive from `TuiRowView` (`widgets/row-view.h`). A script may set an index or
+  a position before the model or the size is there: keep what was asked for (`m_wantedIndex`,
+  `Scroll::wanted`), clamp when it is known. What depends on the size is fitted in
+  `applyLayoutResults()`; its signals go through `takeGeometryChanges()` /
+  `emitGeometryChanges()`.
+- `mousePressEvent()` of a widget starts with `if (!isLeftPress(ev)) return;`.
+- `clipsChildren()` containers paint into a `CellBuffer` that is a window on a larger surface
+  (`setOrigin()`): never make a buffer as large as the content. The view follows the focus in
+  `revealFocused()` / `reveal()`.
 
 ## Quirks (numbers per `plans/014-v4-quirks.md`)
 

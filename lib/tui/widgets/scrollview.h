@@ -16,8 +16,6 @@ public:
     bool showScrollBar() const;
     void setShowScrollBar(bool v);
 
-    int  contentOriginX() const override { return borderInset(); }
-    int  contentOriginY() const override { return borderInset(); }
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(const tui::KeyEvent& e) override;
     void wheelEvent(TuiMouseEvent* event) override;
@@ -32,7 +30,5 @@ protected:
     bool fillsByDefault() const override { return true; }
 
 private:
-    int  borderInset() const { return border() ? 1 : 0; }
-
     bool m_showScrollBar = true;
 };

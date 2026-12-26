@@ -27,10 +27,12 @@ public:
     void setScrollY(int v);
 
     bool clipsChildren() const override;
-    int  contentScrollX() const override { return m_scrollX; }
-    int  contentScrollY() const override { return m_scrollY; }
+    int  contentScrollX() const override { return m_scrollX.now; }
+    int  contentScrollY() const override { return m_scrollY.now; }
+    // Border and padding stay around the content.
+    int  contentOriginX() const override { return contentRect().x() - x(); }
+    int  contentOriginY() const override { return contentRect().y() - y(); }
     void applyLayoutResults() override;
-    void componentComplete() override;
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     // A viewport is sized by its flex parent, not its content: never let the
     // inherited content-size measure func attach to our own Yoga node.
@@ -41,23 +43,34 @@ signals:
     void scrollYChanged();
 
 protected:
-    void paintSubTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier);
-    void clampScroll();
+    int  takeGeometryChanges() override;
+    void emitGeometryChanges(int changes) override;
+    void reveal(const QRect& area) override;
+    // Draw what is behind the children: `buf` is the window on the content.
+    virtual void paintBackground(tui::CellBuffer& buf) { Q_UNUSED(buf) }
+
+    // One of the two directions. A script may ask for more than there is: the content
+    // may only get longer in the next layout.
+    struct Scroll {
+        int now = 0;
+        int seen = 0;       // what the last change signal was about
+        int wanted = -1;    // until the next frame
+    };
+    // Whether `now` is another one.
+    static bool scrollTo(Scroll& s, int to, int max);
+    int  maxScrollX() const { return qMax(0, effContentWidth() - viewportWidth()); }
+    int  maxScrollY() const { return qMax(0, effContentHeight() - viewportHeight()); }
     // Effective content extents: the declared contentWidth/Height when set,
     // else the natural size measured from the separate content layout pass.
     int  effContentWidth() const;
     int  effContentHeight() const;
-    // The viewport's inner content area, shrunk by the content-origin inset
-    // (typically 0; ScrollView overrides contentOriginX/Y for its border).
-    int  viewportWidth() const  { return qMax(0, width()  - 2 * contentOriginX()); }
-    int  viewportHeight() const { return qMax(0, height() - 2 * contentOriginY()); }
+    int  viewportWidth() const  { return contentRect().width(); }
+    int  viewportHeight() const { return contentRect().height(); }
 
     YGNodeRef m_contentRoot = nullptr;
     int  m_measuredContentWidth = 0;
     int  m_measuredContentHeight = 0;
-    int  m_scrollX = 0;
-    int  m_scrollY = 0;
-    bool m_clearPerFrame = true;
-    bool m_completed = false;
-    tui::CellBuffer m_contentBuffer;
+    Scroll m_scrollX;
+    Scroll m_scrollY;
+    tui::CellBuffer m_window;    // what is seen of the content
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJSValue>
 #include <QObject>
 #include <QString>
 #include <QList>
@@ -47,9 +48,18 @@ public:
     // surrogate pairs are never split.  C++-only (paint path); not Q_INVOKABLE.
     void styledText(int col, int row, const QString& s,
                     const tui::Style& base, const QList<StyleSpan>& spans);
-    Q_INVOKABLE void cell(int col, int row, int ch,
-                          int fg = -1, int bg = -1, int attrs = 0);
-    Q_INVOKABLE void fill(int ch = ' ', int fg = -1, int bg = -1, int attrs = 0);
+    void cell(int col, int row, int ch, int fg = -1, int bg = -1, int attrs = 0);
+    void fill(int ch, int fg = -1, int bg = -1, int attrs = 0);
+    // The same for a script. The character is its number, or a text with it.
+    Q_INVOKABLE void cell(int col, int row, const QJSValue& ch,
+                          int fg = -1, int bg = -1, int attrs = 0)
+    { cell(col, row, codePointOf(ch), fg, bg, attrs); }
+    Q_INVOKABLE void fill(const QJSValue& ch = QJSValue(int(' ')),
+                          int fg = -1, int bg = -1, int attrs = 0)
+    { fill(codePointOf(ch), fg, bg, attrs); }
+    static int codePointOf(const QJSValue& ch);
+    // The part that is seen: of a long content in a viewport most is not.
+    QRect visibleRect() const;
     // Read-modify-write: OR-merges `attrs` into the existing cell's attrs at
     // (col, row), preserving its char/fg/bg.  Item-local coords, same clip as cell().
     Q_INVOKABLE void modifyAttrs(int col, int row, int attrs);

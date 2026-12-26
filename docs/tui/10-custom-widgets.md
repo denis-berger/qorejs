@@ -40,8 +40,8 @@ automatically offset to the item's `x`/`y` and clipped to its rect:
 | Call | |
 |------|---|
 | `p.text(col, row, str, fg, bg, attrs)` | draw a string |
-| `p.cell(col, row, ch, fg, bg, attrs)` | draw one cell |
-| `p.fill(ch, fg, bg, attrs)` | fill the whole item rect |
+| `p.cell(col, row, ch, fg, bg, attrs)` | draw one character: a text with it (`"*"`) or its number |
+| `p.fill(ch, fg, bg, attrs)` | fill the whole item rect with a character of one cell |
 | `p.width()` / `p.height()` | the item's drawn size in cells |
 
 `fg`/`bg` are `0xRRGGBB` or `-1` (unset → theme/terminal default); `attrs` are

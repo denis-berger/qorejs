@@ -12,16 +12,23 @@ static uint32_t colorOrDefault(int v)
     return (v >= 0) ? (uint32_t(v) & 0xFFFFFFu) : tui::ColorDefault;
 }
 
-// Display width (cells) of a UTF-16 substring, combining surrogate pairs.
-static int runCellWidth(const QString& s)
+// -----------------------------------------------------------------------------
+
+QRect TuiPainter::visibleRect() const
 {
-    int w = 0;
-    for (uint32_t cp : tui::ucs4FromQString(s)) {
-        int cw = tui::charWidth(cp);
-        if (cw > 0)
-            w += cw;
-    }
-    return w;
+    if (!m_buf)
+        return QRect();
+    return QRect(m_ox, m_oy, m_w, m_h).intersected(m_buf->window()).translated(-m_ox, -m_oy);
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiPainter::codePointOf(const QJSValue& ch)
+{
+    if (ch.isNumber())
+        return ch.toInt();
+    const QVector<uint32_t> cps = tui::ucs4FromQString(ch.isString() ? ch.toString() : QString());
+    return cps.isEmpty() ? ' ' : int(cps.first());
 }
 
 // -----------------------------------------------------------------------------
@@ -56,7 +63,7 @@ void TuiPainter::styledText(int col, int row, const QString& s,
         st[i] = base;
     for (const StyleSpan& sp : spans) {
         const int a = qMax(0, sp.start);
-        const int b = qMin(n, sp.start + sp.length);
+        const int b = int(qMin(qint64(n), qint64(sp.start) + sp.length));
         for (int i = a; i < b; ++i) {
             if (sp.fg >= 0) st[i].fg = sp.fg;
             if (sp.bg >= 0) st[i].bg = sp.bg;
@@ -88,7 +95,7 @@ void TuiPainter::styledText(int col, int row, const QString& s,
         m_buf->putString(m_ox + curCol, m_oy + row, run,
                          colorOrDefault(st[i].fg), colorOrDefault(st[i].bg),
                          uint8_t(st[i].attrs & 0xff), m_ox + m_w, m_ox);
-        curCol += runCellWidth(run);
+        curCol += tui::textWidth(run);
         i = j;
     }
 }
@@ -99,6 +106,11 @@ void TuiPainter::cell(int col, int row, int ch, int fg, int bg, int attrs)
 {
     if (!m_buf || col < 0 || col >= m_w || row < 0 || row >= m_h)
         return;
+    if (tui::drawnWidth(uint32_t(ch)) != 1) {
+        const char32_t cp = char32_t(ch);
+        text(col, row, QString::fromUcs4(&cp, 1), fg, bg, attrs);
+        return;
+    }
     m_buf->setCell(m_ox + col, m_oy + row,
                    {uint32_t(ch), colorOrDefault(fg), colorOrDefault(bg),
                     uint8_t(attrs & 0xff)});
@@ -121,9 +133,13 @@ void TuiPainter::fill(int ch, int fg, int bg, int attrs)
 {
     if (!m_buf)
         return;
-    tui::Cell c{uint32_t(ch), colorOrDefault(fg), colorOrDefault(bg),
+    if (tui::drawnWidth(uint32_t(ch)) != 1)
+        ch = ' ';       // one that takes two cells, or none
+    const tui::Cell c{uint32_t(ch), colorOrDefault(fg), colorOrDefault(bg),
                 uint8_t(attrs & 0xff)};
-    for (int r = 0; r < m_h; ++r)
-        for (int col = 0; col < m_w; ++col)
-            m_buf->setCell(m_ox + col, m_oy + r, c);
+    // The item may be of any size.
+    const QRect area = visibleRect().translated(m_ox, m_oy);
+    for (int row = area.top(); row <= area.bottom(); ++row)
+        for (int col = area.left(); col <= area.right(); ++col)
+            m_buf->setCell(col, row, c);
 }

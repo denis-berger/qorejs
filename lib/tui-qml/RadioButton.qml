@@ -3,7 +3,7 @@
 // C++ TuiRadioButton keeps all state/behavior (select-on-Space/Enter/click,
 // RadioSet exclusivity). Draws a 4-cell "(•) "/"( ) " indicator then the label
 // at column 4, reverse-video when highlighted (the checked button while its
-// RadioSet has focus). Compare src/tui/widgets/radio.cpp.
+// RadioSet has focus). Compare lib/tui/widgets/radio.cpp.
 import Tui
 
 Item {

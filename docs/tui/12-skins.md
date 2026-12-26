@@ -75,6 +75,18 @@ before — `onClicked` still fires, focus/Tab/arrow navigation still work.
   `p.text(col,row,s,fg,bg,attrs)`, `p.cell(...)`, `p.fill(...)`, `p.width()`,
   `p.height()`. `fg`/`bg` are `0xRRGGBB` or `-1` (unset); `attrs` are
   [`Attr`](11-theming.md#attr) bits.
+- **Helpers of the host** — what a look would else have to work out a second time:
+
+  | Widget | |
+  |--------|---|
+  | `Label` | `lineRanges(width)`: its rows as `{ start, length }` in `text`; `0` without `wrap` |
+  | `List`, `SelectionList`, `Tree`, `Table` | `scrollOffset()`: the first row in view; `rowStyle(index)`: `{ fg, bg, attrs }` with the focus and the selection |
+  | `Tree` | `visibleRows()`: `{ label, depth, hasChildren, expanded }` of all rows |
+  | `Table` | `cellLook(row, column)`: `{ text, fg, bg, attrs }`, cut to the column; row `-1` is the header |
+  | `Input` | `scrollOffset()`: the position of the first character in view; `cursorCell()` |
+  | `TextEdit` | `lines()`, `scrollOffset()`, `scrollColumn()`: the first line and cell in view; `cursorCell()` |
+  | `Spinner` | `frameText()` |
+
 - **`Render.textWidth(s)`** — the column width of a string (wcwidth-aware), for
   self-measuring.
 
@@ -159,6 +171,7 @@ Themes and skins compose: a skinned appearance can still resolve theme roles
   appearance should read `host.spans` / `host.highlightRanges` and emit per-style
   runs (the C++ path uses `TuiPainter::styledText`) — otherwise styled text
   renders plain under your skin.
+- `DefaultSkin` draws the same cells as the C++ look, in size, text and colors.
 - See also: `examples/tui/tui-skin.qml` (app-wide + scoped skin),
   `examples/tui/tui-compose.qml` (composition), and the design record in
   `plans/done/007-tui-themes-styles.md`.

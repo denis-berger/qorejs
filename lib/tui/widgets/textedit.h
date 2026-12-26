@@ -3,9 +3,8 @@
 #include "../tui-item.h"
 #include <QStringList>
 
-class TuiTextEditAppearance;  // C++ default appearance (defined in textedit.cpp)
-
-// Model-B canonical host for TextEdit.
+// Lines of text to edit. They are not wrapped: it scrolls in both directions so that the
+// cursor is seen.
 class TuiTextEdit : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(TextEdit)
@@ -41,11 +40,16 @@ public:
     void setBg(int v);
 
     Q_INVOKABLE QStringList lines() const;
+    // The first line that is seen, the first cell of it, and the cell of the cursor in
+    // its line.
     Q_INVOKABLE int scrollOffset() const { return m_scrollOffset; }
+    Q_INVOKABLE int scrollColumn() const { return m_scrollCol; }
+    Q_INVOKABLE int cursorCell() const;
 
-    bool acceptsTab() const override;
+    // Tab is for the text. Not when that is only to read: then it leaves.
+    bool acceptsTab() const override { return !m_readOnly && TuiItem::acceptsTab(); }
 
-    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
+    void applyLayoutResults() override;
     bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
     void wheelEvent(TuiMouseEvent* event) override;
@@ -62,17 +66,28 @@ signals:
     void bgChanged();
 
 protected:
-    QString  skinRoleName() const override { return QStringLiteral("TextEdit"); }
-    TuiItem* createDefaultAppearance() override;
+    QString skinRoleName() const override { return QStringLiteral("TextEdit"); }
+    void    drawLook(TuiPainter* p) override;
+    YGSize  measureLook(const tui::MeasureConstraint& c) override;
 
 private:
-    void ensureCursorVisible();
-    void emitCursorChanged();
+    int  textCells() const;
+    void fitView();
+    // `goal`: the cell that moving up and down stays at, -1 to forget it.
+    void moveTo(int row, int col, int goal = -1);
+    void moveRows(int rows);
+    // The text is another one, with the cursor there now.
+    void edited(int oldCount, int row, int col);
+    void publishCursor();
 
     QStringList m_lines{QString()};
     int  m_cursorRow = 0;
     int  m_cursorCol = 0;
+    int  m_shownRow = 0;        // what the last signals were about
+    int  m_shownCol = 0;
+    int  m_goalCell = -1;
     int  m_scrollOffset = 0;
+    int  m_scrollCol = 0;
     bool m_readOnly = false;
     bool m_overwriteMode = false;
     int  m_fg = -1;

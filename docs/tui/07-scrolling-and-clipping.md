@@ -24,7 +24,7 @@ ScrollView {
 
 | Property | | |
 |----------|---|---|
-| `scrollX` / `scrollY` | int | scroll offset in cells (from `Viewport`) |
+| `scrollX` / `scrollY` | int | scroll offset in cells (from `Viewport`). What is too large goes to the end, also of content that was added just before |
 | `contentWidth` / `contentHeight` | int | size of the scrollable content |
 | `showScrollBar` | bool | draw a vertical scrollbar thumb (default `true`) |
 
@@ -41,14 +41,15 @@ The `scrollbar` glyph presets remain explicit opt-outs: `full-block` keeps a
 chunky whole-cell `█` thumb, `pipe` (and any non-unicode terminal) keeps the
 single-cell `|`.
 
-Focus navigation is **viewport-aware**: a focusable widget scrolled out of view
-is skipped by `Tab`/arrow traversal, and scrolling brings focused widgets into
-the visible window.
+The view **follows the focus**: a widget in it that gets the focus with `Tab` or
+`forceActiveFocus()` is scrolled into view, also through views in views. The arrows go only to
+widgets that are seen. The wheel scrolls away from the focused widget, and a click scrolls
+nothing. A new document starts at its top.
 
 ## Canvas
 
-An isolated render region for "TUI-in-TUI" — it owns a private cell buffer,
-clips its children, and additionally lets you draw into it imperatively.
+An isolated render region for "TUI-in-TUI" — it clips its children, and
+additionally lets you draw into it imperatively, into a drawing of its own behind them.
 
 ```qml
 Canvas {
@@ -65,7 +66,10 @@ Canvas {
 }
 ```
 
-Imperative API: `drawText(col,row,text)`, `drawCell(col,row,ch)`, `clear()`.
+Imperative API: `drawText(col,row,text,fg,bg)`, `drawCell(col,row,ch,fg,bg)`, `clear()`.
+`ch` is a text with the character, or its number. `fg` and `bg` of the `Canvas` are for what is
+drawn without a color. The drawing stays when the size changes, and may be larger than the
+`Canvas`, up to 2000 x 2000 cells; what is beyond is not kept. `clear()` empties it.
 Canvas combines a programmatic surface with a normal clipped child tree — the
 live-editor example renders an editor's output into a `Canvas` preview pane.
 
@@ -73,15 +77,15 @@ live-editor example renders an editor's output into a `Canvas` preview pane.
 
 The mechanism is `TuiItem::clipsChildren()` — a virtual that `ScrollView` and
 `Canvas` return true for. During the paint walk, a clipping item renders its
-subtree into a **buffer-local** space and blits the scrolled window into the
-screen, so descendants are bounded by the viewport rect and offset by the scroll
-position.
+subtree into a **buffer-local** space, of which only the window in view exists, and blits
+that into the screen, so descendants are bounded by the viewport rect and offset by the
+scroll position, and what is out of view costs next to nothing.
 
 Two consequences worth knowing:
 
 - **Containers report a scroll offset.** `contentScrollX()`/`contentScrollY()`
   let the focus navigator map an inner item into absolute screen space through
-  its clipping ancestors, and skip anything fully clipped out.
+  its clipping ancestors, and an arrow skip anything fully clipped out.
 - **No hardware cursor inside a viewport.** A text widget under a
   `clipsChildren` ancestor renders into the buffer-local space, so it shows its
   painted synthetic cursor, not the real terminal cursor (which can't address a

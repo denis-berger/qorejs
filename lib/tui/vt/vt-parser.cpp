@@ -441,6 +441,7 @@ void VtParser::pushScrollbackRow(const CellBuffer& buf, int row)
     for (int c = 0; c < buf.cols(); ++c)
         line.append(buf.cellAt(c, row));
     m_scrollback.push_back(std::move(line));
+    ++m_pushedRows;
     while (m_scrollback.size() > size_t(m_maxScrollback))
         m_scrollback.pop_front();
 }

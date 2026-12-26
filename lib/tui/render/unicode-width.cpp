@@ -94,6 +94,16 @@ int charWidth(uint32_t cp)
 
 // -----------------------------------------------------------------------------
 
+int textWidth(const QString& s)
+{
+    int w = 0;
+    for (uint32_t cp : ucs4FromQString(s))
+        w += drawnWidth(cp);
+    return w;
+}
+
+// -----------------------------------------------------------------------------
+
 QVector<uint32_t> ucs4FromQString(const QString& s)
 {
     QVector<uint32_t> out;

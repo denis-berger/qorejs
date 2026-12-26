@@ -57,9 +57,8 @@ Hbox {
 }
 ```
 
-Navigation is **viewport-aware**: an item scrolled out of a `ScrollView`/
-`Canvas` viewport is skipped — focus only lands on what's actually visible.
-While an item in a [`Popup`](08-overlays.md) has the focus, traversal is scoped to the
+A widget that is scrolled out of a `ScrollView` is reached with `Tab`, and the view
+scrolls to it; `forceActiveFocus()` does the same. The arrows go only to what is seen. While an item in a [`Popup`](08-overlays.md) has the focus, traversal is scoped to the
 popup; behind a modal one nothing can have it.
 
 ## Handling keys
@@ -111,7 +110,7 @@ This is the declarative equivalent of a C++ widget's `keyEvent()` returning
 
 Normally `Tab` drives focus traversal and never reaches a widget. Set
 `acceptsTab: true` to deliver `Tab` to the focused widget instead (so it can
-insert a tab, like `TextEdit` does):
+insert a tab, like `TextEdit` does unless it is `readOnly`). `Shift+Tab` still leaves it:
 
 ```qml
 Item { focus: true; acceptsTab: true

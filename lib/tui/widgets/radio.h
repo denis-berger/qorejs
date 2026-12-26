@@ -2,7 +2,6 @@
 
 #include "../tui-item.h"
 
-class TuiRadioButtonAppearance;  // C++ default appearance (defined in radio.cpp)
 class TuiRadioSet;
 
 // A single mutually-exclusive choice. Selecting is one-way (radio semantics):
@@ -34,7 +33,6 @@ public:
     int     bg() const;
     void    setBg(int v);
 
-    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
 
@@ -48,8 +46,9 @@ signals:
     void selected();   // user activated this button (RadioSet listens)
 
 protected:
-    QString  skinRoleName() const override { return QStringLiteral("RadioButton"); }
-    TuiItem* createDefaultAppearance() override;
+    QString skinRoleName() const override { return QStringLiteral("RadioButton"); }
+    void    drawLook(TuiPainter* p) override;
+    YGSize  measureLook(const tui::MeasureConstraint& c) override;
 
 private:
     friend class TuiRadioSet;
@@ -63,8 +62,8 @@ private:
     int     m_bg = -1;
 };
 
-// Container owning mutual exclusion across its RadioButton children. Lays them
-// out vertically (like Vbox). Tracks the selected index/value.
+// Buttons below each other (like Vbox) of which one is checked. It may be none: before
+// there are buttons, and after a script has unchecked the one that was.
 class TuiRadioSet : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(RadioSet)
@@ -80,6 +79,8 @@ public:
     QString currentValue() const;
 
     void componentComplete() override;
+    void childInserted(TuiItem* child) override;
+    void childRemoved(TuiItem* child) override;
     // The set is the single focus stop: Up/Down/Home/End move+select among the
     // radios (radio groups select on move); Space/Enter re-activate the current
     // one.  Left/Right bubble for inter-control directional navigation.
@@ -88,15 +89,26 @@ public:
 signals:
     void currentIndexChanged();
     void currentValueChanged();
-    void changed();
+    void changed();             // by the user only
 
 private:
     friend class TuiRadioButton;
     QVector<TuiRadioButton*> radios() const;
-    // Make `rb` the sole checked radio. `userInitiated` => also emit changed().
-    // Re-entrancy-guarded so the per-child setChecked() it drives can't recurse.
-    void selectButton(TuiRadioButton* rb, bool userInitiated);
+    // Make `rb` the one that is checked.
+    void select(TuiRadioButton* rb, bool byUser = false);
+    // `rb` was checked or unchecked by a script.
+    void buttonChanged(TuiRadioButton* rb);
+    // There are other buttons now. Not at once: a Repeater takes all away before it adds
+    // the new ones.
+    void settleSoon();
+    void settle();
+    // Tell about another index or value.
+    void publish();
 
-    int   m_currentIndex = -1;
-    bool  m_inUpdate = false;
+    QPointer<TuiRadioButton> m_current;
+    int     m_wantedIndex = 0;      // to select when nothing is checked, -1: leave it so
+    int     m_shownIndex = -1;      // what the last signals were about
+    QString m_shownValue;
+    bool    m_inUpdate = false;     // the setChecked() calls are our own
+    bool    m_settleSoon = false;
 };

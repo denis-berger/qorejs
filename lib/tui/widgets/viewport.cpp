@@ -1,5 +1,11 @@
 #include "viewport.h"
 
+#include "tui/tui-screen-base.h"
+
+#include <QPointer>
+
+#include <utility>
+
 // -----------------------------------------------------------------------------
 
 TuiViewport::TuiViewport(QObject* parent)
@@ -50,22 +56,25 @@ int TuiViewport::effContentHeight() const
 
 int TuiViewport::scrollX() const
 {
-    return m_scrollX;
+    return m_scrollX.now;
+}
+
+// -----------------------------------------------------------------------------
+
+bool TuiViewport::scrollTo(Scroll& s, int to, int max)
+{
+    to = qMax(0, to);
+    s.now = qMin(to, max);
+    s.wanted = to > max ? to : -1;
+    return std::exchange(s.seen, s.now) != s.now;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiViewport::setScrollX(int v)
 {
-    if (m_scrollX == v)
-        return;
-    m_scrollX = v;
-    // Defer clamping until after componentComplete — QML may set
-    // contentWidth/Height after scrollX/Y, so the content extent isn't known
-    // yet during construction.
-    if (m_completed)
-        clampScroll();
-    emit scrollXChanged();
+    if (scrollTo(m_scrollX, v, maxScrollX()))
+        emit scrollXChanged();
     scheduleRender();
 }
 
@@ -73,20 +82,68 @@ void TuiViewport::setScrollX(int v)
 
 int TuiViewport::scrollY() const
 {
-    return m_scrollY;
+    return m_scrollY.now;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiViewport::setScrollY(int v)
 {
-    if (m_scrollY == v)
-        return;
-    m_scrollY = v;
-    if (m_completed)
-        clampScroll();
-    emit scrollYChanged();
+    if (scrollTo(m_scrollY, v, maxScrollY()))
+        emit scrollYChanged();
     scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+enum { ScrollXBit = 16, ScrollYBit = 32 };
+
+int TuiViewport::takeGeometryChanges()
+{
+    int changes = TuiItem::takeGeometryChanges();
+    const auto fit = [](Scroll& s, int max) {
+        s.now = qBound(0, s.wanted >= 0 ? s.wanted : s.now, max);
+        return std::exchange(s.seen, s.now) != s.now;
+    };
+    if (fit(m_scrollX, maxScrollX()))
+        changes |= ScrollXBit;
+    if (fit(m_scrollY, maxScrollY()))
+        changes |= ScrollYBit;
+    return changes;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiViewport::emitGeometryChanges(int changes)
+{
+    const QPointer<TuiViewport> guard(this);
+    TuiItem::emitGeometryChanges(changes);
+    if (guard && (changes & ScrollXBit))
+        emit scrollXChanged();
+    if (guard && (changes & ScrollYBit))
+        emit scrollYChanged();
+}
+
+// -----------------------------------------------------------------------------
+
+// Where to scroll to, from `now`, to see from..from + length in `view` cells. What is
+// larger than the view stays if some of it is seen already.
+static int revealed(int now, int from, int length, int view)
+{
+    if (length >= view)
+        return from < now + view && from + length > now ? now : from;
+    return qBound(from + length - view, now, from);
+}
+
+void TuiViewport::reveal(const QRect& area)
+{
+    const int toX = revealed(m_scrollX.now, area.x(), area.width(), viewportWidth());
+    const int toY = revealed(m_scrollY.now, area.y(), area.height(), viewportHeight());
+    const QPointer<TuiViewport> guard(this);
+    if (toX != m_scrollX.now)
+        setScrollX(toX);
+    if (guard && toY != m_scrollY.now)
+        setScrollY(toY);
 }
 
 // -----------------------------------------------------------------------------
@@ -94,18 +151,6 @@ void TuiViewport::setScrollY(int v)
 bool TuiViewport::clipsChildren() const
 {
     return true;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiViewport::componentComplete()
-{
-    TuiItem::componentComplete();
-    m_completed = true;
-    // Clamp now that all properties (contentWidth/Height, height, etc.) are
-    // set.  During construction QML may set scrollX/Y before the content
-    // extent is known, so the setter deferred clamping to here.
-    clampScroll();
 }
 
 // -----------------------------------------------------------------------------
@@ -149,44 +194,20 @@ void TuiViewport::paint(tui::CellBuffer& buf, tui::ColorTier tier)
     if (!isVisible() || width() <= 0 || height() <= 0)
         return;
 
-    int ox = contentOriginX(), oy = contentOriginY();
-    int vw = viewportWidth(), vh = viewportHeight();
-    int cw = qMax(effContentWidth(), vw);
-    int ch = qMax(effContentHeight(), vh);
-
-    if (m_contentBuffer.cols() != cw || m_contentBuffer.rows() != ch)
-        m_contentBuffer.resize(cw, ch);
-    if (m_clearPerFrame)
-        m_contentBuffer.clear();
-
-    for (int i = 0; i < childCount(); ++i)
-        paintSubTree(childAt(i), m_contentBuffer, tier);
-
-    clampScroll();
-
-    // Blit the scrolled content into the inner viewport.
-    buf.blit(m_contentBuffer, m_scrollX, m_scrollY, x() + ox, y() + oy, vw, vh);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiViewport::paintSubTree(TuiItem* item, tui::CellBuffer& buf,
-                               tui::ColorTier tier)
-{
-    if (!item->isVisible())
+    const QRect view = contentRect();
+    m_scrollX.wanted = m_scrollY.wanted = -1;
+    if (view.isEmpty())
         return;
-    item->paint(buf, tier);
-    if (!item->clipsChildren())
-        for (int i = 0; i < item->childCount(); ++i)
-            paintSubTree(item->childAt(i), buf, tier);
-}
+    // Only what is seen is drawn: the content may be of any size.
+    const int left = m_scrollX.now, top = m_scrollY.now;
+    if (m_window.cols() != view.width() || m_window.rows() != view.height())
+        m_window.resize(view.width(), view.height());
+    m_window.setOrigin(left, top);
+    m_window.clear();
+    paintBackground(m_window);
+    for (int i = 0; i < childCount(); ++i)
+        if (!childAt(i)->isOverlay())
+            TuiScreenBase::paintTree(childAt(i), m_window, tier);
 
-// -----------------------------------------------------------------------------
-
-void TuiViewport::clampScroll()
-{
-    int cw = effContentWidth();
-    int ch = effContentHeight();
-    m_scrollX = qBound(0, m_scrollX, qMax(0, cw - viewportWidth()));
-    m_scrollY = qBound(0, m_scrollY, qMax(0, ch - viewportHeight()));
+    buf.blit(m_window, left, top, view.x(), view.y(), view.width(), view.height());
 }

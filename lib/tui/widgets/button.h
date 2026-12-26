@@ -2,15 +2,7 @@
 
 #include "../tui-item.h"
 
-class TuiButtonAppearance;  // C++ default appearance (defined in button.cpp)
-
-// Canonical HOST for the Model-B appearance-delegate pattern.  Owns state
-// (text/fg/bg) and behavior (clicked/keyEvent/mousePress); never replaced,
-// so author bindings/handlers stay faithful.  When a skin is in scope or the
-// widget has author children, an internal appearance child (paint + measure)
-// is created at componentComplete — the skin's Component or the C++ default
-// TuiButtonAppearance.  Otherwise the fast path (inline paint + measure func)
-// is used, byte-identical to the pre-skin era.
+// [ text ], to press.
 class TuiButton : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Button)
@@ -29,7 +21,6 @@ public:
     int     bg() const;
     void    setBg(int v);
 
-    void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     bool keyEvent(const tui::KeyEvent& e) override;
     void mousePressEvent(TuiMouseEvent* event) override;
 
@@ -40,8 +31,9 @@ signals:
     void clicked();
 
 protected:
-    QString  skinRoleName() const override { return QStringLiteral("Button"); }
-    TuiItem* createDefaultAppearance() override;
+    QString skinRoleName() const override { return QStringLiteral("Button"); }
+    void    drawLook(TuiPainter* p) override;
+    YGSize  measureLook(const tui::MeasureConstraint& c) override;
 
 private:
     QString  m_text;

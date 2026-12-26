@@ -318,6 +318,7 @@ void TuiScreenBase::doRender()
     for (int round = 0;; ++round) {
         m_renderPending = false;
         layoutTree();
+        revealFocused();
         if (!m_renderPending)
             break;
         if (round == 10) {
@@ -327,6 +328,7 @@ void TuiScreenBase::doRender()
             break;
         }
     }
+    m_revealFocused = false;
 
     buf.clear();
 
@@ -401,6 +403,10 @@ void TuiScreenBase::prepareRegion(int /*termRows*/)
 void TuiScreenBase::paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTier tier)
 {
     if (!item->isVisible())
+        return;
+    // Most of a long content is not seen.
+    const QRect area(item->x(), item->y(), item->width(), item->height());
+    if (item->childCount() == 0 && !area.isEmpty() && !buf.window().intersects(area))
         return;
     item->paint(buf, tier);
     if (item->border() && item->width() >= 2 && item->height() >= 2) {
@@ -851,6 +857,8 @@ void TuiScreenBase::requestFocus(TuiItem* item)
 {
     if (canHaveFocus(item)) {
         setFocusedItem(item);
+        m_revealFocused = m_focusedItem;    // also if it had it and was scrolled away
+        scheduleRender();
         return;
     }
     const int modal = modalIndex();
@@ -977,6 +985,7 @@ void TuiScreenBase::setFocusedItem(TuiItem* item)
         return;
     const QPointer<TuiItem> before = m_focusedItem;
     m_focusedItem = item;
+    m_revealFocused = item;
     if (before)
         before->setActiveFocusInternal(false);
     // Its handler may have moved the focus on.
@@ -1104,6 +1113,27 @@ bool TuiScreenBase::itemScreenRects(const TuiItem* item, QRect& screen, QRect& v
 
 // -----------------------------------------------------------------------------
 
+void TuiScreenBase::revealFocused()
+{
+    if (!m_revealFocused || !m_focusedItem)
+        return;
+    const TuiItem* item = m_focusedItem;
+    QRect area(item->x(), item->y(), item->width(), item->height());
+    for (; item && !item->isOverlay(); item = item->m_parentItem) {
+        TuiItem* clip = item->m_parentItem;
+        if (!clip || !clip->clipsChildren())
+            continue;
+        const QPointer<TuiItem> guard(clip);
+        clip->reveal(area);
+        if (!guard)
+            return;     // a handler of the scrolling
+        area.translate(contentOrigin(clip));
+        area = area.intersected(contentView(clip));
+    }
+}
+
+// -----------------------------------------------------------------------------
+
 void TuiScreenBase::focusInDirection(Direction dir)
 {
     if (!m_focusedItem)
@@ -1208,6 +1238,7 @@ void TuiScreenBase::grantInitialFocus()
     const int modal = modalIndex();
     if (TuiItem* first = firstFocusable(modal < 0 ? this : m_overlays.at(modal).item))
         setFocusedItem(first);
+    m_revealFocused = false;    // a document starts at its top
 }
 
 // -----------------------------------------------------------------------------
@@ -1299,16 +1330,22 @@ TuiItem* TuiScreenBase::mouseTarget(const tui::MouseEvent& mev)
 
 void TuiScreenBase::focusOnClick(TuiItem* item, const TuiItem* before)
 {
-    TuiItem* focusable = firstFocusable(item);
+    // The one that was hit, if it left the click to an item around it.
+    TuiItem* hit = m_dispatchTarget;
+    while (hit && hit != item && !hit->focus())
+        hit = hit->m_parentItem;
+    TuiItem* focusable = firstFocusable(hit ? hit : item);
     if (!focusable || !isShown(focusable))
         return;
     // Beside the items of a container that has the focus already: it stays.
-    if (focusable != item && isInside(m_focusedItem, item))
+    if (focusable != item && focusable != hit && isInside(m_focusedItem, item))
         return;
     // The handler of the click may have moved the focus itself. If it opened a
     // dialog, this is where the focus comes back to.
-    if (m_focusedItem == before || !canHaveFocus(focusable))
+    if (m_focusedItem == before || !canHaveFocus(focusable)) {
         requestFocus(focusable);
+        m_revealFocused = false;    // it stays under the mouse
+    }
 }
 
 // -----------------------------------------------------------------------------

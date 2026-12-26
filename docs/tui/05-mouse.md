@@ -102,13 +102,18 @@ Item {
 
 ## Built-in widget handlers
 
-These react to the mouse out of the box (tracking must be on):
+These react to the mouse out of the box (tracking must be on), and to a press only of the
+**left** button. A press of another one is `pressed(ev)` for a widget that has a handler for
+it, as for a menu, and else goes to the item around it.
 
-| Widget | Press | Wheel |
+| Widget | Press with the left button | Wheel |
 |--------|-------|-------|
 | `Button` | → `clicked` | — |
 | `Checkbox` | → toggle | — |
+| `RadioButton` | → select | — |
 | `List` | select row | scroll |
+| `SelectionList` | toggle row | scroll |
+| `Tree` | select row, or toggle its branch | scroll |
 | `Table` | select row (header-aware) | scroll |
 | `ScrollView` | — | scroll |
 | `Input` | position cursor at clicked cell | — |

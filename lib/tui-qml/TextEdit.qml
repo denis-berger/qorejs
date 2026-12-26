@@ -1,9 +1,9 @@
 // Default-skin APPEARANCE for Tui.TextEdit — reads the host through the injected
 // `host` context property and paints; the canonical C++ TuiTextEdit keeps all
 // state/behavior (multi-line text, cursor row/col, overwrite mode, key + mouse
-// handling, vertical scroll). The real hardware cursor is driven by the host's
+// handling, scrolling). The real hardware cursor is driven by the host's
 // cursorInfo(); this appearance only paints the synthetic cursor cell when the
-// hardware cursor is unavailable. Compare src/tui/widgets/textedit.cpp.
+// hardware cursor is unavailable. Compare lib/tui/widgets/textedit.cpp.
 import QtQml
 import Tui
 
@@ -30,7 +30,7 @@ Item {
             var w = Render.textWidth(lines[i]);
             if (w > max) max = w;
         }
-        return max;
+        return max + 1;     // the cursor behind the longest line
     }
     contentHeight: hRows
 
@@ -48,25 +48,21 @@ Item {
 
         var lines = host.lines();
         var scroll = host.scrollOffset();
+        var left = host.scrollColumn();
 
         var s = resolveThemed("base", hFg, hBg, 0);
         p.fill(' ', s.fg, s.bg);  // blank the viewport
         for (var r = 0; r < p.height(); ++r) {
             var lineIdx = scroll + r;
             if (lineIdx < lines.length)
-                p.text(0, r, lines[lineIdx], s.fg, s.bg, s.attrs);
+                p.text(-left, r, lines[lineIdx], s.fg, s.bg, s.attrs);
         }
 
         // Synthetic cursor cell — OR-merges Reverse (overwrite) or Underline
         // (insert) into the cell's attrs. Only when the real terminal cursor
         // is not driving this widget.
         if (hFocus && !host.hardwareCursorActive()) {
-            var visRow = hCRow - scroll;
-            if (visRow >= 0 && visRow < p.height()) {
-                var col = Render.textWidth(lines[hCRow].substring(0, hCCol));
-                if (col >= 0 && col < p.width())
-                    p.modifyAttrs(col, visRow, hOver ? 16 : 8);
-            }
+            p.modifyAttrs(host.cursorCell() - left, hCRow - scroll, hOver ? 16 : 8);
         }
     }
 }

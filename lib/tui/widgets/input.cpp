@@ -1,48 +1,13 @@
 #include "input.h"
 #include "text-cursor.h"
 
-#include "tui/render/unicode-width.h"
 #include "tui/input/key.h"
 
-// -----------------------------------------------------------------------------
+#include <QPointer>
 
-// C++ default appearance for the Model-B delegate path: an internal leaf that
-// draws the input field (background, text, placeholder, synthetic cursor),
-// reading its HOST TuiInput's state.  Fills the host's space via flexGrow.
-class TuiInputAppearance : public TuiItem {
-public:
-    explicit TuiInputAppearance(TuiInput* host)
-        : TuiItem(host), m_host(host) {
-        YGNodeStyleSetFlexGrow(yogaNode(), 1.0f);
-    }
-
-    void paint(tui::CellBuffer& buf, tui::ColorTier) override {
-        if (!isVisible() || !m_host || width() <= 0) return;
-
-        tui::Style s = themed(tui::Role::Base, m_host->fg(), m_host->bg());
-        auto* p = beginPaint(buf);
-        p->fill(' ', s.fg, s.bg);  // background
-
-        if (m_host->text().isEmpty() && !m_host->placeholderText().isEmpty()) {
-            tui::Style mu = mutedStyle(s);
-            p->text(0, 0, m_host->placeholderText(), mu.fg, mu.bg, uint8_t(mu.attrs));
-        } else {
-            p->text(0, 0, m_host->text().mid(m_host->scrollOffset()), s.fg, s.bg, s.attrs);
-        }
-
-        // Synthetic cursor cell — OR-merge attrs via the painter.
-        if (m_host->hasActiveFocus() && !m_host->hardwareCursorActive()) {
-            int col = m_host->cursorPosition() - m_host->scrollOffset();
-            if (col >= 0 && col < width())
-                p->modifyAttrs(col, 0, m_host->overwriteMode() ? tui::AttrReverse : tui::AttrUnderline);
-        }
-    }
-
-    TuiInput* m_host;
-};
+#include <utility>
 
 // -----------------------------------------------------------------------------
-// Fast-path (inline) paint
 
 TuiInput::TuiInput(QObject* parent)
     : TuiItem(parent)
@@ -65,10 +30,14 @@ void TuiInput::setText(const QString& v)
     if (m_text == v)
         return;
     m_text = v;
-    if (m_cursorPos > m_text.length())
-        setCursorPosition(m_text.length());
-    emit textChanged();
+    const int pos = tui::validPosition(m_text, !isComplete() && m_wantedPos >= 0 ? m_wantedPos
+                                                                                 : m_cursorPos);
+    const bool moved = std::exchange(m_cursorPos, pos) != pos;
+    fitView();
     scheduleRender();
+    emit textChanged();
+    if (moved)
+        emit cursorPositionChanged();
 }
 
 // -----------------------------------------------------------------------------
@@ -153,13 +122,15 @@ int TuiInput::cursorPosition() const
 
 void TuiInput::setCursorPosition(int v)
 {
-    v = qBound(0, v, m_text.length());
+    if (!isComplete())
+        m_wantedPos = v;
+    v = tui::validPosition(m_text, v);
     if (m_cursorPos == v)
         return;
     m_cursorPos = v;
-    ensureCursorVisible();
-    emit cursorPositionChanged();
+    fitView();
     scheduleRender();
+    emit cursorPositionChanged();
 }
 
 // -----------------------------------------------------------------------------
@@ -182,42 +153,71 @@ void TuiInput::setOverwriteMode(bool v)
 
 // -----------------------------------------------------------------------------
 
-TuiItem* TuiInput::createDefaultAppearance()
+void TuiInput::drawLook(TuiPainter* p)
 {
-    return new TuiInputAppearance(this);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier)
-{
-    if (m_appearance)
-        return;   // delegate path: appearance handles paint
-    if (!isVisible() || width() <= 0)
-        return;
-
-    // Fast path: inline paint, identical to the pre-skin era.
-    tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
-    auto* p = beginPaint(buf);
+    const tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     p->fill(' ', s.fg, s.bg);  // background
 
     if (m_text.isEmpty() && !m_placeholderText.isEmpty()) {
         // Placeholder uses the Muted role, falling back to dimmed base.
-        tui::Style mu = mutedStyle(s);
-        p->text(0, 0, m_placeholderText, mu.fg, mu.bg, uint8_t(mu.attrs));
+        const tui::Style muted = mutedStyle(s);
+        p->text(0, 0, m_placeholderText, muted.fg, muted.bg, muted.attrs);
     } else {
-        // Draw visible portion of text.
         p->text(0, 0, m_text.mid(m_scrollOffset), s.fg, s.bg, s.attrs);
     }
 
     // Draw synthetic cursor cell — only when the real terminal cursor is not
     // driving this widget (see hardwareCursorActive / cursorInfo).  OR-merges
     // Reverse (overwrite) or Underline (insert) into the cell's attrs.
-    if (hasActiveFocus() && !hardwareCursorActive()) {
-        int col = m_cursorPos - m_scrollOffset;
-        if (col >= 0 && col < width())
-            p->modifyAttrs(col, 0, m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline);
-    }
+    if (hasActiveFocus() && !hardwareCursorActive())
+        p->modifyAttrs(cursorCell(), 0, m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline);
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiInput::cursorCell() const
+{
+    return tui::cellsBetween(m_text, m_scrollOffset, m_cursorPos);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInput::applyLayoutResults()
+{
+    TuiItem::applyLayoutResults();
+    if (isVisible())
+        fitView();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInput::fitView()
+{
+    const int width = lookRect().width();
+    if (width <= 0)
+        return;     // no layout yet
+    // No blank cells behind the text, but the one for the cursor, while some is hidden.
+    const int last = tui::positionToFit(m_text, m_text.length(), width - 1);
+    const int cursor = qMin(tui::cellsAt(m_text, m_cursorPos), width);
+    const int first = tui::positionToFit(m_text, m_cursorPos, width - cursor);
+    m_scrollOffset = qMin(qMax(qMin(m_scrollOffset, last), first), m_cursorPos);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInput::edit(int from, int to, const QString& with)
+{
+    if (from == to && with.isEmpty())
+        return;
+    const int pos = from + with.length();
+    const bool moved = std::exchange(m_cursorPos, pos) != pos;
+    m_text.replace(from, to - from, with);
+    fitView();
+    scheduleRender();
+    const QPointer<TuiInput> guard(this);
+    emit textChanged();
+    if (guard && moved)
+        emit cursorPositionChanged();
 }
 
 // -----------------------------------------------------------------------------
@@ -227,14 +227,7 @@ void TuiInput::deleteWordBefore()
     int p = m_cursorPos;
     while (p > 0 && m_text.at(p - 1).isSpace()) --p;
     while (p > 0 && !m_text.at(p - 1).isSpace()) --p;
-    if (p == m_cursorPos)
-        return;
-    m_text.remove(p, m_cursorPos - p);
-    m_cursorPos = p;
-    emit textChanged();
-    ensureCursorVisible();
-    emit cursorPositionChanged();
-    scheduleRender();
+    edit(p, m_cursorPos);
 }
 
 // -----------------------------------------------------------------------------
@@ -253,17 +246,11 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
     if (tui::isCharacter(key) && !text.isEmpty()) {
         // In overwrite mode, typed chars replace those under the cursor
         // (up to end of text) rather than shifting them right.
-        int overwritten = m_overwriteMode
-            ? qMin(text.length(), m_text.length() - m_cursorPos) : 0;
-        if (m_maximumLength > 0
-            && m_text.length() - overwritten >= m_maximumLength)
-            return true;
-        m_text.replace(m_cursorPos, overwritten, text);
-        m_cursorPos += text.length();
-        emit textChanged();
-        ensureCursorVisible();
-        emit cursorPositionChanged();
-        scheduleRender();
+        const int end = m_overwriteMode ? tui::overwriteEnd(m_text, m_cursorPos, text)
+                                        : m_cursorPos;
+        const int length = m_text.length() - (end - m_cursorPos) + text.length();
+        if (m_maximumLength <= 0 || length <= m_maximumLength)
+            edit(m_cursorPos, end, text);
         return true;
     }
 
@@ -286,21 +273,10 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
             setCursorPosition(tui::positionAfter(m_text, m_cursorPos));
             return true;
         case 0x15: // Ctrl-U → kill to start of line
-            if (m_cursorPos > 0) {
-                m_text.remove(0, m_cursorPos);
-                m_cursorPos = 0;
-                emit textChanged();
-                ensureCursorVisible();
-                emit cursorPositionChanged();
-                scheduleRender();
-            }
+            edit(0, m_cursorPos);
             return true;
         case 0x0B: // Ctrl-K → kill to end of line
-            if (m_cursorPos < m_text.length()) {
-                m_text.truncate(m_cursorPos);
-                emit textChanged();
-                scheduleRender();
-            }
+            edit(m_cursorPos, m_text.length());
             return true;
         case 0x17: // Ctrl-W → delete previous word
             deleteWordBefore();
@@ -315,24 +291,14 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
         setOverwriteMode(!m_overwriteMode);
         return true;
     case tui::Backspace:
-        if (modifiers & tui::Alt) {
+        if (modifiers & tui::Alt)
             deleteWordBefore();
-        } else if (m_cursorPos > 0) {
-            const int p = tui::positionBefore(m_text, m_cursorPos);
-            m_text.remove(p, m_cursorPos - p);
-            m_cursorPos = p;
-            emit textChanged();
-            ensureCursorVisible();
-            emit cursorPositionChanged();
-            scheduleRender();
-        }
+        else if (m_cursorPos > 0)
+            edit(tui::positionBefore(m_text, m_cursorPos), m_cursorPos);
         return true;
     case tui::Delete:
-        if (m_cursorPos < m_text.length()) {
-            m_text.remove(m_cursorPos, tui::positionAfter(m_text, m_cursorPos) - m_cursorPos);
-            emit textChanged();
-            scheduleRender();
-        }
+        if (m_cursorPos < m_text.length())
+            edit(m_cursorPos, tui::positionAfter(m_text, m_cursorPos));
         return true;
     case tui::Left:
         setCursorPosition(tui::positionBefore(m_text, m_cursorPos));
@@ -371,42 +337,23 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
 
 void TuiInput::mousePressEvent(TuiMouseEvent* ev)
 {
-    // Map the clicked cell to a character index (1 cell per char, matching
-    // paint()).  setCursorPosition clamps to [0, text length].
-    int offset = m_scrollOffset + (ev->x() - (m_appearance ? m_appearance->x() : x()));
-    setCursorPosition(offset);
+    if (!isLeftPress(ev))
+        return;
     ev->setAccepted(true);
+    const int cell = qMax(0, ev->x() - lookRect().x());
+    setCursorPosition(tui::positionAtCell(m_text, m_scrollOffset, cell));
 }
 
 // -----------------------------------------------------------------------------
 
 bool TuiInput::cursorInfo(int& col, int& row, int& shapeCode) const
 {
-    if (!isVisible() || width() <= 0 || !hasActiveFocus())
+    const QRect area = lookRect();
+    const int cell = cursorCell();
+    if (!isVisible() || !hasActiveFocus() || area.isEmpty() || cell >= area.width())
         return false;
-    int baseX = m_appearance ? m_appearance->x() : x();
-    int baseW = m_appearance ? m_appearance->width() : width();
-    int baseY = m_appearance ? m_appearance->y() : y();
-    int cursorCol = baseX + (m_cursorPos - m_scrollOffset);
-    if (cursorCol < baseX || cursorCol >= baseX + baseW)
-        return false;
-    col = cursorCol;
-    row = baseY;
+    col = area.x() + cell;
+    row = area.y();
     shapeCode = m_overwriteMode ? 1 : 5;  // blinking block / blinking bar
     return true;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiInput::ensureCursorVisible()
-{
-    int visibleCols = m_appearance ? m_appearance->width() : width();
-    if (visibleCols <= 0)
-        return;
-
-    if (m_cursorPos < m_scrollOffset) {
-        m_scrollOffset = m_cursorPos;
-    } else if (m_cursorPos - m_scrollOffset >= visibleCols) {
-        m_scrollOffset = m_cursorPos - visibleCols + 1;
-    }
 }

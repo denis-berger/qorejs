@@ -4,10 +4,8 @@
 
 #include <QTimer>
 
-class TuiSpinnerAppearance;  // C++ default appearance (defined in spinner.cpp)
-
-// Model-B canonical host for Spinner.  The timer and frame index live on the
-// host; the appearance just reads them.
+// One character that changes while something goes on. The timer only runs while it is
+// drawn: hidden or scrolled away, it costs nothing.
 class TuiSpinner : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Spinner)
@@ -40,6 +38,8 @@ public:
     int     bg() const;
     void    setBg(int v);
     int     frameIndex() const { return m_frameIndex; }
+    // What is drawn for it.
+    Q_INVOKABLE QString frameText() const;
 
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
 
@@ -52,8 +52,9 @@ signals:
     void frameIndexChanged();
 
 protected:
-    QString  skinRoleName() const override { return QStringLiteral("Spinner"); }
-    TuiItem* createDefaultAppearance() override;
+    QString skinRoleName() const override { return QStringLiteral("Spinner"); }
+    void    drawLook(TuiPainter* p) override;
+    YGSize  measureLook(const tui::MeasureConstraint& c) override;
 
 private:
     void advance();
@@ -64,5 +65,6 @@ private:
     int      m_fg = -1;
     int      m_bg = -1;
     int      m_frameIndex = 0;
+    bool     m_drawn = false;    // since the last tick
     QTimer*  m_timer = nullptr;
 };

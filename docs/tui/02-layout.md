@@ -168,6 +168,9 @@ Vbox {
 }
 ```
 
+The same holds for a widget: a `Label` or a `List` with `border: true` or a `padding` draws
+its content inside of them, and is that much larger if it has no size of its own.
+
 Border characters and colors are themable — see
 [Theming § Glyphs](11-theming.md#glyphs) and the `border` color role.
 

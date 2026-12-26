@@ -2,7 +2,7 @@
 // injected `host` context property and paints a "[✓] "/"[ ] " indicator (resolved
 // toggle glyphs) then the label, reverse-video when the host has active focus.
 // The canonical C++ TuiCheckbox keeps all state/behavior (text/checked, Enter/
-// Space/mouse -> toggle -> toggled()). Compare src/tui/widgets/checkbox.cpp.
+// Space/mouse -> toggle -> toggled()). Compare lib/tui/widgets/checkbox.cpp.
 import Tui
 
 Item {
@@ -16,10 +16,7 @@ Item {
     readonly property bool   hFocus: host ? host.activeFocus : false
 
     contentHeight: 1
-    // 5 cells reserved for the indicator block ("[✓]" + trailing space, plus
-    // one extra for alignment — matches checkbox.cpp's measure func), then the
-    // label drawn at column 4.
-    contentWidth: 5 + Render.textWidth(hText)
+    contentWidth: 4 + Render.textWidth(hText)   // "[✓] " + label
 
     onHCheckChanged: requestRender()
     onHFocusChanged: requestRender()

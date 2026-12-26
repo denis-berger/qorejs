@@ -80,7 +80,7 @@ QtObject {
 
         // --- the default skin resolves every widget name ---
         var names = ["Label","Button","Checkbox","Input","TextEdit","Progress",
-                     "Spinner","List","Table","Hbox","Vbox","Stack"];
+                     "Spinner","List","SelectionList","Table","Tree","RadioButton"];
         for (var i = 0; i < names.length; ++i)
             ok(def.resolve(names[i]) !== null, "DefaultSkin resolves " + names[i]);
         ok(def.resolve("Bogus") === null, "DefaultSkin unmapped -> null");

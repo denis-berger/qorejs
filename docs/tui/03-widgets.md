@@ -10,15 +10,15 @@ the `Tui.*` [layout](02-layout.md) attached properties, and `theme`/`skin`.
 
 ## Label
 
-Static (or bound) text. Self-sizes to its content. With `wrap`, it word-wraps
-to its laid-out width and grows vertically instead.
+Static (or bound) text. Self-sizes to its content, with a row for each line of the
+text. With `wrap`, it word-wraps to its laid-out width and grows vertically instead.
 
 | Property | Type | |
 |----------|------|---|
 | `text` | string | the displayed text (honors embedded `\n`) |
 | `fg` / `bg` | int | colors |
 | `wrap` | bool | word-wrap to the laid-out width (default `false`) |
-| `lineCount` | int | read-only; rows occupied after wrapping |
+| `lineCount` | int | read-only; rows of the text, after wrapping. Up to date when the layout is done |
 | `spans` | list | per-character style overrides — see [Styled text](#styled-text) |
 | `markup` | string | BBCode that compiles to `text` + `spans` — see [Styled text](#styled-text) |
 
@@ -31,8 +31,8 @@ Label { width: 32; wrap: true; text: longParagraph }
 
 When `wrap` is `true`, give the label a bounded width (an explicit `width`, or a
 `Tui.fillWidth: true` inside a sized container); an unbounded label has nothing
-to wrap against and stays on one line. A word longer than the width is
-hard-broken across cells.
+to wrap against and breaks only at a `\n`. A word longer than the width is
+hard-broken across cells. The indentation of a line stays if its first word fits behind it.
 
 ### Styled text
 
@@ -52,7 +52,7 @@ Label { markup: "[b]ERROR[/b]: [fg=#ff5555]disk full[/]  ([dim]retry?[/])" }
 | Tag | |
 |-----|---|
 | `[b]` `[dim]` `[i]` `[u]` `[rev]` | attribute — bold / dim / italic / underline / reverse |
-| `[fg=#RRGGBB]` `[bg=#RRGGBB]` | color override |
+| `[fg=#RRGGBB]` `[bg=#RRGGBB]` | color override, also as `#RGB` |
 | `[/x]` or `[/]` | close (lenient pop; restores the prior style) |
 
 Tags nest onto the current style (`[b][fg=#FF0000]hi[/b][/fg]` → "hi" is red
@@ -86,7 +86,7 @@ A focusable, clickable label.
 |--------|------|---|
 | `text` | string | label |
 | `fg` / `bg` | int | colors |
-| `clicked()` | signal | fired on `Enter`/`Space` (when focused) or mouse press |
+| `clicked()` | signal | fired on `Enter`/`Space` (when focused) or a press with the left mouse button |
 
 ```qml
 Button { text: "Save"; focus: true; onClicked: save() }
@@ -132,14 +132,15 @@ the set holds focus.
 
 | Member | Type | |
 |--------|------|---|
-| `currentIndex` | int | index of the selected radio (writable) |
+| `currentIndex` | int | index of the selected radio (writable); `-1` without any |
 | `currentValue` | string | read-only; `text` of the selected radio |
 | `spacing` | float | rows between options |
-| `changed()` | signal | selection changed by the user |
+| `changed()` | signal | selection changed by the user; `currentIndexChanged` comes for every change |
 
 On startup the set selects the first pre-`checked` child, or the first child
-otherwise. The `(•)`/`( )` indicator falls back to `(*)`/`( )` when unicode is
-off.
+otherwise. The buttons may come and go, as with a `Repeater`: the selected one stays
+selected, and when it goes the first one is selected. The `(•)`/`( )` indicator falls back to
+`(*)`/`( )` when unicode is off.
 
 ```qml
 RadioSet {
@@ -160,7 +161,7 @@ editing detail.
 |--------|------|---|
 | `text` | string | content (read/write) |
 | `placeholderText` | string | shown (muted) when empty |
-| `maximumLength` | int | max chars (0 = unlimited) |
+| `maximumLength` | int | max length as JS counts it, so an emoji is two (0 = unlimited) |
 | `cursorPosition` | int | caret index |
 | `overwriteMode` | bool | replace instead of insert (toggled by `Insert`) |
 | `fg` / `bg` | int | colors |
@@ -172,8 +173,9 @@ Input { placeholderText: "search…"; focus: true; onAccepted: run(text) }
 
 ## TextEdit
 
-Multi-line editor. Tab inserts 4 spaces (it claims `Tab`, so focus leaves only
-via arrows/click). See [Text input](06-text-input.md).
+Multi-line editor. `Tab` inserts 4 spaces, so the focus leaves with `Shift+Tab` or a click;
+with `readOnly` or `acceptsTab: false`, `Tab` leaves it too. See
+[Text input](06-text-input.md).
 
 | Member | Type | |
 |--------|------|---|
@@ -200,10 +202,10 @@ echo locally, or every command appears twice.
 |--------|------|---|
 | `scrollback` | int | max history rows (default 1000) |
 | `newline` | string | bytes sent for Enter (default `"\r"`) |
-| `write(data)` | method | feed the device stream in — a string or an ArrayBuffer |
+| `write(data)` | method | feed the device stream in — a string, an `ArrayBuffer` or a typed array |
 | `inputReceived(bytes)` | signal | re-encoded keystrokes out |
 | `cellAt(col, row)` | method | `{ch, fg, bg, attrs}` — test/debug seam |
-| `rowText(row, scrollOff)` | method | one displayed row as text |
+| `rowText(row, scrollOff)` | method | one displayed row as text, without the spaces at its end |
 | `scrollbackRows()` | method | rows currently in history |
 
 Understood: C0 controls, CSI cursor/erase/scroll/insert-delete, SGR
@@ -217,6 +219,10 @@ so a device's bare `\n` does not staircase.
 - When the widget gets lower, the screen scrolls so that the line of the cursor
   stays, and what leaves it at the top goes into the history. Lines are not wrapped
   anew when it gets narrower.
+- While you look at the history, new lines do not move it. A key that is sent goes back to
+  the end.
+- `Shift`, `Alt` and `Ctrl` go along with the arrows, `Home`, `End`, `Insert`, `Delete`, the
+  page keys and `F1` to `F12`, as xterm sends them (`ESC [ 3 ; 5 ~`).
 - The remote end must be told the new size itself: the widget sends nothing on a
   resize.
 
@@ -251,7 +257,9 @@ for its own scrollback, which is normally what you want.)
 
 ## List
 
-Single-select string list with keyboard navigation and scrolling.
+Single-select string list with keyboard navigation and scrolling. This holds for
+`SelectionList`, `Tree` and `Table` as well: the current row stays in view when the size, the
+model or `currentIndex` changes, and `currentIndex` may be set before the model is there.
 
 | Member | Type | |
 |--------|------|---|
@@ -312,7 +320,7 @@ independently of the selection; `Space` toggles the cursor row's checkbox
 | `fg` / `bg` / `selectedFg` / `selectedBg` | int | colors (`selected*` = cursor row) |
 | `toggle(i)` / `selectAll()` / `clearSelection()` | method | mutate the selection |
 | `isSelected(i)` | method | bool |
-| `selectionChanged()` | signal | the set of checked rows changed |
+| `selectionChanged()` | signal | the checked rows changed, also by a new `model` |
 | `accepted()` | signal | `Enter` on the cursor row |
 
 > `selectedIndexes` / `selectedItems` are `QList`/`QStringList` — not
@@ -341,7 +349,7 @@ expand/collapse glyph toggles it.
 |--------|------|---|
 | `model` | object[] | root nodes (`{label, children?, expanded?, data?}`) |
 | `currentIndex` | int | cursor into the visible (flattened) rows |
-| `currentNode` | object | read-only; the map at the cursor |
+| `currentNode` | object | read-only; the map at the cursor (`currentNodeChanged`) |
 | `count` | int | read-only; number of visible rows |
 | `indent` | int | cells per depth level (default 2) |
 | `fg` / `bg` / `selectedFg` / `selectedBg` | int | colors (`selected*` = cursor row) |
@@ -352,6 +360,10 @@ expand/collapse glyph toggles it.
 
 Glyphs are `▾`/`▸` (expanded/collapsed), falling back to `-`/`+` when unicode is
 off. Set `expanded: true` on a node to have it open on load.
+
+The cursor stays on its node when a branch above it opens or closes, only `currentIndex` is
+another one then. When the branch it is in closes, it goes to the node that is closed. An equal
+`model` assigned again changes nothing.
 
 ```qml
 Tree {

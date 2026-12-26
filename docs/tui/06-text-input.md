@@ -18,14 +18,15 @@ Input {
 |----------|------|---|
 | `text` | string | content (read/write) |
 | `placeholderText` | string | muted hint shown when empty |
-| `maximumLength` | int | cap (0 = unlimited) |
-| `cursorPosition` | int | caret index into `text` |
+| `maximumLength` | int | cap (0 = unlimited), as JS counts: an emoji is two |
+| `cursorPosition` | int | caret index into `text`, never in the middle of an emoji |
 | `overwriteMode` | bool | replace vs insert |
 | `accepted()` | signal | `Enter` pressed |
 
 Keys: text inserts at the caret; `←`/`→`/`Home`/`End` move it; `Backspace`/
 `Delete` erase; `Insert` toggles `overwriteMode`; `Enter` emits `accepted()`.
-`Input` consumes its arrows — leave it with `Tab` or a click elsewhere.
+`Input` consumes its arrows — leave it with `Tab` or a click elsewhere. A text wider than the
+field scrolls with the caret.
 
 ## TextEdit — multi-line
 
@@ -43,11 +44,14 @@ TextEdit {
 | `lineCount` | int | read-only |
 | `cursorRow` / `cursorCol` | int | caret line/column in **characters** (read-only) |
 | `readOnly` | bool | disable editing |
+| `acceptsTab` | bool | `Tab` is for the text (default `true`, never with `readOnly`) |
 | `overwriteMode` | bool | replace vs insert |
 
-`TextEdit` vertically scrolls to keep the caret visible, is wide-char aware, and
-claims `Tab` (inserts 4 spaces) via `acceptsTab` — so focus only leaves it via
-arrows at a boundary or a click. `cursorRow`/`cursorCol` are the **text** caret
+`TextEdit` scrolls in both directions to keep the caret visible (lines are not wrapped), is
+wide-char aware, and claims `Tab` (inserts 4 spaces) via `acceptsTab`. The focus leaves it
+with `Shift+Tab` or a click elsewhere, not with an arrow; with `readOnly` or
+`acceptsTab: false`, `Tab` leaves it too. `↑` and `↓` keep their column over a shorter line.
+Line ends of `text` become `\n`. `cursorRow`/`cursorCol` are the **text** caret
 (line/column in characters), distinct from the on-screen cursor cell.
 
 ## Overwrite mode

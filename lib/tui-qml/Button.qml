@@ -3,7 +3,7 @@
 // glyphs), reverse-video when the host has active focus. The canonical C++
 // TuiButton keeps all state/behavior (text/fg/bg, Enter/Space->clicked,
 // mouse-press->clicked). Focus is read as host.activeFocus — the appearance
-// child itself is not focusable. Compare src/tui/widgets/button.cpp.
+// child itself is not focusable. Compare lib/tui/widgets/button.cpp.
 import Tui
 
 Item {

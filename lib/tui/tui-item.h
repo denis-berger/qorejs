@@ -12,6 +12,7 @@
 #include <yoga/Yoga.h>
 
 #include <QChildEvent>
+#include <QRect>
 
 #include <optional>
 
@@ -345,10 +346,10 @@ public:
 
     void scheduleLayout();
 
-    // Draw this item's content.  The base implementation retargets the shared
-    // painter to this item's rect and emits paintRequested(p) — so a plain
-    // Item (or a QML subclass) draws via onPaintRequested.  A C++ widget
-    // overrides this and draws through beginPaint(buf) directly.
+    // Draw this item.  A widget with a look of its own (skinRoleName()) draws that,
+    // see drawLook().  Any other item gets its whole rect in a painter and emits
+    // paintRequested(p), so a plain Item (or a QML subclass) draws via
+    // onPaintRequested.
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
@@ -441,22 +442,24 @@ public:
     virtual void mouseMoveEvent(TuiMouseEvent* event);
     virtual void wheelEvent(TuiMouseEvent* event);
 
-    // --- Model-B appearance-delegate plumbing -------------------------------
+    // --- The look of a widget -------------------------------------------------
     // A skinnable widget keeps its state/behavior/bindings (it is never
-    // replaced) and overrides skinRoleName() (the Skin component key) plus
-    // createDefaultAppearance() (its C++ default look).  The base
-    // componentComplete() then engages the delegate path automatically: when a
-    // skin resolves or the author placed children inside the widget, an
-    // internal appearance child draws the chrome and author children flow
-    // beside it.  Childless, skin-less widgets keep the inline fast path.
-    virtual QString  skinRoleName() const { return QString(); }
-    virtual TuiItem* createDefaultAppearance() { return nullptr; }
+    // replaced). It has a name, the key in a Skin, and draws its look in the
+    // cells inside its border and padding.  With a skin, or with children, an
+    // internal child does that instead (the "appearance") and the children flow
+    // beside it: the one the skin makes, or one that calls these functions.
+    virtual QString skinRoleName() const { return QString(); }
+    virtual void    drawLook(TuiPainter* p) { Q_UNUSED(p) }
+    virtual YGSize  measureLook(const tui::MeasureConstraint& c) { Q_UNUSED(c) return {0, 0}; }
+    // Whether it takes all the room its children leave.
+    virtual bool    lookFills() const { return false; }
 
-    // Mark the C++ default appearance's measure dirty (no-op for a QML skin
-    // appearance, which self-sizes through its own bindings) and relayout.
-    void markAppearanceDirty();
+    // The cells inside border and padding, in the terms of x() and y().
+    QRect contentRect() const;
+    // Those the look is in: what the mouse, the cursor and scrolling work with.
+    QRect lookRect() const;
 
-    TuiItem* m_appearance = nullptr;  // internal child that paints the chrome
+    TuiItem* m_appearance = nullptr;  // internal child that draws the look
     TuiItem* m_cppApp     = nullptr;  // set iff m_appearance is the C++ default
 
     // Propagate computed Yoga layout into m_x/m_y/m_width/m_height. A hidden item
@@ -511,6 +514,16 @@ protected:
     // for use inside a paint() override.  Coordinates passed to the painter are
     // item-local; it offsets to x()/y() and clips to width()/height().
     TuiPainter* beginPaint(tui::CellBuffer& buf);
+    // The same for a part of it.
+    TuiPainter* beginPaint(tui::CellBuffer& buf, const QRect& area);
+
+    // For the constructor of a widget that is as large as its look.
+    void useLookMeasure();
+    // The look may have another size now.
+    void lookChanged();
+    // Whether a press is for the widget itself. One of another button is emitted as
+    // pressed(), for a menu, and goes on to the parent if nobody listens.
+    bool isLeftPress(TuiMouseEvent* event);
 
     // Called by the focus dispatch chain.  Base implementation emits
     // keyPressed(key, text) and returns false (unhandled).  Subclasses
@@ -535,6 +548,13 @@ protected:
     // Take the layout's rectangle into m_x/m_y/m_width/m_height.
     void takeLayoutRect();
 
+    // The change signals that are due after a layout, as bits: 1, 2, 4 and 8 for x, y,
+    // width and height, from 16 on for what else follows from the layout.
+    virtual int  takeGeometryChanges();
+    virtual void emitGeometryChanges(int changes);
+    // For a viewport: scroll as little as shows `area` of the content.
+    virtual void reveal(const QRect& area) { Q_UNUSED(area) }
+
     QVector<TuiItem*> m_children;
     TuiItem*  m_parentItem = nullptr;   // whose m_children holds this item
     YGNodeRef m_ygNode = nullptr;
@@ -556,10 +576,6 @@ private:
     TuiItem* beginSkinAppearance(QQmlComponent* comp);
     void     setupAppearance();                 // create + engage the delegate
     void     setupLateAppearances();            // this subtree came into a skinned one
-
-    // The change signals of x, y, width and height that are due, as bits.
-    int  takeGeometryChanges();
-    void emitGeometryChanges(int changes);
 
     static void    appendData(QQmlListProperty<QObject>* list, QObject* obj);
     static void    appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item);

@@ -49,6 +49,8 @@ public:
 
     int  scrollbackSize() const { return m_scrollback.size(); }
     int  maxScrollback() const { return m_maxScrollback; }
+    // How many rows have ever become history, also those that it has dropped since.
+    quint64 pushedRows() const { return m_pushedRows; }
     void setMaxScrollback(int n);
 
     int  totalRows() const { return m_scrollback.size() + m_rows; }
@@ -132,6 +134,7 @@ private:
     // tail on every scrolled line, O(n) per push over a large dump.
     std::deque<QVector<Cell>> m_scrollback;
     int     m_maxScrollback = 1000;
+    quint64 m_pushedRows = 0;
 
     // --- cursor + pen ---
     int     m_curCol = 0;
