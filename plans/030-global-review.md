@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-9 done, slice 10 reviewed. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-10 done. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -23,7 +23,7 @@ changes to a finished slice need only a diff review from there.
 | 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | done | `13abd8a` |
 | 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | done | `b3e29c6` |
 | 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | done | `b9cf41c` |
-| 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | reviewed, triage | `828563d` |
+| 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | done | `828563d` |
 | 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | open | |
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | open | |
 | 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | open | |
@@ -280,27 +280,28 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R10-3 | critical | `tui-item.h` (`m_theme`, `m_skin`), `tui-skin.h` (`m_base`, `components`), `tui-repeater.h` (`m_delegate`) | Raw pointers to objects a script may own. `screen.theme = component.createObject(null)` works until the next garbage collection, then every frame reads freed memory. The same with `destroy()`. | fixed (`7fa0168`) |
 | R10-4 | high | `tui-item.cpp` (`adopt`, `childEvent`, `~TuiItem`) | An item that moves to another one stays in the list of the first: drawn by both, freed memory after `destroy()`, or an abort in Yoga. `adopt()` of an item that contains the adopter never returns. A destroyed item stays on the screen until something else changes. | fixed (`7fa0168`) |
 | R10-5 | medium | `tui-repeater.cpp`, `tui-item.cpp` (`instantiateSkinAppearance`) | Every instance leaves its `QQmlContext` behind, about 1 kB each: a `Repeater` that follows changing data grows for ever (10 MB in 1000 changes of 20 rows), a widget with a skin does too. | fixed (`7fa0168`) |
-| R10-6 | high | `tui-screen-base.cpp` (`itemAt`, `dispatchMouseEvent`) | In a `ScrollView` a click hits the wrong item, or none, unless the view is at the top left of the screen and not scrolled: the position on the screen is compared with positions in the content. An `Input` in one puts its cursor in the wrong place. | open |
-| R10-7 | high | `tui-item.cpp` (`wheelEvent`) | With `Screen.Implicit` the wheel over a `ScrollView` does nothing: whatever is in the view takes the event, although it does nothing with it. The docs promise that it scrolls. | open |
-| R10-8 | high | `tui-layout.cpp` (`TuiStack`) | `Stack { currentIndex: 1; … }` shows no page: the value is clamped to the pages there are, and there are none yet when it is set (a binding works). A `Repeater` counts as a page, a `Popup` too, and a closed one becomes visible with its number. `countChanged` does not come when a page goes. | open |
-| R10-9 | high | `tui-item.cpp` (`setVisible`, `setFocus`), `tui-screen-base.cpp` | Keys go to widgets that are not there: after a change of the `Stack` page, or when a container is hidden, `Enter` still presses the button on the old page. So it does when the hidden item is the only one with focus, with `focus = false`, and with `focus = true` on a hidden item. The other way round no item has the focus after the one that had it is destroyed, also when a `Repeater` makes its delegates anew. | open |
-| R10-10 | high | `tui-screen-base.cpp` (`requestFocus`, `removeOverlay`, `topModalOverlay`, both dispatchers) | A modal `Popup` does not keep input to itself: `focus = true` on an item behind it moves the focus there; so does closing the lower one of two popups; a non-modal one on top (a "Saved" note) lets clicks through to everything; keys and clicks its content does not take go on to the items the `Popup` is declared in. | open |
-| R10-11 | medium | `tui-screen-base.cpp` (`addOverlay`, `itemAt`, `dispatchKeyEvent`) | A non-modal `Popup` takes the focus also when nothing in it can have it: what the user types while a note is shown is lost. The docs say the background keeps input. Its own buttons cannot be clicked if something else is behind it. `Escape` does not reach the dialog below it. | open |
-| R10-12 | low | `tui-popup.cpp` | A `Popup` that is opened again in its `onOpenChanged` is `open` but not shown. One that gets into the tree when it is open already is never shown. One that is destroyed open does not give the focus back. One in a hidden container takes all input and is not visible. | open |
-| R10-13 | high | `tui-item.cpp` (`scheduleRender`, `findScreen`) | Nothing that changes on the `Screen` itself is drawn until something else changes: another `theme` or a change in it, `padding`, an item created in or removed from the `Screen`. `requestRender()` on it does nothing. | open |
-| R10-14 | medium | `tui-item.cpp` (`applyAttachedProps`) | `Tui.*` properties cannot be taken back: after `Tui.fillWidth: false`, `Tui.preferredWidth: 0`, `Tui.leftMargin: 0` or `Tui.flexGrow: -1` the old value stays in the layout. `Tui.fillWidth` across the parent's direction does nothing if the parent has another `alignItems` than stretch, or the item a `width`. `RowReverse` counts as a column. | open |
-| R10-15 | medium | `tui-layout.cpp` (`TuiGrid`) | A `Grid` with `spacing` has one column less: each is a full third of the width and the gaps come on top. The example in the docs, 3 columns, shows 2. | open |
-| R10-16 | medium | `tui-layout.{h,cpp}`, `tui-item.cpp` (`setBorder`, `applyFlexStyle`) | `Hbox { flexWrap: Tui.Wrap }` is a column: `Hbox`, `Vbox` and `Grid` have own copies of the layout properties, and the ones of `Item` overwrite them. With a border, `padding` is ignored at creation and wins later on: the content is drawn over the box, or the box is gone. `border: false` takes the padding away. | open |
-| R10-17 | medium | `tui-inline-region.cpp` | `columns` and `rows` do not signal a change of the window. A region that had to shrink stays small when the window is large again. A larger `regionHeight` is drawn only at the next other change, and then over the lines above the region, which are lost. | open |
-| R10-18 | medium | `tui-screen-base.cpp` (`setMouseMode`) | A served document that uses the mouse switches mouse reports on in the terminal the server was started from, for good: after the server ends, every click there types characters. The same bytes go into the file when the output is redirected. | open |
-| R10-19 | medium | `tui-item.cpp` (`applyLayoutResults`, `setX`) | `width`, `height`, `x` and `y` change without a signal, so `text: parent.width` stays 0 for ever. An `x` or `y` that happens to be the item's place on the screen is ignored. | open |
-| R10-20 | medium | `tui-item.cpp` (`resolveSkin`, `componentComplete`) | The way the docs give to keep one widget's own look in a skinned tree, `Component { Button {} }`, shows nothing at all. An item created without a parent and adopted later has no skin. | open |
-| R10-21 | low | `tui-painter.cpp` (`text`), `tui-item.cpp` (`mapToStyle`, `cursorInfo`), `tui-theme.cpp` (`parseMap`) | A text that starts left of its item is drawn over the neighbour, against the docs. `resolveMuted({ attrs: 1 })` gives black on black, a color as text (`"#ff0000"`) is black, a wrong theme name says nothing. A cursor at column -1 is shown in the first column. | open |
-| R10-22 | low | `tui-item.cpp` (`setFocus`) | A script cannot move the focus to an item with `focus: true`: setting it again does nothing, and there is no `forceActiveFocus()` as in QtQuick. | open |
+| R10-6 | high | `tui-screen-base.cpp` (`itemAt`, `dispatchMouseEvent`) | In a `ScrollView` a click hits the wrong item, or none, unless the view is at the top left of the screen and not scrolled: the position on the screen is compared with positions in the content. An `Input` in one puts its cursor in the wrong place. | fixed (`d7ac4a1`) |
+| R10-7 | high | `tui-item.cpp` (`wheelEvent`) | With `Screen.Implicit` the wheel over a `ScrollView` does nothing: whatever is in the view takes the event, although it does nothing with it. The docs promise that it scrolls. | fixed (`d7ac4a1`) |
+| R10-8 | high | `tui-layout.cpp` (`TuiStack`) | `Stack { currentIndex: 1; … }` shows no page: the value is clamped to the pages there are, and there are none yet when it is set (a binding works). A `Repeater` counts as a page, a `Popup` too, and a closed one becomes visible with its number. `countChanged` does not come when a page goes. | fixed (`d7ac4a1`) |
+| R10-9 | high | `tui-item.cpp` (`setVisible`, `setFocus`), `tui-screen-base.cpp` | Keys go to widgets that are not there: after a change of the `Stack` page, or when a container is hidden, `Enter` still presses the button on the old page. So it does when the hidden item is the only one with focus, with `focus = false`, and with `focus = true` on a hidden item. The other way round no item has the focus after the one that had it is destroyed, also when a `Repeater` makes its delegates anew. | fixed (`d7ac4a1`) |
+| R10-10 | high | `tui-screen-base.cpp` (`requestFocus`, `removeOverlay`, `topModalOverlay`, both dispatchers) | A modal `Popup` does not keep input to itself: `focus = true` on an item behind it moves the focus there; so does closing the lower one of two popups; a non-modal one on top (a "Saved" note) lets clicks through to everything; keys and clicks its content does not take go on to the items the `Popup` is declared in. | fixed (`d7ac4a1`) |
+| R10-11 | medium | `tui-screen-base.cpp` (`addOverlay`, `itemAt`, `dispatchKeyEvent`) | A non-modal `Popup` takes the focus also when nothing in it can have it: what the user types while a note is shown is lost. The docs say the background keeps input. Its own buttons cannot be clicked if something else is behind it. `Escape` does not reach the dialog below it. | fixed (`d7ac4a1`) |
+| R10-12 | low | `tui-popup.cpp` | A `Popup` that is opened again in its `onOpenChanged` is `open` but not shown. One that gets into the tree when it is open already is never shown. One that is destroyed open does not give the focus back. One in a hidden container takes all input and is not visible. | fixed (`d7ac4a1`) |
+| R10-13 | high | `tui-item.cpp` (`scheduleRender`, `findScreen`) | Nothing that changes on the `Screen` itself is drawn until something else changes: another `theme` or a change in it, `padding`, an item created in or removed from the `Screen`. `requestRender()` on it does nothing. | fixed (`d7ac4a1`) |
+| R10-14 | medium | `tui-item.cpp` (`applyAttachedProps`) | `Tui.*` properties cannot be taken back: after `Tui.fillWidth: false`, `Tui.preferredWidth: 0`, `Tui.leftMargin: 0` or `Tui.flexGrow: -1` the old value stays in the layout. `Tui.fillWidth` across the parent's direction does nothing if the parent has another `alignItems` than stretch, or the item a `width`. `RowReverse` counts as a column. | fixed (`d7ac4a1`) |
+| R10-15 | medium | `tui-layout.cpp` (`TuiGrid`) | A `Grid` with `spacing` has one column less: each is a full third of the width and the gaps come on top. The example in the docs, 3 columns, shows 2. | fixed (`d7ac4a1`) |
+| R10-16 | medium | `tui-layout.{h,cpp}`, `tui-item.cpp` (`setBorder`, `applyFlexStyle`) | `Hbox { flexWrap: Tui.Wrap }` is a column: `Hbox`, `Vbox` and `Grid` have own copies of the layout properties, and the ones of `Item` overwrite them. With a border, `padding` is ignored at creation and wins later on: the content is drawn over the box, or the box is gone. `border: false` takes the padding away. | fixed (`d7ac4a1`) |
+| R10-17 | medium | `tui-inline-region.cpp` | `columns` and `rows` do not signal a change of the window. A region that had to shrink stays small when the window is large again. A larger `regionHeight` is drawn only at the next other change, and then over the lines above the region, which are lost. | fixed (`d7ac4a1`) |
+| R10-18 | medium | `tui-screen-base.cpp` (`setMouseMode`) | A served document that uses the mouse switches mouse reports on in the terminal the server was started from, for good: after the server ends, every click there types characters. It never gets the mouse itself: the bytes for its client go out before the handshake and are lost. The same bytes go into the file when the output is redirected. | fixed (`d7ac4a1`) |
+| R10-19 | medium | `tui-item.cpp` (`applyLayoutResults`, `setX`) | `width`, `height`, `x` and `y` change without a signal, so `text: box.width` stays 0 for ever. An `x` or `y` that happens to be the item's place on the screen is ignored. | fixed (`d7ac4a1`) |
+| R10-20 | medium | `tui-item.cpp` (`resolveSkin`, `componentComplete`) | The way the docs give to keep one widget's own look in a skinned tree, `Component { Button {} }`, shows nothing at all. An item created without a parent and adopted later has no skin. | fixed (`d7ac4a1`) |
+| R10-21 | low | `tui-painter.cpp` (`text`), `tui-item.cpp` (`mapToStyle`, `cursorInfo`), `tui-theme.cpp` (`parseMap`) | A text that starts left of its item is drawn over the neighbour, against the docs. `resolveMuted({ attrs: 1 })` gives black on black, a color as text (`"#ff0000"`) is black, a wrong theme name says nothing. A cursor at column -1 is shown in the first column. | fixed (`d7ac4a1`) |
+| R10-22 | low | `tui-item.cpp` (`setFocus`) | A script cannot move the focus to an item with `focus: true`: setting it again does nothing, and there is no `forceActiveFocus()` as in QtQuick. | fixed (`d7ac4a1`) |
 | R10-23 | critical | `tui-repeater.cpp`, `tui-item.cpp` (`instantiateSkinAppearance`) | A `delegate` or a skin entry made with `Qt.createComponent(file)` crashes the process: such a component has no context of its own, and one is made from a null pointer. With a skin of that kind the process also crashes when it ends with the screen open. | fixed (`7fa0168`) |
 | R11-1 | medium | `widgets/tui-terminal-view.cpp` (`wheelEvent`, `keyEvent`) | Found with slice 9: paging back is turned around. `Shift+PgUp` and the wheel up do nothing, `Shift+PgDn` and the wheel down go into the history. | open (slice 11) |
 | R11-2 | low | `widgets/tui-terminal-view.cpp` (`rowText`) | Found with slice 9: "one displayed row as text" has the spaces on its left cut off, so an indented line cannot be told from one that is not. | open |
 | R11-3 | medium | `widgets/radio.h` (`m_set`) | Found with slice 10: a `RadioButton` keeps a raw pointer to its `RadioSet`, also after it moved to another item. | unconfirmed (slice 11) |
+| R11-4 | medium | `widgets/viewport.cpp` (`paintSubTree`) | Found with slice 10: in a `ScrollView` a box with `border: true` has no border, and a `Popup` that is declared in one is drawn in its content too, where it moves with the scrolling. | open (slice 11) |
 
 ## Status record
 
@@ -684,5 +685,33 @@ Carried over to later slices:
   UBSAN without a report. `test-serve-slow-peer.sh` is over its memory limit there, as before, and
   a memory check of `test-serve-protocol.sh` failed once there beside the full suite (17 MB
   more); alone it passed four times.
+- R10-6 to R10-22 fixed as one batch. Found with the test for R10-18, and fixed with it: a
+  served document never got the mouse at all. A client whose host is killed now switches the
+  mouse reports in its own terminal off.
+- How it works now: the whole layout style of an item is worked out before every layout; the size
+  signals come when all items have their place, and what they change is laid out again before the
+  frame is drawn (ten rounds at most, then a warning); who has the focus is checked before every
+  frame and key. The rules are in `lib/tui/CLAUDE.md`.
+- New tests: `test-tui-focus-scope.js`, `test-tui-mouse-map.js`, `test-tui-layout-props.js`,
+  `test-tui-look.js`, `test-tui-inline-size.js` (with `tui-cases.js`) and `test-serve-mouse.sh`, all
+  in `tests/tui/`. Each fails on the old build.
+- Checks: full suite 366 tests, 0 failed, 3 skipped; 164 terminal tests under AddressSanitizer and
+  UBSAN without a report (`test-serve-slow-peer.sh` left out: its memory limit does not hold
+  there). All 58 examples in `examples/tui/` drawn at two sizes with the old and the new build and
+  compared. A frame with 4500 items takes 2.4 ms, 2.2 before. **Not checked by hand in a real
+  terminal.**
+- Behaviour changes: a modal `Popup` keeps all keys, clicks and the focus to itself, only
+  `keyPressed` of the `Screen` still sees every key; one without anything to focus, not modal, leaves
+  the keyboard to the background; what is hidden gets no keys, and the nearest item gets the focus;
+  `forceActiveFocus()` is new; `Repeater` and `Popup` are no pages of a `Stack`; the wheel goes to
+  the `ScrollView` if nothing in it has an `onWheel`; `ev.x`/`ev.y` in a `ScrollView` count in its
+  content; `padding` comes on top of a `border` (the examples that had both for the ring lost their
+  `padding`); `Tui.*` values can be taken back, and fill across the parent also with a `width`;
+  `width`, `height`, `x`, `y` signal; an `InlineRegion` follows the window and `regionHeight`.
+- Smaller ones: a click beside the items of a container that has the focus leaves it there;
+  `flexDirection` of a `Button` with children is honoured; a color may be text (`"#rrggbb"`), and an
+  unknown one or an unknown theme name gives a warning.
+- The docs were wrong in two places: `flexShrink` is 0 without a value, and the singleton is `Attr`,
+  not `Tui.Attr`.
 - For slice 15: `x` and `y` are written relative to the parent and read as a place on the screen, so
   `item.x += 1` jumps. A `Repeater` makes all delegates anew for every change of `model`.
