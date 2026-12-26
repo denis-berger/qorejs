@@ -12,7 +12,7 @@ void CellBuffer::resize(int cols, int rows)
 {
     m_cols = cols < 0 ? 0 : cols;
     m_rows = rows < 0 ? 0 : rows;
-    m_cells.fill(Cell{}, m_cols * m_rows);
+    m_cells.fill(Cell{}, at(0, m_rows));
 }
 
 // -----------------------------------------------------------------------------
@@ -47,7 +47,7 @@ const Cell& CellBuffer::cellAt(int col, int row) const
     static const Cell kEmpty{};
     if (col < 0 || col >= m_cols || row < 0 || row >= m_rows)
         return kEmpty;
-    return m_cells[row * m_cols + col];
+    return m_cells[at(col, row)];
 }
 
 // -----------------------------------------------------------------------------
@@ -56,7 +56,7 @@ void CellBuffer::setCell(int col, int row, const Cell& c)
 {
     if (col < 0 || col >= m_cols || row < 0 || row >= m_rows)
         return;
-    m_cells[row * m_cols + col] = c;
+    m_cells[at(col, row)] = c;
 }
 
 // -----------------------------------------------------------------------------
@@ -93,14 +93,14 @@ int CellBuffer::putString(int col, int row, const QString& text,
             continue;
         }
 
-        Cell& cell = m_cells[row * m_cols + col];
+        Cell& cell = m_cells[at(col, row)];
         cell.ch    = cp;
         cell.fg    = fg;
         cell.bg    = bg;
         cell.attrs = attrs;
 
         if (w == 2) {
-            Cell& next = m_cells[row * m_cols + col + 1];
+            Cell& next = m_cells[at(col + 1, row)];
             next.ch    = kWideContinuation;
             next.fg    = fg;
             next.bg    = bg;

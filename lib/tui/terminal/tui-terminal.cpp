@@ -81,7 +81,7 @@ void TuiTerminal::replaceTty(std::unique_ptr<TuiAnsiTty> tty)
 
 QSize TuiTerminal::termSize() const
 {
-    return m_tty ? m_tty->size() : QSize(80, 24);
+    return m_tty ? m_tty->size().boundedTo(QSize(kMaxColumns, kMaxRows)) : QSize(80, 24);
 }
 
 QSize TuiTerminal::size() const

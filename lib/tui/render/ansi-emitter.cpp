@@ -147,6 +147,20 @@ Style styleOf(const Cell& c, ColorTier tier)
     return {c.fg, c.bg, c.attrs};
 }
 
+// -----------------------------------------------------------------------------
+
+// What a cell holds is to be seen, never to be obeyed: a control character here
+// (C0, DEL, C1) would start an escape sequence in the terminal of the user, made
+// of the cells after it. Text of a device or a peer gets this far.
+void appendGlyph(QByteArray& out, uint32_t ch)
+{
+    if (ch < 0x20 || (ch >= 0x7F && ch < 0xA0))
+        ch = '?';
+    else if (ch > 0x10FFFF || (ch >= 0xD800 && ch < 0xE000))
+        ch = 0xFFFD;
+    appendUtf8(out, ch);
+}
+
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -189,7 +203,7 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
                 prev     = s;
                 havePrev = true;
             }
-            appendUtf8(out, cell.ch);
+            appendGlyph(out, cell.ch);
         }
     }
     out += "\x1b[0m";
@@ -244,7 +258,7 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
                     prev     = s;
                     havePrev = true;
                 }
-                appendUtf8(out, cell.ch);
+                appendGlyph(out, cell.ch);
             }
         }
     }

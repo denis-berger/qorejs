@@ -59,7 +59,11 @@ public:
     void replaceTty(std::unique_ptr<TuiAnsiTty> tty);
 
     // --- size surface ---
-    QSize termSize() const;       // raw tty size (m_tty->size())
+    // The size is what the other end says, over a socket anything at all. Every
+    // cell takes memory, and all of them are painted and sent for a full frame.
+    static constexpr int kMaxColumns = 1000;
+    static constexpr int kMaxRows    = 500;
+    QSize termSize() const;       // m_tty->size(), at most kMaxColumns x kMaxRows
     QSize size() const;           // the REGION: Fullscreen == termSize;
                                   //   InlineBottom == (termW, min(regionHeight, termH-1))
     int   originRow() const;      // 1 (Fullscreen) | termH - size().height() + 1 (Inline)

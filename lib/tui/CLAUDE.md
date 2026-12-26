@@ -28,6 +28,9 @@ dialog can open.
   `ttyCapturedOutput`.
 - Styled text: `Label.spans`, `List.highlightRanges`, `Label.markup` (BBCode
   `[b][dim][i][u][rev][fg=#RRGGBB][/]`); spans apply under `wrap: true`.
+- What the other end of a terminal says is not trusted: its size goes through
+  `TuiTerminal::termSize()` (at most 1000 x 500), never `tty->size()`. A cell may
+  hold any character; the emitter draws control characters as `?` (`appendGlyph`).
 
 ## Quirks (numbers per `plans/014-v4-quirks.md`)
 

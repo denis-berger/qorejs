@@ -89,6 +89,9 @@ public:
                     const BorderGlyphs& glyphs = {});
 
 private:
+    // In qsizetype: columns times rows can be more than an int holds.
+    qsizetype at(int col, int row) const { return qsizetype(row) * m_cols + col; }
+
     int           m_cols = 0;
     int           m_rows = 0;
     QVector<Cell> m_cells;
