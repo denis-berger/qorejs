@@ -237,4 +237,17 @@ t.run("subscribe on an unknown path is a harmless no-op", function () {
     unsub();
 });
 
+// Review finding R13-20: it was taken out of the values too, not only of the reflected schema.
+t.run("objectName, when the node declares it", function () {
+    var tm = new QTimer(), told = 0;
+    tm.objectName = "tim";
+    var d = cli.tree({ t: cli.singleton({ schema: { objectName: "string", interval: "int" }, backend: cli.qobject(tm) }) });
+    t.equal(d.exec("/t", "print").items[0].objectName, "tim", "read");
+    d.subscribe("/t", function () { told++; });
+    t.equal(d.dispatchOk("/t set objectName=other").ok && tm.objectName, "other", "written");
+    t.equal(told, 1, "a change of it is reported");
+    t.equal(cli.tree({ t: cli.singleton({ backend: cli.qobject(tm) }) }).node("/t").schema.some(function (f) { return f.name === "objectName"; }),
+            false, "not there unless declared");
+});
+
 t.summary();

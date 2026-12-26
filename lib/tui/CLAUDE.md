@@ -15,12 +15,16 @@ dialog can open.
   `keyPressed`. `keyEvent` takes `const tui::KeyEvent&` (`{key, modifiers,
   text}`); QML reads modifiers from `lastModifiers` + `Mod.*`.
 - Dynamically created items need `TuiItem::adopt()` + `grantInitialFocus()`
-  (`createObject(parent)` only sets the QObject parent). Shared modal mechanics:
-  `lib/modal-host.js`.
+  (`createObject(parent)` only sets the QObject parent). A host that has to hear what the
+  item emits in `Component.onCompleted` makes it with `TuiScreenBase::createItem()`. Shared
+  modal mechanics: `lib/modal-host.js`.
 - **Scroll widgets sharing a bounded axis** use **axis-aware measure**
   (`tui::scrollMeasureSize` in `tui-item.h`: 0 on the flex-fill axis, natural
   clamped size on the other) — NOT dropping the measure func (reintroduces the
   0-size first frame). Tests: `tests/tui/test-tui-fill-share*.sh`.
+- `quitOnInterrupt: false` for a host that stays after Ctrl-C (REPL, line CLI): else the screen
+  on the controlling terminal ends the process after `interrupted`. A headless terminal does not
+  show that, test it on a pty (`test-cli-ctrlc.sh`).
 - A modal that `.connect`s to longer-lived senders must disconnect in
   `Component.onDestruction`; an `InlineRegion` root child needs
   `Tui.fillHeight`.

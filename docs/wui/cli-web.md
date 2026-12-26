@@ -1,6 +1,6 @@
 # CliWeb — a web admin page from a command tree
 
-`import CliWeb` turns a `lib/cli.js` command tree into a web admin page. You
+`import CliWeb` turns a [`lib/cli.js` command tree](../qorejs/15-cli.md) into a web admin page. You
 declare the tree once (nodes, schemas, backends, custom verbs), and the same
 core runs as a line CLI (`cli.runTui`), a terminal view (`cli.runView`) and,
 through `CliView`, a browser page served by `qorejs --serve-web`. The page has
@@ -166,5 +166,5 @@ of your page. Your page needs no CSS for the view itself.
   (not offered on the page).
 - A custom verb that answers later (rtt-cli's `tap`) shows only its first
   answer; streaming into the output pane is not built.
-- `cli.js` is not installed: an installed qorejs can host `CliWeb`, but the
-  document must find `lib/cli.js` itself.
+- With an installed qorejs the document takes the core from
+  `require("qorejs/cli")`; the examples load `lib/cli.js` of the source tree.

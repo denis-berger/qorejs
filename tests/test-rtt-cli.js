@@ -201,6 +201,8 @@ setTimeout(function () {
            "a --flag is refused");
     assert(rttCli.argvLine(["tui", "--mode"]).error.indexOf("field=value") >= 0,
            "the refusal names the field=value form");
+    assert(rttCli.argvLine(["exec", "cmd=kernel version", "echo", "a b"]).line === 'exec cmd="kernel version" echo a b',
+           "an option keeps the quotes the shell took, the words of the command do not get any");
     assert(rttCli.argvLine(["tui", "mode=split"]).line === "tui mode=split",
            "argv joins into one dispatch line");
 

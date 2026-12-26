@@ -22,9 +22,14 @@ fi
 # The bluez-*.js files install only with the Qore.DBus plugin
 # they require.
 HAVE_DBUS=0; [[ -f "$BUILD/qml/Qore/DBus/qmldir" ]] && HAVE_DBUS=1
-mods="test cli"; [[ $HAVE_DBUS -eq 1 ]] && mods="$mods bluez-common bluez-advertisement bluez-gatt bluez-agent"
+mods="test qr cli"; [[ $HAVE_DBUS -eq 1 ]] && mods="$mods bluez-common bluez-advertisement bluez-gatt bluez-agent"
 for m in $mods; do
     [[ -f "$PREFIX/lib/qorejs/js/qorejs/$m.js" ]] || fail "$m.js not installed"
+done
+
+# What cli.js loads from beside itself.
+for f in cli-tui.qml cli-view.qml modal-host.js; do
+    [[ -f "$PREFIX/lib/qorejs/js/qorejs/$f" ]] || fail "$f not installed"
 done
 
 # importModule() needs a real ES module; none ships yet, so drop one into the
@@ -63,6 +68,19 @@ if [[ $rc -ne 0 ]]; then
     fail "installed qorejs could not load the modules (rc $rc)"
 fi
 case "$out" in *"PASS 2, FAIL 0"*) ;; *) echo "$out"; fail "unexpected output";; esac
+
+# The front-ends of the CLI come up from there, and from a folder with a name that means
+# something in a URL.
+ODD="$PREFIX/50% #1?"
+mkdir -p "$ODD"
+cp lib/cli.js lib/cli-tui.qml lib/cli-view.qml lib/modal-host.js "$ODD/"
+for lib in "qorejs/cli" "$ODD/cli.js"; do
+    for run in runTui runView; do
+        out=$(cd "$WORK" && env -u QOREJS_PATH QOREJS_TTY=buffer "$PREFIX/bin/qorejs" -e "
+            var cli = require('$lib'); cli.$run(cli.tree({ a: {} })); setTimeout(function () { exit(7); }, 50)" 2>&1)
+        [[ $? -eq 7 ]] || { echo "$out"; fail "$run of $lib"; }
+    done
+done
 
 if [[ $fails -eq 0 ]]; then echo "OK"; exit 0; fi
 exit 1

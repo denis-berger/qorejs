@@ -221,4 +221,46 @@ t.run("sql natural key: set renames the key and echoes the row", function () {
     t.equal(rm.ok, true, 'renamed row removable by its new key');
 });
 
+// ---- review slice 13: R13-12, R13-19 ---------------------------------------
+
+t.run("sql: several rows, all or none", function () {
+    var db = openDb(), q = new QSqlQuery(db);
+    q.exec("CREATE TABLE u (id INTEGER PRIMARY KEY, name TEXT UNIQUE)");
+    ["a", "b", "c"].forEach(function (n) { q.exec("INSERT INTO u (name) VALUES ('" + n + "')"); });
+    var tr = cli.tree({ u: cli.resource({ schema: { name: "string" }, backend: cli.sql(db, "u") }) });
+    function names() { return tr.exec("/u", "print").items.map(function (r) { return r.name; }).join(); }
+    tr.dispatch("/u print");
+    var r = tr.dispatchOk("/u set 0-2 name=same");
+    t.ok(!r.ok && /UNIQUE.*no row changed/.test(r.text), r.text);
+    t.equal(names(), "a,b,c", "as before");
+    t.equal(tr.dispatchOk("/u remove 0-1").ok, true, "and when none fails");
+    t.equal(names(), "c", "both gone");
+    // With a transaction of the script open there is no second one, and it is not ended.
+    q.exec("INSERT INTO u (name) VALUES ('d')");
+    db.transaction();
+    tr.dispatch("/u print");
+    r = tr.dispatchOk("/u set 0,1 name=same");
+    t.match(r.text, /row 2 of 2; 1 changed before it/, "says what is done");
+    db.rollback();
+    t.equal(names(), "c,d", "taken back by the script");
+});
+
+t.run("sql: names that need quotes, and wrong ones", function () {
+    var db = openDb(), q = new QSqlQuery(db);
+    q.exec('CREATE TABLE "my-net" ("my key" INTEGER PRIMARY KEY, "order" TEXT, "shell-port" INT)');
+    var tr = cli.tree({
+        n: cli.resource({ schema: { order: "string", "shell-port": "int" }, backend: cli.sql(db, "my-net", { key: "my key" }), nameField: "order" }),
+        view: cli.resource({ schema: { order: "string" }, backend: cli.sql(db, '(SELECT * FROM "my-net")', { key: "my key" }) }),
+        bad: cli.resource({ schema: { nope: "string" }, backend: cli.sql(db, "main.my_net") }),
+        key: cli.resource({ schema: { order: "string", nope: "string" }, backend: cli.sql(db, "my-net", { key: "id" }) })
+    });
+    t.equal(tr.dispatchOk("/n add order=x shell-port=5").ok, true, "add");
+    t.equal(tr.exec("/n", "set", { selector: "x", params: { "shell-port": 6 } }).items[0]["shell-port"], 6, "set");
+    t.equal(tr.exec("/view", "print").items[0].order, "x", "SQL for a table");
+    t.match(tr.dispatch("/bad print"), /no such table/, "the reason of the database");
+    t.match(tr.dispatch("/key print"), /no column 'id'/, "a key that is no column");
+    t.match(tr.dispatch("/key add nope=1"), /no column named nope/, "a field that is no column");
+    t.equal(tr.dispatchOk("/n remove x").ok, true, "remove");
+});
+
 t.summary();

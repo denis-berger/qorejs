@@ -1,3 +1,4 @@
+#include "js-hold.h"
 #include "tui-screen-base.h"
 #include "tui-popup.h"
 #include "tui/terminal/buffer-ansi-tty.h"
@@ -9,6 +10,7 @@
 #include "tui/terminal/telnet-ansi-tty.h"
 #include "tui/render/unicode-width.h"
 
+#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QCoreApplication>
 #include <QIODevice>
@@ -221,7 +223,7 @@ void TuiScreenBase::initTerminal(bool altScreen)
         // client's Ctrl-C must tear down its own session, not the server. Same
         // predicate the one-terminal-per-process guard above uses; a served
         // document handles `onInterrupted` itself.
-        if (m_terminal->tty()->ownsControllingTerminal())
+        if (m_quitOnInterrupt && m_terminal->tty()->ownsControllingTerminal())
             QCoreApplication::exit(0);
     });
     connect(m_terminal, &TuiTerminal::termResized, this, &TuiScreenBase::onSigwinch);
@@ -742,6 +744,14 @@ void TuiScreenBase::setInterceptCtrlC(bool v)
     emit interceptCtrlCChanged();
 }
 
+void TuiScreenBase::setQuitOnInterrupt(bool v)
+{
+    if (m_quitOnInterrupt == v)
+        return;
+    m_quitOnInterrupt = v;
+    emit quitOnInterruptChanged();
+}
+
 // -----------------------------------------------------------------------------
 
 void TuiScreenBase::setHardwareCursor(bool v)
@@ -1245,6 +1255,35 @@ void TuiScreenBase::grantInitialFocus()
     if (TuiItem* first = firstFocusable(modal < 0 ? this : m_overlays.at(modal).item))
         setFocusedItem(first);
     m_revealFocused = false;    // a document starts at its top
+}
+
+// -----------------------------------------------------------------------------
+
+QObject* TuiScreenBase::createItem(QQmlComponent* component, const QVariantMap& properties,
+                                   const QJSValue& prepare, const QJSValue& gone)
+{
+    if (!component)
+        return nullptr;
+    const QPointer<QObject> object = component->beginCreate(tui::contextFor(component, this));
+    if (!object)
+        return nullptr;
+    // As with createObject(): a script may destroy() it, its parent keeps it.
+    QQmlEngine::setObjectOwnership(object, QQmlEngine::JavaScriptOwnership);
+    if (auto* item = qobject_cast<TuiItem*>(object.data()))
+        adopt(item);
+    else
+        object->setParent(this);
+    component->setInitialProperties(object, properties);
+    if (prepare.isCallable())
+        prepare.call({ qjsEngine(this)->toScriptValue(object.data()) });
+    component->completeCreate();
+    if (component->isError()) {          // a required property has no value
+        delete object;
+        return nullptr;
+    }
+    if (object && gone.isCallable())
+        connect(object, &QObject::destroyed, this, [gone] { gone.call(); });
+    return object;
 }
 
 // -----------------------------------------------------------------------------

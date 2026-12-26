@@ -31,8 +31,9 @@ var args = argv.slice(1);
 if (args[0] === "--view") {
     cli.runView(core, args[1] || "/system/status", { pollMs: 2000 });
 } else if (args.length) {
-    // One-shot: the same grammar a human types at the prompt.
-    var out = core.dispatchOk(args.join(" "));
+    // One-shot: the same grammar a human types at the prompt. The shell took the quotes
+    // away, quote() puts them back.
+    var out = core.dispatchOk(args.map(cli.quote).join(" "));
     if (out.text) print(out.text);
     exit(out.ok ? 0 : 1);
 } else {

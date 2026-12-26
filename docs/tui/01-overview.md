@@ -104,13 +104,15 @@ but here it is in one place:
 | `theme` / `skin` | `Theme` / `Skin` | app-wide styling — see [Theming](11-theming.md), [Skins](12-skins.md) |
 | `lastKey` / `lastModifiers` / `lastText` | int / int / string (read-only) | the most recent key event — see [Focus & keyboard](04-focus-and-keyboard.md#reading-the-last-key) |
 | `diffEnabled` | bool (default `true`) | emit only changed cells each frame (diff rendering); set `false` to force full redraws |
+| `interceptCtrlC` | bool (default `true`) | `false`: `Ctrl+C` is a key like any other, no `interrupted()` |
+| `quitOnInterrupt` | bool (default `true`) | `false`: the handler of `interrupted()` decides whether the program ends |
 | `regionHeight` / `clearOnExit` | int / bool | **`InlineRegion` only** — see [Inline mode](09-inline-mode.md) |
 
 | Signal | When |
 |--------|------|
 | `keyPressed(key, text)` | a key arrived — the global key hook ([Focus & keyboard](04-focus-and-keyboard.md#handling-keys)) |
 | `resized()` | the terminal was resized (`columns`/`rows` already updated) |
-| `interrupted()` | `Ctrl+C` — wire it to `Qt.exit()` |
+| `interrupted()` | `Ctrl+C` — wire it to `Qt.exit()`; at the local terminal the process ends after it anyway, unless `quitOnInterrupt` is `false` |
 
 Methods `inspect()` and `lastOutputString()` are introspection hooks for tests —
 see [Running & testing](13-running-and-testing.md).

@@ -1,5 +1,11 @@
 # Hierarchical CLI framework — RouterOS-style modal command interface
 
+> **Changed since (2026-12-26, review slice 13):** how to use it is in
+> `docs/qorejs/15-cli.md` now. Values with blanks go in quotes, words without a meaning are
+> errors, `print detail` exists, an index counts only in the last print of the same node, Ctrl-C
+> drops the line first. The web projection is `lib/cli-web`. What is said below about these
+> points is from before.
+>
 > **Status: design-complete; explorer + CRUD slices (sequencing steps 1–2) +
 > the `js` modal verb (step 4, REPL interop) + **custom verbs** (`cli.verb`) +
 > **`export`** (replayable command script) + **`import`** (its mirror — replays an

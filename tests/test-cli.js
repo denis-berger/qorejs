@@ -1173,14 +1173,12 @@ t.run("export: a value with a line break is no command", function () {
     tr.exec("/s", "set", { params: { note: bad, n: 3 } });
     var script = tr.dispatch("export");
     script.split("\n").forEach(function (line) {
-        t.ok(/^(# |\/r add |\/s set )/.test(line), "a line of its own: " + line);
+        t.ok(/^\/(r add|s set) /.test(line), "a line of its own: " + line);
     });
-    t.match(script, /# \/r: .*name/, "the comment names the field");
     var copy = make();
     t.equal(copy.replay(script).ok, true, "replays");
     t.equal(Sys.getenv("QOREJS_CLI_TEST", ""), "", "no JavaScript ran");
-    t.equal(copy.exec("/r", "print").items.map(function (i) { return i.n; }).join(), "1,2", "the other fields are there");
-    t.equal(copy.exec("/s", "print").items[0].n, 3, "of the singleton too");
+    ["/r", "/s"].forEach(function (p) { t.deepEqual(copy.exec(p, "print").items, tr.exec(p, "print").items, p + " as it was"); });
 });
 
 t.run("export empty resource yields empty string", function () {
@@ -1275,6 +1273,207 @@ t.run("required + readOnly schema field throws at tree-build", function () {
 });
 
 // ---- openModal: a verb asking the front-end for a fullscreen modal --------
+
+// ---- review slice 13 ------------------------------------------------------
+
+function fails(tr, line, re) {
+    var r = tr.dispatchOk(line);
+    t.equal(r.ok, false, line);
+    t.match(r.text, re, line);
+}
+function small() {
+    return cli.tree({
+        r: cli.resource({
+            schema: { name: "string", n: "int", up: "bool", f: "float", kind: { type: "enum", values: ["a", "b"] } },
+            backend: cli.array([{ name: "one", n: 1, up: true }, { name: "two", n: 2, up: false }])
+        }),
+        s: cli.singleton({ schema: { note: "string" } }),
+        ip: { firewall: cli.resource({ schema: { name: "string" } }) },
+        firefly: {}
+    });
+}
+function names(tr) { return tr.exec("/r", "print").items.map(function (i) { return i.name; }); }
+
+t.run("a number is the whole text (R13-4)", function () {
+    var tr = small();
+    ["12abc", "0x10", "1.9", "1e3", "", "9007199254740993"].forEach(function (v) { fails(tr, "/r add name=x n=" + v, /int/); });
+    ["1.5kg", "Infinity", "NaN", ".", "1,5"].forEach(function (v) { fails(tr, "/r add name=x f=" + v, /not a number/); });
+    t.deepEqual(names(tr), ["one", "two"], "nothing added");
+    var row = tr.exec("/r", "add", { params: { name: "x", n: "-7", f: "1.5e-3" } }).items[0];
+    t.deepEqual([row.n, row.f], [-7, 0.0015], "numbers");
+    t.equal(tr.exec("/r", "add", { params: { name: "x", n: 1.5 } }).ok, false, "a number that is no int");
+});
+
+t.run("no word is dropped (R13-5)", function () {
+    var tr = small();
+    fails(tr, "/r add name=My Host", /unexpected 'Host'.*quotes/);
+    fails(tr, "/r set one n 5", /unexpected 'n' '5'/);
+    fails(tr, "/r set one n=5 n=6", /n — given twice/);
+    fails(tr, "/r remove one two", /unexpected 'two'/);
+    fails(tr, "/r find one", /unexpected 'one'/);
+    fails(tr, "/r print wher name=one", /unexpected 'wher' 'name=one'/);
+    fails(tr, "/r print where", /where needs/);
+    fails(tr, "/r print where name", /unexpected 'name'/);
+    fails(tr, "/s set note", /unexpected 'note'/);
+    fails(tr, "/r export all", /unexpected 'all'/);
+    fails(tr, "/r add __proto__=x", /unknown field/);
+    t.equal(names(tr).join(), "one,two", "nothing changed");
+    fails(tr, "/r js 1", /unknown verb 'js'/);
+});
+
+t.run("quotes", function () {
+    var tr = small();
+    function add(word) { return tr.dispatchOk("/r add " + word).ok ? names(tr).pop() : null; }
+    t.equal(add('name="My Host"'), "My Host", "after the =");
+    t.equal(add('"name=Your Host"'), "Your Host", "around the word");
+    t.equal(add('name="a\\"b\\\\c\\n\\t\\u0041"'), 'a"b\\c\n\tA', "escapes");
+    t.equal(add('name=5"'), '5"', "a quote further on is a character");
+    t.equal(add('name=C:\\temp'), "C:\\temp", "a backslash without quotes too");
+    t.equal(add('name=""'), "", "an empty text");
+    t.equal(add('name=a="b'), 'a="b', "only the first =");
+    fails(tr, '/r add name="open', /closing " is missing/);
+    fails(tr, '/r add name="a"b', /blank is missing/);
+    fails(tr, '/r add name="\\q"', /unknown escape/);
+    t.equal(tr.dispatchOk('/r set "My Host" n=9').ok, true, "a selector in quotes");
+    tr.dispatch("/r add name=42");
+    tr.dispatch('/r add name="a,b"');
+    t.equal(tr.dispatchOk('/r remove "42"').ok && tr.dispatchOk('/r remove "a,b"').ok, true, "a name of digits, one with a comma");
+    t.equal(names(tr).indexOf("42") + names(tr).indexOf("a,b"), -2, "removed");
+    t.equal(tr.dispatchOk('/r add name="?"').ok, true, "no question for help");
+});
+
+t.run("quote() makes a word of an argument", function () {
+    var tr = small();
+    ["My Host", "a\nb", '"x"', "plain", "a\\b", "", "\u2028 x", "x "].forEach(function (v) {
+        t.equal(tr.dispatchOk("/r add " + cli.quote("name=" + v)).ok, true, JSON.stringify(v));
+        t.equal(names(tr).pop(), v, JSON.stringify(v) + " comes back");
+    });
+    t.equal(cli.quote("print") + cli.quote("name=x"), "printname=x", "no quotes where none are needed");
+});
+
+t.run("where reads values like set does (R13-16)", function () {
+    var tr = small();
+    function found(where) { return tr.exec("/r", "print", { where: where }).items.map(function (i) { return i.name; }).join(); }
+    t.equal([found({ up: "yes" }), found({ up: false }), found({ n: "02" }), found({ kind: "" })].join("|"), "one|two|two|one,two", "found");
+    fails(tr, "/r print where nam=one", /unknown field 'nam'/);
+    fails(tr, "/r find n=x", /not an int/);
+    t.equal(tr.exec("/", "print", { where: { name: "ip" } }).items.length, 1, "a container too");
+});
+
+t.run("print detail (R13-22)", function () {
+    t.equal(small().dispatch("/r print where name=two detail"),
+            "0   name  two\n    n     2\n    up    false\n    f     \n    kind  ", "a line per field");
+});
+
+t.run("rows named like something every object has (R13-14)", function () {
+    var tr = cli.tree({ r: cli.resource({ schema: { name: "string", n: "int" }, backend: cli.array([{ id: "constructor", name: "toString" }]) }), constructor: {} });
+    t.equal(tr.dispatchOk("/r set toString n=1").ok, true, "by name");
+    t.equal(tr.exec("/r", "set", { ids: ["constructor"], params: { n: 2 } }).items.length, 1, "by id");
+    t.ok(tr.complete("", 0).candidates.indexOf("constructor") >= 0, "completion");
+});
+
+t.run("a range is checked before it is walked (R13-15)", function () {
+    var tr = small();
+    tr.dispatch("/r print");
+    var r = tr.dispatchOk("/r remove 0-999999999");
+    t.ok(!r.ok && r.text.length < 200, "one message: " + r.text.slice(0, 200));
+    fails(tr, "/r remove 1-0", /no range/);
+});
+
+t.run("ids stay unique (R13-18)", function () {
+    var tr = cli.tree({ r: cli.resource({ schema: { id: "int", name: "string" }, backend: cli.array([{ name: "a" }, { id: 1, name: "b" }]) }) });
+    tr.dispatch("/r add id=3 name=c");
+    tr.dispatch("/r add name=d");
+    fails(tr, "/r add id=3 name=e", /exists already/);
+    fails(tr, "/r set d id=1", /exists already/);
+    var ids = tr.exec("/r", "print").items.map(function (i) { return i.id; });
+    t.equal(ids.slice().sort().filter(function (v, i, a) { return v !== a[i - 1]; }).length, 4, "four ids: " + ids);
+});
+
+t.run("one row of several fails (R13-12)", function () {
+    var b = cli.array([{ name: "a" }, { name: "b" }, { name: "c" }]), update = b.update;
+    b.update = function (id, patch) { if (id === 2) throw new Error("busy"); return update(id, patch); };
+    var tr = cli.tree({ r: cli.resource({ schema: { name: "string", n: "int" }, backend: b }) });
+    tr.dispatch("/r print");
+    fails(tr, "/r set 0-2 n=1", /busy \(row 2 of 3; 1 changed before it\)/);
+});
+
+t.run("nothing of a value steers the terminal (R13-10)", function () {
+    var tr = small();
+    tr.exec("/r", "add", { params: { name: "\x1b[2Jx\ny\u009b" } });
+    ["/r print", "/r print detail"].forEach(function (line) {
+        var out = tr.dispatch(line);
+        t.ok(!/[\x00-\x09\x0b-\x1f\x7f-\x9f]/.test(out) && out.indexOf("?[2Jx?y?") >= 0, line);
+    });
+    t.equal(tr.dispatch("/r print").split("\n").length, 4, "a line per row");
+});
+
+t.run("columns count cells (R13-28)", function () {
+    var tr = small();
+    tr.dispatch("/r add name=日本語 n=3");
+    var lines = tr.dispatch("/r print").split("\n");
+    t.equal(lines[1].indexOf("1"), 8, "a narrow name");
+    t.equal(lines[3].indexOf("3"), 5, "three wide ones: " + lines[3]);
+});
+
+t.run("paths with a slash (R13-23)", function () {
+    var tr = small();
+    t.equal(tr.dispatchOk("ip/firewall print").ok, true, "relative");
+    t.equal(tr.dispatchOk("/ip/firewall/print").ok, true, "with the verb");
+    tr.dispatch("ip/firewall");
+    t.equal(tr.prompt(), "[cli] /ip/firewall> ", "cd");
+    tr.dispatch("../../r");
+    t.equal(tr.prompt(), "[cli] /r> ", "up and down");
+    fails(tr, "../ip/nope print", /no such path/);
+    fails(tr, "/ip/firewall/js", /no such path/);
+    tr.dispatch("/");
+    t.deepEqual(tr.complete("ip/fi", 5).candidates, ["firewall"], "completion in there");
+    t.deepEqual(tr.complete("nope/fi", 7).candidates, [], "none of the root");
+});
+
+t.run("help knows the node (R13-22)", function () {
+    var tr = cli.tree({ s: cli.singleton({ schema: { x: "int" }, verbs: [
+        cli.verb("restart", function () {}, { service: { type: "enum", values: ["a", "b"], required: true }, delay: { type: "int", min: 0, max: 60, default: 0 } }, "restart a service"),
+        cli.verb("print", function () { return "mine"; }, [], "print of the node")
+    ] }) });
+    t.ok(tr.dispatch("/s set ?").indexOf("selector") === -1, "no selector at a singleton");
+    t.match(tr.dispatch("/s restart ?"), /restart a service\n  restart service=<a\|b> \[delay=<0\.\.60>\]/, "typed verb");
+    t.equal(tr.dispatch("/s print ?") + "|" + tr.dispatch("/s print"), "print of the node|mine", "its own print");
+    t.equal(tr.dispatch("/s ?").match(/print/g).length, 1, "listed once");
+    fails(tr, "/s restart service=a 5", /unexpected '5'/);
+});
+
+t.run("a wrong declaration throws when the tree is built (R13-24)", function () {
+    function verbs(names) { return cli.container({ children: { kid: {} }, verbs: names.map(function (n) { return cli.verb(n, function () {}); }) }); }
+    ["import", "js", "kid", "a b", "a/b", "?", ""].forEach(function (n) { t.throws(function () { cli.tree(verbs([n])); }, "verb " + n); });
+    t.throws(function () { cli.tree(verbs(["x", "x"])); }, "twice");
+    [{ type: "int", default: "x" }, { type: "enum", values: ["a"], default: "b" }, { type: "int", min: 5, default: 1 }, "constructor"].forEach(function (f) {
+        t.throws(function () { cli.tree({ r: cli.resource({ schema: { f: f } }) }); }, JSON.stringify(f));
+    });
+    t.equal(cli.tree({ r: cli.resource({ schema: { f: { type: "int", default: "5" } } }) }).exec("/r", "add").items[0].f, 5, "read like a value");
+});
+
+t.run("unsubscribe while a change is reported (R13-26)", function () {
+    var push = null, stopped = 0, got = [];
+    var b = Object.assign(cli.array([{}]), { onChanged: function (cb) { push = cb; return function () { stopped++; }; } });
+    var tr = cli.tree({ s: cli.singleton({ schema: { x: "int" }, backend: b }) });
+    var one = tr.subscribe("/s", function () { got.push(1); one(); });
+    var two = tr.subscribe("/s", function () { got.push(2); });
+    push();
+    t.equal(got.join(), "1,2", "the next one is told");
+    t.equal(stopped, 0, "still one there");
+    two(); two();
+    t.equal(stopped, 1, "the backend is let go");
+    tr.subscribe("/s", function () { got.push(3); });
+    push();
+    t.equal(got.join(), "1,2,3", "and asked again");
+});
+
+t.run("args() for the field of a free-form verb", function () {
+    var a = small().args('kernel "a b" x="1 2"');
+    t.deepEqual([a.args, a.rawArgs, a.params], [["kernel", "a b", "x=1 2"], ["kernel", '"a b"', 'x="1 2"'], { x: "1 2" }], "words");
+    t.match(small().args('"a').errors[0].msg, /missing/, "a quote left open");
+});
 
 t.run("openModal reaches the registered front-end handler", function () {
     var d = containerTree();

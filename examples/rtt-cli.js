@@ -378,15 +378,14 @@ function build(host) {
             ["cmd", "channel", "timeout", "gap", "echo", "raw"]);
         if (c.error) return { ok: false, errors: [{ msg: c.error }] };
         var p = c.params;
-        // The tokenizer has no quoting, so `cmd=kernel version` reaches here as
-        // cmd="kernel" plus a bare arg "version". The command is therefore
-        // cmd= (if given) followed by every remaining BARE word, joined — which
-        // makes `exec kernel version`, `exec cmd=kernel version` and
-        // `exec kernel version timeout=500` all mean the same thing.
+        // The command is cmd= (if given) followed by every other BARE word, joined —
+        // `exec kernel version`, `exec cmd="kernel version"` and
+        // `exec kernel version timeout=500` all mean the same thing. The words go as
+        // they were typed: quotes in them are for the device.
         var words = p.cmd !== undefined ? [p.cmd] : [];
         var args = (opts && opts.args) || [];
         for (var i = 0; i < args.length; i++)
-            if (args[i].indexOf("=") === -1) words.push(args[i]);
+            if (args[i].indexOf("=") === -1) words.push(opts.rawArgs ? opts.rawArgs[i] : args[i]);
         var cmd = words.join(" ");
         if (!cmd) return { ok: false, errors: [{ msg: "exec needs cmd=<text>" }] };
 
@@ -605,7 +604,8 @@ function argvLine(args) {
             return { error: "rtt-cli: '" + args[i] + "' — options are field=value, " +
                             "not --flag (try: rtt-cli.js --help)" };
     }
-    return { line: args.join(" ") };
+    // The shell took the quotes of cmd="kernel version" away; a bare word goes as it is.
+    return { line: args.map(function (a) { return a.indexOf("=") > 0 ? cli.quote(a) : a; }).join(" ") };
 }
 
 function main() {

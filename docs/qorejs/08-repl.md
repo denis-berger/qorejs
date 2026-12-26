@@ -27,6 +27,7 @@ correctly, and `exit()` / `Qt.quit()` work.
 - **`Tab`** — completion (below).
 - **`Enter`** — evaluate the line; multi-line blocks continue under a `... `
   prompt until braces/parens/brackets balance.
+- **`Ctrl-C`** — drop what is typed, an unfinished block too; on an empty line, quit.
 - **`Ctrl-D`** (or `.exit`) — quit, abandoning pending async (Node-like).
 
 Dot-commands: `.exit` / `.quit`, `.help`.
@@ -107,7 +108,7 @@ Details worth knowing:
   `__filename` at a prompt to anchor a relative path against.)
 - **Nesting is refused.** A second `tui.open` while a modal is live rejects.
 - **`Ctrl-C` cancels the modal**, not the session; the promise rejects with
-  `"interrupted"`.
+  `"tui.open: interrupted"`. It also rejects when the document is destroyed from elsewhere.
 - **Output logged while the modal holds the screen is buffered**, not written
   over its frame — it replays into the scrollback when the prompt returns.
 - **Cooked mode has no `tui`.** Piped/non-TTY sessions, telnet and embedded

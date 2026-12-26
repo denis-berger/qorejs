@@ -42,7 +42,8 @@ Screen {
     // Modal form state (set/add share one Popup).
     property var formSchema: []
     property var formValues: ({})
-    property var formDirty: ({})        // per-field: true once the user touches it
+    property var formOrig: ({})         // the values the form was opened with
+    property var formDirty: ({})        // per-field: true while it is another one than that
     property var formErrors: ({})
     property string formTitle: ""
     property var formIds: null          // resource set only: [id] of the row being edited
@@ -76,7 +77,7 @@ Screen {
         var w = Math.max(8, field.name.length)
         for (var r = 0; r < items.length; r++) {
             var s = cellText(items[r][field.name])
-            if (s.length > w) w = s.length
+            w = Math.max(w, core.cellWidth(s))
         }
         return Math.min(32, w) + 2
     }
@@ -118,6 +119,7 @@ Screen {
     function selectNode(path) {
         root.currentPath = path
         root.current = core.node(path)
+        detailHint.text = ""
         if (root.unsub) { root.unsub(); root.unsub = null }
         refresh(true)   // new node -> reset the table cursor to row 0
         if (root.current && (root.current.kind === 'resource' || root.current.kind === 'singleton'))
@@ -147,7 +149,7 @@ Screen {
             tbl.model = []
             tbl.columns = [{ header: "child", width: 16, key: "name" }]
             var kids = root.current.children ? Object.keys(root.current.children) : []
-            detailHint.text = "container — " + kids.length + " child" + (kids.length === 1 ? "" : "s") +
+            detailHint.text = "container — " + kids.length + (kids.length === 1 ? " child" : " children") +
                                " (select one in the tree)"
         }
     }
@@ -155,6 +157,10 @@ Screen {
     // ---- modal form: set / add ---------------------------------------------
     function openSetForm() {
         if (!root.current) return
+        if (root.current.kind === 'container' || !can('update')) {
+            detailHint.text = "nothing to edit here"
+            return
+        }
         var schema = root.current.schema
         // Read the RAW item (exec('print')), not tbl.currentItem: the table
         // holds styled rows (bool -> {text,fg}), which would corrupt the form
@@ -183,10 +189,7 @@ Screen {
             if (rowId !== undefined && String(items[r].id) === String(rowId)) { row = items[r]; break }
         var vals = ({})
         for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = row ? row[n] : undefined }
-        root.formSchema = schema.filter(function (f) { return !f.readOnly })
-        root.formValues = vals
-        root.formDirty = ({})
-        root.formErrors = ({})
+        fillForm(schema, vals)
         root.formTitle = "set " + root.currentPath
         root.formIds = root.current.kind === 'resource' ? [rowId] : null
         root.submitCb = function (v) {
@@ -198,15 +201,39 @@ Screen {
         formPopup.open = true
     }
 
-    function openAddForm() {
-        if (!root.current || root.current.kind !== 'resource') return
-        var schema = root.current.schema
-        root.formSchema = schema.filter(function (f) { return !f.readOnly })
-        var vals = ({})
-        for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = schema[i]['default'] }
+    // The backend's `caps`: what it says it cannot do is not offered.
+    function can(what) {
+        var caps = root.current.backend ? root.current.backend.caps : null
+        return !caps || caps[what] !== false
+    }
+
+    // No fields first: they are made anew then, with their values from here.
+    function fillForm(schema, vals) {
+        root.formSchema = []
+        root.formOrig = Object.assign({}, vals)
         root.formValues = vals
         root.formDirty = ({})
         root.formErrors = ({})
+        root.formSchema = schema.filter(function (f) { return !f.readOnly })
+        formScroll.scrollY = 0
+    }
+
+    // What the list of an enum shows. A value that is none of `values`, or none at all, has a
+    // line of its own, else the first one would look chosen.
+    function enumLines(field) {
+        var text = root.fieldText(root.formOrig[field.name])
+        return field.values.indexOf(text) >= 0 ? field.values : [text || "(none)"].concat(field.values)
+    }
+
+    function openAddForm() {
+        if (!root.current || root.current.kind !== 'resource' || !can('add')) {
+            detailHint.text = "rows cannot be added here"
+            return
+        }
+        var schema = root.current.schema
+        var vals = ({})
+        for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = schema[i]['default'] }
+        fillForm(schema, vals)
         root.formTitle = "add " + root.currentPath
         root.submitCb = function (v) { return core.exec(root.currentPath, 'add', { params: v }) }
         formPopup.open = true
@@ -245,6 +272,7 @@ Screen {
         // to leave the form open with no feedback (dead-end).
         if (!Object.keys(errs).length) errs._top = generic || "(set failed: no details)"
         root.formErrors = errs
+        formScroll.scrollY = 0
     }
 
     // Mutate IN PLACE (no reassign): a reassign emits the formValues change
@@ -255,16 +283,15 @@ Screen {
     // openSetForm/openAddForm do the one reassign that populates it). submitForm
     // reads the same object, so it still sees every keystroke.
     //
-    // The guard skips the no-op write the open-time binding fires so it doesn't
-    // mark the field dirty: a defined pre-fill renders as its own string
-    // (loose ==, so 1500 ~ "1500"), and an UNSET field renders as "" (cur
-    // undefined + value ""). Only a genuine user edit differs -> dirty.
+    // Dirty is what differs from the value at the start: the write that the binding does when
+    // the form opens is not (1500 ~ "1500"; without a value the field is ""), nor is what the
+    // user takes back.
     function setField(name, value) {
-        var cur = root.formValues[name]
-        if (cur === undefined ? value === "" : cur == value) return
+        var orig = root.formOrig[name]
         root.formValues[name] = value
-        root.formDirty[name] = true
+        root.formDirty[name] = root.fieldText(orig) !== root.fieldText(value)
     }
+    function fieldText(v) { return v === undefined || v === null ? "" : String(v) }
 
     // ---- layout ------------------------------------------------------------
     Vbox {
@@ -361,69 +388,80 @@ Screen {
     // ---- set/add form popup ------------------------------------------------
     // One widget stack per field, toggled by `visible` (avoids Loader/context
     // uncertainty in V4). Widgets write through setField() so submit reads one
-    // map. readOnly fields are filtered out before open.
+    // map. readOnly fields are filtered out before open. The fields scroll when the screen is
+    // too low for them; the message and the buttons are always there.
     Popup {
         id: formPopup
         open: false
         modal: true; dim: true; closeOnEscape: true
         width: 64
-        height: Math.min(root.rows - 2, root.formSchema.length * 2 + 5)
+        height: Math.min(root.rows - 2, formFields.height + (root.formErrors._top ? 8 : 6))
         border: true; borderTitle: root.formTitle
         onClosed: { root.submitCb = null }
 
         Vbox {
             Tui.fillWidth: true; Tui.fillHeight: true; padding: 1; spacing: 1
 
-            Repeater {
-                id: formRepeater
-                model: root.formSchema.length
-                delegate: Vbox {
-                    property var field: root.formSchema[index]
-                    spacing: 0
-                    Hbox {
-                        Label { width: 16; text: field.name + (field.required ? " *" : "") ; fg: 0xCCCCCC }
-                        Input {
-                            visible: field.type !== 'bool' && field.type !== 'enum'
-                            width: 40
-                            focus: true
-                            text: root.formValues[field.name] !== undefined ? String(root.formValues[field.name]) : ""
-                            // Sync every keystroke (not on Enter) so a value
-                            // typed then submitted via the OK button — without a
-                            // field-committing Enter — still lands. Matches the
-                            // Checkbox/List delegates (onToggled/onCurrentIndex
-                            // Changed). Enter is a no-op commit here (text is
-                            // already current); only OK submits.
-                            onTextChanged: root.setField(field.name, text)
+            ScrollView {
+                id: formScroll
+                Tui.fillWidth: true; Tui.flexGrow: 1
+                Vbox {
+                    id: formFields
+                    spacing: 1
+                    Repeater {
+                        id: formRepeater
+                        model: root.formSchema.length
+                        delegate: Vbox {
+                            // Until the Repeater has taken it away it outlives its field.
+                            property var field: root.formSchema[index] || ({ name: "", type: "" })
+                            spacing: 0
+                            Hbox {
+                                Label { width: 16; text: field.name + (field.required ? " *" : "") ; fg: 0xCCCCCC }
+                                Input {
+                                    visible: field.type !== 'bool' && field.type !== 'enum'
+                                    width: 40
+                                    focus: true
+                                    text: root.fieldText(root.formValues[field.name])
+                                    // Sync every keystroke (not on Enter) so a value
+                                    // typed then submitted via the OK button — without a
+                                    // field-committing Enter — still lands. Matches the
+                                    // Checkbox/List delegates (onToggled/onCurrentIndex
+                                    // Changed). Enter is a no-op commit here (text is
+                                    // already current); only OK submits.
+                                    onTextChanged: root.setField(field.name, text)
+                                }
+                                Checkbox {
+                                    visible: field.type === 'bool'
+                                    focus: true
+                                    checked: !!root.formValues[field.name]
+                                    text: checked ? "true" : "false"
+                                    onToggled: root.setField(field.name, checked)
+                                }
+                                List {
+                                    visible: field.type === 'enum'
+                                    width: 40
+                                    focus: true
+                                    model: field.type === 'enum' ? root.enumLines(field) : []
+                                    height: Math.min(5, model.length)
+                                    currentIndex: Math.max(0, model.indexOf(root.fieldText(root.formOrig[field.name])))
+                                    // The currentIndex binding fires onCurrentIndexChanged
+                                    // at creation (index 0 -> the resolved row), which
+                                    // would commit a value the user never picked. `settled`
+                                    // gates that out: only a post-init navigation (a real
+                                    // user pick) commits.
+                                    property bool settled: false
+                                    Component.onCompleted: settled = true
+                                    onCurrentIndexChanged: if (settled)
+                                        root.setField(field.name, currentIndex === 0 && model.length > field.values.length
+                                                                  ? root.formOrig[field.name] : currentItem)
+                                }
+                            }
+                            Label {
+                                fg: 0xFF5555
+                                visible: !!root.formErrors[field.name]
+                                text: root.formErrors[field.name] ? "  " + root.formErrors[field.name] : ""
+                            }
                         }
-                        Checkbox {
-                            visible: field.type === 'bool'
-                            focus: true
-                            checked: !!root.formValues[field.name]
-                            text: checked ? "true" : "false"
-                            onToggled: root.setField(field.name, checked)
-                        }
-                        List {
-                            visible: field.type === 'enum'
-                            width: 40
-                            focus: true
-                            model: field.values || []
-                            currentIndex: Math.max(0, (field.values || []).indexOf(root.formValues[field.name]))
-                            // The currentIndex binding fires onCurrentIndexChanged
-                            // at creation (index 0 -> the resolved row), which
-                            // would commit a value the user never picked — and if
-                            // the live enum value isn't in `values` (indexOf -1 ->
-                            // clamped to 0) it silently clobbers the real value
-                            // with values[0]. `settled` gates that out: only a
-                            // post-init navigation (a real user pick) commits.
-                            property bool settled: false
-                            Component.onCompleted: settled = true
-                            onCurrentIndexChanged: if (settled) root.setField(field.name, currentItem)
-                        }
-                    }
-                    Label {
-                        fg: 0xFF5555
-                        visible: !!root.formErrors[field.name]
-                        text: root.formErrors[field.name] ? "  " + root.formErrors[field.name] : ""
                     }
                 }
             }
@@ -460,13 +498,15 @@ Screen {
             }
             return false
         }
-        walk(model)
-        return idx < 0 ? 0 : idx
+        return walk(model) ? idx : -1
     }
 
     Component.onCompleted: {
         var m = [root.buildTreeModel(root.core.root, "/")]
         nav.model = m
-        nav.currentIndex = root.flatIndexOf(m, root.startPath)
+        var at = root.flatIndexOf(m, root.startPath)
+        nav.currentIndex = Math.max(0, at)
+        if (!root.current) root.selectNode("/")    // the index was 0 before
+        if (at < 0) detailHint.text = "no such path: " + root.startPath
     }
 }

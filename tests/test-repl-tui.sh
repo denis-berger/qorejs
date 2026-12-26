@@ -18,7 +18,9 @@ fi
 HISTHOME="$(mktemp -d)"
 trap 'rm -rf "$HISTHOME"' EXIT
 
-OUT="$(HOME="$HISTHOME" BIN="$BIN" python3 - <<'PY'
+printf 'import Tui\nVbox { signal done(var result); Input { focus: true } }\n' > "$HISTHOME/modal.qml"
+
+OUT="$(HOME="$HISTHOME" BIN="$BIN" MODAL="$HISTHOME/modal.qml" python3 - <<'PY'
 import os, pty, time, select, re, sys
 
 fd = -1
@@ -40,10 +42,15 @@ script = [b"1+1\r", b"function f(){\r", b"return 42\r", b"}\r", b"f()\r",
           b"zeta",                # query: matches "zeta = 1", logged to transcript
           b"\r",                  # Enter → recall the match into the input
           b"\r",                  # Enter → submit the recalled line
+          b"lost", b"\x03", b"7*60\r",               # Ctrl-C drops the line ...
+          b"function g(){\r", b"\x03", b"5*111\r",    # ... a block ...
+          b"\x12", b"zeta", b"\x03", b"8*111\r",      # ... and a search, but not the session
+          b"tui.open('file://" + os.environ["MODAL"].encode() + b"').catch(e => print('modal ' + e)); 0\r",
+          b"\x03", b"9*111\r",                      # ... nor when it ends a modal
           b"\x04"]
 out = bytearray()
 i = 0
-deadline = time.time() + 10
+deadline = time.time() + 25
 code = -1
 while time.time() < deadline:
     r, _, _ = select.select([fd], [], [], 0.3)
@@ -78,7 +85,8 @@ hascomp = "> console" in visible
 # Ctrl-R, "zeta" would be typed+submitted as a bad token, so only the original
 # echo (1 occurrence) would appear.
 hasrch = visible.count("zeta = 1") >= 2
-print("CODE=%d HAS42=%d CONT=%d CHORD=%d COMP=%d RCH=%d" % (code, has42, hascont, has666, hascomp, hasrch))
+hasint = all(v in visible for v in ("lost^C", "420", "555", "888", "modal tui.open: interrupted", "999")) and "lost7*60" not in visible
+print("CODE=%d HAS42=%d CONT=%d CHORD=%d COMP=%d RCH=%d INT=%d" % (code, has42, hascont, has666, hascomp, hasrch, hasint))
 PY
 )"
 
@@ -87,7 +95,7 @@ PY
 # forwarding) — "111" was killed so "333+333" -> 666 with no "111333" leftover
 # (111333+333 == 111666 also contains "666", so the absence check is essential).
 # COMP proves Tab completion: "cons" was extended to "console" and submitted.
-echo "$OUT" | grep -q "CODE=0 HAS42=1 CONT=1 CHORD=1 COMP=1 RCH=1" || {
+echo "$OUT" | grep -q "CODE=0 HAS42=1 CONT=1 CHORD=1 COMP=1 RCH=1 INT=1" || {
     echo "FAIL: Tui REPL smoke ($OUT)"; exit 1; }
 
 # History should have been persisted (JSON-encoded, one entry per line).

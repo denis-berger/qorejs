@@ -121,10 +121,17 @@ var TOP = "\u2588 \u2580\u2580\u2580 \u2588 \u2588\u2588 ";
 var UNDER = "\u2588\u2584\u2588\u2584\u2588";
 assert(lines[4].slice(4, 15) === TOP, "rows 4-5 as half blocks: " + JSON.stringify(lines[4].slice(4, 15)));
 assert(lines[5].slice(12, 17) === UNDER, "rows 6-7 as half blocks: " + JSON.stringify(lines[5].slice(12, 17)));
-// Inverse: light ink — the half blocks swap, full and empty stay.
+// Inverse, for a terminal that writes light on dark: each half that was drawn is not, and
+// the other way round. A module is light exactly where something is drawn, the frame too.
 var inv = qr.render(c, { inverse: true }).split("\n");
-assert(inv[4].slice(4, 15) === TOP.replace(/\u2580/g, "\u2584") &&
-       inv[5].slice(12, 17) === UNDER.replace(/\u2584/g, "\u2580"), "inverse swaps the half blocks");
+assert(inv.length === lines.length, "as many lines");
+for (var ly = 0; ly < inv.length * 2; ly++)
+    for (var lx = 0; lx < 33; lx++) {
+        var glyph = inv[ly >> 1][lx], x0 = lx - 4, y0 = ly - 4;
+        var drawn = glyph === "\u2588" || glyph === (ly & 1 ? "\u2584" : "\u2580");
+        var dark0 = x0 >= 0 && y0 >= 0 && x0 < 25 && y0 < 25 && c.dark(x0, y0);
+        assert(drawn === !dark0, "inverse at " + lx + "," + ly + ": " + JSON.stringify(glyph));
+    }
 assert(qr.render(c, { quiet: 0 }).split("\n")[0].slice(0, 7) === "\u2588\u2580\u2580\u2580\u2580\u2580\u2588",
        "no quiet zone: the finder's top edge over its light ring");
 

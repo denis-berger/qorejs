@@ -180,15 +180,8 @@ Div {
             return
         }
         // Free-form: the args line, split like the line grammar.
-        var args = verbArgs.split(/\s+/).filter(function (a) { return a !== "" })
-        var params = {}
-        args.forEach(function (a) {
-            var eq = a.indexOf("=")
-            if (eq > 0) params[a.slice(0, eq)] = a.slice(eq + 1)
-        })
-        var opts = { args: args }
-        if (Object.keys(params).length) opts.params = params
-        report(core.exec(normPath, cv.name, opts))
+        var opts = core.args(verbArgs)
+        report(opts.errors ? { ok: false, errors: opts.errors } : core.exec(normPath, cv.name, opts))
     }
     function exportNode() {
         var env = core.exec(normPath, 'export', {})

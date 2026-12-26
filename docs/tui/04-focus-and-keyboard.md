@@ -130,7 +130,9 @@ Item { focus: true; acceptsTab: true
 4. `Tab`/`Shift+Tab` (unless a focused `acceptsTab` widget claimed them) run
    next/previous traversal.
 
-`Ctrl+C` raises the `Screen`'s `interrupted()` signal (wire it to `Qt.exit`).
+`Ctrl+C` raises the `Screen`'s `interrupted()` signal (wire it to `Qt.exit`). At the
+local terminal the process ends after that; with `quitOnInterrupt: false` it is up to
+your handler, for example to drop a typed line first.
 
 ## Reading the last key
 

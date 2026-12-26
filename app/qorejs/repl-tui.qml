@@ -239,10 +239,18 @@ InlineRegion {
     }
 
     // Ctrl-C. While a modal is up it cancels the modal, not the session — a
-    // stuck modal must not be a reason to lose the REPL.
+    // stuck modal must not be a reason to lose the REPL. Then what is typed goes,
+    // as in a shell; on an empty line the session ends.
+    quitOnInterrupt: false
     onInterrupted: {
         if (ModalHost.isUp(root.modalSpec)) { root.closeModal(undefined, "interrupted"); return; }
-        Qt.quit();
+        if (root.searching) { root.abortSearch(); return; }
+        if (inp.text === "" && root.buffer === "") { Qt.quit(); return; }
+        root.log(promptLabel.text + inp.text + "^C");
+        root.buffer = "";
+        inp.text = "";
+        root.histIdx = -1;
+        promptLabel.text = "> ";
     }
 
     // Ctrl-D (EOT, byte 0x04) ends the session like Node's REPL. The framework

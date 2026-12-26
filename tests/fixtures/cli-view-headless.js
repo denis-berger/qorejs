@@ -52,7 +52,7 @@ var tree = cli.tree({
         raw: cli.resource({
             backend: cli.live(function () {
                 return [{ label: "a" }, { label: "b" }];
-            }),
+            }, { update: function (id, patch) { return patch; } }),
             schema: { label: "string" }
         })
     }

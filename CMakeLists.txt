@@ -150,7 +150,8 @@ include(cmake/qml-install.cmake)   # qore_install_qml_module()
 # require("qorejs/cli") (plans/018-hierarchical-cli.md #4). qorejs also searches
 # <exe-dir>/../${QOREJS_JS_RELDIR}, so any --prefix is self-contained.
 set(QOREJS_JS_RELDIR "lib/qorejs/js")
-install(FILES lib/test.js lib/cli.js
+install(FILES lib/test.js lib/qr.js
+              lib/cli.js lib/cli-tui.qml lib/cli-view.qml lib/modal-host.js   # what cli.js loads
         DESTINATION "${QOREJS_JS_RELDIR}/qorejs")
 if(QOREJS_BUILD_DBUS)   # they require() qore:dbus
     install(FILES lib/bluez-common.js lib/bluez-advertisement.js lib/bluez-gatt.js lib/bluez-agent.js

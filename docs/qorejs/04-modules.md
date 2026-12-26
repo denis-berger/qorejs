@@ -24,11 +24,15 @@ For a bare or relative `path`, qorejs searches in this order:
    install).
 
 The modules qorejs ships install into a `qorejs/` subdirectory of that dir and
-are required by the namespaced name: `require("qorejs/test")`,
-`require("qorejs/cli")`, `require("qorejs/bluez-advertisement")`,
-`require("qorejs/bluez-gatt")` and `require("qorejs/bluez-agent")` (the
-`bluez-*` ones only when the `Qore.DBus` plugin is built). Inside the source tree, examples and
+are required by the namespaced name. Inside the source tree, examples and
 tests use the relative `require("../lib/cli")` instead.
+
+| Module | |
+|---|---|
+| `qorejs/cli` | [command trees](15-cli.md): a CLI, a fullscreen view and a web page from one declaration |
+| `qorejs/test` | tests in one file: `run(name, fn)`, `ok`, `equal`, `notEqual`, `deepEqual`, `throws`, `match`, and `summary()` at the end, which exits with 1 if one failed. `run()` does not wait for a promise; call `summary()` when the last one is settled |
+| `qorejs/qr` | QR codes: `encode(text, level)`, then `render(code, {quiet, inverse})` for a terminal (`inverse` for one that writes light on dark) or `toSvg(code, scale)` |
+| `qorejs/bluez-advertisement`, `qorejs/bluez-gatt`, `qorejs/bluez-agent` | Bluetooth over BlueZ, only with the `Qore.DBus` plugin; see [the `Qore` namespace](06-qore-namespace.md) |
 
 For each candidate it tries the path as-is, then with `.js`, then `.json`
 appended. Modules are cached by **realpath** (so two paths to the same file

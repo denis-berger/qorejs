@@ -143,4 +143,22 @@ t.run("live over real /proc/self/status", function () {
     t.ok(env.items[0].vmsize > 0, "vmsize parsed from live /proc");
 });
 
+// ---- review finding R13-25 -------------------------------------------------
+
+t.run("live: the rows of the script stay as they are", function () {
+    var rows = [{ name: "a" }, null, "x"];
+    var d = cli.tree({ l: cli.resource({ schema: { name: "string" }, backend: cli.live(function () { return rows; }, { update: function (id) { return { name: id }; } }) }) });
+    t.equal(d.exec("/l", "print").items.length, 1, "what is no row is left out");
+    t.deepEqual(rows, [{ name: "a" }, null, "x"], "no id written into them");
+    t.match(d.dispatch("/l add name=b"), /cannot be added/, "not 'read-only': set works");
+    t.equal(d.dispatchOk("/l set a name=c").ok, true, "set");
+});
+
+t.run("live: a function that returns no array", function () {
+    [undefined, null, "text", 5].forEach(function (v) {
+        var d = cli.tree({ l: cli.resource({ schema: { name: "string" }, backend: cli.live(function () { return v; }) }) });
+        t.match(d.dispatch("/l print"), /returned no array/, String(v));
+    });
+});
+
 t.summary();

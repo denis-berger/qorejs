@@ -25,7 +25,7 @@ surface, and the event/error model.
   (`Sys`/`Crypto`/`Bytes`/`Fs`/`Mime` + the `Qore.Network`/`Sql`/`DBus`/`Serial`/`HttpServer` plugins)
 - **[Async & the event loop](qorejs/07-async.md)** · **[The REPL](qorejs/08-repl.md)**
   · **[Logging (`Log`)](qorejs/14-logging.md)** · **[Gotchas (V4 quirks)](qorejs/13-gotchas.md)**
-- **[CLI args](qorejs/09-cli-args.md)** · **[Binary data](qorejs/10-binary-data.md)**
+- **[CLI args](qorejs/09-cli-args.md)** · **[Command trees](qorejs/15-cli.md)** · **[Binary data](qorejs/10-binary-data.md)**
   · **[Embedding](qorejs/11-embedding.md)** · **[Packaging](qorejs/12-buildroot.md)**
 
 ## [The `Tui` toolkit →](tui/README.md)

@@ -43,6 +43,8 @@ zero marginal footprint on systems already shipping Qt6. Start with the
 ### Reference
 - **[CLI arguments](09-cli-args.md)** — `QCommandLineParser` /
   `QCommandLineOption`, auto-help, the hard-exit sentinel.
+- **[Command trees](15-cli.md)** — `qorejs/cli`: a RouterOS-like command line, a
+  fullscreen view and a web page from one declaration.
 - **[Binary data](10-binary-data.md)** — `QByteArray` ↔ `ArrayBuffer`.
 - **[Embedding](11-embedding.md)** — `installRuntimeOn` / `makeRuntime`, shared
   tracker, embedding in a Qt app.

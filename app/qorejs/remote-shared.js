@@ -940,7 +940,7 @@ function announceMdns(mode, host, port, scheme, log) {
 // `https://cm4-2.local:4242/` on it is the worst part of a first visit. The
 // host prints the code when it starts; the camera does the typing.
 //
-//   QOREJS_QR   0: never. "inverse": light ink, for a terminal with a dark
+//   QOREJS_QR   0: never. "inverse": the light modules drawn, for a dark
 //               background (the default assumes dark ink on light).
 //
 // One code per address a phone could use (pageAddresses). Best effort: a

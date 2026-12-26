@@ -153,4 +153,43 @@ t.run("replay failure accounting uses envelope ok, not text prefix", function ()
     t.equal(env.text, "imported 2/2 command(s)", "both lines counted as ok");
 });
 
+// ---- review slice 13: R13-5, R13-21 ----------------------------------------
+
+t.run("every text comes back", function () {
+    var src = cli.tree(treeDef()), dst = cli.tree(treeDef());
+    ["My Host", "x mtu=9", '"', 'a"b c', "a\\b c", "", "line\nbreak", "tab\t", " lead", "nbsp\u00a0", "\ufeff", "#x", "?"].forEach(function (n) {
+        src.exec("/ifaces", "add", { params: { name: n, mtu: 1 } });
+    });
+    var env = dst.replay(src.dispatch("export"));
+    t.equal(env.ok, true, JSON.stringify(env.errors));
+    t.deepEqual(view(dst.exec("/ifaces", "print").items), view(src.exec("/ifaces", "print").items), "the same rows");
+});
+
+t.run("a script leaves the user where they are", function () {
+    var dst = cli.tree(treeDef());
+    dst.dispatch("/ifaces add name=a");
+    dst.dispatch("/ifaces add name=b");
+    dst.dispatch("/ifaces print where name=b");
+    dst.dispatch("/sys");
+    var env = dst.replay("/ifaces\nadd name=c\nprint\njs\nvar replayed = `x\n  y`\n.exit\n/ifaces add name=d\njs");
+    t.equal(env.ok, true, JSON.stringify(env.errors));
+    t.equal(replayed, "x\n  y", "blanks in a text of the block");
+    t.equal(dst.prompt(), "[cli] /sys> ", "path and mode");
+    t.equal(dst.exec("/ifaces", "print", { where: { name: "d" } }).items.length, 1, "after the block it goes on");
+    t.match(dst.replay("js\nfunction f() {").errors[0].msg, /ends inside/, "a block left open");
+    t.equal(dst.prompt(), "[cli] /sys> ", "again");
+});
+
+t.run("the summary is there with errors too", function () {
+    var dst = cli.tree(treeDef());
+    var path = "/tmp/qorejs cli import " + Sys.pid + ".txt", q = new QFile(path);
+    q.open(QIODevice.WriteOnly); q.write("/ifaces add name=a\n/ifaces bogus\n"); q.close();
+    var out = dst.dispatchOk('import "' + path + '"');
+    var other = dst.dispatchOk('import file="' + path + '"');
+    q.remove();
+    t.ok(!out.ok && /bogus/.test(out.text) && /imported 1\/2/.test(out.text), out.text);
+    t.match(other.text, /imported 1\/2/, "file= with quotes");
+    t.match(dst.dispatch("import a b"), /unexpected 'b'/, "a path without quotes");
+});
+
 t.summary();

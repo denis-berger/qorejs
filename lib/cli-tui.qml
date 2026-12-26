@@ -151,10 +151,17 @@ InlineRegion {
     // the modal, not the session — a stuck modal must not be a reason to lose
     // the CLI. (A modal that sets interceptCtrlC: false never gets here: the
     // key goes to the widget.)
+    quitOnInterrupt: false
     onInterrupted: {
         if (ModalHost.isUp(root.modalSpec)) { root.closeModal(undefined, "interrupted"); return; }
         if (root.pendingModal !== null) { root.cancelPendingModal("interrupted"); return; }
-        Qt.quit();
+        // What is typed goes first, as in a shell; on an empty line the session ends.
+        var block = root.core && root.core.cancelLine();
+        if (inp.text === "" && !block) { Qt.quit(); return; }
+        root.log(promptLabel.text + inp.text + "^C");
+        inp.text = "";
+        root.histIdx = -1;
+        root.refreshPrompt();
     }
 
     onKeyPressed: (key, text) => {

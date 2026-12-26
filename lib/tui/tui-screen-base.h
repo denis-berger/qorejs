@@ -24,6 +24,10 @@ class TuiScreenBase : public TuiItem {
     // Screen hosting a Terminal emulator bound to a device shell, so 0x03 can be
     // forwarded to the device instead of ending the host.
     Q_PROPERTY(bool interceptCtrlC READ interceptCtrlC WRITE setInterceptCtrlC NOTIFY interceptCtrlCChanged)
+    // Default true: an intercepted Ctrl-C at the controlling terminal ends the process
+    // after `interrupted`. False: the handler of `interrupted` decides (a prompt that
+    // drops the typed line, a host that closes a modal).
+    Q_PROPERTY(bool quitOnInterrupt READ quitOnInterrupt WRITE setQuitOnInterrupt NOTIFY quitOnInterruptChanged)
 
     // Host-supplied transport (§7.4): a connected QIODevice (a Qore.Network
     // QTcpSocket/QSslSocket) the Screen wraps in a StreamTty at completion. Set
@@ -87,6 +91,9 @@ public:
     bool interceptCtrlC() const { return m_interceptCtrlC; }
     void setInterceptCtrlC(bool v);
 
+    bool quitOnInterrupt() const { return m_quitOnInterrupt; }
+    void setQuitOnInterrupt(bool v);
+
     QObject* ttyDevice() const { return m_ttyDevice; }
     void setTtyDevice(QObject* d);
     QString ttyProtocol() const { return m_ttyProtocol; }
@@ -107,6 +114,15 @@ public:
     // subtree at runtime — an item created dynamically has no screen yet when
     // its `focus: true` is applied, so nothing requested focus on its behalf.
     Q_INVOKABLE void grantInitialFocus();
+
+    // An item of `component` in this screen, for a host that shows a document. Other than
+    // with createObject() it is in the screen already when its Component.onCompleted runs,
+    // and `prepare(item)` has run before that: what it emits there is heard. `gone()` is
+    // called when the item is destroyed, by whom ever. null when it cannot be made; why is in
+    // component.errorString().
+    Q_INVOKABLE QObject* createItem(QQmlComponent* component, const QVariantMap& properties,
+                                    const QJSValue& prepare = QJSValue(),
+                                    const QJSValue& gone = QJSValue());
 
     TuiItem* focusedItem() const { return m_focusedItem; }
 
@@ -157,6 +173,7 @@ signals:
     void hardwareCursorChanged();
     void mouseModeChanged();
     void interceptCtrlCChanged();
+    void quitOnInterruptChanged();
     void ttyDeviceChanged();
     void ttyProtocolChanged();
 
@@ -224,6 +241,7 @@ protected:
     MouseMode                    m_mouseMode = None;
     bool                         m_mouseReported = false;   // the terminal was told
     bool                         m_interceptCtrlC = true;
+    bool                         m_quitOnInterrupt = true;
     QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
     QString                      m_ttyProtocol;      // "stream" (default) | "telnet"
     bool                         m_initDone = false; // initTerminal finished (tty is live)
