@@ -1,42 +1,50 @@
 #pragma once
 
 #include <QString>
+#include <Qt>
 
 namespace tui {
 
-// Printable ASCII characters (0x20–0x7E) use their own codepoint as the key
-// value.  Special keys start at 0x1000 to avoid collisions.
+// What a key event is numbered with:
+//   a character      its code point ('a' is 0x61, '€' is 0x20AC)
+//   Ctrl+letter      the control byte (Ctrl-C is 0x03), with Ctrl and the letter as text;
+//                    Ctrl+Space is byte 0, Null with Ctrl and no text
+//   everything else  Qt's number, so that both Key.Up and Qt.Key_Up are right in
+//                    QML. These lie above the last code point, 0x10FFFF.
 enum Key : int {
-    Null     = 0x0000,
+    Null     = 0,
 
-    Escape   = 0x1000,
-    Tab      = 0x1001,
-    Backspace = 0x1002,
-    Enter    = 0x1003,
-    Insert   = 0x1004,
-    Delete   = 0x1005,
-    Home     = 0x1006,
-    End      = 0x1007,
-    PageUp   = 0x1008,
-    PageDown = 0x1009,
-    Up       = 0x100A,
-    Down     = 0x100B,
-    Left     = 0x100C,
-    Right    = 0x100D,
+    Escape    = Qt::Key_Escape,
+    Tab       = Qt::Key_Tab,
+    Backspace = Qt::Key_Backspace,
+    Enter     = Qt::Key_Return,
+    Insert    = Qt::Key_Insert,
+    Delete    = Qt::Key_Delete,
+    Home      = Qt::Key_Home,
+    End       = Qt::Key_End,
+    PageUp    = Qt::Key_PageUp,
+    PageDown  = Qt::Key_PageDown,
+    Up        = Qt::Key_Up,
+    Down      = Qt::Key_Down,
+    Left      = Qt::Key_Left,
+    Right     = Qt::Key_Right,
 
-    F1       = 0x1011,
-    F2       = 0x1012,
-    F3       = 0x1013,
-    F4       = 0x1014,
-    F5       = 0x1015,
-    F6       = 0x1016,
-    F7       = 0x1017,
-    F8       = 0x1018,
-    F9       = 0x1019,
-    F10      = 0x101A,
-    F11      = 0x101B,
-    F12      = 0x101C,
+    F1        = Qt::Key_F1,
+    F2        = Qt::Key_F2,
+    F3        = Qt::Key_F3,
+    F4        = Qt::Key_F4,
+    F5        = Qt::Key_F5,
+    F6        = Qt::Key_F6,
+    F7        = Qt::Key_F7,
+    F8        = Qt::Key_F8,
+    F9        = Qt::Key_F9,
+    F10       = Qt::Key_F10,
+    F11       = Qt::Key_F11,
+    F12       = Qt::Key_F12,
 };
+
+// A character key: not a control byte, not one of the named keys.
+constexpr bool isCharacter(int key) { return key >= 0x20 && key <= 0x10FFFF; }
 
 enum Modifier : int {
     NoMod  = 0,

@@ -42,14 +42,13 @@
 //
 //   0x01 keys       payload = raw keystroke bytes        -> emit dataReceived
 //   0x02 resize     payload = JSON {"cols","rows"}       -> setSize + sizeChanged
-//   0x03 handshake  payload = JSON {"cols","rows","tier"[,"term"]}
+//   0x03 handshake  payload = JSON {"cols","rows","tier"}
 //                   -> setSize + setColorTier + ready=true + write kEnterAlt +
 //                      emit sizeChanged (the readiness transition)
 //
-// Unknown type / len > 1 MiB / truncated trailing frame = protocol violation ->
-// drop the stream + emit closed(). No resync: the peer is a trusted qorejs
-// client (raw-terminal / NAWS bridging is the separate tui-remote WebSocket
-// rung 4/5). setSize() alone does NOT set ready — a client MUST handshake first.
+// Unknown type / len > 1 MiB = protocol violation -> giveUp(). No resync: the
+// peer speaks this protocol or it does not. A resize alone does NOT set ready — a
+// client MUST handshake first.
 //
 // Lifetime: takes ownership of the device (reparented to this). stop() emits the
 // registered restore sequence (§5.3) so the client terminal is restored cleanly
@@ -67,21 +66,14 @@ public:
         : DeviceTty(device, parent)
     {
         connect(device, &QIODevice::readyRead, this, [this] {
-            if (!m_device)
-                return;
-            m_rx += m_device->readAll();
-            processRx();
+            inject(receive());
         });
         connect(device, &QIODevice::readChannelFinished, this, [this] {
-            if (!m_device)
-                return;
             // Drain any buffered trailing bytes, then parse whole frames once
             // more (a final complete frame is honored; a trailing partial is
             // dropped — there is no resync point on a length-prefixed stream).
-            m_rx += m_device->readAll();
-            processRx();
-            m_peerGone = true;   // event-driven "peer left" — stop() won't block on a dead socket
-            emit closed();
+            inject(receive());
+            giveUp();            // stop() won't block on a dead socket
         });
     }
 
@@ -89,12 +81,28 @@ public:
     // sniffed first read) through the normal parse path.
     void inject(const QByteArray& rx)
     {
+        if (m_peerGone)
+            return;
         m_rx += rx;
         processRx();
     }
 
-    // Host-set from a parsed resize frame. Re-emits sizeChanged (drives a
-    // re-clamp + re-render). Does NOT set ready — only the handshake does.
+    bool write(const QByteArray& ansi) override { return send(ansi); }
+    QSize size() const override { return m_size; }
+    tui::ColorTier colorTier() const override { return m_tier; }
+    bool isInteractive() const override { return true; }   // runs the input pipeline
+    bool ready() const override { return m_handshakeDone; } // §7.1: gated on handshake
+    void setRawMode(bool) override {}      // client owns its termios
+    void setAltScreen(bool a) override { m_altScreen = a; }  // remembered for the handshake enter
+    void start() override {}               // device is already open; enter fires at handshake
+    // Send the registered teardown bytes once (§5.3) so a still-open client is
+    // restored; a dropped connection self-resets at the client. Idempotent.
+    void stop() override { sendRestore(); }
+    void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
+
+private:
+    // From a resize frame. Re-emits sizeChanged (drives a re-clamp + re-render).
+    // Does NOT set ready — only the handshake does.
     void setSize(QSize s)
     {
         if (m_size == s)
@@ -113,20 +121,6 @@ public:
         }
     }
 
-    bool write(const QByteArray& ansi) override { return send(ansi); }
-    QSize size() const override { return m_size; }
-    tui::ColorTier colorTier() const override { return m_tier; }
-    bool isInteractive() const override { return true; }   // runs the input pipeline
-    bool ready() const override { return m_handshakeDone; } // §7.1: gated on handshake
-    void setRawMode(bool) override {}      // client owns its termios
-    void setAltScreen(bool a) override { m_altScreen = a; }  // remembered for the handshake enter
-    void start() override {}               // device is already open; enter fires at handshake
-    // Send the registered teardown bytes once (§5.3) so a still-open client is
-    // restored; a dropped connection self-resets at the client. Idempotent.
-    void stop() override { sendRestore(); }
-    void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
-
-private:
     // Frame types.
     static constexpr quint8 kTypeKeys       = 0x01;
     static constexpr quint8 kTypeResize     = 0x02;
@@ -150,32 +144,29 @@ private:
                                |  quint32(quint8(m_rx[4]));
             if (len > kMaxFramePayload) {        // protocol violation
                 m_rx.clear();
-                emit closed();
+                giveUp();
                 return;
             }
             if (m_rx.size() < 5 + int(len))
                 return;                          // need the full payload
             const QByteArray payload = m_rx.mid(5, int(len));
             m_rx.remove(0, 5 + int(len));
-            if (!dispatchFrame(type, payload))   // unknown type -> stream dropped
-                return;
+            dispatchFrame(type, payload);
         }
     }
 
-    // Returns false if the frame is a protocol violation (caller has already
-    // cleared/emitted closed in that case is the caller's job — here we signal).
-    bool dispatchFrame(quint8 type, const QByteArray& payload)
+    void dispatchFrame(quint8 type, const QByteArray& payload)
     {
         switch (type) {
         case kTypeKeys:
             emit dataReceived(payload);          // raw keystrokes -> KeyParser
-            return true;
+            break;
         case kTypeResize: {
             const auto o = parseJson(payload);
             if (o.contains(QLatin1String("cols")) && o.contains(QLatin1String("rows")))
                 setSize(QSize(o.value(QLatin1String("cols")).toInt(qMax(1, m_size.width())),
                               o.value(QLatin1String("rows")).toInt(qMax(1, m_size.height()))));
-            return true;
+            break;
         }
         case kTypeHandshake: {
             const auto o = parseJson(payload);
@@ -183,18 +174,18 @@ private:
             const int rows = o.value(QLatin1String("rows")).toInt(m_size.height());
             const tui::ColorTier tier = parseTier(o.value(QLatin1String("tier")).toString());
             handleHandshake(QSize(qMax(1, cols), qMax(1, rows)), tier);
-            return true;
+            break;
         }
         default:
             m_rx.clear();
-            emit closed();                       // unknown frame type
-            return false;
+            giveUp();                            // unknown frame type
+            break;
         }
     }
 
     // The readiness transition. setColorTier first (refreshes TuiTerminal's
     // cached tier + forceFull before the first render), then set m_size DIRECTLY
-    // — NOT via the public setSize(), whose same-value short-circuit would
+    // — NOT via setSize(), whose same-value short-circuit would
     // swallow the sizeChanged emit for a client that is exactly the 80x24
     // default (wedging the screen blank forever). Enter the alt-screen here, at
     // handshake time, because start() runs at componentComplete when the socket

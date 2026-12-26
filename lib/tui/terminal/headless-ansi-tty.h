@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tui/terminal/ansi-tty.h"
+#include "tui/terminal/fd-write.h"
 
 #include <unistd.h>
 
@@ -25,7 +26,7 @@ public:
 
     bool write(const QByteArray& ansi) override
     {
-        return ::write(STDOUT_FILENO, ansi.constData(), size_t(ansi.size())) >= 0;
+        return tui::writeAll(STDOUT_FILENO, ansi.constData(), size_t(ansi.size()));
     }
     QSize size() const override { return QSize(80, 24); }            // fixed default
     tui::ColorTier colorTier() const override { return tui::ColorTier::Ansi16; }

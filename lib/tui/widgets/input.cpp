@@ -1,4 +1,5 @@
 #include "input.h"
+#include "text-cursor.h"
 
 #include "tui/render/unicode-width.h"
 #include "tui/input/key.h"
@@ -221,6 +222,23 @@ void TuiInput::paint(tui::CellBuffer& buf, tui::ColorTier)
 
 // -----------------------------------------------------------------------------
 
+void TuiInput::deleteWordBefore()
+{
+    int p = m_cursorPos;
+    while (p > 0 && m_text.at(p - 1).isSpace()) --p;
+    while (p > 0 && !m_text.at(p - 1).isSpace()) --p;
+    if (p == m_cursorPos)
+        return;
+    m_text.remove(p, m_cursorPos - p);
+    m_cursorPos = p;
+    emit textChanged();
+    ensureCursorVisible();
+    emit cursorPositionChanged();
+    scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
 bool TuiInput::keyEvent(const tui::KeyEvent& e)
 {
     const int key = e.key;
@@ -232,7 +250,7 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
     // text (e.g. Ctrl-D → key 0x04, text "D"); requiring a printable key code
     // (>= 0x20) stops those from being typed as literal characters, leaving the
     // host free to act on them (Ctrl-D = EOF, etc.).
-    if (key >= 0x20 && key < tui::Escape && !text.isEmpty()) {
+    if (tui::isCharacter(key) && !text.isEmpty()) {
         // In overwrite mode, typed chars replace those under the cursor
         // (up to end of text) rather than shifting them right.
         int overwritten = m_overwriteMode
@@ -262,10 +280,10 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
             setCursorPosition(m_text.length());
             return true;
         case 0x02: // Ctrl-B → back one char
-            setCursorPosition(m_cursorPos - 1);
+            setCursorPosition(tui::positionBefore(m_text, m_cursorPos));
             return true;
         case 0x06: // Ctrl-F → forward one char
-            setCursorPosition(m_cursorPos + 1);
+            setCursorPosition(tui::positionAfter(m_text, m_cursorPos));
             return true;
         case 0x15: // Ctrl-U → kill to start of line
             if (m_cursorPos > 0) {
@@ -284,20 +302,9 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
                 scheduleRender();
             }
             return true;
-        case 0x17: { // Ctrl-W → delete previous word
-            int p = m_cursorPos;
-            while (p > 0 && m_text.at(p - 1).isSpace()) --p;
-            while (p > 0 && !m_text.at(p - 1).isSpace()) --p;
-            if (p < m_cursorPos) {
-                m_text.remove(p, m_cursorPos - p);
-                m_cursorPos = p;
-                emit textChanged();
-                ensureCursorVisible();
-                emit cursorPositionChanged();
-                scheduleRender();
-            }
+        case 0x17: // Ctrl-W → delete previous word
+            deleteWordBefore();
             return true;
-        }
         default:
             break;   // unhandled Ctrl chords bubble to the host
         }
@@ -308,9 +315,12 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
         setOverwriteMode(!m_overwriteMode);
         return true;
     case tui::Backspace:
-        if (m_cursorPos > 0) {
-            m_text.remove(m_cursorPos - 1, 1);
-            m_cursorPos--;
+        if (modifiers & tui::Alt) {
+            deleteWordBefore();
+        } else if (m_cursorPos > 0) {
+            const int p = tui::positionBefore(m_text, m_cursorPos);
+            m_text.remove(p, m_cursorPos - p);
+            m_cursorPos = p;
             emit textChanged();
             ensureCursorVisible();
             emit cursorPositionChanged();
@@ -319,16 +329,16 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
         return true;
     case tui::Delete:
         if (m_cursorPos < m_text.length()) {
-            m_text.remove(m_cursorPos, 1);
+            m_text.remove(m_cursorPos, tui::positionAfter(m_text, m_cursorPos) - m_cursorPos);
             emit textChanged();
             scheduleRender();
         }
         return true;
     case tui::Left:
-        setCursorPosition(m_cursorPos - 1);
+        setCursorPosition(tui::positionBefore(m_text, m_cursorPos));
         return true;
     case tui::Right:
-        setCursorPosition(m_cursorPos + 1);
+        setCursorPosition(tui::positionAfter(m_text, m_cursorPos));
         return true;
     case tui::Home:
         setCursorPosition(0);

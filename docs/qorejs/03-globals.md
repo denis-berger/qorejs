@@ -79,7 +79,9 @@ silent unless you handle it: add a `.catch` while you write the script.
 Bridges a **POSIX signal** to a JS callback (async-safe via a self-pipe). `name`
 is one of `SIGTERM`, `SIGINT`, `SIGHUP`, `SIGUSR1`, `SIGUSR2`. Re-registering for
 the same signal replaces the callback. Throws when the process has no file
-descriptor left for it; the signal then keeps its default effect.
+descriptor left for it; the signal then keeps its default effect. An open `Screen`
+leaves your handler alone: `exit()` in it restores the terminal. A signal without a
+handler ends the process, and the terminal is restored as well.
 
 ```js
 onSignal("SIGHUP", function () { reloadConfig() })   // live reload

@@ -7,8 +7,7 @@
 namespace tui {
 
 // Width in terminal cells. 0 = combining/zero-width, 1 = normal,
-// 2 = wide (CJK / emoji), -1 = control/unprintable. Backed by wcwidth(3);
-// the locale-independent paths in glibc cover the full UCS range.
+// 2 = wide (CJK / emoji), -1 = control/unprintable. The same in every locale.
 int charWidth(uint32_t codepoint);
 
 // Decode a QString (UTF-16) into UCS-4 codepoints, joining surrogate pairs.

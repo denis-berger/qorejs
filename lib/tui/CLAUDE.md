@@ -31,6 +31,15 @@ dialog can open.
 - What the other end of a terminal says is not trusted: its size goes through
   `TuiTerminal::termSize()` (at most 1000 x 500), never `tty->size()`. A cell may
   hold any character; the emitter draws control characters as `?` (`appendGlyph`).
+- Key numbers (`input/key.h`): a character is its code point, a named key Qt's number
+  (above 0x10FFFF). Test for a character with `tui::isCharacter(key)`. Text positions
+  step with `text-cursor.h`: an emoji is two UTF-16 units.
+- Character width is `tui::charWidth()`, never `wcwidth()`: a target may have no locale
+  files. What is painted over half a wide character is repaired in `present()`.
+- Bytes to a terminal go through `tui::writeAll()` (`terminal/fd-write.h`): a `write()`
+  may take a part. UTF-8 from outside goes through `Utf8Decoder`.
+- `RawMode` takes only signals at `SIG_DFL`: a script's `onSignal` handler stays.
+- A `DeviceTty` that is done with its peer calls `giveUp()`, never `closed()` itself.
 
 ## Quirks (numbers per `plans/014-v4-quirks.md`)
 

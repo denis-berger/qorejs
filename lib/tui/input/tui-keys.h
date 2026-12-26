@@ -1,11 +1,13 @@
 #pragma once
 
+#include "key.h"
+
 #include <QObject>
 #include <QtQmlIntegration>
 
 // QObject wrapper that exposes tui::Key and tui::Modifier enums to QML.
 // Registered as the `Tui.Key` and `Tui.Mod` singletons (see TuiMods below).
-// Values are mirrored from input/key.h (V4 quirk #1: Q_ENUM values must be
+// The values are those of input/key.h (V4 quirk #1: Q_ENUM values must be
 // on the QObject itself, not inherited from a plain enum).
 
 class TuiKeys : public QObject {
@@ -15,42 +17,42 @@ class TuiKeys : public QObject {
 
 public:
     enum Key {
-        Null      = 0x0000,
-        Escape    = 0x1000,
-        Tab       = 0x1001,
-        Backspace = 0x1002,
-        Enter     = 0x1003,
-        Insert    = 0x1004,
-        Delete    = 0x1005,
-        Home      = 0x1006,
-        End       = 0x1007,
-        PageUp    = 0x1008,
-        PageDown  = 0x1009,
-        Up        = 0x100A,
-        Down      = 0x100B,
-        Left      = 0x100C,
-        Right     = 0x100D,
-        F1        = 0x1011,
-        F2        = 0x1012,
-        F3        = 0x1013,
-        F4        = 0x1014,
-        F5        = 0x1015,
-        F6        = 0x1016,
-        F7        = 0x1017,
-        F8        = 0x1018,
-        F9        = 0x1019,
-        F10       = 0x101A,
-        F11       = 0x101B,
-        F12       = 0x101C,
+        Null      = tui::Null,
+        Escape    = tui::Escape,
+        Tab       = tui::Tab,
+        Backspace = tui::Backspace,
+        Enter     = tui::Enter,
+        Insert    = tui::Insert,
+        Delete    = tui::Delete,
+        Home      = tui::Home,
+        End       = tui::End,
+        PageUp    = tui::PageUp,
+        PageDown  = tui::PageDown,
+        Up        = tui::Up,
+        Down      = tui::Down,
+        Left      = tui::Left,
+        Right     = tui::Right,
+        F1        = tui::F1,
+        F2        = tui::F2,
+        F3        = tui::F3,
+        F4        = tui::F4,
+        F5        = tui::F5,
+        F6        = tui::F6,
+        F7        = tui::F7,
+        F8        = tui::F8,
+        F9        = tui::F9,
+        F10       = tui::F10,
+        F11       = tui::F11,
+        F12       = tui::F12,
     };
     Q_ENUM(Key)
 
     enum Modifier {
-        NoMod = 0,
-        Shift = 1 << 0,
-        Ctrl  = 1 << 1,
-        Alt   = 1 << 2,
-        Meta  = 1 << 3,
+        NoMod = tui::NoMod,
+        Shift = tui::Shift,
+        Ctrl  = tui::Ctrl,
+        Alt   = tui::Alt,
+        Meta  = tui::Meta,
     };
     Q_ENUM(Modifier)
 

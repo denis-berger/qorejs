@@ -33,8 +33,11 @@ var recv = "";
 var sentKey = false;
 var finished = false;
 
+// QOREJS_TEST_DELAY: the handshake of a client on a slow link, in ms.
 ws.connected.connect(function () {
-    ws.send(frame(0x03, JSON.stringify({ cols: 80, rows: 24, tier: "truecolor" })));
+    setTimeout(function () {
+        ws.send(frame(0x03, JSON.stringify({ cols: 80, rows: 24, tier: "truecolor" })));
+    }, parseInt(Sys.getenv("QOREJS_TEST_DELAY") || "0", 10));
 });
 
 ws.binaryMessage.connect(function (buf) {

@@ -33,10 +33,25 @@ protected:
             return m_device->write(bytes) >= 0;
         qWarning("Tui: the remote terminal does not read, %lld bytes wait for it — dropped",
                  qlonglong(m_device->bytesToWrite()));
-        m_peerGone = true;
-        // Queued: a host destroys the screen on closed(), and it is rendering.
-        QMetaObject::invokeMethod(this, [this] { emit closed(); }, Qt::QueuedConnection);
+        giveUp();
         return false;
+    }
+
+    // Done with this peer: nothing is sent to it or read from it any more. Queued: a
+    // host destroys the screen on closed(), which may be rendering or handling a key.
+    void giveUp()
+    {
+        if (m_peerGone)
+            return;
+        m_peerGone = true;
+        QMetaObject::invokeMethod(this, [this] { emit closed(); }, Qt::QueuedConnection);
+    }
+
+    // What the device has to read. Empty, and thrown away, once the peer is given up.
+    QByteArray receive()
+    {
+        const QByteArray bytes = m_device ? m_device->readAll() : QByteArray();
+        return m_peerGone ? QByteArray() : bytes;
     }
 
     // Sends the teardown bytes, once. This runs at aboutToQuit (host hook) with the

@@ -1,22 +1,16 @@
 #include "vt-parser.h"
 
+#include "tui/render/ansi-palette.h"
+#include "tui/render/unicode-width.h"
+
 #include <algorithm>
 
 namespace tui {
-
-// Standard xterm 16-color palette (normal 0-7, bright 8-15). The output emitter
-// downgrades per the host terminal's ColorTier, so the parser always stores RGB.
-static const uint32_t kAnsi16[16] = {
-    0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5,
-    0x7f7f7f, 0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
-};
 
 // ANSI 256 -> RGB. 0-15 = the 16 above; 16-231 = 6x6x6 cube (each channel
 // 0/95/135/175/215/255); 232-255 = 24-step grayscale (8..238).
 static uint32_t ansi256ToRgb(int n)
 {
-    if (n < 0)
-        return ColorDefault;
     if (n < 16)
         return kAnsi16[n];
     if (n < 232) {
@@ -51,23 +45,37 @@ void VtParser::resize(int cols, int rows)
     if (cols == m_cols && rows == m_rows)
         return;
 
-    CellBuffer next(cols, rows);
-    next.clear();
-    if (m_cols > 0 && m_rows > 0)
-        next.blit(m_screen, 0, 0, 0, 0, std::min(cols, m_cols), std::min(rows, m_rows));
-    m_screen = std::move(next);
+    // The normal screen has the history, and while the alt-screen is shown its
+    // cursor is the saved one.
+    if (m_altActive) {
+        fit(m_screen, cols, rows, m_curRow, false);
+        fit(m_other, cols, rows, m_saved[0].row, true);
+    } else {
+        const int before = m_curRow;
+        fit(m_screen, cols, rows, m_curRow, true);
+        m_saved[0].row = std::max(0, m_saved[0].row - (before - m_curRow));
+    }
 
     m_cols = cols;
     m_rows = rows;
     m_topMargin = 0;
     m_bottomMargin = rows - 1;
-    if (m_altActive) {
-        CellBuffer alt(cols, rows);
-        alt.clear();
-        m_alt = std::move(alt);
-    }
     clampCursor();
     clearPendingWrap();
+}
+
+void VtParser::fit(CellBuffer& buf, int cols, int rows, int& cursorRow, bool history)
+{
+    // What does not fit goes at the top, where it is oldest: the last lines and the
+    // prompt are at the cursor.
+    const int above = std::clamp(cursorRow - (rows - 1), 0, buf.rows());
+    if (history)
+        for (int r = 0; r < above; ++r)
+            pushScrollbackRow(buf, r);
+    CellBuffer next(cols, rows);
+    next.blit(buf, 0, above, 0, 0, std::min(cols, buf.cols()), std::min(rows, buf.rows() - above));
+    buf = std::move(next);
+    cursorRow -= above;
 }
 
 void VtParser::setMaxScrollback(int n)
@@ -87,60 +95,60 @@ void VtParser::feed(const char* data, int len)
 
 void VtParser::handleByte(uint8_t b)
 {
-    // A multi-byte UTF-8 sequence runs even across state transitions only from
-    // Ground; an ESC or C0 aborts an in-progress sequence.
-    if (m_state == Ground && m_utf8Remaining > 0) {
-        if ((b & 0xC0) == 0x80) {
-            m_utf8Accum = (m_utf8Accum << 6) | (b & 0x3F);
-            if (--m_utf8Remaining == 0) {
-                putChar(m_utf8Accum);
-                m_utf8Accum = 0;
-            }
+    // A sequence that is not UTF-8 is dropped, and the byte that ended it counts.
+    if (m_state == Ground && (b >= 0x80 || m_utf8.active())) {
+        const bool inside = m_utf8.active();
+        Utf8Decoder::Result result = m_utf8.feed(b);
+        if (result == Utf8Decoder::Refused && inside && b >= 0x80)
+            result = m_utf8.feed(b);
+        if (result == Utf8Decoder::Ready)
+            putChar(m_utf8.codepoint());
+        if (result != Utf8Decoder::Refused || b >= 0x80)
             return;
-        }
-        // Malformed continuation: fall through (drop the partial sequence).
-        m_utf8Remaining = 0;
-        m_utf8Accum = 0;
+    }
+
+    // CAN and SUB end whatever is going on, ESC starts anew.
+    if (b == 0x18 || b == 0x1A) {
+        m_state = Ground;
+        return;
+    }
+    if (b == 0x1B) {
+        m_state = Esc;
+        return;
+    }
+    // Other control characters work inside a sequence, too, but not in a string.
+    if (b < 0x20 && m_state != StringSkip) {
+        executeC0(b);
+        return;
     }
 
     switch (m_state) {
     case Ground:
-        if (b == 0x1B) {
-            m_state = Esc;
-        } else if (b < 0x20 || b == 0x7F) {
-            executeC0(b);            // includes the 0x7F ignore
-        } else if (b < 0x80) {
+        if (b != 0x7F)
             putChar(b);
-        } else {
-            // Start a UTF-8 sequence.
-            if ((b & 0xE0) == 0xC0) { m_utf8Accum = b & 0x1F; m_utf8Remaining = 1; }
-            else if ((b & 0xF0) == 0xE0) { m_utf8Accum = b & 0x0F; m_utf8Remaining = 2; }
-            else if ((b & 0xF8) == 0xF0) { m_utf8Accum = b & 0x07; m_utf8Remaining = 3; }
-            // Invalid lead byte: drop.
-        }
         break;
 
     case Esc:
-        // Charset designation (ESC ( B etc.) and other 0x20-0x2F intermediates:
-        // consume one intermediate then the final, ignoring the designation.
         if (b >= 0x20 && b <= 0x2F) {
-            m_state = CsiIntermed;   // reuse as a one-shot skip
+            m_state = EscIntermed;  // a charset designation, ESC ( B, and the like
         } else if (b == '[') {
             m_params.clear();
-            m_csiPrivate = false;
-            m_csiHasSemicolon = false;
+            m_subParams = 0;
+            m_csiPrefix = 0;
             m_state = Csi;
         } else if (b == ']' || b == 'P' || b == 'X' || b == '^' || b == '_') {
             m_state = StringSkip;   // OSC/DCS/SOS: body discarded below
-        } else if (b >= 0x30 && b <= 0x7E) {
-            dispatchEsc(b);
-            m_state = Ground;
-        } else if (b == 0x1B) {
-            // ESC ESC: treat the second as a fresh escape start.
-            m_state = Esc;
         } else {
             m_state = Ground;
+            if (b >= 0x30 && b <= 0x7E)
+                dispatchEsc(b);
         }
+        break;
+
+    case EscIntermed:
+        // Its final byte can be a digit: ESC ( 0. The designation is ignored.
+        if (b >= 0x30)
+            m_state = Ground;
         break;
 
     case Csi:
@@ -148,22 +156,15 @@ void VtParser::handleByte(uint8_t b)
         break;
 
     case CsiIntermed:
-        // Swallow intermediates (charset multi-part, or the ESC ( B final).
-        if (b >= 0x40 && b <= 0x7E)
+        // A sequence nothing here knows (ESC [ 5 SP q). To its final byte.
+        if (b >= 0x40)
             m_state = Ground;
-        else if (b == 0x1B)
-            m_state = Esc;
-        // else keep skipping 0x20-0x2F
         break;
 
     case StringSkip:
-        // OSC/DCS/SOS body: discard until BEL, or ST (ESC \). A bare ESC ends
-        // the string and re-enters the escape parser so the next byte (often
-        // '\' completing ST) is handled normally.
+        // OSC/DCS/SOS body: discard until BEL, or ST (ESC \), whose ESC ends it.
         if (b == 0x07)
             m_state = Ground;
-        else if (b == 0x1B)
-            m_state = Esc;
         break;
     }
 }
@@ -196,7 +197,7 @@ void VtParser::executeC0(uint8_t b)
         clearPendingWrap();
         break;
     default:
-        break; // 0x00..0x06, 0x0E..0x1F, 0x7F: ignored
+        break; // the others are ignored
     }
 }
 
@@ -204,37 +205,33 @@ void VtParser::executeC0(uint8_t b)
 
 void VtParser::feedCsiByte(uint8_t b)
 {
-    if (b == '?' || b == '>' || b == '=') {
-        if (m_params.isEmpty() && !m_csiHasSemicolon)
-            m_csiPrivate = true;
-        return;
-    }
-    if (b >= 0x30 && b <= 0x39) {        // digit
+    if (b >= 0x3C && b <= 0x3F) {               // < = > ?
+        if (m_params.isEmpty())
+            m_csiPrefix = b;
+    } else if (b >= '0' && b <= '9') {
         if (m_params.isEmpty())
             m_params.append(0);
-        // Clamp: a CSI numeric param is at most a few digits in practice
-        // (xterm caps near 16 bits). Unbounded accumulation overflows signed
-        // int (UB) on a long digit run from a device stream, so stop growing
-        // past a sane ceiling.
+        // Stop growing past a sane ceiling: a long run of digits from a device
+        // would overflow the int.
         int& v = m_params.last();
         if (v < 100000)
             v = v * 10 + (b - '0');
-    } else if (b == ';') {
-        m_csiHasSemicolon = true;
-        // Cap the param count: a malformed stream of many ';' before a final
-        // byte would grow m_params without bound. 32 is well over any real CSI
-        // (xterm uses <= 16); once at the cap, further params are dropped.
-        if (m_params.size() < 32)
-            m_params.append(0);          // start a new (possibly empty) param
-    } else if (b >= 0x20 && b <= 0x2F) { // intermediate
+    } else if (b == ';' || b == ':') {
+        if (m_params.isEmpty())
+            m_params.append(0);                 // the one before was left out
+        // Capped, as a stream of semicolons would grow it without bound. No real
+        // sequence has that many.
+        if (m_params.size() < kMaxParams) {
+            if (b == ':')
+                m_subParams |= 1u << m_params.size();
+            m_params.append(0);
+        }
+    } else if (b >= 0x20 && b <= 0x2F) {        // intermediate
         m_state = CsiIntermed;
-    } else if (b >= 0x40 && b <= 0x7E) { // final byte
-        dispatchCsi(b);
-        m_state = Ground;
-    } else if (b == 0x1B) {
-        m_state = Esc;
     } else {
         m_state = Ground;
+        if (b >= 0x40 && b <= 0x7E)             // final byte
+            dispatchCsi(b);
     }
 }
 
@@ -258,8 +255,8 @@ int VtParser::param0(int i, int def) const
 
 void VtParser::dispatchCsi(uint8_t finalByte)
 {
-    if (m_csiPrivate) {
-        if (finalByte == 'h' || finalByte == 'l') {
+    if (m_csiPrefix != 0) {
+        if (m_csiPrefix == '?' && (finalByte == 'h' || finalByte == 'l')) {
             const bool set = (finalByte == 'h');
             for (int i = 0; i < m_params.size(); ++i) {
                 switch (m_params[i]) {
@@ -272,10 +269,8 @@ void VtParser::dispatchCsi(uint8_t finalByte)
                     else leaveAltScreen(false);
                     break;
                 case 1048:                            // save/restore cursor only
-                    if (set) { m_saveCol = m_curCol; m_saveRow = m_curRow;
-                               m_saveFg = m_fg; m_saveBg = m_bg; m_saveAttrs = m_attrs; }
-                    else { m_curCol = m_saveCol; m_curRow = m_saveRow;
-                           m_fg = m_saveFg; m_bg = m_saveBg; m_attrs = m_saveAttrs; clampCursor(); }
+                    if (set) saveCursor();
+                    else restoreCursor();
                     break;
                 case 1049:                            // alt-screen (save cursor)
                     if (set) enterAltScreen(true);
@@ -323,15 +318,8 @@ void VtParser::dispatchCsi(uint8_t finalByte)
         clearPendingWrap();
         return;
     }
-    case 's': // ANSI save cursor
-        m_saveCol = m_curCol; m_saveRow = m_curRow;
-        m_saveFg = m_fg; m_saveBg = m_bg; m_saveAttrs = m_attrs;
-        return;
-    case 'u': // ANSI restore cursor
-        m_curCol = m_saveCol; m_curRow = m_saveRow;
-        m_fg = m_saveFg; m_bg = m_saveBg; m_attrs = m_saveAttrs;
-        clampCursor(); clearPendingWrap();
-        return;
+    case 's': saveCursor(); return;      // ANSI save cursor
+    case 'u': restoreCursor(); return;   // ANSI restore cursor
     default:
         return;  // 'g','c','n','t','q','`' and others: ignored
     }
@@ -340,15 +328,8 @@ void VtParser::dispatchCsi(uint8_t finalByte)
 void VtParser::dispatchEsc(uint8_t finalByte)
 {
     switch (finalByte) {
-    case '7': // DECSC
-        m_saveCol = m_curCol; m_saveRow = m_curRow;
-        m_saveFg = m_fg; m_saveBg = m_bg; m_saveAttrs = m_attrs;
-        break;
-    case '8': // DECRC
-        m_curCol = m_saveCol; m_curRow = m_saveRow;
-        m_fg = m_saveFg; m_bg = m_saveBg; m_attrs = m_saveAttrs;
-        clampCursor(); clearPendingWrap();
-        break;
+    case '7': saveCursor(); break;      // DECSC
+    case '8': restoreCursor(); break;   // DECRC
     case 'D': index(); break;        // IND
     case 'E': nextLine(); break;     // NEL
     case 'M':                        // RI — reverse index
@@ -358,15 +339,7 @@ void VtParser::dispatchEsc(uint8_t finalByte)
             m_curRow--;
         clearPendingWrap();
         break;
-    case 'c': // RIS — full reset
-        clearAll();
-        m_fg = m_bg = ColorDefault;
-        m_attrs = 0;
-        m_cursorVisible = true;
-        m_autowrap = true;
-        m_curCol = m_curRow = 0;
-        clearPendingWrap();
-        break;
+    case 'c': reset(); break;        // RIS
     default:
         break; // '=', '>', '(', etc.: ignored (app-keypad/charset)
     }
@@ -387,28 +360,33 @@ Cell VtParser::currentCell(uint32_t cp) const
 
 void VtParser::putChar(uint32_t cp)
 {
-    // Treat a NUL as a blank (some streams pad with 0x00).
-    if (cp == 0)
-        cp = ' ';
+    // No cell for a combining character, nor for a C1 control, which is one even in
+    // UTF-8.
+    int w = charWidth(cp);
+    if (w <= 0 || m_cols <= 0)
+        return;
+    if (w > m_cols) {
+        w  = 1;
+        cp = '?';
+    }
 
-    if (m_pendingWrap && m_autowrap) {
+    // A wide character does not go in the last column.
+    const bool noRoom = m_curCol + w > m_cols;
+    if ((m_pendingWrap || noRoom) && m_autowrap) {
         m_curCol = 0;
         index();
-        m_pendingWrap = false;
+    } else if (noRoom) {
+        m_curCol = m_cols - w;
     }
-    if (m_curCol >= m_cols)
-        m_curCol = m_cols - 1;
-    if (m_curRow >= m_rows)
-        m_curRow = m_rows - 1;
 
     m_screen.setCell(m_curCol, m_curRow, currentCell(cp));
+    if (w == 2)
+        m_screen.setCell(m_curCol + 1, m_curRow, currentCell(kWideContinuation));
 
-    if (m_curCol == m_cols - 1) {
-        m_pendingWrap = true;          // deferred wrap (LCF)
-    } else {
-        m_curCol++;
-        m_pendingWrap = false;
-    }
+    m_curCol += w;
+    m_pendingWrap = m_curCol >= m_cols;    // deferred wrap (LCF)
+    if (m_pendingWrap)
+        m_curCol = m_cols - 1;
 }
 
 void VtParser::index()
@@ -448,22 +426,20 @@ void VtParser::copyRow(int dstRow, int srcRow)
 
 void VtParser::blankRow(int row, int fromCol, int toCol)
 {
-    Cell blank = currentCell(' ');
-    blank.fg = ColorDefault;
-    blank.bg = ColorDefault;
-    blank.attrs = 0;
+    Cell blank;
+    blank.bg = m_bg;           // erased with the current background color (BCE)
     int lo = std::max(0, fromCol);
     int hi = std::min(m_cols - 1, toCol);
     for (int c = lo; c <= hi; ++c)
         m_screen.setCell(c, row, blank);
 }
 
-void VtParser::pushScrollbackRow(int row)
+void VtParser::pushScrollbackRow(const CellBuffer& buf, int row)
 {
     QVector<Cell> line;
-    line.reserve(m_cols);
-    for (int c = 0; c < m_cols; ++c)
-        line.append(m_screen.cellAt(c, row));
+    line.reserve(buf.cols());
+    for (int c = 0; c < buf.cols(); ++c)
+        line.append(buf.cellAt(c, row));
     m_scrollback.push_back(std::move(line));
     while (m_scrollback.size() > size_t(m_maxScrollback))
         m_scrollback.pop_front();
@@ -481,7 +457,7 @@ void VtParser::scrollUp(int n)
     // screen has none). Push them in order BEFORE the shift overwrites them.
     if (fullRegion && !m_altActive)
         for (int i = 0; i < n; ++i)
-            pushScrollbackRow(m_topMargin + i);
+            pushScrollbackRow(m_screen, m_topMargin + i);
 
     for (int r = m_topMargin; r <= m_bottomMargin - n; ++r)
         copyRow(r, r + n);
@@ -614,14 +590,23 @@ void VtParser::applySgr()
         return;
     }
 
+    // A ';' starts a parameter, a ':' one that belongs to it: 4:3 is a curly
+    // underline, not an underline and italics.
+    auto subParam = [this](int i) { return i < m_params.size() && ((m_subParams >> i) & 1); };
+
     for (int i = 0; i < m_params.size(); ++i) {
-        int v = m_params[i];
+        const int v = m_params[i];
         switch (v) {
         case 0: m_fg = m_bg = ColorDefault; m_attrs = 0; break;
         case 1: m_attrs |= AttrBold; break;
         case 2: m_attrs |= AttrDim; break;
         case 3: m_attrs |= AttrItalic; break;
-        case 4: m_attrs |= AttrUnderline; break;
+        case 4:
+            if (subParam(i + 1) && m_params[i + 1] == 0)
+                m_attrs &= ~AttrUnderline;
+            else
+                m_attrs |= AttrUnderline;
+            break;
         case 5: break;                       // blink (ignored)
         case 7: m_attrs |= AttrReverse; break;
         case 8: break;                       // conceal (ignored)
@@ -634,37 +619,12 @@ void VtParser::applySgr()
         case 30: case 31: case 32: case 33:
         case 34: case 35: case 36: case 37:
             m_fg = kAnsi16[v - 30]; break;
-        case 38: {
-            // 38;5;N  or  38;2;r;g;b
-            if (i + 1 < m_params.size() && m_params[i + 1] == 5) {
-                if (i + 2 < m_params.size()) m_fg = ansi256ToRgb(m_params[i + 2]);
-                i += 2;
-            } else if (i + 1 < m_params.size() && m_params[i + 1] == 2) {
-                if (i + 4 < m_params.size())
-                    m_fg = (clampChannel(m_params[i + 2]) << 16)
-                         | (clampChannel(m_params[i + 3]) << 8)
-                         | clampChannel(m_params[i + 4]);
-                i += 4;
-            }
-            break;
-        }
+        case 38: i = extendedColor(i, m_fg); break;
         case 39: m_fg = ColorDefault; break;
         case 40: case 41: case 42: case 43:
         case 44: case 45: case 46: case 47:
             m_bg = kAnsi16[v - 40]; break;
-        case 48: {
-            if (i + 1 < m_params.size() && m_params[i + 1] == 5) {
-                if (i + 2 < m_params.size()) m_bg = ansi256ToRgb(m_params[i + 2]);
-                i += 2;
-            } else if (i + 1 < m_params.size() && m_params[i + 1] == 2) {
-                if (i + 4 < m_params.size())
-                    m_bg = (clampChannel(m_params[i + 2]) << 16)
-                         | (clampChannel(m_params[i + 3]) << 8)
-                         | clampChannel(m_params[i + 4]);
-                i += 4;
-            }
-            break;
-        }
+        case 48: i = extendedColor(i, m_bg); break;
         case 49: m_bg = ColorDefault; break;
         case 90: case 91: case 92: case 93:
         case 94: case 95: case 96: case 97:
@@ -674,40 +634,77 @@ void VtParser::applySgr()
             m_bg = kAnsi16[v - 100 + 8]; break;
         default: break;
         }
+        while (subParam(i + 1))
+            ++i;
     }
+}
+
+// The color after a 38 or 48 at index `i`: 5;N or 2;r;g;b, or the same with colons,
+// where a color space can come before the three (2::r:g:b). A color there is none of
+// leaves `color` as it is. Returns the index of the last parameter taken.
+int VtParser::extendedColor(int i, uint32_t& color) const
+{
+    const int kind = param0(i + 1, -1);
+    if (kind == 5) {
+        const int n = param0(i + 2, -1);
+        if (n >= 0 && n <= 255)
+            color = ansi256ToRgb(n);
+        return i + 2;
+    }
+    if (kind != 2)
+        return i;
+    const bool colons = (m_subParams >> (i + 1)) & 1;
+    int first = i + 2;
+    if (colons && first + 3 < m_params.size() && ((m_subParams >> (first + 3)) & 1))
+        ++first;
+    if (first + 2 < m_params.size())
+        color = (clampChannel(m_params[first]) << 16)
+              | (clampChannel(m_params[first + 1]) << 8)
+              | clampChannel(m_params[first + 2]);
+    return first + 2;
 }
 
 // -----------------------------------------------------------------------------
 
-void VtParser::enterAltScreen(bool saveCursor)
+void VtParser::saveCursor()
+{
+    m_saved[m_altActive] = {m_curCol, m_curRow, m_fg, m_bg, m_attrs};
+}
+
+void VtParser::restoreCursor()
+{
+    const SavedCursor& saved = m_saved[m_altActive];
+    m_curCol = saved.col;
+    m_curRow = saved.row;
+    m_fg     = saved.fg;
+    m_bg     = saved.bg;
+    m_attrs  = saved.attrs;
+    clampCursor();
+    clearPendingWrap();
+}
+
+void VtParser::enterAltScreen(bool withCursor)
 {
     if (m_altActive)
         return;
-    if (saveCursor) {
-        m_saveCol = m_curCol; m_saveRow = m_curRow;
-        m_saveFg = m_fg; m_saveBg = m_bg; m_saveAttrs = m_attrs;
-    }
-    if (m_alt.cols() != m_cols || m_alt.rows() != m_rows) {
-        CellBuffer alt(m_cols, m_rows);
-        m_alt = std::move(alt);
-    }
-    m_alt.clear();
-    m_screen.swap(m_alt);
+    if (withCursor)
+        saveCursor();
+    m_other.resize(m_cols, m_rows);     // blank
+    m_screen.swap(m_other);
     m_altActive = true;
+    m_saved[1] = {};
     m_curCol = 0; m_curRow = 0;
     clearPendingWrap();
 }
 
-void VtParser::leaveAltScreen(bool restoreCursor)
+void VtParser::leaveAltScreen(bool withCursor)
 {
     if (!m_altActive)
         return;
-    m_screen.swap(m_alt);   // back to the normal buffer
+    m_screen.swap(m_other);             // back to the normal buffer
     m_altActive = false;
-    if (restoreCursor) {
-        m_curCol = m_saveCol; m_curRow = m_saveRow;
-        m_fg = m_saveFg; m_bg = m_saveBg; m_attrs = m_saveAttrs;
-    }
+    if (withCursor)
+        restoreCursor();
     clampCursor();
     clearPendingWrap();
 }
@@ -716,15 +713,23 @@ void VtParser::leaveAltScreen(bool restoreCursor)
 
 void VtParser::clearAll()
 {
-    if (m_altActive)
-        m_screen.clear();
-    else {
-        CellBuffer blank(m_cols, m_rows);
-        m_screen = std::move(blank);
-    }
+    m_screen.clear();
     m_scrollback.clear();
     m_curCol = 0; m_curRow = 0;
     clearPendingWrap();
+}
+
+void VtParser::reset()
+{
+    leaveAltScreen(false);
+    clearAll();
+    m_fg = m_bg = ColorDefault;
+    m_attrs = 0;
+    m_cursorVisible = true;
+    m_autowrap = true;
+    m_topMargin = 0;
+    m_bottomMargin = std::max(0, m_rows - 1);
+    m_saved[0] = m_saved[1] = {};
 }
 
 Cell VtParser::cellAt(int col, int row) const

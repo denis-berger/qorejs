@@ -40,7 +40,9 @@ The 3-row region stays pinned at the bottom; anything you `log()` (or
 | `regionHeight` | — | number of bottom rows the region owns |
 | `clearOnExit` | `false` | erase the region on exit (vs leave the final frame) |
 
-Methods: `log(text)` — push a line into the scrollback above the live region.
+Methods: `log(text)` — push one or more lines into the scrollback above the live
+region. Escape sequences in it are sent as they are, so a message can have colors;
+they end with the message.
 Signal: `logged(text)`.
 
 ## Scrollback logging

@@ -204,6 +204,9 @@ function servePeer(device, peer, refuse, closeTransport) {
     // `property string principal` gets a harmless Qt warning, docs that branch
     // declare it.
     var props = { ttyDevice: device };
+    // Telnet is a matter of raw TCP. Left to guess, the Screen would take a ws
+    // client on a slow link for one, before its handshake is here.
+    if (peer) props.ttyProtocol = "stream";
     if (peer && authzConfigured && peer.principal) props.principal = peer.principal;
     if (!s.load(docUrl, props)) {
         print("could not load", docName, ":", s.errorString);

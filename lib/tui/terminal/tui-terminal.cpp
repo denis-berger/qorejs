@@ -15,10 +15,9 @@ TuiTerminal::TuiTerminal(std::unique_ptr<TuiAnsiTty> tty, TuiTerminalConfig cfg,
     , m_cfg(cfg)
     , m_tier(m_tty ? m_tty->colorTier() : tui::ColorTier::Ansi16)
 {
-    // The escape timer fires when the KeyParser has sat in StEscape long
-    // enough to rule out a multi-byte sequence, flushing a bare ESC. Owned
-    // here (was created in TuiScreenBase::initTerminal); never started unless
-    // onTtyData runs, which requires start() -> the interactive path.
+    // The escape timer fires when nothing followed an ESC for long enough to
+    // rule out a multi-byte sequence, flushing a bare Escape. Never started
+    // unless onTtyData runs, which requires start() -> the interactive path.
     m_escapeTimer = new QTimer(this);
     m_escapeTimer->setSingleShot(true);
     connect(m_escapeTimer, &QTimer::timeout, this, &TuiTerminal::onEscapeTimeout);
@@ -174,6 +173,8 @@ void TuiTerminal::present(const TuiCursorInfo& cursor)
                                 m_back.rows() != m_front.rows());
     const bool force = !m_everRendered || m_forceFull || regionChanged;
 
+    m_back.mendWide();
+
     QByteArray out;
     if (m_diffEnabled && !force) {
         tui::emitDiff(m_front, m_back, m_tier, out, startRow);
@@ -226,11 +227,6 @@ void TuiTerminal::log(const QString& text)
     // no longer needs its own emitFull+tail path (the pre-amble below is the
     // only part that writes user text; present() redraws from m_back).
     const int regionTop = originRow();
-    const int H         = size().height();
-    const int lineCount = text.count(QLatin1Char('\n')) + 1;
-    int extra = H - lineCount;
-    if (extra < 0)
-        extra = 0;
 
     QByteArray pre;
     // Cursor to region top, clear to end of screen.
@@ -238,13 +234,18 @@ void TuiTerminal::log(const QString& text)
 
     // Print the log text + newlines to scroll it into scrollback. The tty is in
     // raw mode (OPOST off) for key reading, so a bare LF keeps its column and
-    // multi-line text staircases — emit CR+LF for embedded newlines.
+    // multi-line text staircases — emit CR+LF for embedded newlines. A newline
+    // at the end ends the last line, it is not an empty one.
     QString scrolled = text;
+    if (scrolled.endsWith(QLatin1Char('\n')))
+        scrolled.chop(1);
     scrolled.replace(QLatin1Char('\n'), QStringLiteral("\r\n"));
     pre += scrolled.toUtf8();
-    pre += '\n';
-    for (int i = 0; i < extra; ++i)
-        pre += '\n';
+    pre += "\x1b[0m";
+
+    // One newline per row of the region: wherever the text ended, below the region
+    // top or on the last row after scrolling, its last line is now right above it.
+    pre += QByteArray(size().height(), '\n');
 
     m_tty->write(pre);          // disturbs the glass (scrolls the region up)
 
@@ -263,12 +264,14 @@ void TuiTerminal::onTtyData(const QByteArray& bytes)
 
     m_keyParser.feed(bytes.constData(), static_cast<size_t>(bytes.size()));
 
-    if (m_keyParser.state() == tui::KeyParser::StEscape &&
-        !m_escapeTimer->isActive())
+    // From the last ESC on, not from the first: the bytes of a key may come one by
+    // one, and the timer of an earlier key must not cut this one in two.
+    if (m_keyParser.escapePending())
         m_escapeTimer->start(50);
+    else
+        m_escapeTimer->stop();
 
-    drainKeys();
-    drainMouse();
+    drainEvents();
 }
 
 // -----------------------------------------------------------------------------
@@ -276,8 +279,7 @@ void TuiTerminal::onTtyData(const QByteArray& bytes)
 void TuiTerminal::onEscapeTimeout()
 {
     m_keyParser.flushEscape();
-    drainKeys();
-    drainMouse();
+    drainEvents();
 }
 
 // -----------------------------------------------------------------------------
@@ -304,26 +306,28 @@ void TuiTerminal::onTtyColorTierChanged()
 
 // -----------------------------------------------------------------------------
 
-void TuiTerminal::drainKeys()
+void TuiTerminal::drainEvents()
 {
     while (m_keyParser.hasEvent()) {
-        tui::KeyEvent ev = m_keyParser.nextEvent();
+        const tui::InputEvent next = m_keyParser.nextEvent();
+        if (const auto* mouse = std::get_if<tui::MouseEvent>(&next)) {
+            emit mouseEvent(*mouse);
+            continue;
+        }
+        const tui::KeyEvent& ev = std::get<tui::KeyEvent>(next);
 
-        // Ctrl-C: stop the drain (no mouse events after) and let the host exit.
+        // Ctrl-C: let the host exit before it sees anything that came after. One
+        // that stays (the REPL) gets the rest in the next turn.
         // A Screen that forwards interrupts (interceptCtrlC == false) — e.g. one
         // hosting a Terminal emulator wired to a device shell — instead gets the
         // 0x03 delivered as a normal keyEvent to forward itself.
         if (ev.key == tui::Key(0x03) && m_interceptCtrlC) {
+            if (m_keyParser.hasEvent())
+                QMetaObject::invokeMethod(this, &TuiTerminal::drainEvents, Qt::QueuedConnection);
             emit interrupted();
             return;
         }
 
         emit keyEvent(ev);
     }
-}
-
-void TuiTerminal::drainMouse()
-{
-    while (m_keyParser.hasMouseEvent())
-        emit mouseEvent(m_keyParser.nextMouseEvent());
 }

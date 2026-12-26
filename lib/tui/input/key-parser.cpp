@@ -1,5 +1,7 @@
 #include "key-parser.h"
 
+#include <QByteArrayView>
+
 namespace tui {
 
 // -----------------------------------------------------------------------------
@@ -12,47 +14,34 @@ void KeyParser::feed(const char* data, size_t len)
 
 // -----------------------------------------------------------------------------
 
-bool KeyParser::hasEvent() const
+void KeyParser::emitKey(Key key, int modifiers, const QString& text)
 {
-    return !m_events.isEmpty();
+    m_events.append(KeyEvent(key, modifiers | m_heldModifiers, text));
+    m_heldModifiers = NoMod;
 }
 
 // -----------------------------------------------------------------------------
 
-KeyEvent KeyParser::nextEvent()
+bool KeyParser::escapePending() const
 {
-    return m_events.takeFirst();
-}
-
-// -----------------------------------------------------------------------------
-
-void KeyParser::emitEvent(const KeyEvent& ev)
-{
-    m_events.append(ev);
-}
-
-// -----------------------------------------------------------------------------
-
-bool KeyParser::hasMouseEvent() const
-{
-    return !m_mouseEvents.isEmpty();
-}
-
-// -----------------------------------------------------------------------------
-
-MouseEvent KeyParser::nextMouseEvent()
-{
-    return m_mouseEvents.takeFirst();
+    return m_state == Esc || m_state == Ss3 ||
+           (m_state == Csi && m_csiParamCount == 0 && !m_mouse);
 }
 
 // -----------------------------------------------------------------------------
 
 void KeyParser::flushEscape()
 {
-    if (m_state == StEscape) {
-        emitEvent(KeyEvent(Escape, NoMod, {}));
-        m_state = StIdle;
-    }
+    if (!escapePending())
+        return;
+    const State state = m_state;
+    m_state = Idle;
+    if (state == Esc)
+        emitKey(Escape);
+    else if (state == Ss3)
+        emitKey(Key('O'), Shift | Alt, QStringLiteral("O"));
+    else
+        emitKey(Key('['), Alt, QStringLiteral("["));
 }
 
 // -----------------------------------------------------------------------------
@@ -60,295 +49,270 @@ void KeyParser::flushEscape()
 void KeyParser::handleByte(uint8_t b)
 {
     switch (m_state) {
-    case StIdle:
-        if (b == 0x1B) {
-            m_state = StEscape;
-        } else if (b >= 0x20 && b <= 0x7E) {
-            int mod = NoMod;
-            if ((b >= 'A' && b <= 'Z') ||
-                QByteArrayView("!@#$%^&*()_+{}|:\"<>?~").contains(char(b)))
-                mod = Shift;
-            emitEvent(KeyEvent(static_cast<Key>(b), mod, QChar(b)));
-        } else if (b >= 0x01 && b <= 0x1A) {
-            if (b == 0x09)
-                emitEvent(KeyEvent(Tab, NoMod, {}));
-            else if (b == 0x0D)
-                emitEvent(KeyEvent(Enter, NoMod, {}));
-            else if (b == 0x08)
-                emitEvent(KeyEvent(Backspace, NoMod, {}));
-            else
-                emitEvent(KeyEvent(static_cast<Key>(b), Ctrl,
-                               QChar(static_cast<char16_t>(b + 0x40))));
-        } else if (b == 0x7F) {
-            emitEvent(KeyEvent(Backspace, NoMod, {}));
-        } else if (b >= 0xC0) {
-            if ((b & 0xE0) == 0xC0) {
-                m_utf8Accum = b & 0x1F;
-                m_utf8Remaining = 1;
-            } else if ((b & 0xF0) == 0xE0) {
-                m_utf8Accum = b & 0x0F;
-                m_utf8Remaining = 2;
-            } else if ((b & 0xF8) == 0xF0) {
-                m_utf8Accum = b & 0x07;
-                m_utf8Remaining = 3;
-            } else {
-                break;
-            }
-            m_state = StUtf8;
-        }
+    case Idle:
+        handleIdle(b);
         break;
 
-    case StEscape:
+    case Esc:
         if (b == '[') {
             m_csiParamCount = 0;
-            m_ss3Pending = false;
-            m_mousePending = false;
-            m_state = StCsiParam;
+            m_mouse = false;
+            m_state = Csi;
         } else if (b == 'O') {
-            m_ss3Pending = true;
-            m_csiParamCount = 0;
-            m_state = StCsiParam;
-        } else if (b >= 0x20 && b <= 0x7E) {
-            m_state = StIdle;
-            handleByte(b);
-            if (!m_events.isEmpty()) {
-                auto& ev = m_events.last();
-                ev.modifiers |= Alt;
-            }
-        } else if (b >= 0x01 && b <= 0x1A) {
-            m_state = StIdle;
-            handleByte(b);
-            if (!m_events.isEmpty()) {
-                auto& ev = m_events.last();
-                ev.modifiers |= Alt;
-            }
+            m_state = Ss3;
         } else if (b == 0x1B) {
-            emitEvent(KeyEvent(Escape, NoMod, {}));
+            emitKey(Escape);
         } else {
-            m_state = StIdle;
+            m_state = Idle;
+            m_heldModifiers = Alt;
+            handleIdle(b);
         }
         break;
 
-    case StCsiParam:
-        if (m_ss3Pending && b >= 0x40 && b <= 0x7E) {
-            m_ss3Pending = false;
-            m_state = StIdle;
-            handleSs3(b);
-            break;
+    case Ss3:
+        if (b >= '0' && b <= ';')
+            break;                      // a modifier, which some terminals put here
+        if (!handleSs3(b)) {
+            flushEscape();              // it was Alt+O after all
+            handleIdle(b);
         }
-        if (b == '<' && m_csiParamCount == 0) {
-            m_mousePending = true;
-            break;
-        }
-        if (b >= 0x30 && b <= 0x3F) {
-            if (m_csiParamCount < 16)
-                m_csiParams[m_csiParamCount++] = b;
+        break;
+
+    case Csi:
+        if (m_csiParamCount == 0 && !m_mouse && (b == '<' || b == '[')) {
+            if (b == '<')
+                m_mouse = true;
+            else
+                m_state = LinuxFn;
+        } else if (b >= 0x30 && b <= 0x3F) {
+            if (m_csiParamCount < kMaxParamBytes)
+                m_csiParams[m_csiParamCount] = b;
+            if (m_csiParamCount <= kMaxParamBytes)
+                ++m_csiParamCount;
         } else if (b >= 0x20 && b <= 0x2F) {
-            m_state = StCsiIntermed;
-        } else if (b >= 0x40 && b <= 0x7E) {
-            m_state = StIdle;
-            if (m_mousePending) {
-                m_mousePending = false;
+            m_state = CsiIntermed;
+        } else {
+            m_state = Idle;
+            if (b < 0x40 || b > 0x7E)
+                handleIdle(b);          // broken off: the byte is one of its own
+            else if (m_csiParamCount > kMaxParamBytes)
+                break;
+            else if (m_mouse)
                 dispatchMouse(b == 'M');
-            } else {
+            else
                 dispatchCsi(b);
-            }
-        } else {
-            m_state = StIdle;
         }
         break;
 
-    case StCsiIntermed:
-        if (b >= 0x20 && b <= 0x2F) {
-            // Accumulate intermediate bytes — not used, just skip.
-        } else if (b >= 0x40 && b <= 0x7E) {
-            m_state = StIdle;
-            dispatchCsi(b);
-        } else {
-            m_state = StIdle;
-        }
+    case CsiIntermed:
+        // No key has one. To the end of the sequence, then.
+        if (b >= 0x20 && b <= 0x3F)
+            break;
+        m_state = Idle;
+        if (b < 0x40 || b > 0x7E)
+            handleIdle(b);
         break;
 
-    case StUtf8:
-        if ((b & 0xC0) == 0x80) {
-            m_utf8Accum = (m_utf8Accum << 6) | (b & 0x3F);
-            if (--m_utf8Remaining == 0) {
-                m_state = StIdle;
-                QString text;
-                text.append(QChar::fromUcs4(m_utf8Accum));
-                emitEvent(KeyEvent(static_cast<Key>(m_utf8Accum), NoMod, text));
-            }
-        } else {
-            m_state = StIdle;
+    case LinuxFn:
+        m_state = Idle;
+        if (b >= 'A' && b <= 'E')
+            emitKey(Key(F1 + (b - 'A')));
+        else
+            handleIdle(b);
+        break;
+
+    case Utf8:
+        switch (m_utf8.feed(b)) {
+        case Utf8Decoder::More:
+            break;
+        case Utf8Decoder::Ready: {
+            m_state = Idle;
+            const uint32_t cp = m_utf8.codepoint();
+            if (cp >= 0xA0)             // below are the C1 controls, no keys
+                emitKey(Key(cp), NoMod, QString(QChar::fromUcs4(cp)));
+            m_heldModifiers = NoMod;
+            break;
+        }
+        case Utf8Decoder::Refused:
+            m_state = Idle;
+            m_heldModifiers = NoMod;
+            handleIdle(b);
+            break;
         }
         break;
     }
+}
+
+// -----------------------------------------------------------------------------
+
+// A byte that is not part of a sequence. After ESC it comes with Alt held.
+void KeyParser::handleIdle(uint8_t b)
+{
+    if (b == 0x1B) {
+        m_heldModifiers = NoMod;
+        m_state = Esc;
+    } else if (b >= 0x80) {
+        if (m_utf8.feed(b) == Utf8Decoder::More)
+            m_state = Utf8;
+        else
+            m_heldModifiers = NoMod;
+    } else if (b == 0x7F || b == 0x08) {
+        emitKey(Backspace);
+    } else if (b == 0x09) {
+        emitKey(Tab);
+    } else if (b == 0x0D) {
+        emitKey(Enter);
+    } else if (b == 0x00) {
+        emitKey(Null, Ctrl);            // Ctrl+Space, not a Space that ticks a box
+    } else if (b < 0x20) {
+        emitKey(Key(b), Ctrl, QString(QChar(char16_t(b + 0x40))));
+    } else {
+        int modifiers = NoMod;
+        if ((b >= 'A' && b <= 'Z') ||
+            QByteArrayView("!@#$%^&*()_+{}|:\"<>?~").contains(char(b)))
+            modifiers = Shift;
+        emitKey(Key(b), modifiers, QString(QChar(b)));
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+// Cursor and function keys with one letter, the same in CSI and SS3 form.
+static Key letterKey(uint8_t finalByte)
+{
+    switch (finalByte) {
+    case 'A': return Up;
+    case 'B': return Down;
+    case 'C': return Right;
+    case 'D': return Left;
+    case 'H': return Home;
+    case 'F': return End;
+    case 'P': return F1;
+    case 'Q': return F2;
+    case 'R': return F3;
+    case 'S': return F4;
+    default:  return Null;
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+// The keys a terminal sends as ESC O and a letter: F1 to F4, and in the application
+// modes a program may have left on, the cursor keys and the keypad. False: no such key.
+bool KeyParser::handleSs3(uint8_t finalByte)
+{
+    Key key = letterKey(finalByte);
+    QString text;
+    if (key == Null) {
+        if (finalByte == 'M') {
+            key = Enter;
+        } else if (finalByte >= 'j' && finalByte <= 'y') {   // * + , - . / 0 ... 9
+            key  = Key(finalByte - 0x40);
+            text = QChar(finalByte - 0x40);
+        } else {
+            return false;
+        }
+    }
+    m_state = Idle;
+    emitKey(key, NoMod, text);
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+
+int KeyParser::parseParams(int (&params)[4]) const
+{
+    int count = 0;
+    for (int i = 0; i < m_csiParamCount; ++i) {
+        const uint8_t c = m_csiParams[i];
+        if (c == ';') {
+            if (++count == 4)
+                return 4;
+        } else if (c >= '0' && c <= '9') {
+            params[count] = qMin(params[count] * 10 + (c - '0'), 99999);
+        }
+    }
+    return count + 1;
 }
 
 // -----------------------------------------------------------------------------
 
 void KeyParser::dispatchCsi(uint8_t finalByte)
 {
-    int params[4] = {};
-    int paramCount = 0;
-    int current = -1;
-    for (int i = 0; i < m_csiParamCount; ++i) {
-        uint8_t c = m_csiParams[i];
-        if (c == ';') {
-            if (paramCount < 4)
-                params[paramCount++] = (current < 0) ? 0 : current;
-            current = -1;
-        } else if (c >= '0' && c <= '9') {
-            if (current < 0)
-                current = 0;
-            current = current * 10 + (c - '0');
-        }
-    }
-    if (paramCount < 4)
-        params[paramCount++] = (current < 0) ? 0 : current;
-
-    int mods = NoMod;
-    if (paramCount >= 2 && params[1] > 1) {
-        static const int modMap[] = {
-            Shift,
-            Alt,
-            Shift | Alt,
-            Ctrl,
-            Shift | Ctrl,
-            Ctrl | Alt,
-            Shift | Ctrl | Alt,
-        };
-        int idx = params[1] - 2;
-        if (idx >= 0 && idx < 7)
-            mods = modMap[idx];
-    }
-
-    auto emitKey = [&](Key k) {
-        emitEvent(KeyEvent(k, mods, {}));
-    };
-
     if (finalByte == 'Z') {
-        emitEvent(KeyEvent(Tab, Shift, {}));
+        emitKey(Tab, Shift);
         return;
     }
 
-    switch (finalByte) {
-    case 'A': emitKey(Up);       return;
-    case 'B': emitKey(Down);     return;
-    case 'C': emitKey(Right);    return;
-    case 'D': emitKey(Left);     return;
-    case 'H': emitKey(Home);     return;
-    case 'F': emitKey(End);      return;
-    case 'P': emitKey(F1);       return;
-    case 'Q': emitKey(F2);       return;
-    case 'R': emitKey(F3);       return;
-    case 'S': emitKey(F4);       return;
-    default:
-        break;
+    int params[4] = {};
+    parseParams(params);
+
+    // xterm's encoding: 1 + shift + 2 * alt + 4 * ctrl
+    int modifiers = NoMod;
+    if (params[1] >= 2 && params[1] <= 8) {
+        const int held = params[1] - 1;
+        modifiers = (held & 1 ? Shift : 0) | (held & 2 ? Alt : 0) | (held & 4 ? Ctrl : 0);
     }
 
+    Key key = letterKey(finalByte);
     if (finalByte == '~') {
         switch (params[0]) {
-        case 2:  emitKey(Insert);  return;
-        case 3:  emitKey(Delete);  return;
-        case 5:  emitKey(PageUp);  return;
-        case 6:  emitKey(PageDown); return;
-        case 11: emitKey(F1);      return;
-        case 12: emitKey(F2);      return;
-        case 13: emitKey(F3);      return;
-        case 14: emitKey(F4);      return;
-        case 15: emitKey(F5);      return;
-        case 17: emitKey(F6);      return;
-        case 18: emitKey(F7);      return;
-        case 19: emitKey(F8);      return;
-        case 20: emitKey(F9);      return;
-        case 21: emitKey(F10);     return;
-        case 23: emitKey(F11);     return;
-        case 24: emitKey(F12);     return;
+        case 1:  case 7:  key = Home;     break;
+        case 4:  case 8:  key = End;      break;
+        case 2:           key = Insert;   break;
+        case 3:           key = Delete;   break;
+        case 5:           key = PageUp;   break;
+        case 6:           key = PageDown; break;
+        case 11: case 12: case 13: case 14: case 15:
+            key = Key(F1 + (params[0] - 11));
+            break;
+        case 17: case 18: case 19: case 20: case 21:
+            key = Key(F6 + (params[0] - 17));
+            break;
+        case 23: case 24:
+            key = Key(F11 + (params[0] - 23));
+            break;
         default:
             break;
         }
     }
-}
-
-// -----------------------------------------------------------------------------
-
-void KeyParser::handleSs3(uint8_t finalByte)
-{
-    switch (finalByte) {
-    case 'P': emitEvent(KeyEvent(F1, NoMod, {})); break;
-    case 'Q': emitEvent(KeyEvent(F2, NoMod, {})); break;
-    case 'R': emitEvent(KeyEvent(F3, NoMod, {})); break;
-    case 'S': emitEvent(KeyEvent(F4, NoMod, {})); break;
-    default:
-        break;
-    }
+    if (key != Null)
+        emitKey(key, modifiers);
 }
 
 // -----------------------------------------------------------------------------
 
 void KeyParser::dispatchMouse(bool press)
 {
-    // SGR mouse: ESC[<Cb;Cx;CyM or ESC[<Cb;Cx;Cym
-    // Cb encodes: bits 0-1 = button (0=left,1=middle,2=right),
-    //             bit 2 = shift, bit 3 = meta, bit 4 = ctrl,
-    //             bit 5 = scroll (64+button: 4=up,5=down),
-    //             bit 6 = movement.
+    // SGR mouse: ESC[<Cb;Cx;CyM, or m for a release. In Cb:
+    //   bits 0-1  the button, 0 left, 1 middle, 2 right
+    //   bits 2-4  shift, alt, ctrl
+    //   bit 5     the mouse moved
+    //   bit 6     the wheel, with bits 0-1: 0 up, 1 down, 2 left, 3 right
+    //   bit 7     a further button (back, forward)
     int params[4] = {};
-    int paramCount = 0;
-    int current = -1;
-    for (int i = 0; i < m_csiParamCount; ++i) {
-        uint8_t c = m_csiParams[i];
-        if (c == ';') {
-            if (paramCount < 4)
-                params[paramCount++] = (current < 0) ? 0 : current;
-            current = -1;
-        } else if (c >= '0' && c <= '9') {
-            if (current < 0)
-                current = 0;
-            current = current * 10 + (c - '0');
-        }
-    }
-    if (paramCount < 4)
-        params[paramCount++] = (current < 0) ? 0 : current;
-
-    if (paramCount < 3)
+    if (parseParams(params) < 3)
         return;
 
-    int cb = params[0];
-    int col = params[1] - 1; // SGR is 1-based
-    int row = params[2] - 1;
+    const int cb      = params[0];
+    const int button  = cb & 3;
+    const bool isWheel = cb & 64;
+    // There is no event for the further buttons, nor for the wheel sideways.
+    if (cb >= 128 || (isWheel && (button > 1 || !press)))
+        return;
 
     MouseEvent ev;
-    ev.col = col;
-    ev.row = row;
-    ev.modifiers = NoMod;
-    if (cb & 4)
-        ev.modifiers |= Shift;
-    if (cb & 8)
-        ev.modifiers |= Alt;
-    if (cb & 16)
-        ev.modifiers |= Ctrl;
-
-    int buttonBits = cb & 3;
-    bool isScroll  = (cb & 64) != 0;
-    bool isMove    = (cb & 32) != 0;
-
-    if (isScroll) {
-        ev.button = (buttonBits == 0) ? 4 : 5; // 4=scroll up, 5=scroll down
-        ev.action = (buttonBits == 0) ? MouseScrollUp : MouseScrollDown;
-    } else if (isMove) {
-        ev.button = buttonBits;
-        ev.action = MouseMove;
-    } else if (press) {
-        ev.button = buttonBits;
-        ev.action = MousePress;
+    ev.col = qMax(0, params[1] - 1);    // SGR counts from 1
+    ev.row = qMax(0, params[2] - 1);
+    ev.modifiers = (cb & 4 ? Shift : 0) | (cb & 8 ? Alt : 0) | (cb & 16 ? Ctrl : 0);
+    if (isWheel) {
+        ev.button = 4 + button;
+        ev.action = button == 0 ? MouseScrollUp : MouseScrollDown;
     } else {
-        ev.button = buttonBits;
-        ev.action = MouseRelease;
+        ev.button = button;
+        ev.action = (cb & 32) ? MouseMove : press ? MousePress : MouseRelease;
     }
-
-    m_mouseEvents.append(ev);
+    m_events.append(ev);
 }
 
 } // namespace tui

@@ -34,4 +34,9 @@ printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || { echo "FAIL: marker not rende
 printf '%s' "$out" | grep -q 'CLIENT_OK'       || { echo "FAIL: session did not tear down"; echo "$out"; exit 1; }
 printf '%s' "$out" | grep -q 'FAIL'            && { echo "FAIL: client assertion (see above)"; echo "$out"; exit 1; }
 
+# A client whose handshake takes longer than the second after which a silent peer
+# counts as telnet (review finding R9-18). Over ws there is no telnet.
+out=$(QOREJS_TEST_DELAY=1300 "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
+printf '%s' "$out" | grep -q 'CLIENT_OK' || { echo "FAIL: a slow client is not served"; echo "$out"; exit 1; }
+
 echo "OK"

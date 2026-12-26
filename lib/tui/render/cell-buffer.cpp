@@ -42,6 +42,29 @@ void CellBuffer::swap(CellBuffer& other) noexcept
 
 // -----------------------------------------------------------------------------
 
+void CellBuffer::mendWide()
+{
+    for (int r = 0; r < m_rows; ++r) {
+        bool leader = false;                       // the cell before is a wide one
+        for (int c = 0; c < m_cols; ++c) {
+            Cell& cell = m_cells[at(c, r)];
+            if (cell.ch == kWideContinuation) {
+                if (!leader)
+                    cell.ch = ' ';
+                leader = false;
+                continue;
+            }
+            leader = cell.ch >= 0x1100 && charWidth(cell.ch) == 2;
+            if (leader && (c + 1 >= m_cols || m_cells[at(c + 1, r)].ch != kWideContinuation)) {
+                cell.ch = ' ';
+                leader  = false;
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+
 const Cell& CellBuffer::cellAt(int col, int row) const
 {
     static const Cell kEmpty{};

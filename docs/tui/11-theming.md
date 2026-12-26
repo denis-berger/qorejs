@@ -219,7 +219,8 @@ Screen {
 
 - **Color depth.** Themes use 24-bit `0xRRGGBB`. On a truecolor terminal
   (`COLORTERM=truecolor`) colors are emitted exactly; on 256- or 16-color
-  terminals the emitter downsamples to the nearest available color.
+  terminals the emitter downsamples to the nearest available color. With 16 colors a
+  dark gray is number 8, "bright black", so that it can be read on black.
 - **No-theme parity.** With no theme in scope every role is unset, so output is
   byte-identical to a pre-theming app. Adding a theme never changes layout, only
   colors/attributes.

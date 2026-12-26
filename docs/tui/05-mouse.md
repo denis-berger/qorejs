@@ -72,7 +72,8 @@ A participating item emits, each carrying a `TuiMouseEvent`:
 | `wheel(ev)` | scroll wheel |
 
 `TuiMouseEvent` fields: `button`, `x`, `y` (cell coords), `modifiers`,
-`wheelDelta`, and `accepted`.
+`wheelDelta`, and `accepted`. `button` is `0` left, `1` middle, `2` right. There are
+no events for further buttons (back, forward) and for the wheel sideways.
 
 ```qml
 Item {

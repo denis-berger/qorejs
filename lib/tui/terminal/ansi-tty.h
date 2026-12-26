@@ -9,9 +9,9 @@
 // raw keystroke bytes in, plus the small out-of-band surface (size + caps +
 // raw-mode) that cannot travel in-band. Slice A of the terminal abstraction
 // (plans/011-tui-terminal-abstraction.md): the controlling-TTY impl is
-// LocalTtyAnsiTty (interactive), HeadlessTty covers the piped/non-tty path.
-// Later slices add SocketAnsiTty (QTcpSocket) and BufferAnsiTty (scripted
-// input + captured output) against this same interface.
+// LocalTtyAnsiTty (interactive), HeadlessTty covers the piped/non-tty path,
+// StreamTty and TelnetTty a peer over a device (AutoTty finds out which), and
+// BufferAnsiTty the tests.
 //
 // Note: write()/size() semantics are impl-specific. LocalTtyAnsiTty does a
 // fresh ioctl per size() call; HeadlessTty returns a fixed 80x24 and passes

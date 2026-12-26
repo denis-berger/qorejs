@@ -1,4 +1,5 @@
 #include "textedit.h"
+#include "text-cursor.h"
 
 #include "tui/render/unicode-width.h"
 #include "tui/input/key.h"
@@ -411,7 +412,7 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
         return true;
     case tui::Left:
         if (m_cursorCol > 0) {
-            m_cursorCol--;
+            m_cursorCol = tui::positionBefore(m_lines[m_cursorRow], m_cursorCol);
         } else if (m_cursorRow > 0) {
             m_cursorRow--;
             m_cursorCol = m_lines[m_cursorRow].size();
@@ -422,7 +423,7 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
         return true;
     case tui::Right:
         if (m_cursorCol < m_lines[m_cursorRow].size()) {
-            m_cursorCol++;
+            m_cursorCol = tui::positionAfter(m_lines[m_cursorRow], m_cursorCol);
         } else if (m_cursorRow < m_lines.size() - 1) {
             m_cursorRow++;
             m_cursorCol = 0;
@@ -485,7 +486,7 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
     }
 
     // Printable character input (0x20+ excludes control bytes 0x01–0x1F).
-    if (key >= 0x20 && key < tui::Escape && !text.isEmpty()) {
+    if (tui::isCharacter(key) && !text.isEmpty()) {
         // Overwrite mode replaces chars under the cursor within the current
         // line (up to its end) instead of shifting them right.
         int overwritten = m_overwriteMode
@@ -525,8 +526,9 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
     }
     case tui::Backspace:
         if (m_cursorCol > 0) {
-            m_lines[m_cursorRow].remove(m_cursorCol - 1, 1);
-            m_cursorCol--;
+            const int p = tui::positionBefore(m_lines[m_cursorRow], m_cursorCol);
+            m_lines[m_cursorRow].remove(p, m_cursorCol - p);
+            m_cursorCol = p;
             emit textChanged();
             ensureCursorVisible();
             emitCursorChanged();
@@ -555,7 +557,8 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
         return true;
     case tui::Delete:
         if (m_cursorCol < m_lines[m_cursorRow].size()) {
-            m_lines[m_cursorRow].remove(m_cursorCol, 1);
+            const int p = tui::positionAfter(m_lines[m_cursorRow], m_cursorCol);
+            m_lines[m_cursorRow].remove(m_cursorCol, p - m_cursorCol);
             emit textChanged();
             if (m_appearance) {
                 markAppearanceDirty();

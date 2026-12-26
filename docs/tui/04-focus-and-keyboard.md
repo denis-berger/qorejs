@@ -66,8 +66,15 @@ Screen {
 }
 ```
 
-- `key` — the Qt key code (`Qt.Key_Up`, `Qt.Key_Escape`, …).
-- `text` — the typed character (empty for non-text keys).
+- `key` — for a character its code point (`"a".charCodeAt(0)`, `0x20ac` for `€`); for
+  any other key the Qt key code, as `Key.Up` or `Qt.Key_Up`. With `Ctrl` a letter is
+  its control byte (`Ctrl+A` is `1`), and `Ctrl+Space` is `Key.Null`.
+- `text` — the typed character (empty for non-text keys). With `Ctrl` it is the
+  letter, so look at `lastModifiers` where that matters.
+
+A terminal does not send every combination. `Ctrl+I`, `Ctrl+M` and `Ctrl+H` are the
+bytes of `Tab`, `Enter` and `Backspace` and arrive as these, and `Alt` with a key is
+the same as `Escape` and the key right after it (within 50 ms).
 
 ### Consuming a key: `acceptKey()`
 

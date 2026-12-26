@@ -1,4 +1,6 @@
 #include "raw-mode.h"
+
+#include "tui/terminal/fd-write.h"
 #include "tui/terminal/restore-sequences.h"
 
 #include <atomic>
@@ -34,7 +36,9 @@ static struct termios g_origTermios{};
 static bool           g_termiosSaved = false;
 // false = restore needs to run; true = already restored / nothing to do.
 static std::atomic<bool> g_restored{true};
-static bool g_hooksInstalled = false;
+
+// How long the restore waits for room in a terminal that takes nothing, in ms.
+static constexpr int kRestoreTimeout = 200;
 
 // -----------------------------------------------------------------------------
 
@@ -43,17 +47,14 @@ static void doRestore() noexcept
     bool expected = false;
     if (!g_restored.compare_exchange_strong(expected, true))
         return;
-    if (g_mouseTracking) {
-        ssize_t m = ::write(STDOUT_FILENO, kDisableMouse, kDisableMouseLen);
-        (void)m;
-    }
+    if (g_mouseTracking)
+        tui::writeAll(STDOUT_FILENO, kDisableMouse, kDisableMouseLen, kRestoreTimeout);
     if (g_termiosSaved) {
         tcsetattr(STDIN_FILENO, TCSANOW, &g_origTermios);
     }
     const char*    seq = g_altScreen ? kRestoreAlt    : kRestoreInline;
     const unsigned len = g_altScreen ? kRestoreAltLen : kRestoreInlineLen;
-    ssize_t r = ::write(STDOUT_FILENO, seq, len);
-    (void)r;
+    tui::writeAll(STDOUT_FILENO, seq, len, kRestoreTimeout);
 }
 
 // -----------------------------------------------------------------------------
@@ -76,15 +77,19 @@ static void atexitHandler() noexcept
 
 // -----------------------------------------------------------------------------
 
-static void installHooksOnce()
+static void installHooks()
 {
-    if (g_hooksInstalled)
-        return;
-    g_hooksInstalled = true;
-    std::atexit(atexitHandler);
+    static const bool atexitDone = (std::atexit(atexitHandler), true);
+    (void)atexitDone;
+
+    // Only signals that would end the process unseen. One that the script handles
+    // (onSignal) or that is ignored (SIGHUP under nohup) stays as it is.
     for (int s : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL,
                   SIGHUP, SIGTERM, SIGINT}) {
-        std::signal(s, signalRestoreHandler);
+        struct sigaction now{};
+        if (::sigaction(s, nullptr, &now) == 0 && !(now.sa_flags & SA_SIGINFO)
+            && now.sa_handler == SIG_DFL)
+            std::signal(s, signalRestoreHandler);
     }
 }
 
@@ -92,7 +97,7 @@ static void installHooksOnce()
 
 RawMode::RawMode(bool altScreen)
 {
-    installHooksOnce();
+    installHooks();
     g_altScreen = altScreen;
     if (tcgetattr(STDIN_FILENO, &m_orig) == 0) {
         m_termiosSaved = true;
@@ -104,8 +109,7 @@ RawMode::RawMode(bool altScreen)
     }
     const char*    seq = altScreen ? kEnterAlt    : kEnterInline;
     const unsigned len = altScreen ? kEnterAltLen : kEnterInlineLen;
-    ssize_t r = ::write(STDOUT_FILENO, seq, len);
-    (void)r;
+    tui::writeAll(STDOUT_FILENO, seq, len);
     g_restored.store(false);
     m_active = true;
 }

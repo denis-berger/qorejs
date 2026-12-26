@@ -35,7 +35,7 @@ constexpr uint32_t kWideContinuation = 0;
 
 // The six characters drawn for a box border.  Default is the single-line set
 // (┌┐└┘─│); a glyph theme swaps in double/rounded/thick/ascii/none via
-// tui::borderGlyphs() (src/tui/tui-glyphs.h).  All forms are 1 cell wide so
+// tui::borderGlyphs() (tui-glyphs.h).  All forms are 1 cell wide so
 // the border footprint is identical regardless of preset.
 struct BorderGlyphs {
     uint32_t tl = U'┌', tr = U'┐', bl = U'└', br = U'┘';
@@ -57,6 +57,9 @@ public:
     // behind a modal overlay.
     void applyDim();
     void swap(CellBuffer& other) noexcept;
+    // Half a wide character becomes a space. What is painted over one half leaves
+    // the other behind; sent like that, it would move the rest of its line.
+    void mendWide();
 
     const Cell& cellAt(int col, int row) const;
     void        setCell(int col, int row, const Cell& c);

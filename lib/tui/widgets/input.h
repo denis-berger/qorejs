@@ -68,6 +68,7 @@ protected:
 
 private:
     void ensureCursorVisible();
+    void deleteWordBefore();
 
     QString m_text;
     QString m_placeholderText;

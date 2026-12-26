@@ -148,11 +148,14 @@ QByteArray TuiTerminalView::keyToBytes(const tui::KeyEvent& e) const
     const int mod = e.modifiers;
     QByteArray out;
 
-    // Ctrl-letter range: the key code IS the control byte (0x03 = Ctrl-C, ...).
-    if (key >= 0x01 && key <= 0x1A) {
-        out.append(static_cast<char>(key));
-        return out;
-    }
+    // Alt with a key that has a byte of its own is ESC and that byte. (The keys
+    // below that are a sequence have the modifier in it.)
+    const QByteArray alt = (mod & tui::Alt) ? "\x1b" : "";
+
+    // Ctrl-letter range: the key code IS the control byte (0x03 = Ctrl-C, ...),
+    // and Ctrl+Space is NUL.
+    if (key < 0x20 && (mod & tui::Ctrl))
+        return alt + char(key);
 
     // Modifier-aware CSI suffix for arrows / Home / End. xterm encodes a held
     // modifier as a second param: 1 + shift + 2*alt + 4*ctrl (>= 2 when held).
@@ -173,8 +176,8 @@ QByteArray TuiTerminalView::keyToBytes(const tui::KeyEvent& e) const
 
     switch (key) {
     case tui::Tab:       return "\t";
-    case tui::Backspace: out.append(static_cast<char>(0x7f)); return out;   // DEL
-    case tui::Enter:     return m_newline.toUtf8();
+    case tui::Backspace: return alt + '\x7f';   // DEL
+    case tui::Enter:     return alt + m_newline.toUtf8();
     case tui::Escape:    return "\x1b";
     case tui::Up:    csi('A'); return out;
     case tui::Down:  csi('B'); return out;
@@ -203,8 +206,8 @@ QByteArray TuiTerminalView::keyToBytes(const tui::KeyEvent& e) const
 
     // Printable (ASCII or a UTF-8 codepoint). Named keys reach here with empty
     // text; real printables — and UTF-8 — carry their bytes in `text`.
-    if (key >= 0x20 && !e.text.isEmpty())
-        return e.text.toUtf8();
+    if (tui::isCharacter(key) && !e.text.isEmpty())
+        return alt + e.text.toUtf8();
 
     return out;   // empty: unmapped, dropped
 }

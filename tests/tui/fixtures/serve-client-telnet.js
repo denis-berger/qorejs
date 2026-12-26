@@ -15,7 +15,7 @@ if (!port) { print("usage: serve-client-telnet.js <port>"); exit(1); }
 
 function B(arr) { return new Uint8Array(arr).buffer }   // IAC is 0xFF: no JS string
 function naws(cols, rows) {
-    return B([255, 250, 31, 0, (cols >> 8) & 255, cols & 255,
+    return B([255, 250, 31, (cols >> 8) & 255, cols & 255,
               (rows >> 8) & 255, rows & 255, 255, 240]);
 }
 function textOf(ab) {

@@ -207,10 +207,18 @@ echo locally, or every command appears twice.
 | `scrollbackRows()` | method | rows currently in history |
 
 Understood: C0 controls, CSI cursor/erase/scroll/insert-delete, SGR
-(16/256/truecolor + bold/dim/italic/underline/reverse), DECSTBM scroll region,
-DECSC/DECRC, autowrap, and `?25`/`?7`/`?1049` (alt-screen). OSC/DCS strings are
-parsed and discarded. `LF` is cooked (CR+LF), so a device's bare `\n` does not
-staircase.
+(16/256/truecolor + bold/dim/italic/underline/reverse, with `;` or `:`), DECSTBM
+scroll region, DECSC/DECRC, autowrap, and `?25`/`?7`/`?1049` (alt-screen). OSC/DCS
+strings and charset designations are parsed and discarded. `LF` is cooked (CR+LF),
+so a device's bare `\n` does not staircase.
+
+- Erased cells take the current background color, as in xterm.
+- A wide character (CJK, emoji) takes two cells; a combining mark is dropped.
+- When the widget gets lower, the screen scrolls so that the line of the cursor
+  stays, and what leaves it at the top goes into the history. Lines are not wrapped
+  anew when it gets narrower.
+- The remote end must be told the new size itself: the widget sends nothing on a
+  resize.
 
 ```qml
 Terminal {

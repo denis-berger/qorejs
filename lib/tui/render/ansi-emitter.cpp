@@ -1,8 +1,11 @@
 #include "ansi-emitter.h"
 
+#include "ansi-palette.h"
 #include "unicode-width.h"
 
 #include <QByteArray>
+
+#include <algorithm>
 #include <cstdlib>
 
 namespace tui {
@@ -43,9 +46,24 @@ int quantize256(uint8_t r, uint8_t g, uint8_t b)
 
 // -----------------------------------------------------------------------------
 
-// Trivial 4-bit pick: bit 0=R, 1=G, 2=B, 3=bright (any channel > 192).
+// One of the 16 colors itself keeps its number. Any other: bit 0=R, 1=G, 2=B,
+// 3=bright (any channel > 192). A dark color is not black yet: a text in it would be
+// gone on a dark background, so a dark gray is number 8 and dark red number 1.
 int quantize16(uint8_t r, uint8_t g, uint8_t b)
 {
+    const uint32_t rgb = (uint32_t(r) << 16) | (uint32_t(g) << 8) | b;
+    for (int i = 0; i < 16; ++i)
+        if (kAnsi16[i] == rgb)
+            return i;
+
+    const int high = std::max({r, g, b});
+    if (high < 72)
+        return 0;
+    if (high < 128) {
+        const int bits = (r > high / 2 ? 1 : 0) | (g > high / 2 ? 2 : 0) | (b > high / 2 ? 4 : 0);
+        return bits == 7 ? 8 : bits;
+    }
+
     int idx = 0;
     if (r > 127)
         idx |= 1;

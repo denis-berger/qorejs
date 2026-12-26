@@ -119,13 +119,10 @@ public:
     void setInterceptCtrlC(bool v) { m_interceptCtrlC = v; }
 
     // --- inline scrollback (InlineBottom only) ---
-    // Scrolls `text` into the real scrollback above the region (its own direct
-    // write — present() emits no user text), then redraws the region in place by
-    // setting m_forceFull and calling present(). The redraw is visually-identical
-    // to the old parallel emitFull+tail, not byte-identical: present's forced
-    // path emits a leading CUP+ED (redundant — emitFull repaints every cell) and
-    // one trailing SGR reset instead of two. See plans/011-tui-terminal-abstraction.md
-    // §5.2 / §8.6.
+    // Scrolls `text` (one or more lines) into the real scrollback above the region
+    // (its own direct write — present() emits no user text), then redraws the
+    // region in place by setting m_forceFull and calling present(). Escape
+    // sequences in the text are passed on, so a message can have colors.
     void log(const QString& text);
 
     // --- test seams ---
@@ -149,12 +146,11 @@ signals:
     void closed();
 
 private:
-    void onTtyData(const QByteArray& bytes);   // feed KeyParser, start escape timer, drain
+    void onTtyData(const QByteArray& bytes);   // feed KeyParser, (re)start escape timer, drain
     void onEscapeTimeout();                    // flushEscape + drain
     void onTtySizeChanged();                   // emit termResized (clamp is the Screen's job)
     void onTtyColorTierChanged();              // §7.1: refresh cached tier + force a full re-emit
-    void drainKeys();                          // KeyParser -> keyEvent; 0x03 -> interrupted + return
-    void drainMouse();                         // KeyParser mouse -> mouseEvent
+    void drainEvents();                        // KeyParser -> keyEvent / mouseEvent / interrupted
     void appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,
                               int startRow) const;
     // Build the teardown bytes (tui::restoreSequence) from placement + mouse

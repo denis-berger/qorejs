@@ -34,13 +34,13 @@ Screen {
         onNewConnection: {
             function B(arr) { return new Uint8Array(arr).buffer }
             function ttype(name) {
-                var a = [255, 250, 24, 0, 73, 83]        // IAC SB TTYPE IS ...
+                var a = [255, 250, 24, 0]                // IAC SB TTYPE IS ...
                 for (var i = 0; i < name.length; i++) a.push(name.charCodeAt(i))
                 a.push(255); a.push(240)                 // IAC SE
                 return B(a)
             }
             function naws(cols, rows) {
-                return B([255, 250, 31, 0, (cols >> 8) & 255, cols & 255,
+                return B([255, 250, 31, (cols >> 8) & 255, cols & 255,
                           (rows >> 8) & 255, rows & 255, 255, 240])
             }
             function textOf(bytes) {                     // bytes -> latin-1 text

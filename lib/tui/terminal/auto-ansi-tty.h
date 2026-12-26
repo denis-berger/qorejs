@@ -5,20 +5,23 @@
 #include "tui/terminal/telnet-ansi-tty.h"
 
 #include <QByteArray>
+#include <QByteArrayView>
 #include <QIODevice>
 #include <QPointer>
 #include <QTimer>
 
 // AutoTty — the host's default ttyDevice wrapper: it owns the device, reads
 // NOTHING until the peer speaks, and picks the wire protocol by the FIRST
-// inbound byte — 0xFF (IAC) is a stock telnet client (TelnetTty), anything
-// else is a qorejs stream peer (StreamTty, whose frame types are 0x01-0x03).
+// inbound byte — 0x01 to 0x03 is the type of a frame, so a qorejs stream peer
+// (StreamTty); anything else is a stock telnet client (TelnetTty), which opens
+// with 0xFF (IAC) or with what its user types.
 // A silent peer is decided telnet after a second: a stream client must speak
 // first (its handshake IS the protocol), and a passive telnet client waits
-// for the server to offer. One port serves both; the host does no sniffing of
-// its own (a host-side peek races the tty's readyRead — the buffered first
-// bytes would be seen by nobody: this class decides where bytes are consumed,
-// so it cannot miss them).
+// for the server to offer. Over a slow link that may be wrong: when a handshake
+// comes after all, the peer is a stream one from then on. One port serves both;
+// the host does no sniffing of its own (a host-side peek races the tty's
+// readyRead — the buffered first bytes would be seen by nobody: this class
+// decides where bytes are consumed, so it cannot miss them).
 //
 // Until the decision, the tty mirrors StreamTty's not-ready state (ready()
 // false, size 80x24): nothing renders, exactly as a framed peer that has not
@@ -49,10 +52,13 @@ public:
             const QByteArray bytes = m_device->readAll();
             if (bytes.isEmpty())
                 return;                       // spurious; wait for real bytes
+            if (m_guessed && bytes.startsWith(kHandshake))
+                forgetGuess();
+            m_guessed = false;
             if (m_inner)
                 inject(bytes);
             else
-                decide(quint8(bytes[0]) == 0xff, bytes);   // IAC = telnet
+                decide(quint8(bytes[0]) < 1 || quint8(bytes[0]) > 3, bytes);
         });
         connect(device, &QIODevice::readChannelFinished, this, [this] {
             if (!m_device || m_inner)
@@ -61,13 +67,13 @@ public:
         });
         // A PASSIVE telnet client (busybox telnet, some terminal apps) never
         // opens with IAC — it waits for the server to speak first. A qorejs
-        // stream peer ALWAYS speaks first (its handshake is the protocol), so
-        // silence past this window is safe to read as telnet: decide and send
-        // the negotiation offer. A stream client that has not handshaked
-        // within a second is not following the protocol anyway.
+        // stream peer speaks first (its handshake is the protocol), so silence
+        // past this window is read as telnet: send the negotiation offer.
         QTimer::singleShot(1000, this, [this] {
-            if (m_device && !m_inner)
+            if (m_device && !m_inner) {
+                m_guessed = true;
                 decide(true, {});
+            }
         });
     }
 
@@ -94,6 +100,17 @@ public:
     }
 
 private:
+    // How a handshake frame starts: its type, and a length below 64 kB. Nobody
+    // types that.
+    static constexpr QByteArrayView kHandshake{"\x03\0\0", 3};
+
+    void forgetGuess()
+    {
+        m_device->setParent(this);       // or it would go with the wrapper
+        delete m_inner;
+        m_inner = nullptr;
+    }
+
     // Telnet-vs-stream decision + the handoff of the sniffed first read.
     void decide(bool telnet, const QByteArray& first)
     {
@@ -124,5 +141,6 @@ private:
     TuiAnsiTty* m_inner = nullptr;      // not QPointer: it is our child
     QByteArray  m_restore;
     bool        m_telnet    = false;
+    bool        m_guessed   = false;    // telnet, because nothing came
     bool        m_altScreen = false;
 };

@@ -11,12 +11,9 @@ class RawMode;
 // LocalTtyAnsiTty — the single controlling-TTY implementation of TuiAnsiTty.
 // Naturally a singleton: one controlling terminal per process. ALL the
 // process-global fd/signal mess that used to live in TuiScreenBase now lives
-// here (plans/011-tui-terminal-abstraction.md Slice A):
-//
-//   Step 1: output/caps indirection — write/size/isInteractive/colorTier.
-//   Step 2: stdin read → dataReceived.
-//   Step 3: SIGWINCH self-pipe + handler → sizeChanged.
-//   Step 4 (this file): RawMode (termios + alt-screen + atexit/signal restore).
+// here (plans/011-tui-terminal-abstraction.md Slice A): output and size, stdin →
+// dataReceived, SIGWINCH → sizeChanged, and RawMode (termios, alt-screen,
+// atexit/signal restore).
 class LocalTtyAnsiTty : public TuiAnsiTty {
     Q_OBJECT
 public:
