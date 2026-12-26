@@ -46,6 +46,18 @@ on(function (s) { s.w.scrollY = 2; });
 on(function (s) { t.click(2, 1); });
 on(function (s) { check("one that is larger stays where it is", [s.l.currentIndex, s.w.scrollY], [3, 2]); });
 
+// The scroll bar has a column of its own, while there is one (R15-7).
+doc("property int n: 5; property alias i: i; ScrollView { id: w; width: 6; height: 3; Vbox { id: i; Tui.fillWidth: true; Repeater { model: s.n; delegate: Label { text: 'abcde' + index } } } }");
+on(function (s) { check("beside the content", [s.i.width, t.rows()], [5, ["abcde█", "abcde█", "abcde"]]); s.w.showScrollBar = false; });
+on(function (s) { check("no bar", [s.i.width, t.rows()], [6, ["abcde0", "abcde1", "abcde2"]]); s.w.showScrollBar = true; });
+on(function (s) { check("again", s.i.width, 5); s.n = 3; });
+on(function (s) { check("not needed any more", [s.i.width, t.rows()], [6, ["abcde0", "abcde1", "abcde2"]]); s.n = 4; });
+on(function (s) { check("needed again", s.i.width, 5); s.w.height = 4; });
+on(function (s) { check("a higher view", [s.i.width, t.rows().length], [6, 4]); });
+// Text that needs the bar only because of the bar gets none.
+doc("property alias i: i; ScrollView { id: w; width: 6; height: 2; Vbox { id: i; Tui.fillWidth: true; Label { wrap: true; Tui.fillWidth: true; text: 'aaa bb cc' } } }");
+on(function (s) { check("text that just fits", [s.i.width, t.rows()], [6, ["aaa bb", "cc"]]); });
+
 // The content was drawn as a whole into a buffer of its size.
 doc("ScrollView { id: w; width: 9; height: 3; contentWidth: 70000; contentHeight: 70000; Vbox { " + lines(3) + " } }");
 on(function (s) { check("a content of any size", t.rows()[1], "l1"); s.w.scrollY = 69000; });

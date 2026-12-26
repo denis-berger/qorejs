@@ -16,6 +16,8 @@
   sends an event to a host-owned object (e.g. `setParent` → `ChildAdded`)
   clears the record's origin. Keep the emit path event-free.
 - Fullscreen apps call `Log.muteChain(true)`.
+- `Log` is also in workers: a `Logger` belongs to its thread (`Logger::forName()`), backends
+  to the main one (`addBackend()` and `callbackBackend()` refuse a worker).
 - A backend warns about itself with `report()`, never `qWarning()`: it would get its own
   warning, warn again, and so on. Records carry `via` for that, the backends they came from.
 - Values from a script: a wrong one is `LogCore::misuse()` (a TypeError through the reporter

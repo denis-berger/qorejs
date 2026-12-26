@@ -125,6 +125,11 @@ public:
     // here before that; default 32 MiB as there).
     Q_INVOKABLE void   setMaximumBodySize(qint64 bytes);
     Q_INVOKABLE qint64 maximumBodySize() const { return m_maximumBodySize; }
+    // Seconds a connection may stay without a request, or without its answer being
+    // read; -1 = no limit. Default 60 (Qt has the setting since 6.10, with 15).
+    // WebSockets and requests a handler still works on do not count.
+    Q_INVOKABLE void setKeepAliveTimeout(int seconds);
+    Q_INVOKABLE int  keepAliveTimeout() const { return m_keepAlive < 0 ? -1 : m_keepAlive / 1000; }
     // A larger WebSocket message ends its connection with 1009. For sockets
     // accepted from now on; default 32 MiB.
     Q_INVOKABLE void   setMaxAllowedIncomingMessageSize(qint64 bytes) { m_maximumMessage = bytes; }
@@ -195,6 +200,8 @@ private:
 
     // Accepted connections, by HttpConnection::keyOf().
     void addConnection(QTcpSocket* socket);
+    bool makeRoom();
+    void applyConfiguration();
     HttpConnection* arrived(const QHttpServerRequest& request);
     bool refuseTooLarge(const QHttpServerRequest& request, HttpAnswer& to) const;
     quint16 startListening(QTcpServer* server, const QString& host, quint16 port);
@@ -219,6 +226,8 @@ private:
     bool                     m_wsInstalled = false;
 
     qint64 m_maximumBodySize;
+    int    m_keepAlive = 60 * 1000;      // ms, -1 = no limit
+    bool   m_toldFull  = false;
     qint64 m_maximumMessage;
     qint64 m_maximumBacklog = -1;
 

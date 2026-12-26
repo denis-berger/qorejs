@@ -21,8 +21,8 @@ class Logger : public QObject {
 public:
     explicit Logger(QLoggingCategory* cat, QObject* parent = nullptr);
 
-    // Cached process-wide, never freed. Owned by the creating thread — create
-    // on the host thread.
+    // Cached per thread, freed with it: a worker's engine must not share an object
+    // with the main one.
     static Logger* forName(const QString& name);
 
     Q_INVOKABLE void dbg(const QJSValue& a, const QJSValue& b = omitted(),

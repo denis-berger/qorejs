@@ -36,6 +36,7 @@ public:
     // Border and padding stay around the content.
     int  contentOriginX() const override { return contentRect().x() - x(); }
     int  contentOriginY() const override { return contentRect().y() - y(); }
+    int  contentBarColumns() const override { return m_barColumns; }
     void applyLayoutResults() override;
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
     // A viewport is sized by its flex parent, not its content: never let the
@@ -51,6 +52,8 @@ protected:
     int  takeGeometryChanges() override;
     void emitGeometryChanges(int changes) override;
     void reveal(const QRect& area) override;
+    // Columns at the right edge that are not the content's, with content of that height.
+    virtual int barColumns(int contentHeight) const { Q_UNUSED(contentHeight) return 0; }
     // Draw what is behind the children: `buf` is the window on the content.
     virtual void paintBackground(tui::CellBuffer& buf) { Q_UNUSED(buf) }
 
@@ -69,14 +72,19 @@ protected:
     // else the natural size measured from the separate content layout pass.
     int  effContentWidth() const;
     int  effContentHeight() const;
-    int  viewportWidth() const  { return contentRect().width(); }
+    int  viewportWidth() const  { return contentRect().width() - m_barColumns; }
     int  viewportHeight() const { return contentRect().height(); }
+
+    void layoutContent();
 
     YGNodeRef m_contentRoot = nullptr;
     int  m_measuredContentWidth = 0;
     int  m_measuredContentHeight = 0;
     Scroll m_scrollX;
     Scroll m_scrollY;
+    int   m_barColumns = 0;
+    QSize m_barView;             // the size of the view, and the height of the content,
+    int   m_barHeight = 0;       // for which that was worked out
     bool m_atYEndSeen = true;    // what the last atYEndChanged() was about
     tui::CellBuffer m_window;    // what is seen of the content
 };

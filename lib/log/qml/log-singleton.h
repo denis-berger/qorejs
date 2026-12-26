@@ -37,7 +37,8 @@ public:
     //   Log.addBackend(fb)
     Q_INVOKABLE QObject* fileBackend(const QString& path);
 
-    // `fn(record)` with the history() map, on the main thread, one loop turn late.
+    // `fn(record)` with the history() map, on the main thread, one loop turn late. A
+    // TypeError in a worker, whose functions cannot run there; so is addBackend().
     Q_INVOKABLE QObject* callbackBackend(const QJSValue& fn);
 
     // Record from another process, same map shape as history(); missing

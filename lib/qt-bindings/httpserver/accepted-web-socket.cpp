@@ -1,8 +1,11 @@
 #include "accepted-web-socket.h"
+#include "gc-pin.h"
 #include "js-args.h"
 
 #include <QHostAddress>
 #include <QNetworkRequest>
+
+#include <utility>
 
 JsWebSocket::JsWebSocket(std::unique_ptr<QWebSocket> socket, HttpConnection* connection,
                          qint64 maximumBacklog, QObject* parent)
@@ -25,7 +28,8 @@ JsWebSocket::JsWebSocket(std::unique_ptr<QWebSocket> socket, HttpConnection* con
                         QStringLiteral("the peer reads too slowly"));
         else
             emit closed(m_cause.code(m_socket), m_cause.reason(m_socket));
-        deleteLater();
+        m_socket->deleteLater();
+        handToScript(this);
     });
 }
 
@@ -33,20 +37,26 @@ JsWebSocket::JsWebSocket(std::unique_ptr<QWebSocket> socket, HttpConnection* con
 
 qint64 JsWebSocket::bytesToWrite() const
 {
-    return m_socket->bytesToWrite() + (m_connection ? m_connection->encryptedBytesToWrite() : 0);
+    return (m_socket ? m_socket->bytesToWrite() : 0)
+         + (m_connection ? m_connection->encryptedBytesToWrite() : 0);
 }
 
 bool JsWebSocket::hasRoom()
 {
     if (m_dropped)
         return false;
+    if (!m_socket || m_socket->state() != QAbstractSocket::ConnectedState) {
+        if (!std::exchange(m_warned, true))
+            qWarning("WebSocket.send: the connection is closed, the message is lost");
+        return false;
+    }
     if (m_maximumBacklog < 0 || bytesToWrite() <= m_maximumBacklog)
         return true;
     m_dropped = true;
     qWarning("HttpServer: %s does not read, %lld bytes wait for it — dropped",
              qPrintable(peerAddress()), qlonglong(bytesToWrite()));
     // Queued: `closed` makes a host destroy the document this very send came from.
-    QMetaObject::invokeMethod(m_socket, [s = m_socket] { s->abort(); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(m_socket, [s = m_socket.data()] { s->abort(); }, Qt::QueuedConnection);
     return false;
 }
 
@@ -61,11 +71,14 @@ qint64 JsWebSocket::send(const QJSValue& message)
 
 void JsWebSocket::ping(const QJSValue& payload)
 {
-    m_socket->ping(payload.isString() ? payload.toString().toUtf8() : QByteArray());
+    if (m_socket)
+        m_socket->ping(payload.isString() ? payload.toString().toUtf8() : QByteArray());
 }
 
 void JsWebSocket::close(int code, const QString& reason)
 {
+    if (!m_socket)
+        return;
     m_socket->close(QWebSocketProtocol::CloseCode(code), reason);
     abortWhenStalled(m_socket, [this] { return bytesToWrite(); });
 }
@@ -88,6 +101,8 @@ QObject* JsWebSocket::device()
 QVariantMap JsWebSocket::requestHeaders() const
 {
     QVariantMap out;
+    if (!m_socket)
+        return out;
     const QNetworkRequest request = m_socket->request();
     for (const QByteArray& name : request.rawHeaderList())
         out.insert(QString::fromLatin1(name), QString::fromLatin1(request.rawHeader(name)));

@@ -102,6 +102,14 @@ static void aliasLogSingleton(QQmlEngine* engine)
 
 // -----------------------------------------------------------------------------
 
+void aliasSingletons(QQmlEngine& engine)
+{
+    aliasQoreSingletons(&engine);
+    aliasLogSingleton(&engine);     // also installs the message handler of the log
+}
+
+// -----------------------------------------------------------------------------
+
 Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
                          const RuntimeOptions& opts)
 {
@@ -189,13 +197,7 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     // dir and must add it before loading the document that imports them).
     installAddImportPath(engine);
 
-    // Bare-global aliases for the host-portable Qore singletons (needs the
-    // import path set above).
-    aliasQoreSingletons(&engine);
-
-    // Bare-global alias for the Log singleton (also installs the dispatch
-    // handler eagerly — see aliasLogSingleton).
-    aliasLogSingleton(&engine);
+    aliasSingletons(engine);
 
     // Shared REPL evaluation core — the seam for interactive front-ends.
     // `qorejs -i` calls Repl directly in C++; a telnet/Tui front-end reaches

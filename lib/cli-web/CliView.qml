@@ -106,6 +106,7 @@ Div {
         errText = ""
         closeForm()
         outText = ""
+        ++reports
         verbArgs = ""
         if (!current) return
         refresh()
@@ -183,6 +184,9 @@ Div {
         var opts = core.args(verbArgs)
         report(opts.errors ? { ok: false, errors: opts.errors } : core.exec(normPath, cv.name, opts))
     }
+    // How often something was reported: what a verb says later is of no interest any more
+    // when there was something else since, or another page.
+    property int reports: 0
     function exportNode() {
         var env = core.exec(normPath, 'export', {})
         if (env && env.ok) showOut(true, env.text === "" ? "(nothing to export)" : env.text)
@@ -239,7 +243,11 @@ Div {
     // A verb/remove result: text (or the first error) into the output pane,
     // then re-read — the write may have changed the rows.
     function report(env, quietOk) {
-        if (env && env.ok) {
+        var mine = ++reports
+        if (env && env.pending) {
+            showOut(true, "…")
+            env.pending.then(function (end) { if (mine === reports) report(end) })
+        } else if (env && env.ok) {
             if (!quietOk) showOut(true, env.text !== undefined && env.text !== "" ? env.text : "ok")
         } else {
             showOut(false, env && env.errors && env.errors.length

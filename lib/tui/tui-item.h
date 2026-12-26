@@ -379,6 +379,7 @@ public:
     // contentScrollX/Y to map clipped descendants into screen space.  Default 0.
     virtual int contentOriginX() const { return 0; }
     virtual int contentOriginY() const { return 0; }
+    virtual int  contentBarColumns() const { return 0; }    // at its right edge
 
     // Reports the 0-based buffer cell and DECSCUSR shape of this item's text
     // cursor (same coords the item writes in paint()).  Returns false if the

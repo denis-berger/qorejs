@@ -97,6 +97,8 @@ void HttpAnswer::sendFile(const QString& path, const QHttpHeaders& headers)
                          m_connection, &HttpConnection::answered);
     m_responder->write(file.release(), headers);
     m_responder.reset();
+    if (m_connection)
+        m_connection->sendingFile();
 }
 
 // -----------------------------------------------------------------------------

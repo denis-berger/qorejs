@@ -16,7 +16,9 @@ file("none.qml", "Vbox { }");
 file("need.qml", "Vbox { signal done(var result); required property int need }");
 file("stay.qml", "Vbox { signal done(var result); Input { focus: true } }");
 
-var quit = false, got = [], core = cli.tree({ a: cli.resource({ schema: { name: "string" } }) });
+var quit = false, got = [], core = cli.tree(cli.container({
+    verbs: [cli.verb("late", function () { return new Promise(function (ok) { setTimeout(function () { ok("said later"); }, 1); }); })],
+    children: { a: cli.resource({ schema: { name: "string" } }) } }));
 var r = cli.runTui(core);
 function open(name, props) {
     core.openModal("file://" + dir + "/" + name, props || {}).then(function (v) { got.push(v); }, function (e) { got.push(String(e.message).split(": ").pop()); });
@@ -28,6 +30,10 @@ function step(name, props, want) {
 function key(text) { r.ttySendInput(text); }
 
 t.run([].concat(
+    [
+        function () { key("late\r"); }, function () {}, function () {},
+        function () { check("a verb that is done later", /said later/.test(r.ttyCapturedOutput() + ""), true); }
+    ],
     step("once.qml", { give: 5 }, [5]),
     step("gone.qml", {}, ["the modal was destroyed"]),
     step("none.qml", {}, ["file://" + dir + "/none.qml must declare `signal done(var result)`"]),

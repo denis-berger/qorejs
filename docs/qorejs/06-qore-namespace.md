@@ -649,6 +649,16 @@ The two WebSocket settings apply to connections accepted from then on. Set a bac
 limit when you broadcast to peers you do not know; without one, a peer that stops
 reading grows the process for as long as you send.
 
+**Idle connections.** `setKeepAliveTimeout(seconds)` (default 60, -1 = no limit) is how
+long a connection may stay without a request, or without its answer being read. Every
+byte buys a millisecond, so a slow but steady upload goes on. WebSockets and requests your
+handler still works on do not count. When the process runs out of files (`ulimit -n`), the
+server closes the connections that have been idle longest, so a new client is served
+however many others hold a connection open. Without idle ones it takes no new connection until
+there are files again, and so does a `QTcpServer`.
+
+An accepted `WebSocket` that is closed can still be called: `send()` returns 0 and warns.
+
 **HTTPS.** `listenTls(certFile, keyFile, host = "0.0.0.0", port = 0, keyAlgo =
 "rsa", passphrase = "")` binds over TLS instead of `listen()`: it loads the PEM
 certificate + private key and serves through a `QSslServer`. If an intermediate CA
@@ -886,6 +896,8 @@ under `qoreml`. Properties are BlueZ's names, lowerCamel.
   `errorOccurred(message)` (also `errorString`) and drops `active` back to
   false. `released()` fires when BlueZ drops the object (adapter off).
 - Keeps the process alive from register until unregistered.
+- After a restart of bluetoothd an element registers again. The `lib/bluez-*.js` modules
+  below, the same as Promise APIs, do not: take the elements for anything that runs long.
 - `adapter` (`"hci0"`); `bus: "session"` is for tests only (no BlueZ
   there: the export stays, a test drives it with gdbus). Any other `bus` but
   `"system"` is an error.

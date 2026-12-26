@@ -27,8 +27,17 @@ void TuiScrollView::setShowScrollBar(bool v)
     if (m_showScrollBar == v)
         return;
     m_showScrollBar = v;
+    m_barView = {};
     emit showScrollBarChanged();
     scheduleRender();
+}
+
+// -----------------------------------------------------------------------------
+
+int TuiScrollView::barColumns(int contentHeight) const
+{
+    const QRect view = contentRect();
+    return m_showScrollBar && view.width() > 1 && contentHeight > view.height() ? 1 : 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -42,7 +51,7 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier)
     const int ch = qMax(effContentHeight(), vh);
     const int scrollY = m_scrollY.now;
 
-    if (m_showScrollBar && ch > vh && vw > 0) {
+    if (m_barColumns) {
         // The scrollbar thumb lives on the screen buffer at the item's rect, so
         // it draws through the painter (unlike the content, which renders into
         // the private content buffer above and is blitted in).

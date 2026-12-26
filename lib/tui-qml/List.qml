@@ -7,6 +7,7 @@
 // lib/tui/widgets/list.cpp (the styledText highlight path).
 import QtQml
 import Tui
+import "styled-text.js" as Styled
 
 Item {
     id: root
@@ -65,48 +66,7 @@ Item {
                     spans.push({ start: pos[pi] | 0, length: 1,
                                  fg: hHlFg, bg: hHlBg, attrs: hHlAttrs });
             }
-            _paintStyled(p, prefW, r, hModel[idx], s.fg, s.bg, s.attrs, spans);
-        }
-    }
-
-    // Mirror of TuiPainter::styledText (lib/tui/tui-painter.cpp) — see
-    // Label.qml for the full rationale. Duplicated verbatim so the two default-
-    // skin appearances stay in step with the one C++ implementation.
-    function _paintStyled(p, col, row, str, baseFg, baseBg, baseAttrs, spans) {
-        var n = str.length;
-        if (n === 0) return;
-        if (!spans || spans.length === 0) {
-            p.text(col, row, str, baseFg, baseBg, baseAttrs);
-            return;
-        }
-        var fg = [], bg = [], at = [];
-        for (var i = 0; i < n; ++i) { fg[i] = baseFg; bg[i] = baseBg; at[i] = baseAttrs; }
-        for (var k = 0; k < spans.length; ++k) {
-            var sp = spans[k];
-            var a = Math.max(0, sp.start | 0);
-            var b = Math.min(n, (sp.start | 0) + (sp.length | 0));
-            var sfg = (sp.fg === undefined) ? -1 : (sp.fg | 0);
-            var sbg = (sp.bg === undefined) ? -1 : (sp.bg | 0);
-            var sat = (sp.attrs === undefined) ? 0 : (sp.attrs | 0);
-            for (var j = a; j < b; ++j) {
-                if (sfg >= 0) fg[j] = sfg;
-                if (sbg >= 0) bg[j] = sbg;
-                at[j] |= sat;
-            }
-        }
-        var curCol = col, i = 0;
-        while (i < n) {
-            var j = i + 1;
-            while (j < n) {
-                var lo = str.charCodeAt(j);
-                if (lo >= 0xDC00 && lo <= 0xDFFF) { ++j; continue; }   // low surrogate
-                if (fg[j] === fg[i] && bg[j] === bg[i] && at[j] === at[i]) { ++j; continue; }
-                break;
-            }
-            var run = str.substring(i, j);
-            p.text(curCol, row, run, fg[i], bg[i], at[i]);
-            curCol += Render.textWidth(run);
-            i = j;
+            Styled.paint(p, prefW, r, hModel[idx], s.fg, s.bg, s.attrs, spans);
         }
     }
 }

@@ -122,6 +122,17 @@ JSON-serialized messages. See
 and key handlers — e.g. `Key.Return`, `Key.Escape`, `Key.F1`, and
 `Mod.Ctrl` / `Mod.Shift` / `Mod.Alt` / `Mod.Meta`. OR them as bit flags.
 
+## Where classes differ
+
+Names follow the Qt class behind each wrapper, so they are not the same everywhere:
+
+| | |
+|---|---|
+| A failure is signalled as | `errorOccurred`; by `WebSocket` and `RttSession` as `error` |
+| `listen()` returns | a bool (`QTcpServer`), the port or 0 (`HttpServer`) |
+| `lastError()` returns | a map with `text` (SQL), a string (`QDBusConnection`, `QDBusInterface`) |
+| `readLine(max)` | files and `QTextStream` take a maximum; sockets, serial ports and processes do not |
+
 ## Notes
 
 - Optional Qt modules (Network / Sql / DBus / SerialPort) are **not** eager

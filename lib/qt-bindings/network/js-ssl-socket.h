@@ -52,6 +52,7 @@ public:
     // --- connection ---
     Q_INVOKABLE void connectToHostEncrypted(const QString& host, int port);
     Q_INVOKABLE void connectToHost(const QString& host, int port);
+    Q_INVOKABLE void connectToHost(const QString& host, int port, int openMode);
     Q_INVOKABLE void disconnectFromHost();
 
     Q_INVOKABLE bool waitForConnected(int msecs = 30000);

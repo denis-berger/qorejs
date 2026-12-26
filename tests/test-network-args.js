@@ -20,6 +20,7 @@ refused(RangeError, "QTcpSocket.connect",  function () { tcp.connectToHost("127.
 refused(RangeError, "QTcpSocket.connect with a mode", function () { tcp.connectToHost("127.0.0.1", -1, 3) });
 refused(RangeError, "QSslSocket.connectEncrypted", function () { tls.connectToHostEncrypted("127.0.0.1", 70000) });
 refused(RangeError, "QSslSocket.connect",  function () { tls.connectToHost("127.0.0.1", 70000) });
+refused(RangeError, "QSslSocket.connect with a mode", function () { tls.connectToHost("127.0.0.1", 70000, 3) });
 refused(RangeError, "QUdpSocket.bind",     function () { udp.bind(70000) });
 refused(RangeError, "QUdpSocket.bindAddress", function () { udp.bindAddress("127.0.0.1", -5) });
 refused(RangeError, "QUdpSocket.write",    function () { udp.writeDatagram("x", "127.0.0.1", 70000) });

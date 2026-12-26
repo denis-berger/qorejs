@@ -2,6 +2,7 @@
 
 #include <QTcpServer>
 #include <QtQmlIntegration>
+#include "accept-guard.h"
 #include "gc-pin.h"
 
 class EventTracker;
@@ -63,5 +64,6 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
+    AcceptGuard m_guard { this };
     GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
 };

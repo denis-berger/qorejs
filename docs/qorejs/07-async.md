@@ -99,7 +99,7 @@ onmessage = function (args) {
 > which arrives as `args[0]` here.
 
 API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
-`w.onmessage = fn`, `w.terminate()`.
+`w.onmessage = fn`, `w.onerror = fn`, `w.terminate()`.
 
 - **Messages are JSON-serialized** across threads (`JSON.stringify` /
   `JSON.parse` in each engine). Only JSON types survive: **cycles throw
@@ -114,8 +114,14 @@ API (main-thread side): `new Worker(scriptPath)`, `w.postMessage(data)`,
 - **`terminate()` stops JavaScript at once**, also an endless loop. A blocking
   native call (`p.waitForFinished(-1)`, a long query) runs to its end; if one is
   still running when the script exits, the process waits for it for 2 s.
-- **Uncaught errors are printed to stderr** with the worker's script name, as is a
-  script that cannot be opened. The worker and the main script carry on.
+- **Uncaught errors go to `w.onerror`**, as does a script that cannot be opened:
+  `args[0]` is `{ message, stack }`. Without a handler they are printed to stderr with the
+  worker's script name. The worker and the main script carry on either way. An error in a
+  timer or a signal handler of the worker is only printed.
+- **`exit(code)` in a worker ends the whole process**, not only the worker.
+- **A worker has the globals of a main script**, except `onSignal`, `addImportPath`,
+  `importPaths`, `Session` and `repl`. Its `Log` is the same log, but `Log.addBackend()` and
+  `Log.callbackBackend()` throw a `TypeError` there: set backends up in the main script.
 - **Children you start and do not wait for** (`QProcess`) keep running after the
   script exits. Those of a worker you `terminate()` are killed.
 

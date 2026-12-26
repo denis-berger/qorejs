@@ -10,8 +10,6 @@
 #include <QLoggingCategory>
 #include <QMessageLogger>
 #include <QMetaType>
-#include <QMutex>
-#include <QMutexLocker>
 #include <QStringList>
 #include <QVariant>
 #include <QtGlobal>
@@ -27,9 +25,10 @@ const QJSValue& Logger::omitted()
 
 Logger* Logger::forName(const QString& name)
 {
-    static QMutex mutex;
-    static QHash<QString, Logger*> cache;
-    QMutexLocker lock(&mutex);
+    struct Cache : QHash<QString, Logger*> {
+        ~Cache() { qDeleteAll(*this); }
+    };
+    static thread_local Cache cache;
     auto it = cache.constFind(name);
     if (it != cache.constEnd())
         return *it;

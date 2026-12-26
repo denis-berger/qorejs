@@ -45,6 +45,14 @@ void JsSslSocket::connectToHost(const QString& host, int port)
     }
 }
 
+void JsSslSocket::connectToHost(const QString& host, int port, int openMode)
+{
+    if (const auto p = portArg(this, port)) {
+        retainTracker();
+        QSslSocket::connectToHost(host, *p, QIODevice::OpenMode(openMode));
+    }
+}
+
 void JsSslSocket::disconnectFromHost()
 {
     QSslSocket::disconnectFromHost();

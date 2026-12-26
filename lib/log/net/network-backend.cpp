@@ -11,7 +11,11 @@
 #include <QTcpSocket>
 #include <QUdpSocket>
 #include <QSysInfo>
+#include <QTimer>
 #include <QUrl>
+
+#include <sys/resource.h>
+#include <unistd.h>
 
 #include <utility>
 
@@ -27,6 +31,50 @@ constexpr qsizetype kMaxClientLine = 64 * 1024;
 constexpr int kMaxClients = 32;
 constexpr int kLastRedialMs = 30000;
 constexpr int kReportEveryMs = 60000;
+
+// Qt does not notice when accept() finds no free file: the event loop spins, with a whole
+// CPU core. So a client that would take one of the last files is closed, and the server
+// rests until there are more. (qorejs has the same in lib/qore-core/accept-guard.h, which
+// this library cannot use.)
+class LogServer : public QTcpServer {
+public:
+    using QTcpServer::QTcpServer;
+
+protected:
+    void incomingConnection(qintptr descriptor) override
+    {
+        if (!isScarce(descriptor)) {
+            QTcpServer::incomingConnection(descriptor);
+            return;
+        }
+        ::close(int(descriptor));
+        pauseAccepting();
+        rest();
+    }
+
+private:
+    // A new file always gets the lowest free number.
+    static bool isScarce(qintptr descriptor)
+    {
+        rlimit limit;
+        if (getrlimit(RLIMIT_NOFILE, &limit) != 0 || limit.rlim_cur == RLIM_INFINITY)
+            return false;
+        return rlim_t(descriptor) >= limit.rlim_cur - qMin<rlim_t>(16, limit.rlim_cur / 4);
+    }
+
+    void rest()
+    {
+        QTimer::singleShot(1000, this, [this] {
+            const int probe = ::dup(int(socketDescriptor()));
+            if (probe >= 0)
+                ::close(probe);
+            if (probe < 0 || isScarce(probe))
+                rest();
+            else
+                resumeAccepting();
+        });
+    }
+};
 
 } // namespace
 
@@ -248,7 +296,7 @@ void NetworkBackend::pump()
 
 bool NetworkBackend::ensureServer()
 {
-    auto* server = new QTcpServer(this);
+    auto* server = new LogServer(this);
     const QHostAddress addr = m_host.isEmpty() ? QHostAddress(QHostAddress::Any)
                                                : QHostAddress(m_host);
     if (!server->listen(addr, static_cast<quint16>(m_port))) {

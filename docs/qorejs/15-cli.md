@@ -59,7 +59,9 @@ cli.verb("restart", function (node, opts) { return "restarting " + opts.params.s
          { service: { type: "enum", values: ["ntp", "network"], required: true } }, "restart a service")
 ```
 
-`run` returns text, or `{ ok: false, errors: [{ msg }] }`; what it throws is shown as
+`run` returns text, or `{ ok: false, errors: [{ msg }] }`, or a promise of one of them if
+it takes a while: the prompt stays usable, and the text or the failure is shown when the
+verb is done. What it throws is shown as
 an error. With a schema for `params`, `opts.params` is checked and complete. With an
 array (`[]`) the verb is free-form: it gets `opts.args`, the words after it,
 `opts.rawArgs`, the same as they were typed, and in `opts.params` those with a `=`.
@@ -103,8 +105,8 @@ are listed at the end. **An imported file is a program**: it may have `js` lines
 
 | | |
 |---|---|
-| `tree.dispatch(line)` | run a line, returns the text |
-| `tree.dispatchOk(line)` | `{ ok, text }`, for an exit code |
+| `tree.dispatch(line, later)` | run a line, returns the text. `later(text)` gets what a verb with a promise says when it is done; without it that goes to `console.log` |
+| `tree.dispatchOk(line)` | `{ ok, text }`, for an exit code; with `pending`, a promise of the same, while a verb is not done |
 | `tree.exec(path, verb, opts)` | without the grammar: `{ ok, items, schema }` or `{ ok: false, errors: [{ field, msg }] }`. `opts`: `params`, `where`, `selector`, or `ids`, the ids of rows |
 | `tree.replay(text)` | `import` from a text |
 | `tree.complete(line, cursor)`, `tree.help(line)`, `tree.prompt()` | for a front-end of your own |
@@ -117,9 +119,12 @@ A tool that takes its command from the shell and starts the CLI without one:
 ```js
 var args = argv.slice(1);
 if (args.length) {
-    var r = tree.dispatchOk(args.map(cli.quote).join(" "));
-    if (r.text) print(r.text);
-    exit(r.ok ? 0 : 1);
+    var end = function (r) {
+        if (r.text) print(r.text);
+        if (r.pending) r.pending.then(end);
+        else exit(r.ok ? 0 : 1);
+    };
+    end(tree.dispatchOk(args.map(cli.quote).join(" ")));
 } else {
     cli.runTui(tree);
 }

@@ -47,7 +47,7 @@ the `Open` button.
 | `open` | `false` | show/hide; the master switch |
 | `modal` | `true` | keep all keys and clicks from the background while open |
 | `closeOnEscape` | `true` | `Escape` closes it, if it is the topmost one with this set |
-| `closeOnClickOutside` | `false` | a background click closes it |
+| `closeOnClickOutside` | `false` | a click beside it closes it. When it is not `modal`, the click also counts for what it hit: a button that toggles the popup opens it again |
 | `dim` | `true` | dim the background behind the panel |
 
 Methods: `close()`, `toggle()`. Signals: `opened()`, `closed()`.

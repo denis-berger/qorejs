@@ -55,10 +55,14 @@ public:
 - A socket releases the tracker on `stateChanged(Unconnected)`: `disconnected` never
   comes for a connection that never was.
 - HttpServer API: `docs/qorejs/06-qore-namespace.md`. Pieces: `HttpConnection` (one per
-  accepted socket: body limit, `closed`, bytes unsent; Qt shows none of it before 6.11),
+  accepted socket: body limit, keep-alive time, `closed`, bytes unsent; Qt shows none of it
+  before 6.10),
   `HttpAnswer` (the one place a response is written, HEAD included), `StaticMount`,
   `JsWebSocket`. Never `setReadBufferSize()` on its sockets: Qt waits for the whole body
-  there and stalls. Memory bounds: `tests/test-http-limits.sh`.
+  there and stalls. Memory bounds: `tests/test-http-limits.sh`, idle connections and
+  files: `tests/test-http-idle.sh`.
+- A `QTcpServer` of ours has an `AcceptGuard` (`accept-guard.h`): Qt does not notice when
+  `accept()` finds no free file, and spins.
 
 ## V4 quirks for bindings (numbers per `plans/014-v4-quirks.md`)
 

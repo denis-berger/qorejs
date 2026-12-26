@@ -39,7 +39,9 @@ def run(keys):
                 if not d: return
                 out.extend(d)
     def send(s,t=0.3): os.write(fd,s); drain(t)
-    drain(0.8)
+    end=time.time()+20
+    while b"eth0" not in out and time.time()<end: drain(0.1)
+    drain(0.2)
     for s,t in keys: send(s,t)
     try: _,status=os.waitpid(pid,0); code=os.waitstatus_to_exitcode(status)
     except Exception: code=-1

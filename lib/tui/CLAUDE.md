@@ -86,7 +86,8 @@ dialog can open.
 - `mousePressEvent()` of a widget starts with `if (!isLeftPress(ev)) return;`.
 - `clipsChildren()` containers paint into a `CellBuffer` that is a window on a larger surface
   (`setOrigin()`): never make a buffer as large as the content. The view follows the focus in
-  `revealFocused()` / `reveal()`.
+  `revealFocused()` / `reveal()`. The scroll bar has a column of its own
+  (`TuiViewport::barColumns()`): count with `viewportWidth()`, not with `contentRect()`.
 
 ## Quirks (numbers per `plans/014-v4-quirks.md`)
 

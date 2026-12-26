@@ -22,7 +22,8 @@ returned `Error` taken for thrown. `evaluateJs`/`importJs`/`JsCaller`
 `js-args.h`: `engineOf(this)` is a wrapper's engine, however it was made — never keep
 one per thread or per plugin, sessions share both. `portArg` (RangeError), `bytesOf`/
 `bytesOrText` (ArrayBuffer and typed arrays). `handToScript()` (`gc-pin.h`) gives an
-object that has done its work to the garbage collector.
+object that has done its work to the garbage collector. `accept-guard.h` is header-only,
+for plugins that link Qt Network.
 
 Hard exit (`plans/done/015-hard-exit.md`): `QCommandLineParser.process()`/
 `showHelp`/`showVersion` throw a sentinel recognized at the `engine.evaluate`

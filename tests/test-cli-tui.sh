@@ -36,7 +36,9 @@ def drain(t):
             except OSError: d=b""
             if not d: return
             out.extend(d)
-drain(0.8)
+end=time.time()+20
+while b"cli]" not in out and time.time()<end: drain(0.1)
+drain(0.2)
 # sys<TAB> -> system, Enter navigates; then back to /, into /interface, print,
 # add a row, print again, ? help; Ctrl-D quits.
 for s in [b"sys", b"\t", b"\r",

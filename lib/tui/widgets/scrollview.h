@@ -28,6 +28,7 @@ protected:
     // its parent instead of collapsing to 0 — its content is laid out separately
     // and never sizes the viewport.
     bool fillsByDefault() const override { return true; }
+    int  barColumns(int contentHeight) const override;
 
 private:
     bool m_showScrollBar = true;

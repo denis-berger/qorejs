@@ -33,9 +33,12 @@ if (args[0] === "--view") {
 } else if (args.length) {
     // One-shot: the same grammar a human types at the prompt. The shell took the quotes
     // away, quote() puts them back.
-    var out = core.dispatchOk(args.map(cli.quote).join(" "));
-    if (out.text) print(out.text);
-    exit(out.ok ? 0 : 1);
+    var end = function (out) {
+        if (out.text) print(out.text);
+        if (out.pending) out.pending.then(end);     // a verb that is not done yet
+        else exit(out.ok ? 0 : 1);
+    };
+    end(core.dispatchOk(args.map(cli.quote).join(" ")));
 } else {
     cli.runTui(core);
 }

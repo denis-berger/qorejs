@@ -9,6 +9,7 @@
 #include "register-all.h"
 #include "require.h"
 #include "runner.h"
+#include "runtime-setup.h"
 #include "timers.h"
 
 #include <QCoreApplication>
@@ -60,6 +61,12 @@ static QString stringifyInEngine(QJSEngine& engine, JsCaller& call,
 // is cleared by ~JsWorker, the worker-side pointers by the worker thread before
 // its engine goes; whoever reads one holds the mutex while using it.
 
+struct WorkerError {
+    QString message;
+    QString stack;
+    QString text;       // both, and the script, to be printed
+};
+
 struct JsWorker::Link {
     QMutex      mutex;
     JsWorker*   owner      = nullptr;   // lives in the creating thread
@@ -67,19 +74,38 @@ struct JsWorker::Link {
     QObject*    inbox      = nullptr;
     QEventLoop* loop       = nullptr;
     QStringList pending;                // posted before the inbox existed
+    QList<WorkerError> errors;          // for the owner to take
     bool        started    = false;     // the inbox exists, or has existed
     bool        terminated = false;
+
+    void report(const WorkerError& error);
 };
 
 // -----------------------------------------------------------------------------
 
+// The owner decides what becomes of it, in its own thread: the script that made the
+// worker may set `onerror` only after the worker has failed.
+void JsWorker::Link::report(const WorkerError& error)
+{
+    QMutexLocker lock(&mutex);
+    if (owner && !terminated) {
+        errors.append(error);
+        QMetaObject::invokeMethod(owner, [w = owner] { w->takeErrors(); }, Qt::QueuedConnection);
+    } else {
+        lock.unlock();
+        qWarning("%s", qPrintable(error.text));
+    }
+}
+
 // A worker has no console of its own to show a stack on; name the script.
-static void reportWorkerError(const QString& script, const JsOutcome& outcome)
+static void reportWorkerError(JsWorker::Link& link, const QString& script,
+                              const JsOutcome& outcome)
 {
     if (qorejs::hardExitCode(outcome.value) >= 0)
         return;                 // process() --help: an exit is on its way
-    qWarning("Worker %s: uncaught %s", qPrintable(script),
-             qPrintable(outcome.describe()));
+    const QString text = outcome.describe();
+    link.report({ outcome.summary(), text.section(u'\n', 1),
+                  QStringLiteral("Worker %1: uncaught %2").arg(script, text) });
 }
 
 // -----------------------------------------------------------------------------
@@ -91,8 +117,10 @@ class WorkerInbox : public QObject {
     Q_OBJECT
 
 public:
-    WorkerInbox(QQmlEngine* engine, const QString& script)
-        : QObject(engine), m_engine(engine), m_call(*engine), m_script(script) {}
+    WorkerInbox(QQmlEngine* engine, const QString& script,
+                std::shared_ptr<JsWorker::Link> link)
+        : QObject(engine), m_engine(engine), m_call(*engine), m_script(script),
+          m_link(std::move(link)) {}
 
     Q_INVOKABLE void deliver(const QString& json) {
         QJSValue fn = m_engine->globalObject().property(QStringLiteral("onmessage"));
@@ -102,13 +130,14 @@ public:
         args.setProperty(0, parsed);
         const JsOutcome result = m_call(fn, { args });
         if (result.threw && !m_engine->isInterrupted())
-            reportWorkerError(m_script, result);
+            reportWorkerError(*m_link, m_script, result);
     }
 
 private:
     QQmlEngine* m_engine;
     JsCaller    m_call;
     QString     m_script;
+    std::shared_ptr<JsWorker::Link> m_link;
 };
 
 // -----------------------------------------------------------------------------
@@ -182,6 +211,7 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
     // bump. Without this a worker's `require('qore:sql')` couldn't find the
     // plugin (the worker engine starts with no extra import paths).
     addHostImportPaths(engine);
+    aliasSingletons(engine);
 
     auto* requireHost = new RequireHost(engine, &engine);
     requireHost->setTracker(&tracker);
@@ -216,7 +246,7 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
     global.setProperty(QStringLiteral("onmessage"), QJSValue::UndefinedValue);
 
     // Open the inbox, unless terminate() came first.
-    auto* inbox = new WorkerInbox(&engine, absPath);
+    auto* inbox = new WorkerInbox(&engine, absPath, link);
     {
         QMutexLocker lock(&link->mutex);
         if (link->terminated)
@@ -245,12 +275,12 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
             requireHost->setMainScript(absPath);
             result = evaluateJs(engine, QString::fromUtf8(src), absPath);
         } else {
-            qWarning("Worker: cannot open %s: %s", qPrintable(absPath),
-                     qPrintable(f.errorString()));
+            const QString what = QStringLiteral("cannot open %1: %2").arg(absPath, f.errorString());
+            link->report({ what, {}, QStringLiteral("Worker: ") + what });
         }
     }
     if (result.threw && !engine.isInterrupted())
-        reportWorkerError(absPath, result);
+        reportWorkerError(*link, absPath, result);
 
     // A worker that registered an onmessage handler is a long-lived
     // message actor (Web Worker semantics): it must stay alive for inbound
@@ -358,6 +388,7 @@ void JsWorker::join(const QDeadlineTimer& deadline)
         });
     }
     m_thread = nullptr;
+    takeErrors(true);       // those the event loop did not come to
 }
 
 // -----------------------------------------------------------------------------
@@ -399,10 +430,11 @@ void JsWorker::releaseTrackerOnce()
 
 void JsWorker::onThreadFinished()
 {
+    takeErrors();
     releaseTrackerOnce();
     // Every message is in by now. The handler usually refers to the worker, and
     // a cycle through a C++-held value is one the GC cannot see.
-    m_onmessage = QJSValue();
+    m_onmessage = m_onerror = QJSValue();
     QQmlEngine::setObjectOwnership(this, QQmlEngine::JavaScriptOwnership);
 }
 
@@ -496,6 +528,34 @@ void JsWorker::deliverToMain(const QString& json)
     if (result.threw) {
         qWarning("Uncaught exception in Worker onmessage handler: %s",
                  qPrintable(result.describe()));
+    }
+}
+
+// -----------------------------------------------------------------------------
+
+void JsWorker::takeErrors(bool print)
+{
+    QList<WorkerError> errors;
+    {
+        QMutexLocker lock(&m_link->mutex);
+        errors.swap(m_link->errors);
+        print = print || m_link->terminated;
+    }
+    QJSEngine* engine = qjsEngine(this);
+    for (const WorkerError& error : std::as_const(errors)) {
+        if (print || !engine || !m_onerror.isCallable()) {
+            qWarning("%s", qPrintable(error.text));
+            continue;
+        }
+        QJSValue what = engine->newObject();
+        what.setProperty(QStringLiteral("message"), error.message);
+        what.setProperty(QStringLiteral("stack"), error.stack);
+        QJSValue args = engine->newArray(1);
+        args.setProperty(0, what);
+        const JsOutcome result = call(*engine)(m_onerror, { args });
+        if (result.threw)
+            qWarning("Uncaught exception in Worker onerror handler: %s",
+                     qPrintable(result.describe()));
     }
 }
 

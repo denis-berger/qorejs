@@ -19,7 +19,11 @@
 #include <QHttpServerConfiguration>
 #endif
 
+#include <algorithm>
+#include <chrono>
+#include <climits>
 #include <memory>
+#include <utility>
 
 // -----------------------------------------------------------------------------
 
@@ -42,6 +46,7 @@ JsHttpServer::JsHttpServer(QObject* parent)
             if (!refuseTooLarge(request, to))
                 answerUnrouted(request, std::move(to));
         });
+    applyConfiguration();
 }
 
 JsHttpServer::~JsHttpServer()
@@ -140,7 +145,7 @@ bool JsHttpServer::routeN(Kind kind, QHttpServerRequest::Method method, const QS
 
 void JsHttpServer::addConnection(QTcpSocket* socket)
 {
-    auto* connection = new HttpConnection(socket, m_maximumBodySize, this);
+    auto* connection = new HttpConnection(socket, m_maximumBodySize, m_keepAlive, this);
     m_connections.insert(connection->key(), connection);
     m_fresh.append(connection);
     connect(connection, &HttpConnection::closed, this, [this, connection] {
@@ -149,6 +154,27 @@ void JsHttpServer::addConnection(QTcpSocket* socket)
         m_fresh.removeOne(connection);
         connection->deleteLater();
     });
+}
+
+// The files of the process run out. The connections that wait for nothing but their next
+// request go, those that have waited longest first, so that a new client gets its turn
+// however many the others hold.
+bool JsHttpServer::makeRoom()
+{
+    QList<HttpConnection*> idle;
+    for (HttpConnection* connection : std::as_const(m_connections))
+        if (connection->isIdle())
+            idle.append(connection);
+    const qsizetype count = qMin<qsizetype>(8, idle.size());
+    std::partial_sort(idle.begin(), idle.begin() + count, idle.end(),
+                      [](const HttpConnection* a, const HttpConnection* b) {
+                          return a->patience() < b->patience();
+                      });
+    for (HttpConnection* connection : std::as_const(idle).first(count))
+        connection->drop();
+    if (count && !std::exchange(m_toldFull, true))
+        qWarning("HttpServer: too many open files (see `ulimit -n`), idle connections are closed");
+    return count > 0;
 }
 
 HttpConnection* JsHttpServer::arrived(const QHttpServerRequest& request)
@@ -171,10 +197,24 @@ bool JsHttpServer::refuseTooLarge(const QHttpServerRequest& request, HttpAnswer&
 void JsHttpServer::setMaximumBodySize(qint64 bytes)
 {
     m_maximumBodySize = bytes < 0 ? -1 : bytes;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
-    // Qt's own limit would otherwise stay at its default.
+    applyConfiguration();
+}
+
+void JsHttpServer::setKeepAliveTimeout(int seconds)
+{
+    m_keepAlive = seconds <= 0 ? -1 : int(qMin<qint64>(qint64(seconds) * 1000, INT_MAX));
+    applyConfiguration();
+}
+
+// Qt's own limits, where it has them, would otherwise stay at their defaults.
+void JsHttpServer::applyConfiguration()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     QHttpServerConfiguration config = m_server->configuration();
+    config.setKeepAliveTimeout(std::chrono::seconds((m_keepAlive < 0 ? INT_MAX : m_keepAlive) / 1000));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
     config.setMaximumBodySize(m_maximumBodySize);
+#endif
     m_server->setConfiguration(config);
 #endif
 }
@@ -396,8 +436,7 @@ void JsHttpServer::installWebSocketDispatch()
     // Accept the upgrade only for a path some ws() call registered; otherwise
     // defer to any other verifier (default = deny). The verifier runs on the
     // main thread, so reading m_wsHandlers is safe.
-    m_server->addWebSocketUpgradeVerifier(this, [this](const QHttpServerRequest& req) -> Verdict {
-        HttpConnection* connection = arrived(req);
+    const auto verdictOn = [this](const QHttpServerRequest& req) -> Verdict {
         if (!m_wsHandlers.contains(req.url().path()))
             return Verdict::passToNext();
         if (!engineOf(this))
@@ -421,9 +460,16 @@ void JsHttpServer::installWebSocketDispatch()
                                      v.property(QStringLiteral("reason")).toString().toUtf8());
             }
         }
-        if (connection)
-            connection->becameWebSocket();
         return Verdict::accept();
+    };
+    m_server->addWebSocketUpgradeVerifier(this, [this, verdictOn](const QHttpServerRequest& req) {
+        const QPointer<HttpConnection> connection = arrived(req);
+        const Verdict verdict = verdictOn(req);
+        if (connection && verdict.type() == Verdict::ResponseType::Accept)
+            connection->becameWebSocket();
+        else if (connection)
+            connection->answered();     // Qt sends the refusal
+        return verdict;
     });
 
     connect(m_server, &QHttpServer::newWebSocketConnection,
@@ -488,7 +534,8 @@ quint16 JsHttpServer::listen(const QString& host, int port)
     if (!p)
         return 0;
     if (!m_plain)
-        m_plain = new HookedServer<QTcpServer>([this](QTcpSocket* s) { addConnection(s); }, this);
+        m_plain = new HookedServer<QTcpServer>([this](QTcpSocket* s) { addConnection(s); },
+                                               [this] { return makeRoom(); }, this);
     return startListening(m_plain, host, *p);
 }
 
@@ -541,7 +588,8 @@ quint16 JsHttpServer::listenTls(const QString& certFile,
     // QSslServer IS a QTcpServer; the TLS handshake is transparent to QHttpServer.
     using TlsServer = HookedServer<QSslServer>;
     if (!m_tls)
-        m_tls = new TlsServer([this](QTcpSocket* s) { addConnection(s); }, this);
+        m_tls = new TlsServer([this](QTcpSocket* s) { addConnection(s); },
+                              [this] { return makeRoom(); }, this);
     static_cast<TlsServer*>(m_tls)->setSslConfiguration(cfg);
     return startListening(m_tls, host, *p);
 }

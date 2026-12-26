@@ -17,7 +17,7 @@
 // (quirk #16: raw public methods on a returned QObject* are invisible), and
 // forwards the socket's signals as message/binaryMessage/closed for JS `.connect`.
 // Binary payloads convert QByteArray -> ArrayBuffer via the standard binding rule.
-// Self-destructs on disconnect.
+// Once it is closed it belongs to the script: what is still called then does nothing.
 class JsWebSocket : public QObject {
     Q_OBJECT
 public:
@@ -26,7 +26,7 @@ public:
                 qint64 maximumBacklog, QObject* parent);
 
     // Sends binary for an ArrayBuffer or typed array, else text. Returns the bytes
-    // sent or queued, 0 when the connection is gone.
+    // sent or queued; 0, with a warning, when the connection is gone.
     Q_INVOKABLE qint64 send(const QJSValue& message);
 
     // Bytes the peer has not taken yet. A producer that ignores it fills the
@@ -40,7 +40,7 @@ public:
     // Closes with an optional WebSocket close code (default 1000 normal) + reason,
     // behind what is still unsent. abort() drops that and closes at once.
     Q_INVOKABLE void close(int code = 1000, const QString& reason = QString());
-    Q_INVOKABLE void abort() { m_socket->abort(); }
+    Q_INVOKABLE void abort() { if (m_socket) m_socket->abort(); }
 
     // The byte-stream door onto this socket, for a consumer that wants a
     // QIODevice — a Tui `Screen`'s `ttyDevice`, i.e. StreamTty. BINARY messages
@@ -49,9 +49,12 @@ public:
     // tolerates outliving this wrapper (see web-socket-device.h).
     Q_INVOKABLE QObject* device();
 
-    Q_INVOKABLE QString path() const { return m_socket->requestUrl().path(); }
-    Q_INVOKABLE QString url() const { return m_socket->requestUrl().toString(); }
-    Q_INVOKABLE QString peerAddress() const { return m_socket->peerAddress().toString(); }
+    Q_INVOKABLE QString path() const { return requestUrl().path(); }
+    Q_INVOKABLE QString url() const { return requestUrl().toString(); }
+    Q_INVOKABLE QString peerAddress() const
+    {
+        return m_socket ? m_socket->peerAddress().toString() : QString();
+    }
 
     // The upgrade request's headers, as the `setWebSocketAuth` hook saw them
     // ({Name: value}, names as sent). This is what ties the upgrade's verdict to
@@ -70,12 +73,14 @@ signals:
     void closed(int code, const QString& reason);
 
 private:
-    bool hasRoom();     // false: the peer reads too slowly and is dropped
+    bool hasRoom();     // false: closed, or the peer reads too slowly and is dropped
+    QUrl requestUrl() const { return m_socket ? m_socket->requestUrl() : QUrl(); }
 
-    QWebSocket*               m_socket;
+    QPointer<QWebSocket>      m_socket;       // goes when it is closed
     QPointer<HttpConnection>  m_connection;   // the raw socket below
     QPointer<WebSocketDevice> m_device;       // lazily created; may be reparented away
     qint64                    m_maximumBacklog;
     bool                      m_dropped = false;
+    bool                      m_warned = false;   // of a send() after the end
     ClosingCause              m_cause;
 };

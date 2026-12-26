@@ -4,6 +4,7 @@
 
 #include <QJSEngine>
 #include <QQmlEngine>
+#include <QThread>
 #include "log-callback-backend.h"
 #include "log-logger.h"
 
@@ -27,6 +28,17 @@ void throwTypeError(const QObject* obj, const QString& what)
         e->throwError(QJSValue::TypeError, what);
     else
         qWarning("%s", qPrintable(what));
+}
+
+// Backends live on the main thread. One made by a worker would be used and deleted there
+// while the worker's engine still knows it.
+bool mayHaveBackends(const QObject* obj, const char* what)
+{
+    if (QThread::currentThread() == LogCore::instance()->thread())
+        return true;
+    throwTypeError(obj, QStringLiteral("Log.%1: only in the main script, not in a worker")
+                            .arg(QLatin1String(what)));
+    return false;
 }
 
 } // namespace
@@ -62,6 +74,8 @@ QObject* LogSingleton::fileBackend(const QString& path)
 
 QObject* LogSingleton::callbackBackend(const QJSValue& fn)
 {
+    if (!mayHaveBackends(this, "callbackBackend"))
+        return nullptr;
     if (!fn.isCallable()) {
         throwTypeError(this, QStringLiteral("Log.callbackBackend: not a function"));
         return nullptr;
@@ -76,6 +90,8 @@ void LogSingleton::inject(const QVariantMap& rec)
 
 void LogSingleton::addBackend(QObject* backend)
 {
+    if (!mayHaveBackends(this, "addBackend"))
+        return;
     auto* b = qobject_cast<LogBackend*>(backend);
     const QString problem = b ? b->problem() : QStringLiteral("not a backend");
     if (problem.isEmpty())

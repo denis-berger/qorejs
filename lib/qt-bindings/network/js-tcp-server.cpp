@@ -109,6 +109,10 @@ QTcpSocket* JsTcpServer::nextPendingConnection()
 
 void JsTcpServer::incomingConnection(qintptr socketDescriptor)
 {
+    if (AcceptGuard::isScarce(socketDescriptor)) {
+        m_guard.refuse(socketDescriptor);
+        return;
+    }
     auto* sock = new JsTcpSocket();
     sock->setParent(this);          // until the script takes it
     sock->setSocketDescriptor(socketDescriptor);

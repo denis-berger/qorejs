@@ -44,8 +44,9 @@ qint64 encryptedBacklog(const QAbstractSocket* socket)
 // -----------------------------------------------------------------------------
 
 HttpConnection::HttpConnection(QTcpSocket* socket, const qint64& maximumBodySize,
-                               QObject* parent)
+                               const int& keepAlive, QObject* parent)
     : QObject(parent), m_socket(socket), m_maximumBodySize(maximumBodySize),
+      m_keepAlive(keepAlive),
       m_key(joinKey(socket->peerAddress(), socket->peerPort(),
                     socket->localAddress(), socket->localPort()))
 {
@@ -56,6 +57,11 @@ HttpConnection::HttpConnection(QTcpSocket* socket, const qint64& maximumBodySize
         connect(socket, &QIODevice::bytesWritten, this, &HttpConnection::bytesWritten);
     connect(socket, &QAbstractSocket::disconnected, this, &HttpConnection::closed,
             Qt::QueuedConnection);
+
+    m_quiet.setSingleShot(true);
+    connect(&m_quiet, &QTimer::timeout, this, &HttpConnection::waitedTooLong);
+    connect(this, &HttpConnection::bytesWritten, this, &HttpConnection::madeProgress);
+    startWaiting();
 }
 
 void HttpConnection::connectLast()
@@ -74,6 +80,7 @@ void HttpConnection::beforeQt()
         m_socket->readAll();
         return;
     }
+    madeProgress(m_socket->bytesAvailable() - m_waiting);
     m_waiting = m_socket->bytesAvailable();
     if (m_maximumBodySize >= 0 && m_taken + m_waiting > rawLimit(m_maximumBodySize))
         refuse();
@@ -115,12 +122,65 @@ void HttpConnection::refuse()
 void HttpConnection::requestArrived()
 {
     m_answering = true;
+    m_quiet.stop();
     m_taken = 0;
     m_waiting = m_socket ? m_socket->bytesAvailable() : 0;
 }
 
-void HttpConnection::answered()        { m_answering = false; }
-void HttpConnection::becameWebSocket() { m_webSocket = true; }
+void HttpConnection::answered()
+{
+    m_answering = false;
+    if (!m_webSocket)
+        startWaiting();
+}
+
+void HttpConnection::sendingFile() { startWaiting(); }
+
+void HttpConnection::becameWebSocket()
+{
+    m_webSocket = true;
+    m_quiet.stop();
+}
+
+// -----------------------------------------------------------------------------
+
+// Without a limit it runs as well: makeRoom() goes by what is left of it.
+static int wholePatience(int keepAlive) { return keepAlive > 0 ? keepAlive : 60 * 1000; }
+
+void HttpConnection::startWaiting() { m_quiet.start(wholePatience(m_keepAlive)); }
+
+// Every byte buys a millisecond, up to the whole time: a client that is slow but steady
+// stays, one that only sends a byte now and then to keep its place does not.
+void HttpConnection::madeProgress(qint64 bytes)
+{
+    if (m_quiet.isActive() && bytes > 0)
+        m_quiet.start(int(qMin<qint64>(m_quiet.remainingTime() + bytes,
+                                       wholePatience(m_keepAlive))));
+}
+
+void HttpConnection::waitedTooLong()
+{
+    if (m_keepAlive <= 0)
+        return;
+    if (bytesToWrite() > 0)     // it does not read its answer
+        drop();
+    else
+        hangUp();
+}
+
+bool HttpConnection::isIdle() const
+{
+    return !m_answering && !m_webSocket && m_socket
+        && m_socket->state() == QAbstractSocket::ConnectedState && bytesToWrite() == 0;
+}
+
+void HttpConnection::drop()
+{
+    if (m_socket)
+        m_socket->abort();
+}
+
+// -----------------------------------------------------------------------------
 
 qint64 HttpConnection::encryptedBytesToWrite() const { return encryptedBacklog(m_socket); }
 

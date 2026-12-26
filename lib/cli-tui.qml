@@ -30,6 +30,12 @@ InlineRegion {
     property string lastTabLine: ""
     property string lastTabShown: ""
 
+    // What a line has to say, at once or when its verb is done.
+    function show(text) {
+        if (text)
+            String(text).replace(/\n$/, "").split("\n").forEach(function (l) { root.log(l); });
+    }
+
     function refreshPrompt() {
         promptLabel.text = root.core ? root.core.prompt() : "> ";
     }
@@ -196,12 +202,7 @@ InlineRegion {
                 // change the path / mode and thus the prompt for the next line).
                 root.log(root.core.prompt() + line);
 
-                var out = root.core.dispatch(line);
-                if (out !== "" && out !== undefined) {
-                    var outLines = String(out).replace(/\n$/, "").split("\n");
-                    for (var j = 0; j < outLines.length; j++)
-                        root.log(outLines[j]);
-                }
+                root.show(root.core.dispatch(line, root.show));
                 root.refreshPrompt();
 
                 // Record history (skip an immediate duplicate). Blank lines and

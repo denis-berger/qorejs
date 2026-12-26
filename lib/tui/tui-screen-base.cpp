@@ -1088,7 +1088,8 @@ static QPoint contentOrigin(const TuiItem* clip)
 static QRect contentView(const TuiItem* clip)
 {
     const int ox = clip->contentOriginX(), oy = clip->contentOriginY();
-    return QRect(clip->x() + ox, clip->y() + oy, clip->width() - 2 * ox, clip->height() - 2 * oy);
+    return QRect(clip->x() + ox, clip->y() + oy, clip->width() - 2 * ox - clip->contentBarColumns(),
+                 clip->height() - 2 * oy);
 }
 
 // -----------------------------------------------------------------------------
@@ -1382,6 +1383,12 @@ TuiItem* TuiScreenBase::mouseTarget(const tui::MouseEvent& mev)
             if (mev.action == tui::MousePress && p->closeOnClickOutside())
                 p->setOpen(false);
             return nullptr;
+        }
+        // One that is not modal goes too, and the press counts for what was hit.
+        if (auto* p = qobject_cast<TuiPopup*>(overlay);
+            p && mev.action == tui::MousePress && p->closeOnClickOutside()) {
+            p->setOpen(false);
+            i = qMin(i, int(m_overlays.size()));    // a handler may have closed others
         }
     }
     return in(this);

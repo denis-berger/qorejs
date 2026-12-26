@@ -64,6 +64,16 @@ function () {
     click(0, 0);
 }, function (s) {
     check("what is beside it", [s.pop, s.behind, s.n.open], [1, 1, true]);
+    s.n.closeOnClickOutside = true;
+    click(s.n.x + 2, s.n.y);
+}, function (s) {
+    check("in one that goes with a click outside", [s.pop, s.behind, s.n.open], [2, 1, true]);
+    click(0, 0);
+}, function (s) {
+    // The click counts for what was hit as well (R15-8).
+    check("beside that", [s.pop, s.behind, s.n.open], [2, 2, false]);
+    s.pop = s.behind = 1;
+    s.n.closeOnClickOutside = false;
     s.n.open = false;
     s.d.open = true;
     s.n.open = true;

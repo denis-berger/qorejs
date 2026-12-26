@@ -164,7 +164,8 @@ of your page. Your page needs no CSS for the view itself.
 
 - The help pane shows the line CLI's help, which also lists `js` and `import`
   (not offered on the page).
-- A custom verb that answers later (rtt-cli's `tap`) shows only its first
+- A custom verb that returns a promise shows "…", then its result, unless something
+  else was shown since. One that goes on answering (rtt-cli's `tap`) shows only its first
   answer; streaming into the output pane is not built.
 - With an installed qorejs the document takes the core from
   `require("qorejs/cli")`; the examples load `lib/cli.js` of the source tree.

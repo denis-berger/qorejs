@@ -170,6 +170,36 @@ void TuiViewport::applyLayoutResults()
         return;
     takeLayoutRect();
 
+    layoutContent();
+    // A scroll bar takes a column of the content, which may make that taller: whether there
+    // has to be one is decided without it. Not in every frame, because with two widths in
+    // turn Yoga lays out everything again each time.
+    const QSize view = contentRect().size();
+    if (m_barColumns ? view != m_barView || effContentHeight() < m_barHeight
+                     : barColumns(effContentHeight()) > 0) {
+        if (std::exchange(m_barColumns, 0))
+            layoutContent();
+        m_barColumns = barColumns(effContentHeight());
+        if (m_barColumns)
+            layoutContent();
+        m_barView = view;
+    }
+    m_barHeight = effContentHeight();
+
+    // Children get content-relative coordinates (origin 0,0).
+    int savedX = m_x, savedY = m_y;
+    m_x = 0;
+    m_y = 0;
+    for (auto* child : m_children)
+        child->applyLayoutResults();
+    m_x = savedX;
+    m_y = savedY;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiViewport::layoutContent()
+{
     // Lay out the content subtree in its own pass, sized to the content area:
     // the declared contentWidth/Height when set, else the viewport width and
     // the content's natural (intrinsic) height.  This is independent of the
@@ -185,15 +215,6 @@ void TuiViewport::applyLayoutResults()
                           YGDirectionLTR);
     m_measuredContentWidth  = int(YGNodeLayoutGetWidth(m_contentRoot));
     m_measuredContentHeight = int(YGNodeLayoutGetHeight(m_contentRoot));
-
-    // Children get content-relative coordinates (origin 0,0).
-    int savedX = m_x, savedY = m_y;
-    m_x = 0;
-    m_y = 0;
-    for (auto* child : m_children)
-        child->applyLayoutResults();
-    m_x = savedX;
-    m_y = savedY;
 }
 
 // -----------------------------------------------------------------------------
@@ -203,7 +224,7 @@ void TuiViewport::paint(tui::CellBuffer& buf, tui::ColorTier tier)
     if (!isVisible() || width() <= 0 || height() <= 0)
         return;
 
-    const QRect view = contentRect();
+    const QRect view = contentRect().adjusted(0, 0, -m_barColumns, 0);
     m_scrollX.wanted = m_scrollY.wanted = -1;
     if (view.isEmpty())
         return;

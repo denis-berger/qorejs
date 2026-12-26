@@ -72,7 +72,8 @@ repl                                    // shared REPL eval core: evaluate(src)-
 25. **`Worker::terminate()` must NOT chain `finished -> deleteLater`** (segfault).
     The worker function is the thread's `run()`, never a slot on `started()` with
     a main-thread context (that ran every worker on the main thread). The threads
-    share only `JsWorker::Link`.
+    share only `JsWorker::Link`. Errors go through its `errors`: what becomes of them is
+    decided on the host's thread, where `onerror` may be set after the worker failed.
 26. **Worker messages are JSON**: circular ⇒ `TypeError`; functions/`undefined`/
     `Symbol` silently DROPPED; no `Date`/`Map`/`Set`/`QObject`.
 31. **A Worker with `onmessage` must `tracker.retain()`** (no idle auto-quit);

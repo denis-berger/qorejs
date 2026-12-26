@@ -36,6 +36,10 @@ struct RuntimeOptions {
 Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
                          const RuntimeOptions& opts = {});
 
+// The QML singletons as bare globals of `engine`: Sys, Fs, Crypto, Bytes, Mime and Log.
+// They are found on the import path: addHostImportPaths() comes first.
+void aliasSingletons(QQmlEngine& engine);
+
 // A Runtime that owns its engine and tracker. Must be destroyed BEFORE the
 // QCoreApplication: an engine that outlives it takes the process down when one
 // of its threads (an XMLHttpRequest in flight, a Worker) next runs an event.

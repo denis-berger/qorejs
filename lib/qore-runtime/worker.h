@@ -19,6 +19,7 @@ class QThread;
 // Main-thread JS API:
 //   var w = new Worker("worker.js");
 //   w.onmessage = function(args) { var data = args[0]; ... };
+//   w.onerror = function(args) { var what = args[0]; ... };    // { message, stack }
 //   w.postMessage({ key: "value" });
 //   w.terminate();
 //
@@ -34,6 +35,8 @@ class JsWorker : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(QJSValue onmessage READ onmessage WRITE setOnmessage)
+    // Gets what the worker did not catch. Without it that goes to stderr.
+    Q_PROPERTY(QJSValue onerror READ onerror WRITE setOnerror)
 
 public:
     Q_INVOKABLE explicit JsWorker(const QString& scriptPath);
@@ -44,6 +47,8 @@ public:
 
     QJSValue onmessage() const;
     void setOnmessage(const QJSValue& fn);
+    QJSValue onerror() const { return m_onerror; }
+    void setOnerror(const QJSValue& fn) { m_onerror = fn; }
 
     // The tracker of the engine(s) on this thread, retained while a worker
     // runs. Set by installRuntimeOn, and by a worker for its own thread.
@@ -65,6 +70,7 @@ public:
 
 private:
     void deliverToMain(const QString& json);
+    void takeErrors(bool print = false);
     void releaseTrackerOnce();
     void onThreadFinished();
     void join(const QDeadlineTimer& deadline);
@@ -72,6 +78,7 @@ private:
 
     std::shared_ptr<Link> m_link;
     QJSValue              m_onmessage;
+    QJSValue              m_onerror;
     std::optional<JsCaller> m_call;   // made on first use
     QThread*              m_thread          = nullptr;
     bool                  m_retainedTracker = false;

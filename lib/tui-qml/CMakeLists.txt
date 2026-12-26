@@ -8,7 +8,7 @@
 # look (Canvas/ScrollView/Terminal/…) have no twin. Loadable by any QML host.
 # ----------------------------------------------------------------------------
 file(GLOB TUIQML_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.qml")
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.qml" "${CMAKE_CURRENT_SOURCE_DIR}/*.js")
 
 qt_add_library(tuiqml-module SHARED)
 qt_add_qml_module(tuiqml-module
