@@ -1,7 +1,11 @@
 #include "tui-repeater.h"
 
+#include "js-hold.h"
+#include "tui-screen-base.h"
+
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <yoga/Yoga.h>
 
 // -----------------------------------------------------------------------------
@@ -10,6 +14,13 @@ TuiRepeater::TuiRepeater(QObject* parent)
     : TuiItem(parent)
 {
     setVisible(false);
+}
+
+// -----------------------------------------------------------------------------
+
+TuiRepeater::~TuiRepeater()
+{
+    clearDelegates();
 }
 
 // -----------------------------------------------------------------------------
@@ -52,6 +63,7 @@ void TuiRepeater::setDelegate(QQmlComponent* d)
     if (m_delegate == d)
         return;
     m_delegate = d;
+    m_delegateHold = tui::holdForScript(this, d);
     emit delegateChanged();
     if (m_complete)
         regenerate();
@@ -61,83 +73,102 @@ void TuiRepeater::setDelegate(QQmlComponent* d)
 
 void TuiRepeater::componentComplete()
 {
-    m_container = qobject_cast<TuiItem*>(parent());
-    if (m_container)
-        m_ownIndex = m_container->m_children.indexOf(this);
-
     TuiItem::componentComplete();
-
-    if (m_regenPending)
-        regenerate();
-    else if (m_model > 0 && m_delegate)
+    if (m_model > 0 && m_delegate)
         regenerate();
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiRepeater::removeOldDelegatesFromContainer()
+// Take the bindings off `object` and off what is in it: writing a property
+// through QQmlProperty does that, also with the value it has.
+static void dropBindings(QObject* object)
 {
-    if (!m_container)
-        return;
-    for (auto* obj : m_delegates) {
-        if (auto* item = qobject_cast<TuiItem*>(obj)) {
-            m_container->m_children.removeOne(item);
-            if (item->m_ygNode) {
-                YGNodeRef owner = YGNodeGetOwner(item->m_ygNode);
-                if (owner)
-                    YGNodeRemoveChild(owner, item->m_ygNode);
-            }
-        }
+    const QMetaObject* mo = object->metaObject();
+    for (int i = 0; i < mo->propertyCount(); ++i) {
+        const QMetaProperty property = mo->property(i);
+        if (property.isWritable())
+            QQmlProperty(object, QString::fromLatin1(property.name()))
+                .write(property.read(object));
     }
+    for (QObject* child : object->children())
+        dropBindings(child);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiRepeater::clearDelegates()
 {
-    removeOldDelegatesFromContainer();
-    for (auto* obj : m_delegates)
-        delete obj;
-    m_delegates.clear();
+    // Out of the tree now, but deleted later: it is often a handler of a delegate
+    // that changes the model, and Qt aborts the process over an object deleted in
+    // its own handler. The bindings of a delegate must not run any more, though:
+    // the data they read is often gone already. They go with the context. The one
+    // delegate whose handler runs keeps it, for the rest of that handler.
+    TuiScreenBase* screen = findScreen();
+    const QVector<Instance> old = std::exchange(m_delegates, {});
+    for (const Instance& it : old) {
+        if (!it.object)
+            continue;
+        auto* item = qobject_cast<TuiItem*>(it.object.data());
+        const bool inHandler = item && screen && screen->isDispatchingTo(item);
+        if (item) {
+            if (TuiItem* container = item->m_parentItem)
+                container->unlinkChild(item);
+            item->setVisible(false);
+        }
+        if (inHandler)
+            dropBindings(it.object);
+        else
+            delete it.context;
+        if (it.object)
+            it.object->deleteLater();
+    }
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiRepeater::regenerate()
 {
-    if (!m_complete) {
-        m_regenPending = true;
+    // A delegate may change the model while it is created. A component makes one
+    // object at a time, so this waits.
+    if (m_regenerating) {
+        m_regenAgain = true;
         return;
     }
-    m_regenPending = false;
-
-    if (!m_container || !m_delegate || m_ownIndex < 0)
+    TuiItem* container = m_parentItem;
+    if (!container || !m_delegate)
         return;
 
+    m_regenerating = true;
     clearDelegates();
 
-    int n = qMax(0, m_model);
-    int base = m_ownIndex + 1;
-    for (int i = 0; i < n; ++i) {
-        auto* ctx = new QQmlContext(qmlContext(m_delegate), m_delegate);
-        TuiItem::setContextName(ctx, QStringLiteral("index"), i);
+    const int n = qMax(0, m_model);
+    for (int i = 0; i < n && !m_regenAgain; ++i) {
+        auto* ctx = new QQmlContext(tui::contextFor(m_delegate, this));
+        auto* index = new TuiRepeaterIndex(i);
+        ctx->setContextObject(index);
 
         QObject* obj = m_delegate->beginCreate(ctx);
         if (!obj) {
             delete ctx;
+            delete index;
             continue;
         }
+        ctx->setParent(obj);
+        index->setParent(obj);
 
-        obj->setParent(m_container);
-
+        obj->setParent(container);
+        QQmlEngine::setObjectOwnership(obj, QQmlEngine::CppOwnership);
+        m_delegates.append({obj, ctx});
         if (auto* item = qobject_cast<TuiItem*>(obj))
-            m_container->insertChild(base + i, item);
+            container->insertChild(container->m_children.indexOf(this) + 1 + i, item);
 
         m_delegate->completeCreate();
-        QQmlEngine::setObjectOwnership(obj, QQmlEngine::CppOwnership);
-        m_delegates.append(obj);
     }
+    m_regenerating = false;
 
-    m_container->scheduleLayout();
+    container->scheduleLayout();
     emit countChanged();
+    if (std::exchange(m_regenAgain, false))
+        QMetaObject::invokeMethod(this, &TuiRepeater::regenerate, Qt::QueuedConnection);
 }

@@ -1,12 +1,13 @@
 #pragma once
 
+#include <QHash>
+#include <QJSValue>
 #include <QObject>
+#include <QPointer>
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
-QT_BEGIN_NAMESPACE
-class QQmlComponent;
-QT_END_NAMESPACE
+#include <QQmlComponent>
 
 // `Skin` — the widget-implementation layer (Tier 2 of the TUI theming design;
 // see plans/done/007-tui-themes-styles.md §"Tier 2 — Skins").  An instantiable,
@@ -61,7 +62,30 @@ signals:
     void changed();
 
 private:
-    QString     m_name;
-    TuiSkin*    m_base = nullptr;
-    QVariantMap m_components;
+    struct Entry {
+        QPointer<QQmlComponent> component;
+        QJSValue                hold;       // see js-hold.h
+    };
+
+    QString                m_name;
+    QPointer<TuiSkin>      m_base;
+    QJSValue               m_baseHold;
+    QVariantMap            m_components;    // as assigned
+    QHash<QString, Entry>  m_entries;       // what resolve() looks in
+};
+
+// -----------------------------------------------------------------------------
+// What the QML of a skin sees as `host`: the widget it draws. An object and not a
+// context property: Qt looks up the name of one when the host goes, and crashes if
+// that is during the engine's end.
+class TuiSkinHost : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QObject* host READ host CONSTANT)
+
+public:
+    explicit TuiSkinHost(QObject* host) : m_host(host) {}
+    QObject* host() const { return m_host; }
+
+private:
+    QPointer<QObject> m_host;
 };

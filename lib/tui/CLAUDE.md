@@ -39,6 +39,13 @@ dialog can open.
 - Bytes to a terminal go through `tui::writeAll()` (`terminal/fd-write.h`): a `write()`
   may take a part. UTF-8 from outside goes through `Utf8Decoder`.
 - `RawMode` takes only signals at `SIG_DFL`: a script's `onSignal` handler stays.
+- Children change only through `insertChild()` and `unlinkChild()`: they keep `m_children`,
+  `m_parentItem` and the Yoga tree the same. A Yoga node with a measure function and a
+  child aborts the process (`prepareForChild()`).
+- An object a script gives (`theme`, `skin`, a `Component`) is kept as `QPointer` plus
+  `tui::holdForScript()` (`js-hold.h`), else the garbage collector takes it.
+- Never `delete` an item where one of its handlers may run: Qt aborts. Unlink it, then
+  `deleteLater()` (`TuiRepeater::clearDelegates()`).
 - A `DeviceTty` that is done with its peer calls `giveUp()`, never `closed()` itself.
 
 ## Quirks (numbers per `plans/014-v4-quirks.md`)

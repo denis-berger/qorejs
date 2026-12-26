@@ -12,6 +12,7 @@
 #include <QQmlEngine>
 #include <QCoreApplication>
 #include <QIODevice>
+#include <QScopedValueRollback>
 #include <QThread>
 #include <QRect>
 
@@ -466,6 +467,17 @@ bool TuiScreenBase::overlaysSupported() const
 
 // -----------------------------------------------------------------------------
 
+bool TuiScreenBase::isDispatchingTo(const TuiItem* item) const
+{
+    // A handler bubbles up from the target: those of its ancestors may run.
+    for (const QObject* o = m_dispatchTarget; o; o = o->parent())
+        if (o == item)
+            return true;
+    return false;
+}
+
+// -----------------------------------------------------------------------------
+
 void TuiScreenBase::itemDestroyed(TuiItem* item)
 {
     // Runs from ~TuiItem, so `item` is already a husk — compare pointers only,
@@ -650,6 +662,7 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev)
     if (m_focusedItem) {
         TuiItem* before = m_focusedItem;
         TuiItem* target = m_focusedItem;
+        const QScopedValueRollback guard(m_dispatchTarget, QPointer<TuiItem>(target));
         while (target && target != this) {
             if (target->keyEvent(ev)) {
                 handled = true;
@@ -1004,6 +1017,7 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev)
     }
 
     TuiItem* cur = target;
+    const QScopedValueRollback guard(m_dispatchTarget, QPointer<TuiItem>(target));
     while (cur) {
         ev->m_accepted = true;
         dispatchByAction(cur, ev, mev.action);

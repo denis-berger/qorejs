@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QJSValue>
 #include <QObject>
+#include <QPointer>
 #include <QQmlListProperty>
 #include <QQmlParserStatus>
 #include <QtQmlIntegration>
@@ -318,6 +320,7 @@ public:
     int     authorChildCount() const;      // children visible to QML authors
     TuiItem* childAt(int i) const;         // all children (including internal)
     TuiItem* authorChildAt(int i) const;   // children visible to QML authors
+    // Put `child` at `index`, taking it out of the item it was in before.
     virtual void insertChild(int index, TuiItem* child);
 
     bool    isInternal() const { return m_internal; }
@@ -501,12 +504,6 @@ signals:
     // `p` is valid only for the duration of the handler.
     void paintRequested(TuiPainter* p);
 
-public:
-    // QQmlContext::setContextProperty(), with the name kept alive for as long as
-    // the engine. Qt does not: a name nothing else uses can be freed by a garbage
-    // collection that is under way, and the next one crashes on it (V4 quirk #42).
-    static void setContextName(QQmlContext* ctx, const QString& name, const QVariant& value);
-
 protected:
     void        scheduleRender();
     TuiScreenBase*  findScreen() const;
@@ -525,6 +522,7 @@ protected:
     void childEvent(QChildEvent* event) override;
 
     QVector<TuiItem*> m_children;
+    TuiItem*  m_parentItem = nullptr;   // whose m_children holds this item
     YGNodeRef m_ygNode = nullptr;
     int  m_x = 0;
     int  m_y = 0;
@@ -537,17 +535,23 @@ protected:
 private:
     // Model-B helpers (called from componentComplete()).
     void     engageContainerLayout();           // drop measure func + become Row
+    // Yoga aborts the process over a child in a node with a measure function:
+    // before one comes in, a self-measuring widget becomes a container.
+    void     prepareForChild();
     TuiItem* instantiateSkinAppearance(const QString& name);  // QML skin -> child
     void     setupAppearance();                 // create + engage the delegate
 
     static void    appendData(QQmlListProperty<QObject>* list, QObject* obj);
     static void    appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item);
+    static void    appendItem(TuiItem* self, TuiItem* item);
     static qsizetype childCountCb(QQmlListProperty<TuiItem>* list);
     static TuiItem* childAtCb(QQmlListProperty<TuiItem>* list, qsizetype index);
     static qsizetype resourceCountCb(QQmlListProperty<QObject>* list);
     static QObject* resourceAtCb(QQmlListProperty<QObject>* list, qsizetype index);
 
     void syncYogaChildren();
+    // Take `child` out of m_children and out of the layout. Does not delete it.
+    void unlinkChild(TuiItem* child);
     void setActiveFocusInternal(bool v);
 
     // Push the flex container style onto the Yoga node.  Only invoked once a
@@ -581,8 +585,12 @@ private:
     int      m_borderFg = -1;
     int      m_borderBg = -1;
     MousePolicy m_mousePolicy = MouseInherit;
-    TuiTheme* m_theme = nullptr;
-    TuiSkin*  m_skin = nullptr;
+    QPointer<TuiTheme> m_theme;
+    QPointer<TuiSkin>  m_skin;
+    // The script's value of both: one it made itself, with createObject(null),
+    // would be collected, however much it is in use here.
+    QJSValue  m_themeHold;
+    QJSValue  m_skinHold;
     bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
     TuiPainter m_painter;        // shared per-paint draw surface (retargeted)
 
@@ -606,6 +614,7 @@ private:
     bool m_cursorInfoExplicit = false;
     bool m_acceptsTab = false;
     bool m_internal = false;  // hidden from the QML-facing children list
+    bool m_settingUpAppearance = false;
     // Axis flex-filled by an attached Tui.fill* (parent's main axis).  Read by a
     // scroll widget's measure func via scrollFillWidth/Height(); see scrollMeasureSize.
     bool m_scrollFillWidth = false;

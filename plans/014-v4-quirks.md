@@ -817,7 +817,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     and the code is unchanged in `dev` (looked up 2026-12-25). Found by
     `tests/test-wui-sync.qml`, which crashed in every run. Fix: a name goes
     through a helper that keeps it in an object the engine owns
-    (`WuiSlot::setName`, `TuiItem::setContextName`). An embedding application that
+    (`WuiSlot::setName`; `lib/tui` uses context objects instead). An embedding application that
     calls `setContextProperty()` on a running engine has the same problem.
 
 43. **A trailing `undefined` is no argument when an overload is chosen.**

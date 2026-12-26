@@ -1,5 +1,6 @@
 #include "tui-item.h"
 
+#include "js-hold.h"
 #include "tui-attached.h"
 #include "tui-glyphs.h"
 #include "tui-screen-base.h"
@@ -12,6 +13,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QScopedValueRollback>
 
 // -----------------------------------------------------------------------------
 
@@ -81,13 +83,15 @@ TuiItem::TuiItem(QObject* parent)
 
 TuiItem::~TuiItem()
 {
-    // Remove from the parent TuiItem's m_children before freeing the Yoga
-    // node.  Without this, the parent's paintTree() / applyLayoutResults()
-    // would dereference a dangling pointer after a dynamic item deletion.
-    // Qt destroys children before parents so this cast is safe — the parent
-    // QObject is still alive when any child destructor runs.
-    if (auto* pi = qobject_cast<TuiItem*>(parent()))
-        pi->m_children.removeOne(this);
+    // Remove from the m_children it is in before freeing the Yoga node.  Without
+    // this, the parent's paintTree() / applyLayoutResults() would dereference a
+    // dangling pointer after a dynamic item deletion.  Not through parent(): the
+    // two need not be the same item.
+    if (m_parentItem)
+        m_parentItem->unlinkChild(this);
+    // QObject deletes the children after this destructor, when m_children is gone.
+    for (TuiItem* child : std::as_const(m_children))
+        child->m_parentItem = nullptr;
 
     // Same reasoning one level up: the screen holds raw m_focusedItem /
     // m_mouseGrabber pointers, so a dynamically destroyed item (a modal torn
@@ -274,6 +278,15 @@ void TuiItem::childEvent(QChildEvent* event)
         if (auto* item = qobject_cast<TuiItem*>(event->child())) {
             if (!m_children.contains(item))
                 insertChild(m_children.size(), item);
+        }
+    } else if (event->type() == QEvent::ChildRemoved) {
+        // Comes from the destructor of the child too, when it is no TuiItem any
+        // more (and in no list any more): compare pointers, do not cast.
+        for (TuiItem* item : std::as_const(m_children)) {
+            if (static_cast<QObject*>(item) == event->child()) {
+                unlinkChild(item);
+                break;
+            }
         }
     }
 }
@@ -572,6 +585,7 @@ void TuiItem::setTheme(TuiTheme* t)
     if (m_theme)
         disconnect(m_theme, nullptr, this, nullptr);
     m_theme = t;
+    m_themeHold = tui::holdForScript(this, t);
     // A live palette edit (e.g. a runtime theme swap) repaints the subtree.
     if (m_theme)
         connect(m_theme, &TuiTheme::changed, this, [this] { scheduleRender(); });
@@ -588,6 +602,7 @@ void TuiItem::setSkin(TuiSkin* s)
     if (m_skin)
         disconnect(m_skin, nullptr, this, nullptr);
     m_skin = s;
+    m_skinHold = tui::holdForScript(this, s);
     // A live skin edit (a runtime re-skin) repaints the subtree, same idiom as
     // setTheme; instantiation/swapping is a later resolver's job.
     if (m_skin)
@@ -1105,6 +1120,12 @@ void TuiItem::adopt(TuiItem* child)
 {
     if (!child || child == this || m_children.contains(child))
         return;
+    for (const QObject* p = parent(); p; p = p->parent()) {
+        if (p == child) {
+            qWarning("Tui: an item cannot adopt an item that it is in");
+            return;
+        }
+    }
     // Refuse a cross-screen reparent: a child already rooted in another Screen's
     // tree carries that screen's focus/mouse/overlay bookkeeping and its
     // terminal, and must not be yanked into this one. A dynamically created
@@ -1114,30 +1135,58 @@ void TuiItem::adopt(TuiItem* child)
         if (theirs != findScreen())
             return;
     }
-    child->setParent(this);
-    insertChild(m_children.size(), child);
+    child->setParent(this);   // childEvent() inserts it, if the parent is new
+    if (!m_children.contains(child))
+        insertChild(m_children.size(), child);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiItem::insertChild(int index, TuiItem* child)
 {
-    int cur = m_children.indexOf(child);
-    if (cur >= 0) {
-        m_children.removeAt(cur);
-        if (cur < index)
-            --index;
-    }
+    if (!child || child == this)
+        return;
+    if (child->m_parentItem == this && m_children.indexOf(child) < index)
+        --index;
+    if (child->m_parentItem)
+        child->m_parentItem->unlinkChild(child);
+
+    if (m_complete)
+        prepareForChild();
     index = qBound(0, index, m_children.size());
     m_children.insert(index, child);
-    if (m_complete && child->m_ygNode) {
-        YGNodeRef owner = YGNodeGetOwner(child->m_ygNode);
-        if (owner)
-            YGNodeRemoveChild(owner, child->m_ygNode);
+    child->m_parentItem = this;
+    if (m_complete) {
         YGNodeInsertChild(yogaContentNode(), child->m_ygNode, index);
+        setupAppearance();
         scheduleLayout();
     }
-    updateMeasureFunc();  // a container can't keep a content measure func
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::unlinkChild(TuiItem* child)
+{
+    if (!m_children.removeOne(child))
+        return;
+    child->m_parentItem = nullptr;
+    if (YGNodeRef owner = YGNodeGetOwner(child->m_ygNode))
+        YGNodeRemoveChild(owner, child->m_ygNode);
+    if (m_complete)
+        updateMeasureFunc();   // a leaf again
+    scheduleLayout();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::prepareForChild()
+{
+    if (m_settingUpAppearance || m_appearance)
+        return;
+    if (!skinRoleName().isEmpty())
+        engageContainerLayout();
+    else if (YGNodeHasMeasureFunc(yogaContentNode()))
+        YGNodeSetMeasureFunc(yogaContentNode(), nullptr);
 }
 
 // -----------------------------------------------------------------------------
@@ -1206,32 +1255,20 @@ void TuiItem::engageContainerLayout()
 
 // -----------------------------------------------------------------------------
 
-void TuiItem::setContextName(QQmlContext* ctx, const QString& name, const QVariant& value)
-{
-    static const char kept[] = "_qore_contextNames";
-    QQmlEngine* engine = ctx->engine();
-    QJSValue names = engine->property(kept).value<QJSValue>();
-    if (!names.isObject()) {
-        names = engine->newObject();
-        engine->setProperty(kept, QVariant::fromValue(names));
-    }
-    if (!names.hasProperty(name))
-        names.setProperty(name, true);
-    ctx->setContextProperty(name, value);
-}
-
-// -----------------------------------------------------------------------------
-
 TuiItem* TuiItem::instantiateSkinAppearance(const QString& name)
 {
     QQmlComponent* comp = resolveSkin(name);
     if (!comp)
         return nullptr;
-    // Inject the canonical host as the `host` context property so the skin's
-    // QML appearance reads the widget's live state/bindings.
-    QQmlContext* ctx = new QQmlContext(qmlContext(comp), comp);
-    setContextName(ctx, QStringLiteral("host"), QVariant::fromValue<QObject*>(this));
+    // The skin's QML reads the widget's live state as `host`.
+    auto* ctx = new QQmlContext(tui::contextFor(comp, this));
+    auto* host = new TuiSkinHost(this);
+    ctx->setContextObject(host);
     QObject* obj = comp->beginCreate(ctx);
+    if (obj) {
+        ctx->setParent(obj);
+        host->setParent(obj);
+    }
     auto* app = qobject_cast<TuiItem*>(obj);
     if (app) {
         app->setParent(this);
@@ -1242,6 +1279,7 @@ TuiItem* TuiItem::instantiateSkinAppearance(const QString& name)
         delete obj;
     } else {
         delete ctx;
+        delete host;
     }
     return app;
 }
@@ -1250,12 +1288,13 @@ TuiItem* TuiItem::instantiateSkinAppearance(const QString& name)
 
 void TuiItem::setupAppearance()
 {
-    if (m_appearance)
+    if (m_appearance || m_settingUpAppearance)
         return;
     const QString role = skinRoleName();
     if (role.isEmpty())
         return;
 
+    const QScopedValueRollback guard(m_settingUpAppearance, true);
     TuiItem* app = instantiateSkinAppearance(role);
     if (!app && authorChildCount() > 0) {
         // No skin, but author children: the C++ default look becomes an
@@ -1309,18 +1348,8 @@ void TuiItem::appendData(QQmlListProperty<QObject>* list, QObject* obj)
 {
     auto* self = static_cast<TuiItem*>(list->data);
     if (auto* item = qobject_cast<TuiItem*>(obj)) {
-        if (!self->m_children.contains(item)) {
-            self->m_children.append(item);
-            if (self->m_complete && item->m_ygNode) {
-                YGNodeRef owner = YGNodeGetOwner(item->m_ygNode);
-                if (owner)
-                    YGNodeRemoveChild(owner, item->m_ygNode);
-                YGNodeInsertChild(self->yogaContentNode(), item->m_ygNode,
-                                  self->m_children.size() - 1);
-                self->scheduleLayout();
-            }
-        }
-    } else {
+        appendItem(self, item);
+    } else if (obj) {
         self->m_resources.append(obj);
     }
 }
@@ -1329,18 +1358,26 @@ void TuiItem::appendData(QQmlListProperty<QObject>* list, QObject* obj)
 
 void TuiItem::appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item)
 {
-    auto* self = static_cast<TuiItem*>(list->data);
-    if (!self->m_children.contains(item)) {
-        self->m_children.append(item);
-        if (self->m_complete && item->m_ygNode) {
-            YGNodeRef owner = YGNodeGetOwner(item->m_ygNode);
-            if (owner)
-                YGNodeRemoveChild(owner, item->m_ygNode);
-            YGNodeInsertChild(self->yogaContentNode(), item->m_ygNode,
-                              self->m_children.size() - 1);
-            self->scheduleLayout();
-        }
+    appendItem(static_cast<TuiItem*>(list->data), item);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::appendItem(TuiItem* self, TuiItem* item)
+{
+    if (!item || item->m_parentItem == self)
+        return;
+    if (self->m_complete) {
+        self->adopt(item);
+        return;
     }
+    // Under construction: the QML engine has set the QObject parent, and
+    // componentComplete() builds the layout tree. Subclasses pick up their first
+    // children there as well, not in insertChild().
+    if (item->m_parentItem)
+        item->m_parentItem->unlinkChild(item);
+    self->m_children.append(item);
+    item->m_parentItem = self;
 }
 
 // -----------------------------------------------------------------------------
@@ -1407,10 +1444,12 @@ void TuiItem::syncYogaChildren()
     if (!container)
         return;
     YGNodeRemoveAllChildren(container);
-    for (int i = 0; i < m_children.size(); ++i) {
-        if (m_children[i]->m_ygNode)
-            YGNodeInsertChild(container, m_children[i]->m_ygNode, i);
-    }
+    if (m_children.isEmpty())
+        return;
+    if (YGNodeHasMeasureFunc(container))
+        YGNodeSetMeasureFunc(container, nullptr);
+    for (int i = 0; i < m_children.size(); ++i)
+        YGNodeInsertChild(container, m_children[i]->m_ygNode, i);
 }
 
 // -----------------------------------------------------------------------------

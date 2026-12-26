@@ -133,7 +133,7 @@ Binding/runtime/TUI quirks are in the nested `CLAUDE.md` files. Any JS:
 - **#39** `importModule()` of a file already `require()`d would segfault V4;
   qorejs refuses it with a TypeError — load each file with ONE loader.
 - **#42** (C++) `QQmlContext::setContextProperty()` on a running engine can crash
-  the collector — use `WuiSlot::setName` / `TuiItem::setContextName`.
+  the collector — use `WuiSlot::setName`, or a context object (`TuiSkinHost`).
 
 ## Conventions
 

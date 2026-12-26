@@ -111,6 +111,9 @@ public:
     void addOverlay(TuiItem* overlay);
     void removeOverlay(TuiItem* overlay);
 
+    // Whether a key or mouse handler of `item`, or of something in it, runs now.
+    bool isDispatchingTo(const TuiItem* item) const;
+
     // Drop every raw pointer this screen holds to `item`.  Called from
     // ~TuiItem: m_focusedItem/m_mouseGrabber are raw (the overlay saved-focus
     // vector is QPointer and self-nulls), so destroying a focused or
@@ -202,6 +205,7 @@ protected:
     int                          m_lastModifiers = 0;
     QString                      m_lastText;
     bool                         m_dispatching = false;
+    QPointer<TuiItem>            m_dispatchTarget;      // whose handler runs
     TuiMouseEvent*               m_mouseEvent = nullptr;
     TuiItem*                     m_mouseGrabber = nullptr;
     QVector<TuiItem*>            m_overlays;            // open overlays, z-order
