@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-13 done. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-13 done, slice 14 reviewed. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -27,7 +27,7 @@ changes to a finished slice need only a diff review from there.
 | 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | done | `ca398dc` |
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | done | `5a89eda` |
 | 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | done | `687e690` |
-| 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | open | |
+| 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | reviewed, triage | `2801d8a` |
 | 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | open | |
 
 ## Procedure per slice
@@ -55,7 +55,7 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | ID | Sev | Where | Finding | State |
 |---|---|---|---|---|
 | R0-1 | high | `lib/qore-runtime/runtime-setup.cpp` (`makeRuntime`) | Crash at exit (SIGSEGV or SIGABRT) with an `XMLHttpRequest` in flight. The engine is never deleted, so its network thread outlives `QCoreApplication` and dispatches events with no application object. Replaces the script's exit code with 134/139. | fixed (`be1c442`) |
-| R0-2 | medium | `tests/tui/test-wui-rung0.sh` (`origin_check`) | Ignores the client's exit status and greps only its output, so R0-1 crashed inside a passing suite. Check other helpers for the same pattern. | open (slice 14) |
+| R0-2 | medium | `tests/tui/test-wui-rung0.sh` (`origin_check`) | Ignores the client's exit status and greps only its output, so R0-1 crashed inside a passing suite. Check other helpers for the same pattern. | open, see R14-10 |
 | R0-3 | low | `tests/test-lognet.js` | Intermittent: 0 of 2 records received after 900 ms. Cause unknown. | not seen any more: 240 of 240 runs passed in slice 12, 24 at a time |
 | R1-1 | critical | `app/qorejs-ca/qorejs-ca` (`die`) | `die()` calls the deferred `exit()` and returns, so every refusal carries on: a second `init` prints "a CA already exists" and then overwrites `ca-key.pem` and `ca.pem`; `issue` with a bad IP or no CA still reports "issued". `test-qorejs-ca.sh` checked only the exit code, which is 1 either way. | fixed (`c34b9ea`) |
 | R1-2 | high | `remote-shared.js` (`loadPrincipals`, `webSessions`), `serve-web-host.js` | `--serve-web` fails open: a set but unusable `QOREJS_REMOTE_TOKENS` / `_ACL` (bare token, misspelled `token` key) leaves zero credentials, so no login is asked and the app is served to everyone. The other hosts deny everybody instead. | fixed (`067fe2a`): all hosts refuse to start |
@@ -380,6 +380,27 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R13-29 | low | `cli-tui.qml`, `repl-tui.qml` | Ctrl-C with a half typed line ends the session, as plan 018 has it. Shells and the REPL of Node only drop the line; the typed text is lost by habit. A question of taste, not a fault. | fixed (`2801d8a`) |
 | R13-30 | low | docs | `docs/wui/cli-web.md` says `cli.js` is not installed. There is no user documentation for `qorejs/cli`, `qorejs/test` and `qr.js`. Comments name a file `cli-form.qml` that does not exist and call the web view missing. | fixed (`2801d8a`) |
 | R13-31 | medium | `tui-screen-base.cpp`, `repl-tui.qml`, `cli-tui.qml` | Found while fixing R13-29: at a real terminal the screen ends the process on every Ctrl-C, whatever the handler does. Ctrl-C in a modal ended the whole session, although the documentation says it only ends the modal. The tests used a headless terminal, where this does not happen. | fixed (`2801d8a`) |
+| R14-1 | high | `js-serial-port.h` (`waitForReadyRead`) | Always returns `false`, at once: it calls the empty version of the base class. Every serial script that reads without the event loop gets nothing. No test called it. | open |
+| R14-2 | high | `js-udp-socket.h` (`bind`) | `bind("127.0.0.1", 5000)`, as in Qt and as in `QTcpServer.listen()`, takes the address for the port: it listens on a random port of all interfaces and returns `true`. `bindAddress()` does it right but is not documented. | open |
+| R14-3 | high | `buildroot/package/qorejs` | Cannot be built with Buildroot 2026.11: it needs `qt6httpserver` (on by default), `qt6connectivity` and Yoga, and Buildroot has none of them. Selecting an unknown package is not reported; without Yoga CMake stops. Not documented. There is no `external.desc` either, although the recipe expects an external tree. | open |
+| R14-4 | medium | `qorejs.mk` | With `BR2_PACKAGE_QOREJS_NETWORK` off CMake still asks for Qt Network, since nothing turns `QOREJS_BUILD_LOGNET` off. | open |
+| R14-5 | medium | `qorejs.hash` | The checksum of `LICENSE` is from before the project was renamed: `make qorejs-legal-info` stops with "wrong sha256 hash". Seen with Buildroot 2026.11. | open |
+| R14-6 | medium | `js-date-time.h` (`secsTo`) | Takes seconds since 1970, not a `QDateTime` as in Qt. With a `QDateTime` it returns the distance to 1970, without an error. | open |
+| R14-7 | medium | `tests/run-tests.sh` | `// requires:` is read only in JS and QML tests. In a build without plugins 62 of 390 tests fail, nearly all of them shell tests that need a plugin. | open |
+| R14-8 | medium | `tests/run-tests.sh` | No time limit per test. One that hangs stops the suite, in CI until the job is ended after 60 minutes; a comment in `release.yml` says so. | open |
+| R14-9 | medium | `tests/run-tests.sh`, `ci-test.sh` | Skipped tests are not counted: the end is "All tests passed" however many there were. 175 places can skip. In CI `test-tui-logview.sh` always does, because `python3-pyte` is not installed. | open |
+| R14-10 | medium | `tests/tui/*.sh` | R0-2 in general: about 60 tests look only at the output, not at the exit code, so a crash after the last line passes. Measured over the whole suite: at present none hides one. | open |
+| R14-11 | medium | `lib/log/tests`, `release.yml` | The QtTest suites of QoreLog run in no script and not in CI, only by hand. A build without plugins is not built anywhere either. | open |
+| R14-12 | medium | `examples/find.js` | Follows links to folders: with a link to a parent folder it does not end. | open |
+| R14-13 | medium | `tests/test-examples.js` | 66 of the examples are named in no test, 33 of them in `examples/tui`. Started by hand, every QML one runs without an error. | open |
+| R14-14 | low | `qoreml-main.cpp` | Installed anywhere but in `/usr`, `qoreml` does not find `Tui` and the other modules beside it, `qorejs` does. | open |
+| R14-15 | low | `js-command-line-option.h` | The constructors of Qt with only a name or a list of names are missing. | open |
+| R14-16 | low | `test-examples.js`, `test-telnet-repl*.js`, `test-v4-quirks.js` | Run `../build/qorejs` whatever `QOREJS_BIN` says. With another build they test the wrong one; CI makes a link for them. | open |
+| R14-17 | low | `test-cli.sh` and others | Fixed file names in `/tmp`: they fail when another user has run them, and two runs at once get in each other's way. | open |
+| R14-18 | low | 145 QML files | Imports with a version, against the rule: 39 in `examples`, the others in `tests`. `examples/clock.qml` ends with `exit()` instead of `Qt.exit()`. | open |
+| R14-19 | low | docs | Not documented: `QOREJS_SERVE_DOCS`, `--ble-phy`, `QOREJS_BLE_PHY`, `QOREJS_BLE_PHY_ALLOW`, `addImportPath()`, `importPaths()`. Two dead anchors (`#exit-two-kinds`), two references to a list of quirks that `CLAUDE.md` no longer has. `examples/README.md` leaves out 23 examples. | open |
+| R14-20 | low | `tests/run-tests.sh` | One test after the other. With 8 at a time the suite takes about a minute and has been stable in this review. | open |
+| R14-21 | low | tests | Coverage: 88% of the lines of `lib` and `app`. Never called, among others: most of `QSqlDatabase` and `QSerialPort`, `QHttpServer` routes with more than one argument, `QHostInfo.reverse()`, the sync functions of the sockets, insert and delete of lines in the terminal emulator, colour setters of the widgets. Called by hand now: right, except R14-1, R14-2 and R14-6. Four files in `tests` are used by nothing. | open |
 
 ## Status record
 
@@ -902,3 +923,20 @@ Carried over to later slices:
   test was not run there.
 - Parked for slice 15: a verb that returns a promise prints `[object Promise]` and its failure is
   not seen; one session (`cwd`, indices, `js` mode) per tree, shared by all who hold it.
+
+### Slice 14 — tests, examples, docs, packaging, CI (2026-12-26)
+
+- Read in full: the build files, `packaging`, `buildroot`, `scripts`, `release.yml`, the test runner.
+  Tests, examples and docs were checked with scripts, not read line by line.
+- 21 findings, none critical. All seen in a run, except R14-4, R14-8 and R14-11, which are from the
+  files.
+- How it was checked:
+  - Suite with a coverage build (clang), with a build without any plugin, and with a wrapper that
+    records every exit code. No run has left a crash with the system since the fixes of slice 12.
+  - Functions the suite never calls were called by hand.
+  - Debian package built: `check-deb.sh` passes, `lintian` has no errors. The package was not
+    installed; `smoke.sh` needs that for `qoreml`.
+  - Buildroot 2026.11: configuration, variables and `legal-info` of the package. No image was built.
+  - Docs: links, anchors, options, environment variables, names of the API, syntax of all 161 code
+    samples. Every QML example ran headless for four seconds under `qorejs` and `qoreml`.
+- Not checked: CI itself, arm64 and armhf, installing the package.
