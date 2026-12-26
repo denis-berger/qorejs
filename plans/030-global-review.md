@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-14 done, slice 15 reviewed. Baseline commit: `bb7b308`.
+Status: **done** — slices 0-15 (2026-12-26). Left for plans of their own: R15-12, and a `Repeater` that keeps its delegates. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -28,7 +28,7 @@ changes to a finished slice need only a diff review from there.
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | done | `5a89eda` |
 | 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | done | `687e690` |
 | 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | done | `2801d8a` |
-| 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | reviewed, triage | `eb34c63` |
+| 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | done | `eb34c63` |
 
 ## Procedure per slice
 
@@ -401,18 +401,18 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R14-19 | low | docs | Not documented: `QOREJS_SERVE_DOCS`, `--ble-phy`, `QOREJS_BLE_PHY`, `QOREJS_BLE_PHY_ALLOW`, `addImportPath()`, `importPaths()`. Two dead anchors (`#exit-two-kinds`), two references to a list of quirks that `CLAUDE.md` no longer has. `examples/README.md` leaves out 23 examples. | fixed (`9dd810a`) |
 | R14-20 | low | `tests/run-tests.sh` | One test after the other. With 8 at a time the suite takes about a minute and has been stable in this review. | fixed (`9dd810a`) |
 | R14-21 | low | tests | Coverage: 88% of the lines of `lib` and `app`. Never called, among others: most of `QSqlDatabase` and `QSerialPort`, `QHttpServer` routes with more than one argument, `QHostInfo.reverse()`, the sync functions of the sockets, insert and delete of lines in the terminal emulator, colour setters of the widgets. Called by hand now: right, except R14-1, R14-2 and R14-6. Four files in `tests` are used by nothing. | fixed (`9dd810a`) |
-| R15-1 | high | `js-http-server.cpp` | Nothing closes an HTTP connection that sends no request. About 250 of them (limit 256 files), or 1050 (limit 1024), make a serve host unreachable without any login, and it then uses a whole CPU core: the port stays readable while `accept()` fails. It recovers when they leave. | open |
-| R15-2 | medium | `js-tcp-server.cpp`, `log/net/network-backend.cpp` | The same full CPU core in a `QTcpServer` that has no file left (measured). The listener of the network log uses the same Qt class without a guard (read, not measured). | open |
-| R15-3 | medium | `cli.js` (`cellWidth`) | An own, shorter table of character widths than `tui::charWidth()`: 76504 code points differ. `✅ ok` counts 4 cells and takes 5, so the columns after it are shifted. | open |
-| R15-4 | medium | `cli.js` (`runVerb`) | A verb that returns a promise prints `[object Promise]` with `ok: true`; its failure is not seen. | open |
-| R15-5 | medium | `worker.cpp` | The host cannot learn that its worker failed: the error only goes to stderr, `onerror` is never called. | open |
-| R15-6 | medium | `worker.cpp` | `Sys`, `Fs`, `Crypto`, `Bytes` and `Log` are undefined in a worker. Not documented. | open |
-| R15-7 | low | `ScrollView` | The scroll bar covers the last column of the content: `123456789X` shows no `X`. | open |
-| R15-8 | low | `TuiPopup` | `closeOnClickOutside` has no effect with `modal: false`, and the table in the docs does not say so. | open |
-| R15-9 | low | `js-web-socket.cpp` | `send()` on an accepted `WebSocket` after it closed throws `Property 'send' of object TypeError: Type error is not a function`; one opened by the script returns 0 and warns. | open |
-| R15-10 | low | `lib/tui-qml` | `_paintStyled` is there twice, 31 lines (`Label.qml`, `List.qml`). | open |
-| R15-11 | low | `js-ssl-socket.h`, docs | `connectToHost()` lacks the form with an open mode that `QTcpSocket` has. The differences of (c) are not documented in one place. | open |
-| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | open |
+| R15-1 | high | `js-http-server.cpp` | Nothing closes an HTTP connection that sends no request. About 250 of them (limit 256 files), or 1050 (limit 1024), make a serve host unreachable without any login, and it then uses a whole CPU core: the port stays readable while `accept()` fails. It recovers when they leave. | fixed (`6acf915`) |
+| R15-2 | medium | `js-tcp-server.cpp`, `log/net/network-backend.cpp` | The same full CPU core in a `QTcpServer` that has no file left (measured). The listener of the network log uses the same Qt class without a guard (measured after the review: 2.0 s CPU in 2 s with 32 files). | fixed (`6acf915`) |
+| R15-3 | medium | `cli.js` (`cellWidth`) | An own, shorter table of character widths than `tui::charWidth()`: 76504 code points differ. `✅ ok` counts 4 cells and takes 5, so the columns after it are shifted. | fixed (`6acf915`) |
+| R15-4 | medium | `cli.js` (`runVerb`) | A verb that returns a promise prints `[object Promise]` with `ok: true`; its failure is not seen. | fixed (`6acf915`) |
+| R15-5 | medium | `worker.cpp` | The host cannot learn that its worker failed: the error only goes to stderr, `onerror` is never called. | fixed (`6acf915`) |
+| R15-6 | medium | `worker.cpp` | `Sys`, `Fs`, `Crypto`, `Bytes` and `Log` are undefined in a worker. Not documented. | fixed (`6acf915`) |
+| R15-7 | low | `ScrollView` | The scroll bar covers the last column of the content: `123456789X` shows no `X`. | fixed (`6acf915`) |
+| R15-8 | low | `TuiPopup` | `closeOnClickOutside` has no effect with `modal: false`, and the table in the docs does not say so. | fixed (`6acf915`) |
+| R15-9 | low | `js-web-socket.cpp` | `send()` on an accepted `WebSocket` after it closed throws `Property 'send' of object TypeError: Type error is not a function`; one opened by the script returns 0 and warns. | fixed (`6acf915`) |
+| R15-10 | low | `lib/tui-qml` | `_paintStyled` is there twice, 31 lines (`Label.qml`, `List.qml`). | fixed (`6acf915`) |
+| R15-11 | low | `js-ssl-socket.h`, docs | `connectToHost()` lacks the form with an open mode that `QTcpSocket` has. The differences of (c) are not documented in one place. | fixed (`6acf915`) |
+| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | parked (a plan of its own) |
 
 ## Status record
 
@@ -1008,3 +1008,26 @@ Carried over to later slices:
   CLI tree; `lib/bluez-*.js` beside the elements (the docs should recommend the elements); the other
   duplicated code, which belongs to separate libraries.
 - (f) Proposed for later, with a plan: a `Repeater` that keeps its delegates when the model changes.
+- R15-1 to R15-11 fixed, with the six changes that were agreed. Decided on the way:
+  - R15-1: `HttpServer.setKeepAliveTimeout(seconds)`, 60 by default, the name Qt has since 6.10.
+    Every byte buys a millisecond: a slow, steady upload goes on, a byte now and then does not keep
+    the place. A client that does not read its file for that long goes too; that was not in the
+    proposal. When the files run out, idle connections go first, so a new client is served.
+  - R15-2: `acceptError` never comes from Qt in this case, so the guard looks at the number of each
+    new descriptor (`accept-guard.h`) and keeps up to 16 files in reserve. `lib/log` has its own
+    copy, it must not depend on qore-core.
+  - R15-3: V4 has no `\p{...}`, so the CLI asks the `Tui` module for widths instead of having a table.
+  - R15-4: `dispatchOk()` and `replay()` have `pending`, a promise of the end; the web view shows
+    "…", then the result, unless the user has gone to another page.
+  - R15-5: errors in timers and signal handlers of a worker still only go to stderr.
+  - R15-6: `Log.addBackend()` and `Log.callbackBackend()` throw in a worker. A worker takes 3.3
+    instead of 2.4 ms to start.
+- `test-cli-tui.sh` failed once in a full run: it typed after a fixed 0.8 s. It and
+  `test-cli-view.sh` now wait for the first screen.
+- Checks:
+  - Full suite 402 tests, 0 failed, 3 skipped. The new tests fail on the old code.
+  - 41 tests of the touched areas under AddressSanitizer and UBSAN, 36 under ThreadSanitizer: no
+    report. `test-http-limits.sh` fails under the latter by its memory limits only.
+  - The build without plugins (34 tests, 12 skipped), QoreLog alone, and a cross build for aarch64
+    with Qt 6.11.3, which has code of its own for the time limit; that build was not run.
+- Not checked: the scroll bar and the popup by hand in a real terminal.
