@@ -68,7 +68,7 @@ OR-merges `attrs` onto the label's base style:
 ```qml
 Label {
     text: "disk full"
-    spans: [ { start: 5, length: 4, fg: 0xff5555, attrs: Tui.Attr.Bold } ]   // "full"
+    spans: [ { start: 5, length: 4, fg: 0xff5555, attrs: Attr.Bold } ]   // "full"
 }
 ```
 
@@ -263,7 +263,7 @@ Single-select string list with keyboard navigation and scrolling.
 | `fg` / `bg` / `selectedFg` / `selectedBg` | int | colors |
 | `highlightRanges` | int[][] | per-row matched char positions, index-aligned to `model` (see [below](#highlighting-matched-characters)) |
 | `highlightFg` / `highlightBg` | int | highlight color (`-1` = unset) |
-| `highlightAttrs` | int | [`Tui.Attr`](11-theming.md#tuiattr) bits applied to highlighted cells |
+| `highlightAttrs` | int | [`Attr`](11-theming.md#attr) bits applied to highlighted cells |
 | `accepted()` | signal | `Enter` on the current row |
 
 ```qml
@@ -288,7 +288,7 @@ List {
     model: files
     highlightRanges: matched        // [[0,3], [1], [], …] — one int[] per row
     highlightFg: 0xffd75f
-    highlightAttrs: Tui.Attr.Bold
+    highlightAttrs: Attr.Bold
     focus: true
 }
 ```

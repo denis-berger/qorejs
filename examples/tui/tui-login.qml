@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Login form — Input + Button. Tab to navigate, Enter to submit.
 // Note: Input has no echoMode yet — password is shown in cleartext.
@@ -21,7 +21,7 @@ Screen {
                 placeholderText: "username"
                 Tui.fillWidth: true
                 focus: true
-                onAccepted: pass.focus = true
+                onAccepted: pass.forceActiveFocus()
             }
         }
 

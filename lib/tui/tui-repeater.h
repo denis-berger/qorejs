@@ -62,4 +62,7 @@ private:
     QVector<Instance> m_delegates;
     bool m_regenerating = false;
     bool m_regenAgain = false;           // asked for while m_regenerating
+    // Which delegate had the focus, and which item in it: it gets it back.
+    int m_focusDelegate = -1;
+    int m_focusPosition = -1;
 };

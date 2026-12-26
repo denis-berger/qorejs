@@ -32,7 +32,7 @@ void TuiPainter::text(int col, int row, const QString& s, int fg, int bg,
     if (!m_buf || row < 0 || row >= m_h)
         return;
     m_buf->putString(m_ox + col, m_oy + row, s, colorOrDefault(fg),
-                     colorOrDefault(bg), uint8_t(attrs & 0xff), m_ox + m_w);
+                     colorOrDefault(bg), uint8_t(attrs & 0xff), m_ox + m_w, m_ox);
 }
 
 // -----------------------------------------------------------------------------
@@ -87,7 +87,7 @@ void TuiPainter::styledText(int col, int row, const QString& s,
         const QString run = s.mid(i, j - i);
         m_buf->putString(m_ox + curCol, m_oy + row, run,
                          colorOrDefault(st[i].fg), colorOrDefault(st[i].bg),
-                         uint8_t(st[i].attrs & 0xff), m_ox + m_w);
+                         uint8_t(st[i].attrs & 0xff), m_ox + m_w, m_ox);
         curCol += runCellWidth(run);
         i = j;
     }

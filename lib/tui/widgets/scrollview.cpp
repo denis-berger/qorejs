@@ -33,28 +33,6 @@ void TuiScrollView::setShowScrollBar(bool v)
 
 // -----------------------------------------------------------------------------
 
-void TuiScrollView::applyAttachedProps()
-{
-    TuiItem::applyAttachedProps();
-    // A scroll container is a viewport: with no size or flex hint at all it
-    // should fill its parent (like ScrollView in a real toolkit), not collapse
-    // to 0 — its content is laid out separately and never sizes the viewport.
-    // Only kick in when the user supplied nothing: no explicit/preferred size
-    // (dimension still auto), no flexGrow, no cross-axis fill (alignSelf auto).
-    YGNodeRef n = yogaNode();
-    auto isAuto = [](YGValue v) {
-        return v.unit == YGUnitAuto || v.unit == YGUnitUndefined;
-    };
-    if (isAuto(YGNodeStyleGetWidth(n)) && isAuto(YGNodeStyleGetHeight(n)) &&
-        YGNodeStyleGetFlexGrow(n) == 0.0f &&
-        YGNodeStyleGetAlignSelf(n) == YGAlignAuto) {
-        YGNodeStyleSetFlexGrow(n, 1.0f);       // fill parent's main axis
-        YGNodeStyleSetAlignSelf(n, YGAlignStretch);  // fill its cross axis
-    }
-}
-
-// -----------------------------------------------------------------------------
-
 void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier)
 {
     TuiViewport::paint(buf, tier);

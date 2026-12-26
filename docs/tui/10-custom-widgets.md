@@ -45,7 +45,7 @@ automatically offset to the item's `x`/`y` and clipped to its rect:
 | `p.width()` / `p.height()` | the item's drawn size in cells |
 
 `fg`/`bg` are `0xRRGGBB` or `-1` (unset → theme/terminal default); `attrs` are
-[`Tui.Attr`](11-theming.md#tuiattr) bits OR-ed together. Everything is clipped to
+[`Attr`](11-theming.md#attr) bits OR-ed together. Everything is clipped to
 the item, so you can't scribble outside it.
 
 ## Self-measuring

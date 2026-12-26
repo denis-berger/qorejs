@@ -140,6 +140,15 @@ void TuiRepeater::regenerate()
         return;
 
     m_regenerating = true;
+    TuiScreenBase* screen = findScreen();
+    for (int i = 0; screen && i < m_delegates.size(); ++i) {
+        auto* item = qobject_cast<TuiItem*>(m_delegates.at(i).object.data());
+        const int position = item ? screen->focusPositionIn(item) : -1;
+        if (position >= 0) {
+            m_focusDelegate = i;
+            m_focusPosition = position;
+        }
+    }
     clearDelegates();
 
     const int n = qMax(0, m_model);
@@ -166,6 +175,11 @@ void TuiRepeater::regenerate()
         m_delegate->completeCreate();
     }
     m_regenerating = false;
+    if (screen && !m_regenAgain && m_focusDelegate >= 0) {
+        const int i = qMin(std::exchange(m_focusDelegate, -1), int(m_delegates.size()) - 1);
+        if (auto* item = i < 0 ? nullptr : qobject_cast<TuiItem*>(m_delegates.at(i).object.data()))
+            screen->focusPosition(item, m_focusPosition);
+    }
 
     container->scheduleLayout();
     emit countChanged();

@@ -2,8 +2,8 @@
 
 `Popup` is a floating overlay — a modal dialog, menu, or toast — that is
 declared inside a `Screen` but stays out of its parent's flex flow and is
-painted last, on top of everything. It owns focus while open and restores it on
-close.
+painted last, on top of everything. It takes the focus when it opens and gives it back
+when it closes.
 
 > **Fullscreen `Screen` only** — `InlineRegion` does not support overlays
 > (a `Popup` there warns and stays closed).
@@ -45,8 +45,8 @@ the `Open` button.
 | Property | Default | |
 |----------|---------|---|
 | `open` | `false` | show/hide; the master switch |
-| `modal` | `true` | swallow background input while open |
-| `closeOnEscape` | `true` | `Escape` closes the topmost popup |
+| `modal` | `true` | keep all keys and clicks from the background while open |
+| `closeOnEscape` | `true` | `Escape` closes it, if it is the topmost one with this set |
 | `closeOnClickOutside` | `false` | a background click closes it |
 | `dim` | `true` | dim the background behind the panel |
 
@@ -60,15 +60,20 @@ Methods: `close()`, `toggle()`. Signals: `opened()`, `closed()`.
 - **Centered, painted last.** After layout the screen's overlay pass draws each
   open popup on top of the normal tree: optional background dim, an opaque panel
   fill, then the popup's subtree.
-- **Focus save/restore.** Opening saves the current focus and moves it into the
-  popup; closing restores it. Focus traversal (`Tab`/arrows) is **scoped** to
-  the topmost popup while it's open — you can't Tab out into the background.
-- **Modal input capture.** When `modal`, mouse hit-testing is confined to the
-  popup and background clicks are swallowed (and, if `closeOnClickOutside`,
-  close it). `Escape` closes the topmost `closeOnEscape` popup before any widget
-  sees the key.
+- **Focus save/restore.** Opening saves the current focus and moves it to the first
+  focusable item in the popup; closing, or destroying it, restores it. Focus traversal
+  (`Tab`/arrows) is **scoped** to the popup that has the focus — you can't Tab out into
+  the background.
+- **Modal input capture.** When `modal`, nothing behind the popup can get the focus, a key
+  or a click. An item there that asks for the focus gets it when the popup closes. A click
+  beside the popup is swallowed (and, if `closeOnClickOutside`, closes it). Only the
+  `keyPressed` of the `Screen` itself still sees every key: check `popup.open` there.
+- **Escape** closes the topmost `closeOnEscape` popup before any widget sees the key, but
+  none below a modal one.
 - **Stacking.** Multiple popups stack in z-order; each keeps its own saved
-  focus, so nested dialogs unwind correctly.
+  focus, so nested dialogs unwind correctly, whichever closes first.
+- **Only what is shown.** A popup in a container that is hidden is not shown, and takes no
+  input, until the container is.
 
 ## A non-modal toast
 
@@ -84,7 +89,9 @@ Popup {
 ```
 
 A non-modal popup floats on top but lets the background keep input and the
-mouse.
+mouse. This one has nothing that can take the focus, so what the user types goes on to
+where it went. One with a `Button { focus: true }` in it takes the focus when it opens;
+a click behind it, or `forceActiveFocus()` there, takes it back.
 
 ## Menus
 

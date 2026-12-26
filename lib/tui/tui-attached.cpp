@@ -26,16 +26,16 @@ void TuiAttached::triggerLayout()
 
 bool TuiAttached::fillWidth() const
 {
-    return m_fillWidth;
+    return m_hints.fillWidth;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setFillWidth(bool v)
 {
-    if (m_fillWidth == v)
+    if (m_hints.fillWidth == v)
         return;
-    m_fillWidth = v;
+    m_hints.fillWidth = v;
     triggerLayout();
     emit fillWidthChanged();
 }
@@ -44,16 +44,16 @@ void TuiAttached::setFillWidth(bool v)
 
 bool TuiAttached::fillHeight() const
 {
-    return m_fillHeight;
+    return m_hints.fillHeight;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setFillHeight(bool v)
 {
-    if (m_fillHeight == v)
+    if (m_hints.fillHeight == v)
         return;
-    m_fillHeight = v;
+    m_hints.fillHeight = v;
     triggerLayout();
     emit fillHeightChanged();
 }
@@ -62,16 +62,16 @@ void TuiAttached::setFillHeight(bool v)
 
 float TuiAttached::preferredWidth() const
 {
-    return m_preferredWidth;
+    return m_hints.preferredWidth;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setPreferredWidth(float v)
 {
-    if (qFuzzyCompare(1.0f + m_preferredWidth, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.preferredWidth, 1.0f + v))
         return;
-    m_preferredWidth = v;
+    m_hints.preferredWidth = v;
     triggerLayout();
     emit preferredWidthChanged();
 }
@@ -80,16 +80,16 @@ void TuiAttached::setPreferredWidth(float v)
 
 float TuiAttached::preferredHeight() const
 {
-    return m_preferredHeight;
+    return m_hints.preferredHeight;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setPreferredHeight(float v)
 {
-    if (qFuzzyCompare(1.0f + m_preferredHeight, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.preferredHeight, 1.0f + v))
         return;
-    m_preferredHeight = v;
+    m_hints.preferredHeight = v;
     triggerLayout();
     emit preferredHeightChanged();
 }
@@ -98,16 +98,16 @@ void TuiAttached::setPreferredHeight(float v)
 
 float TuiAttached::minimumWidth() const
 {
-    return m_minimumWidth;
+    return m_hints.minimumWidth;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setMinimumWidth(float v)
 {
-    if (qFuzzyCompare(1.0f + m_minimumWidth, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.minimumWidth, 1.0f + v))
         return;
-    m_minimumWidth = v;
+    m_hints.minimumWidth = v;
     triggerLayout();
     emit minimumWidthChanged();
 }
@@ -116,16 +116,16 @@ void TuiAttached::setMinimumWidth(float v)
 
 float TuiAttached::minimumHeight() const
 {
-    return m_minimumHeight;
+    return m_hints.minimumHeight;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setMinimumHeight(float v)
 {
-    if (qFuzzyCompare(1.0f + m_minimumHeight, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.minimumHeight, 1.0f + v))
         return;
-    m_minimumHeight = v;
+    m_hints.minimumHeight = v;
     triggerLayout();
     emit minimumHeightChanged();
 }
@@ -134,16 +134,16 @@ void TuiAttached::setMinimumHeight(float v)
 
 float TuiAttached::maximumWidth() const
 {
-    return m_maximumWidth;
+    return m_hints.maximumWidth;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setMaximumWidth(float v)
 {
-    if (qFuzzyCompare(1.0f + m_maximumWidth, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.maximumWidth, 1.0f + v))
         return;
-    m_maximumWidth = v;
+    m_hints.maximumWidth = v;
     triggerLayout();
     emit maximumWidthChanged();
 }
@@ -152,16 +152,16 @@ void TuiAttached::setMaximumWidth(float v)
 
 float TuiAttached::maximumHeight() const
 {
-    return m_maximumHeight;
+    return m_hints.maximumHeight;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setMaximumHeight(float v)
 {
-    if (qFuzzyCompare(1.0f + m_maximumHeight, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.maximumHeight, 1.0f + v))
         return;
-    m_maximumHeight = v;
+    m_hints.maximumHeight = v;
     triggerLayout();
     emit maximumHeightChanged();
 }
@@ -170,16 +170,16 @@ void TuiAttached::setMaximumHeight(float v)
 
 TuiAttached::Align TuiAttached::alignSelf() const
 {
-    return m_alignSelf;
+    return static_cast<Align>(m_hints.alignSelf);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setAlignSelf(Align v)
 {
-    if (m_alignSelf == v)
+    if (m_hints.alignSelf == v)
         return;
-    m_alignSelf = v;
+    m_hints.alignSelf = v;
     triggerLayout();
     emit alignSelfChanged();
 }
@@ -188,16 +188,16 @@ void TuiAttached::setAlignSelf(Align v)
 
 float TuiAttached::flexGrow() const
 {
-    return m_flexGrow;
+    return m_hints.flexGrow;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setFlexGrow(float v)
 {
-    if (qFuzzyCompare(1.0f + m_flexGrow, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.flexGrow, 1.0f + v))
         return;
-    m_flexGrow = v;
+    m_hints.flexGrow = v;
     triggerLayout();
     emit flexGrowChanged();
 }
@@ -206,16 +206,16 @@ void TuiAttached::setFlexGrow(float v)
 
 float TuiAttached::flexShrink() const
 {
-    return m_flexShrink;
+    return m_hints.flexShrink;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setFlexShrink(float v)
 {
-    if (qFuzzyCompare(1.0f + m_flexShrink, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.flexShrink, 1.0f + v))
         return;
-    m_flexShrink = v;
+    m_hints.flexShrink = v;
     triggerLayout();
     emit flexShrinkChanged();
 }
@@ -224,16 +224,16 @@ void TuiAttached::setFlexShrink(float v)
 
 float TuiAttached::margins() const
 {
-    return m_margins;
+    return m_hints.margins;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setMargins(float v)
 {
-    if (qFuzzyCompare(1.0f + m_margins, 1.0f + v))
+    if (qFuzzyCompare(1.0f + m_hints.margins, 1.0f + v))
         return;
-    m_margins = v;
+    m_hints.margins = v;
     triggerLayout();
     emit marginsChanged();
 }
@@ -242,16 +242,16 @@ void TuiAttached::setMargins(float v)
 
 float TuiAttached::leftMargin() const
 {
-    return m_leftMargin;
+    return m_hints.leftMargin.value_or(0);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setLeftMargin(float v)
 {
-    if (qFuzzyCompare(1.0f + m_leftMargin, 1.0f + v))
+    if (m_hints.leftMargin && qFuzzyCompare(1.0f + *m_hints.leftMargin, 1.0f + v))
         return;
-    m_leftMargin = v;
+    m_hints.leftMargin = v;
     triggerLayout();
     emit leftMarginChanged();
 }
@@ -260,16 +260,16 @@ void TuiAttached::setLeftMargin(float v)
 
 float TuiAttached::topMargin() const
 {
-    return m_topMargin;
+    return m_hints.topMargin.value_or(0);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setTopMargin(float v)
 {
-    if (qFuzzyCompare(1.0f + m_topMargin, 1.0f + v))
+    if (m_hints.topMargin && qFuzzyCompare(1.0f + *m_hints.topMargin, 1.0f + v))
         return;
-    m_topMargin = v;
+    m_hints.topMargin = v;
     triggerLayout();
     emit topMarginChanged();
 }
@@ -278,16 +278,16 @@ void TuiAttached::setTopMargin(float v)
 
 float TuiAttached::rightMargin() const
 {
-    return m_rightMargin;
+    return m_hints.rightMargin.value_or(0);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setRightMargin(float v)
 {
-    if (qFuzzyCompare(1.0f + m_rightMargin, 1.0f + v))
+    if (m_hints.rightMargin && qFuzzyCompare(1.0f + *m_hints.rightMargin, 1.0f + v))
         return;
-    m_rightMargin = v;
+    m_hints.rightMargin = v;
     triggerLayout();
     emit rightMarginChanged();
 }
@@ -296,16 +296,16 @@ void TuiAttached::setRightMargin(float v)
 
 float TuiAttached::bottomMargin() const
 {
-    return m_bottomMargin;
+    return m_hints.bottomMargin.value_or(0);
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiAttached::setBottomMargin(float v)
 {
-    if (qFuzzyCompare(1.0f + m_bottomMargin, 1.0f + v))
+    if (m_hints.bottomMargin && qFuzzyCompare(1.0f + *m_hints.bottomMargin, 1.0f + v))
         return;
-    m_bottomMargin = v;
+    m_hints.bottomMargin = v;
     triggerLayout();
     emit bottomMarginChanged();
 }

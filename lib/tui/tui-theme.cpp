@@ -2,6 +2,9 @@
 
 #include "tui/render/cell-buffer.h"  // tui::AttrBold / AttrDim
 
+#include <algorithm>
+#include <iterator>
+
 // -----------------------------------------------------------------------------
 
 namespace {
@@ -98,6 +101,10 @@ void TuiTheme::setName(const QString& v)
     if (m_name == v)
         return;
     m_name = v;
+    const bool known = v.isEmpty() || std::any_of(std::begin(kPalettes), std::end(kPalettes),
+        [&](const Palette& p) { return v == QLatin1String(p.name); });
+    if (!known)
+        qWarning("Tui.Theme: no built-in theme \"%s\"", qPrintable(v));
     emit changed();
 }
 
@@ -146,28 +153,38 @@ void TuiTheme::setRole(tui::Role role, const QVariantMap& v)
 
 // -----------------------------------------------------------------------------
 
+// A color as a number, or as text: "#rrggbb" or "#rgb". -1 (unset, the next theme
+// decides) for anything else, `null` and `undefined` too: they are not black.
+static int colorFrom(const QVariant& v)
+{
+    if (v.typeId() != QMetaType::QString)
+        return v.canConvert<int>() && !v.isNull() ? v.toInt() : -1;
+    QString s = v.toString();
+    bool ok = false;
+    if (!s.startsWith(QLatin1Char('#'))) {
+        const int n = s.toInt(&ok);
+        if (ok)
+            return n;
+    }
+    if (s.size() == 4)
+        s = QStringLiteral("#%1%1%2%2%3%3").arg(s.at(1)).arg(s.at(2)).arg(s.at(3));
+    const int rgb = s.size() == 7 ? QStringView(s).mid(1).toInt(&ok, 16) : 0;
+    if (ok)
+        return rgb;
+    qWarning("Tui.Theme: \"%s\" is no color (0xrrggbb or \"#rrggbb\")", qPrintable(v.toString()));
+    return -1;
+}
+
+// -----------------------------------------------------------------------------
+
 tui::Style TuiTheme::parseMap(const QVariantMap& m)
 {
     tui::Style s;
-    // Only read keys that carry a real number.  A QML `null` or `undefined`
-    // produces QVariant(nullptr) where toInt() returns 0 (black) instead of
-    // the intended -1 (unset / cascade).  Skip non-numeric values so they
-    // stay at the Style default (-1 for fg/bg, 0 for attrs).
-    if (m.contains(QStringLiteral("fg"))) {
-        QVariant v = m.value(QStringLiteral("fg"));
-        if (v.canConvert<int>() && !v.isNull())
-            s.fg = v.toInt();
-    }
-    if (m.contains(QStringLiteral("bg"))) {
-        QVariant v = m.value(QStringLiteral("bg"));
-        if (v.canConvert<int>() && !v.isNull())
-            s.bg = v.toInt();
-    }
-    if (m.contains(QStringLiteral("attrs"))) {
-        QVariant v = m.value(QStringLiteral("attrs"));
-        if (v.canConvert<int>() && !v.isNull())
-            s.attrs = v.toInt();
-    }
+    s.fg = colorFrom(m.value(QStringLiteral("fg")));
+    s.bg = colorFrom(m.value(QStringLiteral("bg")));
+    const QVariant attrs = m.value(QStringLiteral("attrs"));
+    if (attrs.canConvert<int>() && !attrs.isNull())
+        s.attrs = attrs.toInt();
     return s;
 }
 

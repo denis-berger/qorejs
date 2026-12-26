@@ -99,7 +99,6 @@ Screen {
             Vbox {
                 border: true
                 borderTitle: " rounded (app skin) "
-                padding: 1
                 spacing: 1
                 Button   { text: "Save";  focus: true }
                 Button   { text: "Cancel"; focus: true }
@@ -110,7 +109,6 @@ Screen {
             Vbox {
                 border: true
                 borderTitle: " ascii (scoped skin) "
-                padding: 1
                 spacing: 1
                 skin: root.ascii   // overrides the app skin for this subtree only
 

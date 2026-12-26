@@ -9,8 +9,8 @@
 // Mouse is enabled app-wide via `mouseMode: Screen.Implicit`: every widget
 // participates by default, so no per-widget `mouseEnabled` is needed.
 
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root
@@ -338,7 +338,6 @@ Screen {
                     Tui.flexGrow: 1
                     border: true
                     borderTitle: "Borders"
-                    padding: 1
 
                     Hbox {
                         Tui.fillWidth: true
@@ -352,7 +351,6 @@ Screen {
                             border: true
                             borderTitle: "fg border"
                             borderFg: 0x00CC00
-                            padding: 1
 
                             Label { text: "borderFg:"; fg: 0x00CC00 }
                             Label { text: "0x00CC00" }
@@ -364,7 +362,6 @@ Screen {
                             Tui.fillHeight: true
                             border: true
                             borderTitle: "Grid 3×2"
-                            padding: 1
 
                             Grid {
                                 columns: 3
@@ -387,7 +384,6 @@ Screen {
                             border: true
                             borderTitle: "Attached"
                             borderFg: 0xFF00FF
-                            padding: 1
 
                             Label { text: "Tui.fillWidth"; fg: 0xFF00FF }
                             Label { text: "Tui.fillHeight" }
@@ -404,7 +400,6 @@ Screen {
                 Hbox {
                     Tui.fillWidth: true
                     spacing: 1
-                    padding: 1
                     border: true
                     borderTitle: "Hbox (spacing:1, padding:1)"
 

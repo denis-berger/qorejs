@@ -16,7 +16,7 @@
 // loadable `Tui` plugin.
 //
 // Each role is assigned WHOLE as a plain JS map -- `{ fg: 0x88c0d0, bg: -1,
-// attrs: Tui.Attr.Bold }` -- avoiding the Q_GADGET mutation-persistence quirk.
+// attrs: Attr.Bold }` -- avoiding the Q_GADGET mutation-persistence quirk.
 // Missing fields default to "unset" (fg/bg = -1, attrs = 0).  A `name`
 // pre-loads a complete built-in palette that the explicit role maps then
 // override per field.
@@ -103,15 +103,15 @@ public:
     bool unicodeSet() const { return !m_unicode.isNull() && m_unicode.isValid(); }
     bool unicodeValue() const { return m_unicode.toBool(); }
 
+    // Parse a JS map into a Style. A field that is missing, or no color, is unset.
+    static tui::Style parseMap(const QVariantMap& m);
+
 signals:
     void changed();
 
 private:
     void setRole(tui::Role role, const QVariantMap& v);
     void setGlyph(tui::Glyph g, const QString& v);
-    // Parse a JS map into a Style (missing fields -> unset).
-    static tui::Style parseMap(const QVariantMap& m);
-
     QString     m_name;
     QVariantMap m_maps[int(tui::Role::Count)];
     tui::Style  m_explicit[int(tui::Role::Count)];

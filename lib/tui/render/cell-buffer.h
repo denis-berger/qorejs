@@ -73,7 +73,8 @@ public:
                   uint32_t fg = ColorDefault,
                   uint32_t bg = ColorDefault,
                   uint8_t  attrs = 0,
-                  int      maxCol = -1);
+                  int      maxCol = -1,
+                  int      minCol = 0);
 
     // Copy a rectangular region from `src` into this buffer. Cells outside
     // either buffer's bounds are silently skipped. Wide characters clipped

@@ -95,6 +95,10 @@ Stack {
 // pages.currentIndex = 1
 ```
 
+Every child is a page, except a `Popup` and a `Repeater` (the items it makes are pages).
+`count` is the number of pages. With fewer pages than `currentIndex` the last one is shown.
+The keyboard goes with the page: see [Focus](04-focus-and-keyboard.md#giving-focus).
+
 ## Sizing a child: `Tui.*` attached properties
 
 Every item can carry `Tui.<prop>` attached properties that feed Yoga. They are
@@ -102,15 +106,19 @@ the per-child knobs (the container properties above are per-parent).
 
 | Property | Type | Effect |
 |----------|------|--------|
-| `Tui.fillWidth` / `fillHeight` | bool | grow to fill the cross/main axis (shorthand for `flexGrow: 1` on that axis) |
+| `Tui.fillWidth` / `fillHeight` | bool | fill the parent in that direction: along its axis the free space is shared (as `flexGrow: 1`), across it the item gets the whole size, also with a `width`/`height` of its own |
 | `Tui.preferredWidth` / `preferredHeight` | float | the item's basis size in cells |
 | `Tui.minimumWidth` / `minimumHeight` | float | lower clamp |
 | `Tui.maximumWidth` / `maximumHeight` | float | upper clamp |
 | `Tui.flexGrow` | float | share of free space to absorb (default 0) |
-| `Tui.flexShrink` | float | share of overflow to give up (default 1) |
+| `Tui.flexShrink` | float | share of overflow to give up (default 0: a child keeps its size and is cut) |
 | `Tui.alignSelf` | `Tui.Align*` | override the parent's `alignItems` for this child |
 | `Tui.margins` | float | outer space on all four sides |
 | `Tui.leftMargin` / `topMargin` / `rightMargin` / `bottomMargin` | float | per-side margin |
+
+All of them can change while the program runs, and be taken back: `false`, `0` or, for
+`flexGrow` and `flexShrink`, `-1` is the same as not setting it. A side with its own
+margin does not get `margins`, also with `Tui.leftMargin: 0`.
 
 `Tui.alignSelf` takes the **same `Tui.Align*` tokens** as the container's
 `alignItems` (`Tui.AlignAuto`, `Tui.AlignFlexStart`, `Tui.AlignCenter`,
@@ -148,7 +156,8 @@ re-lays-out against the new `Screen.columns`/`Screen.rows`.
 
 ## Borders and padding
 
-Any item can draw a box border, which reserves a 1-cell ring of padding:
+Any item can draw a box border, which reserves a 1-cell ring for itself. `padding` is
+the space inside of that, so with both a child starts at `1 + padding`:
 
 ```qml
 Vbox {
@@ -168,5 +177,10 @@ Border characters and colors are themable — see
   (double-width) glyphs occupy two columns and the layout accounts for it.
 - **Re-layout is automatic.** Changing a sizing property, model, or text
   schedules a relayout + repaint; you don't call anything by hand.
+- **`x`, `y`, `width`, `height` are the result of the layout** when they are read, and
+  signal every change, so they work in bindings: `text: box.width > 40 ? long : short`.
+  What such a binding changes is laid out again before the frame is drawn. `x` and `y`
+  are written relative to the parent and read as the place on the screen (in a
+  `ScrollView`: in its content).
 - See also: `examples/tui/tui-columns.qml`, `tui-grid.qml`, `tui-center.qml`,
   `tui-stack.qml`, and `tui-dashboard.qml` for a fuller layout.

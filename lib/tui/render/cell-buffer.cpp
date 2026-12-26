@@ -85,12 +85,14 @@ void CellBuffer::setCell(int col, int row, const Cell& c)
 // -----------------------------------------------------------------------------
 
 int CellBuffer::putString(int col, int row, const QString& text,
-                          uint32_t fg, uint32_t bg, uint8_t attrs, int maxCol)
+                          uint32_t fg, uint32_t bg, uint8_t attrs, int maxCol,
+                          int minCol)
 {
     if (row < 0 || row >= m_rows)
         return col;
     // Effective right clip: honour both the buffer edge and the optional cap.
     const int clipCol = (maxCol >= 0 && maxCol < m_cols) ? maxCol : m_cols;
+    const int firstCol = qMax(0, minCol);
     QVector<uint32_t> cps = ucs4FromQString(text);
     for (uint32_t cp : cps) {
         if (col >= clipCol)
@@ -103,7 +105,7 @@ int CellBuffer::putString(int col, int row, const QString& text,
         if (w == 0)
             continue;   // combining: simplification, skip (m2)
 
-        if (col < 0) {
+        if (col < firstCol) {   // half of a wide one that is cut stays blank
             col += w;
             continue;
         }

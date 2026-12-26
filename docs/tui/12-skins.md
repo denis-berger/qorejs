@@ -74,7 +74,7 @@ before — `onClicked` still fires, focus/Tab/arrow navigation still work.
 - **`p`** (the `TuiPainter`) — item-local, auto-clipped:
   `p.text(col,row,s,fg,bg,attrs)`, `p.cell(...)`, `p.fill(...)`, `p.width()`,
   `p.height()`. `fg`/`bg` are `0xRRGGBB` or `-1` (unset); `attrs` are
-  [`Tui.Attr`](11-theming.md#tuiattr) bits.
+  [`Attr`](11-theming.md#attr) bits.
 - **`Render.textWidth(s)`** — the column width of a string (wcwidth-aware), for
   self-measuring.
 
@@ -134,7 +134,8 @@ See `examples/tui/tui-compose.qml`.
 The `TuiQml` module ships `DefaultSkin` — a `Skin` mapping every widget name to
 its pure-QML implementation. The plain C++ `Tui.*` types are the **perf skin**:
 to opt one widget back to the fast C++ look inside an otherwise-skinned tree,
-point its entry at a `Component { <Tui C++ widget> {} }`.
+point its entry at a component that is that widget:
+`({ Button: plain })` with `property Component plain: Component { Button {} }`.
 
 ## Skins vs themes
 

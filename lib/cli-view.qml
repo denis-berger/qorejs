@@ -334,7 +334,7 @@ Screen {
         else if (text === '?') helpPopup.open = true
         else if (text === '\t') {                            // Tab: toggle tree <-> table
             root.pane = (root.pane === 'tree') ? 'table' : 'tree'
-            if (root.pane === 'tree') nav.focus = true; else tbl.focus = true
+            if (root.pane === 'tree') nav.forceActiveFocus(); else tbl.forceActiveFocus()
         }
     }
     onInterrupted: Qt.quit()

@@ -10,6 +10,7 @@
 #include "tui/render/cell-buffer.h"
 
 #include <QJSValue>
+#include <QMetaMethod>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -61,17 +62,6 @@ static QVariantMap styleToMap(tui::Style s)
 
 // -----------------------------------------------------------------------------
 
-static tui::Style mapToStyle(const QVariantMap& m)
-{
-    tui::Style s;
-    s.fg    = m.value(QStringLiteral("fg")).toInt();
-    s.bg    = m.value(QStringLiteral("bg")).toInt();
-    s.attrs = m.value(QStringLiteral("attrs")).toInt();
-    return s;
-}
-
-// -----------------------------------------------------------------------------
-
 TuiItem::TuiItem(QObject* parent)
     : QObject(parent)
 {
@@ -83,6 +73,12 @@ TuiItem::TuiItem(QObject* parent)
 
 TuiItem::~TuiItem()
 {
+    // The screen refers to items: the one with the focus, the open overlays. It
+    // has to know which of them are in this one, so before the tree falls apart.
+    // findScreen() returns null once the screen itself is unwinding.
+    if (TuiScreenBase* s = findScreen())
+        s->itemDestroyed(this);
+
     // Remove from the m_children it is in before freeing the Yoga node.  Without
     // this, the parent's paintTree() / applyLayoutResults() would dereference a
     // dangling pointer after a dynamic item deletion.  Not through parent(): the
@@ -92,13 +88,6 @@ TuiItem::~TuiItem()
     // QObject deletes the children after this destructor, when m_children is gone.
     for (TuiItem* child : std::as_const(m_children))
         child->m_parentItem = nullptr;
-
-    // Same reasoning one level up: the screen holds raw m_focusedItem /
-    // m_mouseGrabber pointers, so a dynamically destroyed item (a modal torn
-    // down on its `done` signal) must clear them.  findScreen() returns null
-    // once the screen itself is unwinding — by then there is nothing to clear.
-    if (TuiScreenBase* s = findScreen())
-        s->itemDestroyed(this);
 
     if (m_ygNode) {
         YGNodeRef owner = YGNodeGetOwner(m_ygNode);
@@ -119,15 +108,18 @@ int TuiItem::x() const
 
 void TuiItem::setX(int v)
 {
-    m_explicitX = true;
-    if (m_x == v)
+    if (m_explicitX && m_explicitXValue == v)
         return;
-    m_x = v;
-    if (m_complete && m_ygNode) {
+    m_explicitX = true;
+    m_explicitXValue = v;
+    if (m_complete) {
         YGNodeStyleSetPositionType(m_ygNode, YGPositionTypeAbsolute);
         YGNodeStyleSetPosition(m_ygNode, YGEdgeLeft, float(v));
         scheduleLayout();
     }
+    if (m_x == v)
+        return;
+    m_x = m_seenX = v;
     emit xChanged();
 }
 
@@ -142,15 +134,18 @@ int TuiItem::y() const
 
 void TuiItem::setY(int v)
 {
-    m_explicitY = true;
-    if (m_y == v)
+    if (m_explicitY && m_explicitYValue == v)
         return;
-    m_y = v;
-    if (m_complete && m_ygNode) {
+    m_explicitY = true;
+    m_explicitYValue = v;
+    if (m_complete) {
         YGNodeStyleSetPositionType(m_ygNode, YGPositionTypeAbsolute);
         YGNodeStyleSetPosition(m_ygNode, YGEdgeTop, float(v));
         scheduleLayout();
     }
+    if (m_y == v)
+        return;
+    m_y = m_seenY = v;
     emit yChanged();
 }
 
@@ -165,15 +160,14 @@ int TuiItem::width() const
 
 void TuiItem::setWidth(int v)
 {
+    if (m_explicitWidth && m_explicitWidthValue == v)
+        return;
     m_explicitWidth = true;
-    m_explicitWidthValue = v;
+    m_explicitWidthValue = v;     // applyAttachedProps() gives it to the layout
+    scheduleLayout();
     if (m_width == v)
         return;
-    m_width = v;
-    if (m_complete && m_ygNode) {
-        YGNodeStyleSetWidth(m_ygNode, float(v));
-        scheduleLayout();
-    }
+    m_width = m_seenWidth = v;
     emit widthChanged();
 }
 
@@ -188,15 +182,14 @@ int TuiItem::height() const
 
 void TuiItem::setHeight(int v)
 {
+    if (m_explicitHeight && m_explicitHeightValue == v)
+        return;
     m_explicitHeight = true;
     m_explicitHeightValue = v;
+    scheduleLayout();
     if (m_height == v)
         return;
-    m_height = v;
-    if (m_complete && m_ygNode) {
-        YGNodeStyleSetHeight(m_ygNode, float(v));
-        scheduleLayout();
-    }
+    m_height = m_seenHeight = v;
     emit heightChanged();
 }
 
@@ -215,10 +208,8 @@ void TuiItem::setVisible(bool v)
         m_visible = v;
         if (m_ygNode)
             YGNodeStyleSetDisplay(m_ygNode, v ? YGDisplayFlex : YGDisplayNone);
-        if (!v && m_activeFocus) {
-            if (TuiScreenBase* s = findScreen())
-                s->focusNext();
-        }
+        // The focus, if it was in here, moves with the next frame or key
+        // (TuiScreenBase::recoverFocus): a container may show another page now.
         emit visibleChanged();
         scheduleLayout();
     }
@@ -239,10 +230,24 @@ void TuiItem::setFocus(bool v)
         return;
     m_focus = v;
     emit focusChanged();
-    if (m_complete && v) {
-        if (TuiScreenBase* s = findScreen())
-            s->requestFocus(this);
+    if (!m_complete)
+        return;
+    if (!v)
+        scheduleRender();   // which gives the focus to another item, if this had it
+    else if (TuiScreenBase* s = findScreen())
+        s->requestFocus(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::forceActiveFocus()
+{
+    if (!m_focus) {
+        m_focus = true;
+        emit focusChanged();
     }
+    if (TuiScreenBase* s = findScreen())
+        s->requestFocus(this);
 }
 
 // -----------------------------------------------------------------------------
@@ -328,6 +333,8 @@ void TuiItem::translateSubtree(int dx, int dy)
 {
     m_x += dx;
     m_y += dy;
+    if (clipsChildren())
+        return;   // positions in it are relative to its content
     for (TuiItem* child : m_children)
         child->translateSubtree(dx, dy);
 }
@@ -350,7 +357,7 @@ int TuiItem::contentScrollY() const
 
 bool TuiItem::cursorInfo(int& col, int& row, int& shapeCode) const
 {
-    if (m_cursorInfoExplicit) {
+    if (m_cursorInfoExplicit && m_cursorScreenCol >= 0 && m_cursorScreenRow >= 0) {
         col = m_cursorScreenCol;
         row = m_cursorScreenRow;
         shapeCode = m_cursorShape;
@@ -434,6 +441,8 @@ bool TuiItem::hardwareCursorActive() const
             break;
         if (item->clipsChildren())
             return false;
+        if (item->isOverlay())
+            break;   // on the screen itself, wherever it is declared
     }
     return true;
 }
@@ -452,15 +461,10 @@ void TuiItem::setBorder(bool v)
     if (m_border == v)
         return;
     m_border = v;
-    if (m_complete && m_ygNode) {
-        if (m_border)
-            YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 1.0f);
-        else
-            YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 0.0f);
-        scheduleLayout();
-    }
+    // The ring of cells the box is drawn in. `padding` comes on top.
+    YGNodeStyleSetBorder(m_ygNode, YGEdgeAll, v ? 1.0f : 0.0f);
     emit borderChanged();
-    scheduleRender();
+    scheduleLayout();
 }
 
 // -----------------------------------------------------------------------------
@@ -568,11 +572,7 @@ bool TuiItem::effectiveMouseEnabled() const
     if (m_mousePolicy == MouseOn)
         return true;
     // "inherit": defer to the app-wide policy.  Implicit => participate.
-    // findScreen() only walks ancestors, so handle the case where `this` is
-    // itself the Screen/InlineRegion root.
-    const TuiScreenBase* scr = qobject_cast<const TuiScreenBase*>(this);
-    if (!scr)
-        scr = findScreen();
+    const TuiScreenBase* scr = findScreen();
     return scr && scr->mouseMode() == TuiScreenBase::Implicit;
 }
 
@@ -677,6 +677,7 @@ TuiAttached::FlexDirection TuiItem::flexDirection() const
 
 void TuiItem::setFlexDirection(TuiAttached::FlexDirection v)
 {
+    m_flexDirectionSet = true;
     if (m_flexDirection == v)
         return;
     m_flexDirection = v;
@@ -784,6 +785,17 @@ void TuiItem::setFlexWrap(TuiAttached::FlexWrap v)
     applyFlexStyle();
     emit flexWrapChanged();
     scheduleLayout();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::presetFlex(TuiAttached::FlexDirection direction, TuiAttached::FlexWrap wrap,
+                         TuiAttached::Align alignItems)
+{
+    m_flexDirection = direction;
+    m_flexWrap = wrap;
+    m_alignItems = alignItems;
+    applyFlexStyle();
 }
 
 // -----------------------------------------------------------------------------
@@ -955,21 +967,21 @@ QVariantMap TuiItem::resolveThemed(const QString& roleName, int fg, int bg, int 
 
 QVariantMap TuiItem::resolveFocus(const QVariantMap& baseStyle) const
 {
-    return styleToMap(focusStyle(mapToStyle(baseStyle)));
+    return styleToMap(focusStyle(TuiTheme::parseMap(baseStyle)));
 }
 
 // -----------------------------------------------------------------------------
 
 QVariantMap TuiItem::resolveSecondary(const QString& roleName, const QVariantMap& baseStyle) const
 {
-    return styleToMap(secondaryStyle(roleFromName(roleName), mapToStyle(baseStyle)));
+    return styleToMap(secondaryStyle(roleFromName(roleName), TuiTheme::parseMap(baseStyle)));
 }
 
 // -----------------------------------------------------------------------------
 
 QVariantMap TuiItem::resolveMuted(const QVariantMap& baseStyle) const
 {
-    return styleToMap(mutedStyle(mapToStyle(baseStyle)));
+    return styleToMap(mutedStyle(TuiTheme::parseMap(baseStyle)));
 }
 
 // -----------------------------------------------------------------------------
@@ -1039,7 +1051,12 @@ void TuiItem::mouseMoveEvent(TuiMouseEvent* ev)
 
 void TuiItem::wheelEvent(TuiMouseEvent* ev)
 {
-    emit wheel(ev);
+    // Who does nothing with the wheel leaves it to the ScrollView it is in.
+    static const QMetaMethod signal = QMetaMethod::fromSignal(&TuiItem::wheel);
+    if (isSignalConnected(signal))
+        emit wheel(ev);
+    else
+        ev->setAccepted(false);
 }
 
 // -----------------------------------------------------------------------------
@@ -1156,9 +1173,16 @@ void TuiItem::insertChild(int index, TuiItem* child)
     index = qBound(0, index, m_children.size());
     m_children.insert(index, child);
     child->m_parentItem = this;
+    childInserted(child);
     if (m_complete) {
         YGNodeInsertChild(yogaContentNode(), child->m_ygNode, index);
         setupAppearance();
+        for (const TuiItem* it = this; it; it = qobject_cast<const TuiItem*>(it->parent())) {
+            if (it->m_skin) {
+                child->setupLateAppearances();
+                break;
+            }
+        }
         scheduleLayout();
     }
 }
@@ -1167,11 +1191,16 @@ void TuiItem::insertChild(int index, TuiItem* child)
 
 void TuiItem::unlinkChild(TuiItem* child)
 {
-    if (!m_children.removeOne(child))
+    const int index = m_children.indexOf(child);
+    if (index < 0)
         return;
+    if (TuiScreenBase* s = findScreen())
+        s->itemUnlinked(child, this, index);
+    m_children.removeAt(index);
     child->m_parentItem = nullptr;
     if (YGNodeRef owner = YGNodeGetOwner(child->m_ygNode))
         YGNodeRemoveChild(owner, child->m_ygNode);
+    childRemoved(child);
     if (m_complete)
         updateMeasureFunc();   // a leaf again
     scheduleLayout();
@@ -1181,11 +1210,7 @@ void TuiItem::unlinkChild(TuiItem* child)
 
 void TuiItem::prepareForChild()
 {
-    if (m_settingUpAppearance || m_appearance)
-        return;
-    if (!skinRoleName().isEmpty())
-        engageContainerLayout();
-    else if (YGNodeHasMeasureFunc(yogaContentNode()))
+    if (YGNodeHasMeasureFunc(yogaContentNode()))
         YGNodeSetMeasureFunc(yogaContentNode(), nullptr);
 }
 
@@ -1198,48 +1223,22 @@ void TuiItem::classBegin() {}
 void TuiItem::componentComplete()
 {
     m_complete = true;
-    // Model-B: if a skinnable widget will get an appearance delegate, become a
-    // Row container BEFORE syncYogaChildren() inserts children into what might
-    // still be a measured node (Yoga rejects children on a measured node).
-    if (appearanceWanted())
-        engageContainerLayout();
-    prepareComplete();
     syncYogaChildren();
-    // Apply explicit geometry to Yoga node.
     if (m_explicitX || m_explicitY) {
         YGNodeStyleSetPositionType(m_ygNode, YGPositionTypeAbsolute);
         if (m_explicitX)
-            YGNodeStyleSetPosition(m_ygNode, YGEdgeLeft, float(m_x));
+            YGNodeStyleSetPosition(m_ygNode, YGEdgeLeft, float(m_explicitXValue));
         if (m_explicitY)
-            YGNodeStyleSetPosition(m_ygNode, YGEdgeTop, float(m_y));
+            YGNodeStyleSetPosition(m_ygNode, YGEdgeTop, float(m_explicitYValue));
     }
-    if (m_explicitWidth)
-        YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
-    if (m_explicitHeight)
-        YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
-    // Apply self-size / flex-container styling before the border block below,
-    // so a bordered item's 1-cell padding still wins over any flex padding.
     if (m_flexConfigured)
         applyFlexStyle();
     updateMeasureFunc();
-    // A declaratively-set border reserves a 1-cell ring for the box drawing.
-    // (Layout containers re-apply their own padding after this, so this only
-    // takes effect for items without an explicit padding property — e.g. Popup.)
-    if (m_border)
-        YGNodeStyleSetPadding(m_ygNode, YGEdgeAll, 1.0f);
     applyAttachedProps();
     // Model-B: create the appearance delegate last, after this item's own
     // layout config is in place (so the appearance child / author children lay
     // out correctly).
     setupAppearance();
-}
-
-// -----------------------------------------------------------------------------
-
-bool TuiItem::appearanceWanted() const
-{
-    const QString role = skinRoleName();
-    return !role.isEmpty() && (resolveSkin(role) || authorChildCount() > 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -1250,57 +1249,82 @@ void TuiItem::engageContainerLayout()
     // the appearance child (and any author children) horizontally.  Clearing a
     // node that has no measure func is a harmless no-op (e.g. Input).
     YGNodeSetMeasureFunc(yogaNode(), nullptr);
-    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionRow);
+    if (!m_flexDirectionSet)
+        m_flexDirection = TuiAttached::Row;
+    YGNodeStyleSetFlexDirection(yogaNode(), static_cast<YGFlexDirection>(m_flexDirection));
 }
 
 // -----------------------------------------------------------------------------
 
-TuiItem* TuiItem::instantiateSkinAppearance(const QString& name)
+// Set on the Component of a skin that is a plain widget of the kind it is for,
+// `Button: Component { Button {} }`: the way to say that the widget keeps the look
+// it has without a skin.
+static const char kOwnLook[] = "_tui_ownLook";
+
+QQmlComponent* TuiItem::skinComponent() const
 {
-    QQmlComponent* comp = resolveSkin(name);
-    if (!comp)
+    const QString role = skinRoleName();
+    if (role.isEmpty())
         return nullptr;
+    QQmlComponent* comp = resolveSkin(role);
+    if (!comp || comp->property(kOwnLook).toBool())
+        return nullptr;
+    // A widget in the look that this very component made: again and again.
+    for (const TuiItem* it = this; it; it = qobject_cast<const TuiItem*>(it->parent()))
+        if (it->m_skinComponent == comp)
+            return nullptr;
+    return comp;
+}
+
+// -----------------------------------------------------------------------------
+
+TuiItem* TuiItem::beginSkinAppearance(QQmlComponent* comp)
+{
     // The skin's QML reads the widget's live state as `host`.
     auto* ctx = new QQmlContext(tui::contextFor(comp, this));
     auto* host = new TuiSkinHost(this);
     ctx->setContextObject(host);
     QObject* obj = comp->beginCreate(ctx);
-    if (obj) {
-        ctx->setParent(obj);
-        host->setParent(obj);
-    }
-    auto* app = qobject_cast<TuiItem*>(obj);
-    if (app) {
-        app->setParent(this);
-        insertChild(0, app);
-        comp->completeCreate();
-        QQmlEngine::setObjectOwnership(obj, QQmlEngine::CppOwnership);
-    } else if (obj) {
-        delete obj;
-    } else {
+    if (!obj) {
         delete ctx;
         delete host;
+        return nullptr;
     }
-    return app;
+    ctx->setParent(obj);
+    host->setParent(obj);
+    auto* app = qobject_cast<TuiItem*>(obj);
+    if (app && app->skinRoleName() != skinRoleName())
+        return app;
+    if (app)
+        comp->setProperty(kOwnLook, true);
+    comp->completeCreate();
+    delete obj;
+    return nullptr;
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiItem::setupAppearance()
 {
-    if (m_appearance || m_settingUpAppearance)
-        return;
-    const QString role = skinRoleName();
-    if (role.isEmpty())
+    if (m_appearance || m_settingUpAppearance || skinRoleName().isEmpty())
         return;
 
     const QScopedValueRollback guard(m_settingUpAppearance, true);
-    TuiItem* app = instantiateSkinAppearance(role);
-    if (!app && authorChildCount() > 0) {
+    QQmlComponent* comp = skinComponent();
+    TuiItem* app = comp ? beginSkinAppearance(comp) : nullptr;
+    if (app) {
+        engageContainerLayout();
+        app->m_skinComponent = comp;
+        app->setParent(this);
+        insertChild(0, app);
+        comp->completeCreate();
+        QQmlEngine::setObjectOwnership(app, QQmlEngine::CppOwnership);
+    } else if (authorChildCount() > 0) {
         // No skin, but author children: the C++ default look becomes an
         // internal leaf so author children flow beside the chrome.
         app = createDefaultAppearance();
         if (app) {
+            engageContainerLayout();
             insertChild(0, app);
             m_cppApp = app;
         }
@@ -1312,6 +1336,26 @@ void TuiItem::setupAppearance()
     app->setInternal(true);
     app->setMouseEnabled(QVariant(QStringLiteral("off")));  // clicks fall through
     markAppearanceDirty();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::setupLateAppearances()
+{
+    if (!m_complete)
+        return;    // componentComplete() is still to come
+    if ((!m_appearance || m_cppApp) && skinComponent()) {
+        if (TuiItem* old = std::exchange(m_cppApp, nullptr)) {
+            m_appearance = nullptr;
+            unlinkChild(old);
+            old->deleteLater();
+        }
+        setupAppearance();
+    }
+    const QVector<TuiItem*> children = m_children;
+    for (TuiItem* child : children)
+        if (!child->m_internal)
+            child->setupLateAppearances();
 }
 
 // -----------------------------------------------------------------------------
@@ -1378,6 +1422,7 @@ void TuiItem::appendItem(TuiItem* self, TuiItem* item)
         item->m_parentItem->unlinkChild(item);
     self->m_children.append(item);
     item->m_parentItem = self;
+    self->childInserted(item);
 }
 
 // -----------------------------------------------------------------------------
@@ -1412,7 +1457,7 @@ QObject* TuiItem::resourceAtCb(QQmlListProperty<QObject>* list, qsizetype index)
 
 TuiScreenBase* TuiItem::findScreen() const
 {
-    const QObject* p = parent();
+    const QObject* p = this;
     while (p) {
         if (auto* s = qobject_cast<const TuiScreenBase*>(p))
             return const_cast<TuiScreenBase*>(s);
@@ -1454,134 +1499,172 @@ void TuiItem::syncYogaChildren()
 
 // -----------------------------------------------------------------------------
 
-void TuiItem::applyLayoutResults()
+void TuiItem::takeLayoutRect()
 {
     // Yoga gives positions relative to the parent node. Convert to absolute
     // by adding the parent's already-computed absolute position.
-    int parentAbsX = 0, parentAbsY = 0;
-    if (auto* pi = qobject_cast<TuiItem*>(parent())) {
-        parentAbsX = pi->m_x;
-        parentAbsY = pi->m_y;
-    }
-    m_x = parentAbsX + int(YGNodeLayoutGetLeft(m_ygNode));
-    m_y = parentAbsY + int(YGNodeLayoutGetTop(m_ygNode));
+    m_x = int(YGNodeLayoutGetLeft(m_ygNode)) + (m_parentItem ? m_parentItem->m_x : 0);
+    m_y = int(YGNodeLayoutGetTop(m_ygNode)) + (m_parentItem ? m_parentItem->m_y : 0);
     m_width = int(YGNodeLayoutGetWidth(m_ygNode));
     m_height = int(YGNodeLayoutGetHeight(m_ygNode));
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::applyLayoutResults()
+{
+    if (!m_visible)
+        return;    // has no size in the layout
+    takeLayoutRect();
     for (auto* child : m_children)
         child->applyLayoutResults();
 }
 
 // -----------------------------------------------------------------------------
 
+int TuiItem::takeGeometryChanges()
+{
+    const int changes = (m_x != m_seenX ? 1 : 0) | (m_y != m_seenY ? 2 : 0)
+        | (m_width != m_seenWidth ? 4 : 0) | (m_height != m_seenHeight ? 8 : 0);
+    m_seenX = m_x;
+    m_seenY = m_y;
+    m_seenWidth = m_width;
+    m_seenHeight = m_height;
+    return changes;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiItem::emitGeometryChanges(int changes)
+{
+    if (changes & 1)
+        emit xChanged();
+    if (changes & 2)
+        emit yChanged();
+    if (changes & 4)
+        emit widthChanged();
+    if (changes & 8)
+        emit heightChanged();
+}
+
+// -----------------------------------------------------------------------------
+// Setters for a size that may be "auto" or "none".
+
+static void setWidth(YGNodeRef n, YGValue v)
+{
+    if (v.unit == YGUnitPoint)
+        YGNodeStyleSetWidth(n, v.value);
+    else
+        YGNodeStyleSetWidthAuto(n);
+}
+
+static void setHeight(YGNodeRef n, YGValue v)
+{
+    if (v.unit == YGUnitPoint)
+        YGNodeStyleSetHeight(n, v.value);
+    else
+        YGNodeStyleSetHeightAuto(n);
+}
+
+static float pointsOrNone(float hint, YGValue own = YGValueUndefined)
+{
+    if (hint > 0)
+        return hint;
+    return own.unit == YGUnitPoint ? own.value : YGUndefined;
+}
+
+// -----------------------------------------------------------------------------
+
 void TuiItem::applyAttachedProps()
 {
-    if (!m_ygNode)
-        return;
+    // Before every layout: work the whole style out from what holds now, so that a
+    // Tui.* property that is taken back leaves nothing behind. Each value is set
+    // once: Yoga lays out again whatever has a style that changed.
+    YGNodeRef n = m_ygNode;
+    if (!m_ownStyle)
+        m_ownStyle = OwnStyle{YGNodeStyleGetFlexGrow(n), YGNodeStyleGetFlexShrink(n),
+                              YGNodeStyleGetWidth(n), YGNodeStyleGetHeight(n),
+                              YGNodeStyleGetMinWidth(n), YGNodeStyleGetMinHeight(n)};
+    const OwnStyle& own = *m_ownStyle;
 
-    // Read attached properties (if any were set on this item).
-    TuiAttached* att = qobject_cast<TuiAttached*>(
+    const auto* att = qobject_cast<TuiAttached*>(
         qmlAttachedPropertiesObject<TuiAttached>(this, false));
-    if (!att) {
-        // No attached props — apply explicit geometry if set.
-        if (m_explicitWidth)
-            YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
-        if (m_explicitHeight)
-            YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
-        if (m_scrollFillWidth || m_scrollFillHeight) {
-            m_scrollFillWidth = m_scrollFillHeight = false;
-            if (YGNodeHasMeasureFunc(m_ygNode))
-                YGNodeMarkDirty(m_ygNode);
-        }
-        return;
-    }
+    const TuiLayoutHints hints = att ? att->hints() : TuiLayoutHints();
 
-    // Determine parent's flex direction for axis-aware fill mapping.
-    bool isRowParent = false;
-    if (auto* pi = qobject_cast<TuiItem*>(parent())) {
-        if (pi->yogaNode())
-            isRowParent = (YGNodeStyleGetFlexDirection(pi->yogaNode()) == YGFlexDirectionRow);
+    // The fill properties mean growing along the direction of the parent, and
+    // stretching across it.
+    bool inRow = false;
+    if (m_parentItem) {
+        const YGFlexDirection d =
+            YGNodeStyleGetFlexDirection(m_parentItem->yogaContentNode());
+        inRow = d == YGFlexDirectionRow || d == YGFlexDirectionRowReverse;
     }
-
-    // fillWidth / fillHeight — axis-aware.
-    if (att->fillWidth()) {
-        if (isRowParent) {
-            if (att->flexGrow() < 0)
-                YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
-            if (att->flexShrink() < 0)
-                YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
-        } else {
-            YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
-        }
-    }
-    if (att->fillHeight()) {
-        if (!isRowParent) {
-            if (att->flexGrow() < 0)
-                YGNodeStyleSetFlexGrow(m_ygNode, 1.0f);
-            if (att->flexShrink() < 0)
-                YGNodeStyleSetFlexShrink(m_ygNode, 0.0f);
-        } else {
-            YGNodeStyleSetAlignSelf(m_ygNode, YGAlignStretch);
-        }
-    }
+    const bool fillMain  = inRow ? hints.fillWidth : hints.fillHeight;
+    const bool fillCross = inRow ? hints.fillHeight : hints.fillWidth;
 
     // Record which axis is the parent's MAIN axis and filled, so a scroll
     // widget's measure func can defer that axis to flex and share the bounded
-    // space with siblings (see tui::scrollMeasureSize).  Cross-axis fill above
+    // space with siblings (see tui::scrollMeasureSize).  Cross-axis fill
     // uses alignSelf Stretch and stays measured, so it must not set the flag.
-    bool fillW = isRowParent && att->fillWidth();
-    bool fillH = !isRowParent && att->fillHeight();
+    const bool fillW = inRow && fillMain, fillH = !inRow && fillMain;
     if (fillW != m_scrollFillWidth || fillH != m_scrollFillHeight) {
         m_scrollFillWidth = fillW;
         m_scrollFillHeight = fillH;
-        if (YGNodeHasMeasureFunc(m_ygNode))
-            YGNodeMarkDirty(m_ygNode);
+        if (YGNodeHasMeasureFunc(n))
+            YGNodeMarkDirty(n);
     }
 
-    // Explicit flexGrow / flexShrink override fill defaults.
-    if (att->flexGrow() >= 0)
-        YGNodeStyleSetFlexGrow(m_ygNode, att->flexGrow());
-    if (att->flexShrink() >= 0)
-        YGNodeStyleSetFlexShrink(m_ygNode, att->flexShrink());
+    float grow = fillMain ? 1.0f : own.grow;
+    float shrink = fillMain ? 0.0f : own.shrink;
+    if (hints.flexGrow >= 0)
+        grow = hints.flexGrow;
+    if (hints.flexShrink >= 0)
+        shrink = hints.flexShrink;
 
-    // preferredWidth/Height — set as fixed dimensions when not filling.
-    if (!att->fillWidth() && att->preferredWidth() > 0)
-        YGNodeStyleSetWidth(m_ygNode, att->preferredWidth());
-    else if (!att->fillWidth() && m_explicitWidth)
-        YGNodeStyleSetWidth(m_ygNode, float(m_explicitWidthValue));
+    // AlignAuto (the default) means "inherit the parent's alignItems".
+    YGAlign align = static_cast<YGAlign>(hints.alignSelf);
+    const bool stretch = fillCross && align == YGAlignAuto;
+    if (stretch)
+        align = YGAlignStretch;
 
-    if (!att->fillHeight() && att->preferredHeight() > 0)
-        YGNodeStyleSetHeight(m_ygNode, att->preferredHeight());
-    else if (!att->fillHeight() && m_explicitHeight)
-        YGNodeStyleSetHeight(m_ygNode, float(m_explicitHeightValue));
+    // preferredWidth/Height — fixed dimensions when not filling. Only an item
+    // without a size of its own can stretch.
+    const auto points = [](float v) { return YGValue{v, YGUnitPoint}; };
+    YGValue width = own.width, height = own.height;
+    if (stretch && !inRow)
+        width = YGValueAuto;
+    else if (!hints.fillWidth && hints.preferredWidth > 0)
+        width = points(hints.preferredWidth);
+    else if (m_explicitWidth)
+        width = points(float(m_explicitWidthValue));
+    if (stretch && inRow)
+        height = YGValueAuto;
+    else if (!hints.fillHeight && hints.preferredHeight > 0)
+        height = points(hints.preferredHeight);
+    else if (m_explicitHeight)
+        height = points(float(m_explicitHeightValue));
 
-    // min/max constraints.
-    // Always apply so that a binding can clear a previously-set value.
-    // minimumWidth/Height 0 = no lower bound (Yoga already defaults to this).
-    // maximumWidth/Height 0 = remove the upper-bound constraint (use YGUndefined).
-    YGNodeStyleSetMinWidth(m_ygNode, att->minimumWidth());
-    YGNodeStyleSetMinHeight(m_ygNode, att->minimumHeight());
-    YGNodeStyleSetMaxWidth(m_ygNode,
-        att->maximumWidth()  > 0 ? att->maximumWidth()  : YGUndefined);
-    YGNodeStyleSetMaxHeight(m_ygNode,
-        att->maximumHeight() > 0 ? att->maximumHeight() : YGUndefined);
+    if (fillsByDefault() && width.unit != YGUnitPoint && height.unit != YGUnitPoint
+        && grow == 0 && hints.alignSelf == TuiAttached::AlignAuto) {
+        grow = 1;
+        align = YGAlignStretch;
+    }
 
-    // alignSelf override.  AlignAuto (the default) means "inherit the parent's
-    // alignItems", so applying it unconditionally is behaviour-neutral.
-    YGNodeStyleSetAlignSelf(m_ygNode, static_cast<YGAlign>(att->alignSelf()));
+    YGNodeStyleSetFlexGrow(n, grow);
+    YGNodeStyleSetFlexShrink(n, shrink);
+    YGNodeStyleSetAlignSelf(n, align);
+    ::setWidth(n, width);
+    ::setHeight(n, height);
+    YGNodeStyleSetMinWidth(n, pointsOrNone(hints.minimumWidth, own.minWidth));
+    YGNodeStyleSetMinHeight(n, pointsOrNone(hints.minimumHeight, own.minHeight));
+    YGNodeStyleSetMaxWidth(n, pointsOrNone(hints.maximumWidth));
+    YGNodeStyleSetMaxHeight(n, pointsOrNone(hints.maximumHeight));
 
-    // Margins — 'margins' is the all-edges shorthand; per-edge values
-    // override individual sides (same priority as QtQuick.Layouts).
-    // Apply the shorthand unconditionally so a binding that resets it to 0
-    // actually clears the Yoga margin.  Per-edge overrides are only applied
-    // when > 0 to avoid zeroing an edge that should inherit from 'margins';
-    // a future explicit-set tracking flag can lift that limitation.
-    YGNodeStyleSetMargin(m_ygNode, YGEdgeAll, att->margins());
-    if (att->leftMargin()   > 0)
-        YGNodeStyleSetMargin(m_ygNode, YGEdgeLeft,   att->leftMargin());
-    if (att->topMargin()    > 0)
-        YGNodeStyleSetMargin(m_ygNode, YGEdgeTop,    att->topMargin());
-    if (att->rightMargin()  > 0)
-        YGNodeStyleSetMargin(m_ygNode, YGEdgeRight,  att->rightMargin());
-    if (att->bottomMargin() > 0)
-        YGNodeStyleSetMargin(m_ygNode, YGEdgeBottom, att->bottomMargin());
+    // 'margins' is the all-edges shorthand; an edge that was set has its own (same
+    // priority as QtQuick.Layouts).
+    YGNodeStyleSetMargin(n, YGEdgeAll, hints.margins);
+    YGNodeStyleSetMargin(n, YGEdgeLeft, hints.leftMargin.value_or(YGUndefined));
+    YGNodeStyleSetMargin(n, YGEdgeTop, hints.topMargin.value_or(YGUndefined));
+    YGNodeStyleSetMargin(n, YGEdgeRight, hints.rightMargin.value_or(YGUndefined));
+    YGNodeStyleSetMargin(n, YGEdgeBottom, hints.bottomMargin.value_or(YGUndefined));
 }

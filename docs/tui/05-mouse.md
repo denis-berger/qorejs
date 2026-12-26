@@ -71,7 +71,8 @@ A participating item emits, each carrying a `TuiMouseEvent`:
 | `positionChanged(ev)` | move while grabbed |
 | `wheel(ev)` | scroll wheel |
 
-`TuiMouseEvent` fields: `button`, `x`, `y` (cell coords), `modifiers`,
+`TuiMouseEvent` fields: `button`, `x`, `y` (cells, counted as the item's own `x` and `y`:
+on the screen, or in the content of the `ScrollView` it is in), `modifiers`,
 `wheelDelta`, and `accepted`. `button` is `0` left, `1` middle, `2` right. There are
 no events for further buttons (back, forward) and for the wheel sideways.
 
@@ -90,9 +91,14 @@ Item {
   released — so a drag that leaves the item still reports to it.
 - **Bubbling.** `ev.accepted` defaults to `true` (consume). Set it to `false`
   (or call `ev.ignore()`) to let the event bubble to the next participating
-  ancestor, Qt-style. If it bubbles all the way out, the `Screen` sees it.
-- **Click-to-focus.** A press also focuses the accepting item if it's focusable
-  — independent of whether the item overrides the press handler.
+  ancestor, Qt-style. If it bubbles all the way out, the `Screen` sees it. The wheel
+  bubbles by itself from every item without an `onWheel` handler, so it scrolls the
+  `ScrollView` around it.
+- **Click-to-focus.** A press also focuses the accepting item if it's focusable, else
+  the first focusable item in it — independent of whether the item overrides the press
+  handler. A click beside the items of a container that has the focus leaves it.
+- **Popups.** A press on an open [`Popup`](08-overlays.md) goes to that, and never to what
+  is behind it. Beside a modal one it goes to nobody.
 
 ## Built-in widget handlers
 

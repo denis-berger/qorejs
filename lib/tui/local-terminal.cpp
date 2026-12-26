@@ -1,6 +1,7 @@
 #include "local-terminal.h"
 
 #include "tui/terminal/local-ansi-tty.h"
+#include "tui/terminal/raw-mode.h"
 
 // -----------------------------------------------------------------------------
 // Composes LocalTtyAnsiTty (the single controlling-TTY impl) and re-exposes its
@@ -33,7 +34,14 @@ TuiLocalTerminal::~TuiLocalTerminal()
         m_tty->stop();
 }
 
-void TuiLocalTerminal::start() { if (m_tty) m_tty->start(); }
+void TuiLocalTerminal::start()
+{
+    // What is written here comes from elsewhere and may switch mouse reports on. If
+    // that end dies, the restore has to switch them off.
+    setMouseTracking(true);
+    m_tty->start();
+}
+
 void TuiLocalTerminal::stop()  { if (m_tty) m_tty->stop(); }
 
 int TuiLocalTerminal::cols() const { return m_tty ? m_tty->size().width() : 80; }

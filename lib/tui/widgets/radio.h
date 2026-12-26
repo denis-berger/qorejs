@@ -70,7 +70,6 @@ class TuiRadioSet : public TuiItem {
 
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(QString currentValue READ currentValue NOTIFY currentValueChanged)
-    Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
 
 public:
     explicit TuiRadioSet(QObject* parent = nullptr);
@@ -78,8 +77,6 @@ public:
     int     currentIndex() const;
     void    setCurrentIndex(int v);
     QString currentValue() const;
-    float   spacing() const;
-    void    setSpacing(float v);
 
     void componentComplete() override;
     void insertChild(int index, TuiItem* child) override;
@@ -92,7 +89,6 @@ signals:
     void currentIndexChanged();
     void currentValueChanged();
     void changed();
-    void spacingChanged();
 
 private:
     friend class TuiRadioButton;
@@ -102,6 +98,5 @@ private:
     void selectButton(TuiRadioButton* rb, bool userInitiated);
 
     int   m_currentIndex = -1;
-    float m_spacing = 0;
     bool  m_inUpdate = false;
 };

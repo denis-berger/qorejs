@@ -112,15 +112,9 @@ void TuiViewport::componentComplete()
 
 void TuiViewport::applyLayoutResults()
 {
-    int parentAbsX = 0, parentAbsY = 0;
-    if (auto* pi = qobject_cast<TuiItem*>(parent())) {
-        parentAbsX = pi->x();
-        parentAbsY = pi->y();
-    }
-    m_x = parentAbsX + int(YGNodeLayoutGetLeft(m_ygNode));
-    m_y = parentAbsY + int(YGNodeLayoutGetTop(m_ygNode));
-    m_width = int(YGNodeLayoutGetWidth(m_ygNode));
-    m_height = int(YGNodeLayoutGetHeight(m_ygNode));
+    if (!isVisible())
+        return;
+    takeLayoutRect();
 
     // Lay out the content subtree in its own pass, sized to the content area:
     // the declared contentWidth/Height when set, else the viewport width and

@@ -1,101 +1,23 @@
 #include "tui-layout.h"
 
+#include "tui-repeater.h"
+#include "tui-screen-base.h"
+
 // -----------------------------------------------------------------------------
-// TuiHbox
+// TuiHbox, TuiVbox
 
 TuiHbox::TuiHbox(QObject* parent)
     : TuiItem(parent)
 {
-    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionRow);
-    YGNodeStyleSetAlignItems(yogaNode(), YGAlignStretch);
+    presetFlex(TuiAttached::Row);
 }
 
 // -----------------------------------------------------------------------------
 
-float TuiHbox::spacing() const
+TuiVbox::TuiVbox(QObject* parent)
+    : TuiItem(parent)
 {
-    return m_spacing;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiHbox::setSpacing(float v)
-{
-    if (qFuzzyCompare(1.0f + m_spacing, 1.0f + v))
-        return;
-    m_spacing = v;
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, v);
-    scheduleLayout();
-    emit spacingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-TuiAttached::Justify TuiHbox::justifyContent() const
-{
-    return m_justifyContent;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiHbox::setJustifyContent(TuiAttached::Justify v)
-{
-    if (m_justifyContent == v)
-        return;
-    m_justifyContent = v;
-    YGNodeStyleSetJustifyContent(yogaNode(), static_cast<YGJustify>(v));
-    scheduleLayout();
-    emit justifyContentChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-TuiAttached::Align TuiHbox::alignItems() const
-{
-    return m_alignItems;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiHbox::setAlignItems(TuiAttached::Align v)
-{
-    if (m_alignItems == v)
-        return;
-    m_alignItems = v;
-    YGNodeStyleSetAlignItems(yogaNode(), static_cast<YGAlign>(v));
-    scheduleLayout();
-    emit alignItemsChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-float TuiHbox::padding() const
-{
-    return m_padding;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiHbox::setPadding(float v)
-{
-    if (qFuzzyCompare(1.0f + m_padding, 1.0f + v))
-        return;
-    m_padding = v;
-    YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, v);
-    scheduleLayout();
-    emit paddingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiHbox::componentComplete()
-{
-    TuiItem::componentComplete();
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, m_spacing);
-    YGNodeStyleSetJustifyContent(yogaNode(), static_cast<YGJustify>(m_justifyContent));
-    YGNodeStyleSetAlignItems(yogaNode(), static_cast<YGAlign>(m_alignItems));
-    if (m_padding > 0)
-        YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, m_padding);
+    presetFlex(TuiAttached::Column);
 }
 
 // -----------------------------------------------------------------------------
@@ -104,9 +26,7 @@ void TuiHbox::componentComplete()
 TuiGrid::TuiGrid(QObject* parent)
     : TuiItem(parent)
 {
-    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionRow);
-    YGNodeStyleSetFlexWrap(yogaNode(), YGWrapWrap);
-    YGNodeStyleSetAlignItems(yogaNode(), YGAlignStretch);
+    presetFlex(TuiAttached::Row, TuiAttached::Wrap);
 }
 
 // -----------------------------------------------------------------------------
@@ -125,182 +45,58 @@ void TuiGrid::setColumns(int v)
     if (m_columns == v)
         return;
     m_columns = v;
-    applyChildBasis();
+    updateBasis();
     emit columnsChanged();
     scheduleLayout();
 }
 
 // -----------------------------------------------------------------------------
 
-float TuiGrid::spacing() const
+void TuiGrid::childInserted(TuiItem* child)
 {
-    return m_spacing;
+    if (!child->isOverlay())
+        YGNodeStyleSetFlexBasisPercent(child->yogaNode(), m_basis);
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiGrid::setSpacing(float v)
+void TuiGrid::childRemoved(TuiItem* child)
 {
-    if (qFuzzyCompare(1.0f + m_spacing, 1.0f + v))
+    YGNodeStyleSetFlexBasisAuto(child->yogaNode());
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiGrid::updateBasis()
+{
+    // The gaps come out of the inner width, and Yoga knows no "percent minus
+    // cells": they are converted with the width of the last layout.
+    const auto edges = [this](auto get) {
+        return get(yogaNode(), YGEdgeLeft) + get(yogaNode(), YGEdgeRight);
+    };
+    const float inner = YGNodeLayoutGetWidth(yogaNode())
+        - edges(YGNodeLayoutGetPadding) - edges(YGNodeLayoutGetBorder);
+    const float gaps = spacing() * float(m_columns - 1);
+    float basis = 100.0f / float(m_columns);
+    if (gaps > 0 && inner > gaps)
+        // Slightly less, or a rounding error puts the last column in the next row.
+        basis *= (inner - gaps) / inner * 0.99999f;
+    if (qFuzzyCompare(basis, m_basis))
         return;
-    m_spacing = v;
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, v);
-    scheduleLayout();
-    emit spacingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-float TuiGrid::padding() const
-{
-    return m_padding;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiGrid::setPadding(float v)
-{
-    if (qFuzzyCompare(1.0f + m_padding, 1.0f + v))
-        return;
-    m_padding = v;
-    YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, v);
-    scheduleLayout();
-    emit paddingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiGrid::componentComplete()
-{
-    TuiItem::componentComplete();
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, m_spacing);
-    if (m_padding > 0)
-        YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, m_padding);
-    applyChildBasis();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiGrid::insertChild(int index, TuiItem* child)
-{
-    TuiItem::insertChild(index, child);
-    applyBasisToChild(child);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiGrid::applyChildBasis()
-{
+    m_basis = basis;
     for (int i = 0; i < childCount(); ++i)
-        applyBasisToChild(childAt(i));
+        childInserted(childAt(i));
+    if (TuiScreenBase* s = findScreen())
+        s->layoutAgain();
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiGrid::applyBasisToChild(TuiItem* child)
+void TuiGrid::applyLayoutResults()
 {
-    float pct = 100.0f / float(m_columns);
-    YGNodeStyleSetFlexBasisPercent(child->yogaNode(), pct);
-    YGNodeStyleSetFlexGrow(child->yogaNode(), 0);
-    YGNodeStyleSetFlexShrink(child->yogaNode(), 0);
-}
-
-// -----------------------------------------------------------------------------
-// TuiVbox
-
-TuiVbox::TuiVbox(QObject* parent)
-    : TuiItem(parent)
-{
-    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionColumn);
-    YGNodeStyleSetAlignItems(yogaNode(), YGAlignStretch);
-}
-
-// -----------------------------------------------------------------------------
-
-float TuiVbox::spacing() const
-{
-    return m_spacing;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiVbox::setSpacing(float v)
-{
-    if (qFuzzyCompare(1.0f + m_spacing, 1.0f + v))
-        return;
-    m_spacing = v;
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, v);
-    scheduleLayout();
-    emit spacingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-TuiAttached::Justify TuiVbox::justifyContent() const
-{
-    return m_justifyContent;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiVbox::setJustifyContent(TuiAttached::Justify v)
-{
-    if (m_justifyContent == v)
-        return;
-    m_justifyContent = v;
-    YGNodeStyleSetJustifyContent(yogaNode(), static_cast<YGJustify>(v));
-    scheduleLayout();
-    emit justifyContentChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-TuiAttached::Align TuiVbox::alignItems() const
-{
-    return m_alignItems;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiVbox::setAlignItems(TuiAttached::Align v)
-{
-    if (m_alignItems == v)
-        return;
-    m_alignItems = v;
-    YGNodeStyleSetAlignItems(yogaNode(), static_cast<YGAlign>(v));
-    scheduleLayout();
-    emit alignItemsChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-float TuiVbox::padding() const
-{
-    return m_padding;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiVbox::setPadding(float v)
-{
-    if (qFuzzyCompare(1.0f + m_padding, 1.0f + v))
-        return;
-    m_padding = v;
-    YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, v);
-    scheduleLayout();
-    emit paddingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiVbox::componentComplete()
-{
-    TuiItem::componentComplete();
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, m_spacing);
-    YGNodeStyleSetJustifyContent(yogaNode(), static_cast<YGJustify>(m_justifyContent));
-    YGNodeStyleSetAlignItems(yogaNode(), static_cast<YGAlign>(m_alignItems));
-    if (m_padding > 0)
-        YGNodeStyleSetPadding(yogaNode(), YGEdgeAll, m_padding);
+    TuiItem::applyLayoutResults();
+    if (isVisible())
+        updateBasis();
 }
 
 // -----------------------------------------------------------------------------
@@ -309,8 +105,20 @@ void TuiVbox::componentComplete()
 TuiStack::TuiStack(QObject* parent)
     : TuiItem(parent)
 {
-    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionColumn);
-    YGNodeStyleSetAlignItems(yogaNode(), YGAlignStretch);
+    presetFlex(TuiAttached::Column);
+}
+
+// -----------------------------------------------------------------------------
+
+QVector<TuiItem*> TuiStack::pages() const
+{
+    QVector<TuiItem*> pages;
+    for (int i = 0; i < childCount(); ++i) {
+        TuiItem* child = childAt(i);
+        if (!child->isOverlay() && !qobject_cast<TuiRepeater*>(child))
+            pages.append(child);
+    }
+    return pages;
 }
 
 // -----------------------------------------------------------------------------
@@ -324,14 +132,16 @@ int TuiStack::currentIndex() const
 
 void TuiStack::setCurrentIndex(int v)
 {
-    if (v < 0)
-        v = 0;
-    if (v >= childCount())
-        v = childCount() - 1;
+    // Without pages there is nothing to clamp to: during construction, and with a
+    // Repeater that has no model yet.
+    if (isComplete() && count() > 0)
+        v = qMin(v, count() - 1);
+    v = qMax(v, 0);
     if (m_currentIndex == v)
         return;
     m_currentIndex = v;
-    applyDisplayStates();
+    if (isComplete())
+        applyDisplayStates();
     emit currentIndexChanged();
 }
 
@@ -339,7 +149,7 @@ void TuiStack::setCurrentIndex(int v)
 
 int TuiStack::count() const
 {
-    return childCount();
+    return pages().size();
 }
 
 // -----------------------------------------------------------------------------
@@ -348,27 +158,60 @@ void TuiStack::componentComplete()
 {
     TuiItem::componentComplete();
     applyDisplayStates();
+    updateCount();
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiStack::insertChild(int index, TuiItem* child)
+void TuiStack::childInserted(TuiItem*)
 {
-    TuiItem::insertChild(index, child);
-    if (index == m_currentIndex)
-        child->setVisible(true);
-    else
-        child->setVisible(false);
+    if (!isComplete())
+        return;
+    applyDisplayStates();
+    updateCount();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiStack::childRemoved(TuiItem*)
+{
+    // Not now: a Repeater takes all of its pages out before it makes new ones.
+    m_pagesChanged = true;
+    updateCount();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiStack::updateCount()
+{
+    const int n = count();
+    if (m_count == n)
+        return;
+    m_count = n;
     emit countChanged();
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiStack::applyAttachedProps()
+{
+    // Runs before every layout.
+    if (isComplete()) {
+        if (m_currentIndex >= count() && count() > 0)
+            setCurrentIndex(count() - 1);
+        if (m_pagesChanged)
+            applyDisplayStates();
+    }
+    TuiItem::applyAttachedProps();
 }
 
 // -----------------------------------------------------------------------------
 
 void TuiStack::applyDisplayStates()
 {
-    for (int i = 0; i < childCount(); ++i) {
-        TuiItem* child = childAt(i);
-        child->setVisible(i == m_currentIndex);
-    }
+    m_pagesChanged = false;
+    const QVector<TuiItem*> all = pages();
+    for (int i = 0; i < all.size(); ++i)
+        all.at(i)->setVisible(i == m_currentIndex);
     scheduleLayout();
 }

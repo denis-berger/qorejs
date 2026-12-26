@@ -2,41 +2,24 @@
 
 #include "tui-item.h"
 
+// The named containers are an Item with its layout properties preset.
+
 // Horizontal flexbox container.
 class TuiHbox : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Hbox)
 
-    Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
-    Q_PROPERTY(TuiAttached::Justify justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
-    Q_PROPERTY(TuiAttached::Align alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
-    Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
-
 public:
     explicit TuiHbox(QObject* parent = nullptr);
+};
 
-    float spacing() const;
-    void setSpacing(float v);
-    TuiAttached::Justify justifyContent() const;
-    void setJustifyContent(TuiAttached::Justify v);
-    TuiAttached::Align alignItems() const;
-    void setAlignItems(TuiAttached::Align v);
-    float padding() const;
-    void setPadding(float v);
+// Vertical flexbox container.
+class TuiVbox : public TuiItem {
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Vbox)
 
-    void componentComplete() override;
-
-signals:
-    void spacingChanged();
-    void justifyContentChanged();
-    void alignItemsChanged();
-    void paddingChanged();
-
-private:
-    float m_spacing = 0;
-    TuiAttached::Justify m_justifyContent = TuiAttached::JustifyFlexStart;
-    TuiAttached::Align   m_alignItems = TuiAttached::AlignStretch;
-    float m_padding = 0;
+public:
+    explicit TuiVbox(QObject* parent = nullptr);
 };
 
 // Grid container — items flow left-to-right, wrapping into rows.
@@ -45,74 +28,31 @@ class TuiGrid : public TuiItem {
     QML_NAMED_ELEMENT(Grid)
 
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY columnsChanged)
-    Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
-    Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
 
 public:
     explicit TuiGrid(QObject* parent = nullptr);
 
     int   columns() const;
     void  setColumns(int v);
-    float spacing() const;
-    void  setSpacing(float v);
-    float padding() const;
-    void  setPadding(float v);
 
-    void componentComplete() override;
-    void insertChild(int index, TuiItem* child) override;
+    void applyLayoutResults() override;
 
 signals:
     void columnsChanged();
-    void spacingChanged();
-    void paddingChanged();
+
+protected:
+    void childInserted(TuiItem* child) override;
+    void childRemoved(TuiItem* child) override;
 
 private:
-    void applyChildBasis();
-    void applyBasisToChild(TuiItem* child);
+    void updateBasis();
 
     int   m_columns = 2;
-    float m_spacing = 0;
-    float m_padding = 0;
+    float m_basis = 50;    // width of a column in percent of the inner width
 };
 
-// Vertical flexbox container.
-class TuiVbox : public TuiItem {
-    Q_OBJECT
-    QML_NAMED_ELEMENT(Vbox)
-
-    Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
-    Q_PROPERTY(TuiAttached::Justify justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
-    Q_PROPERTY(TuiAttached::Align alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
-    Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
-
-public:
-    explicit TuiVbox(QObject* parent = nullptr);
-
-    float spacing() const;
-    void setSpacing(float v);
-    TuiAttached::Justify justifyContent() const;
-    void setJustifyContent(TuiAttached::Justify v);
-    TuiAttached::Align alignItems() const;
-    void setAlignItems(TuiAttached::Align v);
-    float padding() const;
-    void setPadding(float v);
-
-    void componentComplete() override;
-
-signals:
-    void spacingChanged();
-    void justifyContentChanged();
-    void alignItemsChanged();
-    void paddingChanged();
-
-private:
-    float m_spacing = 0;
-    TuiAttached::Justify m_justifyContent = TuiAttached::JustifyFlexStart;
-    TuiAttached::Align   m_alignItems = TuiAttached::AlignStretch;
-    float m_padding = 0;
-};
-
-// Content switcher — shows exactly one child at a time (currentIndex).
+// Content switcher — shows exactly one of its pages at a time (currentIndex).
+// Every child is a page, except a Repeater (what it makes are pages) and a Popup.
 class TuiStack : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Stack)
@@ -128,14 +68,22 @@ public:
     int count() const;
 
     void componentComplete() override;
-    void insertChild(int index, TuiItem* child) override;
+    void applyAttachedProps() override;
 
 signals:
     void currentIndexChanged();
     void countChanged();
 
-private:
-    void applyDisplayStates();
+protected:
+    void childInserted(TuiItem* child) override;
+    void childRemoved(TuiItem* child) override;
 
-    int m_currentIndex = 0;
+private:
+    QVector<TuiItem*> pages() const;
+    void applyDisplayStates();
+    void updateCount();
+
+    int  m_currentIndex = 0;
+    int  m_count = 0;
+    bool m_pagesChanged = false;    // since applyDisplayStates()
 };

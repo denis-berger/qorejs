@@ -3,7 +3,30 @@
 #include <QObject>
 #include <QtQml>
 
+#include <optional>
+
 class TuiItem;
+
+// What an item asks of the layout of its parent: the values of its Tui.*
+// properties. An item without any has these defaults.
+struct TuiLayoutHints {
+    bool  fillWidth = false;
+    bool  fillHeight = false;
+    float preferredWidth = 0;    // 0: none, for these six
+    float preferredHeight = 0;
+    float minimumWidth = 0;
+    float minimumHeight = 0;
+    float maximumWidth = 0;
+    float maximumHeight = 0;
+    int   alignSelf = 0;         // TuiAttached::Align
+    float flexGrow = -1;         // -1: none, for both
+    float flexShrink = -1;
+    float margins = 0;
+    std::optional<float> leftMargin;   // else `margins`
+    std::optional<float> topMargin;
+    std::optional<float> rightMargin;
+    std::optional<float> bottomMargin;
+};
 
 class TuiAttached : public QObject {
     Q_OBJECT
@@ -54,6 +77,8 @@ public:
     explicit TuiAttached(QObject* parent = nullptr);
 
     static TuiAttached* qmlAttachedProperties(QObject* object);
+
+    const TuiLayoutHints& hints() const { return m_hints; }
 
     bool fillWidth() const;
     void setFillWidth(bool v);
@@ -109,20 +134,5 @@ signals:
 private:
     void triggerLayout();
 
-    bool  m_fillWidth = false;
-    bool  m_fillHeight = false;
-    float m_preferredWidth = 0;
-    float m_preferredHeight = 0;
-    float m_minimumWidth = 0;
-    float m_minimumHeight = 0;
-    float m_maximumWidth = 0;
-    float m_maximumHeight = 0;
-    Align m_alignSelf = AlignAuto;
-    float m_flexGrow = -1;
-    float m_flexShrink = -1;
-    float m_margins = 0;
-    float m_leftMargin = 0;
-    float m_topMargin = 0;
-    float m_rightMargin = 0;
-    float m_bottomMargin = 0;
+    TuiLayoutHints m_hints;
 };

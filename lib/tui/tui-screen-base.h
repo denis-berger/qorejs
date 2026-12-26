@@ -92,7 +92,13 @@ public:
     QString ttyProtocol() const { return m_ttyProtocol; }
     void setTtyProtocol(const QString& p);
 
+    // Give `item` the focus. One behind a modal overlay gets it when that closes,
+    // and one that is not shown only if the next frame shows it.
     void requestFocus(TuiItem* item);
+    // For a Repeater that makes its delegates anew: which of the focusable items in
+    // `item` has the focus (-1: none), and to give it to that one in another.
+    int  focusPositionIn(TuiItem* item);
+    void focusPosition(TuiItem* item, int position);
     void focusNext();
     void focusPrevious();
 
@@ -105,22 +111,23 @@ public:
     TuiItem* focusedItem() const { return m_focusedItem; }
 
     // Overlay (Popup) registration.  An open overlay floats above the tree:
-    // it is painted last, captures focus, and — when modal — scopes key/mouse
-    // dispatch to its subtree.  addOverlay saves the current focus and moves
-    // it into the overlay; removeOverlay restores the saved focus.
+    // it is painted last, takes the focus if it can use it, and — when modal —
+    // keeps all keys and the mouse to its subtree.  addOverlay saves the current
+    // focus; removeOverlay restores it.  Only what is really on the screen is
+    // registered: an open Popup in a hidden container has to wait (syncOverlays).
     void addOverlay(TuiItem* overlay);
     void removeOverlay(TuiItem* overlay);
 
     // Whether a key or mouse handler of `item`, or of something in it, runs now.
     bool isDispatchingTo(const TuiItem* item) const;
 
-    // Drop every raw pointer this screen holds to `item`.  Called from
-    // ~TuiItem: m_focusedItem/m_mouseGrabber are raw (the overlay saved-focus
-    // vector is QPointer and self-nulls), so destroying a focused or
-    // mouse-grabbing item — which is exactly what a dynamically created modal
-    // does on teardown — otherwise leaves the next key/mouse dispatch
-    // dereferencing freed memory.
+    // `item` goes, with all that is in it (from ~TuiItem, with its tree intact), or
+    // leaves its place at `index` in `parent`: the focus may have to move.
     void itemDestroyed(TuiItem* item);
+    void itemUnlinked(TuiItem* item, TuiItem* parent, int index);
+
+    // From within a layout pass: something depends on its result, lay out again.
+    void layoutAgain() { m_layoutAgain = true; }
 
     // Whether this root supports floating overlays.  A terminal capability
     // (§5), not a subclass trait: it follows the CURRENT placement, so an
@@ -160,11 +167,23 @@ protected:
     void paintOverlays(tui::CellBuffer& buf, tui::ColorTier tier);
     void applyAttachedPropsTree(TuiItem* item);
 
-    // The subtree that focus traversal and (when modal) input dispatch are
-    // scoped to: the topmost open overlay if any, else the whole screen.
-    TuiItem* activeScopeRoot() const;
-    // The topmost open overlay if it is modal, else nullptr.
-    TuiItem* topModalOverlay() const;
+    // An open overlay, and who had the focus before it.
+    struct Overlay {
+        QPointer<TuiItem> item;
+        QPointer<TuiItem> savedFocus;
+    };
+    // Index in m_overlays: of the overlay that `item` is in (-1: none, it is in the
+    // background), and of the topmost modal one (-1: none). What is below that one
+    // gets no input.
+    int  overlayIndexOf(const TuiItem* item) const;
+    int  modalIndex() const;
+    bool isModalOverlay(const TuiItem* item) const;
+    // Whether `item` is in the tree and everything around it is visible.
+    bool isShown(const TuiItem* item) const;
+    // Shown, focusable, and not behind a modal overlay.
+    bool canHaveFocus(const TuiItem* item) const;
+    // Bring m_overlays in line with the open Popups in the tree.
+    void syncOverlays();
 
     // The single render path for both placements. Subclasses no longer
     // override it; placement variation is via prepareRegion() (InlineRegion
@@ -176,8 +195,22 @@ protected:
     virtual void prepareRegion(int termRows);
     virtual void onSigwinch();
 
+    // Everything between "sizes may have changed" and "the items know theirs".
+    void layoutTree();
+
     void dispatchMouseEvent(const tui::MouseEvent& ev);
-    TuiItem* itemAt(int col, int row, TuiItem* root);
+    // The item for a mouse event at a cell of the screen. Null if none may have it.
+    TuiItem* mouseTarget(const tui::MouseEvent& ev);
+    // The deepest item in `root` that takes mouse events, at `pos` as its children
+    // have their positions.
+    TuiItem* itemAt(QPoint pos, TuiItem* root);
+    void focusOnClick(TuiItem* item, const TuiItem* before);
+    // Positions of what is in a viewport are relative to its content. The cell of
+    // the screen where (0, 0) is for `item`.
+    static QPoint surfaceOrigin(const TuiItem* item);
+    static bool itemScreenRects(const TuiItem* item, QRect& screen, QRect& visible);
+    // Tell the terminal to report the mouse, or to stop, if it does not know yet.
+    void syncMouseTracking();
 
     // The cell-display layer: owns the tty, front/back cell buffers, the
     // KeyParser + escape timer, and the cells->ANSI pipeline. Built in the
@@ -187,6 +220,7 @@ protected:
 
     bool                         m_hardwareCursor = true;
     MouseMode                    m_mouseMode = None;
+    bool                         m_mouseReported = false;   // the terminal was told
     bool                         m_interceptCtrlC = true;
     QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
     QString                      m_ttyProtocol;      // "stream" (default) | "telnet"
@@ -200,16 +234,23 @@ protected:
     bool                         m_everRendered = false;
     int                          m_columns = 0;
     int                          m_rows = 0;
-    TuiItem*                     m_focusedItem = nullptr;
+    QPointer<TuiItem>            m_focusedItem;
+    // Once an item had the focus, one always has it if any can (recoverFocus).
+    bool                         m_focusGranted = false;
+    QPointer<TuiItem>            m_focusWish;    // asked for it when it was not shown
+    // Where the focused item was, if it left the tree or was destroyed.
+    QPointer<TuiItem>            m_focusPlaceParent;
+    int                          m_focusPlaceIndex = 0;
     int                          m_lastKey = 0;
     int                          m_lastModifiers = 0;
     QString                      m_lastText;
     bool                         m_dispatching = false;
     QPointer<TuiItem>            m_dispatchTarget;      // whose handler runs
     TuiMouseEvent*               m_mouseEvent = nullptr;
-    TuiItem*                     m_mouseGrabber = nullptr;
-    QVector<TuiItem*>            m_overlays;            // open overlays, z-order
-    QVector<QPointer<TuiItem>>   m_overlaySavedFocus;  // focus to restore on close
+    QPointer<TuiItem>            m_mouseGrabber;
+    QVector<Overlay>             m_overlays;            // z-order
+    bool                         m_layoutAgain = false;
+    bool                         m_unsettledWarned = false;
 
     // The set of successfully-initialized live screens (was a single s_active
     // pointer — §6). N screens coexist on one event loop; at most one owns the
@@ -233,8 +274,17 @@ private:
     enum class Direction { Up, Down, Left, Right };
 
     void dispatchKeyEvent(const tui::KeyEvent& ev);
+    // The focusable items in `root`, in tree order, without those in overlays.
     void collectFocusableItems(TuiItem* root, QVector<TuiItem*>& out);
+    TuiItem* firstFocusable(TuiItem* root);    // `root` itself too
+    // What Tab and the arrows go through: the overlay that has the focus or, from
+    // the background, that and the overlays.
+    QVector<TuiItem*> focusScope();
     void setFocusedItem(TuiItem* item);
+    // Before a frame and a key: if the item with the focus is hidden, gone or not
+    // focusable any more, the nearest that can have it gets it.
+    void recoverFocus();
+    TuiItem* nearestFocusable(TuiItem* parent, int index);
 
     // Move focus to the nearest focusable neighbour of the currently focused
     // item in the given direction.  Invoked when an unmodified arrow key

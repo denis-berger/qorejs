@@ -34,7 +34,7 @@ defaults) — theming is purely additive.
 
 A theme defines up to seven roles. Each role is a **Style**: `{ fg, bg, attrs }`.
 `fg`/`bg` are `0xRRGGBB` integers (or `-1` = unset → inherit/terminal default);
-`attrs` is a bitfield of `Tui.Attr` values.
+`attrs` is a bitfield of `Attr` values.
 
 | Role | Drives |
 |------|--------|
@@ -52,25 +52,25 @@ Theme {
     accent:    { fg: 0x88c0d0 }
     focus:     { bg: 0x434c5e }                 // a bg highlight instead of reverse
     selection: { fg: 0xeceff4, bg: 0x5e81ac }
-    header:    { fg: 0x88c0d0, attrs: Tui.Attr.Bold }
-    muted:     { fg: 0x4c566a, attrs: Tui.Attr.Dim }
+    header:    { fg: 0x88c0d0, attrs: Attr.Bold }
+    muted:     { fg: 0x4c566a, attrs: Attr.Dim }
     border:    { fg: 0x4c566a }
 }
 ```
 
 Assign each role **whole** (a complete JS map). Omitted fields default to unset.
 
-### `Tui.Attr`
+### `Attr`
 
 A singleton mirroring the cell attribute bits, OR them together:
 
 ```
-Tui.Attr.None  Tui.Attr.Bold  Tui.Attr.Dim
-Tui.Attr.Italic  Tui.Attr.Underline  Tui.Attr.Reverse
+Attr.None  Attr.Bold  Attr.Dim
+Attr.Italic  Attr.Underline  Attr.Reverse
 ```
 
 ```qml
-header: { fg: 0xffffff, attrs: Tui.Attr.Bold | Tui.Attr.Underline }
+header: { fg: 0xffffff, attrs: Attr.Bold | Attr.Underline }
 ```
 
 ## Built-in palettes

@@ -25,7 +25,7 @@ void TuiInlineRegion::emitExitSequence()
     // Exiting while a modal holds the screen: the alt-screen restore is the
     // whole teardown (the tty's own restore sequence emits it), and the inline
     // cursor-below / erase would address rows in the wrong buffer.
-    if (fullscreen())
+    if (fullscreen() || m_usedHeight == 0)
         return;
 
     const int termRows = m_terminal->termSize().height();
@@ -33,7 +33,7 @@ void TuiInlineRegion::emitExitSequence()
     QByteArray seq;
     if (m_clearOnExit) {
         // Erase the region, leave cursor at region top.
-        int regionTop = termRows - m_regionHeight + 1;
+        int regionTop = termRows - m_usedHeight + 1;
         seq += "\x1b[";
         seq += QByteArray::number(regionTop);
         seq += ";1H\x1b[J";
@@ -52,8 +52,11 @@ void TuiInlineRegion::setRegionHeight(int v)
 {
     if (m_regionHeight == v)
         return;
+    if (v <= 0 && m_initDone)
+        qWarning("Tui.InlineRegion: regionHeight must be > 0");
     m_regionHeight = v;
     emit regionHeightChanged();
+    scheduleRender();
 }
 
 // -----------------------------------------------------------------------------
@@ -121,24 +124,8 @@ void TuiInlineRegion::componentComplete()
         connect(app, &QCoreApplication::aboutToQuit,
                 this, [this] { emitExitSequence(); });
 
-    if (m_regionHeight <= 0) {
+    if (m_regionHeight <= 0)
         qWarning("Tui.InlineRegion: regionHeight must be > 0");
-        return;
-    }
-
-    if (m_rows > 0 && m_regionHeight >= m_rows) {
-        m_regionHeight = m_rows - 1;
-        qWarning("Tui.InlineRegion: regionHeight clamped to %d (terminal has %d rows)",
-                 m_regionHeight, m_rows);
-    }
-
-    // Allocate the region now on a ready tty (local: always). A StreamTty is
-    // not ready until its handshake, and its socket may not even be connected
-    // yet — bytes written now would be lost and the first frame would paint
-    // over the peer's existing lines. prepareRegion() allocates on the first
-    // ready frame instead, against the handshake's real row count.
-    if (m_terminal->tty()->ready())
-        allocateRegion();
 
     // The back/front cell buffers are sized by the first doRender (via the
     // terminal) — present()'s first-frame force covers the initial frame.
@@ -163,30 +150,48 @@ void TuiInlineRegion::prepareRegion(int termRows)
     if (fullscreen())
         return;
 
-    // Clamp the region to leave at least the prompt's own line visible, then
-    // push the effective height to the terminal (size() folds it with the term
-    // height). No regionHeightChanged here — the Q_PROPERTY NOTIFY only fires
-    // from the setter; the clamp is an internal adjustment, matching the
-    // original. Lifted verbatim from the old doRender clamp block.
-    if (termRows > 0 && m_regionHeight >= termRows) {
-        m_regionHeight = termRows - 1;
-        if (!m_shrinkWarned) {
-            m_shrinkWarned = true;
-            qWarning("Tui.InlineRegion: regionHeight shrunk to %d", m_regionHeight);
-        }
+    // Runs on a ready tty only. A StreamTty is not ready until its handshake, and
+    // its socket may not even be connected before: bytes written then would be lost
+    // and the first frame would paint over the peer's existing lines.
+    const int height = fittingHeight(termRows);
+    if (height > m_usedHeight) {
+        claimLines(height - m_usedHeight);
+    } else if (height < m_usedHeight && termRows == m_usedTermRows) {
+        // The rows it gives up are above the new frame, which does not clear them.
+        m_terminal->tty()->write("\x1b[" + QByteArray::number(termRows - m_usedHeight + 1)
+                                 + ";1H\x1b[J");
     }
-    m_terminal->setRegionHeight(m_regionHeight);
-    if (!m_allocated)
-        allocateRegion();
+    m_usedHeight = height;
+    m_usedTermRows = termRows;
+    m_terminal->setRegionHeight(height);
 }
 
 // -----------------------------------------------------------------------------
 
-void TuiInlineRegion::allocateRegion()
+int TuiInlineRegion::fittingHeight(int termRows)
 {
-    // Emit regionHeight newlines to push existing content up. Once only.
-    m_allocated = true;
-    m_terminal->tty()->write(QByteArray(m_regionHeight, '\n'));
+    // No change of the property: it is what was asked for, and the region has that
+    // again when the window is large enough again.
+    const int wanted = qMax(1, m_regionHeight);
+    const int height = termRows > 0 ? qMin(wanted, qMax(1, termRows - 1)) : wanted;
+    if (height < wanted && !m_shrinkWarned) {
+        m_shrinkWarned = true;
+        qWarning("Tui.InlineRegion: regionHeight shrunk to %d (terminal has %d rows)",
+                 height, termRows);
+    }
+    return height;
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiInlineRegion::claimLines(int lines)
+{
+    // The first ones from where the cursor is, right below the prompt. Later ones
+    // from the last row: it may be anywhere in the region.
+    QByteArray seq;
+    if (m_usedHeight > 0)
+        seq = "\x1b[" + QByteArray::number(m_terminal->termSize().height()) + ";1H";
+    m_terminal->tty()->write(seq + QByteArray(lines, '\n'));
 }
 
 // -----------------------------------------------------------------------------
@@ -219,24 +224,4 @@ void TuiInlineRegion::log(const QString& text)
     }
     m_terminal->log(text);
     emit logged(text);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiInlineRegion::onSigwinch()
-{
-    const QSize sz = m_terminal->termSize();
-    if (sz.width() > 0)
-        m_columns = sz.width();
-    if (sz.height() > 0) {
-        m_rows = sz.height();
-        if (m_regionHeight >= m_rows) {
-            m_regionHeight = m_rows - 1;
-            if (!m_shrinkWarned) {
-                m_shrinkWarned = true;
-                qWarning("Tui.InlineRegion: regionHeight shrunk to %d", m_regionHeight);
-            }
-        }
-    }
-    scheduleRender();
 }

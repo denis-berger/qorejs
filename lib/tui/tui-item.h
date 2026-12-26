@@ -13,6 +13,8 @@
 
 #include <QChildEvent>
 
+#include <optional>
+
 #include "tui-attached.h"  // TuiAttached::Justify/Align/FlexDirection/Wrap enums
 #include "tui-painter.h"
 #include "tui-skin.h"
@@ -208,6 +210,9 @@ public:
     bool focus() const;
     void setFocus(bool v);
     bool hasActiveFocus() const;
+    // Take the keyboard, as in QtQuick. `focus: true` only says that the item may
+    // have it: setting that again does nothing.
+    Q_INVOKABLE void forceActiveFocus();
 
     QQmlListProperty<QObject> data();
     QQmlListProperty<TuiItem> children();
@@ -338,11 +343,6 @@ public:
     void classBegin() override;
     void componentComplete() override;
 
-    // Extra hook run inside componentComplete(), after the Model-B container
-    // layout is engaged (if wanted) but before syncYogaChildren() inserts
-    // m_children into Yoga.  Default no-op; widgets with special init override.
-    virtual void prepareComplete() {}
-
     void scheduleLayout();
 
     // Draw this item's content.  The base implementation retargets the shared
@@ -452,9 +452,6 @@ public:
     virtual QString  skinRoleName() const { return QString(); }
     virtual TuiItem* createDefaultAppearance() { return nullptr; }
 
-    // True iff the delegate path should run (a skin resolves for skinRoleName()
-    // OR the author placed children inside this widget).
-    bool appearanceWanted() const;
     // Mark the C++ default appearance's measure dirty (no-op for a QML skin
     // appearance, which self-sizes through its own bindings) and relayout.
     void markAppearanceDirty();
@@ -462,7 +459,9 @@ public:
     TuiItem* m_appearance = nullptr;  // internal child that paints the chrome
     TuiItem* m_cppApp     = nullptr;  // set iff m_appearance is the C++ default
 
-    // Propagate computed Yoga layout into m_x/m_y/m_width/m_height.
+    // Propagate computed Yoga layout into m_x/m_y/m_width/m_height. A hidden item
+    // keeps what it had. The change signals come later, from the Screen
+    // (takeGeometryChanges), when the whole tree has its new place.
     virtual void applyLayoutResults();
 
     // Read TuiAttached properties and push them to the Yoga node.
@@ -506,7 +505,7 @@ signals:
 
 protected:
     void        scheduleRender();
-    TuiScreenBase*  findScreen() const;
+    TuiScreenBase*  findScreen() const;    // itself, if it is one
 
     // Retarget the shared painter to this item's current rect and return it,
     // for use inside a paint() override.  Coordinates passed to the painter are
@@ -520,6 +519,21 @@ protected:
     // may use it for directional focus navigation.
     virtual bool keyEvent(const tui::KeyEvent& e);
     void childEvent(QChildEvent* event) override;
+
+    // `child` came into m_children (also during construction) or is out of it. It
+    // may be in its destructor then.
+    virtual void childInserted(TuiItem* child) { Q_UNUSED(child) }
+    virtual void childRemoved(TuiItem* child) { Q_UNUSED(child) }
+
+    // For the constructor of a container: the values its layout properties start with.
+    void presetFlex(TuiAttached::FlexDirection direction,
+                    TuiAttached::FlexWrap wrap = TuiAttached::NoWrap,
+                    TuiAttached::Align alignItems = TuiAttached::AlignStretch);
+    // A viewport fills its parent when nothing says how large it is to be.
+    virtual bool fillsByDefault() const { return false; }
+    bool isComplete() const { return m_complete; }
+    // Take the layout's rectangle into m_x/m_y/m_width/m_height.
+    void takeLayoutRect();
 
     QVector<TuiItem*> m_children;
     TuiItem*  m_parentItem = nullptr;   // whose m_children holds this item
@@ -538,8 +552,14 @@ private:
     // Yoga aborts the process over a child in a node with a measure function:
     // before one comes in, a self-measuring widget becomes a container.
     void     prepareForChild();
-    TuiItem* instantiateSkinAppearance(const QString& name);  // QML skin -> child
+    QQmlComponent* skinComponent() const;       // the skin's entry for this widget
+    TuiItem* beginSkinAppearance(QQmlComponent* comp);
     void     setupAppearance();                 // create + engage the delegate
+    void     setupLateAppearances();            // this subtree came into a skinned one
+
+    // The change signals of x, y, width and height that are due, as bits.
+    int  takeGeometryChanges();
+    void emitGeometryChanges(int changes);
 
     static void    appendData(QQmlListProperty<QObject>* list, QObject* obj);
     static void    appendChild(QQmlListProperty<TuiItem>* list, TuiItem* item);
@@ -577,8 +597,21 @@ private:
     // style, so an item that toggles visibility keeps its requested size.
     int  m_explicitWidthValue = 0;
     int  m_explicitHeightValue = 0;
+    // The same for x/y: written relative to the parent, m_x/m_y are on the screen.
     bool m_explicitX = false;
     bool m_explicitY = false;
+    int  m_explicitXValue = 0;
+    int  m_explicitYValue = 0;
+    // What the last change signals were about.
+    int  m_seenX = 0, m_seenY = 0, m_seenWidth = 0, m_seenHeight = 0;
+    // The layout style the constructor of a widget gave its node: what holds where
+    // neither an explicit size nor a Tui.* property says something else.
+    struct OwnStyle {
+        float   grow = 0, shrink = 0;
+        YGValue width = YGValueAuto, height = YGValueAuto;
+        YGValue minWidth = YGValueUndefined, minHeight = YGValueUndefined;
+    };
+    std::optional<OwnStyle> m_ownStyle;
     QVector<QObject*> m_resources;
     bool     m_border = false;
     QString  m_borderTitle;
@@ -601,6 +634,7 @@ private:
     int m_contentHeight = -1;
     bool m_usesContentMeasure = false;
     TuiAttached::FlexDirection m_flexDirection = TuiAttached::Column;  // Yoga default
+    bool  m_flexDirectionSet = false;     // by the document
     float m_spacing = 0;
     float m_padding = 0;
     TuiAttached::Justify m_justifyContent = TuiAttached::JustifyFlexStart;
@@ -615,6 +649,7 @@ private:
     bool m_acceptsTab = false;
     bool m_internal = false;  // hidden from the QML-facing children list
     bool m_settingUpAppearance = false;
+    QPointer<QQmlComponent> m_skinComponent;  // which made this item, as an appearance
     // Axis flex-filled by an attached Tui.fill* (parent's main axis).  Read by a
     // scroll widget's measure func via scrollFillWidth/Height(); see scrollMeasureSize.
     bool m_scrollFillWidth = false;

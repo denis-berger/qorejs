@@ -74,8 +74,8 @@ public:
 
 // -----------------------------------------------------------------------------
 
-// `Tui.Attr` singleton. Mirrors tui::CellAttr (render/cell-buffer.h) so a
-// Theme's `attrs` fields can be written as `Tui.Attr.Bold | Tui.Attr.Underline`
+// `Attr` singleton. Mirrors tui::CellAttr (render/cell-buffer.h) so a
+// Theme's `attrs` fields can be written as `Attr.Bold | Attr.Underline`
 // in QML.  Values must match the CellAttr bitfield exactly.
 class TuiAttr : public QObject {
     Q_OBJECT

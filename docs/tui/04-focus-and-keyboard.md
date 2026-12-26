@@ -16,8 +16,20 @@ Vbox {
 }
 ```
 
-`focus` is the *request*; `activeFocus` is the read-only truth (only one item in
-the tree has it). The focused widget paints a highlight (reverse-video by
+`focus` says that the item can have the keyboard; `activeFocus` is the read-only truth
+(only one item in the tree has it). A change of `focus` to `true` also asks for the
+keyboard. For an item that has `focus: true` already, call `forceActiveFocus()`:
+
+```qml
+Input { id: user; focus: true; onAccepted: pass.forceActiveFocus() }
+Input { id: pass; focus: true }
+```
+
+The focus is never on something that is not there. When the item that has it is hidden
+(itself, or a container it is in, such as the last page of a `Stack`), destroyed, or gets
+`focus: false`, the nearest item that can have it gets it: first what follows in the same
+container, then what is before, then further out. An item that is not shown gets the
+focus only if the next frame shows it. The focused widget paints a highlight (reverse-video by
 default, or the theme's `focus` role).
 
 ## Traversal
@@ -47,7 +59,8 @@ Hbox {
 
 Navigation is **viewport-aware**: an item scrolled out of a `ScrollView`/
 `Canvas` viewport is skipped — focus only lands on what's actually visible.
-Under a modal [`Popup`](08-overlays.md), traversal is scoped to the popup.
+While an item in a [`Popup`](08-overlays.md) has the focus, traversal is scoped to the
+popup; behind a modal one nothing can have it.
 
 ## Handling keys
 
@@ -111,7 +124,8 @@ Item { focus: true; acceptsTab: true
 
 1. The focused widget's `keyEvent`/`onKeyPressed` runs first.
 2. If unconsumed, the key **bubbles** up the parent chain, each ancestor's
-   handler getting a chance.
+   handler getting a chance. It does not leave a modal `Popup`: only the `Screen`'s own
+   `keyPressed` sees all keys, always.
 3. If it reaches the `Screen` still unconsumed **and** is an unmodified arrow,
    the `Screen` runs directional focus navigation.
 4. `Tab`/`Shift+Tab` (unless a focused `acceptsTab` widget claimed them) run

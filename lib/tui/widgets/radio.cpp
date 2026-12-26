@@ -236,8 +236,7 @@ void TuiRadioButton::activate()
 TuiRadioSet::TuiRadioSet(QObject* parent)
     : TuiItem(parent)
 {
-    YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionColumn);
-    YGNodeStyleSetAlignItems(yogaNode(), YGAlignFlexStart);
+    presetFlex(TuiAttached::Column, TuiAttached::NoWrap, TuiAttached::AlignFlexStart);
 }
 
 // -----------------------------------------------------------------------------
@@ -271,29 +270,9 @@ QString TuiRadioSet::currentValue() const
 
 // -----------------------------------------------------------------------------
 
-float TuiRadioSet::spacing() const
-{
-    return m_spacing;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRadioSet::setSpacing(float v)
-{
-    if (qFuzzyCompare(1.0f + m_spacing, 1.0f + v))
-        return;
-    m_spacing = v;
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, v);
-    scheduleLayout();
-    emit spacingChanged();
-}
-
-// -----------------------------------------------------------------------------
-
 void TuiRadioSet::componentComplete()
 {
     TuiItem::componentComplete();
-    YGNodeStyleSetGap(yogaNode(), YGGutterAll, m_spacing);
 
     // QML children are appended through the `data` default property, which
     // bypasses insertChild — so adopt them here, once the tree is built.

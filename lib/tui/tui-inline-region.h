@@ -45,7 +45,6 @@ signals:
 
 protected:
     void prepareRegion(int termRows) override;
-    void onSigwinch() override;
 
 private:
     // Move the cursor out of the live region (or erase it) so the shell prompt
@@ -53,16 +52,21 @@ private:
     // (a host may leak its engine at exit, and then the destructor never
     // fires) and again from the destructor as a fallback.
     void emitExitSequence();
-    // Push regionHeight newlines so the region claims fresh lines. Once, on the
-    // first ready tty — componentComplete, or the first frame after a
-    // StreamTty handshake.
-    void allocateRegion();
+    // The rows the region gets of `termRows`: at least one, and the line of the
+    // prompt stays free. Warns once if that is less than asked for.
+    int fittingHeight(int termRows);
+    // Scroll what is on the screen up by `lines`, into the scrollback: the region
+    // claims fresh lines and draws over nothing. On the first ready tty (at
+    // componentComplete, or the first frame after a StreamTty handshake), and
+    // when the region grows.
+    void claimLines(int lines);
 
-    int         m_regionHeight = 0;
+    int         m_regionHeight = 0;       // asked for
+    int         m_usedHeight = 0;         // on the screen; 0 until the first claim
+    int         m_usedTermRows = 0;       // of the terminal, then
     bool        m_clearOnExit = false;
     bool        m_shrinkWarned = false;
     bool        m_exited = false;
-    bool        m_allocated = false;
     // log() lines emitted while fullscreen; replayed into the scrollback when
     // the region comes back. Bounded so a chatty modal cannot grow it forever.
     QStringList m_pendingLog;

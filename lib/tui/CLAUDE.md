@@ -47,6 +47,24 @@ dialog can open.
 - Never `delete` an item where one of its handlers may run: Qt aborts. Unlink it, then
   `deleteLater()` (`TuiRepeater::clearDelegates()`).
 - A `DeviceTty` that is done with its peer calls `giveUp()`, never `closed()` itself.
+- What is written to a remote terminal before its handshake is lost: mode switches go out
+  from `doRender()` too (`syncMouseTracking()`). During construction `tty()` may still be
+  the terminal the host was started from: write nothing before `m_initDone`.
+- `applyAttachedProps()` works out the whole Yoga style of an item before every layout, from
+  its `Tui.*` hints, its explicit size and what the widget's constructor had set. Set flex,
+  size and margins nowhere else, and each value once: two different ones per frame make Yoga
+  lay out everything again. A container presets its direction with `presetFlex()`; what
+  depends on the result of the layout calls `layoutAgain()` (`TuiGrid`).
+- `applyLayoutResults()` takes the rectangle (`takeLayoutRect()`) and emits nothing: the
+  signals come from `layoutTree()`, when all items have their place. A hidden item keeps its
+  last one.
+- Focus: hiding, unlinking or destroying the item that has it moves nothing at once;
+  `recoverFocus()` does before the next frame or key. Ask with `requestFocus()`, which knows
+  about modal overlays. `setFocusedItem()` runs handlers: look at `m_focusedItem` after.
+- Mouse positions are in the coordinates of the item that gets the event (`surfaceOrigin()`):
+  what is in a `clipsChildren()` container has its place in the content of that.
+- Only overlays that are on the screen are in `m_overlays` (`syncOverlays()`); what is below
+  the topmost modal one gets no focus, key or click.
 
 ## Quirks (numbers per `plans/014-v4-quirks.md`)
 

@@ -42,7 +42,8 @@ void TuiPopup::setOpen(bool v)
         return;
     m_open = v;
     emit openChanged();
-    if (!m_ready)
+    // A handler may have changed it back, and then done all this.
+    if (m_open != v || !m_ready)
         return;  // componentComplete will apply the initial state
     if (v)
         doOpen();
@@ -66,6 +67,8 @@ void TuiPopup::doOpen()
         return;
     }
     setVisible(true);
+    // Without a screen, or in a container that is hidden: the screen finds it when
+    // that changes (syncOverlays).
     if (s)
         s->addOverlay(this);
     emit opened();
@@ -76,9 +79,9 @@ void TuiPopup::doOpen()
 
 void TuiPopup::doClose()
 {
-    if (TuiScreenBase* s = findScreen())
-        s->removeOverlay(this);  // restores background focus before we hide
     setVisible(false);
+    if (TuiScreenBase* s = findScreen())
+        s->removeOverlay(this);
     emit closed();
     scheduleRender();
 }
@@ -88,10 +91,8 @@ void TuiPopup::doClose()
 void TuiPopup::applyLayoutResults()
 {
     TuiItem::applyLayoutResults();
-    if (!m_open)
-        return;
     TuiScreenBase* s = findScreen();
-    if (!s)
+    if (!m_open || !isVisible() || !s)
         return;
     int cx = (s->columns() - width()) / 2;
     int cy = (s->rows() - height()) / 2;

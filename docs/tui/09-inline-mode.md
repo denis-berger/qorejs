@@ -37,7 +37,7 @@ The 3-row region stays pinned at the bottom; anything you `log()` (or
 
 | Property | Default | |
 |----------|---------|---|
-| `regionHeight` | — | number of bottom rows the region owns |
+| `regionHeight` | — | number of bottom rows the region owns. It can change: more rows move what is above up into the scrollback |
 | `clearOnExit` | `false` | erase the region on exit (vs leave the final frame) |
 
 Methods: `log(text)` — push one or more lines into the scrollback above the live
@@ -117,8 +117,9 @@ This is what `qorejs -i` uses to host a modal launched with `tui.open()` — see
 
 ## Notes
 
-- **Resize.** SIGWINCH re-lays-out the region against the new width; the row
-  count stays `regionHeight`.
+- **Resize.** SIGWINCH re-lays-out the region against the new width, and `columns` and
+  `rows` (of the window) signal it. The row count is `regionHeight`; in a window with fewer
+  rows than that it is one less than the window has, until the window is larger again.
 - **Portability.** As with `Screen`, prefer `Qt.exit()` and a declarative
   `Timer` so the document runs under `qoreml` too.
 - See also: `examples/tui/tui-progress-3.qml` and `tui-prompt.qml`.

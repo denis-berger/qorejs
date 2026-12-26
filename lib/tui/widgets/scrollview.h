@@ -16,7 +16,6 @@ public:
     bool showScrollBar() const;
     void setShowScrollBar(bool v);
 
-    void applyAttachedProps() override;
     int  contentOriginX() const override { return borderInset(); }
     int  contentOriginY() const override { return borderInset(); }
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
@@ -25,6 +24,12 @@ public:
 
 signals:
     void showScrollBarChanged();
+
+protected:
+    // Like ScrollView in a real toolkit: with no size or flex hint at all it fills
+    // its parent instead of collapsing to 0 — its content is laid out separately
+    // and never sizes the viewport.
+    bool fillsByDefault() const override { return true; }
 
 private:
     int  borderInset() const { return border() ? 1 : 0; }
