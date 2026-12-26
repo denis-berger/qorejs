@@ -674,9 +674,9 @@ const port = server.listenTls("cert.pem", "key.pem", "0.0.0.0", 8443)
 **Gating the upgrade.** `setWebSocketAuth(fn)` installs an optional check that
 runs *before* a WebSocket connection exists: `fn(req)` gets the same request
 object a route handler sees (`path`, `query`, `headers`, …; there is no body at
-upgrade time). Return `false`, `null` or `{status, reason}` to refuse, anything else
-to accept; a handler that throws, returns an `Error` or returns a Promise refuses (fail
-closed: the answer is needed at once). Mind that a hook without a `return` accepts.
+upgrade time). Only `true` accepts. `{status, reason}` refuses with that status, `false` and
+everything else (`""`, `1`, an object, a forgotten `return`) with 403, and so does a hook that
+throws or returns a Promise (fail closed: the answer is needed at once).
 Path routing still comes
 first — an unregistered path is denied without consulting the hook.
 
@@ -1118,10 +1118,8 @@ PairingAgent {
   property, `-1` = none), `pinCodeRequested` -> `resolve("1..16 chars")`
   (or `pinCode`), `confirmationRequested` (`request.passkey`),
   `authorizationRequested`, `serviceAuthorizationRequested`
-  (`request.uuid`) -> `resolve()` / `resolve(true)` accept, **any other value
-  refuses** (`null` of a closed dialog), and so does `reject("Canceled")`. The
-  engine drops an `undefined` argument, so `resolve(undefined)` is `resolve()`:
-  test an answer that may be missing before you pass it on.
+  (`request.uuid`) -> `resolve(true)` accepts, **anything else refuses** (`null` of
+  a closed dialog, `resolve()` without a value), and so does `reject("Canceled")`.
 - Notices: `passkeyDisplayed(address, passkey, entered)`,
   `pinCodeDisplayed(address, pinCode)`, `canceled()`; `released()`.
 

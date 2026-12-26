@@ -85,8 +85,8 @@ QtObject {
                 console.log("PAIRING " + address + ": enter passkey " +
                             ("00000" + passkey).slice(-6) + " on the phone")
         }
-        onAuthorizationRequested: (request) => request.resolve()
-        onServiceAuthorizationRequested: (request) => request.resolve()
+        onAuthorizationRequested: (request) => request.resolve(true)
+        onServiceAuthorizationRequested: (request) => request.resolve(true)
         onCanceled: console.log("pairing canceled")
         onErrorOccurred: (message) => root.fail(message)
     }

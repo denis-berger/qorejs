@@ -826,7 +826,7 @@ method; #11 was rewritten this way on Qt 6.8.2).
     default argument in C++ is an overload to it: `t.start(undefined)` runs
     `QTimer.start()`, not `start(0)`. A binding cannot tell `resolve(undefined)`
     from `resolve()` (Qt 6.8.2). Found 2026-12-25 with `PairingAgent`, where an
-    empty `resolve()` accepts a pairing. Regression: `tests/test-v4-quirks.js` #43.
+    empty `resolve()` accepted a pairing (it refuses since 2026-12-26). Regression: `tests/test-v4-quirks.js` #43.
 
 44. **A null `QByteArray` reaches JS as a detached `ArrayBuffer`.** Its `byteLength` is
     0 and `toString()` gives "", but `new Uint8Array(buffer)` throws "Type error"

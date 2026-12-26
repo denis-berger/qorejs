@@ -47,12 +47,14 @@ bool pinReply(const QVariant& v, QVariantList* args, QString* errName, QString* 
     return true;
 }
 
-// resolve() / resolve(true) accepts. Any other value refuses: the null of a dialog
-// somebody closed is not a yes.
+// Only resolve(true) accepts: neither the null of a dialog somebody closed is a yes, nor an
+// answer that is missing, which arrives as resolve() (quirk #43).
 bool acceptReply(const QVariant& v, QVariantList*, QString* errName, QString* errText)
 {
-    if (!v.isValid() || (v.typeId() == QMetaType::Bool && v.toBool()))
+    if (v.typeId() == QMetaType::Bool && v.toBool())
         return true;
+    if (!v.isValid())
+        qWarning("PairingAgent: resolve() without a value refuses, resolve(true) accepts");
     return rejected(errName, errText, QStringLiteral("refused"));
 }
 

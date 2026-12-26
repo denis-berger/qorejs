@@ -142,8 +142,8 @@ public:
 
     // Optional gate on the WebSocket UPGRADE — the auth seam. `fn(req)` receives
     // the same request object a route handler gets (method/path/url/query/
-    // headers; there is no body at upgrade time). Return false or {status,
-    // reason} to refuse; anything else (including undefined) accepts. A handler
+    // headers; there is no body at upgrade time). Only true accepts;
+    // {status, reason} refuses with that status, anything else with 403. A handler
     // that throws, whatever it throws, refuses — fail closed. So does a Promise:
     // the answer is needed at once.
     //

@@ -14,6 +14,7 @@ var { HttpServer, WebSocket } = require('qore:httpserver');
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 var mode = "accept";        // flipped between cases
+var odd = { "empty text": "", "text": "no", "zero": 0, "one": 1, "NaN": NaN, "object": {}, "list": [true] };
 var sawAuthHeader = null;
 var socketSawAuth = null;
 
@@ -33,6 +34,8 @@ server.setWebSocketAuth(function (req) {
     if (mode === "rejected") return Promise.reject(new Error("boom"));
     if (mode === "error") return new Error("boom");
     if (mode === "null") return null;
+    if (mode === "nothing") return;
+    if (mode in odd) return odd[mode];
     if (mode === "bad status") return { status: 200 };
     if (mode === "false") return false;
     if (mode === "status") return { status: 401, reason: "nope" };
@@ -43,7 +46,7 @@ var port = server.listen('127.0.0.1', 0);
 assert(port > 0, 'listen returned a port');
 var url = 'ws://127.0.0.1:' + port + '/gate';
 
-var done = 0, total = 12;
+var done = 0, total = 13 + Object.keys(odd).length;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { console.log('OK: httpserver_wsauth'); exit(0); }
@@ -78,6 +81,7 @@ var cases = [
     function refusedRejected(next) { refuse("rejected", 'a rejected Promise is no answer', next); },
     function refusedError(next) { refuse("error", 'a returned Error is no answer', next); },
     function refusedNull(next) { refuse("null", 'null refuses', next); },
+    function refusedForgotten(next) { refuse("nothing", 'a forgotten return refuses', next); },
     function refusedOdd(next) { refuse("bad status", 'a refusal with a success status still refuses', next); },
     function pathStillWins(next) {
         // An unregistered path is passed to the next verifier (default deny)
@@ -99,6 +103,10 @@ var cases = [
         c.open('ws://127.0.0.1:' + port + '/nope');
     }
 ];
+
+Object.keys(odd).forEach(function (m) {
+    cases.push(function (next) { refuse(m, 'only true accepts: ' + m, next); });
+});
 
 function refuse(m, label, next) {
     mode = m;

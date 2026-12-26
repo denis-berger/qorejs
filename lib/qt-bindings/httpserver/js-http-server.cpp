@@ -452,12 +452,17 @@ void JsHttpServer::installWebSocketDispatch()
                              : qPrintable(QStringLiteral("threw (%1)").arg(out.summary())));
                 return Verdict::deny();
             }
-            if (v.isNull() || (v.isBool() && !v.toBool()))
-                return Verdict::deny();
             if (v.isObject() && v.hasProperty(QStringLiteral("status"))) {
                 const int status = v.property(QStringLiteral("status")).toInt();
                 return Verdict::deny(status >= 400 && status < 600 ? status : 403,
                                      v.property(QStringLiteral("reason")).toString().toUtf8());
+            }
+            if (!v.isBool() || !v.toBool()) {
+                if (!v.isBool() && !v.isNull())     // meant as a yes, or forgotten
+                    qWarning("HttpServer: WebSocket auth handler returned %s, only true "
+                             "accepts — refusing",
+                             v.isUndefined() ? "nothing" : "something other than true or false");
+                return Verdict::deny();
             }
         }
         return Verdict::accept();

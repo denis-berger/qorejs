@@ -551,7 +551,7 @@ Carried over to later slices:
   returns a Promise or throws anything refuses; an accepted TCP connection holds the
   event loop; a finished reply belongs to the script, not to its manager.
 - To decide: an upgrade hook that returns `undefined` still accepts, as documented. A
-  forgotten `return` therefore opens the gate.
+  forgotten `return` therefore opens the gate. Decided 2026-12-26: only `true` accepts.
 - For slice 15: an accepted `JsWebSocket` deletes itself on disconnect, so a late
   `send()` throws a TypeError; a TUI could skip frames for a slow peer instead of
   queueing them; Qt 6.8 never closes an idle HTTP connection.
@@ -695,7 +695,8 @@ Carried over to later slices:
   channel closed; `connections` has the devices connected before; `LePhy.request()` refuses an
   unknown coding, `updated` has the address in upper case.
 - V4 drops a trailing `undefined`, so `resolve(undefined)` accepts a pairing like `resolve()`
-  (quirk #43, documented). To close that, an empty `resolve()` would have to refuse too.
+  (quirk #43, documented). To close that, an empty `resolve()` would have to refuse too. It does
+  since 2026-12-26, after slice 15.
 - Qt's BlueZ backend reads and writes by UUID: of two characteristics with one UUID it always
   takes the first, whichever handle is given. Not ours to fix.
 - For slice 15: `phyOf` in `ble-seam.js` keeps an entry for every address ever seen.

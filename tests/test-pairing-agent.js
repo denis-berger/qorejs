@@ -113,7 +113,10 @@ function handlersStage() {
         seen.confirmPasskey = r.passkey;
         r.resolve(r.passkey === 111111);
     });
-    agent.authorizationRequested.connect(function (r) { r.reject("Canceled"); });
+    agent.authorizationRequested.connect(function (r) {
+        if (seen.authz) r.resolve(); else r.reject("Canceled");
+        seen.authz = true;
+    });
     agent.serviceAuthorizationRequested.connect(function (r) {
         if (r.uuid === "0000180d-0000-1000-8000-00805f9b34fb") r.reject("Rejected", "not that one");
         else r.resolve(true);
@@ -130,6 +133,7 @@ function handlersStage() {
             ["confirmYes", "RequestConfirmation", [DEV, "uint32 111111"]],
             ["confirmNo", "RequestConfirmation", [DEV, "uint32 222222"]],
             ["authz", "RequestAuthorization", [DEV]],
+            ["authzEmpty", "RequestAuthorization", [DEV]],
             ["svcNo", "AuthorizeService", [DEV, "'0000180d-0000-1000-8000-00805f9b34fb'"]],
             ["svcYes", "AuthorizeService", [DEV, "'0000fff0-0000-1000-8000-00805f9b34fb'"]],
             ["display", "DisplayPasskey", [DEV, "uint32 42", "uint16 3"]],
@@ -146,6 +150,8 @@ function handlersStage() {
                 t.ok(has(got.confirmNo, "org.bluez.Error.Rejected"), "confirmation refused (false)");
                 t.equal(seen.confirmPasskey, 222222, "request.passkey");
                 t.ok(has(got.authz, "org.bluez.Error.Canceled"), "reject('Canceled') (" + got.authz + ")");
+                t.ok(has(got.authzEmpty, "org.bluez.Error.Rejected"),
+                     "resolve() without a value refuses (" + got.authzEmpty + ")");
                 t.ok(has(got.svcNo, "org.bluez.Error.Rejected") && has(got.svcNo, "not that one"),
                      "reject with a message (" + got.svcNo + ")");
                 t.equal(got.svcYes, "()", "resolve(true) accepted");

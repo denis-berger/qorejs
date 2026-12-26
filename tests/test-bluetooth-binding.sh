@@ -439,7 +439,7 @@ write not permitted Failed value 4
 write org.bluez.Error. Failed value 4
 read throw Failed
 introspection true true true true' &
-with fake-bluez.py pairing pairing.js 'RequestConfirmation [] ok
+with fake-bluez.py pairing pairing.js 'RequestConfirmation [] Rejected
 RequestConfirmation [true] ok
 RequestConfirmation [false] Rejected
 RequestConfirmation [null] Rejected

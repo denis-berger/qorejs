@@ -28,7 +28,7 @@ private:
 //       defaultAgent: true                  // decides INCOMING pairing
 //       active: true
 //       onPasskeyDisplayed: (address, passkey, entered) => console.log(passkey)
-//       onConfirmationRequested: (request) => request.resolve()
+//       onConfirmationRequested: (request) => request.resolve(true)
 //   }
 //
 // `active` / `registered` / errorOccurred: JsBluezObject. capability (BlueZ
@@ -42,8 +42,8 @@ private:
 // `passkey` (>= 0) / `pinCode`.
 //   passkeyRequested(request)               resolve(0..999999)
 //   pinCodeRequested(request)               resolve("1..16 chars")  (legacy BR/EDR)
-//   confirmationRequested(request)          resolve() / resolve(true) accepts,
-//   authorizationRequested(request)         any other value refuses
+//   confirmationRequested(request)          resolve(true) accepts, any other
+//   authorizationRequested(request)         value, and none at all, refuses
 //   serviceAuthorizationRequested(request)  request.uuid
 // Notices: passkeyDisplayed(address, passkey, entered),
 // pinCodeDisplayed(address, pinCode), canceled(); released() when BlueZ
