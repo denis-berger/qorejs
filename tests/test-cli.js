@@ -509,6 +509,25 @@ t.run("set index without prior print fails", function () {
     t.match(env.errors[0].msg, /no prior print/, 'needs print first');
 });
 
+// Review finding R13-1: it took the row with that number from the print of another node,
+// and its id named some row here.
+t.run("an index counts in the print of the same node", function () {
+    var tr = cli.tree({
+        a: cli.resource({ schema: { name: "string" }, backend: cli.array([{ name: "a0" }, { name: "a1" }]) }),
+        b: cli.resource({ schema: { name: "string" }, backend: cli.array([{ name: "b0" }, { name: "b1" }]) })
+    });
+    tr.dispatch("/b print where name=b1");
+    ["/a remove 0", "/a set 0 name=x", "/a remove 0-1"].forEach(function (line) {
+        t.equal(tr.dispatchOk(line).ok, false, line + " after a print of /b");
+    });
+    tr.dispatch("/ print");
+    t.equal(tr.dispatchOk("/a remove 0").ok, false, "after a print of the container");
+    t.equal(tr.exec("/a", "print").items.length, 2, "nothing removed");
+    tr.dispatch("/a print");
+    t.equal(tr.dispatchOk("/a remove 0").ok, true, "after a print of /a");
+    t.equal(tr.exec("/a", "print").items[0].name, "a1", "the first one is gone");
+});
+
 t.run("set index out of range fails", function () {
     var d = crudTree();
     d.exec('/interface', 'print', {});              // 1 item
@@ -1136,6 +1155,32 @@ t.run("export container recurses into descendants", function () {
     var out = d.dispatch('/ip export');
     t.match(out, /\/ip\/addr add name=lo/, 'nested resource path emitted');
     t.match(out, /\/ip\/route add dst=0\.0\.0\.0/, 'sibling nested resource emitted');
+});
+
+// Review finding R13-2: what came after a line break was a command for `import`, and `js`
+// runs JavaScript.
+t.run("export: a value with a line break is no command", function () {
+    function make() {
+        return cli.tree({
+            r: cli.resource({ schema: { name: "string", n: "int" } }),
+            s: cli.singleton({ schema: { note: "string", n: "int" } })
+        });
+    }
+    var tr = make(), bad = "x\njs Sys.setenv('QOREJS_CLI_TEST', 'ran')//";
+    Sys.unsetenv("QOREJS_CLI_TEST");
+    tr.exec("/r", "add", { params: { name: bad, n: 1 } });
+    tr.exec("/r", "add", { params: { name: "x\r/r add name=y", n: 2 } });
+    tr.exec("/s", "set", { params: { note: bad, n: 3 } });
+    var script = tr.dispatch("export");
+    script.split("\n").forEach(function (line) {
+        t.ok(/^(# |\/r add |\/s set )/.test(line), "a line of its own: " + line);
+    });
+    t.match(script, /# \/r: .*name/, "the comment names the field");
+    var copy = make();
+    t.equal(copy.replay(script).ok, true, "replays");
+    t.equal(Sys.getenv("QOREJS_CLI_TEST", ""), "", "no JavaScript ran");
+    t.equal(copy.exec("/r", "print").items.map(function (i) { return i.n; }).join(), "1,2", "the other fields are there");
+    t.equal(copy.exec("/s", "print").items[0].n, 3, "of the singleton too");
 });
 
 t.run("export empty resource yields empty string", function () {
