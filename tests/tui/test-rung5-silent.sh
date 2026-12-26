@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — a device that goes silent (lost power, left the network).
 #
 # Nothing is closed then, and TCP notices after minutes; the client asks

@@ -5,12 +5,8 @@
 # since inspect() exposes only text, not color.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 # Force truecolor so markup's fg override lands as 38;2;R;G;B (deterministic).
 out=$(COLORTERM=truecolor TERM=xterm-256color \

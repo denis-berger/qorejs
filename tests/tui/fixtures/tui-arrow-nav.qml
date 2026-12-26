@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Directional (arrow-key) focus navigation across a 2x3 grid of buttons.
 // Columns align because same-column buttons share identical text (= width).

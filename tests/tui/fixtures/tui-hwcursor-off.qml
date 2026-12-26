@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Screen.hardwareCursor: false → full fallback: real cursor always hidden,
 // no DECSCUSR shape; the focused Input uses its painted cell.

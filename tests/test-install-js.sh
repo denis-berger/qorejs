@@ -3,7 +3,7 @@
 # install under <prefix>/lib/qorejs/js/qorejs/ and an installed qorejs finds
 # them by the namespaced bare name — require("qorejs/cli") — at ANY prefix
 # (the <exe-dir>/../lib/qorejs/js search dir), from outside the source tree,
-# for both require() and importModule().
+# for both require() and importModule(). An installed qoreml finds the QML modules there.
 set -u
 cd "$(dirname "$0")/.."
 BUILD="${QOREJS_BIN:+$(dirname "$QOREJS_BIN")}"
@@ -81,6 +81,10 @@ for lib in "qorejs/cli" "$ODD/cli.js"; do
         [[ $? -eq 7 ]] || { echo "$out"; fail "$run of $lib"; }
     done
 done
+
+printf 'import QtQml\nimport Tui\nimport Log\nScreen { Timer { running: true; interval: 0; onTriggered: Qt.exit(3) } }\n' >"$WORK/use.qml"
+out=$(cd "$WORK" && env -u QML_IMPORT_PATH QOREJS_TTY=buffer "$PREFIX/bin/qoreml" use.qml 2>&1)
+[[ $? -eq 3 ]] || { echo "$out"; fail "an installed qoreml does not find Tui and Log"; }
 
 if [[ $fails -eq 0 ]]; then echo "OK"; exit 0; fi
 exit 1

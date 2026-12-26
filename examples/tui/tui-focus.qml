@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Focus navigation — 3 focusable items. Tab / Shift-Tab to cycle.
 // The active item shows a ">" prefix and green color.

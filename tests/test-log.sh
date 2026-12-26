@@ -4,8 +4,7 @@
 # (the chain must reproduce qorejs's debug/info→stdout, warn/error→stderr
 # routing exactly — the load-bearing no-op property of the handler swap).
 set -u
-BIN="${QOREJS_BIN:-../build/qorejs}"
-case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$0")" && pwd)/../build/qorejs";; esac
+BIN="$(realpath "${QOREJS_BIN:-$(dirname "$0")/../build/qorejs}")"
 [[ -x "$BIN" ]] || { echo "qorejs binary not found at $BIN" >&2; exit 1; }
 fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got [$1], want [$2]"; fails=$((fails+1)); fi; }

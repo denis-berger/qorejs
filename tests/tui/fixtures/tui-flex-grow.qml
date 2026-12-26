@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify flexGrow: 2 vs 1 gives a 2:1 width ratio in an Hbox.
 

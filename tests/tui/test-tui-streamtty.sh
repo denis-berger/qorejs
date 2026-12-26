@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
+# requires: network
 # StreamTty loopback: a Screen backed by a TcpSocket (ttyDevice) renders to a
 # loopback TcpServer, which reads the ANSI and sends a keystroke back.
 # Proves the ttyDevice swap + StreamTty (Slice 2) end-to-end — ANSI rung-1 out,
 # keystrokes back. See fixtures/tui-streamtty.qml.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 out=$(script -qc "$BIN fixtures/tui-streamtty.qml" /dev/null 2>&1)
 clean=$(printf '%s' "$out" | tr -d '\r' | sed $'s/\x1b\\[[?]*[0-9;]*[a-zA-Z]//g')

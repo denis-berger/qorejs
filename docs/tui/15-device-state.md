@@ -496,10 +496,15 @@ is one more peer: same frames, same ACL, same log channel, same `hello`.
   WebView) and only on an https:// or localhost page. A page the device
   serves over plain http has no Bluetooth. For development on Android,
   `chrome://flags/#unsafely-treat-insecure-origin-as-secure` lifts that.
-- **LE Coded**: not from the page, because Web Bluetooth has no PHY control
-  and the link starts on 1M. `scripts/ble-phy-probe.sh` (root) asks a live
-  link to switch to Coded from the device side and reports what it ends up
-  on.
+- **PHY**: Web Bluetooth has no control of it and a link starts on 1M, so the
+  device asks for another one. `--ble-phy=<phy>` does that after each connect:
+  `1m`, `2m`, `coded`, `coded/s2`, `coded/s8` or a preference such as `2m,1m`.
+  It needs `CAP_NET_RAW` ([`LePhy`](../qorejs/06-qore-namespace.md#phy-of-a-link-lephy)).
+  The page sees the PHY in `Remote.link.phy` and may ask for one itself, with
+  `Remote.requestPhy("coded/s8")`. `--ble-phy-allow=<list>` says for which:
+  `1m,2m,coded` by default, and an empty list refuses all.
+  `scripts/ble-phy-probe.sh` (root) asks a live link to switch to Coded and
+  reports what it ends up on.
 
 Wire format (`lib/ble-frames.js`, shared by the device and the page):
 - **RX** (read + write + write-without-response) carries the central's
@@ -550,6 +555,8 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_QR=0\|inverse` | device | the page address as a QR code on the console at start (default on; `inverse` for a dark terminal) |
 | `QOREJS_WEB_SECRET=<s>` | device | HMAC key for browser session cookies, so sessions survive a restart (default: random per process) |
 | `QOREJS_WEB_SESSION_TTL=<s>` | device | browser session lifetime in seconds (default 43200 = 12 h) |
+| `QOREJS_BLE_NAME=<s>` | device | name in the Bluetooth advertisement, 8 characters at most (default `qorejs`) |
+| `QOREJS_BLE_PHY=<phy>`, `QOREJS_BLE_PHY_ALLOW=<list>` | device | the same as `--ble-phy` and `--ble-phy-allow` (see [Bluetooth LE link](#bluetooth-le-link)) |
 | `QOREJS_TLS_INSECURE=1` | client | accept any device certificate (self-signed) |
 | `QOREJS_TLS_CA=<pem>` | client | PEM bundle that **replaces** the system trust anchors (pinning); an unreadable file fails the handshake rather than falling back |
 | `QOREJS_SERVE_SOURCE=<path>` | device | serve this app document (or directory) to a client that has none |

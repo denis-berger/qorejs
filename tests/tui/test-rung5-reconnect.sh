@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — reconnect RESUME (the same-hash half of §10.14).
 #
 # test-rung5-guard.sh proves a reconnect onto a CHANGED interface is refused;

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network httpserver
 # TLS on both remote seams: with QOREJS_TLS_CERT + QOREJS_TLS_KEY the host binds
 # a QSslServer (HttpServer.listenTls) and both seams speak wss. The client trusts
 # a throwaway self-signed cert via QOREJS_TLS_INSECURE=1 (the CA-file path is the
@@ -8,7 +9,7 @@ set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
 
-command -v openssl >/dev/null 2>&1 || { echo "OK (skipped: no openssl)"; exit 0; }
+command -v openssl >/dev/null 2>&1 || { echo "SKIP: no openssl"; exit 0; }
 
 dir=$(mktemp -d)
 srv_log=$(mktemp)
@@ -26,7 +27,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir/key.pem" -out "$dir/cert
     pin=0
     openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir/key.pem" -out "$dir/cert.pem" \
         -days 1 -subj /CN=localhost >/dev/null 2>&1 || {
-        echo "OK (skipped: openssl failed)"; exit 0; }
+        echo "SKIP: openssl failed"; exit 0; }
 }
 
 export QOREJS_TLS_CERT="$dir/cert.pem" QOREJS_TLS_KEY="$dir/key.pem"
@@ -92,7 +93,7 @@ if [ "$pin" = 1 ]; then
         echo "ok: --remote-ui picks wss when a TLS knob is set"
     fi
 else
-    echo "ok (skipped: openssl has no -addext, cannot pin)"
+    echo "SKIP: pinning: openssl has no -addext"
 fi
 
 kill "$srv_pid" 2>/dev/null; srv_pid=""

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network httpserver
 # Argument/dispatch validation for the four remote binary modes:
 # --serve / --remote-ui (screen seam) and --serve-state / --remote-state (state).
 # Deterministic, no sockets or PTY — just checks each error path exits non-zero

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Todo list — Input + Button + Repeater. Type a task, Enter or click Add.
 

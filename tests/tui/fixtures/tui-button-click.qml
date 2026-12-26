@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Button click test: Tab to focus, Enter to click, exits with "CLICKED".
 

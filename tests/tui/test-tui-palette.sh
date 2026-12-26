@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # v0.7 milestone 2: color-tier detection from $NO_COLOR / $COLORTERM / $TERM.
-set -u
+set -uo pipefail
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
 F=fixtures/tui-palette.qml
@@ -8,7 +8,7 @@ F=fixtures/tui-palette.qml
 # Run qorejs with a controlled env. Strip any inherited tty / color hints
 # so each scenario starts from a known state.
 probe() {
-    env -i HOME="$HOME" PATH="$PATH" "$@" "$BIN" "$F" 2>&1 | tr -d '\r' | tail -1
+    env -i HOME="$HOME" PATH="$PATH" "$@" "$BIN" "$F" 2>&1 | tr -d '\r' | tail -1 || echo "exit code ${PIPESTATUS[0]}"
 }
 
 expect() {

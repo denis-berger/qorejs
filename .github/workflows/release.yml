@@ -42,7 +42,7 @@ jobs:
     name: build ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     container: debian:trixie
-    timeout-minutes: 60   # a test whose helper program is missing can hang
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: packaging/ci-build.sh ${{ matrix.arch }}

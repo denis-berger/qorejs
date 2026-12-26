@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Focused non-text widget (Button) reports no cursor → frame hides the cursor
 // (ESC[?25l) and emits no DECSCUSR shape.

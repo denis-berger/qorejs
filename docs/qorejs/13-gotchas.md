@@ -83,7 +83,6 @@ code — they're the shape of the platform.
 ## Where these come from
 
 This page is the scripter-facing digest. The full engineering record — with the
-exact Qt version each was observed on and the workaround in the binding code —
-lives in the project's `CLAUDE.md` ("V4 quirks worth knowing") and the standing
-re-verification pass in `plans/014-v4-quirks.md`. If a quirk here ever seems too
+exact Qt version each was observed on and the workaround in the binding code — is
+[`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md). If a quirk here ever seems too
 broad, that's the place to check its precise scope.

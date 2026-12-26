@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"; exit 0
-fi
 
 run_fixture() {
     local fixture="$1" marker="$2"

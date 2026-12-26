@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // v0.11 Tier 3: Theme (color/attribute palette).  Proves role resolution by
 // walking up the item tree, the built-in "nord" palette, explicit per-widget

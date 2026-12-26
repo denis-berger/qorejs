@@ -38,6 +38,10 @@ public:
     ~JsUdpSocket() override;
 
     Q_INVOKABLE bool bind(int port, int mode = int(QAbstractSocket::DefaultForPlatform));
+    // As Qt's bind(address, port, mode). bindAddress() is its older name here.
+    Q_INVOKABLE bool bind(const QString& address, int port,
+                          int mode = int(QAbstractSocket::DefaultForPlatform))
+        { return bindAddress(address, port, mode); }
     Q_INVOKABLE bool bindAddress(const QString& address, int port,
                                   int mode = int(QAbstractSocket::DefaultForPlatform));
 

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // An Input that consumes arrow keys must NOT lose focus to directional
 // navigation; Tab still moves focus to the Button.

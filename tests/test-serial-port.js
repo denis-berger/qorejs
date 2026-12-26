@@ -25,8 +25,8 @@ assert(bad.open(QSerialPort.ReadWrite) === false, "opening a bogus port fails");
 assert(bad.error() !== QSerialPort.NoError, "error is set after failed open");
 
 // --- async loopback over socat PTY pair --------------------------------------
-const linkA = "/tmp/qorejs-serial-test-a";
-const linkB = "/tmp/qorejs-serial-test-b";
+const linkA = "/tmp/qorejs-serial-a-" + Sys.pid;
+const linkB = "/tmp/qorejs-serial-b-" + Sys.pid;
 
 const socat = new QProcess();
 socat.start("/usr/bin/socat", [

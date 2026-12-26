@@ -14,6 +14,7 @@
 // Constructors mirror Qt's (distinct first-arg type, string vs string-list;
 // same-arity-different-type overloads resolve correctly on Qt 6.8.2 — quirk
 // #11 — but each is exercised by tests/test-command-line-parser.js):
+//   new QCommandLineOption("verbose")            or a list of names
 //   new QCommandLineOption("verbose", "verbose logging")
 //   new QCommandLineOption(["v", "verbose"], "verbose logging")
 //   new QCommandLineOption(["o", "output"], "output archive", "file", "out.bin")
@@ -21,6 +22,12 @@ class JsCommandLineOption : public QObject {
     Q_OBJECT
 
 public:
+    Q_INVOKABLE explicit JsCommandLineOption(const QString& name)
+        : QObject(nullptr), m_opt(name) {}
+
+    Q_INVOKABLE explicit JsCommandLineOption(const QStringList& names)
+        : QObject(nullptr), m_opt(names) {}
+
     Q_INVOKABLE JsCommandLineOption(const QString& name, const QString& description)
         : QObject(nullptr), m_opt(name, description) {}
 

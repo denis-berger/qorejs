@@ -5,12 +5,8 @@
 # a TTY); fixture prints GLYPH_OK on success.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 # The fixture forces `unicode: true`, so the UTF-8 glyphs it asserts on must have
 # a wcwidth (charWidth) of 1 — which requires a UTF-8 process locale. Under a

@@ -2,12 +2,8 @@
 # Verify clearOnExit: true erases the region, false leaves it.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 # clearOnExit: true — the region content ("will be cleared") should NOT
 # appear in the final output after the erase-to-EOS sequence.

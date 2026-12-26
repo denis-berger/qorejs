@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network httpserver
 # A served document that uses the mouse switches mouse reports on in the terminal of
 # its client only (review finding R10-18). The one the server was started from got
 # them too, for good: after the server every click there typed characters. The client

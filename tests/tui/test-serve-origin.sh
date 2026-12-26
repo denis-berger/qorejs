@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Per-session log attribution on the SCREEN seam (plans/009-tui-remote.md §6.4).
 # LogCore is process-global while `--serve` runs one engine per client, so a
 # per-peer log backend used to ship EVERY session's records — a disclosure

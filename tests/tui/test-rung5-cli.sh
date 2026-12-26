@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # The hierarchical CLI (lib/cli.js) over a REMOTE device — the composition test
 # for examples/device/cli-app.qml.
 #

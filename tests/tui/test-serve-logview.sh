@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # A LogView INSIDE a served document (plans/009-tui-remote.md §6.4). On this seam the
 # --remote-ui client renders ANSI and owns no widget tree, so a log pane can only
 # live server-side — where one process-global LogCore backs one engine per

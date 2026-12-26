@@ -5,7 +5,8 @@ var t = require("../lib/test");
 var proxy = require("../lib/device-proxy.js");
 
 var tmp = new QTemporaryDir();
-var path = tmp.path() + "/dev.qml";
+new QDir(tmp.path()).mkpath("dev");          // app.qml beside a loaded document: quirk #41
+var path = tmp.path() + "/dev/dev.qml";
 // `root` is the generated proxy's own id, so the proxy cannot carry a property
 // of that name — nor may the bridge table, or everything after it is not bound.
 proxy.writeFile(path,

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # qorejs-ca (app/qorejs-ca, plans/027-wui-local-home.md §6 private-CA path):
 #   1. init + issue: the device cert chains to the CA, names <host>, <host>.local
 #      and the given IP, carries serverAuth; the keys are 0600;
@@ -11,7 +12,7 @@ set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
 CA_TOOL="$(dirname "$BIN")/qorejs-ca"
-command -v openssl >/dev/null 2>&1 || { echo "OK (skipped: no openssl)"; exit 0; }
+command -v openssl >/dev/null 2>&1 || { echo "SKIP: no openssl"; exit 0; }
 
 dir=$(mktemp -d); srv_log="$dir/srv.log"; srv_pid=""
 cleanup() { [ -n "$srv_pid" ] && kill "$srv_pid" 2>/dev/null; rm -rf "$dir"; }

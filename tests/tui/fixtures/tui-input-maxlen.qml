@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Input maximumLength test: limit to 3, type "abcd", verify only "abc".
 

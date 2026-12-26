@@ -3,8 +3,8 @@
 // Binding overrides a property while `when` is true, restores it when false.
 // Note: V4 does not reliably handle multiple Bindings on the same property
 // with different `when` conditions — use property expressions for multi-state.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

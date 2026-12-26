@@ -30,18 +30,29 @@ The build system is deliberately plain:
 
 ## Testing
 
-The runner is [`tests/run-tests.sh`](../../tests/run-tests.sh). It resolves
-`QOREJS_BIN` (default `../build/qorejs`, fails early if unbuilt), then:
+The runner is [`tests/run-tests.sh`](../../tests/run-tests.sh):
 
-- **Phase 1** — every `test-*.{js,mjs,qml}` (maxdepth 2), each run via `qorejs`,
-  must **exit 0**.
-- **Phase 2** — every `test-*.sh` (incl. `tests/tui/*.sh`), each must exit 0.
+```bash
+tests/run-tests.sh                  # everything, up to 8 tests at a time
+tests/run-tests.sh label serial     # the tests with one of these in their path
+tests/run-tests.sh -v -j 1 test-qfile.js
+QOREJS_BIN=/other/build/qorejs tests/run-tests.sh
+```
 
-Two first-5-lines directives:
+Every `test-*.{js,mjs,qml,sh}` in `tests/` and `tests/tui/` has to **exit with 0** within
+three minutes (`-t`). The output of a failed test is shown; at the end come the failed and
+the skipped tests. A test that cannot run here prints a line that starts with `SKIP: ` and
+the reason. Tests run at the same time, so none may count on a port, a file name in `/tmp`
+or having the machine for itself.
 
-- `// args: …` — extra argv passed to the script.
-- `// requires: <name> …` — SKIP the test unless the named `Qore.<Name>` plugin
-  was built (so a `QOREJS_BUILD_NETWORK=OFF` build doesn't fail network tests).
+Two directives in the first five lines, after `//` or `#`:
+
+- `args: …` — extra argv for a script that is not a shell script.
+- `requires: <name> …` — skip the test unless the named `Qore.<Name>` plugins
+  were built (so a `QOREJS_BUILD_NETWORK=OFF` build doesn't fail network tests).
+
+A shell test that needs a terminal sources `tests/tui/script.sh`: with it `script -qc` fails
+the test when the program does not exit with 0, a crash included.
 
 The test framework is [`lib/test.js`](../../lib/test.js) — a minimal in-house
 CommonJS module (`ok`/`equal`/`notEqual`/`deepEqual`/`throws`/`match`/`run`/
@@ -59,7 +70,15 @@ CommonJS module (`ok`/`equal`/`notEqual`/`deepEqual`/`throws`/`match`/`run`/
 | `tests/fixtures/`, `tests/tui/fixtures/` | worker scripts, ESM modules, QML fixtures. |
 | `tests/helpers/dbus-server.py` | Python helper for the D-Bus round-trip test. |
 
-`tests/test-examples.js` runs the `examples/` as subprocesses via `QProcess`.
+The examples are tested too: `tests/test-examples.js` (scripts that end by themselves),
+`test-examples-peers.sh` (those that need a server or a signal), `test-examples-qml.js`
+(every QML one, headless). `tests/test-docs.js` checks the links in the docs and that
+`examples/README.md` has every example.
+
+The QoreLog library has QtTest suites of its own, `lib/log/tests/check-standalone.sh`.
+
+`.github/workflows/ci.yml` runs all of this for every push to `master`, and the suite again
+on a build without plugins.
 
 ## Conventions recap
 
@@ -88,8 +107,8 @@ The binary version has a **single source of truth**: the top-level
    release. Try them on a 32-bit and a 64-bit Pi, then publish it
    ([Debian packages](../qorejs/12-buildroot.md#debian-packages)).
 
-Buildroot packaging lives in `buildroot/package/qorejs/` (uses the `cmake-package`
-infra; `BR2_PACKAGE_QOREJS_*` mirror the `QOREJS_BUILD_*` gates). See
+Buildroot packaging lives in `buildroot/`, an external tree with `qorejs` and the packages
+Buildroot lacks (`BR2_PACKAGE_QOREJS_*` mirror the `QOREJS_BUILD_*` gates). See
 [`docs/qorejs/12-buildroot.md`](../qorejs/12-buildroot.md).
 
 ### Commit conventions

@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // System info dashboard — deep nesting of Hbox/Vbox with mixed sizing.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

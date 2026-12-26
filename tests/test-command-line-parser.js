@@ -27,6 +27,14 @@ t.run("single-name option via bare-string ctor", function () {
     t.ok(p.isSet("verbose"), "isSet");
 });
 
+t.run("option without a description, as in Qt", function () {
+    var p = new QCommandLineParser();
+    p.addOption(new QCommandLineOption("quiet"));
+    p.addOption(new QCommandLineOption(["f", "force"]));
+    t.ok(p.parse(["prog", "--quiet", "-f"]), p.errorText());
+    t.ok(p.isSet("quiet") && p.isSet("force"));
+});
+
 t.run("value option: explicit value + default", function () {
     var p = new QCommandLineParser();
     p.addOption(new QCommandLineOption(["o", "output"], "output", "file", "out.bin"));

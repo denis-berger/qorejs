@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0 as Tui
+import QtQml
+import Tui as Tui
 
 QtObject {
     Component.onCompleted: {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # The hosts that generate a QML module keep it in memory: killed, however hard,
 # they leave nothing in the temp directory, and nothing of it reaches Qt's QML
 # disk cache (plans/030-global-review.md, R1-15).

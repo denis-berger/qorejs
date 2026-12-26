@@ -11,7 +11,6 @@ QOREJS_BIN="${QOREJS_BIN:-../../build/qorejs}"
 bindir="$(cd "$(dirname "$QOREJS_BIN")" && pwd)"
 QOREML="$bindir/qoreml"
 QOREJS="$bindir/qorejs"
-QML_PATH="$bindir/qml"
 FIXTURE="fixtures/qoreml-smoke.qml"   # Label "QOREML_OK" + Timer{ onTriggered: Qt.quit() }
 
 check() {  # name  cmd...
@@ -33,6 +32,6 @@ if [[ ! -x "$QOREML" ]]; then
     exit 0
 fi
 
-check "qoreml" "$QOREML" -I "$QML_PATH" "$FIXTURE" || exit 1
+check "qoreml" "$QOREML" "$FIXTURE" || exit 1     # the modules beside it
 check "qorejs"  "$QOREJS" "$FIXTURE"                 || exit 1
 echo "OK"

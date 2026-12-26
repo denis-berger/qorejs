@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — end-to-end name-collision handling (plans/009-tui-remote.md
 # §6.2, "one name space"). A QML object holds ONE member per name, so a device
 # member can take the name a generated setter wanted, and a parameter can be

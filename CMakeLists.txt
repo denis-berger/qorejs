@@ -136,7 +136,7 @@ set(QML_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml" CACHE PATH
     "Install dir for QML modules (relative to prefix -> relocatable).")
 
 # Path from the installed binary's dir to the QML modules, compiled into
-# qore-runtime so qorejs adds it as an import path for self-contained prefix
+# qore-runtime and qoreml, which add it as an import path for self-contained prefix
 # installs (see addHostImportPaths). Tied to CMAKE_INSTALL_LIBDIR, not the
 # overridable QML_INSTALL_DIR — if you point QML_INSTALL_DIR at an absolute path,
 # set QML_IMPORT_PATH at runtime instead.

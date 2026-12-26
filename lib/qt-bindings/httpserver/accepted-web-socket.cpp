@@ -1,6 +1,5 @@
 #include "accepted-web-socket.h"
 #include "js-args.h"
-#include "web-socket-util.h"
 
 #include <QHostAddress>
 #include <QNetworkRequest>
@@ -16,6 +15,7 @@ JsWebSocket::JsWebSocket(std::unique_ptr<QWebSocket> socket, HttpConnection* con
             [this](const QByteArray& data) { emit binaryMessage(toScript(data)); });
     connect(m_socket, &QWebSocket::pong, this,
             [this](quint64 elapsed, const QByteArray&) { emit pong(double(elapsed)); });
+    m_cause.watch(m_socket, this);
     if (m_connection)
         connect(m_connection, &HttpConnection::bytesWritten, this,
                 [this](qint64 n) { emit bytesWritten(double(n)); });
@@ -24,7 +24,7 @@ JsWebSocket::JsWebSocket(std::unique_ptr<QWebSocket> socket, HttpConnection* con
             emit closed(QWebSocketProtocol::CloseCodePolicyViolated,
                         QStringLiteral("the peer reads too slowly"));
         else
-            emit closed(int(m_socket->closeCode()), m_socket->closeReason());
+            emit closed(m_cause.code(m_socket), m_cause.reason(m_socket));
         deleteLater();
     });
 }

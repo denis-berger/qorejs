@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Lifecycle / edge-case coverage for the rung-5 POC, complementing the
 # happy-path test-rung5-poc.sh. Covers:
 #   wire behaviors  — dump filter, type fidelity, method args, method error,

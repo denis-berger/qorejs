@@ -5,12 +5,8 @@
 # carries the exact role colors; uses script(1) for a PTY (Screen needs a TTY).
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 out=$(COLORTERM=truecolor script -qc "$BIN fixtures/tui-theme.qml" /dev/null 2>&1)
 clean=$(printf '%s' "$out" | tr -d '\r')

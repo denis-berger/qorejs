@@ -1,4 +1,5 @@
 #!/usr/bin/env qorejs
+// requires: network serial
 // Regression for the v4-quirks audit (plans/014-v4-quirks.md). Pins the
 // observable contracts of quirks re-verified on Qt 6.8.2 so a Qt bump
 // re-checks them. Probe classes are NOT shipped — assertions ride on live
@@ -138,7 +139,7 @@ ok((n40 === "" && u40 === "") || (n40 === "null" && u40 === "undefined"),
 console.log("OK: #40 null/undefined → QString param gives " + JSON.stringify([n40, u40]));
 
 // --- #41: the type loader caches a directory listing on first load ---
-// Qt 6.8 re-checks the disk; Qt 6.12 trusts the cache, so a .qml written into
+// Qt 6.8 re-checks the disk; Qt 6.11 trusts the cache, so a .qml written into
 // a directory AFTER another document there was loaded fails to load with
 // "File name case mismatch". Load generated documents from a fresh directory.
 (function () {
@@ -184,7 +185,7 @@ console.log("OK: #40 null/undefined → QString param gives " + JSON.stringify([
         "console.log(JSON.stringify(r));"
     ].join("\n") + "\n");
     var p = new QProcess();
-    p.start(__dirname + "/../build/qorejs", [dir + "/m.js"]);
+    p.start("/proc/self/exe", [dir + "/m.js"]);
     p.waitForFinished(10000);
     var out = p.readAllStandardOutput().toString().trim();
     var crashed = p.exitStatus() === QProcess.CrashExit;

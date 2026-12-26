@@ -2,7 +2,6 @@
 #include "event-tracker.h"
 #include "js-args.h"
 #include "web-socket-device.h"
-#include "web-socket-util.h"
 
 #include <QNetworkRequest>
 #include <QUrl>
@@ -22,6 +21,7 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
     : QObject(parent), m_sock(new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this))
 {
     limitMessages(m_sock, kDefaultMaxMessage);
+    m_cause.watch(m_sock, this);
     connect(m_sock, &QWebSocket::connected, this, &JsWebSocketClient::connected);
     connect(m_sock, &QWebSocket::textMessageReceived, this, &JsWebSocketClient::message);
     connect(m_sock, &QWebSocket::binaryMessageReceived, this,
@@ -31,7 +31,7 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
     connect(m_sock, &QWebSocket::bytesWritten, this,
             [this](qint64 n) { emit bytesWritten(double(n)); });
     connect(m_sock, &QWebSocket::disconnected, this, [this] {
-        emit closed(int(m_sock->closeCode()), m_sock->closeReason());
+        emit closed(m_cause.code(m_sock), m_cause.reason(m_sock));
         releaseTracker();
     });
     connect(m_sock, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {

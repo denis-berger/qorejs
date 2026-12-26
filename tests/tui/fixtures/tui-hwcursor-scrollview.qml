@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Focused Input inside a ScrollView (a virtual surface) → the hardware cursor
 // is NOT used (buffer-local coords); the frame hides the real cursor and the

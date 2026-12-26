@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network dbus httpserver
 # mDNS announcement follows Avahi coming and going (remote-shared.js
 # announceMdns, plans/027-wui-local-home.md §6), checked against fake-avahi.py on
 # a private bus handed to qorejs as its system bus:

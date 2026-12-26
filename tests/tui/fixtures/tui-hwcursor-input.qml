@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Focused Input (insert mode) → frame ends with CUP + blinking-bar DECSCUSR
 // (ESC[5 q) + show-cursor (ESC[?25h).

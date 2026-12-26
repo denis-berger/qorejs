@@ -1,0 +1,4 @@
+source "$BR2_EXTERNAL_QOREJS_PATH/package/qorejs/Config.in"
+source "$BR2_EXTERNAL_QOREJS_PATH/package/qt6connectivity/Config.in"
+source "$BR2_EXTERNAL_QOREJS_PATH/package/qt6httpserver/Config.in"
+source "$BR2_EXTERNAL_QOREJS_PATH/package/yoga/Config.in"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # §10.14 version guard for the rung-5 state seam: a client whose proxies were
 # codegenned from device v1 must refuse to keep running once it reconnects to a
 # device whose InterfaceDesc changed (the proxy types are already compiled and

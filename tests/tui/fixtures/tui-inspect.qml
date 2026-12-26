@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify rendering via Screen.inspect() — no ANSI parsing needed.
 // Output goes to stderr (via console.error) so the alt-screen frame

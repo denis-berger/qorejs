@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Scrollable list: more items than fit on screen, Up/Down shifts a view window.
 

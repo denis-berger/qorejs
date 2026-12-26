@@ -1,8 +1,8 @@
 #!/usr/bin/env qorejs
 // Animated progress bar — simulates a task progressing 0 → 100%.
 // Demonstrates: Timer, property bindings, colored Labels, Hbox/Vbox layout.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

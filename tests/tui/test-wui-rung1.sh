@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network sql httpserver
 # WUI rung 1, slice 1 — `qorejs --serve-web`: a Wui document rendered by a
 # browser over the tree-sync (plans/020-wui.md §8 steps 2–4, §11.2).
 #

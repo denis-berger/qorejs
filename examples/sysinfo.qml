@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // QML-mode smoke test: verify Qt bindings work in declarative context.
 // Showcases: QSysInfo, QFile, QDir, QFileInfo all callable from QML.
-import QtQml 2.15
+import QtQml
 
 QtObject {
     Component.onCompleted: {

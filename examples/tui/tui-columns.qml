@@ -2,8 +2,8 @@
 // Column-aligned rows — like 'ls -la' output.
 // Uses Hbox with preferredWidth Labels for fixed-width columns,
 // nested in Vbox for vertical stacking. Shows layout + file I/O.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Menu selector — Up/Down to highlight, Enter to select.
 

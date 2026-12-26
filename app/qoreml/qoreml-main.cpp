@@ -3,7 +3,8 @@
 // A minimal QML host: it creates a QQmlEngine on a QCoreApplication, loads a
 // .qml file, and runs the event loop. It knows nothing about TUI or any other
 // module — `import Tui` (or anyone else's non-QtQuick module) resolves
-// through the standard QML import path, augmented by -I and $QML_IMPORT_PATH.
+// through the standard QML import path, augmented by the modules installed with
+// this binary, -I and $QML_IMPORT_PATH.
 //
 // Unlike the stock `qml` tool it links neither QtGui nor QtQuick, so it starts
 // with no QPA platform and cannot instantiate QtQuickQ types — by design. It is
@@ -58,7 +59,8 @@ static void printUsage(QTextStream& out)
            "\n"
            "Options:\n"
            "  -I <dir>     Add a QML import path (repeatable). $QML_IMPORT_PATH\n"
-           "               (colon-separated) is also honoured.\n"
+           "               (colon-separated) is also honoured. The modules installed\n"
+           "               with qoreml need neither.\n"
            "\n"
            "Exits via Qt.quit() / Qt.exit(code) from the loaded QML.\n";
 }
@@ -119,7 +121,13 @@ int main(int argc, char** argv)
     QObject::connect(&engine, &QQmlEngine::exit, &app,
                      [&app](int code) { app.exit(code); });
 
-    // Import paths: $QML_IMPORT_PATH first, then -I (so -I wins on conflict).
+    // The modules beside this binary, as qorejs finds them: qml/ in a build tree, and
+    // where an install to any prefix puts them.
+    const QString here = QCoreApplication::applicationDirPath();
+    engine.addImportPath(here + QStringLiteral("/qml"));
+    engine.addImportPath(here + QStringLiteral("/../" QOREML_QML_RELDIR));
+
+    // Then $QML_IMPORT_PATH, then -I (so -I wins on conflict).
     const QString envPaths =
         QProcessEnvironment::systemEnvironment().value(QStringLiteral("QML_IMPORT_PATH"));
     if (!envPaths.isEmpty()) {

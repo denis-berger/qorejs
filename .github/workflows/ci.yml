@@ -1,0 +1,43 @@
+# Every push to master: the test suite on amd64, with all plugins and with none, and
+# QoreLog as a library of its own. Packages and the other architectures: release.yml.
+name: ci
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [amd64, lean]
+    name: test ${{ matrix.build }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: packaging/ci-build.sh ${{ matrix.build }}
+      - run: packaging/ci-test.sh ${{ matrix.build }}
+
+  log:
+    name: QoreLog alone
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          apt-get -qq update
+          apt-get -qq -y install --no-install-recommends \
+              cmake g++ make qt6-base-dev qt6-declarative-dev
+      - run: lib/log/tests/check-standalone.sh

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root
@@ -12,8 +12,8 @@ Screen {
     property int previewThemeIndex: 0
 
     property string defaultSource:
-        'import QtQml 2.15\n' +
-        'import Tui 1.0\n\n' +
+        'import QtQml\n' +
+        'import Tui\n\n' +
         'Item {\n' +
         '    Vbox {\n' +
         '        Tui.fillWidth: true\n' +

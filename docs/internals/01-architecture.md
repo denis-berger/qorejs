@@ -78,7 +78,7 @@ qorejs surface a dlopen'd `Qore.*` plugin is allowed to touch*:
 |------|---------|
 | `event-tracker.{h,cpp}` | `EventTracker` — the async refcount driving auto-quit ([events](04-runtime-and-events.md)). |
 | `promise.{h,cpp}` | `signalToPromise` (`installPromise`) + the tracker bridge. |
-| `hard-exit.h` | header-only sentinel for synchronous terminal abort ([exit](04-runtime-and-events.md#exit-two-kinds)). |
+| `hard-exit.h` | header-only sentinel for synchronous terminal abort ([exit](04-runtime-and-events.md#exit--two-kinds)). |
 | `js-call.{h,cpp}` | `evaluateJs`/`importJs`/`JsCaller` — run JS from C++ and learn whether it returned or threw. |
 | `gc-pin.h` | `GcPin` — keeps a binding object with a live resource from the GC, and deletes it with its engine. |
 | `js-io-device.h` | `JsIoDevice` — the `QIODevice.*` open-mode enum mirror. |

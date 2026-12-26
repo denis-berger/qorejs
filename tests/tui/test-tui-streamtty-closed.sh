@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # StreamTty closed() relay: a Screen over a TcpSocket, whose loopback server
 # accepts then drops the connection. The host must surface it as Screen.onClosed
 # (StreamTty readChannelFinished → TuiTerminal → Screen). One process; no pty

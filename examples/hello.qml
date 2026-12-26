@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-import QtQml 2.15
+import QtQml
 
 QtObject {
     property string greeting: "hello, qorejs (QML mode)"

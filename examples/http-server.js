@@ -60,7 +60,7 @@ server.get('/users/<arg>', function (req, id) {
 
 // Static file serving: any unmatched path under /static is served from a
 // directory (auto-mime; a directory serves index.html). Here we seed a temp dir.
-var staticRoot = '/tmp/qorejs-example-static';
+var staticRoot = '/tmp/qorejs-example-static-' + Sys.pid;
 Fs.mkpath(staticRoot);
 (function () {
     var f = new QFile(staticRoot + '/hello.txt');

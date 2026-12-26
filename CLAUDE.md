@@ -60,8 +60,8 @@ Long-form rationale: `plans/done/claude-md-architecture-2026-10.md`.
     SHARED `libqorelog.so` (`QoreLog::Core`, Qt Core only, the ONE process-wide
     `LogCore`), `libqorelog-net.so` (`QoreLog::Net`), QML modules `Log` /
     `Log.Net`; builds standalone with `find_package(QoreLog)`.
-- **TUI is a standalone QML module** (`lib/tui/`, `import Tui`); qorejs only
-  adds `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the import path, does NOT link it.
+- **TUI is a standalone QML module** (`lib/tui/`, `import Tui`); qorejs and qoreml only
+  add `<exe-dir>/qml` + `$QML_IMPORT_PATH` to the import path, do NOT link it.
   `qoreml` = bare `QCoreApplication` + `QQmlEngine`, no globals.
 - **The `Qore` URI**: (a) `Process`, `FileSystemWatcher` (the watcher retains the
   `EventTracker`, a process only pins itself) registered imperatively by qorejs, dual-exposed `new QProcess()` / `Process {}`;
@@ -164,8 +164,10 @@ cmake --build build -j
 ```
 
 Install is self-contained at any prefix (RPATH pins `libqore-core.so`; qorejs
-adds `<exe-dir>/../<libdir>/qt6/qml` to the import path). Buildroot:
-`buildroot/package/qorejs/` (`cmake-package`).
+and qoreml add `<exe-dir>/../<libdir>/qt6/qml` to the import path). Buildroot: `buildroot/`
+is an external tree with `qorejs` and the packages Buildroot lacks (`yoga`, `qt6httpserver`,
+`qt6connectivity`; checksums for one Qt version). Never build in the source folder: the
+globs would take generated files.
 
 ## Git & releases
 
@@ -183,11 +185,20 @@ adds `<exe-dir>/../<libdir>/qt6/qml` to the import path). Buildroot:
 
 ## Testing
 
-`tests/run-tests.sh` runs `test_*.{js,qml,sh}` via `./build/qorejs`, expects
-exit 0; supports `// args: ...`. `lib/test.js` = sync CommonJS test framework
-(`ok`/`equal`/`deepEqual`/`throws`/`match`/`run`/`summary`).
-`tests/test-examples.js` runs all examples. V4 regression suite:
-`tests/test-v4-quirks.js`.
+`tests/run-tests.sh [-j N] [-t SECONDS] [-v] [name...]` runs `test-*.{js,mjs,qml,sh}` of
+`tests/` and `tests/tui/` with `$QOREJS_BIN` (default `build/qorejs`), 8 at a time, expects
+exit 0. In the first five lines: `args: ...`, `requires: <plugin> ...` (after `//` or `#`).
+- A test that cannot run prints `SKIP: <reason>` and exits with 0. No fixed ports, no fixed
+  names in `/tmp`, no `../build/qorejs`: `$QOREJS_BIN`, in JS `/proc/self/exe`.
+- A shell test with `script(1)` sources `tests/tui/script.sh`, which fails it when the program
+  does not exit with 0.
+- `lib/test.js` = sync CommonJS test framework
+  (`ok`/`equal`/`deepEqual`/`throws`/`match`/`run`/`summary`); `summary()` exits, nothing
+  asynchronous may come after it.
+- A new example goes into `examples/README.md` (`test-docs.js`) and, if a script, into
+  `test-examples.js`. V4 regression suite: `tests/test-v4-quirks.js`.
+- CI: `.github/workflows/ci.yml` on every push to `master` (amd64, a build without plugins,
+  QoreLog's own suites); `release.yml` on a tag.
 
 ## Open topics
 

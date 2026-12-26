@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Key echo — displays each pressed key name and modifier flags.
 // Press 'q' to quit, or Ctrl-C.

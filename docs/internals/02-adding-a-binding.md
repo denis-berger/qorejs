@@ -164,4 +164,4 @@ For an *optional* Qt module (Network/Sql/…) it goes in a plugin instead — se
 - [`lib/qt-bindings/`](../../lib/qt-bindings/) — every in-binary wrapper.
 - [`lib/qore-core/register-util.h`](../../lib/qore-core/register-util.h) — `copyEnumsToJsValue`.
 - [Working with V4](06-v4-quirks.md) — the marshalling/enum gotchas in depth.
-- `CLAUDE.md § Wrapper class pattern`.
+- `lib/qt-bindings/CLAUDE.md`, "Wrapper class pattern".

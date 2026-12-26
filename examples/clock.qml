@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // QML mode demo: property bindings + QtQml's Timer element.
 // `display` recomputes automatically whenever `ticks` changes.
-import QtQml 2.15
+import QtQml
 
 QtObject {
     id: root
@@ -16,7 +16,7 @@ QtObject {
         onTriggered: {
             root.ticks++
             console.log(root.display)
-            if (root.ticks >= 5) exit(0)
+            if (root.ticks >= 5) Qt.exit(0)
         }
     }
 }

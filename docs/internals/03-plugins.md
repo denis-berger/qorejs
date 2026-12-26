@@ -84,7 +84,7 @@ Each plugin is gated by a CMake option in the top-level
 
 ```
 QOREJS_BUILD_NETWORK  QOREJS_BUILD_SQL   QOREJS_BUILD_DBUS  QOREJS_BUILD_SERIAL
-QOREJS_BUILD_HTTPSERVER  QOREJS_BUILD_LOGNET  QOREJS_BUILD_JLINK
+QOREJS_BUILD_HTTPSERVER  QOREJS_BUILD_LOGNET  QOREJS_BUILD_JLINK  QOREJS_BUILD_BLUETOOTH
 ```
 
 `QOREJS_BUILD_JLINK` is worth a note: it can default ON despite SEGGER's
@@ -96,7 +96,7 @@ it is a host-side debugging tool rather than a target runtime feature.
 The option gates whether the plugin is **built/installed** and whether its Qt
 module is even a `find_package` component — not whether the binary links it (it
 never does). Buildroot mirrors these as `BR2_PACKAGE_QOREJS_*`. Tests that need a
-plugin declare a `// requires: <name>` directive so the runner skips them when the
+plugin declare a `// requires: <name>` directive (`#` in a shell script) so the runner skips them when the
 plugin isn't built ([build & test](07-build-test-release.md)).
 
 ## Adding a new plugin

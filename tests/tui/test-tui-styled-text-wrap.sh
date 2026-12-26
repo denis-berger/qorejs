@@ -5,12 +5,8 @@
 # text, not color.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 # Force truecolor so span fg lands as 38;2;R;G;B (deterministic to grep).
 out=$(COLORTERM=truecolor TERM=xterm-256color \

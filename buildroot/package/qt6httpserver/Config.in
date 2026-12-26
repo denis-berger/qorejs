@@ -1,0 +1,16 @@
+config BR2_PACKAGE_QT6HTTPSERVER
+	bool "qt6httpserver"
+	depends on BR2_PACKAGE_QT6
+	select BR2_PACKAGE_QT6BASE_NETWORK
+	select BR2_PACKAGE_QT6WEBSOCKETS
+	help
+	  Qt is a cross-platform application and UI framework for
+	  developers using C++.
+
+	  This package corresponds to the qt6httpserver module, with
+	  WebSockets. For HTTPS and wss, enable OpenSSL as well.
+
+	  Unlike most of Qt it is under the GPL-3.0 (or a commercial
+	  license), not the LGPL.
+
+	  https://doc.qt.io/qt-6/qthttpserver-index.html

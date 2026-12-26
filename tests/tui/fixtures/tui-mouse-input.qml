@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Mouse click in an Input positions the cursor at the clicked cell.
 

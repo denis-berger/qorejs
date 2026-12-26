@@ -83,7 +83,7 @@ public:
     Q_INVOKABLE qint64     bytesAvailable() const      { return QIODevice::bytesAvailable(); }
     Q_INVOKABLE qint64     bytesToWrite() const        { return QSerialPort::bytesToWrite(); }
     Q_INVOKABLE bool       atEnd() const               { return QIODevice::atEnd(); }
-    Q_INVOKABLE bool       waitForReadyRead(int msecs = 30000)    { return QIODevice::waitForReadyRead(msecs); }
+    Q_INVOKABLE bool       waitForReadyRead(int msecs = 30000)    { return QSerialPort::waitForReadyRead(msecs); }
     Q_INVOKABLE bool       waitForBytesWritten(int msecs = 30000) { return QSerialPort::waitForBytesWritten(msecs); }
 
 private:

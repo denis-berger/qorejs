@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Directional focus navigation must ignore focusable items scrolled out of a
 // ScrollView's viewport.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # --serve over tcp:// serving a STOCK telnet client: the Screen's default
 # AutoTty sees IAC as the first inbound byte and picks TelnetTty; negotiation
 # is answered, the Screen renders at the NAWS size, 'q' ends the session. The

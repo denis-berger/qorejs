@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — what the WRITING client ends up with (review finding R1-4,
 # plans/030-global-review.md). The device does not echo an accepted write back
 # to its writer; it must still tell the writer about everything else the write

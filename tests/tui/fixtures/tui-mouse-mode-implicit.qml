@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Implicit mode: a Button with NO mouseEnabled still receives the click,
 // because mouseMode: Implicit makes "inherit" items participate by default.

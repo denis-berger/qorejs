@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Offline start for --remote-state (plans/027-wui-local-home.md §4): with
 # QOREJS_DEVICE_CACHE set, a connect caches the device's interface; a later
 # start with the device DOWN loads the app at once (Remote.connected false,

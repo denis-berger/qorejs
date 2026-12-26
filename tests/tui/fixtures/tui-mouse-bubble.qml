@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Press bubbles to mouseEnabled parent when the deepest target sets
 // ev.accepted = false. Mirrors Qt's accepted-propagation model.

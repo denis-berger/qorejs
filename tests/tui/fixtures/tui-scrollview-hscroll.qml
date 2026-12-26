@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Horizontal overflow: an explicit contentWidth wider than the viewport scrolls
 // along X. Viewport width 10, contentWidth 40 → max scrollX == 30. A single

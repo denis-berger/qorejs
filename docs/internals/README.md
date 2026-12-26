@@ -16,11 +16,11 @@ qorejs keeps four kinds of writing, deliberately separate:
 |-------|------|----------|
 | `docs/qorejs/` + `docs/tui/` | the API surface — how to write scripts / TUIs | users |
 | **`docs/internals/`** (here) | how the codebase is built & extended | contributors |
-| `CLAUDE.md` | the canonical, terse architecture + roadmap record, incl. the **numbered V4-quirk list** cited by code/tests as `quirk #N` | agents & maintainers |
-| `plans/` | design notes — active explorations and archived (`plans/done/`) work | maintainers |
+| `CLAUDE.md` | the canonical, terse architecture + roadmap record (each folder has its own part in a `CLAUDE.md` of its own) | agents & maintainers |
+| `plans/` | design notes — active explorations and archived (`plans/done/`) work; the **numbered V4-quirk list** cited by code/tests as `quirk #N` is [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md) | maintainers |
 
 These internals pages are the **readable, example-driven companion** to
-`CLAUDE.md`. Where `CLAUDE.md` is authoritative — most of all the numbered V4
+`CLAUDE.md`. Where another file is authoritative — most of all the numbered V4
 quirks that source comments reference by number — these pages **link to it**
 rather than copy it, so the two can't drift.
 
@@ -37,7 +37,7 @@ rather than copy it, so the two can't drift.
 - **[05 · TUI internals](05-tui-internals.md)** — the render pipeline, the terminal
   abstraction, and the `Tui` / `TuiQml` / `LogView` split.
 - **[06 · Working with V4](06-v4-quirks.md)** — the JS-engine quirks that shape
-  every binding, grouped by theme (canonical numbered list stays in `CLAUDE.md`).
+  every binding, grouped by theme (the canonical numbered list is `plans/014-v4-quirks.md`).
 - **[07 · Build, test & release](07-build-test-release.md)** — CMake, the test
   harness, and the release checklist.
 

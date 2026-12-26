@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // cargo-style inline progress: log lines scroll above, live bars below.
 // Multiple crates build in parallel at different speeds.

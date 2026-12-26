@@ -803,7 +803,8 @@ method; #11 was rewritten this way on Qt 6.8.2).
     sibling document there was loaded cannot be loaded (Qt 6.8.2 re-checks
     the disk). Found 2026-10-22 by `tests/tui/test-rung5-source.sh`:
     `remote-state-host.js` loaded `holder.qml` from its temp dir, then wrote
-    the device-served app beside it. Fix: write generated/served documents to
+    the device-served app beside it. Qt 6.11.3 does the same (Buildroot build
+    under QEMU, 2026-12-26). Fix: write generated/served documents to
     a directory nothing has loaded from yet (`<tmp>/src`). Regression:
     `tests/test-v4-quirks.js` #41 (accepts either known state).
 

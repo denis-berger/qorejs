@@ -131,7 +131,9 @@ connected. That includes a connection a `QTcpServer` accepted, once you have tak
 with `nextPendingConnection()`: it lives on when its server closes. Connections
 nobody took go with the server.
 
-A `QUdpSocket` reads with `receiveDatagram()`, which returns `{ data, senderAddress,
+A `QUdpSocket` listens on all interfaces with `bind(port)` and on one with
+`bind(address, port)`; both take a mode such as `QUdpSocket.ShareAddress` as last argument.
+It reads with `receiveDatagram()`, which returns `{ data, senderAddress,
 senderPort, destinationAddress, destinationPort }`, or `null` when nothing waits:
 
 ```js
@@ -430,7 +432,7 @@ bus.subscribe("org.bluez", "", "org.freedesktop.DBus.Properties", "PropertiesCha
 
 | JS (`require('qore:serial')`) | QML (`import Qore.Serial`) |
 |--------------------------------|---------------------------|
-| `QSerialPort` (baud/parity/stop bits, `QSerialPort.*` enum values; `canReadLine()` / `readLine()`; `errorOccurred(ResourceError)` and a closed port when the device goes away) | `SerialPort` |
+| `QSerialPort` (baud/parity/stop bits, `QSerialPort.*` enum values; `canReadLine()` / `readLine()`; `waitForReadyRead(ms)` to read without the event loop; `errorOccurred(ResourceError)` and a closed port when the device goes away) | `SerialPort` |
 | `QSerialPortInfo` (singleton: `availablePorts()`, `availablePortNames()`) | `SerialPortInfo` |
 
 ### `Qore.HttpServer`

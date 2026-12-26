@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify that TuiLabel clips text to its Yoga-computed width so it cannot
 // overwrite cells that belong to adjacent siblings.

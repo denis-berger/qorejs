@@ -7,7 +7,7 @@
 // connections shared the host engine and B would have seen A's variable.
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
-var BIN    = __dirname + "/../build/qorejs";
+var BIN    = "/proc/self/exe";
 var SCRIPT = __dirname + "/../examples/telnet-repl.js";
 
 // Reserve an ephemeral port for the example to bind (same trick as

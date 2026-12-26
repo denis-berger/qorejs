@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // mouseMode: None (the default) must NOT emit SGR mouse-tracking enable
 // sequences — apps that don't use the mouse never grab it.

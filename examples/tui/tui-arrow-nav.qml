@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Directional focus navigation — a grid of buttons navigable with the arrow
 // keys.  Pressing an arrow on a widget that doesn't consume it moves focus to

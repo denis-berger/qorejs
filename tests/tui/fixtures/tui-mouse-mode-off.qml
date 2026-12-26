@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Hierarchical disable: in Implicit mode, a container set to mouseEnabled:"off"
 // disables its whole subtree. The Button inside it must NOT receive the click

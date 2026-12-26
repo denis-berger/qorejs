@@ -9,7 +9,7 @@
 // if the optional C++ binary wasn't built (Qt6::Network absent or examples off).
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
-var BIN = __dirname + "/../build/qore-console-server";
+var BIN = new QFileInfo("/proc/self/exe").canonicalFilePath().replace(/[^\/]*$/, "qore-console-server");
 var probe = new QFile(BIN);
 if (!probe.open(QIODevice.ReadOnly)) {
     console.log("SKIP: qore-console-server not built");

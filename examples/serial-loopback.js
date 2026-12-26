@@ -15,8 +15,8 @@ for (const p of QSerialPortInfo.availablePorts())
     console.log("  " + p.portName + "  (" + p.systemLocation + ")  " +
                 (p.description || "no description"));
 
-const linkA = "/tmp/qorejs-serial-demo-a";
-const linkB = "/tmp/qorejs-serial-demo-b";
+const linkA = "/tmp/qorejs-serial-demo-a-" + Sys.pid;
+const linkB = "/tmp/qorejs-serial-demo-b-" + Sys.pid;
 
 const socat = new QProcess();
 socat.start("/usr/bin/socat", [

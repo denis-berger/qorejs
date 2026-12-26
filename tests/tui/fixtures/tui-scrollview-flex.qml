@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Regression: a ScrollView sized by flex (Tui.fillHeight / flexGrow), with no
 // explicit height, must derive its viewport from its parent and scroll its

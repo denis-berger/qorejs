@@ -66,7 +66,7 @@ f.close()
 
 | Global | Notes |
 |--------|-------|
-| `QDateTime` | ctors incl. `QDateTime(isoString)`. **`format(fmt)`** — renamed from `toString(fmt)` (the `toString()`-vs-`toString(fmt)` overload shape mis-dispatched in V4). Bare `toString()` still returns ISO. `addDays(n)`, `addMonths(n)`, `addSecs(n)`, … change the object and return nothing, unlike Qt's. |
+| `QDateTime` | ctors incl. `QDateTime(isoString)`. **`format(fmt)`** — renamed from `toString(fmt)` (the `toString()`-vs-`toString(fmt)` overload shape mis-dispatched in V4). Bare `toString()` still returns ISO. `addDays(n)`, `addMonths(n)`, `addSecs(n)`, … change the object and return nothing, unlike Qt's. `secsTo(other)` takes a `QDateTime` or seconds since 1970. |
 | `QElapsedTimer` | monotonic — `start()`, `restart()`, `elapsed()` (ms), `nsecsElapsed()`, `hasExpired(ms)`. |
 | `QTimer` | `new QTimer()`; `start(ms)` / `start()` / `stop`, `isActive`, `singleShot` / `interval`; `timeout` signal. A time outside 0…2147483647 ms throws a `RangeError`. Keeps the loop alive while running. |
 

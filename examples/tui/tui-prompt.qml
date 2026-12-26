@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Claude-Code-style inline prompt: command history scrolls above,
 // input + status bar live at the bottom.

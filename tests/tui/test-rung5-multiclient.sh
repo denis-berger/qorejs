@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — MULTI-CLIENT (plans/009-tui-remote.md §10.5).
 #
 # The single-client refusal was lifted once the §10.5a defect behind it was

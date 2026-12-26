@@ -1,9 +1,10 @@
 config BR2_PACKAGE_QOREJS
 	bool "qorejs"
 	depends on BR2_PACKAGE_QT6
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_10 # C++20, yoga
 	select BR2_PACKAGE_QT6BASE
 	select BR2_PACKAGE_QT6DECLARATIVE
-	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_YOGA
 	help
 	  Qt6 JavaScript & QML runtime for embedded Linux scripting.
 	  A standalone interpreter built on QQmlEngine (V4), intended
@@ -62,11 +63,19 @@ config BR2_PACKAGE_QOREJS_HTTPSERVER
 	  QHttpServer (HTTP server endpoint: routes, request/response), as
 	  require('qore:httpserver') / import Qore.HttpServer. Pairs with the
 	  Network plugin's HTTP client (QNetworkAccessManager). Pulls in Qt6
-	  HttpServer (which itself depends on Qt6 WebSockets).
+	  HttpServer (which itself depends on Qt6 WebSockets). Note that
+	  Qt HttpServer is under the GPL-3.0, not the LGPL.
+
+config BR2_PACKAGE_QOREJS_LOGNET
+	bool "log over the network"
+	default y if BR2_PACKAGE_QOREJS_NETWORK
+	select BR2_PACKAGE_QT6BASE_NETWORK
+	help
+	  Sends the log to a syslog server or serves it, as import
+	  Log.Net / require('qore:lognet'). Pulls in Qt6 Network.
 
 config BR2_PACKAGE_QOREJS_JLINK
 	bool "Qore.JLink plugin (SEGGER RTT)"
-	default n
 	select BR2_PACKAGE_QT6BASE_NETWORK
 	help
 	  SEGGER RTT terminal (target log + shell over a debug probe), as
@@ -82,16 +91,16 @@ config BR2_PACKAGE_QOREJS_JLINK
 
 config BR2_PACKAGE_QOREJS_BLUETOOTH
 	bool "Qore.Bluetooth plugin (BLE central)"
-	default n
+	depends on BR2_TOOLCHAIN_HEADERS_AT_LEAST_3_4 # qt6connectivity
+	depends on BR2_TOOLCHAIN_HAS_SYNC_4 # qt6connectivity
 	select BR2_PACKAGE_QT6CONNECTIVITY
 	select BR2_PACKAGE_QT6BASE_DBUS
 	help
 	  BLE central over Qt Bluetooth (scan/observer with manufacturer
 	  data, connect, GATT services/characteristics read/write/notify),
 	  as require('qore:bluetooth') / import Qore.Bluetooth. On Linux this
-	  rides the BlueZ D-Bus backend, so the image also needs bluez_utils
-	  (an init script or manual bluetoothd start) for the adapter to be
-	  reachable.
+	  rides the BlueZ D-Bus backend: bluetoothd has to run, by an init
+	  script or by hand, for the adapter to be reachable.
 
 	  Off by default: only images that actually talk BLE on the target
 	  (e.g. an RPi CM4S with the BT controller enabled) should pull in
@@ -100,5 +109,5 @@ config BR2_PACKAGE_QOREJS_BLUETOOTH
 
 endif
 
-comment "qorejs needs a toolchain w/ C++ and Qt6"
-	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_PACKAGE_QT6
+comment "qorejs needs Qt6 and a toolchain w/ gcc >= 10"
+	depends on !BR2_PACKAGE_QT6 || !BR2_TOOLCHAIN_GCC_AT_LEAST_10

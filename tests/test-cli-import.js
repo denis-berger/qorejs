@@ -105,7 +105,7 @@ function writeFile(path, text) {
 }
 
 t.run("import verb reads a file and replays it", function () {
-    var path = "/tmp/qorejs-cli-import-test.rsc";
+    var path = "/tmp/qorejs-cli-import-" + Sys.pid + ".rsc";
     writeFile(path, "/ifaces add name=eth0 type=eth mtu=1500\n/ifaces add name=wlan0 type=wlan mtu=1500\n");
     var dst = cli.tree(treeDef());
     var env = dst.exec("/", "import", { params: { file: path } });
@@ -130,7 +130,7 @@ t.run("import listed in verbs + help", function () {
 });
 
 t.run("recursive import terminates with failure, no hang", function () {
-    var path = "/tmp/qorejs-cli-import-self.rsc";
+    var path = "/tmp/qorejs-cli-import-self-" + Sys.pid + ".rsc";
     writeFile(path, "/ import file=" + path + "\n");
     var d = cli.tree(treeDef());
     var env = d.exec("/", "import", { params: { file: path } });

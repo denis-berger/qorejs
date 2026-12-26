@@ -2,7 +2,7 @@
 // Regression: in QML mode, declarative async (Timer, signal handlers,
 // property bindings) is invisible to EventTracker. Auto-quit must NOT fire
 // after Component.onCompleted returns — otherwise this Timer never ticks.
-import QtQml 2.15
+import QtQml
 
 QtObject {
     property int fired: 0

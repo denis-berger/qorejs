@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJSValue>
 #include <QObject>
 
 class JsDateTime : public QObject {
@@ -36,9 +37,8 @@ public:
     Q_INVOKABLE void addSecs(qint64 s)    { m_dt = m_dt.addSecs(s); }
     Q_INVOKABLE void addMSecs(qint64 ms)  { m_dt = m_dt.addMSecs(ms); }
 
-    Q_INVOKABLE qint64 secsTo(qint64 epoch) const {
-        return m_dt.secsTo(QDateTime::fromSecsSinceEpoch(epoch));
-    }
+    // To another QDateTime, as in Qt, or to seconds since 1970.
+    Q_INVOKABLE qint64 secsTo(const QJSValue& other) const;
 
 private:
     QDateTime m_dt;

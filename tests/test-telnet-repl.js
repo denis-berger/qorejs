@@ -7,7 +7,7 @@
 // test-tcp-server.js (socket client).
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
-var BIN    = __dirname + "/../build/qorejs";
+var BIN    = "/proc/self/exe";
 var SCRIPT = __dirname + "/../examples/telnet-repl.js";
 
 // Reserve an ephemeral port for the example to bind. This avoids depending on

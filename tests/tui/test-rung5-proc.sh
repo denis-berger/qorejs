@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # The NON-synthetic device: examples/device/proc-device.qml publishes real
 # /proc + /sys readings, and examples/device/proc-app.qml renders them.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # The two protocols of `--serve tcp://` from the side of a client that does not make
 # it easy (review findings R9-1, R9-11, R9-12, R9-18, R9-23, R9-24): a telnet client
 # that has to be asked for its terminal type, names size 0 or 255, sends CR LF, or

@@ -3,7 +3,9 @@
 // Dog-fooding: uses qorejs's own QProcess + signalToPromise to test qorejs.
 var t = require("../lib/test");
 
-var BIN = __dirname + "/../build/qorejs";
+var BIN = "/proc/self/exe", LOG = "/tmp/qorejs-logrun-" + Sys.pid + ".log";
+
+var PLUGINS = new QFileInfo(BIN).canonicalFilePath().replace(/[^\/]*$/, "qml/Qore/");
 
 var examples = [
     { file: "examples/hello.js",
@@ -26,10 +28,10 @@ var examples = [
       stdoutHas: ["script:", "__filename:", "args:"] },
     { file: "examples/ls.js", args: ["/tmp"],
       stdoutHas: ["/tmp/"] },
-    { file: "examples/du.js", args: ["/tmp"],
-      stdoutHas: ["/tmp"] },
-    { file: "examples/find.js", args: ["/tmp", "*.txt"],
-      stdoutHas: ["files"] },
+    { file: "examples/du.js", args: [__dirname],
+      stdoutHas: ["\t" + __dirname] },
+    { file: "examples/find.js", args: [__dirname, "test-examples*.js"],
+      stdoutHas: [__filename, "2 files"] },
     { file: "examples/pipe.js",
       stdoutHas: ["HELLO FROM QOREJS"] },
     { file: "examples/url-parse.js", args: ["https://example.com/path?q=1"],
@@ -57,10 +59,10 @@ var examples = [
     { file: "examples/stat.js", args: ["/etc/hostname"],
       stdoutHas: ["path:", "type:", "mtime:", "owner:"] },
     { file: "examples/logrun.js",
-      args: ["/tmp/qorejs-logrun-out.log", "-", "--",
+      args: [LOG, "-", "--",
              "sh", "-c", "echo hi; echo err 1>&2"],
       stdoutHas: ["exit code:", "stderr merged"] },
-    { file: "examples/dbus-query.js",
+    { file: "examples/dbus-query.js", needs: "DBus",
       stdoutHas: ["Session bus ID:", "org.freedesktop.DBus"] },
     { file: "examples/settings.js",
       stdoutHas: ["Settings file:", "Visit:", "Server:", "Keys:"] },
@@ -79,14 +81,14 @@ var examples = [
       stdoutHas: ["Worker replied:", "42"] },
     { file: "examples/worker-pool.js",
       stdoutHas: ["worker ", "done; results:"] },
-    { file: "examples/sqlite-demo.js",
+    { file: "examples/sqlite-demo.js", needs: "Sql",
       stdoutHas: ["after insert:", "bob's birthday", "final state:", "carol = 41"] },
-    { file: "examples/sqlite-worker.js",
+    { file: "examples/sqlite-worker.js", needs: "Sql",
       stdoutHas: ["enqueued 4 items", "hello -> HELLO", "qorejs -> QOREJS"] },
-    { file: "examples/journal.js",
+    { file: "examples/journal.js", needs: "Sql",
       args: ["add", "example run"],
       stdoutHas: ["added entry"] },
-    { file: "examples/proc-snapshot.js",
+    { file: "examples/proc-snapshot.js", needs: "Sql",
       stdoutHas: ["snapshot:", "top 5 by RSS:", "state counts:"] },
     { file: "examples/locale-table.js",
       stdoutHas: ["locale", "de_DE decimalPoint"] },
@@ -97,23 +99,27 @@ var examples = [
       stdoutHas: ["class:", "machine:", "entry:", "data:"] },
     { file: "examples/tui-replay.js",
       stdoutHas: ["after typing 'qore'", "qorejs!"] },
-    { file: "examples/remote-screen.js",
+    { file: "examples/remote-screen.js", needs: "Network",
       stdoutHas: ["serving remote-screen.qml", "client received frame",
                   "host resumes"] },
-    { file: "examples/tui/multi-remote-screen.js",
+    { file: "examples/tui/multi-remote-screen.js", needs: "Network",
       stdoutHas: ["serving 3 Tui Screens", "session #1 up", "3/3 served",
                   "all sessions served by one process"] },
     { file: "examples/cli-explorer.js",
       stdoutHas: ["[cli] /interface> ", "eth0", "wlan0", "eth1", "running"] },
     // The shared admin tree (examples/wui/admin-tree.js) one-shot: a typed
     // verb with its default, then a refused line exits 1 with the field error.
-    { file: "examples/cli-admin.js", args: ["/config/device", "restart", "service=ntp"],
+    { file: "examples/cli-admin.js", needs: "Sql", args: ["/config/device", "restart", "service=ntp"],
       stdoutHas: ["would restart ntp now (demo)"] },
-    { file: "examples/cli-admin.js", args: ["/config/device", "set", "brightness=150"],
+    { file: "examples/cli-admin.js", needs: "Sql", args: ["/config/device", "set", "brightness=150"],
       exitCode: 1, stdoutHas: ["brightness", "above max 100"] },
 ];
 
 function runExample(spec) {
+    if (spec.needs && !new QFileInfo(PLUGINS + spec.needs).exists()) {
+        console.log("SKIP: " + spec.file + ": no Qore." + spec.needs);
+        return;
+    }
     var p = new QProcess();
     var script = __dirname + "/../" + spec.file;
     var allArgs = [script].concat(spec.args || []);
@@ -159,6 +165,7 @@ for (var i = 0; i < examples.length; i++) {
 }
 
 chain.then(function () {
+    new QFile(LOG).remove();
     console.log("OK: examples (" + examples.length + " tested)");
     exit(0);
 }).then(undefined, function (e) {

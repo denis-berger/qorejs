@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # StreamTty exit-restore (§5.3): a fullscreen Screen over a TcpSocket, mouse
 # tracking on, exits normally — the client (a separate collector process) must
 # receive the restore sequence (disable mouse, show cursor, leave alt-screen).

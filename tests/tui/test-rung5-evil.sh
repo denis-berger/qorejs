@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — a hostile device (review finding R1-3,
 # plans/030-global-review.md). The client turns the device's interface frame
 # into QML source, a file name and lookup keys, so all of it is untrusted: a

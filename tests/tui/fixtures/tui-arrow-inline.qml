@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Directional focus navigation is inherited by InlineRegion (lives on the
 // shared TuiScreenBase). Right moves focus from the first button to the second.

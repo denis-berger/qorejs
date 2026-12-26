@@ -32,30 +32,41 @@ T.run("nothing was started", function () {
     T.equal(tcp.state(), N.QTcpSocket.UnconnectedState);
     T.equal(udp.receiveDatagram(), null);
 });
+// As in Qt; the address used to count as the port, 0, on all interfaces (R14-2).
+T.run("QUdpSocket.bind with an address", function () {
+    var one = new N.QUdpSocket(), two = new N.QUdpSocket(), any = new N.QUdpSocket();
+    T.ok(one.bind("127.0.0.1", 0));
+    T.equal(one.localAddress(), "127.0.0.1");
+    T.ok(!two.bind("127.0.0.1", one.localPort()), "the port is taken");
+    T.ok(two.bind("127.0.0.1", one.localPort(), N.QUdpSocket.ShareAddress) === false, "with a mode");
+    T.ok(any.bind(0, N.QUdpSocket.ShareAddress) && any.localPort() > 0, "a port and a mode");
+    T.ok(!new N.QUdpSocket().bind("not an address", 0));
+    one.close(); any.close();
+});
+refused(RangeError, "QUdpSocket.bind with an address", function () { udp.bind("127.0.0.1", 70000) });
 T.run("the limits of a server", function () {
     T.deepEqual([web.maximumBodySize(), web.maxAllowedIncomingMessageSize(), web.maximumBacklog()],
                 [32 << 20, 32 << 20, -1]);
     web.setMaximumBodySize(-1); web.setMaximumBacklog(1000);
     T.deepEqual([web.maximumBodySize(), web.maximumBacklog()], [-1, 1000]);
 });
-var failed = T.summary();
 
 // Dual-stack on one side: its peer still has a plain IPv4 address, and can be
 // answered at it.
-var a = new N.QUdpSocket(), b = new N.QUdpSocket(), done = false;
+var a = new N.QUdpSocket(), b = new N.QUdpSocket();
 a.bind(0); b.bindAddress("127.0.0.1", 0);
 a.readyRead.connect(function () {
     var d = a.receiveDatagram();
-    if (d.data.toString() !== "ping" || d.senderAddress !== "127.0.0.1" || d.senderPort !== b.localPort()
-        || d.destinationPort !== a.localPort())
-        failed = true;
+    T.run("a datagram and its sender", function () {
+        T.deepEqual([d.data.toString(), d.senderAddress, d.senderPort, d.destinationPort],
+                    ["ping", "127.0.0.1", b.localPort(), a.localPort()]);
+    });
     a.writeDatagram("pong", d.senderAddress, d.senderPort);
 });
 b.readyRead.connect(function () {
-    done = b.receiveDatagram().data.toString() === "pong";
+    T.run("its answer", function () { T.equal(b.receiveDatagram().data.toString(), "pong"); });
     a.close(); b.close();
-    print(done ? "  ok: a datagram answered to its sender" : "FAIL: answer");
-    exit(failed || !done ? 1 : 0);
+    T.summary();        // exits
 });
 b.writeDatagram("ping", "127.0.0.1", a.localPort());
 setTimeout(function () { print("FAIL: no answer"); exit(1) }, 5000);

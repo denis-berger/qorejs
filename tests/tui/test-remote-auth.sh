@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Auth on both remote seams: with QOREJS_REMOTE_TOKEN set on the host, an
 # upgrade without the matching `Authorization: Bearer` header is refused — the
 # peer never reaches a Session (screen seam) or the device metaobject (state

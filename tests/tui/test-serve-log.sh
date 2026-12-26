@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # The SCREEN seam's log channel (plans/009-tui-remote.md §6.4): a served document's
 # log records ride the SAME WebSocket as its tty stream, as TEXT frames beside
 # the binary ones. Three assertions:

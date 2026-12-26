@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Mouse click on a focusable widget moves focus to it (click-to-focus).
 

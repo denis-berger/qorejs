@@ -5,12 +5,11 @@ V4 is the JavaScript engine inside `QQmlEngine`. It is not Node and not a browse
 binding. This page groups the differences that bite binding authors, by theme,
 with the highest-impact ones illustrated.
 
-> **The canonical list is `CLAUDE.md § V4 quirks worth knowing before adding
-> bindings`** — ~36 numbered entries. Source comments and tests cite them as
-> `quirk #N`, so that list stays authoritative and this page **does not renumber
-> or copy it**; it's the readable map. The standing audit of which entries are
-> stale/over-broad lives in [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md)
-> (verify a quirk's real scope before letting it constrain a design). For the
+> **The canonical list is [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md)**.
+> Source comments and tests cite its entries as `quirk #N`, so this page **does not
+> renumber or copy it**; it's the readable map. The rules that follow from them are in
+> the `CLAUDE.md` of the folder they matter in. Verify a quirk's real scope there
+> before letting it constrain a design. For the
 > *scripter*-facing subset, see [`docs/qorejs/13-gotchas.md`](../qorejs/13-gotchas.md).
 
 ## Type marshalling
@@ -64,7 +63,7 @@ The biggest category — how C++ types cross into JS.
 - **`exit()` is deferred and sticky** (#6, #7). `QCoreApplication::exit()` is a
   no-op before the loop runs, so `exit()` defers via `singleShot(0)`; the first
   call wins. Code after `exit()` still runs. For a synchronous terminal abort, use
-  the [hard-exit sentinel](04-runtime-and-events.md#exit-two-kinds).
+  the [hard-exit sentinel](04-runtime-and-events.md#exit--two-kinds).
 - **`throwError()` during `componentComplete()` blocks V4 dispatch** (#28) — a
   pending exception there stalls timer/signal dispatch. Use `qWarning()` for
   non-fatal Screen-init issues; `throwError()` only for genuine programmer errors.
@@ -103,6 +102,6 @@ The biggest category — how C++ types cross into JS.
 
 ## See also
 
-- `CLAUDE.md § V4 quirks` — the canonical numbered list (cited as `quirk #N`).
-- [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md) — the staleness audit.
+- [`plans/014-v4-quirks.md`](../../plans/014-v4-quirks.md) — the canonical numbered list
+  (cited as `quirk #N`), with the check of each on the current Qt.
 - [Adding a binding](02-adding-a-binding.md) · [Runtime & events](04-runtime-and-events.md).

@@ -54,6 +54,24 @@ function sequences() {
     check("so is a line", [term.cellAt(5, 0).bg, term.cellAt(5, 1).bg], [0xcd0000, -1]);
 }
 
+function insertAndDelete() {
+    function five(more) { fresh("11\r\n22\r\n33\r\n44\r\n55" + more); return rows(6); }
+    check("IL", five("\x1b[2;1H\x1b[2Lnew"), ["11", "new", "", "22", "33", "44"]);
+    check("DL", five("\x1b[1;1H\x1b[2M"), ["33", "44", "55", "", "", ""]);
+    check("SD", five("\x1b[2T"), ["", "", "11", "22", "33", "44"]);
+    check("SU", five("\x1b[S"), ["22", "33", "44", "55", "", ""]);
+    check("RI in the first row", five("\x1b[1;1H\x1bMx"), ["x", "11", "22", "33", "44", "55"]);
+    check("SU between margins", five("\x1b[2;4r\x1b[S"), ["11", "33", "44", "", "55", ""]);
+    check("IL between margins", five("\x1b[2;4r\x1b[3;1H\x1b[L"), ["11", "22", "", "33", "55", ""]);
+    check("DL below the margins", five("\x1b[2;4r\x1b[5;1H\x1b[M"), ["11", "22", "33", "44", "55", ""]);
+    function line(more) { fresh("abcdef" + more); return rows(1)[0]; }
+    check("ICH", line("\x1b[1;2H\x1b[2@"), "a  bcdef");
+    check("DCH", line("\x1b[1;2H\x1b[2P"), "adef");
+    check("ECH", line("\x1b[1;2H\x1b[2X"), "a  def");
+    check("huge counts", five("\x1b[1;1H\x1b[99999L\x1b[99999M\x1b[99999@\x1b[99999P\x1b[99999X\x1b[99999Tend"),
+          ["end", "", "", "", "", ""]);
+}
+
 function characters() {
     fresh("日本x");
     check("a wide character has two cells", chars(5), [0x65e5, 0, 0x672c, 0, 120]);
@@ -105,6 +123,6 @@ function keys() {
 
 ui.interceptCtrlC = false;
 setTimeout(function () {
-    resize(20, 6, function () { sequences(); characters(); screens(); resizes(); });
+    resize(20, 6, function () { sequences(); insertAndDelete(); characters(); screens(); resizes(); });
 }, 50);
 setTimeout(function () { console.error("FAIL: timed out"); exit(1); }, 8000);

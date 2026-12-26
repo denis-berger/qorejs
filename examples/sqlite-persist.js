@@ -3,7 +3,7 @@ var { QSqlDatabase, QSqlQuery } = require('qore:sql');
 // Persistent SQLite: opens a real file, creates schema on first run, then
 // appends one row per invocation. Run multiple times to see persistence.
 
-var dbPath = "/tmp/qorejs_sqlite_persist.db";
+var dbPath = QStandardPaths.writableLocation(QStandardPaths.TempLocation) + "/qorejs_sqlite_persist.db";
 
 var db = new QSqlDatabase("QSQLITE");
 db.setDatabaseName(dbPath);

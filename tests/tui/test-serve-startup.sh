@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network httpserver
 # What the three serve hosts (--serve, --serve-state, --serve-web) make of their
 # configuration at startup (review findings, plans/030-global-review.md):
 #   R1-11  only one of QOREJS_TLS_CERT/_KEY: refused, not served in clear text;

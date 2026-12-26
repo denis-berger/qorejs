@@ -25,12 +25,11 @@ printf '%s' "$clean" | grep -q 'BUFFER_TTY_OK' || {
     echo "FAIL: BUFFER_TTY_OK missing"; echo "--- output ---"; echo "$clean"; exit 1; }
 
 # fd 1 must be empty: BufferAnsiTty captures writes, never hits the wire.
-: > /tmp/qorejs-buffer-tty.f1
-run >/tmp/qorejs-buffer-tty.f1 2>/dev/null
-if [[ -s /tmp/qorejs-buffer-tty.f1 ]]; then
+fd1=$(mktemp); trap 'rm -f "$fd1"' EXIT
+run >"$fd1" 2>/dev/null
+if [[ -s "$fd1" ]]; then
     echo "FAIL: fd 1 non-empty (BufferAnsiTty should capture, not write)"
-    echo "--- fd 1 ---"; cat /tmp/qorejs-buffer-tty.f1; exit 1
+    echo "--- fd 1 ---"; cat "$fd1"; exit 1
 fi
-rm -f /tmp/qorejs-buffer-tty.f1
 
 echo "OK"

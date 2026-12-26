@@ -97,6 +97,18 @@ Dynamically loads an ES module (`.mjs`) and returns its namespace. Resolution
 mirrors `require` (relative → `QOREJS_PATH` → built-in default), probing `.mjs`
 then `.js`. What the module throws while it runs is thrown here, on every call. See [Modules](04-modules.md#es-modules).
 
+## `addImportPath(dir)`, `importPaths()`
+
+`addImportPath(dir)` adds a folder in which `import Name` looks for QML modules, in front
+of the others, for documents loaded after the call; a relative path counts from the current
+folder. `importPaths()` returns all of them, first one first. For a folder known before the
+start, `$QML_IMPORT_PATH` is enough ([Running](02-running.md)).
+
+```js
+addImportPath(__dirname + "/modules")          // modules/Gauges/qmldir
+const c = Qt.createComponent("panel.qml")      // import Gauges
+```
+
 ## `repl`
 
 The shared REPL evaluation core — `repl.evaluate`, `repl.evaluateLogged`,

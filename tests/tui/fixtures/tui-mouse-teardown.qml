@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Regression: a mouse-enabled Screen must emit the SGR mouse-tracking
 // disable sequences (?1006l / ?1002l) on exit. The Screen object is never

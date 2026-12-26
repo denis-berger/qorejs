@@ -40,6 +40,17 @@ d.addMonths(1);
 assert(d.month() === 7, "addMonths");
 assert(d.day() === 15, "addMonths day preserved");
 
+// secsTo: a QDateTime as in Qt, or seconds since 1970. An object used to count as 0
+// (plans/030-global-review.md, R14-6).
+var a = new QDateTime("2026-01-01T00:00:00Z"), b = new QDateTime("2026-01-01T00:01:30Z");
+assert(a.secsTo(b) === 90 && b.secsTo(a) === -90, "secsTo a QDateTime");
+assert(a.secsTo(b.toSecsSinceEpoch()) === 90, "secsTo a number");
+[undefined, null, {}, "2026-01-01", new QUrl("a:b")].forEach(function (other) {
+    var thrown = null;
+    try { a.secsTo(other); } catch (e) { thrown = e; }
+    assert(thrown instanceof TypeError, "secsTo " + other + ": " + thrown);
+});
+
 // Empty / invalid
 var empty = new QDateTime();
 assert(!empty.isValid(), "empty invalid");

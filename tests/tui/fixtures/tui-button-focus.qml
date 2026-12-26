@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify focused Button renders with reverse attribute.
 // We can't inspect attrs directly, but we can check the text is still there.

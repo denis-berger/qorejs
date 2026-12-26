@@ -1,7 +1,7 @@
 #!/usr/bin/env qorejs
 // QFile from QML mode — same bindings live on the engine, so `new QFile(...)`
 // and `QIODevice.ReadOnly` must work identically inside a QML script.
-import QtQml 2.15
+import QtQml
 
 QtObject {
     function check(cond, msg) {

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify the Viewport primitive: clipping and scrollY offset.
 // The Viewport is 6 cols x 4 rows. Content is 10 rows of "R0".."R9",

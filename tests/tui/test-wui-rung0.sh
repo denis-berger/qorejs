@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # WUI rung 0 — a browser on the EXISTING state seam (plans/020-wui.md §11.1).
 #
 #   1. the device host answers HTTP: `/` (auto page by default), `/_auto/`,

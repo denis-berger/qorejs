@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — edges found by the review (plans/030-global-review.md):
 #   R1-7   `_authorize` alone (no `_acl`) is a policy: it is asked about every member;
 #   R1-8   a value without a JSON form costs that value, not the peer;

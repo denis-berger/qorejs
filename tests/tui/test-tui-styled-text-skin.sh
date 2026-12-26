@@ -5,12 +5,8 @@
 # via lastOutputString() and prints STYLED_SKIN_OK / FAIL; we just gate on that.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 out=$(COLORTERM=truecolor script -qc "$BIN fixtures/tui-styled-text-skin.qml" /dev/null 2>&1)
 clean=$(printf '%s' "$out" | tr -d '\r')

@@ -22,8 +22,9 @@ function find(path, pat, results) {
         results.push(d.absoluteFilePath(files[i]));
     }
 
-    // Recurse into subdirectories (no name filter — always walk all dirs)
-    var dirs = d.entryList(QDir.Dirs | QDir.NoDotAndDotDot, QDir.Name);
+    // Recurse into subdirectories (no name filter — always walk all dirs), not into links
+    // to one: a link to a folder above would never end.
+    var dirs = d.entryList(QDir.Dirs | QDir.NoDotAndDotDot | QDir.NoSymLinks, QDir.Name);
     for (var j = 0; j < dirs.length; j++) {
         find(d.absoluteFilePath(dirs[j]), pat, results);
     }

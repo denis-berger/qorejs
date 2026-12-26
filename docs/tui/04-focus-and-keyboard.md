@@ -143,6 +143,16 @@ properties (each with a change signal) — handy for a key-echo debug line:
 Label { text: "last: " + screen.lastText }
 ```
 
+`lastModifiers` is a set of `Mod.Shift`, `Mod.Ctrl` and `Mod.Alt`, and belongs to the key
+of the `keyPressed` that is being handled:
+
+```qml
+Screen {
+    id: screen
+    onKeyPressed: (key) => { if (key === Key.Up && (lastModifiers & Mod.Shift)) extend(-1) }
+}
+```
+
 ## Notes
 
 - **Focus is shared by both roots.** The model lives on the base shared by

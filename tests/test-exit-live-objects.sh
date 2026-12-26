@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network dbus httpserver
 # The engine deletes every binding object at exit, also one that still holds a
 # socket, a request or a registration. Their destructors must cope: with a
 # request in flight, an open stream or an exported D-Bus object every exit

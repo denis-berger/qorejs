@@ -1,4 +1,5 @@
 #!/bin/bash
+# requires: sql httpserver
 # CliWeb (plans/done/024-cli-wui.md slices 2-4): the pure-QML `CliWeb` module over
 # lib/cli.js, served by --serve-web and driven four ways —
 #   1. `cli`        the real wui.js patcher against the fake DOM (deep link,

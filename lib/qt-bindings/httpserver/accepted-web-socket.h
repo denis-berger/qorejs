@@ -2,6 +2,7 @@
 
 #include "http-connection.h"
 #include "web-socket-device.h"
+#include "web-socket-util.h"
 
 #include <QJSValue>
 #include <QObject>
@@ -76,4 +77,5 @@ private:
     QPointer<WebSocketDevice> m_device;       // lazily created; may be reparented away
     qint64                    m_maximumBacklog;
     bool                      m_dropped = false;
+    ClosingCause              m_cause;
 };

@@ -47,12 +47,15 @@ and invoke it directly via the `#!/usr/bin/env qorejs` shebang.
 | `url-parse.js` | `qorejs url-parse.js <url>` | `QUrl` decomposition, mutation, local-file detection. |
 | `timestamp.js` | `qorejs timestamp.js` | `QDateTime` construction, format strings, epoch conversion, date arithmetic. |
 | `hash-file.js` | `qorejs hash-file.js <path>` | `QCryptographicHash` — stream a file in chunks, print SHA-256 hex digest. |
+| `elf-header.js` | `qorejs elf-header.js [file]` | `QDataStream` — endian-aware reading of a binary header. |
+| `locale-table.js` | `qorejs locale-table.js` | `QLocale` — the same number, date and price in several locales. |
 
 ### Settings & config
 
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `settings.js` | `qorejs settings.js` | `QSettings` + `QStandardPaths` — read/write an INI config, increment visit counter, group access. |
+| `xml-config.js` | `qorejs xml-config.js` | `QXmlStreamReader` / `QXmlStreamWriter` — read, change and write an XML config. |
 
 ### System info
 
@@ -152,6 +155,8 @@ DATETIME columns from SQLite come back as ISO strings (re-hydrate with
 | `sqlite-repl.js` | `qorejs sqlite-repl.js [db] < script.sql` | 50-line `sqlite3`-style REPL — read SQL from stdin, print rows as TSV. |
 
 ```js
+var { QSqlDatabase, QSqlQuery } = require("qore:sql");
+
 // CRUD with a prepared statement, in a transaction
 var db = new QSqlDatabase("QSQLITE");
 db.setDatabaseName(":memory:");
@@ -202,6 +207,53 @@ Notes:
 | `http-post.js` | `qorejs http-post.js <url> [json]` | HTTP POST with a JSON body and `Content-Type` raw header. |
 | `tcp-echo-client.js` | `qorejs tcp-echo-client.js [host] [port]` | `QTcpSocket` — connect, write, read echo, disconnect. Default port: 7000. |
 | `udp-logger.js` | `qorejs udp-logger.js [port]` | `QUdpSocket` — bind, loop on `readyRead`, print timestamped datagrams. Default: port 9000. Send with `echo "msg" \| nc -u 127.0.0.1 9000`. |
+| `port-scan.js` | `qorejs port-scan.js [--start N] [--end N] <host>` | Blocking `QTcpSocket` + `QCommandLineParser`. |
+| `tls-https-get.js` | `qorejs tls-https-get.js [host] [path]` | `QSslSocket` — a handshake and an HTTP request by hand. |
+| `http-server.js` | `qorejs http-server.js` | `HttpServer` — routes, JSON, streaming and static files, asked by its own client. |
+| `http-websocket.js` | `qorejs http-websocket.js` | `HttpServer.ws()` and the `WebSocket` client, one echo. |
+| `telnet-repl.js` | `qorejs telnet-repl.js [port]` | A REPL over telnet; every connection has a `Session` of its own. |
+
+## Serial port
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `serial-loopback.js` | `qorejs serial-loopback.js` | `QSerialPortInfo` and `QSerialPort` — lists the ports, then sends a line through a pair made by `socat`. |
+
+## Logging over the network
+
+See [`docs/qorejs/14-logging.md`](../docs/qorejs/14-logging.md); `log.js` shows the log itself.
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `log.js` | `qorejs log.js` | `Log` — levels, named loggers, sinks. |
+| `log-net-forward.js` | `qorejs log-net-forward.js [host] [port]` | A device that sends its log to a collector (`Log.Net`). |
+| `log-net-collector.js` | `qorejs log-net-collector.js [port]` | The collector, a plain `QTcpServer`. |
+| `log-net-tail.js` | `qorejs log-net-tail.js [port]` | A device whose log anybody can read with `nc`. |
+| `log-syslog-forward.js` | `qorejs log-syslog-forward.js [host] [port] [tcp\|udp]` | The same to a syslog server, RFC 5424. |
+
+## Hierarchical CLI
+
+See [`docs/qorejs/15-cli.md`](../docs/qorejs/15-cli.md). The first four run a few commands by
+themselves and print the answers; the others are for a terminal (`?` and Tab help there).
+
+| File | Usage | What it shows |
+|------|-------|--------------|
+| `cli-explorer.js` | `qorejs cli-explorer.js` | The command tree over plain data. |
+| `cli-live.js` | `qorejs cli-live.js` | A tree over what the kernel says now (`cli.live`). |
+| `cli-qobject.js` | `qorejs cli-qobject.js` | A tree over an object and its properties (`cli.qobject`). |
+| `cli-sql.js` | `qorejs cli-sql.js [db-path]` | A tree over a table in SQLite (`cli.sql`), kept from run to run. |
+| `cli-tui.js` | `qorejs cli-tui.js` | The line front-end: prompt, completion, history. |
+| `cli-view.js` | `qorejs cli-view.js` | The full-screen front-end: tables and forms made from the schema. |
+| `cli-admin.js` | `qorejs cli-admin.js [--view \| <cli line>]` | Both front-ends and one-shot commands over the tree of `wui/admin-tree.js`, which `wui/cli-admin.qml` shows in a browser. |
+
+------|-------|--------------|
+| `cli-explorer.js` | `qorejs cli-explorer.js` | The command tree over plain data, without a terminal. |
+| `cli-live.js` | `qorejs cli-live.js` | A tree over what the kernel says now (`cli.live`). |
+| `cli-qobject.js` | `qorejs cli-qobject.js` | A tree over an object and its properties (`cli.qobject`). |
+| `cli-sql.js` | `qorejs cli-sql.js` | A tree over a table in SQLite (`cli.sql`). |
+| `cli-tui.js` | `qorejs cli-tui.js` | The line front-end: prompt, completion, history. |
+| `cli-view.js` | `qorejs cli-view.js` | The full-screen front-end: tables and forms made from the schema. |
+| `cli-admin.js` | `qorejs cli-admin.js [path verb ...]` | Both of them, and one-shot commands, over the tree of `wui/admin-tree.js`. |
 
 ---
 
@@ -310,6 +362,8 @@ shell region), `mix` (interleaved into the pane) or `both`.
 | `dbus-query.js` | `qorejs dbus-query.js` | `QDBusInterface` sync call — list all names registered on the session bus. |
 
 ```js
+var { QDBusInterface } = require("qore:dbus");
+
 // Synchronous call
 var bus = new QDBusInterface("org.freedesktop.DBus",
                              "/org/freedesktop/DBus",
@@ -346,6 +400,8 @@ bus.subscribe("NameOwnerChanged", function (sigArgs) {
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `tui-dialog.js` | `qorejs tui-dialog.js` | A plain JS script pops up a modal Tui dialog (`dialog.qml`) via `Qt.createComponent` + `signalToPromise`, gets the answer, then pops up a **second** — "modal, then resume". Needs a real terminal. |
+| `repl-picker.qml` | `Qt.createComponent(...)` at the `qorejs -i` prompt | A modal opened from the REPL; the answer comes back to the prompt. |
+| `tui-replay.js` + `tui-replay.qml` | `qorejs tui-replay.js` | Drives a `Screen` with keys from a script and prints what is on it — the way the TUI tests work. |
 | `remote-screen.js` | `qorejs remote-screen.js [--serve [qml]]` | Serves a Tui `Screen` over a TCP socket instead of the local terminal, via the `ttyDevice` property (StreamTty seam). The default payload is `remote-screen.qml` — a live demo (clock + tick counter + keyboard-navigable theme picker). Self-contained loopback by default (runs unattended). `--serve` skips the loopback client and waits for a real external client (`tui/remote-screen-client.qml`) — and takes any Screen-rooted `.qml` as its payload, so it can serve the **whole widget gallery** or any other Tui example remotely: `qorejs remote-screen.js --serve examples/tui/tui-gallery.qml`. |
 | `tui/remote-screen-client.qml` | `qorejs tui/remote-screen-client.qml <host> <port>` | Interactive client that drives a `remote-screen.js --serve` host from a real terminal: connects, sends the §7.1 handshake, renders the remote ANSI verbatim, forwards local keystrokes as framed control messages, and resizes in-band on SIGWINCH. Uses `LocalTerminal` (raw termios + alt-screen + crash-safe restore, composed from the Tui `LocalTtyAnsiTty`). Press `q` to disconnect (the host tears the session down and waits for the next client). |
 | `tui/multi-remote-screen.js` | `qorejs tui/multi-remote-screen.js` | Serves **N** independent Tui `Screen`s from one process — one per TCP connection (`multi-remote-screen.qml`), each carrying a distinct session id. Each loopback client opens with the §7.1 control handshake before its session renders. The keystone of the §6 registry work: with `s_active` replaced by a registry, StreamTty screens (which own no controlling terminal) coexist on one event loop. Self-contained loopback (3 clients). |
@@ -384,7 +440,7 @@ length-prefixed control protocol, not raw bytes.
 
 ## TUI examples
 
-All TUI examples live under `examples/tui/`, use `import Tui 1.0`, and run as
+All TUI examples live under `examples/tui/`, use `import Tui`, and run as
 `qorejs examples/tui/<file>.qml`.
 Non-visual QtQml elements (`Timer`, `Binding`, `Connections`) can be placed
 directly inside `Screen` — TUI items go to the visual tree, other objects
@@ -404,17 +460,16 @@ qorejs. Three hosts, same engine:
 ```bash
 # from the repo root, after `cmake --build build`
 
-# qoreml — no GUI stack, so no QPA platform is needed at all (only -I):
-scripts/run-qoreml.sh examples/tui/tui-button.qml
-# (equivalently: ./build/qoreml -I build/qml <file>.qml)
+# qoreml — no GUI stack, so no QPA platform is needed at all:
+./build/qoreml examples/tui/tui-button.qml
 
 # stock qml tool — links QtGui, so on a headless box pick an offscreen platform:
 scripts/run-qml.sh examples/tui/tui-button.qml
 # (equivalently: QT_QPA_PLATFORM=offscreen qml6 -I build/qml <file>.qml)
 ```
 
-After `cmake --install`, the module is on the default QML import path and `-I`
-is unnecessary for either host.
+After `cmake --install` to `/usr` the module is on the default QML import path, and `qml6`
+needs no `-I` either.
 
 Two things differ from qorejs as host (apply to both `qoreml` and `qml6`):
 - qorejs-only globals don't exist (`exit`, `argv`, `require`,
@@ -423,7 +478,7 @@ Two things differ from qorejs as host (apply to both `qoreml` and `qml6`):
   every host: `Qt.quit()` / `Qt.exit(code)` to exit (qorejs honours these too),
   and the QtQml `Timer {}` element instead of `setTimeout`.
 - The async Qt bindings used declaratively (`Process {}`, `TcpSocket {}`, …)
-  live in qorejs's separate `Qore` module (`import Qore 1.0`), which only qorejs
+  live in qorejs's separate `Qore` module (`import Qore`), which only qorejs
   registers — so `tui-process.qml` / `tui-tcp.qml` run under qorejs, not a bare
   QML host.
 
@@ -456,6 +511,11 @@ and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
 | `tui-modifier-display.qml` | Modifier display — Ctrl/Shift/Alt badges highlight on each keypress (TTY has no standalone modifier events). |
 | `tui-scrollable-list.qml` | Scrollable list — 20-item list with Up/Down/PageUp/PageDown windowing. |
 | `tui-list.qml` | `List {}` widget — string list with keyboard navigation, prefix selection indicator, `accepted` signal. |
+| `tui-selectionlist.qml` | `SelectionList {}` — several choices, Space toggles the row. |
+| `tui-radio.qml` | `RadioSet {}` — one choice of several. |
+| `tui-tree.qml` | `Tree {}` — a hierarchy to open and close with the arrows. |
+| `tui-settings-form.qml` | `RadioSet {}`, `SelectionList {}` and `Tree {}` in one form. |
+| `tui-fuzzy-finder.qml` | Search as you type, with the matches highlighted (`List.highlightRanges`). |
 | `tui-progress-2.qml` | `Progress {}` widget — timer-driven bar with `showPercent`, auto-exits at 100%. |
 | `tui-dashboard-2.qml` | Combined `List {}` + `Progress {}` — task picker drives progress bar via property binding. |
 | `tui-resize.qml` | SIGWINCH handling — columns/rows update live on terminal resize. |
@@ -470,8 +530,25 @@ and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
 | `tui-popup.qml` | `Popup {}` — modal confirmation dialog: a button opens a centered overlay that dims the background, captures focus and blocks input behind it; Esc/Cancel or click-outside closes it, OK records the choice. |
 | `tui-theme.qml` | `Theme {}` — color palette / skins: live swap between built-in palettes (dark/light/nord/dracula/…) via the role cascade (Base/Accent/Focus/Selection/…), plus a scoped subtree with its own `inherit:false` theme. |
 | `tui-glyphs.qml` | `Theme {}` glyph layer — swap the chrome characters per role (`borderStyle`/`buttonStyle`/`toggleStyle`/`scrollbarStyle`/`markerStyle`) and toggle `unicode` for the ASCII fallback; b/o/t/s/m cycle presets, u toggles unicode. Width-preserving, so swaps are repaint-only. |
+| `tui-skin.qml` | `Skin {}` — another look for a widget, with the same behavior. |
+| `tui-compose.qml` | Children inside a widget. |
+| `tui-label-wrap.qml` | `Label.wrap` and `lineCount`. |
+| `tui-markup.qml` | `Label.markup` — bold, underlined and colored text in one label. |
+| `tui-subcell.qml` | `Progress {}` and scroll bars in steps smaller than a character. |
+| `tui-logview.qml` | `LogView {}` — the log of the program, live, with a filter. |
 | `tui-mouse.qml` | Mouse support — `mouseMode: Screen.Explicit` + per-widget `mouseEnabled`, `onPressed`/`onWheel(ev)` with `TuiMouseEvent` (`button`/`x`/`y`/`wheelDelta`/`accepted`), click-to-focus, scroll wheel on `List`. (`tui-gallery.qml` shows `Screen.Implicit` — mouse on everywhere, no per-widget flags.) |
 | `tui-gallery.qml` | Capstone showcase — every widget, layout, and feature across seven tab-switched pages (`Stack`): Labels, Inputs/`TextEdit`, Buttons/`Checkbox`, `List`/`Table`, `Progress`/`Spinner`, layouts/borders/attached props, `ScrollView`/`Canvas`. Mouse + keyboard active throughout. |
+
+### Served to another terminal
+
+`qorejs --serve <file>` on the device, `qorejs --remote-ui <host>` here; see
+[`docs/tui/14-remote.md`](../docs/tui/14-remote.md).
+
+| File | What it shows |
+|------|--------------|
+| `remote-dashboard.qml` | A device dashboard, drawn on the device. |
+| `remote-form.qml` | Keys, focus and text input over the wire. |
+| `remote-logview.qml` | The log of the device in its own pane. |
 
 ### Pure-QML widget set (`TuiQml`)
 
@@ -506,9 +583,31 @@ native scrollback above the live region.
 
 ---
 
+## Web pages (`Wui`)
+
+`qorejs --serve-web examples/wui/<file>.qml`, then open the address it prints. What each of them
+shows is in [`docs/wui/README.md`](../docs/wui/README.md#running): `hello.qml`, `todo.qml`,
+`dashboard.qml`, `hooks.qml`, `cli-admin.qml` (with `admin-tree.js` and `AdminDevice.qml`),
+`capabilities.qml`, `field-log.qml` and `device-app.qml`.
+
+------|--------------|
+| `hello.qml` | A counter and a text field. |
+| `todo.qml` | A list with `Repeater`. |
+| `dashboard.qml` | Live values and a chart; the browser part is `web/dashboard.js`. |
+| `hooks.qml` | Client hooks: code that runs in the browser. |
+| `cli-admin.qml` | An admin page made from a command tree (`import CliWeb`, `admin-tree.js`, `AdminDevice.qml`). |
+| `capabilities.qml` | `Clipboard`, `Notification`, `SoundEffect`, `PositionSource`. |
+| `field-log.qml` | Notes with the position of the phone. |
+| `device-app.qml` | The page of a device, also offline and over Bluetooth ([device state](../docs/tui/15-device-state.md)). |
+
+---
+
 ## Quick reference
 
 ```js
+var { QNetworkAccessManager, QNetworkRequest, QTcpSocket } = require("qore:network");
+var { QDBusInterface } = require("qore:dbus");
+
 // HTTP GET
 var nam = new QNetworkAccessManager();
 var reply = nam.get(new QNetworkRequest("http://example.com/"));

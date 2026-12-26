@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 InlineRegion {
     id: first
@@ -10,7 +10,7 @@ InlineRegion {
         var failed = false;
         var c = null;
         try {
-            c = Qt.createQmlObject('import Tui 1.0; Screen {}', first);
+            c = Qt.createQmlObject('import Tui; Screen {}', first);
         } catch (e) {
             failed = true;
         }
@@ -19,7 +19,7 @@ InlineRegion {
             var failed2 = false;
             var c2 = null;
             try {
-                c2 = Qt.createQmlObject('import Tui 1.0; InlineRegion { regionHeight: 2 }', first);
+                c2 = Qt.createQmlObject('import Tui; InlineRegion { regionHeight: 2 }', first);
             } catch (e) {
                 failed2 = true;
             }

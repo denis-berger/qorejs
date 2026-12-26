@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify that resetting a Tui.margins binding to 0 actually clears the
 // Yoga margin — the fix removed the `> 0` guard so a zero margin is

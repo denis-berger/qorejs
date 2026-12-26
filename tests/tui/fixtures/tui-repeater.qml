@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify Repeater creates delegates at the right position.
 // Layout: Header | 3 delegate Labels | Footer

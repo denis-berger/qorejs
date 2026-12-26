@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # --serve teardown via client disconnect (the dual of the 'q'/done path in
 # test-serve-remote-ui.sh): a peer connects, renders, then hard-drops the socket.
 # The host must tear that session down via Screen.closed and STAY UP for the next

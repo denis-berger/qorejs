@@ -2,12 +2,8 @@
 # v0.8: RawMode teardown resets the DECSCUSR cursor shape (ESC[0 q) on exit.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 # Keep escapes intact (do NOT strip) so we can find the raw reset sequence.
 out=$(script -qc "$BIN fixtures/tui-hwcursor-restore.qml" /dev/null 2>&1)

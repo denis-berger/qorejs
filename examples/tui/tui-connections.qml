@@ -1,8 +1,8 @@
 #!/usr/bin/env qorejs
 // Declarative signal handling with QtQml's Connections element.
 // Demonstrates: Connections { target, function onSignal() {} }.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

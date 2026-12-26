@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // A modal popup open from the start; Escape should close it (closeOnEscape).
 

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Input navigation test: type "abc", Home, type "X", End, type "Y", verify "XabcY".
 

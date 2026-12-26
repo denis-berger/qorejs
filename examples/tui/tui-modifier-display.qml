@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Modifier display: shows which modifiers accompanied the last keypress.
 // Terminals have no press/release events — modifiers are only reported

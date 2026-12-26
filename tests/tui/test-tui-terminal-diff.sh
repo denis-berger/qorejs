@@ -16,10 +16,9 @@ if [[ $rc -ne 0 ]]; then
 fi
 
 # fd 1 must be empty: BufferAnsiTty captures renders, never writes the wire.
-: > /tmp/qorejs-terminal-diff.f1
-QOREJS_TTY=buffer "$BIN" "$FIXTURE" >/tmp/qorejs-terminal-diff.f1 2>/dev/null
-if [[ -s /tmp/qorejs-terminal-diff.f1 ]]; then
+fd1=$(mktemp); trap 'rm -f "$fd1"' EXIT
+QOREJS_TTY=buffer "$BIN" "$FIXTURE" >"$fd1" 2>/dev/null
+if [[ -s "$fd1" ]]; then
     echo "FAIL: fd 1 non-empty (BufferAnsiTty should capture, not write)"; exit 1
 fi
-rm -f /tmp/qorejs-terminal-diff.f1
 echo "OK"

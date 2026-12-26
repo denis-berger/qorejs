@@ -26,6 +26,7 @@ parser.addPositionalArgument("files", "input images", "<file...>")
 
 | Form | |
 |------|---|
+| `new QCommandLineOption(name)` / `([names])` | without a description in the help |
 | `new QCommandLineOption(name, description)` | single name (long) |
 | `new QCommandLineOption([names], description)` | long + short (`["output", "o"]`) |
 | `new QCommandLineOption([names], description, valueName)` | takes a value (`--output FILE`) |

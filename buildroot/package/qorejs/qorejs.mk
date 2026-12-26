@@ -5,13 +5,23 @@
 ################################################################################
 
 QOREJS_VERSION = 0.12.0
-QOREJS_SITE = $(BR2_EXTERNAL_QOREJS_PATH)
+# The external tree is the folder buildroot/ of the sources.
+QOREJS_SITE = $(BR2_EXTERNAL_QOREJS_PATH)/..
 QOREJS_SITE_METHOD = local
+QOREJS_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = --exclude /build --exclude "/build-*" --exclude /dist
+
+# The sources are found with GLOB, which would take generated files for them.
+QOREJS_SUPPORTS_IN_SOURCE_BUILD = NO
 
 QOREJS_LICENSE = MIT
 QOREJS_LICENSE_FILES = LICENSE
 
-QOREJS_DEPENDENCIES = qt6base qt6declarative
+QOREJS_DEPENDENCIES = qt6base qt6declarative yoga
+
+QOREJS_CONF_OPTS = \
+	-DQT_HOST_PATH=$(HOST_DIR) \
+	-DQOREJS_CCACHE=OFF \
+	-DQOREJS_BUILD_EXAMPLES=OFF
 
 # Optional Qore.* binding plugins. Each maps a Kconfig option to the matching
 # CMake -DQOREJS_BUILD_* switch (which gates building/installing the plugin and
@@ -47,6 +57,12 @@ QOREJS_CONF_OPTS += -DQOREJS_BUILD_HTTPSERVER=ON
 QOREJS_DEPENDENCIES += qt6httpserver
 else
 QOREJS_CONF_OPTS += -DQOREJS_BUILD_HTTPSERVER=OFF
+endif
+
+ifeq ($(BR2_PACKAGE_QOREJS_LOGNET),y)
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_LOGNET=ON
+else
+QOREJS_CONF_OPTS += -DQOREJS_BUILD_LOGNET=OFF
 endif
 
 # No qt6 dependency line beyond Network (already pulled by qt6base), and no

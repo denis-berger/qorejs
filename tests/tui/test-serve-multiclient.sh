@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # `qorejs --serve` gives every connection its OWN engine
 # (plans/011-tui-terminal-abstraction.md §7.3). Two peers overlap on one host; the
 # served document bumps an engine-global counter and renders it, so each client

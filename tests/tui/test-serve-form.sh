@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Input over the screen seam, end to end: serve examples/tui/remote-form.qml and
 # drive it with a scripted ws peer that types, sends a readline chord (Ctrl-W),
 # Tabs through the focus ring and presses a button — asserting each step in the

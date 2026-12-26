@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify diff-based rendering: frame 2 (after a label change) is shorter
 // than frame 1 (initial full redraw) and only contains the new text.

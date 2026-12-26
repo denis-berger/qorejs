@@ -1,8 +1,8 @@
 #!/usr/bin/env qorejs
 // Resize the terminal window to see the dimensions update live.
 // Demonstrates: Screen.columns/rows properties, resized signal.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

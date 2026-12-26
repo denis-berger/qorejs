@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Insert key toggles overwrite mode in TextEdit; a typed char replaces the
 // char under the cursor.  Driven by stdin: ESC[2~ (Insert), then 'X'.

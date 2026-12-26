@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // A bordered ScrollView reserves the outer 1-cell ring for its border, so the
 // scrollable viewport is the INNER area (height - 2) and content is laid out /

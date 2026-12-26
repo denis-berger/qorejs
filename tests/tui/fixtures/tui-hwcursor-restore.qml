@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Renders briefly then exits; RawMode teardown must reset the DECSCUSR cursor
 // shape to default (ESC[0 q) so a bar/block cursor doesn't leak into the shell.

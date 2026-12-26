@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Input typing test: type "hi", Enter to accept, verifies the text.
 

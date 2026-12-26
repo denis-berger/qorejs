@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 device-state seam — the ACL / hostile-client / concurrency tests
 # (plans/009-tui-remote.md §10.5, §10.7; docs/tui/15-device-state.md "Security").
 #

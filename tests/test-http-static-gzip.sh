@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # serveStatic precompressed siblings: <file>.gz goes out as Content-Encoding:
 # gzip (type of the plain file, own ETag, Vary) to a client that accepts it;
 # the plain file otherwise; a gz-only file is served to gzip clients and is a

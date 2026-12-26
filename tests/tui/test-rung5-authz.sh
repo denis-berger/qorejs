@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Per-peer authorization on the STATE seam (plans/021-remote-authz.md): the
 # hello/welcome handshake, per-principal interface projection, inbound set/call
 # enforcement, and the no-hello timeout. The device fixture carries an `_acl`;

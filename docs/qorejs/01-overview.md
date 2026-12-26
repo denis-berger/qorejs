@@ -49,7 +49,7 @@ adds only what JS/QML genuinely lacks:
   `QSettings`, `QTimer`, `QCryptographicHash`, and the rest, as JS globals.
 - **[The `Qore` namespace](06-qore-namespace.md)** — stateless helpers
   (`Sys`, `Crypto`, `Bytes`, `Fs`, `Mime`) and the optional `Qore.Network` /
-  `Sql` / `DBus` / `Serial` plugins.
+  `Sql` / `DBus` / `Serial` / `HttpServer` / `Bluetooth` / `JLink` plugins.
 
 ## Three script modes
 

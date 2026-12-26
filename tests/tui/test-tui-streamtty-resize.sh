@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # StreamTty in-band resize (§7.1): a Screen backed by a TcpSocket (ttyDevice)
 # shows columns x rows; the loopback client handshakes at 30x10 then sends a
 # RESIZE frame to 50x15 and asserts the Screen re-renders at the new size.
@@ -6,12 +7,8 @@
 # See fixtures/tui-streamtty-resize.qml.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 out=$(script -qc "$BIN fixtures/tui-streamtty-resize.qml" /dev/null 2>&1)
 clean=$(printf '%s' "$out" | tr -d '\r' | sed $'s/\x1b\\[[?]*[0-9;]*[a-zA-Z]//g')

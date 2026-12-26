@@ -1,0 +1,5 @@
+# Hash from: https://download.qt.io/archive/qt/6.11/6.11.3/submodules/qthttpserver-everywhere-src-6.11.3.tar.xz.sha256
+sha256  eee13d0aaac1e78faad5eff34a3b3c7610bf9f0322bd1eb0d717f61788323d7e  qthttpserver-everywhere-src-6.11.3.tar.xz
+
+# Hashes for license files:
+sha256  8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  LICENSES/GPL-3.0-only.txt

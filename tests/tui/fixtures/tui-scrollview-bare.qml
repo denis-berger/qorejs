@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // A ScrollView with no size and no flex hint fills its parent (sensible
 // default for a viewport) instead of collapsing to 0. Here the parent is a

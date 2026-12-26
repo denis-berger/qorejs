@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network
 # End-to-end test for the `qorejs --serve` binary mode: launch a --serve host on
 # an ephemeral loopback port, drive it with a scripted peer (fixtures/serve-client.js),
 # and assert the served Screen rendered its marker and the session tore down on

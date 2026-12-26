@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: network dbus httpserver
 # mDNS / DNS-SD announcement (plans/027-wui-local-home.md §6, remote-shared.js
 # announceMdns): the serve hosts register `_qorejs._tcp` with Avahi over the
 # system D-Bus. Checked with avahi-browse against the live daemon:

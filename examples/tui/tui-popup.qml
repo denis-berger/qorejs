@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Modal dialog demo: a button opens a centered Popup that dims the background,
 // captures focus and blocks input behind it.  Esc or Cancel closes it; OK

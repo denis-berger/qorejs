@@ -1,8 +1,8 @@
 #!/usr/bin/env qorejs
 // Live clock — updates every second using QtQml's Timer element.
 // Demonstrates: property bindings, Timer, Vbox centering.
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 Screen {
     id: root

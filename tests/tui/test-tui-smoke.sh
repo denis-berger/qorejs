@@ -4,12 +4,8 @@
 # being run from a terminal.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 # Run under PTY. Capture termios state before and after the qorejs invocation
 # from the *same* PTY session so we directly observe whether ~RawMode() ran.

@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Tabbed panel — Stack shows one child at a time, buttons switch tabs.
 

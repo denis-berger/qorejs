@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Focused Input in overwrite mode → blinking-block DECSCUSR (ESC[1 q).
 

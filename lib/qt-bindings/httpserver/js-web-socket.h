@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QtQmlIntegration>
 #include "gc-pin.h"
+#include "web-socket-util.h"
 
 class EventTracker;
 class QNetworkRequest;
@@ -94,6 +95,7 @@ private:
     static thread_local EventTracker* s_tracker;
 
     QWebSocket* m_sock;
+    ClosingCause m_cause;
     QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
     bool m_retained = false;
     bool m_warned = false;      // of a send() without a connection, once per open()

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # Rung-5 state seam — the DEPLOYMENT claim: both halves run from a binary alone,
 # with no qorejs source tree in sight.
 #

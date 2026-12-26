@@ -1,0 +1,21 @@
+config BR2_PACKAGE_QT6CONNECTIVITY
+	bool "qt6connectivity"
+	depends on BR2_PACKAGE_QT6
+	depends on BR2_TOOLCHAIN_HEADERS_AT_LEAST_3_4 # bluez5_utils
+	depends on BR2_TOOLCHAIN_HAS_SYNC_4 # bluez5_utils
+	select BR2_PACKAGE_BLUEZ5_UTILS
+	select BR2_PACKAGE_QT6BASE_DBUS
+	select BR2_PACKAGE_QT6BASE_NETWORK
+	help
+	  Qt is a cross-platform application and UI framework for
+	  developers using C++.
+
+	  This package corresponds to the qt6connectivity module: Qt
+	  Bluetooth, on BlueZ. Qt NFC is left out.
+
+	  https://doc.qt.io/qt-6/qtbluetooth-index.html
+
+comment "qt6connectivity needs a toolchain w/ headers >= 3.4, sync_4"
+	depends on BR2_PACKAGE_QT6
+	depends on !BR2_TOOLCHAIN_HEADERS_AT_LEAST_3_4 || \
+		!BR2_TOOLCHAIN_HAS_SYNC_4

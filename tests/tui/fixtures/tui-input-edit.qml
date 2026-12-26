@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Input editing test: type "abc", Backspace x3, type "xyz", Enter to accept.
 

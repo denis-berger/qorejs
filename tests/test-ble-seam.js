@@ -10,7 +10,7 @@
 var t = require("../lib/test");
 var F = require("../lib/ble-frames");
 
-var BIN = Sys.getenv("QOREJS_BIN") || __dirname + "/../build/qorejs";
+var BIN = new QFileInfo("/proc/self/exe").canonicalFilePath();
 var DOC = __dirname + "/../examples/device/device.qml";
 var DEV = "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01";
 var OTHER = "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02";

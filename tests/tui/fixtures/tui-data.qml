@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Verify that the `data` default property routes TuiItem children into the
 // visual tree and non-TuiItem objects into resources.

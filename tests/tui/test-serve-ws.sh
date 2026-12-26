@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# requires: httpserver
 # End-to-end test for `qorejs --serve` on its DEFAULT (WebSocket) transport: no
 # scheme in the address means ws, a Qore.HttpServer endpoint at /screen where a
 # binary message carries the tty stream. Drives it with a scripted ws peer

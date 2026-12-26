@@ -5,12 +5,8 @@
 # writes results to stderr so the alt-screen frame is not corrupted.
 set -u
 cd "$(dirname "$0")"
+. ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
-
-if ! command -v script >/dev/null 2>&1; then
-    echo "SKIP: 'script' not available"
-    exit 0
-fi
 
 out=$(script -qc "$BIN fixtures/tui-qml-widgets.qml" /dev/null 2>&1)
 clean=$(printf '%s' "$out" | tr -d '\r' | sed $'s/\x1b\\[[?]*[0-9;]*[a-zA-Z]//g')

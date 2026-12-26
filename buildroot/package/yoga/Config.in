@@ -1,0 +1,11 @@
+config BR2_PACKAGE_YOGA
+	bool "yoga"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_10 # C++20
+	help
+	  Flexbox layout engine, as a static library.
+
+	  https://www.yogalayout.dev
+
+comment "yoga needs a toolchain w/ C++, gcc >= 10"
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_GCC_AT_LEAST_10

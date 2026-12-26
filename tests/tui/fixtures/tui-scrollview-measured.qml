@@ -1,5 +1,5 @@
-import QtQml 2.15
-import Tui 1.0
+import QtQml
+import Tui
 
 // Regression: a ScrollView with NO contentHeight must derive its scrollable
 // extent from the content's natural (measured) height, laid out in the private
