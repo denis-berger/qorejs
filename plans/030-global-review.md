@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-8 done. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-8 done, 9 reviewed. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -22,7 +22,7 @@ changes to a finished slice need only a diff review from there.
 | 6 | D-Bus + BlueZ scripts | `lib/qt-bindings/dbus`, `lib/bluez-*.js` | 3.4k | done | `4dda733` |
 | 7 | Bluetooth + J-Link | `lib/qt-bindings/{bluetooth,jlink}`, `lib/ble-frames.js` | 6.4k | done | `13abd8a` |
 | 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | done | `b3e29c6` |
-| 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | open | |
+| 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | reviewed, triage | `b9cf41c` |
 | 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | open | |
 | 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | open | |
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | open | |
@@ -252,6 +252,30 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R8-25 | low | docs, comments, `lib/qt-bindings` | `Process { program; args }`, `FileSystemWatcher { paths }` and a creatable `SqlQuery` in QML are documented and do not exist; `CLAUDE.md` says `Process` retains the tracker. `QDateTime.addDays()` and the like change the object and return nothing, unlike Qt, undocumented. Two enums of `QUrl` nothing takes; comments on enums that no longer hold; twelve empty `.cpp` files. | fixed (`460ac92`) |
 | R8-26 | critical | `js-sql-query.cpp` (`bindValue`, `execBatch`) | Found while fixing R8-6: `bindValue(-1, x)` and `execBatch()` with arrays of different lengths read outside a list in Qt: segmentation fault. | fixed (`460ac92`) |
 | R9-1 | medium | `lib/tui/terminal/telnet-ansi-tty.h` (`handleSub`) | Found with slice 3: the window size of a telnet client is read as six bytes, but RFC 1073 has five and a real client (`busybox telnet`) sends five. It is ignored, so the screen stays 80x24. `tui-telnet.qml` and `serve-client-telnet.js` send the wrong form too. | open (slice 9) |
+| R9-2 | critical | `cell-buffer.cpp` (`resize`), `tui-terminal.cpp` (`termSize`) | A client of `--serve` names its window size in the handshake, a resize or over telnet: 65536 x 65536 overflows the product, the painter writes outside the buffer; 30000 x 30000 asks for 14 GB. Either way the host dies, with the sessions of all clients. On `tcp://` without any login. | fixed (`20f1bb4`) |
+| R9-3 | critical | `ansi-emitter.cpp`, `vt-parser.cpp` (`putChar`) | A device stream shown in the `Terminal` widget can send escape sequences to the terminal of the user: ESC in an overlong UTF-8 form (`C0 9B`) and C1 controls (`C2 9B`) count as text, go into a cell and out again as they are. `C0 9B` and `]52;c;...` writes the clipboard. | fixed (`20f1bb4`) |
+| R9-4 | high | `tui-terminal.cpp` (`log`) | `InlineRegion.log()` loses lines of a message with several: with a region of 3, only the first of three lines is left, and of five the last two are gone. The region is drawn over them. | open |
+| R9-5 | high | `local-ansi-tty.cpp` (`onStdinReady`) | When stdin is at its end (`qorejs app.qml < /dev/null`, a pipe that is through), the process takes a whole CPU for as long as it runs. | open |
+| R9-6 | high | `key-parser.cpp` (`dispatchCsi`) | `Home` and `End` do nothing on the Linux console, in tmux, screen and PuTTY (`ESC[1~`, `ESC[4~`; rxvt sends 7 and 8). On the Linux console `F1` to `F5` type the letters A to E. | open |
+| R9-7 | high | `unicode-width.cpp` | `wcwidth()` depends on the locale, its comment says it does not. On a system without locale files, as Buildroot makes by default, every character that is not ASCII is shown as `?`. Seen with an empty `/usr/lib/locale`. | open |
+| R9-8 | high | `raw-mode.cpp` (`installHooksOnce`) | A screen takes `SIGTERM`, `SIGINT` and `SIGHUP` away from `onSignal()`: a handler set before the screen starts never runs, the process ends by the signal. It also catches `SIGHUP` under `nohup`. | open |
+| R9-9 | medium | `local-ansi-tty.cpp` (`write`) | One `write()` for a whole frame, whatever it returns. A signal during a frame, or a terminal another program left non-blocking, cuts it off, and the lines stay wrong until their content changes. 14 of 60 lines on a slow terminal. | open |
+| R9-10 | medium | `tui-terminal.cpp` (`onTtyData`) | The 50 ms timer for a single `Escape` is not started anew: of 40 arrow keys that came in two pieces, 20 were taken for `Escape`, `[` and `A`. A held key over a slow line closes the dialog. | open |
+| R9-11 | medium | `telnet-ansi-tty.h` (`processRx`) | A subnegotiation without an end is kept without limit, and searched from its start with every read: 120 MB in 4 s, at a whole CPU, before any login. | open |
+| R9-12 | medium | `telnet-ansi-tty.h` (`handleCmd`) | The terminal type is never asked for (RFC 1091 needs `SB TTYPE SEND`), so no client names it: telnet always has 16 colors. | open |
+| R9-13 | medium | `cell-buffer.cpp`, `ansi-emitter.cpp` | Half a wide character: a popup over CJK text or emoji moves the rest of the line by a column, and when it closes, the characters at its edges stay away. | open |
+| R9-14 | medium | `ansi-emitter.cpp` (`quantize16`) | With 16 colors a dark gray becomes black, so it cannot be seen on a dark background: `#7f7f7f`, `#666666`, and bright black of a device log. The normal colors of a log come out as the bright ones. | open |
+| R9-15 | medium | `key-parser.cpp` | Lost keys: `Alt+Backspace`, `Alt` with a letter that is not ASCII, `Ctrl+Space`, `Ctrl+\`, `Ctrl+]`, `Ctrl+_`, arrows as `ESC O A`. After `Alt+O` or `Alt+[` the next key is lost, too. | open |
+| R9-16 | medium | `vt-parser.cpp` (`resize`) | A `Terminal` that gets lower loses its last lines, the prompt with them. A resize while a program like `less` runs erases the screen that comes back after it. | open |
+| R9-17 | medium | `vt-parser.cpp` (`dispatchEsc`, `enterAltScreen`) | A reset (`ESC c`) keeps the scroll region and the alternate screen, so it does not repair a terminal a program left behind. `ESC 7` in a full-screen program overwrites the cursor position of the shell. | open |
+| R9-18 | medium | `auto-ansi-tty.h`, `serve-host.js` | A client that sends its handshake later than a second after the connection is taken for telnet, on `ws://` too, where telnet cannot be: over a slow link `--remote-ui` never gets a picture. | open |
+| R9-19 | low | `vt-parser.cpp` | Sequences read wrongly: `ESC ( 0` eats the next letter; `ESC[4:3m`, `ESC[38:2:...m` and `ESC[<u` leave text behind; `ESC[;5H` goes to line 5; overlong and invalid UTF-8 counts as text; CAN does not end a sequence; color 999 is accepted; erasing ignores the background color. | open |
+| R9-20 | low | `vt-parser.cpp` (`putChar`) | A wide character takes one cell, a combining one too: the rest of the line, and what is beside the widget, moves by a column. The header calls it deferred. | open |
+| R9-21 | low | `key-parser.cpp` (`dispatchMouse`), `tui-terminal.cpp` | Sideways scrolling counts as scrolling down, the side buttons as a left click. Of keys and clicks that come in one read, the keys are always first. | open |
+| R9-22 | low | `key.h` | The special keys have the numbers of characters: the Myanmar letters U+1000 to U+101C work as `Escape`, `Enter`, `F1` and so on. | open |
+| R9-23 | low | `telnet-ansi-tty.h` | CR LF is `Enter` and `Ctrl+J`; a 255 inside a subnegotiation (a window of 255 columns) is not unescaped; every `DO ECHO` is answered with another `WILL`; an interrupt (`IAC IP`) is dropped. | open |
+| R9-24 | low | several | Child processes inherit the pipe for window sizes; `StreamTty` goes on reading after a protocol error; a parameter of 16 digits overflows; the parameters are parsed in two copies; `input/tui-keys.cpp` is empty; comments that no longer hold (planned classes, `src/tui`). | open |
+| R11-1 | medium | `widgets/tui-terminal-view.cpp` (`wheelEvent`, `keyEvent`) | Found with slice 9: paging back is turned around. `Shift+PgUp` and the wheel up do nothing, `Shift+PgDn` and the wheel down go into the history. | open (slice 11) |
 
 ## Status record
 
@@ -577,3 +601,19 @@ Carried over to later slices:
   throws; a second database of the same name closes the first; `QUrl.url()` and
   `toDisplayString()` take formatting options, `toString()` cannot (V4 drops the argument).
 - For slice 14: `tests/test-v4-quirks.js` starts `../build/qorejs` whatever `QOREJS_BIN` says.
+
+### Slice 9 — TUI terminal layer (2026-12-26)
+
+- Read in full at `b9cf41c`, without agents. 24 findings: 2 critical, 5 high, 11 medium, 6
+  low, and one for slice 11. Reproduced against the served host, in a pseudo terminal, in tmux
+  and with the buffer terminal, except these code traces: `nohup` in R9-8, and of R9-23 and
+  R9-24 all but the CR LF.
+- R9-2 and R9-3 fixed at once. A size is at most 1000 x 500, from whatever terminal; a control
+  character in a cell is drawn as `?`. `tests/tui/test-serve-size.sh` and
+  `tests/tui/test-tui-cell-control.js` fail on the old build.
+- Checks: full suite 354 tests, 3 skipped, 1 failed: `test-http-limits.sh` (R3-23), three
+  re-runs of it passed. 47 tests of the terminal, the keys, the mouse and the served screen under
+  AddressSanitizer and UBSAN without a report; `test-serve-slow-peer.sh` is 1 MB over its memory
+  limit there (171 of 170), which is the sanitizer.
+- Left as it is: `InlineRegion.log()` passes escape sequences on, so that a message can have
+  colors. Who logs text of a stranger has to clean it.
