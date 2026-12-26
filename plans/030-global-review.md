@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-12 done, slice 13 reviewed. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-13 done. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -26,7 +26,7 @@ changes to a finished slice need only a diff review from there.
 | 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | done | `828563d` |
 | 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | done | `ca398dc` |
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | done | `5a89eda` |
-| 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | reviewed, triage | `687e690` |
+| 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | done | `687e690` |
 | 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | open | |
 | 15 | Cross-cutting: layering, duplication, API consistency, parked findings | everything | - | open | |
 
@@ -351,34 +351,35 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R12-26 | low | `docs/qorejs/14-logging.md`, `qore-crypto.h` | Debug records are said to be off by default, they are on. `QT_LOGGING_RULES` wins over `setRules()`, which is not said. Arguments are not joined as `console.*` does it. The bounds of `randomInt()` are not clamped to 32 bit but wrap. | fixed (`31cf94a`) |
 | R13-1 | critical | `cli.js` (`resolveTargets`) | An index is looked up in the last print of any node: `/b print`, then `/a remove 0` removes the row of `/a` that has the id of the first row of `/b`. A print from a script or a view counts too. | fixed (`e39aeb2`) |
 | R13-2 | critical | `cli.js` (`exportKvs`) | `export` writes values as they are. What follows a line break in one is a line of its own, and `import` runs it: with `js …` JavaScript on the device. The value may come from a web form or from the network. | fixed (`e39aeb2`) |
-| R13-3 | high | `CMakeLists.txt` | An installed qorejs has `qorejs/cli` but not `cli-tui.qml`, `cli-view.qml` and `modal-host.js`: `cli.runTui()` and `cli.runView()` always throw there. `qr.js` is not installed either. | open |
-| R13-4 | high | `cli.js` (`coerceValue`) | Numbers are read up to the first character that does not fit: `mtu=12abc` stores 12, `1e3` stores 1, `0x10` stores 0, `1.9` stores 1. | open |
-| R13-5 | high | `cli.js` (`parseArgs`) | Words that are not understood are dropped without a message: `add name=My Host` stores `My`, `set a0 mtu 1500` changes nothing and says ok, `find a0` and `print wher name=a0` list everything (and set the indices for the next `remove`). There is no quoting, so `export` followed by `import` cuts every value with a space and reports success; a value `x mtu=9` sets another field. | open |
-| R13-6 | high | `qr.js` (`render`) | With `inverse` (`QOREJS_QR=inverse`, for a dark terminal) the halves of each cell are exchanged but full and empty are not: about half of all modules are wrong, no reader can take it. The test asserts just that. | open |
-| R13-7 | high | `cli-view.qml` | The form is not as high as its content and does not scroll: with one enum of 5 values the last field is on the border and the buttons are below the frame, with 14 fields on 24 rows there is no OK button. | open |
-| R13-8 | medium | `modal-host.js` | A modal that emits `done` in `Component.onCompleted` stays up for ever, the promise is never settled. When the item of a modal is destroyed from elsewhere, closing throws: the prompt never comes back and Ctrl-C does nothing. | open |
-| R13-9 | medium | `test.js` (`deepEqual`) | Equal for it: `{a: undefined}` and `{b: 1}`, two different dates, `ArrayBuffer`s, `Map`s, regular expressions, `{}` and `[]`. A strict version was tried with all 12 test files that use it: none fails. | open |
-| R13-10 | medium | `cli.js` (`renderTable`) | Control characters in a value go to the terminal: a name from the network can move the cursor or clear the screen, a line break tears the table apart. | open |
-| R13-11 | medium | `cli-view.qml` | A field without a value (SQL `NULL`) shows the text `null`, and typing adds to it. | open |
-| R13-12 | medium | `cli.js` (`execSet`, `execRemove`) | When one of several rows fails, those before it are written already, and the message does not say so. With SQL there is no transaction. | open |
-| R13-13 | medium | `cli-view.qml` | In an `add` form an enum shows its first value as chosen, but OK says the field is required: that value can only be taken by moving away and back. | open |
-| R13-14 | medium | `cli.js` | Rows named `constructor` or `toString` cannot be selected, also not by id, and completion leaves such names out: the sets of names seen are plain objects. | open |
-| R13-15 | medium | `cli.js` (`resolveSelector`) | A range is walked before it is checked: `remove 0-300000` makes 10 MB of error text, a larger one takes all memory. | open |
-| R13-16 | low | `cli.js` (`matchWhere`) | `where` with a field that does not exist finds nothing instead of an error, and `up=yes` does not match although `set` takes it. | open |
-| R13-17 | low | `cli-view.qml` | Started at `/` the right side is empty; an unknown start path opens the last node; `e` on a container throws a `TypeError` into the log. | open |
-| R13-18 | low | `cli.js` (`arrayBackend`) | With `id` in the schema two rows can get the same one, also by the automatic number; the second cannot be reached any more. | open |
-| R13-19 | low | `cli.js` (`sqlBackend`) | Column names such as `order` or `shell-port` are not quoted: `add` and `set` fail with "Parameter count mismatch". | open |
-| R13-20 | low | `cli.js` (`qobjectBackend`) | `objectName` declared in the schema of the node, as the comment recommends, stays empty. | open |
-| R13-21 | low | `cli.js` (`replay`) | A line `js` in a script switches the user to JavaScript mode and takes the rest of the script for JavaScript; a line with a path moves the user there. With errors the summary "imported 1/2" is not shown. | open |
-| R13-22 | low | `cli.js` (`helpText`) | `print detail` is documented and does nothing; `set ?` at a singleton asks for a selector; the help of a typed verb does not name its parameters; a verb of the node with the name of a built-in one is listed twice and has the help of that. | open |
-| R13-23 | low | `cli.js` (`parseLine`, `complete`) | `ip/firewall print` is an unknown verb, and Tab offers the children of the root there. | open |
-| R13-24 | low | `cli.js` (`buildNode`, `normalizeField`) | Not checked when the tree is built: a verb named `import` or `js`, which never runs, or like a child; default values against their type; a type named `constructor`. | open |
-| R13-25 | low | `cli.js` (`liveBackend`) | A function that returns nothing gives "Cannot read property 'length' of null"; `id` is written into the rows of the caller; `add` says "read-only" also when `set` works. | open |
-| R13-26 | low | `cli.js` (`subscribe`) | Who unsubscribes while a change is reported makes the next subscriber miss it; the backend stays connected after the last one has gone. | open |
-| R13-27 | low | `cli.js` (`runTui`, `runView`) | `file://` plus the path as it is: with `#`, `?` or `%` in a folder name the front-end is not found. | open |
-| R13-28 | low | `cli.js` (`columnWidths`) | Columns are measured in characters, not cells: Chinese or Japanese names and emoji shift the rest of the row. | open |
-| R13-29 | low | `cli-tui.qml`, `repl-tui.qml` | Ctrl-C with a half typed line ends the session, as plan 018 has it. Shells and the REPL of Node only drop the line; the typed text is lost by habit. A question of taste, not a fault. | open |
-| R13-30 | low | docs | `docs/wui/cli-web.md` says `cli.js` is not installed. There is no user documentation for `qorejs/cli`, `qorejs/test` and `qr.js`. Comments name a file `cli-form.qml` that does not exist and call the web view missing. | open |
+| R13-3 | high | `CMakeLists.txt` | An installed qorejs has `qorejs/cli` but not `cli-tui.qml`, `cli-view.qml` and `modal-host.js`: `cli.runTui()` and `cli.runView()` always throw there. `qr.js` is not installed either. | fixed (`2801d8a`) |
+| R13-4 | high | `cli.js` (`coerceValue`) | Numbers are read up to the first character that does not fit: `mtu=12abc` stores 12, `1e3` stores 1, `0x10` stores 0, `1.9` stores 1. | fixed (`2801d8a`) |
+| R13-5 | high | `cli.js` (`parseArgs`) | Words that are not understood are dropped without a message: `add name=My Host` stores `My`, `set a0 mtu 1500` changes nothing and says ok, `find a0` and `print wher name=a0` list everything (and set the indices for the next `remove`). There is no quoting, so `export` followed by `import` cuts every value with a space and reports success; a value `x mtu=9` sets another field. | fixed (`2801d8a`) |
+| R13-6 | high | `qr.js` (`render`) | With `inverse` (`QOREJS_QR=inverse`, for a dark terminal) the halves of each cell are exchanged but full and empty are not: about half of all modules are wrong, no reader can take it. The test asserts just that. | fixed (`2801d8a`) |
+| R13-7 | high | `cli-view.qml` | The form is not as high as its content and does not scroll: with one enum of 5 values the last field is on the border and the buttons are below the frame, with 14 fields on 24 rows there is no OK button. | fixed (`2801d8a`) |
+| R13-8 | medium | `modal-host.js` | A modal that emits `done` in `Component.onCompleted` stays up for ever, the promise is never settled. When the item of a modal is destroyed from elsewhere, closing throws: the prompt never comes back and Ctrl-C does nothing. | fixed (`2801d8a`) |
+| R13-9 | medium | `test.js` (`deepEqual`) | Equal for it: `{a: undefined}` and `{b: 1}`, two different dates, `ArrayBuffer`s, `Map`s, regular expressions, `{}` and `[]`. A strict version was tried with all 12 test files that use it: none fails. | fixed (`2801d8a`) |
+| R13-10 | medium | `cli.js` (`renderTable`) | Control characters in a value go to the terminal: a name from the network can move the cursor or clear the screen, a line break tears the table apart. | fixed (`2801d8a`) |
+| R13-11 | medium | `cli-view.qml` | A field without a value (SQL `NULL`) shows the text `null`, and typing adds to it. | fixed (`2801d8a`) |
+| R13-12 | medium | `cli.js` (`execSet`, `execRemove`) | When one of several rows fails, those before it are written already, and the message does not say so. With SQL there is no transaction. | fixed (`2801d8a`) |
+| R13-13 | medium | `cli-view.qml` | In an `add` form an enum shows its first value as chosen, but OK says the field is required: that value can only be taken by moving away and back. | fixed (`2801d8a`) |
+| R13-14 | medium | `cli.js` | Rows named `constructor` or `toString` cannot be selected, also not by id, and completion leaves such names out: the sets of names seen are plain objects. | fixed (`2801d8a`) |
+| R13-15 | medium | `cli.js` (`resolveSelector`) | A range is walked before it is checked: `remove 0-300000` makes 10 MB of error text, a larger one takes all memory. | fixed (`2801d8a`) |
+| R13-16 | low | `cli.js` (`matchWhere`) | `where` with a field that does not exist finds nothing instead of an error, and `up=yes` does not match although `set` takes it. | fixed (`2801d8a`) |
+| R13-17 | low | `cli-view.qml` | Started at `/` the right side is empty; an unknown start path opens the last node; `e` on a container throws a `TypeError` into the log. | fixed (`2801d8a`) |
+| R13-18 | low | `cli.js` (`arrayBackend`) | With `id` in the schema two rows can get the same one, also by the automatic number; the second cannot be reached any more. | fixed (`2801d8a`) |
+| R13-19 | low | `cli.js` (`sqlBackend`) | Column names such as `order` or `shell-port` are not quoted: `add` and `set` fail with "Parameter count mismatch". | fixed (`2801d8a`) |
+| R13-20 | low | `cli.js` (`qobjectBackend`) | `objectName` declared in the schema of the node, as the comment recommends, stays empty. | fixed (`2801d8a`) |
+| R13-21 | low | `cli.js` (`replay`) | A line `js` in a script switches the user to JavaScript mode and takes the rest of the script for JavaScript; a line with a path moves the user there. With errors the summary "imported 1/2" is not shown. | fixed (`2801d8a`) |
+| R13-22 | low | `cli.js` (`helpText`) | `print detail` is documented and does nothing; `set ?` at a singleton asks for a selector; the help of a typed verb does not name its parameters; a verb of the node with the name of a built-in one is listed twice and has the help of that. | fixed (`2801d8a`) |
+| R13-23 | low | `cli.js` (`parseLine`, `complete`) | `ip/firewall print` is an unknown verb, and Tab offers the children of the root there. | fixed (`2801d8a`) |
+| R13-24 | low | `cli.js` (`buildNode`, `normalizeField`) | Not checked when the tree is built: a verb named `import` or `js`, which never runs, or like a child; default values against their type; a type named `constructor`. | fixed (`2801d8a`) |
+| R13-25 | low | `cli.js` (`liveBackend`) | A function that returns nothing gives "Cannot read property 'length' of null"; `id` is written into the rows of the caller; `add` says "read-only" also when `set` works. | fixed (`2801d8a`) |
+| R13-26 | low | `cli.js` (`subscribe`) | Who unsubscribes while a change is reported makes the next subscriber miss it; the backend stays connected after the last one has gone. | fixed (`2801d8a`) |
+| R13-27 | low | `cli.js` (`runTui`, `runView`) | `file://` plus the path as it is: with `#`, `?` or `%` in a folder name the front-end is not found. | fixed (`2801d8a`) |
+| R13-28 | low | `cli.js` (`columnWidths`) | Columns are measured in characters, not cells: Chinese or Japanese names and emoji shift the rest of the row. | fixed (`2801d8a`) |
+| R13-29 | low | `cli-tui.qml`, `repl-tui.qml` | Ctrl-C with a half typed line ends the session, as plan 018 has it. Shells and the REPL of Node only drop the line; the typed text is lost by habit. A question of taste, not a fault. | fixed (`2801d8a`) |
+| R13-30 | low | docs | `docs/wui/cli-web.md` says `cli.js` is not installed. There is no user documentation for `qorejs/cli`, `qorejs/test` and `qr.js`. Comments name a file `cli-form.qml` that does not exist and call the web view missing. | fixed (`2801d8a`) |
+| R13-31 | medium | `tui-screen-base.cpp`, `repl-tui.qml`, `cli-tui.qml` | Found while fixing R13-29: at a real terminal the screen ends the process on every Ctrl-C, whatever the handler does. Ctrl-C in a modal ended the whole session, although the documentation says it only ends the modal. The tests used a headless terminal, where this does not happen. | fixed (`2801d8a`) |
 
 ## Status record
 
@@ -882,6 +883,22 @@ Carried over to later slices:
   Tests in `test-cli.js`; both fail on the library from before.
 - The tables of `qr.js` were compared with the published ones, and the normal terminal picture
   module by module with the matrix.
-- Full suite: 386 tests, 0 failed, 3 skipped.
+- R13-3 to R13-31 fixed, with the ten behaviour changes that were agreed. Decided on the way:
+  - A value with a line break is exported again, in quotes with `\n`. This replaces the comment line
+    of R13-2.
+  - Free-form verbs (`params: []`) get `opts.args` without the quotes and, new, `opts.rawArgs` as
+    typed. `cli.quote()` puts back the quotes that a shell took; `rtt-cli.js` and `cli-admin.js`
+    need it.
+  - A backend may have `begin()`; only the SQL one does. In a transaction of the script it starts
+    none and says how many rows were written.
+  - An `add` form shows `(none)` for an enum until one is chosen.
+  - `TuiScreenBase::createItem()` makes an item whose signals are connected before
+    `Component.onCompleted` runs (R13-8). `quitOnInterrupt: false` leaves the end of the program to
+    the handler of `interrupted` (R13-31); the default is as before.
+- Checks: full suite 390 tests, 0 failed, 3 skipped; 25 tests of the CLI, REPL, modals and QR codes
+  under AddressSanitizer and UBSAN without a report. New: `test-test.js`, `test-cli-view-form.js`,
+  `test-cli-modal-host.js`, `test-cli-ctrlc.sh`, `docs/qorejs/15-cli.md`, and cases in the CLI, QR,
+  REPL and installation tests. On the old code the new and extended tests fail; the installation
+  test was not run there.
 - Parked for slice 15: a verb that returns a promise prints `[object Promise]` and its failure is
   not seen; one session (`cwd`, indices, `js` mode) per tree, shared by all who hold it.
