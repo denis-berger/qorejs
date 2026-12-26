@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **in progress** — slices 0-10 done, slice 11 reviewed. Baseline commit: `bb7b308`.
+Status: **in progress** — slices 0-11 done. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -24,7 +24,7 @@ changes to a finished slice need only a diff review from there.
 | 8 | Core bindings, SQL, serial | `lib/qt-bindings/*.{h,cpp}`, `sql`, `serial` | 3.3k | done | `b3e29c6` |
 | 9 | TUI terminal layer | `lib/tui/{terminal,vt,input,render}` | 3.9k | done | `b9cf41c` |
 | 10 | TUI item/screen core | `lib/tui/*.{h,cpp}` | 6.4k | done | `828563d` |
-| 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | reviewed, triage | `ca398dc` |
+| 11 | TUI widgets | `lib/tui/widgets`, `lib/tui-qml` | 7.7k | done | `ca398dc` |
 | 12 | Logging + `Qore` singletons | `lib/log`, `lib/log-view`, `lib/qore-qml` | 3.8k | open | |
 | 13 | CLI + remaining JS libs | `lib/cli.js`, `lib/cli-*.qml`, `lib/modal-host.js`, `lib/qr.js`, `lib/test.js` | 3.2k | open | |
 | 14 | Test gaps, examples, docs drift, packaging, CI | `tests`, `examples`, `docs`, `buildroot`, `packaging`, `cmake`, `scripts`, `.github` | sampled | open | |
@@ -298,31 +298,31 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R10-21 | low | `tui-painter.cpp` (`text`), `tui-item.cpp` (`mapToStyle`, `cursorInfo`), `tui-theme.cpp` (`parseMap`) | A text that starts left of its item is drawn over the neighbour, against the docs. `resolveMuted({ attrs: 1 })` gives black on black, a color as text (`"#ff0000"`) is black, a wrong theme name says nothing. A cursor at column -1 is shown in the first column. | fixed (`d7ac4a1`) |
 | R10-22 | low | `tui-item.cpp` (`setFocus`) | A script cannot move the focus to an item with `focus: true`: setting it again does nothing, and there is no `forceActiveFocus()` as in QtQuick. | fixed (`d7ac4a1`) |
 | R10-23 | critical | `tui-repeater.cpp`, `tui-item.cpp` (`instantiateSkinAppearance`) | A `delegate` or a skin entry made with `Qt.createComponent(file)` crashes the process: such a component has no context of its own, and one is made from a null pointer. With a skin of that kind the process also crashes when it ends with the screen open. | fixed (`7fa0168`) |
-| R11-1 | medium | `widgets/tui-terminal-view.cpp` (`wheelEvent`, `keyEvent`) | Found with slice 9: paging back is turned around. `Shift+PgUp` and the wheel up do nothing, `Shift+PgDn` and the wheel down go into the history. | open (slice 11) |
-| R11-2 | low | `widgets/tui-terminal-view.cpp` (`rowText`) | Found with slice 9: "one displayed row as text" has the spaces on its left cut off, so an indented line cannot be told from one that is not. | open (slice 11) |
+| R11-1 | medium | `widgets/tui-terminal-view.cpp` (`wheelEvent`, `keyEvent`) | Found with slice 9: paging back is turned around. `Shift+PgUp` and the wheel up do nothing, `Shift+PgDn` and the wheel down go into the history. | fixed (slice 11 batch) |
+| R11-2 | low | `widgets/tui-terminal-view.cpp` (`rowText`) | Found with slice 9: "one displayed row as text" has the spaces on its left cut off, so an indented line cannot be told from one that is not. | fixed (slice 11 batch) |
 | R11-3 | critical | `widgets/radio.h` (`m_set`) | Found with slice 10: a `RadioButton` keeps a raw pointer to its `RadioSet`, also after it moved to another item. When the set is destroyed then, the next frame crashes the process. | fixed (`6189075`) |
-| R11-4 | medium | `widgets/viewport.cpp` (`paintSubTree`) | Found with slice 10: in a `ScrollView` a box with `border: true` has no border, and a `Popup` that is declared in one is drawn in its content too, where it moves with the scrolling. | open (slice 11) |
-| R11-5 | high | `list.cpp`, `selectionlist.cpp`, `table.cpp`, `tree.cpp`, `radio.cpp` (`setCurrentIndex`) | `List { model: ["a", "b"]; currentIndex: 1 }` starts at 0: the engine sets plain values first, and the index is clamped to a model that is not there yet. All five widgets; a bound index sometimes works. | open |
-| R11-6 | high | `input.cpp`, `lib/tui-qml/Input.qml` | `Input` counts one cell for each character. With wide ones (Chinese, Japanese, emoji) the cursor stands in the middle of the text, a click sets the wrong position, and a text that is wider than the field does not scroll. | open |
-| R11-7 | high | `list.cpp`, `selectionlist.cpp`, `table.cpp`, `tree.cpp`, `textedit.cpp` (`ensureVisible`) | The scroll position is only looked at when the index changes. When the window or the widget gets lower, the current row (in a `TextEdit` the cursor) is out of view. When a scrolled list gets fewer rows, only the last one is shown, with room for all; the same when the widget gets higher. | open |
-| R11-8 | high | `textedit.cpp` | A `TextEdit` does not scroll sideways: what is typed beyond the right edge is not shown, and the cursor is gone. Not in the docs. | open |
-| R11-9 | medium | all widgets that draw (`paint`, `mousePressEvent`, `cursorInfo`) | `border: true`, which the docs give for every widget, covers the first row and column of its content: `Label` and `Input` show nothing, a `List` starts with its second row, never shows its last one, and a click hits the row below. `padding` on a widget takes room but the content does not move. | open |
-| R11-10 | medium | `viewport.cpp` (`setScrollY`, `clampScroll`) | `scrollY` is clamped to the content of the last frame. A start value is lost, and adding lines and scrolling to the end in one go, as a log does, stops at the old end. `scrollYChanged` comes when nothing changed (Down at the end), and not when shorter content moves it. | open |
-| R11-11 | medium | `label.cpp` (`sizeLabel`, `paint`) | The docs say `text` honors `\n`. Without `wrap` a `Label` is one row and draws `one?two`. | open |
-| R11-12 | medium | `label.cpp` (`setLineCount`) | `lineCountChanged` is sent in the middle of the layout. What its handler changes in the tree is drawn with old places, one text over the other. | open |
-| R11-13 | medium | `input.cpp`, `textedit.cpp` (`keyEvent`) | In overwrite mode a letter typed on an emoji replaces half of it and leaves invalid text; an emoji replaces two letters. An emoji also gets past `maximumLength`. | open |
-| R11-14 | medium | `radio.cpp` | A `RadioSet` whose buttons change (`Repeater`, `destroy()`) loses its selection: nothing is checked, but `currentIndex` stays and `currentValue` names a button that is not. `changed()` is for changes by the user, but comes for `currentIndex = 1` in a script too. | open |
-| R11-15 | medium | `tree.cpp` (`afterStructureChange`, `setModel`) | `expand()` or `collapse()` of a node above the cursor puts the cursor on another node, without a signal for `currentNode`. The same model assigned again closes all branches. What is deeper than 100 levels is left out without a word. | open |
-| R11-16 | medium | `lib/tui-qml`, the C++ appearances in `progress.cpp` and `list.cpp` | The docs say the two skins render identically. `DefaultSkin` knows no `wrap` and no `\n` (`Label`), draws a `Progress` 10 cells wide whatever its width, shows `[obje` for a styled `Table` cell and drops emoji there, keeps the old width of a `Tree`, and drops the attributes of the base role in a selected row. A widget with children: `Progress` is cut to 10 cells, `List` has no highlight. | open |
-| R11-17 | medium | `textedit.cpp` (`acceptsTab`), `docs/tui/06-text-input.md` | Tab does not leave a `TextEdit` with `readOnly: true`, and does nothing there either. The docs say an arrow at a boundary leaves the widget; it never does, only Shift+Tab. | open |
-| R11-18 | medium | `button.cpp`, `checkbox.cpp`, `radio.cpp` and the lists (`mousePressEvent`) | Every mouse button presses a widget: a right click on a `Button` is `clicked()`, a middle click (paste in most terminals) toggles a `Checkbox`. | open |
-| R11-19 | medium | `scrollview.cpp`, `tui-screen-base.cpp` | The docs say scrolling brings the widget with the focus into view. Nothing does: a widget below the edge of a `ScrollView` can have the focus and stays out of view, and Tab passes over all that is not in view. | open |
-| R11-20 | medium | `canvas.cpp`, `docs/tui/07-scrolling-and-clipping.md` | What was drawn into a `Canvas` is gone when its size changes, so at every change of the window. `fg` and `bg` do nothing. The example in the docs, `drawCell(0, 0, "*")`, draws nothing: the character is a number. | open |
-| R11-21 | medium | `tui-terminal-view.cpp` | `Terminal.write()` drops a typed array without a word. Ctrl, Alt and Shift are lost on Delete, Insert, PgUp, PgDn and F1 to F12. While the user looks at the history, every new line moves it on. | open |
-| R11-22 | low | `viewport.cpp` (`paint`) | The content size is not limited: `contentWidth: 70000; contentHeight: 70000` crashes the process. | open |
-| R11-23 | low | `selectionlist.cpp` (`setModel`) | A new model of the same length changes `selectedItems` without `selectionChanged`. | open |
-| R11-24 | low | `spinner.cpp` | A `Spinner` that is not visible keeps drawing frames, 12 in a second. Without unicode it still draws braille characters, all other widgets have a plain form. | open |
-| R11-25 | low | several widgets | `[fg=#f00]` in `markup` is a dark green instead of red. `wrap` drops the indentation of a paragraph. A `Button` without a text takes four cells and draws nothing, a `Checkbox` takes one more than it draws. `TextEdit`: the CR of a CR LF text is a `?`, Up and Down forget the column over a short line. After Backspace an `Input` hides text that would fit. A click on a `Tree` whose handler replaces the model reads a row that is gone. Out-of-date comments; `Hbox`, `Vbox` and `Stack` in `DefaultSkin` are never asked for. | open |
+| R11-4 | medium | `widgets/viewport.cpp` (`paintSubTree`) | Found with slice 10: in a `ScrollView` a box with `border: true` has no border, and a `Popup` that is declared in one is drawn in its content too, where it moves with the scrolling. | fixed (slice 11 batch) |
+| R11-5 | high | `list.cpp`, `selectionlist.cpp`, `table.cpp`, `tree.cpp`, `radio.cpp` (`setCurrentIndex`) | `List { model: ["a", "b"]; currentIndex: 1 }` starts at 0: the engine sets plain values first, and the index is clamped to a model that is not there yet. All five widgets; a bound index sometimes works. | fixed (slice 11 batch) |
+| R11-6 | high | `input.cpp`, `lib/tui-qml/Input.qml` | `Input` counts one cell for each character. With wide ones (Chinese, Japanese, emoji) the cursor stands in the middle of the text, a click sets the wrong position, and a text that is wider than the field does not scroll. | fixed (slice 11 batch) |
+| R11-7 | high | `list.cpp`, `selectionlist.cpp`, `table.cpp`, `tree.cpp`, `textedit.cpp` (`ensureVisible`) | The scroll position is only looked at when the index changes. When the window or the widget gets lower, the current row (in a `TextEdit` the cursor) is out of view. When a scrolled list gets fewer rows, only the last one is shown, with room for all; the same when the widget gets higher. | fixed (slice 11 batch) |
+| R11-8 | high | `textedit.cpp` | A `TextEdit` does not scroll sideways: what is typed beyond the right edge is not shown, and the cursor is gone. Not in the docs. | fixed (slice 11 batch) |
+| R11-9 | medium | all widgets that draw (`paint`, `mousePressEvent`, `cursorInfo`) | `border: true`, which the docs give for every widget, covers the first row and column of its content: `Label` and `Input` show nothing, a `List` starts with its second row, never shows its last one, and a click hits the row below. `padding` on a widget takes room but the content does not move. | fixed (slice 11 batch) |
+| R11-10 | medium | `viewport.cpp` (`setScrollY`, `clampScroll`) | `scrollY` is clamped to the content of the last frame. A start value is lost, and adding lines and scrolling to the end in one go, as a log does, stops at the old end. `scrollYChanged` comes when nothing changed (Down at the end), and not when shorter content moves it. | fixed (slice 11 batch) |
+| R11-11 | medium | `label.cpp` (`sizeLabel`, `paint`) | The docs say `text` honors `\n`. Without `wrap` a `Label` is one row and draws `one?two`. | fixed (slice 11 batch) |
+| R11-12 | medium | `label.cpp` (`setLineCount`) | `lineCountChanged` is sent in the middle of the layout. What its handler changes in the tree is drawn with old places, one text over the other. | fixed (slice 11 batch) |
+| R11-13 | medium | `input.cpp`, `textedit.cpp` (`keyEvent`) | In overwrite mode a letter typed on an emoji replaces half of it and leaves invalid text; an emoji replaces two letters. An emoji also gets past `maximumLength`. | fixed (slice 11 batch) |
+| R11-14 | medium | `radio.cpp` | A `RadioSet` whose buttons change (`Repeater`, `destroy()`) loses its selection: nothing is checked, but `currentIndex` stays and `currentValue` names a button that is not. `changed()` is for changes by the user, but comes for `currentIndex = 1` in a script too. | fixed (slice 11 batch) |
+| R11-15 | medium | `tree.cpp` (`afterStructureChange`, `setModel`) | `expand()` or `collapse()` of a node above the cursor puts the cursor on another node, without a signal for `currentNode`. The same model assigned again closes all branches. What is deeper than 100 levels is left out without a word. | fixed (slice 11 batch) |
+| R11-16 | medium | `lib/tui-qml`, the C++ appearances in `progress.cpp` and `list.cpp` | The docs say the two skins render identically. `DefaultSkin` knows no `wrap` and no `\n` (`Label`), draws a `Progress` 10 cells wide whatever its width, shows `[obje` for a styled `Table` cell and drops emoji there, keeps the old width of a `Tree`, and drops the attributes of the base role in a selected row. A widget with children: `Progress` is cut to 10 cells, `List` has no highlight. | fixed (slice 11 batch) |
+| R11-17 | medium | `textedit.cpp` (`acceptsTab`), `docs/tui/06-text-input.md` | Tab does not leave a `TextEdit` with `readOnly: true`, and does nothing there either. The docs say an arrow at a boundary leaves the widget; it never does, only Shift+Tab. | fixed (slice 11 batch) |
+| R11-18 | medium | `button.cpp`, `checkbox.cpp`, `radio.cpp` and the lists (`mousePressEvent`) | Every mouse button presses a widget: a right click on a `Button` is `clicked()`, a middle click (paste in most terminals) toggles a `Checkbox`. | fixed (slice 11 batch) |
+| R11-19 | medium | `scrollview.cpp`, `tui-screen-base.cpp` | The docs say scrolling brings the widget with the focus into view. Nothing does: Tab gives the focus to a widget below the edge of a `ScrollView`, and it stays out of view. The docs also say Tab passes over what is not in view; only the arrows do. | fixed (slice 11 batch) |
+| R11-20 | medium | `canvas.cpp`, `docs/tui/07-scrolling-and-clipping.md` | What was drawn into a `Canvas` is gone when its size changes, so at every change of the window. `fg` and `bg` do nothing. The example in the docs, `drawCell(0, 0, "*")`, draws nothing: the character is a number. | fixed (slice 11 batch) |
+| R11-21 | medium | `tui-terminal-view.cpp` | `Terminal.write()` drops a typed array without a word. Ctrl, Alt and Shift are lost on Delete, Insert, PgUp, PgDn and F1 to F12. While the user looks at the history, every new line moves it on. | fixed (slice 11 batch) |
+| R11-22 | low | `viewport.cpp` (`paint`) | The content size is not limited: `contentWidth: 70000; contentHeight: 70000` crashes the process. | fixed (slice 11 batch) |
+| R11-23 | low | `selectionlist.cpp` (`setModel`) | A new model of the same length changes `selectedItems` without `selectionChanged`. | fixed (slice 11 batch) |
+| R11-24 | low | `spinner.cpp` | A `Spinner` that is not visible keeps drawing frames, 12 in a second. Without unicode it still draws braille characters, all other widgets have a plain form. | fixed (slice 11 batch) |
+| R11-25 | low | several widgets | `[fg=#f00]` in `markup` is a dark green instead of red. `wrap` drops the indentation of a paragraph. A `Button` without a text takes four cells and draws nothing, a `Checkbox` takes one more than it draws. `TextEdit`: the CR of a CR LF text is a `?`, Up and Down forget the column over a short line. After Backspace an `Input` hides text that would fit. A click on a `Tree` whose handler replaces the model reads a row that is gone. Out-of-date comments; `Hbox`, `Vbox` and `Stack` in `DefaultSkin` are never asked for. | fixed (slice 11 batch) |
 
 ## Status record
 
@@ -746,6 +746,34 @@ Carried over to later slices:
   crashes the old build.
 - Checks: full suite 367 tests, 0 failed, 3 skipped; the radio tests under AddressSanitizer without
   a report.
-- For slice 15: `List`, `SelectionList`, `Table` and `Tree` are four copies of the same scrolling,
-  keys, mouse and row colors, each drawn twice in C++ and once in QML. The text of the last column
-  in a `ScrollView` is under the scroll bar.
+- R11-1, R11-2 and R11-4 to R11-25 fixed as one batch. The findings were the same in many widgets
+  because the code was there many times, so it is there once now: `TuiRowView` is the base of
+  `List`, `SelectionList`, `Table` and `Tree`; a widget draws its look in one function, for itself
+  and beside children; the QML twins ask their host for rows, styles and cells. The rules are in
+  `lib/tui/CLAUDE.md`.
+- New tests: `test-tui-widget-frame.js`, `test-tui-row-index.js`, `test-tui-radio-set.js`,
+  `test-tui-tree-cursor.js`, `test-tui-text-cells.js`, `test-tui-viewport.js`,
+  `test-tui-label-lines.js`, `test-tui-skin-twins.js`, `test-tui-mouse-buttons.js`,
+  `test-tui-small-widgets.js` and `test-tui-terminal-view.js`, all in `tests/tui/`. Each fails on
+  the old build. `test-tui-skin-twins.js` draws 21 documents without a skin, with a child and with
+  `DefaultSkin`, and compares the bytes.
+- Checks: full suite 378 tests, 0 failed, 3 skipped; 179 terminal and serve tests under
+  AddressSanitizer and UBSAN without a report (`test-serve-slow-peer.sh` left out as before).
+  `test-serve-protocol.sh` is over its memory limit there: the sanitizer holds freed memory. With
+  `quarantine_size_mb=1` it passes, and in the normal build the memory grows by 0 to 1.6 MB, 16 are
+  allowed. All examples in `examples/tui/` drawn at two sizes with the old and the new build: only
+  the changes below. A frame of a `ScrollView` with 10000 lines takes 2.1 ms, 6.7 before. **Not
+  checked by hand in a real terminal.**
+- Behaviour changes: `border` and `padding` of a widget move its content inside; a `TextEdit`
+  scrolls sideways, and Tab leaves a read-only one; only the left mouse button presses a widget;
+  the view of a `ScrollView` follows the focus; `RadioSet.changed()` comes only for changes by the
+  user; a `Label` with `\n` takes several rows without `wrap`; a `Canvas` keeps its drawing when its
+  size changes, and its `fg` and `bg` take effect; a `Tree` keeps its cursor on the same node.
+- Smaller ones: `currentIndex`, `cursorPosition` and `scrollY` may be set before the model, the text
+  or the content is there; a `Checkbox` is one cell narrower; the `text` of a `TextEdit` has `\n`
+  for CR LF; `maximumLength` counts an emoji as two; new lines in a `Terminal` do not move the
+  history that is looked at; `drawCell()`, `p.cell()` and `p.fill()` take the character as text;
+  `currentNodeChanged` is new; a hidden `Spinner` stands still; `DefaultSkin` has no entries for
+  `Hbox`, `Vbox` and `Stack`, which never had an effect.
+- For slice 15: `_paintStyled` is there twice in `lib/tui-qml`. The text of the last column in a
+  `ScrollView` is under the scroll bar.
