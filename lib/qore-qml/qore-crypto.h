@@ -7,8 +7,8 @@
 
 // `Crypto` — host-portable UUID + secure-random singleton. Replaces Python
 // `uuid`/`secrets`/`random` and Node `crypto.randomUUID`/`randomBytes`.
-// V4 only has Math.random (not crypto-grade, no bytes); QRandomGenerator fills
-// the gap. Pure QtCore.
+// V4 only has Math.random (not crypto-grade, no bytes); the random numbers of the
+// operating system fill the gap. Pure QtCore.
 class QoreCrypto : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Crypto)
@@ -20,7 +20,7 @@ public:
     // RFC 4122 v4 UUID without surrounding braces (e.g. "10b6...-...").
     Q_INVOKABLE QString randomUUID() const;
 
-    // n cryptographically-seeded random bytes as an ArrayBuffer (QByteArray
+    // n random bytes, good for keys and tokens, as an ArrayBuffer (QByteArray
     // auto-converts). Returns an empty buffer for n <= 0.
     Q_INVOKABLE QByteArray randomBytes(int n) const;
 
@@ -29,6 +29,6 @@ public:
     Q_INVOKABLE qint64 randomInt(int hi) const;
     Q_INVOKABLE qint64 randomInt(int lo, int hi) const;
 
-    // Uniform double in [0, 1) (crypto-seeded; unlike Math.random).
+    // Uniform double in [0, 1) (crypto-grade; unlike Math.random).
     Q_INVOKABLE double randomDouble() const;
 };

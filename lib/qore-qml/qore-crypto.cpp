@@ -4,8 +4,18 @@
 
 #include <QRandomGenerator>
 #include <QUuid>
+#include <QVarLengthArray>
 
-#include <cstring>
+namespace {
+
+// Of the operating system. QRandomGenerator::global() is a Mersenne Twister: who has seen
+// 624 numbers of it knows all others, before and after.
+QRandomGenerator* generator()
+{
+    return QRandomGenerator::system();
+}
+
+} // namespace
 
 QString QoreCrypto::randomUUID() const
 {
@@ -16,37 +26,27 @@ QByteArray QoreCrypto::randomBytes(int n) const
 {
     if (n <= 0)
         return toScript({});
-    // QRandomGenerator::fillRange requires a 32/64-bit element type, so fill in
-    // 4-byte chunks and copy the remainder rather than over a quint8 buffer.
-    QByteArray out(n, Qt::Uninitialized);
-    auto* gen = QRandomGenerator::global();
-    int i = 0;
-    for (; i + 4 <= n; i += 4) {
-        const quint32 v = gen->generate();
-        std::memcpy(out.data() + i, &v, 4);
-    }
-    if (i < n) {
-        const quint32 v = gen->generate();
-        std::memcpy(out.data() + i, &v, n - i);
-    }
-    return out;
+    // fillRange() wants whole numbers.
+    QVarLengthArray<quint32, 64> words(n / 4 + 1);
+    generator()->fillRange(words.data(), words.size());
+    return QByteArray(reinterpret_cast<const char*>(words.constData()), n);
 }
 
 qint64 QoreCrypto::randomInt(int hi) const
 {
     if (hi <= 0)
         return 0;
-    return QRandomGenerator::global()->bounded(quint32(hi));
+    return generator()->bounded(quint32(hi));
 }
 
 qint64 QoreCrypto::randomInt(int lo, int hi) const
 {
     if (hi <= lo)
         return lo;
-    return QRandomGenerator::global()->bounded(lo, hi);
+    return generator()->bounded(lo, hi);
 }
 
 double QoreCrypto::randomDouble() const
 {
-    return QRandomGenerator::global()->generateDouble();
+    return generator()->generateDouble();
 }

@@ -36,7 +36,7 @@ All five are singletons — call methods directly on the name, no `new`.
 | Method | |
 |--------|---|
 | `Crypto.randomUUID()` | RFC 4122 v4 UUID (no braces) |
-| `Crypto.randomBytes(n)` | `n` crypto-seeded bytes → `ArrayBuffer` |
+| `Crypto.randomBytes(n)` | `n` bytes of the operating system's random numbers, good for keys and tokens → `ArrayBuffer` |
 | `Crypto.randomInt(hi)` / `Crypto.randomInt(lo, hi)` | uniform int in `[lo, hi)` |
 | `Crypto.randomDouble()` | uniform `[0, 1)` |
 
@@ -63,7 +63,7 @@ Hidden files are included; `.` / `..` are not; symlinks aren't followed in
 | `Fs.walk(dir[, filters])` | recursive **file paths** (no dirs), sorted |
 | `Fs.glob(pattern)` | matched **paths** (`Fs.glob("/etc/*.conf")`) |
 | `Fs.copy(src, dst)` / `Fs.move(src, dst)` | single file (move works on dirs too) |
-| `Fs.remove(path)` / `Fs.removeTree(dir)` | file / recursive dir |
+| `Fs.remove(path)` / `Fs.removeTree(dir)` | file / recursive dir. `removeTree` refuses an empty path, a file and a link to a directory |
 | `Fs.copyTree(src, dst)` | recursive copy (symlinks copied as files) |
 | `Fs.mkpath(dir)` | create dir and parents |
 

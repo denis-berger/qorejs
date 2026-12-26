@@ -49,7 +49,9 @@ public:
     Q_INVOKABLE bool copy(const QString& src, const QString& dst) const;       // QFile::copy (single file)
     Q_INVOKABLE bool move(const QString& src, const QString& dst) const;       // QFile::rename (file or dir)
     Q_INVOKABLE bool remove(const QString& path) const;                        // QFile::remove (single file)
-    Q_INVOKABLE bool removeTree(const QString& dir) const;                     // shutil.rmtree
+    // shutil.rmtree. False, and nothing removed, for an empty path, a file and a link to a
+    // directory; true for what is not there.
+    Q_INVOKABLE bool removeTree(const QString& dir) const;
     Q_INVOKABLE bool copyTree(const QString& src, const QString& dst) const;   // recursive copy
     Q_INVOKABLE bool mkpath(const QString& dir) const;                         // os.makedirs
 };

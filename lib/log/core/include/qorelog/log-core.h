@@ -68,7 +68,8 @@ public:
     // Main thread only; timestampMs == 0 is stamped now.
     void inject(const LogRecord& r);
 
-    // Takes ownership.
+    // Takes ownership: until removeBackend(), or as long as the process lives. What a
+    // backend has to finish it does on aboutToQuit, its destructor does not run then.
     void addBackend(LogBackend* b);
 
     // Unregisters and deletes; safe while another thread is fanning out.

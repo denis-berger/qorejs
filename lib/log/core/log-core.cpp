@@ -24,8 +24,10 @@ LogCore* LogCore::instance()
 {
     // Thread affinity = first caller's thread, which must be the main thread
     // (flushDeferred and logged() run there).
-    static LogCore core;
-    return &core;
+    // Never destroyed: messages come until the process is gone, from the sockets of
+    // its own backends too.
+    static LogCore* const core = new LogCore;
+    return core;
 }
 
 QtMessageHandler LogCore::s_prev = nullptr;
@@ -133,7 +135,7 @@ void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
     core->fanOut(rec);
 
     // One queued flush per burst, however many records or threads.
-    if (core->m_flushScheduled.testAndSetOrdered(0, 1))
+    if (!QCoreApplication::closingDown() && core->m_flushScheduled.testAndSetOrdered(0, 1))
         QMetaObject::invokeMethod(core, &LogCore::flushDeferred,
                                   Qt::QueuedConnection);
 }

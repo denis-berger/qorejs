@@ -88,7 +88,16 @@ bool QoreFs::remove(const QString& path) const
 
 bool QoreFs::removeTree(const QString& dir) const
 {
-    return QDir(dir).removeRecursively();
+    // For QDir an empty path (also an undefined in the script) is the working directory.
+    if (dir.isEmpty())
+        return false;
+    // Without the slash at the end, which would follow a link. Emptying the directory a
+    // link points to is not what removes the link.
+    const QString path = QDir::cleanPath(dir);
+    const QFileInfo info(path);
+    if (info.isSymLink() || (info.exists() && !info.isDir()))
+        return false;
+    return QDir(path).removeRecursively();
 }
 
 bool QoreFs::copyTree(const QString& src, const QString& dst) const
