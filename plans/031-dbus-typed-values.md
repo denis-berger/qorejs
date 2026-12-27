@@ -1,6 +1,7 @@
 # Qore.DBus — typed values, timeout, sender
 
-Status: **decided** (2026-12-27), nothing built yet. The recommendations of §6 were accepted.
+Status: **decided** (2026-12-27), the recommendations of §6 were accepted. Slice 1 done
+(2026-12-27), see the status record at the end.
 From review finding R15-12 (`plans/030-global-review.md`).
 
 ## 1. Goal
@@ -162,3 +163,15 @@ private bus, as in `tests/test-dbus-binding.sh`.
      in Qt. Recommended with slice 2.
 
 Not planned: unix file descriptors (`h`), 64-bit numbers above 2^53, types for decoded values.
+
+## Status record
+
+**Slice 1, typed values (2026-12-27).** As in §3.1 and §3.2. Decided or found on the way:
+
+- QML needs no function of its own: `new DBusVariant(value, type)` works under `qoreml` and `qorejs`.
+- `ay` also takes a typed array (`Uint8Array`), as the other bindings do. It took an `ArrayBuffer`
+  only.
+- `new QDBusVariant(new QDBusVariant(1, "y"))` is a variant in a variant: the natural type of a
+  `QDBusVariant` is `v`.
+- An object or array without a type in a `v` was refused in a call with a signature and is now sent
+  (`a{sv}`, `av`), so `{ b: {} }` in an `aa{sv}` is no error any more.

@@ -1,6 +1,7 @@
 #include "dbus-marshal.h"
 
 #include "js-args.h"
+#include "js-dbus-variant.h"
 
 #include <QDBusArgument>
 #include <QDBusMetaType>
@@ -317,25 +318,6 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
         *out = QVariant::fromValue(QDBusSignature(v.toString()));
         return true;
     }
-    case 'v': {
-        // The inner type follows the JS value.
-        if (v.isString()) {
-            *out = QVariant::fromValue(QDBusVariant(v.toString()));
-            return detail::isText(v.toString(), err);
-        }
-        if (v.isBool())    { *out = QVariant::fromValue(QDBusVariant(v.toBool()));   return true; }
-        if (v.isNumber())  { *out = QVariant::fromValue(QDBusVariant(v.toNumber())); return true; }
-        // An ArrayBuffer rides as 'ay' — BlueZ's a{qv}/a{sv} payloads.
-        const QVariant bytes = v.toVariant();
-        if (bytes.typeId() == QMetaType::QByteArray) {
-            *out = QVariant::fromValue(QDBusVariant(bytes.toByteArray()));
-            return true;
-        }
-        *err = QStringLiteral(
-                   "D-Bus type 'v': only string/bool/number/ArrayBuffer variant payloads "
-                   "are supported");
-        return false;
-    }
     default:
         *err = QStringLiteral("unsupported D-Bus type code '%1'").arg(dbusType);
         return false;
@@ -418,9 +400,8 @@ bool bytesFrom(const QJSValue& v, QByteArray* out, QString* err)
         *out = v.toString().toUtf8();
         return true;
     }
-    const QVariant var = v.toVariant();
-    if (var.typeId() == QMetaType::QByteArray) {          // an ArrayBuffer
-        *out = var.toByteArray();
+    if (const auto bytes = bytesOf(v)) {
+        *out = *bytes;
         return true;
     }
     if (v.isArray()) {
@@ -470,9 +451,42 @@ bool keyFrom(const QString& name, const QString& t, QJSValue* key, QString* err)
     return ok;
 }
 
-bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
+// The bus closes the connection of a sender whose message is nested deeper.
+constexpr int kMaxContainers = 64;
+
+bool withinDepth(int containers, QString* err)
+{
+    if (containers <= kMaxContainers)
+        return true;
+    *err = QStringLiteral("nested too deeply for D-Bus");
+    return false;
+}
+
+const JsDBusVariant* typedValue(const QJSValue& v)
+{
+    return v.isQObject() ? qobject_cast<const JsDBusVariant*>(v.toQObject()) : nullptr;
+}
+
+bool variantContent(const QJSValue& v, int containers, QVariant* out, QString* err);
+
+// `containers`: how many are around the value. The signature limits only those it names,
+// a value inside a variant brings its own and can contain itself.
+bool encode(const QJSValue& v, const QString& t, int containers, Encoded* out, QString* err)
 {
     out->type = t;
+    if (!withinDepth(containers, err))
+        return false;
+    if (t == u"v") {
+        QVariant content;
+        if (!variantContent(v, containers + 1, &content, err))
+            return false;
+        out->scalar = QVariant::fromValue(QDBusVariant(content));
+        return true;
+    }
+    if (typedValue(v)) {
+        *err = QStringLiteral("a QDBusVariant fits only the D-Bus type 'v', not '%1'").arg(t);
+        return false;
+    }
     if (t.size() == 1)
         return jsValueToArgument(v, t[0], &out->scalar, err);
     if (t == u"ay") {
@@ -498,8 +512,8 @@ bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
             it.next();
             QJSValue key;
             Encoded ek, ev;
-            if (!keyFrom(it.name(), k, &key, err) || !encode(key, k, &ek, err)
-                || !encode(it.value(), val, &ev, err)) {
+            if (!keyFrom(it.name(), k, &key, err) || !encode(key, k, containers + 2, &ek, err)
+                || !encode(it.value(), val, containers + 2, &ev, err)) {
                 *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
                 return false;
             }
@@ -521,7 +535,7 @@ bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
         const quint32 n = v.property(QStringLiteral("length")).toUInt();
         for (quint32 i = 0; i < n; ++i) {
             Encoded item;
-            if (!encode(v.property(i), el, &item, err)) {
+            if (!encode(v.property(i), el, containers + 1, &item, err)) {
                 *err = QStringLiteral("[%1]: %2").arg(i).arg(*err);
                 return false;
             }
@@ -543,7 +557,7 @@ bool encode(const QJSValue& v, const QString& t, Encoded* out, QString* err)
         }
         for (qsizetype i = 0; i < members.size(); ++i) {
             Encoded item;
-            if (!encode(v.property(quint32(i)), members[i], &item, err))
+            if (!encode(v.property(quint32(i)), members[i], containers + 1, &item, err))
                 return false;
             out->items << item;
         }
@@ -597,14 +611,31 @@ void write(QDBusArgument& arg, const Encoded& e)
     }
 }
 
-// The bus closes the connection of a sender whose message is nested deeper.
-constexpr int kMaxContainers = 64;
+bool encodeTo(const QJSValue& v, const QString& t, int containers, QVariant* out, QString* err)
+{
+    Encoded e;
+    if (!encode(v, t, containers, &e, err))
+        return false;
+    if (e.scalar.isValid()) {               // QByteArray marshals as ay itself
+        *out = e.scalar;
+        return true;
+    }
+    QDBusArgument arg;
+    write(arg, e);
+    *out = QVariant::fromValue(arg);
+    return true;
+}
 
 bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
 {
-    if (containers > kMaxContainers) {
-        *err = QStringLiteral("nested too deeply for D-Bus");
+    if (!withinDepth(containers, err))
         return false;
+    if (typedValue(v)) {                                    // v
+        QVariant content;
+        if (!variantContent(v, containers + 1, &content, err))
+            return false;
+        *out = QVariant::fromValue(QDBusVariant(content));
+        return true;
     }
     if (v.isUndefined() || v.isNull() || v.isCallable()) {
         *err = QStringLiteral("%1 has no D-Bus form")
@@ -620,7 +651,7 @@ bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
         const quint32 n = v.property(QStringLiteral("length")).toUInt();
         for (quint32 i = 0; i < n; ++i) {
             QVariant item;
-            if (!natural(v.property(i), containers + 2, &item, err)) {
+            if (!variantContent(v.property(i), containers + 2, &item, err)) {
                 *err = QStringLiteral("[%1]: %2").arg(i).arg(*err);
                 return false;
             }
@@ -644,7 +675,8 @@ bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
     while (it.hasNext()) {
         it.next();
         QVariant item;
-        if (!detail::isText(it.name(), err) || !natural(it.value(), containers + 3, &item, err)) {
+        if (!detail::isText(it.name(), err)
+            || !variantContent(it.value(), containers + 3, &item, err)) {
             *err = QStringLiteral("key '%1': %2").arg(it.name(), *err);
             return false;
         }
@@ -652,6 +684,26 @@ bool natural(const QJSValue& v, int containers, QVariant* out, QString* err)
     }
     *out = map;
     return true;
+}
+
+// What a variant for `v` holds: the value of a QDBusVariant as its type, any other as its
+// natural one. Bare, since Qt puts each element of an av or a{sv} into a variant itself.
+bool variantContent(const QJSValue& v, int containers, QVariant* out, QString* err)
+{
+    const JsDBusVariant* typed = typedValue(v);
+    if (!typed)
+        return natural(v, containers, out, err);
+    const QString type = typed->signature();
+    if (type.isEmpty())
+        return natural(typed->variant(), containers, out, err);
+    QStringList types;
+    if (!splitSignature(type, &types, err))
+        return false;
+    if (types.size() != 1) {
+        *err = QStringLiteral("'%1' is not one complete D-Bus type").arg(type);
+        return false;
+    }
+    return encodeTo(typed->variant(), type, containers, out, err);
 }
 
 } // namespace
@@ -689,17 +741,7 @@ bool splitSignature(const QString& sig, QStringList* types, QString* err)
 
 bool encodeArgument(const QJSValue& v, const QString& t, QVariant* out, QString* err)
 {
-    Encoded e;
-    if (!encode(v, t, &e, err))
-        return false;
-    if (e.scalar.isValid()) {               // QByteArray marshals as ay itself
-        *out = e.scalar;
-        return true;
-    }
-    QDBusArgument arg;
-    write(arg, e);
-    *out = QVariant::fromValue(arg);
-    return true;
+    return encodeTo(v, t, 0, out, err);
 }
 
 bool naturalArgument(const QJSValue& v, QVariant* out, QString* err)

@@ -143,6 +143,13 @@ public:
   without). Test: `tests/test-dbus-crash.sh`. Array and dict elements need a Qt metatype
   (`metaTypeFor`), so arrays of structs are refused. Small ints go in a
   `QVariant` via `fromValue` — `QVariant(ushort)` silently becomes `int`.
+  What a variant holds is made by `variantContent()` only: bare, because Qt wraps each
+  element of a `QVariantMap` / `QVariantList` itself (a `QDBusVariant` in there arrives as
+  a variant in a variant). A variant brings its own type, so depth is counted, not left to
+  the signature.
+- A Q_INVOKABLE constructor that takes one `QJSValue` makes QML register the type as a
+  value type, which does not compile for a QObject: delete the `QJSValue&&` overload
+  (`js-dbus-variant.h`). `new` works in QML too, and warns for a `QML_UNCREATABLE` type.
 - **DBus export** (`DBusConnection.exportObject`, `QDBusVirtualObject`): answer
   `Introspect` and `org.freedesktop.DBus.Properties` yourself (properties are
   served by `handleProperties`; `GetAll` replies a bare-valued `QVariantMap` —

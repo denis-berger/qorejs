@@ -8,6 +8,8 @@
 #             subscription keeps no process; unregister() gives the memory back
 #   buses     names of buses, and a `bus` that changes after an export
 #   tree      Introspect and GetManagedObjects across two DBusConnections
+#   variants  values with a type of their own, sent and answered
+#             (plans/031-dbus-typed-values.md)
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
@@ -149,9 +151,29 @@ Get ok 9
 Quit ok " '"$BIN" served.js & sed "s/ *| */|/g" asked | python3 call.py |
     sed -E "s/^((Big|BigT|Key|BoolKey) DBus.InvalidArgs) .*/\1/"; wait'
 
+# kinds.py: what a value was on the wire. A variant is "<type>", one in another "<<type>>".
+cat >"$tmp/kinds.py" <<'PY'
+import dbus
+CODES = [(dbus.Byte, "y"), (dbus.Boolean, "b"), (dbus.Int16, "n"), (dbus.UInt16, "q"), (dbus.Int32, "i"),
+         (dbus.UInt32, "u"), (dbus.Int64, "x"), (dbus.UInt64, "t"), (dbus.Double, "d"),
+         (dbus.ObjectPath, "o"), (dbus.Signature, "g"), (dbus.String, "s")]
+def kind(v):
+    if isinstance(v, dbus.Dictionary):
+        t = "a{" + str(v.signature) + "}" + ("[" + " ".join(sorted("%s=%s" % (k, kind(x)) for k, x in v.items())) + "]" if v.signature[1:] == "v" else "")
+    elif isinstance(v, dbus.Array):
+        t = "a" + str(v.signature) + ("[" + " ".join(map(kind, v)) + "]" if v.signature == "v" else "")
+    elif isinstance(v, dbus.Struct):
+        t = "(" + "".join(map(kind, v)) + ")"
+    else:
+        t = next(c for k, c in CODES if isinstance(v, k))
+    n = v.variant_level
+    return "<" * n + t + ">" * n
+PY
+
 # --- calls and lifetime: a python peer
 cat >"$tmp/peer.py" <<'PY'
 import os, dbus, dbus.lowlevel as low, dbus.service
+from kinds import kind
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 DBusGMainLoop(set_as_default=True)
@@ -161,6 +183,8 @@ class Peer(dbus.service.Object):
     def Slow(self, ok, err): GLib.timeout_add(400, lambda: (ok(), False)[1])
     @dbus.service.method("p.q")
     def Void(self): pass
+    @dbus.service.method("p.q", out_signature="s")
+    def Kinds(self, *a): return " ".join(map(kind, a))
     @dbus.service.method("p.q")
     def Emit(self): self.Sig()
     @dbus.service.signal("p.q")
@@ -251,6 +275,130 @@ slow answered []
 memory bounded
 1 uncaught' 'bash with-peer lifetime.js 2>lifetime.log; rc=$?
 echo "$(grep -c "Uncaught exception in the handler of D-Bus signal Sig: text" lifetime.log) uncaught"; exit $rc'
+
+# --- variants
+cat >"$tmp/variants.js" <<'JS'
+var D = require("qore:dbus"), p = new D.QDBusInterface("p.q", "/p", "p.q");
+function V(value, type) { return new D.QDBusVariant(value, type); }
+function kinds(args, sig) {
+    try { var r = p.call("Kinds", args, sig); return r ? r[0] : "ERROR " + p.lastError(); }
+    catch (e) { return e.name + ": " + e.message.replace(/^.*?: /, ""); }
+}
+// The same with a signature and without.
+function show(name, value) {
+    var typed = kinds([{ k: value }], "a{sv}"), natural = kinds([{ k: value }]);
+    if (natural !== typed && natural !== typed.replace(" ('a{sv}')", "")) typed += "  but without a signature " + natural;
+    console.log(name, typed.replace(/^a\{sv\}\[k=(.*)\]$/, "$1"));
+}
+var values = { y: 7, b: true, n: -7, q: 7, i: 7, u: 7, x: 7, t: 7, d: 7, s: "7", o: "/7", g: "a{sv}",
+               ay: new Uint8Array([7]), as: ["7"], "a{su}": { a: 7 }, "a{oas}": { "/7": ["7"] }, av: [7, V(7, "y")],
+               "(iibay)": [1, 1, true, new Uint8Array(4).buffer] };
+console.log("scalars", Object.keys(values).filter(function (t) {
+    var got = kinds([{ k: V(values[t], t) }], "a{sv}");
+    if (got !== kinds([{ k: V(values[t], t) }])) return true;
+    return got !== "a{sv}[k=<" + t + (t === "av" ? "[<i> <y>]" : "") + ">]";
+}).join(" ") + " differ");
+show("empty as", V([], "as"));
+show("empty in a struct", V([[], {}, [[]]], "(asa{su}aas)"));
+show("in a dict", V({ a: V(1, "q") }, "a{sv}"));
+show("in a variant", V(V(1, "y"), "v"));
+show("without a type", V(1));
+show("whole", 1);
+show("computed", 2.5 * 2);
+show("fraction", 1.5);
+show("beyond i", 3e9);
+show("bytes", new Uint8Array([1]).buffer);
+show("array", [1, "x"]);
+show("object", { a: true });
+show("range", V(300, "y"));
+show("text for a number", V("x", "u"));
+show("two types", V(1, "ii"));
+show("malformed", V(1, "a{"));
+show("fd", V(1, "h"));
+show("nothing", V(null));
+console.log("as an argument", kinds([V(1, "y"), 1]), kinds([V(1, "y"), 1], "vi"));
+console.log("not a variant", kinds([V(1, "u")], "u"));
+console.log("nor a dict", kinds([V({}, "a{sv}")], "a{sv}"));
+console.log("asked back", V(2, "y").variant(), V(2, "y").signature(), "[" + V(1).signature() + V(1, undefined).signature() + "]");
+JS
+check variants "scalars  differ
+empty as <as>
+empty in a struct <(asa{su}aas)>
+in a dict <a{sv}[a=<q>]>
+in a variant <<y>>
+without a type <i>
+whole <i>
+computed <i>
+fraction <d>
+beyond i <d>
+bytes <ay>
+array <av[<i> <s>]>
+object <a{sv}[a=<b>]>
+range TypeError: argument 0 ('a{sv}'): key 'k': 300 is not an integral value in [0, 255] for D-Bus type 'y'
+text for a number TypeError: argument 0 ('a{sv}'): key 'k': expected a number for D-Bus type 'u'
+two types TypeError: argument 0 ('a{sv}'): key 'k': 'ii' is not one complete D-Bus type
+malformed TypeError: argument 0 ('a{sv}'): key 'k': malformed D-Bus signature 'a{' at offset 0
+fd TypeError: argument 0 ('a{sv}'): key 'k': unix fds ('h') are not supported
+nothing TypeError: argument 0 ('a{sv}'): key 'k': null has no D-Bus form
+as an argument <y> i <y> i
+not a variant TypeError: argument 0 ('u'): a QDBusVariant fits only the D-Bus type 'v', not 'u'
+nor a dict TypeError: argument 0 ('a{sv}'): a QDBusVariant fits only the D-Bus type 'v', not 'a{sv}'
+asked back 2 y []" 'bash with-peer variants.js'
+
+# What a served object answers, from a script and from a document of qoreml.
+cat >"$tmp/typed.js" <<'JS'
+var D = require("qore:dbus"), c = new D.DBusConnection();
+function V(value, type) { return new D.QDBusVariant(value, type); }
+c.exportObject("/x", { interface: "a.b",
+    properties: { P: { type: "a{sv}", get() { return { level: V(2, "y") }; } }, W: { type: "v", value: V(3, "q") } },
+    methods: {
+        Dict: { out: "a{sv}", call() { return { level: V(2, "y"), size: V([1, 2], "(qq)"), plain: 1 }; } },
+        One:  { out: "v", call() { return V(2, "y"); } },
+        Bad:  { out: "a{sv}", call() { return { level: V(300, "y") }; } }
+    } });
+c.registerService("a.b");
+setTimeout(function () { exit(0); }, 8000);
+JS
+cat >"$tmp/typed.qml" <<'QML'
+import QtQml
+import Qore.DBus
+DBusConnection {
+    DBusObject {
+        path: "/x"; interfaceName: "a.q"
+        DBusMethod { name: "Dict"; outSignature: "a{sv}"; call: function () { return { level: new DBusVariant(2, "y") } } }
+    }
+    property Timer t: Timer { running: true; interval: 8000; onTriggered: Qt.exit(0) }
+    Component.onCompleted: registerService("a.q")
+}
+QML
+cat >"$tmp/typed.py" <<'PY'
+import dbus, time
+from kinds import kind
+bus = dbus.SessionBus()
+for _ in range(100):
+    if bus.name_has_owner("a.b") and bus.name_has_owner("a.q"):
+        break
+    time.sleep(0.05)
+def ask(service, iface, member, *args):
+    try:
+        print(member, *args, kind(bus.call_blocking(service, "/x", iface, member, "s" * len(args), args)))
+    except dbus.DBusException as e:
+        print(member, e.get_dbus_message())
+for m in ("Dict", "One", "Bad"):
+    ask("a.b", "a.b", m)
+ask("a.b", "org.freedesktop.DBus.Properties", "Get", "a.b", "P")
+ask("a.b", "org.freedesktop.DBus.Properties", "GetAll", "a.b")
+ask("a.q", "a.q", "Dict")
+PY
+check typed-answers "Dict a{sv}[level=<y> plain=<i> size=<(qq)>]
+One <y>
+Bad Method Bad return value: key 'level': 300 is not an integral value in [0, 255] for D-Bus type 'y'
+Get a.b P <a{sv}[level=<y>]>
+GetAll a.b a{sv}[P=<a{sv}[level=<y>]> W=<<q>>]
+Dict a{sv}[level=<y>]
+0 warnings" '"$BIN" typed.js & js=$!
+QML_IMPORT_PATH="$ROOT/qml" "$ROOT/qoreml" typed.qml 2>qml.log & qml=$!
+python3 typed.py; rc=$?; kill $js $qml; echo "$(wc -l <qml.log) warnings"; exit $rc'
 
 # --- buses: there is no system bus here, and nothing may look for another one
 cat >"$tmp/buses.js" <<'JS'

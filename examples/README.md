@@ -360,6 +360,7 @@ shell region), `mix` (interleaved into the pane) or `both`.
 | File | Usage | What it shows |
 |------|-------|--------------|
 | `dbus-query.js` | `qorejs dbus-query.js` | `QDBusInterface` sync call — list all names registered on the session bus. |
+| `dbus-notify.js` | `qorejs dbus-notify.js "Disk full" "on /var" critical` | `QDBusVariant` — a desktop notification whose hints need a byte and a struct. |
 
 ```js
 var { QDBusInterface } = require("qore:dbus");

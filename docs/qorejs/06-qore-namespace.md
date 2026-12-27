@@ -250,6 +250,7 @@ For CPU-bound or long-running queries, run the database on a
 | JS (`require('qore:dbus')`) | QML (`import Qore.DBus`) |
 |-----------------------------|-------------------------|
 | `QDBusInterface` (call methods on a bus service) | `DBusInterface` (uncreatable — construct from JS) |
+| `QDBusVariant` (a value with its D-Bus type) | `DBusVariant` (`new DBusVariant(value, type)`) |
 | `DBusConnection` (service-side object export) | `DBusConnection` / `DBusObject` / `DBusMethod` |
 
 #### Typed calls
@@ -272,18 +273,45 @@ iface.callAsync("Method", [{ key: "value" }], (reply, err, errName) => {}, "a{sv
 ```
 
 Every scalar type is supported. Containers: an array `a<T>` from a JS array
-(`ay` also from an `ArrayBuffer` or a string, sent as UTF-8), a dict `a{KV}`
+(`ay` also from an `ArrayBuffer`, a typed array or a string, sent as UTF-8), a dict `a{KV}`
 from a JS object (a key of a numeric type is read as a number, `"0xffff"` too,
 one of type `b` is `"true"` or `"false"`) and a struct
 `(...)` from a JS array of its members. An array or dict whose element type Qt
-has no metatype for (an array of structs) is refused. A number inside a `v` is
-sent as `d`. A value that does not fit its type (`70000` for `q`, a text with a
+has no metatype for (an array of structs) is refused. A value that does not fit its type (`70000` for `q`, a text with a
 NUL character), a wrong argument count or a malformed signature throws a
 `TypeError`.
 
 Replies decode the other way: arrays to JS arrays, dicts to objects, structs
 to arrays, a byte array (`ay`) to an `ArrayBuffer`. A method that returns nothing
 gives `[]`.
+
+#### Values inside a variant
+
+A variant (`v`, also each value of an `a{sv}`) carries its own type, and many
+services look at it. Without help a value has its natural type in there, with a
+signature and without: a whole number in the range of an `i` is `i`, any other
+`d`, an array `av`, an object `a{sv}`. `QDBusVariant` names another one:
+
+```js
+const { QDBusInterface, QDBusVariant } = require('qore:dbus');
+const service = new QDBusInterface("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                                   "org.freedesktop.Notifications");
+service.call("Notify", ["backup", 0, "", "Disk full", "", [], {
+    urgency: new QDBusVariant(2, "y"),                                 // a byte
+    "image-data": new QDBusVariant([w, h, w * 4, true, 8, 4, pixels], "(iiibiiay)")
+}, -1], "susssasa{sv}i");
+```
+
+The type is one complete D-Bus type. This works wherever a variant is written: in
+calls, in what an exported method returns, in properties, at any depth. As an
+argument of its own, without a signature, it is sent as `v`; where the signature
+asks for something else than `v` it is refused. `variant()` and `signature()` give
+back what it was made of. It is checked when it is sent, so a wrong value throws
+there, and the message says where it was: `argument 6 ('a{sv}'): key 'urgency':
+300 is not an integral value in [0, 255] for D-Bus type 'y'`.
+
+A variant that arrives is its plain value, the type is not kept.
+In QML: `import Qore.DBus`, then `new DBusVariant(2, "y")`.
 
 #### Errors, subscriptions, buses
 
@@ -389,7 +417,7 @@ makes the property `readwrite` (without it `Set` replies `PropertyReadOnly`)
 and refuses a value like a method does. A written value has to be of the
 property's type (`InvalidArgs` otherwise); among the number types the value has
 to fit.
-An `ArrayBuffer` inside a `v` goes out as `ay`. `obj.propertiesChanged(
+`obj.propertiesChanged(
 [names])` emits `PropertiesChanged` with the current values (all when no
 names) — how a peer (BlueZ) is told to re-read. A descriptor may have only
 properties, only methods, or both.

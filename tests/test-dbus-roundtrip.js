@@ -104,7 +104,7 @@ waitForReady(function () {
         t.equal(desc([["a", "b"]], "as"), 'as|[["a","b"]]', "as");
         t.equal(desc([[]], "au"), 'au|[[]]', "empty array keeps its element type");
         t.equal(desc([{ a: 1, b: 2 }], "a{su}"), 'a{su}|[{"a":1,"b":2}]', "dict");
-        t.equal(desc([{ k: "v", n: 3 }], "a{sv}"), 'a{sv}|[{"k":"v","n":3.0}]', "a{sv}: a number in v is a double");
+        t.equal(desc([{ k: "v", n: 3 }], "a{sv}"), 'a{sv}|[{"k":"v","n":3}]', "a{sv}: a whole number in v is an i");
         t.equal(desc([{ 7: "x" }], "a{is}"), 'a{is}|[{"7":"x"}]', "numeric dict key");
         t.equal(desc([[1, "s", [true]]], "(isab)"), '(isab)|[[1,"s",[true]]]', "struct");
         t.equal(desc([[["a", "b"]]], "aas"), 'aas|[[["a","b"]]]', "array of arrays");

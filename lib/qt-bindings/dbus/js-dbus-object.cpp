@@ -95,8 +95,7 @@ Answer answerFor(const JsOutcome& r, const QStringList& outTypes, const QString&
 // -----------------------------------------------------------------------------
 
 // Whether a peer may write `value` to a property of `type`. The kinds of number are
-// interchangeable where the value fits: a script cannot say which one it puts into
-// a variant.
+// interchangeable where the value fits: a script that names no type sends an `i` or a `d`.
 bool fitsProperty(const QVariant& value, const QJSValue& decoded, const QString& type)
 {
     const QVariant held = value.value<QDBusVariant>().variant();

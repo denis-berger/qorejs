@@ -48,6 +48,16 @@ bg run websocket "client: closed" http-websocket.js
 bg run csv "imported 2 rows into data" csv-to-sqlite.js "$tmp/in.csv" "$tmp/csv.db"
 bg run persist "a line" sqlite-persist.js "a line"
 bg run find "1 files" find.js "$tmp" "in.csv"
+# On a bus of its own: nobody wants a notification on the desktop for each test.
+notify() {
+    local code=0
+    timeout 20 dbus-run-session -- python3 ../tests/helpers/fake-notifications.py \
+        "$BIN" dbus-notify.js "Disk full" "on /var" critical >"$tmp/notify" 2>&1 8>&- || code=$?
+    [ "$code $(sort "$tmp/notify")" = "0 Disk full on /var Byte 2 Struct True
+notification 7" ] || { echo "FAIL: dbus-notify.js: exit code $code"; cat "$tmp/notify"; } >"$tmp/notify.fail"
+}
+[ -d "$(dirname "$BIN")/qml/Qore/DBus" ] && command -v dbus-run-session >/dev/null \
+    && python3 -c 'import dbus, gi' 2>/dev/null && bg notify
 command -v socat >/dev/null && bg run serial "loopback received" serial-loopback.js
 bg daemon udp "listening" "] hello" \
     "printf hello >/dev/udp/127.0.0.1/$free; sleep 0.3; kill -TERM \$child" udp-logger.js "$free"

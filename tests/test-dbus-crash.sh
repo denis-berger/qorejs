@@ -102,19 +102,32 @@ t.run("the deepest message the bus takes", function () {
     var objects = 1, arrays = 1;
     for (var i = 0; i < 21; i++) objects = { a: objects };
     for (i = 0; i < 32; i++) arrays = [arrays];
-    [objects, arrays].forEach(function (v) {
-        bus.call("GetNameOwner", [v]);
+    // 64 levels, two for each struct in a variant.
+    var structs = 1;
+    for (i = 0; i < 31; i++) structs = new D.QDBusVariant([structs], "(v)");
+    [[objects], [arrays], [objects, "a{sv}"], [arrays, "av"], [[structs], "(v)"]].forEach(function (a) {
+        bus.call("GetNameOwner", [a[0]], a[1]);
         t.ok(/wrong args/.test(bus.lastError()), bus.lastError().trim());
     });
+    var msg = "";
+    try { bus.call("GetNameOwner", [[new D.QDBusVariant([structs], "(v)")]], "(v)"); } catch (e) { msg = e.message; }
+    t.ok(/nested too deeply/.test(msg), "one more: " + msg);
     t.ok(self.isConnected(), "still connected");
 });
 t.run("with a signature", function () {
     refuses("null in a{sv}", /key 'b'/, [{ a: "x", b: null }], "a{sv}");
-    refuses("second dict of aa{sv}", /\[1\]: key 'b'/, [[{ a: 1 }, { b: {} }]], "aa{sv}");
+    refuses("second dict of aa{sv}", /\[1\]: key 'b'/, [[{ a: 1 }, { b: undefined }]], "aa{sv}");
     refuses("object path as a key", /not a valid D-Bus object path/, [{ "/\u00fc": 1 }], "a{ov}");
     refuses("variant as a key", /malformed/, [{ a: "x" }], "a{vs}");
     refuses("array as a key", /malformed/, [{ a: "x" }], "a{ays}");
     refuses("dict entry outside an array", /malformed/, [["a", "x"]], "(s{sv})");
+    refuses("null in a typed value", /key 'a': key 'b': null/, [{ a: new D.QDBusVariant({ b: null }, "a{sv}") }], "a{sv}");
+    // A variant brings its own type, so the signature does not limit the depth.
+    var ring = {}; ring.ring = new D.QDBusVariant(ring, "a{sv}");
+    refuses("ring of typed values", /nested too deeply/, [ring], "a{sv}");
+    refuses("the same without a signature", /nested too deeply/, [ring]);
+    var self1 = []; self1.push(new D.QDBusVariant(self1));
+    refuses("ring of values without a type", /nested too deeply/, [self1], "av");
 });
 t.run("invalid names", function () {
     [["bad name", "/x", "a.b"], ["a.b", "x", "a.b"], ["a.b", "/\u00fc", "a.b"], ["a.b", "/x", "b"]].forEach(function (a) {
