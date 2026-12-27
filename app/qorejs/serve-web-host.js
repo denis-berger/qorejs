@@ -48,6 +48,8 @@
 // Viewport the breakpoint the tab last reported (wui_bp_<port>), else its
 // fallback; a hash route the location it last reported (wui_loc_<port>) —
 // anything stale in those guesses is patched after `env`.
+// With --shared-state the page waits for the answers of the methods the document
+// calls while it starts, at most 200 ms (plans/033-wui-web-app.md §5.3).
 //
 // --broadcast (§9.6a): one document for every connection (a dashboard, a
 // kiosk) — every viewer sees and drives the same state. Page.broadcast is
@@ -133,26 +135,51 @@ function main() {
         stateModule = deviceName ? makeDeviceModule(deviceName) : makeSharedState(stateName, log);
         if (stateModule.error) return fail(stateModule.error);
     }
-    // Before load(): the module resolves when the document is compiled. Returns what
-    // to call when the session is gone.
+    // Before load(): the module resolves when the document is compiled. Returns the
+    // session as a peer of the shared state, for leaveState() when it is gone; or null.
     var tabs = 0;
     function giveState(s) {
-        if (!stateModule) return function () {};
+        if (!stateModule) return null;
         s.addImportPath(stateModule.root);
         var pub = stateModule.published;
-        if (!pub) return function () {};
+        if (!pub) return null;
         var link = __qoreLocalLink();
-        var peer = { id: ++tabs, ws: link, closed: false, role: null };
+        var peer = { id: ++tabs, ws: link, closed: false, role: null, asked: 0, answered: 0 };
         link.opened.connect(function () {
             pub.peers.push(peer);
             pub.sendState(peer);
         });
         link.message.connect(function (text) { pub.handle(peer, JSON.parse(text)); });
         s.setGlobal("__qoreStateLink", link.farEnd());
-        return function () {
-            pub.dropPeer(peer, "gone");
-            link.close();
-        };
+        return peer;
+    }
+    function leaveState(peer) {
+        if (!peer) return;
+        stateModule.published.dropPeer(peer, "gone");
+        peer.ws.close();
+    }
+
+    // Resolves when a document has what it asked the shared state for, or after
+    // `limit` ms: true if it asked for anything. Both a call and its answer are under
+    // way for a turn of the event loop, and each `.then()` behind it takes another, so
+    // it is done after some turns without news. These cost next to nothing, and on a
+    // busy server they take as long as what they wait for.
+    var QUIET_TURNS = 10;
+    function whenAnswered(peer, limit) {
+        return new Promise(function (resolve) {
+            var before = peer.asked, open = peer.asked - peer.answered;
+            var seen = 0, quiet = 0, late = false;
+            var timer = setTimeout(function () { late = true; }, limit);
+            (function look() {
+                var now = peer.asked + peer.answered, waits = peer.asked > peer.answered;
+                quiet = waits || now !== seen ? 0 : quiet + 1;
+                seen = now;
+                if (!late && !peer.closed && quiet < QUIET_TURNS)
+                    return setTimeout(look, waits ? 2 : 0);
+                clearTimeout(timer);
+                resolve(open > 0 || peer.asked > before);
+            })();
+        });
     }
 
     function stamp() { return new Date().toISOString().slice(11, 23); }
@@ -191,7 +218,7 @@ function main() {
         live.splice(i, 1);
         if (entry.grace) { clearTimeout(entry.grace); entry.grace = null; }
         entry.session.destroy();
-        entry.leaveState();
+        leaveState(entry.statePeer);
         if (entry.ws) { try { entry.ws.close(1000, "session ended"); } catch (e) {} }
         log("▼", entry.name, "ended (" + why + ") —", live.length, "live" +
             (stateModule && stateModule.published
@@ -233,12 +260,12 @@ function main() {
     }
 
     // --- broadcast: one document, every connection a viewer -------------------
-    var shared1 = null, watching = 0;
+    var shared1 = null, sharedPeer = null, watching = 0;
     if (broadcast) {
         var sb = new Session();
         if (!sb.valid) return fail("cannot start: " + sb.errorString);
         sb.origin = "shared";
-        giveState(sb);
+        sharedPeer = giveState(sb);
         if (!sb.load(docUrl, { broadcast: true }))
             return fail("could not load " + qmlName + ": " + sb.errorString);
         if (sb.get("tag") !== "page")
@@ -385,7 +412,7 @@ function main() {
         s.origin = name;
         var e = { session: s, ws: null, name: name, principal: principal, grace: null,
                   id: Bytes.toHex(Crypto.randomBytes(16)) };
-        e.leaveState = giveState(s);
+        e.statePeer = giveState(s);
         if (ws) attach(e, ws, false);
         // `channel` MUST be an initial property: the Page starts syncing once
         // it is complete, so a later set would race the first dump.
@@ -394,13 +421,13 @@ function main() {
         if (!s.load(docUrl, props)) {
             var err = s.errorString;
             s.destroy();
-            e.leaveState();
+            leaveState(e.statePeer);
             e.ws = null;
             return { error: "could not load " + qmlName + ": " + err, code: 1011, why: "load failed" };
         }
         if (s.get("tag") !== "page") {
             s.destroy();
-            e.leaveState();
+            leaveState(e.statePeer);
             e.ws = null;
             return { error: qmlName + " is not rooted in a Wui Page — nothing to render",
                      code: 1011, why: "not a Wui document" };
@@ -459,7 +486,7 @@ function main() {
             if (!who) return null;                    // the login form, in the empty shell
             principal = who.principal;
         }
-        if (broadcast) return { session: shared1, id: sharedId, name: "shared" };
+        if (broadcast) return { session: shared1, id: sharedId, name: "shared", statePeer: sharedPeer };
         // A reload: the tab left its id behind on pagehide.
         var rid = cookieOf(h, "wui_resume" + cookieSuffix);
         if (/^[0-9a-f]{32}$/.test(rid)) {
@@ -492,6 +519,15 @@ function main() {
         return String(req.url || "/").replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "") || "/";
     }
 
+    // What a page request waits for the shared state, in ms.
+    var ANSWER_LIMIT = 200;
+
+    function render(entry, where) {
+        var r = entry.session.invoke("render", where);
+        return r && typeof r.html === "string" ? r : null;
+    }
+
+    // The answer to a page request, or a Promise of it.
     function page(req) {
         var h = shared.lowerHeaders(req.headers);
         var headers = { "Cache-Control": "no-store" };
@@ -499,26 +535,37 @@ function main() {
             headers["Set-Cookie"] = "wui_resume" + cookieSuffix + "=; Path=/; Max-Age=0; SameSite=Strict" +
                                     (secure ? "; Secure" : "");
         var boot = { cookies: cookieSuffix, ssr: ssr };
-        var r = null, entry = ssr && isNavigation(req, h)
+        var entry = ssr && isNavigation(req, h)
             ? sessionFor(h, shared.clientAddress(req.remoteAddress, h)) : null;
-        if (entry) {
-            var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
-            // The last hash the tab reported (wui_loc): a fragment never
-            // reaches a GET, so a hash-mode Router renders from this.
-            var loc = cookieOf(h, "wui_loc" + cookieSuffix) || "";
-            try { loc = decodeURIComponent(loc); } catch (e) {}
-            r = entry.session.invoke("render", [pathOf(req), isNaN(bp) ? -2 : bp, loc]);
-            if (!r || typeof r.html !== "string") {
-                log("◇ render failed:", entry.session.errorString);
-                if (entry.session !== shared1 && !entry.ws) teardown(entry, "render failed");
-                r = null;
-            } else {
+        function answer(r) {
+            if (r) {
                 boot.session = entry.id;
                 if (typeof r.loc === "string") boot.loc = r.loc;
             }
+            return { status: 200, type: "text/html; charset=utf-8", headers: headers,
+                     body: shellPage(boot, r) };
         }
-        return { status: 200, type: "text/html; charset=utf-8", headers: headers,
-                 body: shellPage(boot, r) };
+        if (!entry) return answer(null);
+        var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
+        // The last hash the tab reported (wui_loc): a fragment never
+        // reaches a GET, so a hash-mode Router renders from this.
+        var loc = cookieOf(h, "wui_loc" + cookieSuffix) || "";
+        try { loc = decodeURIComponent(loc); } catch (e) {}
+        var where = [pathOf(req), isNaN(bp) ? -2 : bp, loc];
+        var first = render(entry, where);
+        if (!first) {
+            log("◇ render failed:", entry.session.errorString);
+            if (entry.session !== shared1 && !entry.ws) teardown(entry, "render failed");
+            return answer(null);
+        }
+        if (!entry.statePeer) return answer(first);
+        // Rendered before the wait, since that is what brings the document to the
+        // path, whose Route may ask for something. And once more if anything came. The
+        // document may have moved on by itself then: it is not brought there again.
+        return whenAnswered(entry.statePeer, ANSWER_LIMIT).then(function (asked) {
+            var gone = entry.session !== shared1 && live.indexOf(entry) < 0;
+            return answer(!gone && asked && render(entry, broadcast ? where : ["", -2, ""]) || first);
+        });
     }
 
     // JSON in a <script>: no `<` may survive (a "</script>" in a string would

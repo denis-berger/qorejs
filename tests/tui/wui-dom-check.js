@@ -65,6 +65,8 @@
 //                                                 paced pings, raw RTTs (wui-stall-probe.sh)
 //   qorejs wui-dom-check.js shared <host:port>    two tabs on one --shared-state document
 //                                                 (fixtures/wui-shared-app.qml)
+//   qorejs wui-dom-check.js first <host:port>     a page whose rows come from calls to it
+//                                                 (fixtures/wui-first-paint.qml)
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -2690,6 +2692,55 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "first") {
+    // The page waited for what its document asked the shared state (§5.3 there).
+    var pgF, docP, appP, ticketEl;
+    fetchPage("/ticket/1").then(function (r) {
+        pgF = cutPage(r.body);
+        docP = docFromPage(pgF);
+        ticketEl = byKey(docP.root, "ticket");
+        if (!ticketEl || ticketEl.text() !== "ticket first") throw new Error("page: " + docP.root.text());
+        appP = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docP, root: docP.root,
+                             window: new FakeWindow("/ticket/1"), boot: pgF.boot });
+        if (!appP.hydrated) throw new Error("not hydrated");
+        return until("open", function () { return appP.status === "open"; });
+    }).then(function () {
+        if (!appP._resumed) throw new Error("another instance than the one in the page");
+        if (byKey(docP.root, "ticket") !== ticketEl || ticketEl.text() !== "ticket first")
+            throw new Error("replaced: " + docP.root.text());
+        pass("a row from a call is in the page, and the browser takes it over as it is");
+
+        // A reload while the answer is missing. The old page's socket closes meanwhile
+        // and, without a grace period, ends the instance that is being waited for.
+        var asked = fetchPage("/never", { "Cookie": "wui_resume" + pgF.boot.cookies + "=" + pgF.boot.session });
+        return sleep(80).then(function () { appP.close(); return asked; });
+    }).then(function (r) {
+        var pg = cutPage(r.body);
+        if (r.status !== 200 || pg.boot.session !== pgF.boot.session || pg.inner.indexOf(">never, but ") < 0)
+            throw new Error("page: " + r.status + " " + pg.inner);
+        var d = docFromPage(pg);
+        appP = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root,
+                             window: new FakeWindow("/never"), boot: pg.boot });
+        return until("the rest", function () { return d.root.text().indexOf("never, but first") >= 0; });
+    }).then(function () {
+        pass("an instance that ends during the wait: a page all the same, and a new one behind it");
+        return fetchPage("/moved");
+    }).then(function (r) {
+        var pg = cutPage(r.body), d = docFromPage(pg), w = new FakeWindow("/moved");
+        if (byKey(d.root, "ticket").text() !== "ticket first") throw new Error("page: " + pg.inner);
+        appP.close();
+        appP = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root, window: w, boot: pg.boot });
+        return until("the new address", function () {
+            var el = byKey(d.root, "ticket");
+            return w.location.pathname === "/ticket/1" && el && el.text() === "ticket first";
+        });
+    }).then(function () {
+        pass("a document that went elsewhere after an answer: that is in the page, and the address follows");
+        clearTimeout(guard);
+        print("FIRST OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "floor") {
     // The host's language-floor check (docs/wui/spec.md §3.2): connect once so
     // a document instance loads. The assertion is the SERVER's log — the
@@ -2707,6 +2758,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor|devhome|shared <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor|devhome|shared|first <host:port> [cookie]");
     exit(2);
 }

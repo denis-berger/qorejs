@@ -20,6 +20,7 @@ QtObject {
         return id;
     }
     function slow(n) { return new Promise(resolve => setTimeout(() => resolve(n * 2), 20)) }
+    function never() { return new Promise(() => {}) }
     function broken() { throw new Error("no such table") }
     function slowBroken() { return Promise.reject(new Error("timed out")) }
 }

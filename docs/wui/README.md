@@ -256,8 +256,10 @@ One user saves, `changed` reaches every tab, and every tab asks for its rows aga
 - **What a tab sees**: properties with a plain value (number, text, bool), signals, and methods.
   Nothing with a leading `_`. A method gives a Promise; it may answer with an object or an array, or
   with a Promise of its own. A property is written with `set<Name>()`. Values are copies.
-- **Mirrored properties are in the [first paint](#first-paint)**, the answer of a method is not: it
-  comes a moment later.
+- **The [first paint](#first-paint) has the data.** Mirrored properties are in it, and what comes from
+  methods the document calls while it starts, or while a `Route` of the requested path does. The page
+  waits for them, also for a call that needs the answer of another, but at most 200 ms. What takes
+  longer arrives when it is there. A document that calls nothing waits for nothing.
 - **The browser never talks to the shared document**, only the tab's document on the server does. So
   the application says who is asking: `tickets.setTitle(page.principal, id, title)`. There are no
   roles in between.

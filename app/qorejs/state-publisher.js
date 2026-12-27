@@ -12,7 +12,8 @@
 //   pub.sendTo(peer, frame), pub.encode(value), pub.dropPeer(peer, why)
 //
 // A peer is an object of the host with at least { ws, closed: false, role: null }; `ws`
-// has send(text) and close(code, reason). The host pushes it to `peers`.
+// has send(text) and close(code, reason). The host pushes it to `peers`. Its calls are
+// counted there: peer.asked, and peer.answered once the return is sent.
 //
 // options: log(...)                 what an operator should see
 //          echo(...)                every frame; default: nobody wants to know
@@ -179,7 +180,9 @@ function publish(device, path, options) {
 
     // --- peer -> document ----------------------------------------------------
     function call(peer, f) {
+        peer.asked = (peer.asked || 0) + 1;
         function reply(value, error) {      // a return goes to its caller
+            peer.answered = (peer.answered || 0) + 1;
             sendTo(peer, { t: "ret", rid: f.rid, value: value, error: error });
         }
         function failed(e) { reply(null, String(e && e.message || e) || "failed"); }

@@ -37,8 +37,9 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - `--shared-state`: the document lives in the HOST engine, each tab's relay has one end
   of a `LocalLink` (`local-link.*`, JSON text, delivered from the event loop) through
   `Session.setGlobal("__qoreStateLink")`. What the host sends during `open()` is
-  returned by it: state is there for the first paint. A session that ends must call
-  its `leaveState()`. Test: `tests/tui/test-wui-shared-state.sh`.
+  returned by it: state is there for the first paint. A session that ends must
+  `leaveState()`. A page request waits for the calls its document made (`whenAnswered`,
+  200 ms at most), then renders again. Test: `tests/tui/test-wui-shared-state.sh`.
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
 - The client trusts nothing a device sends: `proxy.frameError(f)` before an

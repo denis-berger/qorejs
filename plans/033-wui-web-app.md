@@ -1,7 +1,7 @@
 # WUI as a web application — behind Apache/nginx, state in a database
 
-Status: **DECIDED** (2026-12-27), see §8. Slices 1 and 2 done (2026-12-27), see the status record;
-next is slice 3 (§7).
+Status: **DECIDED** (2026-12-27), see §8. Slices 1 and 2 done (2026-12-27), slice 3 (2026-12-28), see the
+status record; next is slice 4 (§7).
 Continues `plans/020-wui.md` (§3 option C, §9.6a, §9.9a, §9.13) and `plans/027-wui-local-home.md`
 §2 ("the import is the seam").
 
@@ -297,3 +297,22 @@ Tests: `tests/tui/test-wui-shared-state.sh` (two tabs, first paint, a closed tab
 startup errors), `test-device-codegen.js` (both names in one document), `test-session-seam.js`
 (`setGlobal`). By hand: the example of `docs/wui/README.md` with an SQLite file and two tabs of
 headless Chrome; a click in one shows in the other and is in the file.
+
+**Slice 3, 2026-12-28.** A page waits for the calls to the shared state, as in §5.3
+(`whenAnswered()` in `serve-web-host.js`). What the design left open:
+
+- **It renders twice when something was asked.** The first time brings the document to the requested
+  path, and only then does the `Route` there ask for its rows. The second time leaves the document
+  where it is by then: it may have gone elsewhere because of an answer. A document that asked for
+  nothing is rendered once.
+- **"One turn after the last answer" is not enough.** The answer takes a turn to the tab's engine, and
+  each `.then()` in a chain another one. It is done after 10 turns of the event loop without a call or
+  an answer; the test's chain needs 3. Turns and not milliseconds, because on a busy server the
+  answers get slower as well.
+- `state-publisher.js` counts calls and answers per peer.
+- The instance may end during the wait (a reload, when the old page's socket closes and there is no
+  grace period). The page then has what the first render gave, as before this slice.
+- Only the shared state counts. A request of the document's own, or a call to a `--device` document,
+  is not waited for.
+
+Tests: `tests/tui/test-wui-shared-state.sh` with `fixtures/wui-first-paint.qml`.
