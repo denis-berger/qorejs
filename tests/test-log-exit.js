@@ -2,6 +2,9 @@
 // requires: network lognet
 // The end of a process with a NetworkBackend whose collector has no address: the socket logs
 // a warning when it goes, and the logger was gone by then (review finding R12-3).
+// A process waits for a lookup that is under way, with a slow name server longer than this
+// test does: one try of a second for each server.
+Sys.setenv("RES_OPTIONS", "timeout:1 attempts:1");
 var CHILD = "var { NetworkBackend } = require('qore:lognet'); var nb = new NetworkBackend(); " +
     "nb.host = 'no-such-host.invalid'; nb.port = 5140; nb.setFilter('*', 'off'); nb.setFilter('app', 'dbg'); Log.addBackend(nb); " +
     "Log.get('app').wrn('hello'); setTimeout(() => exit(7), ";
