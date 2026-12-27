@@ -232,6 +232,7 @@ bool JsDBusVirtualObject::emitPropertiesChanged(const QDBusConnection& conn,
                                                 const QStringList& names,
                                                 QString* err)
 {
+    const CallScope nobodyAsked(current, nullptr);
     // a{sv}: a QVariantMap wraps each value in a variant itself, so the
     // encoded values go in bare (a QDBusVariant here would nest v-in-v).
     QVariantMap changed;
@@ -265,6 +266,7 @@ void JsDBusVirtualObject::handleProperties(const QDBusMessage& msg, const QDBusC
         { QStringLiteral("Get"),    QStringLiteral("ss") },
         { QStringLiteral("Set"),    QStringLiteral("ssv") },
     };
+    const CallScope scope(current, &msg);
     const QString member = msg.member();
     const QString wanted = signatures.value(member);
     if (wanted.isEmpty())
@@ -326,6 +328,7 @@ void JsDBusVirtualObject::handleMethod(const QDBusMessage& msg, const QDBusConne
                                          QStringLiteral("Method %1 takes '%2', got '%3'")
                                              .arg(member, it->inSig, msg.signature())));
 
+    const CallScope scope(current, &msg);
     QStringList outTypes;
     QString err;
     DbusMarshal::splitSignature(it->outSig, &outTypes, &err);   // validated at export
@@ -381,7 +384,7 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg, const QDBusConn
                && member == QLatin1String("GetManagedObjects")) {
         QVariant objects;
         QString err;
-        if (JsDBusObject::managedObjects(msg.path(), conn, &objects, &err))
+        if (JsDBusObject::managedObjects(msg, conn, &objects, &err))
             answer(conn, msg, { { objects }, {}, {} });
         else
             answer(conn, msg, failure(kFailed, err));
@@ -529,7 +532,7 @@ QList<JsDBusObject*> JsDBusObject::below(const QString& root, const QDBusConnect
 using DBusInterfaceMap   = QMap<QString, QVariantMap>;
 using DBusManagedObjects = QMap<QDBusObjectPath, DBusInterfaceMap>;
 
-bool JsDBusObject::managedObjects(const QString& root, const QDBusConnection& conn,
+bool JsDBusObject::managedObjects(const QDBusMessage& call, const QDBusConnection& conn,
                                   QVariant* out, QString* err)
 {
     static const bool registered = [] {
@@ -540,8 +543,9 @@ bool JsDBusObject::managedObjects(const QString& root, const QDBusConnection& co
     Q_UNUSED(registered);
 
     DBusManagedObjects objects;
-    const auto exports = below(root, conn);
+    const auto exports = below(call.path(), conn);
     for (const JsDBusObject* o : exports) {
+        const JsDBusVirtualObject::CallScope scope(o->m_vobj->current, &call);
         QVariantMap props;
         if (!o->m_vobj->allProperties(&props, err)) {
             *err = QStringLiteral("%1: %2").arg(o->m_path, *err);

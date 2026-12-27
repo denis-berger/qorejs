@@ -3,6 +3,7 @@
 #include "dbus-marshal.h"
 #include "gc-pin.h"
 #include "js-call.h"
+#include "js-dbus-message.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -14,9 +15,9 @@
 #include <utility>
 
 // Forwards one D-Bus signal match (received as QDBusMessage) to a JS
-// callback as (argsArray, objectPath) — the path is what tells a wildcard
+// callback as (argsArray, objectPath, message) — the path is what tells a wildcard
 // subscription (DBusConnection.subscribe with an empty path) which object
-// sent it. Shared by QDBusInterface.subscribe and DBusConnection.subscribe;
+// sent it, the message who (js-dbus-message.h). Shared by QDBusInterface.subscribe and DBusConnection.subscribe;
 // the latter returns the relay itself as the handle (unsubscribe()).
 class DbusSignalRelay : public QObject {
     Q_OBJECT
@@ -77,7 +78,8 @@ public slots:
         for (qsizetype i = 0; i < args.size(); ++i)
             arr.setProperty(quint32(i), DbusMarshal::convertVariant(&m_engine, args[i]));
 
-        const JsOutcome r = m_call(m_cb, { arr, QJSValue(msg.path()) });
+        const JsOutcome r = m_call(m_cb, { arr, QJSValue(msg.path()),
+                                           m_engine.newQObject(JsDBusMessage::forScript(&msg)) });
         if (r.threw)
             qWarning("Uncaught exception in the handler of D-Bus signal %s: %s",
                      qPrintable(m_member), qPrintable(r.describe()));

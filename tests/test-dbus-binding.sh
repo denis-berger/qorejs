@@ -11,6 +11,7 @@
 #   variants  values with a type of their own, sent and answered
 #             (plans/031-dbus-typed-values.md)
 #   timeout   setTimeout(), and the flag that lets polkit ask
+#   sender    message() of a served object, and that of a signal
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
@@ -466,6 +467,144 @@ an error undefined org.freedesktop.DBus.Error.UnknownMethod - then true []
 too late undefined org.freedesktop.DBus.Error.NoReply
 taken back false []
 async true" 'sed s/peer.py/flags.py/ with-peer >with-flags; bash with-flags flags.js'
+
+# --- sender: two peers that call at the same time
+cat >"$tmp/sender.js" <<'JS'
+var D = require("qore:dbus"), c = new D.DBusConnection(), notes = [];
+var bus = new D.QDBusInterface("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
+function who() { var m = o.message(); return m ? m.service() : "nobody"; }
+var o = c.exportObject("/x", { interface: "a.b",
+    properties: {
+        P: { type: "s", get() { var m = o.message(); return m ? m.member() + " " + m.service() : "nobody"; },
+             set(v) { notes.push("set by " + who()); } }
+    },
+    methods: {
+        Who:   { out: "s", call: who },
+        All:   { in: "sa{sv}", out: "s", call() { var m = o.message(); return [m.path(), m.interface(), m.member(), m.signature()].join(" "); } },
+        Uid:   { out: "u", call() { return bus.call("GetConnectionUnixUser", [who()], "s")[0]; } },
+        Later: { out: "s", async: true, call(reply) {
+            var m = o.message();
+            setTimeout(function () { gc(); reply.resolve(m.service() + " " + who()); }, 150);
+        } },
+        Throws: { call() { throw "refused"; } },
+        Inner: { out: "s", call: who },
+        // A call within a call: to itself, which does not leave the process.
+        Outer: { out: "as", call() {
+            var self = new D.QDBusInterface(c.baseService(), "/x", "a.b");
+            var inner = self.call("Inner")[0];
+            o.propertiesChanged(["P"]);
+            return [inner === c.baseService() ? "itself" : inner, who()];
+        } },
+        Notes: { out: "as", call() { return notes.concat(["outside " + outside]); } },
+        Quit:  { call() { setTimeout(function () { exit(0); }, 50); } }
+    } });
+c.exportObject("/", { objectManager: true });
+var outside = who();
+c.registerService("a.b");
+JS
+cat >"$tmp/sender.py" <<'PY'
+import dbus, sys, threading, time
+def client(name, lines):
+    bus = dbus.bus.BusConnection(dbus.bus.BusConnection.TYPE_SESSION)
+    me = bus.get_unique_name()
+    for _ in range(100):
+        if bus.name_has_owner("a.b"):
+            break
+        time.sleep(0.05)
+    def ask(member, *args, iface="a.b", sig="", path="/x"):
+        try:
+            r = bus.call_blocking("a.b", path, iface, member, sig, args, timeout=5)
+        except dbus.DBusException as e:
+            r = e.get_dbus_message()
+        r = r if isinstance(r, str) else repr(r) if isinstance(r, dict) else " ".join(map(str, r)) if isinstance(r, list) else str(r)
+        lines.append(member + ": " + r.replace(me, "me"))
+        return r
+    together.wait()
+    for _ in range(20):
+        ask("Who")
+    ask("Later")
+    ask("Throws")
+    ask("Outer")
+    if name == "one":
+        props = "org.freedesktop.DBus.Properties"
+        ask("All", "x", dbus.Dictionary({}, signature="sv"), sig="sa{sv}")
+        lines.append("Uid: " + str(bus.call_blocking("a.b", "/x", "a.b", "Uid", "", ()) == __import__("os").getuid()))
+        ask("Get", "a.b", "P", iface=props, sig="ss")
+        ask("Set", "a.b", "P", dbus.String("v"), iface=props, sig="ssv")
+        r = bus.call_blocking("a.b", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", "", ())
+        lines.append("Managed: " + str(r["/x"]["a.b"]["P"]).replace(me, "me"))
+        ask("Notes")
+together, one, two = threading.Barrier(2), [], []
+t = threading.Thread(target=client, args=("two", two)); t.start(); client("one", one); t.join()
+print("two", *sorted(set(two)), sep="\n")
+print("one", *dict.fromkeys(one), sep="\n")
+dbus.SessionBus().call_blocking("a.b", "/x", "a.b", "Quit", "", ())
+PY
+check sender "two
+Later: me nobody
+Outer: itself me
+Throws: refused
+Who: me
+one
+Who: me
+Later: me nobody
+Throws: refused
+Outer: itself me
+All: /x a.b All sa{sv}
+Uid: True
+Get: Get me
+Set: None
+Managed: GetManagedObjects me
+Notes: set by me outside nobody" '"$BIN" sender.js & python3 sender.py; wait'
+
+# The getter for propertiesChanged() has nobody to answer; and a document of qoreml.
+cat >"$tmp/signals.js" <<'JS'
+var D = require("qore:dbus"), c = new D.DBusConnection(), p = new D.QDBusInterface("p.q", "/p", "p.q");
+var owner = new D.QDBusInterface("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus").call("GetNameOwner", ["p.q"])[0];
+function note(door) {
+    return function (args, path, m) {
+        console.log(door, path, m.service() === owner, m.path(), m.interface(), m.member(), "[" + m.signature() + "]", arguments.length);
+    };
+}
+p.subscribe("Sig", note("iface"));
+c.subscribe("", "", "p.q", "Sig", note("conn"));
+var o = c.exportObject("/x", { interface: "a.b", properties: {
+    P: { type: "s", get() { return o.message() ? "somebody" : "nobody"; } } } });
+c.subscribe("", "/x", "org.freedesktop.DBus.Properties", "PropertiesChanged", function (args, path, m) {
+    console.log("changed", args[1].P, m.service() === c.baseService());
+    exit(0);
+});
+p.callAsync("Emit", [], function () { setTimeout(function () { o.propertiesChanged(); }, 100); });
+JS
+check signals "changed nobody true
+conn /p true /p p.q Sig [] 3
+iface /p true /p p.q Sig [] 3" 'set -o pipefail; bash with-peer signals.js | LC_ALL=C sort'
+
+cat >"$tmp/sender.qml" <<'QML'
+import QtQml
+import Qore.DBus
+DBusConnection {
+    DBusObject {
+        id: o; path: "/x"; interfaceName: "a.q"
+        DBusMethod { name: "Who"; outSignature: "s"; call: function () { return o.message().service() } }
+        DBusMethod { name: "Quit"; call: function () { bye.start() } }
+    }
+    property Timer bye: Timer { id: bye; interval: 50; onTriggered: { console.log(o.message()); Qt.exit(0) } }
+    Component.onCompleted: registerService("a.q")
+}
+QML
+cat >"$tmp/sender-qml.py" <<'PY'
+import dbus, time
+bus = dbus.SessionBus()
+for _ in range(100):
+    if bus.name_has_owner("a.q"):
+        break
+    time.sleep(0.05)
+print(bus.call_blocking("a.q", "/x", "a.q", "Who", "", ()) == bus.get_unique_name(), flush=True)
+bus.call_blocking("a.q", "/x", "a.q", "Quit", "", ())
+PY
+check sender-qml "True
+null" 'QML_IMPORT_PATH="$ROOT/qml" "$ROOT/qoreml" sender.qml 2>&1 & python3 sender-qml.py; wait $!'
 
 # --- buses: there is no system bus here, and nothing may look for another one
 cat >"$tmp/buses.js" <<'JS'

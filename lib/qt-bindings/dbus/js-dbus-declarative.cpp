@@ -69,6 +69,12 @@ void JsDBusObjectQml::unregister()
     emit registeredChanged();
 }
 
+QObject* JsDBusObjectQml::message() const
+{
+    const auto* handle = static_cast<const JsDBusObject*>(m_handle.data());
+    return handle ? handle->message() : nullptr;
+}
+
 void JsDBusObjectQml::warnIfRegistered(const char* property) const
 {
     if (m_registered)

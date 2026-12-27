@@ -32,8 +32,8 @@ class EventTracker;
 //   completion. Both are empty on success, and neither is on an error.
 //
 // subscribe(signal, callback) / unsubscribe(signal)
-//   Connect to a D-Bus signal by name. Callback receives a JS array of
-//   signal arguments. Returns true on success. unsubscribe() ends every
+//   Connect to a D-Bus signal by name. callback(argsArray, path, message), with who
+//   sent it in message.service(). Returns true on success. unsubscribe() ends every
 //   subscription of this object to that signal.
 //
 // setTimeout(ms)

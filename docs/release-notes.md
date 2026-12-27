@@ -8,6 +8,8 @@
   hints of a desktop notification need it. See [the docs](qorejs/06-qore-namespace.md#values-inside-a-variant).
 - `QDBusInterface`: `setTimeout(ms)` limits how long a call may take (it was always 25 s), and
   `setInteractiveAuthorizationAllowed(true)` lets polkit ask for a password.
+- An exported D-Bus object sees who calls: `obj.message().service()`. Signal callbacks get the
+  message as a third argument. See [the docs](qorejs/06-qore-namespace.md#who-is-asking).
 
 ### Fixed
 

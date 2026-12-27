@@ -88,6 +88,8 @@ public:
     ~JsDBusObjectQml() override;
 
     Q_INVOKABLE void unregister();
+    // The call one of the methods is running for (JsDBusObject::message()).
+    Q_INVOKABLE QObject* message() const;
 
     QString path() const { return m_path; }
     void setPath(const QString& p);

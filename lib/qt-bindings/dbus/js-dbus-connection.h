@@ -71,7 +71,7 @@ public:
     Q_INVOKABLE QObject* exportObject(const QString& path,
                                       const QJSValue& descriptor);
     // Wildcard-capable signal subscription: empty service/path match any
-    // sender/object. callback(argsArray, objectPath). Returns a handle with
+    // sender/object. callback(argsArray, objectPath, message). Returns a handle with
     // unsubscribe(), or null when the match was refused. A subscription keeps this
     // object, not the process.
     Q_INVOKABLE QObject* subscribe(const QString& service, const QString& path,

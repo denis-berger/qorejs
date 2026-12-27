@@ -327,7 +327,8 @@ In QML: `import Qore.DBus`, then `new DBusVariant(2, "y")`.
   was asked for. For two limits make two objects.
 - `iface.setInteractiveAuthorizationAllowed(true)`: the service may ask the user for a
   password first (polkit), instead of refusing. Give such calls a long timeout.
-- `iface.subscribe(signal, cb)` calls `cb(args, path)`; `iface.unsubscribe(signal)`
+- `iface.subscribe(signal, cb)` calls `cb(args, path, message)`, with who sent it in
+  [`message.service()`](#who-is-asking); `iface.unsubscribe(signal)`
   ends every subscription of that object to the signal.
 - An object with a call in flight or a subscription is not garbage-collected. A
   call in flight keeps the process too; a subscription does not. A script that only
@@ -445,6 +446,42 @@ adv.propertiesChanged(['ManufacturerData']);
 
 (`lib/bluez-advertisement.js` wraps exactly this — see Bluetooth below.)
 
+##### Who is asking
+
+`obj.message()` is the call that a function of the object is running for, as
+`QDBusContext::message()` in Qt: in a method, in a `set`, and in a `get` that a peer
+asked for. Outside of that it is `null`, so an `async` method takes it before it
+returns, and may keep it. It has `service()`, `path()`, `interface()`, `member()` and
+`signature()`. In QML it is `message()` of the `DBusObject`.
+
+`service()` is the unique name of the caller (`":1.42"`). The bus gives it out, no
+program can pretend to be another one. The bus also knows whose process it is, and may
+be asked while the method runs:
+
+```js
+const dbus = new QDBusInterface("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                "org.freedesktop.DBus", "system");
+const obj = bus.exportObject("/io/example/power", {
+    interface: "io.example.Power",
+    methods: { Off: { call() {
+        const uid = dbus.call("GetConnectionUnixUser", [obj.message().service()], "s");
+        if (!uid || uid[0] !== 0)
+            throw { __dbusError: "org.freedesktop.DBus.Error.AccessDenied", message: "root only" };
+        powerOff();
+    } } }
+});
+```
+
+On the system bus a peer needs a rule in `/etc/dbus-1/system.d` anyway to reach a
+service; that is the place for a rule that is the same for all methods.
+
+To notice that a client has gone, compare its name in `NameOwnerChanged`:
+
+```js
+bus.subscribe("org.freedesktop.DBus", "", "org.freedesktop.DBus", "NameOwnerChanged",
+              function (args) { if (args[0] === client && args[2] === "") release(client); });
+```
+
 ObjectManager: `exportObject(root, { objectManager: true })` answers
 `org.freedesktop.DBus.ObjectManager.GetManagedObjects` with every object
 exported on that bus (by any `DBusConnection` of the thread) strictly below
@@ -455,8 +492,8 @@ not emitted: export the whole tree before handing the root to a peer.
 
 Signal subscriptions with wildcards — `bus.subscribe(service, path,
 interface, member, cb)`: an empty `service` or `path` matches any sender /
-object; `cb(args, path)` gets the decoded arguments and the emitting
-object's path. Returns a handle with `unsubscribe()`.
+object; `cb(args, path, message)` gets the decoded arguments, the emitting
+object's path and the [message](#who-is-asking). Returns a handle with `unsubscribe()`.
 
 ```js
 bus.subscribe("org.bluez", "", "org.freedesktop.DBus.Properties", "PropertiesChanged",

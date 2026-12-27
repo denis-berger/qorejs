@@ -185,3 +185,14 @@ Found on the way:
 - `callAsync()` with a dot in the method name ended the process, since before this plan: `call()`
   cuts the name there, the asynchronous call of Qt does not, and libdbus aborts. Cut in both now.
 - 0 is refused as a timeout, and so is a fraction below 1.
+
+**Slice 3, the sender (2026-12-27).** As in §3.4: `message()` of an exported object and of a
+`DBusObject`, and the message as third argument of both kinds of signal callback. It is a copy, so
+an `async` method may keep it. Found on the way:
+
+- A getter that runs for `propertiesChanged()` has nobody to answer: `message()` is null there, also
+  when a method called it.
+- A call to the own service runs inside the outer one, so the message is put back afterwards.
+- A function that unregisters or drops its own object while it runs is safe (AddressSanitizer): V4
+  deletes later, never within the call.
+- 82000 signals: 2.9 s instead of 2.7 s, memory level at 38 MiB instead of 33.

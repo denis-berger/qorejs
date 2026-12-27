@@ -1,6 +1,7 @@
 #pragma once
 
 #include "js-call.h"
+#include "js-dbus-message.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -9,6 +10,7 @@
 #include <QJSValue>
 #include <QObject>
 #include <QPointer>
+#include <QScopedValueRollback>
 
 class QQmlEngine;
 class JsDBusConnection;
@@ -69,6 +71,12 @@ public:
     // above this object reports for it). Not wrapped in a QDBusVariant: an
     // a{sv} wraps each value itself.
     bool allProperties(QVariantMap* out, QString* err);
+
+    // What a function of this object is running for: null outside of one, and for a getter
+    // that no peer asked for. Set for the length of a scope, since a function can lead to
+    // another call of the same object.
+    using CallScope = QScopedValueRollback<const QDBusMessage*>;
+    const QDBusMessage* current = nullptr;
 
 private:
     QString buildIntrospectXml() const;
@@ -141,6 +149,9 @@ public:
     // Emit PropertiesChanged for `names` (all properties when omitted/empty)
     // with their current values; throws TypeError if one fails to encode.
     Q_INVOKABLE void propertiesChanged(const QStringList& names = {});
+    // As QDBusContext::message(): the call one of the functions of this object is running
+    // for, null at any other time. An `async` method asks before it returns.
+    Q_INVOKABLE QObject* message() const { return JsDBusMessage::forScript(m_vobj->current); }
 
     QString path() const { return m_path; }
     QString interfaceName() const { return m_interface; }
@@ -152,8 +163,8 @@ public:
     // DBusConnection of this thread exported them.
     static QList<JsDBusObject*> below(const QString& root, const QDBusConnection& conn);
 
-    // GetManagedObjects body: each of those -> { interface: all properties }.
-    static bool managedObjects(const QString& root, const QDBusConnection& conn,
+    // Body of the GetManagedObjects `call`: each of those -> { interface: all properties }.
+    static bool managedObjects(const QDBusMessage& call, const QDBusConnection& conn,
                                QVariant* out, QString* err);
 
 private:

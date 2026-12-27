@@ -166,6 +166,8 @@ public:
   is never auto-answered); never await a JS Promise from C++ (quirk #33) —
   JS calls `resolve`. Qt's in-process loop refuses delayed replies: test
   them from another process.
+- **DBus sender**: whoever runs a script function for a peer sets
+  `JsDBusVirtualObject::current` in a `CallScope`; `propertiesChanged()` sets it to null.
 - **DBus answers**: every answer goes through `answer()` / `answerFor()` in
   `js-dbus-object.cpp`: a reply Qt cannot send is only logged, and the caller would
   wait 25 s. An export, a pending call and a subscription pin their wrapper
