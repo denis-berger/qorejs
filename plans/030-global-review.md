@@ -412,7 +412,7 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R15-9 | low | `js-web-socket.cpp` | `send()` on an accepted `WebSocket` after it closed throws `Property 'send' of object TypeError: Type error is not a function`; one opened by the script returns 0 and warns. | fixed (`6acf915`) |
 | R15-10 | low | `lib/tui-qml` | `_paintStyled` is there twice, 31 lines (`Label.qml`, `List.qml`). | fixed (`6acf915`) |
 | R15-11 | low | `js-ssl-socket.h`, docs | `connectToHost()` lacks the form with an open mode that `QTcpSocket` has. The differences of (c) are not documented in one place. | fixed (`6acf915`) |
-| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | parked (a plan of its own) |
+| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | parked (`plans/031-dbus-typed-values.md`) |
 
 ## Status record
 
