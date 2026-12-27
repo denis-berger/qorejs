@@ -1,6 +1,6 @@
 # TUI Repeater — keep the delegates when the model changes
 
-Status: **decided** (2026-12-27), the recommendations of §5 were accepted. Nothing built yet.
+Status: **decided** (2026-12-27), the recommendations of §5 were accepted. Slices 1 and 2 done, 3 open.
 From the review (`plans/030-global-review.md`, slice 15 (f)). The Wui `Repeater` has done this from
 the start (`plans/020-wui.md` §6.5); this is the backport named there.
 
@@ -125,3 +125,25 @@ terminal, average of 20 changes (5 with 1000 rows), time until after the next fr
    a skin, memory over many changes; under AddressSanitizer too. `docs/tui/03-widgets.md`, release
    notes, `lib/tui/CLAUDE.md`.
 3. **Examples** of decision 4, drawn before and after and compared.
+
+## Status record
+
+**Slice 1, shared header (2026-12-27).** `lib/keyed-list/keyed-list.h`, a header-only target for
+`lib/tui` and `lib/wui`: entries, keys and warnings (`Reader`), and `reconcile()`. It is wired outside the
+block for the desktop, because Wui is in the wasm build too; that module was built for wasm.
+
+**Slice 2, TUI `Repeater` (2026-12-27).** As in §3, with the recommended decisions.
+
+- When the row with the focus goes, the same item of the row that takes its place gets it: `Enter` on a
+  "remove" button removes one row after the other.
+- `required property string modelData` did not work in Wui either (since before 0.13.0): a property with
+  a type takes no `QJSValue`. Both use `keyed::valueFor()` now.
+- A row that changes the list to which `model` is bound, while it reads its data, is a binding loop for QML
+  and refused, as it is for a number. It works from a handler of a key or a timer, or with a `model`
+  that was assigned.
+- Times as with the prototype, 1000 form rows, one more at the end: 44 → 6 ms; with a number as before.
+- `tests/tui/test-tui-repeater-keyed.js` compares the warnings too. Full suite 403 tests, 0 failed, 3
+  skipped; 223 terminal tests under AddressSanitizer and UBSAN without a report (59 skipped, built without
+  plugins); 19 of the affected ones with Qt 6.12.1.
+
+Slice 3 (examples) is open.

@@ -460,22 +460,47 @@ Spinner { running: true; style: Spinner.Dots }
 
 ## Repeater
 
-Instantiates a `delegate` once per `model` item (an integer count), appending
-the instances to the surrounding container. The delegate sees `index`.
+Makes a `delegate` for each entry of `model` and puts them after itself into the
+surrounding container.
 
 ```qml
+property var todos: []                 // [{ id, title }]
+
 Vbox {
     Repeater {
-        model: 5
-        delegate: Label { text: "row " + index }
+        model: root.todos
+        keyField: "id"
+        delegate: Hbox {
+            Label { text: (index + 1) + ". " }
+            Input { text: modelData.title }
+        }
     }
 }
 ```
 
-`model` is an **integer count** — unlike QtQuick's `Repeater` it does not take a
-list/array model; the delegate distinguishes instances by `index`. For a
-data-driven list with selection/scrolling, prefer `List`/`Table`; `Repeater` is
-for static fan-out into a layout.
+| Member | Type | |
+|--------|------|---|
+| `model` | array or number | the entries, or how many |
+| `keyField` | string | the field that tells which entry is which |
+| `delegate` | Component | the default property |
+| `count` | int | read-only |
+
+A delegate reads `modelData` (its entry, with a number the same as `index`) and `index`, or
+declares them: `required property var modelData`, `required property int index`. `model` is no
+`ListModel`.
+
+**With an array a row keeps its delegate** as long as its entry is there: the text typed into it,
+the cursor, the focus and its own properties stay, also when the entry moves. Rows are made and
+destroyed only for entries that come and go. When the row with the focus goes, the row that takes
+its place gets it. This needs a `keyField`, because a script gives a new array for each change
+(`todos = todos.concat(x)`; `todos.push(x)` notifies nothing). Without one the position tells the
+rows apart: right for a list that changes at its end only, otherwise what was typed stands beside
+the wrong entry. Of two entries with the same key the last one is shown, with a warning.
+
+**With a number every change makes all delegates anew**, as in QtQuick. Use it for rows without a
+state of their own (`model: 5`), and not as `model: todos.length`.
+
+For a list with selection and scrolling take `List` or `Table`.
 
 ## Containers and overlays
 

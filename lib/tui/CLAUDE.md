@@ -50,7 +50,9 @@ dialog can open.
 - An object a script gives (`theme`, `skin`, a `Component`) is kept as `QPointer` plus
   `tui::holdForScript()` (`js-hold.h`), else the garbage collector takes it.
 - Never `delete` an item where one of its handlers may run: Qt aborts. Unlink it, then
-  `deleteLater()` (`TuiRepeater::clearDelegates()`).
+  `deleteLater()` (`TuiRepeater::retire()`).
+- `Repeater`: rows that go are retired before one that stays gets its new data. What it has in
+  common with the one of Wui is in `lib/keyed-list/`.
 - A `DeviceTty` that is done with its peer calls `giveUp()`, never `closed()` itself.
 - The message handler of an `InlineRegion` is installed once and stays
   (`captureMessages()`): taking it away would take those on top of it away too. `Log` below

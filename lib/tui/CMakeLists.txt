@@ -33,7 +33,7 @@ target_include_directories(tui-module PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/vt
     ${CMAKE_CURRENT_SOURCE_DIR}/widgets
     ${YOGA_INCLUDE_DIR})
-target_link_libraries(tui-module PRIVATE Qt6::Core Qt6::Qml ${YOGA_LIBRARY})
+target_link_libraries(tui-module PRIVATE Qt6::Core Qt6::Qml keyed-list ${YOGA_LIBRARY})
 target_compile_options(tui-module PRIVATE -Wall -Wextra -Wpedantic)
 
 # Install the loadable plugin + qmldir + .qmltypes into the QML import path.

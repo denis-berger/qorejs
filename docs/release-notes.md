@@ -13,15 +13,22 @@
 - An exported D-Bus object can send signals of its own: `signals: { Alarm: "su" }` in the
   descriptor, then `obj.emitSignal("Alarm", ["too hot", 90])`.
 
+- The TUI `Repeater` takes an array, with `keyField`, `modelData` and `index` as the one of Wui: a
+  row keeps its text, cursor and focus when others come, go or move. See
+  [the docs](tui/03-widgets.md#repeater). A number still makes all rows anew.
+
 ### Fixed
 
-- Wui `Repeater`: `required property` with a type in a delegate, as `required property string modelData`.
+- `Repeater` (TUI and Wui): `required property` in a delegate. In the TUI `index` was 0 in every row; in
+  Wui `modelData` did not work with a type, as `required property string modelData`.
 - `QDBusInterface.callAsync()` with a dot in the method name ended the process.
 
 ### Changes that can break a script
 
 - `Qore.DBus`: a whole number inside a variant is sent as `i` also in a call with a signature, in
   answers and in properties. It was `d` there. For a `d`, use `new QDBusVariant(1, "d")`.
+- TUI `Repeater`: `model` is no `int` any more. `undefined` gives no rows; it was ignored, with a
+  warning. A property `index` or `modelData` that a delegate declares is set.
 
 ## 0.13.0
 

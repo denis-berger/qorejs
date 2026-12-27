@@ -206,7 +206,7 @@ Status + full findings live in each plan's "Status record". Binding rules are
 in the nested `CLAUDE.md` of the affected dir.
 
 - Global code review — `plans/030-global-review.md` — DONE (2026-12-26); left: a `Repeater` that keeps its delegates (plan 032)
-- TUI `Repeater` that keeps its delegates (arrays, `keyField`, as in Wui) — `plans/032-repeater-keeps-delegates.md` — decided (2026-12-27), slices 1-3 open
+- TUI `Repeater` that keeps its delegates (arrays, `keyField`, as in Wui) — `plans/032-repeater-keeps-delegates.md` — slices 1 (`lib/keyed-list`) and 2 (TUI) done (2026-12-27), 3 (examples) open
 - `Qore.DBus` typed values, timeout, sender, own signals — `plans/done/031-dbus-typed-values.md` — DONE (2026-12-27); arrays of structs (`a(sv)`) when something needs them
 - WUI local home (wasm host, pairing, wss) — `plans/027-wui-local-home.md` — open: §6 per-device public certs (DNS-01), discovery from a browser page; BLE seam (§8.3, `--ble`, `?ws=ble:`) phone-checked (2026-11-01); `Remote` link state + `--ble-phy` / `Remote.requestPhy()` (2026-11-02); connect stall = AX210 TX hold after each connection update, triggered by rediscovery from two BlueZ Database Hash bugs — patched, reconnect → first write 1.1 s (2026-11-29); redial backoff 250 ms → 3 s; survives bluetoothd restart; next: upstream/Buildroot BlueZ patch
 - WUI native client — `plans/028-wui-native-client.md` — IDEA
