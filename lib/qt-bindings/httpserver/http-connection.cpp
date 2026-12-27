@@ -142,6 +142,14 @@ void HttpConnection::becameWebSocket()
     m_quiet.stop();
 }
 
+// Qt writes a status line and nothing else, neither a length nor an end. A browser
+// takes that for a refusal; a proxy waits for the rest and tells its client nothing.
+void HttpConnection::refusedUpgrade()
+{
+    answered();
+    QTimer::singleShot(0, this, &HttpConnection::hangUp);
+}
+
 // -----------------------------------------------------------------------------
 
 // Without a limit it runs as well: makeRoom() goes by what is left of it.

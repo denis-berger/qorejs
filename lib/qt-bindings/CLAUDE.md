@@ -178,6 +178,8 @@ public:
 - `lib/bluez-*.js`: `register()`/`unregister()` run through `common.Queue`. A step
   that needs another manager call makes it itself (`_leave()`): waiting for the queue
   inside a step never ends.
+- **HttpServer**: Qt answers a refused upgrade without a length and keeps the connection; a proxy
+  then waits for ever. `HttpConnection::refusedUpgrade()` ends it.
 - **JLink**: `libjlinkarm.so` is dlopen'd, never linked; resolve symbols
   per-symbol across `JLINK_`/`JLINKARM_`. Every signal of a backend may run a handler
   that closes the session or adds a channel: walk copies, look at `m_open` after.

@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// requires: httpserver
+// requires: httpserver network
 // HttpServer.setWebSocketAuth — the upgrade gate (the auth seam both remote
 // seams sit on). Refusing here costs nothing downstream: no socket wrapper, no
 // engine, no Session is ever created for an unauthenticated peer.
@@ -10,6 +10,7 @@
 // same handshake headers the gate saw (how a ws() handler learns WHO the gate
 // admitted — the browser session cookie path, plans/020-wui.md §9.9a gap 2).
 var { HttpServer, WebSocket } = require('qore:httpserver');
+var { QTcpSocket } = require('qore:network');
 
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
@@ -46,7 +47,7 @@ var port = server.listen('127.0.0.1', 0);
 assert(port > 0, 'listen returned a port');
 var url = 'ws://127.0.0.1:' + port + '/gate';
 
-var done = 0, total = 13 + Object.keys(odd).length;
+var done = 0, total = 14 + Object.keys(odd).length;
 function finish(label) {
     console.log('  ok:', label);
     if (++done === total) { console.log('OK: httpserver_wsauth'); exit(0); }
@@ -83,6 +84,23 @@ var cases = [
     function refusedNull(next) { refuse("null", 'null refuses', next); },
     function refusedForgotten(next) { refuse("nothing", 'a forgotten return refuses', next); },
     function refusedOdd(next) { refuse("bad status", 'a refusal with a success status still refuses', next); },
+    // Qt's refusal has no length. Only the end of the connection completes it: a proxy
+    // in between passes nothing on before that.
+    function refusalEnds(next) {
+        mode = "status";
+        var s = new QTcpSocket(), got = "";
+        s.readyRead.connect(function () { got += String(s.readAll()); });
+        s.disconnected.connect(function () {
+            assert(/^HTTP\/1\.1 401 /.test(got), 'the refusal arrives before the end: ' + got);
+            finish('a refusal ends the connection');
+            next();
+        });
+        s.connected.connect(function () {
+            s.write("GET /gate HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+                    "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+        });
+        s.connectToHost("127.0.0.1", port);
+    },
     function pathStillWins(next) {
         // An unregistered path is passed to the next verifier (default deny)
         // WITHOUT consulting the auth hook — routing precedence is unchanged.

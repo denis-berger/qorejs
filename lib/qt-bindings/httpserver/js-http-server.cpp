@@ -473,7 +473,7 @@ void JsHttpServer::installWebSocketDispatch()
         if (connection && verdict.type() == Verdict::ResponseType::Accept)
             connection->becameWebSocket();
         else if (connection)
-            connection->answered();     // Qt sends the refusal
+            connection->refusedUpgrade();     // Qt sends the refusal
         return verdict;
     });
 

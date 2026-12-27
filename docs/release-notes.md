@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- `HttpServer`: a refused WebSocket upgrade left its connection open. nginx in between passed the
+  refusal on only after its timeout.
+
 ## 0.14.0
 
 D-Bus gets what a script needed to talk to a desktop and to serve others: types for values in a

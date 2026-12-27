@@ -41,6 +41,7 @@ public:
     void answered();            // the answer is written, or handed to Qt whole
     void sendingFile();         // no handler is needed any more, only a client that reads
     void becameWebSocket();     // no more HTTP: the limits of QWebSocket apply
+    void refusedUpgrade();      // Qt answers; the connection ends behind that
 
     qint64 bytesToWrite() const;
     qint64 encryptedBytesToWrite() const;
