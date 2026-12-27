@@ -103,15 +103,15 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
     const QString member = msg.member();
     const QVariantList args = msg.arguments();
     auto error = [&](const QString& name, const QString& text) {
-        conn.send(msg.createErrorReply(name, text));
+        BluezUtil::refuse(conn, msg, name, text);
         return true;
     };
 
     // registerVirtualObject does not answer Introspect for us.
     if (member == QLatin1String("Introspect")
         && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
-        conn.send(msg.createReply({ QVariant(QStringLiteral("<node>\n") + m_owner->introspectXml()
-                                             + QStringLiteral("\n</node>\n")) }));
+        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + m_owner->introspectXml()
+                                       + QStringLiteral("\n</node>\n") });
         return true;
     }
     if (iface == QLatin1String(kPropertiesIface)) {
@@ -121,7 +121,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
             QVariantMap all;   // another interface: empty, not an error
             if (ours && !m_owner->encodeAll(&all, &err))
                 return error(QStringLiteral("org.bluez.Error.Failed"), err);
-            conn.send(msg.createReply({ QVariant(all) }));
+            BluezUtil::answer(conn, msg, { all });
             return true;
         }
         if (member == QLatin1String("Get") && args.size() == 2) {
@@ -129,7 +129,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
             if (!ours || !m_owner->encodeOne(args.at(1).toString(), &v, &err))
                 return error(QStringLiteral("org.freedesktop.DBus.Error.UnknownProperty"),
                              err.isEmpty() ? QStringLiteral("No such property") : err);
-            conn.send(msg.createReply({ QVariant::fromValue(QDBusVariant(v)) }));
+            BluezUtil::answer(conn, msg, { QVariant::fromValue(QDBusVariant(v)) });
             return true;
         }
         if (member == QLatin1String("Set") && args.size() == 3) {
@@ -138,7 +138,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
                 return error(QStringLiteral("org.freedesktop.DBus.Error.PropertyReadOnly"),
                              QStringLiteral("Only TxPower is writable"));
             m_owner->bluezSetTxPower(args.at(2).value<QDBusVariant>().variant().toInt());
-            conn.send(msg.createReply());
+            BluezUtil::answer(conn, msg);
             return true;
         }
         return error(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
@@ -146,7 +146,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
     }
     if (member == QLatin1String("Release")
         && (iface.isEmpty() || iface == QLatin1String(kIface))) {
-        conn.send(msg.createReply());
+        BluezUtil::answer(conn, msg);
         m_owner->handleRelease();
         return true;
     }

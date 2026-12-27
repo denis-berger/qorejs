@@ -18,8 +18,8 @@ JsBluezRequest::JsBluezRequest(const QDBusMessage& call, const QDBusConnection& 
 JsBluezRequest::~JsBluezRequest()
 {
     if (!m_answered)
-        send(m_call.createErrorReply(QStringLiteral("org.bluez.Error.Failed"),
-                                     QStringLiteral("request dropped unanswered")));
+        BluezUtil::refuse(m_conn, m_call, QStringLiteral("org.bluez.Error.Failed"),
+                          QStringLiteral("request dropped unanswered"));
 }
 
 void JsBluezRequest::dispatch(JsBluezRequest* request, const QObject* element,
@@ -63,13 +63,6 @@ void JsBluezRequest::setOptions(const QVariantMap& options)
                                                  : dev.toString();
 }
 
-void JsBluezRequest::send(const QDBusMessage& reply)
-{
-    m_answered = true;
-    if (m_call.isReplyRequired())
-        m_conn.send(reply);
-}
-
 void JsBluezRequest::defer()
 {
     m_deferred = true;
@@ -81,10 +74,12 @@ void JsBluezRequest::resolve(const QVariant& value)
         return;
     QVariantList args;
     QString errName, errText;
-    if (m_finish && !m_finish(value, &args, &errName, &errText))
-        send(m_call.createErrorReply(errName, errText));
+    const bool accepted = !m_finish || m_finish(value, &args, &errName, &errText);
+    m_answered = true;
+    if (accepted)
+        BluezUtil::answer(m_conn, m_call, args);
     else
-        send(m_call.createReply(args));
+        BluezUtil::refuse(m_conn, m_call, errName, errText);
     emit answeredChanged();
 }
 
@@ -99,6 +94,7 @@ void JsBluezRequest::reject(const QString& name, const QString& message)
         "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+\\z"));
     if (full.size() > 255 || !valid.match(full).hasMatch())
         full = QStringLiteral("org.bluez.Error.Failed");
-    send(m_call.createErrorReply(full, message.isEmpty() ? name : message));
+    m_answered = true;
+    BluezUtil::refuse(m_conn, m_call, full, message.isEmpty() ? name : message);
     emit answeredChanged();
 }

@@ -87,8 +87,6 @@ signals:
     void answeredChanged();
 
 private:
-    void send(const QDBusMessage& reply);
-
     QDBusMessage m_call;
     QDBusConnection m_conn;
     Finish m_finish;

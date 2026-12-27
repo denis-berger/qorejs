@@ -2,8 +2,10 @@
 
 #include <QByteArray>
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QString>
 #include <QVariant>
+#include <QVariantList>
 
 // Shared by the BlueZ D-Bus elements (LEAdvertisement, GattServer,
 // PairingAgent): they export BlueZ's interfaces over QtDBus themselves —
@@ -29,5 +31,12 @@ QString addressOf(const QString& devicePath);
 // "session" (tests only — BlueZ's system-bus policy refuses a user's calls
 // to exported BlueZ interfaces) or the system bus.
 QDBusConnection busFor(const QString& name);
+
+// Answers a call to an exported object with values, or with an error by name. Sends
+// nothing when the caller wants no answer, as BlueZ with its notices (Cancel, Release,
+// DisplayPasskey, ...): the bus would drop it and log it as rejected.
+void answer(const QDBusConnection& conn, const QDBusMessage& call, const QVariantList& values = {});
+void refuse(const QDBusConnection& conn, const QDBusMessage& call, const QString& errName,
+            const QString& text);
 
 } // namespace BluezUtil

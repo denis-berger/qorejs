@@ -21,11 +21,6 @@ QVariantMap optionsOf(const QVariant& v)
     return v.toMap();
 }
 
-QDBusMessage error(const QDBusMessage& msg, const char* name, const QString& text)
-{
-    return msg.createErrorReply(QStringLiteral("org.bluez.Error.") + QLatin1String(name), text);
-}
-
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -173,8 +168,8 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
                                  [](JsBluezRequest* r) { r->resolve(); });
         return true;
     }
-    conn.send(error(msg, "NotSupported", QStringLiteral("%1(%2) not supported")
-                                             .arg(member, msg.signature())));
+    BluezUtil::refuse(conn, msg, QStringLiteral("org.bluez.Error.NotSupported"),
+                      QStringLiteral("%1(%2) not supported").arg(member, msg.signature()));
     return true;
 }
 
@@ -276,7 +271,7 @@ bool JsGattCharacteristic::handleCall(const QDBusMessage& msg, const QDBusConnec
 {
     const QString member = msg.member();
     if (member == QLatin1String("StartNotify") || member == QLatin1String("StopNotify")) {
-        conn.send(msg.createReply());
+        BluezUtil::answer(conn, msg);
         setNotifying(member == QLatin1String("StartNotify"));
         return true;
     }

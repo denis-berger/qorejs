@@ -126,7 +126,8 @@ public:
   pointers, a script may destroy one while BlueZ reads. Check `msg.signature()`
   before reading a `QDBusArgument`: another container crashes in libdbus. Setters never
   throw (QML-created: no engine) — failures go to `errorOccurred` +
-  `active = false`. Script answers go through `JsBluezRequest`
+  `active = false`. Answer a call with `BluezUtil::answer()` / `refuse()`, never
+  `conn.send()`: BlueZ wants none for its notices. Script answers go through `JsBluezRequest`
   (`dispatch`: emit, then the default unless answered / deferred; a script error
   meanwhile, seen by `QQmlEngine::warnings`, refuses). A
   typed array inside a `QVariantMap` arrives as `{ "0": b0, ... }`

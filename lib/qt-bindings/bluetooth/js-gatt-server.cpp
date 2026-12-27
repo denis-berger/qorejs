@@ -43,11 +43,6 @@ bool describe(QObject* o, QString* iface, QVariantMap* props)
     return false;
 }
 
-QDBusMessage errorReply(const QDBusMessage& msg, const QString& name, const QString& text)
-{
-    return msg.createErrorReply(name, text);
-}
-
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -75,55 +70,55 @@ bool JsGattServerObject::handleMessage(const QDBusMessage& msg, const QDBusConne
     // registerVirtualObject does not answer Introspect for us.
     if (member == QLatin1String("Introspect")
         && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
-        conn.send(msg.createReply({ QVariant(QStringLiteral("<node>\n")
-                                             + m_owner->introspectXml(path)
-                                             + QStringLiteral("\n</node>\n")) }));
+        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + m_owner->introspectXml(path)
+                                       + QStringLiteral("\n</node>\n") });
         return true;
     }
     if (m_owner->isRoot(path)) {
         if (iface == QLatin1String(kObjectManagerIface)
             && member == QLatin1String("GetManagedObjects")) {
-            conn.send(msg.createReply({ m_owner->managedObjects() }));
+            BluezUtil::answer(conn, msg, { m_owner->managedObjects() });
             return true;
         }
-        conn.send(errorReply(msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
-                             QStringLiteral("Unknown method %1.%2").arg(iface, member)));
+        BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
+                          QStringLiteral("Unknown method %1.%2").arg(iface, member));
         return true;
     }
     QObject* target = m_owner->objectAt(path);
     QString ownIface;
     QVariantMap props;
     if (!target || !describe(target, &ownIface, &props)) {
-        conn.send(errorReply(msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownObject"),
-                             QStringLiteral("No object at %1").arg(path)));
+        BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownObject"),
+                          QStringLiteral("No object at %1").arg(path));
         return true;
     }
     if (iface == QLatin1String(kPropertiesIface)) {
         const QString which = args.isEmpty() ? QString() : args.at(0).toString();
         if (member == QLatin1String("GetAll") && args.size() == 1) {
-            conn.send(msg.createReply({ QVariant(which == ownIface ? props : QVariantMap()) }));
+            BluezUtil::answer(conn, msg, { which == ownIface ? props : QVariantMap() });
             return true;
         }
         if (member == QLatin1String("Get") && args.size() == 2) {
             const QString name = args.at(1).toString();
             if (which != ownIface || !props.contains(name)) {
-                conn.send(errorReply(msg,
-                                     QStringLiteral("org.freedesktop.DBus.Error.UnknownProperty"),
-                                     QStringLiteral("No property %1").arg(name)));
+                BluezUtil::refuse(conn, msg,
+                                  QStringLiteral("org.freedesktop.DBus.Error.UnknownProperty"),
+                                  QStringLiteral("No property %1").arg(name));
                 return true;
             }
-            conn.send(msg.createReply({ QVariant::fromValue(QDBusVariant(props.value(name))) }));
+            BluezUtil::answer(conn, msg,
+                              { QVariant::fromValue(QDBusVariant(props.value(name))) });
             return true;
         }
-        conn.send(errorReply(msg, QStringLiteral("org.freedesktop.DBus.Error.PropertyReadOnly"),
-                             QStringLiteral("Properties are read-only")));
+        BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.PropertyReadOnly"),
+                          QStringLiteral("Properties are read-only"));
         return true;
     }
     if (auto* attr = qobject_cast<JsGattAttribute*>(target);
         attr && (iface.isEmpty() || iface == ownIface))
         return attr->handleCall(msg, conn);
-    conn.send(errorReply(msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
-                         QStringLiteral("Unknown method %1.%2 on %3").arg(iface, member, path)));
+    BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
+                      QStringLiteral("Unknown method %1.%2 on %3").arg(iface, member, path));
     return true;
 }
 

@@ -98,4 +98,17 @@ QDBusConnection busFor(const QString& name)
                                             : QDBusConnection::systemBus();
 }
 
+void answer(const QDBusConnection& conn, const QDBusMessage& call, const QVariantList& values)
+{
+    if (call.isReplyRequired())
+        conn.send(call.createReply(values));
+}
+
+void refuse(const QDBusConnection& conn, const QDBusMessage& call, const QString& errName,
+            const QString& text)
+{
+    if (call.isReplyRequired())
+        conn.send(call.createErrorReply(errName, text));
+}
+
 } // namespace BluezUtil

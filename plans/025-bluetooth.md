@@ -262,6 +262,15 @@ CLAUDE.md short. CLAUDE.md keeps a short summary + the rules that bind new code.
   on a clean slate the passkey came only at the fff3 read. BlueZ sent
   StopNotify only after the phone's next reconnect, so `notifying` can
   outlive a disconnect. Not done: GC-of-a-deferred-request test.
+  Phone check 2026-12-26 after the review of plan 030 (Pixel 9a, nRF Connect,
+  `bluetooth-peripheral.qml 300 secure`): fff3 read after passkey pairing. The
+  first try failed, the PC still had an old pairing with the phone (the finding
+  above); after its removal it worked. Not tried: a wrong passkey. Found in the
+  system log: BlueZ sends notices such as `DisplayPasskey` and `Cancel` without
+  wanting an answer, and the elements answered all the same, which the bus
+  dropped with a "Rejected send message" line. Fixed (2026-12-27):
+  `BluezUtil::answer()` / `refuse()` send only what the caller wants; test
+  `notices` in `tests/test-bluetooth-binding.sh`.
 
 - **Pairing agent — LANDED, phone-bonded (2026-10-21).**
   `lib/bluez-agent.js` exports `org.bluez.Agent1` and registers it with

@@ -190,6 +190,20 @@ try:
 except dbus.DBusException as e:
     print(e.get_dbus_name().split(".")[-1])
 PY
+cat >"$tmp/notice.py" <<'PY'
+# notice.py <name> <path> <interface> <method> <signature> <arguments> <mark>: a call that wants
+# no answer, then one that does, then the signal t.Mark.<mark>: both are done
+import sys, dbus, dbus.lowlevel
+name, path, iface, method, sig, args, mark = sys.argv[1:8]
+bus = dbus.SessionBus()
+call = dbus.lowlevel.MethodCallMessage(name, path, iface, method)
+call.append(*eval(args), signature=sig)
+call.set_no_reply(True)
+bus.send_message(call)
+bus.call_blocking(name, path, "org.freedesktop.DBus.Introspectable", "Introspect", "", [], timeout=5)
+bus.send_message(dbus.lowlevel.SignalMessage("/", "t.Mark", mark))
+bus.flush()
+PY
 cat >"$tmp/bluez.js" <<'JS'
 var bt = require("qore:bluetooth"), D = require("qore:dbus");
 var me = new D.DBusConnection("system").baseService();
@@ -368,6 +382,68 @@ B.end(B.until("registered", function () { return adv.registered; })
     })
     .then(function (r) { console.log("companies", (r.match(/UInt16\(\d+\)/g) || []).join(" ")); }));
 JS
+cat >"$tmp/notices.js" <<'JS'
+// BlueZ sends its notices without wanting an answer. The bus would drop one and log it as
+// rejected, so none may be sent. dbus-monitor shows what the elements send.
+var B = require("./bluez.js"), D = require("qore:dbus"), t = B.server(), seen = [], marks = 0, log = "";
+var me = new D.DBusConnection("system").baseService(), DEV = "'/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF'";
+var agent = new B.bt.PairingAgent(), adv = new B.bt.LEAdvertisement(), monitor = new QProcess();
+var AGENT = "org.bluez.Agent1", ADV = "org.bluez.LEAdvertisement1", PROPS = "org.freedesktop.DBus.Properties";
+agent.passkeyDisplayed.connect(function (a, key) { seen.push("passkey " + key); });
+agent.pinCodeDisplayed.connect(function (a, pin) { seen.push("pin " + pin); });
+agent.canceled.connect(function () { seen.push("canceled"); });
+agent.authorizationRequested.connect(function (r) { seen.push("asked"); r.resolve(true); });
+agent.registeredChanged.connect(function () { seen.push("registered " + agent.registered); });
+t.c.notifyingChanged.connect(function () { seen.push("notifying " + t.c.notifying); });
+adv.advertisementChanged.connect(function () { seen.push("power " + adv.txPower); });
+adv.registeredChanged.connect(function () { seen.push("registered " + adv.registered); });
+monitor.readyRead.connect(function () { log += monitor.readAllStandardOutput().toString(); });
+function run(argv) {
+    var p = new QProcess();
+    p.start(argv[0], argv.slice(1));
+    return signalToPromise(p, "finished");
+}
+function notice(label, path, iface, method, sig, args) {
+    return function () {
+        var mark = "Done" + ++marks, from = log.length;
+        seen = [];
+        return run(["python3", Sys.getenv("tmp") + "/notice.py", me, path, iface, method, sig, args, mark])
+            .then(function () { return B.until(label, function () { return log.indexOf("member=" + mark + "\n") > 0; }); })
+            .then(function () {
+                // the one answer is that of Introspect
+                console.log(label + ":", log.slice(from).match(/^(method return|error) /gm).length - 1, seen.join() || "-");
+            });
+    };
+}
+agent.active = adv.active = t.server.active = true;
+monitor.start("dbus-monitor", ["--session", "type='method_return',sender='" + me + "'", "type='error',sender='" + me + "'",
+                               "interface='t.Mark'"]);
+B.end(B.until("registered", function () { return agent.registered && adv.registered && t.server.registered; })
+    .then(function () {
+        return B.until("monitor", function () {
+            run(["dbus-send", "--session", "/", "t.Mark.Ready"]);
+            return log.indexOf("member=Ready\n") > 0;
+        });
+    })
+    .then(notice("DisplayPasskey", agent.path, AGENT, "DisplayPasskey", "ouq", "[" + DEV + ", 7, 0]"))
+    .then(notice("DisplayPinCode", agent.path, AGENT, "DisplayPinCode", "os", "[" + DEV + ", '0007']"))
+    .then(notice("RequestAuthorization", agent.path, AGENT, "RequestAuthorization", "o", "[" + DEV + "]"))
+    .then(notice("Cancel", agent.path, AGENT, "Cancel", "", "[]"))
+    .then(notice("agent, no method", agent.path, AGENT, "Nothing", "", "[]"))
+    .then(notice("agent, no interface", agent.path, "x.Y", "Nothing", "", "[]"))
+    .then(notice("agent Release", agent.path, AGENT, "Release", "", "[]"))
+    .then(notice("StartNotify", t.c.path, B.CHAR, "StartNotify", "", "[]"))
+    .then(notice("StopNotify", t.c.path, B.CHAR, "StopNotify", "", "[]"))
+    .then(notice("characteristic, no method", t.c.path, B.CHAR, "Nothing", "", "[]"))
+    .then(notice("GetAll", t.c.path, PROPS, "GetAll", "s", "['" + B.CHAR + "']"))
+    .then(notice("GetManagedObjects", t.server.path, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", "", "[]"))
+    .then(notice("server, no object", t.server.path + "/none", PROPS, "GetAll", "s", "['x']"))
+    .then(notice("Set", adv.path, PROPS, "Set", "ssv", "['" + ADV + "', 'TxPower', dbus.Int16(3)]"))
+    .then(notice("Get", adv.path, PROPS, "Get", "ss", "['" + ADV + "', 'TxPower']"))
+    .then(notice("Get, no property", adv.path, PROPS, "Get", "ss", "['" + ADV + "', 'Nothing']"))
+    .then(notice("beacon Release", adv.path, ADV, "Release", "", "[]"))
+    .then(function () { monitor.kill(); }));
+JS
 
 # ---- LePhy ---------------------------------------------------------------------------
 cat >"$tmp/phy.js" <<'JS'
@@ -456,6 +532,23 @@ RequestPasskey [false] Rejected
 RequestPasskey ["12"] Rejected
 RequestPasskey [1.5] Rejected
 RequestPasskey [1000000] Rejected' &
+with fake-bluez.py notices notices.js 'DisplayPasskey: 0 passkey 7
+DisplayPinCode: 0 pin 0007
+RequestAuthorization: 0 asked
+Cancel: 0 canceled
+agent, no method: 0 -
+agent, no interface: 0 -
+agent Release: 0 registered false
+StartNotify: 0 notifying true
+StopNotify: 0 notifying false
+characteristic, no method: 0 -
+GetAll: 0 -
+GetManagedObjects: 0 -
+server, no object: 0 -
+Set: 0 power 3
+Get: 0 -
+Get, no property: 0 -
+beacon Release: 0 registered false' &
 with fake-bluez.py restart restart.js 'connected: connection true, notifying true | 1 true
 daemon gone: notifying false, connection false | 0 false
 connected again: connection true, notifying true | 1 true' &

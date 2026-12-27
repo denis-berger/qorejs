@@ -100,13 +100,13 @@ bool JsPairingAgentObject::handleMessage(const QDBusMessage& msg, const QDBusCon
     const QString iface = msg.interface();
     if (msg.member() == QLatin1String("Introspect")
         && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
-        conn.send(msg.createReply({ QVariant(QStringLiteral("<node>\n") + introspect(msg.path())
-                                             + QStringLiteral("\n</node>\n")) }));
+        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + introspect(msg.path())
+                                       + QStringLiteral("\n</node>\n") });
         return true;
     }
     if (!iface.isEmpty() && iface != QLatin1String(kIface)) {
-        conn.send(msg.createErrorReply(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
-                                       QStringLiteral("Unknown interface %1").arg(iface)));
+        BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
+                          QStringLiteral("Unknown interface %1").arg(iface));
         return true;
     }
     return m_owner->handleCall(msg, conn);
@@ -260,29 +260,28 @@ bool JsPairingAgent::handleCall(const QDBusMessage& msg, const QDBusConnection& 
     if (member == QLatin1String("AuthorizeService") && args.size() == 2)
         return request(acceptReply, &JsPairingAgent::serviceAuthorizationRequested, nullptr);
 
-    // Notices: answered at once.
+    // Notices: answered at once, if at all.
     if (member == QLatin1String("DisplayPasskey") && args.size() == 3) {
-        conn.send(msg.createReply());
+        BluezUtil::answer(conn, msg);
         emit passkeyDisplayed(address, int(args.at(1).toUInt()), int(args.at(2).toUInt()));
         return true;
     }
     if (member == QLatin1String("DisplayPinCode") && args.size() == 2) {
-        conn.send(msg.createReply());
+        BluezUtil::answer(conn, msg);
         emit pinCodeDisplayed(address, args.at(1).toString());
         return true;
     }
     if (member == QLatin1String("Cancel") && args.isEmpty()) {
-        conn.send(msg.createReply());
+        BluezUtil::answer(conn, msg);
         emit canceled();
         return true;
     }
     if (member == QLatin1String("Release") && args.isEmpty()) {
-        conn.send(msg.createReply());
+        BluezUtil::answer(conn, msg);
         bluezReleased();
         return true;
     }
-    conn.send(msg.createErrorReply(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
-                                   QStringLiteral("Unknown method %1 or wrong arguments")
-                                       .arg(member)));
+    BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
+                      QStringLiteral("Unknown method %1 or wrong arguments").arg(member));
     return true;
 }
