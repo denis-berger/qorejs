@@ -1,41 +1,58 @@
 # Release notes
 
-## Unreleased
+## 0.14.0
+
+D-Bus gets what a script needed to talk to a desktop and to serve others: types for values in a
+variant, a timeout, the sender of a call, signals of its own. And a list in the TUI keeps what
+was typed into its rows.
+
+Three small changes can break a script, see
+[below](#changes-that-can-break-a-script).
 
 ### New
 
-- `Qore.DBus`: `new QDBusVariant(value, type)` gives a value inside a variant its type, as the
-  hints of a desktop notification need it. See [the docs](qorejs/06-qore-namespace.md#values-inside-a-variant).
+**D-Bus** ([docs](qorejs/06-qore-namespace.md#qoredbus))
+
+- `new QDBusVariant(value, type)`, in QML `new DBusVariant(value, type)`, gives a value inside a
+  variant its type, as the hints of a desktop notification need it. See
+  [Values inside a variant](qorejs/06-qore-namespace.md#values-inside-a-variant) and
+  `examples/dbus-notify.js`.
+- Arrays and objects inside a variant can be sent in a call with a signature, too. `ay` takes a
+  typed array (`Uint8Array`).
 - `QDBusInterface`: `setTimeout(ms)` limits how long a call may take (it was always 25 s), and
   `setInteractiveAuthorizationAllowed(true)` lets polkit ask for a password.
-- An exported D-Bus object sees who calls: `obj.message().service()`. Signal callbacks get the
-  message as a third argument. See [the docs](qorejs/06-qore-namespace.md#who-is-asking).
-- An exported D-Bus object can send signals of its own: `signals: { Alarm: "su" }` in the
-  descriptor, then `obj.emitSignal("Alarm", ["too hot", 90])`.
+- An exported object sees who calls: `obj.message().service()`. Signal callbacks get the message as
+  a third argument. See [Who is asking](qorejs/06-qore-namespace.md#who-is-asking).
+- An exported object can send signals: `signals: { Alarm: "su" }` in the descriptor, then
+  `obj.emitSignal("Alarm", ["too hot", 90])`. See
+  [Signals of its own](qorejs/06-qore-namespace.md#signals-of-its-own).
 
-- The TUI `Repeater` takes an array, with `keyField`, `modelData` and `index` as the one of Wui: a
-  row keeps its text, cursor and focus when others come, go or move. See
+**TUI**
+
+- `Repeater` takes an array, with `keyField`, `modelData` and `index` as the one of Wui: a row keeps
+  its text, cursor and focus when others come, go or move. See
   [the docs](tui/03-widgets.md#repeater). A number still makes all rows anew.
 
 ### Fixed
 
-- `Repeater` (TUI and Wui): `required property` in a delegate. In the TUI `index` was 0 in every row; in
-  Wui `modelData` did not work with a type, as `required property string modelData`.
 - `QDBusInterface.callAsync()` with a dot in the method name ended the process.
+- `Repeater`: `required property` in a delegate. In the TUI `index` was 0 in every row; in Wui
+  `modelData` did not work with a type, as `required property string modelData`.
 
 ### Changes that can break a script
 
 - `Qore.DBus`: a whole number inside a variant is sent as `i` also in a call with a signature, in
   answers and in properties. It was `d` there. For a `d`, use `new QDBusVariant(1, "d")`.
 - TUI `Repeater`: `model` is no `int` any more. `undefined` gives no rows; it was ignored, with a
-  warning. A property `index` or `modelData` that a delegate declares is set.
+  warning.
+- TUI `Repeater`: a property `index` or `modelData` that a delegate declares itself is set.
 
 ## 0.13.0
 
 Three themes: a complete review of the code with several hundred fixes, web pages that
 survive a missing network or a missing device, and Bluetooth LE in both directions.
 
-**Read [Changes that can break a script](#changes-that-can-break-a-script) before you update.**
+**Read [Changes that can break a script](#changes-that-can-break-a-script-1) before you update.**
 
 ### Security
 
