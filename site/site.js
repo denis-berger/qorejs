@@ -21,6 +21,9 @@
           about: "A device dashboard with several pages, a dialog, SVG gauges and an alarm." + MADE_UP,
           files: ["dashboard.qml", "dashboard.js", "dashboard.css"] }
     ];
+    // Everything the page loads is of its own version (fill.cmake), whatever a browser
+    // has kept of an earlier one.
+    const VERSION = new URL(document.currentScript.src).search;
     const $ = (id) => document.getElementById(id);
 
     function state(name, text) {
@@ -70,8 +73,9 @@
         state("error", "The engine does not run: " + why + ". Reload the page to try again.");
     }
     async function startEngine() {
-        await Promise.all([script("qorejs.js"), script("qtloader.js")]);
+        await Promise.all([script("qorejs.js" + VERSION), script("qtloader.js" + VERSION)]);
         await qtLoad({
+            locateFile: (name) => name + VERSION,
             preRun: [(module) => fakeDevice(module.FS)],
             qt: { entryFunction: window.qorejs_entry, containerElements: [],
                   onExit: (e) => broken(e.text || "it ended with code " + e.code) }
@@ -97,7 +101,7 @@
         frame.title = "The running example";
         frame.sandbox = "allow-scripts allow-forms";
         frame.allow = "clipboard-write *";
-        frame.src = "pane.html";
+        frame.src = "pane.html" + VERSION;
         pane = { frame, port, channel };
         receivers.set(channel, (text) => port.postMessage({ frame: text }));
         return new Promise((resolve) => {
@@ -123,7 +127,7 @@
 
     function textOf(file) {
         if (!loaded.has(file))
-            loaded.set(file, fetch("ex/" + file).then((r) => {
+            loaded.set(file, fetch("ex/" + file + VERSION).then((r) => {
                 if (!r.ok) throw new Error(file + " did not load (" + r.status + ")");
                 return r.text();
             }).catch((e) => {

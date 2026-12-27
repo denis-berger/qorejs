@@ -3,6 +3,7 @@
   WUI documents running without a server, as static files (plans/034-wui-github-pages.md).
   Built into build-wasm/pages/ by the wasm build; to look at it:
       python3 -m http.server -d build-wasm/pages
+  @...@ is filled in by the build: fill.cmake.
   The engine is qorejs.wasm with app/qorejs/wasm-wui.js. Each example runs in an iframe
   (pane.html) with the browser client of the server, wui.js.
 -->
@@ -13,7 +14,7 @@
   <title>Wui: web interfaces written in QML</title>
   <meta name="description" content="Wui is part of qorejs: a web interface as a QML document. Examples that run in your browser.">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=@VERSION@">
 </head>
 <body>
   <header>
@@ -53,7 +54,7 @@
     <a href="licenses.html">Licenses</a>
   </footer>
 
-  <script src="proc.js"></script>
-  <script src="site.js"></script>
+  <script src="proc.js?v=@VERSION@"></script>
+  <script src="site.js?v=@VERSION@"></script>
 </body>
 </html>

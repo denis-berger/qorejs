@@ -13,6 +13,8 @@
 - `import State`: the new name of the module that `--device` and `--remote-state` make.
   `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
 - `Session.setGlobal(name, value)` gives a session a global variable.
+- Wui examples to try in the browser, without an installation:
+  <https://denis-berger.github.io/qorejs/>.
 
 ### Fixed
 

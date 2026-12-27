@@ -10,6 +10,7 @@
 //   from the page  { frame }  { go: -1 | 1 }
 (function () {
     "use strict";
+    const VERSION = new URL(document.currentScript.src).search;     // as in site.js
 
     // `location` and `history` of a tab that shows http://device.local/.
     function makeTab(tell) {
@@ -55,7 +56,7 @@
         window.__pane = tab;
         const made = new Map();
         return (url) => {
-            if (url.startsWith("/_qore/")) return url.replace("/_qore/", "../");    // a module's
+            if (url.startsWith("/_qore/")) return url.replace("/_qore/", "../") + VERSION;    // a module's
             const name = url.replace(/^\//, "");
             if (!Object.hasOwn(files, name)) return name;
             if (!made.has(name)) {

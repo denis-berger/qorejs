@@ -1,0 +1,49 @@
+# The demo page (site/, plans/034-wui-github-pages.md) on GitHub Pages: with a pushed tag
+# v*, so it shows a released version, or by hand. The work is in packaging/ci-site.sh,
+# runnable without GitHub.
+#
+# Once, in the settings of the repository: Pages, Source: "GitHub Actions"; and
+# Environments, github-pages, a deployment rule for tags "v*", or the tag is refused.
+name: pages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One after the other, and none that has begun is stopped.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: wasm-kits
+          key: wasm-kits-${{ hashFiles('packaging/ci-site.sh') }}
+      - run: packaging/ci-site.sh wasm-kits
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build-wasm/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

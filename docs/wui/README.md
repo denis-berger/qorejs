@@ -52,9 +52,10 @@ implements the spec, not the web client's behavior.
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
 ```
 
-**In the browser, without a server.** The WebAssembly build makes a page of static files with
-`hello`, `todo`, `hooks` and `dashboard`, their source beside them. The engine then runs in the
-browser as well, which is good for a look and not how an app is served:
+**In the browser, without a server:** `hello`, `todo`, `hooks` and `dashboard` are at
+<https://denis-berger.github.io/qorejs/>, their source beside them. There the engine runs in the
+browser as well, which is good for a look and not how an app is served. The page is static files,
+made by the WebAssembly build:
 
 ```bash
 python3 -m http.server -d build-wasm/pages     # http://127.0.0.1:8000/

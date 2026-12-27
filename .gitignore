@@ -1,5 +1,7 @@
 build/
 build-wasm/
+build-site/
+wasm-kits/
 .qtcreator/
 .qmlls.ini
 

@@ -1,12 +1,12 @@
 <!doctype html>
-<!-- @...@ is filled in by the build: site/CMakeLists.txt. -->
+<!-- @...@ is filled in by the build: fill.cmake. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Licenses: Wui examples</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=@VERSION@">
 </head>
 <body>
 <article>

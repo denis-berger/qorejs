@@ -5,8 +5,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script src="wui.js"></script>
-  <script src="pane.js"></script>
+  <script src="wui.js?v=@VERSION@"></script>
+  <script src="pane.js?v=@VERSION@"></script>
   <!-- After our own scripts: what the example names is beside its document. -->
   <base href="ex/">
 </head>

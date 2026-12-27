@@ -47,7 +47,7 @@ for file in $(grep -oE '(href)="[^"]*"' "$tmp/licenses.html" | cut -d'"' -f2 | g
 done
 
 mkdir "$tmp/prof"
-"$chrome" --headless=new --disable-gpu --no-sandbox --remote-debugging-port=0 --remote-allow-origins='*' \
+"$chrome" --headless=new --disable-gpu --disable-dev-shm-usage --no-sandbox --remote-debugging-port=0 --remote-allow-origins='*' \
     --user-data-dir="$tmp/prof" about:blank >/dev/null 2>&1 &
 chrome_pid=$!
 for _ in $(seq 1 100); do [ -s "$tmp/prof/DevToolsActivePort" ] && break; sleep 0.1; done
@@ -55,6 +55,10 @@ dport=$(head -1 "$tmp/prof/DevToolsActivePort" 2>/dev/null)
 page=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
        | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
 "$BIN" wasm-site-check.js "$page" "$site" || fails=1
+# Everything the page itself loads has its version (alarm.wav is the example's).
+if grep '"GET ' "$tmp/web.log" | grep -vE '\?v=[0-9a-f]{12} |/qorejs/(\?[a-z]+)? |licenses|gpl-3|alarm\.wav'; then
+    echo "FAIL: files without the version of the page"; fails=1
+fi
 grep -E '" (4|5)[0-9][0-9] ' "$tmp/web.log" && { echo "FAIL: the page asks for files that are not there"; fails=1; }
 
 [ "$fails" = 0 ] && echo "ALL PASS"

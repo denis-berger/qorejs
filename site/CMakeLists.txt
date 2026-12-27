@@ -6,7 +6,7 @@
 set(_site "${CMAKE_BINARY_DIR}/pages")
 
 file(GLOB _pages CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.html" "${CMAKE_CURRENT_SOURCE_DIR}/*.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.css" "${CMAKE_CURRENT_SOURCE_DIR}/*.txt")
 list(FILTER _pages EXCLUDE REGEX "/CMakeLists\\.txt$")
 list(APPEND _pages "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
@@ -16,6 +16,7 @@ file(GLOB _examples CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/examples/wui/*.qml" "${CMAKE_SOURCE_DIR}/examples/wui/web/*")
 # Where --serve-web has /_qore/mod/Wui/.
 file(GLOB _module CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lib/wui/web/*")
+file(GLOB _templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.html.in")
 
 # The notices of what is in qorejs.wasm: "<name>=<file>".
 set(_sbom "${QT6_INSTALL_PREFIX}/sbom")
@@ -43,11 +44,11 @@ add_custom_command(OUTPUT "${_stamp}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_module} "${_site}/mod/Wui/"
     ${_copy_notices}
     COMMAND ${CMAKE_COMMAND} "-DSOURCE=${CMAKE_SOURCE_DIR}" "-DQT_VERSION=${Qt6_VERSION}"
-        "-DEMSCRIPTEN=${EMSCRIPTEN_ROOT_PATH}" "-DOUT=${_site}/licenses.html"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/licenses.cmake"
+        "-DEMSCRIPTEN=${EMSCRIPTEN_ROOT_PATH}" "-DOUT=${_site}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/fill.cmake"
     COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"
     DEPENDS ${_pages} ${_examples} ${_module} ${_notice_files}
-        "${CMAKE_CURRENT_SOURCE_DIR}/licenses.html.in" "${CMAKE_CURRENT_SOURCE_DIR}/licenses.cmake"
+        ${_templates} "${CMAKE_CURRENT_SOURCE_DIR}/fill.cmake"
     VERBATIM)
 add_custom_target(qorejs-wasm-site ALL DEPENDS "${_stamp}")
 add_dependencies(qorejs-wasm-site qorejs-wasm-web)

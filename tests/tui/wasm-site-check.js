@@ -189,7 +189,7 @@ var steps = [
     // A document that does not compile, and the one after it.
     function () {
         return call("", "Page.addScriptToEvaluateOnNewDocument", { source:
-            "if (self === top) { const real = fetch; window.fetch = (url) => /todo\\.qml$/.test(url)" +
+            "if (self === top) { const real = fetch; window.fetch = (url) => /todo\\.qml/.test(url)" +
             " ? Promise.resolve(new Response('import Wui\\nPage {\\n    Nope {}\\n}\\n')) : real(url); }" });
     },
     function () { return call("", "Page.navigate", { url: site + "?again#todo" }); },

@@ -166,6 +166,7 @@ if(EMSCRIPTEN)
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm/sw.js")
     set(_wasm_web_stamp "${CMAKE_CURRENT_BINARY_DIR}/wasm-web.stamp")
     add_custom_command(OUTPUT "${_wasm_web_stamp}"
+        BYPRODUCTS "${_web}/qorejs.js" "${_web}/qtloader.js"    # site/ needs them, and Ninja to know
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${_wasm_page_assets} "${CMAKE_BINARY_DIR}/"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${_web}"

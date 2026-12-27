@@ -1,0 +1,42 @@
+# cmake -DSOURCE=<repo> -DQT_VERSION=<x.y.z> -DEMSCRIPTEN=<dir> -DOUT=<pages> -P fill.cmake
+#
+# Writes the HTML files, whose @...@ depend on what was built:
+#   VERSION         of everything in <pages>. Files are asked for with ?v=VERSION, since
+#                   GitHub Pages lets a browser keep them for ten minutes: after an update
+#                   it could combine an old qorejs.wasm with a new qorejs.js
+#   QOREJS_COMMIT   and the versions of the kits, for the license page. At build time,
+#                   since the commit changes without a new configure
+file(GLOB_RECURSE _files LIST_DIRECTORIES false "${OUT}/*")
+list(FILTER _files EXCLUDE REGEX "/licenses/|/(index|pane|licenses)\\.html$")
+file(GLOB _pages "${CMAKE_CURRENT_LIST_DIR}/*.html.in")
+set(_hashes)
+foreach(_file IN LISTS _files _pages)
+    file(SHA256 "${_file}" _hash)
+    string(APPEND _hashes "${_hash}")
+endforeach()
+string(SHA256 VERSION "${_hashes}")
+string(SUBSTRING "${VERSION}" 0 12 VERSION)
+
+execute_process(COMMAND git -C "${SOURCE}" rev-parse HEAD
+    OUTPUT_VARIABLE QOREJS_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _failed ERROR_QUIET)
+set(QOREJS_CHANGED "")
+if(_failed)
+    # actions/checkout in a container without git leaves none.
+    set(QOREJS_COMMIT "$ENV{GITHUB_SHA}")
+    if(QOREJS_COMMIT STREQUAL "")
+        message(FATAL_ERROR "${SOURCE} is not a git checkout: the license page has to name the commit")
+    endif()
+else()
+    execute_process(COMMAND git -C "${SOURCE}" status --porcelain --untracked-files=no
+        OUTPUT_VARIABLE _changes)
+    if(NOT _changes STREQUAL "")
+        set(QOREJS_CHANGED " with local changes")
+    endif()
+endif()
+string(REGEX MATCH "^[0-9]+\\.[0-9]+" QT_SERIES "${QT_VERSION}")
+file(READ "${EMSCRIPTEN}/emscripten-version.txt" _version)
+string(REGEX MATCH "[0-9.]+" EMSCRIPTEN_VERSION "${_version}")
+
+foreach(_page index pane licenses)
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/${_page}.html.in" "${OUT}/${_page}.html" @ONLY)
+endforeach()

@@ -5,6 +5,9 @@ A standalone `#!/usr/bin/env qorejs` interpreter built on Qt6 `QQmlEngine`.
 Runs both `.js` and `.qml` scripts. Intended as a Python replacement for
 system scripting on embedded Linux (Buildroot targets).
 
+Web interfaces can be QML, too: [try the examples](https://denis-berger.github.io/qorejs/)
+in your browser, or read about [Wui](docs/wui/README.md).
+
 See [CLAUDE.md](CLAUDE.md) for the full design.
 
 ## Install

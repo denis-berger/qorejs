@@ -1,6 +1,6 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **slice 1 done** (2026-12-27), nothing published yet. Decisions: §8.
+Status: **slices 1 and 2 done** (2026-12-27), not published yet: that needs the owner. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -89,8 +89,8 @@ or from the last visit until the visitor presses Run.
 
 - Page sources in `site/`; the build puts everything into one folder, e.g. `build-wasm/pages/`. No
   wasm file in git: 8.4 MB for every version, for ever.
-- `.github/workflows/pages.yml`: Qt 6.8.2 for the host and `wasm_singlethread` with QtWebSockets,
-  emsdk 3.1.50, both cached; build; browser test; `upload-pages-artifact` and `deploy-pages`. A clean
+- `.github/workflows/pages.yml`: Qt 6.8.2 `wasm_singlethread` with QtWebSockets and emsdk 3.1.56,
+  both cached; build; browser test; `upload-pages-artifact` and `deploy-pages`. A clean
   build took 70 s here with 14 jobs, about 11 minutes of processor time, so a few minutes on a runner.
 - Test: `tests/tui/test-wasm-site.sh`, by hand with `QOREJS_WEB_SMOKE=1` like the other wasm tests,
   always in the workflow. Every example renders, no error on the console, a click works, an error
@@ -175,10 +175,30 @@ the playground every edit is new; that is good for some hundred runs.
 Firefox 153 ESR, headless, on this PC: all four examples, routes, Back, the sandbox. One line on its
 console, the refused try of the alarm sound. Not tried: Safari, a phone.
 
-For slice 2:
+### Slice 2, publishing (2026-12-27)
 
-- Pages lets a browser keep files for 10 minutes. After an update it could combine an old
-  `qorejs.wasm` with a new `qorejs.js`: give the engine a folder per version.
-- Qt 6.8.2 for WebAssembly was built with emsdk 3.1.56, and CMake says so; here it is 3.1.50. Take
-  3.1.56 for what is published, after a run of the wasm tests with it.
-- `site/licenses.cmake` needs a git checkout, in a container also `safe.directory`.
+`packaging/ci-site.sh` does the work, `.github/workflows/pages.yml` calls it and publishes, for a tag
+`v*` or by hand (D3).
+
+- The tools that run during the build are Debian's Qt, which has the version of the kit (6.8.2). So
+  only Qt for WebAssembly and Emscripten are downloaded, 1.5 GB, and kept in the workflow's cache.
+  When Debian moves on, the script says so and stops.
+- Emscripten is 3.1.56 there, what Qt 6.8.2 was built with.
+- The test needs a qorejs with the HttpServer plugin: built first, without the other plugins. The
+  script fails if the test is skipped.
+- `?v=<hash of all files>` on everything the page loads. A folder per version would have been a 404
+  for a page a browser still has. A query is not.
+- The license page takes the commit from `GITHUB_SHA` when there is no git checkout.
+
+Tried in a clean Debian 13 root made with `mmdebstrap`, without git as on GitHub: about 3 minutes with
+14 processors, 20 minutes of processor time, the page test passes in Debian's Chromium. The other
+wasm tests pass with that build, too. Not tried: the workflow itself, which needs GitHub.
+
+Left for the owner, once:
+
+1. Push `master` to GitHub, with a tag or a run by hand of "pages".
+2. Settings, Pages, Source: "GitHub Actions".
+3. Settings, Environments, `github-pages`: a deployment rule for tags `v*`. GitHub recommends one
+   for the default branch only, and a tag would then be refused.
+
+The links in `README.md`, `docs/wui/README.md` and the release notes lead nowhere until then.
