@@ -7,6 +7,9 @@ set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+# The process waits for a lookup under way: a name server that is down must not take
+# longer than the limit of check().
+export RES_OPTIONS="timeout:1 attempts:1"
 
 NET="var N = require('qore:network');"
 WEB="var H = require('qore:httpserver');"
