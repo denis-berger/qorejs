@@ -7,6 +7,10 @@
 - `Qore.DBus`: `new QDBusVariant(value, type)` gives a value inside a variant its type, as the
   hints of a desktop notification need it. See [the docs](qorejs/06-qore-namespace.md#values-inside-a-variant).
 
+### Fixed
+
+- `QDBusInterface.callAsync()` with a dot in the method name ended the process.
+
 ### Changes that can break a script
 
 - `Qore.DBus`: a whole number inside a variant is sent as `i` also in a call with a signature, in

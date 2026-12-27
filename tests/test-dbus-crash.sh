@@ -139,6 +139,9 @@ t.run("invalid names", function () {
     var msg = "";
     try { bus.call("a b"); } catch (e) { msg = e.message; }
     t.ok(/not a valid D-Bus method name/.test(msg), msg);
+    // Qt cuts a method name at the first dot, but only for call().
+    t.equal(bus.call("GetId.x").length, 1, "a dot in a method name");
+    bus.callAsync("GetId.x", [], function () {});
     t.ok(new D.QDBusInterface(self.baseService(), "/x", "a.b").isValid(), "a unique name is one");
     t.ok(new D.QDBusInterface("org.a-b_c", "/", "a.b").lastError().indexOf("not a valid") < 0, "so is org.a-b_c");
 });

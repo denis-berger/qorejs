@@ -245,8 +245,9 @@ void JsDBusInterface::callAsync(const QString& method,
     QVariantList vargs;
     if (!toArguments(args, signature, method, &vargs))
         return;
+    // Cut as in call(): here Qt does not, and libdbus aborts the process over the dot.
     const QDBusPendingCall pc = m_iface
-        ? m_iface->asyncCallWithArgumentList(method, vargs)
+        ? m_iface->asyncCallWithArgumentList(method.section(u'.', 0, 0), vargs)
         : QDBusPendingCall::fromError(QDBusError(QDBusError::InvalidArgs, m_invalid));
     auto* handler = new DbusPendingCallHandler(pc, callback, *engine, s_tracker, this);
     hold();
