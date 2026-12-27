@@ -35,7 +35,7 @@ t.run("product info", function () {
 
 t.run("arch and abi", function () {
     var arch = QSysInfo.currentCpuArchitecture();
-    t.ok(arch === "x86_64" || arch === "aarch64" || arch === "arm",
+    t.ok(arch === "x86_64" || arch === "arm64" || arch === "arm",
         "currentCpuArchitecture: " + arch);
     t.ok(typeof QSysInfo.buildAbi() === "string"
         && QSysInfo.buildAbi().length > 0, "buildAbi");
