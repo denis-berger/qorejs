@@ -1,0 +1,140 @@
+# WUI on GitHub Pages — a demo that needs no installation
+
+Status: **DECIDED** (2026-12-27), nothing built yet. Decisions: §8.
+Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
+`plans/033-wui-web-app.md` (§5.2).
+
+## 1. Idea
+
+A page at `https://<account>.github.io/qorejs/` where a visitor sees WUI documents run, reads their
+source, changes it and sees the result. GitHub Pages serves files only, so `--serve-web` cannot run
+there. The WebAssembly build can: the engine runs in the visitor's browser.
+
+Not a goal: a second documentation site, or a way to deploy applications. The page shows what WUI
+is; `docs/` stay where they are.
+
+## 2. What the page must say
+
+The demo is not how WUI is normally used, and a visitor cannot tell. So it says at the top:
+
+> Here the engine runs in your browser (2.7 MB). Normally it runs on the device or server, and the
+> browser gets HTML and a 20 KB script.
+
+What it cannot show: the first paint from the server, a session that survives a reload, login, SQL,
+`QProcess`. Some examples have "Served by qorejs --serve-web" in their footer, which is not true
+here; the line around the pane has to correct it.
+
+## 3. What was tried
+
+On 2026-12-27, in a scratch copy: the wasm host changed to take its documents from the page and to
+have several channels, headless Chrome, plain static files (`python3 -m http.server`), Qt 6.8.2.
+
+| | Result |
+|---|---|
+| Today's `build-wasm/web` below `/qorejs/`, no special headers | TodoMVC renders; paths are relative already |
+| Page start to the first document visible, files from the same machine | 0.2 s |
+| Another document in the running engine (`Session`), until it is visible | 20 to 40 ms |
+| `hello`, `todo`, `field-log`, `capabilities` | render unchanged |
+| `hooks`, `dashboard` | render unchanged, from a `/proc` the page writes into Emscripten's file system |
+| Two panes on one shared document (`LocalLink`, `state-publisher.js`) | a click in one shows in the other |
+| A document with an error | `Session.errorString`: `app.qml:4 Nope is not a type` |
+| 60 runs one after the other | 21 ms each; heap 60 MB after 10 and after 60 |
+| Panes in `<iframe sandbox="allow-scripts">`, frames over `postMessage` | work, also hooks and two panes; the pane cannot reach the page around it |
+| `Router.Path` in such a pane, with a `location` and `history` made by the pane | routes work (`/about`) |
+| Does Pages compress `application/wasm`? | yes, gzip (seen on `webassembly.github.io`) |
+
+Not tried: Firefox, Safari, a phone, a slow network, an endless loop in a document.
+
+## 4. Design
+
+```
+page (site/)                 one engine, qorejs.wasm             panes, one iframe each
+  list of examples   ──┐
+  source, editable   ──┼─ files ─> host script ── Session "a" ── frames ──> wui.js + DOM  (user A)
+  error line         <─┘              │      └─── Session "b" ── frames ──> wui.js + DOM  (user B)
+                                      └─ shared document, LocalLink to each Session
+```
+
+- **One engine for everything.** It loads once. Each run ends the old sessions and makes new ones,
+  as `--serve-web` does for tabs.
+- **A pane stands for a browser tab.** An iframe with the unmodified `wui.js`, so an example's CSS
+  cannot reach the page and the other way round. Above it a line with the pane's address: that is
+  what `Router` shows.
+- **The host script** takes `{ files, app, panes, shared }` from the page, mounts the files
+  (`__qoreMountFiles`) and answers with nothing or the error text. It replaces the fixed `todo.qml`
+  of `wasm-wui.js`.
+- **Channels get an id.** `WuiInPageChannel` is one global now, with one receiver in the page.
+- **Shared state** needs what `giveState()` in `serve-web-host.js` does. It moves to
+  `state-publisher.js`, so the demo runs the code of the server.
+- **Examples are not copied into the repo a second time.** The build takes them from `examples/wui/`.
+  Only a small list (title, files, one sentence) is new.
+- **`/proc` for `hooks` and `dashboard`** is written by the page and changes with time. The page says
+  that the numbers are made up.
+
+### A document from a stranger
+
+With links that carry a document (slice 3), a visitor may run QML someone else wrote. Its engine has
+no access to the page, but `Page.scripts` and hooks run as JavaScript in the pane, on an origin all
+Pages sites of the account share. Hence `sandbox="allow-scripts"` **without** `allow-same-origin`
+from the first slice on.
+
+The price: `Notification` cannot get permission in such a pane; `Clipboard` and `PositionSource` need
+`allow="..."` on the iframe, to be tried. `capabilities` stays out until then.
+
+An endless loop in a document blocks the tab, since engine and page share a thread. The page
+therefore keeps the text in `localStorage` before it runs it, and does not run a document from a link
+or from the last visit until the visitor presses Run.
+
+## 5. Build and publishing
+
+- Page sources in `site/`; the build puts everything into one folder, e.g. `build-wasm/site/`. No
+  wasm file in git: 8.4 MB for every version, for ever.
+- `.github/workflows/pages.yml`: Qt 6.8.2 for the host and `wasm_singlethread` with QtWebSockets,
+  emsdk 3.1.50, both cached; build; browser test; `upload-pages-artifact` and `deploy-pages`. A clean
+  build took 70 s here with 14 jobs, about 11 minutes of processor time, so a few minutes on a runner.
+- Test: `tests/tui/test-wasm-site.sh`, by hand with `QOREJS_WEB_SMOKE=1` like the other wasm tests,
+  always in the workflow. Every example renders, no error on the console, a click works, an error
+  message appears.
+
+Only the owner can do: push to GitHub (this clone has no GitHub remote) and choose "GitHub Actions"
+under Settings, Pages.
+
+## 6. License
+
+Qt for WebAssembly is available under a commercial license or GPLv3, not LGPL
+(<https://doc.qt.io/qt-6/wasm.html>). The sources of qorejs stay MIT. The published `qorejs.wasm`
+contains Qt and so is under GPLv3. The page needs a "Licenses" link with:
+
+- the GPLv3 text, and that it applies to `qorejs.wasm`;
+- the exact commit of qorejs it was built from, and the sources of that Qt version;
+- the notices of what Qt contains (the kit has them as SPDX files in `sbom/`).
+
+This is how I read it, not legal advice. The same holds for a wasm build a device serves (027), which
+the docs do not say yet: one sentence there.
+
+## 7. Slices
+
+1. **Gallery.** Host script, channels with an id, sandboxed panes, `site/` with `hello`, `todo`,
+   `hooks`, `dashboard`, their source beside them, §2 and §6 on the page, local build and test.
+2. **Publishing.** `pages.yml`, a link in `README.md` and `docs/wui/README.md`.
+3. **Playground.** The source is editable (a `<textarea>`, no editor library), Run, the error with its
+   line, "Copy link" with the document in the `#` part of the address.
+4. **Two users.** A pair of files, two panes, from `examples/wui/tickets/` of plan 033 slice 5 with an
+   array where that has SQL.
+5. **Later.** Firefox, Safari and phone checks beyond "it renders"; `capabilities`; `cli-admin`
+   (`CliWeb` is not in the wasm build).
+
+## 8. Decisions
+
+| | Question | Decision (2026-12-27) |
+|---|---|---|
+| D1 | One engine with sessions, or an engine per example | one: 20 to 40 ms instead of a new start, and two users need it |
+| D2 | Sandboxed panes from the start | yes; later it would change how frames travel |
+| D3 | When to publish | on a version tag and by hand, so the page shows a released version. Not on every push to `master` |
+| D4 | Playground: own `<textarea>` or an editor library | `<textarea>`; a library is a second thing to load and to keep up to date |
+| D5 | Address | the project page `/qorejs/`; a domain of its own later, if wanted |
+| D6 | Publish a GPLv3 binary from an MIT project | yes, with §6 on the page (decided by the owner) |
+
+## Status record
+
+Nothing built in the repo yet; §3 is from a scratch copy.
