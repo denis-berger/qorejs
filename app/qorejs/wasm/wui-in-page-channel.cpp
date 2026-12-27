@@ -1,6 +1,7 @@
 #include "wui-in-page-channel.h"
 
 #include <QMetaObject>
+#include <QQmlEngine>
 
 #include <emscripten.h>
 #include <emscripten/bind.h>
@@ -8,33 +9,39 @@
 
 #include <string>
 
-static WuiInPageChannel* s_instance = nullptr;
-
-WuiInPageChannel::WuiInPageChannel(QObject* parent) : QObject(parent)
+static QHash<QString, WuiInPageChannel*>& channels()
 {
-    s_instance = this;
+    static QHash<QString, WuiInPageChannel*> live;
+    return live;
+}
+
+WuiInPageChannel::WuiInPageChannel(const QString& id, QObject* parent)
+    : QObject(parent), m_id(id)
+{
+    channels().insert(m_id, this);
     // Install the page -> engine entry point ourselves, from inside the module
-    // (`Module` is in scope here), and drain what the page queued meanwhile.
+    // (`Module` is in scope here), and drain what the page queued meanwhile, as
+    // lists of arguments.
     // The page can't wait for qtLoad() to resolve: that lands seconds after
     // main(), past WuiSync's env-handshake timeout, so a reply held until then
     // arrives as an "unexpected env" and the first dump goes out without it.
     EM_ASM({
-        var send = function (t) { Module.qoreWuiSend(String(t)); };
+        var send = function (text, id) { Module.qoreWuiSend(String(text), id === undefined ? "" : String(id)); };
         var queued = window.__qoreWuiPending || [];
         window.__qoreWuiSend = send;
-        queued.splice(0).forEach(send);
+        queued.splice(0).forEach(function (args) { send(args[0], args[1]); });
     });
 }
 
 WuiInPageChannel::~WuiInPageChannel()
 {
-    if (s_instance == this)
-        s_instance = nullptr;
+    if (find(m_id) == this)
+        channels().remove(m_id);
 }
 
-WuiInPageChannel* WuiInPageChannel::instance()
+WuiInPageChannel* WuiInPageChannel::find(const QString& id)
 {
-    return s_instance;
+    return channels().value(id);
 }
 
 void WuiInPageChannel::send(const QString& text)
@@ -44,22 +51,35 @@ void WuiInPageChannel::send(const QString& text)
     // missing hook means the page isn't the in-page host, so drop silently.
     const emscripten::val hook = emscripten::val::global("window")["__qoreWuiOnFrame"];
     if (hook.typeOf().as<std::string>() == "function")
-        hook(text.toStdString());
+        hook(text.toStdString(), m_id.toStdString());
+}
+
+QObject* WuiInPageChannels::make(const QString& id)
+{
+    auto* channel = new WuiInPageChannel(id, this);
+    QQmlEngine::setObjectOwnership(channel, QQmlEngine::CppOwnership);
+    return channel;
+}
+
+void WuiInPageChannels::drop(const QString& id)
+{
+    if (WuiInPageChannel* channel = WuiInPageChannel::find(id))
+        channel->deleteLater();
 }
 
 // Page -> engine (the embind export behind window.__qoreWuiSend). Delivered on
 // a LATER event-loop turn, like a socket: the page usually answers inside an
 // outbound send() (env request -> env reply), and emitting synchronously there
-// would re-enter WuiSync mid-send. Queued delivery keeps arrival order.
-static void qoreWuiSend(const std::string& text)
+// would re-enter WuiSync mid-send. Queued delivery keeps arrival order, and Qt
+// drops it with the channel.
+static void qoreWuiSend(const std::string& text, const std::string& id)
 {
-    if (!s_instance)
+    WuiInPageChannel* channel = WuiInPageChannel::find(QString::fromStdString(id));
+    if (!channel)
         return;
     const QString frame = QString::fromStdString(text);
-    QMetaObject::invokeMethod(s_instance, [frame] {
-        if (s_instance)
-            emit s_instance->message(frame);
-    }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(channel, [channel, frame] { emit channel->message(frame); },
+                              Qt::QueuedConnection);
 }
 
 EMSCRIPTEN_BINDINGS(qore_wui_bridge)

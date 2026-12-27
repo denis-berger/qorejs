@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+  WUI documents running without a server, as static files (plans/034-wui-github-pages.md).
+  Built into build-wasm/pages/ by the wasm build; to look at it:
+      python3 -m http.server -d build-wasm/pages
+  The engine is qorejs.wasm with app/qorejs/wasm-wui.js. Each example runs in an iframe
+  (pane.html) with the browser client of the server, wui.js.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wui: web interfaces written in QML</title>
+  <meta name="description" content="Wui is part of qorejs: a web interface as a QML document. Examples that run in your browser.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header>
+    <h1>Web interfaces written in QML</h1>
+    <p>Wui is a part of <a href="https://github.com/denis-berger/qorejs">qorejs</a>. A document
+      describes the page with QML elements and keeps its state in properties. The browser
+      draws the page and reports clicks and input.</p>
+    <p class="note">Here the engine runs in your browser, a download of 2.7&nbsp;MB. Normally it
+      runs on the device or server, and the browser gets HTML and a 20&nbsp;KB script.</p>
+  </header>
+
+  <nav id="examples" aria-label="Examples"></nav>
+
+  <main>
+    <p id="about"></p>
+    <section id="source" aria-label="Source">
+      <div id="files" role="tablist" aria-label="Files"></div>
+      <pre id="text" role="tabpanel" tabindex="0"></pre>
+    </section>
+    <section id="result" aria-label="Result">
+      <div id="bar">
+        <button id="back" type="button" title="Back" aria-label="Back" disabled>←</button>
+        <button id="forward" type="button" title="Forward" aria-label="Forward" disabled>→</button>
+        <output id="address" aria-label="Address the example sees"></output>
+        <button id="restart" type="button">Restart</button>
+      </div>
+      <div id="pane"></div>
+      <p id="status" role="status"></p>
+      <p id="error" role="alert"></p>
+    </section>
+    <p id="real">With a server: <code id="command"></code></p>
+  </main>
+
+  <footer>
+    <a href="https://github.com/denis-berger/qorejs/blob/master/docs/wui/README.md">Documentation</a>
+    <a href="https://github.com/denis-berger/qorejs">Source code</a>
+    <a href="licenses.html">Licenses</a>
+  </footer>
+
+  <script src="proc.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

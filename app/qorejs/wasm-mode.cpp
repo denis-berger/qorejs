@@ -16,6 +16,7 @@
 #include "wui-in-page-channel.h"
 
 #include <emscripten/val.h>
+#include <string>
 #include <QJSValue>
 #include <QString>
 #include <QQmlEngine>
@@ -71,6 +72,9 @@ QString wasmDeviceUrl()
 
 QString wasmAppParam()
 {
+    const emscripten::val app = emscripten::val::global("window")["__qoreApp"];
+    if (app.typeOf().as<std::string>() == "string")
+        return QString::fromStdString(app.as<std::string>());
     return queryParam(QStringLiteral("app"), QString());
 }
 
@@ -93,7 +97,7 @@ int runWasmSpike(QQmlEngine& engine, EventTracker& tracker)
 // the page does.
 static void installWuiChannel(QQmlEngine& engine)
 {
-    auto* channel = new WuiInPageChannel(&engine);
+    auto* channel = new WuiInPageChannel(QString(), &engine);
     QQmlEngine::setObjectOwnership(channel, QQmlEngine::CppOwnership);
     engine.globalObject().setProperty(QStringLiteral("WuiChannel"),
                                       engine.newQObject(channel));
@@ -102,7 +106,10 @@ static void installWuiChannel(QQmlEngine& engine)
 int runWasmWui(QQmlEngine& engine, EventTracker& tracker)
 {
     Q_UNUSED(tracker);
-    installWuiChannel(engine);
+    auto* channels = new WuiInPageChannels(&engine);
+    QQmlEngine::setObjectOwnership(channels, QQmlEngine::CppOwnership);
+    engine.globalObject().setProperty(QStringLiteral("WuiChannels"),
+                                      engine.newQObject(channels));
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-wui.js"));
 }
 

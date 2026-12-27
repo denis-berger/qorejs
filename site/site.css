@@ -1,0 +1,78 @@
+:root {
+    color-scheme: light dark;
+    --ground: light-dark(#f7f8f6, #131614);
+    --panel: light-dark(#ffffff, #1b1f1c);
+    --ink: light-dark(#1d2420, #e3e8e4);
+    --quiet: light-dark(#5a655e, #9aa69e);
+    --line: light-dark(#d9dfda, #303733);
+    --accent: light-dark(#17693f, #6fd09a);
+    --wrong: light-dark(#a3261b, #ff9d92);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0 auto; padding: 1.5rem clamp(1rem, 3vw, 2.5rem); max-width: 100rem;
+    background: var(--ground); color: var(--ink);
+    font: 1rem/1.5 system-ui, sans-serif;
+}
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { max-width: 46rem; }
+h1 { margin: 0 0 .5rem; font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.2; letter-spacing: -.015em; }
+header p { margin: 0 0 .75rem; }
+.note { padding-left: .9rem; border-left: 3px solid var(--accent); color: var(--quiet); }
+
+/* --- the examples --- */
+nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: 1.75rem 0 0; border-bottom: 1px solid var(--line); }
+nav a { padding: .5rem 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--quiet); text-decoration: none; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current="true"] { color: var(--ink); border-color: var(--accent); }
+
+main { display: grid; gap: 1rem 1.25rem; grid-template-columns: minmax(0, 1fr); }
+#about { margin: 1rem 0 0; max-width: 46rem; }
+#real { margin: 0; color: var(--quiet); font-size: .9rem; overflow-wrap: anywhere; }
+section { display: flex; flex-direction: column; height: min(44rem, 80vh); border: 1px solid var(--line); border-radius: 8px;
+          background: var(--panel); overflow: hidden; }
+#result { order: -1; }
+#about { order: -2; }
+
+/* Side by side as soon as an example has room to be a wide page. */
+@media (min-width: 68rem) {
+    main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+    #about, #real { grid-column: 1 / -1; }
+    #result { order: 0; }
+    #source { order: -1; }
+}
+
+#files, #bar { display: flex; align-items: center; gap: .25rem; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+button { font: inherit; font-size: .875rem; color: var(--ink); background: none; border: 1px solid transparent;
+         border-radius: 5px; padding: .2rem .6rem; cursor: pointer; }
+button:hover:enabled { background: var(--ground); }
+button:disabled { opacity: .35; cursor: default; }
+#files { overflow-x: auto; }
+#files button { font-family: var(--mono); font-size: .8125rem; color: var(--quiet); }
+#files button[aria-selected="true"] { color: var(--ink); background: var(--ground); border-color: var(--line); }
+#restart { border-color: var(--line); }
+#address { flex: 1; min-width: 0; padding: .2rem .75rem; border-radius: 5px; background: var(--ground); color: var(--quiet);
+           font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#address:empty::before { content: "\200b"; }
+
+#text { flex: 1; margin: 0; padding: .75rem 1rem; overflow: auto; font: .8125rem/1.55 var(--mono); tab-size: 4; }
+
+/* A pane is a page of its own: white unless the example says otherwise. */
+#pane { flex: 1; min-height: 0; background: #fff; color-scheme: light; }
+[data-state="error"] #pane, [data-state="loading"] #pane { display: none; }
+#pane iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: normal; }
+#status, #error { margin: 0; padding: 1rem; }
+#status:empty, #error:empty { display: none; }
+#status { color: var(--quiet); }
+#error { color: var(--wrong); font: .875rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+footer { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+
+/* --- licenses.html --- */
+article { max-width: 46rem; }
+article h2 { margin: 2rem 0 .5rem; font-size: 1.2rem; }
+article li { margin-bottom: .4rem; }
+code { font-family: var(--mono); font-size: .9em; }

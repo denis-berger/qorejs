@@ -405,6 +405,11 @@ compressed: about 2.7 MB of wasm on the wire. To save flash, ship only the
 `.gz` copies of `qorejs.wasm` and `qorejs.js`: every browser accepts gzip.
 `-DQOREJS_WASM_WEB_OPTIMIZE=OFF` keeps the debug build in `web/` too.
 
+**License.** `qorejs.wasm` contains Qt, which for WebAssembly is available under a commercial
+license or GPLv3, not LGPL ([Qt documentation](https://doc.qt.io/qt-6/wasm.html)). A device
+that hands the file to browsers distributes it, so without a commercial license the terms of
+GPLv3 apply to it.
+
 ## Discovery
 
 A device bound to a wildcard address (`0.0.0.0:4242`) announces itself on the

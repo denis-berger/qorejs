@@ -90,8 +90,13 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   frames cross via `BleLink` (`wasm/in-page-socket.*`, an `EM_ASM` object
   literal needs wrapping parens). Device half: `app/qorejs/ble-seam.js`, one
   central at a time; it links on the RX read, which needs TX subscribed first.
+- Demo page (`site/`, `plans/034-wui-github-pages.md`): `build-wasm/pages/`, static files.
+  `wasm-wui.js` runs documents the page hands over, one Session and one named channel
+  (`WuiChannels.make/drop`) per pane; `window.__qoreApp = "wui"` picks the mode. A pane is an
+  iframe WITHOUT `allow-same-origin`, since a document may be a stranger's: never add it.
 - Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`,
-  `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws).
+  `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws),
+  `tests/tui/test-wasm-site.sh` (the demo page).
   Rebuild first with emsdk loaded (`source ~/dev/emsdk/emsdk_env.sh`).
 - Service worker (`wasm/sw.js`, `build-wasm/web/` only) installs only from a
   TRUSTED https origin. Chrome's `--ignore-certificate-errors` lets it install

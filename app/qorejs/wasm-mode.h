@@ -18,13 +18,13 @@ void registerWasmBuiltinModules();
 // (default 127.0.0.1:4242). One artifact, any desktop peer.
 QString wasmDeviceUrl();
 
-// The page URL's ?app= query ("" when absent). "wui" selects the in-page
-// TodoMVC host (runWasmWui), "remote" the phone-local home
-// (runWasmRemoteState); anything else boots spike 1 (runWasmSpike).
+// What the page wants: its `window.__qoreApp`, else the URL's ?app= query, else "".
+// "wui" runs the documents the page hands over (runWasmWui), "remote" the
+// phone-local home (runWasmRemoteState); anything else boots spike 1 (runWasmSpike).
 QString wasmAppParam();
 
-// Spike 2 (§8.2): expose the in-page channel as the global `WuiChannel` and
-// boot :/qorejs/wasm-wui.js, which loads the embedded Wui document onto it.
+// Wui documents from the page (plans/034-wui-github-pages.md): the global `WuiChannels`
+// makes a channel per pane, and :/qorejs/wasm-wui.js loads a document onto each.
 // Same runner convention as runWasmSpike.
 int runWasmWui(class QQmlEngine& engine, class EventTracker& tracker);
 

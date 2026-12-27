@@ -181,9 +181,10 @@ Page {
 
     // The confirm's OK. pid 1 and ourselves are off limits — the guard lives
     // HERE, not in the button, so it holds for every path that calls this.
+    // An engine in a browser (site/) has no processes at all.
     function doKill() {
         var pid = killPid;
-        var ok = pid > 1 && pid !== Sys.pid;
+        var ok = pid > 1 && pid !== Sys.pid && typeof QProcess !== "undefined";
         if (ok) {
             var p = new QProcess();
             p.start("kill", [String(pid)]);

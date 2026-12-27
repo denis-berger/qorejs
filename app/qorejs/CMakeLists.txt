@@ -97,14 +97,13 @@ if(EMSCRIPTEN)
         PREFIX "/qorejs"
         FILES wasm-spike.js wasm-wui.js)
 
-    # The Wui documents embedded for the in-page host (qrc:/wui-spike/...):
-    # TodoMVC (spike 2, §8.2) and the phone-local Device app (§3.A milestone
-    # C) — and the page assets copied beside the emitted qorejs.js/.wasm.
+    # The Wui document embedded for the phone-local home (qrc:/wui-spike/..., §3.A
+    # milestone C), and the page assets copied beside the emitted qorejs.js/.wasm.
+    # The documents of wasm-wui.js come from its page (site/).
     qt_add_resources(qorejs "qorejs_wasm_wui_doc"
         PREFIX "/wui-spike"
         BASE "${CMAKE_SOURCE_DIR}/examples/wui"
-        FILES "${CMAKE_SOURCE_DIR}/examples/wui/todo.qml"
-              "${CMAKE_SOURCE_DIR}/examples/wui/device-app.qml")
+        FILES "${CMAKE_SOURCE_DIR}/examples/wui/device-app.qml")
     # web/: exactly the page payload, for a device to serve
     # (`--serve-state ... --web-root build-wasm/web`, wui-local-home §6)
     # without exposing the build tree. index.html opens ?app=remote.
@@ -131,7 +130,7 @@ if(EMSCRIPTEN)
         set(_gzip_wasm COMMAND "${QOREJS_GZIP}" -9 -n -k -f "${_web}/qorejs.wasm")
         set(_gzip_assets COMMAND "${QOREJS_GZIP}" -9 -n -k -f
             "${_web}/qorejs.js" "${_web}/qtloader.js" "${_web}/wui.js" "${_web}/ble-frames.js"
-            "${_web}/wui-wasm.html" "${_web}/todo.css")
+            "${_web}/wui-wasm.html")
     else()
         message(WARNING "gzip not found: build-wasm/web/ gets no precompressed .gz siblings")
     endif()
@@ -161,8 +160,7 @@ if(EMSCRIPTEN)
     set(_wasm_page_assets
         "${CMAKE_CURRENT_SOURCE_DIR}/wui-wasm.html"
         "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
-        "${CMAKE_SOURCE_DIR}/lib/ble-frames.js"
-        "${CMAKE_SOURCE_DIR}/examples/wui/web/todo.css")
+        "${CMAKE_SOURCE_DIR}/lib/ble-frames.js")
     set(_wasm_web_only
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html"
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm/sw.js")

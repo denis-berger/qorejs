@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- @...@ is filled in by the build: site/CMakeLists.txt. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Licenses: Wui examples</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+<article>
+  <p><a href="./">Back to the examples</a></p>
+  <h1>Licenses</h1>
+
+  <h2>qorejs.wasm</h2>
+  <p>The engine of this page, <code>qorejs.wasm</code> with <code>qorejs.js</code> and
+    <code>qtloader.js</code>, contains Qt @QT_VERSION@ for WebAssembly. Qt offers that under a
+    commercial license or the GNU General Public License. These files are distributed under the
+    <a href="gpl-3.0.txt">GNU General Public License, version 3</a>, without any warranty.</p>
+  <p>The complete source code they were built from:</p>
+  <ul>
+    <li>qorejs, commit <a href="https://github.com/denis-berger/qorejs/tree/@QOREJS_COMMIT@"><code>@QOREJS_COMMIT@</code></a>@QOREJS_CHANGED@,
+      with the build scripts</li>
+    <li><a href="https://download.qt.io/archive/qt/@QT_SERIES@/@QT_VERSION@/single/qt-everywhere-src-@QT_VERSION@.tar.xz">Qt
+      @QT_VERSION@</a>, unmodified, as The Qt Company ships it for WebAssembly</li>
+    <li><a href="https://github.com/emscripten-core/emscripten/tree/@EMSCRIPTEN_VERSION@">Emscripten
+      @EMSCRIPTEN_VERSION@</a>, compiler and system libraries</li>
+  </ul>
+
+  <h2>Everything else</h2>
+  <p>The sources of qorejs, this page, <code>wui.js</code> and the examples are under the
+    <a href="licenses/qorejs.txt">MIT license</a>.</p>
+
+  <h2>Third-party software in qorejs.wasm</h2>
+  <p>Copyright notices and licenses of what Qt contains, as lists in the SPDX format:</p>
+  <ul>
+    <li><a href="licenses/qtbase.spdx.txt">Qt Base</a></li>
+    <li><a href="licenses/qtdeclarative.spdx.txt">Qt Declarative</a></li>
+    <li><a href="licenses/qtwebsockets.spdx.txt">Qt WebSockets</a></li>
+  </ul>
+  <p>The C and C++ system libraries:
+    <a href="licenses/emscripten.txt">Emscripten</a>, <a href="licenses/musl.txt">musl</a>,
+    <a href="licenses/llvm.txt">LLVM</a>.</p>
+</article>
+</body>
+</html>

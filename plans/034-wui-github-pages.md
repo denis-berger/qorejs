@@ -1,6 +1,6 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **DECIDED** (2026-12-27), nothing built yet. Decisions: §8.
+Status: **slice 1 done** (2026-12-27), nothing published yet. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -87,7 +87,7 @@ or from the last visit until the visitor presses Run.
 
 ## 5. Build and publishing
 
-- Page sources in `site/`; the build puts everything into one folder, e.g. `build-wasm/site/`. No
+- Page sources in `site/`; the build puts everything into one folder, e.g. `build-wasm/pages/`. No
   wasm file in git: 8.4 MB for every version, for ever.
 - `.github/workflows/pages.yml`: Qt 6.8.2 for the host and `wasm_singlethread` with QtWebSockets,
   emsdk 3.1.50, both cached; build; browser test; `upload-pages-artifact` and `deploy-pages`. A clean
@@ -137,4 +137,48 @@ the docs do not say yet: one sentence there.
 
 ## Status record
 
-Nothing built in the repo yet; §3 is from a scratch copy.
+§3 is from a scratch copy, before anything was built.
+
+### Slice 1, gallery (2026-12-27)
+
+`site/` is the page, the wasm build makes `build-wasm/pages/` of it (`build-wasm/site/` would be
+CMake's own folder for `site/`). To look at it: `python3 -m http.server -d build-wasm/pages`.
+
+What is different from §4, or was open there:
+
+- **A pane gets the text of the files** from the page and makes its stylesheets and scripts of it.
+  A script then runs with the made-up `location` and `history` as parameters: the "nav" hook of
+  `dashboard` reads `location.pathname`, and a sandboxed frame can neither change its address nor
+  have `location` replaced. It is also what slice 3 needs for an edited CSS or JS file.
+- **`wui.js` has one new option**, `asset` (url -> url). Capability elements name
+  `/_qore/mod/Wui/capabilities.js`, which is not at that address here.
+- **Links stay in the pane.** With a `<base>`, `#/active` in `todo` would have left the page.
+- Back, Forward and Restart are above the pane; the history is the pane's own.
+- The page names its mode in `window.__qoreApp`, so its address is free for `#todo`.
+- `?app=wui` of `wui-wasm.html` (TodoMVC in the page) is gone, the gallery shows it. Without `?app=`
+  that page now opens the phone-local home.
+- Copying to the clipboard works in a pane with `allow="clipboard-write *"`. `Notification` says
+  "blocked", as expected.
+- The temperature of `dashboard` is made up like `/proc`, its host name is "emscripten". Kill refuses,
+  since there is no `QProcess`.
+- `giveState()` has not moved yet, that comes with its first user in slice 4. The host script has the
+  list of panes already.
+
+Test: `tests/tui/test-wasm-site.sh` (11 s), also at 390 pixels and in dark. It fails for anything on
+the console and for every file that is asked for and not there.
+
+Measured: 1000 restarts of `hello` take 25 ms each and end at 72 MB of heap, of `dashboard` 38 ms
+and 104 MB. Every new set of files costs more, since mounted files stay: with a mount for each run
+it was 61 ms and 125 MB after 850 runs of `dashboard`. The same files are therefore mounted once. In
+the playground every edit is new; that is good for some hundred runs.
+
+Firefox 153 ESR, headless, on this PC: all four examples, routes, Back, the sandbox. One line on its
+console, the refused try of the alarm sound. Not tried: Safari, a phone.
+
+For slice 2:
+
+- Pages lets a browser keep files for 10 minutes. After an update it could combine an old
+  `qorejs.wasm` with a new `qorejs.js`: give the engine a folder per version.
+- Qt 6.8.2 for WebAssembly was built with emsdk 3.1.56, and CMake says so; here it is 3.1.50. Take
+  3.1.56 for what is published, after a run of the wasm tests with it.
+- `site/licenses.cmake` needs a git checkout, in a container also `safe.directory`.

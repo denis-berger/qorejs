@@ -1,0 +1,235 @@
+// requires: httpserver
+// The demo page (site/, plans/034-wui-github-pages.md) in a real Chrome: every example
+// comes up and reacts, routes work, a broken document is reported, nothing goes to the
+// console. The examples are in sandboxed iframes, which are DevTools targets of their
+// own: this attaches to them as they come.
+//
+//   qorejs wasm-site-check.js <page-ws-url> <http://host:port/>
+//
+// SHOTS=<dir>: a screenshot of every step. WIDTH, HEIGHT, DARK=1: how the page is shown.
+var Q = require('qore:httpserver');
+
+var wsUrl = argv[1], site = argv[2], shots = Sys.getenv("SHOTS");
+var ws = new Q.WebSocket(), nextId = 1, waiting = {}, pane = "", problems = [], failed = 0, done = false;
+
+function finish(code) { if (done) return; done = true; exit(code); }
+function say(ok, what, more) {
+    if (!ok) failed++;
+    print((ok ? "ok: " : "FAIL: ") + what + (ok || more === undefined ? "" : " (" + more + ")"));
+}
+
+// --- DevTools: `session` is "" for the page, else that of an iframe -------------------
+function call(session, method, params) {
+    return new Promise(function (resolve, reject) {
+        var id = nextId++, m = { id: id, method: method, params: params || {} };
+        if (session) m.sessionId = session;
+        waiting[id] = { resolve: resolve, reject: reject };
+        ws.send(JSON.stringify(m));
+    });
+}
+function evaluate(session, expr) {
+    return call(session, "Runtime.evaluate", { expression: expr, returnByValue: true, userGesture: true, awaitPromise: true })
+        .then(function (r) {
+            if (r.exceptionDetails) throw new Error(expr + ": " + JSON.stringify(r.exceptionDetails.exception.description));
+            return r.result.value;
+        });
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// Until `expr` is `want` (or true) there; the pane is asked anew each time, since it
+// changes with the example.
+function until(where, expr, want, what) {
+    var t0 = Date.now(), last;
+    if (want === undefined) want = true;
+    return (function poll() {
+        return Promise.resolve(where === "pane" && !pane ? undefined
+            : evaluate(where === "pane" ? pane : "", expr).catch(function (e) { return "threw " + e.message; }))
+        .then(function (value) {
+            last = value;
+            if (value === want) return say(true, what);
+            if (Date.now() - t0 > 6000) return say(false, what, "got " + JSON.stringify(last) + ", want " + JSON.stringify(want));
+            return sleep(30).then(poll);
+        });
+    })();
+}
+function act(where, expr) {
+    return evaluate(where === "pane" ? pane : "", expr).catch(function (e) { say(false, "act", e.message); });
+}
+function shot(name) {
+    if (!shots) return Promise.resolve();
+    return sleep(300).then(function () { return call("", "Page.captureScreenshot", { format: "png" }); }).then(function (r) {
+        var f = new QFile(shots + "/" + name + ".png");
+        if (f.open(QIODevice.WriteOnly)) { f.write(Bytes.fromBase64(r.data)); f.close(); }
+    });
+}
+
+ws.message.connect(function (text) {
+    var m = JSON.parse(text), p = m.params;
+    if (m.id) {
+        var w = waiting[m.id];
+        delete waiting[m.id];
+        if (m.error) w.reject(new Error(m.error.message)); else w.resolve(m.result);
+    } else if (m.method === "Target.attachedToTarget") {
+        pane = p.sessionId;
+        listen(pane);
+    } else if (m.method === "Target.detachedFromTarget") {
+        if (pane === p.sessionId) pane = "";
+    } else if (m.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) {
+        problems.push(p.args.map(function (a) { return a.value !== undefined ? String(a.value) : a.description; }).join(" "));
+    } else if (m.method === "Runtime.exceptionThrown") {
+        problems.push(p.exceptionDetails.exception ? p.exceptionDetails.exception.description : p.exceptionDetails.text);
+    } else if (m.method === "Log.entryAdded" && p.entry.level === "error") {
+        problems.push(p.entry.text + " " + (p.entry.url || ""));
+    }
+});
+function listen(session) {
+    var quiet = function () {};                 // the iframe may be gone already
+    call(session, "Runtime.enable").catch(quiet);
+    call(session, "Log.enable").catch(quiet);
+}
+function clean(what) {
+    say(problems.length === 0, what + ": nothing on the console", problems.slice(0, 5).join(" | "));
+    problems = [];
+}
+
+// --- what a visitor does --------------------------------------------------------------
+var STATE = "document.documentElement.dataset.state";
+var ADDRESS = "document.getElementById('address').textContent";
+function choose(name) { return act("page", "document.querySelector('#examples a[href=\"#" + name + "\"]').click()"); }
+function count(selector) { return "document.querySelectorAll('" + selector + "').length"; }
+function textOf(selector) { return "document.querySelector('" + selector + "').textContent"; }
+function click(selector) { return act("pane", "document.querySelector('" + selector + "').click()"); }
+function button(label) {
+    return act("pane", "[...document.querySelectorAll('button')].find(b => b.textContent === '" + label + "').click()");
+}
+// A click of the mouse, for what a browser allows only then.
+function press(element) {
+    var box = "(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })";
+    var at;
+    return evaluate(pane, box + "(" + element + ")").then(function (inner) {
+        at = inner;
+        return evaluate("", "(() => { const f = document.querySelector('iframe'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [r.x, r.y]; })()");
+    }).then(function (outer) {
+        // Chrome learns where a scrolled iframe is with the next frames it draws.
+        return sleep(300).then(function () { return outer; });
+    }).then(function (outer) {
+        at = { x: at[0] + outer[0], y: at[1] + outer[1], button: "left", clickCount: 1 };
+        return call("", "Input.dispatchMouseEvent", Object.assign({ type: "mousePressed" }, at));
+    }).then(function () { return call("", "Input.dispatchMouseEvent", Object.assign({ type: "mouseReleased" }, at)); })
+    .catch(function (e) { say(false, "press", e.message); });
+}
+function type(selector, text) {
+    return act("pane", "(() => { const i = document.querySelector('" + selector + "'); i.focus(); i.value = '" + text + "';" +
+        "i.dispatchEvent(new Event('input', { bubbles: true }));" +
+        "i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()");
+}
+
+var steps = [
+    function () { return until("page", STATE, "running", "the first example runs"); },
+
+    // hello
+    function () { return until("pane", textOf("h1"), "Hello, world", "hello: rendered"); },
+    function () { return until("page", "document.getElementById('text').textContent.includes('title: \"Hello, Wui\"')", true, "hello: its source is shown"); },
+    function () { return button("Click me"); },
+    function () { return until("pane", textOf(".count"), "1 click", "hello: a click"); },
+    function () { return until("pane", "getComputedStyle(document.querySelector('main')).maxWidth", "544px", "hello: its stylesheet"); },
+    function () { return until("pane", "(() => { try { return String(parent.document) } catch (e) { return e.name } })()",
+                               "SecurityError", "a pane cannot reach the page"); },
+    function () { return shot("hello"); },
+    function () { return act("page", "document.getElementById('restart').click()"); },
+    function () { return until("pane", textOf(".count"), "0 clicks", "Restart: a new instance"); },
+    function () { clean("hello"); },
+
+    // todo: hash routes
+    function () { return choose("todo"); },
+    function () { return until("pane", count(".new-todo"), 1, "todo: rendered"); },
+    function () { return type(".new-todo", "one"); },
+    function () { return until("pane", count(".todo-list li"), 1, "todo: a first entry"); },
+    function () { return type(".new-todo", "two"); },
+    function () { return until("pane", count(".todo-list li"), 2, "todo: a second"); },
+    function () { return click(".todo-list .toggle"); },
+    function () { return until("pane", count(".todo-list li.completed"), 1, "todo: one is done"); },
+    function () { return click(".filters a[href=\"#/active\"]"); },
+    function () { return until("pane", count(".todo-list li"), 1, "todo: the filter"); },
+    function () { return until("page", ADDRESS, "device.local/#/active", "todo: which is in the address"); },
+    function () { return shot("todo"); },
+    function () { return act("page", "document.getElementById('back').click()"); },
+    function () { return until("pane", count(".todo-list li"), 2, "todo: Back"); },
+    function () { return until("page", "!document.getElementById('forward').disabled && " + ADDRESS, "device.local/", "todo: the address follows"); },
+    function () { clean("todo"); },
+
+    // hooks: scripts of the example, /proc
+    function () { return choose("hooks"); },
+    function () { return until("pane", "JSON.parse(document.querySelector('canvas').dataset.points).length > 2", true, "hooks: samples come in"); },
+    function () { return until("pane", "/mem [2-6]\\d%  tasks 1\\/12/.test(document.querySelector('.log').textContent)", true, "hooks: with made-up numbers"); },
+    function () { return click("canvas"); },
+    function () { return until("pane", "document.querySelector('.muted').textContent.startsWith('picked sample')", true, "hooks: a click on the chart arrives"); },
+    function () { return press("[...document.querySelectorAll('button')].find(b => b.textContent === 'Copy')"); },
+    function () { return until("pane", "document.querySelector('.toast').textContent.replace(/\\d+/, 'N')", "copied N characters", "hooks: Copy may write the clipboard"); },
+    function () { return shot("hooks"); },
+    function () { clean("hooks"); },
+
+    // dashboard: path routes, a module's script, a hook that reads `location`
+    function () { return choose("dashboard"); },
+    function () { return until("pane", count(".gauge"), 2, "dashboard: rendered"); },
+    function () { return until("pane", textOf("nav a.on"), "Overview", "dashboard: the current tab"); },
+    function () { return shot("dashboard"); },
+    function () { return click("nav a[href=\"/processes\"]"); },
+    function () { return until("pane", count("tbody tr"), 12, "dashboard: the process table"); },
+    function () { return until("pane", textOf("nav a.on"), "Processes", "dashboard: the tab follows"); },
+    function () { return until("page", ADDRESS, "device.local/processes", "dashboard: the address too"); },
+    function () { return shot("processes"); },
+    function () { return click("a[href=\"/proc/611\"]"); },
+    function () { return until("pane", "[...document.querySelectorAll('button')].some(b => b.textContent === 'Kill…')", true, "dashboard: one process"); },
+    function () { return button("Kill…"); },
+    function () { return until("pane", count("dialog[open]"), 1, "dashboard: the dialog"); },
+    function () { return button("Kill"); },
+    function () { return until("pane", "document.querySelector('.notice').textContent.includes('refused to kill pid 611')", true, "dashboard: there is nothing to kill"); },
+    function () { clean("dashboard"); },
+
+    // A document that does not compile, and the one after it.
+    function () {
+        return call("", "Page.addScriptToEvaluateOnNewDocument", { source:
+            "if (self === top) { const real = fetch; window.fetch = (url) => /todo\\.qml$/.test(url)" +
+            " ? Promise.resolve(new Response('import Wui\\nPage {\\n    Nope {}\\n}\\n')) : real(url); }" });
+    },
+    function () { return call("", "Page.navigate", { url: site + "?again#todo" }); },
+    function () { return until("page", STATE, "error", "a broken document"); },
+    function () { return until("page", "document.getElementById('error').textContent", "todo.qml:3 Nope is not a type", "says where it is broken"); },
+    function () { return shot("error"); },
+    function () { return choose("hello"); },
+    function () { return until("page", STATE, "running", "and the next one runs"); },
+    function () { return until("pane", textOf("h1"), "Hello, world", "as it should"); },
+    function () { clean("and it"); },
+
+    // Without an engine.
+    function () { return call("", "Network.enable"); },
+    function () { return call("", "Network.setBlockedURLs", { urls: ["*qorejs.wasm"] }); },
+    function () { return call("", "Page.navigate", { url: site + "?blocked" }); },
+    function () { return until("page", STATE, "error", "no engine"); },
+    function () { return until("page", "/^The engine does not run: .*Reload/.test(document.getElementById('error').textContent)", true, "says so"); },
+    function () { return shot("blocked"); },
+    function () { return choose("todo"); },
+    function () { return until("page", "document.getElementById('text').textContent.includes('Nope')", true, "the source can be read all the same"); },
+    function () { return until("page", STATE, "error", "and it still says so"); }
+];
+
+setTimeout(function () { print("FAIL: too slow"); finish(1); }, 110000);
+ws.error.connect(function (e) { print("FAIL: websocket: " + e); finish(1); });
+ws.connected.connect(function () {
+    listen("");
+    var width = Number(Sys.getenv("WIDTH") || 1400);
+    call("", "Emulation.setDeviceMetricsOverride", { width: width, height: Number(Sys.getenv("HEIGHT") || 1000),
+                                                     deviceScaleFactor: 1, mobile: width < 600 })
+    .then(function () {
+        return call("", "Emulation.setEmulatedMedia", { features: [
+            { name: "prefers-color-scheme", value: Sys.getenv("DARK") ? "dark" : "light" }] });
+    })
+    // The clipboard wants a page that is in front.
+    .then(function () { return call("", "Emulation.setFocusEmulationEnabled", { enabled: true }); })
+    .then(function () { return call("", "Page.enable"); })
+    .then(function () { return call("", "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }); })
+    .then(function () { return call("", "Page.navigate", { url: site }); })
+    .then(function () { return steps.reduce(function (before, step) { return before.then(step); }, Promise.resolve()); })
+    .then(function () { finish(failed ? 1 : 0); }, function (e) { print("FAIL: " + e.message); finish(1); });
+});
+ws.open(wsUrl, {});

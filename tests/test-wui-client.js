@@ -313,6 +313,15 @@ var cases = {
         }).then(function () { is(tags().length, 1, "and then no more"); });
     },
 
+    "a page that is not at the root of the app": function () {
+        var app = page({ asset: function (url) { return "ex/" + url; } });
+        dump([ins(1, "page", 0, 0, { scripts: ["a.js"], stylesheets: ["a.css"] })]);
+        var head = Dom.all(app.doc.head, function (e) { return e.tagName === "SCRIPT" || e.tagName === "LINK"; });
+        is(head.map(function (e) { return e.getAttribute("src") || e.getAttribute("href"); }).sort(), ["ex/a.css", "ex/a.js"], "where they are");
+        last().rx({ t: "prop", id: 1, name: "stylesheets", value: ["a.css", "b.css"] });
+        is(Dom.all(app.doc.head, function (e) { return e.tagName === "LINK"; }).length, 2, "each once");
+    },
+
     // --- the connection -----------------------------------------------------------------
     "a server that is gone": function () {
         var app = page({ idle: 20, answer: 20 }), ws = dump([PAGE]), n = sockets.length;

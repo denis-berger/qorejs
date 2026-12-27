@@ -5,8 +5,7 @@
   WuiSync run in qorejs.wasm; the patcher is the unmodified lib/web/wui.js,
   handed a fake WebSocket whose frames cross by function call
   (app/qorejs/wasm/wui-in-page-channel.*). Serve build-wasm/ and open:
-    wui-wasm.html                                 TodoMVC (?app=wui, default)
-    wui-wasm.html?app=remote&ws=127.0.0.1:4242    phone-local home: the
+    wui-wasm.html?ws=127.0.0.1:4242               phone-local home (?app=remote, default): the
         embedded examples/wui/device-app.qml against a desktop
         `qorejs --serve-state` (Device proxies over the state seam). A
         device with QOREJS_REMOTE_TOKENS asks for a pairing token once.
@@ -46,7 +45,8 @@
   <script>
     // The wasm main() picks its host from the page URL's ?app= query.
     if (!/[?&]app=/.test(location.search))
-      history.replaceState(null, "", location.pathname + "?app=wui" + location.hash);
+      history.replaceState(null, "", location.pathname + "?app=remote" +
+                           (location.search ? "&" + location.search.slice(1) : "") + location.hash);
 
     // Engine -> page. Installed BEFORE the module boots: qtLoad runs main()
     // (and with it the first schema/dump frames) before it resolves.
@@ -60,7 +60,7 @@
     // __qoreWuiSend (wui-in-page-channel.cpp) and drains them — during main(),
     // well before qtLoad() resolves.
     window.__qoreWuiPending = [];
-    window.__qoreWuiSend = function (t) { window.__qoreWuiPending.push(String(t)); };
+    window.__qoreWuiSend = function (t) { window.__qoreWuiPending.push([t]); };
     function ShimWS(url) {
       shim = this;
       this.send = function (t) { window.__qoreWuiSend(String(t)); };
