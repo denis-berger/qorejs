@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- Wui `Repeater`: `required property` with a type in a delegate, as `required property string modelData`.
 - `QDBusInterface.callAsync()` with a dot in the method name ended the process.
 
 ### Changes that can break a script

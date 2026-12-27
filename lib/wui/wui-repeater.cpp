@@ -1,10 +1,7 @@
 #include "wui-repeater.h"
 #include "wui-element.h"
-#include "wui-reconcile.h"
 
 #include <QQmlContext>
-#include <QSet>
-#include <QtDebug>
 
 #include <utility>
 
@@ -118,7 +115,7 @@ void WuiRepeater::setData(Row& row, const QJSValue& data)
         return;
     row.data = data;
     if (row.declared.contains(QStringLiteral("modelData")))
-        row.item->setProperty("modelData", QVariant::fromValue(data));
+        row.item->setProperty("modelData", keyed::valueFor(row.item, "modelData", data));
     else
         setName(row.ctx, QStringLiteral("modelData"), QVariant::fromValue(data));
 }
@@ -157,63 +154,15 @@ void WuiRepeater::sync()
 
 void WuiRepeater::syncOnce()
 {
-    // --- the new rows: data + key, duplicates resolved (§6.5.4: last wins) --
-    QList<QJSValue> data;
-    if (m_delegate && !m_model.isNull() && !m_model.isUndefined()) {
-        if (m_model.isNumber()) {
-            const int n = qMax(0, m_model.toInt());
-            for (int i = 0; i < n; ++i)
-                data.append(QJSValue(i));
-        } else if (!m_model.isString() && m_model.property(QStringLiteral("length")).isNumber()) {
-            // A JS array, or a sequence from C++ (QStringList, QVariantList).
-            const int n = m_model.property(QStringLiteral("length")).toInt();
-            for (int i = 0; i < n; ++i)
-                data.append(m_model.property(quint32(i)));
-        } else {
-            qWarning("Wui: Repeater.model must be an array or a count");
-        }
-    }
-    QStringList keys;
-    keys.reserve(data.size());
-    for (int i = 0; i < data.size(); ++i) {
-        QString k;
-        if (m_keyField.isEmpty()) {
-            k = QString::number(i);
-        } else {
-            const QJSValue v = data.at(i).isObject() ? data.at(i).property(m_keyField) : QJSValue();
-            if (v.isUndefined() || v.isNull()) {
-                if (!m_warnedNoKey) {
-                    m_warnedNoKey = true;
-                    qWarning("Wui: Repeater row %d has no '%s' — matched by position",
-                             i, qPrintable(m_keyField));
-                }
-                k = QStringLiteral("\x01#") + QString::number(i);
-            } else {
-                k = v.toString();
-            }
-        }
-        keys.append(k);
-    }
-    QSet<QString> seen;
-    for (int i = keys.size() - 1; i >= 0; --i) {
-        if (!seen.contains(keys.at(i))) {
-            seen.insert(keys.at(i));
-            continue;
-        }
-        if (!m_warnedDuplicate) {
-            m_warnedDuplicate = true;
-            qWarning("Wui: Repeater key '%s' appears twice — the last row wins",
-                     qPrintable(keys.at(i)));
-        }
-        keys.removeAt(i);
-        data.removeAt(i);
-    }
+    const keyed::Entries entries = m_reader.read(m_delegate ? m_model : QJSValue(), m_keyField);
+    const QList<QJSValue>& data = entries.data;
+    const QStringList& keys = entries.keys;
 
     // --- reconcile ---------------------------------------------------------
     QStringList oldKeys;
     for (const Row& r : std::as_const(m_rows))
         oldKeys.append(r.key);
-    const wui::Reconciled rec = wui::reconcile(oldKeys, keys);
+    const keyed::Reconciled rec = keyed::reconcile(oldKeys, keys);
 
     const int oldCount = int(m_rows.size());
     QList<Row> next;

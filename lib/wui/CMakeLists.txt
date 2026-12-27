@@ -49,7 +49,7 @@ qt_add_qml_module(wui-module
     RESOURCES wui-schema.json ${WUI_WEB}
 )
 target_include_directories(wui-module PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(wui-module PRIVATE Qt6::Core Qt6::Qml)
+target_link_libraries(wui-module PRIVATE Qt6::Core Qt6::Qml keyed-list)
 target_compile_options(wui-module PRIVATE -Wall -Wextra -Wpedantic)
 if(EMSCRIPTEN)
     # Qt adds QT_STATICPLUGIN only inside qt6_add_plugin (Qt6CoreMacros), which

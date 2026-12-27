@@ -91,7 +91,7 @@ Semantic notes the schema cannot carry:
 
 ### 1.4 Keyed reconciliation (`Repeater`)
 
-Child-list diffs follow `lib/wui/wui-reconcile.h`: new keys are matched to
+Child-list diffs follow `lib/keyed-list/keyed-list.h`: new keys are matched to
 old keys; a kept row whose index changed is a MOVE (`mv`), unmatched new
 rows are CREATE (`ins`), unmatched old rows are DESTROY (`rm`). Duplicate
 keys are resolved by the sender before reconcile (warn, last wins).

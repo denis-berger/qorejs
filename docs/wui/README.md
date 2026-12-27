@@ -301,8 +301,8 @@ the wrong delegates, so the browser's per-row state ends up on the wrong row.
 A key that appears twice is warned about once, and the last row with that key
 wins.
 
-A delegate may declare `required property var modelData` / `required property
-int index` instead of reading the context names. Delegates belong to the
+A delegate may declare `required property var modelData` (or with the type of the
+entries, `string`) / `required property int index` instead of reading the context names. Delegates belong to the
 `Repeater`: `destroy()` on one is refused, so change the model instead.
 
 ## Routing

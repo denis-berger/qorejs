@@ -54,7 +54,7 @@ Page {
 
     Div {
         attrs: ({ "data-k": "count" })
-        Repeater { model: page.n; delegate: Span { text: "n" + modelData } }
+        Repeater { model: page.n; delegate: Span { required property var modelData; text: "n" + modelData } }
     }
     Button { attrs: ({ "data-k": "more" }); onClicked: page.n++ }
 
@@ -63,7 +63,7 @@ Page {
         Repeater {
             model: page.words
             delegate: Li {
-                required property var modelData
+                required property string modelData
                 required property int index
                 text: index + "=" + modelData
             }

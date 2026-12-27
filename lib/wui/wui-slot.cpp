@@ -1,4 +1,5 @@
 #include "wui-slot.h"
+#include "keyed-list.h"
 #include "wui-element.h"
 
 #include <QJSValue>
@@ -65,8 +66,11 @@ WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
     obj->setParent(this);
     QVariantMap init;
     for (auto it = names.begin(); it != names.end(); ++it) {
-        if (obj->metaObject()->indexOfProperty(it.key().toUtf8().constData()) >= 0) {
-            init.insert(it.key(), it.value());
+        const QByteArray name = it.key().toUtf8();
+        if (obj->metaObject()->indexOfProperty(name.constData()) >= 0) {
+            init.insert(it.key(), it.value().metaType() == QMetaType::fromType<QJSValue>()
+                ? keyed::valueFor(obj, name.constData(), it.value().value<QJSValue>())
+                : it.value());
             declared->insert(it.key());
         }
     }

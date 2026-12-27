@@ -56,6 +56,7 @@ each a self-contained CMake target wired by `add_subdirectory` from the top-leve
 | `lib/log` | `log-module` | QML plugin (`Log`) | Host-portable structured-logging singleton. Zero qore-core. |
 | `lib/log-view` | `logview-module` | QML plugin (`LogView`) | Pure-QML log viewer over `Tui` + `Log` (no C++). |
 | `lib/tui` | `tui-module` | QML plugin (`Tui`) | Terminal widget set + Yoga layout + ANSI renderer. Links Yoga; zero qore-core. |
+| `lib/keyed-list` | `keyed-list` | header only | What the `Repeater`s of `Tui` and `Wui` share: entries, keys, which row continues which. |
 | `lib/tui-qml` | `tuiqml-module` | QML plugin (`TuiQml`) | The default **skin** — pure-QML widget appearances over `Tui`. |
 | `lib/qt-bindings/{network,sql,dbus,serial}` | `qore-{name}-module` | QML plugin (`Qore.*`) | Optional dlopen'd bindings, one Qt module each. |
 | `app/qorejs` | `qorejs` | executable | The interpreter. Links only `qore-runtime`. |

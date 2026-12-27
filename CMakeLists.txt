@@ -179,6 +179,7 @@ add_subdirectory(lib/qore-qml)
 # QoreLog: libqorelog + `Log` QML module; the network sink follows LOGNET.
 set(QORELOG_BUILD_NET ${QOREJS_BUILD_LOGNET})   # normal var overrides the option (CMP0077)
 add_subdirectory(lib/log)
+add_subdirectory(lib/keyed-list)  # header only, for lib/tui and lib/wui
 # Everything in this block is a SHARED QML-module plugin that the wasm host
 # can't load (no dlopen) or link (lib/tui needs native Yoga). lib/wui is built
 # after the block (STATIC under wasm).
