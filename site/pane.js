@@ -6,7 +6,7 @@
 // cannot change its own address, so the example gets a made-up one with a history.
 //
 // The page sends { files: { name: text } } with the port, once. On the port:
-//   to the page    { frame }  { address, back, forward }  { status }
+//   to the page    { frame }  { address, back, forward }  { status }  { output }
 //   from the page  { frame }  { go: -1 | 1 }
 (function () {
     "use strict";
@@ -84,7 +84,28 @@
         });
     }
 
+    // What scripts print and what goes wrong in them, for the page. It stays on the
+    // console, too. An error is one line here: "hooks.js:16 ReferenceError: ...".
+    function report(tell) {
+        const textOf = (value) => {
+            const place = value instanceof Error && /([\w.-]+\.js:\d+):\d+/.exec(value.stack);
+            return (place ? place[1] + " " : "") + String(value);
+        };
+        ["log", "info", "warn", "error"].forEach((level) => {
+            const print = console[level];
+            console[level] = (...values) => {
+                print.apply(console, values);
+                tell({ output: values.map(textOf).join(" ") });
+            };
+        });
+        addEventListener("error", (e) => {
+            if (e.message) tell({ output: e.filename.split("/").pop() + ":" + e.lineno + " " + e.message });
+        });
+        addEventListener("unhandledrejection", (e) => tell({ output: textOf(e.reason) }));
+    }
+
     function open(port, files) {
+        report((message) => port.postMessage(message));
         const tab = makeTab((message) => port.postMessage(message));
         keepLinks(tab);
         let socket = null;

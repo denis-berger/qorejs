@@ -10,6 +10,7 @@
 var Q = require('qore:httpserver');
 
 var wsUrl = argv[1], site = argv[2], shots = Sys.getenv("SHOTS");
+var link = "";
 var ws = new Q.WebSocket(), nextId = 1, waiting = {}, pane = "", problems = [], failed = 0, done = false;
 
 function finish(code) { if (done) return; done = true; exit(code); }
@@ -23,8 +24,9 @@ function call(session, method, params) {
     return new Promise(function (resolve, reject) {
         var id = nextId++, m = { id: id, method: method, params: params || {} };
         if (session) m.sessionId = session;
-        waiting[id] = { resolve: resolve, reject: reject };
+        waiting[id] = { resolve: resolve, reject: reject, session: session };
         ws.send(JSON.stringify(m));
+        setTimeout(function () { reject(new Error("no answer to " + method + " in 8 s")); }, 8000);
     });
 }
 function evaluate(session, expr) {
@@ -67,17 +69,25 @@ ws.message.connect(function (text) {
     if (m.id) {
         var w = waiting[m.id];
         delete waiting[m.id];
+        if (!w) return;
         if (m.error) w.reject(new Error(m.error.message)); else w.resolve(m.result);
     } else if (m.method === "Target.attachedToTarget") {
         pane = p.sessionId;
         listen(pane);
     } else if (m.method === "Target.detachedFromTarget") {
         if (pane === p.sessionId) pane = "";
+        Object.keys(waiting).forEach(function (id) {        // Chrome does not answer these any more
+            if (waiting[id].session !== p.sessionId) return;
+            waiting[id].reject(new Error("the iframe is gone"));
+            delete waiting[id];
+        });
     } else if (m.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) {
         problems.push(p.args.map(function (a) { return a.value !== undefined ? String(a.value) : a.description; }).join(" "));
     } else if (m.method === "Runtime.exceptionThrown") {
         problems.push(p.exceptionDetails.exception ? p.exceptionDetails.exception.description : p.exceptionDetails.text);
     } else if (m.method === "Log.entryAdded" && p.entry.level === "error") {
+        // TodoMVC's autofocus. Right so: running it must not take the cursor out of the source.
+        if (p.entry.text.indexOf("focus-without-user-activation") >= 0) return;
         problems.push(p.entry.text + " " + (p.entry.url || ""));
     }
 });
@@ -117,6 +127,16 @@ function press(element) {
     }).then(function () { return call("", "Input.dispatchMouseEvent", Object.assign({ type: "mouseReleased" }, at)); })
     .catch(function (e) { say(false, "press", e.message); });
 }
+function pressPage(id) { return act("page", "document.getElementById('" + id + "').click()"); }
+function replace(what, by) {
+    return act("page", "(() => { const t = document.getElementById('text'); t.value = t.value.replace(" + what + ", " + JSON.stringify(by) + ");" +
+        "t.dispatchEvent(new Event('input')); })()");
+}
+function reload(hash) {
+    return call("", "Page.navigate", { url: site + "?" + nextId + hash });
+}
+var ERROR = "document.getElementById('error').textContent", STATUS = "document.getElementById('status').textContent";
+var OUTPUT = "document.getElementById('output').textContent";
 function type(selector, text) {
     return act("pane", "(() => { const i = document.querySelector('" + selector + "'); i.focus(); i.value = '" + text + "';" +
         "i.dispatchEvent(new Event('input', { bubbles: true }));" +
@@ -128,15 +148,15 @@ var steps = [
 
     // hello
     function () { return until("pane", textOf("h1"), "Hello, world", "hello: rendered"); },
-    function () { return until("page", "document.getElementById('text').textContent.includes('title: \"Hello, Wui\"')", true, "hello: its source is shown"); },
+    function () { return until("page", "document.getElementById('text').value.includes('title: \"Hello, Wui\"')", true, "hello: its source is shown"); },
     function () { return button("Click me"); },
     function () { return until("pane", textOf(".count"), "1 click", "hello: a click"); },
     function () { return until("pane", "getComputedStyle(document.querySelector('main')).maxWidth", "544px", "hello: its stylesheet"); },
     function () { return until("pane", "(() => { try { return String(parent.document) } catch (e) { return e.name } })()",
                                "SecurityError", "a pane cannot reach the page"); },
     function () { return shot("hello"); },
-    function () { return act("page", "document.getElementById('restart').click()"); },
-    function () { return until("pane", textOf(".count"), "0 clicks", "Restart: a new instance"); },
+    function () { return pressPage("run"); },
+    function () { return until("pane", textOf(".count"), "0 clicks", "Run: a new instance"); },
     function () { clean("hello"); },
 
     // todo: hash routes
@@ -186,6 +206,77 @@ var steps = [
     function () { return until("pane", "document.querySelector('.notice').textContent.includes('refused to kill pid 611')", true, "dashboard: there is nothing to kill"); },
     function () { clean("dashboard"); },
 
+    // --- the playground ---
+    function () { return choose("hello"); },
+    function () { return until("pane", textOf("h1"), "Hello, world", "back to hello"); },
+    function () { return replace("'Hello, '", "Good day, "); },
+    function () { return replace("': \"Hello, \"'", ': "Good day, "'); },
+    function () { return until("page", "document.getElementById('reset').hidden", false, "a change can be taken back"); },
+    function () { return act("page", "document.getElementById('text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))"); },
+    function () { return until("pane", textOf("h1"), "Good day, world", "Ctrl+Enter runs it"); },
+    function () { return act("page", "document.querySelectorAll('#files button')[1].click()"); },
+    function () { return replace("/34rem/", "20rem"); },
+    function () { return pressPage("run"); },
+    function () { return until("pane", "getComputedStyle(document.querySelector('main')).maxWidth", "320px", "the stylesheet can be changed, too"); },
+    function () { return shot("changed"); },
+
+    // It waits when it comes back, here and after a reload.
+    function () { return choose("todo"); },
+    function () { return until("pane", count(".new-todo"), 1, "another example runs by itself"); },
+    function () { return act("page", "document.getElementById('text').focus()"); },
+    function () { return act("page", "document.getElementById('text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))"); },
+    function () { return until("page", STATE, "running", "and again"); },
+    function () { return until("page", "document.activeElement.id", "text", "with the cursor where it was"); },
+    function () { return choose("hello"); },
+    function () { return until("page", STATE, "waiting", "a changed one waits"); },
+    function () { return reload("#hello"); },
+    function () { return until("page", STATE, "waiting", "after a reload as well"); },
+    function () { return until("page", "/^Your changes/.test(" + STATUS + ") && document.getElementById('text').value.includes('Good day') && " + count("iframe"), 0, "with the changes, and nothing runs"); },
+    function () { return shot("waiting"); },
+
+    // A link carries it.
+    function () { return act("page", "navigator.clipboard.writeText = (t) => { window.link = t; return Promise.resolve(); }"); },
+    function () { return pressPage("copy"); },
+    function () { return until("page", "document.getElementById('copy').textContent", "Copied", "Copy link"); },
+    function () { return evaluate("", "link").then(function (l) { link = l; say(l.indexOf(site) === 0 && /#doc=[\w-]+$/.test(l), "the link", l); }); },
+    function () { return pressPage("reset"); },
+    function () { return until("pane", textOf("h1"), "Hello, world", "Reset: the original runs"); },
+    function () { return until("page", "localStorage.length", 0, "and nothing is kept"); },
+    function () { return reload(link.slice(link.indexOf("#"))); },
+    function () { return until("page", STATE, "waiting", "a document from a link waits"); },
+    function () { return until("page", "/^This document came/.test(" + STATUS + ") && " + count("iframe"), 0, "and says so"); },
+    function () { return shot("link"); },
+    function () { return pressPage("run"); },
+    function () { return until("pane", textOf("h1"), "Good day, world", "Run starts it"); },
+    function () { return until("pane", "getComputedStyle(document.querySelector('main')).maxWidth", "320px", "with its stylesheet"); },
+    function () { clean("the playground"); },
+    function () { return reload(link.slice(link.indexOf("#"), -20)); },
+    function () { return until("page", ERROR, "This link is damaged, perhaps it was cut off on its way.", "half a link"); },
+    function () { return choose("hello"); },
+    function () { return until("pane", textOf("h1"), "Hello, world", "and on to an example"); },
+
+    // What a document prints, with places to go to.
+    function () { return replace("'page.clicks++;'", "console.log('one', page.clicks); page.clicks = nothing;"); },
+    function () { return pressPage("run"); },
+    function () { return until("page", STATE, "running", "a document with an error in a handler"); },
+    function () { return until("pane", textOf(".count"), "0 clicks", "runs"); },
+    function () { return button("Click me"); },
+    function () { return until("page", "/^one 0hello\\.qml:\\d+: ReferenceError: nothing is not defined/.test(" + OUTPUT + ")", true, "and says what happens"); },
+    function () { return act("page", "document.querySelectorAll('#files button')[1].click()"); },
+    function () { return act("page", "document.querySelector('#output button').click()"); },
+    function () { return until("page", "(t => t.value.slice(t.selectionStart, t.selectionEnd))(document.getElementById('text')).includes('nothing')", true, "with the way to it"); },
+    function () { return shot("output"); },
+    function () { return pressPage("reset"); },
+    function () { return choose("hooks"); },
+    function () { return until("page", STATE, "running", "hooks again"); },
+    function () { return act("page", "document.querySelectorAll('#files button')[1].click()"); },
+    function () { return replace("'this.stick = true;'", "this.stick = missing;"); },
+    function () { return pressPage("run"); },
+    function () { return until("page", "document.querySelectorAll('#output button').length > 0 && " + OUTPUT, "Wui hook mounted: hooks.js:15 ReferenceError: missing is not defined", "an error in a script of the page"); },
+    function () { return pressPage("reset"); },
+    function () { return until("page", STATE, "running", "hooks as it was"); },
+    function () { problems = []; },
+
     // A document that does not compile, and the one after it.
     function () {
         return call("", "Page.addScriptToEvaluateOnNewDocument", { source:
@@ -209,11 +300,11 @@ var steps = [
     function () { return until("page", "/^The engine does not run: .*Reload/.test(document.getElementById('error').textContent)", true, "says so"); },
     function () { return shot("blocked"); },
     function () { return choose("todo"); },
-    function () { return until("page", "document.getElementById('text').textContent.includes('Nope')", true, "the source can be read all the same"); },
+    function () { return until("page", "document.getElementById('text').value.includes('Nope')", true, "the source can be read all the same"); },
     function () { return until("page", STATE, "error", "and it still says so"); }
 ];
 
-setTimeout(function () { print("FAIL: too slow"); finish(1); }, 110000);
+setTimeout(function () { print("FAIL: too slow"); finish(1); }, 90000);
 ws.error.connect(function (e) { print("FAIL: websocket: " + e); finish(1); });
 ws.connected.connect(function () {
     listen("");

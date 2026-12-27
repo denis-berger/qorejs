@@ -56,7 +56,7 @@ page=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
        | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
 "$BIN" wasm-site-check.js "$page" "$site" || fails=1
 # Everything the page itself loads has its version (alarm.wav is the example's).
-if grep '"GET ' "$tmp/web.log" | grep -vE '\?v=[0-9a-f]{12} |/qorejs/(\?[a-z]+)? |licenses|gpl-3|alarm\.wav'; then
+if grep '"GET ' "$tmp/web.log" | grep -vE '\?v=[0-9a-f]{12} |/qorejs/(\?[a-z0-9]+)? |licenses|gpl-3|alarm\.wav'; then
     echo "FAIL: files without the version of the page"; fails=1
 fi
 grep -E '" (4|5)[0-9][0-9] ' "$tmp/web.log" && { echo "FAIL: the page asks for files that are not there"; fails=1; }

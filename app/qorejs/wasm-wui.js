@@ -8,7 +8,8 @@
 //   { run: 7, files: { "todo.qml": text }, app: "todo.qml", panes: ["7a"] }
 // ends what ran before and shows app in every pane, with the pane's name as the name of
 // its channel. The answer is { run: 7, error: "" }, or what is wrong with the document.
-// Names must be new each time: what an old pane still has to say goes nowhere then.
+// Names must be new each time: what an old pane still has to say goes nowhere then. With no
+// panes nothing runs any more.
 //
 // No async/await (quirk #2).
 var control = WuiChannels.make("control");
@@ -41,6 +42,7 @@ function show(url, app, name) {
 
 function run(order) {
     stop();
+    if (!order.panes.length) return "";
     var dir = mount(order.files), error = "";
     order.panes.some(function (name) { return error = show(dir + order.app, order.app, name); });
     if (error) stop();

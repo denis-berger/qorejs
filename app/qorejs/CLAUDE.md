@@ -94,6 +94,7 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   `wasm-wui.js` runs documents the page hands over, one Session and one named channel
   (`WuiChannels.make/drop`) per pane; `window.__qoreApp = "wui"` picks the mode. A pane is an
   iframe WITHOUT `allow-same-origin`, since a document may be a stranger's: never add it.
+  For the same reason one from a link, or a changed one that comes back, waits for Run.
 - Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`,
   `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws),
   `tests/tui/test-wasm-site.sh` (the demo page).

@@ -53,9 +53,9 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 ```
 
 **In the browser, without a server:** `hello`, `todo`, `hooks` and `dashboard` are at
-<https://denis-berger.github.io/qorejs/>, their source beside them. There the engine runs in the
-browser as well, which is good for a look and not how an app is served. The page is static files,
-made by the WebAssembly build:
+<https://denis-berger.github.io/qorejs/>, their source beside them, to change and run. There the
+engine runs in the browser as well, which is good for a look and not how an app is served. The page
+is static files, made by the WebAssembly build:
 
 ```bash
 python3 -m http.server -d build-wasm/pages     # http://127.0.0.1:8000/

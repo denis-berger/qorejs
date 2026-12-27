@@ -24,6 +24,7 @@
       draws the page and reports clicks and input.</p>
     <p class="note">Here the engine runs in your browser, a download of 2.7&nbsp;MB. Normally it
       runs on the device or server, and the browser gets HTML and a 20&nbsp;KB script.</p>
+    <p>Change the source and press Run.</p>
   </header>
 
   <nav id="examples" aria-label="Examples"></nav>
@@ -32,18 +33,23 @@
     <p id="about"></p>
     <section id="source" aria-label="Source">
       <div id="files" role="tablist" aria-label="Files"></div>
-      <pre id="text" role="tabpanel" tabindex="0"></pre>
+      <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <div id="actions">
+        <button id="run" type="button" title="Ctrl+Enter in the source">Run</button>
+        <button id="reset" type="button" hidden>Reset</button>
+        <button id="copy" type="button">Copy link</button>
+      </div>
     </section>
     <section id="result" aria-label="Result">
       <div id="bar">
         <button id="back" type="button" title="Back" aria-label="Back" disabled>←</button>
         <button id="forward" type="button" title="Forward" aria-label="Forward" disabled>→</button>
         <output id="address" aria-label="Address the example sees"></output>
-        <button id="restart" type="button">Restart</button>
       </div>
       <div id="pane"></div>
       <p id="status" role="status"></p>
       <p id="error" role="alert"></p>
+      <div id="output" role="log" aria-label="What the document prints"></div>
     </section>
     <p id="real">With a server: <code id="command"></code></p>
   </main>
@@ -55,6 +61,7 @@
   </footer>
 
   <script src="proc.js?v=@VERSION@"></script>
+  <script src="share.js?v=@VERSION@"></script>
   <script src="site.js?v=@VERSION@"></script>
 </body>
 </html>

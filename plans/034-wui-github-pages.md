@@ -1,6 +1,6 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **slices 1 and 2 done** (2026-12-27), not published yet: that needs the owner. Decisions: §8.
+Status: **slices 1 to 3 done** (2026-12-27), not published yet: that needs the owner. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -202,3 +202,26 @@ Left for the owner, once:
    for the default branch only, and a tag would then be refused.
 
 The links in `README.md`, `docs/wui/README.md` and the release notes lead nowhere until then.
+
+### Slice 3, playground (2026-12-27)
+
+Every file of an example can be changed, the stylesheet and the script, too. Run or Ctrl+Enter starts
+it, Reset takes the changes back.
+
+- **What does not run by itself:** a changed example that comes back, and a document from a link. Both
+  wait for Run. Changes go to `localStorage` with every key, before anything runs, because an endless
+  loop takes the page with it. Tried in Chrome: the tab closed, the page opened again, the loop is
+  there and waits.
+- **Messages** are under the pane: what the document and its scripts print, and errors. A place such as
+  `hello.qml:43` is a button that selects the line. The engine names its own folder for the files
+  (`qrc:/qore-memory/5/`), which is left out.
+- **"Copy link"** gives `#doc=` and the files, `deflate-raw` in base64url. For an example nobody changed
+  it is `#hello`. A link is checked before it is shown: names, sizes (1 MiB unpacked), a `.qml` first.
+- **Storage** is one entry per example and one for the last link. A pane has an origin of its own and
+  cannot read it.
+- Chrome refuses TodoMVC's autofocus and logs it as an error. That is wanted, since Run would else take
+  the cursor out of the source.
+- Found on the way: `wui.js` reported an error in a hook by its `stack`, which has no message in
+  Firefox. It now gives the console the error itself.
+
+Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone.

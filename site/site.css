@@ -53,20 +53,35 @@ button:disabled { opacity: .35; cursor: default; }
 #files { overflow-x: auto; }
 #files button { font-family: var(--mono); font-size: .8125rem; color: var(--quiet); }
 #files button[aria-selected="true"] { color: var(--ink); background: var(--ground); border-color: var(--line); }
-#restart { border-color: var(--line); }
 #address { flex: 1; min-width: 0; padding: .2rem .75rem; border-radius: 5px; background: var(--ground); color: var(--quiet);
            font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #address:empty::before { content: "\200b"; }
 
-#text { flex: 1; margin: 0; padding: .75rem 1rem; overflow: auto; font: .8125rem/1.55 var(--mono); tab-size: 4; }
+#text { flex: 1; min-height: 0; margin: 0; padding: .75rem 1rem; border: 0; resize: none; color: inherit; background: none;
+        font: .8125rem/1.55 var(--mono); tab-size: 4; }
+#text:focus-visible { outline-offset: -2px; }
+#actions { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem; border-top: 1px solid var(--line); }
+#actions button { border-color: var(--line); }
+#actions #run { color: var(--ground); background: var(--accent); border-color: var(--accent); min-width: 5rem; font-weight: 600; }
+#actions #run:hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
+#copy { margin-left: auto; }
+[data-empty] #source, [data-empty] #bar { display: none; }
 
 /* A pane is a page of its own: white unless the example says otherwise. */
 #pane { flex: 1; min-height: 0; background: #fff; color-scheme: light; }
-[data-state="error"] #pane, [data-state="loading"] #pane { display: none; }
+[data-state="error"] #pane, [data-state="waiting"] #pane { display: none; }
+/* Still there: an example asks for the width of its page as it starts. */
+[data-state="loading"] #pane { visibility: hidden; }
+[data-state="loading"] #status { position: absolute; margin-top: 3rem; }
 #pane iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: normal; }
 #status, #error { margin: 0; padding: 1rem; }
 #status:empty, #error:empty { display: none; }
 #status { color: var(--quiet); }
+/* What went wrong, and what the document prints: places in it are buttons. */
+#error button, #output button { padding: 0; border: 0; border-radius: 0; font: inherit; color: inherit; text-decoration: underline; }
+#output { max-height: 9rem; margin-top: auto; padding: .5rem 1rem; overflow: auto; border-top: 1px solid var(--line); color: var(--quiet);
+          font: .8125rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#output:empty { display: none; }
 #error { color: var(--wrong); font: .875rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 footer { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
