@@ -5,8 +5,8 @@ import Tui
 
 Screen {
     id: root
-    property var items: []
-    property int count: 0
+    property var items: []          // [{ id, text }]: the Repeater tells the rows apart by `id`
+    property int nextId: 1
 
     Vbox {
         padding: 2
@@ -35,23 +35,22 @@ Screen {
         Label { text: "" }
 
         Repeater {
-            model: root.count
+            model: root.items
+            keyField: "id"
             delegate: Label {
-                text: "  " + (index + 1) + ". " + root.items[index]
+                text: "  " + (index + 1) + ". " + modelData.text
                 fg: 0xCCCCCC
             }
         }
 
         Label { text: "" }
-        Label { text: root.count + " item(s) — Ctrl-C to quit"; fg: 0x888888 }
+        Label { text: root.items.length + " item(s) — Ctrl-C to quit"; fg: 0x888888 }
     }
 
     function addItem() {
         if (inp.text.length === 0) return;
-        var copy = root.items.slice();
-        copy.push(inp.text);
-        root.items = copy;
-        root.count = copy.length;
+        // A new array: push() on the old one would notify nothing.
+        root.items = root.items.concat({ id: root.nextId++, text: inp.text });
         inp.text = "";
     }
 

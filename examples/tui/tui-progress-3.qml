@@ -25,11 +25,11 @@ InlineRegion {
         }
 
         Repeater {
-            model: root.tasks.length
+            model: root.tasks
             delegate: Hbox {
                 Tui.fillWidth: true
                 Label {
-                    text: root.tasks[index] + " "
+                    text: modelData + " "
                     width: 12
                 }
                 Progress {

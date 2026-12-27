@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **done** — slices 0-15 (2026-12-26). R15-12 done in plan 031. Left: a `Repeater` that keeps its delegates (`plans/032-repeater-keeps-delegates.md`). Baseline commit: `bb7b308`.
+Status: **done** — slices 0-15 (2026-12-26). R15-12 done in plan 031. The `Repeater` that keeps its delegates: plan 032. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file

@@ -12,7 +12,7 @@
 
 // The list of a Repeater (Tui and Wui): from its `model` to entries with a key each, and
 // from old and new keys to what happens to the rows (plans/020-wui.md §6.5,
-// plans/032-repeater-keeps-delegates.md).
+// plans/done/032-repeater-keeps-delegates.md).
 namespace keyed {
 
 struct Entries {

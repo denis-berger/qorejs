@@ -1,6 +1,7 @@
 # TUI Repeater — keep the delegates when the model changes
 
-Status: **decided** (2026-12-27), the recommendations of §5 were accepted. Slices 1 and 2 done, 3 open.
+Status: **decided** (2026-12-27), the recommendations of §5 were accepted. All three slices
+done, see the status record at the end.
 From the review (`plans/030-global-review.md`, slice 15 (f)). The Wui `Repeater` has done this from
 the start (`plans/020-wui.md` §6.5); this is the backport named there.
 
@@ -146,4 +147,9 @@ block for the desktop, because Wui is in the wasm build too; that module was bui
   skipped; 223 terminal tests under AddressSanitizer and UBSAN without a report (59 skipped, built without
   plugins); 19 of the affected ones with Qt 6.12.1.
 
-Slice 3 (examples) is open.
+**Slice 3, examples (2026-12-27).** `tui-todo.qml`, `tui-menu.qml` and `tui-progress-3.qml` give their array
+to the `Repeater`. Drawn in tmux with the old and the new file, keys included: the same, colors too.
+
+By hand in tmux and in an xterm, with keys and mouse: a list with a note, "up" and "del" in each row. After
+a click on "del" the focus stays where it was, in the note of another row for example: the handler of a
+click runs before the button gets the focus, and then the button is gone. So it was before.

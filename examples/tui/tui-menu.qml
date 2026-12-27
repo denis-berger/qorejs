@@ -16,10 +16,10 @@ Screen {
         Label { text: "" }
 
         Repeater {
-            model: root.items.length
+            model: root.items
             Label {
                 property bool hl: index === root.selected
-                text: (hl ? "> " : "  ") + root.items[index]
+                text: (hl ? "> " : "  ") + modelData
                 fg: hl ? 0x00FF00 : 0xCCCCCC
             }
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env qorejs
-// A Repeater with an array keeps a row as long as its entry is there (plans/032-repeater-keeps-delegates.md):
+// A Repeater with an array keeps a row as long as its entry is there (plans/done/032-repeater-keeps-delegates.md):
 // text, cursor, focus and own properties go where the entry goes. With a number it makes
 // all rows anew. The cases run in a child, whose warnings are compared as well.
 if (argv[1] !== "cases") {
