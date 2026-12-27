@@ -63,6 +63,8 @@
 //                                                 A's handler blocks (spin, sqlite, json)
 //   qorejs wui-dom-check.js stall-load <host:port> <tabs> <secs> <startAt> <rate>
 //                                                 paced pings, raw RTTs (wui-stall-probe.sh)
+//   qorejs wui-dom-check.js shared <host:port>    two tabs on one --shared-state document
+//                                                 (fixtures/wui-shared-app.qml)
 //   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
 //   qorejs wui-dom-check.js login <host:port> <cookie>
 //          a credentialed host: no cookie -> probe -> "unauthorized"; with the
@@ -2646,6 +2648,48 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
+} else if (mode === "shared") {
+    // One state document for all tabs (--shared-state, plans/033-wui-web-app.md §5.2):
+    // what one tab writes, the other shows.
+    var docs = [new FakeDocument(), new FakeDocument()];
+    var tabs = docs.map(function (d) {
+        return Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root });
+    });
+    var shows = function (i, s) { return docs[i].root.text().indexOf(s) >= 0; };
+    var both = function (s) { return until("both tabs show '" + s + "'", function () { return shows(0, s) && shows(1, s); }); };
+    var click = function (i, key) { byKey(docs[i].root, key).dispatch("click"); };
+    var instance = function (i) { return /instance [0-9.e-]+/.exec(docs[i].root.text())[0]; };
+    both("row 1 first").then(function () {
+        if (instance(0) !== instance(1)) throw new Error("two instances");
+        if (!shows(0, "remote true connected local true")) throw new Error("Remote: " + docs[0].root.text());
+        if (!shows(0, "count 1/1")) throw new Error("the older name has other values");
+        if (!shows(0, "hidden undefined")) throw new Error("a _-prefixed member leaked");
+        pass("two tabs, one instance, one Remote under both names");
+        click(0, "add");
+        return both("row 2 second");
+    }).then(function () {
+        if (!shows(1, "heard added 2;") || !shows(1, "count 2/2")) throw new Error("tab 2: " + docs[1].root.text());
+        if (!shows(0, "answer ok 2;") || !shows(1, "answer -;")) throw new Error("the return value went to the wrong tab");
+        pass("a call in one tab: signal, property and rows reach the other");
+        click(1, "level");
+        return both("level 10;");
+    }).then(function () {
+        pass("a write the document corrects ends up the same in both");
+        click(0, "slow");
+        return until("a Promise", function () { return shows(0, "answer ok 42;"); });
+    }).then(function () {
+        click(0, "broken");
+        return until("a throw", function () { return shows(0, "answer error no such table;"); });
+    }).then(function () {
+        click(0, "slowBroken");
+        return until("a rejected Promise", function () { return shows(0, "answer error timed out;"); });
+    }).then(function () {
+        pass("a method may answer with a Promise, throw or reject");
+        clearTimeout(guard);
+        print("SHARED OK");
+        exit(0);
+    }).catch(function (e) { fail(String(e && e.message || e)); });
+
 } else if (mode === "floor") {
     // The host's language-floor check (docs/wui/spec.md §3.2): connect once so
     // a document instance loads. The assertion is the SERVER's log — the
@@ -2663,6 +2707,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else {
-    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor|devhome <host:port> [cookie]");
+    print("usage: wui-dom-check.js dom|hostile|list|todo|route|path|resume|grace|broadcast|hold|takeover|claim|dialog|peerroute|dashboard|cli|cli-write|cli-admin|cli-hostile|ssr|ssr-path|ssr-broadcast|stall|stall-load|render|login|floor|devhome|shared <host:port> [cookie]");
     exit(2);
 }

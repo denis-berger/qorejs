@@ -46,7 +46,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
-| `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/027-wui-local-home.md`) |
+| `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` (the older name of `import State`) — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/027-wui-local-home.md`) |
 
 ```bash
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
@@ -55,10 +55,14 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 ## Running
 
 ```bash
-qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>]
+                   [--device <doc.qml> | --shared-state <doc.qml>] [--broadcast] [--no-ssr]
 ```
 
-`--device <device.qml>` makes the app's `import Device` resolve to proxies of
+`--shared-state <doc.qml>` gives all tabs one instance of a document, for what they
+have in common: see [Shared state](#shared-state).
+
+`--device <device.qml>` makes the app's `import State` resolve to proxies of
 an in-process instance of that device document: the same app that runs
 against a remote device under `--remote-state` (see
 [device state](../tui/15-device-state.md)) runs on the device itself, no
@@ -67,8 +71,8 @@ exactly as `--serve-state` publishes it (`_`-prefixed members stay private):
 properties mirror live, methods return Promises, signals are forwarded,
 writes go through `set<Name>()`. The device document must use module imports
 only (it is copied into a generated module). There is one device instance per
-session engine, so a device that owns exclusive hardware (a serial port, a
-J-Link) should run with `--broadcast`.
+session engine, so exclusive hardware (a serial port, a J-Link) wants
+`--shared-state` instead, or `--broadcast`.
 
 | Path | Serves |
 |---|---|
@@ -84,7 +88,8 @@ resolve against the app root (the shell sets `<base href="/">`). So they keep
 working on a deep link like `/proc/1`.
 
 **Each browser tab gets its own instance of the document** (one `Session`, an
-isolated engine). Two tabs do not share state; put shared state in `Sql`/`Fs`.
+isolated engine). Two tabs do not share state; for that there is
+[`--shared-state`](#shared-state).
 `QOREJS_MAX_SESSIONS` caps live engines. Every engine runs on one thread, so a
 handler that blocks (a long synchronous `Sql` query) stalls every browser. Move
 that work to a `Worker`. `tests/tui/wui-stall-probe.sh` measures both the stall
@@ -173,6 +178,87 @@ On a server with Apache or nginx, see [Behind Apache or nginx](deploy.md).
 
 Keep `--web-root` to assets only. The document's source is never served unless
 you put it there.
+
+## Shared state
+
+A web application keeps its data in one place, a database mostly, and every tab shows it. Write that
+place as a document of its own:
+
+```qml
+// tickets.qml: one instance per server, the only file that knows SQL
+import QtQml
+
+QtObject {
+    readonly property var _sql: require("qore:sql")
+    property var _db: null
+    property int count: 0                      // mirrored into every tab
+    signal changed(int id)
+
+    Component.onCompleted: {
+        _db = new _sql.QSqlDatabase("QSQLITE");
+        _db.setDatabaseName("/var/lib/tickets/tickets.db");
+        if (!_db.open()) throw new Error(_db.lastError().text);
+        count = find("").length;
+    }
+    function find(filter) {
+        var q = new _sql.QSqlQuery(_db), rows = [];
+        q.prepare("SELECT id, title FROM ticket WHERE title LIKE ? ORDER BY id");
+        q.addBindValue("%" + filter + "%");
+        for (q.exec(); q.next(); ) rows.push({ id: q.value(0), title: q.value(1) });
+        return rows;
+    }
+    function setTitle(user, id, title) {
+        var q = new _sql.QSqlQuery(_db);
+        q.prepare("UPDATE ticket SET title = ?, changed_by = ? WHERE id = ?");
+        [title, user, id].forEach(v => q.addBindValue(v));
+        if (!q.exec()) throw new Error(q.lastError().text);
+        changed(id);
+    }
+}
+```
+
+```qml
+// app.qml: one instance per tab
+import QtQml
+import Wui
+import State
+
+Page {
+    id: page
+    property var rows: []
+    function reload() { tickets.find("").then(r => page.rows = r) }
+    Component.onCompleted: reload()
+
+    Tickets { id: tickets; onChanged: id => page.reload() }
+
+    P { text: tickets.count + " tickets" }
+    Ul { Repeater { model: page.rows; keyField: "id"; delegate: Li { text: modelData.title } } }
+}
+```
+
+```bash
+qorejs --serve-web app.qml --shared-state tickets.qml
+```
+
+One user saves, `changed` reaches every tab, and every tab asks for its rows again.
+
+- **The module `State` has one type, named after the file**: `tickets.qml` gives `Tickets`. So name
+  the file after its content. An `objectName` on the root wins over the file name.
+- **What a tab sees**: properties with a plain value (number, text, bool), signals, and methods.
+  Nothing with a leading `_`. A method gives a Promise; it may answer with an object or an array, or
+  with a Promise of its own. A property is written with `set<Name>()`. Values are copies.
+- **Mirrored properties are in the [first paint](#first-paint)**, the answer of a method is not: it
+  comes a moment later.
+- **The browser never talks to the shared document**, only the tab's document on the server does. So
+  the application says who is asking: `tickets.setTitle(page.principal, id, title)`. There are no
+  roles in between.
+- **It runs on the thread of all tabs.** A long query stops every one of them; give it to a
+  `Worker` and answer with a Promise.
+- The same pair of files also runs with `--device` (each tab has its own instance) and, over a
+  network, with [`--serve-state` and `--remote-state`](../tui/15-device-state.md). `--device` and
+  `--shared-state` exclude each other.
+
+`import Device` is the older name of `import State`. Both give the same types and the same `Remote`.
 
 ## Elements
 

@@ -11,6 +11,9 @@ browser ── https ──> Apache / nginx ── http, 127.0.0.1:4242 ──> 
 The application stays a process that runs, and every browser tab an engine inside it. The web server
 does not start it; systemd does.
 
+What all tabs have in common, a database above all, goes into a document of its own:
+[`--shared-state`](README.md#shared-state).
+
 ## Settings
 
 | | |

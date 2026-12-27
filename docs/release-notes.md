@@ -7,6 +7,12 @@
 - `--serve-web` and `--serve-state` behind Apache or nginx: `QOREJS_PUBLIC_URL` is the address
   browsers use, `QOREJS_TRUSTED_PROXY` the web server whose `X-Forwarded-For` tells who the visitor
   is. With configuration for Apache, nginx and systemd: [Behind Apache or nginx](wui/deploy.md).
+- `--serve-web app.qml --shared-state tickets.qml`: one instance of a document for all browser tabs,
+  for a database or for hardware only one can open. A change made in one tab shows in the others.
+  See [Shared state](wui/README.md#shared-state).
+- `import State`: the new name of the module that `--device` and `--remote-state` make.
+  `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
+- `Session.setGlobal(name, value)` gives a session a global variable.
 
 ### Fixed
 

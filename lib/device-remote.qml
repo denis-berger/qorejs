@@ -3,8 +3,8 @@
 // A pragma-Singleton that hides the whole transport: it owns the WebSocket to
 // the device, applies inbound state to the generated proxies, forwards method
 // calls / property writes, and exposes only `connected` + `disconnected()` +
-// `interfaceChanged()` as `Device.Remote`. The app document never sees any of
-// this — it just `import Device` and uses the proxies. "The import is the seam."
+// `interfaceChanged()` as `Remote`. The app document never sees any of
+// this — it just has `import State` (or `import Device`, the older name) and uses the proxies. "The import is the seam."
 //
 // Hand-written on purpose: this is transport, not interface. The generator
 // (lib/device-proxy.js) copies this file verbatim into the module it builds, so
@@ -30,7 +30,7 @@ QtObject {
     //              "reconnecting" down, a redial is in flight or scheduled
     //              "offline"      down, nothing will redial (autoReconnect off)
     //              "stale"        the device's interface changed — final
-    //   transport  "ws" | "wss" | "ble"     endpoint  host:port, or the BLE name
+    //   transport  "ws" | "wss" | "ble" | "local" (the same process)     endpoint  host:port, or the BLE name
     //   link       transport detail while up — BLE {name, mtu}; else {}
     //   lastError  why the link last went down ("" while up)
     //   since      Date.now() of the last state change
@@ -79,8 +79,9 @@ QtObject {
     // nothing, and TCP notices after minutes: the document would go on showing old
     // values as current. So a quiet link is asked ({t:"ping"}), and one that does
     // not answer ({t:"pong"}) in time is given up. Not on a BLE link, which knows by
-    // itself; and a device that never answered one does not know the question.
+    // itself, nor within one process; and a device that never answered one does not know the question.
     // idleInterval 0 = never ask.
+    readonly property bool _knowsItself: transport === "ble" || transport === "local"
     property int idleInterval: 10000
     property int answerTimeout: 5000
     property bool _answers: false   // answered on this connection
@@ -90,7 +91,7 @@ QtObject {
     property Timer _idle: Timer {
         interval: Math.max(1, root.idleInterval)
         repeat: true
-        running: root.connected && root.idleInterval > 0 && root.transport !== "ble"
+        running: root.connected && root.idleInterval > 0 && !root._knowsItself
                  && !root._answer.running
         onTriggered: root._ask()
     }
@@ -108,7 +109,7 @@ QtObject {
         }
     }
     function _ask() {
-        if (idleInterval <= 0 || transport === "ble" || !connected) return;
+        if (idleInterval <= 0 || _knowsItself || !connected) return;
         _heard = false;
         _asked = Date.now();
         _ws.send(JSON.stringify({ t: "ping" }));
@@ -146,7 +147,7 @@ QtObject {
         _url = url || "";
         _hash = hash || "";
         _opts = opts || ({});
-        var m = /^(wss?|ble):(?:\/\/)?([^\/]*)/.exec(_url);
+        var m = /^(wss?|ble|local):(?:\/\/)?([^\/]*)/.exec(_url);
         transport = m ? m[1] : "";
         endpoint = m ? m[2] : _url;
         ws.connected.connect(function () {
@@ -174,6 +175,15 @@ QtObject {
         }
         _setState(root.connected ? "connected" : "connecting");
         _ask();
+    }
+
+    // `qorejs --serve-web --shared-state`: the state document runs in this process, and
+    // the host has put one end of a link to it into this engine. The state is here when
+    // the first proxy registers, in time for the first paint.
+    Component.onCompleted: {
+        if (typeof __qoreStateLink === "undefined") return;
+        adopt(__qoreStateLink, "local:", "");
+        __qoreStateLink.open().forEach(function (text) { root._deliver(text); });
     }
 
     function _closed(code, reason) {

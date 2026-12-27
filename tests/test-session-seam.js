@@ -65,6 +65,24 @@ t.run("objects and arrays are copied in", function () {
     s.destroy();
 });
 
+t.run("setGlobal(): what the whole document reaches", function () {
+    file("Single.qml", "pragma Singleton\nimport QtQml\nQtObject { property string seen: typeof cfg + cfg.a[1] + shared.fileName() }");
+    file("qmldir", "singleton Single 1.0 Single.qml");
+    var doc = file("global.qml", 'import QtQml\nimport "."\nQtObject { property string seen: Single.seen }');
+    var s = new Session(), host = new QFile("/x/shared");
+    var cfg = { a: [1, 2] };
+    t.ok(s.setGlobal("cfg", cfg), "an object");
+    cfg.a[1] = 3;
+    t.ok(s.setGlobal("shared", host), "a QObject of the host");
+    t.equal(s.setGlobal("fn", function () {}), false, "a function is refused");
+    t.match(s.errorString, /^fn: .*cannot cross/, "... with a reason");
+    t.ok(s.load(doc), "loads: " + s.errorString);
+    t.equal(s.get("seen"), "object2/x/shared", "a singleton sees them, the object as a copy");
+    t.equal(typeof cfg === "object" && (function () { return this; })().shared, undefined, "the host has no such global");
+    s.destroy();
+    host.close();
+});
+
 t.run("what cannot be copied is refused", function () {
     var s = session();
     t.equal(s.get("fn"), undefined, "a function");

@@ -162,6 +162,7 @@ API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
 `.compile(url)`, `.load(url, props)`, `.evaluate(src)`, `.evaluateLogged(src)`,
 `.isComplete(src)`, `.complete(text, cursor)`, `.signature(text, cursor)`,
 `.get(prop)`, `.set(prop, value)`, `.invoke(method, args)`,
+`.setGlobal(name, value)`, `.addImportPath(dir)`,
 `.on(signal, callback)`, `.destroy()`.
 
 - **Hold a reference to every live session.** A `Session` is garbage-collected
@@ -176,7 +177,9 @@ API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
   give `undefined`, `set`/`load` `false`, and `.errorString` says why. A `QObject`
   of the host may go *in*, e.g. a socket as `ttyDevice`, and come out again; one
   you made with `new` is no longer garbage-collected after that, so end it with
-  its `close()` or `deleteLater()`.
+  its `close()` or `destroy()`.
+- **`setGlobal(name, value)`** gives the session a global variable, before `load()`: for
+  what a singleton or an imported file needs, which see no property of the document.
 - **Paths start at the document**: `require("./x")` and `importModule("./x")` in a
   loaded document look beside it, as in a script.
 - **A live session keeps the process alive** (like a handler-`Worker`), so call

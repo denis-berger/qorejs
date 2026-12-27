@@ -1,7 +1,7 @@
 # WUI as a web application — behind Apache/nginx, state in a database
 
-Status: **DECIDED** (2026-12-27), see §8. Slice 1 done (2026-12-27), see the status record; next is
-slice 2 (§7).
+Status: **DECIDED** (2026-12-27), see §8. Slices 1 and 2 done (2026-12-27), see the status record;
+next is slice 3 (§7).
 Continues `plans/020-wui.md` (§3 option C, §9.6a, §9.9a, §9.13) and `plans/027-wui-local-home.md`
 §2 ("the import is the seam").
 
@@ -127,7 +127,7 @@ pair still runs per tab, over `--remote-state`, or in the browser.
 second `qmldir` that names the files of the first:
 
 - checked with two modules written by hand: a type is the same type under both names, and `Remote` is
-  one singleton. To check in slice 2: the same with the mounted files of `__qoreMountFiles`;
+  one singleton. The same with the mounted files of `__qoreMountFiles` (slice 2);
 - no document that says `import Device` has to change (about 40 in the tree). The tests that look at
   the generated files or at `proxy.MODULE` do: `test-rung5-authz.sh`, `test-rung5-hostile.sh`,
   `test-qrc-require.js`;
@@ -276,3 +276,24 @@ secure context, foreign origin, forged `X-Forwarded-For`. Both passed. Found on 
 - Apache: `Timeout`, not `ProxyTimeout`, ends a quiet WebSocket.
 - A repeated `X-Forwarded-For` header reaches a route handler as the last line only and a socket's
   `requestHeaders()` joined. Both keep the right-most entry, the only one that is believed.
+
+**Slice 2, 2026-12-27.** `--shared-state <doc.qml>` and `import State`, with `Device` as a second
+`qmldir` that names the files of the first. As designed in §5.2; what the design left open:
+
+- **How a tab's relay gets its link.** The relay is a singleton and sees no property of the page, so
+  the session engine has it as a global: `Session.setGlobal(name, value)`, new and public. There is no
+  third relay: `device-remote.qml` finds the global, adopts the link as it would a WebSocket, and does
+  not ping it.
+- **The dump at once.** `LocalLink` delivers from the event loop, as a socket does, so no engine is
+  called in the middle of something. Except what the host sends while the tab opens the link: `open()`
+  returns that.
+- The served half of the seam is `app/qorejs/state-publisher.js`, for both hosts. Roles, identity and
+  the log channel stayed in `serve-state-host.js`; its tests pass unchanged, except for the folder
+  name of the dumped module.
+- A shared document is loaded where it lies, so it may import files beside it. A `--device` document
+  still cannot.
+
+Tests: `tests/tui/test-wui-shared-state.sh` (two tabs, first paint, a closed tab, `--broadcast`,
+startup errors), `test-device-codegen.js` (both names in one document), `test-session-seam.js`
+(`setGlobal`). By hand: the example of `docs/wui/README.md` with an SQLite file and two tabs of
+headless Chrome; a click in one shows in the other and is in the file.

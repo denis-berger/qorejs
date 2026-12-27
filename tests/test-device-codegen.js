@@ -165,12 +165,12 @@ t.run("nothing of the peer's descriptor lands in the source unchecked", function
 
 t.run("proxies self-register with the relay", function () {
     t.ok(has("Component.onCompleted: Remote.register(0, root)"), "registration emitted");
-    t.match(src, /^import Device$/m, "imports the module it lives in");
+    t.match(src, /^import State$/m, "imports the module it lives in");
 });
 
 t.run("qmldir declares the singleton and every type", function () {
     var d = proxy.generateQmldir([{ name: "SystemInfo" }, { name: "Radio" }]);
-    t.equal(d, "module Device\nsingleton Remote 1.0 Remote.qml\n" +
+    t.equal(d, "module State\nsingleton Remote 1.0 Remote.qml\n" +
                "SystemInfo 1.0 SystemInfo.qml\nRadio 1.0 Radio.qml\n", "qmldir text");
 });
 
@@ -178,7 +178,7 @@ t.run("the generated module loads", function () {
     // The real check: materialize, put it on the import path and instantiate.
     // No device — the relay adopts a socket later, so an unconnected proxy is
     // simply one whose properties still hold their zero values. Both types go
-    // into ONE module: `Device` is a fixed module name (§10.2), so a second
+    // into ONE module: `State` is a fixed module name (§10.2), so a second
     // addImportPath would only shadow the first.
     var tmp = new QTemporaryDir();
     t.ok(tmp.isValid(), "temp dir");
@@ -203,6 +203,17 @@ t.run("the generated module loads", function () {
     t.equal(obj.relay.connected, false, "relay singleton resolved, not connected");
     // The hostile descriptor compiles too — dropping is what keeps it loadable.
     t.equal(obj.hostile.ok, 0, "surviving property of a hostile interface");
+
+    // The two names of the module: one set of types, one relay.
+    proxy.writeFile(tmp.path() + "/both.qml",
+        "import QtQml\nimport State as S\nimport Device as D\n" +
+        "QtObject { property S.SystemInfo sys: D.SystemInfo {}\n" +
+        "           property bool one: S.Remote === D.Remote }\n");
+    comp = Qt.createComponent("file://" + tmp.path() + "/both.qml");
+    t.equal(comp.status, 1, "`import State` and `import Device` together: " + comp.errorString());
+    var both = comp.createObject(null);
+    t.ok(both.sys, "a Device type is a State type");
+    t.ok(both.one, "one Remote");
 });
 
 t.summary();

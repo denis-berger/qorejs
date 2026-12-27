@@ -1,4 +1,4 @@
-// The LOCAL back of the `Device` module ("one face, two backs",
+// The LOCAL back of the `State` module ("one face, two backs",
 // plans/027-wui-local-home.md §2/§4). Where device-remote.qml owns a WebSocket,
 // this relay bridges the SAME generated proxies directly to a `device.qml`
 // instance in the same engine — the device-hosted web home
@@ -19,7 +19,7 @@
 // viewers.
 pragma Singleton
 import QtQml
-import Device
+import State
 import "bridge.js" as Bridge
 
 QtObject {

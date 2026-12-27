@@ -27,7 +27,7 @@ function readAll(path) {
 }
 
 t.run("require resolves a qrc module, once", function () {
-    t.equal(proxy.MODULE, "Device", "the embedded generator loaded");
+    t.equal(proxy.MODULE, "State", "the embedded generator loaded");
     t.equal(typeof proxy.generateType, "function", "exports came through");
     t.ok(require("qrc:/qorejs/device-proxy.js") === proxy,
          "qrc:/ and :/ share one cache entry");

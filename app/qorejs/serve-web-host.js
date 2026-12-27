@@ -63,6 +63,8 @@
 // No async/await (V4, quirk #2).
 var { HttpServer } = require('qore:httpserver');
 var shared = require(':/qorejs/remote-shared.js');
+var publisher = require(':/qorejs/state-publisher.js');
+var proxy = require(':/qorejs/device-proxy.js');
 
 function fail(msg) { print(msg); exit(1); }    // exit is deferred: callers return
 
@@ -70,7 +72,7 @@ var WEB_ASSETS = ":/qorejs/web";
 
 function main() {
     // --- args ---
-    var pos = [], webRoot = "", broadcast = false, ssr = true, deviceName = "";
+    var pos = [], webRoot = "", broadcast = false, ssr = true, deviceName = "", stateName = "";
     for (var ai = 1; ai < argv.length; ai++) {
         if (argv[ai] === "--web-root") {
             webRoot = argv[++ai] || "";
@@ -78,6 +80,9 @@ function main() {
         } else if (argv[ai] === "--device") {
             deviceName = argv[++ai] || "";
             if (!deviceName) return fail("--device requires a document");
+        } else if (argv[ai] === "--shared-state") {
+            stateName = argv[++ai] || "";
+            if (!stateName) return fail("--shared-state requires a document");
         } else if (argv[ai] === "--broadcast") {
             broadcast = true;
         } else if (argv[ai] === "--no-ssr") {
@@ -87,7 +92,9 @@ function main() {
         }
     }
     var qmlName = pos[0] || "";
-    if (!qmlName) return fail("usage: qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--device <device.qml>] [--broadcast] [--no-ssr]");
+    if (!qmlName) return fail("usage: qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--device <doc.qml> | --shared-state <doc.qml>] [--broadcast] [--no-ssr]");
+    if (deviceName && stateName)
+        return fail("--device and --shared-state exclude each other: one instance per tab, or one for all");
     var graceEnv = Sys.getenv("QOREJS_WEB_GRACE");
     var graceS = graceEnv === "" ? 30 : Number(graceEnv);
     if (!(graceS >= 0)) return fail("QOREJS_WEB_GRACE must be a number of seconds");
@@ -116,13 +123,36 @@ function main() {
     // The app document's `import Device` resolves to proxies bridged DIRECTLY
     // to an in-process instance of the device document — the device-hosted
     // web home, "the import is the seam" with no socket behind it. One device
-    // per ENGINE: right for pure-state devices in any mode; exclusive hardware
-    // (a serial port, a J-Link) wants --broadcast — one document, one device,
-    // many viewers.
-    var deviceModule = null;
-    if (deviceName) {
-        deviceModule = makeDeviceModule(deviceName);
-        if (deviceModule.error) return fail(deviceModule.error);
+    // per ENGINE: each tab has its own.
+    //
+    // --shared-state (plans/033-wui-web-app.md §5.2): ONE instance for all tabs, here
+    // in the host's engine — a database, exclusive hardware. A tab has the module that
+    // --remote-state generates, and a LocalLink where that has a WebSocket.
+    var stateModule = null;
+    if (deviceName || stateName) {
+        stateModule = deviceName ? makeDeviceModule(deviceName) : makeSharedState(stateName, log);
+        if (stateModule.error) return fail(stateModule.error);
+    }
+    // Before load(): the module resolves when the document is compiled. Returns what
+    // to call when the session is gone.
+    var tabs = 0;
+    function giveState(s) {
+        if (!stateModule) return function () {};
+        s.addImportPath(stateModule.root);
+        var pub = stateModule.published;
+        if (!pub) return function () {};
+        var link = __qoreLocalLink();
+        var peer = { id: ++tabs, ws: link, closed: false, role: null };
+        link.opened.connect(function () {
+            pub.peers.push(peer);
+            pub.sendState(peer);
+        });
+        link.message.connect(function (text) { pub.handle(peer, JSON.parse(text)); });
+        s.setGlobal("__qoreStateLink", link.farEnd());
+        return function () {
+            pub.dropPeer(peer, "gone");
+            link.close();
+        };
     }
 
     function stamp() { return new Date().toISOString().slice(11, 23); }
@@ -138,7 +168,7 @@ function main() {
     // engine-bound, so each connection compiles it again in its own engine.)
     var probe = new Session();
     if (!probe.valid) return fail("cannot start: " + probe.errorString);
-    if (deviceModule) probe.addImportPath(deviceModule.root);
+    if (stateModule) probe.addImportPath(stateModule.root);
     if (!probe.compile(docUrl)) return fail("could not load " + qmlName + ": " + probe.errorString);
     probe.destroy();
 
@@ -150,6 +180,7 @@ function main() {
     shared.limitServer(server);
     var globals = (function () { return this; })();     // quirk #32
     globals.__wuiServer = server;                        // outlive main() (GcPin aside)
+    globals.__wuiState = stateModule;
 
     var live = [];         // entries — a Session is GC-owned; hold every one
     var seq = 0;
@@ -160,8 +191,11 @@ function main() {
         live.splice(i, 1);
         if (entry.grace) { clearTimeout(entry.grace); entry.grace = null; }
         entry.session.destroy();
+        entry.leaveState();
         if (entry.ws) { try { entry.ws.close(1000, "session ended"); } catch (e) {} }
-        log("▼", entry.name, "ended (" + why + ") —", live.length, "live");
+        log("▼", entry.name, "ended (" + why + ") —", live.length, "live" +
+            (stateModule && stateModule.published
+                ? ", " + stateModule.published.peers.length + " on " + stateName : ""));
     }
 
     // The socket went away. The document waits for the tab to come back.
@@ -204,7 +238,7 @@ function main() {
         var sb = new Session();
         if (!sb.valid) return fail("cannot start: " + sb.errorString);
         sb.origin = "shared";
-        if (deviceModule) sb.addImportPath(deviceModule.root);
+        giveState(sb);
         if (!sb.load(docUrl, { broadcast: true }))
             return fail("could not load " + qmlName + ": " + sb.errorString);
         if (sb.get("tag") !== "page")
@@ -351,7 +385,7 @@ function main() {
         s.origin = name;
         var e = { session: s, ws: null, name: name, principal: principal, grace: null,
                   id: Bytes.toHex(Crypto.randomBytes(16)) };
-        if (deviceModule) s.addImportPath(deviceModule.root);
+        e.leaveState = giveState(s);
         if (ws) attach(e, ws, false);
         // `channel` MUST be an initial property: the Page starts syncing once
         // it is complete, so a later set would race the first dump.
@@ -360,11 +394,13 @@ function main() {
         if (!s.load(docUrl, props)) {
             var err = s.errorString;
             s.destroy();
+            e.leaveState();
             e.ws = null;
             return { error: "could not load " + qmlName + ": " + err, code: 1011, why: "load failed" };
         }
         if (s.get("tag") !== "page") {
             s.destroy();
+            e.leaveState();
             e.ws = null;
             return { error: qmlName + " is not rooted in a Wui Page — nothing to render",
                      code: 1011, why: "not a Wui document" };
@@ -589,7 +625,7 @@ function escapeHtml(t) {
 
 // Every module directory under `root` (it has a qmldir) that carries a web/
 // folder -> { uri: "Qore/Network", dir: ":/qt/qml/Qore/Network/web" }.
-// Generates the LOCAL Device module from a device document (--device):
+// Generates the LOCAL State module from a device document (--device):
 // compile the document in THIS engine — transient, introspection only; the
 // live instances live inside the session engines, beside their app documents —
 // project the interface exactly the way the state seam puts it on the wire,
@@ -597,18 +633,13 @@ function escapeHtml(t) {
 // WebSocket one. Returns { root }, the directory for the import path, or
 // { error }.
 function makeDeviceModule(deviceName) {
-    var proxy = require(':/qorejs/device-proxy.js');
     var abs = (deviceName.charAt(0) === "/") ? deviceName : new QDir(deviceName).absolutePath();
     var comp = Qt.createComponent(shared.docUrl(deviceName));
     if (comp.status === 3 /* Error */)
         return { error: "could not load " + deviceName + ": " + comp.errorString() };
     var dev = comp.createObject(null);
     if (!dev) return { error: "cannot instantiate " + deviceName + ": " + comp.errorString() };
-    // The proxy TYPE name, the way the device side names itself: objectName,
-    // else the file stem capitalized. Captured before the probe is destroyed.
-    var name = dev.objectName ||
-        (function (stem) { return stem.charAt(0).toUpperCase() + stem.slice(1); })(
-            new QFileInfo(abs).baseName());
+    var name = publisher.typeName(dev, abs);     // before the probe is destroyed
     var iface;
     try {
         iface = proxy.localInterface(repl.interfaceOf(dev), dev);
@@ -620,7 +651,28 @@ function makeDeviceModule(deviceName) {
         return { root: __qoreMountFiles(
             proxy.localModuleFiles([{ name: name, source: source }], abs, iface)) };
     } catch (e) {
-        return { error: "cannot generate the Device module: " + e.message };
+        return { error: "cannot generate the State module: " + e.message };
+    }
+}
+
+// The one instance of a state document (--shared-state) and the module for its clients.
+// Returns { root, published, document }, or { error }. Nothing is copied, so unlike a
+// --device document this one may import files beside it.
+function makeSharedState(name, log) {
+    var comp = Qt.createComponent(shared.docUrl(name));
+    if (comp.status === 3 /* Error */)
+        return { error: "could not load " + name + ": " + comp.errorString() };
+    var doc = comp.createObject(null);
+    if (!doc) return { error: "cannot instantiate " + name + ": " + comp.errorString() };
+    var pub = publisher.publish(doc, name, { log: log });
+    if (pub.stale.length)
+        log("⚠ " + name + ": tabs will not see these change, they have no NOTIFY:", pub.stale.join(", "));
+    try {
+        var source = proxy.generateType(pub.name, pub.iface, 0);
+        return { root: __qoreMountFiles(proxy.moduleFiles([{ name: pub.name, source: source }])),
+                 published: pub, document: doc };
+    } catch (e) {
+        return { error: "cannot generate the State module: " + e.message };
     }
 }
 

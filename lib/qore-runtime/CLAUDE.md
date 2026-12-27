@@ -39,7 +39,8 @@ Session                                 // isolated QQmlEngine on THIS thread + 
                                         // new Session() -> .valid/.errorString/.loaded,
                                         // compile(url), load(url, props), evaluate/evaluateLogged/
                                         // isComplete/complete/signature (Repl forwarders),
-                                        // get/set/invoke/on(signal, cb), addImportPath(dir), destroy().
+                                        // get/set/invoke/on(signal, cb), setGlobal(name, value),
+                                        // addImportPath(dir), destroy().
                                         // NO QJSValue crosses the seam (plainCopy()/toEngine()
                                         // in session.cpp); functions and session QObjects are
                                         // refused; destroy() is QML's own; no exit

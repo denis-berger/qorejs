@@ -39,7 +39,7 @@ out=$(QOREJS_PROXY_DUMP="$dump" "$BIN" --remote-state "127.0.0.1:$port" fixtures
 printf '%s' "$out" | grep -q 'RUNG5 HOSTILE ALL PASS' \
     || { echo "FAIL: hostile-name behavior"; echo "$out"; exit 1; }
 
-gen="$dump/Device/Hostile.qml"
+gen="$dump/State/Hostile.qml"
 [ -f "$gen" ] || { echo "FAIL: no generated source at $gen"; ls -R "$dump"; exit 1; }
 
 # The dropped setter is recorded IN the source (not thrown): the proxy is still

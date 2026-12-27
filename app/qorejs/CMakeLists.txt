@@ -22,7 +22,7 @@ endif()
 qt_add_resources(qorejs "qorejs_assets"
     PREFIX "/qorejs"
     FILES repl-tui.qml serve-host.js remote-client.qml
-          serve-state-host.js remote-state-host.js remote-shared.js
+          serve-state-host.js state-publisher.js remote-state-host.js remote-shared.js
           serve-web-host.js mdns-endpoint.js discover-host.js ble-seam.js)
 
 # Shared halves that live in lib/ (the rung-5 state seam's device-proxy.js —

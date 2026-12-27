@@ -13,10 +13,13 @@ qorejs --remote-state device-host:4242 app.qml
 ```
 
 `device.qml` is an ordinary document whose properties, signals and methods *are*
-the device API. `app.qml` is an ordinary Tui document that does `import Device`
+the device API. `app.qml` is an ordinary Tui document that does `import State`
 and never mentions a socket. **The import is the seam.** The same `app.qml` runs
-against a local `Device` module unchanged; local vs remote is a deployment
+against a local `State` module unchanged; local vs remote is a deployment
 choice.
+
+`import Device` is the older name of `import State`, and the examples have it: the
+same types, the same `Remote`, also in a document that imports both.
 
 Both modes need the optional **`Qore.HttpServer`** plugin (built by default;
 `QOREJS_BUILD_HTTPSERVER=OFF` removes it, and the mode then fails at startup).
@@ -32,9 +35,9 @@ Both modes need the optional **`Qore.HttpServer`** plugin (built by default;
    listed properties accept a write.
 2. A client connects to `ws://host:port/device`. The device sends the filtered
    descriptor as the first frame, then a full property dump.
-3. `--remote-state` **generates** the `Device` QML module from that descriptor —
+3. `--remote-state` **generates** the `State` QML module from that descriptor —
    synthesized QML source per exposed type, plus a hand-written relay singleton
-   `Device.Remote` — and puts it on the engine's import path. The module exists
+   `Remote` — and puts it on the engine's import path. The module exists
    in memory only (`QOREJS_PROXY_DUMP=<dir>` writes a copy to look at).
 4. It hands the live socket to `Remote.adopt()` — reusing the connection it
    already made rather than opening a second one — then loads `app.qml`. From here
@@ -47,7 +50,7 @@ private Qt API, while QML-declared members do land in the runtime metaobject.
 
 ## Why a host process, not just `qorejs app.qml`
 
-`import Device` resolves when the app document is **compiled**, so the proxy
+`import State` resolves when the app document is **compiled**, so the proxy
 types must exist before it loads. That is exactly what `--remote-state` does
 before touching `app.qml` — and it has one consequence worth knowing:
 
@@ -57,11 +60,11 @@ before touching `app.qml` — and it has one consequence worth knowing:
 **Offline start.** With `QOREJS_DEVICE_CACHE=<dir>`, every interface frame the
 client receives is saved there, one file per `host:port`. A later start that
 names an app document and finds a cached entry loads the app **at once**, from
-the cached interface: proxies hold their zero values, `Device.Remote.connected`
+the cached interface: proxies hold their zero values, `Remote.connected`
 is `false`, and the link is dialed in the background. When the device answers,
 the connect-time dump fills the proxies and `connected` flips true. An
 unreachable device is reported as `disconnected()`, not an exit, so the document
-owns retries (`Device.Remote.reconnect()` on a timer). A device whose interface
+owns retries (`Remote.reconnect()` on a timer). A device whose interface
 changed since the cache was written trips the version guard below on its first
 frame (`interfaceChanged()`); the cache is refreshed, so the next start builds
 the new types. An unreadable cache is ignored with a warning. Starting without
@@ -72,13 +75,13 @@ QOREJS_DEVICE_CACHE=~/.cache/qorejs/device qorejs --remote-state pi.local:4242 a
 ```
 
 Once connected, a dropped link does *not* end the process: proxy properties
-**freeze at their last value**, `Device.Remote.connected` flips false and
+**freeze at their last value**, `Remote.connected` flips false and
 `disconnected()` fires, so a document can opt into a banner or a retry.
 A device that loses power or leaves the network closes nothing, so the client asks
-one that has been quiet for `Device.Remote.idleInterval` ms (10000; 0 = never) for a
+one that has been quiet for `Remote.idleInterval` ms (10000; 0 = never) for a
 sign of life, and gives the link up when none comes within `answerTimeout` ms
 (5000). Browser pages do the same. Not over BLE, where the link itself tells.
-`Device.Remote.reconnect()` dials the same endpoint again; if the device came
+`Remote.reconnect()` dials the same endpoint again; if the device came
 back with the *same* interface the session resumes, and if its interface changed
 the version guard below trips instead.
 
@@ -95,7 +98,7 @@ Label { text: sys.model }                       // fills in a moment later
 ```
 
 Bindings need no care here, which is the normal case; only imperative startup
-code does. Wait for a value (or for `Device.Remote.connected` plus the first
+code does. Wait for a value (or for `Remote.connected` plus the first
 change) if you must read one eagerly.
 
 ## Wire protocol (JSON text frames, one message = one frame)
@@ -132,7 +135,7 @@ stem as fallback).
 
 **Version guard.** `hash` is a SHA-256 of the descriptor. A client that
 reconnects to a device whose interface changed under it logs, rejects pending
-calls, fires `Device.Remote.interfaceChanged()`, closes and freezes — its proxy
+calls, fires `Remote.interfaceChanged()`, closes and freezes — its proxy
 types are already compiled into the engine and cannot be regenerated in place.
 
 **Two-way writes** use *provenance suppression*: the device does not echo an
@@ -537,7 +540,7 @@ that socket is already open, already authenticated and already encrypted.
 | Variable | Side | Purpose |
 |---|---|---|
 | `QOREJS_SERVE_QUIET=1` | device | silence the per-tick property stream in the log (keeps connect/call/set/signal lines) |
-| `QOREJS_PROXY_DUMP=<dir>` | client | also write the generated `Device` module there |
+| `QOREJS_PROXY_DUMP=<dir>` | client | also write the generated `State` module there |
 | `QOREJS_CONNECT_TIMEOUT=<ms>` | client | how long to wait for the device's interface frame (default 10000) |
 | `QOREJS_DEVICE_CACHE=<dir>` | client | cache each device's interface there; a later start with an app document and a cached entry runs offline until the device answers (see "Offline start") |
 | `QOREJS_REMOTE_LOG=<level>` | client | minimum level for the device's log channel: `dbg`/`inf`/`wrn`/`err`/`off`. Unset = whatever the device's own gate passes |
@@ -714,12 +717,14 @@ principals there are no roles to check. The SCREEN seam (`--serve` /
 
 ## Running the same document locally
 
-`import Device` is the seam, so pointing it at a hand-written module runs the
+`import State` is the seam, so pointing it at a hand-written module runs the
 *same* app with no server:
 
 ```bash
 QML_IMPORT_PATH=examples/device/local qorejs examples/device/app.qml
 ```
+
+The module has the name the document imports, `Device` in this example.
 
 A local module is substitutable when it matches two shapes the generated proxy
 has: methods return **Promises** (remotely a call is a round trip, so callers

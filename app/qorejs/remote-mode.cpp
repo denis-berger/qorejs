@@ -1,6 +1,7 @@
 #include "remote-mode.h"
 #include "event-tracker.h"
 #include "js-call.h"
+#include "local-link.h"
 #include "memory-files.h"
 
 #include <QByteArray>
@@ -28,6 +29,7 @@ int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath)
     f.close();
 
     installMemoryFiles(engine);
+    installLocalLink(engine);
 
     // "qrc:" + ":/foo" — the URL form V4 reports in stack traces.
     const JsOutcome outcome = evaluateJs(engine, src, QStringLiteral("qrc") + qrcPath);

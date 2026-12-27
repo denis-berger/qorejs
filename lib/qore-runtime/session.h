@@ -34,6 +34,7 @@ class Repl;
 //   s.on("done", function () { ... });
 //   s.evaluate("1+1");                              // "2" (display string)
 //   var r = s.evaluateLogged(line);                 // { result, log }
+//   s.setGlobal("db", { path: "/x" });             // before load()
 //   s.get("title"); s.set("title", "x"); s.invoke("refresh", [1, 2]);
 //   s.destroy();
 //
@@ -113,6 +114,12 @@ public:
     // each session's OWN engine at it before load(). No-op (false) once the
     // engine is gone. Must run before load(): types resolve at compile time.
     Q_INVOKABLE bool     addImportPath(const QString& dir);
+
+    // Gives the session engine a global variable: a copy of `value`, or a QObject of
+    // the host (the HARD RULE above). For what the whole document has to reach, its
+    // singletons too, which see no property of the root. false + errorString for a
+    // value that cannot cross.
+    Q_INVOKABLE bool     setGlobal(const QString& name, const QVariant& value);
 
     // There is no destroy() here: in JS `session.destroy()` is the one QML gives
     // every object, which deletes it from the event loop. It may therefore be

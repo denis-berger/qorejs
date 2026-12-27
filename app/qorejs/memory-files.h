@@ -13,7 +13,7 @@ class QQmlEngine;
 // a host normally ends, and each start would add to Qt's QML disk cache.
 //
 // JS global in the embedded hosts:
-//   var root = __qoreMountFiles({ "Device/qmldir": text, "app.qml": text });
+//   var root = __qoreMountFiles({ "State/qmldir": text, "app.qml": text });
 //   // root is a Qt resource directory, ":/qore-memory/<n>"
 //
 // Read-only, and there until the process ends. Throws if it cannot be done.

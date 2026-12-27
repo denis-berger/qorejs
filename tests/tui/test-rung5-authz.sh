@@ -52,7 +52,7 @@ done
 QOREJS_REMOTE_TOKEN=public QOREJS_PROXY_DUMP="$dump" QOREJS_CONNECT_TIMEOUT=8000 \
     "$BIN" --remote-state "127.0.0.1:$port" fixtures/authz-app.qml >/dev/null 2>&1 \
     || { echo "FAIL: ro client did not complete"; exit 1; }
-proxy="$dump/Device/AuthzDevice.qml"
+proxy="$dump/State/AuthzDevice.qml"
 [ -f "$proxy" ] || { echo "FAIL: proxy not generated at $proxy"; ls -R "$dump"; exit 1; }
 grep -q reboot "$proxy" && { echo "FAIL: ro proxy leaks reboot"; exit 1; }
 grep -q toggleLed "$proxy" && { echo "FAIL: ro proxy leaks toggleLed"; exit 1; }
@@ -93,7 +93,7 @@ QOREJS_REMOTE_TOKEN=gate-secret QOREJS_REMOTE_PRINCIPAL_TOKEN=public \
 QOREJS_PROXY_DUMP="$dump" QOREJS_CONNECT_TIMEOUT=8000 \
     "$BIN" --remote-state "127.0.0.1:$port" fixtures/authz-app.qml >/dev/null 2>&1 \
     || { echo "FAIL: gated ro client did not complete"; cat "$srv_log"; exit 1; }
-proxy="$dump/Device/AuthzDevice.qml"
+proxy="$dump/State/AuthzDevice.qml"
 grep -q reboot "$proxy" && { echo "FAIL: gated ro proxy leaks reboot"; exit 1; }
 echo "ok: behind the gate, the principal credential still selects the ro projection"
 

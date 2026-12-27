@@ -19,7 +19,7 @@ qorejs --serve-state <device.qml> [host:port] [--web-root <dir>] [--ble[=hciN]] 
 qorejs --remote-state <host:port> <app.qml>  #   run app.qml against a remote device
 qorejs --discover [seconds]                  # list hosts announced over mDNS (_qorejs._tcp);
                                              #   both client modes take mdns:<name> as address
-qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
+qorejs --serve-web <app.qml> [host:port] [--web-root <dir>] [--device|--shared-state <doc.qml>] [--broadcast] [--no-ssr]
                                              # WUI: `import Wui` doc rendered by browsers, one
                                              #   Session per tab (resumable QOREJS_WEB_GRACE s) or
                                              #   one shared; pages server-rendered + hydrated
@@ -29,6 +29,16 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - Generated modules and device-served documents live in memory:
   `__qoreMountFiles({path: text})` (`memory-files.*`) -> a `:/qore-memory/<n>` dir.
   No temp dirs in a host: it normally ends by a signal and would leave them.
+- The generated module is `State`; `Device` is a second qmldir naming its files
+  (`device-proxy.js` `ALIAS`): one set of types, one `Remote`.
+- `state-publisher.js` = the served half of the state seam (wire interface, fan-out,
+  `call`/`set`), for `--serve-state` peers and for the tabs of `--serve-web
+  --shared-state`. Roles, identity and log channel stay in `serve-state-host.js`.
+- `--shared-state`: the document lives in the HOST engine, each tab's relay has one end
+  of a `LocalLink` (`local-link.*`, JSON text, delivered from the event loop) through
+  `Session.setGlobal("__qoreStateLink")`. What the host sends during `open()` is
+  returned by it: state is there for the first paint. A session that ends must call
+  its `leaveState()`. Test: `tests/tui/test-wui-shared-state.sh`.
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
 - The client trusts nothing a device sends: `proxy.frameError(f)` before an

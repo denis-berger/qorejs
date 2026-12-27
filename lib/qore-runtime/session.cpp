@@ -606,6 +606,21 @@ QVariant JsSession::invoke(const QString& method, const QVariantList& args)
     return boxed(qjsEngine(this), ret);
 }
 
+bool JsSession::setGlobal(const QString& name, const QVariant& value)
+{
+    if (!m_engine)
+        return false;
+    bool lost = false;
+    const QVariant plain = inbound(value, &lost);
+    if (lost) {
+        m_error = QStringLiteral("%1: a function cannot cross into a session").arg(name);
+        return false;
+    }
+    m_engine->globalObject().setProperty(name, toEngine(m_engine, plain));
+    m_error.clear();
+    return true;
+}
+
 bool JsSession::addImportPath(const QString& dir)
 {
     if (!m_engine) {
