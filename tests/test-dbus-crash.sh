@@ -115,6 +115,15 @@ t.run("the deepest message the bus takes", function () {
     t.ok(self.isConnected(), "still connected");
 });
 t.run("with a signature", function () {
+    var o = self.exportObject("/crash", { interface: "a.b", signals: { S: "v", D: "a{sv}", G: "g" } });
+    var loop = {}; loop.loop = loop;
+    [["S", [loop], /nested too deeply/], ["D", [{ a: null }], /key 'a': null/], ["S", [undefined], /undefined/],
+     ["G", ["("], /signature/], ["S x", [1], /no signal/]].forEach(function (a) {
+        var msg = "";
+        try { o.emitSignal(a[0], a[1]); } catch (e) { msg = e.message; }
+        t.ok(a[2].test(msg), "signal " + a[0] + ": " + msg);
+    });
+    o.unregister();
     refuses("null in a{sv}", /key 'b'/, [{ a: "x", b: null }], "a{sv}");
     refuses("second dict of aa{sv}", /\[1\]: key 'b'/, [[{ a: 1 }, { b: undefined }]], "aa{sv}");
     refuses("object path as a key", /not a valid D-Bus object path/, [{ "/\u00fc": 1 }], "a{ov}");

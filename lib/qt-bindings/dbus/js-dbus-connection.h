@@ -90,7 +90,8 @@ public:
                                  const QList<JsDBusVirtualObject::Method>& methods,
                                  QString* errMsg,
                                  const QList<JsDBusVirtualObject::Property>& properties = {},
-                                 bool objectManager = false);
+                                 bool objectManager = false,
+                                 const JsDBusVirtualObject::SignalTypes& signalTypes = {});
 
     // The bus of m_busName, opened on first use: a QML document sets `bus` after
     // the constructor.

@@ -8,6 +8,7 @@
 #include <QDBusVirtualObject>
 #include <QHash>
 #include <QJSValue>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QScopedValueRollback>
@@ -51,10 +52,13 @@ public:
                           // property readwrite (BlueZ writes TxPower back).
     };
 
+    using SignalTypes = QMap<QString, QString>;     // signal name -> signature
+
     JsDBusVirtualObject(const QString& interface,
                         const QList<Method>& methods,
                         const QList<Property>& properties,
                         bool objectManager,
+                        const SignalTypes& signalTypes,
                         QQmlEngine& engine,
                         QObject* parent);
 
@@ -66,6 +70,10 @@ public:
     // (every property when empty), carrying their current values.
     bool emitPropertiesChanged(const QDBusConnection& conn, const QString& path,
                                const QStringList& names, QString* err);
+
+    // The declared signal `name` of our interface at `path`.
+    bool sendSignal(const QDBusConnection& conn, const QString& path, const QString& name,
+                    const QJSValue& args, QString* err) const;
 
     // Every property, encoded (the GetAll body; also what an ObjectManager
     // above this object reports for it). Not wrapped in a QDBusVariant: an
@@ -88,6 +96,7 @@ private:
     QHash<QString, Method>   m_methods;  // keyed by member name
     QHash<QString, Property> m_props;    // keyed by property name
     bool                     m_objectManager;  // answers GetManagedObjects
+    SignalTypes              m_signalTypes;
     QString                  m_introspectXml;
     QQmlEngine&              m_engine;
     JsCaller                 m_call;
@@ -141,6 +150,7 @@ public:
                  const QList<JsDBusVirtualObject::Method>& methods,
                  const QList<JsDBusVirtualObject::Property>& properties,
                  bool objectManager,
+                 const JsDBusVirtualObject::SignalTypes& signalTypes,
                  QQmlEngine& engine);
     ~JsDBusObject() override;          // unregisters if still registered
 
@@ -149,6 +159,9 @@ public:
     // Emit PropertiesChanged for `names` (all properties when omitted/empty)
     // with their current values; throws TypeError if one fails to encode.
     Q_INVOKABLE void propertiesChanged(const QStringList& names = {});
+    // Send the declared signal `name`; `args` as in QDBusInterface.call(). Throws a TypeError
+    // for a signal that was not declared and for values that are not of its types.
+    Q_INVOKABLE void emitSignal(const QString& name, const QJSValue& args = QJSValue());
     // As QDBusContext::message(): the call one of the functions of this object is running
     // for, null at any other time. An `async` method asks before it returns.
     Q_INVOKABLE QObject* message() const { return JsDBusMessage::forScript(m_vobj->current); }

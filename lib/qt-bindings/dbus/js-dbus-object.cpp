@@ -120,11 +120,13 @@ JsDBusVirtualObject::JsDBusVirtualObject(const QString& interface,
                                          const QList<Method>& methods,
                                          const QList<Property>& properties,
                                          bool objectManager,
+                                         const SignalTypes& signalTypes,
                                          QQmlEngine& engine,
                                          QObject* parent)
     : QDBusVirtualObject(parent)
     , m_interface(interface)
     , m_objectManager(objectManager)
+    , m_signalTypes(signalTypes)
     , m_engine(engine)
     , m_call(engine)
 {
@@ -139,25 +141,31 @@ JsDBusVirtualObject::JsDBusVirtualObject(const QString& interface,
 
 QString JsDBusVirtualObject::buildIntrospectXml() const
 {
-    auto args = [](const QString& signature, const char* direction) {
+    // A signal's arguments have no direction.
+    auto args = [](const QString& signature, const QString& direction = {}) {
         QString xml, err;
         QStringList types;
         DbusMarshal::splitSignature(signature, &types, &err);   // validated at export
         for (const QString& t : std::as_const(types))
-            xml += QStringLiteral("<arg type=\"%1\" direction=\"%2\"/>")
-                       .arg(t, QLatin1String(direction));
+            xml += direction.isEmpty()
+                ? QStringLiteral("<arg type=\"%1\"/>").arg(t)
+                : QStringLiteral("<arg type=\"%1\" direction=\"%2\"/>").arg(t, direction);
         return xml;
     };
 
     QString own;
     for (const Method& m : m_methods)
         own += QStringLiteral("<method name=\"%1\">%2%3</method>")
-                   .arg(m.name, args(m.inSig, "in"), args(m.outSig, "out"));
+                   .arg(m.name, args(m.inSig, QStringLiteral("in")),
+                        args(m.outSig, QStringLiteral("out")));
     for (const Property& p : m_props)
         own += QStringLiteral("<property name=\"%1\" type=\"%2\" access=\"%3\"/>")
                    .arg(p.name, p.type,
                         p.set.isCallable() ? QStringLiteral("readwrite")
                                            : QStringLiteral("read"));
+
+    for (auto it = m_signalTypes.cbegin(); it != m_signalTypes.cend(); ++it)
+        own += QStringLiteral("<signal name=\"%1\">%2</signal>").arg(it.key(), args(it.value()));
 
     const QString manager = !m_objectManager ? QString() : QStringLiteral(
         "<method name=\"GetManagedObjects\">"
@@ -223,6 +231,30 @@ bool JsDBusVirtualObject::allProperties(QVariantMap* out, QString* err)
         out->insert(p.name, encoded);
     }
     return true;
+}
+
+// -----------------------------------------------------------------------------
+
+bool JsDBusVirtualObject::sendSignal(const QDBusConnection& conn, const QString& path,
+                                     const QString& name, const QJSValue& args,
+                                     QString* err) const
+{
+    const auto it = m_signalTypes.constFind(name);
+    if (it == m_signalTypes.cend()) {
+        *err = QStringLiteral("no signal %1").arg(name);
+        return false;
+    }
+    QVariantList values;
+    if (!DbusMarshal::encodeArguments(args, *it, &values, err)) {
+        *err = QStringLiteral("%1(%2): %3").arg(name, *it, *err);
+        return false;
+    }
+    QDBusMessage sig = QDBusMessage::createSignal(path, m_interface, name);
+    sig.setArguments(values);
+    if (conn.send(sig))
+        return true;
+    *err = conn.lastError().message();
+    return false;
 }
 
 // -----------------------------------------------------------------------------
@@ -454,11 +486,13 @@ JsDBusObject::JsDBusObject(JsDBusConnection* owner, const QString& path,
                            const QList<JsDBusVirtualObject::Method>& methods,
                            const QList<JsDBusVirtualObject::Property>& properties,
                            bool objectManager,
+                           const JsDBusVirtualObject::SignalTypes& signalTypes,
                            QQmlEngine& engine)
     : QObject(owner)
     , m_owner(owner)
     , m_conn(owner->connection())
-    , m_vobj(new JsDBusVirtualObject(interface, methods, properties, objectManager, engine, this))
+    , m_vobj(new JsDBusVirtualObject(interface, methods, properties, objectManager, signalTypes,
+                                     engine, this))
     , m_engine(engine)
     , m_path(path)
     , m_interface(interface)
@@ -501,6 +535,18 @@ void JsDBusObject::unregister()
         return;
     doUnregister();
     handToScript(this);
+}
+
+// -----------------------------------------------------------------------------
+
+void JsDBusObject::emitSignal(const QString& name, const QJSValue& args)
+{
+    if (!m_registered)
+        return;
+    QString err;
+    if (!m_vobj->sendSignal(m_conn, m_path, name, args, &err))
+        m_engine.throwError(QJSValue::TypeError,
+                            QStringLiteral("DBusObject.emitSignal: ") + err);
 }
 
 // -----------------------------------------------------------------------------

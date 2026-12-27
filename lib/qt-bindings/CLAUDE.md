@@ -166,6 +166,8 @@ public:
   is never auto-answered); never await a JS Promise from C++ (quirk #33) —
   JS calls `resolve`. Qt's in-process loop refuses delayed replies: test
   them from another process.
+- **DBus arguments of a call or a signal** go through `DbusMarshal::encodeArguments()`; a
+  null signature means natural types, `""` means no arguments.
 - **DBus sender**: whoever runs a script function for a peer sets
   `JsDBusVirtualObject::current` in a `CallScope`; `propertiesChanged()` sets it to null.
 - **DBus answers**: every answer goes through `answer()` / `answerFor()` in

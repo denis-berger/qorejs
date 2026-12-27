@@ -9,9 +9,10 @@
 #   buses     names of buses, and a `bus` that changes after an export
 #   tree      Introspect and GetManagedObjects across two DBusConnections
 #   variants  values with a type of their own, sent and answered
-#             (plans/031-dbus-typed-values.md)
+#             (plans/done/031-dbus-typed-values.md)
 #   timeout   setTimeout(), and the flag that lets polkit ask
 #   sender    message() of a served object, and that of a signal
+#   emits     signals of its own that a served object declares and sends
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
@@ -605,6 +606,137 @@ bus.call_blocking("a.q", "/x", "a.q", "Quit", "", ())
 PY
 check sender-qml "True
 null" 'QML_IMPORT_PATH="$ROOT/qml" "$ROOT/qoreml" sender.qml 2>&1 & python3 sender-qml.py; wait $!'
+
+# --- emits: what a python peer hears, and what is refused
+cat >"$tmp/emits.js" <<'JS'
+var D = require("qore:dbus"), V = D.QDBusVariant, c = new D.DBusConnection();
+function refused(what, f) { try { f(); console.log(what, "- taken"); } catch (e) { console.log(what, "-", e.name + ":", e.message); } }
+function exporting(what, signals) { refused(what, function () { c.exportObject("/bad", { interface: "a.b", signals: signals }); }); }
+var o = c.exportObject("/x", { interface: "a.b",
+    signals: { Alarm: "su", Gone: "", Typed: "va{sv}", List: "as", Bytes: "ay(sq)", Added: "oa{sa{sv}}" },
+    methods: { Go: { out: "s", call() {
+        o.emitSignal("Alarm", ["too hot", 90]);
+        o.emitSignal("Gone");
+        o.emitSignal("Gone", []);
+        o.emitSignal("Typed", [new V(2, "y"), { n: 1, q: new V(3, "q") }]);
+        o.emitSignal("List", [["a", "b"]]);
+        o.emitSignal("Bytes", [new Uint8Array([1, 2]), ["s", 5]]);
+        o.emitSignal("Added", ["/x/1", { "a.c": { P: 1 } }]);
+        only.emitSignal("Single", "one");
+        setTimeout(function () { o.emitSignal("Alarm", ["later", 1]); left(); }, 50);
+        return "answer";
+    } } } });
+var only = c.exportObject("/only", { interface: "a.only", signals: { Single: "s" } });
+refused("unknown", function () { o.emitSignal("Other", []); });
+refused("too few", function () { o.emitSignal("Alarm", ["x"]); });
+refused("for none", function () { o.emitSignal("Gone", [1]); });
+refused("wrong type", function () { o.emitSignal("Alarm", ["x", -1]); });
+refused("null", function () { o.emitSignal("Typed", [1, { k: null }]); });
+exporting("name", { "a-b": "s" });
+exporting("signature", { S: "a{" });
+exporting("fd", { S: "h" });
+exporting("no text", { S: ["s"] });
+exporting("an array", ["S"]);
+exporting("nothing", {});
+new D.QDBusInterface(c.baseService(), "/x", "a.b").subscribe("Alarm", function (args) { console.log("own subscriber", JSON.stringify(args)); });
+// An object that was taken back sends nothing and says nothing.
+function left() {
+    o.unregister();
+    refused("after unregister()", function () { o.emitSignal("Alarm", ["nobody", 1]); });
+    only.emitSignal("Single", ["end"]);
+    setTimeout(function () { exit(0); }, 200);
+}
+c.registerService("a.b");
+JS
+cat >"$tmp/emits.py" <<'PY'
+import sys, time, dbus, dbus.mainloop.glib
+from gi.repository import Gio, GLib
+dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+bus, loop = dbus.SessionBus(), GLib.MainLoop()
+service, where, single = sys.argv[1:4]
+def show(v):
+    if isinstance(v, dict):
+        return "{" + " ".join(sorted(str(k) + "=" + show(x) for k, x in v.items())) + "}"
+    if isinstance(v, (list, tuple)):
+        return type(v).__name__ + "[" + " ".join(map(show, v)) + "]"
+    return type(v).__name__ + ":" + str(int(v) if isinstance(v, int) else v)
+def heard(*args, message):
+    print(message.get_path(), message.get_interface(), message.get_member(), "(" + message.get_signature() + ")", *map(show, args), flush=True)
+    if args == ("end",):
+        loop.quit()
+for _ in range(100):
+    if bus.name_has_owner(service):
+        break
+    time.sleep(0.05)
+for i in ("a.b", "a.only"):
+    bus.add_signal_receiver(heard, dbus_interface=i, message_keyword="message")
+for path in (where, single):
+    xml = bus.call_blocking(service, path, "org.freedesktop.DBus.Introspectable", "Introspect", "", ())
+    for i in Gio.DBusNodeInfo.new_for_xml(xml).interfaces:
+        for s in sorted(i.signals, key=lambda s: s.name):
+            print("declares", i.name, s.name + "(" + "".join(a.signature for a in s.args) + ")")
+def answered(*r):
+    print("->", *r, flush=True)
+bus.call_async(service, where, "a.b", "Go", "", (), answered, print)
+GLib.timeout_add(8000, loop.quit)
+loop.run()
+PY
+check emits 'declares a.b Added(oa{sa{sv}})
+declares a.b Alarm(su)
+declares a.b Bytes(ay(sq))
+declares a.b Gone()
+declares a.b List(as)
+declares a.b Typed(va{sv})
+declares a.only Single(s)
+/x a.b Alarm (su) String:too hot UInt32:90
+/x a.b Gone ()
+/x a.b Gone ()
+/x a.b Typed (va{sv}) Byte:2 {n=Int32:1 q=UInt16:3}
+/x a.b List (as) Array[String:a String:b]
+/x a.b Bytes (ay(sq)) Array[Byte:1 Byte:2] Struct[String:s UInt16:5]
+/x a.b Added (oa{sa{sv}}) ObjectPath:/x/1 {a.c={P=Int32:1}}
+/only a.only Single (s) String:one
+-> answer
+/x a.b Alarm (su) String:later UInt32:1
+/only a.only Single (s) String:end
+== the service
+unknown - TypeError: DBusObject.emitSignal: no signal Other
+too few - TypeError: DBusObject.emitSignal: Alarm(su): 1 argument(s) for 2 type(s)
+for none - TypeError: DBusObject.emitSignal: Gone(): 1 argument(s) for 0 type(s)
+wrong type - TypeError: DBusObject.emitSignal: Alarm(su): argument 1 ('"'u'"'): -1 is not an integral value in [0, 4294967295] for D-Bus type '"'u'"'
+null - TypeError: DBusObject.emitSignal: Typed(va{sv}): argument 1 ('"'"'a{sv}'"'"'): key '"'"'k'"'"': null has no D-Bus form
+name - TypeError: DBusConnection.exportObject: /bad: '"'"'a-b'"'"' is not a valid D-Bus signal name
+signature - TypeError: DBusConnection.exportObject: /bad: signal S signature: malformed D-Bus signature '"'"'a{'"'"' at offset 0
+fd - TypeError: DBusConnection.exportObject: /bad: signal S signature: unix fds ('"'"'h'"'"') are not supported
+no text - TypeError: DBusConnection.exportObject: signal S: must be a signature string ("" for no arguments)
+an array - TypeError: DBusConnection.exportObject: descriptor.signals must be an object { SignalName: "signature" }
+nothing - TypeError: DBusConnection.exportObject: /bad: no methods, properties or signals to export
+own subscriber ["too hot",90]
+after unregister() - taken
+own subscriber ["later",1]' '"$BIN" emits.js >service.out & python3 emits.py a.b /x /only; rc=$?; wait; echo "== the service"; cat service.out; exit $rc'
+
+cat >"$tmp/emits.qml" <<'QML'
+import QtQml
+import Qore.DBus
+DBusConnection {
+    id: bus
+    property var o
+    property Timer end: Timer { interval: 50; onTriggered: { bus.o.emitSignal("Single", ["end"]); bye.start() } }
+    property Timer bye: Timer { id: bye; interval: 200; onTriggered: Qt.exit(0) }
+    Component.onCompleted: {
+        o = exportObject("/q", { interface: "a.b", signals: { Single: "s", Level: "v" },
+            methods: { Go: { call: function () { bus.o.emitSignal("Level", [new DBusVariant(4, "y")]); bus.end.start() } } } })
+        registerService("a.q")
+    }
+}
+QML
+check emits-qml 'declares a.b Level(v)
+declares a.b Single(s)
+declares a.b Level(v)
+declares a.b Single(s)
+/q a.b Level (v) Byte:4
+->
+/q a.b Single (s) String:end' 'QML_IMPORT_PATH="$ROOT/qml" "$ROOT/qoreml" emits.qml 1>&2 & python3 emits.py a.q /q /q; rc=$?; wait $! || exit; exit $rc'
 
 # --- buses: there is no system bus here, and nothing may look for another one
 cat >"$tmp/buses.js" <<'JS'

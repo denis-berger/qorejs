@@ -1,7 +1,7 @@
 # Qore.DBus — typed values, timeout, sender
 
-Status: **decided** (2026-12-27), the recommendations of §6 were accepted. Slice 1 done
-(2026-12-27), see the status record at the end.
+Status: **decided** (2026-12-27), the recommendations of §6 were accepted. All four slices
+done (2026-12-27), see the status record at the end.
 From review finding R15-12 (`plans/030-global-review.md`).
 
 ## 1. Goal
@@ -196,3 +196,12 @@ an `async` method may keep it. Found on the way:
 - A function that unregisters or drops its own object while it runs is safe (AddressSanitizer): V4
   deletes later, never within the call.
 - 82000 signals: 2.9 s instead of 2.7 s, memory level at 38 MiB instead of 33.
+
+**Slice 4, own signals (2026-12-27).** `signals: { Name: "signature" }` in the descriptor of
+`exportObject()` and `obj.emitSignal(name, args)`, checked as a typed call and listed by
+`Introspect`. The code that encodes arguments is now one function for calls and signals.
+
+- In QML by `exportObject()` of the `DBusConnection`, as for properties: `DBusObject` has methods only.
+- `InterfacesAdded` / `InterfacesRemoved` are still not sent by an ObjectManager on its own.
+
+Left for later (§6): arrays of structs.

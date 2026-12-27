@@ -42,6 +42,12 @@ bool encodeArgument(const QJSValue& v, const QString& completeType,
 // depth: libdbus aborts the process over a dict entry left without its value.
 bool naturalArgument(const QJSValue& v, QVariant* out, QString* err);
 
+// The arguments of a call or a signal: a JS array with one element for each complete type
+// of `signature`, or with any for a null one (natural types). Anything else than an array
+// is one argument, undefined and null are none. `err` says which argument it was.
+bool encodeArguments(const QJSValue& args, const QString& signature, QVariantList* out,
+                     QString* err);
+
 // True if `name` is a valid D-Bus bus name, well-known or unique (":1.5").
 bool isValidBusName(const QString& name);
 

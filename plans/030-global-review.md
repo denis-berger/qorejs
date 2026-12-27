@@ -1,6 +1,6 @@
 # 030 — Global code review
 
-Status: **done** — slices 0-15 (2026-12-26). Left for plans of their own: R15-12, and a `Repeater` that keeps its delegates. Baseline commit: `bb7b308`.
+Status: **done** — slices 0-15 (2026-12-26). R15-12 done in plan 031. Left for a plan of its own: a `Repeater` that keeps its delegates. Baseline commit: `bb7b308`.
 
 Whole-project re-review, partitioned by subsystem because one pass over ~61k
 lines of production code would only skim. One slice per session; this file
@@ -412,7 +412,7 @@ State: open / unconfirmed / fixed (`commit`) / wontfix (reason) / parked.
 | R15-9 | low | `js-web-socket.cpp` | `send()` on an accepted `WebSocket` after it closed throws `Property 'send' of object TypeError: Type error is not a function`; one opened by the script returns 0 and warns. | fixed (`6acf915`) |
 | R15-10 | low | `lib/tui-qml` | `_paintStyled` is there twice, 31 lines (`Label.qml`, `List.qml`). | fixed (`6acf915`) |
 | R15-11 | low | `js-ssl-socket.h`, docs | `connectToHost()` lacks the form with an open mode that `QTcpSocket` has. The differences of (c) are not documented in one place. | fixed (`6acf915`) |
-| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | parked (`plans/031-dbus-typed-values.md`) |
+| R15-12 | medium | `lib/qt-bindings/dbus` | A value inside a `v` cannot be given a type (notification hints cannot be sent), a call has no timeout, a script cannot see the sender. Missing features: a plan of their own. | fixed (`plans/done/031-dbus-typed-values.md`) |
 
 ## Status record
 

@@ -428,8 +428,8 @@ property's type (`InvalidArgs` otherwise); among the number types the value has
 to fit.
 `obj.propertiesChanged(
 [names])` emits `PropertiesChanged` with the current values (all when no
-names) — how a peer (BlueZ) is told to re-read. A descriptor may have only
-properties, only methods, or both.
+names) — how a peer (BlueZ) is told to re-read. A descriptor needs at least one of
+`methods`, `properties` and `signals`.
 
 ```js
 const adv = bus.exportObject('/io/example/adv0', {
@@ -445,6 +445,26 @@ adv.propertiesChanged(['ManufacturerData']);
 ```
 
 (`lib/bluez-advertisement.js` wraps exactly this — see Bluetooth below.)
+
+##### Signals of its own
+
+`signals: { Name: "signature" }` declares what an object may send, `""` for a signal
+without arguments. `Introspect` lists them. `obj.emitSignal(name, args)` sends one to
+everybody who listens, at the path and with the interface of the object:
+
+```js
+const sensor = bus.exportObject("/io/example/sensor", {
+    interface: "io.example.Sensor",
+    signals: { Alarm: "su", Cleared: "" }
+});
+sensor.emitSignal("Alarm", ["too hot", 90]);
+sensor.emitSignal("Cleared");
+```
+
+`args` is an array as in `call()`, encoded like a typed call. A name that is not
+declared and a value that does not fit throw a `TypeError`. After `unregister()`
+nothing is sent. `DBusObject` in QML has no signals; there, call `exportObject()` of the
+`DBusConnection`, which takes the same descriptor.
 
 ##### Who is asking
 

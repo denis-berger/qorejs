@@ -207,29 +207,8 @@ bool JsDBusInterface::toArguments(const QJSValue& args, const QString& signature
     if (!DbusMarshal::isValidMemberName(method.section(u'.', 0, 0)))
         return fail(QStringLiteral("not a valid D-Bus method name"));
 
-    const bool typed = !signature.isNull();
-    QStringList types;
     QString err;
-    if (typed && !DbusMarshal::splitSignature(signature, &types, &err))
-        return fail(err);
-    const quint32 n = args.isArray() ? args.property(QStringLiteral("length")).toUInt()
-                    : (args.isUndefined() || args.isNull()) ? 0 : 1;
-    if (typed && n != quint32(types.size()))
-        return fail(QStringLiteral("%1 argument(s) for %2 type(s)").arg(n).arg(types.size()));
-
-    for (quint32 i = 0; i < n; ++i) {
-        QVariant v;
-        const QJSValue a = args.isArray() ? args.property(i) : args;
-        if (typed) {
-            const QString& type = types[qsizetype(i)];
-            if (!DbusMarshal::encodeArgument(a, type, &v, &err))
-                return fail(QStringLiteral("argument %1 ('%2'): %3").arg(i).arg(type, err));
-        } else if (!DbusMarshal::naturalArgument(a, &v, &err)) {
-            return fail(QStringLiteral("argument %1: %2").arg(i).arg(err));
-        }
-        out->append(v);
-    }
-    return true;
+    return DbusMarshal::encodeArguments(args, signature, out, &err) || fail(err);
 }
 
 // -----------------------------------------------------------------------------

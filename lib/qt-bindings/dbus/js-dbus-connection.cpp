@@ -114,7 +114,8 @@ void JsDBusConnection::decExported()
 JsDBusObject* JsDBusConnection::registerExport(
     const QString& path, const QString& interface,
     const QList<JsDBusVirtualObject::Method>& methods, QString* errMsg,
-    const QList<JsDBusVirtualObject::Property>& properties, bool objectManager)
+    const QList<JsDBusVirtualObject::Property>& properties, bool objectManager,
+    const JsDBusVirtualObject::SignalTypes& signalTypes)
 {
     if (!DbusMarshal::isValidObjectPath(path)) {
         *errMsg = QStringLiteral("'%1' is not a valid D-Bus object path").arg(path);
@@ -125,8 +126,8 @@ JsDBusObject* JsDBusConnection::registerExport(
                                  "(e.g. org.example.Foo)").arg(interface);
         return nullptr;
     }
-    if (methods.isEmpty() && properties.isEmpty() && !objectManager) {
-        *errMsg = QStringLiteral("no methods or properties to export");
+    if (methods.isEmpty() && properties.isEmpty() && signalTypes.isEmpty() && !objectManager) {
+        *errMsg = QStringLiteral("no methods, properties or signals to export");
         return nullptr;
     }
     for (const auto& p : properties) {
@@ -172,6 +173,19 @@ JsDBusObject* JsDBusConnection::registerExport(
         }
     }
 
+    for (auto it = signalTypes.cbegin(); it != signalTypes.cend(); ++it) {
+        if (!DbusMarshal::isValidMemberName(it.key())) {
+            *errMsg = QStringLiteral("'%1' is not a valid D-Bus signal name").arg(it.key());
+            return nullptr;
+        }
+        QStringList types;
+        QString whyNot;
+        if (!DbusMarshal::splitSignature(it.value(), &types, &whyNot)) {
+            *errMsg = QStringLiteral("signal %1 signature: %2").arg(it.key(), whyNot);
+            return nullptr;
+        }
+    }
+
     if (!isConnected()) {
         *errMsg = QStringLiteral("%1 bus is not connected: %2")
                       .arg(m_busName, lastError());
@@ -185,7 +199,7 @@ JsDBusObject* JsDBusConnection::registerExport(
     }
 
     auto* handle = new JsDBusObject(this, path, interface, methods, properties,
-                                    objectManager, *engine);
+                                    objectManager, signalTypes, *engine);
     if (!handle->doRegister()) {
         *errMsg = QStringLiteral("the path is taken");
         delete handle;
@@ -210,7 +224,7 @@ QObject* JsDBusConnection::exportObject(const QString& path,
 
     if (!descriptor.isObject())
         return throwError("second argument must be a descriptor object "
-                          "{ interface, methods?, properties? }");
+                          "{ interface, methods?, properties?, signals? }");
 
     const bool objectManager = descriptor.property(QStringLiteral("objectManager")).toBool();
     QJSValue iface = descriptor.property(QStringLiteral("interface"));
@@ -228,6 +242,20 @@ QObject* JsDBusConnection::exportObject(const QString& path,
     if (!propsVal.isUndefined() && !propsVal.isObject())
         return throwError("descriptor.properties must be an object "
                           "{ PropName: { type, get | value, set? } }");
+
+    const QJSValue signalsVal = descriptor.property(QStringLiteral("signals"));
+    if (!signalsVal.isUndefined() && (!signalsVal.isObject() || signalsVal.isArray()))
+        return throwError("descriptor.signals must be an object { SignalName: \"signature\" }");
+
+    JsDBusVirtualObject::SignalTypes signalTypes;
+    QJSValueIterator sit(signalsVal.isObject() ? signalsVal : QJSValue());
+    while (sit.hasNext()) {
+        sit.next();
+        if (!sit.value().isString())
+            return throwError(QStringLiteral("signal %1: must be a signature string "
+                                             "(\"\" for no arguments)").arg(sit.name()));
+        signalTypes.insert(sit.name(), sit.value().toString());
+    }
 
     QList<JsDBusVirtualObject::Property> properties;
     if (propsVal.isObject()) {
@@ -307,7 +335,7 @@ QObject* JsDBusConnection::exportObject(const QString& path,
 
     QString errMsg;
     JsDBusObject* obj = registerExport(path, iface.toString(), methods, &errMsg, properties,
-                                       objectManager);
+                                       objectManager, signalTypes);
     if (!obj)
         return throwError(QStringLiteral("%1: %2").arg(path, errMsg));
     return obj;

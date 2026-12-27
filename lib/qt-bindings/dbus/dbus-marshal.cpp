@@ -776,6 +776,41 @@ bool isValidInterfaceName(const QString& name)
     return true;
 }
 
+bool encodeArguments(const QJSValue& args, const QString& signature, QVariantList* out,
+                     QString* err)
+{
+    const bool typed = !signature.isNull();
+    QStringList types;
+    if (typed && !splitSignature(signature, &types, err))
+        return false;
+    const quint32 n = args.isArray() ? args.property(QStringLiteral("length")).toUInt()
+                    : (args.isUndefined() || args.isNull()) ? 0 : 1;
+    if (typed && n != quint32(types.size())) {
+        *err = QStringLiteral("%1 argument(s) for %2 type(s)").arg(n).arg(types.size());
+        return false;
+    }
+
+    for (quint32 i = 0; i < n; ++i) {
+        QVariant v;
+        QString why;
+        const QJSValue a = args.isArray() ? args.property(i) : args;
+        if (typed) {
+            const QString& type = types[qsizetype(i)];
+            if (!encodeArgument(a, type, &v, &why)) {
+                *err = QStringLiteral("argument %1 ('%2'): %3").arg(i).arg(type, why);
+                return false;
+            }
+        } else if (!naturalArgument(a, &v, &why)) {
+            *err = QStringLiteral("argument %1: %2").arg(i).arg(why);
+            return false;
+        }
+        out->append(v);
+    }
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+
 bool isValidBusName(const QString& name)
 {
     if (name.isEmpty() || name.size() > 255)

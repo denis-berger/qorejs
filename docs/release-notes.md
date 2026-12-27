@@ -10,6 +10,8 @@
   `setInteractiveAuthorizationAllowed(true)` lets polkit ask for a password.
 - An exported D-Bus object sees who calls: `obj.message().service()`. Signal callbacks get the
   message as a third argument. See [the docs](qorejs/06-qore-namespace.md#who-is-asking).
+- An exported D-Bus object can send signals of its own: `signals: { Alarm: "su" }` in the
+  descriptor, then `obj.emitSignal("Alarm", ["too hot", 90])`.
 
 ### Fixed
 
