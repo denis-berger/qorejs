@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-QOREJS_VERSION = 0.12.0
+QOREJS_VERSION = 0.13.0
 # The external tree is the folder buildroot/ of the sources.
 QOREJS_SITE = $(BR2_EXTERNAL_QOREJS_PATH)/..
 QOREJS_SITE_METHOD = local

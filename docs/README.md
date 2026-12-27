@@ -64,6 +64,7 @@ the build/test harness. The readable companion to `CLAUDE.md`.
 
 ## Beyond the docs
 
+- **[Release notes](release-notes.md)** — what is new, and what can break a script.
 - **Runnable examples** — [`examples/`](../examples/) (scripts) and
   [`examples/tui/`](../examples/tui/) (40+ TUI documents),
   [`examples/wui/`](../examples/wui/) (web UIs).
