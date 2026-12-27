@@ -1031,4 +1031,6 @@ Carried over to later slices:
     report. `test-http-limits.sh` fails under the latter by its memory limits only.
   - The build without plugins (34 tests, 12 skipped), QoreLog alone, and a cross build for aarch64
     with Qt 6.11.3, which has code of its own for the time limit; that build was not run.
-- Not checked: the scroll bar and the popup by hand in a real terminal.
+- The scroll bar and the popup were checked later (2026-12-27), in tmux and in a real xterm with key
+  and mouse events: both as described. The text in `examples/tui/tui-popup.qml` was one column too
+  long for its popup, which is wider now.

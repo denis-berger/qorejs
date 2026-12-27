@@ -35,7 +35,7 @@ Screen {
 
     Popup {
         id: confirm
-        width: 40
+        width: 43
         height: 7
         border: true
         borderTitle: "Confirm"
