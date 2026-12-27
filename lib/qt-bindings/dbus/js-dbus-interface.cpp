@@ -16,6 +16,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QQmlEngine>
 
+#include <limits>
 #include <utility>
 
 thread_local EventTracker* JsDBusInterface::s_tracker = nullptr;
@@ -153,10 +154,39 @@ bool JsDBusInterface::isValid() const
 
 // -----------------------------------------------------------------------------
 
-QString JsDBusInterface::lastError()   const { return m_iface ? textOf(m_iface->lastError()) : m_invalid; }
+void JsDBusInterface::setTimeout(double ms)
+{
+    // Not 0: libdbus would give up before it has read an answer.
+    if (ms != -1 && !(ms >= 1 && ms <= std::numeric_limits<int>::max())) {
+        throwFor(this, QJSValue::RangeError,
+                 QStringLiteral("QDBusInterface.setTimeout: out of range: %1 ms").arg(ms));
+        return;
+    }
+    if (m_iface)
+        m_iface->setTimeout(int(ms));
+}
+
+int JsDBusInterface::timeout() const { return m_iface ? m_iface->timeout() : -1; }
+
+void JsDBusInterface::setInteractiveAuthorizationAllowed(bool enable)
+{
+    if (m_iface)
+        m_iface->setInteractiveAuthorizationAllowed(enable);
+}
+
+bool JsDBusInterface::isInteractiveAuthorizationAllowed() const
+{
+    return m_iface && m_iface->isInteractiveAuthorizationAllowed();
+}
+
+// -----------------------------------------------------------------------------
+
+QDBusError JsDBusInterface::error() const { return m_error ? *m_error : m_iface->lastError(); }
+
+QString JsDBusInterface::lastError()   const { return m_iface ? textOf(error()) : m_invalid; }
 QString JsDBusInterface::lastErrorName() const
 {
-    return m_iface ? m_iface->lastError().name() : QDBusError::errorString(QDBusError::InvalidArgs);
+    return m_iface ? error().name() : QDBusError::errorString(QDBusError::InvalidArgs);
 }
 QString JsDBusInterface::serviceName() const { return m_iface ? m_iface->service()    : QString(); }
 QString JsDBusInterface::objectPath()  const { return m_iface ? m_iface->path()       : QString(); }
@@ -204,6 +234,26 @@ bool JsDBusInterface::toArguments(const QJSValue& args, const QString& signature
 
 // -----------------------------------------------------------------------------
 
+QDBusMessage JsDBusInterface::send(const QString& method, const QVariantList& args)
+{
+    m_error.reset();
+    if (!m_iface->isInteractiveAuthorizationAllowed())
+        return m_iface->callWithArgumentList(QDBus::AutoDetect, method, args);
+
+    // callWithArgumentList() does not pass the flag on (Qt 6.8 to 6.12), the asynchronous
+    // call does.
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_iface->service(), m_iface->path(),
+                                                      m_iface->interface(),
+                                                      method.section(u'.', 0, 0));
+    msg.setArguments(args);
+    msg.setInteractiveAuthorizationAllowed(true);
+    const QDBusMessage reply = m_iface->connection().call(msg, QDBus::Block, m_iface->timeout());
+    m_error = QDBusError(reply);
+    return reply;
+}
+
+// -----------------------------------------------------------------------------
+
 QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
                                const QString& signature)
 {
@@ -214,8 +264,7 @@ QJSValue JsDBusInterface::call(const QString& method, const QJSValue& args,
     QVariantList vargs;
     if (!toArguments(args, signature, method, &vargs))
         return QJSValue(QJSValue::UndefinedValue);
-    QDBusMessage reply = m_iface->callWithArgumentList(QDBus::AutoDetect, method, vargs);
-
+    const QDBusMessage reply = send(method, vargs);
     if (reply.type() == QDBusMessage::ErrorMessage)
         return QJSValue(QJSValue::UndefinedValue);
 

@@ -175,3 +175,13 @@ Not planned: unix file descriptors (`h`), 64-bit numbers above 2^53, types for d
   `QDBusVariant` is `v`.
 - An object or array without a type in a `v` was refused in a call with a signature and is now sent
   (`a{sv}`, `av`), so `{ b: {} }` in an `aa{sv}` is no error any more.
+
+**Slice 2, timeout and polkit (2026-12-27).** As in §3.3, with `isInteractiveAuthorizationAllowed()`.
+Found on the way:
+
+- Qt's `callWithArgumentList()` never sends the authorization flag (6.8.2 and 6.12.1, checked in
+  plain C++ and in its source), only the asynchronous call does. With the flag set, `call()` builds
+  its message itself.
+- `callAsync()` with a dot in the method name ended the process, since before this plan: `call()`
+  cuts the name there, the asynchronous call of Qt does not, and libdbus aborts. Cut in both now.
+- 0 is refused as a timeout, and so is a fraction below 1.

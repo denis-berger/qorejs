@@ -147,6 +147,9 @@ public:
   element of a `QVariantMap` / `QVariantList` itself (a `QDBusVariant` in there arrives as
   a variant in a variant). A variant brings its own type, so depth is counted, not left to
   the signature.
+- `QDBusAbstractInterface::callWithArgumentList()` drops the interactive authorization flag
+  (6.8 to 6.12), and `asyncCallWithArgumentList()` does not cut a method name at the dot,
+  which aborts in libdbus. `JsDBusInterface` works around both.
 - A Q_INVOKABLE constructor that takes one `QJSValue` makes QML register the type as a
   value type, which does not compile for a QObject: delete the `QJSValue&&` overload
   (`js-dbus-variant.h`). `new` works in QML too, and warns for a `QML_UNCREATABLE` type.

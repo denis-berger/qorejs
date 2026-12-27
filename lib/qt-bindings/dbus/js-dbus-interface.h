@@ -2,11 +2,15 @@
 
 #include "gc-pin.h"
 
+#include <QDBusError>
 #include <QJSValue>
 #include <QtQmlIntegration>
 #include <QObject>
 
+#include <optional>
+
 class QDBusInterface;
+class QDBusMessage;
 class QQmlEngine;
 class EventTracker;
 
@@ -31,6 +35,10 @@ class EventTracker;
 //   Connect to a D-Bus signal by name. Callback receives a JS array of
 //   signal arguments. Returns true on success. unsubscribe() ends every
 //   subscription of this object to that signal.
+//
+// setTimeout(ms)
+//   For the later calls of this object, both kinds. Without an answer by then they fail
+//   with org.freedesktop.DBus.Error.NoReply. -1, the default, is D-Bus's own 25 s.
 //
 // With a call in flight or a subscription the object is not garbage-collected.
 // A subscription does not keep the process, though.
@@ -67,6 +75,13 @@ public:
     Q_INVOKABLE bool subscribe(const QString& signal, const QJSValue& callback);
     Q_INVOKABLE bool unsubscribe(const QString& signal);
 
+    // -1 or 1 to 2147483647; a RangeError for anything else.
+    Q_INVOKABLE void setTimeout(double ms);
+    Q_INVOKABLE int  timeout() const;
+    // Whether the service may ask the user to authorize a call (polkit).
+    Q_INVOKABLE void setInteractiveAuthorizationAllowed(bool enable);
+    Q_INVOKABLE bool isInteractiveAuthorizationAllowed() const;
+
     Q_INVOKABLE bool    isValid()     const;
     Q_INVOKABLE QString lastError()   const;
     Q_INVOKABLE QString lastErrorName() const;
@@ -84,10 +99,14 @@ private:
     bool toArguments(const QJSValue& args, const QString& signature,
                      const QString& method, QVariantList* out) const;
 
+    QDBusMessage send(const QString& method, const QVariantList& args);
+    QDBusError   error() const;
+
     // Null for a service, path or interface that is no valid name, with the reason
     // in m_invalid: QDBusInterface would hand it to libdbus, which aborts.
     QDBusInterface* m_iface = nullptr;
     QString         m_invalid;
+    std::optional<QDBusError> m_error;      // of a call that went past m_iface
     int             m_holds = 0;
     GcPin           m_pin;
 

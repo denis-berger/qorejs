@@ -6,6 +6,8 @@
 
 - `Qore.DBus`: `new QDBusVariant(value, type)` gives a value inside a variant its type, as the
   hints of a desktop notification need it. See [the docs](qorejs/06-qore-namespace.md#values-inside-a-variant).
+- `QDBusInterface`: `setTimeout(ms)` limits how long a call may take (it was always 25 s), and
+  `setInteractiveAuthorizationAllowed(true)` lets polkit ask for a password.
 
 ### Fixed
 

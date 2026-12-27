@@ -10,6 +10,7 @@
 #   tree      Introspect and GetManagedObjects across two DBusConnections
 #   variants  values with a type of their own, sent and answered
 #             (plans/031-dbus-typed-values.md)
+#   timeout   setTimeout(), and the flag that lets polkit ask
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
@@ -399,6 +400,72 @@ Dict a{sv}[level=<y>]
 0 warnings" '"$BIN" typed.js & js=$!
 QML_IMPORT_PATH="$ROOT/qml" "$ROOT/qoreml" typed.qml 2>qml.log & qml=$!
 python3 typed.py; rc=$?; kill $js $qml; echo "$(wc -l <qml.log) warnings"; exit $rc'
+
+# --- timeout: Slow answers after 400 ms
+cat >"$tmp/timeout.js" <<'JS'
+var D = require("qore:dbus"), p = new D.QDBusInterface("p.q", "/p", "p.q");
+function range(ms) { try { p.setTimeout(ms); return "taken"; } catch (e) { return e.name; } }
+console.log("default", p.timeout());
+console.log("refused", [0, 0.5, -2, NaN, "x", undefined, 2147483648].map(range).join(" "), p.timeout());
+console.log("taken", [2147483647, 200].map(range).join(" "), p.timeout());
+var start = Date.now(), r = p.call("Slow"), took = Date.now() - start;
+console.log("call", String(r), p.lastErrorName(), took >= 190 && took < 380 ? "in time" : took + " ms");
+console.log("the next one", JSON.stringify(p.call("Void")), "[" + p.lastErrorName() + "]");
+start = Date.now();
+p.callAsync("Slow", [], function (r, err, name) {
+    took = Date.now() - start;
+    console.log("callAsync", name, took >= 190 && took < 380 ? "in time" : took + " ms");
+});
+p.setTimeout(-1);
+p.callAsync("Slow", [], function (r, err) { console.log("with the default again", "[" + err + "]"); });
+// Both late answers have come by then, and are nobody's.
+setTimeout(function () { console.log("later", p.call("Kinds", [1])[0]); }, 700);
+var none = new D.QDBusInterface("no name", "/p", "p.q");
+none.setTimeout(5); none.setInteractiveAuthorizationAllowed(true);
+console.log("invalid", none.timeout(), none.isInteractiveAuthorizationAllowed());
+JS
+check timeout "default -1
+refused RangeError RangeError RangeError RangeError RangeError RangeError RangeError -1
+taken taken taken 200
+call undefined org.freedesktop.DBus.Error.NoReply in time
+the next one [] []
+invalid -1 false
+callAsync org.freedesktop.DBus.Error.NoReply in time
+with the default again []
+later i" 'bash with-peer timeout.js'
+
+cat >"$tmp/flags.py" <<'PY'
+from gi.repository import Gio, GLib
+xml = "<node><interface name='f.g'><method name='Asks'><arg type='b' direction='out'/></method><method name='Slow'/></interface></node>"
+def call(connection, sender, path, interface, member, args, invocation):
+    if member == "Slow":
+        return
+    flags = invocation.get_message().get_flags()
+    invocation.return_value(GLib.Variant("(b)", (bool(flags & Gio.DBusMessageFlags.ALLOW_INTERACTIVE_AUTHORIZATION),)))
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+bus.register_object("/f", Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], call, None, None)
+Gio.bus_own_name_on_connection(bus, "f.g", 0, lambda *a: print("READY", flush=True), None)
+GLib.MainLoop().run()
+PY
+cat >"$tmp/flags.js" <<'JS'
+var D = require("qore:dbus"), f = new D.QDBusInterface("f.g", "/f", "f.g");
+console.log("default", f.isInteractiveAuthorizationAllowed(), f.call("Asks")[0]);
+f.setInteractiveAuthorizationAllowed(true);
+console.log("allowed", f.isInteractiveAuthorizationAllowed(), f.call("Asks")[0]);
+console.log("an error", String(f.call("No")), f.lastErrorName(), "- then", f.call("Asks")[0], "[" + f.lastErrorName() + "]");
+f.setTimeout(100);
+console.log("too late", String(f.call("Slow")), f.lastErrorName());
+f.setTimeout(-1);
+f.callAsync("Asks", [], function (r) { console.log("async", r[0]); });
+f.setInteractiveAuthorizationAllowed(false);
+console.log("taken back", f.call("Asks")[0], "[" + f.lastErrorName() + "]");
+JS
+check flags "default false false
+allowed true true
+an error undefined org.freedesktop.DBus.Error.UnknownMethod - then true []
+too late undefined org.freedesktop.DBus.Error.NoReply
+taken back false []
+async true" 'sed s/peer.py/flags.py/ with-peer >with-flags; bash with-flags flags.js'
 
 # --- buses: there is no system bus here, and nothing may look for another one
 cat >"$tmp/buses.js" <<'JS'

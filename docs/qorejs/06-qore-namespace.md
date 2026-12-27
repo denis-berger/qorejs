@@ -319,6 +319,14 @@ In QML: `import Qore.DBus`, then `new DBusVariant(2, "y")`.
   `lastErrorName()` the D-Bus name (`org.freedesktop.DBus.Error.ServiceUnknown`).
   `callAsync()` passes both to its callback, and both are empty on success. An
   error that comes without a text has its name for the text.
+- `iface.setTimeout(ms)` limits the later calls of that object, `call()` and
+  `callAsync()`: without an answer by then they fail with
+  `org.freedesktop.DBus.Error.NoReply`. -1 (the default) is D-Bus's own 25 s, and
+  2147483647 waits for ever. A `call()` stops everything while it waits, timers and the
+  screen too. The service is not told that nobody waits any more: it may still do what it
+  was asked for. For two limits make two objects.
+- `iface.setInteractiveAuthorizationAllowed(true)`: the service may ask the user for a
+  password first (polkit), instead of refusing. Give such calls a long timeout.
 - `iface.subscribe(signal, cb)` calls `cb(args, path)`; `iface.unsubscribe(signal)`
   ends every subscription of that object to the signal.
 - An object with a call in flight or a subscription is not garbage-collected. A
