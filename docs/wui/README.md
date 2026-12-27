@@ -143,7 +143,8 @@ You get the empty page instead (filled once the socket is open) with
 `--no-ssr`, when the app needs a login and the browser has no session, when
 `QOREJS_MAX_SESSIONS` is reached, and for a request addressed by a host name
 this server does not trust. Only IP addresses, `localhost`, the host's own
-`<hostname>.local` and the names on `QOREJS_ALLOW_ORIGIN` are trusted: a page request carries no `Origin`, and a
+`<hostname>.local`, that of `QOREJS_PUBLIC_URL` and the names on
+`QOREJS_ALLOW_ORIGIN` are trusted: a page request carries no `Origin`, and a
 DNS-rebinding page addressed by its own name could otherwise read the document.
 Under `--broadcast`, every page request renders the one shared instance.
 
@@ -167,6 +168,8 @@ viewer's typing shows up on the others. In this mode `Page.broadcast` is true,
 is no single viewer to name. The route is shared too: a newcomer is moved to the
 document's current path. `Viewport` stays at its fallback, because there is no
 single window to follow.
+
+On a server with Apache or nginx, see [Behind Apache or nginx](deploy.md).
 
 Keep `--web-root` to assets only. The document's source is never served unless
 you put it there.

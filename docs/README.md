@@ -49,7 +49,8 @@ on qorejs core, so any QML host can `import Tui`.
 Web UIs in QML: HTML elements as QML types (`Page { H1 {} Button {} Input {} }`),
 run on the device and rendered by a browser over a WebSocket —
 `qorejs --serve-web app.qml`. State and privileged code stay on the device;
-every inbound frame is checked against what the page actually offers.
+every inbound frame is checked against what the page actually offers. On a server:
+**[Behind Apache or nginx](wui/deploy.md)**.
 
 ## [Internals (contributors) →](internals/README.md)
 

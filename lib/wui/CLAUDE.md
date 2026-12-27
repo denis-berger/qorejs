@@ -8,6 +8,9 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
   only by a trusted Host (`shared.trustedHost` — DNS rebinding) and only for a
   navigation, within the SSR budget (4 unclaimed per peer, half the engine cap
   in all — 020-wui.md §11.11).
+- Who the client is: `shared.clientAddress()` / `socketAddress()`, never `remoteAddress` or
+  `peerAddress()` as they are; whether pages come over https: `shared.servedSecurely()`, never the
+  listener's scheme. Behind a web server both are its own (`plans/033-wui-web-app.md`).
 - `Repeater.model` is a `QJSValue` (identity). A property with a type takes none: give a delegate
   its `modelData` through `keyed::valueFor()` (`lib/keyed-list/`, shared with Tui).
 - Browser client (`lib/web/wui.js`): the user's own input lives in `node.own`, the

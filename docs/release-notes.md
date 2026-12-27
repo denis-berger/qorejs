@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### New
+
+- `--serve-web` and `--serve-state` behind Apache or nginx: `QOREJS_PUBLIC_URL` is the address
+  browsers use, `QOREJS_TRUSTED_PROXY` the web server whose `X-Forwarded-For` tells who the visitor
+  is. With configuration for Apache, nginx and systemd: [Behind Apache or nginx](wui/deploy.md).
+
 ### Fixed
 
 - `HttpServer`: a refused WebSocket upgrade left its connection open. nginx in between passed the

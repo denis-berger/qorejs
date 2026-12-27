@@ -551,6 +551,7 @@ that socket is already open, already authenticated and already encrypted.
 | `QOREJS_MAX_MESSAGE=<MiB>` | device | largest message a peer may send (default 4; `0` disables the limit). A larger one ends the connection with code 1009 |
 | `QOREJS_MAX_BACKLOG=<MiB>` | device | most unread data kept for one peer (default 8; `0` disables the limit). A peer over it is dropped at the next frame; it may reconnect and gets a fresh dump |
 | `QOREJS_ALLOW_ORIGIN=<list>` | device | allow-list for browser peers, on top of the always-on foreign-origin refusal (see [Browser UI](#browser-ui)). Set: an `Origin` that is neither listed nor the device's own page (IP literal, `localhost`, `<hostname>.local`) is refused, and a missing one is refused unless a token is also in force. A qorejs client sends no `Origin` |
+| `QOREJS_PUBLIC_URL=<url>`, `QOREJS_TRUSTED_PROXY=<list>` | device | behind Apache or nginx: the address browsers use, and whose `X-Forwarded-For` to believe (see [Behind Apache or nginx](../wui/deploy.md)). The origin of the URL counts as listed on `QOREJS_ALLOW_ORIGIN` |
 | `QOREJS_MDNS=0\|1`, `QOREJS_MDNS_NAME` | device | announce on the LAN as `_qorejs._tcp` (see [Discovery](#discovery)). Unset: only when bound to a wildcard address; `0` never; `1` always |
 | `QOREJS_QR=0\|inverse` | device | the page address as a QR code on the console at start (default on; `inverse` for a dark terminal) |
 | `QOREJS_WEB_SECRET=<s>` | device | HMAC key for browser session cookies, so sessions survive a restart (default: random per process) |

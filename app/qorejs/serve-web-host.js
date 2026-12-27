@@ -56,7 +56,8 @@
 // Same knobs as --serve-state: QOREJS_REMOTE_TOKEN / _TOKENS / _ACL make the
 // app require a login; the principal reaches the document as Page.principal.
 // QOREJS_TLS_CERT/_KEY for https; QOREJS_ALLOW_ORIGIN for a host reached by
-// a name other than its own <hostname>.local; QOREJS_MAX_SESSIONS caps live engines.
+// a name other than its own <hostname>.local; QOREJS_PUBLIC_URL and
+// QOREJS_TRUSTED_PROXY behind a web server; QOREJS_MAX_SESSIONS caps live engines.
 //
 // argv (set by runServeWeb): <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
 // No async/await (V4, quirk #2).
@@ -101,6 +102,8 @@ function main() {
     var addr = shared.parseBind(pos[1] || "0.0.0.0:4242");
     if (!addr) return fail("invalid host:port '" + pos[1] + "'");
     var host = addr.host, port = addr.port;
+    var badProxy = shared.proxyError();
+    if (badProxy) return fail(badProxy);
     if (webRoot) {
         webRoot = new QFileInfo(webRoot).absoluteFilePath();
         if (!new QFileInfo(webRoot).isDir())
@@ -226,7 +229,7 @@ function main() {
             var bm = /[?&]resume=([0-9a-f]{32})(?:&|$)/.exec(ws.url());
             ws.send(JSON.stringify({ t: "session", id: sharedId, resumed: !!bm && bm[1] === sharedId }));
             shared1.set("channel", ws);
-            log("▲ viewer from", ws.peerAddress(), principal ? "as " + principal : "", "—",
+            log("▲ viewer from", shared.socketAddress(ws), principal ? "as " + principal : "", "—",
                 watching, "connected");
             ws.closed.connect(function () { log("▼ viewer left —", --watching, "connected"); });
             return;
@@ -267,7 +270,7 @@ function main() {
     function resume(entry, ws, how) {
         attach(entry, ws, true);
         entry.session.set("channel", ws);
-        log("▲", entry.name, how, "from", ws.peerAddress(), "—", live.length, "live");
+        log("▲", entry.name, how, "from", shared.socketAddress(ws), "—", live.length, "live");
     }
 
     // Module web/ dirs (populated at the asset-mounting below, before any
@@ -326,10 +329,10 @@ function main() {
     // startup probe only compiles; which elements exist is known per instance).
     var CAPABILITY_SCRIPT = "/_qore/mod/Wui/capabilities.js";
     var capabilitiesWarned = false;
-    var servedScheme = "";                  // "ws" | "wss", once listening
+    var secure = false;                     // pages come over https; known once listening
     function checkCapabilities(s) {
-        if (capabilitiesWarned || servedScheme === "wss") return;
-        if (host === "127.0.0.1" || host === "::1" || host === "localhost") return;
+        if (capabilitiesWarned || secure) return;
+        if (shared.isLoopback(host) && !shared.publicUrl()) return;
         var uses = s.invoke("clientScripts", []).some(function (u) { return String(u) === CAPABILITY_SCRIPT; });
         if (!uses) return;
         capabilitiesWarned = true;
@@ -382,7 +385,7 @@ function main() {
             try { ws.close(e.code, e.why); } catch (x) {}
             return;
         }
-        log("▲", e.name, "connected from", ws.peerAddress(),
+        log("▲", e.name, "connected from", shared.socketAddress(ws),
             principal ? "as " + principal : "", "—", live.length, "live");
     }
 
@@ -457,9 +460,11 @@ function main() {
         var h = shared.lowerHeaders(req.headers);
         var headers = { "Cache-Control": "no-store" };
         if (cookieOf(h, "wui_resume" + cookieSuffix))   // spent: a later tab must not reuse it
-            headers["Set-Cookie"] = "wui_resume" + cookieSuffix + "=; Path=/; Max-Age=0; SameSite=Strict";
+            headers["Set-Cookie"] = "wui_resume" + cookieSuffix + "=; Path=/; Max-Age=0; SameSite=Strict" +
+                                    (secure ? "; Secure" : "");
         var boot = { cookies: cookieSuffix, ssr: ssr };
-        var r = null, entry = ssr && isNavigation(req, h) ? sessionFor(h, req.remoteAddress) : null;
+        var r = null, entry = ssr && isNavigation(req, h)
+            ? sessionFor(h, shared.clientAddress(req.remoteAddress, h)) : null;
         if (entry) {
             var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
             // The last hash the tab reported (wui_loc): a fragment never
@@ -561,16 +566,16 @@ function main() {
     if (!listener.port || listener.port < 0)
         return fail(listener.error || "listen failed on " + shared.urlHost(host) + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
-    sessions.setListener(listener.port, listener.scheme === "wss");
-    servedScheme = listener.scheme;
+    secure = shared.servedSecurely(listener);
+    sessions.setListener(listener.port, secure);
     cookieSuffix = "_" + listener.port;
     print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + listener.port +
           " (" + listener.scheme + ")" + (broadcast ? ", broadcast" : "") + " — waiting for browsers");
-    print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
-          (host === "0.0.0.0" || host === "::" ? "<this-host>" : shared.urlHost(host)) + ":" + listener.port + "/" +
+    print("web: " + shared.pageUrl(host, listener) +
           (sessions.enabled ? " (login required)" : "") +
           (webRoot ? " — assets from " + webRoot : "") + (ssr ? "" : " — no server render"));
-    if (sessions.enabled && listener.scheme !== "wss")
+    shared.warnAboutProxy(host, log);
+    if (sessions.enabled && !secure)
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
     shared.announceMdns("web", host, listener.port, listener.scheme, log);

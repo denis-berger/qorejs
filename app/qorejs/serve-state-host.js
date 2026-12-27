@@ -171,6 +171,8 @@ function main() {
     var addr = shared.parseBind(pos[1] || "0.0.0.0:4242");
     if (!addr) return fail("invalid host:port '" + pos[1] + "'");
     var host = addr.host, port = addr.port;
+    var badProxy = shared.proxyError();
+    if (badProxy) return fail(badProxy);
 
     // The device this POC exposes uses a fixed object id 0 (single instance).
     var OBJECT_ID = 0;
@@ -596,7 +598,7 @@ function main() {
                      role: authzConfigured ? undefined : null,
                      logGrant: null, srcCap: !authzConfigured, helloTimer: null };
         peers.push(peer);
-        log("▲ peer", peer.id, "connected from", ws.peerAddress ? ws.peerAddress() : "?",
+        log("▲ peer", peer.id, "connected from", shared.socketAddress(ws),
             "—", peers.length, "now");
 
         // A browser's identity is its session cookie, and the upgrade gate has
@@ -801,16 +803,17 @@ function main() {
     if (!bound || bound < 0)
         return fail(listener.error || "listen failed on " + shared.urlHost(host) + ":" + port +
                     " (address unavailable, port in use, or bad cert/key)");
-    sessions.setListener(bound, listener.scheme === "wss");
+    var secure = shared.servedSecurely(listener);
+    sessions.setListener(bound, secure);
     // Line the client/test greps for the chosen port (mirrors serve-host.js).
     // Only ever printed on a live listener — see fail() above.
     print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + bound +
           " (" + listener.scheme + ") — waiting for clients");
-    print("web: " + (listener.scheme === "wss" ? "https" : "http") + "://" +
-          (host === "0.0.0.0" || host === "::" ? "<this-host>" : shared.urlHost(host)) + ":" + bound + "/ (" +
+    print("web: " + shared.pageUrl(host, listener) + " (" +
           (web.source === "auto" ? "auto page" : web.source + " " + web.dir) +
           "; generated page at /_auto/" + (sessions.enabled ? "; browser login required" : "") + ")");
-    if (sessions.enabled && listener.scheme !== "wss")
+    shared.warnAboutProxy(host, log);
+    if (sessions.enabled && !secure)
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
     shared.announceMdns("state", host, bound, listener.scheme, log);

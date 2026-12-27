@@ -80,6 +80,45 @@ t.run("webSessions: every token of a principal logs in", function () {
     Sys.unsetenv("QOREJS_WEB_SECRET");
 });
 
+t.run("publicUrl: the origin as a browser writes it", function () {
+    [["https://App.Example.com:443/", "https://app.example.com"], ["http://h:80", "http://h"],
+     ["https://h:80", "https://h:80"], ["https://[::1]:8443", "https://[::1]:8443"]].forEach(function (c) {
+        Sys.setenv("QOREJS_PUBLIC_URL", c[0]);
+        t.equal(shared.publicUrl().origin, c[1], c[0]);
+        t.equal(shared.proxyError(), "", "accepted");
+        t.ok(shared.browserOriginOk({ origin: c[1], host: "x" }), "its origin may connect");
+        t.ok(!shared.browserOriginOk({ origin: "https://evil", host: "x" }), "no other");
+    });
+    ["example.com", "ftp://h", "https://", "https://u:p@h", "https://h/app", "https://h?x", "https://a b"].forEach(function (u) {
+        Sys.setenv("QOREJS_PUBLIC_URL", u);
+        t.match(shared.proxyError(), /^QOREJS_PUBLIC_URL /, "refused: " + u);
+    });
+    Sys.unsetenv("QOREJS_PUBLIC_URL");
+    t.equal(shared.publicUrl(), null, "unset");
+});
+
+t.run("clientAddress: only what a trusted proxy wrote", function () {
+    function from(peer, chain) { return shared.clientAddress(peer, chain === undefined ? {} : { "x-forwarded-for": chain }); }
+    t.equal(from("127.0.0.1", "1.2.3.4"), "127.0.0.1", "no setting: not even loopback");
+    Sys.setenv("QOREJS_TRUSTED_PROXY", "127.0.0.1, ::1,10.0.0.2");
+    t.equal(shared.proxyError(), "", "addresses");
+    t.equal(from("127.0.0.1", "1.2.3.4"), "1.2.3.4", "the proxy's word");
+    t.equal(from("::ffff:127.0.0.1", "1.2.3.4"), "1.2.3.4", "a mapped address is the same");
+    t.equal(from("::1", "2001:db8::7"), "2001:db8::7", "IPv6");
+    t.equal(from("5.5.5.5", "1.2.3.4"), "5.5.5.5", "a stranger's is ignored");
+    t.equal(from("127.0.0.1", "9.9.9.9, 1.2.3.4"), "1.2.3.4", "what the client claims stands left");
+    t.equal(from("127.0.0.1", "9.9.9.9, 1.2.3.4, 10.0.0.2"), "1.2.3.4", "two proxies");
+    t.equal(from("127.0.0.1", "10.0.0.2"), "10.0.0.2", "nobody but proxies");
+    ["", "unknown", "9.9.9.9, <b>", "9.9.9.9, 1.2.3.999"].forEach(function (c) {
+        t.equal(from("127.0.0.1", c), "127.0.0.1", "no address: " + JSON.stringify(c));
+    });
+    t.equal(from("127.0.0.1"), "127.0.0.1", "no header");
+    t.equal(shared.socketAddress({ peerAddress: function () { return "ble:AA:BB"; } }), "ble:AA:BB", "a BLE peer");
+    Sys.setenv("QOREJS_TRUSTED_PROXY", "proxy.lan");
+    t.match(shared.proxyError(), /IP addresses, not "proxy.lan"/, "a name is refused");
+    Sys.unsetenv("QOREJS_TRUSTED_PROXY");
+});
+
 // A level that is not known throws in the backend. From a peer it must not end the
 // function before its limits are set again: clearFilters() has taken them away.
 var got = [], backend = Log.callbackBackend(function (r) { got.push(r.category); });

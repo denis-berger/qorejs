@@ -1,6 +1,7 @@
 # WUI as a web application — behind Apache/nginx, state in a database
 
-Status: **DECIDED** (2026-12-27), see §8. Nothing landed; next is slice 1 (§7).
+Status: **DECIDED** (2026-12-27), see §8. Slice 1 done (2026-12-27), see the status record; next is
+slice 2 (§7).
 Continues `plans/020-wui.md` (§3 option C, §9.6a, §9.9a, §9.13) and `plans/027-wui-local-home.md`
 §2 ("the import is the seam").
 
@@ -39,8 +40,7 @@ What has to survive goes into the URL or the database.
 
 ## 4. What works today, what does not
 
-Checked on 2026-12-27 with `curl`, sending what a proxy would send. **Not yet run behind a real
-Apache or nginx** (none on the development machine); slice 1 does that.
+As it was before slice 1, checked on 2026-12-27 with `curl`, sending what a proxy would send.
 
 | | Today | Source |
 |---|---|---|
@@ -208,8 +208,9 @@ So some hundred open tabs are easy, 1000 are about 2 GB, and all share one core.
 limit (7–20k/s, 020 §9.6a). `QOREJS_MAX_SESSIONS` is 16 by default, a number for a board: a web
 application must raise it.
 
-To check in slice 1: whether Apache holds a worker thread per open WebSocket. If so,
-`MaxRequestWorkers` caps the tabs before qorejs does.
+Apache holds a worker thread per open WebSocket (measured, 2.4.72, event MPM): with
+`MaxRequestWorkers 5`, 5 of 8 sockets opened and no page was served any more. So that setting caps the
+tabs, for all its sites, before qorejs does. One worker of nginx carried all 8.
 
 ## 7. Slices
 
@@ -254,57 +255,24 @@ helps devices: exclusive hardware no longer forces `--broadcast`.
 - Limiting login attempts (021 §7, deferred there) becomes more pressing on the open internet.
   Until then the advice is the proxy's login.
 
-## 10. Draft of the deployment page
+## 10. Deployment page
 
-Works with today's qorejs, apart from the gaps in §4. Untested, see slice 1.
-
-```apache
-# Apache 2.4.47 or later; a2enmod ssl proxy proxy_http headers
-<VirtualHost *:443>
-    ServerName app.example.com
-    SSLEngine on
-    SSLCertificateFile    /etc/letsencrypt/live/app.example.com/fullchain.pem
-    SSLCertificateKeyFile /etc/letsencrypt/live/app.example.com/privkey.pem
-
-    ProxyPreserveHost On
-    # Browsers slow down the timers of hidden tabs, and with them the page's sign of life.
-    ProxyTimeout 300
-    ProxyPass / http://127.0.0.1:4242/ upgrade=websocket
-</VirtualHost>
-```
-```nginx
-# in http { }
-map $http_upgrade $connection_upgrade { default upgrade; '' close; }
-
-# in server { }
-location / {
-    proxy_pass http://127.0.0.1:4242;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection $connection_upgrade;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_read_timeout 300s;
-}
-```
-```ini
-# /etc/systemd/system/tickets.service
-[Unit]
-Description=Tickets (qorejs)
-After=network.target
-
-[Service]
-DynamicUser=yes
-StateDirectory=tickets
-Environment=QOREJS_ALLOW_ORIGIN=https://app.example.com
-Environment=QOREJS_MAX_SESSIONS=500
-ExecStart=/usr/bin/qorejs --serve-web /opt/tickets/app.qml 127.0.0.1:4242 --web-root /opt/tickets/web
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
+`docs/wui/deploy.md`: Apache, nginx, systemd.
 
 ## Status record
 
-(empty)
+**Slice 1, 2026-12-27.** `QOREJS_PUBLIC_URL` and `QOREJS_TRUSTED_PROXY`, for `--serve-web` and
+`--serve-state` (`app/qorejs/remote-shared.js`, "behind a web server"). Tests:
+`tests/tui/test-wui-proxy.sh` with its own forwarding proxy, `tests/test-remote-shared.js`.
+
+By hand, with the Debian packages of Apache 2.4.72 and nginx 1.26.3 unpacked in a scratch folder, TLS
+with a self-signed certificate, and headless Chrome: first paint, click, reload with the state kept,
+secure context, foreign origin, forged `X-Forwarded-For`. Both passed. Found on the way:
+
+- **A refused WebSocket never ended.** Qt writes `HTTP/1.1 403 reason` without a length and leaves the
+  connection open. A browser does not mind; nginx waits for the rest until `proxy_read_timeout` and
+  tells the browser nothing, so the login form would have come after minutes. The connection now ends
+  behind the refusal (`HttpConnection::refusedUpgrade()`).
+- Apache: `Timeout`, not `ProxyTimeout`, ends a quiet WebSocket.
+- A repeated `X-Forwarded-For` header reaches a route handler as the last line only and a socket's
+  `requestHeaders()` joined. Both keep the right-most entry, the only one that is believed.

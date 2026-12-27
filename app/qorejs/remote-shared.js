@@ -55,6 +55,112 @@ function listenOn(server, host, port) {
     return { port: server.listen(host, port), scheme: "ws" };
 }
 
+// ------------------------------------------------------- behind a web server --
+
+// A browser host behind Apache or nginx (plans/033-wui-web-app.md §5.1): the
+// browser talks to the web server, which ends TLS and forwards the rest.
+//
+//   QOREJS_PUBLIC_URL     the address browsers use, e.g. https://app.example.com.
+//                         Its origin counts as listed on QOREJS_ALLOW_ORIGIN;
+//                         https makes every cookie `Secure`, although this
+//                         listener is plain http.
+//   QOREJS_TRUSTED_PROXY  comma-separated addresses whose X-Forwarded-For is
+//                         believed. Not even loopback is one by itself: any
+//                         local process could send the header.
+//
+// null when unset, { error } for one that is of no use, else { url, origin, https }.
+function publicUrl() {
+    var text = Sys.getenv("QOREJS_PUBLIC_URL").trim();
+    if (!text) return null;
+    var m = /^(https?):\/\/([a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\])(:\d{1,5})?(\/[^?#]*)?$/i.exec(text);
+    if (!m) return { error: "QOREJS_PUBLIC_URL is not an http(s) address: " + text };
+    if (m[5] && m[5] !== "/")
+        return { error: "QOREJS_PUBLIC_URL has a path (" + m[5] + "), which is not supported:" +
+                        " give the application a host name of its own" };
+    // The origin as a browser writes it: lowercase, no default port.
+    var scheme = m[1].toLowerCase(), port = m[4] || "";
+    if (port === (scheme === "https" ? ":443" : ":80")) port = "";
+    var origin = scheme + "://" + m[2].toLowerCase() + port;
+    return { url: origin + "/", origin: origin, https: scheme === "https" };
+}
+
+function isAddress(s) {
+    var v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+    if (v4) return v4.slice(1).every(function (n) { return Number(n) <= 255; });
+    return /^[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*$/.test(s);
+}
+
+// One spelling per address: IPv4-mapped IPv6 unwrapped, no zone, no brackets.
+function plainAddress(s) {
+    return String(s || "").trim().toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/%.*$/, "")
+                          .replace(/^::ffff:(?=\d+\.)/, "");
+}
+
+function trustedProxies() {
+    return Sys.getenv("QOREJS_TRUSTED_PROXY").split(",").map(plainAddress)
+              .filter(function (s) { return s.length > 0; });
+}
+
+// What is wrong with the two settings, or "". A host asks before it listens: a
+// proxy given by name would never match and never be missed.
+function proxyError() {
+    var pub = publicUrl();
+    if (pub && pub.error) return pub.error;
+    var bad = trustedProxies().filter(function (a) { return !isAddress(a); });
+    return bad.length ? "QOREJS_TRUSTED_PROXY takes IP addresses, not \"" + bad[0] + "\"" : "";
+}
+
+// Who sent a request that arrived from `peer` with these (lowercased) headers?
+// Every proxy appends the address it was called from, so the list is read from
+// its end, as long as the one who wrote the entry is trusted. What stands left
+// of that is the client's own claim.
+function clientAddress(peer, got) {
+    var trusted = trustedProxies(), at = plainAddress(peer);
+    if (trusted.indexOf(at) < 0) return String(peer || "");
+    var hops = String(got["x-forwarded-for"] || "").split(",").map(plainAddress);
+    for (var i = hops.length - 1; i >= 0 && isAddress(hops[i]); i--) {
+        at = hops[i];
+        if (trusted.indexOf(at) < 0) break;
+    }
+    return at;
+}
+
+// The same for an accepted socket. A BLE peer (ble-seam.js) has no headers.
+function socketAddress(ws) {
+    return clientAddress(ws.peerAddress ? ws.peerAddress() : "?",
+                         lowerHeaders(ws.requestHeaders ? ws.requestHeaders() : null));
+}
+
+// Do browsers reach this listener over TLS, its own or the web server's?
+function servedSecurely(listener) {
+    var pub = publicUrl();
+    return pub ? pub.https : listener.scheme === "wss";
+}
+
+// The address to give to a person.
+function pageUrl(host, listener) {
+    var pub = publicUrl();
+    if (pub) return pub.url;
+    return (listener.scheme === "wss" ? "https" : "http") + "://" +
+           (host === "0.0.0.0" || host === "::" ? "<this-host>" : urlHost(host)) + ":" + listener.port + "/";
+}
+
+function isLoopback(host) {
+    return host === "localhost" || host === "::1" || /^127\./.test(host);
+}
+
+// What to tell whoever starts a host with QOREJS_PUBLIC_URL.
+function warnAboutProxy(host, log) {
+    var pub = publicUrl();
+    if (!pub) return;
+    if (!isLoopback(host))
+        log("⚠ listening on " + (host || "every address") + ": whoever reaches this port goes around",
+            pub.origin + " (listen on 127.0.0.1, or let only the web server through)");
+    if (!trustedProxies().length)
+        log("⚠ QOREJS_TRUSTED_PROXY is not set: all visitors of", pub.origin,
+            "count as one client");
+}
+
 // Options for a client's WebSocket.open(url, options) — credential + TLS trust.
 function clientOptions() {
     var opts = {};
@@ -210,12 +316,15 @@ function trustedHost(got) {
     });
 }
 
-// QOREJS_ALLOW_ORIGIN, parsed. Read per call (cheap) so the gate and the
-// session layer can never disagree about the list.
+// QOREJS_ALLOW_ORIGIN, parsed, and the origin of QOREJS_PUBLIC_URL. Read per
+// call (cheap) so the gate and the session layer can never disagree about the list.
 function allowedOrigins() {
-    return (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
-             .map(function (s) { return s.trim(); })
-             .filter(function (s) { return s.length > 0; });
+    var list = (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
+                 .map(function (s) { return s.trim(); })
+                 .filter(function (s) { return s.length > 0; });
+    var pub = publicUrl();
+    if (pub && pub.origin && list.indexOf(pub.origin) < 0) list.push(pub.origin);
+    return list;
 }
 
 // Header names are case-insensitive on the wire; every policy here reads a
@@ -402,7 +511,7 @@ function webSessions(principalSet) {
         // device is open to whoever reaches it, and login has nothing to check.
         enabled: count > 0,
         ttl: ttl,
-        setListener: function (p, isTls) { port = p; secure = !!isTls; },
+        setListener: function (p, isSecure) { port = p; secure = !!isSecure; },
 
         // A presented credential -> { entry, setCookie } or null.
         login: function (token) {
@@ -981,7 +1090,8 @@ function pageAddresses(host, port, scheme) {
 function printPageQr(host, port, scheme, log) {
     var knob = Sys.getenv("QOREJS_QR");
     if (knob === "0") return false;
-    var pages = pageAddresses(host, port, scheme);
+    var pub = publicUrl();
+    var pages = pub ? [{ where: "", url: pub.url }] : pageAddresses(host, port, scheme);
     if (!pages.length) return false;
     var qr = null;
     try { qr = require(':/qorejs/qr.js'); } catch (e) { /* plain addresses below */ }
@@ -1137,6 +1247,14 @@ module.exports = {
     urlHost: urlHost,
     docUrl: docUrl,
     listenOn: listenOn,
+    publicUrl: publicUrl,
+    proxyError: proxyError,
+    clientAddress: clientAddress,
+    socketAddress: socketAddress,
+    servedSecurely: servedSecurely,
+    pageUrl: pageUrl,
+    isLoopback: isLoopback,
+    warnAboutProxy: warnAboutProxy,
     clientOptions: clientOptions,
     installAuth: installAuth,
     webSessions: webSessions,
