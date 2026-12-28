@@ -41,6 +41,8 @@ dialog can open.
 - Character width is `tui::charWidth()`, never `wcwidth()`: a target may have no locale
   files. What a text takes when drawn is `tui::textWidth()` (a control character is a `?`, one
   cell). What is painted over half a wide character is repaired in `present()`.
+- A render that changes neither a cell nor the cursor sends nothing (`present()`): an animation
+  on a hidden page must not wake up a remote client.
 - Bytes to a terminal go through `tui::writeAll()` (`terminal/fd-write.h`): a `write()`
   may take a part. UTF-8 from outside goes through `Utf8Decoder`.
 - `RawMode` takes only signals at `SIG_DFL`: a script's `onSignal` handler stays.

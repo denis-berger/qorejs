@@ -15,16 +15,14 @@ QtObject {
     Component.onCompleted: {
         var hasDiff = Tui.Render.hasDiffSupport();
 
-        // --- identical buffers produce valid ANSI output ---
+        // --- identical buffers: nothing to send ---
         var s = Tui.Render.renderDiff({
             old: { cols: 3, rows: 1, puts: [{ col: 0, row: 0, text: "abc" }] },
             new: { cols: 3, rows: 1, puts: [{ col: 0, row: 0, text: "abc" }] },
             tier: "mono"
         });
-        ok(s.length > 0, "identical buffers produce output");
-        // With diff support, identical buffers should produce near-zero output.
         if (hasDiff) {
-            ok(s.indexOf("abc") === -1, "identical buffers: no cell content emitted");
+            ok(s === "", "identical buffers: nothing is sent: " + JSON.stringify(s));
         }
 
         // --- single cell change: A → B ---
@@ -84,9 +82,6 @@ QtObject {
         });
         contains(s, "abc", "dim mismatch: new content present");
         contains(s, "2;1H", "dim mismatch: row 2 cursor home present");
-
-        // --- renderDiff returns non-empty for valid input ---
-        ok(s.length > 0, "renderDiff always returns output for valid buffers");
 
         console.log("OK: tui render diff" + (hasDiff ? " (real)" : " (stub)"));
         exit(0);

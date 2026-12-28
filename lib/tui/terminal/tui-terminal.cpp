@@ -189,10 +189,17 @@ void TuiTerminal::present(const TuiCursorInfo& cursor)
         tui::emitFull(m_back, m_tier, out, startRow);
     }
 
-    appendCursorSequence(out, cursor, startRow);
+    // A render may change nothing one can see: an animation on a hidden page. Then
+    // there is nothing to send, which over a network would wake up both ends.
+    QByteArray cursorSequence;
+    appendCursorSequence(cursorSequence, cursor, startRow);
+    if (!out.isEmpty() || force || cursorSequence != m_cursorSent)
+        out += cursorSequence;
+    m_cursorSent = cursorSequence;
 
     m_lastOutput   = out;
-    m_tty->write(out);
+    if (!out.isEmpty())
+        m_tty->write(out);
 
     m_forceFull    = false;
     m_everRendered = true;

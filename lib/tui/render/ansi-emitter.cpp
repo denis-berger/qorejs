@@ -243,6 +243,7 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
 
     bool  havePrev = false;
     Style prev{};
+    const qsizetype before = out.size();
 
     for (int r = 0; r < rows; ++r) {
         int c = 0;
@@ -280,7 +281,8 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
             }
         }
     }
-    out += "\x1b[0m";
+    if (out.size() > before)        // no cell changed: nothing to reset
+        out += "\x1b[0m";
 }
 
 } // namespace tui

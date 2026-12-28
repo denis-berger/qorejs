@@ -97,7 +97,8 @@ public:
     // tty, swaps front=back, updates lastOutput. Forced when: first frame,
     // m_forceFull set, or the region changed size since last frame (detected as
     // a back/front dimension mismatch, since doRender sizes back to size()
-    // before painting). Equivalent to the two old doRender emit blocks.
+    // before painting). Equivalent to the two old doRender emit blocks. Writes
+    // nothing when neither a cell nor the cursor changed.
     void present(const TuiCursorInfo& cursor);
 
     // --- configuration (reactive) ---
@@ -168,6 +169,7 @@ private:
     tui::KeyParser              m_keyParser;
     QTimer*                     m_escapeTimer = nullptr;
     QByteArray                  m_lastOutput;
+    QByteArray                  m_cursorSent;   // where and how the terminal has its cursor
     bool                        m_everRendered = false;
     bool                        m_diffEnabled  = true;
     bool                        m_forceFull    = false;
