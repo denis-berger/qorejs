@@ -25,7 +25,7 @@
     <li><a href="https://download.qt.io/archive/qt/@QT_SERIES@/@QT_VERSION@/single/qt-everywhere-src-@QT_VERSION@.tar.xz">Qt
       @QT_VERSION@</a>, unmodified, as The Qt Company ships it for WebAssembly</li>
     <li><a href="https://github.com/emscripten-core/emscripten/tree/@EMSCRIPTEN_VERSION@">Emscripten
-      @EMSCRIPTEN_VERSION@</a>, compiler and system libraries</li>
+      @EMSCRIPTEN_VERSION@</a>, compiler and system libraries</li>@YOGA_SOURCE@
   </ul>
 
   <h2>Everything else</h2>
@@ -41,7 +41,7 @@
   </ul>
   <p>The C and C++ system libraries:
     <a href="licenses/emscripten.txt">Emscripten</a>, <a href="licenses/musl.txt">musl</a>,
-    <a href="licenses/llvm.txt">LLVM</a>.</p>
+    <a href="licenses/llvm.txt">LLVM</a>.</p>@YOGA_NOTICE@
 </article>
 </body>
 </html>

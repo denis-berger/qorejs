@@ -96,6 +96,16 @@ t.run("two document sessions do not share state", function () {
 
 // --- lifecycle ---------------------------------------------------------------
 
+t.run("Qt.quit() in a session is the host's decision", function () {
+    var s = new Session(), codes = [];
+    s.evaluate("Qt.quit()");                      // nobody listens: a warning, and it goes on
+    s.quitRequested.connect(function (code) { codes.push(code); if (code === 3) s.destroy(); });
+    s.evaluate("Qt.quit()");
+    s.evaluate("Qt.exit(3)");
+    t.deepEqual(codes, [0, 3], "told, with the code");
+    t.equal(s.evaluate("1 + 1"), "2", "and it runs until the event loop deletes it");
+});
+
 t.run("destroy() is idempotent and callable from a signal handler", function () {
     var s = new Session();
     s.load("fixtures/session-doc.qml", { n: 0 });

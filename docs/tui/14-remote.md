@@ -86,9 +86,9 @@ Two consequences of "same thread, different engines":
 
 ## Writing a servable Screen
 
-A served `Screen` must not call `Qt.quit()` to end a session — that ends the
-whole `--serve` host process. (`exit()` is not even installed in a session
-engine, for the same reason.) Signal completion instead and let the host tear the
+In a served `Screen`, `Qt.quit()` ends nothing: the host goes on, and so does the session,
+with a warning. (`exit()` is not even installed in a session engine: one client must not end
+the host of the others.) Signal completion instead and let the host tear the
 session down. A `Screen` served this way typically declares a `done()` signal and
 emits it on its quit key:
 

@@ -36,6 +36,7 @@ class Repl;
 //   var r = s.evaluateLogged(line);                 // { result, log }
 //   s.setGlobal("db", { path: "/x" });             // before load()
 //   s.get("title"); s.set("title", "x"); s.invoke("refresh", [1, 2]);
+//   s.quitRequested.connect(function (code) { … }); // it called Qt.quit() or Qt.exit(code)
 //   s.destroy();
 //
 // HARD RULE: a QJSValue is engine-bound, so none may cross this seam, in either
@@ -125,6 +126,13 @@ public:
     // every object, which deletes it from the event loop. It may therefore be
     // called twice, and inside an on() callback. ~JsSession does the rest.
 
+signals:
+    // The session called Qt.quit() or Qt.exit(code). That ends neither the host nor the
+    // session: what it means is up to the host, which may destroy() the session here. With
+    // nobody listening there is a warning.
+    void quitRequested(int code);
+
+public:
     // Set once per thread by installRuntimeOn: the host tracker every session on
     // this thread shares, and the live-engine cap.
     static thread_local EventTracker* s_tracker;

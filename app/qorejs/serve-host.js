@@ -218,8 +218,8 @@ function servePeer(device, peer, refuse, closeTransport) {
     live.push({ session: s, close: closeTransport || null });
 
     // A `done`-emitting payload (e.g. 'q') ends the session; a client disconnect
-    // (closed) ends it from the other direction. A payload that calls Qt.quit()
-    // ends the whole host directly. Signals cross the engine seam through on().
+    // (closed) ends it from the other direction. Qt.quit() in a payload ends nothing.
+    // Signals cross the engine seam through on().
     var hasDone = s.on("done", function () { teardown(s, "quit"); });
     s.on("closed", function () { teardown(s, "client gone"); });
 

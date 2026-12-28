@@ -42,6 +42,7 @@ function show(url, app, pane) {
     var session = new Session();
     if (!session.valid) return session.errorString;
     live.push({ name: pane.name, session: session, peer: state ? state.join(session) : null });
+    session.quitRequested.connect(function () { print("Qt.quit(): there is nothing to end here, the document goes on."); });
     // Initial properties: the Page starts syncing once it is complete.
     if (!session.load(url, { channel: WuiChannels.make(pane.name), principal: pane.user })) return session.errorString;
     if (session.get("tag") !== "page") return app + " is not rooted in a Wui Page: nothing to render";

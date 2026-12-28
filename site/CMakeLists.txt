@@ -18,7 +18,11 @@ file(GLOB _examples CONFIGURE_DEPENDS
 set(_make_folders)
 set(_copy_folders)
 set(_folder_files)
-foreach(_folder poll settings thermostat tickets)
+set(_folders poll settings thermostat tickets)
+if(QOREJS_TUI)
+    list(APPEND _folders terminal)
+endif()
+foreach(_folder IN LISTS _folders)
     file(GLOB _files CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/examples/wui/${_folder}/*.qml" "${CMAKE_SOURCE_DIR}/examples/wui/${_folder}/web/*")
     if(_folder STREQUAL "tickets")          # its tickets.qml has SQL, so the page has another
@@ -29,6 +33,16 @@ foreach(_folder poll settings thermostat tickets)
     list(APPEND _copy_folders COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_files} "${_site}/ex/${_folder}/")
     list(APPEND _folder_files ${_files})
 endforeach()
+if(QOREJS_TUI)                              # a page made for this one, around an example for a terminal
+    set(_files "${CMAKE_CURRENT_SOURCE_DIR}/gallery.qml" "${CMAKE_SOURCE_DIR}/examples/tui/tui-gallery.qml")
+    list(GET _files 0 _app)
+    list(GET _files 1 _gallery)
+    list(APPEND _make_folders "${_site}/ex/gallery")
+    list(APPEND _copy_folders
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_app}" "${_site}/ex/gallery/app.qml"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_gallery}" "${_site}/ex/gallery/Gallery.qml")
+    list(APPEND _folder_files ${_files})
+endif()
 # Where --serve-web has /_qore/mod/Wui/.
 file(GLOB _module CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lib/wui/web/*")
 file(GLOB _cliweb CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lib/cli-web/web/*")
@@ -43,6 +57,12 @@ set(_notices "qorejs.txt=${CMAKE_SOURCE_DIR}/LICENSE"
 foreach(_module_name qtbase qtdeclarative qtwebsockets)
     list(APPEND _notices "${_module_name}.spdx.txt=${_sbom}/${_module_name}-${Qt6_VERSION}.spdx")
 endforeach()
+if(QOREJS_TUI)
+    list(APPEND _notices "yoga.txt=${QOREJS_WASM_YOGA}/LICENSE")
+    file(STRINGS "${QOREJS_WASM_YOGA}/VERSION" _yoga)
+else()
+    set(_yoga "")
+endif()
 set(_copy_notices)
 set(_notice_files)
 foreach(_notice IN LISTS _notices)
@@ -62,7 +82,7 @@ add_custom_command(OUTPUT "${_stamp}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_cliweb} "${_site}/mod/CliWeb/"
     ${_copy_notices}
     COMMAND ${CMAKE_COMMAND} "-DSOURCE=${CMAKE_SOURCE_DIR}" "-DQT_VERSION=${Qt6_VERSION}"
-        "-DEMSCRIPTEN=${EMSCRIPTEN_ROOT_PATH}" "-DOUT=${_site}"
+        "-DEMSCRIPTEN=${EMSCRIPTEN_ROOT_PATH}" "-DYOGA=${_yoga}" "-DOUT=${_site}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/fill.cmake"
     COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"
     DEPENDS ${_pages} ${_examples} ${_folder_files} ${_module} ${_cliweb} ${_notice_files}

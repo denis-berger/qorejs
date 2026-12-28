@@ -6,12 +6,17 @@
 # ----------------------------------------------------------------------------
 # SHARED + PLUGIN_TARGET == backing target → one self-contained, dynamically
 # loadable plugin (libtui-module.so), so external hosts (qml/qmlscene) can
-# dlopen it from the import path.
+# dlopen it from the import path. STATIC and linked into qorejs under EMSCRIPTEN, as
+# lib/wui is (see there).
 file(GLOB_RECURSE TUI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-qt_add_library(tui-module SHARED)
+if(EMSCRIPTEN)
+    qt_add_library(tui-module STATIC)
+else()
+    qt_add_library(tui-module SHARED)
+endif()
 qt_add_qml_module(tui-module
     URI Tui
     VERSION 1.0
@@ -38,4 +43,8 @@ target_compile_options(tui-module PRIVATE -Wall -Wextra -Wpedantic)
 
 # Install the loadable plugin + qmldir + .qmltypes into the QML import path.
 # The .qrc is a build-time artifact; not needed at runtime.
-qore_install_qml_module(tui-module Tui)
+if(EMSCRIPTEN)
+    target_compile_definitions(tui-module PRIVATE QT_STATICPLUGIN)
+else()
+    qore_install_qml_module(tui-module Tui)
+endif()

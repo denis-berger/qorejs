@@ -18,7 +18,8 @@
     const ONE = [{ name: "", user: "", address: "device.local/" }];
     const ADA_AND_BEN = ["ada", "ben"].map((name) => ({ name, user: name, address: "app.example/" }));
     // In `folder` below examples/wui/, with their stylesheet in its web/. The first file runs.
-    // `shared` is the document that --shared-state names.
+    // `shared` is the document that --shared-state names. Those with `tui` need an engine that
+    // has it. `terminal` is the command that shows the same without a page.
     const EXAMPLES = [
         { name: "hello", title: "Hello",
           about: "Clicks and input change properties of the document, and what depends on them follows.",
@@ -53,11 +54,19 @@
           about: "An admin page nobody has drawn: admin-tree.js says what there is to see and to set, and the CliWeb module makes the pages, tables and forms. " +
                  "The same tree is a command line in a terminal. The users are in memory here, in an SQLite file on a device." + MADE_UP,
           files: ["cli-admin.qml", "admin-tree.js", "AdminDevice.qml", "cli-admin.css"] },
+        { name: "terminal", title: "Terminal", folder: "terminal/", tui: true,
+          about: "Terminals in a page. The list of processes is made with Tui, the terminal side of qorejs, and Processes.qml also runs by itself in a real terminal. " +
+                 "Use it with the mouse or the arrow keys: Enter on a line shows its command below. The other terminal has lines of a log." + MADE_UP,
+          files: ["app.qml", "Processes.qml", "terminal-app.css"] },
+        { name: "gallery", title: "TUI gallery", folder: "gallery/", tui: true, terminal: "qorejs examples/tui/tui-gallery.qml",
+          about: "What Tui has for terminals: buttons, lists, tables, forms, layouts. Gallery.qml is the example for a real terminal as it is, app.qml only gives it a place. " +
+                 "It wants a keyboard or a mouse, and some room. Tab goes round in it; Escape, Escape, Tab leaves it.",
+          files: ["app.qml", "Gallery.qml"] },
         { name: "field-log", title: "Field log",
           about: "Where a phone has been, a point every 10 metres, and notes on the way. The document gets the position from the browser and does the rest. " +
                  "The position is made up here, a bicycle ride round a park: this page does not ask for yours.",
           files: ["field-log.qml", "field-log.css"] }
-    ];
+    ].filter((example) => !example.tui || document.documentElement.dataset.tui === "yes");
     const LINK = "#doc=";
     // Everything the page loads is of its own version (fill.cmake), whatever a browser
     // has kept of an earlier one.
@@ -214,7 +223,7 @@
     }
 
     // --- the source --------------------------------------------------------------------
-    // The document on the page: { key, base, about, command, waits, original, example, texts,
+    // The document on the page: { key, base, about, where, command, waits, original, example, texts,
     // file }. original and texts are Maps, file name -> text, as it came and as it is now.
     // `example` is what it is or was made from. For key and base see share.js; `waits` is why
     // it does not run by itself, or "".
@@ -268,15 +277,16 @@
             const example = EXAMPLES.find((e) => e.name === name);
             if (!example || (example.shared && !files.has(example.shared)))
                 throw new Error("This link was made with another version of this page.");
-            return { key: "link", base, original: files, example, command: "",
+            return { key: "link", base, original: files, example, where: "", command: "",
                      about: "A document from a link. Anybody can make one, so look at the source first if you do not know where the link comes from.",
                      waits: "This document came with the link. Press Run to start it." };
         }
         const example = EXAMPLES.find((e) => "#" + e.name === hash) || EXAMPLES[0];
-        const { folder = "", shared = "", before = "" } = example, at = "examples/wui/" + folder;
+        const { folder = "", shared = "", before = "", terminal = "" } = example, at = "examples/wui/" + folder;
         const texts = await Promise.all(example.files.map((file) => textOf(folder + file)));
         return { key: example.name, base: "", about: example.about, waits: "", example,
-                 command: before + "qorejs --serve-web " + at + example.files[0] + " --web-root " + at + "web" +
+                 where: terminal ? "In a terminal" : "With a server",
+                 command: terminal || before + "qorejs --serve-web " + at + example.files[0] + " --web-root " + at + "web" +
                           (shared ? " --shared-state " + at + shared : ""),
                  original: new Map(example.files.map((file, i) => [file, texts[i]])) };
     }
@@ -297,6 +307,7 @@
         shown = doc || null;
         document.documentElement.toggleAttribute("data-empty", !shown);
         $("about").textContent = shown ? shown.about : "";
+        $("where").textContent = shown ? shown.where : "";
         $("command").textContent = shown ? shown.command : "";
         $("real").hidden = !shown || !shown.command;
         if (!shown) return state("error", error);

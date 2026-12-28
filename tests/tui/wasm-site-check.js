@@ -165,6 +165,58 @@ function type(selector, text) {
         "i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()");
 }
 
+// The text of a terminal in the pane, the first or the second one.
+function screen(n) { return "[...document.querySelectorAll('.qore-view')[" + (n || 0) + "].querySelectorAll('.qore-row')].map(r => r.textContent.trimEnd()).join('\\n')"; }
+function shows(n, text) { return "(document.querySelectorAll('.qore-view').length > " + n + " ? " + screen(n) + " : '').includes(" + JSON.stringify(text) + ")"; }
+function keys(names) {
+    return act("pane", JSON.stringify(names) + ".forEach(key => document.querySelector('.qore-input').dispatchEvent(" +
+        "new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))");
+}
+// For press(): where a text is in a terminal, which has no elements for its buttons.
+function inTerminal(text) {
+    return "(() => { const w = document.createTreeWalker(document.querySelector('.qore-view'), 4); let t; while (t = w.nextNode()) { const i = t.data.indexOf('" + text + "');" +
+        "if (i < 0) continue; const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + " + text.length + ");" +
+        "return { scrollIntoView() {}, getBoundingClientRect: () => r.getBoundingClientRect() }; } })()";
+}
+var TERMINALS = {
+    terminal: [
+        function () { return until("pane", shows(0, "mosquitto"), true, "terminal: the list of processes"); },
+        function () { return keys(["ArrowDown", "Enter"]); },
+        function () { return until("pane", textOf("code"), "qorejs /opt/app/logger.js", "terminal: Enter on the second line, and the page shows its command"); },
+        function () { return until("pane", "/(started|ended) +\\w+ \\d+/.test(" + screen(1) + ")", true, "terminal: a process comes or goes"); },
+        function () { return shot("terminal"); }
+    ],
+    gallery: [
+        function () { return until("pane", shows(0, "qorejs TUI Gallery"), true, "gallery: drawn"); },
+        function () { return shot("gallery"); },
+        // The bar on a page that is not shown moves all the time. Nothing of it may be sent.
+        function () { return sleep(300); },
+        function () { return act("page", "document.querySelector('.traffic button').click()"); },
+        function () { return sleep(1200); },
+        function () { return until("page", "/then ↑ 0 B ↓ 0 B$/.test(" + TRAFFIC + ")", true, "gallery: no traffic while nothing moves"); },
+        function () { return press(inTerminal("Inputs")); },
+        function () { return until("pane", shows(0, "── TextEdit ──"), true, "gallery: a click on a button in it"); },
+        function () { return keys(["Tab", "Tab", "Enter"]); },
+        function () { return until("pane", shows(0, "── Table ──"), true, "gallery: and another one with the keyboard"); },
+        function () { return shot("gallery-lists"); },
+        function () { return keys(["Tab", "Enter"]); },
+        function () { return until("pane", shows(0, "── Progress ──"), true, "gallery: and the next"); },
+        function () { return shot("gallery-progress"); },
+        // It quits with Ctrl+C, and by itself after two minutes. Not here.
+        function () { return act("pane", "document.querySelector('.qore-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true }))"); },
+        function () { return until("page", OUTPUT, "Qt.quit(): there is nothing to end here, the document goes on.", "gallery: Ctrl+C ends nothing"); },
+        function () { return keys(["Tab", "Enter"]); },
+        function () { return until("pane", shows(0, "── Progress ──"), false, "gallery: and it goes on"); },
+        function () { return until("page", "document.getElementById('real').textContent", "In a terminal: qorejs examples/tui/tui-gallery.qml", "gallery: how it runs in a terminal"); }
+    ]
+};
+function ifTui(name) {
+    return evaluate("", "document.documentElement.dataset.tui").then(function (tui) {
+        if (tui !== "yes") return until("page", count("#examples a[href=\"#" + name + "\"]"), 0, name + ": not on a page without TUI");
+        return TERMINALS[name].reduce(function (p, step) { return p.then(step); }, choose(name)).then(function () { clean(name); });
+    });
+}
+
 var steps = [
     function () { return until("page", STATE, "running", "the first example runs"); },
 
@@ -422,6 +474,10 @@ var steps = [
     function () { return act("pane", "[...document.querySelectorAll('.cliweb-nav a')].find(a => a.textContent === 'mounts').click()"); },
     function () { return until("pane", USERS, "/,/proc,/sys,/tmp,/data", "admin page: what is mounted"); },
     function () { clean("admin page"); },
+    // --- terminals, if the engine has TUI (packaging/yoga-wasm.sh) ---
+    function () { return ifTui("terminal"); },
+    function () { return ifTui("gallery"); },
+
     function () { return choose("field-log"); },
     function () { return until("page", STATE, "running", "field log: running"); },
     function () { return until("pane", textOf(".state"), "position granted · available", "field log: there is a position"); },

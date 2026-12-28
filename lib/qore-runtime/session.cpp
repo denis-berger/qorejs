@@ -255,6 +255,15 @@ JsSession::JsSession()
 
     m_repl = new Repl(*m_engine, m_engine);
 
+    const auto quit = [this](int code) {
+        if (isSignalConnected(QMetaMethod::fromSignal(&JsSession::quitRequested)))
+            emit quitRequested(code);
+        else
+            qWarning("Session: Qt.quit() ends nothing here");
+    };
+    connect(m_engine, &QQmlEngine::quit, this, [quit] { quit(0); });
+    connect(m_engine, &QQmlEngine::exit, this, quit);
+
     // A live session is a long-lived actor (quirk #31): a purely declarative
     // document holds no async refcount, so without this a host with auto-quit
     // enabled would idle-quit out from under it.

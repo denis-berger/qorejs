@@ -1,6 +1,6 @@
 # TUI in a browser — a terminal as an element of WUI
 
-Status: **slice 1 done** (2026-12-28), slices 2-4 open. Decisions: §7.
+Status: **slices 1 and 2 done** (2026-12-28), slices 3 and 4 open. Decisions: §7.
 Builds on `plans/020-wui.md` (client hooks), `plans/011-tui-terminal-abstraction.md` (`ttyDevice`,
 `StreamTty`) and, for the demo page, `plans/034-wui-github-pages.md`.
 
@@ -99,8 +99,9 @@ browser that does not read, then drops it and asks for a full frame.
 - **TUI in the wasm build**: `lib/tui` and `lib/tui-qml` become static there, like `Wui`. Yoga has to be
   built for WebAssembly first, by `packaging/ci-site.sh`, from the release and the checksum that
   `buildroot/package/yoga/` has. Yoga is MIT and goes onto the license page.
-- **A tab "TUI"** with the gallery, unchanged. Its own timer calls `Qt.quit()` after two minutes; that
-  did no harm in the trial, but the tab must not depend on it.
+- **A tab "TUI gallery"** with the gallery, unchanged. Its own timer calls `Qt.quit()` after two minutes,
+  as Ctrl+C does: the page says that this ends nothing. And a tab "Terminal" with
+  `examples/wui/terminal/`, whose processes are made up.
 - **The thermostat with a third pane**, "terminal in the cellar", at `device.local/terminal`: a small
   `Screen` with a bar and two buttons on the same `Thermostat` as the others. It shows best what the
   parts are for: one device, three faces, one state. Tried on `--serve-web --shared-state`: a file that
@@ -164,5 +165,16 @@ page is a decision about security first.
   real keys and mouse, a reload, a lost connection, other sizes.
 - Tried by hand: Ctrl+C in the terminal, `Qt.quit()` in the document and a `Terminal` that is removed leave
   the server running. A `Qt.quit()` in a served document does nothing, which matters for §5.
+
+**Slice 2** (2026-12-28): `packaging/yoga-wasm.sh` (release, checksum and patch of the Buildroot package; 4 s),
+`lib/tui` and `lib/tui-qml` static in the wasm build, `site/gallery.qml`, the two tabs, Yoga on the license
+page. The engine is 3.04 instead of 2.87 million bytes, gzipped. Without Yoga the build works and the page
+has neither tab (both cases run through `test-wasm-site.sh`).
+
+- Found by the pictures and fixed: with the cursor near the right edge the browser scrolled the terminal to
+  its hidden field, and a click hit the wrong cell. `overflow: clip` instead of `hidden`.
+- `Session` has a signal `quitRequested(code)` for `Qt.quit()` and `Qt.exit()` in it. §5 needs that, too.
+- `packaging/ci-site.sh` in a clean Debian 13 found two faults: Yoga was built with Make, which is not there,
+  and in Chromium 156 an example that starts took the cursor (`plans/034-wui-github-pages.md`).
 
 Not tried: Firefox, Safari, a phone.

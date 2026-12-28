@@ -58,7 +58,7 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 ```
 
 **In the browser, without a server:** `hello`, `todo`, `poll/`, `tickets/`, `thermostat/`, `settings/`,
-`hooks`, `dashboard`, `cli-admin` and `field-log` are at <https://denis-berger.github.io/qorejs/>,
+`hooks`, `dashboard`, `cli-admin`, `terminal/`, `field-log` and the gallery of Tui are at <https://denis-berger.github.io/qorejs/>,
 their source beside them, to change and run. `poll/`, `tickets/` and `thermostat/` are in two
 browsers side by side; `tickets/` and `cli-admin` have an array instead of the database, and the
 position in `field-log` is made up. "Traffic" below an example
@@ -69,6 +69,9 @@ is static files, made by the WebAssembly build:
 ```bash
 python3 -m http.server -d build-wasm/pages     # http://127.0.0.1:8000/
 ```
+
+The two with a [terminal](#terminal) are there if that build found Yoga, the layout engine of Tui:
+`packaging/yoga-wasm.sh`, before CMake is run, downloads and builds it.
 
 ## Running
 

@@ -17,7 +17,7 @@ echo 'deb http://deb.debian.org/debian trixie-backports main' \
     >/etc/apt/sources.list.d/backports.list
 apt-get -qq update
 apt-get -qq -y install --no-install-recommends \
-    cmake ninja-build g++ ca-certificates curl xz-utils bzip2 python3-venv procps \
+    cmake ninja-build g++ ca-certificates curl patch xz-utils bzip2 python3-venv procps \
     qt6-base-dev qt6-declarative-dev qt6-httpserver-dev qt6-websockets-dev libyoga-dev \
     qml6-module-qtqml chromium
 
@@ -52,11 +52,14 @@ cmake --build build-site
 (
     # shellcheck disable=SC1091
     EMSDK_QUIET=1 source "$kits/emsdk/emsdk_env.sh"
+    CMAKE_GENERATOR=Ninja packaging/yoga-wasm.sh build-wasm/yoga      # there is no make here
     cmake -G Ninja -B build-wasm -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_TOOLCHAIN_FILE="$wasm/lib/cmake/Qt6/qt.toolchain.cmake" \
           -DQT_HOST_PATH=/usr -DQT_HOST_PATH_CMAKE_DIR="$host_libs/cmake"
     cmake --build build-wasm
 )
+
+grep -q '<html[^>]* data-tui="yes"' build-wasm/pages/index.html || { echo "The page has no TUI" >&2; exit 1; }
 
 # A skipped test ends with 0, too.
 QOREJS_BIN="$PWD/build-site/qorejs" QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-site.sh | tee build-site/test.log

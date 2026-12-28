@@ -73,9 +73,8 @@ option(QOREJS_BUILD_BLUETOOTH "Build the Qore.Bluetooth BLE central plugin (Qt6:
 option(QOREJS_BUILD_EXAMPLES "Build the C++ embedding examples (examples/embed)"   ON)
 
 # WebAssembly spike build (plans/027-wui-local-home.md §8.1): static-only target
-# set. The dlopen'd Qore.* plugins and the native-Yoga TUI are desktop /
-# embedded-Linux only, so everything but the core chain (qore-core ->
-# qt-bindings -> qore-runtime -> qorejs) is skipped. The binary itself links
+# set. The dlopen'd Qore.* plugins are desktop / embedded-Linux only, so of the
+# modules only those that can be linked in are built. The binary itself links
 # Network+WebSockets for the builtin 'qore:httpserver' WebSocket client
 # (native-bindings.cpp registerBuiltin — see app/qorejs/wasm-mode.cpp).
 if(EMSCRIPTEN)
@@ -119,9 +118,23 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS ${QOREJS_QT_COMPONENTS})
 qt_standard_project_setup(REQUIRES 6.5)
 
 # Yoga (flexbox layout engine) — static lib from libyoga-dev. Only the TUI
-# module uses it.
-find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h)
-find_library(YOGA_LIBRARY NAMES yogacore)
+# module uses it. For WebAssembly it comes from packaging/yoga-wasm.sh, and
+# without it that build has no TUI (plans/035-tui-in-browser.md, D5).
+if(EMSCRIPTEN)
+    set(QOREJS_WASM_YOGA "${CMAKE_BINARY_DIR}/yoga" CACHE PATH "What packaging/yoga-wasm.sh made")
+    find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h PATHS "${QOREJS_WASM_YOGA}/include"
+              NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+    find_library(YOGA_LIBRARY NAMES yogacore PATHS "${QOREJS_WASM_YOGA}/lib"
+                 NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+else()
+    find_path(YOGA_INCLUDE_DIR NAMES yoga/Yoga.h)
+    find_library(YOGA_LIBRARY NAMES yogacore)
+endif()
+set(QOREJS_TUI ON)
+if(EMSCRIPTEN AND NOT (YOGA_INCLUDE_DIR AND YOGA_LIBRARY))
+    set(QOREJS_TUI OFF)
+    message(STATUS "EMSCRIPTEN: no Yoga in ${QOREJS_WASM_YOGA}, so no TUI (packaging/yoga-wasm.sh builds it)")
+endif()
 
 # Where the QML modules (Tui, Qore, Qore.*) install. RELATIVE so a
 # `cmake --install --prefix X` is self-contained — an absolute default (Qt's own
@@ -180,9 +193,8 @@ add_subdirectory(lib/qore-qml)
 set(QORELOG_BUILD_NET ${QOREJS_BUILD_LOGNET})   # normal var overrides the option (CMP0077)
 add_subdirectory(lib/log)
 add_subdirectory(lib/keyed-list)  # header only, for lib/tui and lib/wui
-# Everything in this block is a SHARED QML-module plugin that the wasm host
-# can't load (no dlopen) or link (lib/tui needs native Yoga). lib/wui is built
-# after the block (STATIC under wasm).
+# Everything in this block is a SHARED plugin that the wasm host can't load (no
+# dlopen). What it links instead is built after the block (STATIC under wasm).
 if(NOT EMSCRIPTEN)
 if(QOREJS_BUILD_NETWORK)
     add_subdirectory(lib/qt-bindings/network)
@@ -208,9 +220,13 @@ endif()
 if(QOREJS_BUILD_BLUETOOTH)
     add_subdirectory(lib/qt-bindings/bluetooth)
 endif()
-add_subdirectory(lib/tui)
-add_subdirectory(lib/tui-qml)
-add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
+endif()
+if(QOREJS_TUI)
+    add_subdirectory(lib/tui)
+    add_subdirectory(lib/tui-qml)
+endif()
+if(NOT EMSCRIPTEN)
+    add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
 endif()
 # Wui builds both ways: SHARED QML plugin on desktop, STATIC (linked into the
 # qorejs executable) under EMSCRIPTEN — documents rendered without a server, §8.2.

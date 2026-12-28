@@ -93,6 +93,9 @@ if(EMSCRIPTEN)
     # needs.
     target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets
         wui-module cliweb-module qore-qml-module log-module)
+    if(QOREJS_TUI)
+        target_link_libraries(qorejs PRIVATE tui-module tuiqml-module)
+    endif()
     qt_add_resources(qorejs "qorejs_wasm_assets"
         PREFIX "/qorejs"
         FILES wasm-spike.js wasm-wui.js)

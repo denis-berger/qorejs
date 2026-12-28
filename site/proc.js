@@ -19,6 +19,10 @@ function fakeDevice(fs) {
         [640, "mosquitto", "/usr/sbin/mosquitto -c /etc/mosquitto.conf", 7650, 1],
         [702, "logger.js", "qorejs /opt/app/logger.js", 41200, 2]
     ];
+    // What comes and goes: one of these at a time, each with a new pid.
+    const SHORT = [["logrotate", "/usr/sbin/logrotate /etc/logrotate.conf", 2100], ["fstrim", "/sbin/fstrim /data", 1700],
+                   ["curl", "curl -s https://time.example/", 5200]];
+    let pid = 702, seconds = 0, passing = null;
     const start = Date.now() - 3 * 86400e3 - 5 * 3600e3;
     let load = [0.6, 0.5, 0.4], used = 312000, degrees = 51;
     const INTERFACES = [["lo", 48210, 512], ["eth0", 91204880, 104220], ["wlan0", 7310220, 21904]];    // bytes, packets
@@ -47,7 +51,17 @@ function fakeDevice(fs) {
                   return it[0].padStart(6) + ": " + it[1] + " " + it[2] + " 0 0 0 0 0 0 " + (it[1] >> 2) + " " + (it[2] >> 1) + " 0 0 0 0 0 0\n";
               }).join(""));
         write("/sys/class/thermal/thermal_zone0/temp", Math.round(degrees * 1000) + "\n");
-        PROCESSES.forEach(([pid, name, command, kb, threads]) => {
+        if (++seconds % 3 === 0) {
+            if (passing) {
+                ["status", "cmdline"].forEach((file) => fs.unlink("/proc/" + passing[0] + "/" + file));
+                fs.rmdir("/proc/" + passing[0]);
+                passing = null;
+            } else {
+                pid += 1 + Math.floor(Math.random() * 20);
+                passing = [pid, ...SHORT[seconds / 6 % SHORT.length | 0], 1];
+            }
+        }
+        PROCESSES.concat(passing ? [passing] : []).forEach(([pid, name, command, kb, threads]) => {
             write("/proc/" + pid + "/status",
                   "Name:\t" + name + "\nState:\tS (sleeping)\nPPid:\t" + (pid === 1 ? 0 : 1) +
                   "\nVmRSS:\t" + Math.round(kb * about(1, 0.02, 0.9, 1.1)) + " kB\nThreads:\t" + threads + "\n");
