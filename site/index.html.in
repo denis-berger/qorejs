@@ -49,7 +49,7 @@
     <p id="real">With a server: <code id="command"></code></p>
   </main>
 
-  <!-- A browser tab with a running example; an iframe is added to it. -->
+  <!-- A browser tab with a running example; its iframe comes between the two parts. -->
   <template id="pane">
     <div class="pane">
       <div class="bar">
@@ -58,6 +58,12 @@
         <output class="address" aria-label="Address the example sees"></output>
         <span class="user"></span>
       </div>
+      <details class="traffic">
+        <summary></summary>
+        <p>↑ from the browser, ↓ from the engine. With a server, this goes over the network.
+          <button type="button">Clear</button></p>
+        <div class="messages"></div>
+      </details>
     </div>
   </template>
 
@@ -69,6 +75,7 @@
 
   <script src="proc.js?v=@VERSION@"></script>
   <script src="share.js?v=@VERSION@"></script>
+  <script src="traffic.js?v=@VERSION@"></script>
   <script src="site.js?v=@VERSION@"></script>
 </body>
 </html>

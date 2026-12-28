@@ -55,7 +55,8 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 
 **In the browser, without a server:** `hello`, `todo`, `hooks`, `dashboard` and `tickets/` are at
 <https://denis-berger.github.io/qorejs/>, their source beside them, to change and run. `tickets/` is
-in the browsers of two users there, with an array instead of the database. On that page the
+in the browsers of two users there, with an array instead of the database. "Traffic" below an example
+lists what engine and browser send each other, with the size of each message. On that page the
 engine runs in the browser as well, which is good for a look and not how an app is served. The page
 is static files, made by the WebAssembly build:
 

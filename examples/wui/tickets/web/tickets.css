@@ -1,5 +1,6 @@
 /* examples/wui/tickets */
 :root {
+    color-scheme: light dark;
     --ground: #f6f6f4; --panel: #fff; --ink: #20242c; --quiet: #626a78; --line: #dfe1e5;
     --accent: #0b6e6e; --on-accent: #fff; --open: #0b6e6e; --closed: #747b88; --bad: #a92a1d;
 }

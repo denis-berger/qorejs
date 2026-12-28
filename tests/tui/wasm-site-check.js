@@ -138,6 +138,12 @@ function press(element) {
     }).then(function () { return call("", "Input.dispatchMouseEvent", Object.assign({ type: "mouseReleased" }, at)); })
     .catch(function (e) { say(false, "press", e.message); });
 }
+// The Traffic view: its first line, and what the messages say, in the first pane.
+var TRAFFIC = "document.querySelector('.traffic > summary').textContent";
+function messages(user) {
+    return "[...document.querySelectorAll('.traffic')[" + (user === "ben" ? 1 : 0) + "].querySelectorAll('.messages summary')]" +
+        ".map(s => s.children[0].textContent + ' ' + s.children[2].textContent)";
+}
 function pressPage(id) { return act("page", "document.getElementById('" + id + "').click()"); }
 function replace(what, by) {
     return act("page", "(() => { const t = document.getElementById('text'); t.value = t.value.replace(" + what + ", " + JSON.stringify(by) + ");" +
@@ -166,8 +172,21 @@ var steps = [
     function () { return until("pane", "(() => { try { return String(parent.document) } catch (e) { return e.name } })()",
                                "SecurityError", "a pane cannot reach the page"); },
     function () { return shot("hello"); },
+    function () { return until("page", "/^Traffic: start [\\d.]+ KB, then ↑ \\d+ B ↓ \\d+ B$/.test(" + TRAFFIC + ")", true, "Traffic: the start, and what the click cost"); },
+    function () { return act("page", "document.querySelector('.traffic > summary').click()"); },
+    function () { return until("page", messages() + ".slice(-4).sort().join(' | ')", '↑ button clicked | ↓ button disabled: false | ↓ li text: "click #1" | ↓ span.count text: "1 click"', "Traffic: open, it says what was sent"); },
+    function () { return until("page", messages() + "[0]", "↓ which elements and properties there are", "Traffic: from the first message on"); },
+    function () { return shot("traffic"); },
+    function () { return act("page", "document.querySelector('.traffic button').click()"); },
+    function () { return until("page", "/then ↑ 0 B ↓ 0 B$/.test(" + TRAFFIC + ") && " + messages() + ".length", 0, "Traffic: Clear"); },
+    function () { return act("pane", "(() => { const i = document.querySelector('#name'); i.value = 'Eva'; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); },
+    function () { return until("page", messages() + ".join(' | ')", '↑ input#name value: "Eva" | ↓ h1 text: "Hello, Eva"', "Traffic: input goes up, a text comes down"); },
+    function () { return act("page", "document.querySelector('.messages summary').click()"); },
+    function () { return until("page", "/^{\"t\":\"set\",\"id\":\\d+,.*}$/.test(document.querySelector('.messages details').lastChild.data)", true, "Traffic: and the message as it is"); },
     function () { return pressPage("run"); },
     function () { return until("pane", textOf(".count"), "0 clicks", "Run: a new instance"); },
+    function () { return until("page", "document.querySelector('.traffic').open && " + messages() + ".pop()", "↓ the document is complete", "Traffic: stays open, and starts again"); },
+    function () { return act("page", "document.querySelector('.traffic > summary').click()"); },
     function () { clean("hello"); },
 
     // todo: hash routes
@@ -318,6 +337,9 @@ var steps = [
     function () { return until("ada", textOf("h2"), "The bell rings twice", "which gets a page of its own"); },
     function () { return until("page", "[...document.querySelectorAll('.address')].map(a => a.textContent).join(' ')", "app.example/ticket/4 app.example/", "each browser has its address"); },
     function () { return until("ben", textOf(".tickets li a"), "The bell rings twice", "ben sees it in the list"); },
+    function () { return act("page", "document.querySelector('.traffic > summary').click()"); },
+    function () { return until("page", "[...document.querySelectorAll('.traffic')].map(t => t.open).join()", "true,true", "Traffic: opens for both"); },
+    function () { return until("page", messages("ben") + ".some(m => m === '↓ new a: \"The bell rings twice\"') && !" + messages("ben") + ".some(m => /^↑ .* clicked/.test(m))", true, "Traffic: ben got the ticket and did nothing for it"); },
     function () { return act("ben", "document.querySelector('.tickets li a').click()"); },
     function () { return until("ben", textOf("h2"), "The bell rings twice", "and opens it"); },
     function () { return until("ben", "[...document.querySelectorAll('button')].filter(b => b.offsetParent && b.textContent === 'Edit').length", 0, "but cannot change it"); },
@@ -325,6 +347,7 @@ var steps = [
     function () { return button("Add comment", "ben"); },
     function () { return until("ada", textOf(".comments li .text"), "Only on Sundays.", "ada sees the comment of ben"); },
     function () { return shot("comment"); },
+    function () { return act("page", "document.querySelector('.traffic > summary').click()"); },
     function () { clean("two users"); },
     // The shared document is a file like the others, also in a link.
     function () { return act("page", "[...document.querySelectorAll('#files button')].find(b => b.textContent === 'tickets.qml').click()"); },

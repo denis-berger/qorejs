@@ -122,16 +122,22 @@
         element.querySelector(".user").textContent = user;
         back.onclick = () => port.postMessage({ go: -1 });
         forward.onclick = () => port.postMessage({ go: 1 });
+        const traffic = makeTraffic(element.querySelector(".traffic"));
         const frame = document.createElement("iframe");
         frame.title = user ? "The browser of " + user : "The running example";
         frame.sandbox = "allow-scripts allow-forms";
         frame.allow = "clipboard-write *";
         frame.src = "pane.html" + VERSION;
-        receivers.set(channel, (text) => port.postMessage({ frame: text }));
+        receivers.set(channel, (text) => {
+            port.postMessage({ frame: text });
+            traffic.down(text);
+        });
         return new Promise((resolve) => {
             port.onmessage = ({ data }) => {
-                if (data.frame !== undefined) window.__qoreWuiSend(data.frame, channel);
-                else if (data.output !== undefined) output(String(data.output));
+                if (data.frame !== undefined) {
+                    traffic.up(String(data.frame));
+                    window.__qoreWuiSend(data.frame, channel);
+                } else if (data.output !== undefined) output(String(data.output));
                 else if (data.address !== undefined) {
                     address.textContent = data.address;
                     back.disabled = !data.back;
@@ -146,7 +152,7 @@
                 frame.onload = null;
                 frame.contentWindow.postMessage({ files, host }, "*", [far]);
             };
-            element.append(frame);
+            element.querySelector(".bar").after(frame);
             $("panes").append(element);
         });
     }

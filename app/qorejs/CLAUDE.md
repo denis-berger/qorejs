@@ -99,7 +99,8 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   For the same reason one from a link, or a changed one that comes back, waits for Run.
   An example with `shared` has two panes, users ada and ben. `site/tickets.qml` is the array
   version of `examples/wui/tickets/tickets.qml`: a rule changed in one has to change in the
-  other (`tests/test-wui-tickets-demo.js` gives both the same calls).
+  other (`tests/test-wui-tickets-demo.js` gives both the same calls). `site/traffic.js` words
+  every message of `docs/wui/spec.md` §2: a new kind of message gets its words there.
 - Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`,
   `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws),
   `tests/tui/test-wasm-site.sh` (the demo page).

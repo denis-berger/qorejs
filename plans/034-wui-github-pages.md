@@ -1,6 +1,6 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **slices 1 to 4 done** (2026-12-28), not published yet: that needs the owner. Decisions: §8.
+Status: **slices 1 to 4 done, 5 begun** (2026-12-28), not published yet: that needs the owner. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -121,8 +121,15 @@ the docs do not say yet: one sentence there.
    line, "Copy link" with the document in the `#` part of the address.
 4. **Two users.** A pair of files, two panes, from `examples/wui/tickets/` of plan 033 slice 5 with an
    array where that has SQL.
-5. **Later.** Firefox, Safari and phone checks beyond "it renders"; `capabilities`; `cli-admin`
-   (`CliWeb` is not in the wasm build).
+5. **What is missing on the page** (added 2026-12-28).
+   a. A "Traffic" view below each pane: the messages between engine and browser, with their size.
+   b. `poll`: two users vote, the smallest example of a shared state, in two short files.
+   c. `thermostat`: a device with a made-up temperature, operated from a phone and a wall panel.
+   Both examples go to `examples/wui/` and run with `--serve-web` as they are.
+6. **Later.** Safari and phone checks beyond "it renders"; a form for the settings of a device;
+   `cli-admin` (`CliWeb` is not in the wasm build, and its SQL table needs something else);
+   `field-log` (is there a position in a sandboxed pane?). `capabilities` stays out: half of it would
+   say "blocked".
 
 ## 8. Decisions
 
@@ -248,3 +255,26 @@ Measured in Chrome: 51 ms for a restart with both panes, `hello` 25 ms at the sa
 104 MB after 200 runs and after 760.
 
 Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone.
+
+### Slice 5a, the Traffic view (2026-12-28)
+
+One line below each pane, `site/traffic.js`: "Traffic: start 11.6 KB, then ↑ 45 B ↓ 157 B" after a click
+in `hello`. Open, it lists the messages in words (`span.count text: "1 click"`), and a message opens to
+show itself as JSON. Clear begins again, to see what one action costs.
+
+- **It belongs to the pane**, as the connection does to a browser. With two users one sees that ben
+  gets the new ticket of ada and sent nothing for it. The panes open and close it together, and it stays
+  as it was for the next run.
+- **"Start" is what comes before `ready`**, 9.5 KB of it the table of elements. A server puts the same
+  into its first page, beside the HTML (17.5 KB for `hello`).
+- `ping` and `pong` are left out: they come from a quiet page and would look like an answer.
+- A line between two messages is a pause of 150 ms or more.
+- What a pane sends may be anything, so it is shown as text, and no message can break the list.
+- At most 500 messages are kept.
+
+Measured in Chrome with `dashboard`, which has the most messages: a restart takes 39 ms with the view
+closed, as before, and 57 ms with it open. The heap is at 124 MB after 400 restarts and after 1178.
+
+`tickets.css` says `color-scheme: light dark` now. Its scrollbars were white in the dark.
+
+Tested in Chrome (wide, 390 px, dark) and Firefox.
