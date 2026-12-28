@@ -1,0 +1,153 @@
+# TUI in a browser — a terminal as an element of WUI
+
+Status: **slice 1 started** (2026-12-28). Decisions: §7.
+Builds on `plans/020-wui.md` (client hooks), `plans/011-tui-terminal-abstraction.md` (`ttyDevice`,
+`StreamTty`) and, for the demo page, `plans/034-wui-github-pages.md`.
+
+## 1. Idea
+
+A TUI application draws into a terminal, and a terminal can be a part of a web page. So the same
+`.qml` that runs over SSH could run in a browser tab, without an SSH client and without a second
+user interface. Three uses:
+
+1. **A `Terminal` element for WUI.** A document places it like any other element and connects a TUI
+   `Screen` to it. It also shows other streams of a terminal: a serial line, RTT, a log with colors.
+2. **The demo page shows TUI**: the gallery in a tab, and the thermostat of `examples/wui/thermostat/`
+   with a third face, a terminal, next to the panel and the phone.
+3. **Remote TUI in the browser**: an application made for `--serve` opened with a browser.
+
+Not a goal: a replacement for xterm.js. What TUI sends is known and little. A shell with `vim` in it
+needs more (§6).
+
+## 2. What was tried
+
+On 2026-12-28, in a scratch copy: TUI and Yoga 3.2.1 built for WebAssembly, `examples/tui/tui-gallery.qml`
+unchanged inside a WUI page on the demo page, and a terminal of about 100 lines of JavaScript as a
+client hook. Chrome only.
+
+| | Result |
+|---|---|
+| Yoga with Emscripten, Qt 6.8.2 kit | builds unchanged |
+| TUI modules linked in like `Wui` | two CMake targets changed, no C++ |
+| The gallery | draws, answers mouse and keys, nothing on the console |
+| From a key or click to the picture | 9 to 28 ms |
+| Download, gzipped | 3.04 instead of 2.85 million bytes |
+| Traffic of a page where nothing moves | 0, was 810 bytes/s (below) |
+| Traffic of the page with 4 spinners and a moving bar | 3.8 KB/s in 29 messages/s |
+
+The trial found a fault in TUI: a render that changed nothing one can see still sent 10 bytes, and the
+gallery renders 13 times a second for a bar on a hidden page. `present()` now sends nothing then
+(`tests/tui/test-tui-still-frame.js`).
+
+What the trial did badly and the element has to do right: it asked for new output every 25 ms and kept
+all of it for ever (`QOREJS_TTY=buffer` is for tests), a resized window did not resize the terminal, no
+paste, no wheel, no cursor, and wide characters took one cell.
+
+Not tried: Firefox, Safari, a phone, a TUI served by `--serve-web`.
+
+## 3. The element
+
+```qml
+// app.qml                                    // Gallery.qml: import Tui, a Screen
+import Wui
+Page {
+    Terminal { id: term; attrs: ({ "aria-label": "Gallery" }) }
+    Gallery { ttyDevice: term.device; ttyProtocol: "stream" }
+}
+```
+
+```
+Screen ── StreamTty ── term.device (QIODevice) ── push / emit ── terminal.js ── cells ── <pre>
+          (exists)      (new, lib/wui)             (exists)       (new)
+```
+
+- **`device` is a `QIODevice`**, so `Wui` and `Tui` know nothing of each other, as now. TUI needs no new
+  way in: `ttyDevice` and the protocol of `StreamTty` (keys, resize, handshake) are what `--serve` uses.
+- **Nothing is drawn before the browser is there.** `StreamTty` waits for the handshake, which has the
+  size in cells and the colors. The first HTML from the server has an empty box.
+- **For other streams**: `write(data)` and the signal `typed(text)`, for a serial line or RTT.
+- **Output becomes text in C++**, with a decoder that keeps half a character until the rest comes.
+  What is written within 16 ms goes out as one message.
+- **`terminal.js` is a file of the module**, like `capabilities.js`: a page without a `Terminal` does not
+  load it. It understands what `ansi-emitter.cpp` and `restore-sequences.h` send, and skips every other
+  sequence. It repaints only the lines that changed.
+- **A size in cells** comes from a measured character and a `ResizeObserver`, or from `cols` and `rows`
+  if the document sets them.
+- **Input**: keys, text of an input method, paste (as text, control characters removed), mouse and
+  wheel when the application asked for the mouse. Without that the mouse selects text.
+
+Two things have to change in TUI:
+
+- **A second handshake must draw everything.** After a reload the browser is empty, but the size and the
+  colors are the same, so today `present()` finds no difference and the page stays empty. Tried over a
+  socket: the first handshake is answered with 258 bytes, a second one with none.
+- **Leaving with Tab.** TUI uses Tab itself, so a page with a terminal is a trap for the keyboard. A way
+  out is needed that the page names, for example Ctrl+Shift+Tab, or Escape and then Tab.
+
+### Safety
+
+What a terminal shows may come from a device or a log and is not to be trusted. `terminal.js` makes
+text nodes, never HTML. It ignores titles, links and the clipboard (OSC 0, 8, 52), and never answers a
+request by itself, since such an answer would arrive as typed text. The element keeps at most 1 MiB for a
+browser that does not read, then drops it and asks for a full frame.
+
+## 4. The demo page
+
+- **TUI in the wasm build**: `lib/tui` and `lib/tui-qml` become static there, like `Wui`. Yoga has to be
+  built for WebAssembly first, by `packaging/ci-site.sh`, from the release and the checksum that
+  `buildroot/package/yoga/` has. Yoga is MIT and goes onto the license page.
+- **A tab "TUI"** with the gallery, unchanged. Its own timer calls `Qt.quit()` after two minutes; that
+  did no harm in the trial, but the tab must not depend on it.
+- **The thermostat with a third pane**, "terminal in the cellar", at `device.local/terminal`: a small
+  `Screen` with a bar and two buttons on the same `Thermostat` as the others. It shows best what the
+  parts are for: one device, three faces, one state. Tried on `--serve-web --shared-state`: a file that
+  imports `Tui` and `State` sees the thermostat, and a target it sets is on the page of a browser.
+- **On a phone** a terminal is poor: small characters, no arrow keys. The page says so there.
+
+## 5. Remote TUI
+
+`--serve` sends the bytes of a terminal over a WebSocket already, but has no page and no login for a
+browser: its token travels in a header, which a browser cannot set for a WebSocket.
+
+Proposed: **`--serve-web` takes a document that is a `Screen`** and puts it into a page with one
+`Terminal`.
+
+```
+qorejs --serve-web examples/tui/remote-dashboard.qml
+```
+
+Login, https, a web server in front, the check of host and origin, limits and a session that survives a
+reload are then the ones `--serve-web` has, and no second copy of them has to be kept safe. `--serve`
+stays as it is, for `--remote-ui` and telnet.
+
+To check: Ctrl+C and `Qt.quit()` in a served screen must end that session and not the server.
+On GitHub Pages this can only be shown in one browser; the text of the page says what is different.
+
+## 6. Slices
+
+1. **`Terminal`**: element, device, `terminal.js`, the full frame after a second handshake, an example
+   `examples/wui/terminal/` for `--serve-web`, a page in `docs/wui/`. Tests: `terminal.js` against
+   `VtParser` with the same bytes, and Chrome with a reload and a resize.
+2. **The TUI tab** of the demo page, with Yoga in the build.
+3. **The thermostat's third face**, on a device and on the demo page.
+4. **`--serve-web` for a `Screen`** (§5).
+
+Later, when something needs it: a real shell in the browser. That needs scrollback, more sequences and
+answers to requests, so either `VtParser` on the server that sends cells, or xterm.js. And a shell on a web
+page is a decision about security first.
+
+## 7. Decisions
+
+| | Question | Decision (2026-12-28) |
+|---|---|---|
+| D1 | Own terminal or xterm.js | own, for what TUI sends: a few KB, nothing to keep up to date. xterm.js 6.0 is 121 KB gzipped and does more than is needed |
+| D2 | Name of the element | `Terminal`. TUI has a widget with this name, but a file that imports both modules has this with `Button` and `Label` already; TUI goes into a file of its own |
+| D3 | Bytes in JSON messages, or a binary channel | JSON, gathered for 16 ms. Binary only if a measurement asks for it |
+| D4 | Remote TUI: `--serve-web` takes a `Screen`, or `--serve` gets a page and a login | `--serve-web`, one place for logins |
+| D5 | wasm build without Yoga | builds without TUI and says so; the demo page then has no TUI tab. Only `ci-site.sh` insists on it |
+| D6 | One terminal, several browsers (`--broadcast`) | refused in the first version, as `PositionSource` is: two windows have two sizes |
+| D7 | Order | as in §6. The demo page before remote TUI, since it is what others see first |
+
+## Status record
+
+§2 is from a scratch copy; of it only the change to `present()` is in the repo.
