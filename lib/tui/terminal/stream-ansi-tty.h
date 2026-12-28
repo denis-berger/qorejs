@@ -12,6 +12,8 @@
 #include <QLatin1StringView>
 #include <QSize>
 
+#include <utility>
+
 // StreamTty — a TuiAnsiTty backed by any open QIODevice (a connected
 // QTcpSocket, QSslSocket, QLocalSocket, pipe, ...). Slice 2 of the terminal
 // abstraction (plans/011-tui-terminal-abstraction.md §2.1): the remote/transport
@@ -44,7 +46,9 @@
 //   0x02 resize     payload = JSON {"cols","rows"}       -> setSize + sizeChanged
 //   0x03 handshake  payload = JSON {"cols","rows","tier"}
 //                   -> setSize + setColorTier + ready=true + write kEnterAlt +
-//                      emit sizeChanged (the readiness transition)
+//                      emit sizeChanged (the readiness transition). A second
+//                      one is from a peer that has nothing any more (a page that
+//                      was reloaded): everything is sent to it again
 //
 // Unknown type / len > 1 MiB = protocol violation -> giveUp(). No resync: the
 // peer speaks this protocol or it does not. A resize alone does NOT set ready — a
@@ -195,11 +199,10 @@ private:
     {
         setColorTier(t);
         m_size = s;
-        if (!m_handshakeDone) {
-            m_handshakeDone = true;
-            if (m_altScreen)
-                send(tui::kEnterAlt);              // enter alt screen + hide cursor
-        }
+        if (m_altScreen)
+            send(tui::kEnterAlt);                  // enter alt screen + hide cursor
+        if (std::exchange(m_handshakeDone, true))
+            emit restarted();
         emit sizeChanged();                        // unconditional: first render trigger
     }
 

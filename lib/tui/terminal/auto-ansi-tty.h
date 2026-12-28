@@ -125,6 +125,7 @@ private:
         connect(m_inner, &TuiAnsiTty::dataReceived,     this, &TuiAnsiTty::dataReceived);
         connect(m_inner, &TuiAnsiTty::sizeChanged,      this, &TuiAnsiTty::sizeChanged);
         connect(m_inner, &TuiAnsiTty::colorTierChanged, this, &TuiAnsiTty::colorTierChanged);
+        connect(m_inner, &TuiAnsiTty::restarted,        this, &TuiAnsiTty::restarted);
         connect(m_inner, &TuiAnsiTty::closed,           this, &TuiAnsiTty::closed);
         inject(first);
     }

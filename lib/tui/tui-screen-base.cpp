@@ -170,9 +170,13 @@ void TuiScreenBase::initTerminal(bool altScreen)
     // "stream"/"telnet".
     if (m_ttyDevice) {
         if (auto* dev = qobject_cast<QIODevice*>(m_ttyDevice)) {
-            if (m_ttyProtocol == QLatin1String("telnet"))
+            // A device that knows what is at its other end says so.
+            const QString own = dev->property("ttyProtocol").toString();
+            const QString protocol = m_ttyProtocol == QLatin1String("auto") && !own.isEmpty()
+                                     ? own : m_ttyProtocol;
+            if (protocol == QLatin1String("telnet"))
                 m_terminal->replaceTty(std::make_unique<TelnetTty>(dev));
-            else if (m_ttyProtocol == QLatin1String("stream"))
+            else if (protocol == QLatin1String("stream"))
                 m_terminal->replaceTty(std::make_unique<StreamTty>(dev));
             else
                 m_terminal->replaceTty(std::make_unique<AutoTty>(dev));
@@ -227,6 +231,8 @@ void TuiScreenBase::initTerminal(bool altScreen)
             QCoreApplication::exit(0);
     });
     connect(m_terminal, &TuiTerminal::termResized, this, &TuiScreenBase::onSigwinch);
+    // The next frame tells it again (syncMouseTracking).
+    connect(m_terminal, &TuiTerminal::restarted, this, [this] { m_mouseReported = false; });
 
     // altScreen is a LocalTty concern (TuiScreen=true, InlineRegion=false); the
     // tty consumes it in start() to enter the right RawMode. No-op on

@@ -80,5 +80,7 @@ signals:
     void dataReceived(const QByteArray& bytes);   // raw keystrokes
     void sizeChanged();                            // SIGWINCH / resize
     void colorTierChanged();                       // §7.1: caps changed after construction
+    void restarted();                              // the peer is empty again: a browser page
+                                                   // that was reloaded. All modes are reset
     void closed();
 };

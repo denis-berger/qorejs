@@ -40,7 +40,8 @@ class TuiScreenBase : public TuiItem {
     // FIRST inbound byte decides: IAC means a stock telnet client, anything
     // else the §7.1 framed qorejs protocol), or an explicit "stream" /
     // "telnet" to skip the sniff. Host-knob, set beside ttyDevice as an
-    // initial property.
+    // initial property. A device may name its own in a property ttyProtocol
+    // (the one of Wui's Terminal does), which "auto" then takes.
     Q_PROPERTY(QString ttyProtocol READ ttyProtocol WRITE setTtyProtocol NOTIFY ttyProtocolChanged)
 
 public:

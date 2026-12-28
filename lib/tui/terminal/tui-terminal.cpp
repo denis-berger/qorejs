@@ -26,6 +26,7 @@ TuiTerminal::TuiTerminal(std::unique_ptr<TuiAnsiTty> tty, TuiTerminalConfig cfg,
         connect(m_tty.get(), &TuiAnsiTty::dataReceived,    this, &TuiTerminal::onTtyData);
         connect(m_tty.get(), &TuiAnsiTty::sizeChanged,     this, &TuiTerminal::onTtySizeChanged);
         connect(m_tty.get(), &TuiAnsiTty::colorTierChanged,this, &TuiTerminal::onTtyColorTierChanged);
+        connect(m_tty.get(), &TuiAnsiTty::restarted,       this, &TuiTerminal::onTtyRestarted);
         connect(m_tty.get(), &TuiAnsiTty::closed,          this, &TuiTerminal::closed);
     }
 }
@@ -72,6 +73,7 @@ void TuiTerminal::replaceTty(std::unique_ptr<TuiAnsiTty> tty)
         connect(m_tty.get(), &TuiAnsiTty::dataReceived,    this, &TuiTerminal::onTtyData);
         connect(m_tty.get(), &TuiAnsiTty::sizeChanged,     this, &TuiTerminal::onTtySizeChanged);
         connect(m_tty.get(), &TuiAnsiTty::colorTierChanged,this, &TuiTerminal::onTtyColorTierChanged);
+        connect(m_tty.get(), &TuiAnsiTty::restarted,       this, &TuiTerminal::onTtyRestarted);
         connect(m_tty.get(), &TuiAnsiTty::closed,          this, &TuiTerminal::closed);
     }
 }
@@ -309,6 +311,15 @@ void TuiTerminal::onTtyColorTierChanged()
     m_tier = m_tty ? m_tty->colorTier() : m_tier;
     m_forceFull = true;
     emit termResized(termSize());
+}
+
+// -----------------------------------------------------------------------------
+
+void TuiTerminal::onTtyRestarted()
+{
+    // The screen tells it about the mouse again, and renders (sizeChanged follows).
+    m_forceFull = true;
+    emit restarted();
 }
 
 // -----------------------------------------------------------------------------

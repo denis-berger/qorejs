@@ -144,6 +144,7 @@ signals:
     void mouseEvent(const tui::MouseEvent& ev);
     void interrupted();    // Ctrl-C (0x03) seen — Terminal stops the drain here
     void termResized(QSize newSize);   // tty sizeChanged relay -> Screen::onSigwinch
+    void restarted();      // the peer lost what it was sent: tell it all modes again
     void closed();
 
 private:
@@ -151,6 +152,7 @@ private:
     void onEscapeTimeout();                    // flushEscape + drain
     void onTtySizeChanged();                   // emit termResized (clamp is the Screen's job)
     void onTtyColorTierChanged();              // §7.1: refresh cached tier + force a full re-emit
+    void onTtyRestarted();                     // force a full re-emit, relay
     void drainEvents();                        // KeyParser -> keyEvent / mouseEvent / interrupted
     void appendCursorSequence(QByteArray& out, const TuiCursorInfo& ci,
                               int startRow) const;
