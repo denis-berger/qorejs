@@ -16,6 +16,9 @@
 set -u
 cd "$(dirname "$0")" || exit 1
 
+# Without a UTF-8 locale, as in a bare container, Qt warns on stderr and Tui draws in ASCII.
+[[ $(locale charmap 2>/dev/null) == UTF-8 ]] || export LC_ALL=C.UTF-8
+
 directive() {   # directive <name> <test>
     head -5 "$2" | sed -nE "s%^[[:space:]]*(//|#)[[:space:]]*$1:[[:space:]]*%%p" | head -1
 }
