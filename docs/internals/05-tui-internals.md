@@ -68,6 +68,10 @@ interface (`terminal/ansi-tty.h`) with several implementations, selected in the
 `StreamTty` and `TelnetTty` share the base `DeviceTty` (`device-ansi-tty.h`): it owns the
 device, and gives a peer up (`closed()`) that leaves more than 8 MiB unread.
 
+A second handshake to a `StreamTty` emits `restarted()`: the peer is empty again and has no mode set. The
+screen then sends the alternate screen, the mouse mode and a full frame. A device with a property
+`ttyProtocol` of its own (the one of Wui's `Terminal`, `lib/wui/wui-terminal.*`) decides what `"auto"` is.
+
 `LocalTtyAnsiTty` alone returns `ownsControllingTerminal() == true`: there is one
 controlling terminal per process, so at most one such `Screen` may exist. Every
 other impl returns `false` and multiplies freely — one `Screen` per socket, N on

@@ -47,6 +47,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/poll/` | [shared state](#shared-state) at its smallest: two short files, and a vote shows in every tab |
 | `examples/wui/settings/` | a form for the settings of a device: the page has only what was changed in it, `settings.qml` checks and saves all or nothing ([shared state](#shared-state)); a field with its error as a component, a `Fieldset` that is off |
 | `examples/wui/thermostat/` | a device with two faces, a wall panel (`/panel`) and a page for a phone, on one [shared state](#shared-state): a slider and buttons that move each other, an SVG gauge |
+| `examples/wui/terminal/` | [a terminal in the page](#terminal): a screen made with Tui that also runs in a real terminal, and lines of text with colors |
 | `examples/wui/tickets/` | a web application: tickets in an SQLite database, users, an address for every ticket and for the filter (`Router.Path`), [shared state](#shared-state) that shows a change in all tabs |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
@@ -716,6 +717,68 @@ matters: inside a hidden panel (`visible: false` on an ancestor) it goes
 quiet, and inside a `Route` it exists only for viewers on that route. Design:
 `plans/020-wui.md` §9.12a. Examples: `examples/wui/capabilities.qml`,
 `examples/wui/field-log.qml`, the dashboard's alarms.
+
+## Terminal
+
+`Terminal` is a terminal in the page. A Tui [`Screen`](../tui/README.md) draws on it, the same file that
+runs in a real terminal:
+
+```qml
+// app.qml
+import Wui
+
+Page {
+    Terminal { id: term; attrs: ({ "aria-label": "Processes" }) }
+    Processes { ttyDevice: term.device }        // Processes.qml: import Tui, a Screen
+}
+```
+
+The screen goes into a file of its own: Tui and Wui both have a `Label`, a `Button` and a `Terminal`.
+Its properties and signals are used as those of any other object, so the page and the screen can share
+what they show (`examples/wui/terminal/`).
+
+It also shows any other text with escape sequences, for example from a serial port:
+
+```qml
+Terminal { id: log; onTyped: (text) => serial.write(text) }
+// … log.write(serial.readAll())
+```
+
+| Member | |
+|---|---|
+| `device` | for the `ttyDevice` of a `Screen`. The screen owns it from then on; after its end `device` is a new one |
+| `columns`, `rows` | what fits in, as the browser measured it; 0 until then |
+| `write(data)` | shows a string, an `ArrayBuffer` or a typed array (UTF-8). A bare `\n` ends a line |
+| `typed(text)` | what the user typed or pasted, as a terminal sends it: `"\r"` for Enter, `"\x1b[A"` for the arrow up. Nothing is shown by itself |
+
+**Size, font and colors** are set by CSS. As many cells as fit into the box are used, and a new size of the
+box is a new size of the terminal. Without a stylesheet it is as wide as its parent and 24 lines high.
+
+```css
+qore-terminal { height: 100vh; font: 13px/16px monospace; --terminal-background: #000; }
+```
+
+The colors are `--terminal-foreground`, `--terminal-background` and `--terminal-0` to `--terminal-15`.
+
+**Keyboard.** A terminal needs Tab for itself. Escape, Escape, Tab goes on to the next element of the page,
+Escape, Escape, Shift+Tab to the one before; say so on a page that is used without a mouse.
+`focus()` puts the keyboard into the terminal.
+
+**Mouse.** It goes to a screen that asks for it (`mouseMode`), and with Shift it selects text all the same.
+Without that it always selects text.
+
+**After a reload or a lost connection** a `Screen` draws everything again, and the last 64 KB that
+`write()` was given are shown again. A browser that is too slow for the output misses some of it and
+then starts anew in the same way.
+
+**Limits**
+
+- It understands what Tui sends, and not all that programs for a terminal use: no scrollback, no scroll
+  regions, no answers to requests. For a shell or `vim`, put Tui's own
+  [`Terminal`](../tui/03-widgets.md#terminal) into a `Screen`, and that on this one. Whoever can open the
+  page then has that shell: do it only behind a [login](../tui/15-device-state.md#browser-login).
+- What is shown is only ever text. Titles, links and the clipboard sequences in it are ignored.
+- One browser for each terminal: on a page with `--broadcast` it says that it is not shown.
 
 ## Forms: the two-way idiom
 

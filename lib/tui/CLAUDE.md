@@ -62,6 +62,11 @@ dialog can open.
 - What is written to a remote terminal before its handshake is lost: mode switches go out
   from `doRender()` too (`syncMouseTracking()`). During construction `tty()` may still be
   the terminal the host was started from: write nothing before `m_initDone`.
+- A peer may start anew at any time (`TuiAnsiTty::restarted`, a page that was reloaded): a mode
+  that is sent once has to be sent again then, as `m_mouseReported` is.
+- `lib/wui/web/terminal.js` shows what `ansi-emitter.cpp` and `restore-sequences.h` send. A new
+  sequence goes there too, and into `tests/test-wui-terminal.js`; so does the table in
+  `unicode-width.cpp`.
 - `applyAttachedProps()` works out the whole Yoga style of an item before every layout, from
   its `Tui.*` hints, its explicit size and what the widget's constructor had set. Set flex,
   size and margins nowhere else, and each value once: two different ones per frame make Yoga

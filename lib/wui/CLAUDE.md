@@ -36,6 +36,10 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
 - A write the control could not have made (`readOnly`, disabled `Fieldset`, no such
   `Option`) is dropped and answered with the device's value, not counted; only what
   no honest browser sends is a violation. Tests: `tests/test-wui-sync.qml`.
+- `Terminal` (`wui-terminal.*`, `web/terminal.js`) and Tui know nothing of each other: between them
+  is a `QIODevice` with the frames of `StreamTty`. What it shows is not to be trusted: text nodes
+  only, never an answer to a request in it (that would arrive as typed text). Tests:
+  `tests/test-wui-terminal.js`, in Chrome `tests/tui/test-wui-terminal.sh`.
 - Thread-per-connection parked (§9.6a): only a synchronous handler stalls —
   cure it with a `Worker`.
 - CLI web view (`lib/cli-web`) calls `core.exec` only, never `dispatch`; write

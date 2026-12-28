@@ -16,7 +16,8 @@ struct Range {
 
 // East Asian Wide and Fullwidth characters, and emoji, of Unicode 16. A table of our
 // own: wcwidth() knows them only with a UTF-8 locale, and an embedded system often has
-// no locale files at all.
+// no locale files at all. lib/wui/web/terminal.js has a copy (tests/test-wui-terminal.js
+// compares them).
 constexpr Range kWide[] = {
     {0x1100, 0x115F}, {0x231A, 0x231B}, {0x2329, 0x232A}, {0x23E9, 0x23EC}, {0x23F0, 0x23F0},
     {0x23F3, 0x23F3}, {0x25FD, 0x25FE}, {0x2614, 0x2615}, {0x2630, 0x2637}, {0x2648, 0x2653},

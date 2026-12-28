@@ -587,10 +587,10 @@ native scrollback above the live region.
 ## Web pages (`Wui`)
 
 `qorejs --serve-web examples/wui/<file>.qml`, then open the address it prints. What each of them
-shows is in [`docs/wui/README.md`](../docs/wui/README.md#running): `hello.qml`, `todo.qml`,
+shows is in [`docs/wui/README.md`](../docs/wui/README.md#examples): `hello.qml`, `todo.qml`,
 `dashboard.qml`, `hooks.qml`, `cli-admin.qml` (with `admin-tree.js` and `AdminDevice.qml`),
-`capabilities.qml`, `field-log.qml` and `device-app.qml`. `poll/`, `settings/`, `thermostat/` and
-`tickets/` are applications of several files; how to start them is at the top of their `app.qml`.
+`capabilities.qml`, `field-log.qml` and `device-app.qml`. `poll/`, `settings/`, `terminal/`,
+`thermostat/` and `tickets/` are applications of several files; how to start them is at the top of their `app.qml`.
 
 ------|--------------|
 | `hello.qml` | A counter and a text field. |

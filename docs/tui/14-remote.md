@@ -56,6 +56,8 @@ pick the default for anything that leaves the box.
   when that comes later than a second. To skip the guess, a host sets
   `ttyProtocol: "telnet"` or `"stream"` beside `ttyDevice`; over `ws://` it is always
   the stream.
+- A second handshake on the same connection is from a client that lost what it had: it is sent
+  everything again. [`Terminal`](../wui/README.md#terminal) of Wui does that after a reload of its page.
 - The size a client names is used up to 1000 columns and 500 rows.
 - `--remote-ui` grabs the *local* terminal (raw mode, alt-screen, SIGWINCH, and
   crash-safe restore) via `LocalTerminal`, sends the handshake, mirrors the

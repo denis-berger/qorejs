@@ -1,0 +1,77 @@
+/* `Terminal` of Wui. An app's own stylesheet comes after this one: it sets the size, the
+   font and the colors on `qore-terminal`, for example
+     qore-terminal { height: 100vh; font: 13px/16px monospace; --terminal-background: #000; } */
+qore-terminal {
+    --terminal-foreground: #d6d9de;
+    --terminal-background: #14161a;
+    display: block;
+    position: relative;
+    box-sizing: border-box;
+    height: calc(24 * 16px + 1rem);
+    padding: 0.5rem;
+    overflow: hidden;
+    color: var(--terminal-foreground);
+    background: var(--terminal-background);
+    font: 14px/16px "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    font-variant-ligatures: none;
+    text-align: left;
+    direction: ltr;
+    cursor: text;
+}
+qore-terminal:focus { outline: none; }
+qore-terminal:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
+qore-terminal .qore-view { position: relative; }
+qore-terminal .qore-row { position: relative; white-space: pre; }
+qore-terminal .qore-w1, qore-terminal .qore-w2 {
+    display: inline-block;
+    width: 1ch;
+    height: 1lh;
+    overflow: hidden;
+    vertical-align: top;
+    text-align: center;
+}
+qore-terminal .qore-w2 { width: 2ch; }
+
+qore-terminal .qore-cursor {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1ch;
+    box-sizing: border-box;
+    border: 1px solid currentColor;
+    pointer-events: none;
+}
+qore-terminal:focus-within .qore-cursor { border: 0; background: currentColor; opacity: 0.5; }
+qore-terminal:focus-within .qore-cursor.qore-bar { width: 2px; opacity: 1; }
+qore-terminal:focus-within .qore-cursor.qore-line { top: auto; height: 2px; opacity: 1; }
+qore-terminal:focus-within .qore-blink { animation: qore-blink 1.1s steps(2, jump-none) infinite; }
+@keyframes qore-blink { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { qore-terminal .qore-blink { animation: none !important; } }
+
+/* Measured, never seen. */
+qore-terminal .qore-probe { position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre; pointer-events: none; }
+/* At the cursor, and seen only while an input method composes a word in it. A phone zooms
+   in on a font below 16px. */
+qore-terminal .qore-input {
+    position: absolute;
+    width: 1ch;
+    height: 1lh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    resize: none;
+    overflow: hidden;
+    white-space: pre;
+    font: inherit;
+    font-size: max(16px, 1em);
+    color: transparent;
+    background: transparent;
+    caret-color: transparent;
+    pointer-events: none;
+}
+qore-terminal .qore-composing {
+    width: 20ch;
+    color: var(--terminal-background);
+    background: var(--terminal-foreground);
+}

@@ -1,6 +1,6 @@
 # TUI in a browser — a terminal as an element of WUI
 
-Status: **slice 1 started** (2026-12-28). Decisions: §7.
+Status: **slice 1 done** (2026-12-28), slices 2-4 open. Decisions: §7.
 Builds on `plans/020-wui.md` (client hooks), `plans/011-tui-terminal-abstraction.md` (`ttyDevice`,
 `StreamTty`) and, for the demo page, `plans/034-wui-github-pages.md`.
 
@@ -52,7 +52,7 @@ Not tried: Firefox, Safari, a phone, a TUI served by `--serve-web`.
 import Wui
 Page {
     Terminal { id: term; attrs: ({ "aria-label": "Gallery" }) }
-    Gallery { ttyDevice: term.device; ttyProtocol: "stream" }
+    Gallery { ttyDevice: term.device }
 }
 ```
 
@@ -63,26 +63,29 @@ Screen ── StreamTty ── term.device (QIODevice) ── push / emit ──
 
 - **`device` is a `QIODevice`**, so `Wui` and `Tui` know nothing of each other, as now. TUI needs no new
   way in: `ttyDevice` and the protocol of `StreamTty` (keys, resize, handshake) are what `--serve` uses.
+  The device says itself that it speaks this protocol, so a document need not.
 - **Nothing is drawn before the browser is there.** `StreamTty` waits for the handshake, which has the
   size in cells and the colors. The first HTML from the server has an empty box.
-- **For other streams**: `write(data)` and the signal `typed(text)`, for a serial line or RTT.
+- **For other streams**: `write(data)` and the signal `typed(text)`, for a serial line or RTT. The last
+  64 KB are kept for a page that is reloaded.
 - **Output becomes text in C++**, with a decoder that keeps half a character until the rest comes.
   What is written within 16 ms goes out as one message.
 - **`terminal.js` is a file of the module**, like `capabilities.js`: a page without a `Terminal` does not
   load it. It understands what `ansi-emitter.cpp` and `restore-sequences.h` send, and skips every other
   sequence. It repaints only the lines that changed.
-- **A size in cells** comes from a measured character and a `ResizeObserver`, or from `cols` and `rows`
-  if the document sets them.
+- **A size in cells** comes from a measured character and a `ResizeObserver`. CSS sets the size of the box,
+  and nothing else does: a number of columns set by the document would be a second truth.
 - **Input**: keys, text of an input method, paste (as text, control characters removed), mouse and
   wheel when the application asked for the mouse. Without that the mouse selects text.
 
-Two things have to change in TUI:
+Two things had to be solved:
 
 - **A second handshake must draw everything.** After a reload the browser is empty, but the size and the
-  colors are the same, so today `present()` finds no difference and the page stays empty. Tried over a
-  socket: the first handshake is answered with 258 bytes, a second one with none.
+  colors are the same, so `present()` found no difference and the page stayed empty. Now `StreamTty` tells
+  the screen (`restarted()`), which sends its modes and a full frame (`test-tui-streamtty-restart.js`).
 - **Leaving with Tab.** TUI uses Tab itself, so a page with a terminal is a trap for the keyboard. A way
-  out is needed that the page names, for example Ctrl+Shift+Tab, or Escape and then Tab.
+  out is needed that the page names. Browsers keep Ctrl+Shift+Tab for themselves, and a single Escape
+  belongs to the application: it is Escape, Escape, Tab.
 
 ### Safety
 
@@ -151,3 +154,15 @@ page is a decision about security first.
 ## Status record
 
 §2 is from a scratch copy; of it only the change to `present()` is in the repo.
+
+**Slice 1** (2026-12-28): `lib/wui/wui-terminal.*`, `lib/wui/web/terminal.{js,css}`, `examples/wui/terminal/`,
+`docs/wui/README.md#terminal`. Found on the way and fixed: a second handshake (above).
+
+- `tests/test-wui-terminal.js`: `terminal.js` and `VtParser` get the same bytes and must have the same
+  picture; character widths, keys, mouse, copy, output faster than the browser, a `Screen` on it.
+- `tests/tui/test-wui-terminal.sh`: the example over `--serve-web`; with `QOREJS_WEB_SMOKE=1` in Chrome with
+  real keys and mouse, a reload, a lost connection, other sizes.
+- Tried by hand: Ctrl+C in the terminal, `Qt.quit()` in the document and a `Terminal` that is removed leave
+  the server running. A `Qt.quit()` in a served document does nothing, which matters for §5.
+
+Not tried: Firefox, Safari, a phone.
