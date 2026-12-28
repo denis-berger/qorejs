@@ -84,6 +84,16 @@
         });
     }
 
+    // An example that starts must not take the cursor out of the source. Chrome refuses that by
+    // itself in newer versions (159 does, 156 does not).
+    function keepFocusOut() {
+        const focus = HTMLElement.prototype.focus;
+        HTMLElement.prototype.focus = function (options) {
+            const used = navigator.userActivation && navigator.userActivation.hasBeenActive;
+            if (used || document.hasFocus()) focus.call(this, options);
+        };
+    }
+
     // What scripts print and what goes wrong in them, for the page. It stays on the
     // console, too. An error is one line here: "hooks.js:16 ReferenceError: ...".
     function report(tell) {
@@ -108,6 +118,7 @@
         report((message) => port.postMessage(message));
         const tab = makeTab(address, (message) => port.postMessage(message));
         keepLinks(tab);
+        keepFocusOut();
         let socket = null;
         function Socket() {
             socket = this;

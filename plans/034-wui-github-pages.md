@@ -226,8 +226,8 @@ it, Reset takes the changes back.
   it is `#hello`. A link is checked before it is shown: names, sizes (1 MiB unpacked), a `.qml` first.
 - **Storage** is one entry per example and one for the last link. A pane has an origin of its own and
   cannot read it.
-- Chrome refuses TodoMVC's autofocus and logs it as an error. That is wanted, since Run would else take
-  the cursor out of the source.
+- TodoMVC's autofocus must not take the cursor out of the source with every Run. Chrome 159 refuses it by
+  itself, 156 does not, so `pane.js` does (`keepFocusOut()`, 2026-12-28).
 - Found on the way: `wui.js` reported an error in a hook by its `stack`, which has no message in
   Firefox. It now gives the console the error itself.
 

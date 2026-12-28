@@ -99,8 +99,6 @@ ws.message.connect(function (text) {
     } else if (m.method === "Runtime.exceptionThrown") {
         problems.push(p.exceptionDetails.exception ? p.exceptionDetails.exception.description : p.exceptionDetails.text);
     } else if (m.method === "Log.entryAdded" && p.entry.level === "error") {
-        // TodoMVC's autofocus. Right so: running it must not take the cursor out of the source.
-        if (p.entry.text.indexOf("focus-without-user-activation") >= 0) return;
         // Chrome's word for what the field log's steps below want to see refused.
         if (/^Permissions policy violation: Geolocation/.test(p.entry.text)) return;
         problems.push(p.entry.text + " " + (p.entry.url || ""));
