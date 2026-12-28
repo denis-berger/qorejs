@@ -33,6 +33,11 @@
 - Wui examples to try and to change in the browser, without an installation:
   <https://denis-berger.github.io/qorejs/>.
 
+### Changed
+
+- `qorejs --serve`: `Qt.quit()` and `Qt.exit()` in a served `Screen` end its session. They did nothing but
+  warn. So a screen needs no signal `done()` any more to be used both in a terminal and served.
+
 ### Fixed
 
 - Tui: a client that sends a second handshake on the same connection gets everything again. It got

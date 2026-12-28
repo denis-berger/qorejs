@@ -44,7 +44,8 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - A `Screen` as the document of `--serve-web` (`probe.rootHas(url, "ttyDevice")`) is loaded by
   `web-screen.qml`, a `Page` with one `Terminal`: transport, login and lifetime are those of any page.
   Its end (`done`, Ctrl+C without `done`, `quitRequested`) closes with 4003, status `ended` in `wui.js`:
-  no reconnect, which would start it again. Test: `tests/tui/test-wui-screen.sh`.
+  no reconnect, which would start it again. Test: `tests/tui/test-wui-screen.sh`. `--serve` ends a
+  session by the same three; both tear down from the event loop, since a screen may quit in `load()`.
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
 - The client trusts nothing a device sends: `proxy.frameError(f)` before an

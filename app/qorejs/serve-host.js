@@ -204,6 +204,10 @@ function servePeer(device, peer, refuse, closeTransport) {
     // `property string principal` gets a harmless Qt warning, docs that branch
     // declare it.
     var props = { ttyDevice: device };
+    // From the event loop: it may quit while it loads, when it is not in `live` yet.
+    s.quitRequested.connect(function (code) {
+        setTimeout(function () { teardown(s, code ? "Qt.exit(" + code + ")" : "Qt.quit()"); }, 0);
+    });
     // Telnet is a matter of raw TCP. Left to guess, the Screen would take a ws
     // client on a slow link for one, before its handshake is here.
     if (peer) props.ttyProtocol = "stream";
@@ -218,7 +222,7 @@ function servePeer(device, peer, refuse, closeTransport) {
     live.push({ session: s, close: closeTransport || null });
 
     // A `done`-emitting payload (e.g. 'q') ends the session; a client disconnect
-    // (closed) ends it from the other direction. Qt.quit() in a payload ends nothing.
+    // (closed) ends it from the other direction. So does Qt.quit() in a payload (above).
     // Signals cross the engine seam through on().
     var hasDone = s.on("done", function () { teardown(s, "quit"); });
     s.on("closed", function () { teardown(s, "client gone"); });

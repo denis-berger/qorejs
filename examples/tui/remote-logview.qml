@@ -25,7 +25,7 @@ import LogView
 // keystrokes. Set `originFilter: ""` below and reconnect to watch them merge.
 //
 // Quit with q (or Ctrl-C). Dual-mode like remote-dashboard.qml: served, it emits
-// `done` and lets the host tear the session down; Qt.quit() would end nothing there.
+// `done` and lets the host tear the session down.
 Screen {
     id: root
     signal done()
@@ -78,7 +78,7 @@ Screen {
     onKeyPressed: (key, text) => {
         if (text === "q") {
             Log.muteChain(false);
-            if (root.served) root.done();      // never Qt.quit() when served
+            if (root.served) root.done();
             else Qt.exit(0);
             return;
         }

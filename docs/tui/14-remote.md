@@ -96,8 +96,8 @@ applies: a [login](15-device-state.md#browser-login), https, a [web server in fr
 a session that survives a reload or a lost connection, `--shared-state` for what all of them have in
 common. What the browser's terminal can do and how to select text in it: [`Terminal`](../wui/README.md#terminal).
 
-- **It ends** with the signal `done()`, with `Qt.quit()` or `Qt.exit()`, and if the screen has no
-  `done()` with Ctrl+C. That ends this one session. The page says so, and a reload starts the screen again.
+- **When the screen ends**, as [with `--serve`](#writing-a-servable-screen), the page says so, and a reload
+  starts it again.
 - **`property string principal`** in the screen gets the name of who has logged in.
 - Not with `--broadcast`: each browser has a size of its own. `QOREJS_SERVE_DOCS` and the log channel are
   for `--serve` only.
@@ -105,31 +105,32 @@ common. What the browser's terminal can do and how to select text in it: [`Termi
 
 ## Writing a servable Screen
 
-With `--serve`, `Qt.quit()` in a `Screen` ends nothing: the host goes on, and so does the session,
-with a warning. (`exit()` is not even installed in a session engine: one client must not end
-the host of the others.) Signal completion instead and let the host tear the
-session down. A `Screen` served this way typically declares a `done()` signal and
-emits it on its quit key:
+`Qt.quit()` and `Qt.exit()` end the program in a terminal, and the one session of a served
+`Screen`: the host and the screens of others go on. So the same file works both ways:
+
+```qml
+Screen {
+    onKeyPressed: (key, text) => { if (text === "q") Qt.quit() }
+    // ...
+}
+```
+
+Ctrl+C ends the session, too. A screen that wants to decide that itself declares a signal
+`done()`: then only `done()` and `Qt.quit()` end it, and Ctrl+C arrives as the signal `interrupted` (in a
+terminal of its own, `quitOnInterrupt: false` does that):
 
 ```qml
 Screen {
     id: root
     signal done()
-    onKeyPressed: (key, text) => { if (text === "q") root.done() }
-    onInterrupted: root.done()          // Ctrl-C arrives as a signal, not a kill
+    onInterrupted: if (!root.unsaved) root.done()
     // ...
 }
 ```
 
-To make one file work **both** served and standalone, branch on `ttyDevice`
-(non-null only when a host injected a socket):
-
-```qml
-function quit() {
-    if (ttyDevice) root.done()          // served: let the host tear us down
-    else Qt.exit(0)                     // local: end the single process
-}
-```
+`exit()` of qorejs is not there in a served screen. A host of your own that gives a `Screen` its
+`ttyDevice` without a [`Session`](../qorejs/07-async.md#session) knows nothing of this: there `Qt.quit()`
+ends the whole process, and `done()` is the way (`examples/remote-screen.js`).
 
 Two complete dual-mode examples, both servable and runnable locally:
 

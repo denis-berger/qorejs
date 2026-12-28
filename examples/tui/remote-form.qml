@@ -25,8 +25,7 @@ import Tui
 //
 // Dual-mode quit, like remote-dashboard.qml: when served, `ttyDevice` is set, so
 // quitting emits `done` and lets the --serve host tear this session down and wait
-// for the next client; Qt.quit() would end nothing there. Standalone it just exits
-// the process.
+// for the next client. Standalone it just exits the process.
 //
 // Esc quits rather than 'q': a focused Input would eat the 'q'.
 
