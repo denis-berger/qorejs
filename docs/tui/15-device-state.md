@@ -399,9 +399,9 @@ cert lists. Device certs last 825 days (`--days`), the longest iOS accepts.
 Keep `ca-key.pem` private: it can issue a cert for any device.
 
 **Payload size.** The build writes `build-wasm/web/qorejs.wasm` optimized for
-size and without debug info (~8.4 MB; the build tree keeps the ~35 MB debug
+size and without debug info (~9.5 MB; the build tree keeps the ~60 MB debug
 build), plus gzip siblings of the larger files that the device sends
-compressed: about 2.7 MB of wasm on the wire. To save flash, ship only the
+compressed: about 3 MB of wasm on the wire. To save flash, ship only the
 `.gz` copies of `qorejs.wasm` and `qorejs.js`: every browser accepts gzip.
 `-DQOREJS_WASM_WEB_OPTIMIZE=OFF` keeps the debug build in `web/` too.
 

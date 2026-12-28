@@ -1,6 +1,6 @@
 # TUI Skins
 
-A **theme** ([theming.md](11-theming.md)) recolors widgets and swaps their chrome
+A **theme** ([Theming](11-theming.md)) recolors widgets and swaps their chrome
 characters. A **skin** goes further: it changes *how a widget draws and sizes
 itself* — its whole appearance — while the widget keeps its state, behavior,
 bindings, and signal handlers unchanged.

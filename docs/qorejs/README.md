@@ -26,7 +26,7 @@ zero marginal footprint on systems already shipping Qt6. Start with the
   wrapper deltas (added constructors, renamed methods, enums).
 - **[The `Qore` namespace](06-qore-namespace.md)** — `Sys` / `Crypto` / `Bytes` /
   `Fs` / `Mime`, and the optional `Qore.Network` / `Sql` / `DBus` / `Serial` / `HttpServer`
-  plugins.
+  / `Bluetooth` / `JLink` plugins.
 
 ### Behaviour
 - **[Async & the event loop](07-async.md)** — auto-quit, signals,

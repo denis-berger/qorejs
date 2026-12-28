@@ -77,8 +77,8 @@ code — they're the shape of the platform.
   [Modules § ES modules](04-modules.md#es-modules).
 - **In QML mode use `Qt.exit()`, not `exit()`.** The `Qore` / `Tui` modules are
   host-agnostic and must also run under `qoreml`, which defines no JS globals.
-- **`process()` is JS-mode-only.** QML swallows throws from `Component.onCompleted`,
-  so the hard-exit sentinel can't unwind there — in QML use `parse()` + `isSet()`.
+- **`QCommandLineParser` is a global of qorejs only.** `process()` ends a QML document as it
+  does a script ([CLI arguments](09-cli-args.md#process-is-terminal)), but `qoreml` has no such class.
 
 ## Where these come from
 

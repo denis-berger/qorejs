@@ -108,7 +108,7 @@ never reflows layout.
 | border    | `borderStyle`    | `single`, `double`, `rounded`, `thick`, `ascii`, `none` |
 | button    | `buttonStyle`    | `brackets` `[ ]`, `angles` `< >`, `arrows` `❮ ❯`, `guillemets` `« »` |
 | toggle    | `toggleStyle`    | `brackets` `[✓]`/`[ ]`, `parens` `(•)`/`( )`, `boxes` `[■]`/`[ ]` |
-| scrollbar | `scrollbarStyle` | `half-block` `▐`, `full-block` `█`, `pipe` `\|` |
+| scrollbar | `scrollbarStyle` | `half-block` `▀▄█`, `full-block` `█`, `pipe` `\|` |
 | marker    | `markerStyle`    | `chevron` `>`, `arrow` `→`, `star` `*` |
 
 ```qml
@@ -132,7 +132,7 @@ The `marker` preset only applies to a `List` that has **not** set an explicit
 - **`true`** — force Unicode presets.
 - **`false`** — force the ASCII fallback for every glyph role, regardless of the
   palette (`double`/`rounded`/`thick` borders collapse to `+`/`-`/`|`, `❮ ❯`
-  buttons to `< >`, `▐` thumb to `|`, etc.).
+  buttons to `< >`, `▀▄█` thumb to `|`, etc.).
 
 It is independent of color depth — you can run truecolor colors with ASCII
 glyphs on a capable terminal that lacks a Unicode locale:

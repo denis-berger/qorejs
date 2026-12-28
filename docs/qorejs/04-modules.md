@@ -58,15 +58,14 @@ print(greet("world"))
 
 ## The `qore:<name>` scheme
 
-`require('qore:<name>')` loads a first-party Qt-module **plugin** — the optional
-`Qore.Network` / `Sql` / `DBus` / `Serial` bindings. It bypasses file resolution
+`require('qore:<name>')` loads a first-party **plugin**, one of the optional
+`Qore.*` bindings in the table below. It bypasses file resolution
 entirely: qorejs dlopens the plugin under its QML import paths and returns a
 namespace of `Q`-prefixed constructors, installing **no globals**.
 
 ```js
 const Net = require("qore:network")
 const sock = new Net.QTcpSocket()
-// ...or Sql, DBus, Serial
 ```
 
 | `require(...)` | Plugin | Needs |
@@ -75,8 +74,10 @@ const sock = new Net.QTcpSocket()
 | `'qore:sql'`     | `Qore.Sql`     | Qt Sql |
 | `'qore:dbus'`    | `Qore.DBus`    | Qt DBus |
 | `'qore:serial'`  | `Qore.Serial`  | Qt SerialPort |
+| `'qore:httpserver'` | `Qore.HttpServer` | Qt HttpServer, Qt WebSockets |
 | `'qore:bluetooth'` | `Qore.Bluetooth` | Qt Bluetooth (BLE central; BlueZ D-Bus backend on Linux) |
 | `'qore:jlink'`   | `Qore.JLink`   | Qt Network (SEGGER's `libjlinkarm.so` is dlopen'd at runtime, never linked) |
+| `'qore:lognet'`  | `Log.Net` (see [Logging](14-logging.md#network-sink-networkbackend)) | Qt Network |
 
 If a plugin isn't shipped in the build (its `QOREJS_BUILD_*` was `OFF`),
 `require` throws at the call site. The same bindings are also available

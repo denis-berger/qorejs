@@ -89,7 +89,7 @@ class JsTcpSocket : public QTcpSocket {
 public:
     static void setTracker(EventTracker* t) { s_tracker = t; }
     Q_INVOKABLE JsTcpSocket();
-    // …mirror QAbstractSocket enums, re-expose QIODevice methods…
+    // …re-expose QIODevice methods; QAbstractSocket's Q_ENUMs are inherited…
 private:
     void retainTracker();                 // s_tracker->retain()  on connect
     void releaseTracker();                // s_tracker->release() on disconnect
@@ -124,9 +124,8 @@ the single place that turns in-binary wrappers into JS globals. Its
    ```cpp
    g.setProperty("QFile", engine.newQMetaObject(&JsFile::staticMetaObject));
    ```
-   `newQMetaObject` surfaces the class's *own* `Q_ENUM`s (why base-class enums are
-   mirrored onto the wrapper). Singletons go through `newQObject()` +
-   `copyEnumsToJsValue()`.
+   `newQMetaObject` surfaces the `Q_ENUM`s of the class and of its base classes.
+   Singletons go through `newQObject()` + `copyEnumsToJsValue()`.
 
 The companion `register-qml-bindings.cpp` (`registerQmlBindings()`) registers the
 async types that keep the loop alive (`Process`, `FileSystemWatcher`) as
@@ -136,9 +135,10 @@ here — they self-register in their own plugin entrypoints ([Plugins](03-plugin
 ## Worked example — add a `QFoo` global
 
 1. **Write the wrapper.** `lib/qt-bindings/js-foo.h` (header-only is fine for a
-   thin one), picking the style above. Mirror any base-class enums with a fresh
-   `Q_ENUM`. Validate arguments with `engine.throwError(QJSValue::TypeError, msg)`
-   — never throw C++ exceptions.
+   thin one), picking the style above. Mirror an enum with a fresh `Q_ENUM`
+   only if the wrapper does not inherit from its owner, or Qt declares it without
+   `Q_ENUM`. Validate arguments with `engine.throwError(QJSValue::TypeError, msg)` — never
+   throw C++ exceptions.
 2. **Register it.** In `register-all.cpp`: add `#include "js-foo.h"` and, inside
    `registerQtBindings`, `g.setProperty("QFoo", engine.newQMetaObject(&JsFoo::staticMetaObject));`
    (or `newQObject()` for a singleton). Sources are globbed, so no CMake edit is

@@ -83,10 +83,9 @@ diff/force logic. `TuiScreenBase` parses input bytes → `KeyEvent`s and renders
 cells → ANSI through it. Terminal restore sequences live in
 `restore-sequences.h`; raw-mode entry/exit in `raw-mode.*`.
 
-This is a **partially-landed** effort — see
-[`plans/011-tui-terminal-abstraction.md`](../../plans/011-tui-terminal-abstraction.md)
-for what's done (Slices A/A.1/A.2/B, §5/§5.2/§5.3, §6 registry) and what remains
-(client-size handshake §7.1, console→Log fold §7.2, worker-guard dissolution §7.3).
+The design and its record are in
+[`plans/011-tui-terminal-abstraction.md`](../../plans/011-tui-terminal-abstraction.md).
+What remains is a thread per connection (§7.3), and with it the end of the worker-thread guard.
 
 The `s_active` singleton is now a `QSet<TuiScreenBase*>` registry (§6): the
 one-per-process guard relaxed to **one-controlling-terminal-per-process** (keyed

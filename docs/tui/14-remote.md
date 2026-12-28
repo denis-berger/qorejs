@@ -225,6 +225,7 @@ served document: the `--remote-ui` client is a plain ANSI renderer with no local
 widget tree, so the pane has to be drawn server-side.
 
 ```qml
+import QtQml
 import Tui
 import LogView
 Screen {

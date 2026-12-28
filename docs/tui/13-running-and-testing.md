@@ -65,7 +65,7 @@ If you crash often during development, run inside a fresh shell or a `tmux`/
 
 **Do not `console.log` from a fullscreen `Screen`.** Under qorejs `console.log`
 writes to stdout, which is the alternate screen — the text lands *on top of*
-your UI (and is wiped on the next frame). Options:
+your UI and stays there: a frame draws only the cells that changed. Options:
 
 - Run an [`InlineRegion`](09-inline-mode.md) instead — it redirects
   `console.log`/`warn`/`error` into the native scrollback above the live region
@@ -137,7 +137,7 @@ QOREJS_TTY=buffer qorejs test-input.qml
 
 ```qml
 Screen {
-    Input { id: in; focus: true; onAccepted: { console.error(text); Qt.exit(0) } }
+    Input { focus: true; onAccepted: { console.error(text); Qt.exit(0) } }
     Component.onCompleted: { ttySendInput("hi\r") }   // types "hi" + Enter, headless
 }
 ```

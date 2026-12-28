@@ -13,7 +13,7 @@ the rest of the codebase is built to satisfy. `CLAUDE.md § Architecture decisio
 | Qt | 6.5+ (developed on 6.8) | |
 | License | MIT | |
 | Engine | `QQmlEngine` (V4) | Not `QJSEngine` — the `QQmlEngine` gives the `Qt` namespace, `qmlRegisterType`, and property bindings for free. Not `QQmlApplicationEngine` — that pulls QtQuick assumptions and a heavier startup. |
-| Binary links | **only `Core` + `Qml`** | Zero marginal footprint on a device already shipping Qt6 QML. `Network`/`Sql`/`DBus`/`SerialPort` are linked only by the optional dlopen'd `Qore.*` plugins, never by the binary. Verify with `ldd ./build/qorejs`. |
+| Binary links | **only `Core` + `Qml`** | Zero marginal footprint on a device already shipping Qt6 QML. Other Qt modules are linked only by the optional dlopen'd `Qore.*` plugins, never by the binary. Verify with `readelf -d ./build/qorejs`; `ldd` also shows `libQt6Network`, which Qt Qml needs itself. |
 
 **The design principle, from a builder's angle.** *The JS API surface is Qt's API
 surface.* There is no Python/Node-style renaming layer. A binding's job is only to
@@ -49,12 +49,19 @@ QML plugins — dlopen'd off the import path, linked by NO binary:
   tui-module      ──▶ Qt6::Core, Qt6::Qml, ${YOGA_LIBRARY}
   tuiqml-module   ──▶ (pure QML — imports Tui)
   qore-qml-module ──▶ Qt6::Core, Qt6::Qml              (zero qore-core)
-  log-module      ──▶ Qt6::Core, Qt6::Qml              (zero qore-core)
+  log-module      ──▶ qorelog (libqorelog.so), Qt6::Qml          (zero qore-core)
+  log-net-module  ──▶ qorelog-net (libqorelog-net.so), Qt6::Qml  (zero qore-core)
   logview-module  ──▶ (pure QML — imports Tui + Log)
+  wui-module      ──▶ Qt6::Core, Qt6::Qml              (zero qore-core)
+  cliweb-module   ──▶ (pure QML — imports Wui)
   qore-network-module ──▶ qore-core, Qt6::Network
   qore-sql-module     ──▶ qore-core, Qt6::Sql
   qore-dbus-module    ──▶ qore-core, Qt6::DBus
   qore-serial-module  ──▶ qore-core, Qt6::SerialPort
+  qore-httpserver-module ──▶ qore-core, Qt6::HttpServer, Qt6::WebSockets, Qt6::Network
+  qore-bluetooth-module  ──▶ qore-core, Qt6::Bluetooth, Qt6::DBus
+  qore-jlink-module      ──▶ qore-core, Qt6::Network
+  qore-lognet            ──▶ qorelog-net, Qt6::Qml     (zero qore-core)
 ```
 
 Three layers, three roles:
@@ -80,6 +87,8 @@ qorejs surface a dlopen'd `Qore.*` plugin is allowed to touch*:
 | `promise.{h,cpp}` | `signalToPromise` (`installPromise`) + the tracker bridge. |
 | `hard-exit.h` | header-only sentinel for synchronous terminal abort ([exit](04-runtime-and-events.md#exit--two-kinds)). |
 | `js-call.{h,cpp}` | `evaluateJs`/`importJs`/`JsCaller` — run JS from C++ and learn whether it returned or threw. |
+| `js-args.{h,cpp}` | Checks and conversions of script arguments that the bindings share. |
+| `accept-guard.h` | Keeps a listening server going when the process is out of files. |
 | `gc-pin.h` | `GcPin` — keeps a binding object with a live resource from the GC, and deletes it with its engine. |
 | `js-io-device.h` | `JsIoDevice` — the `QIODevice.*` open-mode enum mirror. |
 | `register-util.{h,cpp}` | `copyEnumsToJsValue()` — patches `Q_ENUM`s onto singletons. |

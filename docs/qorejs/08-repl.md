@@ -74,7 +74,7 @@ runs it against the **live engine state** built at the prompt, and resolves a
 Promise with its result:
 
 ```js
-> var db = new QSqlDatabase(...)          // built at the prompt
+> var Sql = require('qore:sql'); var db = new Sql.QSqlDatabase("QSQLITE")   // built at the prompt
 > tui.open("db-browser.qml", { db: db }).then(function (row) {
 ...   console.log("picked " + row)
 ... })

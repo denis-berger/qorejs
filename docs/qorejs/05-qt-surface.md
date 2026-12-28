@@ -119,7 +119,7 @@ JSON-serialized messages. See
 ## Enum singletons: `Key` and `Mod`
 
 `Key` and `Mod` mirror the key/modifier codes used by the `Tui` input widgets
-and key handlers — e.g. `Key.Return`, `Key.Escape`, `Key.F1`, and
+and key handlers — e.g. `Key.Enter`, `Key.Escape`, `Key.F1`, and
 `Mod.Ctrl` / `Mod.Shift` / `Mod.Alt` / `Mod.Meta`. OR them as bit flags.
 
 ## Where classes differ
@@ -135,7 +135,7 @@ Names follow the Qt class behind each wrapper, so they are not the same everywhe
 
 ## Notes
 
-- Optional Qt modules (Network / Sql / DBus / SerialPort) are **not** eager
+- Optional Qt modules (Network, Sql, DBus, SerialPort, HttpServer, Bluetooth) are **not** eager
   globals — they live behind the `qore:<name>` plugins. See
   [The Qore namespace](06-qore-namespace.md).
 - Enums: a wrapper that *subclasses* the enum-owning Qt class inherits its

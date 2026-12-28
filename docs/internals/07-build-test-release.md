@@ -26,7 +26,7 @@ The build system is deliberately plain:
   uninstalled build tree and a non-`/usr` prefix both resolve `Tui`/`Qore.*`
   without `LD_LIBRARY_PATH`.
 - **Verify no QtQuick/GUI leaked in**: `ldd ./build/qorejs` — the binary must show
-  only `Core` + `Qml` (+ `libqore-core.so`).
+  only `Core`, `Qml`, the `Network` that Qt Qml needs itself, and `libqore-core.so`.
 
 ## Testing
 
@@ -43,7 +43,8 @@ Every `test-*.{js,mjs,qml,sh}` in `tests/` and `tests/tui/` has to **exit with 0
 three minutes (`-t`). The output of a failed test is shown; at the end come the failed and
 the skipped tests. A test that cannot run here prints a line that starts with `SKIP: ` and
 the reason. Tests run at the same time, so none may count on a port, a file name in `/tmp`
-or having the machine for itself.
+or having the machine for itself. Without a UTF-8 locale the runner sets `LC_ALL=C.UTF-8`, as
+Tui draws in ASCII otherwise.
 
 Two directives in the first five lines, after `//` or `#`:
 
@@ -88,7 +89,7 @@ on a build without plugins.
   (Qt 6.5+ auto-resolves latest). Remove any stray version in the same commit.
 - **In QML use `Qt.exit(code)`**, not the qorejs `exit()` global — the `Tui`/`Qore`
   modules must run under `qoreml`, which defines no JS globals.
-- **Docs**: user-facing in `docs/qorejs/` + `docs/tui/`; contributor-facing here
+- **Docs**: user-facing in `docs/qorejs/`, `docs/tui/`, `docs/wui/`; contributor-facing here
   in `docs/internals/`; `plans/` for design notes, numbered `NNN-<name>.md`
   in creation order (`plans/done/` when executed, same number);
   `CLAUDE.md` is the roadmap/architecture record.
@@ -115,7 +116,7 @@ Buildroot lacks (`BR2_PACKAGE_QOREJS_*` mirror the `QOREJS_BUILD_*` gates). See
 
 - **Commit on the current branch** — no branch-before-commit reflex — but **always
   ask before committing** (finishing a feature is not an implicit commit request).
-- **Omit the `Co-Authored-By` trailer** from commits and PR bodies.
+- **No trailers** in commits and PR bodies (`Co-Authored-By`, `Claude-Session` or any other).
 
 ## See also
 

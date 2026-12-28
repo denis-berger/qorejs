@@ -307,7 +307,7 @@ See `examples/tui/tui-fuzzy-finder.qml` for a working fuzzy finder.
 
 Multi-select list. A **cursor** (`currentIndex`) moves with the arrows
 independently of the selection; `Space` toggles the cursor row's checkbox
-(`[x]`/`[ ]`), and a mouse press toggles the clicked row. `Enter` emits
+(`[✓]`/`[ ]`, see [Glyphs](11-theming.md#glyphs)), and a mouse press toggles the clicked row. `Enter` emits
 `accepted`.
 
 | Member | Type | |

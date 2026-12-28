@@ -108,6 +108,7 @@ QPA platform, no QtGui) — by design.
 
 ## Notes
 
-- Verify the no-QtQuick link with `ldd build/qorejs` — it should show only
-  `libQt6Core` / `libQt6Qml`, never `libQt6Gui` / `libQt6Quick`.
+- Verify the no-QtQuick link with `ldd build/qorejs` — it should show
+  `libQt6Core`, `libQt6Qml` and what that needs itself (`libQt6Network`), never
+  `libQt6Gui` / `libQt6Quick`.
 - See also: `buildroot/` and the top-level `CMakeLists.txt`.

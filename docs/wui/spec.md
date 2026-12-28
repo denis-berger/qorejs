@@ -24,8 +24,8 @@ Two halves:
 
 | prop | type | semantics |
 |---|---|---|
-| `text` | string | The element's text content; replaces children text. `""` and `0` are sent and applied (unset = absent, 020-wui.md §9.17). |
-| `html` | string | Sanitized inline markup content. Server sanitizes; the client applies verbatim. |
+| `text` | string | A leading text node, before `html` and the children; a change touches only that node. `""` and `0` are sent and applied (unset = absent, 020-wui.md §9.17). |
+| `html` | string | Inline markup, after `text` and before the children. **The client sanitizes it**: a frame carries the string as the document wrote it, so a client that applies it verbatim lets data run as markup. Allowed is what [Inline markup](README.md#inline-markup-html) lists. The server sanitizes only the HTML of the first paint. |
 | `classes` | list | Class list. Web client maps to DOM `class`; a native client maps to its style-role names. |
 | `visible` | bool, default true | Inline show/hide (`display:none` on web) — never an attribute, never removal. |
 | `title` | string | Advisory tooltip text (attr). |
@@ -45,13 +45,9 @@ node's `ins` targets the document root.
 ### 1.3 Elements
 
 Inventory + per-element props/events: see `lib/wui/wui-schema.json`
-(39 elements at time of writing: structural `Div`/`Span`/`P`/`H1`–`H4`/
-`Section`/`Article`/`Header`/`Footer`/`Main`/`Nav`/`Aside`/`Hr`, text
-`Strong`/`Em`/`Small`/`Code`/`Pre`, lists `Ul`/`Ol`/`Li`, tables
-`Table`/`Thead`/`Tbody`/`Tr`/`Th`/`Td` (+`colSpan`), links `A`
-(`href`,`target`), media `Img` (`src`,`alt`), forms `Label` (`htmlFor` →
-attr `for`)/`Button` (`disabled`)/`Form` (`submitted`)/`Input`/`Textarea`/
-`Select`/`Option`, `Dialog`).
+(75 elements on 2026-12-28: structure, text, lists, tables, `A`, `Img`, forms,
+`Dialog`, `Details`, and SVG). Two names differ from the DOM: `Label.htmlFor`
+is the attribute `for`, `Form.submitted` the event `submit`.
 
 Semantic notes the schema cannot carry:
 
@@ -142,7 +138,7 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
 | `loc` | `href` | Router location change (routed clients only). |
 | `bp` | `index` | Breakpoint/media index change. |
 | `ping` | — | Is the server still there? Sent at `ready`, after 10 s of silence, and while a `set` is unconfirmed. No `pong` within 5 s: treat the connection as closed. |
-| `hook` | `id`, `name`, … | Client hook emission to the document. UNVERIFIED detail. |
+| `hook` | `id`, `name`, `data` | A client hook's `emit(name, data)`: `data` is JSON, `null` when there is none. |
 
 ### 2.4 Hard rules (every client, no exceptions)
 
@@ -168,7 +164,7 @@ Order: `session`, `schema`, `env`, …`ins` dump…, `ready`.
 ### 3.1 Event extractors
 
 Event args are filled from named extractors, in schema order: `value`
-(string), `checked` (bool), `key` (string), `modifiers` (int bitmask:
+(string), `checked` (bool), `open` (bool), `key` (string), `modifiers` (int bitmask:
 shift 1, ctrl 2, alt 4, meta 8). A native host maps its own input (e.g. Tui
 `KeyEvent`) onto these — the mapping table for non-DOM input is an open
 spec item (see `plans/028-wui-native-client.md` §9 spike 1 exit).

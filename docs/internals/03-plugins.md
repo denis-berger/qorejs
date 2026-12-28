@@ -1,7 +1,7 @@
 # The `Qore.*` plugins
 
 The optional Qt modules — `Qore.Network`, `Qore.Sql`, `Qore.DBus`, `Qore.Serial`,
-`Qore.HttpServer`, `Qore.JLink` — and the `qore:lognet` door onto the
+`Qore.HttpServer`, `Qore.Bluetooth`, `Qore.JLink` — and the `qore:lognet` door onto the
 network log sink (QML: `import Log.Net`, `lib/log/qml-net`) are **not** compiled into the
 binary. Each is a self-contained dlopen'd `.so`
 shipped beside qorejs. This is the one place the "no plugin/dlopen modules" rule
@@ -120,7 +120,7 @@ Say you're adding `Qore.Widget` over `Qt6::Foo`:
 
 ## See also
 
-- [`lib/qt-bindings/{network,sql,dbus,serial,httpserver,lognet,jlink}/`](../../lib/qt-bindings/) — the plugins.
+- [`lib/qt-bindings/{network,sql,dbus,serial,httpserver,bluetooth,lognet,jlink}/`](../../lib/qt-bindings/) — the plugins.
 - [`lib/qore-runtime/native-bindings.h`](../../lib/qore-runtime/native-bindings.h) — the `qore:` loader.
 - [`plans/done/013-qt-bindings-modular.md`](../../plans/done/013-qt-bindings-modular.md) — the design & rationale.
 - User-facing: [`docs/qorejs/06-qore-namespace.md`](../qorejs/06-qore-namespace.md).
