@@ -1,6 +1,6 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **slices 1 to 4 done, 5 begun** (2026-12-28), not published yet: that needs the owner. Decisions: §8.
+Status: **slices 1 to 5 done** (2026-12-28), not published yet: that needs the owner. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -297,3 +297,21 @@ lines of code and comments. On the page it comes before the ticket system, whose
   TodoMVC's autofocus to take the cursor out of the source. Only what stands for an action does now.
 
 Tested in Chrome (wide, 390 px, dark) and Firefox.
+
+### Slice 5c, the thermostat (2026-12-28)
+
+`examples/wui/thermostat/`: a panel for the wall at `/panel` and a page for a phone at `/`, both on the
+one device of `thermostat.qml`. Everything that has to go on without a page is in there: the limits of
+the target, the decision to heat, and the room, which is made up.
+
+- **The temperature is mirrored in tenths.** The room changes every second, but a browser hears only of
+  a change it can show.
+- **A slider that is moved from elsewhere** must not write back what it was just told, or it could
+  undo what another browser has changed meanwhile: `if (Number(value) !== thermostat.target)`.
+- **A pane can start at an address.** `browsers` of an example says whose panes there are, who is logged
+  in and where each begins: "wall panel" at `device.local/panel`.
+- **A link names the example it was made from** (`{ files, example }`) instead of its shared file. That
+  gives the panes, their names and addresses. A link to an example that is gone says that it is of another
+  version of the page.
+
+Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone, and on a wall.

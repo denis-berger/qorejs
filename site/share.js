@@ -1,11 +1,11 @@
 // Documents outside of the page: in a link, and in the storage of the browser. Both are
 // text that may have been damaged, shortened or written by anybody, so what comes back is
-// checked. A document is a Map, file name -> text; its first file is what runs. `shared` is
-// the name of the file that both browsers of an example have in common, or "".
+// checked. A document is a Map, file name -> text; its first file is what runs. `example` is
+// the name of the one it was made from, which says how it is shown (site.js).
 //
-//   packLink(files, shared)   a Promise of the text that goes behind "#doc="
-//   unpackLink(text)       a Promise of { files, shared }, rejected with a message for the
-//                          visitor
+//   packLink(files, example)  a Promise of the text that goes behind "#doc="
+//   unpackLink(text)          a Promise of { files, example }, rejected with a message for
+//                             the visitor
 //   save(key, files, base) keeps files; load(key, base) gives them back, or null. `base`
 //                          is what they were made from: other changes are not these
 //   forget(key)
@@ -41,8 +41,8 @@ const { packLink, unpackLink, save, load, forget } = (function () {
         }
     }
 
-    async function packLink(files, shared) {
-        const bytes = await pipe(new TextEncoder().encode(JSON.stringify({ files: [...files], shared })),
+    async function packLink(files, example) {
+        const bytes = await pipe(new TextEncoder().encode(JSON.stringify({ files: [...files], example })),
                                  new CompressionStream("deflate-raw"));
         let text = "";
         bytes.forEach((b) => { text += String.fromCharCode(b); });
@@ -55,9 +55,8 @@ const { packLink, unpackLink, save, load, forget } = (function () {
             const bytes = await pipe(Uint8Array.from(packed, (c) => c.charCodeAt(0)),
                                      new DecompressionStream("deflate-raw"));
             const made = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-            const files = checked(made.files), shared = made.shared;
-            if (shared !== "" && !(files.has(shared) && shared.endsWith(".qml"))) throw new Error("no such file");
-            return { files, shared };
+            if (typeof made.example !== "string") throw new Error("no example");
+            return { files: checked(made.files), example: made.example };
         } catch (e) {
             throw new Error("This link is damaged, perhaps it was cut off on its way.");
         }

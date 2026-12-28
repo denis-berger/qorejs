@@ -39,6 +39,37 @@ var examples = {
         .then(function () { return both("Pizza", "*Pizza | ada, ben | 100%", "*Pizza | ada, ben | 100%"); })
         .then(function () { return Promise.all([ada.sees("2 votes"), both("Salad", "Salad |  | 0%", "Salad |  | 0%")]); })
         .then(function () { pass("a second vote replaces the first"); });
+    },
+
+    // One device, a panel on the wall and a page on a phone.
+    thermostat: function () {
+        var panel = new Tab("panel", "/panel"), phone = new Tab("phone", "/");
+        function slider() { return Dom.all(phone.doc.root, function (el) { return el.getAttribute("id") === "target"; })[0]; }
+        function onOff() { return Dom.all(phone.doc.root, function (el) { return el.getAttribute("role") === "switch"; })[0]; }
+        function button(label) {
+            return Dom.all(panel.doc.root, function (el) { return el.getAttribute("aria-label") === label; })[0];
+        }
+        function target(text) {     // on both, and where the slider is
+            return Promise.all([
+                until("the panel shows " + text, function () { return panel.find("STRONG", text); }),
+                until("the phone shows " + text, function () { return phone.find("STRONG", text) && Number(slider().value) === parseFloat(text); })
+            ]);
+        }
+        function shown(tab) { return parseFloat(Dom.all(tab.doc.root, function (el) { return el.tagName === "P" && /°$/.test(el.text()); })[0].text()); }
+        var before;
+        return Promise.all([target("21.0°"), panel.sees("Heating"), phone.sees("Heating")])
+        .then(function () { before = shown(phone); button("Warmer").dispatch("click"); button("Warmer").dispatch("click"); return target("22.0°"); })
+        .then(function () { button("Cooler").dispatch("click"); return target("21.5°"); })
+        .then(function () { pass("the buttons of the panel move the slider of the phone"); return phone.write("target", "30"); })
+        .then(function () { return target("30.0°"); })
+        .then(function () { button("Warmer").dispatch("click"); return until("later", function () { return shown(panel) > before && shown(phone) === shown(panel); }); })
+        .then(function () { return target("30.0°"); })
+        .then(function () { pass("the slider moves the panel; the device keeps its limit; it gets warmer"); return phone.write("target", "5"); })
+        .then(function () { return Promise.all([target("5.0°"), panel.sees("Warm enough")]); })
+        .then(function () { return phone.write("target", "25"); })
+        .then(function () { return Promise.all([target("25.0°"), panel.sees("Heating")]); })
+        .then(function () { onOff().checked = false; onOff().dispatch("change"); return Promise.all([panel.sees("Off"), phone.sees("Off")]); })
+        .then(function () { pass("too warm, too cold, and switched off"); });
     }
 };
 

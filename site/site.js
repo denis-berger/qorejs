@@ -1,6 +1,6 @@
 // The page around the examples (plans/034-wui-github-pages.md): it starts the engine once,
 // hands it the files of a document and connects the engine with the panes that show it: one,
-// or two for a document with a shared state, where each stands for the browser of a user.
+// or two for a document with a shared state, where each stands for a browser of its own.
 //
 //   #todo         an example
 //   #doc=...      a document somebody made here (share.js)
@@ -14,7 +14,11 @@
     "use strict";
 
     const MADE_UP = " The numbers here are made up, since a browser has no /proc.";
+    // The browsers an example is shown in: whose it is, who has logged in, and where it is.
+    const ONE = [{ name: "", user: "", address: "device.local/" }];
+    const ADA_AND_BEN = ["ada", "ben"].map((name) => ({ name, user: name, address: "app.example/" }));
     // In `folder` below examples/wui/, with their stylesheet in its web/. The first file runs.
+    // `shared` is the document that --shared-state names.
     const EXAMPLES = [
         { name: "hello", title: "Hello",
           about: "Clicks and input change properties of the document, and what depends on them follows.",
@@ -22,14 +26,19 @@
         { name: "todo", title: "TodoMVC",
           about: "A list whose rows keep their state, editing in place, and a filter that is part of the address.",
           files: ["todo.qml", "todo.css"] },
-        { name: "poll", title: "Poll", folder: "poll/", shared: "poll.qml",
+        { name: "poll", title: "Poll", folder: "poll/", shared: "poll.qml", browsers: ADA_AND_BEN,
           about: "Two people, ada and ben, each in a browser of their own. Vote in both: the votes are in one document, poll.qml, " +
                  "and app.qml runs once for each browser.",
           files: ["app.qml", "poll.qml", "poll.css"] },
-        { name: "tickets", title: "Tickets", folder: "tickets/", shared: "tickets.qml", before: "QOREJS_REMOTE_TOKENS=ada:a,ben:b ",
+        { name: "tickets", title: "Tickets", folder: "tickets/", shared: "tickets.qml", browsers: ADA_AND_BEN,
+          before: "QOREJS_REMOTE_TOKENS=ada:a,ben:b ",
           about: "A web application for several people, again in the browsers of ada and ben: what one of them changes, the other sees at once. " +
                  "The tickets are in an array here. A server has them in an SQLite database, and tickets.qml is the only file that differs.",
           files: ["app.qml", "TicketList.qml", "TicketView.qml", "TicketForm.qml", "tickets.qml", "tickets.css"] },
+        { name: "thermostat", title: "Thermostat", folder: "thermostat/", shared: "thermostat.qml",
+          browsers: [{ name: "wall panel", user: "", address: "device.local/panel" }, { name: "phone", user: "", address: "device.local/" }],
+          about: "A device with two faces, a panel on the wall and a page for a phone. Both show the same thermostat, so what one of them changes, the other shows. The room is made up.",
+          files: ["app.qml", "thermostat.qml", "thermostat.css"] },
         { name: "hooks", title: "Client hooks",
           about: "Browser code for what a document cannot say: a canvas, a log that follows new lines, the clipboard." + MADE_UP,
           files: ["hooks.qml", "hooks.js", "hooks.css"] },
@@ -37,7 +46,6 @@
           about: "A device dashboard with several pages, a dialog, SVG gauges and an alarm." + MADE_UP,
           files: ["dashboard.qml", "dashboard.js", "dashboard.css"] }
     ];
-    const USERS = ["ada", "ben"];                   // of a document with a shared state
     const LINK = "#doc=";
     // Everything the page loads is of its own version (fill.cmake), whatever a browser
     // has kept of an earlier one.
@@ -115,19 +123,19 @@
         });
     }
 
-    // Resolves when the pane listens. `user` is "" for an example that knows none.
-    function openPane(channel, user, files, host) {
+    // Resolves when the pane listens.
+    function openPane(channel, browser, files) {
         const { port1: port, port2: far } = new MessageChannel();
         const element = $("pane").content.firstElementChild.cloneNode(true);
         const [back, forward, address] = [".back", ".forward", ".address"].map((name) => element.querySelector(name));
         const pane = { element, port, channel, open: false };
         panes.push(pane);
-        element.querySelector(".user").textContent = user;
+        element.querySelector(".name").textContent = browser.name;
         back.onclick = () => port.postMessage({ go: -1 });
         forward.onclick = () => port.postMessage({ go: 1 });
         const traffic = makeTraffic(element.querySelector(".traffic"));
         const frame = document.createElement("iframe");
-        frame.title = user ? "The browser of " + user : "The running example";
+        frame.title = "The running example" + (browser.name ? ", " + browser.name : "");
         frame.sandbox = "allow-scripts allow-forms";
         frame.allow = "clipboard-write *";
         frame.src = "pane.html" + VERSION;
@@ -153,7 +161,7 @@
             };
             frame.onload = () => {
                 frame.onload = null;
-                frame.contentWindow.postMessage({ files, host }, "*", [far]);
+                frame.contentWindow.postMessage({ files, address: browser.address }, "*", [far]);
             };
             element.querySelector(".bar").after(frame);
             $("panes").append(element);
@@ -194,9 +202,10 @@
     }
 
     // --- the source --------------------------------------------------------------------
-    // The document on the page: { key, base, about, command, waits, original, shared, texts,
-    // file }. original and texts are Maps, file name -> text, as it came and as it is now. For
-    // key, base and shared see share.js; `waits` is why it does not run by itself, or "".
+    // The document on the page: { key, base, about, command, waits, original, example, texts,
+    // file }. original and texts are Maps, file name -> text, as it came and as it is now.
+    // `example` is what it is or was made from. For key and base see share.js; `waits` is why
+    // it does not run by itself, or "".
     let shown = null;
 
     const changed = () => [...shown.texts].some(([file, text]) => text !== shown.original.get(file));
@@ -243,15 +252,18 @@
 
     async function documentOf(hash) {
         if (hash.startsWith(LINK)) {
-            const base = hash.slice(LINK.length), { files, shared } = await unpackLink(base);
-            return { key: "link", base, original: files, shared, command: "",
+            const base = hash.slice(LINK.length), { files, example: name } = await unpackLink(base);
+            const example = EXAMPLES.find((e) => e.name === name);
+            if (!example || (example.shared && !files.has(example.shared)))
+                throw new Error("This link was made with another version of this page.");
+            return { key: "link", base, original: files, example, command: "",
                      about: "A document from a link. Anybody can make one, so look at the source first if you do not know where the link comes from.",
                      waits: "This document came with the link. Press Run to start it." };
         }
         const example = EXAMPLES.find((e) => "#" + e.name === hash) || EXAMPLES[0];
         const { folder = "", shared = "", before = "" } = example, at = "examples/wui/" + folder;
         const texts = await Promise.all(example.files.map((file) => textOf(folder + file)));
-        return { key: example.name, base: "", about: example.about, waits: "", shared,
+        return { key: example.name, base: "", about: example.about, waits: "", example,
                  command: before + "qorejs --serve-web " + at + example.files[0] + " --web-root " + at + "web" +
                           (shared ? " --shared-state " + at + shared : ""),
                  original: new Map(example.files.map((file, i) => [file, texts[i]])) };
@@ -287,13 +299,12 @@
     async function run() {
         if (!shown || engine === "gone") return;
         const mine = ++turn, files = Object.fromEntries(shown.texts), app = [...shown.texts.keys()][0];
-        const { shared } = shown;
-        const views = (shared ? USERS : [""]).map((user) => ({ name: "pane" + mine + user, user }));
+        const { shared = "", browsers = ONE } = shown.example;
+        const views = browsers.map((browser, i) => ({ name: "pane" + mine + "-" + i, user: browser.user }));
         closePanes();
         $("output").replaceChildren();
         state("loading", engine === "up" ? "" : "Loading the engine…");
-        await Promise.all(views.map(({ name, user }) =>
-            openPane(name, user, files, shared ? "app.example" : "device.local")));
+        await Promise.all(views.map(({ name }, i) => openPane(name, browsers[i], files)));
         if (mine !== turn) return;
         const error = await order({ files, app, shared, panes: views });
         if (!error) return;
@@ -310,7 +321,7 @@
     }
     async function copyLink() {
         const url = new URL(location.href);
-        url.hash = changed() || shown.waits ? LINK + await packLink(shown.texts, shown.shared) : shown.key;
+        url.hash = changed() || shown.waits ? LINK + await packLink(shown.texts, shown.example.name) : shown.key;
         try {
             await navigator.clipboard.writeText(url.href);
             copied("Copied");

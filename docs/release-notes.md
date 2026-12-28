@@ -15,7 +15,8 @@
   The first page a tab gets has the data, also what comes from calls.
   See [Shared state](wui/README.md#shared-state).
 - `examples/wui/tickets/`: a web application with users and an SQLite database, in five short files.
-- `examples/wui/poll/`: the smallest application with a shared state.
+- `examples/wui/poll/`: the smallest application with a shared state. `examples/wui/thermostat/`: a
+  device with a wall panel and a page for a phone.
 - `import State`: the new name of the module that `--device` and `--remote-state` make.
   `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
 - `Session.setGlobal(name, value)` gives a session a global variable.

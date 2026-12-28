@@ -56,7 +56,7 @@
         <button class="back" type="button" title="Back" aria-label="Back" disabled>←</button>
         <button class="forward" type="button" title="Forward" aria-label="Forward" disabled>→</button>
         <output class="address" aria-label="Address the example sees"></output>
-        <span class="user"></span>
+        <span class="name"></span>
       </div>
       <details class="traffic">
         <summary></summary>

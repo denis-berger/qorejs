@@ -18,7 +18,7 @@ file(GLOB _examples CONFIGURE_DEPENDS
 set(_make_folders)
 set(_copy_folders)
 set(_folder_files)
-foreach(_folder poll tickets)
+foreach(_folder poll thermostat tickets)
     file(GLOB _files CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/examples/wui/${_folder}/*.qml" "${CMAKE_SOURCE_DIR}/examples/wui/${_folder}/web/*")
     if(_folder STREQUAL "tickets")          # its tickets.qml has SQL, so the page has another
