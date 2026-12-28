@@ -119,6 +119,28 @@ t.run("clientAddress: only what a trusted proxy wrote", function () {
     Sys.unsetenv("QOREJS_TRUSTED_PROXY");
 });
 
+t.run("proxyLogins: who the web server says it is", function () {
+    t.equal(shared.proxyLogins(), null, "no setting");
+    Sys.setenv("QOREJS_PROXY_USER_HEADER", "X-Remote-User");
+    t.match(shared.proxyError(true), /needs QOREJS_TRUSTED_PROXY/, "nobody to believe");
+    Sys.setenv("QOREJS_TRUSTED_PROXY", "127.0.0.1");
+    t.equal(shared.proxyError(true), "", "both");
+    t.match(shared.proxyError(), /--serve-web only/, "a host without this login");
+    var logins = shared.proxyLogins();
+    function who(name, peer) { return logins.whoIs(peer || "127.0.0.1", name === undefined ? {} : { "x-remote-user": name }); }
+    t.equal(who("alice").principal, "alice", "a name");
+    t.equal(who("alice", "::ffff:127.0.0.1").principal, "alice", "a mapped address is the same");
+    t.equal(who("J\u00c3\u00bcrgen").principal, "J\u00fcrgen", "UTF-8, as it comes from the wire");
+    t.equal(who("__proto__").principal, "__proto__", "just a name");
+    t.equal(who("alice", "10.0.0.1"), null, "a stranger's claim");
+    [undefined, "", " ", "(null)", "J\u00fcrgen", "admin, alice", "a\u001b[2Jb", "a\u00c2\u009bb"].forEach(function (name) {
+        t.equal(who(name), null, "no name: " + JSON.stringify(name));
+        t.ok(logins.refusal("127.0.0.1", { "x-remote-user": name }), "with a reason");
+    });
+    Sys.unsetenv("QOREJS_PROXY_USER_HEADER");
+    Sys.unsetenv("QOREJS_TRUSTED_PROXY");
+});
+
 // A level that is not known throws in the backend. From a peer it must not end the
 // function before its limits are set again: clearFilters() has taken them away.
 var got = [], backend = Log.callbackBackend(function (r) { got.push(r.category); });

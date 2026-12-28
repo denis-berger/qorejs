@@ -395,10 +395,19 @@ QJSValue JsHttpServer::requestObject(const QHttpServerRequest& req, const QStrin
         query.setProperty(item.first, item.second);
     obj.setProperty(QStringLiteral("query"), query);
 
-    // headers -> { Name: value }
+    // headers -> { name: value }. One that came several times is one list (RFC 9110
+    // §5.3), as in JsWebSocket::requestHeaders(): no copy hides another.
+    QHash<QByteArray, QByteArray> joined;
+    for (const auto& [name, value] : req.headers().toListOfPairs()) {
+        const auto known = joined.find(name.toLower());
+        if (known == joined.end())
+            joined.insert(name.toLower(), value);
+        else
+            known->append(known.key() == "cookie" ? "; " : ", ").append(value);
+    }
     QJSValue headers = engine->newObject();
-    for (const auto& p : req.headers().toListOfPairs())
-        headers.setProperty(QString::fromLatin1(p.first), QString::fromLatin1(p.second));
+    for (auto it = joined.cbegin(); it != joined.cend(); ++it)
+        headers.setProperty(QString::fromLatin1(it.key()), QString::fromLatin1(it.value()));
     obj.setProperty(QStringLiteral("headers"), headers);
 
     // body (QByteArray) -> ArrayBuffer

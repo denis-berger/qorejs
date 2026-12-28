@@ -7,6 +7,9 @@
 - `--serve-web` and `--serve-state` behind Apache or nginx: `QOREJS_PUBLIC_URL` is the address
   browsers use, `QOREJS_TRUSTED_PROXY` the web server whose `X-Forwarded-For` tells who the visitor
   is. With configuration for Apache, nginx and systemd: [Behind Apache or nginx](wui/deploy.md).
+- `--serve-web` with the login of that web server (OpenID Connect, LDAP, Kerberos, a password file):
+  `QOREJS_PROXY_USER_HEADER` names the header with the user, who becomes `Page.principal`. See
+  [Login by the web server](wui/deploy.md#login-by-the-web-server).
 - `--serve-web app.qml --shared-state tickets.qml`: one instance of a document for all browser tabs,
   for a database or for hardware only one can open. A change made in one tab shows in the others.
   The first page a tab gets has the data, also what comes from calls.
@@ -21,6 +24,9 @@
 
 - `HttpServer`: a refused WebSocket upgrade left its connection open. nginx in between passed the
   refusal on only after its timeout.
+- `HttpServer`: of a header that came several times, `req.headers` had only the last. It now has all
+  of them in one value, separated by commas (`cookie`: by semicolons), as `requestHeaders()` of a
+  socket does.
 
 ## 0.14.0
 

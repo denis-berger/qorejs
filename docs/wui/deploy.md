@@ -20,6 +20,7 @@ What all tabs have in common, a database above all, goes into a document of its 
 |---|---|
 | `QOREJS_PUBLIC_URL=https://app.example.com` | the address browsers use. Pages of that origin may connect, and get the document with the [first paint](README.md#first-paint). With `https`, cookies are `Secure`. The start message shows this address |
 | `QOREJS_TRUSTED_PROXY=127.0.0.1` | the address the web server calls from, or several with commas. Its `X-Forwarded-For` tells who the visitor is. Without this all visitors count as one, and only four of them at a time get a first paint |
+| `QOREJS_PROXY_USER_HEADER=X-Remote-User` | the web server does the [login](#login-by-the-web-server) and names the user in this header |
 | `QOREJS_MAX_SESSIONS=500` | the most tabs at once. The default, 16, is meant for a small device |
 
 Listen on `127.0.0.1`. A port that others can reach goes around the web server, and qorejs says so
@@ -28,6 +29,7 @@ when it starts.
 An application needs a host name of its own. A path (`https://example.com/tickets/`) is refused.
 
 `QOREJS_PUBLIC_URL` and `QOREJS_TRUSTED_PROXY` work for `--serve-state` as well.
+`QOREJS_PROXY_USER_HEADER` does not, and ends its start.
 
 ## Apache
 
@@ -76,6 +78,50 @@ server {
 Both files raise the time a quiet connection is kept. The page gives a sign of life every ten
 seconds, but browsers slow that down in a hidden tab. A tab that is cut off reconnects by itself and
 finds its state for `QOREJS_WEB_GRACE` seconds.
+
+## Login by the web server
+
+The web server knows OpenID Connect, LDAP, Kerberos or a password file. Let it find out who somebody
+is, and tell the application. With `QOREJS_PROXY_USER_HEADER=X-Remote-User` the name in that header is
+`Page.principal`, and the application decides what this user may do.
+
+Apache, inside the `VirtualHost`, with `a2enmod headers` and here a password file. With another login
+module only the `Auth` lines change:
+
+```apache
+    <Location />
+        AuthType Basic
+        AuthName "Tickets"
+        AuthUserFile /etc/apache2/tickets.users
+        Require valid-user
+        RequestHeader set X-Remote-User "expr=%{REMOTE_USER}"
+    </Location>
+    Header always set Content-Security-Policy "frame-ancestors 'self'"
+```
+
+nginx, inside `location /`. For a login through `auth_request` the name comes from
+`auth_request_set` instead of `$remote_user`:
+
+```nginx
+        auth_basic "Tickets";
+        auth_basic_user_file /etc/nginx/tickets.users;
+        proxy_set_header X-Remote-User $remote_user;
+        add_header Content-Security-Policy "frame-ancestors 'self'" always;
+```
+
+- **The web server must set the header, not add it.** The lines above replace whatever the visitor
+  sent. A name that comes twice is refused, and so is a name with a comma, which looks the same.
+- **Nobody is anonymous.** Without a name there is no page (403) and no connection. The header counts
+  only from the addresses in `QOREJS_TRUSTED_PROXY`, and the start fails without that setting.
+- **Every program on the same machine can connect to `127.0.0.1:4242`, send the header, and be
+  anyone.** Use this only where you trust all users and services of the machine.
+- **`frame-ancestors`** keeps other sites from showing your application in a frame of theirs, where a
+  user who is logged in could be made to click something.
+- **A name is checked when a page is requested and when a tab connects.** Who loses access keeps the
+  tabs that are open until they reconnect. Restart the application to end them at once.
+- When the login ends, a tab that has to reconnect says so and asks for a reload, which leads to the
+  web server's login. To log out, link to the web server's own address for that: `app.logout()` and
+  the token login (`QOREJS_REMOTE_TOKEN`, `_TOKENS`, `_ACL`) are not available beside it.
 
 ## systemd
 

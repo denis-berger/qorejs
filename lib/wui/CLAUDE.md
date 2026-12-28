@@ -11,6 +11,9 @@ Host: `app/qorejs/serve-web-host.js`; browser client: `lib/web/`.
 - Who the client is: `shared.clientAddress()` / `socketAddress()`, never `remoteAddress` or
   `peerAddress()` as they are; whether pages come over https: `shared.servedSecurely()`, never the
   listener's scheme. Behind a web server both are its own (`plans/033-wui-web-app.md`).
+- Which user it is: `sessions.whoIs(peer, headers)` only, with the real peer and not
+  `clientAddress()`. Behind it is a cookie (`webSessions`) or the web server's login
+  (`proxyLogins`, `QOREJS_PROXY_USER_HEADER`), where no name means refused.
 - `Repeater.model` is a `QJSValue` (identity). A property with a type takes none: give a delegate
   its `modelData` through `keyed::valueFor()` (`lib/keyed-list/`, shared with Tui).
 - Browser client (`lib/web/wui.js`): the user's own input lives in `node.own`, the

@@ -59,7 +59,8 @@
 // app require a login; the principal reaches the document as Page.principal.
 // QOREJS_TLS_CERT/_KEY for https; QOREJS_ALLOW_ORIGIN for a host reached by
 // a name other than its own <hostname>.local; QOREJS_PUBLIC_URL and
-// QOREJS_TRUSTED_PROXY behind a web server; QOREJS_MAX_SESSIONS caps live engines.
+// QOREJS_TRUSTED_PROXY behind a web server, and QOREJS_PROXY_USER_HEADER when that
+// one does the login; QOREJS_MAX_SESSIONS caps live engines.
 //
 // argv (set by runServeWeb): <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
 // No async/await (V4, quirk #2).
@@ -111,7 +112,7 @@ function main() {
     var addr = shared.parseBind(pos[1] || "0.0.0.0:4242");
     if (!addr) return fail("invalid host:port '" + pos[1] + "'");
     var host = addr.host, port = addr.port;
-    var badProxy = shared.proxyError();
+    var badProxy = shared.proxyError(true);
     if (badProxy) return fail(badProxy);
     if (webRoot) {
         webRoot = new QFileInfo(webRoot).absoluteFilePath();
@@ -188,7 +189,7 @@ function main() {
     // --- credentials ---
     var principalSet = shared.loadPrincipals(function (why) { log("⚠", why); });
     if (principalSet.error) return fail(principalSet.error);
-    var sessions = shared.webSessions(principalSet);
+    var sessions = shared.proxyLogins() || shared.webSessions(principalSet);
     var legacyToken = !!Sys.getenv("QOREJS_REMOTE_TOKEN");
 
     // --- fail fast: does the document even compile? (A QQmlComponent is
@@ -254,7 +255,7 @@ function main() {
         // refused here. Returns the principal, or null.
         if (!sessions.enabled) return "";
         var h = shared.lowerHeaders(ws.requestHeaders());
-        var entry = shared.browserOriginOk(h) ? sessions.verify(h["cookie"]) : null;
+        var entry = shared.browserOriginOk(h) ? sessions.whoIs(ws.peerAddress(), h) : null;
         if (!entry && !h["origin"] && legacyToken) entry = { principal: "@" };
         return entry ? entry.principal : null;
     }
@@ -477,12 +478,13 @@ function main() {
     }
 
     // The session a page request is rendered from, or null (empty shell).
-    function sessionFor(h, peer) {
+    function sessionFor(req, h) {
+        var peer = shared.clientAddress(req.remoteAddress, h);
         if (!shared.trustedHost(h)) return null;      // DNS rebinding: no document in the page
         var principal = "";
         if (sessions.enabled) {
             // A navigation carries no Origin; one that does must be acceptable.
-            var who = shared.browserOriginOk(h) || !h["origin"] ? sessions.verify(h["cookie"]) : null;
+            var who = shared.browserOriginOk(h) || !h["origin"] ? sessions.whoIs(req.remoteAddress, h) : null;
             if (!who) return null;                    // the login form, in the empty shell
             principal = who.principal;
         }
@@ -531,12 +533,18 @@ function main() {
     function page(req) {
         var h = shared.lowerHeaders(req.headers);
         var headers = { "Cache-Control": "no-store" };
+        // No login form here: the web server has let somebody through that it does not
+        // know, or this request went around it.
+        if (sessions.byProxy && !sessions.whoIs(req.remoteAddress, h)) {
+            log("✋ refused:", sessions.refusal(req.remoteAddress, h));
+            return { status: 403, type: "text/plain; charset=utf-8", headers: headers, body: "Not authorized.\n" };
+        }
         if (cookieOf(h, "wui_resume" + cookieSuffix))   // spent: a later tab must not reuse it
             headers["Set-Cookie"] = "wui_resume" + cookieSuffix + "=; Path=/; Max-Age=0; SameSite=Strict" +
                                     (secure ? "; Secure" : "");
         var boot = { cookies: cookieSuffix, ssr: ssr };
-        var entry = ssr && isNavigation(req, h)
-            ? sessionFor(h, shared.clientAddress(req.remoteAddress, h)) : null;
+        if (sessions.byProxy) boot.login = "proxy";
+        var entry = ssr && isNavigation(req, h) ? sessionFor(req, h) : null;
         function answer(r) {
             if (r) {
                 boot.session = entry.id;
@@ -655,10 +663,11 @@ function main() {
     print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + listener.port +
           " (" + listener.scheme + ")" + (broadcast ? ", broadcast" : "") + " — waiting for browsers");
     print("web: " + shared.pageUrl(host, listener) +
-          (sessions.enabled ? " (login required)" : "") +
+          (sessions.byProxy ? " (login by the web server: " + sessions.header + ")"
+           : sessions.enabled ? " (login required)" : "") +
           (webRoot ? " — assets from " + webRoot : "") + (ssr ? "" : " — no server render"));
     shared.warnAboutProxy(host, log);
-    if (sessions.enabled && !secure)
+    if (sessions.enabled && !sessions.byProxy && !secure)
         log("⚠ browser login over plain http — the token and the session cookie cross",
             "the network in the clear (set QOREJS_TLS_CERT/_KEY for https)");
     shared.announceMdns("web", host, listener.port, listener.scheme, log);

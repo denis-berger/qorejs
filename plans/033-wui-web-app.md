@@ -1,7 +1,7 @@
 # WUI as a web application — behind Apache/nginx, state in a database
 
-Status: **DECIDED** (2026-12-27), see §8. Slices 1 and 2 done (2026-12-27), slice 3 (2026-12-28), see the
-status record; next is slice 4 (§7).
+Status: **DECIDED** (2026-12-27), see §8. Slices 1 and 2 done (2026-12-27), slices 3 and 4 (2026-12-28), see
+the status record; next is slice 5 (§7).
 Continues `plans/020-wui.md` (§3 option C, §9.6a, §9.9a, §9.13) and `plans/027-wui-local-home.md`
 §2 ("the import is the seam").
 
@@ -316,3 +316,28 @@ headless Chrome; a click in one shows in the other and is in the file.
   is not waited for.
 
 Tests: `tests/tui/test-wui-shared-state.sh` with `fixtures/wui-first-paint.qml`.
+
+**Slice 4, 2026-12-28.** `QOREJS_PROXY_USER_HEADER`, for `--serve-web` (`proxyLogins()` in
+`remote-shared.js`). As in §5.4; what the design left open:
+
+- **It replaces the token login.** Both set is an error at the start: two ways in, of which one is
+  forgotten, are worse than one. `--serve-state` does not start with it either, since whoever sets it
+  believes that there is a login.
+- **A header sent twice.** A route handler saw only the last copy, a socket both. A web server that
+  adds its header beside the visitor's would have given one of them the visitor's name. `req.headers`
+  now joins the copies, and a name with a comma is refused.
+- Also refused: `(null)`, which Apache makes of a variable that is not set; what is not UTF-8;
+  control characters.
+- **A login that ends while a tab is open.** The web server answers the tab's question
+  (`/_qore/session`) with 401, with a form, or with a redirect to another address, which an
+  `XMLHttpRequest` cannot tell from a server that is down: the tab would have said "reconnecting" for
+  ever. In this mode `wui.js` asks once more with `fetch()` and says that a reload is needed.
+- The cookie of the token login is `SameSite=Strict`, so a foreign page could not frame an application
+  with its user logged in. The web server's login may allow it: `frame-ancestors` in the docs.
+- Open, as §5.4 says: any local process can connect to the port and claim to be anyone. A Unix socket
+  with permissions would end that. The docs warn.
+
+Tests: `tests/tui/test-wui-proxy.sh`, `tests/test-remote-shared.js`, `tests/test-wui-client.js`. By hand
+with Apache 2.4.72 and nginx 1.26.3: Basic login, a made-up name, a foreign page, a name with an umlaut,
+in curl and headless Chrome; and with nginx a cookie login that ends in all four ways. Not tried: a
+real OpenID Connect module, Kerberos, other browsers.

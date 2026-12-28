@@ -40,12 +40,12 @@ Socket.prototype.said = function () {
 function last() { return sockets[sockets.length - 1]; }
 
 // An HTTP answer for every request, or none (0).
-var httpStatus = 0, httpHeld = null;
+var httpStatus = 0, httpHeld = null, httpBody = "{}";
 function Http() {}
 Http.prototype = {
     open: function (m, url) { this.url = url; }, setRequestHeader: function () {},
     send: function () {
-        var self = this, done = function () { self.readyState = 4; self.status = httpStatus; self.responseText = "{}"; self.onreadystatechange(); };
+        var self = this, done = function () { self.readyState = 4; self.status = httpStatus; self.responseText = httpBody; self.onreadystatechange(); };
         if (httpHeld) httpHeld.push(done); else setTimeout(done, 0);
     }
 };
@@ -469,6 +469,41 @@ var cases = {
     }
 };
 
+// A web server in front does the login (plans/033-wui-web-app.md §5.4), and it has ended.
+cases.loginInFront = function () {
+    var redirect = { type: "opaqueredirect" }, plain = { type: "basic" };
+    // [answer to /_qore/session, its body, fetch's answer, who does the login, what the page is then]
+    var rounds = [
+        [401, "", null, "proxy", "unauthorized"],
+        [200, "<form>", null, "proxy", "unauthorized"],
+        [403, "<form>", null, "proxy", "unauthorized"],
+        [0, "", redirect, "proxy", "unauthorized"],
+        [0, "", plain, "proxy", "closed"],
+        [0, "", null, "proxy", "closed"],                                // down: fetch fails as well
+        [502, "Bad Gateway", null, "proxy", "closed"],
+        [200, '{"auth":"proxy","principal":"alice"}', null, "proxy", "closed"],
+        [0, "", redirect, undefined, "closed"],                          // no login in front
+        [200, "<form>", null, undefined, "closed"]
+    ];
+    return (function next() {
+        var r = rounds.shift();
+        if (!r) return;
+        httpStatus = r[0];
+        httpBody = r[1];
+        var asked = "", app = page({ minDelay: 1000, boot: { login: r[3] }, fetch: function (url, how) {
+            asked = url + " " + how.redirect;
+            return r[2] ? Promise.resolve(r[2]) : Promise.reject(new TypeError("Failed to fetch"));
+        } });
+        last().die();
+        return later(15).then(function () {
+            is(app.status, r[4], JSON.stringify(r));
+            is(asked, r[0] === 0 && r[3] ? "http://device/_qore/session manual" : "", "asked again: " + JSON.stringify(r));
+            app.close();
+            return next();
+        });
+    })();
+};
+
 var names = argv.length > 1 ? argv.slice(1) : Object.keys(cases), failed = 0;
 (function next() {
     var name = names.shift();
@@ -479,6 +514,7 @@ var names = argv.length > 1 ? argv.slice(1) : Object.keys(cases), failed = 0;
     }
     httpStatus = 0;
     httpHeld = null;
+    httpBody = "{}";
     var over = false, end = function (e) {
         if (over) return;
         over = true;

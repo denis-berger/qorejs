@@ -75,7 +75,10 @@
             slow = setTimeout(function () { if (app.status === "connecting") $("wui-veil").className = "on"; }, 3000);
         $("wui-veil-text").textContent = TEXT[s] || s;
         $("wui-login").hidden = true;
-        if (s === "unauthorized") {
+        if (s === "unauthorized" && boot && boot.login === "proxy") {
+            // The web server's login has ended: a page request brings it back.
+            $("wui-veil-text").textContent = "Logged out. Reload the page to log in again.";
+        } else if (s === "unauthorized") {
             app.session().then(function (st) {
                 if (app.status !== "unauthorized" || st.auth !== "required") return;
                 $("wui-veil-text").textContent = "Log in";

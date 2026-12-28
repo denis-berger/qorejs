@@ -775,10 +775,13 @@ first — an unregistered path is denied without consulting the hook.
 
 ```js
 server.setWebSocketAuth(req => {
-    const auth = req.headers.Authorization || req.headers.authorization || ""
+    const auth = req.headers.authorization || ""
     return auth === "Bearer " + secret ? true : { status: 401, reason: "unauthorized" }
 })
 ```
+
+In `req.headers` the names are lowercase, here and in a route handler. A header that came several times
+is one value with commas (`cookie`: semicolons), so check for that where a second copy could be forged.
 
 The hook and the `ws()` handler share nothing but the socket, so a handler that
 needs to know *who* the hook admitted reads the credential again from

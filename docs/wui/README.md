@@ -827,7 +827,8 @@ copied the id. The server pings the old socket to tell the two apart:
 `_TOKENS` or `_ACL` set, the browser logs in once and holds an HttpOnly session
 cookie, and `Page.principal` names who it is. A foreign `Origin` is always
 refused. Use `QOREJS_TLS_CERT`/`_KEY` (https) whenever a login is involved. See
-[Browser login](../tui/15-device-state.md#browser-login).
+[Browser login](../tui/15-device-state.md#browser-login). Behind Apache or nginx the web server can do
+the login instead: see [Login by the web server](deploy.md#login-by-the-web-server).
 
 ## Testing
 

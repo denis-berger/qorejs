@@ -67,6 +67,9 @@ function listenOn(server, host, port) {
 //   QOREJS_TRUSTED_PROXY  comma-separated addresses whose X-Forwarded-For is
 //                         believed. Not even loopback is one by itself: any
 //                         local process could send the header.
+//   QOREJS_PROXY_USER_HEADER   the header in which the web server says who has
+//                         logged in there, e.g. X-Remote-User (proxyLogins
+//                         below). For --serve-web.
 //
 // null when unset, { error } for one that is of no use, else { url, origin, https }.
 function publicUrl() {
@@ -101,13 +104,30 @@ function trustedProxies() {
               .filter(function (s) { return s.length > 0; });
 }
 
-// What is wrong with the two settings, or "". A host asks before it listens: a
-// proxy given by name would never match and never be missed.
-function proxyError() {
+function proxyUserHeader() {
+    return Sys.getenv("QOREJS_PROXY_USER_HEADER").trim();
+}
+
+// What is wrong with these settings, or "". A host asks before it listens: a
+// proxy given by name would never match and never be missed. `takesUser`: this
+// host knows QOREJS_PROXY_USER_HEADER. One that does not must not start with it,
+// since whoever set it believes that there is a login.
+function proxyError(takesUser) {
     var pub = publicUrl();
     if (pub && pub.error) return pub.error;
     var bad = trustedProxies().filter(function (a) { return !isAddress(a); });
-    return bad.length ? "QOREJS_TRUSTED_PROXY takes IP addresses, not \"" + bad[0] + "\"" : "";
+    if (bad.length) return "QOREJS_TRUSTED_PROXY takes IP addresses, not \"" + bad[0] + "\"";
+    var user = proxyUserHeader();
+    if (!user) return "";
+    if (!takesUser) return "QOREJS_PROXY_USER_HEADER works with --serve-web only";
+    if (!/^[a-z0-9_-]+$/i.test(user)) return "QOREJS_PROXY_USER_HEADER is not the name of a header: " + user;
+    if (!trustedProxies().length)
+        return "QOREJS_PROXY_USER_HEADER needs QOREJS_TRUSTED_PROXY, the address of the web server:" +
+               " from anybody else the header is only a claim";
+    var tokens = ["QOREJS_REMOTE_TOKEN", "QOREJS_REMOTE_TOKENS", "QOREJS_REMOTE_ACL"]
+        .filter(function (name) { return !!Sys.getenv(name); });
+    return tokens.length ? "QOREJS_PROXY_USER_HEADER and " + tokens[0] + " exclude each other:" +
+                           " either the web server does the login, or this host" : "";
 }
 
 // Who sent a request that arrived from `peer` with these (lowercased) headers?
@@ -379,6 +399,20 @@ function installAuth(server, warn, sessions, helloIdentifies) {
         var got = lowerHeaders(req.headers);
 
         var origin = got["origin"] || "";
+        // The login of the web server in front comes with every request of the
+        // browser, whoever's page made it, as a cookie does. So the Origin has to be
+        // right, and there is no other way in.
+        if (sessions && sessions.byProxy) {
+            if (!browserOriginOk(got)) {
+                if (warn) warn("refused upgrade: " + (origin ? "origin " + origin : "no origin header"));
+                return { status: 403, reason: "origin not allowed" };
+            }
+            if (!sessions.whoIs(req.remoteAddress, got)) {
+                if (warn) warn("refused upgrade: " + sessions.refusal(req.remoteAddress, got));
+                return { status: 401, reason: "unauthorized" };
+            }
+            return true;
+        }
         // A browser on the device's own page, addressed by IP literal or
         // localhost: always allowed (Origin-wise — a credential still applies).
         var ownPage = origin && sameOriginLiteral(origin, got["host"]);
@@ -411,7 +445,7 @@ function installAuth(server, warn, sessions, helloIdentifies) {
         // foreign page (which a token-only host otherwise lets through to the
         // Bearer check) and never from an Origin-less peer.
         var session = (sessions && sessions.enabled && browserOriginOk(got))
-            ? sessions.verify(got["cookie"]) : null;
+            ? sessions.whoIs(req.remoteAddress, got) : null;
         if (token) {
             var auth = got["authorization"] || "";
             var want = "Bearer " + token;
@@ -548,7 +582,42 @@ function webSessions(principalSet) {
             return rec ? rec.entry : null;
         },
 
+        // Who sent a request that arrived from `peer` with these (lowercased)
+        // headers? The principal entry, or null.
+        whoIs: function (peer, got) { return this.verify(got["cookie"]); },
+
         clearCookie: function () { return name() + "=" + attrs(0); }
+    };
+}
+
+// The login of the web server in front (plans/033-wui-web-app.md §5.4), in place of
+// webSessions(): Apache or nginx has found out who it is and says so in a header,
+// QOREJS_PROXY_USER_HEADER. null when that is not set.
+//
+// The header counts only from a peer on QOREJS_TRUSTED_PROXY. A request without a
+// name is refused and never anonymous. The web server has to SET the header: one
+// that adds its own beside what the visitor sent makes a list of two, and since a
+// list looks like a name with a comma, such a name is refused as well.
+function proxyLogins() {
+    var header = proxyUserHeader();
+    if (!header) return null;
+    function look(peer, got) {
+        if (trustedProxies().indexOf(plainAddress(peer)) < 0)
+            return { why: peer + " is not on QOREJS_TRUSTED_PROXY" };
+        var sent = String(got[header.toLowerCase()] || "").trim(), name;
+        // "(null)" is what Apache makes of a variable that is not set.
+        if (!sent || sent === "(null)") return { why: "no " + header + " from the web server" };
+        // The bytes of the header, one character each. They have to be UTF-8.
+        try { name = decodeURIComponent(escape(sent)); } catch (e) { return { why: header + " is not UTF-8" }; }
+        if (name.indexOf(",") >= 0) return { why: header + " came twice, or the name has a comma" };
+        if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) return { why: header + " has control characters" };
+        return { who: { principal: name } };
+    }
+    return {
+        enabled: true, byProxy: true, header: header,
+        setListener: function () {},
+        whoIs: function (peer, got) { return look(peer, got).who || null; },
+        refusal: function (peer, got) { return look(peer, got).why || ""; }
     };
 }
 
@@ -561,6 +630,8 @@ function webSessions(principalSet) {
 //   GET  /_qore/session  -> 200 {auth:"none"} on a host with no credentials,
 //                           200 {auth:"session", principal, role} with a
 //                           valid cookie, else 401 {auth:"required"}
+// With proxyLogins() the first two are 404, and the third is {auth:"proxy", principal},
+// or 401 {auth:"proxy"}.
 // A browser client calls /session after a connect that failed before any frame
 // arrived: a 401 tells "you need to log in" apart from "the server is down",
 // which a browser's WebSocket API cannot (both are a bare 1006).
@@ -584,9 +655,11 @@ function installWebLogin(server, sessions, log) {
         if (!m) return "";
         try { return decodeURIComponent(m[1].replace(/\+/g, " ")); } catch (e) { return ""; }
     }
+    var BY_PROXY = "the web server in front does the login";
     server.post("/_qore/login", function (req) {
         if (originRefused(req)) return json(403, { error: "origin not allowed" });
         if (!sessions.enabled) return json(404, { error: "no credentials configured" });
+        if (sessions.byProxy) return json(404, { error: BY_PROXY });
         var ok = sessions.login(tokenFrom(req));
         if (!ok) {
             log("✋ login refused from", (req.headers && (req.headers["Origin"] || req.headers["origin"])) || "(no origin)");
@@ -602,12 +675,16 @@ function installWebLogin(server, sessions, log) {
     });
     server.post("/_qore/logout", function (req) {
         if (originRefused(req)) return json(403, { error: "origin not allowed" });
+        if (sessions.byProxy) return json(404, { error: BY_PROXY });
         return json(200, { ok: true },
                     { "Set-Cookie": sessions.clearCookie(), "Cache-Control": "no-store" });
     });
     server.get("/_qore/session", function (req) {
         if (!sessions.enabled) return json(200, { auth: "none" });
-        var e = sessions.verify(lowerHeaders(req.headers)["cookie"]);
+        var e = sessions.whoIs(req.remoteAddress, lowerHeaders(req.headers));
+        if (sessions.byProxy)
+            return json(e ? 200 : 401, e ? { auth: "proxy", principal: e.principal } : { auth: "proxy" },
+                        { "Cache-Control": "no-store" });
         if (!e) return json(401, { auth: "required" }, { "Cache-Control": "no-store" });
         return json(200, { auth: "session", principal: e.principal, role: e.role },
                     { "Cache-Control": "no-store" });
@@ -1258,6 +1335,7 @@ module.exports = {
     clientOptions: clientOptions,
     installAuth: installAuth,
     webSessions: webSessions,
+    proxyLogins: proxyLogins,
     installWebLogin: installWebLogin,
     lowerHeaders: lowerHeaders,
     browserOriginOk: browserOriginOk,

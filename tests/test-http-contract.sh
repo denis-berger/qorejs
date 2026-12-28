@@ -26,6 +26,7 @@ web.get("/length", function () { return { body: "four", headers: { "Content-Leng
 web.get("/circular", function () { var o = {}; o.o = o; return o });
 web.get("/throwtext", function () { throw "text" });
 web.get("/rejecttext", function () { return Promise.reject("text") });
+web.get("/headers", function (r) { return [r.headers["x-user"], r.headers["cookie"], r.headers["constructor"]] });
 web.head("/head", function () { return "12345" });
 web.head("/headlength", function () { return { headers: { "Content-Length": 1234 } } });
 web.route("ANY", "/any", function (r) { return r.method });
@@ -55,6 +56,8 @@ get() { curl -s -m 5 --path-as-is -w '|%{http_code}|%{content_type}' "$@" | tr '
 
 is "listen() after close()" "true" "$(sed -n 's/PORT [0-9]* //p' "$tmp/out")"
 is "array"               '[1,"b",{"c":3}]|200|application/json'      "$(get $url/array)"
+is "a header sent twice" '["a, b","x=1; y=2","c"]|200|application/json' \
+    "$(get -H 'X-User: a' -H 'x-user: b' -H 'Cookie: x=1' -H 'cookie: y=2' -H 'Constructor: c' $url/headers)"
 is "empty array"         '[]|200|application/json'                   "$(get $url/emptyarray)"
 is "object"              '{"b":1,"a":["1970-01-01T00:00:00.000Z"]}|200|application/json' "$(get $url/object)"
 is "object as body"      '{"a":1}|201|application/json'              "$(get $url/objectbody)"
