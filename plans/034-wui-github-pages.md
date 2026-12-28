@@ -128,7 +128,7 @@ the docs do not say yet: one sentence there.
    Both examples go to `examples/wui/` and run with `--serve-web` as they are.
 6. **Later.** Safari and phone checks beyond "it renders"; a form for the settings of a device (done);
    `cli-admin` (done);
-   `field-log` (is there a position in a sandboxed pane?). `capabilities` stays out: half of it would
+   `field-log` (done). `capabilities` stays out: half of it would
    say "blocked".
 
 ## 8. Decisions
@@ -342,3 +342,10 @@ label and its error.
 - **A pane asks for a module's file with or without the leading slash**; `CliView` names its stylesheet
   `_qore/mod/CliWeb/cli.css`. `proc.js` has `/proc/mounts` and `/proc/net/dev` now.
 - It starts at `device.local/#/config/user`, the table that can be changed.
+
+### Slice 6, the field log (2026-12-28)
+
+`examples/wui/field-log.qml`, unchanged. Where the visitor is stays out of reach of an example: a document
+may come from a link somebody was sent. So the iframe says `geolocation 'none'`, and `site/ride.js` puts a
+bicycle ride round a park where `navigator.geolocation` was. The test grants the page the permission and
+sees that the page could have a position and a pane still gets none.

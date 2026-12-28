@@ -52,7 +52,11 @@
         { name: "cli-admin", title: "Admin page", browsers: [{ name: "", user: "", address: "device.local/#/config/user" }],
           about: "An admin page nobody has drawn: admin-tree.js says what there is to see and to set, and the CliWeb module makes the pages, tables and forms. " +
                  "The same tree is a command line in a terminal. The users are in memory here, in an SQLite file on a device." + MADE_UP,
-          files: ["cli-admin.qml", "admin-tree.js", "AdminDevice.qml", "cli-admin.css"] }
+          files: ["cli-admin.qml", "admin-tree.js", "AdminDevice.qml", "cli-admin.css"] },
+        { name: "field-log", title: "Field log",
+          about: "Where a phone has been, a point every 10 metres, and notes on the way. The document gets the position from the browser and does the rest. " +
+                 "The position is made up here, a bicycle ride round a park: this page does not ask for yours.",
+          files: ["field-log.qml", "field-log.css"] }
     ];
     const LINK = "#doc=";
     // Everything the page loads is of its own version (fill.cmake), whatever a browser
@@ -145,7 +149,7 @@
         const frame = document.createElement("iframe");
         frame.title = "The running example" + (browser.name ? ", " + browser.name : "");
         frame.sandbox = "allow-scripts allow-forms";
-        frame.allow = "clipboard-write *";
+        frame.allow = "clipboard-write *; geolocation 'none'";        // see ride.js
         frame.src = "pane.html" + VERSION;
         receivers.set(channel, (text) => {
             port.postMessage({ frame: text });

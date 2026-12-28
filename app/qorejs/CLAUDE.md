@@ -95,7 +95,8 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - Demo page (`site/`, `plans/034-wui-github-pages.md`): `build-wasm/pages/`, static files.
   `wasm-wui.js` runs documents the page hands over, one Session and one named channel
   (`WuiChannels.make/drop`) per pane; `window.__qoreApp = "wui"` picks the mode. A pane is an
-  iframe WITHOUT `allow-same-origin`, since a document may be a stranger's: never add it.
+  iframe WITHOUT `allow-same-origin`, since a document may be a stranger's: never add it, nor
+  `geolocation` to its `allow` (`site/ride.js` has a made-up position).
   For the same reason one from a link, or a changed one that comes back, waits for Run.
   `browsers` of an example in `site/site.js` says how many panes it has, whose they are and at
   which address they start; without it there is one. `site/tickets.qml` is the array

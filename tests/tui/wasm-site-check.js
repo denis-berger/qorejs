@@ -101,6 +101,8 @@ ws.message.connect(function (text) {
     } else if (m.method === "Log.entryAdded" && p.entry.level === "error") {
         // TodoMVC's autofocus. Right so: running it must not take the cursor out of the source.
         if (p.entry.text.indexOf("focus-without-user-activation") >= 0) return;
+        // Chrome's word for what the field log's steps below want to see refused.
+        if (/^Permissions policy violation: Geolocation/.test(p.entry.text)) return;
         problems.push(p.entry.text + " " + (p.entry.url || ""));
     }
 });
@@ -155,6 +157,8 @@ function reload(hash) {
     return call("", "Page.navigate", { url: site + "?" + nextId + hash });
 }
 var USERS = "[...document.querySelectorAll('.cliweb-main tbody tr td:first-child')].map(t => t.textContent).join()";     // or what else is in the table
+var REAL_POSITION = "new Promise(r => Object.getOwnPropertyDescriptor(Navigator.prototype, 'geolocation').get.call(navigator)" +
+    ".getCurrentPosition(() => r('found'), e => r(e.code), { timeout: 3000 }))";
 var ERROR = "document.getElementById('error').textContent", STATUS = "document.getElementById('status').textContent";
 var OUTPUT = "document.getElementById('output').textContent";
 function type(selector, text) {
@@ -420,6 +424,23 @@ var steps = [
     function () { return act("pane", "[...document.querySelectorAll('.cliweb-nav a')].find(a => a.textContent === 'mounts').click()"); },
     function () { return until("pane", USERS, "/,/proc,/sys,/tmp,/data", "admin page: what is mounted"); },
     function () { clean("admin page"); },
+    function () { return choose("field-log"); },
+    function () { return until("page", STATE, "running", "field log: running"); },
+    function () { return until("pane", textOf(".state"), "position granted · available", "field log: there is a position"); },
+    function () { return button("Start tracking"); },
+    function () { return until("pane", "document.querySelectorAll('tbody tr').length >= 3", true, "field log: a ride, a point every 10 metres"); },
+    function () { return type(".bar input", "a bench"); },
+    function () { return until("pane", "[...document.querySelectorAll('tr.marked td')].map(t => t.textContent).pop()", "a bench", "field log: a note"); },
+    function () { return shot("field-log"); },
+    function () { return button("Stop tracking"); },
+    function () { return until("pane", "[...document.querySelectorAll('button')].some(b => b.textContent === 'Start tracking')", true, "field log: stopped"); },
+    // The visitor's own position is out of reach, also for a document that looks for it, and
+    // also when the visitor lets this page have it.
+    function () { return call("", "Browser.grantPermissions", { permissions: ["geolocation"] }); },
+    function () { return call("", "Emulation.setGeolocationOverride", { latitude: 1, longitude: 2, accuracy: 3 }); },
+    function () { return until("page", REAL_POSITION, "found", "the page itself could have a position"); },
+    function () { return until("pane", REAL_POSITION, 1, "field log: but no example gets it"); },
+    function () { clean("field log"); },
     function () { return choose("tickets"); },
     function () { return until("page", STATE, "running", "back to the tickets"); },
     // The shared document is a file like the others, also in a link.
