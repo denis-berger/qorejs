@@ -1,0 +1,18 @@
+/* examples/wui/poll */
+:root {
+    color-scheme: light dark;
+    --ground: light-dark(#f7f5f0, #17150f); --ink: light-dark(#29251c, #ece7da); --quiet: light-dark(#6d6554, #a89f8b);
+    --line: light-dark(#ddd6c6, #3a3527); --bar: light-dark(#d97b29, #e69346);
+}
+body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
+main { max-width: 28rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { margin: 0 0 1.5rem; font-size: 1.5rem; line-height: 1.25; }
+button { display: grid; grid-template-columns: auto 1fr; gap: 0 .75rem; width: 100%; margin: 0 0 .75rem; padding: .625rem .875rem;
+         font: inherit; color: inherit; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+button:hover, button[aria-pressed="true"] { border-color: var(--bar); }
+button[aria-pressed="true"] strong::after { content: " ✓"; }
+button span { color: var(--quiet); text-align: right; }
+button .bar { grid-column: 1 / -1; height: .5rem; margin-top: .375rem; border-radius: 4px; background: var(--bar); transition: width .3s; }
+:focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
+p { color: var(--quiet); }
+@media (prefers-reduced-motion: reduce) { button .bar { transition: none; } }

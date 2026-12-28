@@ -33,8 +33,10 @@ function call(session, method, params) {
         setTimeout(function () { reject(new Error("no answer to " + method + " in 8 s")); }, 8000);
     });
 }
-function evaluate(session, expr) {
-    return call(session, "Runtime.evaluate", { expression: expr, returnByValue: true, userGesture: true, awaitPromise: true })
+// `gesture`: as if the user had done it. Not for a look at something: in a pane it would
+// allow what a browser refuses to a page nobody has touched, such as TodoMVC's autofocus.
+function evaluate(session, expr, gesture) {
+    return call(session, "Runtime.evaluate", { expression: expr, returnByValue: true, userGesture: !!gesture, awaitPromise: true })
         .then(function (r) {
             if (r.exceptionDetails) throw new Error(expr + ": " + JSON.stringify(r.exceptionDetails.exception.description));
             return r.result.value;
@@ -58,7 +60,7 @@ function until(where, expr, want, what) {
     })();
 }
 function act(where, expr) {
-    return evaluate(sessionOf(where), expr).catch(function (e) { say(false, "act", e.message); });
+    return evaluate(sessionOf(where), expr, true).catch(function (e) { say(false, "act", e.message); });
 }
 // Two iframes come in any order, and each says whose it is.
 function findUsers(selector) {
@@ -323,6 +325,19 @@ var steps = [
     function () { clean("and it"); },
 
     // --- two users: two panes, one shared document ---
+    function () { return choose("poll"); },
+    function () { return until("page", STATE, "running", "poll: running"); },
+    function () { return findUsers("main > p"); },
+    // "0 votes, you are ada"
+    function () { Object.keys(users).forEach(function (text) { users[text.split(" ").pop()] = users[text]; }); },
+    function () { return until("page", "document.getElementById('command').textContent", "qorejs --serve-web examples/wui/poll/app.qml --web-root examples/wui/poll/web --shared-state examples/wui/poll/poll.qml", "poll: how to start it"); },
+    function () { return act("ada", "document.querySelector('button').click()"); },
+    function () { return until("ben", "[...document.querySelector('button').children].map(e => e.textContent).join() + document.querySelector('.bar').style.width", "Pizza,ada,100%", "poll: ben sees the vote of ada"); },
+    function () { return act("ben", "document.querySelectorAll('button')[1].click()"); },
+    function () { return until("ada", "[...document.querySelectorAll('.bar')].map(b => b.style.width).join()", "50%,50%,0%", "poll: ada sees the one of ben"); },
+    function () { return until("ada", "[...document.querySelectorAll('button')].map(b => b.getAttribute('aria-pressed')).join()", "true,false,false", "poll: each knows their own"); },
+    function () { return shot("poll"); },
+    function () { clean("poll"); },
     function () { return choose("tickets"); },
     function () { return until("page", STATE, "running", "two users: running"); },
     function () { return until("page", "[...document.querySelectorAll('.pane .user')].map(u => u.textContent).join()", "ada,ben", "the page says whose browser is which"); },

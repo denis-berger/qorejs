@@ -44,6 +44,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, SVG ring gauges, a `Meter` and a `Details`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer, alarms as a `Notification` + `SoundEffect` on every viewer |
 | `examples/wui/capabilities.qml` | [capability elements](#capability-elements): `Clipboard`, `Notification` and `SoundEffect`, each with its permission state live, every action click-bound and through the device |
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
+| `examples/wui/poll/` | [shared state](#shared-state) at its smallest: two short files, and a vote shows in every tab |
 | `examples/wui/tickets/` | a web application: tickets in an SQLite database, users, an address for every ticket and for the filter (`Router.Path`), [shared state](#shared-state) that shows a change in all tabs |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
@@ -53,9 +54,10 @@ implements the spec, not the web client's behavior.
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
 ```
 
-**In the browser, without a server:** `hello`, `todo`, `hooks`, `dashboard` and `tickets/` are at
-<https://denis-berger.github.io/qorejs/>, their source beside them, to change and run. `tickets/` is
-in the browsers of two users there, with an array instead of the database. "Traffic" below an example
+**In the browser, without a server:** `hello`, `todo`, `poll/`, `tickets/`, `hooks` and `dashboard`
+are at <https://denis-berger.github.io/qorejs/>, their source beside them, to change and run. `poll/`
+and `tickets/` are in the browsers of two users there; `tickets/` has an array instead of the
+database. "Traffic" below an example
 lists what engine and browser send each other, with the size of each message. On that page the
 engine runs in the browser as well, which is good for a look and not how an app is served. The page
 is static files, made by the WebAssembly build:
@@ -257,8 +259,9 @@ One user saves, `changed` reaches every tab, and every tab asks for its rows aga
 - **The module `State` has one type, named after the file**: `tickets.qml` gives `Tickets`. So name
   the file after its content. An `objectName` on the root wins over the file name.
 - **What a tab sees**: properties with a plain value (number, text, bool), signals, and methods.
-  Nothing with a leading `_`. A method gives a Promise; it may answer with an object or an array, or
-  with a Promise of its own. A property is written with `set<Name>()`. Values are copies.
+  Nothing with a leading `_`. A property with a list or an object is not passed on, and the server says
+  so when it starts: let a method return it, and a signal tell that it has changed. A method gives a
+  Promise; it may answer with an object or an array, or with a Promise of its own. A property is written with `set<Name>()`. Values are copies.
 - **The [first paint](#first-paint) has the data.** Mirrored properties are in it, and what comes from
   methods the document calls while it starts, or while a `Route` of the requested path does. The page
   waits for them, also for a call that needs the answer of another, but at most 200 ms. What takes
@@ -278,7 +281,7 @@ One user saves, `changed` reaches every tab, and every tab asks for its rows aga
 
 `import Device` is the older name of `import State`. Both give the same types and the same `Remote`.
 
-A complete application of this kind, with users, rules about who may do what, an address for every
+The smallest one: `examples/wui/poll/`. A complete application of this kind, with users, rules about who may do what, an address for every
 ticket and two people changing the same one: `examples/wui/tickets/`.
 
 ## Elements

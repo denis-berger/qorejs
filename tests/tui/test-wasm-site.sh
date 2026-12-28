@@ -19,7 +19,8 @@ tmp=$(mktemp -d); web_pid=""; chrome_pid=""
 cleanup() {
     [ -n "$chrome_pid" ] && { kill "$chrome_pid" 2>/dev/null; wait "$chrome_pid" 2>/dev/null; }
     [ -n "$web_pid" ] && kill "$web_pid" 2>/dev/null
-    rm -rf "$tmp"
+    # Chrome's other processes may still be writing their last files.
+    for _ in 1 2 3 4 5; do rm -rf "$tmp" 2>/dev/null && break; sleep 0.3; done
 }
 trap cleanup EXIT
 

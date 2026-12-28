@@ -278,3 +278,22 @@ closed, as before, and 57 ms with it open. The heap is at 124 MB after 400 resta
 `tickets.css` says `color-scheme: light dark` now. Its scrollbars were white in the dark.
 
 Tested in Chrome (wide, 390 px, dark) and Firefox.
+
+### Slice 5b, the poll (2026-12-28)
+
+`examples/wui/poll/`: `poll.qml` has the votes, `app.qml` is what a browser shows, together about 70
+lines of code and comments. On the page it comes before the ticket system, whose tab is now called
+"Tickets"; "Two users" fits both.
+
+- **It asks for the results again** when `changed()` comes, as the tickets do. The first version had
+  the votes in a property, which did not work: `State` passes on numbers, texts and bools only, and
+  left the rest out without a word. `--shared-state` now names such properties when it starts.
+  Passing on lists and objects as well would make for shorter documents. It is left as it is: it would
+  also show the lists of every `--serve-state` device to the network, which nobody asked for.
+- **Without a login** each tab is a guest with a number of its own, so two windows are enough to try it.
+- `tests/tui/fake-tab.js` is the browser tab of the tickets test, now for all examples;
+  `tests/tui/test-wui-examples.sh` starts an example as its header says and lets two people use it.
+- The page test failed once: its looks into a pane counted as a gesture of the user, which allowed
+  TodoMVC's autofocus to take the cursor out of the source. Only what stands for an action does now.
+
+Tested in Chrome (wide, 390 px, dark) and Firefox.

@@ -8,7 +8,8 @@
 #   3. a tab that is gone is no client of the document any more;
 #   4. with --broadcast, the one page is its only client;
 #   5. a page waits for the calls its document makes (§5.3), and not for ever;
-#   6. what cannot work ends the start.
+#   6. what a tab will not have is said at the start;
+#   7. what cannot work ends the start.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -77,6 +78,12 @@ for _ in 1 2 3; do page /none; shows 'nothing asked'; [ "$ms" -lt "$best" ] && b
 [ "$best" -lt 190 ] || die "a page without calls waited: $best ms"
 echo "  a page: $best ms without a call"
 clean_log
+stop
+
+printf 'import QtQml\nQtObject { property int n: 1; property var rows: []; property var _own: []; property var word: "x" }\n' >"$tmp/tickets.qml"
+APP=fixtures/wui-first-paint.qml
+start --shared-state "$tmp/tickets.qml"
+grep -q '⚠ .*tickets.qml: tabs do not have these, .*: rows\. A method' "$tmp/srv.log" || die "says nothing about a list"
 stop
 
 refused() {   # refused <text> <options...>

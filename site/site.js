@@ -14,6 +14,7 @@
     "use strict";
 
     const MADE_UP = " The numbers here are made up, since a browser has no /proc.";
+    // In `folder` below examples/wui/, with their stylesheet in its web/. The first file runs.
     const EXAMPLES = [
         { name: "hello", title: "Hello",
           about: "Clicks and input change properties of the document, and what depends on them follows.",
@@ -21,18 +22,20 @@
         { name: "todo", title: "TodoMVC",
           about: "A list whose rows keep their state, editing in place, and a filter that is part of the address.",
           files: ["todo.qml", "todo.css"] },
+        { name: "poll", title: "Poll", folder: "poll/", shared: "poll.qml",
+          about: "Two people, ada and ben, each in a browser of their own. Vote in both: the votes are in one document, poll.qml, " +
+                 "and app.qml runs once for each browser.",
+          files: ["app.qml", "poll.qml", "poll.css"] },
+        { name: "tickets", title: "Tickets", folder: "tickets/", shared: "tickets.qml", before: "QOREJS_REMOTE_TOKENS=ada:a,ben:b ",
+          about: "A web application for several people, again in the browsers of ada and ben: what one of them changes, the other sees at once. " +
+                 "The tickets are in an array here. A server has them in an SQLite database, and tickets.qml is the only file that differs.",
+          files: ["app.qml", "TicketList.qml", "TicketView.qml", "TicketForm.qml", "tickets.qml", "tickets.css"] },
         { name: "hooks", title: "Client hooks",
           about: "Browser code for what a document cannot say: a canvas, a log that follows new lines, the clipboard." + MADE_UP,
           files: ["hooks.qml", "hooks.js", "hooks.css"] },
         { name: "dashboard", title: "Dashboard",
           about: "A device dashboard with several pages, a dialog, SVG gauges and an alarm." + MADE_UP,
-          files: ["dashboard.qml", "dashboard.js", "dashboard.css"] },
-        { name: "tickets", title: "Two users", folder: "tickets/", shared: "tickets.qml",
-          about: "A web application for several people, here in the browsers of ada and ben: what one of them changes, the other sees at once. " +
-                 "The tickets are in an array here. A server has them in an SQLite database, and tickets.qml is the only file that differs.",
-          files: ["app.qml", "TicketList.qml", "TicketView.qml", "TicketForm.qml", "tickets.qml", "tickets.css"],
-          command: "QOREJS_REMOTE_TOKENS=ada:a,ben:b qorejs --serve-web examples/wui/tickets/app.qml" +
-                   " --web-root examples/wui/tickets/web --shared-state examples/wui/tickets/tickets.qml" }
+          files: ["dashboard.qml", "dashboard.js", "dashboard.css"] }
     ];
     const USERS = ["ada", "ben"];                   // of a document with a shared state
     const LINK = "#doc=";
@@ -246,10 +249,11 @@
                      waits: "This document came with the link. Press Run to start it." };
         }
         const example = EXAMPLES.find((e) => "#" + e.name === hash) || EXAMPLES[0];
-        const texts = await Promise.all(example.files.map((file) => textOf((example.folder || "") + file)));
-        return { key: example.name, base: "", about: example.about, waits: "", shared: example.shared || "",
-                 command: example.command ||
-                          "qorejs --serve-web examples/wui/" + example.files[0] + " --web-root examples/wui/web",
+        const { folder = "", shared = "", before = "" } = example, at = "examples/wui/" + folder;
+        const texts = await Promise.all(example.files.map((file) => textOf(folder + file)));
+        return { key: example.name, base: "", about: example.about, waits: "", shared,
+                 command: before + "qorejs --serve-web " + at + example.files[0] + " --web-root " + at + "web" +
+                          (shared ? " --shared-state " + at + shared : ""),
                  original: new Map(example.files.map((file, i) => [file, texts[i]])) };
     }
 

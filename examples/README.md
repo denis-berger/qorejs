@@ -589,8 +589,8 @@ native scrollback above the live region.
 `qorejs --serve-web examples/wui/<file>.qml`, then open the address it prints. What each of them
 shows is in [`docs/wui/README.md`](../docs/wui/README.md#running): `hello.qml`, `todo.qml`,
 `dashboard.qml`, `hooks.qml`, `cli-admin.qml` (with `admin-tree.js` and `AdminDevice.qml`),
-`capabilities.qml`, `field-log.qml` and `device-app.qml`. `tickets/` is an application of several
-files; how to start it is at the top of its `app.qml`.
+`capabilities.qml`, `field-log.qml` and `device-app.qml`. `poll/` and `tickets/` are applications of
+several files; how to start them is at the top of their `app.qml`.
 
 ------|--------------|
 | `hello.qml` | A counter and a text field. |
@@ -598,6 +598,7 @@ files; how to start it is at the top of its `app.qml`.
 | `dashboard.qml` | Live values and a chart; the browser part is `web/dashboard.js`. |
 | `hooks.qml` | Client hooks: code that runs in the browser. |
 | `cli-admin.qml` | An admin page made from a command tree (`import CliWeb`, `admin-tree.js`, `AdminDevice.qml`). |
+| `poll/` | A vote that every browser sees at once: `poll.qml` has the votes, one for all; `app.qml` is what a tab shows. |
 | `tickets/` | A web application with users and an SQLite database: `tickets.qml` has the data and the rules, one for all tabs; `app.qml`, `TicketList.qml`, `TicketView.qml` and `TicketForm.qml` are what a tab shows. |
 | `capabilities.qml` | `Clipboard`, `Notification`, `SoundEffect`, `PositionSource`. |
 | `field-log.qml` | Notes with the position of the phone. |

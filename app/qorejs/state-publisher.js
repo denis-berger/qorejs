@@ -284,6 +284,12 @@ function share(url, name, options) {
     var pub = publish(doc, name, { log: options.log });
     if (pub.stale.length)
         options.log("⚠ " + name + ": tabs will not see these change, they have no NOTIFY:", pub.stale.join(", "));
+    var hidden = repl.interfaceOf(doc).properties.map(function (p) { return p.name; }).filter(function (n) {
+        return n.charAt(0) !== "_" && pub.propNames.indexOf(n) < 0;
+    });
+    if (hidden.length)
+        options.log("⚠ " + name + ": tabs do not have these, only a number, a text or a bool is passed on:",
+                    hidden.join(", ") + ". A method can return them; with a leading _ they are meant to be private");
     var root;
     try {
         var source = proxy.generateType(pub.name, pub.iface, 0);

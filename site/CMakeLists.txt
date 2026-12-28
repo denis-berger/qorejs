@@ -14,11 +14,21 @@ list(APPEND _pages "${CMAKE_SOURCE_DIR}/lib/web/wui.js"
     "${CMAKE_BINARY_DIR}/web/qorejs.wasm")
 file(GLOB _examples CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/examples/wui/*.qml" "${CMAKE_SOURCE_DIR}/examples/wui/web/*")
-# Several files and a folder of their own. Its tickets.qml has SQL, so the page has another.
-file(GLOB _tickets CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/examples/wui/tickets/*.qml" "${CMAKE_SOURCE_DIR}/examples/wui/tickets/web/*")
-list(FILTER _tickets EXCLUDE REGEX "/tickets\\.qml$")
-list(APPEND _tickets "${CMAKE_CURRENT_SOURCE_DIR}/tickets.qml")
+# Examples of several files, each in a folder of its own.
+set(_make_folders)
+set(_copy_folders)
+set(_folder_files)
+foreach(_folder poll tickets)
+    file(GLOB _files CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/examples/wui/${_folder}/*.qml" "${CMAKE_SOURCE_DIR}/examples/wui/${_folder}/web/*")
+    if(_folder STREQUAL "tickets")          # its tickets.qml has SQL, so the page has another
+        list(FILTER _files EXCLUDE REGEX "/tickets\\.qml$")
+        list(APPEND _files "${CMAKE_CURRENT_SOURCE_DIR}/tickets.qml")
+    endif()
+    list(APPEND _make_folders "${_site}/ex/${_folder}")
+    list(APPEND _copy_folders COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_files} "${_site}/ex/${_folder}/")
+    list(APPEND _folder_files ${_files})
+endforeach()
 # Where --serve-web has /_qore/mod/Wui/.
 file(GLOB _module CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lib/wui/web/*")
 file(GLOB _templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.html.in")
@@ -43,17 +53,17 @@ endforeach()
 
 set(_stamp "${CMAKE_CURRENT_BINARY_DIR}/site.stamp")
 add_custom_command(OUTPUT "${_stamp}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_site}/ex/tickets" "${_site}/mod/Wui" "${_site}/licenses"
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${_make_folders} "${_site}/mod/Wui" "${_site}/licenses"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_pages} "${_site}/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_examples} "${_site}/ex/"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_tickets} "${_site}/ex/tickets/"
+    ${_copy_folders}
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_module} "${_site}/mod/Wui/"
     ${_copy_notices}
     COMMAND ${CMAKE_COMMAND} "-DSOURCE=${CMAKE_SOURCE_DIR}" "-DQT_VERSION=${Qt6_VERSION}"
         "-DEMSCRIPTEN=${EMSCRIPTEN_ROOT_PATH}" "-DOUT=${_site}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/fill.cmake"
     COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"
-    DEPENDS ${_pages} ${_examples} ${_tickets} ${_module} ${_notice_files}
+    DEPENDS ${_pages} ${_examples} ${_folder_files} ${_module} ${_notice_files}
         ${_templates} "${CMAKE_CURRENT_SOURCE_DIR}/fill.cmake"
     VERBATIM)
 add_custom_target(qorejs-wasm-site ALL DEPENDS "${_stamp}")
