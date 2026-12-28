@@ -11,7 +11,7 @@
 > flush + `LogView`**), and slice 5 (**`NetworkBackend`** — connect/listen,
 > `line`/`json`/`syslog` RFC 5424 formats, per-connection filters) are all
 > **implemented** in `lib/log/` + `lib/log-view/` + `lib/qt-bindings/lognet/`
-> (commits `9d7a6ec`, `e0c0f33`, `078776a`, `5800583`, + slice 4), covered by
+> (commits `60fe47f`, `86b5f31`, `b62fbc0`, `ed01858`, + slice 4), covered by
 > `tests/test-log.sh` + `tests/test-log-inference.qml` +
 > `tests/tui/test-tui-logview.sh`. **Slice 4 detail:** the handler now posts a
 > coalesced main-thread `flushDeferred` (one queued invoke per loop turn, any

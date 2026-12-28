@@ -239,7 +239,7 @@ Terminology: we use **Skin** (not "Style") for swappable widget
       added to the painter. Both C++ and QML Input/TextEdit use this path;
       the raw buffer `cellAt()`/`setCell()` RMW was fully migrated.
     - **ScrollView/Canvas** — the viewport/clip surface was extracted into
-      `TuiViewport` (commit `b3286b6`); the QML port remains future work.
+      `TuiViewport` (commit `f668254`); the QML port remains future work.
 
 - **Theme-aware QML widgets + cursorInfo (Tier-2 step 4) — DONE.** The C++
   theme resolvers were exposed to QML via 12 `Q_INVOKABLE` bridge methods on
@@ -334,7 +334,7 @@ Terminology: we use **Skin** (not "Style") for swappable widget
   palette swap + scoped subtree override). **Deferred to a follow-up:** glyph
   roles (see "Glyph layer — resolved design" below).
 
-- **Tier-1 spike — DONE** (commit `d957896`, "lift the Painter draw surface
+- **Tier-1 spike — DONE** (commit `2734d51`, "lift the Painter draw surface
   into TuiItem"). `TuiPainter` extracted to `src/tui/tui_painter.{h,cpp}`;
   `TuiItem` now owns a shared `m_painter`, a `paintRequested(TuiPainter*)`
   signal, a protected `beginPaint(buf)` helper, and a base `paint()` that
@@ -539,7 +539,7 @@ Item
 1. **Viewport / clip surface** — extract the private-`CellBuffer` + `blit` +
    `contentScrollX/Y` machinery out of `ScrollView`/`Canvas` into a composable
    C++ primitive a QML widget can wrap. Unblocks QML `ScrollView`/`Canvas`.
-   *DONE — extracted into `TuiViewport` (commit `b3286b6`); QML port still
+   *DONE — extracted into `TuiViewport` (commit `f668254`); QML port still
    future work.*
 2. **Hardware cursor as settable properties on `Item`** — the C++-only
    `cursorInfo()` virtual was a write-only dead end for QML. *DONE — settable
@@ -693,7 +693,7 @@ adds **per-subtree** scoping.
 - **Skins (Tiers 1+2)** — staged (QML = default skin, C++ = co-equal perf skin;
   no seam bridge — see Tier 2):
   1. **Tier-1 merge**, spiked on Label (Painter→TuiItem; prove no regression).
-     *DONE — spike (commit `d957896`) + rollout to all remaining widgets
+     *DONE — spike (commit `2734d51`) + rollout to all remaining widgets
      complete; see "Implementation progress" at the top.*
   2. **Fold `Paintable` → `Item`**: lift `contentWidth/Height` + measure func +
      flex props down into `TuiItem`, delete `Paintable`. The single concrete
@@ -710,7 +710,7 @@ adds **per-subtree** scoping.
      `cursorShape` (renamed from `cursorCol/Row`) + settable `acceptsTab` on
      `TuiItem`; `src/tui_qml/{Input,TextEdit}.qml` at parity. See "Implementation
      progress" at the top. (Viewport/clip surface extracted into `TuiViewport`
-     in commit `b3286b6`; QML ScrollView/Canvas remains future work.)
+     in commit `f668254`; QML ScrollView/Canvas remains future work.)
   5. **Skin object** (`name → impl-type` map + `base:`); default maps every
      widget to its QML component, C++ type = the perf escape hatch. *DONE —
      `Skin` element + tree-walk `resolveSkin()` + `DefaultSkin`; see

@@ -425,7 +425,7 @@ and `log()` stop being Screen virtuals — they are terminal capabilities.
 > Implemented in `TuiTerminal::log()` (`lib/tui/terminal/tui-terminal.cpp`).
 > Divergence from the pseudo-code below: the impl **keeps the `\n`→`\r\n`
 > substitution** in the pre-amble (raw-mode/OPOST-off staircase fix, commit
-> `17b3617`) — the pseudo-code's `text.toUtf8()` would drop it and break both
+> `bcb188a`) — the pseudo-code's `text.toUtf8()` would drop it and break both
 > the staircase behavior and the `a\r\nb` byte-pin. It also passes a hidden
 > `TuiCursorInfo{}` (no `m_lastCursor` member) to match the original always-hide
 > tail. `present()` now also updates `m_front`/`m_lastOutput`/`m_everRendered`

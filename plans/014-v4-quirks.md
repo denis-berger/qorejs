@@ -28,7 +28,7 @@ mirror enums, add forwarders, and avoid patterns that may actually work — i.e.
 we pay a permanent design tax to route around a bug that might be narrower than
 written, or already fixed in our Qt.
 
-Concrete precedent (2026-06, commit `8732708`): quirk **#11** claimed
+Concrete precedent (2026-06, commit `3b21ff3`): quirk **#11** claimed
 "V4 always calls the shorter one" for same-name overloads, motivating the
 `QDateTime` `toString(fmt)` → `format(fmt)` rename. A controlled probe on
 **Qt 6.8.2** (the exact build the quirks were "observed on") showed overloads
@@ -42,7 +42,7 @@ Do a deliberate pass over **every** numbered quirk in `CLAUDE.md`. For each:
 
 1. **Reproduce the failure** with a minimal probe (temporary `Q_INVOKABLE`s on a
    throwaway/`Sys`-style class, or a tiny `.js`/`.qml`), then revert the probe.
-   Same method used in `8732708` — cheap: edit `lib/qore-qml`, rebuild that one
+   Same method used in `3b21ff3` — cheap: edit `lib/qore-qml`, rebuild that one
    target, run `qorejs -e '...'`.
 2. **Find the true scope.** Does it fire always, or only for a specific type /
    arity / inheritance shape / registration path (`newQMetaObject` vs
@@ -131,7 +131,7 @@ assume — this list is a starting hypothesis, not a verdict):
 
 - #11 same-name overload resolution — verified on 6.8.2, note rewritten,
   regression covered by `tests/test-qore-singletons.js` (`which`, `randomInt`
-  exercise 1-vs-2-arg dispatch). Commit `8732708`.
+  exercise 1-vs-2-arg dispatch). Commit `3b21ff3`.
 - #1, #2, #3, #12, #16, #20 — batch-verified 2026-07 (Qt 6.8.2). A single
   throwaway `lib/qt-bindings/probe-quirk.h` (moc'd via the `*.h` glob) +
   temporary registrations in `register-all.cpp`, reverted before commit; ran
