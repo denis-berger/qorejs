@@ -1,6 +1,6 @@
 # TUI in a browser — a terminal as an element of WUI
 
-Status: **slices 1 and 2 done** (2026-12-28), slices 3 and 4 open. Decisions: §7.
+Status: **slices 1 to 3 done** (2026-12-28), slice 4 open. Decisions: §7.
 Builds on `plans/020-wui.md` (client hooks), `plans/011-tui-terminal-abstraction.md` (`ttyDevice`,
 `StreamTty`) and, for the demo page, `plans/034-wui-github-pages.md`.
 
@@ -102,7 +102,7 @@ browser that does not read, then drops it and asks for a full frame.
 - **A tab "TUI gallery"** with the gallery, unchanged. Its own timer calls `Qt.quit()` after two minutes,
   as Ctrl+C does: the page says that this ends nothing. And a tab "Terminal" with
   `examples/wui/terminal/`, whose processes are made up.
-- **The thermostat with a third pane**, "terminal in the cellar", at `device.local/terminal`: a small
+- **The thermostat with a third pane**, "in the cellar", at `device.local/terminal`: a small
   `Screen` with a bar and two buttons on the same `Thermostat` as the others. It shows best what the
   parts are for: one device, three faces, one state. Tried on `--serve-web --shared-state`: a file that
   imports `Tui` and `State` sees the thermostat, and a target it sets is on the page of a browser.
@@ -176,5 +176,12 @@ has neither tab (both cases run through `test-wasm-site.sh`).
 - `Session` has a signal `quitRequested(code)` for `Qt.quit()` and `Qt.exit()` in it. §5 needs that, too.
 - `packaging/ci-site.sh` in a clean Debian 13 found two faults: Yoga was built with Make, which is not there,
   and in Chromium 156 an example that starts took the cursor (`plans/034-wui-github-pages.md`).
+
+**Slice 3** (2026-12-28): `examples/wui/thermostat/Cellar.qml`, at `/terminal`, on a device and in a third pane.
+What the thermostat is doing is now said by `thermostat.qml`, once for all three.
+
+- `app.qml` names `Cellar`, so it needs Tui: a page without Yoga does not have the thermostat, either.
+- A browser draws nothing in a frame that is out of sight, so a third pane below the two others looked
+  empty to a test. The first pane is now as high as the two others together, and all three are in sight.
 
 Not tried: Firefox, Safari, a phone.

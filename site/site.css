@@ -72,9 +72,17 @@ button:disabled { opacity: .35; cursor: default; }
 /* Two browsers are side by side where each can be as wide as a phone, else one below the
    other. The ground between them is the line. */
 #panes { flex: 1; min-height: 0; display: grid; gap: 1px; background: var(--line);
-         grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); grid-auto-rows: minmax(0, 1fr); }
+         grid-template-columns: repeat(auto-fit, minmax(min(16.5rem, 100%), 1fr)); grid-auto-rows: minmax(0, 1fr); }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
-@media (max-width: 38.5rem) { #result:has(.pane + .pane) { height: min(64rem, 150vh); } }
+@media (max-width: 35.5rem) { #result:has(.pane + .pane) { height: min(64rem, 150vh); } }
+/* Of three, the first is as high as the two others together, or all are below each other. */
+main:has(.pane:nth-child(3)) section { height: min(48rem, 90vh); }
+#result { container-type: inline-size; }
+@container (min-width: 33.1rem) {
+    #panes:has(.pane:nth-child(3)) { grid-template-rows: minmax(0, 11fr) minmax(0, 9fr); }
+    .pane:first-child:nth-last-child(3) { grid-row: 1 / 3; }
+}
+@media (max-width: 35.5rem) { main:has(.pane:nth-child(3)) #result { height: min(88rem, 200vh); } }
 [data-state="error"] #panes, [data-state="waiting"] #panes { display: none; }
 /* Still there: an example asks for the width of its page as it starts. */
 [data-state="loading"] iframe { visibility: hidden; }

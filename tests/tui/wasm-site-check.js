@@ -179,6 +179,36 @@ function inTerminal(text) {
         "return { scrollIntoView() {}, getBoundingClientRect: () => r.getBoundingClientRect() }; } })()";
 }
 var TERMINALS = {
+    thermostat: [
+        function () { return until("page", STATE, "running", "thermostat: running"); },
+        function () { return until("page", "[...document.querySelectorAll('.address, .name')].map(e => e.textContent).join()", "device.local/panel,wall panel,device.local/,phone,device.local/terminal,in the cellar", "thermostat: a panel, a phone and a terminal, each at its address"); },
+        function () {
+            users = {};
+            return Promise.all(panes.map(function (session) {
+                return evaluate(session, "__pane.location.pathname").then(function (path) { users[{ "/": "phone", "/panel": "panel", "/terminal": "cellar" }[path]] = session; });
+            }));
+        },
+        function () { return act("panel", "document.querySelector('[aria-label=Warmer]').click()"); },
+        function () { return until("phone", "document.getElementById('target').value", "21.5", "thermostat: a button on the panel moves the slider"); },
+        function () { return act("phone", "(() => { const s = document.getElementById('target'); s.value = 25; s.dispatchEvent(new Event('input', { bubbles: true })); })()"); },
+        function () { return until("panel", textOf(".row strong"), "25.0°", "thermostat: and the slider the panel"); },
+        function () { return until("panel", "document.querySelector('.panel').classList.contains('hot') && " + textOf(".now + p"), "Heating", "thermostat: it heats"); },
+        function () { return until("panel", "parseFloat(" + textOf(".now") + ") > 18.7", true, "thermostat: and gets warmer"); },
+        // A browser draws nothing in a frame nobody sees.
+        function () { return act("page", "document.querySelectorAll('iframe')[2].scrollIntoView({ block: 'center' })"); },
+        function () { return until("cellar", shows(0, "Heating"), true, "thermostat: so says the terminal"); },
+        function () { return evaluate(users.cellar, "['Tab', 'Enter'].forEach(key => document.querySelector('.qore-input').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))"); },
+        function () { return until("phone", "document.getElementById('target').value", "25.5", "thermostat: and a button of it moves the slider"); },
+        function () { return shot("thermostat"); },
+        function () { return act("phone", "document.querySelector('[role=switch]').click()"); },
+        function () { return until("panel", textOf(".now + p"), "Off", "thermostat: switched off"); },
+        function () { clean("thermostat"); },
+        // A link made from it opens the same three browsers.
+        function () { return act("page", "packLink(new Map([...document.querySelectorAll('#files button')].map(b => { b.click(); return [b.textContent, document.getElementById('text').value]; })), 'thermostat').then(l => { location.hash = '#doc=' + l; })"); },
+        function () { return until("page", STATE, "waiting", "thermostat: a link to it"); },
+        function () { return pressPage("run"); },
+        function () { return until("page", STATE + " + [...document.querySelectorAll('.address, .name')].map(e => e.textContent).join()", "runningdevice.local/panel,wall panel,device.local/,phone,device.local/terminal,in the cellar", "thermostat: with all three"); }
+    ],
     terminal: [
         function () { return until("pane", shows(0, "mosquitto"), true, "terminal: the list of processes"); },
         function () { return keys(["ArrowDown", "Enter"]); },
@@ -419,26 +449,7 @@ var steps = [
     function () { return shot("comment"); },
     function () { return act("page", "document.querySelector('.traffic > summary').click()"); },
     function () { clean("two users"); },
-    function () { return choose("thermostat"); },
-    function () { return until("page", STATE, "running", "thermostat: running"); },
-    function () { return until("page", "[...document.querySelectorAll('.address, .name')].map(e => e.textContent).join()", "device.local/panel,wall panel,device.local/,phone", "thermostat: a panel and a phone, each at its address"); },
-    function () { return findUsers("main"); },
-    function () { Object.keys(users).forEach(function (text) { users[/^Living/.test(text) ? "phone" : "panel"] = users[text]; }); },
-    function () { return act("panel", "document.querySelector('[aria-label=Warmer]').click()"); },
-    function () { return until("phone", "document.getElementById('target').value", "21.5", "thermostat: a button on the panel moves the slider"); },
-    function () { return act("phone", "(() => { const s = document.getElementById('target'); s.value = 25; s.dispatchEvent(new Event('input', { bubbles: true })); })()"); },
-    function () { return until("panel", textOf(".row strong"), "25.0°", "thermostat: and the slider the panel"); },
-    function () { return until("panel", "document.querySelector('.panel').classList.contains('hot') && " + textOf(".now + p"), "Heating", "thermostat: it heats"); },
-    function () { return until("panel", "parseFloat(" + textOf(".now") + ") > 18.7", true, "thermostat: and gets warmer"); },
-    function () { return shot("thermostat"); },
-    function () { return act("phone", "document.querySelector('[role=switch]').click()"); },
-    function () { return until("panel", textOf(".now + p"), "Off", "thermostat: switched off"); },
-    function () { clean("thermostat"); },
-    // A link made from it opens the same two browsers, and one from another page says so.
-    function () { return act("page", "packLink(new Map([...document.querySelectorAll('#files button')].map(b => { b.click(); return [b.textContent, document.getElementById('text').value]; })), 'thermostat').then(l => { location.hash = '#doc=' + l; })"); },
-    function () { return until("page", STATE, "waiting", "thermostat: a link to it"); },
-    function () { return pressPage("run"); },
-    function () { return until("page", STATE + " + [...document.querySelectorAll('.address, .name')].map(e => e.textContent).join()", "runningdevice.local/panel,wall panel,device.local/,phone", "thermostat: with its panel and its phone"); },
+    function () { return ifTui("thermostat"); },
     function () { return act("page", "packLink(new Map([['app.qml', 'x']]), 'gone').then(l => { location.hash = '#doc=' + l; })"); },
     function () { return until("page", ERROR, "This link was made with another version of this page.", "a link from another version"); },
     function () { return choose("settings"); },

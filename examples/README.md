@@ -600,7 +600,8 @@ shows is in [`docs/wui/README.md`](../docs/wui/README.md#examples): `hello.qml`,
 | `cli-admin.qml` | An admin page made from a command tree (`import CliWeb`, `admin-tree.js`, `AdminDevice.qml`). |
 | `poll/` | A vote that every browser sees at once: `poll.qml` has the votes, one for all; `app.qml` is what a tab shows. |
 | `settings/` | The settings of a device: `settings.qml` checks and saves them, `app.qml` is the form, `Field.qml` a field with its error. |
-| `thermostat/` | A device with a wall panel and a page for a phone: `thermostat.qml` is the device, with a made-up room; `app.qml` has both faces. |
+| `terminal/` | Terminals in a page: `Processes.qml` is a screen made with Tui that also runs in a real terminal; the other terminal has lines of text with colors. |
+| `thermostat/` | A device with a wall panel, a page for a phone and a terminal: `thermostat.qml` is the device, with a made-up room; `app.qml` has the faces, `Cellar.qml` is the one for the terminal, made with Tui. |
 | `tickets/` | A web application with users and an SQLite database: `tickets.qml` has the data and the rules, one for all tabs; `app.qml`, `TicketList.qml`, `TicketView.qml` and `TicketForm.qml` are what a tab shows. |
 | `capabilities.qml` | `Clipboard`, `Notification`, `SoundEffect`, `PositionSource`. |
 | `field-log.qml` | Notes with the position of the phone. |

@@ -8,6 +8,7 @@ QtObject {
     // °C. Mirrored in tenths, so that a browser hears only of a change it can show.
     readonly property real temperature: Math.round(_room * 10) / 10
     readonly property bool heating: _relay
+    readonly property string doing: !enabled ? "Off" : heating ? "Heating" : "Warm enough"
     property real target: 21
     property bool enabled: true
 

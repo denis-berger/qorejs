@@ -16,18 +16,25 @@
   See [Shared state](wui/README.md#shared-state).
 - `examples/wui/tickets/`: a web application with users and an SQLite database, in five short files.
 - `examples/wui/poll/`: the smallest application with a shared state. `examples/wui/thermostat/`: a
-  device with a wall panel and a page for a phone. `examples/wui/settings/`: a form for the settings of
+  device with a wall panel, a page for a phone and a terminal. `examples/wui/settings/`: a form for the settings of
   a device.
+- `Terminal`, a Wui element: a terminal in the page. A Tui `Screen` draws on it
+  (`ttyDevice: term.device`), or it shows other text with escape sequences, such as a serial port.
+  See [Terminal](wui/README.md#terminal) and `examples/wui/terminal/`.
 - `examples/wui/cli-admin.qml` and `examples/cli-admin.js` run without the `Sql` plugin, too: the users
   are in memory then.
 - `import State`: the new name of the module that `--device` and `--remote-state` make.
   `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
-- `Session.setGlobal(name, value)` gives a session a global variable.
+- `Session.setGlobal(name, value)` gives a session a global variable. Its signal `quitRequested(code)`
+  tells that the session called `Qt.quit()` or `Qt.exit()`.
 - Wui examples to try and to change in the browser, without an installation:
   <https://denis-berger.github.io/qorejs/>.
 
 ### Fixed
 
+- Tui: a client that sends a second handshake on the same connection gets everything again. It got
+  nothing if size and colors were the same.
+- Tui: a render that changes nothing sends nothing. It sent 10 bytes each time.
 - `HttpServer`: a refused WebSocket upgrade left its connection open. nginx in between passed the
   refusal on only after its timeout.
 - `HttpServer`: of a header that came several times, `req.headers` had only the last. It now has all

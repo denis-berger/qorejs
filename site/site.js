@@ -1,6 +1,6 @@
 // The page around the examples (plans/034-wui-github-pages.md): it starts the engine once,
 // hands it the files of a document and connects the engine with the panes that show it: one,
-// or two for a document with a shared state, where each stands for a browser of its own.
+// or several for a document with a shared state, where each stands for a browser of its own.
 //
 //   #todo         an example
 //   #doc=...      a document somebody made here (share.js)
@@ -36,10 +36,12 @@
           about: "A web application for several people, again in the browsers of ada and ben: what one of them changes, the other sees at once. " +
                  "The tickets are in an array here. A server has them in an SQLite database, and tickets.qml is the only file that differs.",
           files: ["app.qml", "TicketList.qml", "TicketView.qml", "TicketForm.qml", "tickets.qml", "tickets.css"] },
-        { name: "thermostat", title: "Thermostat", folder: "thermostat/", shared: "thermostat.qml",
-          browsers: [{ name: "wall panel", user: "", address: "device.local/panel" }, { name: "phone", user: "", address: "device.local/" }],
-          about: "A device with two faces, a panel on the wall and a page for a phone. Both show the same thermostat, so what one of them changes, the other shows. The room is made up.",
-          files: ["app.qml", "thermostat.qml", "thermostat.css"] },
+        { name: "thermostat", title: "Thermostat", folder: "thermostat/", shared: "thermostat.qml", tui: true,
+          browsers: [{ name: "wall panel", user: "", address: "device.local/panel" }, { name: "phone", user: "", address: "device.local/" },
+                     { name: "in the cellar", user: "", address: "device.local/terminal" }],
+          about: "A device with three faces: a panel on the wall, a page for a phone and a terminal in the cellar. All show the same thermostat, so what one of them changes, the others show. " +
+                 "The terminal is Cellar.qml, made with Tui. The room is made up.",
+          files: ["app.qml", "thermostat.qml", "Cellar.qml", "thermostat.css"] },
         { name: "settings", title: "Settings", folder: "settings/", shared: "settings.qml",
           about: "A form for the settings of a device. The page keeps only what was changed in it, and the device checks all of it before it saves. " +
                  "Switch DHCP off and try the gateway 10.0.0.1.",

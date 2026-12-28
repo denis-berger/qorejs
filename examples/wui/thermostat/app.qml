@@ -1,10 +1,11 @@
-// A device with two faces: the panel on the wall and the page on a phone. Both show the one
-// thermostat of thermostat.qml, so what one of them changes, the other shows.
+// A device with three faces: the panel on the wall, the page on a phone and the terminal in the
+// cellar. All show the one thermostat of thermostat.qml, so what one of them changes, the others
+// show.
 //
 //   qorejs --serve-web examples/wui/thermostat/app.qml --web-root examples/wui/thermostat/web \
 //          --shared-state examples/wui/thermostat/thermostat.qml
 //
-// Then open the address in one window, and /panel in another.
+// Then open the address in one window, /panel in another and /terminal in a third.
 import QtQml
 import Wui
 import State
@@ -14,7 +15,6 @@ Page {
     title: degrees(thermostat.temperature) + " Living room"
     stylesheets: ["thermostat.css"]
 
-    readonly property string doing: !thermostat.enabled ? "Off" : thermostat.heating ? "Heating" : "Warm enough"
     function degrees(t) { return t.toFixed(1) + "°" }
     // A write goes to the device, and to all other pages from there.
     function warmer(by) { thermostat.setTarget(thermostat.target + by) }
@@ -28,7 +28,7 @@ Page {
             classes: ["phone"]
             H1 { text: "Living room" }
             P { classes: ["now"]; text: page.degrees(thermostat.temperature) }
-            P { text: page.doing }
+            P { text: thermostat.doing }
             Div {
                 classes: ["row"]
                 Label { htmlFor: "target"; text: "Target" }
@@ -57,7 +57,7 @@ Page {
     Route {
         path: "/panel"
         delegate: Main {
-            classes: ["panel", page.doing === "Heating" ? "hot" : ""]
+            classes: ["panel", thermostat.heating ? "hot" : ""]
             // Three quarters of a circle, 5 to 30 °C. A length of 100 is all of it.
             function along(t) { return 75 * (t - 5) / 25 }
             Svg {
@@ -79,13 +79,23 @@ Page {
                 }
             }
             P { classes: ["now"]; text: page.degrees(thermostat.temperature) }
-            P { text: page.doing }
+            P { text: thermostat.doing }
             Div {
                 classes: ["row"]
                 Button { text: "−"; attrs: ({ "aria-label": "Cooler" }); onClicked: page.warmer(-0.5) }
                 Strong { text: page.degrees(thermostat.target) }
                 Button { text: "+"; attrs: ({ "aria-label": "Warmer" }); onClicked: page.warmer(0.5) }
             }
+        }
+    }
+
+    Route {
+        path: "/terminal"
+        delegate: Main {
+            classes: ["cellar"]
+            Terminal { id: terminal; attrs: ({ "aria-label": "Thermostat" }) }
+            Cellar { ttyDevice: terminal.device }
+            Component.onCompleted: terminal.focus()
         }
     }
 }

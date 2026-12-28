@@ -46,7 +46,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
 | `examples/wui/poll/` | [shared state](#shared-state) at its smallest: two short files, and a vote shows in every tab |
 | `examples/wui/settings/` | a form for the settings of a device: the page has only what was changed in it, `settings.qml` checks and saves all or nothing ([shared state](#shared-state)); a field with its error as a component, a `Fieldset` that is off |
-| `examples/wui/thermostat/` | a device with two faces, a wall panel (`/panel`) and a page for a phone, on one [shared state](#shared-state): a slider and buttons that move each other, an SVG gauge |
+| `examples/wui/thermostat/` | a device with three faces, a wall panel (`/panel`), a page for a phone and a terminal (`/terminal`, a screen made with Tui), on one [shared state](#shared-state): a slider and buttons that move each other, an SVG gauge |
 | `examples/wui/terminal/` | [a terminal in the page](#terminal): a screen made with Tui that also runs in a real terminal, and lines of text with colors |
 | `examples/wui/tickets/` | a web application: tickets in an SQLite database, users, an address for every ticket and for the filter (`Router.Path`), [shared state](#shared-state) that shows a change in all tabs |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
@@ -59,8 +59,8 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 
 **In the browser, without a server:** `hello`, `todo`, `poll/`, `tickets/`, `thermostat/`, `settings/`,
 `hooks`, `dashboard`, `cli-admin`, `terminal/`, `field-log` and the gallery of Tui are at <https://denis-berger.github.io/qorejs/>,
-their source beside them, to change and run. `poll/`, `tickets/` and `thermostat/` are in two
-browsers side by side; `tickets/` and `cli-admin` have an array instead of the database, and the
+their source beside them, to change and run. `poll/` and `tickets/` are in two
+browsers side by side, `thermostat/` in three; `tickets/` and `cli-admin` have an array instead of the database, and the
 position in `field-log` is made up. "Traffic" below an example
 lists what engine and browser send each other, with the size of each message. On that page the
 engine runs in the browser as well, which is good for a look and not how an app is served. The page
@@ -70,7 +70,7 @@ is static files, made by the WebAssembly build:
 python3 -m http.server -d build-wasm/pages     # http://127.0.0.1:8000/
 ```
 
-The two with a [terminal](#terminal) are there if that build found Yoga, the layout engine of Tui:
+Those with a [terminal](#terminal) are there if that build found Yoga, the layout engine of Tui:
 `packaging/yoga-wasm.sh`, before CMake is run, downloads and builds it.
 
 ## Running

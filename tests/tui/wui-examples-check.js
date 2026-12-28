@@ -5,9 +5,32 @@
 //   qorejs wui-examples-check.js <example> <host:port>
 var Dom = require('./fake-dom.js');
 var tabs = require('./fake-tab.js').on(argv[2]), Tab = tabs.Tab, until = tabs.until;
+var Wui = require('../../lib/web/wui.js');
 
 setTimeout(function () { print("FAIL timeout"); exit(1); }, 30000);
 function pass(msg) { print("PASS " + msg); }
+
+// The terminal of the thermostat, in place of lib/wui/web/terminal.js: what was sent to it,
+// without the colors and moves, and a way to type.
+function cellar(target, panel, phone) {
+    var output = "", terminal = null;
+    Wui.hook("qore.terminal", {
+        mounted: function () { terminal = this; this.emit("_opened", { cols: 60, rows: 12 }); },
+        received: function (name, data) { if (name === "out") output += data; }
+    });
+    function shows(text) {
+        return until("the terminal shows " + text, function () { return output.replace(/\x1b\[[0-9;:?]*[ -\/]*[@-~]/g, "").indexOf(text) >= 0; });
+    }
+    function type(keys) { output = ""; terminal.emit("_typed", keys); }
+    new Tab("cellar", "/terminal");
+    return Promise.all([shows("Living room"), shows("Off"), shows("25.0°"), shows("[ + ]")])
+    .then(function () { type("+"); return target("25.5°"); })
+    .then(function () { type("\t\r"); return target("26.0°"); })                       // to the button "+", Enter
+    .then(function () { type("\t "); return Promise.all([panel.sees("Heating"), phone.sees("Heating"), shows("Heating")]); })
+    .then(function () { output = ""; return phone.write("target", "9"); })
+    .then(function () { return Promise.all([target("9.0°"), shows("Warm enough")]); })
+    .then(function () { pass("the terminal in the cellar: keys, a button, the switch, and what the phone does"); });
+}
 
 var examples = {
     poll: function () {
@@ -41,7 +64,7 @@ var examples = {
         .then(function () { pass("a second vote replaces the first"); });
     },
 
-    // One device, a panel on the wall and a page on a phone.
+    // One device, a panel on the wall, a page on a phone and a terminal in the cellar.
     thermostat: function () {
         var panel = new Tab("panel", "/panel"), phone = new Tab("phone", "/");
         function slider() { return Dom.all(phone.doc.root, function (el) { return el.getAttribute("id") === "target"; })[0]; }
@@ -69,7 +92,7 @@ var examples = {
         .then(function () { return phone.write("target", "25"); })
         .then(function () { return Promise.all([target("25.0°"), panel.sees("Heating")]); })
         .then(function () { onOff().checked = false; onOff().dispatch("change"); return Promise.all([panel.sees("Off"), phone.sees("Off")]); })
-        .then(function () { pass("too warm, too cold, and switched off"); });
+        .then(function () { pass("too warm, too cold, and switched off"); return cellar(target, panel, phone); });
     },
 
     // A form in two browsers: what is saved shows in both, what is only typed in one.
