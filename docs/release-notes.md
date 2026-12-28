@@ -14,6 +14,7 @@
   for a database or for hardware only one can open. A change made in one tab shows in the others.
   The first page a tab gets has the data, also what comes from calls.
   See [Shared state](wui/README.md#shared-state).
+- `examples/wui/tickets/`: a web application with users and an SQLite database, in five short files.
 - `import State`: the new name of the module that `--device` and `--remote-state` make.
   `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
 - `Session.setGlobal(name, value)` gives a session a global variable.
@@ -27,6 +28,8 @@
 - `HttpServer`: of a header that came several times, `req.headers` had only the last. It now has all
   of them in one value, separated by commas (`cookie`: by semicolons), as `requestHeaders()` of a
   socket does.
+- `Qore.Sql`: an empty string that came out of `JSON.parse()`, as every text a browser tab sends to the
+  shared state, was stored as `NULL`.
 
 ## 0.14.0
 

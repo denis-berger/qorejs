@@ -12,7 +12,7 @@ The application stays a process that runs, and every browser tab an engine insid
 does not start it; systemd does.
 
 What all tabs have in common, a database above all, goes into a document of its own:
-[`--shared-state`](README.md#shared-state).
+[`--shared-state`](README.md#shared-state). `examples/wui/tickets/` is such an application.
 
 ## Settings
 

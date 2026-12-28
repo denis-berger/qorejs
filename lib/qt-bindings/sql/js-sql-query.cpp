@@ -302,6 +302,11 @@ std::optional<QVariant> JsSqlQuery::jsToVariant(const QJSValue& v) const
                      .arg(v.isArray() ? QStringLiteral("an array") : v.toString()));
         return std::nullopt;
     }
+    if (v.isString()) {
+        // JSON.parse() makes a "" that is a null QString, and Qt stores that as NULL.
+        const QString text = v.toString();
+        return text.isNull() ? QStringLiteral("") : text;
+    }
     if (v.isNumber()) {
         // V4 has an int for small whole numbers only; the rest would be stored as REAL.
         constexpr double kExact = 9007199254740992.0;       // 2^53

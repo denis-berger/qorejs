@@ -155,4 +155,26 @@ t.run("query after db.close(): fails gracefully, no crash", function () {
     t.ok(typeof err.text === "string", "lastError text readable");
 });
 
+// Qt binds a "null" string as NULL, and JSON.parse() makes such a "".
+t.run("empty text and empty bytes are not NULL", function () {
+    var db = openDb(), q = new QSqlQuery(db);
+    function typeOf(value) {
+        q.prepare("SELECT typeof(?)");
+        q.addBindValue(value);
+        q.exec();
+        q.next();
+        return q.value(0);
+    }
+    t.equal(typeOf(JSON.parse('{ "a": "" }').a), "text", "from JSON.parse");
+    t.equal(typeOf(""), "text", "a literal");
+    t.equal(typeOf(new ArrayBuffer(0)), "blob", "bytes");
+    t.equal(typeOf(null), "null", "null is NULL");
+    q.prepare("SELECT typeof(:v)");
+    q.bindValue(":v", JSON.parse('""'));
+    q.exec();
+    q.next();
+    t.equal(q.value(0), "text", "by name");
+    db.close();
+});
+
 t.summary();

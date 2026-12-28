@@ -1,7 +1,7 @@
 # WUI as a web application — behind Apache/nginx, state in a database
 
-Status: **DECIDED** (2026-12-27), see §8. Slices 1 and 2 done (2026-12-27), slices 3 and 4 (2026-12-28), see
-the status record; next is slice 5 (§7).
+Status: **DONE** except the subpath (§7, slice 6), which waits until somebody needs it. Decided
+2026-12-27, see §8; slices 1 and 2 done 2026-12-27, slices 3 to 5 2026-12-28, see the status record.
 Continues `plans/020-wui.md` (§3 option C, §9.6a, §9.9a, §9.13) and `plans/027-wui-local-home.md`
 §2 ("the import is the seam").
 
@@ -212,6 +212,21 @@ Apache holds a worker thread per open WebSocket (measured, 2.4.72, event MPM): w
 `MaxRequestWorkers 5`, 5 of 8 sockets opened and no page was served any more. So that setting caps the
 tabs, for all its sites, before qorejs does. One worker of nginx carried all 8.
 
+One change with N tabs of `examples/wui/tickets/` open (measured on 2026-12-28, same PC, 100 open
+tickets, a comment on ticket 1 once a second, `tests/tui/wui-fanout-probe.sh`):
+
+| All tabs on | 25 tabs: last one shows it | 100 tabs | Server CPU per change, 100 tabs |
+|---|---|---|---|
+| the list (100 rows, all asked for again) | 71 ms | 264 ms | 284 ms |
+| ticket 1 | 20 ms | 73 ms | 72 ms |
+| another ticket (id ignored) | nothing sent | nothing sent | 6 ms |
+
+So a tab on the list costs 2.7 ms per change, and 100 of them allow three to four changes a second
+before the one core is full. The tabs get it at the same moment, since the server first works through
+all engines and then writes; until then it answers nobody. The query is the smaller part (0.9 ms):
+remembering its answer for all tabs saved 13 %. The rest is each engine updating the rows. An
+application that needs more shows fewer rows, or waits a moment and asks once for several changes.
+
 ## 7. Slices
 
 1. **Behind a proxy.** `QOREJS_PUBLIC_URL` (without a path), `QOREJS_TRUSTED_PROXY`. Test: a small
@@ -341,3 +356,18 @@ Tests: `tests/tui/test-wui-proxy.sh`, `tests/test-remote-shared.js`, `tests/test
 with Apache 2.4.72 and nginx 1.26.3: Basic login, a made-up name, a foreign page, a name with an umlaut,
 in curl and headless Chrome; and with nginx a cookie login that ends in all four ways. Not tried: a
 real OpenID Connect module, Kerberos, other browsers.
+
+**Slice 5, 2026-12-28.** `examples/wui/tickets/` and the measurement (§6).
+
+- Rules are in `tickets.qml` and not in the buttons: only the author changes a ticket, and nobody
+  without a name writes. Buttons only follow them.
+- Two people changing one ticket: `edit()` takes the version the user began with and refuses an older
+  one. The first idea, the later one wins, loses work without a word.
+- The filter is in the address through `Router.replace()`, so that Back does not go letter by letter.
+- **Found by it:** an empty string out of `JSON.parse()` is a null `QString`, and `Qore.Sql` bound it as
+  `NULL`. Every call from a tab goes through JSON, so the list without a search was empty. Fixed in the
+  binding.
+
+Tests: `tests/tui/test-wui-tickets.sh` (three tabs of two users on the fake DOM, then a new server with
+the same file), `tests/test-qsqlquery-extra.js` (empty text). By hand: headless Chrome, light, dark
+and narrow. Not tried: more than 100 tabs; a slow machine.

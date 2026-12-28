@@ -44,6 +44,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/dashboard.qml` | a device dashboard: live `/proc` data, path-mode `Router` + `Route`s with deep links, `Viewport`, a canvas chart (client hook), a kill-confirm `Dialog`, SVG ring gauges, a `Meter` and a `Details`, `perViewer` navigation under `--broadcast`, a notice board shared by every viewer, alarms as a `Notification` + `SoundEffect` on every viewer |
 | `examples/wui/capabilities.qml` | [capability elements](#capability-elements): `Clipboard`, `Notification` and `SoundEffect`, each with its permission state live, every action click-bound and through the device |
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
+| `examples/wui/tickets/` | a web application: tickets in an SQLite database, users, an address for every ticket and for the filter (`Router.Path`), [shared state](#shared-state) that shows a change in all tabs |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
 | `examples/wui/cli-admin.qml` | a web admin page generated from a `lib/cli.js` command tree with the `CliWeb` module — see [cli-web.md](cli-web.md) |
 | `examples/wui/device-app.qml` | one app, several homes: touches the device only via `import Device` (the older name of `import State`) — device-hosted (`--serve-web --device examples/device/device.qml`) or engine-in-the-browser (WebAssembly build, `wui-wasm.html?app=remote`; see the file header and `plans/027-wui-local-home.md`) |
@@ -265,11 +266,18 @@ One user saves, `changed` reaches every tab, and every tab asks for its rows aga
   roles in between.
 - **It runs on the thread of all tabs.** A long query stops every one of them; give it to a
   `Worker` and answer with a Promise.
+- **A change costs what the tabs do with it.** Give the signal the id of what has changed, so that a
+  tab that does not show it can ignore it. On a PC, with 100 open tabs of the example below: nothing
+  to do for those on another ticket; 0.07 s until all show it for those on this one; 0.27 s for those
+  on a list of 100 rows, and the server answers nobody else meanwhile.
 - The same pair of files also runs with `--device` (each tab has its own instance) and, over a
   network, with [`--serve-state` and `--remote-state`](../tui/15-device-state.md). `--device` and
   `--shared-state` exclude each other.
 
 `import Device` is the older name of `import State`. Both give the same types and the same `Remote`.
+
+A complete application of this kind, with users, rules about who may do what, an address for every
+ticket and two people changing the same one: `examples/wui/tickets/`.
 
 ## Elements
 

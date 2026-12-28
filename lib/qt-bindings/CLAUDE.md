@@ -192,6 +192,8 @@ public:
 - `q.size()` is `-1` for SELECTs; use `numRowsAffected()` for writes.
 - `lastInsertId()` truncates silently above 2^53.
 - `close()` calls `removeDatabase()` — irreversible.
+- V4's `JSON.parse()` makes `""` a null `QString`, which Qt binds as `NULL`: `jsToVariant()` makes
+  text non-null. Mind it wherever null means something of its own.
 - A connection name belongs to one wrapper (`ownsConnection()`); a query holds the script's
   value of its database and is nobody's child. Qt checks neither the index of `bindValue()`
   nor the lengths in `execBatch()`, and crashes: both are checked here.
