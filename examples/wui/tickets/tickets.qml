@@ -7,6 +7,9 @@
 //                                             Without it: in memory, with a few to look at
 //
 // Every write ends with changed(id): that is how the other tabs learn of it.
+//
+// The demo page has the same rules on an array, since a browser has no database:
+// site/tickets.qml. tests/test-wui-tickets-demo.js compares the two.
 import QtQml
 
 QtObject {

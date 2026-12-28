@@ -1,6 +1,6 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **slices 1 to 3 done** (2026-12-27), not published yet: that needs the owner. Decisions: §8.
+Status: **slices 1 to 4 done** (2026-12-28), not published yet: that needs the owner. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -223,5 +223,28 @@ it, Reset takes the changes back.
   the cursor out of the source.
 - Found on the way: `wui.js` reported an error in a hook by its `stack`, which has no message in
   Firefox. It now gives the console the error itself.
+
+Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone.
+
+### Slice 4, two users (2026-12-28)
+
+"Two users" on the page is `examples/wui/tickets/` in two panes, the browsers of ada and ben, side by
+side or, on a phone, one below the other. Each has its own address, Back and Forward.
+
+- **Five of its six files are those of the example.** `site/tickets.qml` stands in for the one with
+  SQL. It is a second copy of the rules, so `tests/test-wui-tickets-demo.js` gives both documents the
+  same calls and compares the answers, the refusals, `changed()` and `openCount`.
+- **`giveState()` became `share()` in `state-publisher.js`**, together with the making of the module.
+  `--serve-web --shared-state` and the page run the same code.
+- **The user of a pane is `Page.principal`**, given by the page. A document with a shared file always
+  gets these two users; no other example has a name.
+- **A link carries the name of the shared file**, too: `{ files, shared }` instead of the bare list of
+  slice 3. Nothing was published, so older links need no care.
+- The shared document can be changed like every other file. An error in it is reported before a pane is
+  opened: `could not load tickets.qml: tickets.qml:17 Syntax error`.
+- Run starts with the first tickets again, since the array goes with its run.
+
+Measured in Chrome: 51 ms for a restart with both panes, `hello` 25 ms at the same time. The heap is at
+104 MB after 200 runs and after 760.
 
 Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone.

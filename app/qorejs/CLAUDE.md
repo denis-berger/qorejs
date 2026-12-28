@@ -34,7 +34,8 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
 - `state-publisher.js` = the served half of the state seam (wire interface, fan-out,
   `call`/`set`), for `--serve-state` peers and for the tabs of `--serve-web
   --shared-state`. Roles, identity and log channel stay in `serve-state-host.js`.
-- `--shared-state`: the document lives in the HOST engine, each tab's relay has one end
+- `--shared-state` (`share()` in `state-publisher.js`, also used by the demo page's
+  `wasm-wui.js`): the document lives in the HOST engine, each tab's relay has one end
   of a `LocalLink` (`local-link.*`, JSON text, delivered from the event loop) through
   `Session.setGlobal("__qoreStateLink")`. What the host sends during `open()` is
   returned by it: state is there for the first paint. A session that ends must
@@ -96,6 +97,9 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   (`WuiChannels.make/drop`) per pane; `window.__qoreApp = "wui"` picks the mode. A pane is an
   iframe WITHOUT `allow-same-origin`, since a document may be a stranger's: never add it.
   For the same reason one from a link, or a changed one that comes back, waits for Run.
+  An example with `shared` has two panes, users ada and ben. `site/tickets.qml` is the array
+  version of `examples/wui/tickets/tickets.qml`: a rule changed in one has to change in the
+  other (`tests/test-wui-tickets-demo.js` gives both the same calls).
 - Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`,
   `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws),
   `tests/tui/test-wasm-site.sh` (the demo page).

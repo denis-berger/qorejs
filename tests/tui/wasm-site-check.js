@@ -1,8 +1,8 @@
 // requires: httpserver
 // The demo page (site/, plans/034-wui-github-pages.md) in a real Chrome: every example
 // comes up and reacts, routes work, a broken document is reported, nothing goes to the
-// console. The examples are in sandboxed iframes, which are DevTools targets of their
-// own: this attaches to them as they come.
+// console, two users see each other's changes. The examples are in sandboxed iframes, which
+// are DevTools targets of their own: this attaches to them as they come.
 //
 //   qorejs wasm-site-check.js <page-ws-url> <http://host:port/>
 //
@@ -11,7 +11,7 @@ var Q = require('qore:httpserver');
 
 var wsUrl = argv[1], site = argv[2], shots = Sys.getenv("SHOTS");
 var link = "";
-var ws = new Q.WebSocket(), nextId = 1, waiting = {}, pane = "", problems = [], failed = 0, done = false;
+var ws = new Q.WebSocket(), nextId = 1, waiting = {}, panes = [], users = {}, problems = [], failed = 0, done = false;
 
 function finish(code) { if (done) return; done = true; exit(code); }
 function say(ok, what, more) {
@@ -20,6 +20,10 @@ function say(ok, what, more) {
 }
 
 // --- DevTools: `session` is "" for the page, else that of an iframe -------------------
+// Where a step looks: "page", "pane" for the one iframe, or a user (after findUsers()).
+function sessionOf(where) {
+    return where === "page" ? "" : where === "pane" ? panes[panes.length - 1] : users[where];
+}
 function call(session, method, params) {
     return new Promise(function (resolve, reject) {
         var id = nextId++, m = { id: id, method: method, params: params || {} };
@@ -43,8 +47,8 @@ function until(where, expr, want, what) {
     var t0 = Date.now(), last;
     if (want === undefined) want = true;
     return (function poll() {
-        return Promise.resolve(where === "pane" && !pane ? undefined
-            : evaluate(where === "pane" ? pane : "", expr).catch(function (e) { return "threw " + e.message; }))
+        var session = sessionOf(where);
+        return Promise.resolve(session === undefined ? undefined : evaluate(session, expr).catch(function (e) { return "threw " + e.message; }))
         .then(function (value) {
             last = value;
             if (value === want) return say(true, what);
@@ -54,7 +58,14 @@ function until(where, expr, want, what) {
     })();
 }
 function act(where, expr) {
-    return evaluate(where === "pane" ? pane : "", expr).catch(function (e) { say(false, "act", e.message); });
+    return evaluate(sessionOf(where), expr).catch(function (e) { say(false, "act", e.message); });
+}
+// Two iframes come in any order, and each says whose it is.
+function findUsers(selector) {
+    users = {};
+    return Promise.all(panes.map(function (session) {
+        return evaluate(session, textOf(selector)).then(function (user) { users[user] = session; });
+    })).catch(function (e) { say(false, "who is who", e.message); });
 }
 function shot(name) {
     if (!shots) return Promise.resolve();
@@ -72,10 +83,10 @@ ws.message.connect(function (text) {
         if (!w) return;
         if (m.error) w.reject(new Error(m.error.message)); else w.resolve(m.result);
     } else if (m.method === "Target.attachedToTarget") {
-        pane = p.sessionId;
-        listen(pane);
+        panes.push(p.sessionId);
+        listen(p.sessionId);
     } else if (m.method === "Target.detachedFromTarget") {
-        if (pane === p.sessionId) pane = "";
+        panes = panes.filter(function (session) { return session !== p.sessionId; });
         Object.keys(waiting).forEach(function (id) {        // Chrome does not answer these any more
             if (waiting[id].session !== p.sessionId) return;
             waiting[id].reject(new Error("the iframe is gone"));
@@ -103,19 +114,19 @@ function clean(what) {
 
 // --- what a visitor does --------------------------------------------------------------
 var STATE = "document.documentElement.dataset.state";
-var ADDRESS = "document.getElementById('address').textContent";
+var ADDRESS = "document.querySelector('.address').textContent";
 function choose(name) { return act("page", "document.querySelector('#examples a[href=\"#" + name + "\"]').click()"); }
 function count(selector) { return "document.querySelectorAll('" + selector + "').length"; }
 function textOf(selector) { return "document.querySelector('" + selector + "').textContent"; }
 function click(selector) { return act("pane", "document.querySelector('" + selector + "').click()"); }
-function button(label) {
-    return act("pane", "[...document.querySelectorAll('button')].find(b => b.textContent === '" + label + "').click()");
+function button(label, where) {
+    return act(where || "pane", "[...document.querySelectorAll('button')].find(b => b.textContent === '" + label + "').click()");
 }
 // A click of the mouse, for what a browser allows only then.
 function press(element) {
     var box = "(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })";
     var at;
-    return evaluate(pane, box + "(" + element + ")").then(function (inner) {
+    return evaluate(sessionOf("pane"), box + "(" + element + ")").then(function (inner) {
         at = inner;
         return evaluate("", "(() => { const f = document.querySelector('iframe'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [r.x, r.y]; })()");
     }).then(function (outer) {
@@ -172,9 +183,9 @@ var steps = [
     function () { return until("pane", count(".todo-list li"), 1, "todo: the filter"); },
     function () { return until("page", ADDRESS, "device.local/#/active", "todo: which is in the address"); },
     function () { return shot("todo"); },
-    function () { return act("page", "document.getElementById('back').click()"); },
+    function () { return act("page", "document.querySelector('.back').click()"); },
     function () { return until("pane", count(".todo-list li"), 2, "todo: Back"); },
-    function () { return until("page", "!document.getElementById('forward').disabled && " + ADDRESS, "device.local/", "todo: the address follows"); },
+    function () { return until("page", "!document.querySelector('.forward').disabled && " + ADDRESS, "device.local/", "todo: the address follows"); },
     function () { clean("todo"); },
 
     // hooks: scripts of the example, /proc
@@ -291,6 +302,57 @@ var steps = [
     function () { return until("page", STATE, "running", "and the next one runs"); },
     function () { return until("pane", textOf("h1"), "Hello, world", "as it should"); },
     function () { clean("and it"); },
+
+    // --- two users: two panes, one shared document ---
+    function () { return choose("tickets"); },
+    function () { return until("page", STATE, "running", "two users: running"); },
+    function () { return until("page", "[...document.querySelectorAll('.pane .user')].map(u => u.textContent).join()", "ada,ben", "the page says whose browser is which"); },
+    function () { return findUsers("header .user"); },
+    function () { return until("ada", count(".tickets li"), 2, "ada has the list"); },
+    function () { return until("ben", count(".tickets li"), 2, "and ben"); },
+    function () { return shot("tickets"); },
+    function () { return act("ada", "document.querySelector('a[href=\"/new\"]').click()"); },
+    function () { return until("ada", "document.activeElement.id", "heading", "ada writes a new one"); },
+    function () { return act("ada", "['heading', 'body'].forEach(id => { const f = document.getElementById(id); f.value = 'The bell rings twice'; f.dispatchEvent(new Event('input', { bubbles: true })); })"); },
+    function () { return button("Create", "ada"); },
+    function () { return until("ada", textOf("h2"), "The bell rings twice", "which gets a page of its own"); },
+    function () { return until("page", "[...document.querySelectorAll('.address')].map(a => a.textContent).join(' ')", "app.example/ticket/4 app.example/", "each browser has its address"); },
+    function () { return until("ben", textOf(".tickets li a"), "The bell rings twice", "ben sees it in the list"); },
+    function () { return act("ben", "document.querySelector('.tickets li a').click()"); },
+    function () { return until("ben", textOf("h2"), "The bell rings twice", "and opens it"); },
+    function () { return until("ben", "[...document.querySelectorAll('button')].filter(b => b.offsetParent && b.textContent === 'Edit').length", 0, "but cannot change it"); },
+    function () { return act("ben", "(() => { const f = document.getElementById('comment'); f.value = 'Only on Sundays.'; f.dispatchEvent(new Event('input', { bubbles: true })); })()"); },
+    function () { return button("Add comment", "ben"); },
+    function () { return until("ada", textOf(".comments li .text"), "Only on Sundays.", "ada sees the comment of ben"); },
+    function () { return shot("comment"); },
+    function () { clean("two users"); },
+    // The shared document is a file like the others, also in a link.
+    function () { return act("page", "[...document.querySelectorAll('#files button')].find(b => b.textContent === 'tickets.qml').click()"); },
+    function () { return replace("'The front door does not close'", "The back door is open"); },
+    function () { return pressPage("run"); },
+    function () { return until("page", STATE, "running", "a changed shared document"); },
+    function () { return findUsers("header .user"); },
+    function () { return until("ben", "document.querySelector('.tickets').textContent.includes('The back door is open')", true, "is what both have"); },
+    function () { return until("ben", count(".tickets li"), 2, "from the start"); },
+    function () { return act("page", "navigator.clipboard.writeText = (t) => { window.link = t; return Promise.resolve(); }"); },
+    function () { return pressPage("copy"); },
+    function () { return until("page", "document.getElementById('copy').textContent", "Copied", "Copy link"); },
+    function () { return evaluate("", "link").then(function (l) { link = l; }); },
+    function () { return pressPage("reset"); },
+    function () { return reload(link.slice(link.indexOf("#"))); },
+    function () { return until("page", STATE, "waiting", "a link with a shared document waits"); },
+    function () { return pressPage("run"); },
+    function () { return until("page", STATE, "running", "and runs"); },
+    function () { return findUsers("header .user"); },
+    function () { return until("ada", "document.querySelector('.tickets').textContent.includes('The back door is open')", true, "for two users as well"); },
+    function () { return act("page", "[...document.querySelectorAll('#files button')].find(b => b.textContent === 'tickets.qml').click()"); },
+    function () { return replace("'signal changed(int id)'", "signal changed(int id"); },
+    function () { return pressPage("run"); },
+    function () { return until("page", STATE, "error", "a broken shared document"); },
+    function () { return until("page", "/^could not load tickets\\.qml: tickets\\.qml:\\d+ /.test(" + ERROR + ") && " + count("iframe"), 0, "says where"); },
+    function () { return shot("shared-error"); },
+    function () { return pressPage("reset"); },
+    function () { clean("the shared document"); },
 
     // Without an engine.
     function () { return call("", "Network.enable"); },

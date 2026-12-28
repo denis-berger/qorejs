@@ -1,9 +1,11 @@
 // Documents outside of the page: in a link, and in the storage of the browser. Both are
 // text that may have been damaged, shortened or written by anybody, so what comes back is
-// checked. A document is a Map, file name -> text; its first file is what runs.
+// checked. A document is a Map, file name -> text; its first file is what runs. `shared` is
+// the name of the file that both browsers of an example have in common, or "".
 //
-//   packLink(files)        a Promise of the text that goes behind "#doc="
-//   unpackLink(text)       a Promise of the files, rejected with a message for the visitor
+//   packLink(files, shared)   a Promise of the text that goes behind "#doc="
+//   unpackLink(text)       a Promise of { files, shared }, rejected with a message for the
+//                          visitor
 //   save(key, files, base) keeps files; load(key, base) gives them back, or null. `base`
 //                          is what they were made from: other changes are not these
 //   forget(key)
@@ -39,8 +41,8 @@ const { packLink, unpackLink, save, load, forget } = (function () {
         }
     }
 
-    async function packLink(files) {
-        const bytes = await pipe(new TextEncoder().encode(JSON.stringify([...files])),
+    async function packLink(files, shared) {
+        const bytes = await pipe(new TextEncoder().encode(JSON.stringify({ files: [...files], shared })),
                                  new CompressionStream("deflate-raw"));
         let text = "";
         bytes.forEach((b) => { text += String.fromCharCode(b); });
@@ -52,7 +54,10 @@ const { packLink, unpackLink, save, load, forget } = (function () {
             const packed = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
             const bytes = await pipe(Uint8Array.from(packed, (c) => c.charCodeAt(0)),
                                      new DecompressionStream("deflate-raw"));
-            return checked(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+            const made = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+            const files = checked(made.files), shared = made.shared;
+            if (shared !== "" && !(files.has(shared) && shared.endsWith(".qml"))) throw new Error("no such file");
+            return { files, shared };
         } catch (e) {
             throw new Error("This link is damaged, perhaps it was cut off on its way.");
         }

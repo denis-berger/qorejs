@@ -5,16 +5,16 @@
 // anybody: it can reach neither the page nor what is stored for this site. Such a frame
 // cannot change its own address, so the example gets a made-up one with a history.
 //
-// The page sends { files: { name: text } } with the port, once. On the port:
+// The page sends { files: { name: text }, host } with the port, once. On the port:
 //   to the page    { frame }  { address, back, forward }  { status }  { output }
 //   from the page  { frame }  { go: -1 | 1 }
 (function () {
     "use strict";
     const VERSION = new URL(document.currentScript.src).search;     // as in site.js
 
-    // `location` and `history` of a tab that shows http://device.local/.
-    function makeTab(tell) {
-        const entries = [new URL("http://device.local/")];
+    // `location` and `history` of a tab that shows http://<host>/.
+    function makeTab(host, tell) {
+        const entries = [new URL("http://" + host + "/")];
         let at = 0;
         const location = {};
         ["href", "origin", "protocol", "host", "hostname", "port", "pathname", "search", "hash"].forEach((part) => {
@@ -104,9 +104,9 @@
         addEventListener("unhandledrejection", (e) => tell({ output: textOf(e.reason) }));
     }
 
-    function open(port, files) {
+    function open(port, files, host) {
         report((message) => port.postMessage(message));
-        const tab = makeTab((message) => port.postMessage(message));
+        const tab = makeTab(host, (message) => port.postMessage(message));
         keepLinks(tab);
         let socket = null;
         function Socket() {
@@ -135,6 +135,6 @@
     addEventListener("message", function first(e) {
         if (e.source !== parent || !e.ports[0]) return;
         removeEventListener("message", first);
-        open(e.ports[0], e.data.files);
+        open(e.ports[0], e.data.files, e.data.host);
     });
 })();

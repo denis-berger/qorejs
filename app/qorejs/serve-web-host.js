@@ -129,36 +129,22 @@ function main() {
     // per ENGINE: each tab has its own.
     //
     // --shared-state (plans/033-wui-web-app.md §5.2): ONE instance for all tabs, here
-    // in the host's engine — a database, exclusive hardware. A tab has the module that
-    // --remote-state generates, and a LocalLink where that has a WebSocket.
+    // in the host's engine: share() in state-publisher.js.
     var stateModule = null;
     if (deviceName || stateName) {
-        stateModule = deviceName ? makeDeviceModule(deviceName) : makeSharedState(stateName, log);
+        stateModule = deviceName ? makeDeviceModule(deviceName)
+                                 : publisher.share(shared.docUrl(stateName), stateName, { log: log });
         if (stateModule.error) return fail(stateModule.error);
     }
     // Before load(): the module resolves when the document is compiled. Returns the
     // session as a peer of the shared state, for leaveState() when it is gone; or null.
-    var tabs = 0;
     function giveState(s) {
         if (!stateModule) return null;
+        if (stateModule.join) return stateModule.join(s);
         s.addImportPath(stateModule.root);
-        var pub = stateModule.published;
-        if (!pub) return null;
-        var link = __qoreLocalLink();
-        var peer = { id: ++tabs, ws: link, closed: false, role: null, asked: 0, answered: 0 };
-        link.opened.connect(function () {
-            pub.peers.push(peer);
-            pub.sendState(peer);
-        });
-        link.message.connect(function (text) { pub.handle(peer, JSON.parse(text)); });
-        s.setGlobal("__qoreStateLink", link.farEnd());
-        return peer;
+        return null;
     }
-    function leaveState(peer) {
-        if (!peer) return;
-        stateModule.published.dropPeer(peer, "gone");
-        peer.ws.close();
-    }
+    function leaveState(peer) { if (peer) stateModule.leave(peer); }
 
     // Resolves when a document has what it asked the shared state for, or after
     // `limit` ms: true if it asked for anything. Both a call and its answer are under
@@ -706,27 +692,6 @@ function makeDeviceModule(deviceName) {
         var source = proxy.generateType(name, iface, 0);
         return { root: __qoreMountFiles(
             proxy.localModuleFiles([{ name: name, source: source }], abs, iface)) };
-    } catch (e) {
-        return { error: "cannot generate the State module: " + e.message };
-    }
-}
-
-// The one instance of a state document (--shared-state) and the module for its clients.
-// Returns { root, published, document }, or { error }. Nothing is copied, so unlike a
-// --device document this one may import files beside it.
-function makeSharedState(name, log) {
-    var comp = Qt.createComponent(shared.docUrl(name));
-    if (comp.status === 3 /* Error */)
-        return { error: "could not load " + name + ": " + comp.errorString() };
-    var doc = comp.createObject(null);
-    if (!doc) return { error: "cannot instantiate " + name + ": " + comp.errorString() };
-    var pub = publisher.publish(doc, name, { log: log });
-    if (pub.stale.length)
-        log("⚠ " + name + ": tabs will not see these change, they have no NOTIFY:", pub.stale.join(", "));
-    try {
-        var source = proxy.generateType(pub.name, pub.iface, 0);
-        return { root: __qoreMountFiles(proxy.moduleFiles([{ name: pub.name, source: source }])),
-                 published: pub, document: doc };
     } catch (e) {
         return { error: "cannot generate the State module: " + e.message };
     }

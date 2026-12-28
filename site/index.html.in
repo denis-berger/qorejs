@@ -41,18 +41,25 @@
       </div>
     </section>
     <section id="result" aria-label="Result">
-      <div id="bar">
-        <button id="back" type="button" title="Back" aria-label="Back" disabled>←</button>
-        <button id="forward" type="button" title="Forward" aria-label="Forward" disabled>→</button>
-        <output id="address" aria-label="Address the example sees"></output>
-      </div>
-      <div id="pane"></div>
+      <div id="panes"></div>
       <p id="status" role="status"></p>
       <p id="error" role="alert"></p>
       <div id="output" role="log" aria-label="What the document prints"></div>
     </section>
     <p id="real">With a server: <code id="command"></code></p>
   </main>
+
+  <!-- A browser tab with a running example; an iframe is added to it. -->
+  <template id="pane">
+    <div class="pane">
+      <div class="bar">
+        <button class="back" type="button" title="Back" aria-label="Back" disabled>←</button>
+        <button class="forward" type="button" title="Forward" aria-label="Forward" disabled>→</button>
+        <output class="address" aria-label="Address the example sees"></output>
+        <span class="user"></span>
+      </div>
+    </div>
+  </template>
 
   <footer>
     <a href="https://github.com/denis-berger/qorejs/blob/master/docs/wui/README.md">Documentation</a>

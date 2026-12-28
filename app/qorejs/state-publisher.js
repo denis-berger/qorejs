@@ -21,6 +21,9 @@
 //          allowed(role, verb, name, kind), denied(peer, verb, name)
 //          onDrop(peer, why)        once per peer, when it is gone
 //
+// For peers that are Sessions of this process, the tabs of `--shared-state` and the
+// panes of the demo page (site/): share(), at the end.
+//
 // No async/await (V4, quirk #2).
 
 // Stream only wire-serializable scalar state. Decide by the DECLARED type: an
@@ -258,4 +261,57 @@ function publish(device, path, options) {
     };
 }
 
-module.exports = { publish: publish, typeName: typeName };
+// One instance of a document for several Sessions of this process: a database, exclusive
+// hardware (plans/033-wui-web-app.md §5.2). It lives in this engine. A Session has the
+// module that --remote-state generates, and a LocalLink where that has a WebSocket.
+//
+//   var state = share("file:///x/tickets.qml", "tickets.qml", { log: log });
+//   state.error                    why there is none; then there is nothing else
+//   state.root                     the import path that has the module `State`
+//   state.document, state.published
+//   var peer = state.join(session);    before session.load(): the module resolves when
+//                                      the document is compiled
+//   state.leave(peer);                 when the session is gone, or did not load
+//
+// `name` is for messages, and the type is called after it. options.mount: instead of
+// __qoreMountFiles. Nothing is copied, so the document may import files beside it.
+function share(url, name, options) {
+    var comp = Qt.createComponent(url);
+    if (comp.status === 3 /* Error */)
+        return { error: "could not load " + name + ": " + comp.errorString() };
+    var doc = comp.createObject(null);
+    if (!doc) return { error: "cannot instantiate " + name + ": " + comp.errorString() };
+    var pub = publish(doc, name, { log: options.log });
+    if (pub.stale.length)
+        options.log("⚠ " + name + ": tabs will not see these change, they have no NOTIFY:", pub.stale.join(", "));
+    var root;
+    try {
+        var source = proxy.generateType(pub.name, pub.iface, 0);
+        root = (options.mount || __qoreMountFiles)(proxy.moduleFiles([{ name: pub.name, source: source }]));
+    } catch (e) {
+        return { error: "cannot generate the State module: " + e.message };
+    }
+
+    var joined = 0;
+    return {
+        root: root, document: doc, published: pub,
+        join: function (session) {
+            session.addImportPath(root);
+            var link = __qoreLocalLink();
+            var peer = { id: ++joined, ws: link, closed: false, role: null, asked: 0, answered: 0 };
+            link.opened.connect(function () {
+                pub.peers.push(peer);
+                pub.sendState(peer);
+            });
+            link.message.connect(function (text) { pub.handle(peer, JSON.parse(text)); });
+            session.setGlobal("__qoreStateLink", link.farEnd());
+            return peer;
+        },
+        leave: function (peer) {
+            pub.dropPeer(peer, "gone");
+            peer.ws.close();
+        }
+    };
+}
+
+module.exports = { publish: publish, share: share, typeName: typeName };

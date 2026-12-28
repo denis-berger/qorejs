@@ -53,8 +53,9 @@ implements the spec, not the web client's behavior.
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
 ```
 
-**In the browser, without a server:** `hello`, `todo`, `hooks` and `dashboard` are at
-<https://denis-berger.github.io/qorejs/>, their source beside them, to change and run. There the
+**In the browser, without a server:** `hello`, `todo`, `hooks`, `dashboard` and `tickets/` are at
+<https://denis-berger.github.io/qorejs/>, their source beside them, to change and run. `tickets/` is
+in the browsers of two users there, with an array instead of the database. On that page the
 engine runs in the browser as well, which is good for a look and not how an app is served. The page
 is static files, made by the WebAssembly build:
 

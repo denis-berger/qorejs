@@ -45,17 +45,19 @@ section { display: flex; flex-direction: column; height: min(44rem, 80vh); borde
     #source { order: -1; }
 }
 
-#files, #bar { display: flex; align-items: center; gap: .25rem; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+#files, .bar { display: flex; align-items: center; gap: .25rem; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
 button { font: inherit; font-size: .875rem; color: var(--ink); background: none; border: 1px solid transparent;
          border-radius: 5px; padding: .2rem .6rem; cursor: pointer; }
 button:hover:enabled { background: var(--ground); }
 button:disabled { opacity: .35; cursor: default; }
-#files { overflow-x: auto; }
+#files { flex-wrap: wrap; }
 #files button { font-family: var(--mono); font-size: .8125rem; color: var(--quiet); }
 #files button[aria-selected="true"] { color: var(--ink); background: var(--ground); border-color: var(--line); }
-#address { flex: 1; min-width: 0; padding: .2rem .75rem; border-radius: 5px; background: var(--ground); color: var(--quiet);
+.address { flex: 1; min-width: 0; padding: .2rem .75rem; border-radius: 5px; background: var(--ground); color: var(--quiet);
            font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#address:empty::before { content: "\200b"; }
+.address:empty::before { content: "\200b"; }
+.user { padding: 0 .5rem; font-size: .875rem; font-weight: 600; }
+.user:empty { display: none; }
 
 #text { flex: 1; min-height: 0; margin: 0; padding: .75rem 1rem; border: 0; resize: none; color: inherit; background: none;
         font: .8125rem/1.55 var(--mono); tab-size: 4; }
@@ -65,15 +67,20 @@ button:disabled { opacity: .35; cursor: default; }
 #actions #run { color: var(--ground); background: var(--accent); border-color: var(--accent); min-width: 5rem; font-weight: 600; }
 #actions #run:hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
 #copy { margin-left: auto; }
-[data-empty] #source, [data-empty] #bar { display: none; }
+[data-empty] #source { display: none; }
 
-/* A pane is a page of its own: white unless the example says otherwise. */
-#pane { flex: 1; min-height: 0; background: #fff; color-scheme: light; }
-[data-state="error"] #pane, [data-state="waiting"] #pane { display: none; }
+/* Two browsers are side by side where each can be as wide as a phone, else one below the
+   other. The ground between them is the line. */
+#panes { flex: 1; min-height: 0; display: grid; gap: 1px; background: var(--line);
+         grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+@media (max-width: 38.5rem) { #result:has(.pane + .pane) { height: min(64rem, 150vh); } }
+[data-state="error"] #panes, [data-state="waiting"] #panes { display: none; }
 /* Still there: an example asks for the width of its page as it starts. */
-[data-state="loading"] #pane { visibility: hidden; }
+[data-state="loading"] iframe { visibility: hidden; }
 [data-state="loading"] #status { position: absolute; margin-top: 3rem; }
-#pane iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: normal; }
+/* A page of its own: white unless the example says otherwise. */
+iframe { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; color-scheme: normal; }
 #status, #error { margin: 0; padding: 1rem; }
 #status:empty, #error:empty { display: none; }
 #status { color: var(--quiet); }

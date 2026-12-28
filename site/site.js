@@ -1,5 +1,6 @@
 // The page around the examples (plans/034-wui-github-pages.md): it starts the engine once,
-// hands it the files of a document and connects the engine with the pane that shows it.
+// hands it the files of a document and connects the engine with the panes that show it: one,
+// or two for a document with a shared state, where each stands for the browser of a user.
 //
 //   #todo         an example
 //   #doc=...      a document somebody made here (share.js)
@@ -25,8 +26,15 @@
           files: ["hooks.qml", "hooks.js", "hooks.css"] },
         { name: "dashboard", title: "Dashboard",
           about: "A device dashboard with several pages, a dialog, SVG gauges and an alarm." + MADE_UP,
-          files: ["dashboard.qml", "dashboard.js", "dashboard.css"] }
+          files: ["dashboard.qml", "dashboard.js", "dashboard.css"] },
+        { name: "tickets", title: "Two users", folder: "tickets/", shared: "tickets.qml",
+          about: "A web application for several people, here in the browsers of ada and ben: what one of them changes, the other sees at once. " +
+                 "The tickets are in an array here. A server has them in an SQLite database, and tickets.qml is the only file that differs.",
+          files: ["app.qml", "TicketList.qml", "TicketView.qml", "TicketForm.qml", "tickets.qml", "tickets.css"],
+          command: "QOREJS_REMOTE_TOKENS=ada:a,ben:b qorejs --serve-web examples/wui/tickets/app.qml" +
+                   " --web-root examples/wui/tickets/web --shared-state examples/wui/tickets/tickets.qml" }
     ];
+    const USERS = ["ada", "ben"];                   // of a document with a shared state
     const LINK = "#doc=";
     // Everything the page loads is of its own version (fill.cmake), whatever a browser
     // has kept of an earlier one.
@@ -58,11 +66,11 @@
         if (answer.run === turn) answered(answer.error);
     });
     // Resolves to what is wrong with the document, "" for nothing. An order that a later
-    // one has overtaken is never answered. No panes: whatever runs has to end.
-    function order(files, app, panes) {
+    // one has overtaken is never answered. `what`: see wasm-wui.js.
+    function order(what) {
         return new Promise((resolve) => {
             answered = resolve;
-            window.__qoreWuiSend(JSON.stringify({ run: turn, files, app, panes }), "control");
+            window.__qoreWuiSend(JSON.stringify(Object.assign({ run: turn }, what)), "control");
         });
     }
 
@@ -93,44 +101,53 @@
         if (engine === "starting") engine = "up";
     }
 
-    // --- the pane ---------------------------------------------------------------------
-    let pane = null;                                // { frame, port, channel }
+    // --- the panes --------------------------------------------------------------------
+    const panes = [];                               // { element, port, channel, open }
 
-    function closePane() {
-        if (!pane) return;
-        receivers.delete(pane.channel);
-        pane.port.close();
-        pane.frame.remove();
-        pane = null;
+    function closePanes() {
+        panes.splice(0).forEach((pane) => {
+            receivers.delete(pane.channel);
+            pane.port.close();
+            pane.element.remove();
+        });
     }
 
-    // Resolves when the pane listens.
-    function openPane(channel, files) {
-        closePane();
+    // Resolves when the pane listens. `user` is "" for an example that knows none.
+    function openPane(channel, user, files, host) {
         const { port1: port, port2: far } = new MessageChannel();
+        const element = $("pane").content.firstElementChild.cloneNode(true);
+        const [back, forward, address] = [".back", ".forward", ".address"].map((name) => element.querySelector(name));
+        const pane = { element, port, channel, open: false };
+        panes.push(pane);
+        element.querySelector(".user").textContent = user;
+        back.onclick = () => port.postMessage({ go: -1 });
+        forward.onclick = () => port.postMessage({ go: 1 });
         const frame = document.createElement("iframe");
-        frame.title = "The running example";
+        frame.title = user ? "The browser of " + user : "The running example";
         frame.sandbox = "allow-scripts allow-forms";
         frame.allow = "clipboard-write *";
         frame.src = "pane.html" + VERSION;
-        pane = { frame, port, channel };
         receivers.set(channel, (text) => port.postMessage({ frame: text }));
         return new Promise((resolve) => {
             port.onmessage = ({ data }) => {
                 if (data.frame !== undefined) window.__qoreWuiSend(data.frame, channel);
                 else if (data.output !== undefined) output(String(data.output));
                 else if (data.address !== undefined) {
-                    $("address").textContent = data.address;
-                    $("back").disabled = !data.back;
-                    $("forward").disabled = !data.forward;
+                    address.textContent = data.address;
+                    back.disabled = !data.back;
+                    forward.disabled = !data.forward;
                 } else if (data.status === "connected") resolve();
-                else if (data.status === "open" && engine !== "gone") state("running");
+                else if (data.status === "open" && engine !== "gone") {
+                    pane.open = true;
+                    if (panes.every((p) => p.open)) state("running");
+                }
             };
             frame.onload = () => {
                 frame.onload = null;
-                frame.contentWindow.postMessage({ files }, "*", [far]);
+                frame.contentWindow.postMessage({ files, host }, "*", [far]);
             };
-            $("pane").append(frame);
+            element.append(frame);
+            $("panes").append(element);
         });
     }
 
@@ -168,9 +185,9 @@
     }
 
     // --- the source --------------------------------------------------------------------
-    // The document on the page: { key, base, about, command, waits, original, texts, file }.
-    // original and texts are Maps, file name -> text, as it came and as it is now. For
-    // key and base see share.js; `waits` is why it does not run by itself, or "".
+    // The document on the page: { key, base, about, command, waits, original, shared, texts,
+    // file }. original and texts are Maps, file name -> text, as it came and as it is now. For
+    // key, base and shared see share.js; `waits` is why it does not run by itself, or "".
     let shown = null;
 
     const changed = () => [...shown.texts].some(([file, text]) => text !== shown.original.get(file));
@@ -202,7 +219,7 @@
         else forget(shown.key);
     }
 
-    const loaded = new Map();                       // file -> Promise of its text
+    const loaded = new Map();                       // file below ex/ -> Promise of its text
     function textOf(file) {
         if (!loaded.has(file))
             loaded.set(file, fetch("ex/" + file + VERSION).then((r) => {
@@ -217,25 +234,24 @@
 
     async function documentOf(hash) {
         if (hash.startsWith(LINK)) {
-            const base = hash.slice(LINK.length);
-            return { key: "link", base, original: await unpackLink(base), command: "",
+            const base = hash.slice(LINK.length), { files, shared } = await unpackLink(base);
+            return { key: "link", base, original: files, shared, command: "",
                      about: "A document from a link. Anybody can make one, so look at the source first if you do not know where the link comes from.",
                      waits: "This document came with the link. Press Run to start it." };
         }
         const example = EXAMPLES.find((e) => "#" + e.name === hash) || EXAMPLES[0];
-        const texts = await Promise.all(example.files.map(textOf));
-        return { key: example.name, base: "", about: example.about, waits: "",
-                 command: "qorejs --serve-web examples/wui/" + example.files[0] + " --web-root examples/wui/web",
+        const texts = await Promise.all(example.files.map((file) => textOf((example.folder || "") + file)));
+        return { key: example.name, base: "", about: example.about, waits: "", shared: example.shared || "",
+                 command: example.command ||
+                          "qorejs --serve-web examples/wui/" + example.files[0] + " --web-root examples/wui/web",
                  original: new Map(example.files.map((file, i) => [file, texts[i]])) };
     }
 
     async function show() {
         const mine = ++turn;
-        closePane();
-        order({}, "", []);
+        closePanes();
+        order({ panes: [] });                       // whatever runs has to end
         $("output").replaceChildren();
-        $("address").textContent = "";
-        $("back").disabled = $("forward").disabled = true;
         if (engine !== "gone") state("loading", "");
         const fromLink = location.hash.startsWith(LINK);
         const current = EXAMPLES.find((e) => "#" + e.name === location.hash) || EXAMPLES[0];
@@ -261,13 +277,17 @@
     async function run() {
         if (!shown || engine === "gone") return;
         const mine = ++turn, files = Object.fromEntries(shown.texts), app = [...shown.texts.keys()][0];
+        const { shared } = shown;
+        const views = (shared ? USERS : [""]).map((user) => ({ name: "pane" + mine + user, user }));
+        closePanes();
         $("output").replaceChildren();
         state("loading", engine === "up" ? "" : "Loading the engine…");
-        await openPane("pane" + mine, files);
+        await Promise.all(views.map(({ name, user }) =>
+            openPane(name, user, files, shared ? "app.example" : "device.local")));
         if (mine !== turn) return;
-        const error = await order(files, app, ["pane" + mine]);
+        const error = await order({ files, app, shared, panes: views });
         if (!error) return;
-        closePane();
+        closePanes();
         state("error", error);
     }
 
@@ -280,7 +300,7 @@
     }
     async function copyLink() {
         const url = new URL(location.href);
-        url.hash = changed() || shown.waits ? LINK + await packLink(shown.texts) : shown.key;
+        url.hash = changed() || shown.waits ? LINK + await packLink(shown.texts, shown.shared) : shown.key;
         try {
             await navigator.clipboard.writeText(url.href);
             copied("Copied");
@@ -311,8 +331,6 @@
         show();
     };
     $("copy").onclick = copyLink;
-    $("back").onclick = () => pane && pane.port.postMessage({ go: -1 });
-    $("forward").onclick = () => pane && pane.port.postMessage({ go: 1 });
     addEventListener("hashchange", show);
 
     show();
