@@ -70,6 +70,56 @@ var examples = {
         .then(function () { return Promise.all([target("25.0°"), panel.sees("Heating")]); })
         .then(function () { onOff().checked = false; onOff().dispatch("change"); return Promise.all([panel.sees("Off"), phone.sees("Off")]); })
         .then(function () { pass("too warm, too cold, and switched off"); });
+    },
+
+    // A form in two browsers: what is saved shows in both, what is only typed in one.
+    settings: function () {
+        var ada = new Tab("ada", "/"), ben = new Tab("ben", "/");
+        function el(tab, id) { return Dom.all(tab.doc.root, function (e) { return e.getAttribute("id") === id; })[0]; }
+        function has(tab, id, value) {
+            return until(tab.user + " has " + id + " = " + value, function () { return el(tab, id).value === value; });
+        }
+        function wrong(tab, id, text) {
+            return until(tab.user + ": " + id + " is wrong: " + text, function () { return el(tab, id + "-error").text() === text; });
+        }
+        function off(tab, text) { return until(text + " is off", function () { return tab.find("BUTTON", text).disabled; }); }
+        function choose(tab, id, what, value) { el(tab, id)[what] = value; el(tab, id).dispatch("change"); }
+        return Promise.all([has(ada, "name", "boiler-room"), has(ben, "interval", "10"), off(ada, "Save")])
+        .then(function () { return ada.write("name", "attic"); })
+        .then(function () { return Promise.all([ada.sees("1 change"), ben.write("interval", "5")]); })
+        .then(function () { return Promise.all([ben.sees("1 change"), ada.click("BUTTON", "Save")]); })
+        .then(function () { return Promise.all([has(ben, "name", "attic"), ada.sees("The network restarts"), ben.sees("Settings of attic")]); })
+        .then(function () { return Promise.all([has(ben, "interval", "5"), has(ada, "interval", "10"), off(ada, "Discard")]); })
+        .then(function () { pass("a saved field follows in the other browser, a changed one there stays"); return ben.click("BUTTON", "Discard"); })
+        .then(function () { return Promise.all([has(ben, "interval", "10"), off(ben, "Discard")]); })
+        .then(function () { return ben.write("interval", "7"); })
+        .then(function () { return ben.sees("1 change"); })
+        .then(function () { return ben.write("interval", "10"); })
+        .then(function () { return off(ben, "Discard"); })
+        .then(function () { pass("discarded, and changed back by hand: nothing to save"); return until("restarted", function () { return ada.text().indexOf("restarts") < 0; }); })
+        .then(function () { return ada.write("name", "no spaces"); })
+        .then(function () { choose(ada, "dhcp", "checked", false); return ada.sees("2 changes"); })
+        .then(function () { return ada.write("gateway", "10.0.0.1"); })
+        .then(function () { return ada.sees("3 changes"); })
+        .then(function () { return ada.click("BUTTON", "Save"); })
+        .then(function () {
+            return Promise.all([wrong(ada, "name", "Letters, digits and hyphens, 63 at most."),
+                                wrong(ada, "gateway", "Not in the same network as the address.")]);
+        })
+        .then(function () { return Promise.all([has(ben, "name", "attic"), has(ben, "gateway", "192.168.1.1"), ada.sees("3 changes")]); })
+        .then(function () { pass("one mistake, and nothing is saved"); return ada.write("name", "cellar"); })
+        .then(function () { return wrong(ada, "name", ""); })
+        .then(function () { return ada.write("address", "10.0.0.300"); })
+        .then(function () { return Promise.all([wrong(ada, "address", "Four numbers up to 255, such as 192.168.1.20."), wrong(ada, "gateway", "")]); })
+        .then(function () { return ada.write("address", "10.0.7.20"); })
+        .then(function () { return Promise.all([wrong(ada, "address", ""), wrong(ada, "gateway", "Not in the same network as the address.")]); })
+        .then(function () { choose(ada, "mask", "value", "255.0.0.0"); return wrong(ada, "gateway", ""); })
+        .then(function () { pass("a correction counts at once, also the one of another field"); return ada.click("BUTTON", "Save"); })
+        .then(function () {
+            return Promise.all([has(ben, "name", "cellar"), has(ben, "address", "10.0.7.20"), has(ben, "mask", "255.0.0.0"),
+                                has(ben, "gateway", "10.0.0.1"), until("dhcp off", function () { return !el(ben, "dhcp").checked; })]);
+        })
+        .then(function () { pass("all of it at once"); });
     }
 };
 

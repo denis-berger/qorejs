@@ -32,4 +32,5 @@ example() {   # example <name>: its folder, and the name of the shared document 
 
 example poll
 example thermostat
+example settings
 echo "OK"

@@ -39,6 +39,10 @@
           browsers: [{ name: "wall panel", user: "", address: "device.local/panel" }, { name: "phone", user: "", address: "device.local/" }],
           about: "A device with two faces, a panel on the wall and a page for a phone. Both show the same thermostat, so what one of them changes, the other shows. The room is made up.",
           files: ["app.qml", "thermostat.qml", "thermostat.css"] },
+        { name: "settings", title: "Settings", folder: "settings/", shared: "settings.qml",
+          about: "A form for the settings of a device. The page keeps only what was changed in it, and the device checks all of it before it saves. " +
+                 "Switch DHCP off and try the gateway 10.0.0.1.",
+          files: ["app.qml", "Field.qml", "settings.qml", "settings.css"] },
         { name: "hooks", title: "Client hooks",
           about: "Browser code for what a document cannot say: a canvas, a log that follows new lines, the clipboard." + MADE_UP,
           files: ["hooks.qml", "hooks.js", "hooks.css"] },

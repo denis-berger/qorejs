@@ -84,7 +84,8 @@ iframe { display: block; flex: 1; width: 100%; min-height: 0; border: 0; backgro
 
 /* --- traffic.js: one line, and open a list of messages --- */
 .traffic { flex: none; border-top: 1px solid var(--line); font-size: .8125rem; color: var(--quiet); }
-.traffic > summary { padding: .35rem .75rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+/* Whole pixels, or the white of the iframe shows as a line above it. */
+.traffic > summary { padding: .375rem .75rem; line-height: 1.25rem; cursor: pointer; font-variant-numeric: tabular-nums; }
 .traffic > summary:hover { color: var(--ink); }
 .traffic p { margin: 0; padding: 0 .75rem .5rem; }
 .traffic button { padding: 0; border: 0; border-radius: 0; font-size: inherit; color: var(--accent); text-decoration: underline; }

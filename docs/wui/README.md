@@ -45,6 +45,7 @@ implements the spec, not the web client's behavior.
 | `examples/wui/capabilities.qml` | [capability elements](#capability-elements): `Clipboard`, `Notification` and `SoundEffect`, each with its permission state live, every action click-bound and through the device |
 | `examples/wui/field-log.qml` | a field log from the phone's position: `PositionSource` tracking with `distanceTo()`, named marks, CSV out through `Clipboard`, optionally appended to a file (`FIELD_LOG`) |
 | `examples/wui/poll/` | [shared state](#shared-state) at its smallest: two short files, and a vote shows in every tab |
+| `examples/wui/settings/` | a form for the settings of a device: the page has only what was changed in it, `settings.qml` checks and saves all or nothing ([shared state](#shared-state)); a field with its error as a component, a `Fieldset` that is off |
 | `examples/wui/thermostat/` | a device with two faces, a wall panel (`/panel`) and a page for a phone, on one [shared state](#shared-state): a slider and buttons that move each other, an SVG gauge |
 | `examples/wui/tickets/` | a web application: tickets in an SQLite database, users, an address for every ticket and for the filter (`Router.Path`), [shared state](#shared-state) that shows a change in all tabs |
 | `examples/wui/hooks.qml` | [client hooks](#client-hooks): a log that follows new lines, a `<canvas>` chart whose clicks come back as a signal, copy to clipboard |
@@ -55,9 +56,9 @@ implements the spec, not the web client's behavior.
 qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
 ```
 
-**In the browser, without a server:** `hello`, `todo`, `poll/`, `tickets/`, `thermostat/`, `hooks` and
-`dashboard` are at <https://denis-berger.github.io/qorejs/>, their source beside them, to change and
-run. Those with a shared state are in two browsers side by side; `tickets/` has an array instead of
+**In the browser, without a server:** `hello`, `todo`, `poll/`, `tickets/`, `thermostat/`, `settings/`,
+`hooks` and `dashboard` are at <https://denis-berger.github.io/qorejs/>, their source beside them, to
+change and run. `poll/`, `tickets/` and `thermostat/` are in two browsers side by side; `tickets/` has an array instead of
 the database. "Traffic" below an example
 lists what engine and browser send each other, with the size of each message. On that page the
 engine runs in the browser as well, which is good for a look and not how an app is served. The page

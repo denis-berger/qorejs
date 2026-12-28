@@ -4,7 +4,7 @@
 var ROOT = new QDir(__dirname + "/../examples").canonicalPath(), SECOND = 1000, AT_ONCE = 8;
 // Not a program by itself, or in need of hardware, of a device to connect to, or of
 // a shared state (test-wui-tickets.sh, test-wui-examples.sh).
-var LEAVE_OUT = /\/[A-Z][^\/]*\.qml$|\/(device|local|poll|thermostat|tickets)\/|\/(bluetooth-|rtt-)|\/(remote-screen-client|device-app)\.qml$/;
+var LEAVE_OUT = /\/[A-Z][^\/]*\.qml$|\/(device|local|poll|settings|thermostat|tickets)\/|\/(bluetooth-|rtt-)|\/(remote-screen-client|device-app)\.qml$/;
 
 var files = [];
 (function list(dir) {

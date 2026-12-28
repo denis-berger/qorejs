@@ -126,7 +126,7 @@ the docs do not say yet: one sentence there.
    b. `poll`: two users vote, the smallest example of a shared state, in two short files.
    c. `thermostat`: a device with a made-up temperature, operated from a phone and a wall panel.
    Both examples go to `examples/wui/` and run with `--serve-web` as they are.
-6. **Later.** Safari and phone checks beyond "it renders"; a form for the settings of a device;
+6. **Later.** Safari and phone checks beyond "it renders"; a form for the settings of a device (done);
    `cli-admin` (`CliWeb` is not in the wasm build, and its SQL table needs something else);
    `field-log` (is there a position in a sandboxed pane?). `capabilities` stays out: half of it would
    say "blocked".
@@ -315,3 +315,17 @@ the target, the decision to heat, and the room, which is made up.
   version of the page.
 
 Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone, and on a wall.
+
+### Slice 6, a form for the settings of a device (2026-12-28)
+
+`examples/wui/settings/`: `settings.qml` is the device, `app.qml` the form, `Field.qml` a field with its
+label and its error.
+
+- **The page has only the changes**, `{ name: value }`, and shows the device for all other settings. So
+  "not saved", Discard and "somebody else saved" need no code of their own: an unchanged field follows,
+  a changed one stays. Of two people who change the same setting, the last one to save wins.
+- **The device decides.** Its properties are `readonly`, `save(changes)` checks all of it and saves all or
+  nothing. It returns what is wrong by setting, also where two settings do not go together.
+- **Errors come with Save** and go away as soon as they are corrected: after a mistake each change asks
+  `check()`, so the gateway is right again when the address is corrected.
+- In one browser on the page, although it has a shared document.
