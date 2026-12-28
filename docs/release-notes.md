@@ -1,8 +1,17 @@
 # Release notes
 
-## Unreleased
+## 0.15.0
+
+Wui is no longer only for the page of a device: it can be a web application behind Apache or nginx, with the
+login of that server and one state for all users. A terminal can be a part of a page, and a screen
+made for the terminal opens in a browser. And there is a page to try all this without an installation:
+<https://denis-berger.github.io/qorejs/>.
+
+Two small changes can break a script, see [below](#changes-that-can-break-a-script).
 
 ### New
+
+**Web applications**
 
 - `--serve-web` and `--serve-state` behind Apache or nginx: `QOREJS_PUBLIC_URL` is the address
   browsers use, `QOREJS_TRUSTED_PROXY` the web server whose `X-Forwarded-For` tells who the visitor
@@ -14,29 +23,32 @@
   for a database or for hardware only one can open. A change made in one tab shows in the others.
   The first page a tab gets has the data, also what comes from calls.
   See [Shared state](wui/README.md#shared-state).
-- `examples/wui/tickets/`: a web application with users and an SQLite database, in five short files.
-- `examples/wui/poll/`: the smallest application with a shared state. `examples/wui/thermostat/`: a
-  device with a wall panel, a page for a phone and a terminal. `examples/wui/settings/`: a form for the settings of
-  a device.
-- `Terminal`, a Wui element: a terminal in the page. A Tui `Screen` draws on it
-  (`ttyDevice: term.device`), or it shows other text with escape sequences, such as a serial port.
-  See [Terminal](wui/README.md#terminal) and `examples/wui/terminal/`.
+- `import State`: the new name of the module that `--device` and `--remote-state` make.
+  `import Device` goes on working.
+
+**Terminal in the browser**
+
 - `qorejs --serve-web screen.qml` serves a Tui `Screen` to browsers, in a page of its own, with the login,
   https and limits of `--serve-web`. See [In a browser](tui/14-remote.md#in-a-browser).
-- `examples/wui/cli-admin.qml` and `examples/cli-admin.js` run without the `Sql` plugin, too: the users
-  are in memory then.
-- `import State`: the new name of the module that `--device` and `--remote-state` make.
-  `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
+- `Terminal`, a Wui element: a terminal in the page. A Tui `Screen` draws on it
+  (`ttyDevice: term.device`), or it shows other text with escape sequences, such as a serial port.
+  See [Terminal](wui/README.md#terminal).
+
+**Examples** in `examples/wui/`
+
+- `tickets/`: a web application with users and an SQLite database, in five short files.
+- `poll/`: the smallest application with a shared state.
+- `thermostat/`: a device with a wall panel, a page for a phone and a terminal.
+- `settings/`: a form for the settings of a device.
+- `terminal/`: a list of processes made with Tui, and a log with colors.
+- `cli-admin.qml`, and `examples/cli-admin.js`, run without the `Sql` plugin, too: the users are in
+  memory then.
+
+**JavaScript**
+
 - `Session.setGlobal(name, value)` gives a session a global variable. Its signal `quitRequested(code)`
   tells that the session called `Qt.quit()` or `Qt.exit()`. `rootHas(url, property)` tells what kind of
   document a file is without running it, and `rootDir` is where `require("./x")` in the session looks.
-- Wui examples to try and to change in the browser, without an installation:
-  <https://denis-berger.github.io/qorejs/>.
-
-### Changed
-
-- `qorejs --serve`: `Qt.quit()` and `Qt.exit()` in a served `Screen` end its session. They did nothing but
-  warn. So a screen needs no signal `done()` any more to be used both in a terminal and served.
 
 ### Fixed
 
@@ -50,6 +62,13 @@
   socket does.
 - `Qore.Sql`: an empty string that came out of `JSON.parse()`, as every text a browser tab sends to the
   shared state, was stored as `NULL`.
+
+### Changes that can break a script
+
+- `qorejs --serve`: `Qt.quit()` and `Qt.exit()` in a served `Screen` end its session. They did nothing but
+  warn. A screen needs no signal `done()` for that any more, and one that quits by itself after a while now
+  does so when it is served, too.
+- `QOREJS_PROXY_DUMP` writes the files to `State/`. It was `Device/`.
 
 ## 0.14.0
 
