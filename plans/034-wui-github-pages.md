@@ -180,7 +180,7 @@ it was 61 ms and 125 MB after 850 runs of `dashboard`. The same files are theref
 the playground every edit is new; that is good for some hundred runs.
 
 Firefox 153 ESR, headless, on this PC: all four examples, routes, Back, the sandbox. One line on its
-console, the refused try of the alarm sound. Not tried: Safari, a phone.
+console, a refused sound; that was a Firefox extension of the KDE desktop, which plays it once more. Not tried: Safari, a phone.
 
 ### Slice 2, publishing (2026-12-27)
 

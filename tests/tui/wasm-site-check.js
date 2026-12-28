@@ -62,12 +62,18 @@ function until(where, expr, want, what) {
 function act(where, expr) {
     return evaluate(sessionOf(where), expr, true).catch(function (e) { say(false, "act", e.message); });
 }
-// Two iframes come in any order, and each says whose it is.
+// Two iframes come in any order, and each says whose it is once it has something to show.
 function findUsers(selector) {
-    users = {};
-    return Promise.all(panes.map(function (session) {
-        return evaluate(session, textOf(selector)).then(function (user) { users[user] = session; });
-    })).catch(function (e) { say(false, "who is who", e.message); });
+    var t0 = Date.now();
+    return (function look() {
+        users = {};
+        return Promise.all(panes.map(function (session) {
+            return evaluate(session, textOf(selector)).then(function (user) { users[user] = session; });
+        })).catch(function (e) {
+            if (Date.now() - t0 > 6000) return say(false, "who is who", e.message);
+            return sleep(30).then(look);
+        });
+    })();
 }
 function shot(name) {
     if (!shots) return Promise.resolve();
@@ -124,13 +130,14 @@ function click(selector) { return act("pane", "document.querySelector('" + selec
 function button(label, where) {
     return act(where || "pane", "[...document.querySelectorAll('button')].find(b => b.textContent === '" + label + "').click()");
 }
-// A click of the mouse, for what a browser allows only then.
-function press(element) {
+// A click of the mouse, for what a browser allows only then: in the one iframe, or in that of
+// a user, which is the `n`th on the page.
+function press(element, user, n) {
     var box = "(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })";
     var at;
-    return evaluate(sessionOf("pane"), box + "(" + element + ")").then(function (inner) {
+    return evaluate(sessionOf(user || "pane"), box + "(" + element + ")").then(function (inner) {
         at = inner;
-        return evaluate("", "(() => { const f = document.querySelector('iframe'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [r.x, r.y]; })()");
+        return evaluate("", "(() => { const f = document.querySelectorAll('iframe')[" + (n || 0) + "]; f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [r.x, r.y]; })()");
     }).then(function (outer) {
         // Chrome learns where a scrolled iframe is with the next frames it draws.
         return sleep(300).then(function () { return outer; });
@@ -279,6 +286,8 @@ var steps = [
     // todo: hash routes
     function () { return choose("todo"); },
     function () { return until("pane", count(".new-todo"), 1, "todo: rendered"); },
+    // Before that it takes no input, and a visitor cannot be that quick.
+    function () { return until("page", STATE, "running", "todo: running"); },
     function () { return type(".new-todo", "one"); },
     function () { return until("pane", count(".todo-list li"), 1, "todo: a first entry"); },
     function () { return type(".new-todo", "two"); },
@@ -430,7 +439,7 @@ var steps = [
     function () { return until("ada", count(".tickets li"), 2, "ada has the list"); },
     function () { return until("ben", count(".tickets li"), 2, "and ben"); },
     function () { return shot("tickets"); },
-    function () { return act("ada", "document.querySelector('a[href=\"/new\"]').click()"); },
+    function () { return press("document.querySelector('a[href=\"/new\"]')", "ada", 0); },
     function () { return until("ada", "document.activeElement.id", "heading", "ada writes a new one"); },
     function () { return act("ada", "['heading', 'body'].forEach(id => { const f = document.getElementById(id); f.value = 'The bell rings twice'; f.dispatchEvent(new Event('input', { bubbles: true })); })"); },
     function () { return button("Create", "ada"); },
@@ -459,7 +468,8 @@ var steps = [
     function () { return until("pane", "document.querySelector('fieldset').disabled", false, "settings: a fixed address"); },
     function () { return type("#gateway", "10.0.0.1"); },
     function () { return until("pane", textOf("[role=status]"), "2 changes", "settings: two changes"); },
-    function () { return button("Save"); },
+    // By hand, which takes the cursor out of the field that is wrong.
+    function () { return press("document.querySelector('.main')"); },
     function () { return until("pane", textOf("#gateway-error") + " + document.activeElement.id", "Not in the same network as the address.gateway", "settings: what is wrong, and the cursor is there"); },
     function () { return until("pane", "(() => { const e = document.getElementById('gateway-error').getBoundingClientRect(), b = document.querySelector('.actions').getBoundingClientRect(); return e.top >= 0 && e.bottom <= b.top && b.bottom <= innerHeight + 1; })()", true, "settings: the message and the buttons are in sight"); },
     function () { return shot("settings"); },

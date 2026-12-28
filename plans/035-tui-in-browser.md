@@ -1,6 +1,6 @@
 # TUI in a browser — a terminal as an element of WUI
 
-Status: **done** (2026-12-28), in Chrome; Firefox, Safari and a phone are not tried. Decisions: §7.
+Status: **done** (2026-12-28). Checked in Chrome, Firefox and Chrome on Android; Safari is not tried. Decisions: §7.
 Builds on `plans/020-wui.md` (client hooks), `plans/011-tui-terminal-abstraction.md` (`ttyDevice`,
 `StreamTty`) and, for the demo page, `plans/034-wui-github-pages.md`.
 
@@ -197,4 +197,12 @@ the host does with that page what it does with any other.
 - `require("./x")` in a screen looks beside the screen and not beside the page around it (`Session.rootDir`).
 - All 57 screens of `examples/tui/` were served once: each draws, and the server says nothing about it.
 
-Not tried: Firefox, Safari, a phone.
+**Other browsers** (2026-12-28): the owner used it in Chrome on Android, "looks ok". Firefox 153 ESR passes the same
+checks as Chrome, with its own keyboard and mouse events: `QOREJS_BROWSER=firefox` for `test-wui-terminal.sh`,
+`test-wui-screen.sh` and `test-wasm-site.sh`. They are written for Chrome's DevTools protocol, and
+`tests/tui/firefox-cdp.js` passes their calls on as WebDriver BiDi. Nothing in the terminal had to change. Found on
+the demo page: on a narrow screen the buttons of `examples/wui/settings/` covered the second line of an error.
+
+`Qt.quit()` now ends a session of `--serve`, too (`test-serve-quit.sh`), so a screen needs no `done()` for it.
+
+Not tried: Safari.

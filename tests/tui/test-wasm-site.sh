@@ -3,23 +3,23 @@
 # below a folder like on GitHub Pages: wasm-site-check.js uses it like a visitor.
 #
 # Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
-# (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium, python3 and curl.
+# (QOREJS_WASM_DIR, default ../../build-wasm), a browser (browser.sh), python3 and curl.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
+. ./browser.sh
 SITE="${QOREJS_WASM_DIR:-../../build-wasm}/pages"
 [ "${QOREJS_WEB_SMOKE:-}" = 1 ] || { echo "SKIP: set QOREJS_WEB_SMOKE=1 to run"; exit 0; }
 [ -f "$SITE/index.html" ] || { echo "SKIP: no demo page in $SITE"; exit 0; }
-chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
-[ -n "$chrome" ] || { echo "SKIP: no Chrome/Chromium found"; exit 0; }
+[ -n "$(browser_command)" ] || { echo "SKIP: no browser found"; exit 0; }
 command -v python3 >/dev/null || { echo "SKIP: python3 not installed"; exit 0; }
 command -v curl >/dev/null || { echo "SKIP: curl not installed"; exit 0; }
 
-tmp=$(mktemp -d); web_pid=""; chrome_pid=""
+tmp=$(mktemp -d); web_pid=""
 cleanup() {
-    [ -n "$chrome_pid" ] && { kill "$chrome_pid" 2>/dev/null; wait "$chrome_pid" 2>/dev/null; }
+    close_browser
     [ -n "$web_pid" ] && kill "$web_pid" 2>/dev/null
-    # Chrome's other processes may still be writing their last files.
+    # The browser's other processes may still be writing their last files.
     for _ in 1 2 3 4 5; do rm -rf "$tmp" 2>/dev/null && break; sleep 0.3; done
 }
 trap cleanup EXIT
@@ -47,14 +47,7 @@ for file in $(grep -oE '(href)="[^"]*"' "$tmp/licenses.html" | cut -d'"' -f2 | g
     [ "$code" = 200 ] || { echo "FAIL: licenses.html links to $file ($code)"; fails=1; }
 done
 
-mkdir "$tmp/prof"
-"$chrome" --headless=new --disable-gpu --disable-dev-shm-usage --no-sandbox --remote-debugging-port=0 --remote-allow-origins='*' \
-    --user-data-dir="$tmp/prof" about:blank >/dev/null 2>&1 &
-chrome_pid=$!
-for _ in $(seq 1 100); do [ -s "$tmp/prof/DevToolsActivePort" ] && break; sleep 0.1; done
-dport=$(head -1 "$tmp/prof/DevToolsActivePort" 2>/dev/null)
-page=$(curl -s -X PUT "http://127.0.0.1:$dport/json/new?about:blank" \
-       | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
+open_browser || exit 1
 "$BIN" wasm-site-check.js "$page" "$site" || fails=1
 # Everything the page itself loads has its version (alarm.wav is the example's).
 if grep '"GET ' "$tmp/web.log" | grep -vE '\?v=[0-9a-f]{12} |/qorejs/(\?[a-z0-9]+)? |licenses|gpl-3|alarm\.wav'; then

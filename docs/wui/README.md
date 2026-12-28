@@ -940,6 +940,10 @@ the rung 0 smoke) and waits for the page to open. It does not
 use `--dump-dom`: that captures the page before the WebSocket round trips
 complete.
 
+The checks of the terminal (`test-wui-terminal.sh`), of a served `Screen` (`test-wui-screen.sh`) and of the
+demo page (`test-wasm-site.sh`) use the keyboard and the mouse, and with `QOREJS_BROWSER=firefox` they do it
+in Firefox. A new one gets its browser from `tests/tui/browser.sh`.
+
 ## Adding an element
 
 Elements are generated. Add the element to `lib/wui/wui-schema.json`: its tag,

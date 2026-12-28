@@ -7,10 +7,11 @@
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
+. ./browser.sh
 command -v curl >/dev/null || { echo "SKIP: curl not installed"; exit 0; }
 
-tmp=$(mktemp -d); srv_pid=""; chrome_pid=""
-trap 'kill $srv_pid $chrome_pid 2>/dev/null; wait 2>/dev/null; rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d); srv_pid=""
+trap 'kill $srv_pid 2>/dev/null; close_browser; wait 2>/dev/null; rm -rf "$tmp"' EXIT
 die() { echo "FAIL: $*"; sed 's/^/  srv| /' "$tmp/srv.log"; exit 1; }
 
 serve() {   # serve <app.qml> [options]
@@ -41,16 +42,10 @@ quiet example
 echo "ok: the example is served"
 
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
-    chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
-    [ -n "$chrome" ] || { echo "SKIP: QOREJS_WEB_SMOKE=1 but no Chrome/Chromium found"; exit 0; }
+    [ -n "$(browser_command)" ] || { echo "SKIP: QOREJS_WEB_SMOKE=1 but no browser found"; exit 0; }
     serve fixtures/wui-terminal-page.qml
-    "$chrome" --headless=new --disable-gpu --no-sandbox --hide-scrollbars --remote-debugging-port=0 \
-        --remote-allow-origins='*' --user-data-dir="$tmp/chrome" about:blank >/dev/null 2>&1 &
-    chrome_pid=$!
-    for _ in $(seq 1 100); do [ -s "$tmp/chrome/DevToolsActivePort" ] && break; sleep 0.1; done
-    ws=$(curl -s -m 10 -X PUT "http://127.0.0.1:$(head -1 "$tmp/chrome/DevToolsActivePort")/json/new?about:blank" \
-         | sed -n 's/.*"webSocketDebuggerUrl": *"\([^"]*\)".*/\1/p')
-    timeout 60 "$BIN" wui-terminal-check.js "$ws" "http://127.0.0.1:$port/" "${SHOTS:-}" || die "in Chrome"
+    open_browser --hide-scrollbars || exit 1
+    timeout 60 "$BIN" wui-terminal-check.js "$page" "http://127.0.0.1:$port/" "${SHOTS:-}" || die "in ${QOREJS_BROWSER:-Chrome}"
     quiet fixture
 fi
 echo "OK"
