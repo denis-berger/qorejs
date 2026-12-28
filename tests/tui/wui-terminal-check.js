@@ -119,6 +119,16 @@ var steps = [
     function () { return until("window.copied", "log", "and copied"); },
     function () { return type("x"); },
     function () { return until(STATE + ".split(' ')[4]", '"hi\\r\\u0003x"', "typing goes on after a selection"); },
+
+    // The field is where the cursor is, and one at the edge must not scroll the terminal.
+    function () { return evaluate("document.activeElement.blur()"); },
+    function () { return evaluate("(() => { const t = document.querySelectorAll('qore-terminal')[1], n = Math.floor((t.clientWidth - 16) / (t.querySelector('.qore-probe').getBoundingClientRect().width / 100));" +
+                                  "t.querySelector('.qore-input').focus(); return n; })()"); },
+    function (columns) { return call("Input.insertText", { text: new Array(columns - 1).join("m") }); },
+    function () { return until(row(1, 2) + ".length > 80", true, "a line up to the edge"); },
+    function () { return evaluate("document.activeElement.blur(); document.querySelectorAll('.qore-input')[1].focus()"); },
+    function () { return key("y"); },
+    function () { return until("document.querySelectorAll('qore-terminal')[1].scrollLeft", 0, "and nothing moves"); },
     function () {
         if (said.length) { failed++; print("FAIL: on the console:\n  " + said.join("\n  ")); }
     }

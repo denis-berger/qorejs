@@ -9,7 +9,7 @@ qore-terminal {
     box-sizing: border-box;
     height: calc(24 * 16px + 1rem);
     padding: 0.5rem;
-    overflow: hidden;
+    overflow: clip;     /* not hidden: the browser scrolls that to a field at the edge */
     color: var(--terminal-foreground);
     background: var(--terminal-background);
     font: 14px/16px "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace;
