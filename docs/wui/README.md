@@ -29,12 +29,6 @@ standalone QML plugin (pure Core+Qml, no QtQuick): it loads in any QML host.
 protocol, client profile) is specified in `docs/wui/spec.md` — a client
 implements the spec, not the web client's behavior.
 
-> **Status — rung 1 complete.** Elements, the tree-sync, events, input-owned
-> values, the inbound whitelist, login, the keyed `Repeater`, `focus()`,
-> `Router`/`Route`, `Viewport`, sanitized `html`, reconnect that keeps the
-> page in place, broadcast mode, client hooks, server-side first paint.
-> TodoMVC runs (`examples/wui/todo.qml`).
-
 ## Examples
 
 | | |

@@ -246,15 +246,6 @@ themselves and print the answers; the others are for a terminal (`?` and Tab hel
 | `cli-view.js` | `qorejs cli-view.js` | The full-screen front-end: tables and forms made from the schema. |
 | `cli-admin.js` | `qorejs cli-admin.js [--view \| <cli line>]` | Both front-ends and one-shot commands over the tree of `wui/admin-tree.js`, which `wui/cli-admin.qml` shows in a browser. |
 
-------|-------|--------------|
-| `cli-explorer.js` | `qorejs cli-explorer.js` | The command tree over plain data, without a terminal. |
-| `cli-live.js` | `qorejs cli-live.js` | A tree over what the kernel says now (`cli.live`). |
-| `cli-qobject.js` | `qorejs cli-qobject.js` | A tree over an object and its properties (`cli.qobject`). |
-| `cli-sql.js` | `qorejs cli-sql.js` | A tree over a table in SQLite (`cli.sql`). |
-| `cli-tui.js` | `qorejs cli-tui.js` | The line front-end: prompt, completion, history. |
-| `cli-view.js` | `qorejs cli-view.js` | The full-screen front-end: tables and forms made from the schema. |
-| `cli-admin.js` | `qorejs cli-admin.js [path verb ...]` | Both of them, and one-shot commands, over the tree of `wui/admin-tree.js`. |
-
 ---
 
 ## Bluetooth (BLE)
@@ -592,7 +583,8 @@ shows is in [`docs/wui/README.md`](../docs/wui/README.md#examples): `hello.qml`,
 `capabilities.qml`, `field-log.qml` and `device-app.qml`. `poll/`, `settings/`, `terminal/`,
 `thermostat/` and `tickets/` are applications of several files; how to start them is at the top of their `app.qml`.
 
-------|--------------|
+| File | What it shows |
+|------|--------------|
 | `hello.qml` | A counter and a text field. |
 | `todo.qml` | A list with `Repeater`. |
 | `dashboard.qml` | Live values and a chart; the browser part is `web/dashboard.js`. |

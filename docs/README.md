@@ -4,14 +4,15 @@ qorejs is a standalone `#!/usr/bin/env qorejs` interpreter built on Qt6's
 `QQmlEngine` (the V4 engine) — a JavaScript/QML runtime for system scripting on
 embedded Linux, with **zero marginal footprint** on systems already shipping Qt6.
 It also carries `Tui`, a host-agnostic terminal-UI toolkit, and `Wui`, its web
-sibling.
+sibling. How one led to the other, with one example for all of it, is in the
+[README of the project](../README.md#where-it-comes-from).
 
 > **The JS API surface is Qt's API surface.** Scripts use `new QFile(path)`,
 > `new QProcess()`, `QSysInfo.kernelVersion()`, signals via `.connect()`. Qt's
 > documentation IS the scripting manual; these docs cover only what Qt + JS/QML
 > don't already give you.
 
-The docs come in three suites:
+The docs come in four parts:
 
 ## [The qorejs runtime →](qorejs/README.md)
 
@@ -49,8 +50,17 @@ on qorejs core, so any QML host can `import Tui`.
 Web UIs in QML: HTML elements as QML types (`Page { H1 {} Button {} Input {} }`),
 run on the device and rendered by a browser over a WebSocket —
 `qorejs --serve-web app.qml`. State and privileged code stay on the device;
-every inbound frame is checked against what the page actually offers. On a server:
-**[Behind Apache or nginx](wui/deploy.md)**.
+every inbound frame is checked against what the page actually offers.
+
+- **[Elements](wui/README.md#elements)** · **[Routing](wui/README.md#routing)** ·
+  **[Forms](wui/README.md#forms-the-two-way-idiom)** · **[Styling](wui/README.md#styling)** ·
+  **[Client hooks](wui/README.md#client-hooks)**
+- **[Shared state](wui/README.md#shared-state)** (one state for all tabs) ·
+  **[Clipboard, notifications, sound, position](wui/README.md#capability-elements)** ·
+  **[A terminal in the page](wui/README.md#terminal)**
+- **[Behind Apache or nginx](wui/deploy.md)** · **[Admin pages from a command tree](wui/cli-web.md)** ·
+  **[The engine in the browser](tui/15-device-state.md#serving-the-webassembly-home)**
+- Examples to try and change, without an installation: <https://denis-berger.github.io/qorejs/>
 
 ## [Internals (contributors) →](internals/README.md)
 
