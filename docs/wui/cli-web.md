@@ -41,8 +41,10 @@ qorejs --serve-web examples/wui/cli-admin.qml --web-root examples/wui/web
 
 The full example is `examples/wui/cli-admin.qml`. Its tree
 (`examples/wui/admin-tree.js`) mixes every backend kind: live `/proc` nodes,
-a SQLite table and a QObject singleton. `examples/cli-admin.js` runs the same
-tree in a terminal.
+a SQLite table (rows in memory where the `Sql` plugin is not installed) and a
+QObject singleton. `examples/cli-admin.js` runs the same tree in a terminal. The
+page is also at <https://denis-berger.github.io/qorejs/#cli-admin>, to try and to
+change without an installation.
 
 ## What you get
 

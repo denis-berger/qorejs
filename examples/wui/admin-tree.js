@@ -20,7 +20,14 @@
 //   var admin = require(".../examples/wui/admin-tree.js");
 //   var core = admin.build(cli, { db: admin.openDb(path), device: obj });
 //
-// Linux only (/proc). Uses qorejs globals (QFile) and require('qore:sql').
+// Linux only (/proc). Uses qorejs globals (QFile) and require('qore:sql'), an optional
+// plugin: without it openDb() returns null, and the users are rows in memory.
+
+var USERS = [               // to begin with
+    { name: "root", role: "admin", shell: "/bin/sh", state: "enabled" },
+    { name: "ops", role: "operator", shell: "/bin/sh", state: "enabled" },
+    { name: "guest", role: "viewer", shell: "/sbin/nologin", state: "disabled" }
+];
 
 function readProc(path) {
     // quirk #14: never gate a /proc read on atEnd() — open, readAll, close.
@@ -34,9 +41,13 @@ function readProc(path) {
 // Open (and create if needed) the SQLite file behind /config/user. Each call
 // opens its OWN connection (QSqlDatabase names are process-global; the
 // binding makes each one unique), so every --serve-web tab holds one and they
-// all read the same file.
+// all read the same file. null where there is no SQL.
 function openDb(path) {
-    var sql = require("qore:sql");
+    var sql;
+    try { sql = require("qore:sql"); } catch (e) {
+        console.info("no qore:sql here: the users are in memory, and gone when this ends");
+        return null;
+    }
     var db = new sql.QSqlDatabase("QSQLITE");
     db.setDatabaseName(path);
     if (!db.open()) throw new Error("cannot open " + path + ": " + db.lastError().text);
@@ -45,10 +56,11 @@ function openDb(path) {
            " id INTEGER PRIMARY KEY, name TEXT, role TEXT, shell TEXT, state TEXT)");
     q.exec("SELECT COUNT(*) FROM user");
     if (q.next() && Number(q.value(0)) === 0) {
-        q.exec("INSERT INTO user (name, role, shell, state) VALUES " +
-               "('root', 'admin', '/bin/sh', 'enabled'), " +
-               "('ops', 'operator', '/bin/sh', 'enabled'), " +
-               "('guest', 'viewer', '/sbin/nologin', 'disabled')");
+        USERS.forEach(function (u) {
+            q.prepare("INSERT INTO user (name, role, shell, state) VALUES (?, ?, ?, ?)");
+            [u.name, u.role, u.shell, u.state].forEach(function (v, i) { q.bindValue(i, v); });
+            q.exec();
+        });
     }
     q.finish();
     return db;
@@ -110,22 +122,21 @@ function build(cli, ctx) {
                 })
             })
         },
-        config: {}
+        config: {
+            user: cli.resource({
+                nameField: "name",
+                schema: {
+                    name:  { type: "string", required: true,
+                             validate: function (v) { return /^[a-z_][a-z0-9_-]*$/.test(v) || "lowercase letters, digits, _ and -"; } },
+                    role:  { type: "enum", values: ["admin", "operator", "viewer"], default: "viewer" },
+                    shell: { type: "string", default: "/bin/sh" },
+                    // SQLite stores bools as 0/1 (a cli.sql v1 limit) — an enum instead.
+                    state: { type: "enum", values: ["enabled", "disabled"], default: "enabled" }
+                },
+                backend: ctx.db ? cli.sql(ctx.db, "user") : cli.array(USERS)
+            })
+        }
     };
-    if (ctx.db) {
-        tree.config.user = cli.resource({
-            nameField: "name",
-            schema: {
-                name:  { type: "string", required: true,
-                         validate: function (v) { return /^[a-z_][a-z0-9_-]*$/.test(v) || "lowercase letters, digits, _ and -"; } },
-                role:  { type: "enum", values: ["admin", "operator", "viewer"], default: "viewer" },
-                shell: { type: "string", default: "/bin/sh" },
-                // SQLite stores bools as 0/1 (a cli.sql v1 limit) — an enum instead.
-                state: { type: "enum", values: ["enabled", "disabled"], default: "enabled" }
-            },
-            backend: cli.sql(ctx.db, "user")
-        });
-    }
     if (ctx.device) {
         tree.config.device = cli.singleton({
             schema: {

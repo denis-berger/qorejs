@@ -18,6 +18,8 @@
 - `examples/wui/poll/`: the smallest application with a shared state. `examples/wui/thermostat/`: a
   device with a wall panel and a page for a phone. `examples/wui/settings/`: a form for the settings of
   a device.
+- `examples/wui/cli-admin.qml` and `examples/cli-admin.js` run without the `Sql` plugin, too: the users
+  are in memory then.
 - `import State`: the new name of the module that `--device` and `--remote-state` make.
   `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
 - `Session.setGlobal(name, value)` gives a session a global variable.

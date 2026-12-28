@@ -127,7 +127,7 @@ the docs do not say yet: one sentence there.
    c. `thermostat`: a device with a made-up temperature, operated from a phone and a wall panel.
    Both examples go to `examples/wui/` and run with `--serve-web` as they are.
 6. **Later.** Safari and phone checks beyond "it renders"; a form for the settings of a device (done);
-   `cli-admin` (`CliWeb` is not in the wasm build, and its SQL table needs something else);
+   `cli-admin` (done);
    `field-log` (is there a position in a sandboxed pane?). `capabilities` stays out: half of it would
    say "blocked".
 
@@ -329,3 +329,16 @@ label and its error.
 - **Errors come with Save** and go away as soon as they are corrected: after a mistake each change asks
   `check()`, so the gateway is right again when the address is corrected.
 - In one browser on the page, although it has a shared document.
+
+### Slice 6, the admin page (2026-12-28)
+
+`examples/wui/cli-admin.qml` with `admin-tree.js`, the same files as on a device.
+
+- **`CliWeb` is in the wasm build**, linked in like `Wui`, and `lib/cli.js` is in the binary at `:/lib/`:
+  a document of the page is in `:/qore-memory/<n>/`, so its `../../lib/cli.js` leads there. Both add 58 KB
+  to the download (2.80 to 2.85 million bytes).
+- **No SQL needed.** `openDb()` returns `null` where `qore:sql` cannot be loaded, says so, and the users are
+  `cli.array` rows. That is no special case for the page: the Sql plugin is optional on a device, too.
+- **A pane asks for a module's file with or without the leading slash**; `CliView` names its stylesheet
+  `_qore/mod/CliWeb/cli.css`. `proc.js` has `/proc/mounts` and `/proc/net/dev` now.
+- It starts at `device.local/#/config/user`, the table that can be changed.

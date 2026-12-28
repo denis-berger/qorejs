@@ -211,11 +211,11 @@ endif()
 add_subdirectory(lib/tui)
 add_subdirectory(lib/tui-qml)
 add_subdirectory(lib/log-view)  # pure-QML log viewer over Tui + Log (no C++)
-add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/done/024-cli-wui.md)
 endif()
 # Wui builds both ways: SHARED QML plugin on desktop, STATIC (linked into the
 # qorejs executable) under EMSCRIPTEN — documents rendered without a server, §8.2.
 add_subdirectory(lib/wui)       # web-UI widget world (plans/020-wui.md), pure Core+Qml
+add_subdirectory(lib/cli-web)   # pure-QML web projection of a CLI core (plans/done/024-cli-wui.md), both ways, too
 add_subdirectory(app/qorejs)
 add_subdirectory(app/qorejs-ca)
 if(EMSCRIPTEN)

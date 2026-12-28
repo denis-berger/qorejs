@@ -154,6 +154,7 @@ function replace(what, by) {
 function reload(hash) {
     return call("", "Page.navigate", { url: site + "?" + nextId + hash });
 }
+var USERS = "[...document.querySelectorAll('.cliweb-main tbody tr td:first-child')].map(t => t.textContent).join()";     // or what else is in the table
 var ERROR = "document.getElementById('error').textContent", STATUS = "document.getElementById('status').textContent";
 var OUTPUT = "document.getElementById('output').textContent";
 function type(selector, text) {
@@ -403,6 +404,22 @@ var steps = [
     function () { return until("pane", textOf("[role=status]"), "Saved. The network restarts.", "settings: saved"); },
     function () { return until("pane", textOf("[role=status]") + " + document.getElementById('gateway').value", "192.168.1.254", "settings: and restarted"); },
     function () { clean("settings"); },
+    function () { return choose("cli-admin"); },
+    function () { return until("page", STATE + " + document.querySelector('.address').textContent", "runningdevice.local/#/config/user", "admin page: running, at the users"); },
+    function () { return until("pane", USERS, "root,ops,guest", "admin page: the users"); },
+    function () { return until("pane", "getComputedStyle(document.querySelector('.cliweb-body')).display !== 'block' && document.styleSheets.length", 2, "admin page: with the stylesheet of CliWeb and its own"); },
+    function () { return shot("cli-admin"); },
+    function () { return button("add"); },
+    function () { return until("pane", "!!document.querySelector('.cliweb-form [name=name]')", true, "admin page: a form from the schema"); },
+    function () { return type(".cliweb-form [name=name]", "alice"); },
+    function () { return click(".cliweb-submit"); },
+    function () { return until("pane", USERS, "root,ops,guest,alice", "admin page: a new user"); },
+    function () { return act("pane", "[...document.querySelectorAll('.cliweb-nav a')].find(a => a.textContent === 'interface').click()"); },
+    function () { return until("pane", USERS, "lo,eth0,wlan0", "admin page: the network interfaces"); },
+    function () { return until("page", "document.querySelector('.address').textContent", "device.local/#/net/interface", "admin page: and their address"); },
+    function () { return act("pane", "[...document.querySelectorAll('.cliweb-nav a')].find(a => a.textContent === 'mounts').click()"); },
+    function () { return until("pane", USERS, "/,/proc,/sys,/tmp,/data", "admin page: what is mounted"); },
+    function () { clean("admin page"); },
     function () { return choose("tickets"); },
     function () { return until("page", STATE, "running", "back to the tickets"); },
     // The shared document is a file like the others, also in a link.

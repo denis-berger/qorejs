@@ -57,9 +57,9 @@ qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broa
 ```
 
 **In the browser, without a server:** `hello`, `todo`, `poll/`, `tickets/`, `thermostat/`, `settings/`,
-`hooks` and `dashboard` are at <https://denis-berger.github.io/qorejs/>, their source beside them, to
-change and run. `poll/`, `tickets/` and `thermostat/` are in two browsers side by side; `tickets/` has an array instead of
-the database. "Traffic" below an example
+`hooks`, `dashboard` and `cli-admin` are at <https://denis-berger.github.io/qorejs/>, their source
+beside them, to change and run. `poll/`, `tickets/` and `thermostat/` are in two browsers side by
+side; `tickets/` and `cli-admin` have an array instead of the database. "Traffic" below an example
 lists what engine and browser send each other, with the size of each message. On that page the
 engine runs in the browser as well, which is good for a look and not how an app is served. The page
 is static files, made by the WebAssembly build:

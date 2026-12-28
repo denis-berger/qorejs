@@ -56,7 +56,7 @@
         window.__pane = tab;
         const made = new Map();
         return (url) => {
-            if (url.startsWith("/_qore/")) return url.replace("/_qore/", "../") + VERSION;    // a module's
+            if (/^\/?_qore\//.test(url)) return url.replace(/^\/?_qore\//, "../") + VERSION;    // a module's
             const name = url.replace(/^\//, "");
             if (!Object.hasOwn(files, name)) return name;
             if (!made.has(name)) {

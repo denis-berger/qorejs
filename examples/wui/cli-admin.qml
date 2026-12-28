@@ -25,7 +25,8 @@
 //    so the CLI's `js` verb (evaluate JS) is unreachable from a browser.
 //
 // The SQLite file defaults to /tmp/qorejs-cli-admin.sqlite
-// ($QORE_ADMIN_DB overrides). Linux only (/proc).
+// ($QORE_ADMIN_DB overrides); without the Sql plugin the users are in memory,
+// for each tab its own. Linux only (/proc).
 import QtQml
 import Wui
 import CliWeb

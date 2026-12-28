@@ -48,7 +48,11 @@
           files: ["hooks.qml", "hooks.js", "hooks.css"] },
         { name: "dashboard", title: "Dashboard",
           about: "A device dashboard with several pages, a dialog, SVG gauges and an alarm." + MADE_UP,
-          files: ["dashboard.qml", "dashboard.js", "dashboard.css"] }
+          files: ["dashboard.qml", "dashboard.js", "dashboard.css"] },
+        { name: "cli-admin", title: "Admin page", browsers: [{ name: "", user: "", address: "device.local/#/config/user" }],
+          about: "An admin page nobody has drawn: admin-tree.js says what there is to see and to set, and the CliWeb module makes the pages, tables and forms. " +
+                 "The same tree is a command line in a terminal. The users are in memory here, in an SQLite file on a device." + MADE_UP,
+          files: ["cli-admin.qml", "admin-tree.js", "AdminDevice.qml", "cli-admin.css"] }
     ];
     const LINK = "#doc=";
     // Everything the page loads is of its own version (fill.cmake), whatever a browser

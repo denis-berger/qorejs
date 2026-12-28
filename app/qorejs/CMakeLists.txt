@@ -92,10 +92,16 @@ if(EMSCRIPTEN)
     # globals (aliasQoreSingletons/aliasLogSingleton) the remote-state host
     # needs.
     target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets
-        wui-module qore-qml-module log-module)
+        wui-module cliweb-module qore-qml-module log-module)
     qt_add_resources(qorejs "qorejs_wasm_assets"
         PREFIX "/qorejs"
         FILES wasm-spike.js wasm-wui.js)
+    # For documents of the demo page: a document in :/qore-memory/<n>/ finds it as the examples
+    # do in the source tree, at ../../lib/cli.js.
+    qt_add_resources(qorejs "qorejs_wasm_lib"
+        PREFIX "/lib"
+        BASE "${CMAKE_SOURCE_DIR}/lib"
+        FILES "${CMAKE_SOURCE_DIR}/lib/cli.js")
 
     # The Wui document embedded for the phone-local home (qrc:/wui-spike/..., §3.A
     # milestone C), and the page assets copied beside the emitted qorejs.js/.wasm.

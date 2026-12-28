@@ -97,11 +97,13 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   (`WuiChannels.make/drop`) per pane; `window.__qoreApp = "wui"` picks the mode. A pane is an
   iframe WITHOUT `allow-same-origin`, since a document may be a stranger's: never add it.
   For the same reason one from a link, or a changed one that comes back, waits for Run.
-  An example with `shared` has two panes; `browsers` in `site/site.js` says whose they are and at
-  which address they start. `site/tickets.qml` is the array
+  `browsers` of an example in `site/site.js` says how many panes it has, whose they are and at
+  which address they start; without it there is one. `site/tickets.qml` is the array
   version of `examples/wui/tickets/tickets.qml`: a rule changed in one has to change in the
   other (`tests/test-wui-tickets-demo.js` gives both the same calls). `site/traffic.js` words
   every message of `docs/wui/spec.md` §2: a new kind of message gets its words there.
+  `CliWeb` is linked into the wasm build like `Wui`; `lib/cli.js` is at `:/lib/`, where
+  `../../lib/cli.js` of a mounted document leads.
 - Smoke: `QOREJS_WEB_SMOKE=1 tests/tui/test-wasm-offline-start.sh`,
   `tests/tui/test-wasm-ble.sh` (fake `navigator.bluetooth` over ws),
   `tests/tui/test-wasm-site.sh` (the demo page).

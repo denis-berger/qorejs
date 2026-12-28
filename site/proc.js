@@ -21,6 +21,7 @@ function fakeDevice(fs) {
     ];
     const start = Date.now() - 3 * 86400e3 - 5 * 3600e3;
     let load = [0.6, 0.5, 0.4], used = 312000, degrees = 51;
+    const INTERFACES = [["lo", 48210, 512], ["eth0", 91204880, 104220], ["wlan0", 7310220, 21904]];    // bytes, packets
 
     function write(path, text) {
         fs.mkdirTree(path.replace(/\/[^/]*$/, ""));
@@ -38,6 +39,13 @@ function fakeDevice(fs) {
         write("/proc/uptime", ((Date.now() - start) / 1000).toFixed(2) + " 0.00\n");
         write("/proc/meminfo", "MemTotal: " + MEMORY + " kB\nMemFree: 201000 kB\nMemAvailable: " +
               Math.round(MEMORY - used) + " kB\n");
+        write("/proc/net/dev", "Inter-|   Receive  |  Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n" +
+              INTERFACES.map((it) => {
+                  const packets = it[0] === "lo" ? 0 : Math.floor(Math.random() * 12);
+                  it[1] += packets * 340;
+                  it[2] += packets;
+                  return it[0].padStart(6) + ": " + it[1] + " " + it[2] + " 0 0 0 0 0 0 " + (it[1] >> 2) + " " + (it[2] >> 1) + " 0 0 0 0 0 0\n";
+              }).join(""));
         write("/sys/class/thermal/thermal_zone0/temp", Math.round(degrees * 1000) + "\n");
         PROCESSES.forEach(([pid, name, command, kb, threads]) => {
             write("/proc/" + pid + "/status",
@@ -46,6 +54,8 @@ function fakeDevice(fs) {
             write("/proc/" + pid + "/cmdline", command.replace(/ /g, "\0") + "\0");
         });
     }
+    write("/proc/mounts", "/dev/root / ext4 ro,relatime 0 0\nproc /proc proc rw,relatime 0 0\nsysfs /sys sysfs rw,relatime 0 0\n" +
+          "tmpfs /tmp tmpfs rw,nosuid,nodev 0 0\n/dev/mmcblk0p3 /data ext4 rw,noatime 0 0\n");
     write("/proc/cpuinfo", [0, 1, 2, 3].map((n) => "processor\t: " + n + "\n").join("\n"));
     tick();
     setInterval(tick, 1000);
