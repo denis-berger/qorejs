@@ -21,12 +21,15 @@
 - `Terminal`, a Wui element: a terminal in the page. A Tui `Screen` draws on it
   (`ttyDevice: term.device`), or it shows other text with escape sequences, such as a serial port.
   See [Terminal](wui/README.md#terminal) and `examples/wui/terminal/`.
+- `qorejs --serve-web screen.qml` serves a Tui `Screen` to browsers, in a page of its own, with the login,
+  https and limits of `--serve-web`. See [In a browser](tui/14-remote.md#in-a-browser).
 - `examples/wui/cli-admin.qml` and `examples/cli-admin.js` run without the `Sql` plugin, too: the users
   are in memory then.
 - `import State`: the new name of the module that `--device` and `--remote-state` make.
   `import Device` goes on working. `QOREJS_PROXY_DUMP` writes the files to `State/`.
 - `Session.setGlobal(name, value)` gives a session a global variable. Its signal `quitRequested(code)`
-  tells that the session called `Qt.quit()` or `Qt.exit()`.
+  tells that the session called `Qt.quit()` or `Qt.exit()`. `rootHas(url, property)` tells what kind of
+  document a file is without running it, and `rootDir` is where `require("./x")` in the session looks.
 - Wui examples to try and to change in the browser, without an installation:
   <https://denis-berger.github.io/qorejs/>.
 

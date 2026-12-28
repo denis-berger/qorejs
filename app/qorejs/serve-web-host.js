@@ -51,6 +51,11 @@
 // With --shared-state the page waits for the answers of the methods the document
 // calls while it starts, at most 200 ms (plans/033-wui-web-app.md §5.3).
 //
+// A document that is a Tui Screen (plans/035-tui-in-browser.md §5) is served in a page
+// with one terminal, web-screen.qml. Everything here applies to that page as to any
+// other. It ends when the screen does (done, Ctrl+C, Qt.quit()): close code 4003, after
+// which the tab does not come back by itself.
+//
 // --broadcast (§9.6a): one document for every connection (a dashboard, a
 // kiosk) — every viewer sees and drives the same state. Page.broadcast is
 // true, Page.principal empty, Page.viewers counts the browsers.
@@ -72,6 +77,8 @@ var proxy = require(':/qorejs/device-proxy.js');
 function fail(msg) { print(msg); exit(1); }    // exit is deferred: callers return
 
 var WEB_ASSETS = ":/qorejs/web";
+var SCREEN_PAGE = "qrc:/qorejs/web-screen.qml";
+var ENDED = 4003;                              // wui.js: "ended", no reconnect
 
 function main() {
     // --- args ---
@@ -184,7 +191,11 @@ function main() {
     if (!probe.valid) return fail("cannot start: " + probe.errorString);
     if (stateModule) probe.addImportPath(stateModule.root);
     if (!probe.compile(docUrl)) return fail("could not load " + qmlName + ": " + probe.errorString);
+    var isScreen = probe.rootHas(docUrl, "ttyDevice");
+    var wantsPrincipal = isScreen && probe.rootHas(docUrl, "principal");
     probe.destroy();
+    if (isScreen && broadcast)
+        return fail("--broadcast is not for a terminal: " + qmlName + " is a Screen, and each browser has its own size");
 
     // One process-global LogCore, one engine per browser: stamp records with
     // the session that emitted them (the screen seam's reasoning, serve-host.js).
@@ -199,17 +210,36 @@ function main() {
     var live = [];         // entries — a Session is GC-owned; hold every one
     var seq = 0;
 
-    function teardown(entry, why) {
+    function teardown(entry, why, code) {
         var i = live.indexOf(entry);
         if (i < 0) return;                               // already gone (both paths fired)
         live.splice(i, 1);
         if (entry.grace) { clearTimeout(entry.grace); entry.grace = null; }
         entry.session.destroy();
         leaveState(entry.statePeer);
-        if (entry.ws) { try { entry.ws.close(1000, "session ended"); } catch (e) {} }
+        if (entry.ws) { try { entry.ws.close(code || 1000, "session ended"); } catch (e) {} }
         log("▼", entry.name, "ended (" + why + ") —", live.length, "live" +
             (stateModule && stateModule.published
                 ? ", " + stateModule.published.peers.length + " on " + stateName : ""));
+    }
+
+    // The page around a Screen, in place of the document itself. Returns what went wrong.
+    function loadScreen(e, props) {
+        var s = e.session, over = false;
+        // From the event loop: it may quit while it loads, when `e` is not in `live` yet.
+        function end(why) {
+            if (over) return;
+            over = true;
+            setTimeout(function () { teardown(e, why, ENDED); }, 0);
+        }
+        s.quitRequested.connect(function (code) { end(code ? "Qt.exit(" + code + ")" : "Qt.quit()"); });
+        s.rootDir = new QFileInfo(qmlName).absolutePath();
+        props.document = docUrl;
+        props.title = new QFileInfo(qmlName).fileName().replace(/\.qml$/i, "");
+        if (wantsPrincipal) props.values = { principal: e.principal };
+        if (!s.load(SCREEN_PAGE, props)) return s.errorString;
+        s.on("ended", end);
+        return s.get("problem");
     }
 
     // The socket went away. The document waits for the tab to come back.
@@ -405,8 +435,8 @@ function main() {
         // it is complete, so a later set would race the first dump.
         var props = { principal: principal };
         if (ws) props.channel = ws;
-        if (!s.load(docUrl, props)) {
-            var err = s.errorString;
+        var err = isScreen ? loadScreen(e, props) : s.load(docUrl, props) ? "" : s.errorString;
+        if (err) {
             s.destroy();
             leaveState(e.statePeer);
             e.ws = null;

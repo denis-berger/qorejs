@@ -1,6 +1,6 @@
 # TUI in a browser — a terminal as an element of WUI
 
-Status: **slices 1 to 3 done** (2026-12-28), slice 4 open. Decisions: §7.
+Status: **done** (2026-12-28), in Chrome; Firefox, Safari and a phone are not tried. Decisions: §7.
 Builds on `plans/020-wui.md` (client hooks), `plans/011-tui-terminal-abstraction.md` (`ttyDevice`,
 `StreamTty`) and, for the demo page, `plans/034-wui-github-pages.md`.
 
@@ -183,5 +183,18 @@ What the thermostat is doing is now said by `thermostat.qml`, once for all three
 - `app.qml` names `Cellar`, so it needs Tui: a page without Yoga does not have the thermostat, either.
 - A browser draws nothing in a frame that is out of sight, so a third pane below the two others looked
   empty to a test. The first pane is now as high as the two others together, and all three are in sight.
+
+**Slice 4** (2026-12-28): `--serve-web` takes a `Screen`: `app/qorejs/web-screen.qml` is the page around it, and
+the host does with that page what it does with any other.
+
+- What a document is, is known before it runs: `Session.rootHas(url, "ttyDevice")` makes its objects and stops
+  there (`QQmlIncubator`, aborted in `setInitialState()`). Loading a `Screen` to look at it would have taken the
+  terminal of the server.
+- The end of a screen (`done()`, Ctrl+C, `Qt.quit()`, `Qt.exit()`) closes the connection with 4003. The tab says
+  that the program has ended and does not connect again, which would start it anew.
+- Found in Chrome and fixed: after a reload the keyboard was not in the terminal. The page puts it there for
+  each browser that comes.
+- `require("./x")` in a screen looks beside the screen and not beside the page around it (`Session.rootDir`).
+- All 57 screens of `examples/tui/` were served once: each draws, and the server says nothing about it.
 
 Not tried: Firefox, Safari, a phone.

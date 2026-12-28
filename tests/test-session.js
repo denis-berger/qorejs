@@ -106,6 +106,31 @@ t.run("Qt.quit() in a session is the host's decision", function () {
     t.equal(s.evaluate("1 + 1"), "2", "and it runs until the event loop deletes it");
 });
 
+t.run("rootHas() tells the kind of a document without running it", function () {
+    var s = new Session();
+    s.evaluate("var ran = []");
+    t.ok(s.rootHas("fixtures/session-kind.qml", "kind"), "a property it declares");
+    t.ok(s.rootHas("fixtures/session-kind.qml", "objectName"), "one of its type");
+    t.ok(!s.rootHas("fixtures/session-kind.qml", "ran"), "one it does not have");
+    t.equal(s.errorString, "", "which is no error");
+    t.equal(s.evaluate("ran.length"), "0", "nothing of it has run");
+    t.ok(!s.loaded, "nor is it loaded");
+    t.ok(s.load("fixtures/session-kind.qml"), "it can be: " + s.errorString);
+    t.equal(s.evaluate("ran.sort().join()"), "binding,inner,outer", "and then all of it runs");
+    t.ok(!s.rootHas("fixtures/no-such.qml", "kind"), "no such document");
+    t.match(s.errorString, /no-such\.qml/, "says so");
+    s.destroy();
+});
+
+t.run("rootDir is where a document's require() looks", function () {
+    var s = new Session();
+    s.load("fixtures/session-doc.qml");
+    t.equal(s.rootDir, new QDir("fixtures").absolutePath(), "the folder of the document");
+    s.rootDir = new QDir("../lib").absolutePath();
+    t.equal(s.evaluate("typeof require('./test.js').ok"), "function", "or the one the host names");
+    s.destroy();
+});
+
 t.run("destroy() is idempotent and callable from a signal handler", function () {
     var s = new Session();
     s.load("fixtures/session-doc.qml", { n: 0 });

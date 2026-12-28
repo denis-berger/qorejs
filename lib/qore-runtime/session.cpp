@@ -16,6 +16,7 @@
 #include <QMetaProperty>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlIncubator>
 #include <QSequentialIterable>
 #include <QTimer>
 #include <QUrl>
@@ -349,6 +350,67 @@ bool JsSession::compile(const QString& urlOrPath)
     m_error.clear();
     return true;
 }
+
+namespace {
+
+// Sees the root of a document when its objects exist and nothing of it runs yet, and
+// stops there.
+class RootLook : public QQmlIncubator {
+public:
+    explicit RootLook(const QString& property)
+        : QQmlIncubator(Synchronous), m_property(property.toUtf8()) {}
+
+    // Deleted here and not when the event loop gets to it: the engine may be gone by then.
+    ~RootLook() override { delete m_root; }
+
+    bool found() const { return m_found; }
+
+protected:
+    void setInitialState(QObject* root) override
+    {
+        m_found = root->metaObject()->indexOfProperty(m_property.constData()) >= 0;
+        m_root = root;
+        clear();                   // aborts the creation
+    }
+
+private:
+    const QByteArray  m_property;
+    QPointer<QObject> m_root;
+    bool              m_found = false;
+};
+
+} // namespace
+
+bool JsSession::rootHas(const QString& urlOrPath, const QString& property)
+{
+    if (!m_engine)
+        return false;
+    OriginScope scope(m_origin);
+    QQmlComponent component(m_engine, resolveDocumentUrl(urlOrPath));
+    if (component.isError()) {
+        m_error = component.errorString();
+        return false;
+    }
+    RootLook look(property);
+    component.create(look, m_engine->rootContext());
+    m_error.clear();
+    return look.found();
+}
+
+// -----------------------------------------------------------------------------
+
+QString JsSession::rootDir() const
+{
+    return m_runtime.require ? m_runtime.require->rootDir() : QString();
+}
+
+void JsSession::setRootDir(const QString& dir)
+{
+    if (m_runtime.require)
+        m_runtime.require->setRootDir(dir);
+}
+
+// -----------------------------------------------------------------------------
 
 bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
 {

@@ -547,7 +547,7 @@ and `tui-dashboard` (`new QProcess()`/`new QFile()`), and `tui-connections`
 
 | File | What it shows |
 |------|--------------|
-| `remote-dashboard.qml` | A device dashboard, drawn on the device. |
+| `remote-dashboard.qml` | A device dashboard, drawn on the device. In a browser with `qorejs --serve-web remote-dashboard.qml`. |
 | `remote-form.qml` | Keys, focus and text input over the wire. |
 | `remote-logview.qml` | The log of the device in its own pane. |
 

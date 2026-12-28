@@ -60,6 +60,9 @@ class JsSession : public QObject {
     Q_PROPERTY(QString errorString READ errorString)
     Q_PROPERTY(bool    loaded      READ isLoaded)
     Q_PROPERTY(QString origin      READ origin WRITE setOrigin)
+    // Where require("./x") of the document looks. load() sets it to the document's own
+    // folder; a host whose document comes from elsewhere (qrc) sets it before.
+    Q_PROPERTY(QString rootDir     READ rootDir WRITE setRootDir)
 
 public:
     Q_INVOKABLE JsSession();
@@ -68,6 +71,8 @@ public:
     bool    isValid() const     { return m_engine != nullptr; }
     bool    isLoaded() const    { return m_root != nullptr; }
     QString errorString() const { return m_error; }
+    QString rootDir() const;
+    void    setRootDir(const QString& dir);
 
     // A name for this session in the log dispatch plane. A host running one
     // engine per client sets it so a per-peer log backend can keep the tenants
@@ -91,6 +96,11 @@ public:
     // server wants at startup (instantiating would seize a terminal or warn
     // about a non-tty stdout). false + errorString on a compile error.
     Q_INVOKABLE bool compile(const QString& urlOrPath);
+
+    // Whether the root object of a document has this property, so what kind of document
+    // it is. Its objects are made for that and deleted again, but it does not run: no
+    // binding, no Component.onCompleted. False + errorString if it does not compile.
+    Q_INVOKABLE bool rootHas(const QString& urlOrPath, const QString& property);
 
     // --- code half (REPL front-ends) ----------------------------------------
     // Forwarders onto the session engine's own Repl core, converted to QVariant.

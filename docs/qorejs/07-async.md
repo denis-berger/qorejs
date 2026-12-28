@@ -162,14 +162,15 @@ API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
 `.compile(url)`, `.load(url, props)`, `.evaluate(src)`, `.evaluateLogged(src)`,
 `.isComplete(src)`, `.complete(text, cursor)`, `.signature(text, cursor)`,
 `.get(prop)`, `.set(prop, value)`, `.invoke(method, args)`,
-`.setGlobal(name, value)`, `.addImportPath(dir)`,
-`.on(signal, callback)`, `.destroy()`.
+`.setGlobal(name, value)`, `.addImportPath(dir)`, `.rootHas(url, property)`, `.rootDir`,
+`.on(signal, callback)`, `.destroy()`, and the signal `quitRequested(code)`.
 
 - **Hold a reference to every live session.** A `Session` is garbage-collected
   like any JS object; drop the last reference and it tears down at an
   unpredictable time. Servers keep an array (see `--serve`).
 - **A session cannot end the host.** `exit` is not installed in a session
-  engine, and POSIX signal handling stays with the host.
+  engine, and POSIX signal handling stays with the host. `Qt.quit()` and `Qt.exit(code)` in it
+  emit `quitRequested(code)` and do nothing else: the host may `destroy()` the session then.
 - **Signals and values cross as copies**, in both directions: `on()` relays a
   document's signals (with all arguments) to a host callback, and objects and
   arrays arrive as new objects and arrays of the other engine. A function does
@@ -181,7 +182,10 @@ API: `new Session()`, `.valid`, `.errorString`, `.loaded`,
 - **`setGlobal(name, value)`** gives the session a global variable, before `load()`: for
   what a singleton or an imported file needs, which see no property of the document.
 - **Paths start at the document**: `require("./x")` and `importModule("./x")` in a
-  loaded document look beside it, as in a script.
+  loaded document look beside it, as in a script. For a document from elsewhere (`qrc:`), set
+  `.rootDir` before `load()`.
+- **`rootHas(url, property)`** tells what kind of document a file is, without running it: whether its
+  root object has that property. A `Screen` has `ttyDevice`.
 - **A live session keeps the process alive** (like a handler-`Worker`), so call
   `destroy()` — QML's own, which every object has: the session goes on the next
   turn of the event loop, so it may be called twice and inside an `on()` handler.

@@ -95,6 +95,9 @@ only (it is copied into a generated module). There is one device instance per
 session engine, so exclusive hardware (a serial port, a J-Link) wants
 `--shared-state` instead, or `--broadcast`.
 
+The document may also be a Tui `Screen`: it gets a page of its own, with one [terminal](#terminal) as
+large as the window. See [In a browser](../tui/14-remote.md#in-a-browser).
+
 | Path | Serves |
 |---|---|
 | `/` | the page: the document [rendered on the server](#first-paint) into `<div id="wui">`, the outage veil, the login form |
@@ -735,6 +738,9 @@ Page {
     Processes { ttyDevice: term.device }        // Processes.qml: import Tui, a Screen
 }
 ```
+
+For a page with nothing else on it, no page is needed: `qorejs --serve-web Processes.qml`
+([In a browser](../tui/14-remote.md#in-a-browser)).
 
 The screen goes into a file of its own: Tui and Wui both have a `Label`, a `Button` and a `Terminal`.
 Its properties and signals are used as those of any other object, so the page and the screen can share

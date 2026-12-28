@@ -40,7 +40,10 @@ Session                                 // isolated QQmlEngine on THIS thread + 
                                         // compile(url), load(url, props), evaluate/evaluateLogged/
                                         // isComplete/complete/signature (Repl forwarders),
                                         // get/set/invoke/on(signal, cb), setGlobal(name, value),
-                                        // addImportPath(dir), destroy(); signal quitRequested(code)
+                                        // addImportPath(dir), rootDir (r/w, require("./x")),
+                                        // rootHas(url, prop) (QQmlIncubator aborted in
+                                        // setInitialState(): objects made, nothing of it runs),
+                                        // destroy(); signal quitRequested(code)
                                         // for its Qt.quit()/Qt.exit(), which end nothing by themselves.
                                         // NO QJSValue crosses the seam (plainCopy()/toEngine()
                                         // in session.cpp); functions and session QObjects are

@@ -84,9 +84,28 @@ Two consequences of "same thread, different engines":
   change it). Over the cap the host prints `refusing connection: …` and closes
   the socket rather than serving a broken session.
 
+## In a browser
+
+```bash
+qorejs --serve-web app.qml                    # the same Screen, at http://device-host:4242/
+```
+
+The screen is in a page of its own, in a terminal as large as the window. Nothing has to be installed
+where the browser runs. It is the server of [Wui](../wui/README.md#running), so all that is said there
+applies: a [login](15-device-state.md#browser-login), https, a [web server in front](../wui/deploy.md),
+a session that survives a reload or a lost connection, `--shared-state` for what all of them have in
+common. What the browser's terminal can do and how to select text in it: [`Terminal`](../wui/README.md#terminal).
+
+- **It ends** with the signal `done()`, with `Qt.quit()` or `Qt.exit()`, and if the screen has no
+  `done()` with Ctrl+C. That ends this one session. The page says so, and a reload starts the screen again.
+- **`property string principal`** in the screen gets the name of who has logged in.
+- Not with `--broadcast`: each browser has a size of its own. `QOREJS_SERVE_DOCS` and the log channel are
+  for `--serve` only.
+- The browser keeps some keys for itself, such as Ctrl+W, Ctrl+T and Ctrl+N.
+
 ## Writing a servable Screen
 
-In a served `Screen`, `Qt.quit()` ends nothing: the host goes on, and so does the session,
+With `--serve`, `Qt.quit()` in a `Screen` ends nothing: the host goes on, and so does the session,
 with a warning. (`exit()` is not even installed in a session engine: one client must not end
 the host of the others.) Signal completion instead and let the host tear the
 session down. A `Screen` served this way typically declares a `done()` signal and

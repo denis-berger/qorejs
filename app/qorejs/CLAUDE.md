@@ -41,6 +41,10 @@ Rules (`plans/009-tui-remote.md`, `plans/021-remote-authz.md`):
   returned by it: state is there for the first paint. A session that ends must
   `leaveState()`. A page request waits for the calls its document made (`whenAnswered`,
   200 ms at most), then renders again. Test: `tests/tui/test-wui-shared-state.sh`.
+- A `Screen` as the document of `--serve-web` (`probe.rootHas(url, "ttyDevice")`) is loaded by
+  `web-screen.qml`, a `Page` with one `Terminal`: transport, login and lifetime are those of any page.
+  Its end (`done`, Ctrl+C without `done`, `quitRequested`) closes with 4003, status `ended` in `wui.js`:
+  no reconnect, which would start it again. Test: `tests/tui/test-wui-screen.sh`.
 - `_`-prefixed device members are private; principal lookups go through
   null-prototype table + `shared.lookupPrincipal`.
 - The client trusts nothing a device sends: `proxy.frameError(f)` before an

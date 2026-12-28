@@ -16,8 +16,11 @@ import Tui
 //
 // Dual-mode quit: when served, `ttyDevice` is set (the host injected the socket),
 // so quitting emits `done` and lets the --serve host tear this session down and
-// wait for the next client — it must NOT call Qt.quit() (that kills the whole
-// host). Run standalone (no ttyDevice) it just exits the single process.
+// wait for the next client; Qt.quit() would end nothing there. Run standalone (no
+// ttyDevice) it just exits the single process.
+//
+// In a browser, without a qorejs on the laptop:
+//   qorejs --serve-web examples/tui/remote-dashboard.qml
 
 Screen {
     id: root
