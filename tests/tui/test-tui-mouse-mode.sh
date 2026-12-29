@@ -38,14 +38,13 @@ def run(fixture, click=None):
         os.write(master, b'\x03')  # Ctrl-C
     signal.signal(signal.SIGALRM, lambda s,f: (os.kill(pid, signal.SIGKILL), sys.exit('FAIL: timeout ' + fixture)))
     signal.alarm(5)
+    # The read fails when the program is gone and its output is read. Asking for the
+    # exit before that loses output, and the second waitpid has no process.
     while True:
         r,_,_ = select.select([master],[],[],0.1)
         if r:
             try: buf += os.read(master, 4096)
             except OSError: break
-        else:
-            chk,_ = os.waitpid(pid, os.WNOHANG)
-            if chk != 0: break
     try: _, status = os.waitpid(pid, 0)
     except OSError: status = 0
     signal.alarm(0)

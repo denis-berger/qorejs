@@ -24,6 +24,8 @@ except termios.error:
 buf = b''
 sent = False
 deadline = time.time() + 8
+# The read fails when the program is gone and its output is read. Asking for the
+# exit before that loses output, and the second waitpid has no process.
 while time.time() < deadline:
     r, _, _ = select.select([master], [], [], 0.2)
     if r:
@@ -37,15 +39,10 @@ while time.time() < deadline:
             time.sleep(0.3)
             os.write(master, b' ')
             sent = True
-    pid_check, status = os.waitpid(pid, os.WNOHANG)
-    if pid_check != 0:
-        break
 
 signal.signal(signal.SIGALRM, lambda s,f: (os.kill(pid, signal.SIGKILL), os.waitpid(pid, 0), print('FAIL: timeout'), sys.exit(1)))
 signal.alarm(5)
-pid_check, status = os.waitpid(pid, os.WNOHANG)
-if pid_check == 0:
-    _, status = os.waitpid(pid, 0)
+_, status = os.waitpid(pid, 0)
 signal.alarm(0)
 os.close(master)
 
