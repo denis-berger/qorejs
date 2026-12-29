@@ -233,12 +233,32 @@
 
     const changed = () => [...shown.texts].some(([file, text]) => text !== shown.original.get(file));
 
+    // The colours behind the source. A very long one has none: every key would wait for them.
+    function paint() {
+        const text = $("text").value, colors = document.createDocumentFragment();
+        for (const [kind, piece] of text.length > 100000 ? [] : highlight(text, shown.file)) {
+            const part = kind ? document.createElement("span") : document.createTextNode(piece);
+            if (kind) {
+                part.className = kind;
+                part.textContent = piece;
+            }
+            colors.append(part);
+        }
+        $("colors").replaceChildren(colors);
+        follow();
+    }
+    // Moved and not scrolled: without scrollbars of its own it would end somewhere else.
+    function follow() {
+        $("colors").style.transform = `translate(${-$("text").scrollLeft}px, ${-$("text").scrollTop}px)`;
+    }
+
     function showFile(file) {
         if (shown.file !== file) {
             shown.file = file;
             $("text").value = shown.texts.get(file);
             $("text").scrollTop = $("text").scrollLeft = 0;
             $("text").setAttribute("aria-label", "Source of " + file);
+            paint();
         }
         $("files").replaceChildren(...[...shown.texts.keys()].map((name) => {
             const b = document.createElement("button");
@@ -254,6 +274,7 @@
 
     function edited() {
         shown.texts.set(shown.file, $("text").value);
+        paint();
         $("reset").hidden = !changed();
         // Kept at once: a document that never ends takes the page with it.
         if (changed()) save(shown.key, shown.texts, shown.base);
@@ -363,6 +384,7 @@
         return link;
     }));
     $("text").oninput = edited;
+    $("text").onscroll = follow;
     $("text").onkeydown = (e) => {
         if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();

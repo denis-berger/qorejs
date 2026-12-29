@@ -33,7 +33,11 @@
     <p id="about"></p>
     <section id="source" aria-label="Source">
       <div id="files" role="tablist" aria-label="Files"></div>
-      <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <!-- A textarea has one colour, so its letters are invisible and #colors shows them behind it. -->
+      <div id="editor">
+        <pre id="colors" inert></pre>
+        <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      </div>
       <div id="actions">
         <button id="run" type="button" title="Ctrl+Enter in the source">Run</button>
         <button id="reset" type="button" hidden>Reset</button>
@@ -76,6 +80,7 @@
   <script src="proc.js?v=@VERSION@"></script>
   <script src="share.js?v=@VERSION@"></script>
   <script src="traffic.js?v=@VERSION@"></script>
+  <script src="highlight.js?v=@VERSION@"></script>
   <script src="site.js?v=@VERSION@"></script>
 </body>
 </html>

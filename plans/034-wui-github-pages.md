@@ -350,3 +350,19 @@ label and its error.
 may come from a link somebody was sent. So the iframe says `geolocation 'none'`, and `site/ride.js` puts a
 bicycle ride round a park where `navigator.geolocation` was. The test grants the page the permission and
 sees that the page could have a position and a pane still gets none.
+
+### After publishing: size and colours (2026-12-29)
+
+- **The page is as large as the window**, without a limit for its width. The source and the result take 80 %
+  of its height, 90 % with three panes. Only text to read keeps the width of a column.
+- **The source has colours**, `site/highlight.js`, for QML, JavaScript and CSS. It stays a `<textarea>` (D4),
+  which has one colour: its letters are invisible, and `#colors` behind it shows the same text. Whatever moves a
+  letter has to be the same for both, so the kinds differ in colour only. The page test compares the two, and
+  found a class `name` that was bold in the bar of a pane.
+- **The text may be a stranger's**, and is coloured before anybody presses Run. So it becomes text nodes and
+  never HTML, no text takes longer than its length, and above 100,000 characters there are no colours.
+- Measured with `dashboard.qml` (28 KB, the largest one): 14 ms for a key in Chrome, 17 ms in Firefox. The layers
+  are the same to the pixel in Firefox and at the top of the source in Chrome; with a zoom of 125 % Chrome
+  has them up to one pixel apart.
+
+Tested in Chrome (wide, 390 px, dark) and Firefox. Not tried: Safari, a phone.

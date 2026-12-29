@@ -158,6 +158,16 @@ function replace(what, by) {
     return act("page", "(() => { const t = document.getElementById('text'); t.value = t.value.replace(" + what + ", " + JSON.stringify(by) + ");" +
         "t.dispatchEvent(new Event('input')); })()");
 }
+// The colours are a second layer behind the source: the same text, moved with it, and nothing that
+// makes a letter wider or a line higher in one of them.
+var LAYERS = "(() => { const t = document.getElementById('text'), c = document.getElementById('colors'), a = t.getBoundingClientRect(), b = c.getBoundingClientRect();" +
+    "const differ = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'tabSize', 'whiteSpace', 'paddingLeft', 'paddingTop', 'borderLeftWidth', 'borderTopWidth']" +
+    ".filter(p => [c, ...c.children].some(e => (e === c || !/^(padding|border)/.test(p)) && getComputedStyle(e)[p] !== getComputedStyle(t)[p]));" +
+    "return !c.children.length ? 'no colours' : c.textContent !== t.value ? 'another text' : differ.length ? differ.join() :" +
+    "Math.abs(a.x - t.scrollLeft - b.x) > .5 || Math.abs(a.y - t.scrollTop - b.y) > .5 ? 'another place' : 'same'; })()";
+function kinds(text, file) {
+    return "highlight(" + JSON.stringify(text) + ", '" + file + "').filter(p => p[0]).map(p => p.join(' ')).join('|')";
+}
 function reload(hash) {
     return call("", "Page.navigate", { url: site + "?" + nextId + hash });
 }
@@ -319,6 +329,9 @@ var steps = [
     function () { return until("pane", count(".gauge"), 2, "dashboard: rendered"); },
     function () { return until("pane", textOf("nav a.on"), "Overview", "dashboard: the current tab"); },
     function () { return shot("dashboard"); },
+    function () { return act("page", "(t => { t.scrollTop = t.scrollHeight; t.scrollLeft = 10000; })(document.getElementById('text'))"); },
+    function () { return until("page", "document.getElementById('text').scrollTop > 1000 && " + LAYERS, "same", "dashboard: the colours are at the end of the source, too"); },
+    function () { return shot("dashboard-end"); },
     function () { return click("nav a[href=\"/processes\"]"); },
     function () { return until("pane", count("tbody tr"), 12, "dashboard: the process table"); },
     function () { return until("pane", textOf("nav a.on"), "Processes", "dashboard: the tab follows"); },
@@ -338,10 +351,18 @@ var steps = [
     function () { return replace("'Hello, '", "Good day, "); },
     function () { return replace("': \"Hello, \"'", ': "Good day, "'); },
     function () { return until("page", "document.getElementById('reset').hidden", false, "a change can be taken back"); },
+    function () { return until("page", LAYERS, "same", "the colours have it"); },
+    function () { return until("page", kinds("import Wui\nPage {\n  property int n: a / 2 / b // it's\n  text: /[/\"]/.test('x') ? `y` : 1", "a.qml"),
+                               "keyword import|type Wui|type Page|keyword property|type int|property n|number 2|comment // it's|property text|string /[/\"]/|string 'x'|string `y`|number 1", "in a document"); },
+    function () { return until("page", kinds("a:hover, #add { color: #add; --x: -.5rem !important } /* {", "a.css"),
+                               "property color|number #add|property --x|number -.5rem|keyword !important|comment /* {", "in a stylesheet"); },
+    function () { return until("page", "['/*', '\"', '`', '= /[', 'a.', 'a:', '#', ' ', '\\\\'].every(s => ['a.qml', 'a.css'].every(file => { const text = s.repeat(100000 / s.length), t0 = performance.now();" +
+                                       "return highlight(text, file).map(p => p[1]).join('') === text && performance.now() - t0 < 1000; }))", true, "and no text takes long"); },
     function () { return act("page", "document.getElementById('text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))"); },
     function () { return until("pane", textOf("h1"), "Good day, world", "Ctrl+Enter runs it"); },
     function () { return act("page", "document.querySelectorAll('#files button')[1].click()"); },
     function () { return replace("/34rem/", "20rem"); },
+    function () { return until("page", LAYERS, "same", "the other file has its own colours"); },
     function () { return pressPage("run"); },
     function () { return until("pane", "getComputedStyle(document.querySelector('main')).maxWidth", "320px", "the stylesheet can be changed, too"); },
     function () { return shot("changed"); },
