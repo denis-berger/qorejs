@@ -11,7 +11,7 @@
 }
 * { box-sizing: border-box; }
 body {
-    margin: 0 auto; padding: 1.5rem clamp(1rem, 3vw, 2.5rem); max-width: 100rem;
+    margin: 0; padding: 1.5rem clamp(1rem, 3vw, 2.5rem);
     background: var(--ground); color: var(--ink);
     font: 1rem/1.5 system-ui, sans-serif;
 }
@@ -32,7 +32,8 @@ nav a[aria-current="true"] { color: var(--ink); border-color: var(--accent); }
 main { display: grid; gap: 1rem 1.25rem; grid-template-columns: minmax(0, 1fr); }
 #about { margin: 1rem 0 0; max-width: 46rem; }
 #real { margin: 0; color: var(--quiet); font-size: .9rem; overflow-wrap: anywhere; }
-section { display: flex; flex-direction: column; height: min(44rem, 80vh); border: 1px solid var(--line); border-radius: 8px;
+/* As large as the window allows; only text to read keeps the width of a column. */
+section { display: flex; flex-direction: column; height: 80vh; border: 1px solid var(--line); border-radius: 8px;
           background: var(--panel); overflow: hidden; }
 #result { order: -1; }
 #about { order: -2; }
@@ -74,15 +75,15 @@ button:disabled { opacity: .35; cursor: default; }
 #panes { flex: 1; min-height: 0; display: grid; gap: 1px; background: var(--line);
          grid-template-columns: repeat(auto-fit, minmax(min(16.5rem, 100%), 1fr)); grid-auto-rows: minmax(0, 1fr); }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
-@media (max-width: 35.5rem) { #result:has(.pane + .pane) { height: min(64rem, 150vh); } }
+@media (max-width: 35.5rem) { #result:has(.pane + .pane) { height: max(80vh, min(64rem, 150vh)); } }
 /* Of three, the first is as high as the two others together, or all are below each other. */
-main:has(.pane:nth-child(3)) section { height: min(48rem, 90vh); }
+main:has(.pane:nth-child(3)) section { height: 90vh; }
 #result { container-type: inline-size; }
 @container (min-width: 33.1rem) {
-    #panes:has(.pane:nth-child(3)) { grid-template-rows: minmax(0, 11fr) minmax(0, 9fr); }
+    #panes:has(.pane:nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 11fr) minmax(0, 9fr); }
     .pane:first-child:nth-last-child(3) { grid-row: 1 / 3; }
 }
-@media (max-width: 35.5rem) { main:has(.pane:nth-child(3)) #result { height: min(88rem, 200vh); } }
+@media (max-width: 35.5rem) { main:has(.pane:nth-child(3)) #result { height: max(90vh, min(88rem, 200vh)); } }
 [data-state="error"] #panes, [data-state="waiting"] #panes { display: none; }
 /* Still there: an example asks for the width of its page as it starts. */
 [data-state="loading"] iframe { visibility: hidden; }
