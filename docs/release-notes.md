@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.15.1
+
+0.15.0 with corrections in the documentation, and `examples/cpuinfo.js` counts the CPUs of a 64-bit
+Raspberry Pi. Nothing changed for scripts.
+
 ## 0.15.0
 
 Wui is no longer only for the page of a device: it can be a web application behind Apache or nginx, with the
