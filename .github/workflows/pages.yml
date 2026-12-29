@@ -1,6 +1,6 @@
 # The demo page (site/, plans/034-wui-github-pages.md) on GitHub Pages: with a pushed tag
-# v*, so it shows a released version, or by hand. The work is in packaging/ci-site.sh,
-# runnable without GitHub.
+# v*, so it shows a released version, or by hand, which publishes the branch it is
+# started on. The work is in packaging/ci-site.sh, runnable without GitHub.
 #
 # Once, in the settings of the repository: Pages, Source: "GitHub Actions"; and
 # Environments, github-pages, a deployment rule for tags "v*", or the tag is refused.

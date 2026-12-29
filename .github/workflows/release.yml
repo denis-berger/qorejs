@@ -1,6 +1,8 @@
 # Debian packages for amd64, arm64 and armhf (ARMv7). A pushed tag v* also
 # creates a DRAFT release holding them: try the packages on real hardware, then
-# publish it by hand. The work is in packaging/*.sh, runnable without GitHub.
+# publish it by hand. Started by hand, it builds, tests and installs the packages
+# and makes no release: a try before the tag. The work is in packaging/*.sh,
+# runnable without GitHub.
 name: release
 
 on:
