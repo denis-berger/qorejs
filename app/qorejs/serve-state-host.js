@@ -48,21 +48,6 @@ var publisher = require(':/qorejs/state-publisher.js');
 // bind, and print the "serving …" readiness line a harness greps for.
 function fail(msg) { print(msg); exit(1); }
 
-// The category the dispatch plane files a print() from THIS file under —
-// discovered (log one record, read the ring's tail) instead of hardcoded, since
-// it derives from the file's name by inference (quirk #35) and a rename would
-// silently break a hardcoded stem. Probed ONCE at startup: the ring is
-// process-global and the message handler runs on the EMITTING thread, so a
-// Worker logging inside this window would both take the tail and lose its
-// stderr line to muteChain. One narrow window at startup, before any client or
-// worker exists, is the containment.
-
-// Mute this host's own narration on `backend`. Applied at startup, again after
-// every client-supplied `logfilter` (an exact key beats a mute, so a hostile
-// peer could otherwise re-enable the ▶/◀ frame echoes and read back the method
-// names, args and paths they carry), and again when a client goes away.
-var muteOwn = shared.muteOwn;                          // see remote-shared.js
-
 // --- source serving (§10.3) --------------------------------------------------
 // A client with no local app.qml asks `{t:"srcget"}` and the device answers with
 // the documents themselves. It rides the STATE socket rather than a serveStatic
