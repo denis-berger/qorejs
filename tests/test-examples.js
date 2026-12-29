@@ -38,7 +38,7 @@ var examples = [
       stdoutHas: ["scheme:", "host:", "path:"] },
     { file: "examples/timestamp.js",
       stdoutHas: ["ISO:", "epoch:", "+7d:"] },
-    { file: "examples/grep.js", args: ["model", "/proc/cpuinfo"],
+    { file: "examples/grep.js", args: ["processor", "/proc/cpuinfo"],   // "model" is x86 only
       stdoutHas: ["match"] },
     { file: "examples/mkdir.js",
       stdoutHas: ["OK: mkdir demo passed"] },
