@@ -67,8 +67,7 @@ void WuiRoute::bindRouter()
     m_router = m_page ? m_page->router() : nullptr;
     if (m_router) {
         connect(m_router, &WuiRouter::pathChanged, this, &WuiRoute::evaluate);
-        // §9.18a: a route also lives while any viewer of a per-viewer router
-        // is on it — the union moved.
+        // A route also lives while any viewer of a per-viewer router is on it.
         connect(m_router, &WuiRouter::locationsChanged, this, &WuiRoute::evaluate);
     }
     evaluate();
@@ -78,12 +77,11 @@ bool WuiRoute::matches(QVariantMap* params) const
 {
     if (!m_router || !m_delegate)
         return false;
-    // Nested in another route's page, it follows the document's path (§9.18a):
-    // its nodes go to every viewer of the outer route.
+    // Nested in another route's page it follows the document's path: its nodes go to every viewer
+    // of the outer route.
     if (m_nested || !m_router->perViewerEffective())
         return m_router->matches(m_path, params);
-    // The document's path decides the params (the last navigation); any viewer's
-    // location keeps the route alive.
+    // `params` come from the document's path; any viewer's location keeps the route alive.
     for (const QString& path : m_router->locations())
         if (WuiRouter::matchesPath(m_path, path, params))
             return true;

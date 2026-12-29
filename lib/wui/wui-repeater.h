@@ -9,24 +9,16 @@
 class QQmlContext;
 class WuiElement;
 
-// A keyed list of delegates (plans/020-wui.md §5.3, §6.5): `model` + `delegate`,
-// placed among its parent element's children where it is declared. Not a node
-// itself — the browser never sees a Repeater, only the delegates in its slot.
+// A keyed list of delegates: `model` + `delegate`, placed among its parent's children where it is
+// declared. Not a node: the browser sees only the delegates.
 //
-// The state idiom reassigns arrays (`todos = todos.concat(x)`), so every change
-// hands this a FRESH array. With `keyField` set, rows are matched by that field
-// across arrays: a surviving row keeps its delegate (and so its browser DOM
-// node, focus, caret, per-row state), a moved row is moved, and only true
-// insertions/removals create or destroy anything. Without `keyField`, rows are
-// matched by position — right for append/truncate, wrong for reorder or a
-// mid-list insert (React's default and its trap).
+// With `keyField` rows are matched by that field across arrays: one that survives keeps its delegate,
+// and with it the DOM node, the focus and per-row state; one that moved is moved. Without it they are
+// matched by position, which is right for append and truncate only.
 //
-// Delegates see `modelData` and `index` — as context properties, or, when the
-// delegate declares a property of that name (`required property var
-// modelData`), through it. A surviving row whose array entry is the SAME
-// object (`todos.map(t => t.id === id ? changed : t)` keeps the others) is not
-// touched at all; a changed entry is reassigned whole and the row's bindings
-// re-run (§6.5.5) — the sync core sends only values that actually changed.
+// Delegates see `modelData` and `index` as context properties, or through a property of that name
+// they declare themselves (`required property var modelData`). A row whose entry is the SAME object
+// is not touched; a changed entry is reassigned whole, and the row's bindings run again.
 class WuiRepeater : public WuiSlot {
     Q_OBJECT
     QML_NAMED_ELEMENT(Repeater)

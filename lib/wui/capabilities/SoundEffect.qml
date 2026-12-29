@@ -1,28 +1,13 @@
-// A short sound played by the browser (plans/020-wui.md §9.12a) — Qt's
-// SoundEffect names (QtMultimedia), backed by an <audio> element.
+// A short sound played by the browser: an <audio> under the names of Qt's SoundEffect
+// (docs/wui/README.md, Capability elements).
 //
-//   SoundEffect { id: beep; source: "alarm.wav"; volume: 0.8 }
-//   Timer { onTriggered: if (hot) beep.play() }   // outside a handler: every viewer
-//
-// source    a URL the browser fetches — relative to the page root (the Wui
-//           shell has <base href="/">), e.g. a file under --web-root. A string,
-//           not Qt's url: a QML url would resolve against the .qml file.
-// volume    0.0 … 1.0                 muted     bool
+// source    a URL relative to the page root. A string: a QML url would resolve against the .qml file
 // loops     plays per play(); SoundEffect.Infinite (-2) until stop()
-// playing   readonly; true while the browser plays it (per connection — on a
-//           broadcast page it stays false, being N browsers' fact)
-// play() / stop() — Promises (§9.12a rule 3), unlike Qt's void.
+// playing   true while the browser plays it; stays false on a broadcast page
+// play() / stop()  Promises, unlike Qt's void
 //
-// Browsers play sound only after some click on the page (sticky activation):
-// the element unlocks itself on the first click anywhere (§9.12a rule 8),
-// and until then permission reads "prompt" and play() fails with reason
-// "needs-gesture". A hidden page keeps it available — an alarm is for a page
-// nobody looks at.
-//
-// Broadcast: play()/stop() inside an event handler reach the viewer who sent
-// the event; anywhere else every viewer (§9.12a rule 14). To stop an alarm
-// for everyone from a button, call stop() via Qt.callLater (outside the
-// handler).
+// Browsers play sound only after some click on the page: the first one anywhere unlocks the element.
+// Until then permission is "prompt" and play() fails with "needs-gesture".
 Capability {
     id: snd
     hook: "qore.sound"

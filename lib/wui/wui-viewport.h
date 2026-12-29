@@ -9,19 +9,14 @@
 
 class WuiPage;
 
-// Which named breakpoint the browser's window is in (plans/020-wui.md §5.3) — for
-// when the TREE must differ by screen size (drop a sidebar, swap a table for
-// cards). Pure styling belongs in a stylesheet `@media` rule, which costs
-// nothing; this costs one frame per crossing, never one per resize step: the
-// browser evaluates the media queries itself (matchMedia) and reports only the
-// index of the first one that matches.
+// Which named breakpoint the browser's window is in, for when the TREE has to differ by size; for
+// style alone a stylesheet's `@media` costs nothing. The browser evaluates the queries itself and
+// reports the index of the first that matches: one frame per crossing, none per resize step.
 //
 //   Viewport { id: vp }      // default: "narrow" <600px, "medium" <1024px, else "wide"
-//   Div { visible: vp.breakpoint !== "narrow"; … }
 //   Viewport { breakpoints: [{ name: "phone", media: "(max-width: 480px)" }]; fallback: "desk" }
 //
-// One per Page. Per-viewer state: in a broadcast document it stays at
-// `fallback` (there is no one window to follow).
+// One per Page. In a broadcast document it stays at `fallback`: there is no one window to follow.
 class WuiViewport : public QObject, public QQmlParserStatus {
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)

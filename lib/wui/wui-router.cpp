@@ -140,8 +140,8 @@ void WuiRouter::go(const QString& to, bool replace)
         if (m_page)
             m_page->navigated(l, replace);
     };
-    // Already there: only `replace` has something to say — or, when each viewer
-    // has its own location, the viewers who are elsewhere (§9.18a).
+    // Already there: only `replace` has something to say, or, when each viewer has its own
+    // location, the viewers who are elsewhere.
     if (l == m_loc && (replace || perViewerEffective()))
         announce();
     else

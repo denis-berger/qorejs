@@ -18,65 +18,35 @@ class QTimer;
 class WuiElement;
 class WuiPage;
 
-// The tree-sync core (plans/020-wui.md §8 step 2, §11.2): lives INSIDE the
-// document's engine, owned by its Page, and speaks JSON text frames over
-// duck-typed channels (see WuiPage). Vocabulary-neutral in its frames — ids,
-// ins/rm/mv/prop down, ev/set up — while the vocabulary itself comes from
+// The tree-sync core: lives INSIDE the document's engine, owned by its Page, and speaks JSON text
+// frames (docs/wui/spec.md §2) over duck-typed channels (see WuiPage). The vocabulary comes from
 // wui-schema.json.
 //
-// Down:  {t:"schema",schema}  {t:"env",route?,media?}  {t:"reset"}  {t:"ready"}
-//        {t:"ins",id,parent,index,tag,props,listen[,epochs]}  {t:"rm",id}
-//        {t:"mv",id,parent,index}  {t:"prop",id,name,value[,epoch]}
-//        {t:"listen",id,listen}
-//        {t:"focus",id}  {t:"modal",id,show}  {t:"push",id,name,data}
-//        {t:"nav",href,replace}  {t:"back"}
-// `mv` is "take it out, then insert it at `index` of `parent`" — same parent
-// for a reorder (the keyed Repeater, §6.5.7).
-// Up:    {t:"ev",id,name,args}   {t:"set",id,name,value,epoch}   {t:"hook",id,name,data}
-//        {t:"env",loc,bp}  {t:"loc",href}  {t:"bp",index}
-//        {t:"ping"} — answered with {t:"pong"}, after everything sent before it
+// The registry (node ids, the values the browser has, the epochs) is the DOCUMENT's and outlives
+// every connection. A channel is a PEER: it is dumped the registry on arrival and gets every change
+// after that. So one shape serves a reconnect (same ids and epochs: the browser can put back a
+// half-typed draft) and a broadcast document with many peers. With no peer attached it goes on
+// tracking: a server write during an outage still bumps its epoch and wins over the draft.
 //
-// The registry (node ids, the values the browser has, the §9.1a epochs) is the
-// DOCUMENT's and outlives every connection: a channel is a PEER that is dumped
-// the registry on arrival and fanned out every change after. That one shape
-// serves the per-connection default (one peer at a time; a reconnect within the
-// grace period re-attaches and gets a full re-dump with the same ids and
-// epochs, so the browser can put back a half-typed draft — §9.13a) and
-// broadcast (N peers on one document, §9.6a). While no peer is attached the
-// registry keeps tracking, so a server write during an outage still bumps its
-// epoch and wins over the recovered draft.
+// Under a `perViewer` Router on a broadcast page each peer's stream is a PROJECTION: every peer has
+// a location of its own, a route exists while ANY viewer or the document is on it, and the frames
+// for what is in a route reach only the peers whose location matches it.
 //
-// §9.18a: under a `perViewer` Router on a broadcast page, the registry stays
-// the document's — but each peer's stream is a PROJECTION. Every peer keeps
-// its own location; the routes live on the UNION of the locations (a route is
-// instantiated while ANY viewer, or the document, is on it); and ins/rm/mv/
-// prop/focus/modal/push for a route's subtree reach only the peers whose
-// location matches that route. `nav` is never rebroadcast, and a newcomer's
-// env location picks its own view instead of following the document's.
+// Input-owned properties: a client write is not echoed to its writer, unless the document corrected
+// the value. Every change by the server bumps the property's epoch and crosses even into a focused
+// input; a client write with an older epoch is dropped.
 //
-// `env` is a per-peer handshake before the dump, only when the page has a
-// Router or a Viewport: the browser's location and breakpoint apply BEFORE the
-// first dump, so the first paint is already the right route and layout.
-//
-// Three §9.1a mechanisms: a client write is applied with the echo to THAT
-// peer suppressed (provenance — every other peer gets it), unless the document
-// corrected the value while handling it: that is a server write; every
-// server-originated change to an input-owned property bumps a per-property
-// epoch and crosses even into a focused input (server wins), and a client write
-// carrying an older epoch is dropped; discrete input events carry the value as
-// a signal argument.
-//
-// Inbound is hostile by default (§9.9b), per peer: node must exist (1), the
-// event must be a schema event the document HANDLES (2), the node and its
-// ancestors must be visible and the node not disabled (3), a write must target
-// an input-owned property (4) and be one the control could hold (offers()),
-// payloads are type-checked and capped (5), and a flood or repeated violations
-// close that peer's connection (6). What an honest browser can send when it
-// races a change of the document (a click on a row just removed) is dropped
-// without being counted. A client
-// hook's `emit` (§9.8a, rule 7) rides the same checks: a hooked node, a signal
-// the document declared on that element itself (never a schema event, a
-// property NOTIFY or a C++ signal) that it handles, at most one `var` argument.
+// Inbound is hostile by default, per peer:
+//   1  the node exists, and this peer has it
+//   2  the event is one of the schema that the document HANDLES
+//   3  the node and its ancestors are visible, and it is not disabled
+//   4  a write goes to an input-owned property
+//   5  the payload has the declared types, is not too long, and the control could hold it
+//   6  a flood or repeated violations close that peer's connection
+//   7  a hook's emit: on a node with a hook, a signal the document declared on that element itself
+//      and handles, with at most one `var` argument
+// What an honest browser can send when it races a change of the document (a click on a row just
+// removed) is dropped without being counted.
 class WuiSync : public QObject {
     Q_OBJECT
 public:
@@ -95,14 +65,11 @@ public:
     void navigated(const WuiRouter::Location& to, bool replace);   // Router.navigate()/replace()
     void back();                           // Router.back()
     void mediaChanged();                   // Viewport.breakpoints reassigned
-    // Server-side first paint (plans/020-wui.md §9.13b): the registry as HTML with
-    // `data-wid` stamps, plus what the browser needs to hydrate it — the dump
-    // it would have been sent (the schema and the `ins` frames). Starts the
-    // registry when the first dump has not run yet. Changes nothing: a peer
-    // that attaches later is dumped as usual, and the browser adopts.
-    // `path` (§9.18a): under a perViewer broadcast router, render the projection
-    // that location would see. Its route stays for some seconds after, so the
-    // browser that connects finds the nodes it was sent.
+    // Server-side first paint: the registry as HTML with `data-wid` stamps, plus the dump the browser
+    // hydrates it from (the schema and the `ins` frames). Starts the registry when the first dump
+    // has not run yet. Changes nothing: a peer that attaches later is dumped as usual.
+    // `path`: under a perViewer broadcast router, the projection that location would see. Its route
+    // stays for some seconds after, so the browser that connects finds the nodes it was sent.
     QVariantMap render(const QString& path = QString());
 
     struct PropSpec {
@@ -144,7 +111,7 @@ private:
         int parent = 0;
         WuiElement* el = nullptr;
         const TagSpec* spec = nullptr;
-        QPointer<WuiRoute> route;              // §9.18a: the route whose delegate subtree this is
+        QPointer<WuiRoute> route;              // the route whose delegate subtree this is
         QVector<int> children;                 // the browser's order
         QHash<int, QStringList> propsBySignal; // NOTIFY index -> props
         QHash<QString, int> epoch;             // input-owned props only
@@ -159,11 +126,11 @@ private:
         int sendArg = 0;                       // 0 QString, 1 QJSValue, 2 QVariant
         bool live = false;                     // dumped; receives the fan-out
         bool gone = false;                     // its channel closed inside a send()
-        WuiRouter::Location loc;               // §9.18a: where this viewer is
+        WuiRouter::Location loc;               // where this viewer is
         QSet<int> nodes;                       // the ids this peer has
         QSet<int> left;                        // … and had before its last move
         QTimer* envTimer = nullptr;            // waiting for the env reply
-        QElapsedTimer clock;                   // §9.9b rule 6
+        QElapsedTimer clock;                   // rule 6: when the tokens were last refilled
         double tokens = 0;
         int violations = 0;
         bool warnedSize = false;
@@ -179,7 +146,7 @@ private:
     void sendSubtree(Peer* p, Node* n, int index);
     void dropPeer(Peer* p, bool refused);
     void closePeer(Peer* p, int code, const QString& reason);
-    // --- §9.18a per-viewer projection ---
+    // --- per-viewer projection ---
     bool perViewer() const;                    // perViewer router on a broadcast page
     QString viewOf(const Peer* p) const;       // the path that picks its routes, "" = all
     // A view at `path` that has `parent` has `child`: only a route's delegate
@@ -239,10 +206,10 @@ private:
     QString m_applyingProp;
     Peer* m_actingPeer = nullptr;          // whose event is being handled
     QPointer<WuiElement> m_pendingFocus;
-    QPointer<WuiElement> m_pendingModal;   // + m_pendingModalShow (§9.15a)
+    QPointer<WuiElement> m_pendingModal;   // + m_pendingModalShow
     bool m_pendingModalShow = false;
     QList<QPointer<WuiElement>> m_pushers; // elements with push()es not yet sent
-    QString m_renderPath;                  // §9.18a: render()'s projected location
+    QString m_renderPath;                  // render()'s projected location
     struct Held { int id; QString path; };
     QList<Held> m_held;                    // routes kept for a browser about to connect
     int m_nextHeld = 1;

@@ -1,36 +1,18 @@
-// The device half every capability element shares (plans/020-wui.md §9.12a) — a
-// browser-only Web API (the clipboard, notifications, sound, position) as a
-// non-visual element of the document, homed in the browser and mirrored in.
-// Not used directly: Clipboard {}, Notification {}, SoundEffect {},
-// PositionSource {} are built on it, each
-// naming its own hook in /_qore/mod/Wui/capabilities.js.
+// What every capability element shares: a browser-only Web API as a hidden element of the document
+// (docs/wui/README.md, Capability elements). Not used directly; each one built on it names its hook
+// in web/capabilities.js.
 //
-// A hidden node (display:none, but `visible` stays true — §9.9b rule 3 drops
-// events from a hidden subtree, so one placed in a hidden panel goes quiet).
-// Its place in the tree means something: under a Route it exists only for the
-// viewers on that route.
+// The node is display:none, but `visible` stays true: events from a hidden subtree are dropped, so
+// one that is placed in a hidden panel goes quiet.
 //
-// Members, by kind (§9.12a rule 3):
-//   state    permission  "unknown" | "prompt" | "granted" | "denied" | "unavailable"
-//            reason      why: "insecure", "unsupported", "needs-gesture",
-//                        "denied", "hidden", "disconnected", a browser error name
-//            available   the browser has it, can use it now, and is attached
-//   actions  methods returning a Promise (built on _call), settled by the
-//            browser's reply; rejected at once when no browser is attached
-//            (§9.12a rule 11) with { ok: false, error, reason }.
+// `permission`, `reason` and `available` are what the browser reports. An action is a method that
+// returns the Promise of _call(), which the browser's reply settles.
 //
-// Broadcast (one document, N browsers): permission is per browser, so it
-// stays "unknown" and the reports are ignored; `available` follows whether
-// any browser is attached. An action called inside an event handler (a
-// button's onClicked) goes to the browser that sent the event; called
-// outside one (a Timer, a device signal) it goes to every viewer, resolves on
-// the first success and rejects once every viewer failed (§9.12a rule 14).
-// "Viewer" is one whose view has this element: with `Router.perViewer`, one in
-// a Route is not there for everybody. For the others it is "disconnected".
-// Per connection there is one browser and both are the same. A state element
-// (PositionSource: one position from N phones means nothing) sets
-// _stateElement and is refused on a broadcast page: permission "unavailable",
-// reason "broadcast", actions rejected — and the browser is never asked.
+// On a broadcast page permission belongs to each browser: it stays "unknown", the reports are
+// ignored, and `available` says whether any browser has the element. A call inside an event handler
+// goes to the browser that sent the event, any other one to every viewer: it resolves with the first
+// success and rejects when all of them failed. With _stateElement (PositionSource: one position from
+// N phones means nothing) the element is refused there, and no browser is asked.
 import QtQml
 
 Element {
@@ -90,9 +72,8 @@ Element {
         _settleFailed();
     }
 
-    // Reject what can no longer succeed: everything when no browser is
-    // attached, a call sent to one browser that failed or left, a call every
-    // attached viewer has failed.
+    // Rejects what can no longer succeed: everything when no browser is attached, a call to one
+    // browser that failed or left, a call that every attached viewer has failed.
     function _settleFailed() {
         for (var k in _calls) {
             var c = _calls[k];
@@ -109,8 +90,7 @@ Element {
     // Gone with its Route or row: nobody is left to hear a reply.
     Component.onDestruction: { _viewers = 0; _settleFailed(); }
 
-    // An action: push `action(args)` to the browser hook, settle on its reply.
-    // Inside an event handler on a broadcast page: to the acting browser only.
+    // An action: pushes `action(args)` to the browser hook, settled by its reply.
     function _call(action, args) {
         return new Promise((resolve, reject) => {
             var to = _shared ? _page.actingViewer() : 0;

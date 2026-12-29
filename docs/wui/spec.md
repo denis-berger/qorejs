@@ -184,8 +184,8 @@ The floor widens with Qt bumps; re-probe.
 
 `Element.hook` names a hook instance; the client library calls its
 lifecycle (`mounted`, `updated`, …) and delivers `push` frames to its
-`received`. The hook API is part of this spec's surface but its full shape
-is UNVERIFIED here — enumerate from `lib/web/wui.js` before relying on it.
+`received`. The hook API is part of this spec's surface; its shape is in
+[Client hooks](README.md#client-hooks).
 
 ### 3.4 CSS profile
 

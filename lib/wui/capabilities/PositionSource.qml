@@ -1,44 +1,19 @@
-// The browser's position (navigator.geolocation) as a document element
-// (plans/020-wui.md §9.12a) — Qt's PositionSource names (QtPositioning), the
-// subset a browser can supply.
+// The browser's position (navigator.geolocation) under the names of Qt's PositionSource
+// (docs/wui/README.md, Capability elements).
 //
-//   PositionSource {
-//       id: gps
-//       active: logging                          // watches while true
-//       updateInterval: 2000                     // at most one report per 2 s
-//       onPositionChanged: if (position.coordinate.isValid) page.add(position)
-//   }
-//   Text { text: gps.position.coordinate.latitude.toFixed(5) }
-//
-// active       config: the browser watches only while true (the permission
-//              prompt comes with the first activation, §9.12a rule 7);
-//              start() / stop() set it
+// active       the browser watches, and asks for permission, only while true
 // updateInterval  ms between reports, at least (0: every fix the browser has)
-// preferredPositioningMethods  SatellitePositioningMethods (or All, the
-//              default) asks the browser for high accuracy (GPS); NonSatellite
-//              does not
-// position     readonly, Qt's Position shape: coordinate { latitude,
-//              longitude, altitude, isValid, distanceTo(other) },
-//              horizontalAccuracy, verticalAccuracy (m), speed (m/s),
-//              direction (degrees), timestamp (a Date, null before the first
-//              fix). What the browser does not know is NaN — no validity
-//              flags beyond coordinate.isValid. Kept while disconnected or
-//              hidden: judge its age by timestamp (§9.12a rule 10).
+// preferredPositioningMethods  SatellitePositioningMethods or All (the default): high accuracy
+// position     Qt's Position: coordinate { latitude, longitude, altitude, isValid,
+//              distanceTo(other) }, horizontalAccuracy, verticalAccuracy (m), speed (m/s),
+//              direction (degrees), timestamp (a Date, null before the first fix). What the browser
+//              does not know is NaN. Kept while disconnected or hidden: judge its age by timestamp
 // valid        Qt's name for `available`
-// update(timeout) — one fix now, a Promise resolving with the new position
-//              (Qt's update() is void). Works while inactive too.
+// update(timeout)  one fix now, a Promise of the new position; while inactive, too
 //
-// A hidden page reports `available` false with reason "hidden" — browsers
-// stop watching in a background tab, and a frozen position must not look
-// current (§9.12a rule 13). Errors: reason "denied" (permission),
-// "position-unavailable", "timeout".
-//
-// A state element: on a broadcast page (N phones, one document) it is
-// refused — permission "unavailable", reason "broadcast", no browser is asked
-// (§9.12a rule 14).
-//
-// Needs a secure context (https, or localhost): over plain http the element
-// reports permission "unavailable", reason "insecure".
+// Errors: reason "denied", "position-unavailable", "timeout". A hidden page is not `available`
+// (reason "hidden"): browsers stop watching in the background, and a frozen position must not look
+// current. A state element: refused on a broadcast page.
 import QtQml
 
 Capability {

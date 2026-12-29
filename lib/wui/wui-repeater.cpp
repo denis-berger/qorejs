@@ -9,13 +9,12 @@ WuiRepeater::WuiRepeater(QObject* parent) : WuiSlot(parent) {}
 
 WuiRepeater::~WuiRepeater()
 {
-    // Leave the host's slot list FIRST: from ~QObject on this is no longer a
-    // slot, and the host re-expands its slots with qobject_cast.
+    // Leave the host's slot list FIRST: from ~QObject on this is no longer a slot, and the host casts
+    // its slots when it expands them.
     if (m_host)
         m_host->dropSlot(this);
     setHost(nullptr);
-    // Delegates before their contexts — the reverse would invalidate every
-    // binding of a still-living object.
+    // Delegates before their contexts, else the bindings of a living object become invalid.
     for (Row& r : m_rows)
         disconnect(r.item, nullptr, this, nullptr);
     for (Row& r : m_rows) {
@@ -26,8 +25,7 @@ WuiRepeater::~WuiRepeater()
 
 void WuiRepeater::setModel(const QJSValue& m)
 {
-    // Not deduplicated: the state idiom reassigns, and a fresh array that
-    // happens to look the same is still a fresh array to reconcile.
+    // Not compared: a fresh array that looks the same has to be reconciled all the same.
     m_model = m;
     emit modelChanged();
     sync();
@@ -135,9 +133,8 @@ void WuiRepeater::sync()
 {
     if (!m_complete)
         return;
-    // Creating a delegate or re-running a row's bindings can write page state
-    // that feeds `model` or `delegate` again; that is applied right after this
-    // pass, never in the middle of it.
+    // Creating a delegate or running a row's bindings can write state that feeds `model` or
+    // `delegate` again: applied right after this pass, never in the middle of it.
     if (m_syncing) {
         m_dirty = true;
         return;
@@ -158,7 +155,6 @@ void WuiRepeater::syncOnce()
     const QList<QJSValue>& data = entries.data;
     const QStringList& keys = entries.keys;
 
-    // --- reconcile ---------------------------------------------------------
     QStringList oldKeys;
     for (const Row& r : std::as_const(m_rows))
         oldKeys.append(r.key);
@@ -191,8 +187,7 @@ void WuiRepeater::syncOnce()
     m_items.clear();
     for (const Row& r : std::as_const(m_rows))
         m_items.append(r.item);
-    // ONE child-list change for the whole update: the sync core diffs it
-    // into rm / ins / mv frames.
+    // ONE child-list change for the whole update.
     itemsChanged();
     for (Row& r : gone)
         retire(r.item, r.ctx);

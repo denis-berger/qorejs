@@ -12,8 +12,7 @@ WuiSlot::WuiSlot(QObject* parent) : QObject(parent) {}
 
 WuiSlot::~WuiSlot()
 {
-    // Leave the host's slot list FIRST: from ~QObject on this is no longer a
-    // WuiSlot, and the host re-expands its slots with qobject_cast.
+    // As in ~WuiRepeater(): first of all, while this still is a slot.
     if (m_host)
         m_host->dropSlot(this);
 }
@@ -61,8 +60,8 @@ WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
         delete ctx;
         return nullptr;
     }
-    // Before the delegate completes: a Route or Router inside it looks for its
-    // Page through its parents then.
+    // Before the delegate completes: a Route or Router in it looks for its Page through its parents
+    // then.
     obj->setParent(this);
     QVariantMap init;
     for (auto it = names.begin(); it != names.end(); ++it) {
@@ -86,9 +85,8 @@ WuiElement* WuiSlot::instantiate(QQmlComponent* c, const QVariantMap& names,
         delete ctx;
         return nullptr;
     }
-    // CppOwnership: a QML `destroy()` of a delegate is refused, as with
-    // QtQuick's Repeater — the model, not the delegate, decides. A C++ delete
-    // still takes the item with it rather than leaving it dangling.
+    // CppOwnership: a delegate's `destroy()` is refused, as with QtQuick's Repeater; the model
+    // decides. A C++ delete still takes the item with it.
     QQmlEngine::setObjectOwnership(el, QQmlEngine::CppOwnership);
     connect(el, &QObject::destroyed, this, &WuiSlot::itemDestroyed);
     *ctxOut = ctx;

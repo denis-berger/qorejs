@@ -1,7 +1,7 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 3 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
-`lib/tui`, `lib/tui-qml`.
+Status: **started** (2026-12-29). Slices 0 to 4 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
+`lib/tui`, `lib/tui-qml`, `lib/wui`, `lib/web`, `lib/cli-web`.
 Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
@@ -37,6 +37,8 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   the same. Not a new layer to save a few lines.
 - Kept on purpose (plan 030, slice 15): `js-keys.h` / `tui-keys.h` and other copies between libraries
   that must not depend on each other.
+- Kept as well: the connection in `lib/web/device-client.js` and `wui.js` (ping, retry, login). Each is
+  one file that a page loads by itself, and a third one would be a request more for both.
 - The tests of the area run after each slice, the full suite before a commit of code.
 
 ## Slices
@@ -47,15 +49,14 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 1 | `app/qorejs`, the rest | 1,808 → 824 | done |
 | 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 → 571 | done |
 | 3 | `lib/tui`, `lib/tui-qml` | 2,053 → 1,097 | done |
-| 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,430 | |
+| 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,424 → 932 | done |
 | 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,220 | |
 | 6 | `lib/qt-bindings` | 2,490 | |
 | 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 500 | |
 | 8 | Tests: one helper for the 54 that drive a program on a pty (3,700 lines) | | |
 | 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
 
-Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines), `device-client.js` /
-`wui.js` (29).
+Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines).
 
 ## Status record
 
@@ -94,3 +95,12 @@ Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines),
   Left: `Screen.ttyProtocol` is documented as `"auto"` by default but is empty, so the `ttyProtocol` a device
   names itself (Wui's `Terminal`: `"stream"`) is not looked at unless a document sets `"auto"`. And the
   D-Bus tests share the session bus: with 18 jobs at once four of them heard each other and failed.
+- **Slice 4** (2026-12-30): 33 files. The frames that `wui-sync.h` and the hooks that `wui.js` listed in
+  their heads are in `docs/wui/spec.md` and `docs/wui/README.md` only; the seven rules for what a browser
+  sends are in `wui-sync.h`, and `wui-sync.cpp` names them by number. The spec pointed to `wui.js` for the
+  hooks and points to the documentation now.
+  Code: `delegate` and the loop that updates until nothing asks for it again are in `WuiSlot`, where
+  `Repeater` and `Route` each had them; one way from an element to its page instead of four; `close()` of
+  both browser clients is `_stop("closed")`; three functions of `CliView` filled a form, one does now. Gone:
+  `WuiSync::anyLive()`, `WuiRoute::delegateItem()`, and a check for `<dialog>` that `requestModal()` had made.
+  Checks: 416 tests; the wasm build; the seven tests that take a browser, in Chrome.

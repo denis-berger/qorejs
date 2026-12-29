@@ -11,8 +11,7 @@
 WuiPage::WuiPage(QObject* parent) : WuiElement(parent)
 {
     setProperty("tag", QStringLiteral("page"));
-    // The sync core exists from the start (peers may attach before the tree is
-    // complete; it queues them) and lives as long as the document.
+    // From the start: peers may attach before the tree is complete.
     m_sync = new WuiSync(this);
     connect(m_sync, &WuiSync::peerClosed, this, &WuiPage::closed);
     connect(m_sync, &WuiSync::peerRefused, this, &WuiPage::refused);
@@ -64,21 +63,18 @@ QVariantMap WuiPage::render(const QString& href, int breakpoint, const QString& 
 {
     if (!m_sync)
         return {};
-    // A hash-mode location never reaches the server (the fragment is not sent):
-    // it renders from the last location the browser reported (the wui_loc
-    // cookie), and the env handshake corrects a stale one.
+    // A fragment is not sent: this renders the last location the browser reported.
     const bool hash = m_router && m_router->mode() == WuiRouter::Hash;
     const QString& known = hash ? loc : href;
-    WuiRouter::Location at;         // §9.18a: this tab's own view, not the document's
+    WuiRouter::Location at;         // this tab's own view, not the document's
     if (!m_broadcast) {
         if (m_router && !known.isEmpty())
             m_router->applyLocation(m_router->locate(known));
         if (m_viewport && breakpoint >= -1 && breakpoint < m_viewport->count())
             m_viewport->applyIndex(breakpoint);
     } else if (m_router && m_router->perViewerEffective()) {
-        // A per-viewer broadcast page: the request's path renders its own
-        // projection. The document's path (and every other viewer) is left
-        // exactly as it was.
+        // A per-viewer broadcast page: the projection for the request's path. The document's own
+        // path stays as it was.
         at = m_router->locate(known);
     }
     QVariantMap r = m_sync->render(at.path);
@@ -90,10 +86,8 @@ QVariantMap WuiPage::render(const QString& href, int breakpoint, const QString& 
 void WuiPage::componentComplete()
 {
     WuiElement::componentComplete();
-    // The first dump waits one loop turn: componentComplete runs while the
-    // creator is still finishing the tree (children complete in their own
-    // order, bindings are still settling), and the host's load() has not
-    // returned yet.
+    // The first dump waits one loop turn: the creator is still finishing the tree, bindings are
+    // settling, and the host's load() has not returned yet.
     QPointer<WuiSync> sync = m_sync;
     QTimer::singleShot(0, this, [sync] { if (sync) sync->start(); });
 }

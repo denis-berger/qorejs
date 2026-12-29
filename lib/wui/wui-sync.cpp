@@ -24,8 +24,8 @@
 
 namespace {
 
-constexpr int kMaxString = 64 * 1024;     // §9.9b rule 5: a form field, not a file upload
-constexpr double kRatePerSec = 100;       // §9.9b rule 6: sustained inbound frames/s
+constexpr int kMaxString = 64 * 1024;     // rule 5: a form field, not a file upload
+constexpr double kRatePerSec = 100;       // rule 6: sustained inbound frames/s
 constexpr double kRateBurst = 200;
 constexpr int kMaxViolations = 20;
 constexpr int kMaxHref = 2048;            // a location the browser reports
@@ -72,8 +72,7 @@ void addEvents(WuiSync::TagSpec& t, const QJsonObject& events)
     }
 }
 
-// `_doc` keys are authoring notes — wherever they sit, they never belong in
-// the schema frame or the SSR state blob.
+// `_doc` keys are notes for who edits the schema: not for the schema frame or the SSR state.
 static void stripDocs(QJsonObject& o)
 {
     for (auto it = o.begin(); it != o.end();) {
@@ -94,8 +93,7 @@ const Schema& schema()
 {
     static const Schema s = [] {
         Schema out;
-        // qt_add_qml_module RESOURCES land under the module's resource prefix,
-        // which depends on the QTP0001 policy — try both.
+        // The resource prefix depends on the QTP0001 policy.
         for (const char* path : {":/qt/qml/Wui/wui-schema.json", ":/Wui/wui-schema.json"}) {
             QFile f(QString::fromLatin1(path));
             if (f.open(QIODevice::ReadOnly)) {
@@ -158,9 +156,8 @@ QMetaMethod findSignal(const QObject* obj, const QString& name)
     return {};
 }
 
-// A wire value against a schema type. Returns false when it does not fit
-// (rule 5) — never coerces a wrong-typed payload into shape. The length of a
-// string is not its type: see offers().
+// A wire value against a schema type. False when it does not fit (rule 5): a payload of the wrong
+// type is never coerced. The length of a string is not its type: see offers().
 bool fromWire(const QJsonValue& v, const QString& type, QVariant* out)
 {
     if (type == "string") {
@@ -288,9 +285,8 @@ void WuiSync::attach(QObject* channel)
         m_waiting.append(channel);
         return;
     }
-    // One document, one browser — unless it is a broadcast document. A second
-    // peer replaces the first (the host only re-attaches after the first is
-    // gone; this is the backstop).
+    // One document, one browser, unless it is a broadcast document. The host only attaches again
+    // after the first is gone; this is the backstop.
     if (!m_page->isBroadcast()) {
         for (Peer* old : QList<Peer*>(m_peers))
             closePeer(old, 4002, QStringLiteral("replaced by a newer connection"));
@@ -307,8 +303,8 @@ void WuiSync::attach(QObject* channel)
         const QMetaMethod m = mo->method(i);
         if (m.name() == "send" && m.parameterCount() == 1
             && m.methodType() != QMetaMethod::Signal) {
-            // The server-side WebSocket wrapper takes a QJSValue; a QML-declared
-            // `function send(t)` (a test channel) takes a QVariant.
+            // The server's WebSocket wrapper takes a QJSValue, a QML `function send(t)` (a test
+            // channel) a QVariant.
             const QMetaType pt = m.parameterMetaType(0);
             if (pt == QMetaType::fromType<QString>()) { p->send = m; p->sendArg = 0; }
             else if (pt == QMetaType::fromType<QJSValue>()) { p->send = m; p->sendArg = 1; }
@@ -337,8 +333,7 @@ void WuiSync::attach(QObject* channel)
         dump(p);
         return;
     }
-    // The env handshake: the browser's location and breakpoint, applied before
-    // the first dump so its first paint is already right.
+    // The browser's location and breakpoint, before the first dump: its first paint is right.
     QJsonObject env{{"t", "env"}};
     if (router)
         env.insert("route", router->mode() == WuiRouter::Path ? "path" : "hash");
@@ -367,9 +362,8 @@ void WuiSync::dump(Peer* p)
     sendTo(p, {{"t", "ready"}});
     p->live = true;
     emit viewersChanged();
-    // A broadcast document's route is shared: the newcomer follows it — but
-    // under perViewer (§9.18a) the newcomer's own env location picked its view
-    // already, and no nav-replace may undo it.
+    // A broadcast document's route is shared: the newcomer follows it. Under perViewer its own
+    // location has picked its view already, and no nav-replace may undo that.
     if (m_page->isBroadcast() && m_page->router() && !perViewer())
         sendTo(p, {{"t", "nav"}, {"href", m_page->router()->href()}, {"replace", true}});
     flushFocus();
@@ -456,7 +450,7 @@ void WuiSync::dropPeer(Peer* p, bool refused)
     if (wasLive)
         emit viewersChanged();
     if (wasLive)
-        refreshLocations();    // §9.18a: a route only this viewer had may drop
+        refreshLocations();    // a route only this viewer had may drop
     if (refused)
         emit peerRefused();
     emit peerClosed();
@@ -464,9 +458,8 @@ void WuiSync::dropPeer(Peer* p, bool refused)
 
 void WuiSync::closePeer(Peer* p, int code, const QString& reason)
 {
-    // Close first, THEN tell the page: the host reacts to the drop by ending
-    // the session, which must not beat this close code onto the wire. The
-    // channel's own `closed` (possibly synchronous) is cut off beforehand.
+    // Close first, THEN tell the page: the host ends the session then, which must not beat this close
+    // code onto the wire. The channel's own `closed` (possibly synchronous) is cut off before.
     QPointer<QObject> ch = p->ch;
     if (ch) {
         disconnect(ch, nullptr, this, nullptr);
@@ -478,7 +471,7 @@ void WuiSync::closePeer(Peer* p, int code, const QString& reason)
     dropPeer(p, code == 1008);
 }
 
-// ------------------------------------------- §9.18a per-viewer projection --
+// ------------------------------------------------- per-viewer projection --
 
 bool WuiSync::perViewer() const
 {
@@ -524,9 +517,8 @@ void WuiSync::sendActing(const Node* n, const QJsonObject& frame)
         sendHolders(n, frame);
 }
 
-// The union follows the peers: a route lives while any viewer — or the
-// document — is on it. setPeerLocations emits locationsChanged only on a real
-// change, which is what re-runs the routes' evaluate().
+// The union follows the peers. setPeerLocations() emits only on a real change, and that is what
+// makes the routes evaluate again.
 void WuiSync::refreshLocations()
 {
     if (!perViewer())
@@ -540,9 +532,8 @@ void WuiSync::refreshLocations()
     m_page->router()->setPeerLocations(paths);
 }
 
-// Bring ONE peer's stream to its view: `rm` for what its old location had, then
-// `ins` for what the new one shows (parents first). Every other peer's stream is
-// untouched — that is the whole §9.18a projection.
+// Brings ONE peer's stream to its view: `rm` for what its old location had, then `ins` for what the
+// new one shows (parents first). No other peer's stream is touched.
 void WuiSync::syncPeerView(Peer* p)
 {
     if (!p->live || !perViewer())
@@ -608,8 +599,7 @@ QJsonObject WuiSync::propsOf(Node* n, bool omitDefaults) const
             if (s.def.isValid()) {
                 if (v == QJsonValue::fromVariant(s.def)) continue;
             } else if (s.type == "var") {
-                // Unset is the only default: "" and 0 are values an HTML
-                // attribute's absence does not mean (§9.17).
+                // Unset is the only default: "" and 0 say something else than no attribute.
                 if (v.isNull() || v.isUndefined()) continue;
             } else if (v.isNull() || v.isUndefined()
                        || (v.isString() && v.toString().isEmpty())
@@ -643,8 +633,8 @@ QJsonObject WuiSync::insFrame(Node* n, int index) const
     QJsonObject f{{"t", "ins"}, {"id", n->id}, {"parent", n->parent}, {"index", index},
                   {"tag", n->el->tag()}, {"props", propsOf(n, true)},
                   {"listen", QJsonArray::fromStringList(n->listen)}};
-    // The epochs travel with the node, so a browser re-dumped after an outage
-    // can tell its recovered draft from a server write it missed (§9.13a).
+    // With its epochs a browser that is dumped again after an outage can tell its draft from a server
+    // write it missed.
     QJsonObject epochs;
     for (auto it = n->epoch.begin(); it != n->epoch.end(); ++it)
         if (it.value() > 0)
@@ -661,10 +651,9 @@ WuiSync::Node* WuiSync::registerSubtree(WuiElement* el, int parent, int index)
     n->parent = parent;
     n->el = el;
     n->spec = specFor(el->tag());
-    // §9.18a: which route's delegate subtree this is. Inherited from the
-    // parent node; only a delegate ROOT takes its route from the slot — and a
-    // Route nested inside another route's delegate stays with the outer one
-    // (the §9.18a escape: document-routed, not a projection of its own).
+    // Which route's delegate subtree this is: that of the parent node. Only a delegate ROOT takes
+    // its route from the slot, and a Route nested in another's delegate stays with the outer one: it
+    // follows the document.
     if (Node* pn = m_byId.value(parent); pn && pn->route)
         n->route = pn->route;
     else if (WuiElement* pe = el->parentElement())
@@ -674,8 +663,8 @@ WuiSync::Node* WuiSync::registerSubtree(WuiElement* el, int parent, int index)
     if (Node* p = m_byId.value(parent))
         p->children.insert(qMin(index, int(p->children.size())), n->id);
 
-    // One relay for every mirrored property: the sender's signal index names
-    // the property (several properties may share one NOTIFY).
+    // One relay for every mirrored property: the sender's signal index names it (several properties
+    // may share one NOTIFY).
     const QMetaObject* mo = el->metaObject();
     const QMetaMethod relay = metaObject()->method(metaObject()->indexOfSlot("onNotify()"));
     for (const QString& name : n->spec->propOrder) {
@@ -702,8 +691,8 @@ WuiSync::Node* WuiSync::registerSubtree(WuiElement* el, int parent, int index)
     const QList<WuiElement*>& kids = el->childElements();
     for (int i = 0; i < kids.size(); ++i)
         registerSubtree(kids.at(i), n->id, i);
-    // A focus()/showModal() made before the element was registered (a
-    // delegate's Component.onCompleted, or before the first dump).
+    // Asked for before the element was registered: in a delegate's Component.onCompleted, or before
+    // the first dump.
     if (el->takeFocusRequest())
         m_pendingFocus = el;
     if (el->tag() == QLatin1String("dialog")) {
@@ -747,8 +736,7 @@ void WuiSync::flushFocus()
         return;          // held until the element is registered and someone watches
     m_pendingFocus = nullptr;
     const QJsonObject f{{"t", "focus"}, {"id", n->id}};
-    // A focus() in answer to a viewer's event is that viewer's (§9.18a: when
-    // that viewer's view holds the node — else every holder).
+    // In answer to a viewer's event it is that viewer's, if its view has the node.
     sendActing(n, f);
 }
 
@@ -766,8 +754,8 @@ void WuiSync::deliverModal(WuiElement* el, bool show)
         el->takeModalRequest();           // WuiElement already warned; drop it
         return;
     }
-    // Consume the request: m_pendingModal carries the intent now, and a stale
-    // flag must not be replayed by a later unregister/re-register.
+    // Taken out of the element: m_pendingModal has it now, and a later registration must not find
+    // it again.
     el->takeModalRequest();
     setPendingModal(el, show);
     flushModal();
@@ -782,9 +770,7 @@ void WuiSync::flushModal()
         return;          // held until the element is registered and someone watches
     m_pendingModal = nullptr;
     const QJsonObject f{{"t", "modal"}, {"id", n->id}, {"show", m_pendingModalShow}};
-    // Same routing as focus(): a modal in answer to a viewer's event (the
-    // confirm that answers a click) is that viewer's; a server-initiated one
-    // is every holder's.
+    // As focus(): the confirm that answers a click is that viewer's, one by the server everybody's.
     sendActing(n, f);
 }
 
@@ -807,10 +793,8 @@ void WuiSync::flushPushes()
         m_pushers.removeAt(i);
         if (!el)
             continue;
-        // An event, not state: with nobody watching it is dropped. To every
-        // viewer whose view holds it, also in answer to one viewer's event —
-        // what a hook does with it is the page's business, not a reply —
-        // unless the push names one viewer (§9.12a rule 14).
+        // To every viewer that has it, also in answer to one viewer's event: what a hook does with
+        // it is no reply. Unless the push names a viewer.
         const QList<WuiElement::Push> pushes = el->takePushes();
         if (!anyHolder(n))
             continue;
@@ -835,8 +819,7 @@ void WuiSync::navigated(const WuiRouter::Location& to, bool replace)
         broadcast(nav);
         return;
     }
-    // The document's own navigation moves EVERYONE (§9.18a): each peer's view
-    // follows its address bar.
+    // The document's own navigation moves EVERYONE: a peer's view follows its address bar.
     for (Peer* p : QList<Peer*>(m_peers)) {
         if (!p->live || (p->loc == to && !replace))
             continue;
@@ -850,8 +833,8 @@ void WuiSync::navigated(const WuiRouter::Location& to, bool replace)
 
 void WuiSync::back()
 {
-    // The history is the browser's own: only a route all viewers share takes
-    // all of them back for one viewer's click.
+    // The history is the browser's own: only a route all viewers share takes all of them back for one
+    // viewer's click.
     const QJsonObject f{{"t", "back"}};
     if (m_actingPeer && m_actingPeer->live && (!m_page->isBroadcast() || perViewer()))
         sendTo(m_actingPeer, f);
@@ -875,9 +858,8 @@ void WuiSync::onNotify()
     const QStringList props = n->propsBySignal.value(senderSignalIndex());
     for (const QString& name : props) {
         const QJsonValue v = wireValue(n, name);
-        // A NOTIFY that did not change what the browsers show is not news: a
-        // re-run row binding (a Repeater reassigning modelData, §6.5.5) or a
-        // QML `var` property, which notifies on every assignment.
+        // A NOTIFY that changes nothing for the browsers is no news: a row's bindings that ran again,
+        // or a QML `var`, which notifies on every assignment.
         auto prev = n->sent.constFind(name);
         if (prev != n->sent.constEnd() && prev.value() == v)
             continue;
@@ -885,10 +867,8 @@ void WuiSync::onNotify()
             continue;          // handleSet() sends what it ends up as
         n->sent.insert(name, v);
         QJsonObject f{{"t", "prop"}, {"id", n->id}, {"name", name}, {"value", v}};
-        // Every other change to an input-owned property is a deliberate server
-        // write (mechanism 2): it gets a new epoch and wins over the browser —
-        // also while no browser is attached, so it wins over a draft the
-        // browser recovers on resume.
+        // Every other change of an input-owned property is a write by the server: with its new epoch
+        // it wins over the browser, also over a draft that one recovers on resume.
         if (n->epoch.contains(name))
             f.insert("epoch", ++n->epoch[name]);
         sendHolders(n, f);
@@ -913,13 +893,12 @@ void WuiSync::diffChildren(Node* n)
     for (WuiElement* c : now)
         if (Node* cn = m_byObj.value(c); cn && cn->parent == n->id)
             keep.insert(cn->id);
-    // Removals first, so the indices below are final positions.
+    // Removals first, so that the indices below are final positions.
     for (int cid : QVector<int>(n->children))
         if (!keep.contains(cid))
             removeNode(m_byId.value(cid));
-    // A simple walk of the new order (plans/020-wui.md §6.5.6 v1): insert the new,
-    // move the misplaced. Correct and O(n); not minimal. An index is per peer —
-    // among the siblings IT holds (§9.18a).
+    // One walk over the new order: insert what is new, move what is misplaced. O(n), not the fewest
+    // moves. An index is per peer, among the siblings IT has.
     struct View { Peer* p; QString path; int held = 0; };
     QList<View> views;
     for (Peer* p : std::as_const(m_peers))
@@ -950,8 +929,8 @@ void WuiSync::diffChildren(Node* n)
     }
 }
 
-// A removal reaches the peers that HAVE the node — also one whose view no longer
-// matches (§9.18a: a route that drops because its last viewer left).
+// A removal reaches the peers that HAVE the node, also one whose view no longer matches: a route goes
+// when its last viewer has left.
 void WuiSync::removeNode(Node* n)
 {
     if (!n)
@@ -984,8 +963,7 @@ void WuiSync::onTagChanged()
     diffChildren(parent);
 }
 
-// A handler came or went (`button.clicked.connect(…)`, a Connections target):
-// the browsers listen for the events that are handled, no others.
+// A handler came or went (`button.clicked.connect(…)`, a Connections target).
 void WuiSync::onHandlersChanged()
 {
     if (Node* n = m_byObj.value(sender()))
@@ -1148,8 +1126,8 @@ void WuiSync::onMessage(const QString& text)
     Peer* p = peerOf(sender());
     if (!p)
         return;
-    // Rule 6: a token bucket. Refilled by elapsed time, so a quiet connection
-    // can still burst (a paste, a fast double click).
+    // Rule 6: a token bucket, refilled by elapsed time: a quiet connection can still burst (a paste,
+    // a fast double click).
     p->tokens = qMin(kRateBurst, p->tokens + p->clock.restart() * kRatePerSec / 1000.0);
     if (p->tokens < 1) {
         violation(p, QStringLiteral("rate limit"));
@@ -1201,9 +1179,8 @@ void WuiSync::onMessage(const QString& text)
         violation(p, QStringLiteral("unknown frame type '%1'").arg(t.left(32)));
         return;
     }
-    // Rule 1: a node of THIS document's tree that this peer has (§9.18a: another
-    // viewer's route is not its business). One it can have had — ids are never
-    // reused — was removed while the frame was on its way.
+    // Rule 1. A node the peer can have had (ids are never reused) was removed while the frame was on
+    // its way.
     const int id = f.value("id").toInt(-1);
     Node* n = m_byId.value(id);
     if (!n || !p->nodes.contains(id)) {
@@ -1223,8 +1200,8 @@ void WuiSync::onMessage(const QString& text)
 
 void WuiSync::handleEnv(Peer* p, const QJsonObject& f)
 {
-    // A refused value counts as a violation — which may close (and delete) the
-    // peer: check it is still there before every further use.
+    // A refused value is a violation, which may close (and delete) the peer: look before every
+    // further use.
     if (f.contains("loc") && m_page->router()) {
         applyLocation(p, f.value("loc"));
         if (!m_peers.contains(p))
@@ -1245,10 +1222,9 @@ bool WuiSync::applyLocation(Peer* p, const QJsonValue& href)
         return false;
     }
     if (perViewer()) {
-        // §9.18a: the location is THIS peer's view. A newcomer's picks its own
-        // dump (the document's path stands); a live peer's move also becomes
-        // the document path (the last navigation wins), refreshes the union,
-        // and re-diffs exactly this peer's stream.
+        // The location is THIS peer's view. A newcomer's picks its own dump, the document's path
+        // stands. That of a live peer also becomes the document's path (the last navigation wins),
+        // and exactly this peer's stream is compared again.
         p->loc = m_page->router()->locate(href.toString());
         if (p->live) {
             m_page->router()->applyLocation(p->loc);
@@ -1259,8 +1235,8 @@ bool WuiSync::applyLocation(Peer* p, const QJsonValue& href)
         }
         return true;
     }
-    // A broadcast document's route is shared: a newcomer follows it (dump()
-    // sends it) rather than moving everyone to where it happened to land.
+    // A broadcast document's route is shared: a newcomer follows it (see dump()) and does not move
+    // everybody to where it happened to land.
     if (m_page->isBroadcast() && !p->live)
         return true;
     WuiRouter* router = m_page->router();
@@ -1299,8 +1275,7 @@ void WuiSync::handleEvent(Peer* p, Node* n, const QJsonObject& f)
         violation(p, QStringLiteral("no event '%1' on <%2>").arg(name.left(32), n->el->tag()));
         return;
     }
-    // Rule 2: only an event the document handles. A forged `clicked` for a
-    // button with no onClicked has nothing to do and is refused.
+    // Rule 2.
     const QMetaMethod sig = findSignal(n->el, name);
     if (!sig.isValid() || !n->el->hasHandler(sig)) {
         // Unless the browser was told to listen: a Connections that lost its
@@ -1311,12 +1286,11 @@ void WuiSync::handleEvent(Peer* p, Node* n, const QJsonObject& f)
             violation(p, QStringLiteral("unhandled event '%1'").arg(name));
         return;
     }
-    // Rule 3: a real browser fires nothing on a disabled or hidden node; a
-    // click racing a disable is legitimate, so this drops without counting.
+    // Rule 3. A click can race a disable: not counted.
     if (!interactive(n))
         return;
 
-    // Rule 5: exactly the declared arguments, each of its declared type.
+    // Rule 5: exactly the declared arguments, each of its type.
     const QJsonArray args = f.value("args").toArray();
     const QStringList& types = it.value().argTypes;
     if (args.size() != types.size() || types.size() != sig.parameterCount()) {
@@ -1347,8 +1321,7 @@ void WuiSync::handleEvent(Peer* p, Node* n, const QJsonObject& f)
 void WuiSync::handleSet(Peer* p, Node* n, const QJsonObject& f)
 {
     const QString name = f.value("name").toString();
-    // Rule 4: only an input-owned property — the rest of the tree is the
-    // server's, whatever the payload says.
+    // Rule 4: the rest of the tree is the server's.
     auto it = n->spec->props.constFind(name);
     if (it == n->spec->props.constEnd() || !it.value().owned) {
         violation(p, QStringLiteral("'%1' is not client-writable on <%2>").arg(name.left(32), n->el->tag()));
@@ -1361,8 +1334,7 @@ void WuiSync::handleSet(Peer* p, Node* n, const QJsonObject& f)
     }
     if (!interactive(n))
         return;
-    // Server wins (§9.1a mechanism 2): an edit made before the browser saw the
-    // server's latest deliberate write is stale — drop it, quietly.
+    // An edit made before the browser saw the server's latest write is stale.
     if (f.value("epoch").toInt(-1) < n->epoch.value(name))
         return;
 
@@ -1381,10 +1353,9 @@ void WuiSync::handleSet(Peer* p, Node* n, const QJsonObject& f)
     m_actingPeer = nullptr;
     if (m_byId.value(id) != n)
         return;                  // the document removed it while handling the change
-    // Provenance (§9.1a mechanism 1): the value a peer just wrote is not echoed
-    // back to it — the echo is an RTT stale. Every other peer gets it, without an
-    // epoch: one viewer's typing is not a server write. What the document made of
-    // it (`value = value.trim()`) is one, and goes to the writer, too.
+    // What a peer just wrote is not echoed to it: the echo is an RTT stale. Every other peer gets it,
+    // without an epoch: one viewer's typing is no server write. What the document made of it
+    // (`value = value.trim()`) is one, and goes to the writer, too.
     const QJsonValue now = wireValue(n, name);
     if (now != f.value("value")) {
         settle(n, name);
@@ -1396,8 +1367,8 @@ void WuiSync::handleSet(Peer* p, Node* n, const QJsonObject& f)
 
 bool WuiSync::isHookSignal(Node* n, const QMetaMethod& sig) const
 {
-    // Declared by the document on this element (`Div { signal picked(var p) }`
-    // or a component built on one): above every C++ level of the class chain…
+    // Declared by the document on this element, or a component built on one: above every C++ level of
+    // the class chain…
     const QMetaObject* cpp = n->el->metaObject();
     while (cpp && cpp != &WuiElement::staticMetaObject && cpp != &WuiPage::staticMetaObject)
         cpp = cpp->superClass();
@@ -1417,8 +1388,7 @@ bool WuiSync::isHookSignal(Node* n, const QMetaMethod& sig) const
 
 void WuiSync::handleHook(Peer* p, Node* n, const QJsonObject& f)
 {
-    // Rule 7 (§9.9b): a hook's emit is an event like any other — on a node that
-    // has a hook, naming a signal the document declared for it and handles.
+    // Rule 7.
     if (n->el->hookName().isEmpty()) {
         violation(p, QStringLiteral("hook frame for <%1> without a hook").arg(n->el->tag()));
         return;
@@ -1435,8 +1405,7 @@ void WuiSync::handleHook(Peer* p, Node* n, const QJsonObject& f)
     }
     if (!interactive(n))
         return;
-    // The payload is free-form JSON (a chart's point, a map's bounds), capped
-    // by the frame size; the handler gets it as plain JS data.
+    // Any JSON, no larger than a frame may be; the handler gets it as plain JS data.
     QVariant data = f.value("data").toVariant();
     void* argv[] = {nullptr, &data};
     m_actingPeer = p;
@@ -1445,18 +1414,15 @@ void WuiSync::handleHook(Peer* p, Node* n, const QJsonObject& f)
 }
 
 // -------------------------------------------------------- server-side render --
-// plans/020-wui.md §9.13b. The HTML mirrors what the patcher builds from the same
-// `ins` frames (lib/web/wui.js _ins/_apply), so hydration finds every element
-// where the dump says it is: element first, then its `text`, its `html`
-// markup, its children. Every element carries `data-wid`; the browser takes
-// the element by it instead of creating one. Nothing here is a second source
-// of truth — a difference only costs a patch at hydration, never correctness:
-// the browser re-applies every prop from the embedded frames.
+// The HTML is what the patcher builds from the same `ins` frames (lib/web/wui.js _ins/_apply), so that
+// hydration finds every element where the dump says it is: the element, its `text`, its `html`
+// markup, its children. Each has a `data-wid`, by which the browser takes it instead of making one. A
+// difference costs a patch at hydration, never correctness: every prop is applied again from the
+// frames.
 
 namespace {
 
-// One element's attributes, with setAttribute semantics (a later write of
-// the same name replaces the earlier one, as the patcher's would).
+// One element's attributes, as setAttribute leaves them: a later value replaces the earlier one.
 struct Attrs {
     struct Entry { QString name; QJsonValue v; bool keepEmpty; };
     QList<Entry> list;
@@ -1471,8 +1437,8 @@ struct Attrs {
         QString out;
         for (const auto& p : list) {
             const QJsonValue& v = p.v;
-            // setAttr(): null / false / "" remove the attribute (a `var` prop
-            // keeps "" — §9.17), true is bare.
+            // setAttr(): null, false and "" remove the attribute (a `var` prop keeps ""), true is
+            // bare.
             if (v.isNull() || v.isUndefined() || (v.isBool() && !v.toBool())
                 || (v.isString() && v.toString().isEmpty() && !p.keepEmpty))
                 continue;
@@ -1510,8 +1476,7 @@ QString WuiSync::renderAttrs(Node* n, bool root) const
             for (auto it = css.begin(); it != css.end(); ++it) {
                 const QString prop = wuihtml::cssName(it.key());
                 const QString val = jsString(it.value());
-                // A value that could close the declaration early is not emitted;
-                // the browser applies it at hydration.
+                // A value that could close the declaration early is left to hydration.
                 const QString bare = prop.startsWith(QLatin1String("--")) ? u'x' + prop.mid(2)
                                    : prop.startsWith(u'-') ? prop.mid(1) : prop;
                 if (!wuihtml::validName(bare)
@@ -1534,7 +1499,7 @@ QString WuiSync::renderAttrs(Node* n, bool root) const
             a.set(name.toLower(), v);
         }
     }
-    if (hidden) {                         // visible:false wins over css.display (§9.4a)
+    if (hidden) {                         // visible:false wins over css.display
         style.removeIf([](const QString& d) { return d.startsWith(QLatin1String("display:")); });
         style << QStringLiteral("display: none");
     }
@@ -1552,8 +1517,8 @@ void WuiSync::renderNode(Node* n, QString& out) const
 {
     const QString tag = n->el->tag().toLower();
     if (n->el != m_page) {
-        // A tag the parser would not read back as this element, or one whose
-        // content is raw text: left out, the browser creates it at hydration.
+        // A tag the parser would not read back as this element, or one with raw text in it: left
+        // out, the browser makes it at hydration.
         if (!wuihtml::validName(tag) || wuihtml::isRawText(tag))
             return;
         out += u'<' + tag + QStringLiteral(" data-wid=\"") + QString::number(n->id) + u'"'
@@ -1591,9 +1556,9 @@ QVariantMap WuiSync::render(const QString& path)
     Node* root = m_byObj.value(m_page);
     if (!root)
         return {};
-    // §9.18a: a per-viewer broadcast page renders THIS location's projection; the
-    // document's own path is never touched. Its route is there for the render,
-    // and stays until the browser had the time to connect: it adopts the nodes.
+    // A per-viewer broadcast page: the projection of THIS location, the document's own path stays. Its
+    // route is there for the render and until the browser had the time to connect and adopt the
+    // nodes.
     if (!path.isEmpty() && perViewer()) {
         const int id = m_nextHeld++;
         m_held.append({id, path});
@@ -1609,8 +1574,8 @@ QVariantMap WuiSync::render(const QString& path)
     QString body;
     renderNode(root, body);
 
-    // <head>: the order the patcher's _sheets() arrives at — every element's
-    // `styles` by node id, then Page.stylesheets, first use wins.
+    // The order the patcher's _sheets() arrives at: every element's `styles` by node id, then
+    // Page.stylesheets, the first use of each.
     QStringList sheets;
     QList<int> ids = m_byId.keys();
     std::sort(ids.begin(), ids.end());
@@ -1628,9 +1593,8 @@ QVariantMap WuiSync::render(const QString& path)
     QJsonArray frames;
     dumpFrames(root, 0, frames);
     const QJsonObject state{{"schema", schema().wire}, {"nodes", frames}};
-    // Inline in a <script type="application/json">: no `<` may survive, or a
-    // string holding "</script>" would end the element. JSON has `<` only
-    // inside strings, where < means the same.
+    // Inline in a <script type="application/json">: no `<` may survive, or a string that holds
+    // "</script>" would end the element. JSON has `<` only inside strings, where \u003c is the same.
     QString json = QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact));
     json.replace(u'<', QStringLiteral("\\u003c"));
 

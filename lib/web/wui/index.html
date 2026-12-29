@@ -3,18 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Relative URLs (Page.stylesheets, Img.src) resolve against the app root,
-     where --web-root serves them — also when a path-mode Router deep link
-     (/proc/1) served this shell. -->
+<!-- Relative URLs (Page.stylesheets, Img.src) are relative to the app root, also in the shell for a
+     deep link of a path-mode Router (/proc/1). -->
 <base href="/">
 <title>…</title>
-<!-- The shell `qorejs --serve-web` serves at `/` (plans/020-wui.md). Everything the
-     user sees is built inside #wui by /_qore/wui.js from the server's frames —
-     or arrives server-rendered in it, with the state to hydrate it from in
-     #wui-boot (spliced in by the host, §9.13b); this file only adds the outage
-     veil and the login form. The app's own
-     styling comes from its Page { stylesheets } — these few rules are scoped to
-     the shell's own ids. -->
+<!-- The shell `qorejs --serve-web` serves at `/`. The page is built inside #wui by /_qore/wui.js, or
+     arrives in it with the state to hydrate it from in #wui-boot (put in by the host). This file only
+     adds the veil for an outage and the login form, and styles nothing but its own ids. -->
 <style>
 #wui-veil {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -49,9 +44,8 @@
 (function () {
     "use strict";
     var $ = function (id) { return document.getElementById(id); };
-    // What the server put in the page (plans/020-wui.md §9.13b): the session the
-    // document was rendered from and the state to hydrate it with — absent when
-    // it sent the empty shell (or this file was opened as-is).
+    // The session the document was rendered from and the state to hydrate it with. Absent when the
+    // server sent the empty shell.
     var boot = null;
     try { boot = JSON.parse($("wui-boot").textContent); } catch (e) {}
     if ($("wui-boot")) $("wui-boot").parentNode.removeChild($("wui-boot"));   // read once; it is the whole dump
@@ -66,9 +60,8 @@
     };
     function onStatus(s) {
         document.documentElement.setAttribute("data-wui-status", s);
-        // Veil + drop (§9.13a): nothing is queued during an outage. A
-        // server-rendered page stays readable while its socket comes up (the
-        // veil only if that takes long); interaction waits for it.
+        // Nothing is queued during an outage. A server-rendered page stays readable while its socket
+        // comes up: the veil only if that takes long.
         if (slow) { clearTimeout(slow); slow = null; }
         var quiet = s === "open" || (s === "connecting" && app.hydrated);
         $("wui-veil").className = quiet ? "" : "on";

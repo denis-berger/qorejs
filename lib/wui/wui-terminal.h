@@ -47,14 +47,8 @@ private:
     QByteArray m_in;
 };
 
-// `Terminal {}` — a terminal in the page (plans/035-tui-in-browser.md). The browser's
-// half is web/terminal.js, a hook on an element of its own tag, <qore-terminal>.
-//
-//   Terminal { id: term }
-//   Gallery { ttyDevice: term.device }          // a Tui Screen, in a file of its own
-//
-//   Terminal { id: log; onTyped: (text) => serial.write(text) }
-//   … log.write(serial.readAll())
+// `Terminal {}`: a terminal in the page (docs/wui/README.md, Terminal). The browser's half is
+// web/terminal.js, a hook on an element of its own tag, <qore-terminal>.
 //
 // Output goes out while a browser shows the element, gathered for a moment, and no
 // further ahead than the browser has shown (it reports that). One that is new, was

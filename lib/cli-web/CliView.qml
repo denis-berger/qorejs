@@ -1,56 +1,28 @@
-// CliView — the web projection of a CLI core (plans/done/024-cli-wui.md), the third
-// front-end over lib/cli.js after the line host (cli-tui.qml) and the terminal
-// view (cli-view.qml). Pure QML over `Wui` elements — zero C++, zero
-// `require` of cli.js: it only talks to the core's public surface
-// (root/node/exec/subscribe/help), the same contract cli-view.qml uses.
+// CliView: a cli.js command tree as a web page (docs/wui/cli-web.md), the third front-end after
+// cli-tui.qml and cli-view.qml.
 //
-//   import Wui
-//   import CliWeb
-//   Page {
-//       Router { id: router }
-//       Component.onCompleted: page.core = ...   // the DOC builds the core
-//       CliView { core: page.core; path: router.path }
-//   }
+// It drives the MODEL only, core.exec(path, verb, opts), never the line grammar (dispatch). That keeps
+// `js`, a verb that evaluates JavaScript, out of a browser's reach: a security boundary.
 //
-// The cli path IS the URL: nav links are plain <a href="#/net/interface">, so
-// hash or Path mode, back/forward and deep links all work with no navigation
-// code here (`linkPrefix` picks "#" vs ""). The view is router-agnostic —
-// it never navigates, it renders `path`.
+// `readOnly` means the write controls are never CREATED, not hidden: the DOM is a tree on the server,
+// and a hostile client can click a hidden control, not an absent one. So every write subtree is
+// in a Repeater with a count for its model (0 when readOnly).
 //
-// Read: nav, table, singleton, container index, help pane, live refresh
-// (subscribe push + opt-in poll). Write: a schema-driven form for add/set and
-// typed verbs (one widget per field type, readOnly fields shown disabled and
-// never submitted, only DIRTY fields submitted on set — echoing the whole row
-// would re-fire every NOTIFY and overwrite a concurrent edit), field errors
-// under their field, per-row remove behind an inline confirm, a button per
-// custom verb (a free-form verb takes one args line), export into the output
-// pane. A write names its row by id (core `ids`, §4.1), never by index.
-//
-// `readOnly` means the write controls are never CREATED, not hidden: every
-// write subtree sits behind a count-model Repeater (0 when readOnly). The DOM
-// is a server-side tree — a hidden control is clickable by a hostile client,
-// an absent one is not (§2.4).
-//
-// The view drives the MODEL only: core.exec(path, verb, opts), never the line
-// grammar (dispatch). That keeps `js` (a grammar verb that evals arbitrary JS)
-// unreachable from a browser by construction — a security boundary, not a
-// style choice (plans/done/024-cli-wui.md §2.3).
+// It never navigates: it renders `path`, and its links are plain <a>s for the document's Router.
 import QtQml
 import Wui
 
 Div {
     id: root
     classes: ["cliweb"]
-    // The module's own stylesheet, embedded in the plugin and served by the
-    // --serve-web host (plans/020-wui.md §9.14). Retune via --cliweb-* custom
-    // properties in the app's stylesheet; `styles: []` drops it entirely.
+    // Out of web/ of this module. `styles: []` drops it.
     styles: ["_qore/mod/CliWeb/cli.css"]
 
     // ---- API ---------------------------------------------------------------
     property var core: null
     property string path: "/"          // from the doc's Router; "" is the root
     property string linkPrefix: "#"    // "#" hash mode, "" for Router.Path
-    property bool readOnly: false      // write controls never created (§2.4)
+    property bool readOnly: false      // write controls never created
     property var verbs: "all"          // custom verbs offered: "all"|"none"|[names]
     property int pollMs: 0             // pull-only backends (array/sql/live)
 
@@ -85,9 +57,8 @@ Div {
     }
     property bool hasFreeVerb: verbList.some(function (cv) { return !cv.schema })
 
-    // The backend's optional `caps` hint ({add, update, remove}; absent =
-    // supported): a read-only live node gets no add/edit/remove controls at
-    // all, instead of controls whose every use fails.
+    // The backend's optional `caps` ({add, update, remove}; absent: supported): no controls whose
+    // every use fails.
     function can(verb) {
         var c = current && current.backend ? current.backend.caps : null
         return !c || c[verb] !== false
@@ -114,9 +85,7 @@ Div {
             unsub = core.subscribe(normPath, refresh)
     }
 
-    // Re-read the current node. A push (subscribe) or poll lands here; the
-    // keyed Repeater + the sync core's value dedup keep an unchanged re-print
-    // from costing any frame.
+    // Reads the node again, after a push or a poll. When nothing has changed that costs no frame.
     function refresh() {
         if (!current || current.kind === 'container') { items = []; return }
         var env = core.exec(normPath, 'print', {})
@@ -130,7 +99,6 @@ Div {
     }
 
     // ---- writes ------------------------------------------------------------
-    // Every write goes through core.exec — the model layer, never dispatch.
 
     function prefill(field, v) {
         if (field.type === 'bool') return v === true
@@ -160,7 +128,7 @@ Div {
         formIds = null
         openForm("add", current.schema, orig)
     }
-    // Pre-fill from the row the user SAW (rowData), and target it by its id.
+    // Filled from the row the user SAW (rowData), and aimed at it by its id, never by its index.
     function openSet(row) {
         if (current.kind === 'resource' && (!row || row.id === undefined)) {
             formErr = ""
@@ -204,8 +172,9 @@ Div {
             if (formMode === "verb") {
                 if (v !== "") params[f.name] = v
             } else if (v !== formOrig[f.name]) {
-                // add: an empty field is "not given" (defaults/required apply);
-                // set: a cleared field is a real edit.
+                // Only what was edited: the whole row would notify for every field, and overwrite
+                // what somebody else changed meanwhile. Empty is "not given" in add (defaults and
+                // `required` apply), and an edit in set.
                 if (formMode === "add" && v === "") continue
                 params[f.name] = v
             }
@@ -240,8 +209,8 @@ Div {
         report(core.exec(normPath, 'remove', { ids: [row.id] }), true)
     }
 
-    // A verb/remove result: text (or the first error) into the output pane,
-    // then re-read — the write may have changed the rows.
+    // The result of a verb or remove (text, or the first error) goes to the output pane. The write may
+    // have changed the rows: they are read again.
     function report(env, quietOk) {
         var mine = ++reports
         if (env && env.pending) {
@@ -283,8 +252,7 @@ Div {
     Div {
         classes: ["cliweb-body"]
 
-        // Left: the command tree as links. Plain <a>s — the browser navigates
-        // natively, the doc's Router follows, `path` comes back around.
+        // The command tree as links.
         Nav {
             classes: ["cliweb-nav"]
             Repeater {
@@ -297,22 +265,20 @@ Div {
             }
         }
 
-        // Right: the selected node.
+        // The selected node.
         Main {
             classes: ["cliweb-main"]
 
             H2 { text: root.normPath }
 
-            // No such node (a stale deep link): say so, don't render a table.
+            // No such node: a stale deep link.
             P {
                 classes: ["cliweb-error"]
                 visible: !root.current
                 text: "no such node: " + root.normPath
             }
 
-            // Write toolbar: add (resource) / edit (singleton), one button per
-            // custom verb (+ the args line for free-form ones), export.
-            // Count-model Repeater: readOnly => never created (§2.4).
+            // The write toolbar.
             Repeater {
                 model: root.writable && root.current ? 1 : 0
                 delegate: Div {
@@ -357,10 +323,7 @@ Div {
                 }
             }
 
-            // resource + singleton: the table. Rows are exec('print').items
-            // keyed by row id (plans/done/024-cli-wui.md §4.1) — an untouched row costs
-            // nothing on a re-print, and a write names its row by id, never an
-            // index into this table.
+            // Resource and singleton: exec('print').items, keyed by row id.
             Div {
                 id: tablePane
                 classes: ["cliweb-tablepane"]
@@ -386,20 +349,16 @@ Div {
                             delegate: Tr {
                                 id: row
                                 classes: ["cliweb-row"].concat(confirming ? ["confirming"] : [])
-                                // Capture the row before the nested Repeater's
-                                // modelData (a schema field) shadows it.
+                                // Before a schema field of the nested Repeater hides modelData.
                                 property var rowData: modelData
-                                // Inline remove confirm (no dialog element):
-                                // per-delegate state, which the keyed Repeater
-                                // keeps across re-prints.
+                                // Per delegate: the keyed Repeater keeps it when rows are read again.
                                 property bool confirming: false
                                 Repeater {
                                     model: root.current && root.current.schema ? root.current.schema : []
                                     delegate: Td {
                                         property var v: row.rowData[modelData.name]
                                         property bool isBool: modelData.type === 'bool'
-                                        // Bool cells carry a class, not a colour:
-                                        // the tint lives in the page's CSS (§3).
+                                        // A class, not a colour: the tint is the stylesheet's.
                                         text: isBool ? (v ? "true" : "false")
                                              : (v === undefined || v === null ? "" : String(v))
                                         classes: isBool ? (v ? ["on"] : ["off"]) : []
@@ -432,8 +391,7 @@ Div {
                                                     classes: ["cliweb-yes"]
                                                     visible: row.confirming
                                                     text: "yes"
-                                                    // A forged click without the confirm
-                                                    // step does nothing.
+                                                    // Not without the confirm: a click can be forged.
                                                     onClicked: if (row.confirming) { row.confirming = false; root.removeRow(row.rowData) }
                                                 }
                                                 Button {
@@ -462,15 +420,13 @@ Div {
                 }
             }
 
-            // The form: add / set / a typed verb, one widget per field type.
-            // Created only while open (and never when readOnly).
+            // The form: add, set or a typed verb. Created only while open.
             Repeater {
                 model: root.writable && root.formMode !== "" ? 1 : 0
                 delegate: Form {
                     classes: ["cliweb-form", "mode-" + root.formMode]
-                    // Enter in a field: the browser's implicit submission
-                    // clicks the submit button (handled => preventDefault, no
-                    // native submit); a bare submit event funnels here too.
+                    // Enter in a field: the browser clicks the submit button. A bare submit event
+                    // ends here, too.
                     onSubmitted: root.submitForm()
                     H3 {
                         text: root.formMode === "add" ? "add"
@@ -543,14 +499,13 @@ Div {
                 }
             }
 
-            // Verb / export / remove output.
             Pre {
                 classes: ["cliweb-output", root.outOk ? "ok" : "err"]
                 visible: root.outText !== ""
                 text: root.outText
             }
 
-            // container: child index — links keep the URL the navigation model.
+            // Container: its children.
             Div {
                 visible: !!root.current && root.current.kind === 'container'
                 Ul {
@@ -567,7 +522,7 @@ Div {
                 }
             }
 
-            // help pane: the node's help text (field list + verbs), raw.
+            // The node's help text.
             Aside {
                 classes: ["cliweb-help"]
                 Pre { text: root.core && root.current ? root.core.help(root.normPath) : "" }
@@ -575,7 +530,7 @@ Div {
         }
     }
 
-    // Optional poll for pull-only backends (array/sql/live have no onChanged).
+    // For backends without a change signal (array, sql, live).
     Timer {
         interval: root.pollMs > 0 ? root.pollMs : 1000
         repeat: true

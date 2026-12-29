@@ -16,8 +16,8 @@ WuiElement::WuiElement(QObject* parent) : QObject(parent) {}
 
 WuiElement::~WuiElement()
 {
-    // A child outliving this element (reparented elsewhere) must not keep a
-    // dangling parent pointer; nor may a Repeater slot.
+    // A child outliving this element (reparented elsewhere) must not keep a dangling pointer to it,
+    // nor may a slot.
     for (WuiElement* c : std::as_const(m_children))
         if (c->m_parentElement == this)
             c->m_parentElement = nullptr;
@@ -42,9 +42,7 @@ void WuiElement::appendData(QQmlListProperty<QObject>* list, QObject* obj)
             old->rebuildChildren();        // one parent at a time
         }
         self->m_slots.append(el);
-        // No setParent() here: this runs mid-creation inside the QML object
-        // creator, which owns parenting (the DBus export lesson). A destroyed
-        // child is dropped from the list instead.
+        // No setParent() here: this runs inside the QML object creator, which owns parenting.
         connect(el, &QObject::destroyed, self, &WuiElement::childGone);
         self->rebuildChildren();
     } else if (auto* r = qobject_cast<WuiSlot*>(obj)) {
@@ -80,7 +78,7 @@ void WuiElement::rebuildChildren()
             for (WuiElement* d : r->items()) {
                 d->m_parentElement = this;
                 next.append(d);
-                bySlot.insert(d, r);       // §9.18a: the registry's route lookup
+                bySlot.insert(d, r);       // the registry's route lookup
             }
         } else {
             auto* el = static_cast<WuiElement*>(s);
@@ -104,9 +102,8 @@ void WuiElement::dropSlot(WuiSlot* r)
 
 void WuiElement::childGone(QObject* child)
 {
-    // Called from ~QObject: the object is no longer a WuiElement, so it is
-    // matched by address only, and dropped from the slots BEFORE the
-    // re-expansion casts anything.
+    // Called from ~QObject: no WuiElement any more, so it is matched by address, and out of the slots
+    // BEFORE they are expanded, which casts them.
     m_resources.removeAll(child);
     if (m_slots.removeAll(child))
         rebuildChildren();

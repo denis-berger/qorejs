@@ -1,15 +1,11 @@
 <!doctype html>
 <!--
-  The auto-generated device page (plans/020-wui.md §11.1, page source 3): rendered
-  entirely client-side from the device's `iface` frame — a form over its
-  properties, a button per method, live signal and log tails. Served from qrc
-  at `/` when the device names no web root, and always at `/_auto/` (the
-  rescue panel when a custom page breaks). Carries no device data itself:
-  everything arrives over the WebSocket.
+  The generated device page, made in the browser from the device's `iface` frame: a form over its
+  properties, a button per method, live signals and log. Served at `/` when the device names no web
+  root, and always at `/_auto/`, for when a custom page breaks.
 
-  Every device-supplied string goes in via textContent, never innerHTML — the
-  values are data from the device, and a log message is attacker-reachable on
-  any device that logs what it is sent.
+  Every string from the device goes in via textContent, never innerHTML: an attacker can reach the
+  log of any device that logs what it is sent.
 -->
 <html lang="en">
 <head>
@@ -193,9 +189,8 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
     var builtFor = "";       // interface hash the DOM was built from
 
     // --- property controls -------------------------------------------------
-    // The control kind comes from the DECLARED metaobject type. A QML `var`
-    // property is declared QVariant, which says nothing — those fall back to the
-    // live value's JS type, the same test the device host uses to stream it.
+    // The kind comes from the DECLARED type. A QML `var` is a QVariant, which says nothing: there it
+    // is the JS type of the value, as in the device host.
     function kindOf(p, v) {
         if (p.values && p.values.length) return "enum";
         if (p.type === "bool") return "bool";
@@ -260,8 +255,7 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
             }
             return;
         }
-        // Client-authoritative while focused (wui §9.1a): never yank a field
-        // out from under the operator's cursor; blur re-syncs it.
+        // Not while the operator is in it; blur brings it up to date.
         if (document.activeElement === n && n.tagName === "INPUT" && n.type !== "checkbox") return;
         if (c.kind === "bool") n.checked = !!v;
         else n.value = (v === undefined || v === null) ? "" : String(v);
@@ -285,9 +279,8 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
     }
 
     // --- methods -----------------------------------------------------------
-    // QML functions are QVariant-typed end to end, so an argument field takes
-    // JSON (42, true, "x", [1,2]) and falls back to the raw text — typing `on`
-    // means the string "on", not a parse error.
+    // Arguments of QML functions have no type, so a field takes JSON (42, true, "x", [1,2]) and
+    // anything else as text: `on` is the string "on".
     function parseArg(text, type) {
         if (INT_TYPES.indexOf(type) >= 0 || REAL_TYPES.indexOf(type) >= 0) {
             var n = Number(text);
@@ -351,8 +344,7 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
     dev.on("status", function (s) {
         var pill = $("status");
         pill.textContent = s; pill.className = "pill " + s;
-        // Veil + drop (wui §9.13a): nothing typed during an outage is queued,
-        // so the page must not look interactive while disconnected.
+        // Nothing typed during an outage is queued: the page must not look as if.
         var veil = $("veil");
         veil.className = (s === "open") ? "" : "on";
         $("veil-text").textContent = STATUS_TEXT[s] || s;
@@ -362,10 +354,8 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
         if (s === "open") showWho();
     });
 
-    // Refused: offer the login form only if the device actually takes one
-    // (a session is "required"). A device with no credentials, or a session
-    // that is valid but whose principal the device still refused, keeps the
-    // plain message — a token would not change anything.
+    // Refused. The login form only where a session is "required": without credentials, or with a valid
+    // session whose principal the device refused, a token would change nothing.
     function offerLogin() {
         dev.session().then(function (st) {
             if (dev.status !== "unauthorized" || st.auth !== "required") return;
@@ -388,8 +378,7 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
         }).then(function () { btn.disabled = false; });
     });
 
-    // Who the page is acting as. An authz device says so in `welcome`; a
-    // device gated by a single token does not, so ask the session route.
+    // Who the page is acting as. A device with a single token does not say so in `welcome`.
     function showWho() {
         dev.session().then(function (st) {
             var p = dev.principal || (st.auth === "session" ? st.principal : "");
@@ -444,8 +433,7 @@ h2 select { width: auto; font-size: 12px; padding: 1px 4px; text-transform: none
 
     dev.on("error", function (e) { flashError(e.msg || e.code || "error"); });
 
-    // The controls were built for the old interface; the page is regenerated
-    // from the new one by simply loading again.
+    // The controls were built for the old interface.
     dev.on("interfaceChanged", function () { setTimeout(function () { location.reload(); }, 800); });
 
     $("loglevel").addEventListener("change", function () {

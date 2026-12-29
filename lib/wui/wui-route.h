@@ -7,19 +7,13 @@
 class WuiPage;
 class WuiRouter;
 
-// A delegate that exists only while the Router's path matches `path` (plans/
-// 020-wui.md §5.3): created when the route becomes active, destroyed when it stops
-// — a page the user is not on costs no nodes and no bindings. A slot, like
-// Repeater: it takes its place among its parent's children.
+// A delegate that exists only while the Router's path matches `path`: a page the user is not on costs
+// no nodes and no bindings. A slot, like Repeater.
 //
-//   Route { path: "/";          delegate: Home {} }
-//   Route { path: "/todo/:id";  delegate: Div { text: "todo " + params.id } }
-//
-// Captures reach the delegate as `params` (a context property, or its own
-// declared `params` property); moving between two matching paths (/todo/1 ->
-// /todo/2) keeps the delegate and updates `params`. Routes are independent:
-// two that match both show. A delegate that navigates while it is created (a
-// redirect in its Component.onCompleted) is never shown.
+// Captures reach the delegate as `params` (a context property, or one it declares itself). Moving
+// between two matching paths (/todo/1 -> /todo/2) keeps the delegate and updates `params`. Routes are
+// independent: two that match both show. A delegate that navigates while it is created (a redirect in
+// its Component.onCompleted) is never shown.
 class WuiRoute : public WuiSlot {
     Q_OBJECT
     QML_NAMED_ELEMENT(Route)
@@ -40,8 +34,7 @@ public:
     void setDelegate(QQmlComponent* d);
     bool active() const { return m_item != nullptr; }
     QVariantMap params() const { return m_params; }
-    // The live delegate root, or null — the sync core maps a viewer's location
-    // to the subtree it projects (§9.18a).
+    // The live delegate root, or null.
     WuiElement* delegateItem() const { return m_item; }
 
     void componentComplete() override;

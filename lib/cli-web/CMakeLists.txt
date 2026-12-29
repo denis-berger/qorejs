@@ -1,17 +1,8 @@
-# ----------------------------------------------------------------------------
-# CliWeb — the web projection of a CLI core (plans/done/024-cli-wui.md), as a pure-QML
-# composition over the `Wui` widget world. Zero C++: it ships only CliView.qml
-# (`import Wui`), the same packaging as LogView (over Tui+Log). The served
-# document builds its own cli.js core (a QJSValue never crosses session
-# engines) and hands it to CliView, which drives only the model layer
-# (exec/subscribe — never the line grammar). Loadable by any QML host that has
-# Wui on its import path.
-# ----------------------------------------------------------------------------
+# CliWeb: a CLI core as a web page (docs/wui/cli-web.md), QML over Wui without any C++.
 file(GLOB CLIWEB_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.qml")
-# Browser-side assets (plans/020-wui.md §9.14): embedded at :/qt/qml/CliWeb/web/,
-# which `qorejs --serve-web` serves at /_qore/mod/CliWeb/ — only a module's
-# `web/` folder is ever served, never its QML.
+# For the browser: `--serve-web` serves web/ at /_qore/mod/CliWeb/. Only that folder of a module is
+# ever served, never its QML.
 file(GLOB CLIWEB_WEB RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/web/*")
 
