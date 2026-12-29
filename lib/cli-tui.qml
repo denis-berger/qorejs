@@ -2,31 +2,20 @@ import QtQml
 import Tui
 import "modal-host.js" as ModalHost
 
-// Tui line front-end for the hierarchical CLI framework (lib/cli.js), the
-// sequencing-step-5 host: the *line* CLI, hosted full-terminal in a Tui
-// InlineRegion (scrollback transcript above a bottom prompt line) rather than
-// the cooked-mode reader. It is the direct sibling of app/qorejs/repl-tui.qml —
-// same InlineRegion + Input machinery — but drives a CLI `core` (the object
-// cli.tree() returns) through its four-call surface instead of the `repl`
-// global: prompt() / dispatch(line) / complete(line, cursor). Because a CLI
-// core is a peer to the REPL core (same {prompt, dispatch, complete, help}
-// shape), any front-end that hosts one hosts the other.
-//
-// The core is passed in as `core` (cli.runTui does the createObject wiring).
-// This file relies only on the Tui plugin + the injected core object, so it
-// loads under any QML host, but in practice qorejs launches it.
+// lib/cli-tui.qml — the line front-end of a CLI tree (lib/cli.js), put up by cli.runTui(). It is
+// app/qorejs/repl-tui.qml with the tree in place of the `repl` global.
 InlineRegion {
     id: root
     regionHeight: 1
 
-    // The CLI core: { prompt(), dispatch(line)->string, complete(line,cur), ... }.
+    // What cli.tree() returns.
     property var core: null
 
-    // In-memory history (oldest first); histIdx -1 == editing a fresh line.
+    // The oldest first; histIdx -1: a new line.
     property var    history: []
     property int    histIdx: -1
     property string draft: ""
-    // Tab de-dup: don't re-flood the transcript on a repeated Tab (see repl-tui).
+    // A second Tab with nothing new prints nothing.
     property string lastTabLine: ""
     property string lastTabShown: ""
 
@@ -45,9 +34,7 @@ InlineRegion {
         inp.cursorPosition = text.length;
     }
 
-    // `ls`-style column formatter for a candidate list (lifted from repl-tui):
-    // each column only as wide as its own widest entry, column count maximized
-    // to fit the terminal width.
+    // The candidates in columns, as `ls` does it: as many as fit.
     function fmtColumns(cands) {
         var n = cands.length;
         if (n === 0)
@@ -95,15 +82,9 @@ InlineRegion {
         return lines.join("\n");
     }
 
-    // --- modal TUI launched from a verb (core.openModal) --------------------
-    //
-    // The open/close mechanics live in lib/modal-host.js, shared with
-    // app/qorejs/repl-tui.qml's tui.open() (same contract: `signal done(var
-    // result)`, one close funnel, never Qt.quit(), optional interceptCtrlC /
-    // hostKeyPressed members). What is specific to this front-end is the
-    // deferral: a verb runs synchronously inside core.dispatch(), inside
-    // onAccepted below, so the request is parked and opened from a
-    // zero-interval Timer — the tree is only touched once the dispatch unwound.
+    // --- a document over the prompt (core.openModal) ------------------------
+    // lib/modal-host.js does it. A verb runs in core.dispatch(), in onAccepted below, so the
+    // request waits for a Timer until that is over.
     property var modalSpec: null       // built in Component.onCompleted (ids)
     property var pendingModal: null    // {url, props, settle, fail}
 
@@ -123,9 +104,7 @@ InlineRegion {
         ModalHost.open(root.modalSpec, req.url, req.props, req.settle, req.fail);
     }
 
-    // Cancel a request that has not opened yet (Ctrl-C in the one-loop-turn
-    // window before the Timer fires — e.g. a key batched with the line that
-    // requested the modal). Fails the request; the session stays up.
+    // Ctrl-C before the Timer has fired, as when the key came together with the line.
     function cancelPendingModal(reason) {
         var req = root.pendingModal;
         if (!req) return;
@@ -153,10 +132,7 @@ InlineRegion {
             root.core.setModalHandler(root.openModal);
     }
 
-    // Ctrl-C. While a modal is up (or one loop turn from opening) it cancels
-    // the modal, not the session — a stuck modal must not be a reason to lose
-    // the CLI. (A modal that sets interceptCtrlC: false never gets here: the
-    // key goes to the widget.)
+    // Ctrl-C cancels a modal and leaves the session as it is.
     quitOnInterrupt: false
     onInterrupted: {
         if (ModalHost.isUp(root.modalSpec)) { root.closeModal(undefined, "interrupted"); return; }
@@ -198,15 +174,12 @@ InlineRegion {
                 if (!root.core)
                     return;
 
-                // Echo the entered line under the CURRENT prompt (dispatch may
-                // change the path / mode and thus the prompt for the next line).
+                // With the prompt of now: the line may change it.
                 root.log(root.core.prompt() + line);
 
                 root.show(root.core.dispatch(line, root.show));
                 root.refreshPrompt();
 
-                // Record history (skip an immediate duplicate). Blank lines and
-                // JS-mode continuations aren't worth recalling.
                 var trimmed = line.replace(/^\s+|\s+$/g, "");
                 if (trimmed !== "" &&
                     (root.history.length === 0 ||
@@ -235,9 +208,6 @@ InlineRegion {
                 }
             }
 
-            // Tab: context-sensitive completion via core.complete — child names
-            // + verbs at a path, mirroring the '?' help. Extends the common
-            // prefix inline; lists candidates in the transcript when ambiguous.
             onTabPressed: {
                 if (!root.core) return;
                 if (inp.text !== root.lastTabLine) {
@@ -249,18 +219,14 @@ InlineRegion {
                     return;
                 var tail = inp.text.slice(inp.cursorPosition);
                 if (comp.candidates.length === 1) {
-                    // Unique match: complete the word fully. Add a trailing space
-                    // bash-style so the next Tab advances to the next token —
-                    // EXCEPT when the candidate already ends with '/' (a container:
-                    // keep the cursor right after the slash so Tab keeps drilling
-                    // into the subtree).
+                    // With a space behind it, so that the next Tab goes on with the next word,
+                    // but not after the '/' of a folder.
                     var full = comp.candidates[0];
                     var endsSlash = full.charAt(full.length - 1) === "/";
                     var sep = (endsSlash || tail.charAt(0) === " ") ? "" : " ";
                     inp.text = inp.text.slice(0, comp.start) + full + sep + tail;
                     var cur = comp.start + full.length + sep.length;
-                    // If we added no separator but a space already followed, step
-                    // over it (not after a '/', where the cursor stays put).
+                    // A space that is there already is stepped over.
                     if (sep === "" && !endsSlash && tail.charAt(0) === " ")
                         cur += 1;
                     inp.cursorPosition = cur;
@@ -269,8 +235,6 @@ InlineRegion {
                     return;
                 }
                 if (comp.common.length > comp.prefix.length) {
-                    // Ambiguous but a longer shared prefix — extend inline, no
-                    // trailing space (more than one candidate still matches).
                     inp.text = inp.text.slice(0, comp.start) + comp.common + tail;
                     inp.cursorPosition = comp.start + comp.common.length;
                     root.lastTabLine = inp.text;

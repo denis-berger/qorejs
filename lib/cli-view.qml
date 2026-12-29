@@ -1,21 +1,8 @@
-// lib/cli-view.qml — schema-driven TUI projection of a CLI core (step 6).
+// lib/cli-view.qml — a CLI tree (lib/cli.js) on the full screen, put up by cli.runView(): the
+// nodes on the left, the rows of the selected one on the right, forms for `set` and `add`.
 //
-// The second front-end over the CLI model (lib/cli.js), after the line host
-// (cli-tui.qml). Where the line host is a 1-row InlineRegion driving
-// prompt/dispatch/complete (request/response, never subscribes), this is a
-// fullscreen Screen that walks the WHOLE command tree with no line grammar:
-//
-//   container   → Tui.Tree node (drill in)
-//   resource    → Tui.Table (rows = exec('print'), columns from node.schema)
-//   singleton   → same Table (a 1-row resource, per cli.js)
-//   set / add   → modal Popup form, one widget per schema field type
-//
-// Live refresh: core.subscribe(path, refresh) pushes out-of-band changes (a
-// qobject NOTIFY signal fires for any write — CLI `set` or direct JS alike);
-// `r` re-reads manually; opts.pollMs (passed via runView) adds a poll Timer for
-// pull-only backends (array/sql/live have no onChanged). Loaded by cli.runView
-// (createComponent + createObject({core,startPath,pollMs}) + setInterval pin),
-// the sibling of runTui. qorejs-only (needs a TTY).
+// It reads the rows again when the backend tells of a change (core.subscribe()), with `r`, and
+// every pollMs for backends that cannot tell.
 import QtQml
 import Tui
 
@@ -27,16 +14,13 @@ Screen {
     property string startPath: "/"
     property int pollMs: 0
 
-    // Current right-pane target.
     property string currentPath: "/"
     property var current: null          // the resolved node
     property var unsub: null            // current core.subscribe handle
 
-    // The Table's selected row, exposed for a host (programmatic deep-select)
-    // and for headless driving (the cursor an out-of-process test asserts on).
+    // For a host and for the tests.
     property int tableRow: tbl.currentIndex
     function setTableRow(i) { tbl.currentIndex = i }
-    // The detail line's text, for headless driving (e.g. the set-refusal hint).
     property alias hint: detailHint.text
 
     // Modal form state (set/add share one Popup).
@@ -49,9 +33,8 @@ Screen {
     property var formIds: null          // resource set only: [id] of the row being edited
     property var submitCb: null         // (values) -> envelope
 
-    // ---- navigation Tree model: walk core.root once ------------------------
+    // ---- the tree ----------------------------------------------------------
     function buildTreeModel(node, accPath) {
-        // accPath = absolute path of `node` ("/" for root).
         var entry = { label: node.name === "" ? "/" : node.name, data: accPath, expanded: true }
         if (node.kind === 'container' && node.children) {
             entry.children = []
@@ -64,10 +47,8 @@ Screen {
         return entry
     }
 
-    // ---- column defs + styled items from a node's schema -------------------
-    // Width = max(header, widest RAW cell value) + 2, floored at 8, capped at 32
-    // so a short header over long data (e.g. mac=aa:bb:cc:00:00:01) no longer
-    // clips. Capped so one runaway value can't blow the column past the screen.
+    // ---- the table ---------------------------------------------------------
+    // As wide as its header and its values need, between 8 and 32.
     function cellText(v) {
         if (v === undefined || v === null) return ""
         if (typeof v === "object") return v.text || ""   // styled {text,...} (defensive)
@@ -90,9 +71,7 @@ Screen {
         }
         return out
     }
-    // Bool cells tint green/red (true/false) to match the line renderer's
-    // open-q #8 coloring — the per-cell-styling Table feature in action. Other
-    // cells stay plain (Table stringifies them).
+    // true and false in green and red, as in the line CLI.
     function styledItems(items, schema) {
         var boolFields = {}
         for (var i = 0; i < schema.length; i++)
@@ -126,10 +105,8 @@ Screen {
             root.unsub = core.subscribe(path, refresh)
     }
 
-    // resetSelection=true (node switch) snaps the cursor to row 0; false
-    // (push/poll/manual `r`) PRESERVES it across the model reassign, clamped to
-    // the new count — otherwise a live NOTIFY mid-browse jumps the selection
-    // back to row 0 (the cursor jump pollMs avoids; push hits the same path).
+    // For another node the cursor goes to the first row, else it stays where it is, as far as
+    // there are rows.
     function refresh(resetSelection) {
         if (!root.current) return
         var k = root.current.kind
@@ -154,7 +131,7 @@ Screen {
         }
     }
 
-    // ---- modal form: set / add ---------------------------------------------
+    // ---- the form for set and add ------------------------------------------
     function openSetForm() {
         if (!root.current) return
         if (root.current.kind === 'container' || !can('update')) {
@@ -162,24 +139,14 @@ Screen {
             return
         }
         var schema = root.current.schema
-        // Read the RAW item (exec('print')), not tbl.currentItem: the table
-        // holds styled rows (bool -> {text,fg}), which would corrupt the form
-        // values and fail validation on submit.
-        //
-        // The row's IDENTITY comes from what the user sees (tbl.currentItem —
-        // styledItems copies `id` through untouched), and the raw values are
-        // looked up by that id. Indexing the fresh print by tbl.currentIndex
-        // would edit a neighbour if the list changed since the table was
-        // drawn; the id also rides to submit (`ids`, plans/done/024-cli-wui.md §4.1),
-        // so a change between open and OK cannot retarget the write either.
+        // The row is the one the user sees, by its id: the list may have changed since the
+        // table was drawn, and may change again before OK. Its values come from a new print,
+        // since the table has them as text with a color.
         var env = core.exec(root.currentPath, 'print', {})
         var items = (env && env.ok) ? env.items : []
         var seen = tbl.currentItem
         var rowId = seen ? seen.id : undefined
-        // A resource row with no id cannot be targeted by `set` at all (the
-        // ids selector skips id-less rows on purpose). Fail loud at OPEN with
-        // the reason, instead of submitting ids: [] and dying on a generic
-        // "no items match selector" after the user typed the edit.
+        // `set` cannot name such a row; better said now than after the user has typed.
         if (root.current.kind === 'resource' && rowId === undefined) {
             detailHint.text = "set unavailable: row has no id (backend rows missing the key field?)"
             return
@@ -207,7 +174,7 @@ Screen {
         return !caps || caps[what] !== false
     }
 
-    // No fields first: they are made anew then, with their values from here.
+    // No fields first: so they are made anew, with their values from here.
     function fillForm(schema, vals) {
         root.formSchema = []
         root.formOrig = Object.assign({}, vals)
@@ -242,13 +209,9 @@ Screen {
     function submitForm() {
         var v = ({})
         var s = root.formSchema
-        // Send only DIRTY fields: the form pre-fills every field at open (and
-        // Input's onTextChanged re-fires at open), so "undefined" can't mark
-        // "untouched". Without this a one-field `set` would echo the whole row
-        // back through update — re-firing every NOTIFY on a qobject and
-        // clobbering a concurrent external edit to a different field. Required
-        // fields in an add are caught by validateParams (update=false) if left
-        // untouched.
+        // Only what the user has changed: the others would be written too, over a change that
+        // came from elsewhere in the meantime. validateParams() finds a required one that is
+        // missing.
         for (var i = 0; i < s.length; i++) {
             var n = s[i].name
             if (root.formDirty[n]) v[n] = root.formValues[n]
@@ -268,24 +231,17 @@ Screen {
                 else if (!generic) generic = e.msg
             }
         }
-        // Always surface SOMETHING on failure: an ok:false with no errors used
-        // to leave the form open with no feedback (dead-end).
+        // Never nothing: the form stays open, and the user has to see why.
         if (!Object.keys(errs).length) errs._top = generic || "(set failed: no details)"
         root.formErrors = errs
         formScroll.scrollY = 0
     }
 
-    // Mutate IN PLACE (no reassign): a reassign emits the formValues change
-    // signal, which re-fires the Input `text:` binding -> textChanged -> this
-    // function -> reassign ... a binding loop the moment a field is PRE-FILLED
-    // (the set form: text goes "" -> "eth0", which emits). In-place mutation
-    // emits nothing, so the binding only runs once at form open (where
-    // openSetForm/openAddForm do the one reassign that populates it). submitForm
-    // reads the same object, so it still sees every keystroke.
+    // Written in place: a new object would run the binding of each field's `text` again, which
+    // ends here again, in a loop.
     //
-    // Dirty is what differs from the value at the start: the write that the binding does when
-    // the form opens is not (1500 ~ "1500"; without a value the field is ""), nor is what the
-    // user takes back.
+    // Changed is what differs from the value at the start. What the binding writes when the
+    // form opens does not (1500 and "1500", nothing and ""), nor what the user takes back.
     function setField(name, value) {
         var orig = root.formOrig[name]
         root.formValues[name] = value
@@ -307,7 +263,7 @@ Screen {
             Tui.flexGrow: 1
             spacing: 1
 
-            // Left: command tree.
+            // Left: the tree.
             Vbox {
                 width: 18
                 spacing: 0
@@ -324,7 +280,7 @@ Screen {
                 }
             }
 
-            // Right: detail (table or container hint).
+            // Right: the rows, or a hint for a container.
             Vbox {
                 Tui.flexGrow: 1
                 Tui.fillWidth: true
@@ -348,10 +304,7 @@ Screen {
         }
     }
 
-    // Global keys: a/r/? + Ctrl-D/Ctrl-C (Tree/Table don't consume plain letters).
-    // Global keys: e/a/r/? are single-letter verbs that work regardless of pane
-    // focus (Tree/Table don't consume plain letters), so the user needn't Tab to
-    // the table to edit. Tab still toggles the pane for Up/Down row navigation.
+    // Tree and Table do not take plain letters, so these work wherever the focus is.
     onKeyPressed: function (key, text) {
         if (key === 0x04) { Qt.quit(); return }             // Ctrl-D
         if (formPopup.open || helpPopup.open) return        // an open popup owns the keys
@@ -386,9 +339,7 @@ Screen {
     }
 
     // ---- set/add form popup ------------------------------------------------
-    // One widget stack per field, toggled by `visible` (avoids Loader/context
-    // uncertainty in V4). Widgets write through setField() so submit reads one
-    // map. readOnly fields are filtered out before open. The fields scroll when the screen is
+    // A widget of each kind per field, all but one hidden. The fields scroll when the screen is
     // too low for them; the message and the buttons are always there.
     Popup {
         id: formPopup
@@ -422,12 +373,7 @@ Screen {
                                     width: 40
                                     focus: true
                                     text: root.fieldText(root.formValues[field.name])
-                                    // Sync every keystroke (not on Enter) so a value
-                                    // typed then submitted via the OK button — without a
-                                    // field-committing Enter — still lands. Matches the
-                                    // Checkbox/List delegates (onToggled/onCurrentIndex
-                                    // Changed). Enter is a no-op commit here (text is
-                                    // already current); only OK submits.
+                                    // At every key: OK may be pressed without an Enter here.
                                     onTextChanged: root.setField(field.name, text)
                                 }
                                 Checkbox {
@@ -444,11 +390,7 @@ Screen {
                                     model: field.type === 'enum' ? root.enumLines(field) : []
                                     height: Math.min(5, model.length)
                                     currentIndex: Math.max(0, model.indexOf(root.fieldText(root.formOrig[field.name])))
-                                    // The currentIndex binding fires onCurrentIndexChanged
-                                    // at creation (index 0 -> the resolved row), which
-                                    // would commit a value the user never picked. `settled`
-                                    // gates that out: only a post-init navigation (a real
-                                    // user pick) commits.
+                                    // The first value of the binding is not the user's choice.
                                     property bool settled: false
                                     Component.onCompleted: settled = true
                                     onCurrentIndexChanged: if (settled)
@@ -476,17 +418,15 @@ Screen {
         }
     }
 
-    // Optional poll for pull-only backends (array/sql/live have no onChanged).
+    // For backends that cannot tell of a change.
     Timer {
         interval: root.pollMs > 0 ? root.pollMs : 1000
         repeat: true; running: root.pollMs > 0
         onTriggered: root.refresh()
     }
 
-    // Flat (DFS, all-expanded) index of a path in the nav model — mirrors the
-    // Tree's row order, so landing the cursor there drives selectNode via
-    // onCurrentIndexChanged. Computed from our own model (which carries `data`),
-    // since Tui.Tree.visibleRows() strips `data`.
+    // The row that the tree shows a path in, all nodes open. Tree.visibleRows() does not have
+    // the paths (`data`).
     function flatIndexOf(model, path) {
         var idx = -1
         function walk(nodes) {

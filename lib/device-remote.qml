@@ -1,19 +1,9 @@
-// Rung-5 device-state seam — CLIENT relay (plans/009-tui-remote.md §6.3).
+// `Remote` of the `State` module: the link to the device. It writes the state that comes in to
+// the generated proxies and sends their calls and writes; the document only imports `State`
+// (docs/tui/15-device-state.md). lib/device-proxy.js copies this file into the module as it is.
 //
-// A pragma-Singleton that hides the whole transport: it owns the WebSocket to
-// the device, applies inbound state to the generated proxies, forwards method
-// calls / property writes, and exposes only `connected` + `disconnected()` +
-// `interfaceChanged()` as `Remote`. The app document never sees any of
-// this — it just has `import State` (or `import Device`, the older name) and uses the proxies. "The import is the seam."
-//
-// Hand-written on purpose: this is transport, not interface. The generator
-// (lib/device-proxy.js) copies this file verbatim into the module it builds, so
-// every host — the example client host, a future `--remote-state` — shares it.
-//
-// The socket is NOT opened here. The host already connected it to fetch the
-// InterfaceDesc the proxies were generated from; it hands that live socket over
-// with adopt() — one client, one connection, whatever else the device is
-// serving at the time.
+// The host opens the socket, since it needs the interface to make the proxies, and hands it
+// over with adopt().
 pragma Singleton
 import QtQml
 
@@ -23,20 +13,18 @@ QtObject {
     property bool connected: false
     signal disconnected()
 
-    // Link status for the document to show (all read-only by convention; the
-    // relay writes them):
-    //   state      "connecting"   first dial, never up yet (offline start)
+    // The state of the link, for the document to show; only the relay writes it.
+    //   state      "connecting"   the first time, not up yet (started offline)
     //              "connected"
-    //              "reconnecting" down, a redial is in flight or scheduled
-    //              "offline"      down, nothing will redial (autoReconnect off)
-    //              "stale"        the device's interface changed — final
-    //   transport  "ws" | "wss" | "ble" | "local" (the same process)     endpoint  host:port, or the BLE name
-    //   link       transport detail while up — BLE {name, mtu}; else {}
-    //   lastError  why the link last went down ("" while up)
-    //   since      Date.now() of the last state change
-    //   attempts   redials since the link was last up
-    // link.phy follows the BLE link's PHY ("1M" | "2M" | "Coded"; tx/rx when
-    // they differ) — at link-up and on every change the device reports.
+    //              "reconnecting" down, tries again or will
+    //              "offline"      down, nothing tries again (autoReconnect is off)
+    //              "stale"        the device has another interface now: final
+    //   transport  "ws" | "wss" | "ble" | "local" (the same process)
+    //   endpoint   host:port, or the name of the BLE device
+    //   link       BLE: {name, mtu, phy}, phy "1M" | "2M" | "Coded", or tx/rx if they differ
+    //   lastError  why it went down, "" while up
+    //   since      Date.now() of the last change of `state`
+    //   attempts   to connect since it was last up
     property string state: "connected"
     property string transport: ""
     property string endpoint: ""
@@ -44,24 +32,16 @@ QtObject {
     property string lastError: ""
     property real since: Date.now()
     property int attempts: 0
-    // Redial by itself while down (off: the document decides, through
-    // reconnect()). The first redial comes reconnectDelay ms after the drop,
-    // each next one waits twice as long, capped at reconnectInterval — a
-    // device that blipped is back at once, one that is gone costs a dial
-    // every reconnectInterval. reconnectDelay >= reconnectInterval = a fixed
-    // period.
+    // Connect again without being asked: reconnectDelay ms after the end, then after twice the
+    // time, up to reconnectInterval.
     property bool autoReconnect: false
     property int reconnectDelay: 250
     property int reconnectInterval: 3000
-    // The device's interface no longer matches the proxies generated from it.
-    // Types are already compiled and cannot be regenerated in place — a document
-    // can surface this and the operator restarts the client.
+    // The types are compiled and cannot be made anew: the client has to be started again.
     signal interfaceChanged()
 
-    // objectId -> its proxy instances (a document may use a type more than
-    // once); request_id -> {resolve,reject}. The keys come
-    // off the wire: without a null prototype, an id of "__proto__" would write
-    // the device's values into Object.prototype.
+    // The keys come from the device. Without the null prototype an id "__proto__" would write
+    // its values into Object.prototype.
     property var _proxies: Object.create(null)
     property var _state: Object.create(null)   // objectId -> {prop: lastValue}, replayed on register
     property var _pending: Object.create(null)
@@ -75,12 +55,10 @@ QtObject {
     property bool _everUp: false
     property var _phyAsk: null      // {resolve, reject} of requestPhy() in flight
 
-    // Is the device still there? One that lost power or left the network closes
-    // nothing, and TCP notices after minutes: the document would go on showing old
-    // values as current. So a quiet link is asked ({t:"ping"}), and one that does
-    // not answer ({t:"pong"}) in time is given up. Not on a BLE link, which knows by
-    // itself, nor within one process; and a device that never answered one does not know the question.
-    // idleInterval 0 = never ask.
+    // A device that lost power or left the network closes nothing, and TCP notices after
+    // minutes. So a quiet link is asked ({t:"ping"}), and given up when no {t:"pong"} comes in
+    // time. Not one that knows by itself, and not a device that has never answered one: it does
+    // not know the question. idleInterval 0 = never ask.
     readonly property bool _knowsItself: transport === "ble" || transport === "local"
     property int idleInterval: 10000
     property int answerTimeout: 5000
@@ -116,8 +94,7 @@ QtObject {
         _answer.restart();
     }
 
-    // A new interval restarts a running Timer, so each attempt re-arms it
-    // with the next, longer delay.
+    // A new interval starts a running Timer anew.
     property Timer _redial: Timer {
         interval: Math.max(1, Math.min(root.reconnectInterval,
                                        root.reconnectDelay * Math.pow(2, root.attempts)))
@@ -137,11 +114,9 @@ QtObject {
         _setState(autoReconnect ? (_everUp ? "reconnecting" : "connecting") : "offline");
     }
 
-    // Takes over the host's socket. `hash` is the device's InterfaceDesc hash
-    // at codegen time (§10.14 version guard). `live` false = the socket is not
-    // open yet (offline start from a cached interface, wui-local-home §4):
-    // `connected` stays false until it comes up. `opts` are the open() options
-    // (TLS trust, credentials) — reconnect() must dial with the same ones.
+    // `hash`: of the interface that the proxies are made from. `live` false: the socket is not
+    // open yet (started offline, with the interface of the last time). `opts`: those of open(),
+    // for reconnect().
     function adopt(ws, url, hash, live, opts) {
         _ws = ws;
         _url = url || "";
@@ -177,9 +152,9 @@ QtObject {
         _ask();
     }
 
-    // `qorejs --serve-web --shared-state`: the state document runs in this process, and
-    // the host has put one end of a link to it into this engine. The state is here when
-    // the first proxy registers, in time for the first paint.
+    // `--serve-web --shared-state`: the state document runs in this process, and the host has
+    // put one end of a link to it into this engine. The state is here when the first proxy
+    // registers, in time for the first paint.
     Component.onCompleted: {
         if (typeof __qoreStateLink === "undefined") return;
         adopt(__qoreStateLink, "local:", "");
@@ -197,10 +172,8 @@ QtObject {
         if (was) disconnected();
     }
 
-    // Asks the BLE link for a PHY: "1m" | "2m" | "coded" | "coded/s2" |
-    // "coded/s8" | a set "2m,1m". The device carries it out (Web Bluetooth has
-    // no PHY control) within its --ble-phy-allow set. -> Promise {tx, rx};
-    // rejects off BLE, while down, or when the device refuses.
+    // "1m" | "2m" | "coded" | "coded/s2" | "coded/s8" | "2m,1m": a promise of {tx, rx}. The
+    // device does it, if its --ble-phy-allow lets it: Web Bluetooth has no control of the PHY.
     function requestPhy(want) {
         if (transport !== "ble") return Promise.reject(new Error("not a BLE link"));
         if (!connected) return Promise.reject(new Error("link down"));
@@ -234,10 +207,8 @@ QtObject {
         if (ask) ask.resolve({ tx: f.tx, rx: f.rx });
     }
 
-    // Re-opens the same endpoint after a disconnect — by the document, or by
-    // the relay itself with autoReconnect. A BLE page keeps one dial at a
-    // time itself (a gatt.connect() takes seconds); a ws dial still pending
-    // is replaced by the new one.
+    // A WebSocket that is still connecting is replaced; the page of a BLE link sees to it that
+    // there is one attempt at a time.
     function reconnect() {
         if (_stale || !_ws || !_url || connected) return;
         attempts++;
@@ -245,33 +216,26 @@ QtObject {
         _ws.open(_url, _opts);
     }
 
-    // Proxies self-register in their Component.onCompleted — which happens when
-    // the app document loads, i.e. AFTER the connect-time dump has arrived. Every
-    // applied value is therefore cached and replayed on registration; without it
-    // a property that never changes again (a device's `readonly model`) would
-    // stay at its zero value forever.
+    // Called from the Component.onCompleted of a proxy, when the state has long been sent: it
+    // gets the values that were kept.
     function register(id, obj) {
         if (!_proxies[id]) _proxies[id] = [];
         _proxies[id].push(obj);
         var cached = _state[id];
         for (var k in cached) _assign(obj, k, cached[k]);
     }
-    // ...and leave in their Component.onDestruction.
     function unregister(id, obj) {
         if (_proxies[id])
             _proxies[id] = _proxies[id].filter(function (p) { return p !== obj; });
     }
 
-    // Method call -> Promise, resolved by the correlated {t:"ret"} frame.
-    // Mirrors signalToPromise (promise.cpp): resolve fires from the ws.message
-    // signal handler, so microtasks drain (quirks #4/#33 satisfied).
+    // The promise is settled by the {t:"ret"} of that rid.
     function call(id, method, args) {
         var rid = ++_rid;
         var p = new Promise(function (resolve, reject) {
             root._pending[rid] = { resolve: resolve, reject: reject };
         });
-        // Down, a call would go nowhere and never settle: _failPending has
-        // already run for this drop. Reject THIS call only.
+        // _failPending() has already run for this end: nothing else would settle it.
         if (_stale || !_ws || !connected) {
             _failOne(rid, _stale ? "device interface changed" : "not connected");
             return p;
@@ -280,20 +244,15 @@ QtObject {
         return p;
     }
 
-    // Client-originated property write. The proxy takes the value at once: the
-    // device does not echo an accepted write back to its writer, only the value
-    // it ended up with if that is a different one (clamped, rounded, refused).
-    // Not while down: the write goes nowhere, and values are frozen (§10.8).
+    // The proxy takes the value at once. The device does not send it back, only another value
+    // that it ended up with (clamped, rounded, refused).
     function setProp(id, name, value) {
         if (_stale || !_ws || !connected) return;
         _ws.send(JSON.stringify({ t: "set", id: id, name: name, value: value }));
         _apply(id, name, value);
     }
 
-    // On disconnect (or a forced flush), reject every still-open call() promise
-    // so its .then/.catch settles — otherwise an in-flight call hangs forever
-    // (V4 swallows the unhandled rejection, quirk #17). Resolving/rejecting here
-    // is safe: it fires from the ws.closed signal handler, so microtasks drain.
+    // A promise that is never settled would keep its caller waiting for good.
     function _failPending(reason) {
         for (var rid in _pending) _failOne(rid, reason);
     }
@@ -311,8 +270,6 @@ QtObject {
         _each(id, function (pr) { root._assign(pr, name, value); });
     }
 
-    // The generated proxy declares every streamed property; warn (don't
-    // crash) about one it doesn't have, or a value of the wrong type.
     function _assign(pr, name, value) {
         try { pr[name] = value; }               // external write drives bindings
         catch (e) { console.warn("Device: cannot set", name + ":", e.message); }
@@ -325,8 +282,8 @@ QtObject {
         });
     }
 
-    // §10.14: a reconnect that lands on a changed device must fail cleanly, not
-    // half-bind. Values freeze at their last state (§10.8) and stay there.
+    // A device with another interface ends the link for good, instead of half fitting. The
+    // values stay as they were.
     function _checkIface(f) {
         if (!_hash || !f.hash || f.hash === _hash) return true;
         console.error("Device: interface changed (built for " + _hash +

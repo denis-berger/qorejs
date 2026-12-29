@@ -10,9 +10,8 @@
 #include <QVariant>
 #include <QtDebug>
 
-// The list of a Repeater (Tui and Wui): from its `model` to entries with a key each, and
-// from old and new keys to what happens to the rows (plans/020-wui.md §6.5,
-// plans/done/032-repeater-keeps-delegates.md).
+// The list of a Repeater, in Tui and Wui: from its `model` to entries with a key each, and from
+// old and new keys to what happens to the rows.
 namespace keyed {
 
 struct Entries {

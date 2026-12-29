@@ -1,7 +1,8 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 4 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
-`lib/tui`, `lib/tui-qml`, `lib/wui`, `lib/web`, `lib/cli-web`.
+Status: **started** (2026-12-29). Slices 0 to 5 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
+`lib/tui`, `lib/tui-qml`, `lib/wui`, `lib/web`, `lib/cli-web`, the files directly in `lib/`,
+`lib/keyed-list`.
 Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
@@ -50,13 +51,11 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 → 571 | done |
 | 3 | `lib/tui`, `lib/tui-qml` | 2,053 → 1,097 | done |
 | 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,424 → 932 | done |
-| 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,220 | |
+| 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,192 → 584 | done |
 | 6 | `lib/qt-bindings` | 2,490 | |
 | 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 500 | |
 | 8 | Tests: one helper for the 54 that drive a program on a pty (3,700 lines) | | |
 | 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
-
-Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines).
 
 ## Status record
 
@@ -104,3 +103,14 @@ Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines).
   both browser clients is `_stop("closed")`; three functions of `CliView` filled a form, one does now. Gone:
   `WuiSync::anyLive()`, `WuiRoute::delegateItem()`, and a check for `<dialog>` that `requestModal()` had made.
   Checks: 416 tests; the wasm build; the seven tests that take a browser, in Chrome.
+- **Slice 5** (2026-12-30): 14 files. `lib/cli.js` still told the open questions and steps of plan 018 it was
+  built from; what a user of it needs is in `docs/qorejs/15-cli.md`. The heads of the `bluez-*.js` files had
+  the rules that `docs/qorejs/06-qore-namespace.md` has. Wrong was what `splitPath()` said of "/": it is absolute.
+  Code: `lib/prompt-line.js` has the history and the columns that the prompts of the REPL and of the CLI each
+  had. In `cli.js` one way to build a node instead of four, one `evalJs()` and one `firstWord()` for the `js`
+  command, one loop for `export`; gone are `buildTree()`, `execFind()` and `pathToString()`, which did what
+  something else does. 2,050 lines are 1,683.
+  Checks: 417 tests, one of them new (`test-prompt-line.qml`); old and new `cli.js` give the same for 160,000
+  random lines (text, completion, help, prompt), old and new columns for 6,000 lists; the wasm build and seven
+  tests in Chrome.
+  Kept: three UTF-8 encoders (`qr.js`, `ble-frames.js`, `bluez-common.js`). Each file is loaded by itself.
