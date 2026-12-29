@@ -1,6 +1,7 @@
 # WUI on GitHub Pages — a demo that needs no installation
 
-Status: **slices 1 to 5 done** (2026-12-28), not published yet: that needs the owner. Decisions: §8.
+Status: **slices 1 to 5 done** (2026-12-28), **published** (2026-12-29, with v0.15.1):
+<https://denis-berger.github.io/qorejs/>. Open: Safari and a phone. Decisions: §8.
 Builds on the wasm host of `plans/027-wui-local-home.md` (§8.2) and on `--shared-state` of
 `plans/033-wui-web-app.md` (§5.2).
 
@@ -96,8 +97,7 @@ or from the last visit until the visitor presses Run.
   always in the workflow. Every example renders, no error on the console, a click works, an error
   message appears.
 
-Only the owner can do: push to GitHub (this clone has no GitHub remote) and choose "GitHub Actions"
-under Settings, Pages.
+A pushed tag `v*` publishes the page. The settings this needs once are in the status record, slice 2.
 
 ## 6. License
 
@@ -199,16 +199,17 @@ console, a refused sound; that was a Firefox extension of the KDE desktop, which
 
 Tried in a clean Debian 13 root made with `mmdebstrap`, without git as on GitHub: about 3 minutes with
 14 processors, 20 minutes of processor time, the page test passes in Debian's Chromium. The other
-wasm tests pass with that build, too. Not tried: the workflow itself, which needs GitHub.
+wasm tests pass with that build, too.
 
-Left for the owner, once:
+What the repository needs once, done by the owner on 2026-12-29:
 
-1. Push `master` to GitHub, with a tag or a run by hand of "pages".
+1. It is public.
 2. Settings, Pages, Source: "GitHub Actions".
 3. Settings, Environments, `github-pages`: a deployment rule for tags `v*`. GitHub recommends one
    for the default branch only, and a tag would then be refused.
 
-The links in `README.md`, `docs/wui/README.md` and the release notes lead nowhere until then.
+Published with v0.15.1 (`fe003db`), the first run of the workflow. `wasm-site-check.js` passes against the
+published page in Chrome, all steps.
 
 ### Slice 3, playground (2026-12-27)
 
