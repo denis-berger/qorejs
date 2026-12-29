@@ -1,0 +1,63 @@
+# Less code, fewer comments
+
+Status: **started** (2026-12-29). Pilot done: `app/qorejs/serve-state-host.js`. Baseline commit: `8573563`.
+
+One slice per session, as in plan 030; this file carries the state between them. No change of
+behaviour in any slice.
+
+## Measured
+
+100k lines of code, 20k of comments (`.cpp .h .js .mjs .qml .sh`, CMake). Production code repeats
+little: 313 lines in `lib` and `app` (runs of 6 lines or more). What there is to gain is in the
+comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 repeated lines.
+
+## Rules for comments
+
+1. A comment stays if it says what the code cannot: why, what goes wrong otherwise, an invariant, a
+   unit, where a value comes from. As short as it can be said.
+2. Out: what the next line does, how it was before, how it was found, what was not done, praise.
+3. One home for each explanation. The function that does it has it, its callers do not. What is in
+   `docs/`, `CLAUDE.md` or a plan is not told again: one pointer, if the reader needs it.
+4. The head of a file: what it is for and who uses it, about five lines. A protocol or a set of
+   options belongs into `docs/`.
+5. A reason for security or a race is never dropped, only shortened. One that is written nowhere else
+   and too long for the code goes to the plan of its subject.
+6. In a header the contract stays: ownership, thread, errors, the form of what is returned.
+7. A comment that does not fit the code any more is checked against the code, not just reworded.
+
+## Rules for code
+
+- Commits that change comments change nothing else: `scripts/comment-only.py` compares the code
+  without them and has to say `same` for every file.
+- Code gets commits of its own: dead code, a helper for what is there three times, a simpler form of
+  the same. Not a new layer to save a few lines.
+- Kept on purpose (plan 030, slice 15): `js-keys.h` / `tui-keys.h` and other copies between libraries
+  that must not depend on each other.
+- The tests of the area run after each slice, the full suite before a commit of code.
+
+## Slices
+
+| # | Paths | Comment lines | State |
+|---|---|---|---|
+| 0 | Pilot: `app/qorejs/serve-state-host.js` | 236 → 61 | done |
+| 1 | `app/qorejs`, the rest | 1,750 | |
+| 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 | |
+| 3 | `lib/tui`, `lib/tui-qml` | 2,780 | |
+| 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,430 | |
+| 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,220 | |
+| 6 | `lib/qt-bindings` | 2,490 | |
+| 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 500 | |
+| 8 | Tests: one helper for the 54 that drive a program on a pty (3,700 lines) | | |
+| 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
+
+Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines), `device-client.js` /
+`wui.js` (29).
+
+## Status record
+
+- **Pilot** (2026-12-29): the file went from 611 to 434 lines. Two comments described functions that had
+  moved to `remote-shared.js`, one of them above a variable nobody used; the list of frames in the head
+  had fallen behind the one in `docs/tui/15-device-state.md`. 61 tests of the remote modes pass.
+- `scripts/comment-only.py` was checked on every file of the repository: what it leaves of 367 C++ files
+  is what `g++ -fpreprocessed` leaves, and `node --check` and `qmlformat` accept what it leaves of the
+  JavaScript and QML files. The exceptions, six files, are down to those tools.

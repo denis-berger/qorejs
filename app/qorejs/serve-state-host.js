@@ -1,64 +1,18 @@
-// qorejs `--serve-state` host — embedded (qrc:/qorejs/serve-state-host.js),
-// driven by runServeState() in remote-mode.cpp. The rung-5 device-state seam,
-// SERVER half (plans/009-tui-remote.md §6.1).
-//
-// Loads a real device .qml headless, exposes its QMetaObject state over one
-// Qore.HttpServer WebSocket. Streams property changes, relays a signal, answers
-// method calls, and accepts property writes. No UI here — the client renders.
-//
-// argv (set by runServeState): <device.qml> [host:port] [--web-root <dir>]
-// [--ble[=hciN]] [--ble-phy=<phy>] (host:port defaults to 0.0.0.0:4242). --ble also serves the
-// seam over a BLE GATT link (ble-seam.js, plans/027-wui-local-home.md §8.3): a BLE
-// central is one more peer, same frames, same authz. Needs the OPTIONAL Qore.HttpServer
-// plugin — a build without QOREJS_BUILD_HTTPSERVER throws at the require below.
-//
-// The same server also answers plain HTTP for a BROWSER client (plans/020-wui.md
-// §11.1, "rung 0"): `/` is the device's web UI, `/_auto/` the page generated
-// from the interface, `/_qore/device-client.js` the client library both use.
-// See resolveWebRoot below for where `/` comes from. On a host with any
-// credential configured, a browser logs in at /_qore/login and authenticates
-// the WebSocket with the session cookie that returns (see "browser login").
-//
-// Wire (JSON text frames, one message = one frame):
-//   down: {t:"iface",id,name,hash,iface}  {t:"dump",id,props}
-//         {t:"prop",id,name,value}  {t:"sig",id,name,args}
-//         {t:"ret",rid,value,error}  {t:"error",msg}
-//         {t:"log",rec:{level,category,file,line,time,msg}}
-//   up:   {t:"call",rid,id,method,args}  {t:"set",id,name,value}
-//         {t:"logfilter",default,filters}
-//
-// `iface` is repl.interfaceOf's InterfaceDesc (tui-remote §7) filtered down to
-// what this server actually exposes — the client generates its proxy from it
-// (lib/device-proxy.js) and cannot reproduce the filter itself (the streamable
-// test needs live values). `name` is the proxy TYPE name; `hash` is the §10.14
-// version guard.
-//
-// No async/await (V4, quirk #2) — plain callbacks.
+// The `--serve-state` host: loads a device document headless and serves its properties,
+// signals and methods over one WebSocket (state-publisher.js), with a web UI over plain HTTP
+// on the same port, and with --ble the same frames over a GATT link (ble-seam.js).
+// Started by runServeState() in remote-mode.cpp. The wire: docs/tui/15-device-state.md.
 var { HttpServer } = require('qore:httpserver');
-// TLS binding, the upgrade auth gate, and the per-peer log-channel wiring are
-// identical on both seams — they live in one qrc-embedded module.
 var shared = require(':/qorejs/remote-shared.js');
-// The document's side of the seam: what is on the wire, fan-out, calls and writes.
 var publisher = require(':/qorejs/state-publisher.js');
 
-// exit() is DEFERRED (quirk #7): it schedules the loop's exit and returns, so
-// the statement after it still runs. Every failure path therefore has to unwind
-// itself — hence one `return fail(msg)` idiom and a main() to return out of.
-// Without it a rejected host:port would go on to load the device, attempt the
-// bind, and print the "serving …" readiness line a harness greps for.
+// exit() is deferred (quirk #7): only `return fail(msg)` keeps a host with a bad argument from
+// going on to bind and to print the "serving" line.
 function fail(msg) { print(msg); exit(1); }
 
 // --- source serving (§10.3) --------------------------------------------------
-// A client with no local app.qml asks `{t:"srcget"}` and the device answers with
-// the documents themselves. It rides the STATE socket rather than a serveStatic
-// route on the same server, because this socket is already open, already
-// authenticated (the upgrade gate) and already encrypted — an HTTP route would
-// need its own copy of both.
-//
-// QOREJS_SERVE_SOURCE  = a .qml file, or a directory of them (opt-in: unset
-//                        refuses, so a device never ships what it wasn't told to)
-// QOREJS_SERVE_SOURCE_ENTRY = entry document when the source is a directory
-//                        (default app.qml)
+// The answer to {t:"srcget"}: QOREJS_SERVE_SOURCE, a .qml file or a directory of them. It goes
+// over the state socket, which is authenticated and encrypted already.
 var SRC_MAX_BYTES = 1024 * 1024;      // a UI bundle, not a file server
 function readSourceBundle() {
     var src = Sys.getenv("QOREJS_SERVE_SOURCE");
@@ -96,20 +50,9 @@ function readSourceBundle() {
 }
 
 // --- web UI (plans/020-wui.md §11.1) ----------------------------------------------
-// Where `/` comes from — first present wins:
-//   1. --web-root <dir>    deployment overrides the document (relative to CWD)
-//   2. `_webRoot` property the document's own default UI (relative to the
-//                          document's directory). The `_` keeps it off the wire —
-//                          a plain `webRoot` would stream to every peer.
-//   3. the auto page       generated client-side from the `iface` frame
-// A NAMED root is authoritative: missing, or no index.html, fails startup
-// rather than falling through to the auto page — a typo must not hide behind a
-// working-but-wrong UI (the same rule as the JLink plugin's named library path).
-//
-// Everything served here is public by design: the pages and the client library
-// carry no device data — that only flows over the WebSocket, behind the upgrade
-// gate. The built-in assets are qrc-embedded, so an installed qorejs serves them
-// with nothing on disk; a custom root is served from disk.
+// Where `/` comes from: --web-root, else the document's `_webRoot` (relative to the document),
+// else the generated page. A root that was named but cannot be used is an error, not a reason
+// to show the generated page. Files from here are public: no login stands in front of them.
 var WEB_ASSETS = ":/qorejs/web";
 function resolveWebRoot(flagDir, device, qmlPath) {
     var dir = null, source = "auto";
@@ -132,10 +75,6 @@ function resolveWebRoot(flagDir, device, qmlPath) {
 }
 
 function main() {
-    // --- args ---
-    // Positional <device.qml> [host:port], plus --web-root <dir> and
-    // --ble[=hciN] / --ble-phy=<phy> / --ble-phy-allow=<set> (or QOREJS_BLE_PHY[_ALLOW];
-    // ble-seam.js) anywhere after.
     var pos = [], webRootFlag = "", bleAdapter = "", blePhy = Sys.getenv("QOREJS_BLE_PHY");
     var blePhyAllow = Sys.getenv("QOREJS_BLE_PHY_ALLOW") || null;   // null: ble-seam's default
     for (var ai = 1; ai < argv.length; ai++) {
@@ -168,66 +107,46 @@ function main() {
     var device = comp.createObject(null);
     if (!device) return fail("createObject failed: " + comp.errorString());
 
-    // Resolved now (it may read the document's `_webRoot`) and validated before
-    // the bind, so a bad root never prints the "serving …" readiness line.
+    // Before the bind: a bad root must not get as far as the "serving" line.
     var web = resolveWebRoot(webRootFlag, device, qmlName);
     if (web.error) return fail(web.error);
 
-    // --- console logging ---
-    // print() -> stdout via Qt's message handler (quirk #8). QOREJS_SERVE_QUIET=1
-    // silences the per-tick property stream (keeps connect/call/set/signal lines).
+    // QOREJS_SERVE_QUIET=1 leaves out what changes all the time, not calls and connects.
     var QUIET = Sys.getenv("QOREJS_SERVE_QUIET") === "1";
     function stamp() { return new Date().toISOString().slice(11, 23); }
     function log() { print(stamp(), Array.prototype.join.call(arguments, " ")); }
-    // --- per-peer authorization (plans/021-remote-authz.md) ---------------------
-    // Layered on the upgrade gate (installAuth): admission answers "may this peer
-    // open a socket"; identity answers "who is it, and what may it touch". Active
-    // only when the deployment supplied multi-principal config
-    // (QOREJS_REMOTE_TOKENS/ACL); the legacy single token and the no-auth path
-    // keep today's full surface, so the existing rung5 tests are unchanged.
+
+    // --- per-peer authorization (plans/021-remote-authz.md) ---
+    // installAuth decides who may open a socket, this who the peer is and what it may touch.
+    // Only with QOREJS_REMOTE_TOKENS or _ACL; without them every peer gets everything.
     var principalSet = shared.loadPrincipals(function (why) { log("⚠", why); });
     if (principalSet.error) return fail(principalSet.error);
     var authzConfigured = principalSet.configured;
     var principals = principalSet.byToken;
-    // Browser sessions (plans/020-wui.md §9.9a): the same credentials, traded once
-    // for an HttpOnly cookie, because a browser can neither send an
-    // Authorization header on a WebSocket handshake nor keep a token anywhere
-    // page script cannot read it. Enabled iff any credential is configured.
+    // For browsers, which cannot send an Authorization header with a WebSocket: the same
+    // credentials, traded for an HttpOnly cookie (plans/020-wui.md §9.9a).
     var sessions = shared.webSessions(principalSet);
-    // Most peers that may connect but have not yet said `hello` (see the ws
-    // handler).
     var MAX_PENDING = shared.maxPending();
-    // The interface half of the policy lives IN the document, beside the members
-    // it names — a `_acl` property (already `_`-prefixed ⇒ off the wire) and an
-    // optional `_authorize` escape hatch. Inert unless authz is configured: no
-    // principals ⇒ no roles ⇒ nothing to check (zero-config ⇒ today).
+    // The document's own half of the policy. Without principals it has no effect.
     var acl = (typeof device._acl !== "undefined" && device._acl) ? device._acl : null;
     var hasAuthorize = (typeof device._authorize === "function");
-    // A BLE peer has no upgrade gate in front of it (no handshake headers, no
-    // Origin): the in-band hello is its only admission, so --ble needs the
-    // identity layer on (the legacy QOREJS_REMOTE_TOKEN alone leaves it off).
+    // A BLE peer passes no upgrade gate: its hello is the only admission.
     if (bleAdapter && !authzConfigured)
         return fail("--ble needs per-peer credentials (QOREJS_REMOTE_TOKENS or QOREJS_REMOTE_ACL):" +
                     " a BLE peer has no upgrade gate, only its hello");
 
-    // verb → object-form key; the verbs a member KIND implies under a bare rule.
-    // An enum type is a read-only member for this purpose: it is part of the
-    // published descriptor, so a role that may not read it must not receive it.
+    // The verbs a bare rule implies. Enums are part of the interface a peer is sent, so they
+    // can be denied like a property.
     var VERB_KEY = { r: "read", w: "write", x: "call", s: "signal" };
     var KIND_VERBS = { property: ["r", "w"], method: ["x"], signal: ["s"], enum: ["r"] };
     function roleIn(role, spec) {
         return (Array.isArray(spec) ? spec : [spec]).indexOf(role) >= 0;
     }
-    // The core predicate. role null ⇒ non-authz full surface; undefined ⇒ authz
-    // but not yet authenticated (deny); "@" ⇒ the legacy QOREJS_REMOTE_TOKEN
-    // holder, admitted by loadPrincipals as a full-surface principal so that a
-    // deployment can keep the upgrade gate AND add roles behind it. The
-    // `_`/type floor is applied BEFORE this (state-publisher.js), so `_acl` only
-    // narrows further — it can never re-open a `_` member.
     var authorizeThrew = false;          // reported once: it runs per member and peer
-    // A member needs BOTH halves of the document's policy: the declarative rule,
-    // and `_authorize`, which is asked about every member the rule lets through —
-    // also one no rule names, so a document may do without `_acl` altogether.
+    // role: null = no authorization configured, everything allowed; undefined = no hello yet,
+    // nothing allowed; "@" = the holder of QOREJS_REMOTE_TOKEN, everything allowed.
+    // `_` members never get here (state-publisher.js), so no rule can open one. _authorize is
+    // asked about every member the rules let through, also one they do not name.
     function allowed(role, verb, name, kind) {
         if (role === null || role === "@") return true;
         if (role === undefined) return false;
@@ -242,32 +161,20 @@ function main() {
     }
     function ruleAllows(role, verb, name, kind) {
         if (!acl) return true;                       // no _acl ⇒ no rule to meet
-        // Own-property lookups only: `name` reaches here from the wire, and an
-        // inherited Object.prototype member ("constructor", "toString") must not
-        // be mistaken for a rule.
+        // `name` comes from the wire: "constructor" must not find a member of Object.prototype.
         var has = function (k) { return Object.prototype.hasOwnProperty.call(acl, k); };
         var rule = has(name) ? acl[name] : (has("*") ? acl["*"] : null);
         if (rule === null || rule === undefined) return true;   // unnamed, no default
-        // bare role(s): the kind's implied verbs, iff the peer's role matches.
+        // Bare role(s), else the object form {read, write, signal, call}.
         if (typeof rule === "string" || Array.isArray(rule))
             return roleIn(role, rule) && KIND_VERBS[kind].indexOf(verb) >= 0;
-        // object form {read,write,signal,call}: per-verb role match.
         var spec = typeof rule === "object" ? rule[VERB_KEY[verb]] : null;
         return spec ? roleIn(role, spec) : false;
     }
 
-    // A projected interface for a role: the floor (pub.iface) narrowed by
-    // `allowed`, with write-denied readable properties marked non-writable so
-    // codegen emits no setter. The hash is the §10.14 version guard computed over the PROJECTED descriptor (so a role change ⇒ a
-    // different hash ⇒ interfaceChanged on the client).
-    //
-    // Cached per role, but ONLY when the document has no `_authorize`: a
-    // declarative `_acl` is a process-lifetime constant, while `_authorize` is
-    // arbitrary code that may answer differently over time. Caching its verdict
-    // would freeze enforcement point 1 (the projection the client's proxy is
-    // built from) at the first connect while points 2–4 stayed live — a peer's
-    // proxy would keep members `_authorize` has since withdrawn. Recomputing per
-    // connect is cheap; connects are rare.
+    // The interface as this role may see it, with a hash of its own (§10.14): another role is
+    // another interface to the client. Not cached when there is an _authorize, whose answers
+    // may change: the client's proxy would keep members that were withdrawn since.
     var projCache = Object.create(null);
     function buildProjection(role) {
         var key = String(role);
@@ -281,8 +188,6 @@ function main() {
         var pNames = p.map(function (x) { return x.name; });
         var ms = iface.methods.filter(function (x) { return allowed(role, "x", x.name, "method"); });
         var ss = iface.signals.filter(function (x) { return allowed(role, "s", x.name, "signal"); });
-        // Enums are part of the descriptor too — an `_acl` that names one (or a
-        // "*" default that excludes this role) must keep it off this peer's wire.
         var es = iface.enums.filter(function (x) { return allowed(role, "r", x.name, "enum"); });
         var wire = { typeName: iface.typeName, properties: p,
                      signals: ss, methods: ms, enums: es };
@@ -292,12 +197,9 @@ function main() {
         return proj;
     }
 
-    // The peer's (projected) interface and dump. On a non-authz host peer.role is
-    // null ⇒ the full surface.
     function sendIfaceAndDump(peer) { pub.sendState(peer, buildProjection(peer.role)); }
 
-    // A peer has proven an identity — by `hello` (a qorejs client) or by its
-    // upgrade's session cookie (a browser). From here both are the same peer.
+    // By `hello`, or by the session cookie of a browser. From here both are the same peer.
     function authenticate(peer, entry, via) {
         if (peer.helloTimer) { clearTimeout(peer.helloTimer); peer.helloTimer = null; }
         peer.principal = entry.principal;
@@ -317,9 +219,7 @@ function main() {
         log: log, echo: log, quiet: QUIET, allowed: allowed, denied: denyLog,
         onDrop: function (peer, why) {
             if (peer.helloTimer) { clearTimeout(peer.helloTimer); peer.helloTimer = null; }
-            // The log subscription belonged to THAT client. addBackend took
-            // ownership, so removeBackend is the only way to give it back —
-            // otherwise a server accumulates one dead sink per client ever seen.
+            // addBackend() took ownership: nothing else ever frees it.
             if (peer.logBackend) {
                 Log.removeBackend(peer.logBackend);
                 peer.logBackend = null;
@@ -344,36 +244,19 @@ function main() {
     // --- serve ---
     var server = new HttpServer();
     shared.limitServer(server);
-    // The server must outlive main(): a JS-constructed binding is
-    // JavaScriptOwnership, and while GcPin now keeps a LISTENING server alive
-    // regardless (lib/qore-core/gc-pin.h), keeping the handle reachable makes
-    // that independent of the binding's internals.
+    // Keeps the server reachable for the garbage collector after main() has returned.
     var globals = (function () { return this; })();     // quirk #32: no globalThis
     globals.__deviceServer = server;
 
     var nextPeerId = 1;
 
-    // This server's OWN print() narration — the ▶/◀ frame echoes above all —
-    // is not device state and must never go on the wire (shipping a frame echo
-    // makes every frame log a frame; the echoes also carry method names, args
-    // and paths a peer has no business reading). Its category is discovered
-    // rather than hardcoded — see discoverOwnCategory.
-    // The probe closure lives HERE on purpose: the category is inferred from
-    // the emitting frame's file (quirk #35), so it must be this file.
+    // What this host prints must not go out as a log record: each echo of a frame would make
+    // another frame, and it names methods and arguments. The probe has to be in this file, the
+    // category comes from the file that logs (quirk #35).
     var ownCat = shared.discoverOwnCategory(function () { print(""); });
 
     // --- log channel (§6.4) ---
-    // The device's log records ride the SAME WebSocket as its state, as a
-    // distinct frame type — no second socket, no second port to open on an
-    // embedded target. A CallbackBackend is the whole device side: LogCore fans
-    // records to it on the main thread (deferred), we frame and send.
-    //
-    // One backend PER PEER, because the subscription is per-peer: a client
-    // narrows what it receives with `logfilter`, and that filter lives in the
-    // backend. `peer.sendingLog` (set by shared.attachLogBackend) closes the one
-    // loop this creates: a failing ws.send warns, that warning is a record,
-    // which would be sent, which would warn… (CallbackBackend has the same guard
-    // one level down; both are cheap).
+    // One backend per peer: the filter a peer asks for lives in it.
     function attachLogBackend(peer) {
         peer.logBackend = shared.attachLogBackend(
             peer, function (text) { peer.ws.send(text); }, ownCat, peer.logGrant);
@@ -381,13 +264,8 @@ function main() {
 
     log("log channel: shipping device records (muting own category '" + ownCat + "')");
 
-    // One peer per WebSocket — and per linked BLE central, whose duck-typed
-    // socket (ble-seam.js) has the same send/close/message/closed shape.
+    // `ws`: a WebSocket, or a BLE central that looks like one (ble-seam.js).
     function acceptPeer(ws) {
-        // `sendingLog` is the re-entry guard shared.attachLogBackend sets; it is
-        // declared here so the peer's shape is readable in one place.
-        // role null  ⇒ non-authz host, full surface (today).
-        // role undef ⇒ authz host, awaiting hello (deny everything until then).
         var peer = { id: nextPeerId++, ws: ws, closed: false, sendingLog: false,
                      logBackend: null, principal: null,
                      role: authzConfigured ? undefined : null,
@@ -396,11 +274,8 @@ function main() {
         log("▲ peer", peer.id, "connected from", shared.socketAddress(ws),
             "—", peers.length, "now");
 
-        // A browser's identity is its session cookie, and the upgrade gate has
-        // already checked it — but the gate and this handler share nothing but
-        // the socket, so the cookie is read again off the socket's own upgrade
-        // request (plans/020-wui.md §9.9a gap 2). browserOriginOk mirrors the gate:
-        // a cookie counts only beside an acceptable Origin.
+        // The upgrade gate has checked the cookie already, but passes nothing on: read it again,
+        // under the same condition, an acceptable Origin.
         var cookieEntry = null;
         if (authzConfigured && sessions.enabled && ws.requestHeaders) {
             var hdrs = shared.lowerHeaders(ws.requestHeaders());
@@ -410,28 +285,19 @@ function main() {
         if (cookieEntry) {
             authenticate(peer, cookieEntry, "session cookie");
         } else if (authzConfigured) {
-            // Cap the peers that have connected but not yet identified. Each one
-            // costs a socket and a 5 s timer, and with QOREJS_REMOTE_TOKENS as the
-            // ONLY knob there is no upgrade gate in front of them — so anyone who
-            // can reach the port could otherwise hold unbounded sockets open and
-            // guess tokens through them. Bounding the pending set is not rate
-            // limiting (plans/021-remote-authz.md §7, still deferred); it just keeps
-            // the un-gated window finite.
+            // With QOREJS_REMOTE_TOKENS alone there is no upgrade gate: without a cap, whoever
+            // reaches the port could hold any number of sockets and try tokens on them.
             var pending = 0;
             peers.forEach(function (p) { if (p.role === undefined) pending++; });
             if (pending > MAX_PENDING) {
                 log("✋ peer", peer.id, "refused —", MAX_PENDING, "unidentified peers already");
-                // "busy", not "unauthorized": a capacity refusal says nothing
-                // about the peer's token (the wasm page drops a stored token
-                // on "unauthorized").
+                // Not "unauthorized", on which the wasm page drops its stored token.
                 sendTo(peer, { t: "error", code: "busy", msg: "too many pending peers" });
                 try { ws.close(4001, "busy"); } catch (e) {}
                 dropPeer(peer, "pending cap");
                 return;
             }
-            // Withhold everything until hello: an unauthenticated socket gets no
-            // iface, no dump, and no log backend (so no device records). Drop it
-            // if it does not identify itself within the window.
+            // Until its hello a peer gets nothing: no interface, no state, no log records.
             peer.helloTimer = setTimeout(function () {
                 log("✋ peer", peer.id, "dropped — no hello within 5s");
                 try { ws.close(4001, "hello timeout"); } catch (e) {}
@@ -439,7 +305,7 @@ function main() {
             }, 5000);
         } else {
             attachLogBackend(peer);
-            sendIfaceAndDump(peer);          // today: iface + dump on connect
+            sendIfaceAndDump(peer);
         }
 
         ws.message.connect(function (text) {
@@ -448,15 +314,11 @@ function main() {
             try { f = JSON.parse(text); } catch (e) { return; }
             if (!f) return;
 
-            // hello is the identity layer (§2). Redacted in the echo — it carries
-            // the credential, and the ▶/◀ frame echoes already ship to log backends.
+            // Echoed without its content, which is the credential.
             if (f.t === "hello") {
                 log("◀", peer.id, "{hello}");
                 if (!authzConfigured) return;         // non-authz host: ignore, already served
                 if (peer.role !== undefined) return;  // already authenticated; ignore re-hello
-                // lookupPrincipal, never a bare `principals[f.token]`: the token
-                // is peer-supplied and would otherwise resolve inherited
-                // Object.prototype members (see loadPrincipals).
                 var entry = shared.lookupPrincipal(principals, f.token);
                 if (!entry) {
                     denyLog(peer, "hello", f.token ? "(bad token)" : "(no token)");
@@ -469,33 +331,21 @@ function main() {
                 return;
             }
 
-            // Anything past here needs an identity on an authz host.
             if (authzConfigured && peer.role === undefined) {
                 sendTo(peer, { t: "error", code: "unauthorized", msg: "hello required" });
                 return;
             }
 
-            // The client's question whether anybody is still there: a device that
-            // lost power closes nothing, and its sockets look open for minutes.
+            // A device that lost power closes nothing, so clients ask.
             if (f.t === "ping") { sendTo(peer, { t: "pong" }); return; }
 
             log("◀", peer.id, text);
             if (pub.handle(peer, f)) return;            // a call or a write
             if (f.t === "logfilter") {
-                // The client narrows its OWN log subscription (§6.4) — the filter
-                // lives in that peer's backend, so one peer's choice cannot widen
-                // or narrow another's. applyLogFilter re-asserts the mute LAST
-                // (an exact key beats it) and then clamps to the principal's
-                // category grant, so the subscription can only narrow what the
-                // principal was already allowed (§4.4).
                 shared.applyLogFilter(peer.logBackend, f, ownCat, peer.logGrant);
             } else if (f.t === "srcget") {
-                // Source serving (§10.3): the client has no app.qml and asks the
-                // device for one. Opt-in — an unset QOREJS_SERVE_SOURCE refuses.
-                // Under authz, `src` is a capability granted per role (default
-                // off for anything but the full-surface principal), so a peer
-                // without it is refused even when the master switch is on —
-                // and is refused first, so it does not learn how that is set.
+                // Refused before the bundle is read: a peer without the capability must not learn
+                // whether source is served at all.
                 if (!peer.srcCap) {
                     denyLog(peer, "src", "srcget");
                     sendTo(peer, { t: "error", code: "forbidden", name: "src",
@@ -512,15 +362,10 @@ function main() {
     }
     server.ws('/device', acceptPeer);
 
-    // Auth gate BEFORE the bind: an unauthenticated peer is refused at the
-    // upgrade, so it never reaches the device's metaobject at all.
+    // Installed before the bind, so that nobody gets in ahead of it.
     var gated = shared.installAuth(server, function (why) { log("✋", why); }, sessions,
                                    true /* helloIdentifies: this protocol has hello */);
-    // Two independent gates, so two independent warnings. `gated` is the UPGRADE
-    // gate (QOREJS_REMOTE_TOKEN / QOREJS_ALLOW_ORIGIN); authz is the identity
-    // layer behind it. Either one keeps an anonymous peer away from the source
-    // bundle — under authz `src` is a per-role capability — so the old warning
-    // must not fire on an authz host that has no legacy token.
+    // Two gates, two warnings: either one keeps strangers away from the source.
     if (Sys.getenv("QOREJS_SERVE_SOURCE") && !gated && !authzConfigured)
         log("⚠ serving source with no QOREJS_REMOTE_TOKEN — anyone who can reach",
             "the port can read the app documents");
@@ -529,20 +374,15 @@ function main() {
             "the port may open a socket and attempt a hello (set QOREJS_REMOTE_TOKEN",
             "as well, or QOREJS_ALLOW_ORIGIN, to gate the upgrade itself)");
 
-    // Static mounts are checked newest first, so the fixed paths go on AFTER
-    // `/` and shadow a same-named directory in a custom root.
+    // The newest mount is looked at first: these win over a directory of the same name in `/`.
     server.serveStatic(web.dir, "/");
     server.serveStatic(WEB_ASSETS + "/auto", "/_auto/");
     server.serveStatic(WEB_ASSETS, "/_qore/");
-    // The page's relative URLs need the slash; a bare /_auto would otherwise
-    // fall through to the `/` mount and 404.
+    // The relative URLs of the page need the slash.
     server.get("/_auto", function () {
         return { status: 301, headers: { "Location": "/_auto/" }, body: "" };
     });
 
-    // Browser login: POST /_qore/login, POST /_qore/logout, GET /_qore/session
-    // (see remote-shared.js installWebLogin). Explicit routes beat the /_qore/
-    // static mount.
     shared.installWebLogin(server, sessions, log);
 
     var listener = shared.listenOn(server, host, port);
@@ -552,8 +392,7 @@ function main() {
                     " (address unavailable, port in use, or bad cert/key)");
     var secure = shared.servedSecurely(listener);
     sessions.setListener(bound, secure);
-    // Line the client/test greps for the chosen port (mirrors serve-host.js).
-    // Only ever printed on a live listener — see fail() above.
+    // Tests and scripts wait for this line and take the port from it.
     print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + bound +
           " (" + listener.scheme + ") — waiting for clients");
     print("web: " + shared.pageUrl(host, listener) + " (" +
@@ -580,8 +419,7 @@ function main() {
             print("ble: serving the seam on " + bleAdapter + " as '" + bleName.slice(0, 8) + "'");
             log("⚠ BLE: an unbonded link carries the hello token in the clear");
         }).catch(function (e) {
-            // The session bus has no BlueZ to register with; the exported
-            // tree stays, and the test drives it the way BlueZ would.
+            // No BlueZ on the session bus: there the test acts as BlueZ.
             if (testBus)
                 return print("ble: test bus " +
                              new (require('qore:dbus').DBusConnection)("session").baseService() +
