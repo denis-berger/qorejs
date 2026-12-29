@@ -10,7 +10,7 @@
 // -----------------------------------------------------------------------------
 
 TuiInput::TuiInput(QObject* parent)
-    : TuiItem(parent)
+    : TuiWidget(parent)
 {
     YGNodeStyleSetMinWidth(yogaNode(), 3.0f);
     YGNodeStyleSetHeight(yogaNode(), 1.0f);
@@ -55,42 +55,6 @@ void TuiInput::setPlaceholderText(const QString& v)
         return;
     m_placeholderText = v;
     emit placeholderTextChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiInput::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiInput::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiInput::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiInput::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
     scheduleRender();
 }
 

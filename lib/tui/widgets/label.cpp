@@ -264,7 +264,7 @@ YGSize TuiLabel::measureLook(const tui::MeasureConstraint& c)
 // -----------------------------------------------------------------------------
 
 TuiLabel::TuiLabel(QObject* parent)
-    : TuiItem(parent)
+    : TuiWidget(parent)
 {
     useLookMeasure();
 }
@@ -285,42 +285,6 @@ void TuiLabel::setText(const QString& v)
     m_text = v;
     textChangedShape();
     emit textChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiLabel::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiLabel::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiLabel::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiLabel::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
-    scheduleRender();
 }
 
 // -----------------------------------------------------------------------------

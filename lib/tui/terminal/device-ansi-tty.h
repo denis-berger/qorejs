@@ -9,14 +9,32 @@
 // What StreamTty and TelnetTty have in common: a terminal at the other end of an open QIODevice,
 // usually a socket, which they own. All output goes through send(). No Q_OBJECT, like those two.
 class DeviceTty : public TuiAnsiTty {
-protected:
-    explicit DeviceTty(QIODevice* device, QObject* parent)
+public:
+    explicit DeviceTty(QIODevice* device, QObject* parent = nullptr)
         : TuiAnsiTty(parent), m_device(device)
     {
         Q_ASSERT(device);
         device->setParent(this);   // take ownership — lifetime tied to the tty
+        connect(device, &QIODevice::readyRead, this, [this] { inject(receive()); });
+        connect(device, &QIODevice::readChannelFinished, this, [this] {
+            // What is still in the device counts.
+            inject(receive());
+            giveUp();              // stop() won't block on a dead socket
+        });
     }
 
+    // Bytes of the client, also those AutoTty has read already.
+    virtual void inject(const QByteArray& rx) = 0;
+
+    QSize size() const override { return m_size; }
+    tui::ColorTier colorTier() const override { return m_tier; }
+    bool isInteractive() const override { return true; }
+    void setRawMode(bool) override {}      // the client has done that
+    void setAltScreen(bool a) override { m_altScreen = a; }  // sent when the client is there
+    void start() override {}
+    void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
+
+protected:
     // A device takes whatever it is given and keeps it in memory, so a peer that
     // stops reading while the screen keeps changing has to be given up at some
     // point: a full screen is some 10 kB, so this one is minutes behind.
@@ -60,7 +78,19 @@ protected:
         m_restore.clear();
     }
 
+    // On a change TuiTerminal has to send every cell again.
+    void setColorTier(tui::ColorTier t)
+    {
+        if (m_tier != t) {
+            m_tier = t;
+            emit colorTierChanged();
+        }
+    }
+
     QPointer<QIODevice> m_device;
+    QSize               m_size{80, 24};
+    tui::ColorTier      m_tier = tui::ColorTier::Ansi16;
     QByteArray          m_restore;
+    bool                m_altScreen = false;
     bool                m_peerGone = false;   // it left, or it was given up
 };

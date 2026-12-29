@@ -5,7 +5,7 @@
 // -----------------------------------------------------------------------------
 
 TuiRowView::TuiRowView(QObject* parent)
-    : TuiItem(parent)
+    : TuiWidget(parent)
 {
     useLookMeasure();
 }
@@ -79,28 +79,6 @@ void TuiRowView::applyLayoutResults()
     TuiItem::applyLayoutResults();
     if (isVisible())
         fitWindow();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRowView::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRowView::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
-    scheduleRender();
 }
 
 // -----------------------------------------------------------------------------

@@ -1,16 +1,14 @@
 #pragma once
 
-#include "../tui-item.h"
+#include "widget.h"
 
 // One line of text to type. It scrolls sideways so that the cursor is seen.
-class TuiInput : public TuiItem {
+class TuiInput : public TuiWidget {
     Q_OBJECT
     QML_NAMED_ELEMENT(Input)
 
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(QString placeholderText READ placeholderText WRITE setPlaceholderText NOTIFY placeholderTextChanged)
-    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
-    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
     Q_PROPERTY(int maximumLength READ maximumLength WRITE setMaximumLength NOTIFY maximumLengthChanged)
     Q_PROPERTY(int cursorPosition READ cursorPosition WRITE setCursorPosition NOTIFY cursorPositionChanged)
     Q_PROPERTY(bool overwriteMode READ overwriteMode WRITE setOverwriteMode NOTIFY overwriteModeChanged)
@@ -22,10 +20,6 @@ public:
     void    setText(const QString& v);
     QString placeholderText() const;
     void    setPlaceholderText(const QString& v);
-    int     fg() const;
-    void    setFg(int v);
-    int     bg() const;
-    void    setBg(int v);
     int     maximumLength() const;
     void    setMaximumLength(int v);
     int     cursorPosition() const;
@@ -44,8 +38,6 @@ public:
 signals:
     void textChanged();
     void placeholderTextChanged();
-    void fgChanged();
-    void bgChanged();
     void maximumLengthChanged();
     void cursorPositionChanged();
     void overwriteModeChanged();
@@ -71,8 +63,6 @@ private:
 
     QString m_text;
     QString m_placeholderText;
-    int     m_fg = -1;
-    int     m_bg = -1;
     int     m_maximumLength = 0;
     int     m_cursorPos = 0;
     int     m_wantedPos = -1;   // a plain value, which the engine may set before the text

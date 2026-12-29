@@ -1,61 +1,43 @@
 #pragma once
 
-#include "../tui-item.h"
+#include "abstract-button.h"
 
 class TuiRadioSet;
 
 // One choice of several. The user can only select it. In a RadioSet the others are unchecked then.
-class TuiRadioButton : public TuiItem {
+class TuiRadioButton : public TuiAbstractButton {
     Q_OBJECT
     QML_NAMED_ELEMENT(RadioButton)
 
-    Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(bool checked READ checked WRITE setChecked NOTIFY checkedChanged)
     // Whether it shows the focus: in a RadioSet, which has it, the checked button does.
     Q_PROPERTY(bool highlighted READ highlighted NOTIFY highlightedChanged)
-    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
-    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
 
 public:
     explicit TuiRadioButton(QObject* parent = nullptr);
 
-    QString text() const;
-    void    setText(const QString& v);
-    bool    checked() const;
+    void    setText(const QString& v) override;
+    bool    checked() const { return m_checked; }
     void    setChecked(bool v);
     bool    highlighted() const;
-    int     fg() const;
-    void    setFg(int v);
-    int     bg() const;
-    void    setBg(int v);
-
-    bool keyEvent(const tui::KeyEvent& e) override;
-    void mousePressEvent(TuiMouseEvent* event) override;
 
 signals:
-    void textChanged();
     void checkedChanged();
     void highlightedChanged();
-    void fgChanged();
-    void bgChanged();
     void toggled();
     void selected();   // user activated this button (RadioSet listens)
 
 protected:
     QString skinRoleName() const override { return QStringLiteral("RadioButton"); }
     void    drawLook(TuiPainter* p) override;
-    YGSize  measureLook(const tui::MeasureConstraint& c) override;
+    void    activate() override;
 
 private:
     friend class TuiRadioSet;
-    void activate();   // user select: check + notify
     // The set it is in, for the exclusivity. Asked for each time: a button may move.
     TuiRadioSet* set() const;
 
-    QString m_text;
     bool    m_checked = false;
-    int     m_fg = -1;
-    int     m_bg = -1;
 };
 
 // Buttons below each other (like Vbox) of which one is checked. It may be none: before

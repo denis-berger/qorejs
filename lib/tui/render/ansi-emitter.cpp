@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 
 namespace tui {
 
@@ -176,6 +177,31 @@ void appendGlyph(QByteArray& out, uint32_t ch)
     appendUtf8(out, ch);
 }
 
+// -----------------------------------------------------------------------------
+
+// Writes cells one after the other, with an SGR where the style changes.
+class CellWriter {
+public:
+    CellWriter(QByteArray& out, ColorTier tier) : m_out(out), m_tier(tier) {}
+
+    void write(const Cell& cell)
+    {
+        if (cell.ch == kWideContinuation)
+            return;
+        const Style s = styleOf(cell, m_tier);
+        if (m_last != s) {
+            m_out += sgrFor(s.fg, s.bg, s.attrs, m_tier);
+            m_last = s;
+        }
+        appendGlyph(m_out, cell.ch);
+    }
+
+private:
+    QByteArray&          m_out;
+    ColorTier            m_tier;
+    std::optional<Style> m_last;
+};
+
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -201,25 +227,14 @@ void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
     const int rows = buf.rows();
     const int cols = buf.cols();
 
-    bool  havePrev = false;
-    Style prev{};
+    CellWriter writer(out, tier);
 
     for (int r = 0; r < rows; ++r) {
         out += "\x1b[";
         appendDecimal(out, startRow + r);
         out += ";1H";
-        for (int c = 0; c < cols; ++c) {
-            const Cell& cell = buf.cellAt(c, r);
-            if (cell.ch == kWideContinuation)
-                continue;
-            Style s = styleOf(cell, tier);
-            if (!havePrev || !(s == prev)) {
-                out += sgrFor(s.fg, s.bg, s.attrs, tier);
-                prev     = s;
-                havePrev = true;
-            }
-            appendGlyph(out, cell.ch);
-        }
+        for (int c = 0; c < cols; ++c)
+            writer.write(buf.cellAt(c, r));
     }
     out += "\x1b[0m";
 }
@@ -237,8 +252,7 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
         return;
     }
 
-    bool  havePrev = false;
-    Style prev{};
+    CellWriter writer(out, tier);
     const qsizetype before = out.size();
 
     for (int r = 0; r < rows; ++r) {
@@ -259,18 +273,8 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
             appendDecimal(out, startCol + 1);
             out += 'H';
 
-            for (int dc = startCol; dc < c; ++dc) {
-                const Cell& cell = newBuf.cellAt(dc, r);
-                if (cell.ch == kWideContinuation)
-                    continue;
-                Style s = styleOf(cell, tier);
-                if (!havePrev || !(s == prev)) {
-                    out += sgrFor(s.fg, s.bg, s.attrs, tier);
-                    prev     = s;
-                    havePrev = true;
-                }
-                appendGlyph(out, cell.ch);
-            }
+            for (int dc = startCol; dc < c; ++dc)
+                writer.write(newBuf.cellAt(dc, r));
         }
     }
     if (out.size() > before)        // no cell changed: nothing to reset

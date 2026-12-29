@@ -57,7 +57,7 @@ static uint32_t barChar(const QString& text, char32_t standard)
 // -----------------------------------------------------------------------------
 
 TuiProgress::TuiProgress(QObject* parent)
-    : TuiItem(parent)
+    : TuiWidget(parent)
 {
     useLookMeasure();
 }
@@ -78,42 +78,6 @@ void TuiProgress::setValue(qreal v)
         return;
     m_value = v;
     emit valueChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiProgress::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiProgress::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiProgress::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiProgress::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
     scheduleRender();
 }
 

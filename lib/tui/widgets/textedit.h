@@ -1,11 +1,11 @@
 #pragma once
 
-#include "../tui-item.h"
+#include "widget.h"
 #include <QStringList>
 
 // Lines of text to edit. They are not wrapped: it scrolls in both directions so that the
 // cursor is seen.
-class TuiTextEdit : public TuiItem {
+class TuiTextEdit : public TuiWidget {
     Q_OBJECT
     QML_NAMED_ELEMENT(TextEdit)
 
@@ -15,8 +15,6 @@ class TuiTextEdit : public TuiItem {
     Q_PROPERTY(int cursorCol READ cursorCol NOTIFY cursorColChanged)
     Q_PROPERTY(bool readOnly READ readOnly WRITE setReadOnly NOTIFY readOnlyChanged)
     Q_PROPERTY(bool overwriteMode READ overwriteMode WRITE setOverwriteMode NOTIFY overwriteModeChanged)
-    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
-    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
 
 public:
     explicit TuiTextEdit(QObject* parent = nullptr);
@@ -33,11 +31,6 @@ public:
 
     bool overwriteMode() const;
     void setOverwriteMode(bool v);
-
-    int  fg() const;
-    void setFg(int v);
-    int  bg() const;
-    void setBg(int v);
 
     Q_INVOKABLE QStringList lines() const;
     // The first line that is seen, the first cell of it, and the cell of the cursor in
@@ -62,8 +55,6 @@ signals:
     void cursorColChanged();
     void readOnlyChanged();
     void overwriteModeChanged();
-    void fgChanged();
-    void bgChanged();
 
 protected:
     QString skinRoleName() const override { return QStringLiteral("TextEdit"); }
@@ -90,6 +81,4 @@ private:
     int  m_scrollCol = 0;
     bool m_readOnly = false;
     bool m_overwriteMode = false;
-    int  m_fg = -1;
-    int  m_bg = -1;
 };

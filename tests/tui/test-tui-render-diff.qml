@@ -13,17 +13,13 @@ QtObject {
     }
 
     Component.onCompleted: {
-        var hasDiff = Tui.Render.hasDiffSupport();
-
         // --- identical buffers: nothing to send ---
         var s = Tui.Render.renderDiff({
             old: { cols: 3, rows: 1, puts: [{ col: 0, row: 0, text: "abc" }] },
             new: { cols: 3, rows: 1, puts: [{ col: 0, row: 0, text: "abc" }] },
             tier: "mono"
         });
-        if (hasDiff) {
-            ok(s === "", "identical buffers: nothing is sent: " + JSON.stringify(s));
-        }
+        ok(s === "", "identical buffers: nothing is sent: " + JSON.stringify(s));
 
         // --- single cell change: A → B ---
         s = Tui.Render.renderDiff({
@@ -32,10 +28,6 @@ QtObject {
             tier: "mono"
         });
         contains(s, "B", "single change: new char present");
-        if (hasDiff) {
-            // With real diff, unchanged cells (spaces at col 1, 2) should not appear.
-            // The stub emits them, so skip this check.
-        }
 
         // --- style-only change ---
         s = Tui.Render.renderDiff({
@@ -44,9 +36,7 @@ QtObject {
             tier: "truecolor"
         });
         contains(s, "38;2;0;255;0", "style change: new green fg SGR");
-        if (hasDiff) {
-            absent(s, "38;2;255;0;0", "style change: old red fg absent");
-        }
+        absent(s, "38;2;255;0;0", "style change: old red fg absent");
 
         // --- multi-row: change only row 1 ---
         s = Tui.Render.renderDiff({
@@ -69,10 +59,8 @@ QtObject {
             tier: "mono"
         });
         contains(s, "BBB", "multi-row: changed row present");
-        if (hasDiff) {
-            absent(s, "aaa", "multi-row: unchanged row 0 absent");
-            absent(s, "ccc", "multi-row: unchanged row 2 absent");
-        }
+        absent(s, "aaa", "multi-row: unchanged row 0 absent");
+        absent(s, "ccc", "multi-row: unchanged row 2 absent");
 
         // --- different dimensions fallback: full redraw ---
         s = Tui.Render.renderDiff({
@@ -83,7 +71,7 @@ QtObject {
         contains(s, "abc", "dim mismatch: new content present");
         contains(s, "2;1H", "dim mismatch: row 2 cursor home present");
 
-        console.log("OK: tui render diff" + (hasDiff ? " (real)" : " (stub)"));
+        console.log("OK: tui render diff");
         exit(0);
     }
 }

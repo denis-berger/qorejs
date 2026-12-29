@@ -1,18 +1,16 @@
 #pragma once
 
-#include "../tui-item.h"
+#include "widget.h"
 #include "../tui-painter.h"
 
 #include <QVariantList>
 
 // Text, in one row for each of its lines, or with `wrap` in as many as it needs.
-class TuiLabel : public TuiItem {
+class TuiLabel : public TuiWidget {
     Q_OBJECT
     QML_NAMED_ELEMENT(Label)
 
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
-    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
-    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged)
     Q_PROPERTY(int lineCount READ lineCount NOTIFY lineCountChanged)
     // Styles over parts of the text: { start, length, fg?, bg?, attrs? }, in UTF-16 units.
@@ -27,10 +25,6 @@ public:
 
     QString text() const;
     void    setText(const QString& v);
-    int     fg() const;
-    void    setFg(int v);
-    int     bg() const;
-    void    setBg(int v);
     bool    wrap() const;
     void    setWrap(bool v);
     int     lineCount() const;
@@ -45,8 +39,6 @@ public:
 
 signals:
     void textChanged();
-    void fgChanged();
-    void bgChanged();
     void wrapChanged();
     void lineCountChanged();
     void spansChanged();
@@ -73,8 +65,6 @@ private:
     mutable QList<Line> m_lines;        // of the text in m_linesWidth cells
     mutable int         m_linesWidth = -1;
     QString  m_text;
-    int      m_fg = -1;   // -1 = terminal default
-    int      m_bg = -1;
     bool     m_wrap = false;
     int      m_lineCount = 1;
     QVariantList                 m_spansRaw;   // as assigned (for the getter)

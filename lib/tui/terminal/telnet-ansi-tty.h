@@ -32,13 +32,6 @@ public:
     explicit TelnetTty(QIODevice* device, QObject* parent = nullptr)
         : DeviceTty(device, parent)
     {
-        connect(device, &QIODevice::readyRead, this, [this] {
-            inject(receive());
-        });
-        connect(device, &QIODevice::readChannelFinished, this, [this] {
-            inject(receive());
-            giveUp();
-        });
         // A client need not answer DO NAWS. And it may be silent: then the negotiation starts here.
         // Not in the constructor, where the device may still be connecting.
         QTimer::singleShot(1500, this, [this] {
@@ -50,9 +43,8 @@ public:
         });
     }
 
-    // Bytes of the client, also those AutoTty has read already. They show that the device is open,
-    // so the negotiation can go out.
-    void inject(const QByteArray& rx)
+    // What comes in shows that the device is open, so the negotiation can go out.
+    void inject(const QByteArray& rx) override
     {
         if (m_peerGone)
             return;
@@ -128,13 +120,7 @@ public:
         }
         return send(esc);
     }
-    QSize size() const override { return m_size; }
-    tui::ColorTier colorTier() const override { return m_tier; }
-    bool isInteractive() const override { return true; }
     bool ready() const override { return m_ready; }
-    void setRawMode(bool) override {}           // ECHO/SGA negotiation IS the raw mode
-    void setAltScreen(bool a) override { m_altScreen = a; }
-    void start() override {}                    // device is already open
     void stop() override
     {
         if (!m_restore.isEmpty()) {
@@ -143,7 +129,6 @@ public:
             sendRestore();
         }
     }
-    void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
 
 private:
     static constexpr quint8 kIac   = 255, kDont = 254, kDo = 253,
@@ -237,21 +222,10 @@ private:
         }
     }
 
-    void setColorTier(tui::ColorTier t)
-    {
-        if (m_tier != t) {
-            m_tier = t;
-            emit colorTierChanged();
-        }
-    }
-
-    QSize          m_size{80, 24};
-    tui::ColorTier m_tier = tui::ColorTier::Ansi16;
     State          m_state = Data;
     quint8         m_verb  = 0;
     QByteArray     m_sub;
     bool           m_afterCr    = false;
     bool           m_ready      = false;
     bool           m_negotiated = false;
-    bool           m_altScreen  = false;
 };

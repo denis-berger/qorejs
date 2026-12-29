@@ -35,21 +35,9 @@
 // No Q_OBJECT: it has no signals of its own, and so there is no .cpp file.
 class StreamTty : public DeviceTty {
 public:
-    explicit StreamTty(QIODevice* device, QObject* parent = nullptr)
-        : DeviceTty(device, parent)
-    {
-        connect(device, &QIODevice::readyRead, this, [this] {
-            inject(receive());
-        });
-        connect(device, &QIODevice::readChannelFinished, this, [this] {
-            // What is still in the device. A last frame that is complete counts.
-            inject(receive());
-            giveUp();            // stop() won't block on a dead socket
-        });
-    }
+    using DeviceTty::DeviceTty;
 
-    // Also for what AutoTty has read already.
-    void inject(const QByteArray& rx)
+    void inject(const QByteArray& rx) override
     {
         if (m_peerGone)
             return;
@@ -58,16 +46,9 @@ public:
     }
 
     bool write(const QByteArray& ansi) override { return send(ansi); }
-    QSize size() const override { return m_size; }
-    tui::ColorTier colorTier() const override { return m_tier; }
-    bool isInteractive() const override { return true; }   // runs the input pipeline
-    bool ready() const override { return m_handshakeDone; } // §7.1: gated on handshake
-    void setRawMode(bool) override {}      // client owns its termios
-    void setAltScreen(bool a) override { m_altScreen = a; }  // remembered for the handshake enter
-    void start() override {}               // device is already open; enter fires at handshake
+    bool ready() const override { return m_handshakeDone; }
     // Restores the terminal of the client, once.
     void stop() override { sendRestore(); }
-    void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
 
 private:
     // From a resize frame. Does not make it ready.
@@ -77,14 +58,6 @@ private:
             return;
         m_size = s;
         emit sizeChanged();
-    }
-    // On a change TuiTerminal has to send every cell again.
-    void setColorTier(tui::ColorTier t)
-    {
-        if (m_tier != t) {
-            m_tier = t;
-            emit colorTierChanged();
-        }
     }
 
     static constexpr quint8 kTypeKeys       = 0x01;
@@ -177,9 +150,6 @@ private:
         return tui::ColorTier::Ansi16;            // default / "16" / unknown
     }
 
-    QSize          m_size{80, 24};
-    tui::ColorTier m_tier = tui::ColorTier::Ansi16;
-    QByteArray     m_rx;                  // inbound accumulator (framed)
-    bool           m_handshakeDone = false;
-    bool           m_altScreen     = false;
+    QByteArray m_rx;                  // inbound accumulator (framed)
+    bool       m_handshakeDone = false;
 };

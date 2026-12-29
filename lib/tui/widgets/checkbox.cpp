@@ -1,41 +1,6 @@
 #include "checkbox.h"
 
-#include "tui/render/unicode-width.h"
-#include "tui/input/key.h"
 #include "tui/tui-glyphs.h"
-
-// -----------------------------------------------------------------------------
-
-TuiCheckbox::TuiCheckbox(QObject* parent)
-    : TuiItem(parent)
-{
-    useLookMeasure();
-}
-
-// -----------------------------------------------------------------------------
-
-QString TuiCheckbox::text() const
-{
-    return m_text;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiCheckbox::setText(const QString& v)
-{
-    if (m_text == v)
-        return;
-    m_text = v;
-    lookChanged();
-    emit textChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-bool TuiCheckbox::checked() const
-{
-    return m_checked;
-}
 
 // -----------------------------------------------------------------------------
 
@@ -46,49 +11,6 @@ void TuiCheckbox::setChecked(bool v)
     m_checked = v;
     emit checkedChanged();
     scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiCheckbox::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiCheckbox::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiCheckbox::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiCheckbox::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-YGSize TuiCheckbox::measureLook(const tui::MeasureConstraint&)
-{
-    return {float(4 + tui::textWidth(m_text)), 1.0f};   // "[x] "
 }
 
 // -----------------------------------------------------------------------------
@@ -108,32 +30,8 @@ void TuiCheckbox::drawLook(TuiPainter* p)
 
 // -----------------------------------------------------------------------------
 
-bool TuiCheckbox::keyEvent(const tui::KeyEvent& e)
+void TuiCheckbox::activate()
 {
-    const int key = e.key;
-    if (key == tui::Enter || key == 0x20) {
-        toggle();
-        return true;
-    }
-    return TuiItem::keyEvent(e);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiCheckbox::mousePressEvent(TuiMouseEvent* ev)
-{
-    if (!isLeftPress(ev))
-        return;
-    ev->setAccepted(true);
-    toggle();
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiCheckbox::toggle()
-{
-    m_checked = !m_checked;
-    scheduleRender();
-    emit checkedChanged();
+    setChecked(!m_checked);
     emit toggled();
 }

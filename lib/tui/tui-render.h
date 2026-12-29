@@ -30,9 +30,6 @@ public:
     // Which tier the environment says, read anew each time.
     Q_INVOKABLE QString detectPalette() const;
 
-    // Always true.
-    Q_INVOKABLE bool hasDiffSupport() const { return true; }
-
     // The cells a text takes, for a widget in QML that has to know its size.
     Q_INVOKABLE int textWidth(const QString& s) const;
 };

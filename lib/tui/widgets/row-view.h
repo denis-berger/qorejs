@@ -1,17 +1,15 @@
 #pragma once
 
-#include "../tui-item.h"
+#include "widget.h"
 
 // What List, SelectionList, Table and Tree have in common: rows below each other, one of
 // them the current one, in a window that is scrolled to keep that one in view.
-class TuiRowView : public TuiItem {
+class TuiRowView : public TuiWidget {
     Q_OBJECT
     QML_ANONYMOUS
 
     Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
-    Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
-    Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
     Q_PROPERTY(int selectedFg READ selectedFg WRITE setSelectedFg NOTIFY selectedFgChanged)
     Q_PROPERTY(int selectedBg READ selectedBg WRITE setSelectedBg NOTIFY selectedBgChanged)
 
@@ -24,10 +22,6 @@ public:
     void setCurrentIndex(int v);
     int  count() const { return rowCount(); }
 
-    int  fg() const { return m_fg; }
-    void setFg(int v);
-    int  bg() const { return m_bg; }
-    void setBg(int v);
     int  selectedFg() const { return m_selectedFg; }
     void setSelectedFg(int v);
     int  selectedBg() const { return m_selectedBg; }
@@ -46,8 +40,6 @@ public:
 signals:
     void currentIndexChanged();
     void countChanged();
-    void fgChanged();
-    void bgChanged();
     void selectedFgChanged();
     void selectedBgChanged();
 
@@ -82,8 +74,6 @@ private:
 
     int m_wantedIndex = -1;     // asked for when there was no such row yet
     int m_scrollOffset = 0;
-    int m_fg = -1;
-    int m_bg = -1;
     int m_selectedFg = -1;
     int m_selectedBg = -1;
 };

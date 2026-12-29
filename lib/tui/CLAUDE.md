@@ -87,6 +87,7 @@ dialog can open.
   (`TuiCppLook`). Mouse and cursor positions count from `lookRect()`. What changes the size
   calls `lookChanged()`; the twin in `lib/tui-qml` draws the same cells
   (`test-tui-skin-twins.js`).
+- A widget with `fg` and `bg` derives from `TuiWidget`, one that is pressed from `TuiAbstractButton`.
 - Lists of rows derive from `TuiRowView` (`widgets/row-view.h`). A script may set an index or
   a position before the model or the size is there: keep what was asked for (`m_wantedIndex`,
   `Scroll::wanted`), clamp when it is known. What depends on the size is fitted in

@@ -10,7 +10,7 @@
 // -----------------------------------------------------------------------------
 
 TuiTextEdit::TuiTextEdit(QObject* parent)
-    : TuiItem(parent)
+    : TuiWidget(parent)
 {
     useLookMeasure();
     setAcceptsTab(true);
@@ -92,42 +92,6 @@ void TuiTextEdit::setOverwriteMode(bool v)
         return;
     m_overwriteMode = v;
     emit overwriteModeChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiTextEdit::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiTextEdit::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiTextEdit::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiTextEdit::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
     scheduleRender();
 }
 

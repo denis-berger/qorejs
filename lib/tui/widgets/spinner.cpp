@@ -40,7 +40,7 @@ static FrameSet frameSetOf(const TuiSpinner* spinner)
 // -----------------------------------------------------------------------------
 
 TuiSpinner::TuiSpinner(QObject* parent)
-    : TuiItem(parent)
+    : TuiWidget(parent)
 {
     useLookMeasure();
     m_timer = new QTimer(this);
@@ -105,42 +105,6 @@ void TuiSpinner::setInterval(int v)
     if (m_timer->isActive())
         m_timer->start(m_interval);
     emit intervalChanged();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiSpinner::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiSpinner::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiSpinner::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiSpinner::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
-    scheduleRender();
 }
 
 // -----------------------------------------------------------------------------

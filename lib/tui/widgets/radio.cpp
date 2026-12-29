@@ -1,7 +1,6 @@
 #include "radio.h"
 
 #include "tui/input/key.h"
-#include "tui/render/unicode-width.h"
 
 #include <utility>
 
@@ -17,17 +16,9 @@ static QString radioIndicator(bool checked, bool uni)
 // -----------------------------------------------------------------------------
 
 TuiRadioButton::TuiRadioButton(QObject* parent)
-    : TuiItem(parent)
+    : TuiAbstractButton(parent)
 {
-    useLookMeasure();
     connect(this, &TuiItem::activeFocusChanged, this, &TuiRadioButton::highlightedChanged);
-}
-
-// -----------------------------------------------------------------------------
-
-QString TuiRadioButton::text() const
-{
-    return m_text;
 }
 
 // -----------------------------------------------------------------------------
@@ -36,18 +27,9 @@ void TuiRadioButton::setText(const QString& v)
 {
     if (m_text == v)
         return;
-    m_text = v;
-    lookChanged();
-    emit textChanged();
+    TuiAbstractButton::setText(v);
     if (TuiRadioSet* s = set())
         s->publish();
-}
-
-// -----------------------------------------------------------------------------
-
-bool TuiRadioButton::checked() const
-{
-    return m_checked;
 }
 
 // -----------------------------------------------------------------------------
@@ -81,77 +63,12 @@ bool TuiRadioButton::highlighted() const
 
 // -----------------------------------------------------------------------------
 
-int TuiRadioButton::fg() const
-{
-    return m_fg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRadioButton::setFg(int v)
-{
-    if (m_fg == v)
-        return;
-    m_fg = v;
-    emit fgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-int TuiRadioButton::bg() const
-{
-    return m_bg;
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRadioButton::setBg(int v)
-{
-    if (m_bg == v)
-        return;
-    m_bg = v;
-    emit bgChanged();
-    scheduleRender();
-}
-
-// -----------------------------------------------------------------------------
-
-YGSize TuiRadioButton::measureLook(const tui::MeasureConstraint&)
-{
-    return {float(4 + tui::textWidth(m_text)), 1.0f};   // "(•) "
-}
-
-// -----------------------------------------------------------------------------
-
 void TuiRadioButton::drawLook(TuiPainter* p)
 {
     tui::Style s = themed(tui::Role::Base, m_fg, m_bg);
     if (highlighted())
         s = focusStyle(s);
     p->text(0, 0, radioIndicator(m_checked, unicodeGlyphs()) + m_text, s.fg, s.bg, s.attrs);
-}
-
-// -----------------------------------------------------------------------------
-
-bool TuiRadioButton::keyEvent(const tui::KeyEvent& e)
-{
-    const int key = e.key;
-    if (key == tui::Enter || key == 0x20) {
-        activate();
-        return true;
-    }
-    return TuiItem::keyEvent(e);
-}
-
-// -----------------------------------------------------------------------------
-
-void TuiRadioButton::mousePressEvent(TuiMouseEvent* ev)
-{
-    if (!isLeftPress(ev))
-        return;
-    ev->setAccepted(true);
-    activate();
 }
 
 // -----------------------------------------------------------------------------

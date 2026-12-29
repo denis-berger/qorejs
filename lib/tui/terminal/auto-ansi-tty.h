@@ -41,7 +41,7 @@ public:
                 forgetGuess();
             m_guessed = false;
             if (m_inner)
-                inject(bytes);
+                m_inner->inject(bytes);
             else
                 decide(quint8(bytes[0]) < 1 || quint8(bytes[0]) > 3, bytes);
         });
@@ -96,9 +96,10 @@ private:
     void decide(bool telnet, const QByteArray& first)
     {
         // It becomes the parent of the device, and this is its parent.
-        m_inner = telnet ? static_cast<TuiAnsiTty*>(new TelnetTty(m_device, this))
-                         : static_cast<TuiAnsiTty*>(new StreamTty(m_device, this));
-        m_telnet = telnet;
+        if (telnet)
+            m_inner = new TelnetTty(m_device, this);
+        else
+            m_inner = new StreamTty(m_device, this);
         m_inner->setAltScreen(m_altScreen);
         if (!m_restore.isEmpty())
             m_inner->setRestoreSequence(m_restore);
@@ -107,21 +108,12 @@ private:
         connect(m_inner, &TuiAnsiTty::colorTierChanged, this, &TuiAnsiTty::colorTierChanged);
         connect(m_inner, &TuiAnsiTty::restarted,        this, &TuiAnsiTty::restarted);
         connect(m_inner, &TuiAnsiTty::closed,           this, &TuiAnsiTty::closed);
-        inject(first);
-    }
-
-    void inject(const QByteArray& bytes)
-    {
-        if (m_telnet)
-            static_cast<TelnetTty*>(m_inner)->inject(bytes);
-        else
-            static_cast<StreamTty*>(m_inner)->inject(bytes);
+        m_inner->inject(first);
     }
 
     QPointer<QIODevice> m_device;
-    TuiAnsiTty* m_inner = nullptr;      // not QPointer: it is our child
+    DeviceTty*  m_inner = nullptr;      // not QPointer: it is our child
     QByteArray  m_restore;
-    bool        m_telnet    = false;
     bool        m_guessed   = false;    // telnet, because nothing came
     bool        m_altScreen = false;
 };
