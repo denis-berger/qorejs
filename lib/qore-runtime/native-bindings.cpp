@@ -13,8 +13,7 @@ using RegisterFn = NativeBindings::RegisterFn;
 
 namespace {
 
-// The static-module table (see NativeBindings::registerBuiltin). Function-local
-// static: no static-init-order hazard across TUs.
+// In a function: so it exists when a static object of another file registers a module.
 QHash<QString, RegisterFn>& builtinTable()
 {
     static QHash<QString, RegisterFn> table;
@@ -34,12 +33,8 @@ void addHostImportPaths(QQmlEngine& engine)
     engine.addImportPath(QCoreApplication::applicationDirPath() +
                          QStringLiteral("/qml"));
 
-    // Installed layout: <prefix>/bin/qorejs + <prefix>/<libdir>/qt6/qml. Discover
-    // the latter relative to the exe so a self-contained `cmake --install
-    // --prefix` runs without QML_IMPORT_PATH. QOREJS_QML_RELDIR is the
-    // configure-time CMAKE_INSTALL_LIBDIR + "/qt6/qml" (e.g. "lib/qt6/qml" or
-    // "lib/x86_64-linux-gnu/qt6/qml"). Under /usr this resolves to Qt's own qml
-    // dir (already on the import path) — a no-op there.
+    // An install. QOREJS_QML_RELDIR is its module directory relative to its prefix, set by CMake
+    // ("lib/x86_64-linux-gnu/qt6/qml"). Under /usr that is Qt's own.
 #ifdef QOREJS_QML_RELDIR
     engine.addImportPath(QCoreApplication::applicationDirPath() +
                          QStringLiteral("/../") + QStringLiteral(QOREJS_QML_RELDIR));
@@ -57,8 +52,7 @@ void addHostImportPaths(QQmlEngine& engine)
 
 namespace {
 
-// Parse the `plugin <name>` line out of a qmldir so we don't hard-code the
-// library file name (qt_add_qml_module derives it from PLUGIN_TARGET).
+// The library of a module: qt_add_qml_module() names it after PLUGIN_TARGET.
 QString pluginNameFromQmldir(const QString& qmldirPath)
 {
     QFile f(qmldirPath);
@@ -91,8 +85,6 @@ QJSValue NativeBindings::load(const QString& request)
     if (m_cache.contains(name))
         return m_cache.value(name);
 
-    // Statically linked modules first (WebAssembly host: no dlopen). Same
-    // entrypoint contract as a plugin's .so, called directly.
     const auto it = builtinTable().constFind(name);
     if (it != builtinTable().constEnd()) {
         QJSValue ns = it.value()(&m_engine, m_tracker);
@@ -100,11 +92,8 @@ QJSValue NativeBindings::load(const QString& request)
         return ns;
     }
 
-    // Resolve Qore/<Seg>/ under the engine's QML import paths (the same dirs
-    // `import Qore.<Seg>` uses; the host already adds <exe-dir>/qml). The on-disk
-    // segment matches the QML URI capitalization (Qore/Network, Qore/Sql,
-    // Qore/DBus), which isn't derivable from the lowercase require name (DBus is
-    // an acronym), so we match the subdirectory case-insensitively.
+    // Qore/<Seg>/ on the import paths. It is spelled like the module (Network, DBus), which the
+    // lowercase name does not tell, so case is ignored.
     QString soPath;
     const auto importPaths = m_engine.importPathList();
     for (const QString& base : importPaths) {
@@ -123,10 +112,8 @@ QJSValue NativeBindings::load(const QString& request)
             continue;
         const QString dir = qoreDir.filePath(seg);
         const QString qmldir = QDir(dir).filePath(QStringLiteral("qmldir"));
-        // A require-only shim (no QML door, e.g. qore:lognet — the QML door is
-        // a separate module) ships no qmldir, so `import Qore.<Seg>` stays
-        // "not installed"; its library is named libqore-<name>.so by
-        // convention.
+        // One that cannot be imported (qore:lognet) has no qmldir. By convention it is
+        // libqore-<name>.so.
         const QString plugin = QFile::exists(qmldir)
             ? pluginNameFromQmldir(qmldir)
             : QStringLiteral("qore-") + name;

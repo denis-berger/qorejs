@@ -5,8 +5,7 @@
 class QQmlEngine;
 class EventTracker;
 
-// Helper QObject that hosts the `exit()` global. Installed on the engine's
-// global object by installExit().
+// The `exit()` global.
 class ExitHelper : public QObject {
     Q_OBJECT
 

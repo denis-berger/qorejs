@@ -9,15 +9,11 @@
 class QQmlEngine;
 class EventTracker;
 
-// Installs the onSignal(name, callback) global. Uses a self-pipe +
-// QSocketNotifier to safely bridge POSIX signals into the Qt event loop.
-//
-// Installs lazily: pipe and notifier are created on first onSignal() call.
-// Each signal's OS handler is installed only when a callback is registered
-// for that signal — unregistered signals retain their default behavior.
+// onSignal(name, callback), for SIGTERM, SIGINT, SIGHUP, SIGUSR1 and SIGUSR2. The OS handler writes to a
+// pipe that the event loop reads. It is installed with the first callback for a signal: any other
+// signal does what it does by default.
 // With several engines in one process a signal goes to the engine that asked
 // for it last, and back to the one before when that engine is destroyed.
-// Supported signals: SIGTERM, SIGINT, SIGHUP, SIGUSR1, SIGUSR2.
 class SignalHandler : public QObject {
     Q_OBJECT
 

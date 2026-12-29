@@ -15,10 +15,8 @@ void maskShebang(QByteArray& source);
 // throw, else 1 after printing the error, or the code a hard exit carries.
 int exitCodeOf(const JsOutcome& outcome);
 
-// Loads a .js file, strips the shebang if any, evaluates it on the engine.
-// Returns the process exit code that should be used if evaluation produced
-// an uncaught error; returns -1 to indicate "continue running the event
-// loop". Marks topLevelFinished() on the tracker so auto-quit can trigger.
+// Runs a .js file as the main script and tells the tracker that the top level has finished. -1: go on
+// with the event loop. Else the exit code of the process.
 int runJsFile(QQmlEngine& engine, EventTracker& tracker,
               const QString& path);
 

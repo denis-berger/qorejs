@@ -3,26 +3,16 @@
 #include <QObject>
 #include <QQmlEngine>
 
-// Keep a JS-constructed binding object alive while it holds a live async
-// resource (a bound listener, an open socket, a running timer, an in-flight
-// request).
+// Keeps an object that a script has made alive while it holds something live: a listener, an open
+// socket, a timer, a request. When the script drops its last reference, the garbage collector would take
+// it, and the harm goes further: a listening server deletes its sockets without `closed`, a handler that
+// still has one throws at the next send(), and a throw out of a NOTIFY handler stops all signals to JS
+// in the whole process (plans/009-tui-remote.md §10.5a).
 //
-// A binding constructed from JS has JavaScriptOwnership, so a script that drops
-// its last reference has the object collected out from under the resource. The
-// damage is not local: destroying a listening server closes its listener AND
-// deletes every child socket wrapper WITHOUT emitting `closed`, so a JS closure
-// still holding one throws a TypeError on the next send() — and a throw
-// escaping a NOTIFY handler wedges V4 signal->JS dispatch for the whole process
-// (the symptom chased in plans/009-tui-remote.md §10.5a).
+// So what retains the tracker is not collected: pin and unpin belong into retainTracker() and
+// releaseTracker().
 //
-// The invariant this restores: an object that has retained the EventTracker
-// holds a live resource, and a live resource is not collectable. Pin and unpin
-// therefore sit inside retainTracker()/releaseTracker(), sharing their lifetime.
-//
-// The prior ownership is remembered so an object that was ALREADY CppOwned by
-// its creator — a server-side JsWebSocket, parented to and pinned by its
-// JsHttpServer — is never flipped to JavaScriptOwnership by an unpin it did not
-// ask for.
+// An object that had a C++ owner before keeps it (the JsWebSocket of a JsHttpServer).
 //
 // Pinned means the engine no longer deletes the object, not even when the engine
 // itself goes (a Session's, a Worker's): the object is then deleted here, or its

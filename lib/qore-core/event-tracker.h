@@ -4,12 +4,9 @@
 
 #include <functional>
 
-// Tracks outstanding async operations so the interpreter can auto-quit when
-// top-level evaluation has finished and there is nothing left to wait on.
-//
-// Each binding (timer, promise, watcher, ...) calls retain() while it is
-// pending and release() when it resolves/cancels. When the count hits zero
-// AND top-level has finished, we ask the event loop to quit.
+// Counts what is pending, so that a script ends by itself when its top level has finished and there is
+// nothing left to wait for. Whatever waits (a timer, a promise, a watcher) calls retain(), and release()
+// when that is over. One per thread (quirk #22).
 class EventTracker : public QObject {
     Q_OBJECT
 
@@ -19,18 +16,15 @@ public:
     void retain();
     void release();
 
-    // Called once the top-level script (or QML component) has finished
-    // executing. If async count is already zero, schedules a quit.
+    // The main script has run. Quits if nothing is pending.
     void topLevelFinished();
 
-    // Inhibit auto-quit permanently. Called by exit() so the user-chosen
-    // exit code can't be clobbered by a racing auto-quit-with-0.
+    // For good. exit() calls it: a racing auto-quit would end with 0.
     void disableAutoQuit() { m_disabled = true; }
     bool autoQuitDisabled() const { return m_disabled; }
 
-    // Override what "quit" means for this tracker. Default is
-    // QCoreApplication::quit(), which only works on the main thread. Workers
-    // install a callback that exits their local QEventLoop instead.
+    // What to do instead of QCoreApplication::quit(), which is for the main thread: a worker leaves its
+    // own event loop.
     void setQuitFn(std::function<void()> fn) { m_quitFn = std::move(fn); }
 
     int count() const { return m_count; }

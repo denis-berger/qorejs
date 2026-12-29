@@ -3,15 +3,8 @@
 #include <QIODevice>
 #include <QObject>
 
-// Registered solely to expose the OpenModeFlag enum as JS-side constants
-// (QIODevice.ReadOnly, .Text, etc.). Not instantiable from JS.
-//
-// We mirror QIODevice::OpenModeFlag values into our own Q_ENUM because this
-// stub does NOT subclass QIODevice (it's a plain QObject), so there is no
-// inheritance path for the enum — and QIODevice::OpenModeFlag isn't Q_ENUM'd
-// on QIODevice anyway. A fresh Q_ENUM here is the only way to surface it.
-// (Inherited Q_ENUMs DO propagate when you subclass the owner — CLAUDE.md
-// quirk #1.)
+// The open modes as constants in JS: QIODevice.ReadOnly and so on. Repeated here because
+// QIODevice::OpenModeFlag is no Q_ENUM. Cannot be made in JS.
 class JsIoDevice : public QObject {
     Q_OBJECT
 

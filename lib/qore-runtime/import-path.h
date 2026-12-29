@@ -5,13 +5,8 @@
 
 class QQmlEngine;
 
-// Helper QObject that hosts the `addImportPath()` / `importPaths()` globals.
-// The engine's QML import path is fixed at startup (addHostImportPaths,
-// native-bindings.cpp); a script that MAKES a module at runtime — the rung-5
-// remote-UI client codegens its `Device` proxy module into a temp dir
-// (plans/009-tui-remote.md §6.2) — needs to add that dir before the document
-// importing it is loaded. A reader of the list (`importPaths()`) walks it for
-// on-disk modules — the serve-web host mounts their web/ folders (§9.14).
+// addImportPath() and importPaths(), for a script that generates a module or looks for the modules
+// there are (their web/ folders, --serve-web).
 class ImportPathHelper : public QObject {
     Q_OBJECT
 

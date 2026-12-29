@@ -5,8 +5,7 @@
 class QQmlEngine;
 class EventTracker;
 
-// Bridges retain/release to JS so the signalToPromise() shim can keep the
-// event loop alive while a promise is pending.
+// retain() and release() for signalToPromise(), in JS.
 class TrackerBridge : public QObject {
     Q_OBJECT
 
@@ -22,7 +21,5 @@ private:
     int           m_held = 0;
 };
 
-// Installs signalToPromise(obj, signalName) as a JS global. Implementation
-// is a tiny shim that uses Qt's built-in signal `.connect()` / `.disconnect()`
-// machinery exposed by QQmlEngine on QObject signals.
+// Installs the global signalToPromise(obj, signalName).
 void installPromise(QQmlEngine& engine, EventTracker& tracker);

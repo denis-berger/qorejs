@@ -44,13 +44,11 @@ int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
         }
         return 1;
     }
-    // Parent root to engine so it lives as long as the engine does.
+    // It lives as long as the engine.
     root->setParent(&engine);
 
-    // NOTE: deliberately do NOT call tracker.topLevelFinished() here. QML
-    // mode is for declarative state — timers, signal handlers, and property
-    // bindings on the root object are invisible to EventTracker but must
-    // keep the loop alive. Exit on explicit exit() / Qt.quit() only.
+    // No topLevelFinished(): the tracker does not know the timers, handlers and bindings of a document,
+    // and would end it. Only exit() and Qt.quit() do.
     (void)tracker;
     return -1;
 }

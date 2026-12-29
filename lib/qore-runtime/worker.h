@@ -13,23 +13,12 @@ class EventTracker;
 class QDeadlineTimer;
 class QThread;
 
-// Worker — runs a script in a separate thread with its own QQmlEngine.
-// Communication via postMessage/onmessage with JSON serialization.
+// Runs a script in a thread and an engine of its own. Messages are JSON. For scripts:
+// docs/qorejs/07-async.md.
 //
-// Main-thread JS API:
-//   var w = new Worker("worker.js");
-//   w.onmessage = function(args) { var data = args[0]; ... };
-//   w.onerror = function(args) { var what = args[0]; ... };    // { message, stack }
-//   w.postMessage({ key: "value" });
-//   w.terminate();
-//
-// Worker script API:
-//   onmessage = function(args) { var data = args[0]; ... };
-//   postMessage({ result: 42 });
-//
-// A worker is an async operation of its creator: it retains the creator's
-// tracker and is pinned against the GC until its thread has finished — by
-// itself (no onmessage handler and nothing pending) or through terminate().
+// To its creator a worker is something pending: it retains the creator's tracker and is pinned against
+// the GC until its thread has finished, by itself (no onmessage handler and nothing pending) or through
+// terminate().
 
 class JsWorker : public QObject {
     Q_OBJECT

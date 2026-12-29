@@ -3,26 +3,18 @@
 #include <QJSValue>
 #include <QString>
 
-// Hard (synchronous) script abort carrying an exit code.
-//
-// The deferred `exit()` global is a *request* queued for the next loop
-// iteration (quirk #7), so code after it — and after
-// QCommandLineParser::process() --help/--version, which used to route through
-// exit() — keeps running to the end of the current engine.evaluate(). A hard
-// exit instead throws a tagged error that unwinds the rest of the evaluate at
-// once, and exitCodeOf() (lib/qore-runtime/runner.cpp) returns the carried code
-// silently (no "Uncaught ..." print). main() then returns that code WITHOUT
-// entering the event loop — a genuinely synchronous, terminal abort.
+// Ends a script at once, with an exit code: an error with a mark in its message that unwinds the whole
+// evaluate(). exitCodeOf() (lib/qore-runtime/runner.cpp) knows the mark and returns the code without a
+// word, and main() ends without the event loop. QCommandLineParser does that in process() for --help,
+// --version and errors. exit() is a request for later instead (quirk #7), as its callers expect.
 //
 // In a callback (a timer, a signal, a promise) the throw ends only that callback, so
 // QCommandLineParser asks for a deferred exit() as well, and whoever reports what a
-// callback threw stays silent about this. exit() itself stays deferred: its callers
-// expect a request, not an abort. See plans/done/015-hard-exit.md.
+// callback threw stays silent about this. See plans/done/015-hard-exit.md.
 
 namespace qorejs {
 
-// "\x01" makes collision with a user-thrown error effectively impossible
-// (and keeps the tag out of any realistic message text).
+// No script throws a "\x01" by itself.
 inline constexpr const char kHardExitPrefix[] = "\x01qorejs-hard-exit:";
 
 // The sentinel message for a hard exit carrying `code`.
@@ -31,8 +23,7 @@ inline QString hardExitMessage(int code)
     return QString::fromLatin1(kHardExitPrefix) + QString::number(code);
 }
 
-// The exit code carried by a hard-exit sentinel `message`, or -1 if `message`
-// is not a hard-exit sentinel. Requires the suffix to be a clean integer.
+// The exit code in `message`, -1 if it is not that of a hard exit.
 inline int hardExitCode(const QString& message)
 {
     const auto prefix = QString::fromLatin1(kHardExitPrefix);

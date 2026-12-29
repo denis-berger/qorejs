@@ -5,8 +5,7 @@
 class QQmlEngine;
 class EventTracker;
 
-// Loads a .qml file via QQmlComponent, creates its root object. The root is
-// typically a QtObject whose Component.onCompleted runs the script body.
-// Returns process exit code on immediate error; -1 means keep running.
+// Loads a .qml file and makes its root object. -1: go on with the event loop. Else the exit code of the
+// process.
 int runQmlFile(QQmlEngine& engine, EventTracker& tracker,
                const QString& path);

@@ -15,20 +15,16 @@
 class QQmlEngine;
 class EventTracker;
 
-// The directories a BARE module name is searched in, in order (shared by
-// require() and importModule()): QOREJS_PATH (colon-separated), then
-// <exe-dir>/../lib/qorejs/js (a self-contained --prefix install), then
-// /usr/lib/qorejs/js. Duplicates (the /usr install) are dropped.
+// Where require() and importModule() look for a BARE module name, in this order: QOREJS_PATH (separated
+// by colons), <exe-dir>/../lib/qorejs/js (an install to any prefix), /usr/lib/qorejs/js. Each once.
 QStringList moduleSearchDirs();
 
 // Finds the file a module path means: `path` itself, else with one of the
 // extensions, which is then appended to it. (Shared by both loaders.)
 bool findModuleFile(QString& path, std::initializer_list<const char*> extensions);
 
-// CommonJS-style require(path). Resolution order:
-//   1. relative to caller's __dirname (if path starts with ./ or ../)
-//   2. moduleSearchDirs()
-// Supports .js (evaluated as CJS module) and .json. Cached by realpath.
+// require(path): `./` and `../` start at the directory of the caller, bare names go through
+// moduleSearchDirs(). A .js file runs as a CommonJS module, a .json file is parsed. Each real path once.
 class RequireHost : public QObject {
     Q_OBJECT
 
@@ -41,9 +37,8 @@ public:
     void setRootDir(const QString& dir);
     QString rootDir() const { return m_rootDir; }
 
-    // Wires the auto-quit tracker handed to `qore:` binding plugins so their
-    // async types can keep the host event loop alive. Optional — without it
-    // the native loader passes nullptr (binding lifecycle becomes a no-op).
+    // Given to the `qore:` plugins, whose types keep the event loop alive with it. Without one they do
+    // not.
     void setTracker(EventTracker* tracker);
 
     Q_INVOKABLE QJSValue require(const QString& request, const QString& fromDir);

@@ -47,7 +47,6 @@ QString ModuleLoader::resolve(const QString& request,
         return {};
     }
 
-    // Bare name → the shared search dirs (QOREJS_PATH, prefix, /usr)
     for (const QString& dir : moduleSearchDirs()) {
         QString candidate = QDir(dir).filePath(request);
         if (findModuleFile(candidate, { ".mjs", ".js" }))
@@ -75,9 +74,8 @@ QJSValue ModuleLoader::load(const QString& path, const QString& callerDir)
     if (cached != m_cache.constEnd())
         return cached.value();
 
-    // Quirk #39: V4 reuses the script-compiled unit for this URL and
-    // segfaults in QV4::Module::evaluate. Importing FIRST is fine (the
-    // module unit is cached above), so only this order is refused.
+    // Quirk #39: V4 would take the unit it has compiled as a script, and crash. The other way round is
+    // fine, the module is in the cache above.
     if (m_require && m_require->compiledAsScript(abs)) {
         m_engine.throwError(QJSValue::TypeError,
             QStringLiteral("importModule: '%1' already runs as a script (loaded "

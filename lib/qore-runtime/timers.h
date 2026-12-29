@@ -10,9 +10,7 @@ class QQmlEngine;
 class EventTracker;
 class QTimer;
 
-// Implements setTimeout/setInterval/clearTimeout/clearInterval as globals.
-// Handles increment a per-instance counter and are returned to JS as plain
-// integers.
+// setTimeout(), setInterval() and what clears them. A handle is a number.
 class Timers : public QObject {
     Q_OBJECT
 

@@ -4,9 +4,6 @@
 
 class QMetaObject;
 
-// Copy all Q_ENUM values from a class metaobject onto an existing JS object.
-// Used for singletons registered via newQObject() (and namespace objects built
-// by binding-plugin entrypoints), which don't surface enums automatically the
-// way newQMetaObject() does. Shared by register-all.cpp and the Qore.* plugin
-// entrypoints (V4 quirk #21).
+// Copies the values of all enums of a class to a JS object. newQMetaObject() does that by itself, but
+// not newQObject(), and the object of a plugin has none either (quirk #21).
 void copyEnumsToJsValue(QJSValue& obj, const QMetaObject* mo);

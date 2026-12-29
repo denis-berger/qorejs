@@ -26,18 +26,12 @@
 
 // -----------------------------------------------------------------------------
 
-// The host-portable `Qore` plugin (lib/qore-qml) exposes stateless system
-// singletons (Sys/Crypto/Bytes) declaratively, so any QML host can
-// `import Qore`. For plain `.js` scripts we alias the SAME singleton instances
-// to bare globals — one backing object, two seams (per the host-portability
-// rule in plans/done/012-js-additional-bindings.md). Types are resolved off the import
-// path, so this must run AFTER addHostImportPaths() below.
+// Scripts have the singletons of the `Qore` module (lib/qore-qml) as globals: the same instances that a
+// document gets with `import Qore`.
 static void aliasQoreSingletons(QQmlEngine* engine)
 {
-    // Loading a throwaway `import Qore` component both triggers plugin
-    // registration off the import path (qmlTypeId alone does not) and hands us
-    // the singleton instances; the holder is discarded, the engine-owned
-    // singletons live on.
+    // Only loading a document registers the types of a plugin, qmlTypeId() does not. The document can
+    // go, the engine keeps the singletons.
     QQmlComponent comp(engine);
     comp.setData(
         "import QtQml\n"
@@ -69,14 +63,8 @@ static void aliasQoreSingletons(QQmlEngine* engine)
     holder->deleteLater();
 }
 
-// The host-portable `Log` plugin (lib/log) exposes the `Log` singleton
-// declaratively, so any QML host can `import Log`. For plain `.js` scripts we
-// alias the SAME singleton instance to a bare `Log` global — one backing
-// object, two seams (same pattern as aliasQoreSingletons above). Constructing
-// the singleton here is also what installs LogCore's message handler eagerly
-// in qorejs: the handler chains to scriptMessageHandler, so existing scripts
-// are byte-identical. Under qoreml (no installRuntimeOn) the handler installs
-// lazily on first `import Log`. Runs after addHostImportPaths().
+// The same for the `Log` module (lib/log). To make the singleton here also installs its message handler
+// at once, in front of the one of the program. In qoreml the first `import Log` does that.
 static void aliasLogSingleton(QQmlEngine* engine)
 {
     QQmlComponent comp(engine);
@@ -115,11 +103,10 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
 {
     auto global = engine.globalObject();
 
-    // Script identity globals (argv / __filename / __dirname). Skipped for
-    // embedding hosts that wire an engine without a backing script file.
+    // An embedding host may have no script.
     QString absDir = QDir::currentPath();
     if (!opts.scriptPath.isEmpty()) {
-        // argv: argv[0] is the script path (Node convention; differs from C).
+        // argv[0] is the script, as in Node.
         QJSValue argv = engine.newArray(opts.scriptArgs.size() + 1);
         argv.setProperty(0, opts.scriptPath);
         for (int i = 0; i < opts.scriptArgs.size(); ++i) {
@@ -127,9 +114,7 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
         }
         global.setProperty(QStringLiteral("argv"), argv);
 
-        // __filename / __dirname for the top-level script. `-e` mode uses
-        // "<eval>" as the script path; don't join it with cwd — keep the
-        // bracketed sentinel intact and report cwd as __dirname directly.
+        // `-e` has "<eval>" as its path: not to be joined with the working directory.
         QString absFile;
         if (opts.scriptPath == QStringLiteral("<eval>")) {
             absFile = opts.scriptPath;
@@ -164,16 +149,12 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     registerQtBindings(engine, tracker);
     registerQmlBindings();
 
-    // Worker is a host primitive (worker.cpp lives in qore-runtime, not in
-    // qt-bindings), so it is registered here for the main engine — and in
-    // worker.cpp for each worker engine — rather than by registerQtBindings.
+    // Here and not in registerQtBindings(), which does not know this library. worker.cpp does the same
+    // for the engine of a worker.
     JsWorker::s_tracker = &tracker;
     global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
 
-    // Session is Worker's same-thread sibling: an isolated engine per
-    // connection, sharing this thread's ONE tracker (quirk #22). Registered
-    // here — not in register-all.cpp — because only qore-runtime knows
-    // installRuntimeOn. A session engine gets `Session` too, so nesting works.
+    // An engine of a session has `Session` too, so they may nest.
     JsSession::s_tracker = &tracker;
     JsSession::s_max     = opts.maxSessions;
     if (const QByteArray env = qgetenv("QOREJS_MAX_SESSIONS"); !env.isEmpty()) {
@@ -184,25 +165,13 @@ Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
     }
     global.setProperty("Session", engine.newQMetaObject(&JsSession::staticMetaObject));
 
-    // The TUI widgets now live in a standalone `Tui` QML plugin (importable by
-    // any QML host: `qml`, `qmlscene`, ...). qorejs imports it like everyone
-    // else. The default Qt QML import path covers an installed plugin; for
-    // dev/build trees, look beside the executable (<build>/qml) and honour
-    // Qt's standard colon-separated $QML_IMPORT_PATH (the same var qoreml and
-    // the stock `qml` tool use, so module overrides are portable across hosts).
     addHostImportPaths(engine);
 
-    // ... and a JS door onto the same list, for a script that GENERATES a module
-    // at runtime (the rung-5 client codegens its `Device` proxies into a temp
-    // dir and must add it before loading the document that imports them).
     installAddImportPath(engine);
 
     aliasSingletons(engine);
 
-    // Shared REPL evaluation core — the seam for interactive front-ends.
-    // `qorejs -i` calls Repl directly in C++; a telnet/Tui front-end reaches
-    // the same logic via this global. One stateless method, exposed for every
-    // mode — and it's the binding the future Tui backend needs anyway.
+    // For the front-ends in JS and QML.
     global.setProperty(QStringLiteral("repl"),
                        engine.newQObject(new Repl(engine, &engine)));
 

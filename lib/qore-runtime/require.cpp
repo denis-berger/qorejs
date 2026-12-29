@@ -97,16 +97,9 @@ QString RequireHost::resolve(const QString& request, const QString& fromDir) con
 {
     QString base = fromDir.isEmpty() ? m_rootDir : fromDir;
 
-    // Qt resource paths bypass filesystem resolution: an embedded host
-    // (--serve-state / --remote-state, app/qorejs/remote-mode.cpp) requires
-    // modules the binary carries. loadFile() already goes through QFile, which
-    // reads resources, and QFileInfo(":/a/b.js").absolutePath() is ":/a" — so a
-    // qrc module's __dirname stays inside the resource tree and a nested
-    // __dirname-relative lookup (lib/device-proxy.js copying its relay) works
-    // unchanged. Normalizing "qrc:/" to ":/" keeps ONE cache key per module.
-    // NOT dead code: the bare ":/foo" form already resolved here by accident
-    // (it misses the ./ ../ / branch and QDir::filePath passes ":/" through),
-    // but "qrc:/foo" did not, and canonicalFilePath() is a no-op on resources.
+    // A file in the binary, as the hosts have them (app/qorejs/remote-mode.cpp). Always kept as ":/",
+    // so that a module is loaded once. QFile and QFileInfo know these paths, so __dirname and what is
+    // relative to it work there too.
     if (request.startsWith(QLatin1String("qrc:/")) ||
         request.startsWith(QLatin1String(":/"))) {
         QString candidate = request.startsWith(QLatin1Char(':'))
@@ -158,8 +151,7 @@ QJSValue RequireHost::loadFile(const QString& absPath)
     QByteArray src = f.readAll();
     f.close();
 
-    // An executable tool with `#!/usr/bin/env qorejs` must stay require-able,
-    // e.g. so a test can drive its exported pieces in-process.
+    // A program with `#!/usr/bin/env qorejs` can be required too, by its test for example.
     maskShebang(src);
 
     QFileInfo fi(absPath);
@@ -168,9 +160,7 @@ QJSValue RequireHost::loadFile(const QString& absPath)
                               .property("JSON").property("parse");
         QJSValue exports = parser.call({ QString::fromUtf8(src) });
         if (exports.isError()) {
-            // Don't cache; surface the SyntaxError to the caller.
-            // (Returning an error QJSValue from a Q_INVOKABLE does NOT
-            // re-throw in V4 — it just lands as a plain Error object.)
+            // Not cached, and thrown here: an Error that is only returned is a plain value to V4.
             m_engine.throwError(exports);
             return QJSValue::UndefinedValue;
         }
@@ -255,7 +245,6 @@ void installRequire(QQmlEngine& engine, RequireHost& host, const QString& rootDi
     )JS"));
     QJSValue fn = factory.call({ hostJs });
     engine.globalObject().setProperty(QStringLiteral("require"), fn);
-    // host is owned by caller; mark it as cpp-owned so QJSEngine doesn't
-    // try to GC it.
+    // The caller owns it, not the garbage collector.
     QQmlEngine::setObjectOwnership(&host, QQmlEngine::CppOwnership);
 }

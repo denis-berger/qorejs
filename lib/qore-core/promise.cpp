@@ -50,12 +50,9 @@ void installPromise(QQmlEngine& engine, EventTracker& tracker)
                     };
                     sig.connect(handler);
                 });
-                // Release in a .then on `inner` (not the caller's promise) so
-                // the tracker drops to 0 in the SAME microtask drain as any
-                // .then the caller attaches. Qt processes its next event
-                // (incl. our deferred auto-quit) only after that drain — so
-                // a chained signalToPromise gets to retain again before the
-                // quit lambda re-checks the count.
+                // In a .then() and not in the handler: so it runs among the microtasks of the
+                // caller's own .then(), which may retain again before the auto-quit looks at the
+                // count (quirk #4).
                 inner.then(function(){ __tracker.release(); },
                            function(){ __tracker.release(); });
                 return inner;

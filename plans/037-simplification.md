@@ -1,6 +1,7 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 and 1 done: `app/qorejs`. Baseline commit: `8573563`.
+Status: **started** (2026-12-29). Slices 0 to 2 done: `app/`, `lib/qore-core`, `lib/qore-runtime`.
+Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
 behaviour in any slice.
@@ -29,7 +30,8 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 
 - Commits that change comments change nothing else: `scripts/comment-only.py` compares the code
   without them and has to say `same` for every file. It does not see where a comment stands: read the
-  diff as well. HTML and CMake files it does not know.
+  diff as well. HTML and CMake files it does not know, and a comment in a script inside a C++ string is
+  code to it.
 - Code gets commits of its own: dead code, a helper for what is there three times, a simpler form of
   the same. Not a new layer to save a few lines.
 - Kept on purpose (plan 030, slice 15): `js-keys.h` / `tui-keys.h` and other copies between libraries
@@ -42,7 +44,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 |---|---|---|---|
 | 0 | Pilot: `app/qorejs/serve-state-host.js` | 236 → 61 | done |
 | 1 | `app/qorejs`, the rest | 1,808 → 824 | done |
-| 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 | |
+| 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 → 571 | done |
 | 3 | `lib/tui`, `lib/tui-qml` | 2,780 | |
 | 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,430 | |
 | 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,220 | |
@@ -70,3 +72,11 @@ Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines),
   Code: in `remote-shared.js` a function nobody called (`injectRemoteRecord`), a parameter that was always
   true, two exports without a user.
   Checks: 416 tests, 0 failed; the wasm build and its three tests in Chrome.
+- **Slice 2** (2026-12-29): 37 files. The contracts of `repl.h` and `session.h` stay in the headers, only
+  shorter; their usage is in `docs/qorejs/07-async.md` and `08-repl.md`. Wrong by now were: the stack in
+  what `Repl::evaluate()` returns for an error, and strings that `signature()` was said to skip. The lines of
+  dashes between functions stay (about 1,100 in the `.cpp` files): they are layout.
+  Code: `chainBefore()` in `repl.cpp` for what `complete()` and `signature()` had each; `aliasModule()` in
+  `runtime-setup.cpp` instead of one function for `Qore` and one for `Log`.
+  Checks: 416 tests; old and new `repl.cpp` give the same for 44,616 calls of both functions.
+  Left: `x().foo.` completes the members of a global `foo`, as before.

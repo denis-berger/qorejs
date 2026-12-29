@@ -9,19 +9,10 @@ class QQmlEngine;
 class EventTracker;
 class RequireHost;
 
-// ES module loader. Two roles:
-//   1. ModuleLoader QObject — exposed as importModule() JS global for dynamic
-//      ES module loading from any script mode (JS, QML, .mjs).
-//   2. runEsmFile() — loads a .mjs main script via engine.importModule().
-//
-// Resolution order (same as require):
-//   1. Absolute path → use directly
-//   2. Relative path (./, ../) → resolve against the directory of the calling
-//      CommonJS module, else of the main script or document. (An ES module
-//      cannot say where it is; its static imports are relative to it.)
-//   3. moduleSearchDirs() (require.h): QOREJS_PATH, the prefix install,
-//      /usr/lib/qorejs/js
-// Tries .mjs then .js extensions. Cached by canonical path.
+// importModule(path), in every mode. An absolute path is taken as it is. `./` and `../` start at the
+// directory of the calling CommonJS module, else of the main script or document (an ES module cannot
+// say where it is; its static imports are relative to it). A bare name goes through moduleSearchDirs()
+// (require.h). Without an extension it is .mjs, then .js. Each real path once.
 
 class ModuleLoader : public QObject {
     Q_OBJECT

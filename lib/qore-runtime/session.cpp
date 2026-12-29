@@ -31,22 +31,16 @@ thread_local int           JsSession::s_max     = 16;
 
 namespace {
 
-// The two dynamic-property names the log dispatch plane reads for per-session
-// attribution (plans/009-tui-remote.md §6.4, LogCore::setTrackOrigins). Plain
-// properties on purpose: the Log plugin is dlopen'd and host-portable, so this
-// layer must reach it without a link or a shared symbol.
+// By these the Log plugin knows which session a record is from (LogCore::setTrackOrigins()).
+// Properties, because the plugin is dlopen'd: nothing here may link it.
 constexpr char kEngineOriginProp[] = "logOrigin";       // on the session's engine
 constexpr char kScopeOriginProp[]  = "logOriginScope";  // on qApp, for a direct call
 
 // The errorString for a value that has no copy (plainCopy()).
 constexpr char kStaysInside[] = "a function or an object of the session cannot leave it";
 
-// Names the session for the duration of a DIRECT host→session call. An async
-// record is attributed by the qApp event filter on the receiving object's
-// engine, but a record emitted inside load()/evaluate()/invoke() has no event to
-// be scoped by — it runs in the host's own frame. Restores the previous value
-// rather than clearing: these calls nest (a relay callback re-entering another
-// session), and the outer scope must survive the inner one.
+// Names the session while the host calls into it. Otherwise the log goes by the object whose event is
+// being handled, and that is one of the host. The calls nest, so the name before is put back.
 class OriginScope {
 public:
     explicit OriginScope(const QString& origin)
@@ -163,13 +157,9 @@ QVariant forType(QJSEngine* engine, const QVariant& v, QMetaType type)
     return v;
 }
 
-// Generic signal -> JS callback relay. A moc-less QObject whose only "slot" is
-// the one virtual id past QObject's own methods: QMetaObject::connect() binds a
-// signal of ANY signature to it, and qt_metacall unpacks the raw argument array
-// against the signal's parameter metatypes. This is QQmlBoundSignal in
-// miniature; it exists because the host must connect to a signal whose name is
-// only known at runtime. Deliberately NOT Q_OBJECT — moc would generate its own
-// qt_metacall over this override.
+// Connects a signal known only by its name, with any arguments, to a JS callback: its one slot is the
+// method id behind those of QObject, and qt_metacall() unpacks the arguments by the types of the
+// signal. Without Q_OBJECT: moc would write a qt_metacall() of its own.
 class SignalRelay : public QObject {
 public:
     using Convert = std::function<QVariant(const QVariant&)>;
@@ -202,7 +192,6 @@ private:
                 ? *static_cast<const QVariant*>(a[i + 1]) : QVariant(type, a[i + 1]);
             args << toEngine(m_engine, m_outbound(v));
         }
-        // Signal handlers see ALL arguments (quirk #3).
         const JsOutcome r = m_call(m_cb, args);
         if (r.threw) {
             qWarning("Session: uncaught %s in '%s' handler",
@@ -240,8 +229,7 @@ JsSession::JsSession()
         return;
     }
     if (s_live >= s_max) {
-        // Not an exception: a server must be able to refuse a connection
-        // gracefully rather than unwind its accept handler.
+        // Not thrown: a server has to be able to refuse a connection.
         m_error = QStringLiteral("session cap reached (%1 live)").arg(s_live);
         return;
     }
@@ -265,9 +253,7 @@ JsSession::JsSession()
     connect(m_engine, &QQmlEngine::quit, this, [quit] { quit(0); });
     connect(m_engine, &QQmlEngine::exit, this, quit);
 
-    // A live session is a long-lived actor (quirk #31): a purely declarative
-    // document holds no async refcount, so without this a host with auto-quit
-    // enabled would idle-quit out from under it.
+    // A document that only declares things would not keep the process alive (quirk #31).
     s_tracker->retain();
     ++s_live;
 }
@@ -435,19 +421,13 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
     closeDocument();               // what a document that deleted itself left behind
     const QUrl url = resolveDocumentUrl(urlOrPath);
 
-    // Root module resolution at the document's directory, as for a top-level
-    // script (installRuntimeOn ran before we knew the path).
+    // require("./x") starts at the document.
     if (m_runtime.require && url.isLocalFile())
         m_runtime.require->setRootDir(QFileInfo(url.toLocalFile()).absolutePath());
 
-    // A QIODevice handed in as an initial property (a served Screen's ttyDevice)
-    // belongs to the HOST, so an event delivering bytes to it is not scoped to
-    // this session — and the document's reaction to those bytes (a key handler
-    // logging what the user pressed) would be attributed to the host and dropped
-    // by a per-session filter. Bracket the device's readyRead instead: this
-    // connection runs FIRST (made before the document exists, and Qt calls slots
-    // in connection order), the document's own reader in the middle, and the
-    // restoring one below LAST.
+    // The device of a served Screen belongs to the host, so what the document logs while it reads
+    // from it would count as the host's (OriginScope). So readyRead is bracketed: this connection is
+    // made before those of the document, the one below after them, and Qt calls them in that order.
     QList<QIODevice*> scopedDevices;
     if (!m_origin.isEmpty()) {
         for (const QVariant& v : props) {
@@ -489,8 +469,7 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
         closeDocument();
         return false;
     }
-    // The closing half of the readyRead bracket — connected AFTER the document,
-    // so it restores the ambient scope once every reader has run.
+    // The other half of the bracket: the name before is put back.
     for (QIODevice* dev : std::as_const(scopedDevices)) {
         m_scopeConnections << connect(dev, &QIODevice::readyRead, this, [this] {
             if (auto* app = QCoreApplication::instance())
@@ -498,16 +477,14 @@ bool JsSession::load(const QString& urlOrPath, const QVariantMap& props)
         });
     }
 
-    // Two engines, one object: the session engine's GC must not race our
-    // explicit delete.
+    // Deleted by us, not by the garbage collector of the session.
     QQmlEngine::setObjectOwnership(m_root, QQmlEngine::CppOwnership);
     m_error.clear();
     return true;
 }
 
 // -----------------------------------------------------------------------------
-// Repl forwarders. Repl returns QJSValue built by the SESSION engine, which must
-// never reach the host engine — toVariant() at the seam is the whole point.
+// Repl returns values of the SESSION engine. They must not get to the host: toVariant().
 
 QString JsSession::evaluate(const QString& src)
 {
@@ -623,8 +600,7 @@ QVariant JsSession::invoke(const QString& method, const QVariantList& args)
         return {};
     }
 
-    // Coerce to the declared parameter types; `held` owns the storage the
-    // QGenericArguments point at, so it must outlive the invoke() call.
+    // Turned into the types of the parameters. The QGenericArguments point into `held`.
     QVariantList held;
     for (const QVariant& arg : args) {
         bool lost = false;

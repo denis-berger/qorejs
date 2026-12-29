@@ -121,11 +121,9 @@ void installTimers(QQmlEngine& engine, EventTracker& tracker)
     QJSValue timersJs = engine.newQObject(timers);
     auto global = engine.globalObject();
 
-    // Wrap user callbacks so extra args after (fn, ms, ...) are forwarded
-    // on each fire — matches Node/browser setTimeout(fn, ms, a, b, ...). A
-    // callback that is no function goes through as it is, to be refused in
-    // schedule(). A delay beyond QTimer's int waits as long as it can (24.8
-    // days); `ms|0` would wrap it around and fire at once.
+    // Passes on the arguments after the delay, as browsers do. What is no function goes through, to be
+    // refused in schedule(). A delay too long for QTimer waits as long as it can (24.8 days): `ms|0`
+    // would wrap it around and fire at once.
     QJSValue factory = engine.evaluate(QStringLiteral(
         "(function(t){"
         "  function bind(fn, args) {"

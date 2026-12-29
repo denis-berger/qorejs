@@ -44,15 +44,9 @@ void EventTracker::maybeQuit()
         return;
     m_checkPending = true;
 
-    // Defer with a small wall-clock delay. V4 in Qt 6.8 interleaves Qt
-    // events with Promise microtasks — a zero-shot quit fires BETWEEN two
-    // `.then` steps and kills the loop mid-chain. Even a Promise.resolve()
-    // microtask isn't enough when a handler returns another promise: the
-    // adoption that threads the value through takes several extra
-    // microtask hops, and a single-microtask check still races. 5 ms is
-    // generous for any settle-up that doesn't involve real I/O, but
-    // imperceptible for users; if a retain happens within 5 ms, the
-    // checkQuit re-check sees count > 0 and no-ops.
+    // Not at once, and not after 0 ms: V4 lets events run between the steps of a .then() chain, and the
+    // quit would cut it off. 5 ms are enough for a chain that waits for no I/O, and nobody notices them.
+    // checkQuit() looks at the count again (quirk #5).
     QTimer::singleShot(5, this, [this]{ checkQuit(); });
 }
 
@@ -69,6 +63,5 @@ void EventTracker::checkQuit()
         else
             QCoreApplication::quit();
     }
-    // If count went back up, a future release() that drops it to 0 will
-    // re-arm via maybeQuit().
+    // Else the release() that brings it back to 0 starts this anew.
 }

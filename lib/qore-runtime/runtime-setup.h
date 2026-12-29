@@ -8,8 +8,7 @@ class EventTracker;
 class RequireHost;
 class ModuleLoader;
 
-// Per-engine handles produced by wiring a runtime. The caller owns the engine;
-// the require/esm helpers are parented to it.
+// What wiring an engine makes. The caller owns the engine, the helpers are its children.
 struct Runtime {
     QQmlEngine*   engine   = nullptr;
     EventTracker* tracker  = nullptr;
@@ -17,7 +16,7 @@ struct Runtime {
     ModuleLoader* esm      = nullptr;
 };
 
-// Knobs for embedding hosts. Defaults match the qorejs CLI.
+// For hosts that embed qorejs. The defaults are those of the program.
 struct RuntimeOptions {
     QString     scriptPath;                  // sets argv[0]/__filename/__dirname; empty → skip
     QStringList scriptArgs;
@@ -27,12 +26,9 @@ struct RuntimeOptions {
                                              // (env QOREJS_MAX_SESSIONS overrides)
 };
 
-// Wire all qorejs globals + Qt bindings onto an EXISTING engine against an
-// EXISTING tracker. The tracker is a per-thread resource: to run several
-// engines on one thread, construct ONE EventTracker and call this once per
-// engine with the SAME tracker (the thread_local binding writes are then
-// idempotent). The caller owns the tracker and its auto-quit policy
-// (EventTracker::setQuitFn / disableAutoQuit).
+// Puts all globals and the Qt bindings on an existing engine. There is one tracker per THREAD: the
+// engines of a thread all get the same one (quirk #22). The caller owns it and decides what its
+// auto-quit does (setQuitFn(), disableAutoQuit()).
 Runtime installRuntimeOn(QQmlEngine& engine, EventTracker& tracker,
                          const RuntimeOptions& opts = {});
 
@@ -51,7 +47,6 @@ struct OwnedRuntime : Runtime {
     OwnedRuntime& operator=(const OwnedRuntime&) = delete;
 };
 
-// Convenience for the single-engine-per-process CLI: builds the QQmlEngine and
-// a fresh tracker and wires everything.
+// The same with a new engine and a new tracker, for a program with one engine.
 OwnedRuntime makeRuntime(const QString& scriptPath,
                          const QStringList& scriptArgs);

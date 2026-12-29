@@ -7,27 +7,21 @@
 class QQmlEngine;
 class EventTracker;
 
-// Add the host's QML import paths to `engine`: the <exe-dir>/qml dir beside the
-// binary (dev/build trees) plus Qt's standard colon-separated $QML_IMPORT_PATH.
-// These are the dirs `import Qore.<Name>`/`import Tui` and the `qore:` require
-// loader resolve plugins under. Called for both the host engine and each Worker
-// engine so workers can `require('qore:<name>')` too.
+// Adds the import paths of the host to an engine: <exe-dir>/qml (a build tree), the modules of an
+// install and $QML_IMPORT_PATH. `import` and require('qore:<name>') look there. Every engine needs them,
+// that of a Worker too.
 void addHostImportPaths(QQmlEngine& engine);
 
-// Loader for first-party `Qore.*` binding plugins reached from JS via
-// `require('qore:<name>')` (e.g. 'qore:serial', 'qore:network'). Each plugin is
-// the same `.so` the QML engine dlopens for `import Qore.<Name>`, but exporting
-// an extra C entrypoint:
+// require('qore:<name>'): loads the plugin of Qore.<Name>, the same .so as `import Qore.<Name>`, and
+// calls its
 //
 //     extern "C" QJSValue qorejs_register_module(QQmlEngine*, EventTracker*);
 //
-// which builds and returns a namespace object of Q-prefixed constructors
-// (installing NO globals). This struct resolves the plugin under the engine's
-// QML import paths, dlopens it, calls the entrypoint, caches the namespace by
-// name, and hands it back. A missing plugin/symbol throws at the require site.
+// which returns an object with the constructors and installs NO globals. Kept by name. Throws if the
+// plugin or the function is missing.
 class NativeBindings {
 public:
-    // Same signature as a plugin's qorejs_register_module entrypoint.
+    // qorejs_register_module().
     using RegisterFn = QJSValue (*)(QQmlEngine*, EventTracker*);
 
     explicit NativeBindings(QQmlEngine& engine, EventTracker* tracker = nullptr)
@@ -35,11 +29,8 @@ public:
 
     void setTracker(EventTracker* tracker) { m_tracker = tracker; }
 
-    // Register a statically linked module under its short name ('network',
-    // 'httpserver', ...). Consulted by load() BEFORE the dlopen path, so a
-    // host with no dynamic loader (WebAssembly: static-only, no dlopen) can
-    // serve `require('qore:<name>')` from code compiled into the binary.
-    // Empty table on desktop — zero behavior change.
+    // A module that is linked in, by its short name, for a host without dlopen (WebAssembly). load()
+    // looks here first. There are none on the desktop.
     static void registerBuiltin(const QString& name, RegisterFn fn);
 
     // request is the full 'qore:<name>' string. Returns the namespace, or

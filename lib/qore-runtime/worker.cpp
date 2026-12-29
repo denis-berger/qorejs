@@ -31,9 +31,7 @@
 
 // -----------------------------------------------------------------------------
 
-// Invoke JSON.parse in the engine's context. Returns undefined on parse error
-// (callers should treat that as "no payload" — we never feed JSON.parse a
-// string that didn't come from JSON.stringify, so errors are unexpected).
+// Undefined for what does not parse. Not expected: all of it comes from JSON.stringify.
 static QJSValue parseJsonInEngine(QQmlEngine& engine, const QString& json)
 {
     QJSValue jsonGlobal = engine.globalObject().property(QStringLiteral("JSON"));
@@ -43,9 +41,7 @@ static QJSValue parseJsonInEngine(QQmlEngine& engine, const QString& json)
 
 // -----------------------------------------------------------------------------
 
-// Stringify a JS value using the engine's own JSON.stringify. Returns
-// QString() (null) for non-serializable inputs (functions, undefined,
-// cycles → V4 throws inside stringify). Caller decides how to surface this.
+// Null for what has no JSON form: a function, undefined, and a cycle, for which `outcome` has the error.
 static QString stringifyInEngine(QJSEngine& engine, JsCaller& call,
                                  const QJSValue& data, JsOutcome* outcome)
 {
@@ -204,12 +200,7 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
     installTimers(engine, tracker);
     installPromise(engine, tracker);
 
-    // Mirror the host's QML import paths onto the worker engine so the
-    // `qore:` require loader (and `import Qore.*`) resolves the dlopen'd
-    // binding plugins in this thread too — registration is per-engine, but
-    // the .so is already mapped, so the second load is a cheap refcount
-    // bump. Without this a worker's `require('qore:sql')` couldn't find the
-    // plugin (the worker engine starts with no extra import paths).
+    // For `import Qore.*` and require('qore:...').
     addHostImportPaths(engine);
     aliasSingletons(engine);
 
@@ -223,8 +214,7 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
 
     registerQtBindings(engine, tracker);
 
-    // Worker is a host primitive registered by the host (qore-runtime), not
-    // by registerQtBindings; mirror that here so this worker engine has it.
+    // As installRuntimeOn() does.
     JsWorker::s_tracker = &tracker;
     global.setProperty("Worker", engine.newQMetaObject(&JsWorker::staticMetaObject));
 
@@ -262,7 +252,6 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
         link->pending.clear();
     }
 
-    // Load the script.
     JsOutcome result;
     if (fi.suffix().compare(QLatin1String("mjs"), Qt::CaseInsensitive) == 0) {
         result = importJs(engine, absPath);
@@ -282,15 +271,8 @@ static void runWorker(const std::shared_ptr<JsWorker::Link>& link,
     if (result.threw && !engine.isInterrupted())
         reportWorkerError(*link, absPath, result);
 
-    // A worker that registered an onmessage handler is a long-lived
-    // message actor (Web Worker semantics): it must stay alive for inbound
-    // messages until terminate(), NOT idle-quit when its top level
-    // finishes. Model the handler as an implicit async consumer by
-    // retaining the tracker, so the idle auto-quit can't fire mid-
-    // conversation (a race that dropped messages under load — the worker's
-    // 5 ms idle-quit firing before the next deliver was processed). Fire-
-    // and-forget workers (no handler) still auto-quit once their async
-    // work drains; terminate() ends the loop directly.
+    // With a handler it waits for messages until terminate(), like a Web Worker (quirk #31). Else it
+    // would end between two messages, when nothing is pending.
     if (global.property(QStringLiteral("onmessage")).isCallable())
         tracker.retain();
 

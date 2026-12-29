@@ -1,18 +1,6 @@
-// qoreml — a headless QtQml runtime (Qt core + QML, no QtQuick/QtGui).
-//
-// A minimal QML host: it creates a QQmlEngine on a QCoreApplication, loads a
-// .qml file, and runs the event loop. It knows nothing about TUI or any other
-// module — `import Tui` (or anyone else's non-QtQuick module) resolves
-// through the standard QML import path, augmented by the modules installed with
-// this binary, -I and $QML_IMPORT_PATH.
-//
-// Unlike the stock `qml` tool it links neither QtGui nor QtQuick, so it starts
-// with no QPA platform and cannot instantiate QtQuickQ types — by design. It is
-// the leanest possible host for non-visual QML and custom-render modules like
-// the standalone `Tui` terminal widget set.
-//
-// qorejs is the batteries-included sibling (same engine + system bindings and
-// JS globals); qoreml is the bare runtime.
+// qoreml: runs a .qml file with Qt Core and QML only. Without Qt GUI it needs no platform plugin, and it
+// has none of the globals of qorejs. Modules such as `Tui` are found beside this program, with -I and by
+// $QML_IMPORT_PATH.
 
 #include <QByteArray>
 #include <QCoreApplication>
@@ -30,8 +18,7 @@
 
 // -----------------------------------------------------------------------------
 
-// Qt routes console.log to stderr by default; route debug/info to stdout and
-// warn/error to stderr so scripts behave like a normal CLI (matches qorejs).
+// As in qorejs: debug and info go to stdout, warnings and errors to stderr.
 static void messageHandler(QtMsgType type, const QMessageLogContext&,
                            const QString& msg)
 {
@@ -115,8 +102,7 @@ int main(int argc, char** argv)
 
     QQmlEngine engine;
 
-    // Qt.quit() / Qt.exit(code) from QML terminate the loop (what the stock
-    // `qml` tool wires up). Without this, those calls are silent no-ops.
+    // Without this Qt.quit() and Qt.exit() do nothing.
     QObject::connect(&engine, &QQmlEngine::quit, &app, &QCoreApplication::quit);
     QObject::connect(&engine, &QQmlEngine::exit, &app,
                      [&app](int code) { app.exit(code); });
@@ -149,8 +135,7 @@ int main(int argc, char** argv)
     QByteArray src = f.readAll();
     f.close();
 
-    // Strip a shebang line if present (the QML parser rejects `#!`). Comment
-    // out up to the newline; a shebang-only file (no newline) becomes "//".
+    // The QML parser rejects `#!`. As a comment it leaves the line numbers as they are.
     if (src.startsWith("#!")) {
         const int nl = src.indexOf('\n');
         src.replace(0, nl >= 0 ? nl : src.size(), QByteArray("//"));

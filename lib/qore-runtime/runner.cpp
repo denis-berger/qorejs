@@ -24,10 +24,8 @@ int exitCodeOf(const JsOutcome& outcome)
     if (!outcome.threw)
         return -1;
 
-    // Hard-exit sentinel (QCommandLineParser::process() --help/--version/error):
-    // the throw already aborted the script body synchronously; return the
-    // carried code silently so main() exits with it without entering the event
-    // loop (no "Uncaught ..." noise). See plans/done/015-hard-exit.md.
+    // --help and the like: ends without a word, and main() does not start the event loop
+    // (lib/qore-core/hard-exit.h).
     const int code = qorejs::hardExitCode(outcome.value);
     if (code >= 0)
         return code;

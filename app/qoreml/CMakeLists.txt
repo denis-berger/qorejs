@@ -1,12 +1,6 @@
-# ----------------------------------------------------------------------------
-# qoreml — minimal headless QtQml runtime (Qt core + QML only; no QtQuick/Gui).
-# A bare QML host: loads a .qml and runs the loop. Knows nothing about TUI or
-# the qorejs bindings — `import Tui` (or any non-QtQuick module) resolves via the
-# modules beside it / the standard QML import path / -I / $QML_IMPORT_PATH. Links
-# only Qt Core + Qml.
-# ----------------------------------------------------------------------------
+# qoreml: a QML host with Qt Core and QML only.
 add_executable(qoreml qoreml-main.cpp)
-# Emit to the build root (build/qoreml) — matches qorejs and existing tooling.
+# In the build root, beside qorejs.
 set_target_properties(qoreml PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 target_compile_definitions(qoreml PRIVATE
     QOREML_VERSION="${PROJECT_VERSION}"

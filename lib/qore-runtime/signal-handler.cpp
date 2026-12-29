@@ -125,7 +125,6 @@ bool SignalHandler::ensurePipeReady()
     m_notifier = new QSocketNotifier(m_pipefd[0], QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated,
             this, &SignalHandler::onPipeActivated);
-    // OS signal handlers are installed per-signal in registerCallback.
     return true;
 }
 

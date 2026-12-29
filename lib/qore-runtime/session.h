@@ -16,43 +16,20 @@ class QQmlEngine;
 class EventTracker;
 class Repl;
 
-// Session — an isolated QQmlEngine on the SAME thread and the SAME EventTracker
-// as its host (plans/011-tui-terminal-abstraction.md §7.3). What Worker is to
-// threads, Session is to engines: one global object, one require cache, one set
-// of singletons per session, so N connections to one server process no longer
-// share (and clobber) each other's state.
+// An engine of its own on the thread of its host: own globals, own require cache, own singletons. So
+// the connections of one server do not share state. For scripts: docs/qorejs/07-async.md.
 //
-// The tracker is deliberately shared, not per-session: it is a per-THREAD
-// resource (quirk #22) — binding two trackers on one thread silently
-// mis-accounts async ops. A live session retains it (long-lived actor, quirk
-// #31) so a host with auto-quit enabled cannot idle-quit out from under it.
+// It shares the tracker of its host, since there is one per thread (quirk #22), and retains it while it
+// lives (quirk #31).
 //
-// JS API:
-//   var s = new Session();
-//   if (!s.valid) print(s.errorString);            // session cap reached
-//   s.load("/opt/app/ui.qml", { ttyDevice: sock }); // false + errorString
-//   s.on("done", function () { ... });
-//   s.evaluate("1+1");                              // "2" (display string)
-//   var r = s.evaluateLogged(line);                 // { result, log }
-//   s.setGlobal("db", { path: "/x" });             // before load()
-//   s.get("title"); s.set("title", "x"); s.invoke("refresh", [1, 2]);
-//   s.quitRequested.connect(function (code) { … }); // it called Qt.quit() or Qt.exit(code)
-//   s.destroy();
+// HARD RULE: a QJSValue belongs to its engine, so none may cross, in either direction. Values are
+// copied, all the way down. What has no copy does not cross, a function or an object (QObject) the
+// session made: get() and invoke() then give undefined, set() and load() false, with an errorString.
+// Two exceptions: the callback given to on() stays with the host engine and is called there, and a
+// QObject of the HOST may go in (a socket as `ttyDevice`) and come out again. One made with `new` is
+// not garbage collected any more after that: see JsSession::lend().
 //
-// HARD RULE: a QJSValue is engine-bound, so none may cross this seam, in either
-// direction. Every accessor copies: objects and arrays arrive as new objects and
-// arrays of the other engine, all the way down. What cannot be copied does not
-// cross: a function, and an object (QObject) the session made — get() and
-// invoke() then give undefined, set() and load() false, with an errorString.
-// Two exceptions: the callback handed to on() stays with the host engine and is
-// called there, and a QObject of the HOST may go in (the QTcpSocket passed to
-// load() as `ttyDevice`) and come out again. The session only points at it. One
-// made with `new` is not garbage collected any more after that: it lives until
-// its deleteLater(), or as long as the host engine.
-//
-// Sessions have JavaScriptOwnership (constructed with `new Session()` in JS), so
-// a host MUST keep a reference to every live session — dropping the last one
-// hands it to the GC at an unpredictable time.
+// The host has to hold every session, or the garbage collector ends it some time.
 class JsSession : public QObject {
     Q_OBJECT
 
@@ -74,27 +51,20 @@ public:
     QString rootDir() const;
     void    setRootDir(const QString& dir);
 
-    // A name for this session in the log dispatch plane. A host running one
-    // engine per client sets it so a per-peer log backend can keep the tenants
-    // apart (plans/009-tui-remote.md §6.4). It is published as a dynamic property on
-    // the session's QQmlEngine, which is how the Log plugin reads it WITHOUT
-    // this layer linking or symbol-referencing LogCore (the plugin is dlopen'd
-    // and host-portable; qore-runtime must not depend on it). Set it BEFORE
-    // load() to attribute the document's construction. Empty = untracked, the
-    // default.
+    // The name of this session in the log, by which a host tells its peers apart
+    // (plans/009-tui-remote.md §6.4). The Log plugin reads it from a dynamic property of the engine,
+    // since this layer must not link it. Set it before load(), or the document starts without it. ""
+    // for none.
     QString origin() const { return m_origin; }
     void    setOrigin(const QString& o);
 
     // --- document half -------------------------------------------------------
-    // `props` are applied as INITIAL properties (createWithInitialProperties),
-    // so a Screen sees `ttyDevice` BEFORE componentComplete — a post-hoc set()
-    // would be too late (tui-screen-base.cpp swaps the tty in initTerminal).
+    // `props` are initial properties: a Screen needs its `ttyDevice` before componentComplete().
     Q_INVOKABLE bool load(const QString& urlOrPath, const QVariantMap& props);
     Q_INVOKABLE bool load(const QString& urlOrPath) { return load(urlOrPath, {}); }
 
-    // Compile a document without instantiating it — the fail-fast check a
-    // server wants at startup (instantiating would seize a terminal or warn
-    // about a non-tty stdout). false + errorString on a compile error.
+    // Only compiles the document: with that a server checks it at startup, without the terminal being
+    // taken. False + errorString if it does not compile.
     Q_INVOKABLE bool compile(const QString& urlOrPath);
 
     // Whether the root object of a document has this property, so what kind of document
@@ -103,7 +73,7 @@ public:
     Q_INVOKABLE bool rootHas(const QString& urlOrPath, const QString& property);
 
     // --- code half (REPL front-ends) ----------------------------------------
-    // Forwarders onto the session engine's own Repl core, converted to QVariant.
+    // Those of the session's own Repl, with a QVariant for a QJSValue.
     Q_INVOKABLE QString  evaluate(const QString& src);
     Q_INVOKABLE QVariant evaluateLogged(const QString& src);
     Q_INVOKABLE bool     isComplete(const QString& src);
@@ -115,15 +85,11 @@ public:
     Q_INVOKABLE bool     set(const QString& prop, const QVariant& value);
     Q_INVOKABLE QVariant invoke(const QString& method, const QVariantList& args);
     Q_INVOKABLE QVariant invoke(const QString& method) { return invoke(method, {}); }
-    // Connect a host-engine callback to a signal on the loaded root. False if
-    // there is no such signal (a host can use that to pick a fallback).
+    // Calls `callback` in the host engine. False if the root has no such signal.
     Q_INVOKABLE bool     on(const QString& signalName, const QJSValue& callback);
 
-    // Extend the session engine's QML import path — the runtime twin of the
-    // host-side addImportPath() global: a host that generates a module at
-    // runtime (the local `Device` back under --serve-web --device) must point
-    // each session's OWN engine at it before load(). No-op (false) once the
-    // engine is gone. Must run before load(): types resolve at compile time.
+    // For a module the host has generated. Before load(): types are resolved when the document is
+    // compiled. False if there is no engine.
     Q_INVOKABLE bool     addImportPath(const QString& dir);
 
     // Gives the session engine a global variable: a copy of `value`, or a QObject of
@@ -132,9 +98,8 @@ public:
     // value that cannot cross.
     Q_INVOKABLE bool     setGlobal(const QString& name, const QVariant& value);
 
-    // There is no destroy() here: in JS `session.destroy()` is the one QML gives
-    // every object, which deletes it from the event loop. It may therefore be
-    // called twice, and inside an on() callback. ~JsSession does the rest.
+    // No destroy() here: the one that every object has in QML deletes it from the event loop. So it
+    // may be called twice, and inside an on() callback.
 
 signals:
     // The session called Qt.quit() or Qt.exit(code). That ends neither the host nor the
@@ -143,8 +108,7 @@ signals:
     void quitRequested(int code);
 
 public:
-    // Set once per thread by installRuntimeOn: the host tracker every session on
-    // this thread shares, and the live-engine cap.
+    // Set by installRuntimeOn: the tracker of this thread, and how many sessions may live.
     static thread_local EventTracker* s_tracker;
     static thread_local int           s_live;
     static thread_local int           s_max;
