@@ -4,49 +4,33 @@
 
 #include "tui/render/cell-buffer.h"  // BorderGlyphs
 
-// The glyph layer of the TUI theming model (sibling of the color palette; see
-// plans/done/007-tui-themes-styles.md "Glyph layer").  Pure functions mapping a preset
-// NAME + the resolved `unicode` flag to concrete chrome characters.  Every
-// preset preserves the column footprint of its role, so a glyph swap is
-// repaint-only (no relayout).  When `unicode` is false the ASCII fallback form
-// of the preset is returned (the glyph analog of color-tier downsampling).
-//
-// Host-agnostic: QString + cell_buffer only, no QObject/QtQuick.
+// The characters widgets are drawn with, by the name of a set. All sets of a role take the same
+// number of cells, so another one needs no new layout. Without `unicode` they are ASCII.
 
 namespace tui {
 
-// Border box set.  Presets: single (default), double, rounded, thick, ascii,
-// none.  An empty/unknown name resolves to single.  `unicode == false` forces
-// the ascii set for any non-ascii preset; `none` (blank) stays blank.
+// single (also for an unknown name), double, rounded, thick, ascii, none. `none` is blank in ASCII too.
 BorderGlyphs borderGlyphs(const QString& preset, bool unicode);
 
-// Button label delimiters (1 cell each).  Presets: brackets [ ] (default),
-// angles < >, arrows ❮ ❯, guillemets « ».  `unicode == false` falls back to
-// brackets for the non-ascii presets.
+// One cell each: brackets [ ] (default), angles < >, arrows ❮ ❯, guillemets « ». The last two are
+// brackets in ASCII.
 QString buttonOpen(const QString& preset, bool unicode);
 QString buttonClose(const QString& preset, bool unicode);
 
-// Checkbox on/off indicators (equal width, 3 cells).  Presets: brackets
-// [✓]/[ ] (default), boxes [■]/[ ], parens (•)/( ).  `unicode == false`
-// substitutes the ascii inner char ([x]/(x)) without changing width.
+// Three cells: brackets [✓] [ ] (default), boxes [■] [ ], parens (•) ( ). In ASCII with an x in it.
 QString toggleOn(const QString& preset, bool unicode);
 QString toggleOff(const QString& preset, bool unicode);
 
-// ScrollView thumb (1 cell).  Presets: half-block ▐ (default), full-block █,
-// pipe |.  `unicode == false` falls back to pipe.
+// half-block ▐ (default), full-block █, pipe |, which is the one for ASCII.
 uint32_t scrollbarThumb(const QString& preset, bool unicode);
 
-// Sub-cell horizontal fill: an `eighths`-of-a-cell left-fill block (used by
-// Progress for finer-than-one-cell precision).  0 → space, 1..7 → ▏▎▍▌▋▊▉,
-// 8 → █ (full block).  Out-of-range clamps to the ends.
+// A cell filled from the left: 0 is a space, 1 to 7 are ▏▎▍▌▋▊▉, 8 is █.
 uint32_t leftBlock(int eighths);
 
-// List selection marker (1 cell).  Presets: chevron > (default), arrow →,
-// star *.  `unicode == false` falls back to chevron for the non-ascii arrow.
+// chevron > (default, and for ASCII), arrow →, star *.
 QString marker(const QString& preset, bool unicode);
 
-// Whether the locale advertises a UTF-8 capable terminal ($LC_ALL / $LC_CTYPE
-// / $LANG contains "UTF-8"/"utf8").  The default for Theme.unicode when unset.
+// By $LC_ALL, $LC_CTYPE and $LANG.
 bool detectUnicodeFromEnv();
 
 } // namespace tui

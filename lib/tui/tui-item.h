@@ -28,20 +28,9 @@ class CellBuffer;
 enum class ColorTier;
 struct KeyEvent;   // input/key.h — passed by const-ref to keyEvent()
 
-// Clamp a content-derived measure extent to the space the layout offers, on
-// either axis — a measure func must honor Yoga's AtMost/Exactly mode, not
-// report full content size unconditionally.  This bounds a scroll/clip widget
-// (List/SelectionList/Table/Tree/TextEdit) to its viewport so it scrolls/clips
-// internally (via its own scrollOffset) instead of overflowing the screen.
-// When the parent is unbounded (Undefined mode) the natural extent is kept, so
-// content still sizes to exactly its rows/width.
-//
-// The cap is one-directional: it only ever *reduces* the reported extent (when
-// natural > avail), never forces it up to `avail`. That is correct for AtMost
-// (a bounded viewport) and harmless for Exactly — Yoga re-bounds an Exactly
-// result to `avail` itself. Letting a filling widget *shrink* to share space
-// with a sibling is scrollMeasureSize()'s job (it reports 0 on a flex-filled
-// axis so flex owns it), not this cap's — clampMeasure only bounds, never grows.
+// A measure function must not report more than the layout offers, or a list would be as long as its
+// content instead of scrolling within its place. Without a bound (Undefined) the natural size stands.
+// It only makes smaller: for what fills an axis there is scrollMeasureSize().
 inline float clampMeasure(float natural, float avail, YGMeasureMode mode)
 {
     if (mode != YGMeasureModeUndefined && avail >= 0 && natural > avail)
@@ -49,12 +38,7 @@ inline float clampMeasure(float natural, float avail, YGMeasureMode mode)
     return natural;
 }
 
-// The layout's offered space on both axes, exactly as Yoga hands it to a
-// measure func. Bundled so the per-widget measure callbacks (List/
-// SelectionList/Table/Tree/TextEdit) forward one value and share
-// clampMeasureSize() below instead of repeating the two-axis clamp dance.
-// The registered YGMeasureFunc signature itself is fixed by Yoga (positional),
-// so this struct lives on the internal/delegation side only.
+// What the layout offers, as Yoga tells it to a measure function.
 struct MeasureConstraint {
     float availW;
     YGMeasureMode wMode;
@@ -62,11 +46,8 @@ struct MeasureConstraint {
     YGMeasureMode hMode;
 };
 
-// Clamp a natural (width, height) to the offered space on both axes and return
-// a YGSize. Content-measuring scroll/clip widgets use scrollMeasureSize() below
-// instead (it defers a flex-filled axis to Yoga); other measure funcs (Label,
-// Button, ...) end with this. One home means a future clamp change is a single
-// edit instead of a sweep across every widget.
+// The result of a measure function: the natural size, within what is offered. What scrolls uses
+// scrollMeasureSize().
 inline YGSize clampMeasureSize(float naturalW, float naturalH,
                                const MeasureConstraint& c)
 {
@@ -74,19 +55,11 @@ inline YGSize clampMeasureSize(float naturalW, float naturalH,
             clampMeasure(naturalH, c.availH, c.hMode)};
 }
 
-// A content-measuring scroll/clip widget (List/SelectionList/Table/Tree/
-// TextEdit) that flex-fills its main axis must NOT let its content measure act
-// as an unshrinkable floor there: Yoga measures a flex child against the
-// parent's FULL inner extent, so clampMeasure would report the whole offered
-// height as the basis and the widget would greedily claim it, crushing any
-// non-fill sibling (header/body/footer clips the footer). Reporting 0 on a
-// flex-filled axis makes Yoga's grow/shrink own that axis — the basis is 0, grow
-// distributes the free space, and the widget yields room to siblings — exactly
-// how a measure-less ScrollView behaves, WITHOUT dropping the measure func (so
-// the cross axis still sizes naturally and there is no 0-size first frame).
-// fillW/fillH come from TuiItem::scrollFillWidth/Height(), which the base sets
-// from Tui.fillWidth/Height on the parent's *main* axis (cross-axis fill uses
-// alignSelf Stretch and stays measured).
+// The same for what scrolls (List, SelectionList, Table, Tree, TextEdit): 0 on an axis that it fills.
+// Yoga measures a child against ALL the room of its parent, so clampMeasureSize() would let a long
+// list claim the whole of it and crush its siblings. With 0 it starts from nothing and gets what is
+// left. To have no measure function is no way out: the other axis has to be measured, and the first
+// frame would have size 0. For fillW and fillH see TuiItem::scrollFillWidth().
 inline YGSize scrollMeasureSize(float natW, float natH, bool fillW, bool fillH,
                                 const MeasureConstraint& c)
 {
@@ -97,9 +70,8 @@ inline YGSize scrollMeasureSize(float natW, float natH, bool fillW, bool fillH,
 
 class TuiScreenBase;
 
-// Mouse event payload passed to TuiItem virtuals and pressed/released/
-// positionChanged/wheel signals.  Mirrors QtQuick MouseEvent: handlers
-// can call ev.accepted = false to bubble to the parent.
+// The event of the mouse signals and handlers, like that of QtQuick: `accepted = false` passes it on
+// to the parent.
 class TuiMouseEvent : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
@@ -151,48 +123,36 @@ class TuiItem : public QObject, public QQmlParserStatus {
     Q_PROPERTY(QString borderTitle READ borderTitle WRITE setBorderTitle NOTIFY borderTitleChanged)
     Q_PROPERTY(int borderFg READ borderFg WRITE setBorderFg NOTIFY borderFgChanged)
     Q_PROPERTY(int borderBg READ borderBg WRITE setBorderBg NOTIFY borderBgChanged)
-    // Accepts "inherit" (default) / "on" / "off", or the bool aliases
-    // true/false.  QVariant so QML can assign either a string or a bool.
+    // "inherit" (default), "on" or "off", or a bool, so it is a QVariant. See effectiveMouseEnabled().
     Q_PROPERTY(QVariant mouseEnabled READ mouseEnabled WRITE setMouseEnabled NOTIFY mouseEnabledChanged)
-    // The palette this item (and its subtree) draws against.  Resolution walks
-    // up the item tree, nearest themed ancestor wins (see roleStyle()).
+    // The colors for this item and what is in it: see roleStyle().
     Q_PROPERTY(TuiTheme* theme READ theme WRITE setTheme NOTIFY themeChanged)
-    // The widget-implementation skin this item (and its subtree) resolves
-    // against.  Resolution walks up the item tree, nearest skinned ancestor
-    // wins (see resolveSkin()).
+    // What draws the widgets in it: see resolveSkin().
     Q_PROPERTY(TuiSkin* skin READ skin WRITE setSkin NOTIFY skinChanged)
-    // Intrinsic size for a leaf (no children).  -1 = unset (sized by flex).
-    // When set, a Yoga measure func makes the item self-size to this content
-    // (the basis for a QML-authored leaf widget like Label).
+    // The size of an item without children, -1: it is up to the layout. By this a widget written in QML
+    // is as large as its content.
     Q_PROPERTY(int contentWidth READ contentWidth WRITE setContentWidth NOTIFY contentWidthChanged)
     Q_PROPERTY(int contentHeight READ contentHeight WRITE setContentHeight NOTIFY contentHeightChanged)
-    // Flex container styling (the same knobs as the C++ Hbox/Vbox), so a plain
-    // Item doubles as a layout container.  Values are the Tui.* layout enums
-    // (e.g. flexDirection: Tui.Row, justifyContent: Tui.JustifyCenter).
+    // How the children are laid out, as in Hbox and Vbox: any item can be a container. The values are
+    // enums of Tui (Tui.Row, Tui.JustifyCenter).
     Q_PROPERTY(TuiAttached::FlexDirection flexDirection READ flexDirection WRITE setFlexDirection NOTIFY flexDirectionChanged)
     Q_PROPERTY(float spacing READ spacing WRITE setSpacing NOTIFY spacingChanged)
     Q_PROPERTY(float padding READ padding WRITE setPadding NOTIFY paddingChanged)
     Q_PROPERTY(TuiAttached::Justify justifyContent READ justifyContent WRITE setJustifyContent NOTIFY justifyContentChanged)
     Q_PROPERTY(TuiAttached::Align alignItems READ alignItems WRITE setAlignItems NOTIFY alignItemsChanged)
     Q_PROPERTY(TuiAttached::FlexWrap flexWrap READ flexWrap WRITE setFlexWrap NOTIFY flexWrapChanged)
-    // Declarative hardware-cursor position/shape (absolute screen cells) for
-    // QML-authored text widgets.  When any is explicitly set, cursorInfo()
-    // returns these values instead of the default false.  Named *Screen* to
-    // distinguish from a widget's text caret (e.g. TextEdit's cursorRow/Col,
-    // which are line/column in characters, not cells).  C++ subclasses that
-    // override cursorInfo() are unaffected.
+    // The terminal's cursor for a text widget written in QML, in cells of the screen: what cursorInfo()
+    // returns once one of them is set. (The cursorRow and cursorCol of a TextEdit are lines and
+    // characters.)
     Q_PROPERTY(int cursorScreenCol READ cursorScreenCol WRITE setCursorScreenCol NOTIFY cursorScreenColChanged)
     Q_PROPERTY(int cursorScreenRow READ cursorScreenRow WRITE setCursorScreenRow NOTIFY cursorScreenRowChanged)
     Q_PROPERTY(int cursorShape READ cursorShape WRITE setCursorShape NOTIFY cursorShapeChanged)
-    // Settable equivalent of the acceptsTab() virtual: a QML widget sets this
-    // true so the screen delivers Tab to it instead of moving focus.
+    // Tab goes to the item and does not move the focus.
     Q_PROPERTY(bool acceptsTab READ acceptsTab WRITE setAcceptsTab NOTIFY acceptsTabChanged)
     Q_CLASSINFO("DefaultProperty", "data")
 
 public:
-    // Per-item mouse participation policy.  Tri-state so that "inherit"
-    // (the default) defers to the nearest explicit ancestor, and ultimately
-    // to Screen.mouseMode.  See effectiveMouseEnabled().
+    // See effectiveMouseEnabled().
     enum MousePolicy { MouseInherit, MouseOn, MouseOff };
 
     explicit TuiItem(QObject* parent = nullptr);
@@ -237,12 +197,8 @@ public:
     TuiSkin* skin() const { return m_skin; }
     void     setSkin(TuiSkin* s);
 
-    // Resolve a widget name to its implementing Component by walking
-    // self -> ancestors for the nearest item with a `skin`, then delegating to
-    // that skin's resolve() (which walks its own `base` chain).  Returns
-    // nullptr when no skin is in scope -- the signal to use the document's own
-    // type, so no-skin apps are untouched.  The shared lookup both later
-    // resolvers (per-document, per-subtree) call.
+    // What makes the look of the widget `name`: asked is the nearest `skin` up the tree. Null if there
+    // is none, and the widget keeps its own look.
     Q_INVOKABLE QQmlComponent* resolveSkin(const QString& name) const;
 
     int  contentWidth() const;
@@ -262,54 +218,39 @@ public:
     TuiAttached::FlexWrap flexWrap() const;
     void  setFlexWrap(TuiAttached::FlexWrap v);
 
-    // Resolve a theme role to a concrete Style by walking self -> ancestors:
-    // each themed ancestor fills still-unset fg/bg fields and OR-merges attrs;
-    // a theme with inherit() == false stops the walk (isolated).  Returns
-    // {-1,-1,0} (terminal default) when no theme is in scope.
+    // The style of a role. Each theme up the tree fills in the colors that are still unset and adds its
+    // attributes, up to one with `inherit: false`. {-1,-1,0}, the terminal's own, if none has it.
     tui::Style roleStyle(tui::Role role) const;
 
-    // The Base role with explicit per-widget overrides applied on top
-    // (fg/bg >= 0 win; attrs OR-merged).  The common case for content widgets.
+    // The same with what the widget itself sets on top (fg and bg if >= 0, attributes are added).
     tui::Style themed(tui::Role role, int fg = -1, int bg = -1,
                       int attrs = 0) const;
 
-    // Overlay the Focus role onto `s` for a focused widget; when no Focus role
-    // is defined anywhere, falls back to the historical AttrReverse highlight.
+    // `s` with the Focus role on top. If no theme has that role: reversed.
     tui::Style focusStyle(tui::Style s) const;
 
-    // Resolve a secondary role (Accent or Muted) with fallback to an
-    // already-resolved base style.  Per field: if the role sets it, use it;
-    // otherwise inherit from base.  Attrs are OR-merged from both.
+    // A role such as Accent or Muted. What it leaves unset comes from `base`, attributes are added.
     tui::Style secondaryStyle(tui::Role role, tui::Style base) const;
 
-    // Resolve the Muted role with a consistent attr fallback: role attrs win,
-    // else base.attrs are preserved, else AttrDim.  This is the single place
-    // that decides what "muted but no explicit attrs" means.
+    // The Muted role. If it has no attributes: those of `base`, else AttrDim.
     tui::Style mutedStyle(tui::Style base) const;
 
-    // Glyph-role resolution (the chrome-character cascade; sibling of
-    // roleStyle).  glyphPreset() walks self->ancestors for the nearest theme
-    // that sets this role's preset name (stopping at inherit:false); ""
-    // (= the built-in default preset) when none does.  unicodeGlyphs()
-    // resolves the shared tri-state UTF-8 flag (first theme that sets it wins;
-    // else auto-detect from the locale).  The resolved* helpers turn those
-    // into concrete chars via tui-glyphs.h.
+    // The same for the characters widgets are drawn with (tui-glyphs.h). glyphPreset() is the name
+    // in the nearest theme that has one for this role, "" for the built-in one. unicodeGlyphs() is
+    // what the first theme says that says anything, else it goes by the locale.
     QString glyphPreset(tui::Glyph g) const;
     Q_INVOKABLE bool unicodeGlyphs() const;
     tui::BorderGlyphs resolvedBorderGlyphs() const;
 
-    // --- QML-facing theme resolver bridge ---
-    // Wrap the C++ resolvers for QML access: role names as strings,
-    // return {fg, bg, attrs} QVariantMaps.  Pure query wrappers over the
-    // existing tree-walk resolvers — no new state or logic.
+    // --- the same for QML ---
+    // Roles by their names, styles as maps { fg, bg, attrs }.
     Q_INVOKABLE QVariantMap resolveRole(const QString& roleName) const;
     Q_INVOKABLE QVariantMap resolveThemed(const QString& roleName, int fg, int bg, int attrs) const;
     Q_INVOKABLE QVariantMap resolveFocus(const QVariantMap& baseStyle) const;
     Q_INVOKABLE QVariantMap resolveSecondary(const QString& roleName, const QVariantMap& baseStyle) const;
     Q_INVOKABLE QVariantMap resolveMuted(const QVariantMap& baseStyle) const;
 
-    // Resolved glyph helpers — one call per concrete character, combining
-    // glyphPreset() + unicodeGlyphs() + the tui::*() function.
+    // One character each.
     Q_INVOKABLE QString resolvedButtonOpen() const;
     Q_INVOKABLE QString resolvedButtonClose() const;
     Q_INVOKABLE QString resolvedToggleOn() const;
@@ -317,9 +258,9 @@ public:
     Q_INVOKABLE QString resolvedMarker() const;
     Q_INVOKABLE int     resolvedScrollbarThumb() const;
 
-    // Resolved participation: walk self->ancestors, first explicit On/Off
-    // wins; if none is explicit, fall back to Screen.mouseMode (Implicit ->
-    // true, Explicit/None -> false).  Used by the mouse dispatcher.
+    // Whether the item takes part in mouse events. "off" holds for all that is in an item. "on" is
+    // for the item alone: a Label in it stays transparent, and the click is for the item.
+    // "inherit": only if Screen.mouseMode is Implicit.
     bool    effectiveMouseEnabled() const;
 
     int     childCount() const;           // all children (including internal)
@@ -334,11 +275,8 @@ public:
 
     YGNodeRef yogaNode() const { return m_ygNode; }
 
-    // The Yoga node that child items' nodes are parented under.  Defaults to
-    // m_ygNode.  A scroll container overrides this to a private content root,
-    // so its (overflowing) content does NOT inflate the viewport node's size
-    // in the main layout pass — the viewport is sized by its flex parent and
-    // the content is laid out separately.  See TuiScrollView.
+    // Where the nodes of the children are. A viewport has a node of its own for them: what is in it is
+    // laid out apart and does not count for the size of the viewport.
     virtual YGNodeRef yogaContentNode() const { return m_ygNode; }
 
     void classBegin() override;
@@ -346,109 +284,76 @@ public:
 
     void scheduleLayout();
 
-    // Draw this item.  A widget with a look of its own (skinRoleName()) draws that,
-    // see drawLook().  Any other item gets its whole rect in a painter and emits
-    // paintRequested(p), so a plain Item (or a QML subclass) draws via
-    // onPaintRequested.
+    // Draws the item: the look of a widget that has one (skinRoleName()), else paintRequested(p) with a
+    // painter for the whole item.
     virtual void paint(tui::CellBuffer& buf, tui::ColorTier tier);
     virtual bool clipsChildren() const;
     virtual bool acceptsTab() const;
     void setAcceptsTab(bool v);
 
-    // True for items that float above the normal tree (Popup): they are
-    // skipped by the in-tree paint/iteration and instead painted last by the
-    // screen's overlay pass, and they scope focus/mouse dispatch while open.
+    // For what floats above the others (Popup). The screen paints it last, and it can keep focus and
+    // mouse to itself while it is open.
     virtual bool isOverlay() const;
 
-    // Shift this item and its whole subtree by (dx, dy) in absolute screen
-    // coordinates.  Called after applyLayoutResults() to reposition an
-    // overlay (e.g. center a Popup) without re-running Yoga.
+    // Moves the item with all that is in it, after the layout: to center a Popup, for example.
     void translateSubtree(int dx, int dy);
 
-    // For a clipsChildren container, the scroll offset applied to its content
-    // space when mapping child (content-local) coordinates into the viewport.
-    // Non-scrolling virtual surfaces (Canvas) return 0.  Used by directional
-    // focus navigation to map a clipped descendant's rect into screen space
-    // and discard targets scrolled out of view.  Default: 0.
+    // How far the content of a viewport is scrolled. With contentOriginX() the screen finds out where
+    // something in it is, and whether it is in view (directional focus).
     virtual int contentScrollX() const;
     virtual int contentScrollY() const;
 
-    // Inset of this item's child/content coordinate space within its own rect
-    // (e.g. a border or padding steals the outer ring, so content origin (0,0)
-    // sits at the item's top-left + this inset).  Used alongside
-    // contentScrollX/Y to map clipped descendants into screen space.  Default 0.
+    // Where the content begins in the item, within border and padding.
     virtual int contentOriginX() const { return 0; }
     virtual int contentOriginY() const { return 0; }
     virtual int  contentBarColumns() const { return 0; }    // at its right edge
 
-    // Reports the 0-based buffer cell and DECSCUSR shape of this item's text
-    // cursor (same coords the item writes in paint()).  Returns false if the
-    // item has no cursor or the cursor is outside its visible viewport.
-    // The Screen uses this to drive the real terminal cursor.  Default: false.
+    // The cursor of the item, in the cells it paints in, and its shape (DECSCUSR). False if it has
+    // none or it is out of view.
     virtual bool cursorInfo(int& col, int& row, int& shapeCode) const;
 
-    // QML-facing cursor properties — when any is explicitly set, the base
-    // cursorInfo() returns those values (see above).  Shape codes match
-    // DECSCUSR: 1 = blinking block, 5 = blinking bar, etc.
     int  cursorScreenCol() const;
     void setCursorScreenCol(int v);
     int  cursorScreenRow() const;
     void setCursorScreenRow(int v);
+    // The shape as in DECSCUSR: 1 is a blinking block, 5 a blinking bar.
     int  cursorShape() const;
     void setCursorShape(int v);
 
-    // True when the real terminal hardware cursor should drive this item: it
-    // is reachable from a Screen with hardwareCursor() enabled and has no
-    // virtual-surface (clipsChildren) ancestor whose buffer-local coordinates
-    // would make x()/y() non-screen cells.  Used both by the Screen and by
-    // text widgets (to suppress the synthetic painted cursor cell).
+    // Whether the terminal's own cursor can stand in this item: the screen uses it, and the item is not
+    // in a viewport, where positions are others. If not, a text widget paints one.
     Q_INVOKABLE bool hardwareCursorActive() const;
 
-    // Mark the in-flight key as consumed from a QML keyPressed handler, so it
-    // stops bubbling to ancestor containers / directional focus nav — the
-    // declarative equivalent of a C++ widget's keyEvent() returning true.
-    // No-op outside a keyPressed emission.
+    // For onKeyPressed: the key is used and does not go on to the parent. In C++ keyEvent() returns
+    // true.
     Q_INVOKABLE void acceptKey();
 
-    // QML-facing forwarders for the protected schedulers below: a pure-QML
-    // widget whose visual changes are NOT driven by an input event (a Spinner
-    // on a Timer, a Progress whose value updates from async work) calls
-    // requestRender() to repaint; requestLayout() additionally re-runs Yoga
-    // (use when a change affects the widget's measured size). Same role as
-    // acceptKey() — surfacing an existing internal call to QML, not new logic.
-    // Adopt a dynamically created item as a visual child. QML's
-    // createObject(parent) only sets the QObject parent — it is the declarative
-    // `data` default property that routes an item into the child list, and
-    // dynamic creation bypasses it, so the item would never lay out or paint.
-    // Teardown needs no counterpart: ~TuiItem unlinks itself.
+    // Makes an item that was created at runtime a child. createObject(parent) only sets the QObject
+    // parent, so the item would neither be laid out nor painted. An item that is destroyed takes itself
+    // out.
     Q_INVOKABLE void adopt(TuiItem* child);
 
+    // For a widget written in QML that changes without an event, by a Timer for example.
+    // requestLayout() if its size may change as well.
     Q_INVOKABLE void requestRender() { scheduleRender(); }
     Q_INVOKABLE void requestLayout() { scheduleLayout(); }
 
-    // True on an axis the base has marked as flex-filled — the parent's MAIN
-    // axis with Tui.fillWidth/Height set (set in applyAttachedProps).  A scroll
-    // widget's measure func reads these to report 0 on a filled axis (see
-    // tui::scrollMeasureSize) so Yoga's grow/shrink owns it and the widget can
-    // share the bounded axis with siblings instead of claiming it all.
+    // On an axis that it fills, the main one of its parent: see tui::scrollMeasureSize().
     bool scrollFillWidth() const  { return m_scrollFillWidth; }
     bool scrollFillHeight() const { return m_scrollFillHeight; }
 
-    // Mouse event handlers — default impls emit the corresponding signal
-    // (pressed/released/positionChanged/wheel) with the event object.
-    // Override in widgets to consume.  ev->accepted defaults to true on
-    // entry; set to false to bubble to the parent's handler.
+    // These emit pressed, released, positionChanged and wheel. For a widget to override: `accepted` is
+    // true at first, false passes the event on to the parent.
     virtual void mousePressEvent(TuiMouseEvent* event);
     virtual void mouseReleaseEvent(TuiMouseEvent* event);
     virtual void mouseMoveEvent(TuiMouseEvent* event);
     virtual void wheelEvent(TuiMouseEvent* event);
 
     // --- The look of a widget -------------------------------------------------
-    // A skinnable widget keeps its state/behavior/bindings (it is never
-    // replaced). It has a name, the key in a Skin, and draws its look in the
-    // cells inside its border and padding.  With a skin, or with children, an
-    // internal child does that instead (the "appearance") and the children flow
-    // beside it: the one the skin makes, or one that calls these functions.
+    // A widget with a look has a name, its key in a Skin, and draws in the cells inside its border and
+    // padding. With a skin, or with children, an item inside it does that instead (the "appearance"),
+    // and the children are beside it: one that the skin makes, or one that calls these functions.
+    // State, behavior and bindings stay with the widget.
     virtual QString skinRoleName() const { return QString(); }
     virtual void    drawLook(TuiPainter* p) { Q_UNUSED(p) }
     virtual YGSize  measureLook(const tui::MeasureConstraint& c) { Q_UNUSED(c) return {0, 0}; }
@@ -503,17 +408,14 @@ signals:
     void released(TuiMouseEvent* event);
     void positionChanged(TuiMouseEvent* event);
     void wheel(TuiMouseEvent* event);
-    // Emitted by the base paint() so QML (or any item) can draw its content.
-    // `p` is valid only for the duration of the handler.
+    // For onPaintRequested. `p` is valid in the handler only.
     void paintRequested(TuiPainter* p);
 
 protected:
     void        scheduleRender();
     TuiScreenBase*  findScreen() const;    // itself, if it is one
 
-    // Retarget the shared painter to this item's current rect and return it,
-    // for use inside a paint() override.  Coordinates passed to the painter are
-    // item-local; it offsets to x()/y() and clips to width()/height().
+    // The painter for paint(): its coordinates count from the item, and nothing is drawn outside.
     TuiPainter* beginPaint(tui::CellBuffer& buf);
     // The same for a part of it.
     TuiPainter* beginPaint(tui::CellBuffer& buf, const QRect& area);
@@ -526,11 +428,8 @@ protected:
     // pressed(), for a menu, and goes on to the parent if nobody listens.
     bool isLeftPress(TuiMouseEvent* event);
 
-    // Called by the focus dispatch chain.  Base implementation emits
-    // keyPressed(key, text) and returns false (unhandled).  Subclasses
-    // override to handle keys internally and return true when they consume
-    // the key; an unhandled (false) arrow key bubbles to the Screen, which
-    // may use it for directional focus navigation.
+    // Returns whether the key was used. If not, it goes on to the parent, and in the end an arrow key
+    // moves the focus. This one emits keyPressed, see acceptKey().
     virtual bool keyEvent(const tui::KeyEvent& e);
     void childEvent(QChildEvent* event) override;
 
@@ -568,7 +467,7 @@ protected:
     friend class TuiRepeater;
 
 private:
-    // Model-B helpers (called from componentComplete()).
+    // For the appearance: see skinRoleName().
     void     engageContainerLayout();           // drop measure func + become Row
     // Yoga aborts the process over a child in a node with a measure function:
     // before one comes in, a self-measuring widget becomes a container.
@@ -591,15 +490,11 @@ private:
     void unlinkChild(TuiItem* child);
     void setActiveFocusInternal(bool v);
 
-    // Push the flex container style onto the Yoga node.  Only invoked once a
-    // flex property has been set (m_flexConfigured), so a plain Item / a C++
-    // widget that never touches these is left exactly as it was.
+    // Only once one of these properties was set (m_flexConfigured): other items stay as they are.
     void applyFlexStyle();
-    // Install or drop the content-size measure func.  A Yoga node may have a
-    // measure func XOR children, so it is installed only for a sized leaf and
-    // dropped once children appear.  Guarded by m_usesContentMeasure so it
-    // never disturbs a widget that installs its own measure func.  Virtual so
-    // a viewport (sized by its parent, never by its content) can suppress it.
+    // A node has a measure function or children, never both: so only an item with a content size and
+    // without children gets one. A widget with a measure function of its own is left alone
+    // (m_usesContentMeasure). A viewport has none, its parent gives it its size.
     virtual void updateMeasureFunc();
 
     bool m_visible = true;
@@ -608,10 +503,7 @@ private:
     bool m_complete = false;
     bool m_explicitWidth = false;
     bool m_explicitHeight = false;
-    // The width/height the script assigned, kept separate from m_width/m_height
-    // (which hold the latest layout result and can be zeroed by a display:none
-    // render). Used as the authoritative source when (re-)applying the Yoga
-    // style, so an item that toggles visibility keeps its requested size.
+    // The size the script gave. The layout is worked out from it, m_width and m_height are the result.
     int  m_explicitWidthValue = 0;
     int  m_explicitHeightValue = 0;
     // The same for x/y: written relative to the parent, m_x/m_y are on the screen.
@@ -644,9 +536,7 @@ private:
     bool m_keyAccepted = false;  // set by acceptKey() during keyPressed emit
     TuiPainter m_painter;        // shared per-paint draw surface (retargeted)
 
-    // Self-sizing leaf + flex-container styling (folded in from the former
-    // Paintable).  All inert until used: m_usesContentMeasure / m_flexConfigured
-    // gate the Yoga touch points so unstyled items behave exactly as before.
+    // The content size and the layout of the children.
     int m_contentWidth = -1;
     int m_contentHeight = -1;
     bool m_usesContentMeasure = false;
@@ -658,7 +548,6 @@ private:
     TuiAttached::Align   m_alignItems = TuiAttached::AlignStretch;
     TuiAttached::FlexWrap    m_flexWrap = TuiAttached::NoWrap;
     bool  m_flexConfigured = false;
-    // Declarative cursor info (set from QML, read by base cursorInfo()).
     int  m_cursorScreenCol = -1;
     int  m_cursorScreenRow = -1;
     int  m_cursorShape = 0;
@@ -667,8 +556,7 @@ private:
     bool m_internal = false;  // hidden from the QML-facing children list
     bool m_settingUpAppearance = false;
     QPointer<QQmlComponent> m_skinComponent;  // which made this item, as an appearance
-    // Axis flex-filled by an attached Tui.fill* (parent's main axis).  Read by a
-    // scroll widget's measure func via scrollFillWidth/Height(); see scrollMeasureSize.
+    // See scrollFillWidth().
     bool m_scrollFillWidth = false;
     bool m_scrollFillHeight = false;
 };

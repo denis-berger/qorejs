@@ -8,10 +8,8 @@
 
 // -----------------------------------------------------------------------------
 
-// Draws `value` (0..1) of the w-cell row: full cells use `filledCp`, the rest
-// `emptyCp`.  When `unicode` is true AND block fill is in use (filledCp == █),
-// the boundary cell renders a partial left-block (eighth precision) so the bar
-// advances in 8× finer steps; otherwise it quantizes to whole cells.
+// The first `value` (0..1) of `w` cells is filled. With the full block the last cell is so by
+// eighths, if there is Unicode; else whole cells, rounded.
 static void fillBar(TuiPainter* p, int w, qreal value,
                     uint32_t filledCp, uint32_t emptyCp,
                     int fFg, int fBg, uint8_t fAttrs,
@@ -30,7 +28,6 @@ static void fillBar(TuiPainter* p, int w, qreal value,
             eighths = 0;
         }
     } else {
-        // Whole-cell fallback keeps the historical round-to-nearest behaviour.
         full = static_cast<int>(std::round(exact));
     }
     full = std::min(full, w);
@@ -39,8 +36,7 @@ static void fillBar(TuiPainter* p, int w, qreal value,
         if (c < full)
             p->cell(c, 0, int(filledCp), fFg, fBg, fAttrs);
         else if (subCell && c == full && eighths > 0)
-            // Foreground block paints the covered fraction; the empty bg shows
-            // through the uncovered remainder.
+            // The part that is not covered has the background of the empty ones.
             p->cell(c, 0, int(tui::leftBlock(eighths)), fFg, eBg, fAttrs);
         else
             p->cell(c, 0, int(emptyCp), eFg, eBg, eAttrs);

@@ -11,46 +11,22 @@
 
 #include <utility>
 
-// TelnetTty — a TuiAnsiTty speaking the telnet wire protocol (RFC 854/855;
-// NAWS RFC 1073; TTYPE RFC 1091) over any open QIODevice: the sock-level
-// twin of StreamTty for STOCK telnet clients (plans/done/005-interactive-hosting.md
-// remainder 2 — "D's remote/multiplexed transport half"). The host detects a
-// telnet peer (its first inbound byte is IAC; a qorejs stream client's first
-// frame byte is a type 0x01-0x03) and asks the Screen for this wrapper via
-// `ttyProtocol: "telnet"` — same ttyDevice initial-property seam, so nothing
-// else in lib/tui changes.
+// A terminal at the other end of a telnet connection (RFC 854, 855; size: NAWS, RFC 1073; type: TTYPE,
+// RFC 1091), for the telnet clients there are. Like StreamTty over any open QIODevice, which it owns.
 //
-// What the tty does on both sides of the wire:
-//   outbound  ANSI as-is, with every 0xFF doubled (IAC IAC) — the escaping
-//             telnet requires of payload data;
-//   inbound   a small state machine: negotiation commands are answered per a
-//             fixed policy (below), subnegotiations update size/TERM, and
-//             plain bytes are keystrokes (dataReceived) — IAC IAC is a literal
-//             0xFF key byte, CR LF and CR NUL are the Enter key, and an interrupt
-//             (IAC IP) is Ctrl-C.
+//   out   ANSI, with each 0xFF doubled (IAC IAC)
+//   in    keys. IAC IAC is a 0xFF, CR LF and CR NUL are Enter, IAC IP is Ctrl+C. Commands are answered
 //
-// Negotiation policy (character-at-a-time remote screen, the telnet analogue
-// of raw mode): offer WILL ECHO + WILL SUPPRESS-GO-AHEAD (the client stops
-// line-buffering and local-echo) and ask DO NAWS (size + resizes) and DO
-// TTYPE (TERM, mapped to a color tier; a client that WILL tell it is asked for it
-// with SB TTYPE SEND). Everything else is refused: a DO for anything unoffered
-// gets WONT, a WILL for anything unasked gets DONT. DO ECHO and DO SGA are the
-// answers to our offer, and an answer is not answered (RFC 1143), nor are
-// WONT/DONT.
+// The negotiation gives a terminal in raw mode: WILL ECHO and WILL SUPPRESS-GO-AHEAD, so the client
+// does not echo and sends each key at once, DO NAWS and DO TTYPE for size and colors. Anything else
+// is refused: WONT for a DO, DONT for a WILL. DO ECHO and DO SGA answer our offer, and an answer
+// gets no answer (RFC 1143), nor do WONT and DONT.
 //
-// Readiness (the §7.1 contract, telnet shape): a socket cannot answer
-// size()/colorTier() synchronously, so start() does not imply ready. The tty
-// becomes ready on the FIRST NAWS (that sets the size and renders the first
-// frame); a client that never answers DO NAWS is covered by a one-shot
-// fallback timer — ready at the standing size (80x24), with the same
-// unconditional sizeChanged emit the StreamTty handshake uses (an exactly-80x24
-// client would otherwise stay blank).
+// It is ready with the first NAWS. A client that never sends one gets 80 x 24 after 1.5 s.
 //
-// Lifetime mirrors StreamTty: owns the device (reparented), stop() writes the
-// registered restore sequence (escaped) preceded by WONT ECHO / WONT SGA so
-// the client's local line editing comes back, and a dropped connection
-// (readChannelFinished) surfaces as closed(). Header-only for the same reason
-// StreamTty is: no signals of its own, so no Q_OBJECT/moc.
+// stop() restores the terminal and takes the offer back, for the line editing of the client.
+//
+// No Q_OBJECT, like StreamTty.
 class TelnetTty : public DeviceTty {
 public:
     explicit TelnetTty(QIODevice* device, QObject* parent = nullptr)
@@ -63,10 +39,8 @@ public:
             inject(receive());
             giveUp();
         });
-        // Not every client answers DO NAWS (some minimal ones do not); become
-        // ready anyway rather than painting nothing forever. The timer also
-        // retries the negotiation — the ctor must NOT write (the device may
-        // still be connecting; StreamTty's ctor writes nothing either).
+        // A client need not answer DO NAWS. And it may be silent: then the negotiation starts here.
+        // Not in the constructor, where the device may still be connecting.
         QTimer::singleShot(1500, this, [this] {
             if (!m_device)
                 return;
@@ -76,9 +50,8 @@ public:
         });
     }
 
-    // Bytes from the peer: also those that arrived BEFORE this tty was
-    // constructed (AutoTty's sniffed first read). They prove that the device is
-    // open, so the negotiation goes out.
+    // Bytes of the client, also those AutoTty has read already. They show that the device is open,
+    // so the negotiation can go out.
     void inject(const QByteArray& rx)
     {
         if (m_peerGone)
@@ -173,7 +146,6 @@ public:
     void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
 
 private:
-    // Telnet constants (RFC 854/1091/1073).
     static constexpr quint8 kIac   = 255, kDont = 254, kDo = 253,
                             kWont  = 252, kWill = 251, kSb = 250, kIp = 244, kSe = 240;
     static constexpr quint8 kOptEcho = 1, kOptSga = 3, kOptTtype = 24, kOptNaws = 31;
@@ -194,12 +166,8 @@ private:
         return b;
     }
 
-    // Ask for what a remote screen needs (see the negotiation policy above):
-    // WILL ECHO + WILL SGA (character-at-a-time, the raw-mode analogue) and
-    // DO NAWS + DO TTYPE. Idempotent, and deliberately NOT called from the
-    // ctor — the wrapped device may still be connecting (StreamTty's ctor
-    // writes nothing for the same reason). Fired at the first sign the device
-    // is open: first inbound bytes, first render write, or the fallback timer.
+    // Once, at the first sign that the device is open: something came in, something is to be drawn,
+    // or the time is over.
     void sendNegotiation()
     {
         if (m_negotiated || !m_device)
@@ -211,9 +179,7 @@ private:
         send(cmd3(kDo, kOptTtype));
     }
 
-    // The readiness transition (see class comment). sizeChanged is emitted
-    // unconditionally, mirroring StreamTty::handleHandshake (the same-value
-    // short-circuit trap).
+    // Emits sizeChanged() in any case, as StreamTty::handleHandshake() does.
     void becomeReady()
     {
         if (m_ready)
@@ -231,7 +197,7 @@ private:
             m_sub.append(ch);
     }
 
-    // See the negotiation policy above.
+    // See the top.
     void handleCmd(quint8 verb, quint8 opt)
     {
         if (verb == kDo && opt != kOptEcho && opt != kOptSga) {
@@ -259,8 +225,7 @@ private:
             else
                 becomeReady();                      // emits sizeChanged itself
         } else if (sub.size() > 2 && quint8(sub[0]) == kOptTtype && quint8(sub[1]) == kTtypeIs) {
-            // TTYPE: [24, IS, "TERM..."]. Map TERM to a tier the way the §7.1
-            // handshake's "tier" field does.
+            // [24, IS, "TERM..."]. The name says which colors there are.
             const QString term = QString::fromLatin1(sub.mid(2)).toLower();
             if (term.contains(QLatin1String("truecolor")) || term.contains(QLatin1String("24bit"))
                 || term.contains(QLatin1String("direct")))

@@ -22,9 +22,8 @@ void TuiInlineRegion::emitExitSequence()
         return;
     m_exited = true;
 
-    // Exiting while a modal holds the screen: the alt-screen restore is the
-    // whole teardown (the tty's own restore sequence emits it), and the inline
-    // cursor-below / erase would address rows in the wrong buffer.
+    // A modal has the screen, and its restore is all that is needed: the rows below are those of the
+    // other buffer.
     if (fullscreen() || m_usedHeight == 0)
         return;
 
@@ -73,10 +72,8 @@ void TuiInlineRegion::setFullscreen(bool v)
     if (!m_terminal || fullscreen() == v)
         return;
     if (!m_initDone) {
-        // Before componentComplete the tty has not started, and initTerminal
-        // would set alt-screen back to the placement it was built with. This is
-        // a RUNTIME takeover; a document that wants the whole terminal from the
-        // start should be a Screen.
+        // It has not started, and initTerminal() would set this back. What is to have the whole
+        // terminal from the start is a Screen.
         qWarning("Tui.InlineRegion: fullscreen can only be set after the "
                  "component completes");
         return;
@@ -84,10 +81,8 @@ void TuiInlineRegion::setFullscreen(bool v)
     m_terminal->setPlacement(v ? TuiTerminalConfig::Fullscreen
                                : TuiTerminalConfig::InlineBottom);
     if (!v && !m_pendingLog.isEmpty()) {
-        // Back on the normal buffer: flush what the modal (or the host) logged
-        // while there was no scrollback to scroll into. Write straight to the
-        // terminal — log() would re-emit `logged`, but that fired already when
-        // each line was buffered, so replaying must not fire it a second time.
+        // What was logged meanwhile goes into the scrollback. Not with log(): `logged` was emitted
+        // then.
         const QStringList pending = std::move(m_pendingLog);
         m_pendingLog.clear();
         m_pendingWarned = false;
@@ -116,10 +111,8 @@ void TuiInlineRegion::componentComplete()
     if (!m_initDone)
         return;
 
-    // Finalize the region on app shutdown, while the event loop and the
-    // terminal are still whole, and not only in the destructor: a host may leak
-    // its engine at exit. Covers exit()/Qt.quit() and the raw-mode Ctrl-C path
-    // (QCoreApplication::exit(0) from the terminal's interrupted signal).
+    // When the program quits, while the event loop still runs, and not only in the destructor: a
+    // host may leak its engine.
     if (auto* app = QCoreApplication::instance())
         connect(app, &QCoreApplication::aboutToQuit,
                 this, [this] { emitExitSequence(); });
@@ -127,11 +120,6 @@ void TuiInlineRegion::componentComplete()
     if (m_regionHeight <= 0)
         qWarning("Tui.InlineRegion: regionHeight must be > 0");
 
-    // The back/front cell buffers are sized by the first doRender (via the
-    // terminal) — present()'s first-frame force covers the initial frame.
-
-    // Only the local controlling-terminal screen captures console.log; a remote
-    // (StreamTty) InlineRegion must not seize the process-global handler (§6).
     if (m_terminal->tty()->ownsControllingTerminal())
         captureMessages();
 
@@ -143,14 +131,12 @@ void TuiInlineRegion::componentComplete()
 
 void TuiInlineRegion::prepareRegion(int termRows)
 {
-    // While a modal holds the screen the region IS the terminal — the clamp
-    // below would shrink it by a row for a prompt line that is not on screen.
+    // A modal has the screen: there is no line of a prompt to keep free.
     if (fullscreen())
         return;
 
-    // Runs on a ready tty only. A StreamTty is not ready until its handshake, and
-    // its socket may not even be connected before: bytes written then would be lost
-    // and the first frame would paint over the peer's existing lines.
+    // A StreamTty comes here after its handshake only. What is written before is lost, and the
+    // first frame would be drawn over the lines of the peer.
     const int height = fittingHeight(termRows);
     if (height > m_usedHeight) {
         claimLines(height - m_usedHeight);
@@ -197,20 +183,13 @@ void TuiInlineRegion::claimLines(int lines)
 void TuiInlineRegion::log(const QString& text)
 {
     if (!m_terminal->supportsLog()) {
-        // Fullscreen (a modal holds the screen): there is no scrollback to
-        // scroll into and writing the text would corrupt the modal's frame.
-        // Hold it for the flip back. Bounded — a runaway modal must not grow
-        // this without limit.
+        // A modal has the screen and would be damaged: kept for later, but not without a limit.
         constexpr int kMaxPending = 2000;
         if (m_pendingLog.size() < kMaxPending) {
             m_pendingLog.append(text);
         } else if (!m_pendingWarned) {
-            // Warn once per fullscreen stint — the cap is reset (and the flag
-            // cleared) on the flip back, so a later stay warns again if needed.
-            // The notice joins the pending ring rather than going to stderr:
-            // the modal owns the screen, and uncoordinated bytes on the real
-            // stderr would corrupt its frame — the exact artifact the
-            // buffering exists to avoid.
+            // Once until the region is back, and among these lines: on stderr it would damage the
+            // modal.
             m_pendingWarned = true;
             m_pendingLog.append(
                 QStringLiteral("[cli] pending log capped at %1 lines while "

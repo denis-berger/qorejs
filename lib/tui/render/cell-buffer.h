@@ -16,9 +16,7 @@ enum CellAttr : uint8_t {
     AttrReverse   = 1u << 4,
 };
 
-// 0xRRGGBB color. The high byte being non-zero marks "no color set" so the
-// emitter falls back to SGR 39/49 (terminal default fg/bg). Picked instead
-// of a separate has_fg/has_bg bool to keep Cell pack-friendly.
+// 0xRRGGBB. A high byte that is not 0 means no color: that of the terminal.
 constexpr uint32_t ColorDefault = 0xFF000000u;
 
 struct Cell {
@@ -30,15 +28,12 @@ struct Cell {
     bool operator==(const Cell&) const = default;
 };
 
-// ch == 0 marks the right half of a wide-char (continuation). The emitter
-// skips these cells; their fg/bg/attrs mirror the leading cell so style
-// runs coalesce correctly across wide chars.
+// The `ch` of the right half of a wide character. It is not sent. Its colors are those of the left
+// half, so that a run of one style goes on over it.
 constexpr uint32_t kWideContinuation = 0;
 
-// The six characters drawn for a box border.  Default is the single-line set
-// (┌┐└┘─│); a glyph theme swaps in double/rounded/thick/ascii/none via
-// tui::borderGlyphs() (tui-glyphs.h).  All forms are 1 cell wide so
-// the border footprint is identical regardless of preset.
+// What a border is drawn with: single lines by default, others by the theme (tui::borderGlyphs()).
+// All of them take one cell.
 struct BorderGlyphs {
     uint32_t tl = U'┌', tr = U'┐', bl = U'└', br = U'┘';
     uint32_t h  = U'─', v  = U'│';
@@ -61,8 +56,7 @@ public:
 
     void fill(const Cell& c);
     void clear() { fill(Cell{}); }
-    // OR the dim attribute into every cell — used to shade the background
-    // behind a modal overlay.
+    // For what is behind a modal overlay.
     void applyDim();
     void swap(CellBuffer& other) noexcept;
     // Half a wide character becomes a space. What is painted over one half leaves
@@ -72,10 +66,8 @@ public:
     const Cell& cellAt(int col, int row) const;
     void        setCell(int col, int row, const Cell& c);
 
-    // Write `text` starting at (col, row). Honors wide chars (sets the
-    // continuation cell to ch=0). Stops at min(m_cols, maxCol). A wide
-    // char that would straddle the clip boundary is skipped entirely so
-    // the continuation sentinel is never missing. Returns the next free column.
+    // Writes `text` from (col, row) on, up to maxCol. A wide character that would not fit there is
+    // left out. Returns the next free column.
     int putString(int col, int row, const QString& text,
                   uint32_t fg = ColorDefault,
                   uint32_t bg = ColorDefault,
@@ -83,17 +75,13 @@ public:
                   int      maxCol = std::numeric_limits<int>::max(),
                   int      minCol = std::numeric_limits<int>::min());
 
-    // Copy a rectangular region from `src` into this buffer. Cells outside
-    // either buffer's bounds are silently skipped. Wide characters clipped
-    // at the left or right edge of the region are replaced with spaces.
+    // Copies a part of `src`, as far as both have it. Half a wide character at an edge becomes a space.
     void blit(const CellBuffer& src,
               int srcX, int srcY,
               int dstX, int dstY,
               int w, int h);
 
-    // Draw a box-drawing border around (x, y, w, h). Title is centered on
-    // the top edge. Does nothing if w < 2 or h < 2.  attrs are applied to
-    // every border cell (e.g. AttrDim for subtle borders).
+    // The title is in the middle of the top edge. Nothing if w < 2 or h < 2.
     void drawBorder(int x, int y, int w, int h,
                     uint32_t fg = ColorDefault, uint32_t bg = ColorDefault,
                     const QString& title = {}, uint8_t attrs = 0,

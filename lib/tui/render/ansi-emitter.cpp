@@ -22,9 +22,7 @@ QByteArray envOr(const char* name, QByteArray fallback = {})
 
 // -----------------------------------------------------------------------------
 
-// xterm-style 6×6×6 cube + 24-step grayscale, total 240 of the 256-color
-// palette (the first 16 are the regular ANSI colors and we don't touch
-// them here). Matches the quantization xterm itself uses.
+// Among the upper 240 of the 256 colors, as xterm does it: a cube of 6 x 6 x 6 and 24 grays.
 int quantize256(uint8_t r, uint8_t g, uint8_t b)
 {
     if (r == g && g == b) {
@@ -147,8 +145,7 @@ QByteArray sgrFor(uint32_t fg, uint32_t bg, uint8_t attrs, ColorTier tier)
 
 // -----------------------------------------------------------------------------
 
-// Normalize style fields not relevant at the active tier so coalescing
-// doesn't emit redundant SGRs.
+// Without what the tier does not show, so that no SGR is sent for a difference nobody sees.
 struct Style {
     uint32_t fg;
     uint32_t bg;
@@ -235,7 +232,6 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
     const int rows = newBuf.rows();
     const int cols = newBuf.cols();
 
-    // Dimension mismatch → full redraw.
     if (oldBuf.cols() != cols || oldBuf.rows() != rows) {
         emitFull(newBuf, tier, out, startRow);
         return;
@@ -248,25 +244,21 @@ void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
     for (int r = 0; r < rows; ++r) {
         int c = 0;
         while (c < cols) {
-            // Skip identical cells.
             while (c < cols && oldBuf.cellAt(c, r) == newBuf.cellAt(c, r))
                 ++c;
             if (c >= cols)
                 break;
 
-            // Found a dirty cell. Find the end of the dirty run.
             const int startCol = c;
             while (c < cols && !(oldBuf.cellAt(c, r) == newBuf.cellAt(c, r)))
                 ++c;
 
-            // Emit cursor move to the start of the dirty run.
             out += "\x1b[";
             appendDecimal(out, startRow + r);
             out += ';';
             appendDecimal(out, startCol + 1);
             out += 'H';
 
-            // Emit styled chars for the dirty run.
             for (int dc = startCol; dc < c; ++dc) {
                 const Cell& cell = newBuf.cellAt(dc, r);
                 if (cell.ch == kWideContinuation)

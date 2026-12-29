@@ -2,12 +2,9 @@
 
 #include "tui-item.h"
 
-// Floating overlay / modal dialog.  A Popup is declared inside a Screen like
-// any other item but does NOT take part in its parent's flex layout: while
-// open it is centered in the terminal and painted on top of the whole tree by
-// the screen's overlay pass.  When modal (the default) it captures focus and
-// blocks key/mouse input to the content behind it; Escape and click-outside
-// closers are opt-in.  Overlays require a fullscreen Screen (not InlineRegion).
+// A dialog. While it is open it is in the middle of the terminal, above all others, and takes no
+// part in the layout of its parent. A modal one (the default) keeps the focus, and nothing behind
+// it gets a key or a click. It needs a Screen, not an InlineRegion.
 class TuiPopup : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Popup)

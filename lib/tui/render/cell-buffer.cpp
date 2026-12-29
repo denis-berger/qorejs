@@ -97,7 +97,6 @@ int CellBuffer::putString(int col, int row, const QString& text,
     row -= m_originRow;
     if (row < 0 || row >= m_rows)
         return col;
-    // Effective clip: honour both the buffer edges and the optional caps.
     const int clipCol = qMin(m_originCol + m_cols, maxCol);
     const int firstCol = qMax(m_originCol, minCol);
     QVector<uint32_t> cps = ucs4FromQString(text);
@@ -117,9 +116,8 @@ int CellBuffer::putString(int col, int row, const QString& text,
             continue;
         }
 
-        // Skip a wide char that would straddle the clip boundary — writing
-        // the leader without the continuation leaves the buffer in an
-        // inconsistent state that the emitter cannot recover from.
+        // A wide character that does not fit is left out: a left half without a right one could not
+        // be sent.
         if (w == 2 && col + 1 >= clipCol) {
             col += w;
             continue;
@@ -153,10 +151,10 @@ void CellBuffer::blit(const CellBuffer& src,
     for (int r = 0; r < h; ++r) {
         for (int c = 0; c < w; ++c) {
             Cell cell = src.cellAt(srcX + c, srcY + r);
-            // Left edge: orphaned wide-char continuation without its leader.
+            // The right half of a wide one whose left is cut off.
             if (c == 0 && cell.ch == kWideContinuation)
                 cell.ch = ' ';
-            // Right edge: wide leader whose continuation falls outside the region.
+            // The left half of one whose right is cut off.
             if (c == w - 1 && cell.ch != kWideContinuation) {
                 int cw = charWidth(cell.ch);
                 if (cw == 2)
@@ -177,7 +175,6 @@ void CellBuffer::drawBorder(int x, int y, int w, int h,
     if (w < 2 || h < 2)
         return;
 
-    // Corners
     setCell(x,         y,         {g.tl, fg, bg, attrs});
     setCell(x + w - 1, y,         {g.tr, fg, bg, attrs});
     setCell(x,         y + h - 1, {g.bl, fg, bg, attrs});
@@ -186,19 +183,16 @@ void CellBuffer::drawBorder(int x, int y, int w, int h,
     // Only as far as it is seen: the box may be of any size.
     const QRect view = window();
 
-    // Top and bottom edge
     for (int c = qMax(x + 1, view.x()); c < qMin(x + w - 1, view.x() + view.width()); ++c) {
         setCell(c, y,         {g.h, fg, bg, attrs});
         setCell(c, y + h - 1, {g.h, fg, bg, attrs});
     }
 
-    // Left and right edges
     for (int r = qMax(y + 1, view.y()); r < qMin(y + h - 1, view.y() + view.height()); ++r) {
         setCell(x,         r, {g.v, fg, bg, attrs});
         setCell(x + w - 1, r, {g.v, fg, bg, attrs});
     }
 
-    // Title: centered on the top edge, overwriting ─ chars.
     if (!title.isEmpty()) {
         const int titleWidth = textWidth(title);
         int innerW = w - 2; // space between corners

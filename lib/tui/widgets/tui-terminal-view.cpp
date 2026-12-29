@@ -7,9 +7,7 @@
 
 // -----------------------------------------------------------------------------
 
-// The widget has no intrinsic content — it is allocated its space and learns the
-// size in paint()/cursorInfo(). The measure func reports 0 on both axes so Yoga
-// flex/fill (the same scrollMeasureSize idiom TextEdit uses) decides everything.
+// It takes the room it gets, and wants none.
 static YGSize terminalMeasureFunc(YGNodeConstRef node, float availW, YGMeasureMode wMode,
                                   float availH, YGMeasureMode hMode)
 {
@@ -65,8 +63,6 @@ void TuiTerminalView::paint(tui::CellBuffer& buf, tui::ColorTier /*tier*/)
     const QRect area = contentRect();
     if (!isVisible() || area.isEmpty())
         return;
-    // The widget has no intrinsic content, so it learns its dimensions here rather
-    // than from a Yoga measure func.
     fitParser();
     if (m_scrollOff == 0) {
         buf.blit(m_parser.screen(), 0, 0, area.x(), area.y(), area.width(), area.height());
@@ -117,9 +113,7 @@ bool TuiTerminalView::keyEvent(const tui::KeyEvent& e)
 {
     const int key = e.key;
 
-    // Local scrollback navigation: Shift-PgUp/Dn. (On a real terminal these
-    // usually scroll the HOST's own scrollback and never reach the app — the
-    // mouse wheel is the reliable path — but pass them through when delivered.)
+    // Many terminals scroll their own history for these keys. The wheel always gets here.
     if ((key == tui::PageUp || key == tui::PageDown) && (e.modifiers & tui::Shift)) {
         scrollBy((key == tui::PageUp ? 1 : -1) * qMax(1, contentRect().height()));
         return true;
@@ -128,15 +122,14 @@ bool TuiTerminalView::keyEvent(const tui::KeyEvent& e)
     const QByteArray bytes = keyToBytes(e);
     if (!bytes.isEmpty()) {
         emit inputReceived(bytes);
-        // Any input the device will echo lands at the live line: snap back.
+        // What the device answers comes at the live end.
         if (m_scrollOff != 0) {
             m_scrollOff = 0;
             scheduleRender();
         }
     }
-    // Own every key so the Screen's directional-focus nav never steals the
-    // arrows / Home / End a shell needs. App-level quits (Ctrl-D) still fire via
-    // the Screen's onKeyPressed, which is emitted independently of this return.
+    // All keys are taken: a shell needs the arrows, which would move the focus. The Screen emits
+    // keyPressed in any case.
     return true;
 }
 
@@ -150,8 +143,7 @@ QByteArray TuiTerminalView::keyToBytes(const tui::KeyEvent& e) const
     // below that are a sequence have the modifier in it.)
     const QByteArray alt = (mod & tui::Alt) ? "\x1b" : "";
 
-    // Ctrl-letter range: the key code IS the control byte (0x03 = Ctrl-C, ...),
-    // and Ctrl+Space is NUL.
+    // Ctrl and a letter: the number is the byte already. Ctrl+Space is 0.
     if (key < 0x20 && (mod & tui::Ctrl))
         return alt + char(key);
 
@@ -201,8 +193,7 @@ QByteArray TuiTerminalView::keyToBytes(const tui::KeyEvent& e) const
     default: break;
     }
 
-    // Printable (ASCII or a UTF-8 codepoint). Named keys reach here with empty
-    // text; real printables — and UTF-8 — carry their bytes in `text`.
+    // A character. A named key that is not known here has no text.
     if (tui::isCharacter(key) && !e.text.isEmpty())
         return alt + e.text.toUtf8();
 

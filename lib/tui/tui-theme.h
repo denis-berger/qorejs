@@ -6,20 +6,11 @@
 
 #include "tui-style.h"
 
-// `Theme` — the color/attribute palette layer (Tier 3 of the TUI theming
-// design; see plans/done/007-tui-themes-styles.md).  An instantiable, non-visual QML
-// element placed in a Screen subtree; every TuiItem has a `theme` property and
-// resolves a role -> Style at paint time by walking up the item tree (nearest
-// themed ancestor wins; see TuiItem::roleStyle).
+// `Theme` in QML: the colors, attributes and glyphs by role. An item asks for a role when it draws,
+// and the nearest theme up the tree that has it counts (TuiItem::roleStyle()).
 //
-// Host-agnostic: QObject + QtQml only, no QtGui/QtQuick, so it stays inside the
-// loadable `Tui` plugin.
-//
-// Each role is assigned WHOLE as a plain JS map -- `{ fg: 0x88c0d0, bg: -1,
-// attrs: Attr.Bold }` -- avoiding the Q_GADGET mutation-persistence quirk.
-// Missing fields default to "unset" (fg/bg = -1, attrs = 0).  A `name`
-// pre-loads a complete built-in palette that the explicit role maps then
-// override per field.
+// A role is assigned as a whole: { fg: 0x88c0d0, bg: -1, attrs: Attr.Bold }. What is missing is
+// unset. With a `name` there is a built-in palette below the roles.
 class TuiTheme : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Theme)
@@ -32,21 +23,17 @@ class TuiTheme : public QObject {
     Q_PROPERTY(QVariantMap header    READ header    WRITE setHeader    NOTIFY changed)
     Q_PROPERTY(QVariantMap muted     READ muted     WRITE setMuted     NOTIFY changed)
     Q_PROPERTY(QVariantMap border    READ border    WRITE setBorder    NOTIFY changed)
-    // false = isolated: unset roles fall to terminal default instead of
-    // cascading to a themed ancestor (a hermetic preview).  Default true.
+    // false: what is unset here is not looked up further, but is as the terminal has it.
     Q_PROPERTY(bool inherit READ inherit WRITE setInherit NOTIFY changed)
 
-    // Glyph roles (the chrome-character layer).  Each is a preset NAME; "" =
-    // unset (cascade keeps walking, then a built-in default that matches the
-    // historical hardcoded glyphs).  See tui-glyphs.h for the preset sets.
+    // The names of glyph sets (tui-glyphs.h). "" is unset.
     Q_PROPERTY(QString borderStyle    READ borderStyle    WRITE setBorderStyle    NOTIFY changed)
     Q_PROPERTY(QString buttonStyle    READ buttonStyle    WRITE setButtonStyle    NOTIFY changed)
     Q_PROPERTY(QString toggleStyle    READ toggleStyle    WRITE setToggleStyle    NOTIFY changed)
     Q_PROPERTY(QString scrollbarStyle READ scrollbarStyle WRITE setScrollbarStyle NOTIFY changed)
     Q_PROPERTY(QString markerStyle    READ markerStyle    WRITE setMarkerStyle    NOTIFY changed)
-    // Tri-state UTF-8 switch shared by every glyph role.  Unset (a null/absent
-    // value) cascades, then auto-detects from $LANG/$LC_ALL; an explicit
-    // false forces the ASCII fallback of every glyph role.
+    // Whether glyphs may be other than ASCII. Unset (null): the next theme, and at last $LANG and
+    // $LC_ALL.
     Q_PROPERTY(QVariant unicode READ unicode WRITE setUnicode NOTIFY changed)
 
 public:
@@ -89,17 +76,14 @@ public:
     QVariant unicode() const { return m_unicode; }
     void     setUnicode(const QVariant& v);
 
-    // The effective Style for a role on THIS theme: explicit role map fields
-    // win over the named built-in palette (per field), attrs OR-merged.  Unset
-    // fields stay -1 so the tree-walk in TuiItem::roleStyle can keep cascading.
+    // A role here: field by field that of the script, else that of the palette. Both have a say in
+    // attrs. What is unset stays -1, for the next theme.
     tui::Style resolved(tui::Role role) const;
 
-    // The preset name this theme sets for a glyph role ("" = unset, so the
-    // tree-walk in TuiItem::glyphPreset keeps cascading).
+    // "" if unset, for the next theme.
     QString glyphPreset(tui::Glyph g) const { return m_glyphs[int(g)]; }
 
-    // The unicode flag: `set` is false when this theme leaves it to cascade /
-    // auto-detect; `value` is meaningful only when `set` is true.
+    // `value` counts only if it is set here.
     bool unicodeSet() const { return !m_unicode.isNull() && m_unicode.isValid(); }
     bool unicodeValue() const { return m_unicode.toBool(); }
 

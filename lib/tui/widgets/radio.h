@@ -4,18 +4,14 @@
 
 class TuiRadioSet;
 
-// A single mutually-exclusive choice. Selecting is one-way (radio semantics):
-// Space/Enter or mouse press selects, never deselects. A RadioSet ancestor
-// enforces exclusivity across siblings; a standalone RadioButton just selects.
+// One choice of several. The user can only select it. In a RadioSet the others are unchecked then.
 class TuiRadioButton : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(RadioButton)
 
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
     Q_PROPERTY(bool checked READ checked WRITE setChecked NOTIFY checkedChanged)
-    // True when this button should draw its focus highlight: inside a RadioSet,
-    // the checked button while the set has active focus; standalone, its own
-    // active focus.  Read by the appearances (the set is the single focus stop).
+    // Whether it shows the focus: in a RadioSet, which has it, the checked button does.
     Q_PROPERTY(bool highlighted READ highlighted NOTIFY highlightedChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
@@ -81,9 +77,7 @@ public:
     void componentComplete() override;
     void childInserted(TuiItem* child) override;
     void childRemoved(TuiItem* child) override;
-    // The set is the single focus stop: Up/Down/Home/End move+select among the
-    // radios (radio groups select on move); Space/Enter re-activate the current
-    // one.  Left/Right bubble for inter-control directional navigation.
+    // Up, Down, Home and End select. Left and Right are not taken, they may move the focus.
     bool keyEvent(const tui::KeyEvent& e) override;
 
 signals:

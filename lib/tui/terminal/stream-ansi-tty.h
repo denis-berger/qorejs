@@ -14,56 +14,25 @@
 
 #include <utility>
 
-// StreamTty — a TuiAnsiTty backed by any open QIODevice (a connected
-// QTcpSocket, QSslSocket, QLocalSocket, pipe, ...). Slice 2 of the terminal
-// abstraction (plans/011-tui-terminal-abstraction.md §2.1): the remote/transport
-// cut. ANSI rung-1 — present()'s already-emitted ANSI flows straight to
-// write(), and the client's framed messages arrive on readyRead.
+// A terminal at the other end of an open QIODevice, usually a socket: a client of --serve, or the
+// Terminal element of Wui. The device comes from the host (Screen.ttyDevice), so Tui needs no Qt
+// Network, and there can be any number of these on one event loop.
 //
-// Wraps QIODevice (QtCore) so the Tui module stays QtNetwork-free: the HOST owns
-// the socket (its Qore.Network QTcpSocket) and injects the open device here via
-// the Screen's ttyDevice property (Decision §7.4: transport is a host concern).
-// No statics, no termios, no signal handlers -> N instances coexist on one event
-// loop (the multi-terminal enabler).
+// ANSI goes out as it is. From the client come frames, since keys may be any bytes:
 //
-// §7.1 client handshake. A local TTY answers size()/colorTier() synchronously;
-// a socket CANNOT — they arrive after connect. So size()/colorTier() are
-// host-set from the CLIENT HANDSHAKE before the first present(). start() does
-// NOT imply ready: the Screen gates doRender() on ready() (= "a valid handshake
-// arrived"), so no stale 80x24 frame paints first. The first frame renders on
-// the first sizeChanged(), which the handshake emits.
+//     type (1 byte)   length (4 bytes, big-endian)   payload
 //
-// Wire protocol — length-prefixed binary frames for ALL client->host messages
-// (clean demux of keys vs. control on one byte stream; magic-byte scanning is
-// unsafe since keystrokes carry arbitrary 0x80-ff/0x1b bytes):
+//   0x01 keys       the bytes of the keys
+//   0x02 resize     JSON {"cols","rows"}
+//   0x03 handshake  JSON {"cols","rows","tier"}. The first frame of a client: before it nothing is
+//                   drawn (ready()), a resize does not do. A second one is from a peer that has nothing
+//                   any more (a page that was reloaded): everything is sent to it again
 //
-//     +--------+-------------------+--------------------+
-//     | type   | len (u32, BE)     | payload[len]       |
-//     | 1 byte | 4 bytes big-endian|                    |
-//     +--------+-------------------+--------------------+
+// Another type, or more than 1 MiB, ends the connection: there is no way to find the next frame.
 //
-//   0x01 keys       payload = raw keystroke bytes        -> emit dataReceived
-//   0x02 resize     payload = JSON {"cols","rows"}       -> setSize + sizeChanged
-//   0x03 handshake  payload = JSON {"cols","rows","tier"}
-//                   -> setSize + setColorTier + ready=true + write kEnterAlt +
-//                      emit sizeChanged (the readiness transition). A second
-//                      one is from a peer that has nothing any more (a page that
-//                      was reloaded): everything is sent to it again
+// It owns the device. stop() restores the terminal of the client, also if the connection stays open.
 //
-// Unknown type / len > 1 MiB = protocol violation -> giveUp(). No resync: the
-// peer speaks this protocol or it does not. A resize alone does NOT set ready — a
-// client MUST handshake first.
-//
-// Lifetime: takes ownership of the device (reparented to this). stop() emits the
-// registered restore sequence (§5.3) so the client terminal is restored cleanly
-// even if the connection stays open; a dropped connection (readChannelFinished)
-// surfaces as closed() — the client self-resets.
-//
-// Header-only (like Headless/Buffer): it adds no signals/slots/properties of its
-// own, so it needs no Q_OBJECT/moc — it emits TuiAnsiTty's inherited signals and
-// wires the device via connect-lambdas. Do NOT add Q_OBJECT here (would force a
-// .cpp and break header-only); the inherited colorTierChanged/sizeChanged signals
-// are emitted through the base exactly like dataReceived/closed already are.
+// No Q_OBJECT: it has no signals of its own, and so there is no .cpp file.
 class StreamTty : public DeviceTty {
 public:
     explicit StreamTty(QIODevice* device, QObject* parent = nullptr)
@@ -73,16 +42,13 @@ public:
             inject(receive());
         });
         connect(device, &QIODevice::readChannelFinished, this, [this] {
-            // Drain any buffered trailing bytes, then parse whole frames once
-            // more (a final complete frame is honored; a trailing partial is
-            // dropped — there is no resync point on a length-prefixed stream).
+            // What is still in the device. A last frame that is complete counts.
             inject(receive());
             giveUp();            // stop() won't block on a dead socket
         });
     }
 
-    // Feed bytes that arrived BEFORE this tty was constructed (AutoTty's
-    // sniffed first read) through the normal parse path.
+    // Also for what AutoTty has read already.
     void inject(const QByteArray& rx)
     {
         if (m_peerGone)
@@ -99,14 +65,12 @@ public:
     void setRawMode(bool) override {}      // client owns its termios
     void setAltScreen(bool a) override { m_altScreen = a; }  // remembered for the handshake enter
     void start() override {}               // device is already open; enter fires at handshake
-    // Send the registered teardown bytes once (§5.3) so a still-open client is
-    // restored; a dropped connection self-resets at the client. Idempotent.
+    // Restores the terminal of the client, once.
     void stop() override { sendRestore(); }
     void setRestoreSequence(const QByteArray& seq) override { m_restore = seq; }
 
 private:
-    // From a resize frame. Re-emits sizeChanged (drives a re-clamp + re-render).
-    // Does NOT set ready — only the handshake does.
+    // From a resize frame. Does not make it ready.
     void setSize(QSize s)
     {
         if (m_size == s)
@@ -114,9 +78,7 @@ private:
         m_size = s;
         emit sizeChanged();
     }
-    // Emits colorTierChanged on change so TuiTerminal refreshes its cached tier
-    // + forces a full re-emit (a tier-only change leaves regionChanged false, so
-    // without forceFull the colors would go stale on the next diff).
+    // On a change TuiTerminal has to send every cell again.
     void setColorTier(tui::ColorTier t)
     {
         if (m_tier != t) {
@@ -125,17 +87,13 @@ private:
         }
     }
 
-    // Frame types.
     static constexpr quint8 kTypeKeys       = 0x01;
     static constexpr quint8 kTypeResize     = 0x02;
     static constexpr quint8 kTypeHandshake  = 0x03;
-    // Cap on a payload length field — guards against a corrupt length producing
-    // an absurd allocation. The real payloads (keystrokes, tiny JSON) are tiny.
+    // A wrong length must not take all the memory. Real ones are small.
     static constexpr quint32 kMaxFramePayload = 1024 * 1024;
 
-    // Peel whole frames off m_rx until the first incomplete one. Called from both
-    // readyRead and readChannelFinished. Accumulates across fire-ups, so it is
-    // correct under arbitrary TCP segmentation.
+    // All frames that are complete in m_rx.
     void processRx()
     {
         while (true) {
@@ -187,14 +145,9 @@ private:
         }
     }
 
-    // The readiness transition. setColorTier first (refreshes TuiTerminal's
-    // cached tier + forceFull before the first render), then set m_size DIRECTLY
-    // — NOT via setSize(), whose same-value short-circuit would
-    // swallow the sizeChanged emit for a client that is exactly the 80x24
-    // default (wedging the screen blank forever). Enter the alt-screen here, at
-    // handshake time, because start() runs at componentComplete when the socket
-    // may still be unconnected (the loopback fixture connects on a +50ms Timer)
-    // — at handshake the device is provably connected.
+    // The colors first, as the first frame needs them. The size not with setSize(): that does
+    // nothing for a client of exactly 80 x 24, which would never get a frame. The alternate screen
+    // is entered here, since at start() the socket may not be connected yet.
     void handleHandshake(QSize s, tui::ColorTier t)
     {
         setColorTier(t);

@@ -2,20 +2,9 @@
 
 #include "tui/terminal/ansi-tty.h"
 
-// BufferAnsiTty — the in-process test double for TuiAnsiTty (plan §2.1).
-// Captures every write() into an internal buffer (writes nothing to fd 1) and
-// scripts input/resize via sendInput()/sendResize(), which emit the inherited
-// dataReceived/sizeChanged signals the Screen already listens to. No
-// raw-mode/SIGWINCH/stdin/termios — start()/setRawMode() are no-ops.
-//
-// isInteractive() deliberately returns TRUE so TuiScreenBase::initTerminal()
-// runs the full input pipeline (connects dataReceived→onTtyData, registers in
-// s_screens, builds the escape timer) instead of bailing — that is what makes a scripted
-// keystroke reach the KeyParser and the scene. Selected by the QOREJS_TTY=buffer
-// env-var seam in the TuiScreenBase ctor (test-only).
-//
-// Header-only: adds no signals/properties (emits inherited ones), so no
-// Q_OBJECT / moc / .cpp — same shape as HeadlessTty.
+// For tests, with QOREJS_TTY=buffer: keeps what is written, and keys and sizes come from
+// sendInput() and sendResize(). It says that it is interactive, or the screen would not listen for
+// keys.
 class BufferAnsiTty : public TuiAnsiTty {
 public:
     using TuiAnsiTty::TuiAnsiTty;

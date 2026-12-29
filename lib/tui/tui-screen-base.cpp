@@ -44,18 +44,9 @@ static QRecursiveMutex* consoleMutex()
 TuiScreenBase::TuiScreenBase(TuiTerminalConfig::Placement placement, QObject* parent)
     : TuiItem(parent)
 {
-    // Select the endpoint up front: QOREJS_TTY=buffer forces the in-process
-    // test double (BufferAnsiTty) so a QML fixture can script keys/resizes
-    // headless; otherwise isatty(stdout) picks LocalTtyAnsiTty (interactive) or
-    // HeadlessTty (fixed 80x24, fd-1 pass-through, no fd/signal setup). The tty
-    // must exist in the ctor (not initTerminal) so QML property setters — e.g.
-    // setMouseMode, fired by bindings before componentComplete — see a valid
-    // endpoint. isatty()/qgetenv() are read-only, safe on any thread; all three
-    // ctors touch no globals, so the worker-thread guard in initTerminal still
-    // gates the real fd/signal setup (which lives in LocalTtyAnsiTty::start()).
-    // The terminal owns the tty (moved in) plus the cell buffers + parser.
-    // (A host may instead drive a Screen over a socket via the ttyDevice
-    // property — the stand-in tty selected here is swapped in initTerminal.)
+    // The test double with QOREJS_TTY=buffer, else by whether stdout is a terminal. Here and not in
+    // initTerminal(), since setters of properties need it (setMouseMode()). It changes nothing in the
+    // process before start(). For a `ttyDevice` initTerminal() puts another one in its place.
     std::unique_ptr<TuiAnsiTty> tty;
     if (qgetenv("QOREJS_TTY") == "buffer")
         tty = std::make_unique<BufferAnsiTty>();
@@ -67,8 +58,7 @@ TuiScreenBase::TuiScreenBase(TuiTerminalConfig::Placement placement, QObject* pa
     TuiTerminalConfig cfg;
     cfg.placement = placement;
     m_terminal = new TuiTerminal(std::move(tty), cfg, this);
-    // Relay an endpoint drop (StreamTty readChannelFinished) so the host can
-    // tear down / exit when the remote side disconnects.
+    // The other end is gone.
     connect(m_terminal, &TuiTerminal::closed, this, &TuiScreenBase::closed);
 }
 
@@ -79,8 +69,7 @@ void TuiScreenBase::setTtyDevice(QObject* d)
     if (m_ttyDevice == d)
         return;
     if (m_initDone) {
-        // The tty is already live; swapping now would race the render/input
-        // pipeline. ttyDevice is a construction-time property.
+        // It has been started, there may be frames and keys under way.
         qWarning("Tui: ttyDevice cannot be changed after the Screen has started");
         return;
     }
@@ -139,7 +128,6 @@ void TuiScreenBase::syncMouseTracking()
 
 TuiScreenBase::~TuiScreenBase()
 {
-    // Each screen disables its own (per-instance) mouse tracking.
     m_mouseMode = None;
     syncMouseTracking();
     // The handler stays: one that was installed after it relies on it.
@@ -160,14 +148,7 @@ void TuiScreenBase::initTerminal(bool altScreen)
             eng->throwError(QString::fromLatin1(msg));
     };
 
-    // Host-supplied transport (§7.4): swap the ctor's stand-in tty for a
-    // tty-wrapper over the device BEFORE the guards, so both the one-controlling-
-    // terminal check and isInteractive() see the real endpoint (a host-injected
-    // tty must not be rejected as a "second controlling terminal"). No-op
-    // unless ttyDevice was set; the Local/Headless/Buffer auto-select paths are
-    // unchanged. ttyProtocol picks the wrapper: "auto" (default — the first
-    // inbound byte decides telnet vs the framed stream), or explicit
-    // "stream"/"telnet".
+    // Before the checks below: they are for the terminal of the process, and a device is another one.
     if (m_ttyDevice) {
         if (auto* dev = qobject_cast<QIODevice*>(m_ttyDevice)) {
             // A device that knows what is at its other end says so.
@@ -184,9 +165,8 @@ void TuiScreenBase::initTerminal(bool altScreen)
             qWarning("Tui: ttyDevice is not a QIODevice; ignoring");
         }
     }
-    // Relaxed one-per-process guard (§6): only the controlling terminal is a
-    // singleton (one set of fds 0/1 + SIGWINCH + termios). StreamTty/Buffer
-    // screens own no controlling terminal and multiply freely — N on one loop.
+    // There is one controlling terminal in a process (fds 0 and 1, SIGWINCH, termios), so one
+    // Screen may have it. Of those on a device there may be any number.
     if (m_terminal->tty()->ownsControllingTerminal()) {
         for (TuiScreenBase* s : s_screens)
             if (s->m_terminal->tty()->ownsControllingTerminal()) {
@@ -206,27 +186,18 @@ void TuiScreenBase::initTerminal(bool altScreen)
 
     s_screens.insert(this);
 
-    // Pre-seed the cached size so componentComplete (InlineRegion's region
-    // clamp + region allocation) sees the real terminal dimensions before the
-    // first doRender.
+    // An InlineRegion needs the size in componentComplete(), before the first frame.
     const QSize sz = m_terminal->termSize();
     if (sz.width() > 0)
         m_columns = sz.width();
     if (sz.height() > 0)
         m_rows = sz.height();
 
-    // The terminal parses raw keystroke bytes (dataReceived) into key/mouse
-    // events and relays resizes (termResized). Wire its signals to the scene's
-    // dispatch and to a new frame, which takes the new size.
     connect(m_terminal, &TuiTerminal::keyEvent,    this, &TuiScreenBase::dispatchKeyEvent);
     connect(m_terminal, &TuiTerminal::mouseEvent,  this, &TuiScreenBase::dispatchMouseEvent);
     connect(m_terminal, &TuiTerminal::interrupted, this, [this] {
         emit interrupted();
-        // Only the screen on the LOCAL controlling terminal may end the process:
-        // with per-connection sessions (one served Screen per client), a remote
-        // client's Ctrl-C must tear down its own session, not the server. Same
-        // predicate the one-terminal-per-process guard above uses; a served
-        // document handles `onInterrupted` itself.
+        // Ctrl+C of a remote client must not end the server. A served document has `onInterrupted`.
         if (m_quitOnInterrupt && m_terminal->tty()->ownsControllingTerminal())
             QCoreApplication::exit(0);
     });
@@ -234,20 +205,12 @@ void TuiScreenBase::initTerminal(bool altScreen)
     // The next frame tells it again (syncMouseTracking).
     connect(m_terminal, &TuiTerminal::restarted, this, [this] { m_mouseReported = false; });
 
-    // altScreen is a LocalTty concern (TuiScreen=true, InlineRegion=false); the
-    // tty consumes it in start() to enter the right RawMode. No-op on
-    // HeadlessTty, but this path is unreachable there (initTerminal bailed on
-    // !isInteractive above) — polymorphic regardless.
     m_terminal->start(altScreen);
 
-    // Exit restore for a non-self-restoring tty (§5.3). ~TuiTerminal calls
-    // stop(), but at process exit that is too late for a socket, and never comes
-    // if the host leaks its engine; a StreamTty has no atexit/signal path of its
-    // own. Drive stop() at
-    // aboutToQuit so the restore sequence reaches the client (leave alt-screen,
-    // show cursor, disable mouse). LocalTty opts out (selfRestoresOnExit) — its
-    // byte-pinned signal path stays authoritative. stop() is idempotent; for
-    // InlineRegion its restore runs before that subclass's emitExitSequence.
+    // A remote terminal has to be restored (leave the alternate screen, show the cursor, mouse off)
+    // while the event loop runs: in the destructor it is too late for a socket, and a host may leak
+    // its engine. A local one does it by itself, at a signal too. A second stop() does nothing. In
+    // an InlineRegion this comes before emitExitSequence().
     if (!m_terminal->tty()->selfRestoresOnExit()) {
         if (auto* app = QCoreApplication::instance())
             connect(app, &QCoreApplication::aboutToQuit,
@@ -274,8 +237,7 @@ void TuiScreenBase::scheduleRender()
 
 void TuiScreenBase::onSigwinch()
 {
-    // The tty drained the SIGWINCH self-pipe; just re-render. prepareRegion() fits
-    // an InlineRegion into the new size.
+    // doRender() finds out the new size.
     scheduleRender();
 }
 
@@ -285,13 +247,8 @@ void TuiScreenBase::doRender()
 {
     m_renderPending = false;
 
-    // §7.1: a socket-backed Screen (StreamTty) defers its first frame until the
-    // client handshake establishes size + caps — otherwise the direct
-    // componentComplete doRender would paint a stale 80x24 grid. The handshake's
-    // sizeChanged -> onSigwinch -> scheduleRender re-arms this once ready().
-    // Local/Headless/Buffer are always ready, so this gate is a no-op for them.
-    // Must run before the firstRender/m_columns mutations below so a deferred
-    // render leaves m_everRendered clean for the real first frame.
+    // The peer of a StreamTty has not told its size yet. When it does, onSigwinch() comes here again.
+    // Before anything is changed below: this was not the first frame.
     if (!m_terminal->ready())
         return;
     syncMouseTracking();
@@ -307,14 +264,9 @@ void TuiScreenBase::doRender()
     m_columns = cols;
     m_rows    = termRows;
 
-    // Placement-specific region prep: InlineRegion clamps regionHeight to
-    // termRows-1 and pushes it to the terminal; Fullscreen is a no-op (its
-    // region == the full terminal).
     prepareRegion(termRows);
 
-    // Size the back buffer to the (placement-aware) region before painting. A
-    // back/region dimension mismatch also records that the region changed size
-    // since last frame — the unified trigger for resized() below.
+    // A region of another size than the buffer is what resized() reports, below.
     const QSize region = m_terminal->size();
     tui::CellBuffer& buf = m_terminal->buffer();
     bool regionChanged = false;
@@ -354,13 +306,9 @@ void TuiScreenBase::doRender()
 
     m_terminal->present(cursorInfoForFocused());
 
-    // On the first frame m_columns/m_rows were pre-seeded by initTerminal(), so
-    // colsDiff/rowsDiff are false — but the columns/rows bindings were evaluated
-    // at their initial 0 and need a notify to pick up the real size. resized()
-    // is reserved for genuine post-launch REGION size changes: Fullscreen's
-    // region == term, so any term-size change counts; InlineRegion's region is
-    // (cols, clamped regionHeight), so a term-row-only change that doesn't trip
-    // the clamp leaves it steady. Both surface as regionChanged above.
+    // The first frame: initTerminal() has set the size already, but the bindings have seen 0.
+    // resized() is about the region: that of an InlineRegion may stay as it is in a terminal of
+    // another height.
     if (firstRender || colsDiff)
         emit columnsChanged();
     if (firstRender || rowsDiff)
@@ -409,7 +357,7 @@ void TuiScreenBase::layoutTree()
 
 void TuiScreenBase::prepareRegion(int /*termRows*/)
 {
-    // Fullscreen: region == term, nothing to adjust. InlineRegion overrides.
+    // The region is the terminal.
 }
 
 // -----------------------------------------------------------------------------
@@ -424,9 +372,7 @@ void TuiScreenBase::paintTree(TuiItem* item, tui::CellBuffer& buf, tui::ColorTie
         return;
     item->paint(buf, tier);
     if (item->border() && item->width() >= 2 && item->height() >= 2) {
-        // Border style: explicit borderFg/Bg win, else the Border theme role,
-        // else terminal default.  Attrs from the role are OR-merged (e.g.
-        // AttrDim for subtle borders).
+        // What borderFg and borderBg leave unset comes from the Border role.
         tui::Style bs = item->themed(tui::Role::Border, item->borderFg(),
                                      item->borderBg());
         uint32_t bfg = (bs.fg >= 0) ? (uint32_t(bs.fg) & 0xFFFFFFu) : tui::ColorDefault;
@@ -464,8 +410,7 @@ void TuiScreenBase::paintOverlays(tui::CellBuffer& buf, tui::ColorTier tier)
         TuiItem* ov = entry.item;
         if (!ov || !ov->isVisible())
             continue;
-        // Opaque panel: reset the overlay's rect to blank cells so the
-        // (possibly dimmed) background never shows through gaps between widgets.
+        // Blank first, or what is behind it would show between its widgets.
         for (int r = ov->y(); r < ov->y() + ov->height(); ++r)
             for (int c = ov->x(); c < ov->x() + ov->width(); ++c)
                 buf.setCell(c, r, tui::Cell{});
@@ -845,8 +790,7 @@ void TuiScreenBase::dispatchKeyEvent(const tui::KeyEvent& ev)
                 handled = true;
                 break;
             }
-            // A handler that moved focus (without returning true) also counts
-            // as consuming the key.
+            // To move the focus is to use the key.
             if (m_focusedItem != before) {
                 handled = true;
                 break;
@@ -1112,12 +1056,8 @@ QPoint TuiScreenBase::surfaceOrigin(const TuiItem* item)
 
 // -----------------------------------------------------------------------------
 
-// Compute an item's absolute screen rect (`screen`) and its viewport-clipped
-// visible rect (`visible`).  Items inside a clipsChildren container live in
-// that container's content space (origin 0,0); this walks up the clipping
-// chain, mapping each level to the container's place and intersecting with what
-// it shows.  Returns false when the item is scrolled/clipped entirely out of
-// view, so directional focus navigation can skip targets the user can't see.
+// Where an item is on the screen (`screen`), and what is seen of it (`visible`): in a viewport its
+// position counts from the content. False if nothing of it is in view.
 bool TuiScreenBase::itemScreenRects(const TuiItem* item, QRect& screen, QRect& visible)
 {
     screen = visible = QRect(item->x(), item->y(), item->width(), item->height());
@@ -1166,7 +1106,6 @@ void TuiScreenBase::focusInDirection(Direction dir)
     if (items.size() < 2)
         return;
 
-    // Focused item's visible rectangle edges (in absolute screen coords).
     QRect fScreen, fVisible;
     if (!itemScreenRects(m_focusedItem, fScreen, fVisible))
         return;
@@ -1184,7 +1123,7 @@ void TuiScreenBase::focusInDirection(Direction dir)
         if (cand == m_focusedItem)
             continue;
 
-        // Skip candidates scrolled/clipped out of their container's viewport.
+        // Out of view.
         QRect cScreen, cVisible;
         if (!itemScreenRects(cand, cScreen, cVisible))
             continue;
@@ -1223,7 +1162,6 @@ void TuiScreenBase::focusInDirection(Direction dir)
             break;
         }
 
-        // Perpendicular centre distance, used as a tiebreak.
         int perp;
         if (dir == Direction::Left || dir == Direction::Right)
             perp = qAbs((ct + cb) - (ft + fb));     // doubled centres cancel
@@ -1448,8 +1386,7 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev)
     ev->m_wheelDelta = (mev.action == tui::MouseScrollUp)   ?  1 :
                        (mev.action == tui::MouseScrollDown) ? -1 : 0;
 
-    // Press grabs the accepting item; subsequent move/release route to it
-    // until release clears the grab, mirroring Qt's implicit grab.
+    // The item that takes a press gets what follows, up to the release, as in Qt.
     TuiItem* target = nullptr;
     if (m_mouseGrabber &&
         (mev.action == tui::MouseRelease || mev.action == tui::MouseMove))
@@ -1473,8 +1410,6 @@ void TuiScreenBase::dispatchMouseEvent(const tui::MouseEvent& mev)
         if (ev->m_accepted) {
             if (mev.action == tui::MousePress && isShown(cur)) {
                 m_mouseGrabber = cur;
-                // Click-to-focus: if the accepting item or one of its
-                // descendants is focusable, give it focus.
                 focusOnClick(cur, before);
             } else if (mev.action == tui::MouseRelease) {
                 m_mouseGrabber = nullptr;

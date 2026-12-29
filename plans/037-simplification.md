@@ -1,6 +1,7 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 2 done: `app/`, `lib/qore-core`, `lib/qore-runtime`.
+Status: **started** (2026-12-29). Slices 0 to 3 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
+`lib/tui`, `lib/tui-qml`.
 Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
@@ -45,7 +46,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 0 | Pilot: `app/qorejs/serve-state-host.js` | 236 → 61 | done |
 | 1 | `app/qorejs`, the rest | 1,808 → 824 | done |
 | 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 → 571 | done |
-| 3 | `lib/tui`, `lib/tui-qml` | 2,780 | |
+| 3 | `lib/tui`, `lib/tui-qml` | 2,053 → 1,097 | done |
 | 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,430 | |
 | 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,220 | |
 | 6 | `lib/qt-bindings` | 2,490 | |
@@ -80,3 +81,16 @@ Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines),
   `runtime-setup.cpp` instead of one function for `Qore` and one for `Log`.
   Checks: 416 tests; old and new `repl.cpp` give the same for 44,616 calls of both functions.
   Left: `x().foo.` completes the members of a global `foo`, as before.
+- **Slice 3** (2026-12-29): 82 files. The numbers in the table are without the lines of dashes (726), which
+  the first count had in it. Wrong by now were: that `mouseEnabled: "on"` goes down to the children, and
+  that the `keyEvent()` of an item always returns false. The heads in `lib/tui-qml` told what the C++ widget
+  does, each once more; now they name its file.
+  Code: `TuiWidget` (`fg`, `bg`) under six widgets, `TuiAbstractButton` (text, keys, click) under `Button`,
+  `Checkbox` and `RadioButton`, what `StreamTty` and `TelnetTty` had twice in `DeviceTty`, one `CellWriter`
+  for the full and the partial frame. `Render.hasDiffSupport()` is gone: it was always true, and only a
+  test asked for it.
+  Checks: 416 tests; old and new emitter give the same bytes for 80,000 random pairs of buffers and tiers;
+  the wasm build and its three tests in Chrome.
+  Left: `Screen.ttyProtocol` is documented as `"auto"` by default but is empty, so the `ttyProtocol` a device
+  names itself (Wui's `Terminal`: `"stream"`) is not looked at unless a document sets `"auto"`. And the
+  D-Bus tests share the session bus: with 18 jobs at once four of them heard each other and failed.

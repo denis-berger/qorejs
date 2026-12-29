@@ -13,20 +13,14 @@ enum class ColorTier {
     Truecolor,  // ESC[38;2;R;G;Bm
 };
 
-// Read $NO_COLOR / $COLORTERM / $TERM to pick the best palette. Called once
-// at Screen/InlineRegion construction; the result is then cached.
+// By $NO_COLOR, $COLORTERM and $TERM.
 ColorTier detectColorTier();
 
-// Full redraw: home the cursor at the start of each row, walk every cell,
-// coalesce same-style runs, emit a trailing SGR-reset. Cell::ch == 0
-// (wide continuation) is skipped — its half was emitted as part of the
-// wide leader.
+// All cells, row by row. The right half of a wide character (Cell::ch == 0) went out with the left one.
 void emitFull(const CellBuffer& buf, ColorTier tier, QByteArray& out,
               int startRow = 1);
 
-// Diff redraw: compare oldBuf and newBuf cell-by-cell, emit only the
-// changed cells with cursor moves and SGR transitions. Falls back to a
-// full redraw when the two buffers have different dimensions.
+// Only the cells that differ. All of them if the buffers have different sizes.
 void emitDiff(const CellBuffer& oldBuf, const CellBuffer& newBuf,
               ColorTier tier, QByteArray& out, int startRow = 1);
 

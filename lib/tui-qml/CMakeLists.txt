@@ -1,12 +1,5 @@
-# ----------------------------------------------------------------------------
-# TuiQml — the DEFAULT SKIN: pure-QML widget appearances built ON TOP of the Tui
-# module. Zero C++: it ships only .qml files that `import Tui` and supply a
-# widget's appearance (paint + measure via onPaintRequested, self-sizing via
-# contentWidth/Height). DefaultSkin.qml is a `Tui.Skin` mapping each widget name
-# to its QML appearance; the C++ types in `Tui` are the perf skin, and both draw
-# the same (tests/tui/test-tui-skin-twins.js). Items that are no widgets with a
-# look (Canvas/ScrollView/Terminal/…) have no twin. Loadable by any QML host.
-# ----------------------------------------------------------------------------
+# TuiQml: the look of the widgets of Tui once more, in QML and as a skin (DefaultSkin.qml). It draws the
+# same as the C++ (tests/tui/test-tui-skin-twins.js) and is there to be copied and changed.
 file(GLOB TUIQML_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.qml" "${CMAKE_CURRENT_SOURCE_DIR}/*.js")
 

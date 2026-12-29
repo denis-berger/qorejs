@@ -1,8 +1,5 @@
-// Pure-QML reimplementation of Tui.Stack, built on the base Item.
-// A content switcher: exactly one page (currentIndex) is visible; the rest
-// are hidden (display:none in Yoga, so they take no layout space). Compare
-// lib/tui/tui-layout.cpp TuiStack — same currentIndex semantics, but the pages
-// are those there are when the Stack is complete.
+// Stack in QML: one page is seen, the others take no room. Other than in lib/tui/tui-layout.cpp the
+// pages are those there are when it is complete.
 import Tui
 import QtQml
 

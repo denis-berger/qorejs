@@ -7,26 +7,18 @@
 #include <QVector>
 #include <deque>
 
-// VtParser — a small VT100/xterm-style terminal emulator core: a byte stream
-// in, cell-grid mutations out (the inverse of ansi-emitter, which is
-// cells->bytes). It owns a live CellBuffer viewport plus a capped scrollback
-// ring; the Terminal widget (widgets/tui-terminal-view) paints the viewport and
-// feeds the device stream in via feed().
+// A small terminal emulator: bytes in, cells out, with a history. The other way round than
+// ansi-emitter. For the Terminal widget (widgets/tui-terminal-view).
 //
-// Scope is a device log + interactive shell over a byte channel (SEGGER RTT,
-// a serial line, a socket): C0 controls, CSI cursor moves / erase / scroll /
-// line-insert-delete, SGR colors (16/256/truecolor), DECSTBM scroll region,
-// DECSC/DECRC save/restore, autowrap, and the DEC private modes a shell touches
-// (DECTCEM ?25, autowrap ?7, alt-screen ?1049/?47/?1047). OSC/DCS titles and
-// mouse/report sequences are parsed-and-discarded so they never corrupt the
-// grid. Wide characters take two cells; a combining one is dropped, a cell holds
-// one code point. LF performs a newline (CR+LF) — the cooked behaviour embedded log/shell
-// streams expect, not the strict VT index; a bare "\n" therefore never
-// staircases. This is deliberate for this widget's use case, not a general
-// xterm.
+// Made for the log and the shell of a device over a byte channel (RTT, a serial line, a socket): C0
+// controls, CSI moves, erase, scroll, insert and delete, SGR with all colors, the scroll region
+// (DECSTBM), DECSC and DECRC, autowrap, and the private modes a shell uses (?25, ?7, ?1049, ?47,
+// ?1047). Titles (OSC, DCS), mouse modes and reports are read and dropped. A wide character takes
+// two cells, a combining one is dropped, since a cell holds one code point.
 //
-// Deferred (one-liner-extensible later): DCS passthrough, application cursor
-// keys (?1), charset designation, DA/DSR reports, REP.
+// LF also goes back to the first column, other than in a real VT: that is what such devices expect.
+//
+// Not there: DCS passthrough, application cursor keys (?1), charsets, DA/DSR reports, REP.
 namespace tui {
 
 class VtParser {
@@ -44,7 +36,7 @@ public:
     void feed(const QByteArray& bytes) { feed(bytes.constData(), bytes.size()); }
     void feed(const char* data, int len);
 
-    // The live viewport the widget paints (and the cursor lives in).
+    // What a program sees, and where its cursor is.
     const CellBuffer& screen() const { return m_screen; }
 
     int  scrollbackSize() const { return m_scrollback.size(); }
@@ -55,25 +47,20 @@ public:
 
     int  totalRows() const { return m_scrollback.size() + m_rows; }
 
-    // Paint a `h`-row window of [scrollback ++ screen] into `out` (resized to
-    // cols x h, pre-cleared). scrollOff=0 shows the live bottom; scrollOff>0
-    // looks back into history (clamped). Used by the widget for paint() and for
-    // Shift-PgUp/wheel scrollback navigation.
+    // The `h` rows that are shown, into `out`: 0 is the live end, scrollOff > 0 goes back into the
+    // history, as far as there is one.
     void blitViewport(CellBuffer& out, int scrollOff, int h) const;
 
     struct Cursor { int col = 0; int row = 0; bool visible = true; };
     Cursor cursor() const { return { m_curCol, m_curRow, m_cursorVisible }; }
 
-    // Test seam + debugger: the cell at (col,row) of the live viewport, or a
-    // blank cell if out of bounds.
+    // A cell of the live screen, blank outside.
     Cell cellAt(int col, int row) const;
 
-    // The cell at (col,row) of the DISPLAYED window — the same composition
-    // blitViewport paints, so a scrolled-back row reads its history content.
-    // Identical to cellAt() at scrollOff == 0.
+    // A cell of what blitViewport() shows.
     Cell cellAtViewport(int col, int row, int scrollOff, int h) const;
 
-    // ED 2 equivalent: blank the live grid and drop the scrollback history.
+    // Clears the screen and the history.
     void clearAll();
 
     // ESC c: as new, whatever a program left behind.
@@ -130,8 +117,7 @@ private:
     CellBuffer m_other;               // the one not shown: alt-screen, or the normal
                                       // one while m_altActive
     bool    m_altActive = false;
-    // std::deque for O(1) pop_front: a QVector removeFirst memmoves the whole
-    // tail on every scrolled line, O(n) per push over a large dump.
+    // A deque: each line that scrolls takes one away at the front.
     std::deque<QVector<Cell>> m_scrollback;
     int     m_maxScrollback = 1000;
     quint64 m_pushedRows = 0;

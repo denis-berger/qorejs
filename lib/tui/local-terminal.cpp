@@ -4,19 +4,11 @@
 #include "tui/terminal/raw-mode.h"
 
 // -----------------------------------------------------------------------------
-// Composes LocalTtyAnsiTty (the single controlling-TTY impl) and re-exposes its
-// machinery as a script-facing terminal handle. LocalTtyAnsiTty already does
-// RawMode (termios + alt-screen + crash-safe restore), the stdin QSocketNotifier,
-// and the SIGWINCH self-pipe — LocalTerminal just relays dataReceived/sizeChanged
-// as input()/resized() and adds a binary-safe frame() helper.
-// -----------------------------------------------------------------------------
 
 TuiLocalTerminal::TuiLocalTerminal(QObject* parent)
     : QObject(parent)
     , m_tty(std::make_unique<LocalTtyAnsiTty>())
 {
-    // The remote's ANSI is rendered verbatim via write(); local keystrokes flow
-    // back as input(). sizeChanged is re-polled into cols/rows for the bridge.
     connect(m_tty.get(), &LocalTtyAnsiTty::dataReceived,
             this, &TuiLocalTerminal::input);
     connect(m_tty.get(), &LocalTtyAnsiTty::sizeChanged, this, [this] {
@@ -28,8 +20,6 @@ TuiLocalTerminal::TuiLocalTerminal(QObject* parent)
 
 TuiLocalTerminal::~TuiLocalTerminal()
 {
-    // stop() is idempotent and safe; ~LocalTtyAnsiTty also calls it. Restore the
-    // terminal before the RawMode atexit hook would have to.
     if (m_tty)
         m_tty->stop();
 }

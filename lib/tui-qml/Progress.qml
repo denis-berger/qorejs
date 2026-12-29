@@ -1,13 +1,9 @@
-// Default-skin APPEARANCE for Tui.Progress — reads the host widget through the
-// injected `host` context property and paints a fill bar. The canonical C++
-// TuiProgress keeps all state (value clamped 0..1, fg/bg, filled/empty chars,
-// showPercent). Sub-cell precision with block fill mirrors progress.cpp.
+// The look of Progress. `host` is the widget: see lib/tui/widgets/progress.cpp.
 import Tui
 
 Item {
     id: root
 
-    // Live view of the host's state (re-evaluates on the host's NOTIFY signals).
     readonly property real   hValue:  host ? host.value : 0.0
     readonly property int    hFg:     host ? host.fg : -1
     readonly property int    hBg:     host ? host.bg : -1
@@ -42,9 +38,7 @@ Item {
         var empty = resolveMuted(base);
         var fcp = _barChar(hFilled, 0x2588);   // █
         var ecp = _barChar(hEmpty, 0x2591);    // ░
-        // Sub-cell precision: with block fill (█) and a unicode terminal, the
-        // boundary cell renders a partial left-block (eighths) so the bar
-        // advances 8× finer; else quantize to whole cells. Mirrors progress.cpp.
+        // With the full block the last cell is filled by eighths, if there is Unicode.
         var exact = Math.max(0, Math.min(1, hValue)) * w;
         var subCell = unicodeGlyphs() && fcp === 0x2588;  // █
         var full, eighths = 0;

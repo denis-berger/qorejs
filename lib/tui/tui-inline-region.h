@@ -11,13 +11,8 @@ class TuiInlineRegion : public TuiScreenBase {
     Q_PROPERTY(int regionHeight READ regionHeight WRITE setRegionHeight NOTIFY regionHeightChanged)
     Q_PROPERTY(bool clearOnExit READ clearOnExit WRITE setClearOnExit NOTIFY clearOnExitChanged)
 
-    // Temporarily take the WHOLE terminal (alt-screen) instead of the bottom
-    // region — how a host hands the screen to a modal and takes it back. While
-    // true the region is the terminal, overlays (Popup) work, and log() has no
-    // scrollback to scroll into so its lines are buffered until the flip back.
-    // The normal buffer is untouched underneath, so the region and everything
-    // above it come back exactly as they were. Screen is always fullscreen and
-    // has no such property.
+    // The whole terminal (alternate screen) instead of the region, for a modal, and back. Meanwhile a
+    // Popup has room, and log() keeps its lines for later. Then all is on the screen as it was before.
     Q_PROPERTY(bool fullscreen READ fullscreen WRITE setFullscreen NOTIFY fullscreenChanged)
 
 public:
@@ -47,10 +42,8 @@ protected:
     void prepareRegion(int termRows) override;
 
 private:
-    // Move the cursor out of the live region (or erase it) so the shell prompt
-    // resumes on a clean line. Idempotent — runs on QCoreApplication::aboutToQuit
-    // (a host may leak its engine at exit, and then the destructor never
-    // fires) and again from the destructor as a fallback.
+    // Moves the cursor out of the region (or erases it), so that the prompt of the shell gets a line of
+    // its own. Once: when the program quits, else in the destructor.
     void emitExitSequence();
     // The rows the region gets of `termRows`: at least one, and the line of the
     // prompt stays free. Warns once if that is less than asked for.
@@ -67,8 +60,7 @@ private:
     bool        m_clearOnExit = false;
     bool        m_shrinkWarned = false;
     bool        m_exited = false;
-    // log() lines emitted while fullscreen; replayed into the scrollback when
-    // the region comes back. Bounded so a chatty modal cannot grow it forever.
+    // From log(), while fullscreen.
     QStringList m_pendingLog;
     bool        m_pendingWarned = false;   // one cap-hit warning per fullscreen stay
 };

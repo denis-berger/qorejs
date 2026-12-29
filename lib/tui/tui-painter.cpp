@@ -57,7 +57,7 @@ void TuiPainter::styledText(int col, int row, const QString& s,
         return;
     }
 
-    // Resolve a per-UTF-16-index style: base, then each span in order.
+    // The style of each UTF-16 unit.
     QVarLengthArray<tui::Style, 256> st(n);
     for (int i = 0; i < n; ++i)
         st[i] = base;
@@ -75,16 +75,9 @@ void TuiPainter::styledText(int col, int row, const QString& s,
         return a.fg == b.fg && a.bg == b.bg && a.attrs == b.attrs;
     };
 
-    // Emit maximal runs of identical style. Never break before a low surrogate
-    // (keep a code point's two UTF-16 units together). Advance the cell column
-    // by display width so wide glyphs and following runs stay aligned.
-    //
-    // Known edge: style is resolved per UTF-16 *index* while the column advances
-    // by display *width*, so a zero-width combining mark inside a span rides its
-    // base char's run. That's correct for ASCII/CJK/plain emoji; only emoji-ZWJ
-    // or variation-selector sequences could nudge a style boundary off by the
-    // selector's index — and the plain text() path shares the same index/width
-    // split, so this is no worse than the status quo.
+    // Runs of one style, never cut within a surrogate pair. The column goes on by the width of the
+    // text. A combining mark counts as a unit without a width, so in a sequence of emoji a style
+    // may be off by one.
     int curCol = col;
     int i = 0;
     while (i < n) {

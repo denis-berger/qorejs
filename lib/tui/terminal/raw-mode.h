@@ -2,11 +2,9 @@
 
 #include <termios.h>
 
-// RAII helper that puts the terminal into raw mode + alt screen with the
-// cursor hidden, and restores everything on destruction. Restore also runs
-// from std::atexit and from a signal handler, so abnormal exits (uncaught Qt
-// fatal, SIGSEGV/ABRT/...) still leave the user's terminal usable. A signal the
-// script handles itself is left to it: its exit() restores, too.
+// Raw mode and alternate screen, without a cursor, until it is destroyed. The terminal is also
+// restored at exit and by a signal handler, so that a crash leaves it usable. A signal the script
+// handles itself is left to it: its exit() restores, too.
 class RawMode {
 public:
     explicit RawMode(bool altScreen = true);
@@ -20,9 +18,6 @@ private:
     bool m_active = false;
 };
 
-// Register whether SGR mouse tracking is currently enabled, so the shared
-// restore path (RawMode destructor, std::atexit, signal handlers) emits the
-// disable sequences. Without this, an abnormal exit — or our normal exit,
-// which leaks the QQmlEngine and so never runs the Screen's destructor —
-// leaves the terminal reporting mouse events as stray input.
+// Whether the terminal reports the mouse: then the restore has to end that, or the shell gets the
+// reports as input. The engine may be leaked at exit, so ~Screen cannot be relied on.
 void setMouseTracking(bool enabled);

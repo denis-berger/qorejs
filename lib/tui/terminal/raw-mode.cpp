@@ -10,10 +10,6 @@
 #include <termios.h>
 #include <unistd.h>
 
-// Enter/restore/mouse-disable bytes live in tui:: (restore-sequences.h), shared
-// with the tty-agnostic restore-seq seam (§5.3) so the local signal path and
-// TuiTerminal::pushRestore emit identical bytes. Brought in unqualified so the
-// existing signal-path references read unchanged.
 using tui::kDisableMouse;
 using tui::kEnterAlt;
 using tui::kEnterInline;
@@ -29,9 +25,7 @@ static constexpr unsigned kDisableMouseLen  = sizeof(kDisableMouse) - 1;
 static bool g_altScreen    = true;
 static bool g_mouseTracking = false;
 
-// TU-private state for the restore path. Stashed here (not on the RawMode
-// instance) so the atexit / signal handlers can reach it without chasing
-// pointers through possibly-already-destroyed objects.
+// Not in the RawMode: the exit and signal handlers have to find it when that is gone.
 static struct termios g_origTermios{};
 static bool           g_termiosSaved = false;
 // false = restore needs to run; true = already restored / nothing to do.
@@ -62,8 +56,7 @@ static void doRestore() noexcept
 static void signalRestoreHandler(int sig) noexcept
 {
     doRestore();
-    // Re-raise with the default handler so the kernel produces the right
-    // exit code / core dump.
+    // Once more with the default handler, for the exit code and the core dump.
     std::signal(sig, SIG_DFL);
     std::raise(sig);
 }

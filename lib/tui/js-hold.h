@@ -8,19 +8,17 @@
 
 namespace tui {
 
-// The script's value of `obj`, to keep in a member for as long as `owner` uses
-// it. A script owns what it makes with createObject(null), and the garbage
-// collector does not see a C++ pointer to it: without this a Theme, a Skin or a
-// Component is deleted while it is in use. Keep the pointer itself in a QPointer:
-// destroy() still deletes the object.
+// The script's value of `obj`, for a member of `owner` as long as it uses it. The garbage collector
+// does not see a C++ pointer, so an object made with createObject(null) would be deleted while it
+// is in use. Keep the pointer in a QPointer: destroy() still deletes it.
 inline QJSValue holdForScript(const QObject* owner, QObject* obj)
 {
     QQmlEngine* engine = obj ? qmlEngine(owner) : nullptr;
     return engine ? engine->toScriptValue(obj) : QJSValue();
 }
 
-// The context to create `component` in: the one it was declared in. A component
-// from Qt.createComponent() was declared in none, and gets that of `owner`.
+// Where to create `component`: in the context it was declared in, or for one from
+// Qt.createComponent() in that of `owner`.
 inline QQmlContext* contextFor(const QQmlComponent* component, const QObject* owner)
 {
     if (QQmlContext* declared = qmlContext(component))

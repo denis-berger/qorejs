@@ -11,15 +11,9 @@
 TuiViewport::TuiViewport(QObject* parent)
     : TuiItem(parent)
 {
-    // The viewport node (yogaNode()) must be sized purely by its flex parent
-    // (grow/shrink/explicit size), NOT by its content — otherwise an
-    // overflowing content inflates the viewport and inflates every ancestor,
-    // so the viewport can never be smaller than the content and scrolling is
-    // impossible.  Child items are parented under this private content root
-    // (see yogaContentNode()) instead of the viewport node, and laid out in
-    // a separate pass sized to the content area.  Default Yoga column +
-    // align-items:stretch lets a single fillWidth child fill the content
-    // width and stack to its natural height.
+    // The children are in a Yoga tree of their own, laid out for itself (layoutContent()). In that
+    // of the item a long content would make it and all its ancestors as long, and there would be
+    // nothing to scroll.
     m_contentRoot = YGNodeNew();
 }
 
@@ -28,8 +22,7 @@ TuiViewport::TuiViewport(QObject* parent)
 TuiViewport::~TuiViewport()
 {
     if (m_contentRoot) {
-        // Detach children first so their (still-alive) TuiItem destructors
-        // don't try to remove themselves from a freed owner.
+        // The children may live on, and must not remove themselves from a node that is gone.
         YGNodeRemoveAllChildren(m_contentRoot);
         YGNodeFree(m_contentRoot);
         m_contentRoot = nullptr;
@@ -38,8 +31,6 @@ TuiViewport::~TuiViewport()
 
 // -----------------------------------------------------------------------------
 
-// contentWidth/contentHeight are inherited from TuiItem; here their >0 value
-// is the fixed content-area size, else fall back to the measured natural size.
 int TuiViewport::effContentWidth() const
 {
     return contentWidth() > 0 ? contentWidth() : m_measuredContentWidth;
@@ -186,7 +177,7 @@ void TuiViewport::applyLayoutResults()
     }
     m_barHeight = effContentHeight();
 
-    // Children get content-relative coordinates (origin 0,0).
+    // In the content they count from 0.
     int savedX = m_x, savedY = m_y;
     m_x = 0;
     m_y = 0;
@@ -200,10 +191,7 @@ void TuiViewport::applyLayoutResults()
 
 void TuiViewport::layoutContent()
 {
-    // Lay out the content subtree in its own pass, sized to the content area:
-    // the declared contentWidth/Height when set, else the viewport width and
-    // the content's natural (intrinsic) height.  This is independent of the
-    // viewport size, so the content can overflow and be scrolled.
+    // As wide as the view and as high as it needs, if not set otherwise.
     int cw = contentWidth() > 0 ? contentWidth() : viewportWidth();
     YGNodeStyleSetWidth(m_contentRoot, float(cw));
     if (contentHeight() > 0)

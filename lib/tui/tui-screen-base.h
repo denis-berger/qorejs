@@ -19,43 +19,30 @@ class TuiScreenBase : public TuiItem {
     Q_PROPERTY(int rows READ rows NOTIFY rowsChanged)
     Q_PROPERTY(bool hardwareCursor READ hardwareCursor WRITE setHardwareCursor NOTIFY hardwareCursorChanged)
     Q_PROPERTY(MouseMode mouseMode READ mouseMode WRITE setMouseMode NOTIFY mouseModeChanged)
-    // Default true: Ctrl-C is intercepted (emits `interrupted`, the host quits).
-    // False: Ctrl-C is delivered to the focused item as a normal key — for a
-    // Screen hosting a Terminal emulator bound to a device shell, so 0x03 can be
-    // forwarded to the device instead of ending the host.
+    // True (default): Ctrl+C emits `interrupted`. False: it is a key for the focused item, as a
+    // Terminal needs it to pass it on to a device.
     Q_PROPERTY(bool interceptCtrlC READ interceptCtrlC WRITE setInterceptCtrlC NOTIFY interceptCtrlCChanged)
     // Default true: an intercepted Ctrl-C at the controlling terminal ends the process
     // after `interrupted`. False: the handler of `interrupted` decides (a prompt that
     // drops the typed line, a host that closes a modal).
     Q_PROPERTY(bool quitOnInterrupt READ quitOnInterrupt WRITE setQuitOnInterrupt NOTIFY quitOnInterruptChanged)
 
-    // Host-supplied transport (§7.4): a connected QIODevice (a Qore.Network
-    // QTcpSocket/QSslSocket) the Screen wraps in a StreamTty at completion. Set
-    // via QML before the Screen completes; the ctor's stand-in tty is swapped
-    // out in initTerminal so all rendering + input flows over the device. Lets a
-    // host drive a Screen over a socket without the QML element knowing
-    // transports exist. Null = the normal Local/Headless/Buffer auto-select.
+    // A connected QIODevice, a socket for example, to show the Screen on and to get the keys from.
+    // To be set before the Screen is complete. Null: the terminal of this process.
     Q_PROPERTY(QObject* ttyDevice READ ttyDevice WRITE setTtyDevice NOTIFY ttyDeviceChanged)
-    // The wire protocol the wrapped ttyDevice speaks: "auto" (default — the
-    // FIRST inbound byte decides: IAC means a stock telnet client, anything
-    // else the §7.1 framed qorejs protocol), or an explicit "stream" /
-    // "telnet" to skip the sniff. Host-knob, set beside ttyDevice as an
-    // initial property. A device may name its own in a property ttyProtocol
-    // (the one of Wui's Terminal does), which "auto" then takes.
+    // What the ttyDevice speaks: "stream" (the frames of StreamTty) or "telnet". Anything else:
+    // AutoTty finds out. With "auto" the device is asked first, for a property ttyProtocol of its
+    // own, which the Terminal of Wui has. To be set before the Screen is complete.
     Q_PROPERTY(QString ttyProtocol READ ttyProtocol WRITE setTtyProtocol NOTIFY ttyProtocolChanged)
 
 public:
-    // App-wide mouse policy.  Drives terminal tracking (coupled: on for
-    // Explicit/Implicit, off for None) and the default for items whose
-    // mouseEnabled is "inherit": Implicit -> participate, Explicit/None -> not.
-    // Defaults to None so apps that don't use the mouse never grab it
-    // (matching the pre-v0.9 default of no tracking).
+    // Whether the terminal reports the mouse, and what "inherit" means for an item: it takes part
+    // with Implicit only. None (default): an application that does not use the mouse leaves it to
+    // the terminal.
     enum MouseMode { Explicit, Implicit, None };
     Q_ENUM(MouseMode)
 
-    // `placement` selects the TuiTerminal config (Fullscreen for TuiScreen,
-    // InlineBottom for TuiInlineRegion). Only the two QML-exposed subclasses
-    // are constructed; they pass their placement up. Base is QML_ANONYMOUS.
+    // `placement`: Fullscreen for a Screen, InlineBottom for an InlineRegion.
     explicit TuiScreenBase(TuiTerminalConfig::Placement placement,
                             QObject* parent = nullptr);
     ~TuiScreenBase() override;
@@ -65,10 +52,8 @@ public:
     Q_INVOKABLE QString inspect() const;
     Q_INVOKABLE QString lastOutputString() const;
 
-    // Test hooks forwarding to the terminal's reverse-direction surface
-    // (BufferAnsiTty: sendInput/sendResize/capturedOutput). No-ops unless the
-    // ctor selected BufferAnsiTty (QOREJS_TTY=buffer); let a QML fixture
-    // script keystrokes/resizes and read captured frames headless, no PTY.
+    // For tests, with QOREJS_TTY=buffer: keys and sizes go in, what was drawn comes out. Without it
+    // they do nothing.
     Q_INVOKABLE void ttySendInput(const QString& text);
     Q_INVOKABLE void ttyResize(int cols, int rows);
     Q_INVOKABLE QString ttyCapturedOutput() const;
@@ -110,10 +95,9 @@ public:
     void focusNext();
     void focusPrevious();
 
-    // Focus the first focusable item in tree order (skipping hidden subtrees).
-    // Run at componentComplete, and again by a host that swapped the visible
-    // subtree at runtime — an item created dynamically has no screen yet when
-    // its `focus: true` is applied, so nothing requested focus on its behalf.
+    // Gives the focus to the first item that can have it, once the document is complete. A host
+    // that shows another document later calls it again: an item made at runtime was in no screen
+    // yet when its `focus: true` was set.
     Q_INVOKABLE void grantInitialFocus();
 
     // An item of `component` in this screen, for a host that shows a document. Other than
@@ -127,10 +111,8 @@ public:
 
     TuiItem* focusedItem() const { return m_focusedItem; }
 
-    // Overlay (Popup) registration.  An open overlay floats above the tree:
-    // it is painted last, takes the focus if it can use it, and — when modal —
-    // keeps all keys and the mouse to its subtree.  addOverlay saves the current
-    // focus; removeOverlay restores it.  Only what is really on the screen is
+    // An open Popup is painted last and takes the focus if it can use it. A modal one keeps all
+    // input to itself. When it closes, the focus goes back. Only what is really on the screen is
     // registered: an open Popup in a hidden container has to wait (syncOverlays).
     void addOverlay(TuiItem* overlay);
     void removeOverlay(TuiItem* overlay);
@@ -150,14 +132,11 @@ public:
     // From within a layout pass: something depends on its result, lay out again.
     void layoutAgain() { m_layoutAgain = true; }
 
-    // Whether this root supports floating overlays.  A terminal capability
-    // (§5), not a subclass trait: it follows the CURRENT placement, so an
-    // InlineRegion that has flipped to fullscreen for a modal can float a
-    // Popup, and flips back to refusing one when the region returns.
+    // Whether there is room for a Popup. It goes by the placement of NOW: in an InlineRegion there is
+    // while it is fullscreen.
     bool overlaysSupported() const;
 
-    // Resolve the focused item's hardware-cursor state into the struct the
-    // terminal consumes. {visible=false} when no text widget holds focus.
+    // The cursor of the focused item. {visible=false} if it has none.
     TuiCursorInfo cursorInfoForFocused() const;
 
 signals:
@@ -180,8 +159,8 @@ signals:
 
 protected:
     void initTerminal(bool altScreen);
-    // Paint the open overlays on top of the already-rendered tree: optional
-    // background dim, an opaque panel fill per overlay, then its subtree.
+    // The open overlays, on top of what is painted: each dims what is behind it, if it wants that, and
+    // has a background of its own.
     void paintOverlays(tui::CellBuffer& buf, tui::ColorTier tier);
     void applyAttachedPropsTree(TuiItem* item);
 
@@ -205,13 +184,9 @@ protected:
     // Bring m_overlays in line with the open Popups in the tree.
     void syncOverlays();
 
-    // The single render path for both placements. Subclasses no longer
-    // override it; placement variation is via prepareRegion() (InlineRegion
-    // clamps regionHeight) and overlaysSupported() (Fullscreen paints overlays).
+    // A frame, in either placement.
     void doRender();
-    // Let a placement adjust its region from the fresh term size before the back
-    // buffer is sized. Fullscreen no-op (region == term); InlineRegion clamps
-    // regionHeight to termRows-1 and pushes it to the terminal.
+    // Comes before the buffer gets its size: an InlineRegion fits its height to the terminal.
     virtual void prepareRegion(int termRows);
     virtual void onSigwinch();
 
@@ -232,10 +207,8 @@ protected:
     // Tell the terminal to report the mouse, or to stop, if it does not know yet.
     void syncMouseTracking();
 
-    // The cell-display layer: owns the tty, front/back cell buffers, the
-    // KeyParser + escape timer, and the cells->ANSI pipeline. Built in the
-    // ctor (the tty is selected up front so QML property setters like
-    // setMouseMode, fired before componentComplete, see a valid endpoint).
+    // The terminal and its cells. Made in the constructor: setters of properties, such as
+    // setMouseMode(), need it before componentComplete().
     TuiTerminal*                 m_terminal = nullptr;
 
     bool                         m_hardwareCursor = true;
@@ -244,14 +217,11 @@ protected:
     bool                         m_interceptCtrlC = true;
     bool                         m_quitOnInterrupt = true;
     QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
-    QString                      m_ttyProtocol;      // "stream" (default) | "telnet"
+    QString                      m_ttyProtocol;
     bool                         m_initDone = false; // initTerminal finished (tty is live)
     bool                         m_renderPending = false;
-    // False until the first doRender() completes.  The first frame emits
-    // resized()/columnsChanged()/rowsChanged() unconditionally so bindings
-    // update from their initial 0 to the real size.  (The terminal keeps its
-    // own everRendered that gates present()'s force flag; this one drives the
-    // notify logic — a different concern, kept separate deliberately.)
+    // The first frame emits columnsChanged() and rowsChanged() in any case, since the bindings were
+    // worked out with 0.
     bool                         m_everRendered = false;
     int                          m_columns = 0;
     int                          m_rows = 0;
@@ -274,16 +244,12 @@ protected:
     bool                         m_layoutAgain = false;
     bool                         m_unsettledWarned = false;
 
-    // The set of successfully-initialized live screens (was a single s_active
-    // pointer — §6). N screens coexist on one event loop; at most one owns the
-    // controlling terminal (the relaxed guard in initTerminal). Membership ==
-    // initTerminal succeeded; used only by the guard now (init-success is read
-    // per-instance via m_initDone; console redirect targets s_consoleScreen).
+    // Those that are initialized. Only one of them can have the controlling terminal.
     static QSet<TuiScreenBase*>  s_screens;
 
-    // Makes this screen the one that shows the messages of the process (console.log ->
-    // log()). Only the local controlling-terminal InlineRegion does; remote/StreamTty
-    // screens do not seize the process-global handler (§6). The destructor ends it.
+    // Makes this screen the one that shows the messages of the process (console.log), with log(),
+    // until it is destroyed. For the InlineRegion on the controlling terminal only: one that is
+    // served must not take them.
     void captureMessages();
 
 private:
@@ -312,8 +278,7 @@ private:
     void recoverFocus();
     TuiItem* nearestFocusable(TuiItem* parent, int index);
 
-    // Move focus to the nearest focusable neighbour of the currently focused
-    // item in the given direction.  Invoked when an unmodified arrow key
-    // reaches the screen unhandled.  No-op if there is no candidate.
+    // The nearest focusable item in this direction gets the focus, if there is one. For an arrow
+    // key that nobody has used.
     void focusInDirection(Direction dir);
 };

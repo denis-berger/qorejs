@@ -159,16 +159,13 @@ void TuiInput::drawLook(TuiPainter* p)
     p->fill(' ', s.fg, s.bg);  // background
 
     if (m_text.isEmpty() && !m_placeholderText.isEmpty()) {
-        // Placeholder uses the Muted role, falling back to dimmed base.
         const tui::Style muted = mutedStyle(s);
         p->text(0, 0, m_placeholderText, muted.fg, muted.bg, muted.attrs);
     } else {
         p->text(0, 0, m_text.mid(m_scrollOffset), s.fg, s.bg, s.attrs);
     }
 
-    // Draw synthetic cursor cell — only when the real terminal cursor is not
-    // driving this widget (see hardwareCursorActive / cursorInfo).  OR-merges
-    // Reverse (overwrite) or Underline (insert) into the cell's attrs.
+    // Only when the cursor of the terminal is not here (cursorInfo()).
     if (hasActiveFocus() && !hardwareCursorActive())
         p->modifyAttrs(cursorCell(), 0, m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline);
 }
@@ -237,15 +234,10 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
     const int key = e.key;
     const int modifiers = e.modifiers;
     const QString& text = e.text;
-    // Printable character input.  Owned by the widget even when rejected at
-    // maximumLength.  Guard out control-byte combos: the key parser delivers
-    // Ctrl+<letter> as a control key code (0x01..0x1A) with a non-empty letter
-    // text (e.g. Ctrl-D → key 0x04, text "D"); requiring a printable key code
-    // (>= 0x20) stops those from being typed as literal characters, leaving the
-    // host free to act on them (Ctrl-D = EOF, etc.).
+    // Taken also when the text is full. Ctrl+letter is no character, though it has a text: the host may
+    // want it.
     if (tui::isCharacter(key) && !text.isEmpty()) {
-        // In overwrite mode, typed chars replace those under the cursor
-        // (up to end of text) rather than shifting them right.
+        // Overwriting ends with the text.
         const int end = m_overwriteMode ? tui::overwriteEnd(m_text, m_cursorPos, text)
                                         : m_cursorPos;
         const int length = m_text.length() - (end - m_cursorPos) + text.length();
@@ -254,10 +246,7 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
         return true;
     }
 
-    // Emacs/readline editing chords (Ctrl+letter). The parser reports these as a
-    // control key code (Ctrl-A = 0x01 … Ctrl-Z = 0x1A) carrying the Ctrl
-    // modifier. Ctrl-D (0x04) and any chord not handled here deliberately bubble
-    // to the host (e.g. the REPL treats Ctrl-D as EOF).
+    // As in readline. The others are for the host: Ctrl+D is the end of the input for the REPL.
     if ((modifiers & tui::Ctrl) && key >= 0x01 && key <= 0x1A) {
         switch (key) {
         case 0x01: // Ctrl-A → start of line
@@ -322,8 +311,7 @@ bool TuiInput::keyEvent(const tui::KeyEvent& e)
         emit downPressed();
         return true;
     case tui::Tab:
-        // Only delivered when the host opted in via `acceptsTab` (the Screen
-        // otherwise uses Tab for focus-nav). Offer it as a signal like Up/Down.
+        // Comes only with `acceptsTab`.
         emit tabPressed();
         return true;
     default:

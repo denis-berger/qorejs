@@ -1,14 +1,9 @@
-// Default-skin APPEARANCE for Tui.Checkbox — reads the host widget through the
-// injected `host` context property and paints a "[✓] "/"[ ] " indicator (resolved
-// toggle glyphs) then the label, reverse-video when the host has active focus.
-// The canonical C++ TuiCheckbox keeps all state/behavior (text/checked, Enter/
-// Space/mouse -> toggle -> toggled()). Compare lib/tui/widgets/checkbox.cpp.
+// The look of Checkbox. `host` is the widget: see lib/tui/widgets/checkbox.cpp.
 import Tui
 
 Item {
     id: root
 
-    // Live view of the host's state (re-evaluates on the host's NOTIFY signals).
     readonly property string hText:  host ? host.text : ""
     readonly property bool   hCheck: host ? host.checked : false
     readonly property int    hFg:    host ? host.fg : -1

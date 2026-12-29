@@ -1,11 +1,4 @@
-// The default skin: every widget name -> its pure-QML implementation (the
-// sibling types of this module). A `Tui.Skin` whose `components` map drives the
-// per-document and per-subtree resolvers (later steps). Pointing an entry at a
-// `Tui.*` (C++) type instead is the per-widget perf escape hatch.
-//
-// Skin comes from the Tui URI (qualified as T to avoid clashing with the C++
-// widget types Tui also exports); the widget types referenced below are this
-// module's own (TuiQml) siblings, resolved implicitly. Component is a built-in.
+// The skin with all looks of this module. Tui is imported as T, since it has widgets of the same names.
 import QtQml
 import Tui as T
 

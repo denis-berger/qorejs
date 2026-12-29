@@ -52,13 +52,9 @@ class TuiAttached : public QObject {
     Q_PROPERTY(float bottomMargin READ bottomMargin WRITE setBottomMargin NOTIFY bottomMarginChanged)
 
 public:
-    // Layout enums, mirroring Yoga's YGJustify / YGAlign / YGFlexDirection /
-    // YGWrap value-for-value (so setters are a plain static_cast).  Home of the
-    // whole TUI layout vocabulary: referenced in QML as Tui.JustifyCenter,
-    // Tui.AlignCenter, Tui.Row, Tui.NoWrap — and as the property type on both
-    // TuiItem (justifyContent/alignItems/flexDirection/flexWrap) and the
-    // attached alignSelf below.  Enumerators are prefixed so Justify and Align
-    // don't collide on Center/FlexStart/FlexEnd when flattened into the type.
+    // The values are those of Yoga (YGJustify, YGAlign, YGFlexDirection, YGWrap). In QML they are
+    // Tui.JustifyCenter, Tui.Row and so on, also for the properties of Item. With a prefix, as all
+    // of them are in one type.
     enum Justify { JustifyFlexStart = 0, JustifyCenter = 1, JustifyFlexEnd = 2,
                    JustifySpaceBetween = 3, JustifySpaceAround = 4,
                    JustifySpaceEvenly = 5 };

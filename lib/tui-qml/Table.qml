@@ -1,8 +1,5 @@
-// Default-skin APPEARANCE for Tui.Table — reads the host through the injected
-// `host` context property and paints; the canonical C++ TuiTable keeps all
-// state/behavior (columns/model/currentIndex, keyboard/mouse nav, scrolling) and
-// says how a row and a cell look (rowStyle, cellLook). Compare
-// lib/tui/widgets/table.cpp.
+// The look of Table. `host` is the widget, which has the state, scrolls and says how rows and cells
+// look (rowStyle(), cellLook()): see lib/tui/widgets/table.cpp.
 import Tui
 
 Item {

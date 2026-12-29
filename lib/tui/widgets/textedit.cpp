@@ -170,7 +170,6 @@ void TuiTextEdit::drawLook(TuiPainter* p)
         p->text(-m_scrollCol, row, m_lines.at(m_scrollOffset + row), s.fg, s.bg, s.attrs);
     }
 
-    // Synthetic cursor cell — OR-merge attrs via the painter.
     if (hasActiveFocus() && !hardwareCursorActive())
         p->modifyAttrs(cursorCell() - m_scrollCol, m_cursorRow - m_scrollOffset,
                        m_overwriteMode ? tui::AttrReverse : tui::AttrUnderline);
@@ -321,8 +320,7 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
     const int size = m_lines.at(row).size();
     const int page = qMax(1, lookRect().height());
 
-    // Navigation keys work in both normal and readOnly mode.  They are owned
-    // by the widget even at a boundary (no directional-focus escape).
+    // Taken also where there is nowhere to go: the focus stays.
     switch (key) {
     case tui::Up:       moveRows(-1); return true;
     case tui::Down:     moveRows(1); return true;
@@ -349,10 +347,8 @@ bool TuiTextEdit::keyEvent(const tui::KeyEvent& e)
     if (m_readOnly)
         return TuiItem::keyEvent(e);
 
-    // Printable character input (0x20+ excludes control bytes 0x01–0x1F).
     if (tui::isCharacter(key) && !e.text.isEmpty()) {
-        // Overwrite mode replaces chars under the cursor within the current
-        // line (up to its end) instead of shifting them right.
+        // Overwriting ends with the line.
         QString& line = m_lines[row];
         const int end = m_overwriteMode ? tui::overwriteEnd(line, col, e.text) : col;
         line.replace(col, end - col, e.text);

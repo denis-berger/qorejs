@@ -11,8 +11,7 @@
 
 // -----------------------------------------------------------------------------
 
-// Parse a `spans` QVariantList ({ start, length, fg?, bg?, attrs? } maps) into
-// resolved StyleSpans.  Missing fg/bg default to -1 (no override), attrs to 0.
+// `spans` as the painter needs them. Without a color it is -1: none of its own.
 static QList<TuiPainter::StyleSpan> parseSpans(const QVariantList& list)
 {
     QList<TuiPainter::StyleSpan> out;
@@ -47,19 +46,9 @@ static int parseColor(QString hex)
 
 // -----------------------------------------------------------------------------
 
-// Parse a BBCode-style markup string into the stripped display text and a
-// `spans` QVariantList (same shape as the `spans` property: {start,length,
-// fg?,bg?,attrs?} in UTF-16 index space). Tags: [b][dim][i][u][rev] (attrs,
-// OR-merged), [fg=#RRGGBB][bg=#RRGGBB] or #RGB (color override). [/x] or [/] closes —
-// lenient pop of the innermost open tag (no name match required, so crossed
-// tags still resolve sensibly). `[[` is a literal `[`; any unknown tag (or a
-// color tag with bad hex) passes through verbatim. Pure QString; host-agnostic.
-//
-// The compiled spans are non-overlapping runs of the *effective* style (open
-// tags compose onto the current frame, close restores the prior one), so
-// nesting works: "[b][fg=#FF0000]hi[/b][/fg]" ⇒ one span {0,2, fg=red, Bold}.
-// Runs equal to the base style are omitted, so all-plain markup yields an empty
-// span list (byte-identical to plain text on the paint path).
+// Markup (see label.h) into text and `spans`. Any closing tag closes the innermost open one,
+// whatever its name. A span is a run of one style, with all tags that are open there; there is none
+// for plain text.
 static void parseMarkup(const QString& in, QString& outText, QVariantList& outSpans)
 {
     struct Eff { int fg = -1, bg = -1, attrs = 0; };  // effective run style
@@ -69,7 +58,7 @@ static void parseMarkup(const QString& in, QString& outText, QVariantList& outSp
     text.reserve(in.size());
     int runStart = 0;                                  // text index the run began at
 
-    // Emit [runStart,pos) if it carries a non-base style, then start a new run.
+    // Ends the run at `pos`.
     auto flush = [&](int pos) {
         if (pos > runStart && (cur.fg >= 0 || cur.bg >= 0 || cur.attrs)) {
             QVariantMap sp;
@@ -141,11 +130,10 @@ static void parseMarkup(const QString& in, QString& outText, QVariantList& outSp
 
 // -----------------------------------------------------------------------------
 
-// Greedy word-wrap into lines that each fit in `width` cells. Honors explicit '\n'
-// breaks. A word longer than that is hard-broken across cells (never splitting a
-// double-width cell or a surrogate pair). `width <= 0`: only the '\n' break.
-// Spaces collapse only at a break: runs inside a line are kept verbatim, and so is the
-// indentation of a paragraph if its first word fits behind it.
+// Breaks at '\n' and between words, for lines of at most `width` cells (<= 0: only at '\n'). A
+// longer word is cut, but never a wide character or a surrogate pair. Spaces go only at a break:
+// those within a line stay, and so does the indentation of a paragraph if its first word fits
+// behind it.
 QList<TuiLabel::Line> TuiLabel::breakLines(const QString& text, int width)
 {
     QList<Line> lines;
@@ -198,7 +186,7 @@ QList<TuiLabel::Line> TuiLabel::breakLines(const QString& text, int width)
                     emitLine(wordStart);
 
                 if (wordW > width) {
-                    // A single word too wide for the line: hard-break it by cells.
+                    // Longer than a line: cut.
                     lineStart = wordStart;
                     int chunkW = 0;
                     for (int i = wordStart; i < wordEnd;) {
@@ -424,11 +412,6 @@ void TuiLabel::setMarkup(const QString& v)
     if (m_markup == v)
         return;
     m_markup = v;
-    // Compile once on assignment, then write through the two low-level props —
-    // paint/measure stay untouched (they read m_text + m_spans). setText handles
-    // layout invalidation + textChanged; setSpans handles render and
-    // spansChanged. Each early-returns if its value is unchanged, which is
-    // correct (a markup change that leaves text/spans identical re-skins nothing).
     QString stripped;
     QVariantList raw;
     parseMarkup(v, stripped, raw);

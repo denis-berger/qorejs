@@ -24,9 +24,7 @@ signals:
     void showScrollBarChanged();
 
 protected:
-    // Like ScrollView in a real toolkit: with no size or flex hint at all it fills
-    // its parent instead of collapsing to 0 — its content is laid out separately
-    // and never sizes the viewport.
+    // Without a size or a flex hint it would be 0 cells large, as the content does not size it.
     bool fillsByDefault() const override { return true; }
     int  barColumns(int contentHeight) const override;
 

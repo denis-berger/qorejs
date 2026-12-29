@@ -8,12 +8,8 @@
 
 class RawMode;
 
-// LocalTtyAnsiTty — the single controlling-TTY implementation of TuiAnsiTty.
-// Naturally a singleton: one controlling terminal per process. ALL the
-// process-global fd/signal mess that used to live in TuiScreenBase now lives
-// here (plans/011-tui-terminal-abstraction.md Slice A): output and size, stdin →
-// dataReceived, SIGWINCH → sizeChanged, and RawMode (termios, alt-screen,
-// atexit/signal restore).
+// The controlling terminal of the process, so there is one: stdout, stdin, SIGWINCH and, with RawMode,
+// termios and the restore at the end.
 class LocalTtyAnsiTty : public TuiAnsiTty {
     Q_OBJECT
 public:
@@ -30,9 +26,7 @@ public:
     bool selfRestoresOnExit() const override { return true; }  // RawMode atexit/signal path
     bool ownsControllingTerminal() const override { return true; }  // THE one controlling TTY (§6)
 
-    // altScreen selects the alt-screen buffer vs inline; the screen sets it
-    // from its subclass (TuiScreen=true, InlineRegion=false) before start()
-    // so RawMode enters the right mode. No-op on the base/HeadlessTty.
+    // Before start(): the alternate screen for a Screen, not for an InlineRegion.
     void setAltScreen(bool a) override { m_altScreen = a; }
 
 private:
@@ -45,10 +39,8 @@ private:
     bool                         m_altScreen = true;
     std::unique_ptr<RawMode>     m_rawMode;
 
-    // SIGWINCH arrives in async-signal context, so the handler writes a byte to
-    // a self-pipe that the event loop drains (classic self-pipe trick). The
-    // pipe + handler are class-static so the signal handler can reach them
-    // without chasing a destroyed instance.
+    // The signal handler may only write a byte into a pipe, which the event loop reads. Static, for the
+    // handler to find it.
     static int  s_sigwinchPipe[2];
     static void sigwinchHandler(int);
 };

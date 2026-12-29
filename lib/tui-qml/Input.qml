@@ -1,9 +1,4 @@
-// Default-skin APPEARANCE for Tui.Input — reads the host through the injected
-// `host` context property and paints the field; the canonical C++ TuiInput
-// keeps all state/behavior (text/placeholder/maximumLength/cursorPosition/
-// overwriteMode, key + mouse handling, horizontal scroll). The real hardware
-// cursor is driven by the host's cursorInfo(); this appearance only paints the
-// synthetic cursor cell when the hardware cursor is unavailable. Compare
+// The look of Input. `host` is the widget, which has the state and scrolls: see
 // lib/tui/widgets/input.cpp.
 import QtQml
 import Tui
@@ -19,8 +14,7 @@ Item {
     readonly property bool   hOver:    host ? host.overwriteMode : false
     readonly property bool   hFocus:   host ? host.activeFocus : false
 
-    // Input is the first stretchy appearance: it fills the host's space (the
-    // host keeps minWidth 3 / height 1) rather than self-measuring.
+    // As large as the host, and does not size it.
     Tui.flexGrow: 1
 
     onHTextChanged:   requestRender()
@@ -45,9 +39,7 @@ Item {
             p.text(0, 0, hText.substring(scroll), s.fg, s.bg, s.attrs);
         }
 
-        // Synthetic cursor cell — OR-merges Reverse (overwrite) or Underline
-        // (insert) into the cell's attrs, preserving its char/fg/bg. Only when
-        // the real terminal cursor is not driving this widget.
+        // Only when the cursor of the terminal is not here.
         if (hFocus && !host.hardwareCursorActive()) {
             p.modifyAttrs(host.cursorCell(), 0, hOver ? 16 : 8);
         }

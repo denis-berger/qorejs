@@ -6,11 +6,8 @@
 #include <QIODevice>
 #include <QPointer>
 
-// DeviceTty — what StreamTty and TelnetTty have in common: a terminal at the
-// other end of an open QIODevice they own, usually a socket. All output goes
-// through send().
-//
-// Header-only and without Q_OBJECT, like its two subclasses (see StreamTty).
+// What StreamTty and TelnetTty have in common: a terminal at the other end of an open QIODevice,
+// usually a socket, which they own. All output goes through send(). No Q_OBJECT, like those two.
 class DeviceTty : public TuiAnsiTty {
 protected:
     explicit DeviceTty(QIODevice* device, QObject* parent)
@@ -54,13 +51,8 @@ protected:
         return m_peerGone ? QByteArray() : bytes;
     }
 
-    // Sends the teardown bytes, once. This runs at aboutToQuit (host hook) with the
-    // event loop unwinding, so block until they actually leave the socket —
-    // otherwise they sit in the write buffer and die with the process.
-    // waitForBytesWritten is a QIODevice virtual (QAbstractSocket overrides it);
-    // QtCore-safe. Not when the peer already left: the restore is undeliverable
-    // there, and blocking would log a benign "waitForBytesWritten not allowed in
-    // UnconnectedState".
+    // Restores the terminal of the client, once. The event loop is about to end (aboutToQuit), so
+    // this waits until the bytes have left the socket. Not if the peer is gone: Qt would only warn.
     void sendRestore()
     {
         if (!m_restore.isEmpty() && send(m_restore))

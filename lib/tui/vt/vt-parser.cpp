@@ -25,10 +25,7 @@ static uint32_t ansi256ToRgb(int n)
     return (uint32_t(v) << 16) | (uint32_t(v) << 8) | uint32_t(v);
 }
 
-// SGR truecolor (38;2;r;g;b / 48;2;r;g;b) channel clamp. xterm clamps each
-// channel to [0,255]; without this an out-of-range channel (>=256) shifts into
-// the high byte, and channel 65280 (0xFF00) << 16 == ColorDefault (0xFF000000),
-// silently turning the colour into "terminal default".
+// As xterm does it. A larger one would get into the high byte, and 65280 << 16 is ColorDefault.
 static uint32_t clampChannel(int v)
 {
     return uint32_t(v < 0 ? 0 : (v > 255 ? 255 : v));
@@ -211,16 +208,14 @@ void VtParser::feedCsiByte(uint8_t b)
     } else if (b >= '0' && b <= '9') {
         if (m_params.isEmpty())
             m_params.append(0);
-        // Stop growing past a sane ceiling: a long run of digits from a device
-        // would overflow the int.
+        // A long run of digits would overflow the int.
         int& v = m_params.last();
         if (v < 100000)
             v = v * 10 + (b - '0');
     } else if (b == ';' || b == ':') {
         if (m_params.isEmpty())
             m_params.append(0);                 // the one before was left out
-        // Capped, as a stream of semicolons would grow it without bound. No real
-        // sequence has that many.
+        // No real sequence has that many, and a peer may send them without end.
         if (m_params.size() < kMaxParams) {
             if (b == ':')
                 m_subParams |= 1u << m_params.size();
@@ -237,7 +232,7 @@ void VtParser::feedCsiByte(uint8_t b)
 
 int VtParser::param(int i, int def) const
 {
-    // Cursor-move convention: missing OR zero => default (usually 1).
+    // For moves of the cursor: 0 is the default too.
     if (i < 0 || i >= m_params.size())
         return def;
     return m_params[i] > 0 ? m_params[i] : def;
@@ -245,7 +240,7 @@ int VtParser::param(int i, int def) const
 
 int VtParser::param0(int i, int def) const
 {
-    // SGR/erase convention: missing => default, zero is meaningful.
+    // For SGR and erase: 0 has a meaning.
     if (i < 0 || i >= m_params.size())
         return def;
     return m_params[i];
@@ -454,8 +449,7 @@ void VtParser::scrollUp(int n)
     if (n > region) n = region;
     bool fullRegion = (m_topMargin == 0 && m_bottomMargin == m_rows - 1);
 
-    // Rows leaving the top of a full-screen region become history (the alt
-    // screen has none). Push them in order BEFORE the shift overwrites them.
+    // What leaves the top of the whole screen becomes history, before it is overwritten.
     if (fullRegion && !m_altActive)
         for (int i = 0; i < n; ++i)
             pushScrollbackRow(m_screen, m_topMargin + i);
@@ -529,7 +523,7 @@ void VtParser::eraseChars(int n)
     if (n > m_cols - m_curCol) n = m_cols - m_curCol;
     if (n <= 0) return;
     blankRow(m_curRow, m_curCol, m_curCol + n - 1);
-    // ECH does not move the cursor or reset pendingWrap.
+    // The cursor stays, and so does a pending wrap.
 }
 
 void VtParser::eraseDisplay(int mode)
@@ -573,7 +567,7 @@ void VtParser::setMargins(int top, int bottom)
 {
     if (top < 0) top = 0;
     if (bottom >= m_rows) bottom = m_rows - 1;
-    // Require at least a 2-row region; otherwise leave the margins untouched.
+    // At least two rows, else nothing changes.
     if (top >= bottom)
         return;
     m_topMargin = top;
@@ -585,7 +579,7 @@ void VtParser::setMargins(int top, int bottom)
 void VtParser::applySgr()
 {
     if (m_params.isEmpty()) {
-        // Empty SGR ("ESC [ m") == reset.
+        // Without a parameter it is a reset.
         m_fg = m_bg = ColorDefault;
         m_attrs = 0;
         return;

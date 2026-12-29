@@ -50,14 +50,11 @@ signals:
     void cursorPositionChanged();
     void overwriteModeChanged();
     void accepted();
-    // Emitted when Up/Down arrive and the Input has no use for them. Lets a
-    // host drive history recall or suggestions without depending on Screen
-    // key-dispatch order (directional focus-nav would otherwise swallow them).
+    // Up and Down, which are of no use here: for a history or suggestions of the host. They do not move
+    // the focus then.
     void upPressed();
     void downPressed();
-    // Emitted when Tab is delivered to the Input — i.e. only when the host has
-    // opted in via `acceptsTab: true` (otherwise the Screen moves focus). Lets a
-    // host drive Tab completion without depending on Screen key-dispatch order.
+    // Only with `acceptsTab: true`, else Tab moves the focus. For completion by the host.
     void tabPressed();
 
 protected:

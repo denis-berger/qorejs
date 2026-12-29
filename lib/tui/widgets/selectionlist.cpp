@@ -36,7 +36,6 @@ void TuiSelectionList::setModel(const QStringList& v)
     const QStringList oldItems = selectedItems();
     m_model = v;
 
-    // Selection indices no longer valid past the new size are dropped.
     m_selected.removeIf([this](int i) { return i >= m_model.size(); });
     const bool moved = fitCurrentIndex();
     lookChanged();

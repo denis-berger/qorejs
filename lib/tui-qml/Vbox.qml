@@ -1,4 +1,4 @@
-// Pure-QML vertical flex container — base Item configured as a Yoga column.
+// Vbox in QML.
 import Tui
 
 Item {

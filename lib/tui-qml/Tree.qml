@@ -1,8 +1,5 @@
-// Default-skin APPEARANCE for Tui.Tree — reads the host through the injected
-// `host` context property and paints; the C++ TuiTree keeps all state/behavior
-// (flatten-on-expand, arrow navigation, activate). Each visible row is
-// indent + expand/collapse glyph (▾/▸, or -/+ in ASCII) + label, in the style the
-// host gives it (rowStyle). Compare lib/tui/widgets/tree.cpp.
+// The look of Tree. `host` is the widget, which has the state, scrolls and says how a row looks
+// (rowStyle()): see lib/tui/widgets/tree.cpp.
 import QtQml
 import Tui
 

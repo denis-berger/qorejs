@@ -52,12 +52,8 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier)
     const int scrollY = m_scrollY.now;
 
     if (m_barColumns) {
-        // The scrollbar thumb lives on the screen buffer at the item's rect, so
-        // it draws through the painter (unlike the content, which renders into
-        // the private content buffer above and is blitted in).
+        // The bar is beside the content, so not in its buffer.
         const int barCol = vw - 1;
-        // Scrollbar thumb reads the Muted role (fg/bg/attrs), falling back to
-        // the historical dim default.
         tui::Style mu = mutedStyle(themed(tui::Role::Base));
         auto* p = beginPaint(buf, view);
 
@@ -67,16 +63,11 @@ void TuiScrollView::paint(tui::CellBuffer& buf, tui::ColorTier tier)
                               && preset != QLatin1String("full-block");
 
         if (!smooth) {
-            // Whole-cell thumb: ASCII (|), explicit "pipe", or "full-block" (█)
-            // are deliberate chunky/ASCII opt-outs.
             const int barRow = qBound(0, int(qint64(scrollY) * vh / ch), vh - 1);
             uint32_t thumb = tui::scrollbarThumb(preset, unicode);
             p->cell(barCol, barRow, int(thumb), mu.fg, mu.bg, uint8_t(mu.attrs));
         } else {
-            // Sub-cell thumb: proportional length, positioned at half-cell (2×)
-            // precision via the symmetric half-blocks ▀▄█.  (Eighth precision is
-            // impossible here — Unicode has no upper-eighth block set, so a
-            // thumb's top edge can't land at eighth granularity.)
+            // By half cells, with ▀▄█. Unicode has no upper eighths, so it cannot be finer.
             int trackH = vh * 2;
             int thumbH = qMax(2, int(qRound(double(trackH) * vh / ch)));
             int maxScroll = ch - vh;

@@ -1,14 +1,10 @@
 #pragma once
 
-// Lightweight value types shared by TuiTheme (the palette) and TuiItem (the
-// resolver) without dragging the QML element header into tui-item.h.  Kept
-// host-agnostic: no QObject, no QtQml.
+// The types of the theme, without its QML element.
 
 namespace tui {
 
-// A theme role: the semantic slot a widget reads while drawing (see
-// plans/done/007-tui-themes-styles.md "Tier 3").  The enum order is the index into
-// TuiTheme's per-role storage, so keep `Count` last.
+// What a widget asks a theme for. An index too: Count stays the last one.
 enum class Role {
     Base,       // default fg/bg of content (Label, Button, rows, ...)
     Accent,     // Progress fill, emphasis
@@ -20,19 +16,14 @@ enum class Role {
     Count
 };
 
-// The "Style triple": fg/bg are 0xRRGGBB, -1 = unset (cascade keeps walking /
-// terminal default); attrs is a CellAttr bitfield (merged, never -1).
+// Colors are 0xRRGGBB, -1 is unset. attrs is of tui::CellAttr and never unset.
 struct Style {
     int fg    = -1;
     int bg    = -1;
     int attrs = 0;
 };
 
-// A glyph role: the chrome character set a widget reads while drawing (the
-// glyph sibling of Role; see plans/done/007-tui-themes-styles.md "Glyph layer").  Each
-// role is selected on a Theme by a preset NAME (an empty name = unset, cascade
-// keeps walking).  Resolution preserves the column footprint, so a glyph swap
-// is repaint-only (never relayout) — unlike a Skin change.
+// The same for the characters: a theme names a set for each (tui-glyphs.h).
 enum class Glyph {
     Border,     // 6 box-drawing chars (corners + horizontal + vertical)
     Button,     // left/right delimiters around a Button label

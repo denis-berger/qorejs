@@ -1,9 +1,5 @@
-// Default-skin APPEARANCE for Tui.TextEdit — reads the host through the injected
-// `host` context property and paints; the canonical C++ TuiTextEdit keeps all
-// state/behavior (multi-line text, cursor row/col, overwrite mode, key + mouse
-// handling, scrolling). The real hardware cursor is driven by the host's
-// cursorInfo(); this appearance only paints the synthetic cursor cell when the
-// hardware cursor is unavailable. Compare lib/tui/widgets/textedit.cpp.
+// The look of TextEdit. `host` is the widget, which has the state and scrolls: see
+// lib/tui/widgets/textedit.cpp.
 import QtQml
 import Tui
 
@@ -19,8 +15,7 @@ Item {
     readonly property bool   hOver:  host ? host.overwriteMode : false
     readonly property bool   hFocus: host ? host.activeFocus : false
 
-    // lines() is Q_INVOKABLE (no NOTIFY), so the size bindings also read the
-    // NOTIFY-backed host.text/lineCount to recompute when the buffer changes.
+    // lines() has no signal, so what it depends on is read too.
     contentWidth: {
         var _t = hText;     // re-evaluate on textChanged
         var _n = hRows;     // re-evaluate on lineCountChanged
@@ -58,9 +53,7 @@ Item {
                 p.text(-left, r, lines[lineIdx], s.fg, s.bg, s.attrs);
         }
 
-        // Synthetic cursor cell — OR-merges Reverse (overwrite) or Underline
-        // (insert) into the cell's attrs. Only when the real terminal cursor
-        // is not driving this widget.
+        // Only when the cursor of the terminal is not here.
         if (hFocus && !host.hardwareCursorActive()) {
             p.modifyAttrs(host.cursorCell() - left, hCRow - scroll, hOver ? 16 : 8);
         }

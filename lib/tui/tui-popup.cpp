@@ -11,10 +11,8 @@
 TuiPopup::TuiPopup(QObject* parent)
     : TuiItem(parent)
 {
-    // Take the popup out of its parent's flex flow — its size is its own and
-    // its position is computed (centered) in applyLayoutResults().
+    // Not in the layout of its parent: its place comes from applyLayoutResults().
     YGNodeStyleSetPositionType(yogaNode(), YGPositionTypeAbsolute);
-    // Default to a column of stacked content, like Vbox.
     YGNodeStyleSetFlexDirection(yogaNode(), YGFlexDirectionColumn);
 }
 
@@ -23,14 +21,12 @@ TuiPopup::TuiPopup(QObject* parent)
 void TuiPopup::componentComplete()
 {
     TuiItem::componentComplete();
-    // componentComplete may have reset position type from explicit x/y; keep
-    // it absolute so the popup never disturbs sibling layout.
+    // An x or y may have changed that.
     YGNodeStyleSetPositionType(yogaNode(), YGPositionTypeAbsolute);
     m_ready = true;
     setVisible(m_open);
     if (m_open)
-        // The Screen finishes initializing after its children; defer the
-        // overlay registration (focus, render) until it is ready.
+        // The screen is complete only after its children.
         QMetaObject::invokeMethod(this, &TuiPopup::doOpen, Qt::QueuedConnection);
 }
 

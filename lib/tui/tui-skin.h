@@ -9,35 +9,17 @@
 
 #include <QQmlComponent>
 
-// `Skin` — the widget-implementation layer (Tier 2 of the TUI theming design;
-// see plans/done/007-tui-themes-styles.md §"Tier 2 — Skins").  An instantiable,
-// non-visual QML element that maps a widget NAME (e.g. "Button") to the
-// Component that implements it.  Every widget exists twice today: a C++ type in
-// the `Tui` URI (the perf skin) and a pure-QML twin in `TuiQml` (the default
-// skin); a `Skin` makes that choice a first-class, runtime-resolvable object.
-//
-// This element ships only the data structure + resolution lookup.  The two
-// consumers — a per-document load-time resolver and a per-subtree proxy — are
-// later steps that both call resolve()/TuiItem::resolveSkin(); nothing here
-// instantiates or swaps a widget.
-//
-// Host-agnostic: QObject + QtQml only, no QtGui/QtQuick, so it stays inside the
-// loadable `Tui` plugin.  The default skin instance is authored in QML in the
-// `TuiQml` module (DefaultSkin.qml) to keep the dependency direction
-// TuiQml -> Tui (the C++ Tui module must not reference TuiQml).
+// `Skin` in QML: which Component draws the widget of a name, "Button" for one. The nearest one up
+// the tree counts (TuiItem::resolveSkin()). A widget without an entry draws itself in C++. The
+// default skin is in QML, in the module TuiQml, which needs this one and not the other way round.
 class TuiSkin : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Skin)
 
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed)
-    // Skin-on-skin inheritance: a name absent from `components` falls back to
-    // `base` (which may itself chain).  A partial skin overrides only a few
-    // widgets and inherits the rest.
+    // Where a name is looked up that is not in `components`.
     Q_PROPERTY(TuiSkin* base READ base WRITE setBase NOTIFY changed)
-    // widget-name -> Component, assigned WHOLE as a plain JS map -- e.g.
-    // `({ "Button": btnComp, "Label": lblComp })` -- mirroring how Theme
-    // assigns role maps (dodging the Q_GADGET mutation quirk).  An inline
-    // `Component {}` in QML *is* a QQmlComponent*, carried inside the QVariant.
+    // { "Button": btnComp, "Label": lblComp }, assigned as a whole.
     Q_PROPERTY(QVariantMap components READ components WRITE setComponents NOTIFY changed)
 
 public:
@@ -52,10 +34,7 @@ public:
     QVariantMap components() const { return m_components; }
     void        setComponents(const QVariantMap& v);
 
-    // Resolve a widget name to its implementing Component: look up `name` in
-    // this skin's map, else walk the `base` chain.  Returns nullptr when no
-    // skin in the chain maps `name` (the signal to use the document's own
-    // type).  Guards against a cyclic base chain.
+    // The Component for a name, here or in `base`. Null if there is none.
     Q_INVOKABLE QQmlComponent* resolve(const QString& name) const;
 
 signals:

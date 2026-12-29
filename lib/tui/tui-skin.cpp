@@ -25,14 +25,12 @@ void TuiSkin::setBase(TuiSkin* v)
 
 // -----------------------------------------------------------------------------
 
-// No early-return guard: QVariantMap deep comparison is expensive, and
-// components are typically assigned once at init (same idiom as TuiTheme).
+// Not compared with the old ones: that is slow, and they are set once.
 void TuiSkin::setComponents(const QVariantMap& v)
 {
     m_components = v;
     m_entries.clear();
     for (auto it = v.cbegin(); it != v.cend(); ++it) {
-        // An inline `Component {}` arrives as a QObject* inside the QVariant.
         if (auto* c = qobject_cast<QQmlComponent*>(it->value<QObject*>()))
             m_entries.insert(it.key(), {c, tui::holdForScript(this, c)});
     }
@@ -43,7 +41,7 @@ void TuiSkin::setComponents(const QVariantMap& v)
 
 QQmlComponent* TuiSkin::resolve(const QString& name) const
 {
-    // Walk the base chain; a depth cap defends against a cyclic `base:`.
+    // Not without end: `base` may lead back here.
     int depth = 0;
     for (const TuiSkin* s = this; s && depth < 16; s = s->m_base, ++depth) {
         if (QQmlComponent* c = s->m_entries.value(name).component)

@@ -16,5 +16,3 @@ void TuiScreen::componentComplete()
     doRender();
     grantInitialFocus();
 }
-
-// doRender() lives in TuiScreenBase now (shared by both placements).

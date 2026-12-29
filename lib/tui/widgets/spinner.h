@@ -15,13 +15,10 @@ class TuiSpinner : public TuiItem {
     Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)
     Q_PROPERTY(int fg READ fg WRITE setFg NOTIFY fgChanged)
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
-    // The host owns the frame index; skin appearances read it to paint the
-    // current animation frame without owning a Timer of their own.
+    // For a skin: it needs no timer of its own.
     Q_PROPERTY(int frameIndex READ frameIndex NOTIFY frameIndexChanged)
 
 public:
-    // Animated-indicator frame sets.  Values are arbitrary (no Yoga mirror);
-    // QML reads them as Spinner.Dots / Spinner.Line / Spinner.Box / Spinner.Star.
     enum SpinnerStyle { Dots = 0, Line = 1, Box = 2, Star = 3 };
     Q_ENUM(SpinnerStyle)
 

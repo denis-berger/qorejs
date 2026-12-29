@@ -124,9 +124,7 @@ int TuiList::rowWidth() const
 
 void TuiList::drawRow(TuiPainter* p, int line, int index, const tui::Style& style)
 {
-    // An explicit `prefix` wins; otherwise the Marker glyph role supplies a 1-cell
-    // marker + a space (so it takes the cells of the default prefix and the text
-    // column is the same -- no relayout).
+    // The marker of the theme takes as many cells as the default prefix.
     const int prefixWidth = tui::textWidth(m_prefix);
     QString prefix(prefixWidth, QLatin1Char(' '));
     if (index == m_currentIndex)
@@ -135,8 +133,7 @@ void TuiList::drawRow(TuiPainter* p, int line, int index, const tui::Style& styl
             : tui::marker(glyphPreset(tui::Glyph::Marker), unicodeGlyphs()) + QLatin1Char(' ');
     p->text(0, line, prefix, style.fg, style.bg, style.attrs);
 
-    // Matched-character highlight for this row (positions index-aligned to
-    // model). Each position becomes a length-1 span over the row's style.
+    // One span for each character that is to be highlighted.
     QList<TuiPainter::StyleSpan> spans;
     const QVariantList positions = m_highlightRanges.value(index).toList();
     spans.reserve(positions.size());

@@ -18,8 +18,7 @@
 
 // -----------------------------------------------------------------------------
 
-// Measure func for a content-sized leaf: report the item's contentWidth/Height
-// (0 for an unset axis) so a QML-authored leaf widget self-sizes to its text.
+// For an item with a content size. An axis without one is 0.
 static YGSize itemContentMeasure(YGNodeConstRef node, float, YGMeasureMode,
                                  float, YGMeasureMode)
 {
@@ -79,10 +78,8 @@ TuiItem::~TuiItem()
     if (TuiScreenBase* s = findScreen())
         s->itemDestroyed(this);
 
-    // Remove from the m_children it is in before freeing the Yoga node.  Without
-    // this, the parent's paintTree() / applyLayoutResults() would dereference a
-    // dangling pointer after a dynamic item deletion.  Not through parent(): the
-    // two need not be the same item.
+    // Out of its parent before the node is freed, or that would lay out and paint what is gone. Not
+    // through parent(): the two need not be the same item.
     if (m_parentItem)
         m_parentItem->unlinkChild(this);
     // QObject deletes the children after this destructor, when m_children is gone.
@@ -261,8 +258,7 @@ bool TuiItem::hasActiveFocus() const
 
 bool TuiItem::keyEvent(const tui::KeyEvent& e)
 {
-    // The item-level keyPressed signal stays (key, text); QML reads modifiers
-    // from the Screen's lastModifiers property (see tui-modifier-display.qml).
+    // The signal has no modifiers: QML finds them in lastModifiers of the screen.
     m_keyAccepted = false;
     emit keyPressed(int(e.key), e.text);
     return m_keyAccepted;
@@ -430,9 +426,7 @@ bool TuiItem::hardwareCursorActive() const
     TuiScreenBase* screen = findScreen();
     if (!screen || !screen->hardwareCursor())
         return false;
-    // Walk ancestors up to (not including) the screen.  A virtual-surface
-    // container (clipsChildren) renders this item into its own buffer with
-    // buffer-local coordinates, so the hardware cursor can't be placed.
+    // What is in a viewport is painted into a buffer with coordinates of its own.
     for (QObject* p = parent(); p; p = p->parent()) {
         if (p == screen)
             break;
@@ -536,8 +530,6 @@ QVariant TuiItem::mouseEnabled() const
 
 void TuiItem::setMouseEnabled(const QVariant& v)
 {
-    // Accept the canonical "on"/"off"/"inherit" strings plus bool aliases
-    // (true -> on, false -> off), so `mouseEnabled: true` keeps working.
     MousePolicy p = MouseInherit;
     if (v.typeId() == QMetaType::Bool) {
         p = v.toBool() ? MouseOn : MouseOff;
@@ -560,18 +552,13 @@ void TuiItem::setMouseEnabled(const QVariant& v)
 
 bool TuiItem::effectiveMouseEnabled() const
 {
-    // "off" cascades: an explicitly disabled item or any disabled ancestor
-    // disables the whole subtree (matches Qt's `enabled` semantics).
+    // Up the tree for "off" only: see the header.
     for (const TuiItem* it = this; it;
          it = qobject_cast<const TuiItem*>(it->parent()))
         if (it->m_mousePolicy == MouseOff)
             return false;
-    // "on" is per-item: it participates regardless of mode, but does NOT
-    // propagate down to "inherit" descendants (an unmarked Label inside an
-    // enabled container stays transparent, so clicks fall through to it).
     if (m_mousePolicy == MouseOn)
         return true;
-    // "inherit": defer to the app-wide policy.  Implicit => participate.
     const TuiScreenBase* scr = findScreen();
     return scr && scr->mouseMode() == TuiScreenBase::Implicit;
 }
@@ -586,7 +573,6 @@ void TuiItem::setTheme(TuiTheme* t)
         disconnect(m_theme, nullptr, this, nullptr);
     m_theme = t;
     m_themeHold = tui::holdForScript(this, t);
-    // A live palette edit (e.g. a runtime theme swap) repaints the subtree.
     if (m_theme)
         connect(m_theme, &TuiTheme::changed, this, [this] { scheduleRender(); });
     emit themeChanged();
@@ -603,8 +589,6 @@ void TuiItem::setSkin(TuiSkin* s)
         disconnect(m_skin, nullptr, this, nullptr);
     m_skin = s;
     m_skinHold = tui::holdForScript(this, s);
-    // A live skin edit (a runtime re-skin) repaints the subtree, same idiom as
-    // setTheme; instantiation/swapping is a later resolver's job.
     if (m_skin)
         connect(m_skin, &TuiSkin::changed, this, [this] { scheduleRender(); });
     emit skinChanged();
@@ -843,8 +827,7 @@ tui::Style TuiItem::roleStyle(tui::Role role) const
         if (out.bg < 0)
             out.bg = s.bg;
         out.attrs |= s.attrs;
-        // An isolated theme stops the cascade: still-unset fields fall to the
-        // terminal default rather than inheriting from a further ancestor.
+        // What is unset now is the terminal's own.
         if (!it->m_theme->inherit())
             break;
     }
@@ -873,8 +856,7 @@ tui::Style TuiItem::focusStyle(tui::Style s) const
         s.fg = f.fg;
     if (f.bg >= 0)
         s.bg = f.bg;
-    // Defined Focus role wins as-is (its attrs may legitimately be 0 for a
-    // pure bg highlight); an entirely undefined role keeps the old reverse.
+    // A role that says anything is taken as it is, also without attributes.
     bool defined = (f.fg >= 0 || f.bg >= 0 || f.attrs != 0);
     s.attrs |= defined ? f.attrs : int(tui::AttrReverse);
     return s;
@@ -900,9 +882,6 @@ tui::Style TuiItem::mutedStyle(tui::Style base) const
     tui::Style out;
     out.fg = mu.fg >= 0 ? mu.fg : base.fg;
     out.bg = mu.bg >= 0 ? mu.bg : base.bg;
-    // Muted attrs win; if the role has none, fall back to base attrs, and
-    // if both are zero apply AttrDim (the historical default for "dimmed"
-    // content like placeholders and empty tracks).
     out.attrs = mu.attrs ? mu.attrs
                : (base.attrs ? base.attrs : int(tui::AttrDim));
     return out;
@@ -1143,11 +1122,8 @@ void TuiItem::adopt(TuiItem* child)
             return;
         }
     }
-    // Refuse a cross-screen reparent: a child already rooted in another Screen's
-    // tree carries that screen's focus/mouse/overlay bookkeeping and its
-    // terminal, and must not be yanked into this one. A dynamically created
-    // item (the createObject(parent) case this was built for) has no screen
-    // yet, so the guard never trips on the intended path.
+    // Not from another Screen, which has its focus, overlays and terminal there. An item that was just
+    // created is in none.
     if (TuiScreenBase* theirs = child->findScreen()) {
         if (theirs != findScreen())
             return;
@@ -1235,9 +1211,7 @@ void TuiItem::componentComplete()
         applyFlexStyle();
     updateMeasureFunc();
     applyAttachedProps();
-    // Model-B: create the appearance delegate last, after this item's own
-    // layout config is in place (so the appearance child / author children lay
-    // out correctly).
+    // Last: it needs the layout of this item.
     setupAppearance();
 }
 
@@ -1245,9 +1219,7 @@ void TuiItem::componentComplete()
 
 void TuiItem::engageContainerLayout()
 {
-    // A measured Yoga node cannot have children; drop the measure func and flow
-    // the appearance child (and any author children) horizontally.  Clearing a
-    // node that has no measure func is a harmless no-op (e.g. Input).
+    // A node with a measure function cannot have children. The appearance and they go side by side.
     YGNodeSetMeasureFunc(yogaNode(), nullptr);
     if (!m_flexDirectionSet)
         m_flexDirection = TuiAttached::Row;
@@ -1583,8 +1555,7 @@ void TuiItem::syncYogaChildren()
 
 void TuiItem::takeLayoutRect()
 {
-    // Yoga gives positions relative to the parent node. Convert to absolute
-    // by adding the parent's already-computed absolute position.
+    // Yoga counts from the parent, x() and y() count from the corner of the screen.
     m_x = int(YGNodeLayoutGetLeft(m_ygNode)) + (m_parentItem ? m_parentItem->m_x : 0);
     m_y = int(YGNodeLayoutGetTop(m_ygNode)) + (m_parentItem ? m_parentItem->m_y : 0);
     m_width = int(YGNodeLayoutGetWidth(m_ygNode));
@@ -1684,10 +1655,7 @@ void TuiItem::applyAttachedProps()
     const bool fillMain  = inRow ? hints.fillWidth : hints.fillHeight;
     const bool fillCross = inRow ? hints.fillHeight : hints.fillWidth;
 
-    // Record which axis is the parent's MAIN axis and filled, so a scroll
-    // widget's measure func can defer that axis to flex and share the bounded
-    // space with siblings (see tui::scrollMeasureSize).  Cross-axis fill
-    // uses alignSelf Stretch and stays measured, so it must not set the flag.
+    // For tui::scrollMeasureSize(). Only the main axis: across it the item stretches and is measured.
     const bool fillW = inRow && fillMain, fillH = !inRow && fillMain;
     if (fillW != m_scrollFillWidth || fillH != m_scrollFillHeight) {
         m_scrollFillWidth = fillW;

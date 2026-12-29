@@ -15,16 +15,11 @@ class TuiLabel : public TuiItem {
     Q_PROPERTY(int bg READ bg WRITE setBg NOTIFY bgChanged)
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged)
     Q_PROPERTY(int lineCount READ lineCount NOTIFY lineCountChanged)
-    // Per-character style overrides: array of { start, length, fg?, bg?, attrs? }
-    // in UTF-16 index space.
+    // Styles over parts of the text: { start, length, fg?, bg?, attrs? }, in UTF-16 units.
     Q_PROPERTY(QVariantList spans READ spans WRITE setSpans NOTIFY spansChanged)
-    // BBCode markup that compiles (once, on assignment) into `text` (tags
-    // stripped) + `spans` (compiled).  Tags: [b][dim][i][u][rev] (attrs),
-    // [fg=#RRGGBB][bg=#RRGGBB] (color, also #RGB), [/x] or [/] to close (lenient pop).
-    // `[[` is a literal `[`; unknown tags pass through verbatim.  Setting it
-    // writes through `text` and `spans`, so this is high-level sugar over those
-    // two — last-write-wins if you mix them, and hand-setting `text` afterward
-    // leaves the compiled spans in place (same footgun `spans` already has).
+    // Text with tags: [b][dim][i][u][rev], [fg=#RRGGBB][bg=#RRGGBB] (#RGB too), closed by [/x] or [/].
+    // `[[` is a `[`, an unknown tag stays as it is. It sets `text` and `spans`, so do not mix it with
+    // those: a `text` set later keeps the spans of the markup.
     Q_PROPERTY(QString markup READ markup WRITE setMarkup NOTIFY markupChanged)
 
 public:

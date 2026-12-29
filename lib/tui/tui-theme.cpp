@@ -14,15 +14,13 @@ using tui::Style;
 
 constexpr int kRoleCount = int(Role::Count);
 
-// One built-in palette: a Style per role, indexed by Role.  Unset fields stay
-// -1 / 0 so a partial palette still cascades to an ancestor theme.
+// A Style per Role. What is unset comes from the next theme.
 struct Palette {
     const char* name;
     Style roles[kRoleCount];
 };
 
-// Order matches the Role enum: Base, Accent, Focus, Selection, Header, Muted,
-// Border.  attrs use tui::CellAttr (AttrBold = 1, AttrDim = 2).
+// In the order of Role.
 const Palette kPalettes[] = {
     { "dark", {
         /*Base*/      {0xd0d0d0, 0x1c1c1c, 0},

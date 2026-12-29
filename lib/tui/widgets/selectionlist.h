@@ -4,9 +4,7 @@
 #include <QStringList>
 #include <QSet>
 
-// Multi-select list. A cursor (currentIndex) moves with the arrows; Space
-// toggles the cursor row's checkbox. Distinct from List, whose single
-// currentIndex IS the selection.
+// A list of which any number of rows can be selected, with Space. The current one is only the cursor.
 class TuiSelectionList : public TuiRowView {
     Q_OBJECT
     QML_NAMED_ELEMENT(SelectionList)

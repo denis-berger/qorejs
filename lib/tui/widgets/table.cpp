@@ -192,8 +192,8 @@ int TuiTable::totalWidth() const
 
 tui::Style TuiTable::headerStyle() const
 {
-    // Explicit headerFg/Bg win, else the Header role, else the base; bold if the role
-    // has no attributes.
+    // headerFg and headerBg first, then the Header role, then the base. Bold if the role has no
+    // attributes.
     const tui::Style base = themed(tui::Role::Base, fg(), bg());
     tui::Style s = roleStyle(tui::Role::Header);
     s.fg = m_headerFg >= 0 ? m_headerFg : (s.fg >= 0 ? s.fg : base.fg);

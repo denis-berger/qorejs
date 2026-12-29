@@ -1,8 +1,5 @@
-// Default-skin APPEARANCE for Tui.SelectionList — reads the host through the
-// injected `host` context property and paints; the C++ TuiSelectionList keeps
-// all state/behavior (cursor, Space toggles, scrolling). Per-row checkbox
-// glyph "[x] "/"[ ] " then the label, in the style the host gives the row
-// (rowStyle). Compare lib/tui/widgets/selectionlist.cpp.
+// The look of SelectionList. `host` is the widget, which has the state, scrolls and says how a row
+// looks (rowStyle()): see lib/tui/widgets/selectionlist.cpp.
 import QtQml
 import Tui
 

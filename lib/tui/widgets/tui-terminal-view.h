@@ -8,19 +8,11 @@
 #include <QJSValue>
 #include <QVariantMap>
 
-// TuiTerminalView — a real terminal-emulator widget (QML_NAMED_ELEMENT
-// `Terminal`, import Tui). It owns a VtParser and paints the live viewport;
-// the device byte stream comes in through write(), and the user's keystrokes go
-// out as re-encoded bytes via inputReceived(). This is the shell pane for the
-// RTT terminal (examples/rtt-tui.qml), and any other byte-channel terminal.
+// `Terminal` in QML: a terminal emulator (VtParser) for the log or the shell of a device. What the
+// device sends goes into write(), what the user types comes out of inputReceived().
 //
-// The host Screen captures the tty in raw mode and decodes key bytes into a
-// KeyEvent (via KeyParser) before dispatch, so there is no raw-bytes path to a
-// focused item. This widget re-encodes each KeyEvent back to the bytes a
-// terminal would send (keyToBytes — the inverse of KeyParser) and forwards
-// them, keeping Shift-PgUp/Dn for its own scrollback. Ctrl-C reaching the device
-// needs the Screen's `interceptCtrlC: false` (see tui-terminal.cpp drainKeys);
-// otherwise the terminal layer swallows 0x03 and emits `interrupted`.
+// A key arrives here as a KeyEvent and is made into bytes again (keyToBytes()). Shift+PgUp and PgDn are
+// for the history. For Ctrl+C the Screen needs `interceptCtrlC: false`.
 class TuiTerminalView : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Terminal)
@@ -48,17 +40,15 @@ public:
     // number of arguments apart (quirk #11).
     Q_INVOKABLE void write(const QJSValue& data);
 
-    // Test seam + debugger: {ch, fg, bg, attrs} of the live-viewport cell, or
-    // a blank cell out of bounds. fg/bg are 0xRRGGBB or 0xFF000000 (default).
+    // For tests: { ch, fg, bg, attrs } of a cell of the live screen, blank outside.
     Q_INVOKABLE QVariantMap cellAt(int col, int row) const;
-    // Test seam: rows held in the scrollback history (0 when at the live bottom).
+    // For tests: how many rows the history has.
     Q_INVOKABLE int scrollbackRows() const { return m_parser.scrollbackSize(); }
-    // Test seam: one row of the displayed window as text, at a scrollback offset
-    // (0 = live bottom) — what the pane would show after paging back that far.
+    // For tests: a row that is shown, with the history scrolled back by scrollOff.
     Q_INVOKABLE QString rowText(int row, int scrollOff = 0) const;
 
 signals:
-    // Encoded keystrokes OUT -> the bound I/O sink (e.g. an RTT down channel).
+    // What the user has typed, for the device.
     void inputReceived(const QByteArray& bytes);
     void scrollbackChanged();
     void newlineChanged();

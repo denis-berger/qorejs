@@ -7,11 +7,8 @@ class TuiViewport : public TuiItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(Viewport)
 
-    // contentWidth / contentHeight are inherited from TuiItem (folded in from
-    // the former Paintable).  Here they mean the fixed content-area size for
-    // the separate content-layout pass (0 / unset => natural / viewport size).
-    // The inherited self-measure func is suppressed (see updateMeasureFunc):
-    // a viewport is sized by its parent, never by its content.
+    // contentWidth and contentHeight are those of the content here (0: its natural size). They do not
+    // size the item: that does its parent.
     Q_PROPERTY(int scrollX READ scrollX WRITE setScrollX NOTIFY scrollXChanged)
     Q_PROPERTY(int scrollY READ scrollY WRITE setScrollY NOTIFY scrollYChanged)
     // The last row is seen, as Flickable has it: a view that follows its content asks
@@ -39,8 +36,7 @@ public:
     int  contentBarColumns() const override { return m_barColumns; }
     void applyLayoutResults() override;
     void paint(tui::CellBuffer& buf, tui::ColorTier tier) override;
-    // A viewport is sized by its flex parent, not its content: never let the
-    // inherited content-size measure func attach to our own Yoga node.
+    // The parent sizes it, not the content.
     void updateMeasureFunc() override { YGNodeSetMeasureFunc(m_ygNode, nullptr); }
 
 signals:
@@ -68,8 +64,7 @@ protected:
     static bool scrollTo(Scroll& s, int to, int max);
     int  maxScrollX() const { return qMax(0, effContentWidth() - viewportWidth()); }
     int  maxScrollY() const { return qMax(0, effContentHeight() - viewportHeight()); }
-    // Effective content extents: the declared contentWidth/Height when set,
-    // else the natural size measured from the separate content layout pass.
+    // The size of the content: as set, else its natural one.
     int  effContentWidth() const;
     int  effContentHeight() const;
     int  viewportWidth() const  { return contentRect().width() - m_barColumns; }

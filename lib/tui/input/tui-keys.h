@@ -5,10 +5,8 @@
 #include <QObject>
 #include <QtQmlIntegration>
 
-// QObject wrapper that exposes tui::Key and tui::Modifier enums to QML.
-// Registered as the `Tui.Key` and `Tui.Mod` singletons (see TuiMods below).
-// The values are those of input/key.h (V4 quirk #1: Q_ENUM values must be
-// on the QObject itself, not inherited from a plain enum).
+// `Key` in QML: the keys of input/key.h, and the modifiers for TuiMods. They have to be repeated, a
+// Q_ENUM needs values of its own (V4 quirk #1).
 
 class TuiKeys : public QObject {
     Q_OBJECT
@@ -61,9 +59,7 @@ public:
 
 // -----------------------------------------------------------------------------
 
-// `Tui.Mod` singleton. A QML element carries a single name, so the modifier
-// enum is surfaced through this trivial alias of TuiKeys (which already
-// mirrors tui::Modifier as the Modifier Q_ENUM).
+// `Mod` in QML: a type has one name there, so the modifiers of TuiKeys get a second type.
 class TuiMods : public TuiKeys {
     Q_OBJECT
     QML_NAMED_ELEMENT(Mod)
@@ -74,9 +70,8 @@ public:
 
 // -----------------------------------------------------------------------------
 
-// `Attr` singleton. Mirrors tui::CellAttr (render/cell-buffer.h) so a
-// Theme's `attrs` fields can be written as `Attr.Bold | Attr.Underline`
-// in QML.  Values must match the CellAttr bitfield exactly.
+// `Attr` in QML, for the `attrs` of a theme: Attr.Bold | Attr.Underline. The values are those of
+// tui::CellAttr (render/cell-buffer.h).
 class TuiAttr : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Attr)

@@ -29,9 +29,6 @@ LocalTtyAnsiTty::~LocalTtyAnsiTty()
 
 bool LocalTtyAnsiTty::write(const QByteArray& ansi)
 {
-    // Straight to fd 1. LocalTtyAnsiTty is interactive-only (the TuiScreenBase
-    // ctor selects HeadlessTty for the piped path), so this is only reached on a
-    // real terminal.
     return tui::writeAll(STDOUT_FILENO, ansi.constData(), size_t(ansi.size()));
 }
 
@@ -39,8 +36,6 @@ bool LocalTtyAnsiTty::write(const QByteArray& ansi)
 
 QSize LocalTtyAnsiTty::size() const
 {
-    // Fresh ioctl every call (never cached): doRender re-reads each frame, and
-    // a resize (SIGWINCH) only changes what the next ioctl returns.
     struct winsize ws;
     int cols = 80, rows = 24;
     if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
@@ -71,17 +66,13 @@ void LocalTtyAnsiTty::start()
     if (m_started)
         return;
 
-    // RawMode (RAII): enter raw termios + alt-screen, install the idempotent
-    // atexit/signal restore hooks. Raw mode first, then input, then SIGWINCH.
+    // Raw mode first, then input, then SIGWINCH.
     m_rawMode = std::make_unique<RawMode>(m_altScreen);
 
-    // stdin: raw keystroke bytes → dataReceived.
     m_stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
     connect(m_stdinNotifier, &QSocketNotifier::activated,
             this, [this] { onStdinReady(); });
 
-    // SIGWINCH (resize): self-pipe trick → sizeChanged. The handler runs in
-    // async-signal context and only writes one byte to the pipe.
     if (::pipe2(s_sigwinchPipe, O_CLOEXEC | O_NONBLOCK) == 0) {
         m_sigwinchNotifier = new QSocketNotifier(s_sigwinchPipe[0],
                                                   QSocketNotifier::Read, this);
@@ -114,8 +105,7 @@ void LocalTtyAnsiTty::stop()
         s_sigwinchPipe[1] = -1;
     }
 
-    // RawMode last: ~RawMode → doRestore (idempotent) restores termios + the alt-
-    // screen/cursor and emits the mouse-disable bytes if tracking is on.
+    // Last: ~RawMode restores the terminal.
     m_rawMode.reset();
 
     m_started = false;
@@ -144,7 +134,6 @@ void LocalTtyAnsiTty::onStdinReady()
 
 void LocalTtyAnsiTty::onSigwinchPipeReady()
 {
-    // Drain whatever the signal handler queued, then notify.
     char buf[64];
     while (::read(s_sigwinchPipe[0], buf, sizeof(buf)) > 0) { }
     emit sizeChanged();

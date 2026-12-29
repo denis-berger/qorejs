@@ -1,13 +1,6 @@
-# ----------------------------------------------------------------------------
-# Tui — standalone QML module (terminal widget set + Yoga layout).
-# Self-contained: zero dependency on qorejs core. Built as a dynamically
-# loadable QML plugin so ANY QML host (`qml`, `qmlscene`, qorejs) can
-# `import Tui`. NOT linked into the qorejs binary.
-# ----------------------------------------------------------------------------
-# SHARED + PLUGIN_TARGET == backing target → one self-contained, dynamically
-# loadable plugin (libtui-module.so), so external hosts (qml/qmlscene) can
-# dlopen it from the import path. STATIC and linked into qorejs under EMSCRIPTEN, as
-# lib/wui is (see there).
+# Tui: the terminal widgets, a QML module of its own for any QML host. It needs nothing of qorejs
+# and is not linked into it, but loaded: with SHARED and the backing target as PLUGIN_TARGET it is
+# one file. STATIC and linked in under EMSCRIPTEN, as lib/wui is (see there).
 file(GLOB_RECURSE TUI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
@@ -25,10 +18,8 @@ qt_add_qml_module(tui-module
     SOURCES ${TUI_SOURCES}
 )
 
-# `lib` (parent of this `tui/` dir) resolves the inter-header "tui/..." includes;
-# the per-directory entries let the generated qmltyperegistrations.cpp resolve
-# its bare-basename `#include <button.h>` / `<tui-layout.h>` guards (moc records
-# only basenames).
+# `lib` is for "tui/...". The others are for the generated qmltyperegistrations.cpp, which includes
+# headers by their bare names.
 target_include_directories(tui-module PRIVATE
     ${CMAKE_SOURCE_DIR}/lib
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -41,8 +32,6 @@ target_include_directories(tui-module PRIVATE
 target_link_libraries(tui-module PRIVATE Qt6::Core Qt6::Qml keyed-list ${YOGA_LIBRARY})
 target_compile_options(tui-module PRIVATE -Wall -Wextra -Wpedantic)
 
-# Install the loadable plugin + qmldir + .qmltypes into the QML import path.
-# The .qrc is a build-time artifact; not needed at runtime.
 if(EMSCRIPTEN)
     target_compile_definitions(tui-module PRIVATE QT_STATICPLUGIN)
 else()

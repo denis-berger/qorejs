@@ -161,8 +161,7 @@ QVariantMap TuiRowView::rowStyle(int index) const
 
 YGSize TuiRowView::measureLook(const tui::MeasureConstraint& c)
 {
-    // Clamped, so that the widget scrolls its rows and cuts them, instead of growing
-    // out of what it is in.
+    // Not larger than there is room for: it scrolls then.
     return tui::scrollMeasureSize(float(rowWidth()), float(rowCount() + headerRows()),
                                   scrollFillWidth(), scrollFillHeight(), c);
 }

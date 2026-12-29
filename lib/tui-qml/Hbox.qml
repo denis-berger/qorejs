@@ -1,4 +1,4 @@
-// Pure-QML horizontal flex container — base Item configured as a Yoga row.
+// Hbox in QML.
 import Tui
 
 Item {

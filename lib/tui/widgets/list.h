@@ -12,9 +12,7 @@ class TuiList : public TuiRowView {
     Q_PROPERTY(QStringList model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(QString currentItem READ currentItem NOTIFY currentItemChanged)
     Q_PROPERTY(QString prefix READ prefix WRITE setPrefix NOTIFY prefixChanged)
-    // Per-row matched-character positions (index-aligned to `model`): an array
-    // whose element i is an array of UTF-16 indices to emphasize in row i.
-    // Drawn with highlightFg/Bg/Attrs over each row's base style.
+    // For each row an array of the UTF-16 positions that are drawn with highlightFg, Bg and Attrs.
     Q_PROPERTY(QVariantList highlightRanges READ highlightRanges WRITE setHighlightRanges NOTIFY highlightRangesChanged)
     Q_PROPERTY(int highlightFg READ highlightFg WRITE setHighlightFg NOTIFY highlightFgChanged)
     Q_PROPERTY(int highlightBg READ highlightBg WRITE setHighlightBg NOTIFY highlightBgChanged)

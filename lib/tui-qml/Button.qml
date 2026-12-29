@@ -1,15 +1,10 @@
-// Default-skin APPEARANCE for Tui.Button — reads the host widget through the
-// injected `host` context property and paints "[ text ]" (resolved bracket
-// glyphs), reverse-video when the host has active focus. The canonical C++
-// TuiButton keeps all state/behavior (text/fg/bg, Enter/Space->clicked,
-// mouse-press->clicked). Focus is read as host.activeFocus — the appearance
-// child itself is not focusable. Compare lib/tui/widgets/button.cpp.
+// The look of Button. `host` is the widget, which has the state and takes the keys: see
+// lib/tui/widgets/button.cpp.
 import Tui
 
 Item {
     id: root
 
-    // Live view of the host's state (re-evaluates on the host's NOTIFY signals).
     readonly property string hText:  host ? host.text : ""
     readonly property int    hFg:    host ? host.fg : -1
     readonly property int    hBg:    host ? host.bg : -1

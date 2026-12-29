@@ -7,7 +7,6 @@
 
 // -----------------------------------------------------------------------------
 
-// 4-cell indicator: "(•) " / "( ) " (unicode) or "(*) " / "( ) " (ASCII).
 static QString radioIndicator(bool checked, bool uni)
 {
     QString g = checked ? (uni ? QStringLiteral("(•)") : QStringLiteral("(*)"))
@@ -74,8 +73,6 @@ TuiRadioSet* TuiRadioButton::set() const
 
 // -----------------------------------------------------------------------------
 
-// In a set, the checked button is "current"; it highlights while the set holds
-// active focus. Standalone (no set), fall back to the button's own focus.
 bool TuiRadioButton::highlighted() const
 {
     const TuiRadioSet* s = set();
