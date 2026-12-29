@@ -259,14 +259,6 @@ int WuiSync::viewersOf(QObject* el) const
     return count;
 }
 
-bool WuiSync::anyLive() const
-{
-    for (Peer* p : m_peers)
-        if (p->live)
-            return true;
-    return false;
-}
-
 WuiSync::Peer* WuiSync::peerOf(QObject* ch) const
 {
     for (Peer* p : m_peers)
@@ -750,10 +742,6 @@ void WuiSync::setPendingModal(WuiElement* el, bool show)
 
 void WuiSync::deliverModal(WuiElement* el, bool show)
 {
-    if (el->tag() != QLatin1String("dialog")) {
-        el->takeModalRequest();           // WuiElement already warned; drop it
-        return;
-    }
     // Taken out of the element: m_pendingModal has it now, and a later registration must not find
     // it again.
     el->takeModalRequest();

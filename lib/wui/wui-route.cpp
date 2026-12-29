@@ -12,9 +12,7 @@ WuiRoute::WuiRoute(QObject* parent) : WuiSlot(parent) {}
 
 WuiRoute::~WuiRoute()
 {
-    if (m_host)
-        m_host->dropSlot(this);
-    setHost(nullptr);
+    leaveHost();
     if (m_item) {
         disconnect(m_item, nullptr, this, nullptr);
         delete m_item;
@@ -28,17 +26,7 @@ void WuiRoute::setPath(const QString& p)
         return;
     m_path = p;
     emit pathChanged();
-    evaluate();
-}
-
-void WuiRoute::setDelegate(QQmlComponent* d)
-{
-    if (m_delegate == d)
-        return;
-    m_delegate = d;
-    emit delegateChanged();
-    m_reset = true;
-    evaluate();
+    update();
 }
 
 void WuiRoute::componentComplete()
@@ -66,11 +54,11 @@ void WuiRoute::bindRouter()
         disconnect(m_router, nullptr, this, nullptr);
     m_router = m_page ? m_page->router() : nullptr;
     if (m_router) {
-        connect(m_router, &WuiRouter::pathChanged, this, &WuiRoute::evaluate);
+        connect(m_router, &WuiRouter::pathChanged, this, &WuiRoute::update);
         // A route also lives while any viewer of a per-viewer router is on it.
-        connect(m_router, &WuiRouter::locationsChanged, this, &WuiRoute::evaluate);
+        connect(m_router, &WuiRouter::locationsChanged, this, &WuiRoute::update);
     }
-    evaluate();
+    update();
 }
 
 bool WuiRoute::matches(QVariantMap* params) const
@@ -88,24 +76,7 @@ bool WuiRoute::matches(QVariantMap* params) const
     return false;
 }
 
-void WuiRoute::evaluate()
-{
-    if (!m_complete)
-        return;
-    // Creating the delegate or changing its params can navigate again.
-    if (m_evaluating) {
-        m_again = true;
-        return;
-    }
-    m_evaluating = true;
-    do {
-        m_again = false;
-        evaluateOnce();
-    } while (m_again);
-    m_evaluating = false;
-}
-
-void WuiRoute::evaluateOnce()
+void WuiRoute::updateOnce()
 {
     QVariantMap params;
     const bool matched = matches(&params);

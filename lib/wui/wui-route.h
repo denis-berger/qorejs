@@ -2,8 +2,6 @@
 
 #include "wui-slot.h"
 
-#include <QQmlComponent>
-
 class WuiPage;
 class WuiRouter;
 
@@ -19,10 +17,8 @@ class WuiRoute : public WuiSlot {
     QML_NAMED_ELEMENT(Route)
 
     Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
-    Q_PROPERTY(QQmlComponent* delegate READ delegate WRITE setDelegate NOTIFY delegateChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(QVariantMap params READ params NOTIFY paramsChanged)
-    Q_CLASSINFO("DefaultProperty", "delegate")
 
 public:
     explicit WuiRoute(QObject* parent = nullptr);
@@ -30,40 +26,29 @@ public:
 
     QString path() const { return m_path; }
     void setPath(const QString& p);
-    QQmlComponent* delegate() const { return m_delegate; }
-    void setDelegate(QQmlComponent* d);
     bool active() const { return m_item != nullptr; }
     QVariantMap params() const { return m_params; }
-    // The live delegate root, or null.
-    WuiElement* delegateItem() const { return m_item; }
 
     void componentComplete() override;
 
 signals:
     void pathChanged();
-    void delegateChanged();
     void activeChanged();
     void paramsChanged();
 
 private:
     void bindRouter();
-    void evaluate();
-    void evaluateOnce();
+    void updateOnce() override;
     bool matches(QVariantMap* params) const;
     void drop();
     void itemDestroyed(QObject* obj) override;
 
     QString m_path;
-    QPointer<QQmlComponent> m_delegate;
     QPointer<WuiPage> m_page;
     QPointer<WuiRouter> m_router;
     WuiElement* m_item = nullptr;
     QQmlContext* m_ctx = nullptr;
     QSet<QString> m_declared;
     QVariantMap m_params;
-    bool m_complete = false;
     bool m_nested = false;         // inside another Route's delegate
-    bool m_evaluating = false;
-    bool m_again = false;
-    bool m_reset = false;          // another delegate: the item is to be created anew
 };

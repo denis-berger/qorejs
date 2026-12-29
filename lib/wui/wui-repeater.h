@@ -4,7 +4,6 @@
 #include "wui-slot.h"
 
 #include <QJSValue>
-#include <QQmlComponent>
 
 class QQmlContext;
 class WuiElement;
@@ -25,9 +24,7 @@ class WuiRepeater : public WuiSlot {
 
     Q_PROPERTY(QJSValue model READ model WRITE setModel NOTIFY modelChanged)
     Q_PROPERTY(QString keyField READ keyField WRITE setKeyField NOTIFY keyFieldChanged)
-    Q_PROPERTY(QQmlComponent* delegate READ delegate WRITE setDelegate NOTIFY delegateChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
-    Q_CLASSINFO("DefaultProperty", "delegate")
 
 public:
     explicit WuiRepeater(QObject* parent = nullptr);
@@ -37,8 +34,6 @@ public:
     void setModel(const QJSValue& m);
     QString keyField() const { return m_keyField; }
     void setKeyField(const QString& k);
-    QQmlComponent* delegate() const { return m_delegate; }
-    void setDelegate(QQmlComponent* d);
     int count() const { return int(m_rows.size()); }
 
     Q_INVOKABLE QObject* itemAt(int index) const;
@@ -48,7 +43,6 @@ public:
 signals:
     void modelChanged();
     void keyFieldChanged();
-    void delegateChanged();
     void countChanged();
 
 private:
@@ -61,8 +55,7 @@ private:
         QSet<QString> declared;    // `modelData`/`index` the delegate declares itself
     };
 
-    void sync();
-    void syncOnce();
+    void updateOnce() override;
     void clear();
     bool create(Row& row);
     void setData(Row& row, const QJSValue& data);
@@ -71,11 +64,6 @@ private:
 
     QJSValue m_model;
     QString m_keyField;
-    QPointer<QQmlComponent> m_delegate;
     QList<Row> m_rows;
-    bool m_complete = false;
-    bool m_syncing = false;
-    bool m_dirty = false;
-    bool m_reset = false;          // every row is to be created anew
     keyed::Reader m_reader{"Wui"};
 };

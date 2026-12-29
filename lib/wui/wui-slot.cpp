@@ -3,18 +3,45 @@
 #include "wui-element.h"
 
 #include <QJSValue>
-#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QtDebug>
 
 WuiSlot::WuiSlot(QObject* parent) : QObject(parent) {}
 
-WuiSlot::~WuiSlot()
+WuiSlot::~WuiSlot() { leaveHost(); }
+
+void WuiSlot::leaveHost()
 {
-    // As in ~WuiRepeater(): first of all, while this still is a slot.
     if (m_host)
         m_host->dropSlot(this);
+    m_host = nullptr;
+}
+
+void WuiSlot::setDelegate(QQmlComponent* d)
+{
+    if (m_delegate == d)
+        return;
+    m_delegate = d;
+    emit delegateChanged();
+    m_reset = true;
+    update();
+}
+
+void WuiSlot::update()
+{
+    if (!m_complete)
+        return;
+    if (m_updating) {
+        m_again = true;
+        return;
+    }
+    m_updating = true;
+    do {
+        m_again = false;
+        updateOnce();
+    } while (m_again);
+    m_updating = false;
 }
 
 void WuiSlot::setHost(WuiElement* host)

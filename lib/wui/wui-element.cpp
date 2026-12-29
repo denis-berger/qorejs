@@ -109,7 +109,7 @@ void WuiElement::childGone(QObject* child)
         rebuildChildren();
 }
 
-QObject* WuiElement::findPage() const
+WuiPage* WuiElement::page() const
 {
     const WuiElement* root = this;
     while (root->m_parentElement)
@@ -117,14 +117,13 @@ QObject* WuiElement::findPage() const
     return qobject_cast<WuiPage*>(const_cast<WuiElement*>(root));
 }
 
+QObject* WuiElement::findPage() const { return page(); }
+
 void WuiElement::focus()
 {
     m_focusRequested = true;
-    WuiElement* root = this;
-    while (root->m_parentElement)
-        root = root->m_parentElement;
-    if (auto* page = qobject_cast<WuiPage*>(root))
-        page->deliverFocus(this);
+    if (WuiPage* p = page())
+        p->deliverFocus(this);
 }
 
 void WuiElement::showModal()
@@ -148,11 +147,8 @@ void WuiElement::requestModal(bool show)
         return;
     }
     m_modalRequested = show ? 1 : 0;
-    WuiElement* root = this;
-    while (root->m_parentElement)
-        root = root->m_parentElement;
-    if (auto* page = qobject_cast<WuiPage*>(root))
-        page->deliverModal(this, show);
+    if (WuiPage* p = page())
+        p->deliverModal(this, show);
 }
 
 void WuiElement::push(const QString& name, const QVariant& data, int viewer)
@@ -164,11 +160,8 @@ void WuiElement::push(const QString& name, const QVariant& data, int viewer)
         return;
     }
     m_pushes.append({name, data, viewer});
-    WuiElement* root = this;
-    while (root->m_parentElement)
-        root = root->m_parentElement;
-    if (auto* page = qobject_cast<WuiPage*>(root))
-        page->deliverPushes(this);
+    if (WuiPage* p = page())
+        p->deliverPushes(this);
 }
 
 // Qt can hold its connection lock here (a receiver that is being destroyed), so

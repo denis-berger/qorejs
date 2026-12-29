@@ -9,11 +9,7 @@ WuiRepeater::WuiRepeater(QObject* parent) : WuiSlot(parent) {}
 
 WuiRepeater::~WuiRepeater()
 {
-    // Leave the host's slot list FIRST: from ~QObject on this is no longer a slot, and the host casts
-    // its slots when it expands them.
-    if (m_host)
-        m_host->dropSlot(this);
-    setHost(nullptr);
+    leaveHost();
     // Delegates before their contexts, else the bindings of a living object become invalid.
     for (Row& r : m_rows)
         disconnect(r.item, nullptr, this, nullptr);
@@ -28,7 +24,7 @@ void WuiRepeater::setModel(const QJSValue& m)
     // Not compared: a fresh array that looks the same has to be reconciled all the same.
     m_model = m;
     emit modelChanged();
-    sync();
+    update();
 }
 
 void WuiRepeater::setKeyField(const QString& k)
@@ -38,17 +34,7 @@ void WuiRepeater::setKeyField(const QString& k)
     m_keyField = k;
     emit keyFieldChanged();
     m_reset = true;         // keys change meaning: nothing carries over
-    sync();
-}
-
-void WuiRepeater::setDelegate(QQmlComponent* d)
-{
-    if (m_delegate == d)
-        return;
-    m_delegate = d;
-    emit delegateChanged();
-    m_reset = true;
-    sync();
+    update();
 }
 
 QObject* WuiRepeater::itemAt(int index) const
@@ -59,7 +45,7 @@ QObject* WuiRepeater::itemAt(int index) const
 void WuiRepeater::componentComplete()
 {
     m_complete = true;
-    sync();
+    update();
 }
 
 void WuiRepeater::clear()
@@ -129,28 +115,10 @@ void WuiRepeater::setIndex(Row& row, int index)
         setName(row.ctx, QStringLiteral("index"), index);
 }
 
-void WuiRepeater::sync()
+void WuiRepeater::updateOnce()
 {
-    if (!m_complete)
-        return;
-    // Creating a delegate or running a row's bindings can write state that feeds `model` or
-    // `delegate` again: applied right after this pass, never in the middle of it.
-    if (m_syncing) {
-        m_dirty = true;
-        return;
-    }
-    m_syncing = true;
-    do {
-        m_dirty = false;
-        if (std::exchange(m_reset, false))
-            clear();
-        syncOnce();
-    } while (m_dirty);
-    m_syncing = false;
-}
-
-void WuiRepeater::syncOnce()
-{
+    if (std::exchange(m_reset, false))
+        clear();
     const keyed::Entries entries = m_reader.read(m_delegate ? m_model : QJSValue(), m_keyField);
     const QList<QJSValue>& data = entries.data;
     const QStringList& keys = entries.keys;

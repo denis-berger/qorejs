@@ -3,7 +3,6 @@
 #include "wui-sync.h"
 #include "wui-viewport.h"
 
-#include <QSet>
 #include <QTimer>
 
 #include <functional>
@@ -114,24 +113,15 @@ void WuiPage::deliverFocus(WuiElement* el)
 
 QStringList WuiPage::clientScripts() const
 {
-    QStringList out;
-    QSet<QString> seen;
-    const auto add = [&out, &seen](const QStringList& urls) {
-        for (const QString& u : urls) {
-            if (!seen.contains(u)) {
-                seen.insert(u);
-                out.append(u);
-            }
+    QStringList out = m_scripts;
+    std::function<void(const WuiElement*)> walk = [&](const WuiElement* e) {
+        for (const WuiElement* c : e->childElements()) {
+            out += c->scripts();
+            walk(c);
         }
     };
-    add(m_scripts);
-    std::function<void(const WuiElement*)> walk = [&](const WuiElement* e) {
-        add(e->scripts());
-        for (const WuiElement* c : e->childElements())
-            walk(c);
-    };
-    for (const WuiElement* c : childElements())
-        walk(c);
+    walk(this);
+    out.removeDuplicates();
     return out;
 }
 

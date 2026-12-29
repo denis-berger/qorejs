@@ -100,13 +100,14 @@ Div {
 
     // ---- writes ------------------------------------------------------------
 
-    function prefill(field, v) {
-        if (field.type === 'bool') return v === true
-        return v === undefined || v === null ? "" : String(v)
-    }
-    function openForm(mode, schema, orig) {
-        var vals = {}
-        for (var k in orig) vals[k] = orig[k]
+    // `valueOf(field)`: what the field shows at first.
+    function openForm(mode, schema, valueOf) {
+        var orig = {}, vals = {}
+        schema.forEach(function (f) {
+            var v = valueOf(f)
+            orig[f.name] = vals[f.name] = f.type === 'bool' ? v === true
+                                        : v === undefined || v === null ? "" : String(v)
+        })
         formErrs = ({})
         formErr = ""
         formOrig = orig
@@ -122,11 +123,10 @@ Div {
         formErrs = ({})
         formErr = ""
     }
+    function defaultOf(field) { return field["default"] }
     function openAdd() {
-        var orig = {}
-        current.schema.forEach(function (f) { orig[f.name] = prefill(f, f["default"]) })
         formIds = null
-        openForm("add", current.schema, orig)
+        openForm("add", current.schema, defaultOf)
     }
     // Filled from the row the user SAW (rowData), and aimed at it by its id, never by its index.
     function openSet(row) {
@@ -135,17 +135,13 @@ Div {
             showOut(false, "set unavailable: row has no id (backend rows missing the key field?)")
             return
         }
-        var orig = {}
-        current.schema.forEach(function (f) { orig[f.name] = prefill(f, row ? row[f.name] : undefined) })
         formIds = current.kind === 'resource' ? [row.id] : null
-        openForm("set", current.schema, orig)
+        openForm("set", current.schema, function (f) { return row ? row[f.name] : undefined })
     }
     function startVerb(cv) {
         if (cv.schema) {
-            var orig = {}
-            cv.schema.forEach(function (f) { orig[f.name] = prefill(f, f["default"]) })
             formVerb = cv.name
-            openForm("verb", cv.schema, orig)
+            openForm("verb", cv.schema, defaultOf)
             return
         }
         // Free-form: the args line, split like the line grammar.

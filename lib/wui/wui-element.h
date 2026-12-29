@@ -17,6 +17,7 @@
 // Children route like those of TuiItem (quirk #27): an Element joins the visual tree, anything else
 // (Timer, Connections) is a resource. A Repeater or Route is a SLOT: its delegates take its place
 // among the children, in declaration order (`Ul { Li {}  Repeater {}  Li {} }`).
+class WuiPage;
 class WuiSlot;
 
 class WuiElement : public QObject, public QQmlParserStatus {
@@ -146,7 +147,8 @@ private:
     friend class WuiRoute;
     void rebuildChildren();       // re-expand m_slots; emits childElementsChanged
     void dropSlot(WuiSlot* s);
-    void requestModal(bool show); // showModal()/close() common walk-to-Page
+    void requestModal(bool show);
+    WuiPage* page() const;        // findPage()
     void announceHandlers();
 
     QString m_tag;

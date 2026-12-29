@@ -141,7 +141,6 @@ private:
     void sendText(Peer* p, const QString& text);
     void channelGone(QObject* ch);
     void broadcast(const QJsonObject& frame, Peer* except = nullptr);
-    bool anyLive() const;
     void dump(Peer* p);
     void sendSubtree(Peer* p, Node* n, int index);
     void dropPeer(Peer* p, bool refused);
