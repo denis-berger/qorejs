@@ -23,7 +23,7 @@ var examples = [
     { file: "examples/sysinfo.qml",
       stdoutHas: ["host:", "kernel:", "tmp exists:"] },
     { file: "examples/cpuinfo.js",
-      stdoutHas: ["CPUs:"] },
+      stdoutHas: ["CPUs:", "[0] "] },
     { file: "examples/argv.js", args: ["one", "two"],
       stdoutHas: ["script:", "__filename:", "args:"] },
     { file: "examples/ls.js", args: ["/tmp"],
