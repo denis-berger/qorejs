@@ -5,6 +5,8 @@
 set -euo pipefail
 unset QML_IMPORT_PATH QOREJS_PATH
 export HOME="${HOME:-/tmp}"
+# Without a UTF-8 locale, as in a bare container, Qt itself warns on stderr.
+[[ $(locale charmap 2>/dev/null) == UTF-8 ]] || export LC_ALL=C.UTF-8
 dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
 
 # Globals, shipped JS, and nothing printed on stderr (a missing module warns).
