@@ -1,6 +1,7 @@
 import QtQml
 import Tui
 import "modal-host.js" as ModalHost
+import "prompt-line.js" as PromptLine
 
 // lib/cli-tui.qml — the line front-end of a CLI tree (lib/cli.js), put up by cli.runTui(). It is
 // app/qorejs/repl-tui.qml with the tree in place of the `repl` global.
@@ -27,59 +28,6 @@ InlineRegion {
 
     function refreshPrompt() {
         promptLabel.text = root.core ? root.core.prompt() : "> ";
-    }
-
-    function recall(text) {
-        inp.text = text;
-        inp.cursorPosition = text.length;
-    }
-
-    // The candidates in columns, as `ls` does it: as many as fit.
-    function fmtColumns(cands) {
-        var n = cands.length;
-        if (n === 0)
-            return "";
-        var width = root.columns > 0 ? root.columns : 80;
-        var gap = 2;
-        var nCols = 0, colw = [];
-        var maxCols = Math.min(n, Math.floor((width + gap) / (1 + gap)));
-        for (var c = maxCols; c >= 1; --c) {
-            var w = [], total = 0, ok = true;
-            for (var col = 0; col < c; ++col) {
-                var mx = 0;
-                for (var idx = col; idx < n; idx += c)
-                    if (cands[idx].length > mx)
-                        mx = cands[idx].length;
-                w.push(mx);
-                total += mx + (col < c - 1 ? gap : 0);
-                if (total > width) { ok = false; break; }
-            }
-            if (ok) { nCols = c; colw = w; break; }
-        }
-        if (nCols === 0) {
-            nCols = 1;
-            var m0 = 0;
-            for (var i0 = 0; i0 < n; ++i0)
-                if (cands[i0].length > m0)
-                    m0 = cands[i0].length;
-            colw = [m0];
-        }
-        var rows = Math.ceil(n / nCols);
-        var lines = [];
-        for (var r = 0; r < rows; ++r) {
-            var row = "";
-            for (var col = 0; col < nCols; ++col) {
-                var idx = r * nCols + col;
-                if (idx >= n)
-                    break;
-                row += cands[idx];
-                if (col < nCols - 1)
-                    for (var pad = colw[col] + gap - cands[idx].length; pad > 0; --pad)
-                        row += " ";
-            }
-            lines.push(row);
-        }
-        return lines.join("\n");
     }
 
     // --- a document over the prompt (core.openModal) ------------------------
@@ -187,26 +135,8 @@ InlineRegion {
                     root.history.push(line);
             }
 
-            onUpPressed: {
-                if (root.history.length === 0) return;
-                if (root.histIdx === -1) {
-                    root.draft = inp.text;
-                    root.histIdx = root.history.length - 1;
-                } else if (root.histIdx > 0) {
-                    root.histIdx--;
-                }
-                root.recall(root.history[root.histIdx]);
-            }
-            onDownPressed: {
-                if (root.histIdx === -1) return;
-                if (root.histIdx < root.history.length - 1) {
-                    root.histIdx++;
-                    root.recall(root.history[root.histIdx]);
-                } else {
-                    root.histIdx = -1;
-                    root.recall(root.draft);
-                }
-            }
+            onUpPressed: PromptLine.older(root, inp)
+            onDownPressed: PromptLine.newer(root, inp)
 
             onTabPressed: {
                 if (!root.core) return;
@@ -241,7 +171,7 @@ InlineRegion {
                     root.lastTabShown = "";
                     return;
                 }
-                var cols = root.fmtColumns(comp.candidates);
+                var cols = PromptLine.columns(comp.candidates, root.columns > 0 ? root.columns : 80);
                 if (cols !== root.lastTabShown) {
                     root.log(cols);
                     root.lastTabShown = cols;

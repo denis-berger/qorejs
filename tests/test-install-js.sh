@@ -28,7 +28,7 @@ for m in $mods; do
 done
 
 # What cli.js loads from beside itself.
-for f in cli-tui.qml cli-view.qml cli-width.qml modal-host.js; do
+for f in cli-tui.qml cli-view.qml cli-width.qml modal-host.js prompt-line.js; do
     [[ -f "$PREFIX/lib/qorejs/js/qorejs/$f" ]] || fail "$f not installed"
 done
 
@@ -73,7 +73,7 @@ case "$out" in *"PASS 2, FAIL 0"*) ;; *) echo "$out"; fail "unexpected output";;
 # something in a URL.
 ODD="$PREFIX/50% #1?"
 mkdir -p "$ODD"
-cp lib/cli.js lib/cli-*.qml lib/modal-host.js "$ODD/"
+cp lib/cli.js lib/cli-*.qml lib/modal-host.js lib/prompt-line.js "$ODD/"
 for lib in "qorejs/cli" "$ODD/cli.js"; do
     for run in runTui runView; do
         out=$(cd "$WORK" && env -u QOREJS_PATH QOREJS_TTY=buffer "$PREFIX/bin/qorejs" -e "

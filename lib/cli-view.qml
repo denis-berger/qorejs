@@ -155,7 +155,7 @@ Screen {
         for (var r = 0; r < items.length; r++)
             if (rowId !== undefined && String(items[r].id) === String(rowId)) { row = items[r]; break }
         var vals = ({})
-        for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = row ? row[n] : undefined }
+        for (var i = 0; i < schema.length; i++) { var n = schema[i].name; vals[n] = row[n] }
         fillForm(schema, vals)
         root.formTitle = "set " + root.currentPath
         root.formIds = root.current.kind === 'resource' ? [rowId] : null

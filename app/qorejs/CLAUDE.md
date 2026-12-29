@@ -129,7 +129,8 @@ chosen by stdin AND stdout being a TTY:
 - TTY ⇒ `repl-tui.qml` (qrc, `runReplTui`): readline editing (in `Input`),
   history (`$HOME/.config/qorejs/history`, JSON per line), Ctrl-R (host-owned in
   `repl-tui.qml`), TAB completion (`repl.complete`), signature help, `ls`-style
-  columns, the `tui` modal global.
+  columns, the `tui` modal global. Shared with `lib/cli-tui.qml`: `lib/modal-host.js`,
+  `lib/prompt-line.js`.
 - Piped ⇒ cooked-mode reader (`repl-mode.*`, `QSocketNotifier`).
 - Both event-loop-native; EOF abandons pending async; `...` continuation via
   `repl.isComplete`; `.exit`, `.help`.

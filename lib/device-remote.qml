@@ -131,8 +131,7 @@ QtObject {
             root._answers = false;
             root.attempts = 0;
             root.lastError = "";
-            root.link = typeof ws.linkInfo === "function" ? ws.linkInfo() : ({});
-            if (root.transport === "ble" && root.link.name) root.endpoint = root.link.name;
+            root._readLink();
             root.connected = true;
             root._setState("connected");
         });
@@ -144,12 +143,14 @@ QtObject {
         ws.message.connect(function (text) { root._deliver(text); });
         root.connected = (live === undefined) || !!live;
         _everUp = root.connected;
-        if (root.connected && typeof ws.linkInfo === "function") {
-            link = ws.linkInfo();
-            if (transport === "ble" && link.name) endpoint = link.name;
-        }
+        if (root.connected) _readLink();
         _setState(root.connected ? "connected" : "connecting");
         _ask();
+    }
+
+    function _readLink() {
+        link = typeof _ws.linkInfo === "function" ? _ws.linkInfo() : ({});
+        if (transport === "ble" && link.name) endpoint = link.name;
     }
 
     // `--serve-web --shared-state`: the state document runs in this process, and the host has

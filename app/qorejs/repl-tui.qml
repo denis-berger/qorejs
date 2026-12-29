@@ -1,6 +1,7 @@
 import QtQml
 import Tui
 import "modal-host.js" as ModalHost
+import "prompt-line.js" as PromptLine
 
 // The REPL on a terminal (docs/qorejs/08-repl.md): the transcript above, the input below. The
 // evaluation is in the global `repl` (lib/qore-runtime/repl.*), as for the line reader.
@@ -66,11 +67,6 @@ InlineRegion {
         promptLabel.text = cont ? "... " : "> ";
     }
 
-    function recall(text) {
-        inp.text = text;
-        inp.cursorPosition = text.length;
-    }
-
     function evaluate(src) {
         // The source is in the transcript already (onAccepted).
         var r = repl.evaluateLogged(src);
@@ -81,57 +77,6 @@ InlineRegion {
         }
         if (r.result !== "")
             root.log(r.result);
-    }
-
-    // Like `ls`: as many columns as fit, each as wide as its widest entry.
-    function fmtColumns(cands) {
-        var n = cands.length;
-        if (n === 0)
-            return "";
-        var width = root.columns > 0 ? root.columns : 80;
-        var gap = 2;
-
-        // Row by row: column `col` has the entries col, nCols + col, 2 * nCols + col, …
-        var nCols = 0, colw = [];
-        var maxCols = Math.min(n, Math.floor((width + gap) / (1 + gap)));
-        for (var c = maxCols; c >= 1; --c) {
-            var w = [], total = 0, ok = true;
-            for (var col = 0; col < c; ++col) {
-                var mx = 0;
-                for (var idx = col; idx < n; idx += c)
-                    if (cands[idx].length > mx)
-                        mx = cands[idx].length;
-                w.push(mx);
-                total += mx + (col < c - 1 ? gap : 0);
-                if (total > width) { ok = false; break; }
-            }
-            if (ok) { nCols = c; colw = w; break; }
-        }
-        if (nCols === 0) {                       // a single name is wider than the terminal
-            nCols = 1;
-            var m0 = 0;
-            for (var i0 = 0; i0 < n; ++i0)
-                if (cands[i0].length > m0)
-                    m0 = cands[i0].length;
-            colw = [m0];
-        }
-
-        var rows = Math.ceil(n / nCols);
-        var lines = [];
-        for (var r = 0; r < rows; ++r) {
-            var row = "";
-            for (var col = 0; col < nCols; ++col) {
-                var idx = r * nCols + col;
-                if (idx >= n)
-                    break;
-                row += cands[idx];
-                if (col < nCols - 1)            // pad to this column's width + gap
-                    for (var pad = colw[col] + gap - cands[idx].length; pad > 0; --pad)
-                        row += " ";
-            }
-            lines.push(row);
-        }
-        return lines.join("\n");
     }
 
     // --- Ctrl-R reverse-incremental history search ---------------------------
@@ -177,13 +122,11 @@ InlineRegion {
     function acceptSearch() {
         var line = root.searchIdx >= 0 ? root.history[root.searchIdx] : root.searchQuery;
         root.exitSearch();                     // clears `searching` before we touch inp.text
-        inp.text = line;
-        inp.cursorPosition = line.length;
+        PromptLine.show(inp, line);
     }
     function abortSearch() {
         root.exitSearch();
-        inp.text = root.preSearchText;
-        inp.cursorPosition = root.preSearchText.length;
+        PromptLine.show(inp, root.preSearchText);
     }
 
     // --- modal TUI launched from a REPL line (plans/done/019-tui-from-repl.md) ---
@@ -297,27 +240,10 @@ InlineRegion {
 
             // History recall — only on a fresh (non-continuation) line.
             onUpPressed: {
-                if (root.searching) return;          // Ctrl-R owns history during search
-                if (root.buffer !== "" || root.history.length === 0) return;
-                if (root.histIdx === -1) {
-                    root.draft = inp.text;
-                    root.histIdx = root.history.length - 1;
-                } else if (root.histIdx > 0) {
-                    root.histIdx--;
-                }
-                root.recall(root.history[root.histIdx]);
+                if (root.searching || root.buffer !== "") return;    // Ctrl-R owns the history
+                PromptLine.older(root, inp);
             }
-            onDownPressed: {
-                if (root.searching) return;          // Ctrl-R owns history during search
-                if (root.histIdx === -1) return;
-                if (root.histIdx < root.history.length - 1) {
-                    root.histIdx++;
-                    root.recall(root.history[root.histIdx]);
-                } else {
-                    root.histIdx = -1;
-                    root.recall(root.draft);
-                }
-            }
+            onDownPressed: { if (!root.searching) PromptLine.newer(root, inp); }
 
             // Completes the identifier as far as it is unique, else lists the candidates.
             onTabPressed: {
@@ -355,7 +281,7 @@ InlineRegion {
                         root.lastTabShown = many;
                     }
                 } else {
-                    var cols = root.fmtColumns(c.candidates);
+                    var cols = PromptLine.columns(c.candidates, root.columns > 0 ? root.columns : 80);
                     if (cols !== root.lastTabShown) {
                         root.log(cols);
                         root.lastTabShown = cols;
