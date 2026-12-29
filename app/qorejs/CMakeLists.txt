@@ -1,38 +1,24 @@
-# ----------------------------------------------------------------------------
-# qorejs — the interpreter binary. main.cpp drives the run modes; the engine
-# wiring lives in the reusable qore-runtime lib (installRuntimeOn/makeRuntime),
-# which transitively pulls in qore-core + qt-bindings. Imports the Tui plugin
-# at runtime.
-# ----------------------------------------------------------------------------
+# The qorejs binary: the run modes, on top of qore-runtime.
 file(GLOB QOREJS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-# Under Emscripten, qt_add_executable emits the .html/.wasm/qtloader.js set;
-# on desktop the plain executable is all we want (no Gui, no app shell).
+# Under Emscripten this also makes the .html and qtloader.js.
 if(EMSCRIPTEN)
     qt_add_executable(qorejs ${QOREJS_SOURCES})
 else()
     add_executable(qorejs ${QOREJS_SOURCES})
 endif()
 
-# Embed the Tui REPL document so `qorejs -i` on an interactive TTY can load it
-# from qrc:/qorejs/repl-tui.qml (no install-path lookup). `import Tui` still
-# resolves via the engine's runtime import paths regardless of the qrc URL.
+# Embedded, so that an installed binary has them.
 qt_add_resources(qorejs "qorejs_assets"
     PREFIX "/qorejs"
     FILES repl-tui.qml serve-host.js remote-client.qml
           serve-state-host.js state-publisher.js remote-state-host.js remote-shared.js
           serve-web-host.js web-screen.qml mdns-endpoint.js discover-host.js ble-seam.js)
 
-# Shared halves that live in lib/ (the rung-5 state seam's device-proxy.js —
-# also require'd from source by tests/test-device-codegen.js, so it must stay
-# there — and lib/modal-host.js, the fullscreen-modal machinery repl-tui.qml
-# and lib/cli-tui.qml both import). Embed them BY PATH rather than copying: one
-# source of truth, and BASE aliases them onto the same /qorejs prefix, so a
-# qrc-loaded device-proxy.js sees __dirname == ":/qorejs" and finds
-# device-remote.qml beside itself with no change. This is also what makes an
-# INSTALLED qorejs self-sufficient — nothing installs lib/*.js today.
+# Files of lib/ that others use from there too, so they stay. BASE puts them under the same prefix:
+# device-proxy.js finds device-remote.qml beside itself in both places.
 qt_add_resources(qorejs "qorejs_state_assets"
     PREFIX "/qorejs"
     BASE "${CMAKE_SOURCE_DIR}/lib"
@@ -43,9 +29,7 @@ qt_add_resources(qorejs "qorejs_state_assets"
           "${CMAKE_SOURCE_DIR}/lib/ble-frames.js"
           "${CMAKE_SOURCE_DIR}/lib/qr.js")
 
-# The --serve-state host's browser assets (plans/020-wui.md §11.1): the client
-# library and the auto-generated page, served at /_qore/ and /_auto/ straight
-# out of qrc (:/qorejs/web/...). Globbed so a new asset needs no edit here.
+# What browsers get from the hosts: :/qorejs/web/...
 file(GLOB_RECURSE QOREJS_WEB_ASSETS CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/lib/web/*")
 qt_add_resources(qorejs "qorejs_web_assets"
@@ -59,12 +43,8 @@ target_link_libraries(qorejs PRIVATE qore-runtime)
 target_compile_definitions(qorejs PRIVATE QOREJS_VERSION="${PROJECT_VERSION}")
 target_compile_options(qorejs PRIVATE -Wall -Wextra -Wpedantic)
 
-# WebAssembly spike additions (plans/027-wui-local-home.md §8.1): the WebSocket
-# CLIENT wrapper compiled straight into the binary — no dlopen, and
-# js-http-server.* stays out (no Qt6::HttpServer on wasm; the server half is
-# desktop-only anyway). wasm-mode.cpp serves it to JS as the builtin
-# 'qore:httpserver' namespace, so remote-state-host.js's
-# `require('qore:httpserver')` works unmodified.
+# The WebSocket client is built in and served as 'qore:httpserver' by wasm-mode.cpp: there is no
+# dlopen. The server is left out, a browser tab cannot listen.
 if(EMSCRIPTEN)
     target_sources(qorejs PRIVATE
         "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver/js-web-socket.cpp"
@@ -77,20 +57,14 @@ if(EMSCRIPTEN)
         wasm/wasm-page.h
         wasm/in-page-socket.cpp
         wasm/in-page-socket.h)
-    # IDBFS (persistent cache dir) + the FS/ENV runtime methods the page's
-    # preRun uses to mount it and to set QOREJS_* knobs (?env.NAME=value).
+    # IDBFS: a folder that lasts. The page mounts it and sets QOREJS_* through FS and ENV.
     target_link_options(qorejs PRIVATE -lidbfs.js -sFORCE_FILESYSTEM=1)
-    # ONE comma string, set (not APPENDed): a CMake list would be split into
-    # bogus em++ inputs. Extend the string to export more.
+    # ONE string with commas: em++ would take the items of a CMake list for input files.
     set_property(TARGET qorejs PROPERTY QT_WASM_EXTRA_EXPORTED_METHODS "FS,ENV,addRunDependency,removeRunDependency")
     target_include_directories(qorejs PRIVATE
         "${CMAKE_SOURCE_DIR}/lib/qt-bindings/httpserver"
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm")
-    # wui-module is the STATIC Wui QML module (lib/wui under EMSCRIPTEN); the
-    # link pulls its plugin init object, so `import Wui` resolves in-binary.
-    # The STATIC Qore/Log modules back the Sys/Fs/Crypto/Bytes/Mime/Log
-    # globals (aliasQoreSingletons/aliasLogSingleton) the remote-state host
-    # needs.
+    # Static QML modules. Behind the globals Sys, Fs, Crypto, Bytes, Mime and Log are Qore and Log.
     target_link_libraries(qorejs PRIVATE Qt6::Network Qt6::WebSockets
         wui-module cliweb-module qore-qml-module log-module)
     if(QOREJS_TUI)
@@ -106,28 +80,19 @@ if(EMSCRIPTEN)
         BASE "${CMAKE_SOURCE_DIR}/lib"
         FILES "${CMAKE_SOURCE_DIR}/lib/cli.js")
 
-    # The Wui document embedded for the phone-local home (qrc:/wui-spike/..., §3.A
-    # milestone C), and the page assets copied beside the emitted qorejs.js/.wasm.
-    # The documents of wasm-wui.js come from its page (site/).
+    # The document of the home on a phone. Those of wasm-wui.js come from its page (site/).
     qt_add_resources(qorejs "qorejs_wasm_wui_doc"
         PREFIX "/wui-spike"
         BASE "${CMAKE_SOURCE_DIR}/examples/wui"
         FILES "${CMAKE_SOURCE_DIR}/examples/wui/device-app.qml")
-    # web/: exactly the page payload, for a device to serve
-    # (`--serve-state ... --web-root build-wasm/web`, wui-local-home §6)
-    # without exposing the build tree. index.html opens ?app=remote.
+    # web/: what a device serves to browsers (`--serve-state ... --web-root build-wasm/web`),
+    # without the rest of the build tree.
     #
-    # Custom commands, not a POST_BUILD step: POST_BUILD runs only when qorejs
-    # relinks, so an edit to an asset alone (the page, sw.js) left stale
-    # copies behind. Two steps, so a page edit does not redo the wasm one:
-    #   - qorejs.wasm (on a relink): the build tree keeps the debug build;
-    #     web/ gets it optimized for size and without DWARF/`name` (35 MB ->
-    #     ~8.4 MB) by the emsdk's own wasm-opt. QOREJS_WASM_WEB_OPTIMIZE=OFF
-    #     copies it as built (to debug the device-served page).
-    #   - the page assets (on any change, or a relink).
-    # Both write a gzip -9 sibling (<file>.gz) beside the larger files, which
-    # serveStatic sends as Content-Encoding: gzip (wasm ~8.4 -> ~2.7 MB on the
-    # wire). A deploy may drop the plain copies: a gz-only file still serves.
+    # Custom commands, since POST_BUILD runs only when qorejs is linked again, not when the page has
+    # changed. Two, so that a change of the page does not optimize qorejs.wasm once more. In web/
+    # that file is without debug info (35 -> 8.4 MB), the one in the build tree keeps it.
+    #
+    # serveStatic() sends the .gz beside the larger files (wasm: 2.7 MB), also without the plain one.
     option(QOREJS_WASM_WEB_OPTIMIZE "wasm-opt -Oz + strip debug info for build-wasm/web/qorejs.wasm" ON)
     get_filename_component(_em_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
     find_program(QOREJS_WASM_OPT wasm-opt HINTS "${_em_dir}/../bin")
@@ -146,8 +111,7 @@ if(EMSCRIPTEN)
 
     set(_web_wasm "${_web}/qorejs.wasm")
     if(QOREJS_WASM_WEB_OPTIMIZE AND QOREJS_WASM_OPT)
-        # Feature flags by hand: the linked module carries no target_features
-        # section to detect them from.
+        # Named by hand: the linked module does not say which features it uses.
         set(_wasm_step COMMAND "${QOREJS_WASM_OPT}" -Oz
             --enable-bulk-memory --enable-mutable-globals --enable-sign-ext
             --enable-nontrapping-float-to-int --strip-debug --strip-producers

@@ -1,61 +1,19 @@
-// qorejs `--serve` host — embedded (qrc:/qorejs/serve-host.js), driven by
-// runServe() in remote-mode.cpp. Serves any Screen-rooted .qml over TCP: each
-// client that connects gets its own `Session` — an isolated QQmlEngine on this
-// same thread and tracker — holding its own Screen, whose transport is the
-// socket (StreamTty, via the ttyDevice property). The host stays up across
-// sessions; a client disconnect tears that session down and waits for the next.
+// The `--serve` host: every client that connects gets a Session with its own instance of the
+// document, whose Screen has the socket for a terminal (`ttyDevice`). Started by runServe() in
+// remote-mode.cpp. How to use it: docs/tui/14-remote.md.
 //
-// Isolation is per connection: two clients do NOT share globals, the require
-// cache, or singletons (plans/011-tui-terminal-abstraction.md §7.3). The cost, as
-// designed: all sessions share one event loop, so one session's SYNCHRONOUS
-// work (e.g. a Sql query) stalls the others — push heavy work to a Worker.
+// On ws:// (the default) binary messages are the bytes of the terminal, text messages a control
+// channel: hello, welcome, log records. tcp:// has only the bytes, so no authorization and no TLS;
+// a plain telnet client may come there too.
 //
-// This is the generalized, non-interactive core of examples/remote-screen.js
-// (the self-contained loopback client half is dropped — a real client connects
-// from another process; see examples/tui/remote-screen-client.qml, or the
-// built-in `qorejs --remote-ui host:port`).
-//
-// TWO transports, one seam. The address may carry a scheme:
-//
-//   0.0.0.0:4242        -> ws   (default) — a Qore.HttpServer WebSocket at
-//                                /screen: binary message = tty bytes, text
-//                                message = JSON control (the log channel, and
-//                                the hello/welcome identity handshake under
-//                                per-peer authorization).
-//   ws://0.0.0.0:4242   -> ws   (explicit)
-//   tcp://0.0.0.0:4242  -> raw TCP — the lean original path: one byte stream,
-//                                no control channel, no TLS, no auth. Refused
-//                                when per-peer authorization is configured
-//                                (tcp cannot carry a hello). A STOCK telnet
-//                                client may connect here too: the Screen's
-//                                AutoTty tells it from a qorejs peer by the
-//                                first byte (IAC) or by its silence.
-//
-// StreamTty is transport-blind (it wraps any QIODevice), so the §7.1 framing
-// (0x01 keys / 0x02 resize / 0x03 handshake) is IDENTICAL on both — on ws it
-// simply travels inside binary messages. Nothing in lib/tui changes.
-//
-// Per-peer authorization (plans/021-remote-authz.md §6) is ws/wss only: the screen
-// seam has no metaobject to gate, so identity arrives as a `hello` TEXT frame,
-// resolves to a principal, and reaches the session as an initial `principal`
-// property (a document branches on it) — plus an optional principal→document
-// map. It layers ON TOP of the upgrade gate (installAuth): admission answers
-// "may this peer open a socket"; identity answers "who is it and what may it
-// touch". With no principal config the identity layer is off and today's
-// behavior holds.
-//
-// argv (set by runServe): argv[1] = target .qml, argv[2] = optional [scheme://]host:port
-// (default 0.0.0.0:4242). No async/await (V4, quirk #2) — plain callbacks.
+// All sessions share one event loop: while one works synchronously the others wait.
 
 var shared = require(':/qorejs/remote-shared.js');
 
-// exit() is DEFERRED (quirk #7): after a failure the rest of this script still
-// runs. Every startup check reports through fail(), and nothing is served
-// unless all of them passed (see the bind below).
+// exit() is deferred (quirk #7) and the script goes on: nothing is bound unless all checks passed.
 var startupOk = true;
 function fail(msg) { print(msg); exit(1); startupOk = false; }
 
-// --- args ---
 var qmlName = argv[1] || "";
 if (!qmlName) fail("usage: qorejs --serve <app.qml> [[ws://|tcp://]host:port]");
 var bind = argv[2] || "0.0.0.0:4242";
@@ -69,15 +27,13 @@ var port = addr ? addr.port : 0;
 if (scheme === "wss" && !(Sys.getenv("QOREJS_TLS_CERT") && Sys.getenv("QOREJS_TLS_KEY")))
     fail("wss:// needs QOREJS_TLS_CERT and QOREJS_TLS_KEY");
 
-// --- per-peer authorization (§6) -------------------------------------------
+// --- per-peer authorization (plans/021-remote-authz.md §6) ---
 var authz = shared.loadPrincipals(function (w) { print("✋ " + w); });
 if (authz.error) fail("config error: " + authz.error);
 var authzConfigured = authz.configured;
 var principals = authz.byToken;
 
-// tcp:// bypasses HttpServer entirely (raw QTcpServer), so it can carry neither
-// the hello identity frame nor the upgrade gate. Fail closed: an operator who
-// configured a credential clearly wants it asked for; tcp cannot do that.
+// tcp:// has no upgrade gate and no hello: who has set a credential wants it asked for.
 if (scheme === "tcp") {
     if (authzConfigured)
         fail("authz (QOREJS_REMOTE_TOKENS/_ACL) needs ws or wss — tcp:// has no identity channel");
@@ -85,10 +41,8 @@ if (scheme === "tcp") {
         fail("QOREJS_REMOTE_TOKEN needs ws or wss — tcp:// cannot ask a client for it");
 }
 
-// Principal → served .qml map (§6 knob 2). Two sources, JSON wins (matching the
-// token-table precedence): QOREJS_SERVE_DOCS env ('principal:path,...') first,
-// then a `doc` field on each QOREJS_REMOTE_ACL JSON entry (loadPrincipals passes
-// it through). A principal with no entry falls back to the argv document.
+// Principal -> document: QOREJS_SERVE_DOCS ('principal:path,...'), and over it `doc` in
+// QOREJS_REMOTE_ACL. Without an entry: the document of the command line.
 var docsByPrincipal = (function () {
     var map = Object.create(null);
     var envList = Sys.getenv("QOREJS_SERVE_DOCS") || "";
@@ -116,12 +70,8 @@ function resolveDoc(principal) {
     return qmlName;
 }
 
-// A QQmlComponent is engine-bound, so it cannot be built once and reused across
-// session engines; each session compiles the document itself. Fail fast anyway —
-// a throwaway session tells us at startup whether the documents even load. EVERY
-// servable document is probed, not just argv's: a typo in a mapped path would
-// otherwise surface only when that principal connects, as a load failure the
-// peer sees as a "busy" close.
+// A component belongs to one engine, so every session compiles its document again. All are tried at
+// the start: a mistake in the one of some principal would show only when that one connects.
 if (startupOk) probeDocuments();
 function probeDocuments() {
     var probe = new Session();
@@ -139,11 +89,6 @@ function probeDocuments() {
     probe.destroy();
 }
 
-// Cap on sockets that have connected but not yet sent hello. Each holds a socket
-// and a 5 s timer; with QOREJS_REMOTE_TOKENS as the ONLY knob there is no
-// upgrade gate in front, so anyone who can reach the port could otherwise hold
-// unbounded sockets open and guess tokens through them. Bounding is NOT rate
-// limiting (§7, deferred); it keeps the un-gated window finite.
 var MAX_PENDING = shared.maxPending();
 
 var live = [];        // live {session, close} — a Session is GC-owned, so the
@@ -151,16 +96,10 @@ var live = [];        // live {session, close} — a Session is GC-owned, so the
 var livePeers = [];   // peer records (ws only) — for the pending cap + cleanup
 var peerSeq = 0;      // names sessions "s1", "s2", … in the log dispatch plane
 
-// This host is multi-engine by construction (one Session per client) over one
-// process-global LogCore, so records must carry the session that emitted them.
-// Unconditional, not gated on the wire log channel: the on-screen consumer — a
-// LogView inside the served document, which is the only place a log pane CAN
-// live on this seam — scopes itself off Log.origin, and it must be scoped
-// whether or not anyone subscribed over the socket. Cost is a qApp event filter
-// for the process; a --serve host is exactly the case it exists for.
+// Records name the session they come from. Also without the log channel: a LogView in a served
+// document shows only its own (Log.origin).
 Log.trackOrigins(true);
 
-// End one served session; the host stays up for the next client.
 function teardown(s, why) {
     var idx = -1;
     for (var i = 0; i < live.length; i++) if (live[i].session === s) { idx = i; break; }
@@ -168,19 +107,13 @@ function teardown(s, why) {
     var entry = live[idx];
     live.splice(idx, 1);
     s.destroy();                               // ~StreamTty drops the transport
-    // On raw TCP, destroying the StreamTty deletes the socket and the client
-    // sees a disconnect. A WebSocket outlives its QIODevice view, so the ws
-    // transport has to be closed explicitly — otherwise the peer hangs.
+    // A WebSocket outlives the device made from it, a TCP socket does not.
     if (entry.close) entry.close();
     print("session ended (" + why + ") — waiting for the next client");
 }
 
-// Give one connected peer its own engine, with `device` (any QIODevice) as that
-// session's Screen transport. Transport-agnostic: a raw QTcpSocket and a
-// WebSocketDevice are the same thing from here. `peer` is the ws peer record
-// (may be null on the tcp path) so the principal initial property + the session
-// back-reference can be wired. Returns the Session, or null if it was refused
-// (the caller closes its own transport).
+// A session for one peer, with `device` (any QIODevice) as its terminal. `peer` is null on tcp.
+// Returns null if it was refused; the caller closes the transport.
 function servePeer(device, peer, refuse, closeTransport) {
     var docName = resolveDoc(peer ? peer.principal : null);
     var docUrl = shared.docUrl(docName);
@@ -190,19 +123,10 @@ function servePeer(device, peer, refuse, closeTransport) {
         refuse("busy: " + s.errorString);
         return null;
     }
-    // Name the session in the log dispatch plane BEFORE load(), so the records a
-    // document emits while being constructed are attributed too. ALWAYS, not
-    // only when the wire log channel is on: a served document may hold its own
-    // LogView, and that pane reads `Log.origin` to scope itself to its own
-    // client. Tying this to QOREJS_SERVE_LOG made every pane show every tenant.
+    // Before load(), for what a document logs while it is created. Always, see trackOrigins() above.
     s.origin = "s" + (++peerSeq);
-    // ttyDevice must be an INITIAL property: the Screen swaps in the tty
-    // wrapper during componentComplete, so a later set would be too late.
-    // `principal` (§6) reaches the document the same way — BEFORE
-    // componentComplete — so a served document can branch on it during
-    // creation. Only authz-served docs receive it; a doc that does not declare
-    // `property string principal` gets a harmless Qt warning, docs that branch
-    // declare it.
+    // Initial properties: a Screen takes its terminal while it is created, and a document may look
+    // at `principal` then. If it does not declare that one, Qt warns, no more.
     var props = { ttyDevice: device };
     // From the event loop: it may quit while it loads, when it is not in `live` yet.
     s.quitRequested.connect(function (code) {
@@ -221,29 +145,24 @@ function servePeer(device, peer, refuse, closeTransport) {
     if (peer) peer.session = s;
     live.push({ session: s, close: closeTransport || null });
 
-    // A `done`-emitting payload (e.g. 'q') ends the session; a client disconnect
-    // (closed) ends it from the other direction. So does Qt.quit() in a payload (above).
-    // Signals cross the engine seam through on().
+    // It ends by its own `done`, by Qt.quit() (above), or when the client goes.
     var hasDone = s.on("done", function () { teardown(s, "quit"); });
     s.on("closed", function () { teardown(s, "client gone"); });
 
-    // A served Screen's Ctrl-C no longer ends the process (it does not own the
-    // controlling terminal — one client must not kill the server), so a document
-    // that declares no `done` would otherwise be unquittable: fall back to the
-    // Screen's own `interrupted` signal for exactly that case.
+    // Ctrl+C does not end the host, so without `done` it has to end the session.
     if (!hasDone)
         s.on("interrupted", function () { teardown(s, "interrupted"); });
     return s;
 }
 
 function announce(actualPort) {
-    // The "on <host>:<port>" substring is the harness's port hook — keep it.
+    // Tests take the port from "on <host>:<port>".
     print("serving " + qmlName + " on " + shared.urlHost(host) + ":" + actualPort +
           " (" + scheme + ") — waiting for clients");
     shared.announceMdns("screen", host, actualPort, scheme, function (m) { print(m); });
 }
 
-var server = null;    // held for process lifetime (§10.5a: a GC'd server closes
+var server = null;    // held (plans/009-tui-remote.md §10.5a: a GC'd server closes
                       // its listener and deletes live socket wrappers)
 
 if (!startupOk) {
@@ -261,28 +180,17 @@ if (!startupOk) {
 
     server.newConnection.connect(function () {
         var sock = server.nextPendingConnection();
-        // tcp is non-authz by construction (refused at startup if authz is
-        // configured), so no peer record, no principal, no log channel. The
-        // ttyProtocol is the default "auto": the FIRST inbound byte tells a
-        // stock telnet client (IAC) from a qorejs stream peer, so one port
-        // serves both — the Screen's AutoTty decides where bytes are consumed.
+        // No principal, no log. The first byte tells telnet from a qorejs client.
         servePeer(sock, null, function () { sock.close(); });
     });
 } else {
-    // ws / wss — one HttpServer, one endpoint. The host keeps the socket and
-    // hands the session only a QIODevice VIEW of its binary channel, so text
-    // messages stay here as the control channel (hello/welcome + logfilter)
-    // without any Session plumbing.
+    // The session gets only the binary messages, as a QIODevice. Text messages stay here.
     var { HttpServer } = require('qore:httpserver');
     server = new HttpServer();
     shared.limitServer(server);
 
-    // The wire log channel (§6.4) is OPT-IN: records still pass the host's ring
-    // and stderr chain (LogCore is process-global), so shipping them to a peer
-    // is an explicit choice. Per-session attribution (Log.trackOrigins +
-    // setOriginFilter) keeps one peer from reading another's records, and under
-    // per-peer authorization the principal's category grant clamps the
-    // subscription further — but the transport opt-in stands regardless.
+    // Off unless asked for: the log is one for the whole process. A peer gets the records of its own
+    // session, within its grant.
     var logOn = Sys.getenv("QOREJS_SERVE_LOG") === "1";
     var ownCat = logOn ? shared.discoverOwnCategory(function () { print(""); }) : "";
 
@@ -291,10 +199,7 @@ if (!startupOk) {
         try { ws.send(JSON.stringify(frame)); } catch (e) {}
     }
 
-    // The single idempotent exit for a ws peer, reached from `closed` and from a
-    // failed hello/timeout. Clears the hello timer, retires the log backend
-    // (addBackend took ownership; removeBackend is the only way to give it back)
-    // and tears down the session if one was ever created.
+    // The only exit of a ws peer. addBackend() took ownership: nothing else frees the backend.
     function dropPeer(ws, peer, why) {
         if (peer.closed) return;
         peer.closed = true;
@@ -305,19 +210,8 @@ if (!startupOk) {
         if (peer.session) teardown(peer.session, why);
     }
 
-    // Create this peer's session and, if the wire log channel is on, its private
-    // backend. The one place both paths (non-authz fast path, authz post-hello)
-    // go through, so the grant argument is the ONLY difference between them.
-    //
-    // MUST stay synchronous with respect to the frame that triggers it. The
-    // WebSocketDevice is created lazily on the first ws.device() call and only
-    // then connects binaryMessageReceived, so any binary the peer already sent —
-    // the §7.1 0x03 handshake, which the client emits right behind its hello —
-    // is delivered to nothing if this runs a turn later. QWebSocket emits
-    // messages in arrival order, so calling device() inside the text handler
-    // beats the binary signal; deferring it (a .then(), an async credential
-    // lookup) would silently drop the handshake and leave the Screen at a stale
-    // 80x24.
+    // Has to run while the hello is handled, not a turn later: binary messages are received from the
+    // first ws.device() on, and the peer sends the size of its terminal right behind the hello.
     function serveNow(ws, peer, grant) {
         var s = servePeer(ws.device(), peer,
             function (why) { sendTo(ws, peer, { t: "error", msg: why });
@@ -334,9 +228,6 @@ if (!startupOk) {
     function handleHello(ws, peer, f) {
         if (!authzConfigured) return;          // non-authz host: ignore, already served
         if (peer.role !== undefined) return;   // already authenticated; ignore re-hello
-        // lookupPrincipal, never a bare `principals[f.token]`: the token is
-        // peer-supplied and would otherwise resolve inherited Object.prototype
-        // members (see loadPrincipals).
         var entry = shared.lookupPrincipal(principals, f.token);
         if (!entry) {
             print("✋ deny hello", f.token ? "(bad token)" : "(no token)");
@@ -355,17 +246,13 @@ if (!startupOk) {
     }
 
     server.ws('/screen', function (ws) {
-        // role null  ⇒ non-authz host, full surface (today).
-        // role undef ⇒ authz host, awaiting hello (serve nothing until then).
+        // role null: no authorization configured; undefined: no hello yet, nothing is served.
         var peer = { closed: false, sendingLog: false, logBackend: null,
                      principal: null, role: authzConfigured ? undefined : null,
                      logGrant: null, helloTimer: null, session: null };
         livePeers.push(peer);
 
-        // ONE control-channel dispatcher (TEXT frames): hello (identity), then
-        // logfilter (the peer's own subscription). The tty stream is binary and
-        // never arrives here. Connected at peer creation, so it covers both the
-        // non-authz fast path and the authz post-hello path.
+        // Text messages only: hello and logfilter.
         ws.message.connect(function (text) {
             if (peer.closed) return;
             var f;
@@ -385,8 +272,6 @@ if (!startupOk) {
         ws.closed.connect(function () { dropPeer(ws, peer, "client gone"); });
 
         if (authzConfigured) {
-            // Cap the peers that have connected but not yet identified (§7's
-            // bounding, not rate limiting).
             var pending = 0;
             livePeers.forEach(function (p) { if (p.role === undefined) pending++; });
             if (pending > MAX_PENDING) {
@@ -397,18 +282,13 @@ if (!startupOk) {
                 dropPeer(ws, peer, "pending cap");
                 return;
             }
-            // Withhold the session until hello: an unauthenticated socket gets
-            // no rendered frame and no log backend. Drop it if it does not
-            // identify within the window.
+            // Until its hello a peer gets nothing.
             peer.helloTimer = setTimeout(function () {
                 print("✋ dropped — no hello within 5s");
                 try { ws.close(4001, "hello timeout"); } catch (e) {}
                 dropPeer(ws, peer, "hello timeout");
             }, 5000);
         } else {
-            // Non-authz fast path: serve immediately. (authzConfigured is false,
-            // so the principal prop is never set and the grant is null =
-            // unrestricted.)
             serveNow(ws, peer, null);
         }
     });

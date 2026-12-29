@@ -1,19 +1,10 @@
-// Shared remote-seam host plumbing — embedded as qrc:/qorejs/remote-shared.js
-// and `require(':/qorejs/remote-shared.js')`d by the four remote hosts
-// (serve-host.js, serve-state-host.js, remote-state-host.js). It holds the parts
-// that are IDENTICAL on both seams: TLS binding, the WebSocket auth gate, the
-// client's handshake options, and the per-peer log-channel wiring.
-//
-// remote-client.qml cannot `require` (it is a QML document), so it reads the
-// same env vars inline — the knobs, not the code, are the contract.
-//
-// No async/await (V4, quirk #2).
+// What the remote hosts have in common: TLS, the upgrade gate, browser logins, principals, the
+// log channel, mDNS. Required as `:/qorejs/remote-shared.js`.
 
 // ---------------------------------------------------------------- transport --
 
-// A serve host's "[host:]port" -> {host, port}, or null when it is not one. An
-// IPv6 address may stand in brackets ([::1]:4242); `host` comes back without
-// them, as listen() wants it — urlHost() puts them back for anything printed.
+// "[host:]port" -> {host, port}, or null. `host` comes without the brackets of an IPv6 address,
+// as listen() wants it; urlHost() puts them back.
 function parseBind(bind) {
     var m = /^(?:(.*):)?(\d+)$/.exec(bind);
     if (!m || Number(m[2]) > 65535) return null;         // port 0 = ephemeral
@@ -24,9 +15,8 @@ function urlHost(host) {
     return host.indexOf(":") >= 0 ? "[" + host + "]" : host;
 }
 
-// A document path -> the URL to load it from: absolute as is, else against the
-// CWD; a resource (qrc:/, :/) stays one. `%`, `#` and `?` mean something in a
-// URL, so a path that contains one must have it escaped.
+// The URL of a document: a path, against the working directory, or a resource (qrc:/, :/).
+// `%`, `#` and `?` mean something in a URL.
 function docUrl(name) {
     if (name.indexOf("qrc:") === 0) return name;
     if (name.indexOf(":/") === 0) return "qrc" + name;
@@ -34,11 +24,8 @@ function docUrl(name) {
     return "file://" + abs.replace(/[%#?]/g, encodeURIComponent);
 }
 
-// Bind `server` (a Qore.HttpServer) with TLS when QOREJS_TLS_CERT + _KEY are
-// set, plain otherwise. Returns {port, scheme, error}; port 0 means it is not
-// listening, and `error` says why when that is not the bind itself. Only one of
-// the two set is such an error: the operator asked for TLS, so plain ws is not
-// an answer.
+// {port, scheme, error}; port 0: not listening. With TLS when QOREJS_TLS_CERT and _KEY are set.
+// Only one of them is an error: who asked for TLS must not get plain ws.
 function listenOn(server, host, port) {
     var certFile = Sys.getenv("QOREJS_TLS_CERT");
     var keyFile  = Sys.getenv("QOREJS_TLS_KEY");
@@ -57,21 +44,8 @@ function listenOn(server, host, port) {
 
 // ------------------------------------------------------- behind a web server --
 
-// A browser host behind Apache or nginx (plans/033-wui-web-app.md §5.1): the
-// browser talks to the web server, which ends TLS and forwards the rest.
-//
-//   QOREJS_PUBLIC_URL     the address browsers use, e.g. https://app.example.com.
-//                         Its origin counts as listed on QOREJS_ALLOW_ORIGIN;
-//                         https makes every cookie `Secure`, although this
-//                         listener is plain http.
-//   QOREJS_TRUSTED_PROXY  comma-separated addresses whose X-Forwarded-For is
-//                         believed. Not even loopback is one by itself: any
-//                         local process could send the header.
-//   QOREJS_PROXY_USER_HEADER   the header in which the web server says who has
-//                         logged in there, e.g. X-Remote-User (proxyLogins
-//                         below). For --serve-web.
-//
-// null when unset, { error } for one that is of no use, else { url, origin, https }.
+// The address browsers use when Apache or nginx is in front (docs/wui/deploy.md): null when it is
+// not set, { error }, or { url, origin, https }.
 function publicUrl() {
     var text = Sys.getenv("QOREJS_PUBLIC_URL").trim();
     if (!text) return null;
@@ -99,6 +73,7 @@ function plainAddress(s) {
                           .replace(/^::ffff:(?=\d+\.)/, "");
 }
 
+// Not even loopback is trusted by itself: any local process could send the header.
 function trustedProxies() {
     return Sys.getenv("QOREJS_TRUSTED_PROXY").split(",").map(plainAddress)
               .filter(function (s) { return s.length > 0; });
@@ -108,10 +83,9 @@ function proxyUserHeader() {
     return Sys.getenv("QOREJS_PROXY_USER_HEADER").trim();
 }
 
-// What is wrong with these settings, or "". A host asks before it listens: a
-// proxy given by name would never match and never be missed. `takesUser`: this
-// host knows QOREJS_PROXY_USER_HEADER. One that does not must not start with it,
-// since whoever set it believes that there is a login.
+// What is wrong with these settings, or "". A proxy given by name, say, would never match.
+// `takesUser`: this host knows QOREJS_PROXY_USER_HEADER. One that does not must refuse it, since
+// whoever set it believes that there is a login.
 function proxyError(takesUser) {
     var pub = publicUrl();
     if (pub && pub.error) return pub.error;
@@ -130,10 +104,9 @@ function proxyError(takesUser) {
                            " either the web server does the login, or this host" : "";
 }
 
-// Who sent a request that arrived from `peer` with these (lowercased) headers?
-// Every proxy appends the address it was called from, so the list is read from
-// its end, as long as the one who wrote the entry is trusted. What stands left
-// of that is the client's own claim.
+// Who sent a request that arrived from `peer` with these (lowercased) headers? Every proxy
+// appends the address it was called from: the list is read from its end, as long as the one who
+// wrote the entry is trusted. The rest is the client's own claim.
 function clientAddress(peer, got) {
     var trusted = trustedProxies(), at = plainAddress(peer);
     if (trusted.indexOf(at) < 0) return String(peer || "");
@@ -169,7 +142,6 @@ function isLoopback(host) {
     return host === "localhost" || host === "::1" || /^127\./.test(host);
 }
 
-// What to tell whoever starts a host with QOREJS_PUBLIC_URL.
 function warnAboutProxy(host, log) {
     var pub = publicUrl();
     if (!pub) return;
@@ -181,7 +153,7 @@ function warnAboutProxy(host, log) {
             "count as one client");
 }
 
-// Options for a client's WebSocket.open(url, options) — credential + TLS trust.
+// For WebSocket.open(url, options).
 function clientOptions() {
     var opts = {};
     var token = Sys.getenv("QOREJS_REMOTE_TOKEN");
@@ -194,35 +166,8 @@ function clientOptions() {
 
 // ---------------------------------------------------------------------- auth --
 
-// Install the upgrade gate on `server`, if any knob asks for one. Two rules:
-//
-//   QOREJS_REMOTE_TOKEN  — require `Authorization: Bearer <token>`. A qorejs
-//                          peer sends it via clientOptions().
-//   QOREJS_ALLOW_ORIGIN  — comma-separated allow-list for browser peers. When
-//                          SET, an unlisted Origin is REFUSED (a browser can be
-//                          made to send a cookie-bearing request by any page, so
-//                          that is exactly the request we do not want to
-//                          honour), and a MISSING Origin is refused too unless a
-//                          token is also in force — otherwise the list is
-//                          bypassed by simply not sending the header. A qorejs
-//                          client sends no Origin, so pair the list with
-//                          QOREJS_REMOTE_TOKEN when both peer kinds must get in.
-//                          When UNSET the header is not consulted at all: a
-//                          token-only host authorizes by token, and a browser
-//                          cannot forge one (the WebSocket API cannot set an
-//                          Authorization header, so no third-party page can
-//                          supply it).
-//
-// With no knobs set, reachable on the port stays the only ADMISSION gate (the
-// hosts warn about it where it matters) — only the foreign-origin refusal below
-// applies.
-// Compare two strings without leaking WHERE they diverge through timing: every
-// byte of an equal-length pair is compared, with no early exit. Two honest
-// limits — the length difference is still observable (unavoidable without
-// hashing, and it only tells an attacker the token's length), and this is JS on
-// V4, so "constant time" is best-effort: the interpreter makes no such
-// guarantee. It removes the trivially exploitable prefix oracle; do not treat it
-// as a cryptographic primitive.
+// Takes as long for a wrong guess as for a nearly right one, as far as V4 lets it. The length
+// still shows.
 function constantTimeEqual(a, b) {
     if (a.length !== b.length) return false;
     var diff = 0;
@@ -231,15 +176,9 @@ function constantTimeEqual(a, b) {
     return diff === 0;
 }
 
-// Is `origin` the page this very server served, reached by an address no DNS
-// rebinding can forge? Same-origin means the Origin's host[:port] equals the
-// request's Host header — but a rebinding attack makes exactly that true for an
-// attacker's NAME (evil.example resolves to the device, so Origin and Host both
-// say evil.example). It cannot make the Host an IP literal or `localhost`: the
-// browser sends the hostname from the page URL. So only those count as
-// self-evidently same-origin — plus the device's own mDNS name(s)
-// (ownMdnsName, avahiHostName); any other name (cm4.lan) must be put on
-// QOREJS_ALLOW_ORIGIN explicitly.
+// Is `origin` this server's own page, at an address that DNS rebinding cannot forge? A rebound
+// evil.example has the same Origin and Host too, but can never be an IP literal, `localhost` or
+// our own `.local` name. Any other name has to be on QOREJS_ALLOW_ORIGIN.
 function sameOriginLiteral(origin, hostHeader) {
     var m = /^[a-z][a-z0-9+.-]*:\/\/([^/]+)$/i.exec(origin);
     if (!m || !hostHeader) return false;
@@ -248,8 +187,7 @@ function sameOriginLiteral(origin, hostHeader) {
     return literalAuthority(authority);
 }
 
-// Is host[:port] an IP literal, localhost or this device's own `.local` name —
-// a name no DNS rebinding can forge?
+// `authority`: host[:port].
 function literalAuthority(authority) {
     var hostname = authority.charAt(0) === "["
         ? authority.slice(1, authority.indexOf("]"))            // [v6]:port
@@ -260,26 +198,15 @@ function literalAuthority(authority) {
         || ownMdnsNames().indexOf(hostname) >= 0;
 }
 
-// `<hostname>.local`, the name Avahi announces for this device (first label of
-// the hostname, lowercased). Rebinding needs an attacker who controls the
-// name's resolution; `.local` resolves only by multicast on the link (RFC
-// 6762), never from public DNS, so a remote page cannot own it. A peer that
-// can answer mDNS on the link is already on the LAN and reaches the device
-// directly — trusting the name adds nothing it could not do before, exactly as
-// listing it on QOREJS_ALLOW_ORIGIN did.
+// `<hostname>.local`. Only multicast on the link resolves it (RFC 6762), never public DNS: who can
+// forge it is on the LAN already and reaches the device directly.
 function ownMdnsName() {
     var h = String(Sys.hostname() || "").toLowerCase().split(".")[0];
     return h ? h + ".local" : "";
 }
 
-// ...and the name Avahi ACTUALLY answers for, when they differ. Two devices
-// with one host name on a LAN: Avahi renames the second's host (`cm4-2.local`)
-// without touching the kernel's — the page is then reached by a name the rule
-// above does not know, and refused as foreign. So the host name is asked of
-// Avahi itself (Server.GetHostNameFqdn) — asynchronously, never on the request
-// path: a hung avahi-daemon must not hang the gate. Learned at start and
-// re-asked at most every MDNS_NAME_TTL ms (sooner after Avahi is seen running
-// again — a restart or host-name change), and only while the gate is in use.
+// The name Avahi really answers for: if another device has ours, it takes `cm4-2.local` and does
+// not tell the kernel. Asked ahead of time, never while a request waits: avahi-daemon may hang.
 var MDNS_NAME_TTL = 30000;
 var avahiName = { name: "", at: -1, pending: false };
 
@@ -292,9 +219,7 @@ function avahiHostName() {
                                    "org.freedesktop.Avahi.Server", "system");
     srv.callAsync("GetHostNameFqdn", [], function (args, err) {
         avahiName.pending = false;
-        // Accept only `<label>.local` (a trailing dot is Avahi's to add): the
-        // argument for trusting the name is that it resolves by multicast on
-        // the link, true for no other domain.
+        // Only `<label>.local` can be trusted, see ownMdnsName(). The dot at the end is Avahi's.
         var fqdn = !err && args && String(args[0] || "").toLowerCase().replace(/\.$/, "");
         avahiName.name = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.local$/.test(fqdn || "")
             ? fqdn : "";
@@ -313,19 +238,15 @@ function ownMdnsNames() {
     return names;
 }
 
-// Avahi is (again) running: its host name may have changed meanwhile — ask
-// again on the next check instead of after the TTL.
+// Avahi was started again or has a new name.
 function forgetAvahiHostName() {
     avahiName.at = -1;
 }
 
-// May a page REQUEST (a navigation: no Origin header) be answered with the
-// document's own content? Same reasoning as sameOriginLiteral, for the Host
-// header alone: a rebinding attacker's page reads whatever its same-origin
-// fetch of http://evil.example:port/ returns, and that request carries
-// `Host: evil.example`. Served by IP literal, localhost, or a host named on
-// QOREJS_ALLOW_ORIGIN — anything else gets the empty shell, whose content
-// then arrives over the (Origin-checked) WebSocket. (plans/020-wui.md §9.13b)
+// May a page request, which has no Origin, be answered with the content of the document? Not
+// under a name that may be rebound (see sameOriginLiteral), whose page could read it. That gets
+// the empty shell, and the content comes over the WebSocket, whose Origin is checked
+// (plans/020-wui.md §9.13b).
 function trustedHost(got) {
     var host = String(got["host"] || "").toLowerCase();
     if (!host) return false;
@@ -336,8 +257,7 @@ function trustedHost(got) {
     });
 }
 
-// QOREJS_ALLOW_ORIGIN, parsed, and the origin of QOREJS_PUBLIC_URL. Read per
-// call (cheap) so the gate and the session layer can never disagree about the list.
+// QOREJS_ALLOW_ORIGIN and the origin of QOREJS_PUBLIC_URL.
 function allowedOrigins() {
     var list = (Sys.getenv("QOREJS_ALLOW_ORIGIN") || "").split(",")
                  .map(function (s) { return s.trim(); })
@@ -347,49 +267,34 @@ function allowedOrigins() {
     return list;
 }
 
-// Header names are case-insensitive on the wire; every policy here reads a
-// lowercased copy.
 function lowerHeaders(h) {
     var got = {};
     for (var k in (h || {})) got[String(k).toLowerCase()] = h[k];
     return got;
 }
 
-// May a BROWSER request carrying this (lowercased) header set act on this
-// device? Its Origin must be present, and be the device's own page (by IP
-// literal / localhost — see sameOriginLiteral) or on the allow-list. Used for
-// everything a cookie authenticates: the upgrade, login, logout.
+// May a browser with these (lowercased) headers act on this device? For everything a cookie
+// authenticates: the upgrade, login, logout.
 function browserOriginOk(got) {
     var origin = got["origin"] || "";
     if (!origin) return false;
     return sameOriginLiteral(origin, got["host"]) || allowedOrigins().indexOf(origin) >= 0;
 }
 
-// The gate is installed on every host, even with no knobs set, for ONE rule: a
-// browser peer from a FOREIGN origin is refused. Without it, any web page the
-// operator happens to visit can open a WebSocket to a LAN device and drive it
-// (cross-site WebSocket hijacking) — the browser is the pivot onto a network
-// the attacker cannot reach. A peer that sends no Origin (every qorejs client)
-// is untouched. Returns true only when a real admission gate (token or
-// allow-list) is configured — the hosts warn on `false`.
+// The gate in front of every WebSocket. Returns whether a token or a list of origins is set; the
+// hosts warn if not.
 //
-// `sessions` (optional, from webSessions below) adds the BROWSER credential: a
-// session cookie issued by the host's login route. A browser cannot send an
-// Authorization header on a WebSocket handshake, so on a host with any
-// credential configured the cookie is how a browser gets in — accepted only
-// alongside an acceptable Origin (a cookie rides every request the browser
-// makes to this host, whoever's page made it; SameSite=Strict is the first line,
-// the Origin check the second). On such a host a browser WITHOUT a valid
-// session is refused here (401), before any socket exists — its client probes
-// /_qore/session to tell that apart from a device that is simply down.
-//
-// `helloIdentifies` (the state seam only, whose protocol has an in-band
-// `hello`): a browser from an EXPLICITLY allow-listed foreign Origin may pass
-// without a session and identify by `hello` instead — the wasm client
-// (plans/027-wui-local-home.md §6) is such a browser, with a token in hand. Safe
-// against hijacking because the hello token, unlike a cookie, is never sent
-// on a page's behalf. The device's own page is not exempt: it keeps the
-// refuse-then-login flow. Never pass it from a host without `hello`.
+// - A browser on a foreign page is refused even without any setting: a page the operator happens
+//   to visit could drive a device on the LAN. Peers without an Origin (qorejs clients) pass.
+// - QOREJS_REMOTE_TOKEN: `Authorization: Bearer`, which a browser cannot send with a WebSocket.
+// - QOREJS_ALLOW_ORIGIN: an Origin that is not listed is refused. So is none at all, unless there
+//   is a token too: leaving it out would be the way around the list.
+// - `sessions` (webSessions, proxyLogins): a login instead of the token, only from an acceptable
+//   Origin, since a browser sends the cookie whoever's page asks. Without a login it gets 401, and
+//   learns from /_qore/session that this is the reason.
+// - `helloIdentifies`, only for a protocol with `hello`: a browser from a listed foreign Origin
+//   passes without a session. Unlike a cookie, a hello is never sent on a page's behalf. The
+//   device's own page has to log in.
 function installAuth(server, warn, sessions, helloIdentifies) {
     var token   = Sys.getenv("QOREJS_REMOTE_TOKEN");
     var origins = allowedOrigins();
@@ -399,9 +304,7 @@ function installAuth(server, warn, sessions, helloIdentifies) {
         var got = lowerHeaders(req.headers);
 
         var origin = got["origin"] || "";
-        // The login of the web server in front comes with every request of the
-        // browser, whoever's page made it, as a cookie does. So the Origin has to be
-        // right, and there is no other way in.
+        // As with a cookie, the browser sends this login whoever's page asks.
         if (sessions && sessions.byProxy) {
             if (!browserOriginOk(got)) {
                 if (warn) warn("refused upgrade: " + (origin ? "origin " + origin : "no origin header"));
@@ -413,25 +316,13 @@ function installAuth(server, warn, sessions, helloIdentifies) {
             }
             return true;
         }
-        // A browser on the device's own page, addressed by IP literal or
-        // localhost: always allowed (Origin-wise — a credential still applies).
         var ownPage = origin && sameOriginLiteral(origin, got["host"]);
         if (origin && !ownPage && !token && origins.length === 0) {
             if (warn) warn("refused upgrade: foreign origin " + origin +
                            " (add it to QOREJS_ALLOW_ORIGIN to allow it)");
             return { status: 403, reason: "origin not allowed" };
         }
-        // A PRESENT origin must be listed — but ONLY when a list exists. With no
-        // QOREJS_ALLOW_ORIGIN the list is not "deny everything", it is "this
-        // knob is not in use": an Origin-sending peer (some non-browser
-        // WebSocket libraries send one) is then authorized by its token alone.
-        // A BROWSER cannot use the token (no Authorization header on a WebSocket
-        // handshake); it authenticates by session cookie instead (below).
-        // An ABSENT origin is only tolerated when a token is in force — the
-        // token is then what authenticates the peer, and a qorejs client (which
-        // sends no Origin) still gets in. With an allow-list as the ONLY gate,
-        // omitting the header would otherwise bypass it entirely, which is
-        // exactly the request a curl/script peer makes.
+        // No list: the setting is not in use, and the token decides.
         if (origin && origins.length > 0) {
             if (!ownPage && origins.indexOf(origin) < 0) {
                 if (warn) warn("refused upgrade: origin " + origin);
@@ -441,9 +332,8 @@ function installAuth(server, warn, sessions, helloIdentifies) {
             if (warn) warn("refused upgrade: no origin header");
             return { status: 403, reason: "origin required" };
         }
-        // The cookie counts only from an acceptable Origin — never from a
-        // foreign page (which a token-only host otherwise lets through to the
-        // Bearer check) and never from an Origin-less peer.
+        // A host with only a token lets foreign pages and peers without an Origin come this far.
+        // Their cookie does not count.
         var session = (sessions && sessions.enabled && browserOriginOk(got))
             ? sessions.whoIs(req.remoteAddress, got) : null;
         if (token) {
@@ -454,11 +344,7 @@ function installAuth(server, warn, sessions, helloIdentifies) {
                 return { status: 401, reason: "unauthorized" };
             }
         } else if (sessions && sessions.enabled && origin && !session) {
-            // A per-principal host with no legacy token: a qorejs peer (no
-            // Origin) identifies by `hello` behind this gate, and so may a
-            // browser the operator allow-listed (helloIdentifies, above). Any
-            // other browser has no token to say hello with — its identity IS
-            // the cookie.
+            // A qorejs peer, which has no Origin, says `hello` behind this gate.
             if (helloIdentifies && !ownPage && origins.indexOf(origin) >= 0)
                 return true;
             if (warn) warn("refused upgrade: browser with no valid session (" + origin + ")");
@@ -471,33 +357,19 @@ function installAuth(server, warn, sessions, helloIdentifies) {
 
 // --------------------------------------------------------------- web session --
 
-// Browser sessions (plans/020-wui.md §9.9a): a login route trades a credential the
-// deployment already knows (a QOREJS_REMOTE_TOKENS/ACL token, or the legacy
-// QOREJS_REMOTE_TOKEN as the full-surface "@") for an HttpOnly cookie, so the
-// token never has to live where page script can read it.
+// Browser sessions (docs/tui/15-device-state.md, "Browser login"): a token is traded for an
+// HttpOnly cookie, which scripts of the page cannot read.
 //
-// Cookie value: v1.<principal, URI-encoded>.<expiry, epoch s>.<mac>
+//   v1.<principal, URI-encoded>.<expiry, epoch s>.<mac>
 //   mac = HMAC-SHA256(key, "v1\n" + principal + "\n" + expiry + "\n" + token)
-// The principal's CURRENT token is folded into the MAC, so rotating a token (a
-// restart with new config) also kills every cookie issued against the old one;
-// dropping a principal kills them by lookup. `key` is QOREJS_WEB_SECRET if set
-// (sessions then survive a restart), else 32 random bytes per process (a device
-// restart logs every browser out — the page shows its login form again).
 //
-// The cookie NAME carries the port: browsers scope cookies by host, not port, so
-// two devices behind one address would otherwise overwrite each other's session.
-//
-// A session is checked when a socket OPENS. An open socket outlives the
-// cookie's expiry (and a logout in another tab); the next reconnect is what
-// asks again.
-//
-//   QOREJS_WEB_SECRET        HMAC key (string); default random per process
-//   QOREJS_WEB_SESSION_TTL   cookie lifetime in seconds (default 43200 = 12 h)
+// The token is in the MAC, so a new one ends the sessions of the old one. The name of the cookie
+// has the port in it: cookies belong to a host whatever the port, and two devices behind one
+// address would overwrite each other's. It is checked when a socket opens; an open one outlives
+// expiry and logout.
 function webSessions(principalSet) {
-    // principal -> [{ entry, token }], one per credential: a principal may hold
-    // several (two operators, a token being rotated). Null-prototype +
-    // own-property lookups, for the reason loadPrincipals spells out (the
-    // principal name comes off a peer-supplied cookie).
+    // principal -> [{ entry, token }]: one may have several tokens. No prototype: the name comes
+    // from a cookie, see loadPrincipals().
     var byPrincipal = Object.create(null);
     var count = 0;
     function admit(entry, token) {
@@ -541,8 +413,7 @@ function webSessions(principalSet) {
     }
 
     return {
-        // Any credential configured ⇒ a browser needs a session. None ⇒ the
-        // device is open to whoever reaches it, and login has nothing to check.
+        // Without credentials the device is open, there is nothing to log in to.
         enabled: count > 0,
         ttl: ttl,
         setListener: function (p, isSecure) { port = p; secure = !!isSecure; },
@@ -567,8 +438,7 @@ function webSessions(principalSet) {
         verify: function (cookieHeader) {
             var v = cookieValue(cookieHeader);
             if (!v) return null;
-            // Split from the right: the MAC and expiry are fixed-shape, the
-            // principal may itself contain dots.
+            // From the right: the principal may have dots.
             var m = v.lastIndexOf("."), x = v.lastIndexOf(".", m - 1);
             if (v.slice(0, 3) !== "v1." || x < 3 || m < 0) return null;
             var principal;
@@ -582,22 +452,18 @@ function webSessions(principalSet) {
             return rec ? rec.entry : null;
         },
 
-        // Who sent a request that arrived from `peer` with these (lowercased)
-        // headers? The principal entry, or null.
+        // The entry of who sent a request from `peer` with these (lowercased) headers, or null.
         whoIs: function (peer, got) { return this.verify(got["cookie"]); },
 
         clearCookie: function () { return name() + "=" + attrs(0); }
     };
 }
 
-// The login of the web server in front (plans/033-wui-web-app.md §5.4), in place of
-// webSessions(): Apache or nginx has found out who it is and says so in a header,
-// QOREJS_PROXY_USER_HEADER. null when that is not set.
+// In place of webSessions() when the web server in front does the login and says who it is in the
+// header QOREJS_PROXY_USER_HEADER (docs/wui/deploy.md). null when that is not set.
 //
-// The header counts only from a peer on QOREJS_TRUSTED_PROXY. A request without a
-// name is refused and never anonymous. The web server has to SET the header: one
-// that adds its own beside what the visitor sent makes a list of two, and since a
-// list looks like a name with a comma, such a name is refused as well.
+// The header counts only from a peer on QOREJS_TRUSTED_PROXY. The web server has to replace it: if
+// it adds to what the visitor sent, the two arrive as a list. So a name with a comma is refused.
 function proxyLogins() {
     var header = proxyUserHeader();
     if (!header) return null;
@@ -621,29 +487,15 @@ function proxyLogins() {
     };
 }
 
-// Browser login routes (plans/020-wui.md §9.9a), shared by --serve-state and
-// --serve-web. All three answer JSON; explicit routes beat a /_qore/ static
-// mount.
-//   POST /_qore/login    {"token": "..."} (or token=... form-encoded)
-//                        -> 200 {principal, role} + Set-Cookie | 401
-//   POST /_qore/logout   -> 200 + an expired Set-Cookie
-//   GET  /_qore/session  -> 200 {auth:"none"} on a host with no credentials,
-//                           200 {auth:"session", principal, role} with a
-//                           valid cookie, else 401 {auth:"required"}
-// With proxyLogins() the first two are 404, and the third is {auth:"proxy", principal},
-// or 401 {auth:"proxy"}.
-// A browser client calls /session after a connect that failed before any frame
-// arrived: a 401 tells "you need to log in" apart from "the server is down",
-// which a browser's WebSocket API cannot (both are a bare 1006).
+// /_qore/login, /_qore/logout and /_qore/session (docs/tui/15-device-state.md, "Browser login").
+// With proxyLogins() the first two are 404, the third is {auth:"proxy", principal} or 401.
 function installWebLogin(server, sessions, log) {
     function json(status, obj, headers) {
         return { status: status, type: "application/json",
                  headers: headers || {}, body: JSON.stringify(obj) };
     }
     function originRefused(req) {
-        // Login and logout act on the session, so they get the upgrade's Origin
-        // rule; a request without an Origin (curl, a script) is accepted, since
-        // only a browser carries an ambient cookie a foreign page could abuse.
+        // Without an Origin it is not a browser, whose cookie a foreign page could use.
         var got = lowerHeaders(req.headers);
         return !!got["origin"] && !browserOriginOk(got);
     }
@@ -663,8 +515,7 @@ function installWebLogin(server, sessions, log) {
         var ok = sessions.login(tokenFrom(req));
         if (!ok) {
             log("✋ login refused from", (req.headers && (req.headers["Origin"] || req.headers["origin"])) || "(no origin)");
-            // A failed guess costs the guesser a beat. Serial guessing only —
-            // this is not rate limiting (plans/021-remote-authz.md §7, deferred).
+            // Slows down guessing one after the other, no more (plans/021-remote-authz.md §7).
             return new Promise(function (resolve) {
                 setTimeout(function () { resolve(json(401, { error: "unauthorized" })); }, 300);
             });
@@ -693,46 +544,17 @@ function installWebLogin(server, sessions, log) {
 
 // ------------------------------------------------------------------ identity --
 
-// Per-peer authorization is layered ON TOP of the upgrade gate (installAuth):
-// admission answers "may this peer open a socket"; identity answers "who is it
-// and what may it touch". The credential traverses the application channel as a
-// `hello` frame (plans/021-remote-authz.md §2), not the upgrade verdict — correlating
-// the two needs C++ this layer can simply not need.
+// QOREJS_REMOTE_TOKENS or _ACL (docs/tui/15-device-state.md) -> { configured, byToken, error }. The
+// name of a principal is its role. With QOREJS_REMOTE_TOKEN alone `configured` is false: no hello,
+// everything allowed. Beside one of the two its holder is the principal "@", who may do everything;
+// otherwise the peer would pass the upgrade gate and fail at the hello.
 //
-// Deployment supplies the role (principal → role); the document supplies the
-// rule (member → required role, via its `_acl`). For v1 principal == role (flat
-// roles, compared by name): a token names the principal and that name IS the one
-// role it holds. The legacy single QOREJS_REMOTE_TOKEN, when it is set BESIDE
-// multi-principal config, is admitted here as the "@" full-surface principal
-// (bypasses `_acl`) — without it the upgrade gate (which knows only that token)
-// would admit the legacy peer and then the hello table would reject it, locking
-// out the one configuration that has both a gate and roles.
+// `byToken` has no prototype and is asked through lookupPrincipal() only: the key comes from a peer,
+// and "constructor" would find a function, a principal without a role and without a limit to the
+// log records it gets.
 //
-//   QOREJS_REMOTE_TOKENS='admin:s3cr3t,ops:0psT0ken,ro:public'   env, principal:credential
-//   QOREJS_REMOTE_ACL=/etc/qorejs/device-acl.json                 JSON, supersedes env:
-//        { "admin": {"token":"s3cr3t","log":["*"],"src":true},
-//          "ops":   {"token":"0psT0ken","log":["net","ops.*"]},
-//          "ro":    {"token":"public"} }
-// `log` = category globs the principal may subscribe to (absent ⇒ none); `src`
-// grants the source-serving capability (absent ⇒ false).
-//
-// Returns { configured, byToken, error }. `configured` is true only when one of
-// the two multi-principal knobs is set — the legacy single token does NOT set it
-// on its own, so the host's hello/projection path stays off and today's behavior
-// holds. `warn` (optional) reports a malformed entry: a typo'd principal must be
-// visible at startup, not silently absent for the lifetime of the deployment.
-//
-// `byToken` is a NULL-PROTOTYPE object on purpose. A peer's token is the lookup
-// KEY, so on a plain `{}` a token of "constructor"/"toString"/"__proto__" hits an
-// inherited Object.prototype member: the lookup returns a truthy function, the
-// peer is welcomed with an undefined role, its hello timeout is cleared and its
-// log backend is attached with an undefined (⇒ unrestricted) grant. Callers must
-// still go through lookupPrincipal, which re-checks ownership and shape.
-//
-// A knob that is set but yields no principal at all (a bare token without
-// "principal:", an ACL without usable entries) is an error, not an empty table:
-// the operator asked for a login, and a host that derives "is a login needed"
-// from the number of credentials (webSessions) would otherwise serve everyone.
+// A setting that names no principal is an error, not an empty table: webSessions() would take that
+// for "no login needed" and serve everybody. `warn` is told of entries that are ignored.
 function loadPrincipals(warn) {
     var byToken = Object.create(null);
     function loaded(knob) {
@@ -743,8 +565,6 @@ function loadPrincipals(warn) {
     }
     function note(msg) { if (warn) warn(msg); }
     function admitLegacy(configured) {
-        // Only meaningful beside multi-principal config: alone, the legacy token
-        // leaves `configured` false and the whole identity layer off.
         if (!configured) return;
         var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
         if (!legacy) return;
@@ -775,8 +595,7 @@ function loadPrincipals(warn) {
                 principal: principal, role: principal,
                 logGrant: (entry && Array.isArray(entry.log)) ? entry.log : [],
                 src: !!(entry && entry.src),
-                // The SCREEN seam's principal→document map (§6 knob 2); the
-                // STATE seam does not read it. null ⇒ argv-doc fallback.
+                // The document --serve shows this principal; null: the one of the command line.
                 doc: (entry && entry.doc) ? entry.doc : null
             };
         }
@@ -807,32 +626,28 @@ function loadPrincipals(warn) {
     return { configured: false, byToken: byToken, error: null };
 }
 
-// Most peers that may hold a socket without having identified themselves yet
-// (QOREJS_MAX_PENDING): default 8, 0 = no cap, anything unusable = the default.
+// How many peers may hold a socket without having said hello. With QOREJS_REMOTE_TOKENS alone there
+// is no upgrade gate: whoever reaches the port could hold any number of them and try tokens.
+// 0: no limit, unusable: the default.
 function maxPending() {
     var n = parseInt(Sys.getenv("QOREJS_MAX_PENDING") || "8", 10);
     return n === 0 ? Infinity : n > 0 ? n : 8;
 }
 
-// An environment variable in MiB, as bytes: 0 = -1 (no limit), anything unusable =
-// the default.
+// A size in MiB, as bytes. 0: no limit (-1), unusable: the default.
 function mebibytes(name, dflt) {
     var n = parseFloat(Sys.getenv(name) || dflt);
     return n === 0 ? -1 : Math.round((n > 0 ? n : dflt) * 1024 * 1024);
 }
 
-// What one peer of a serve host may make it hold in memory. Peers are strangers
-// until they have said hello, so this is less than HttpServer allows by itself.
+// What a peer, a stranger until its hello, can make a host hold in memory.
 function limitServer(server) {
     server.setMaximumBodySize(64 * 1024);           // a login form, the largest there is
     server.setMaxAllowedIncomingMessageSize(mebibytes("QOREJS_MAX_MESSAGE", 4));
     server.setMaximumBacklog(mebibytes("QOREJS_MAX_BACKLOG", 8));
 }
 
-// The ONLY way to resolve a peer-supplied token. Own-property lookup (never an
-// inherited Object.prototype member, see loadPrincipals) plus a shape check, so
-// nothing downstream can end up with an undefined role or an undefined — i.e.
-// unrestricted — log grant. Returns the entry or null.
+// The entry for a peer's token, or null. The only way to ask, see loadPrincipals().
 function lookupPrincipal(byToken, token) {
     if (typeof token !== "string" || !token.length) return null;
     if (!Object.prototype.hasOwnProperty.call(byToken, token)) return null;
@@ -843,14 +658,10 @@ function lookupPrincipal(byToken, token) {
 
 // ----------------------------------------------------------------------- log --
 
-// The category a record logged BY THIS HOST lands in. Not "default": a qrc-
-// embedded host's records are filed under the host file's stem by inference
-// (quirk #35), so discover it instead of hardcoding a name a rename would break.
-// `probe` MUST be a closure defined in the CALLING file — the category is
-// inferred from the emitting frame's source (quirk #35), so a probe emitted from
-// THIS file would discover "remote-shared" and mute the wrong category, letting
-// the caller's narration onto the wire. That is not theoretical: it is exactly
-// what the extraction of this function broke first time round.
+// The log category of the calling file. It comes from the name of the file that logs (quirk #35),
+// so `probe` has to be a closure of the caller. Only at startup, before there is a client or a
+// Worker: a record of another thread could be the last one in the ring, and would not reach the
+// terminal.
 function discoverOwnCategory(probe) {
     Log.muteChain(true);             // the probe must not reach the terminal
     probe();                         // one record, into the ring
@@ -860,19 +671,14 @@ function discoverOwnCategory(probe) {
     return tail ? tail.category : "default";
 }
 
-// Keep a backend from shipping this host's own narration (frame echoes name
-// methods, arguments and paths) — and from feeding back, one record per hop.
+// What a host prints must not go to a peer: it names methods, arguments and paths, and each record
+// sent would make the next one.
 function muteOwn(backend, ownCategory) {
     backend.setFilter(ownCategory, "off");
     backend.setFilter("default", "off");
 }
 
-// A category glob → anchored RegExp. "*" alone is the wildcard; we do not borrow
-// Qt's full regex syntax (the keys are operator-chosen category names). Every
-// other regex metacharacter is escaped — `.` above all, since it is the ONE that
-// occurs in a normal category name ("ops.net"): unescaped it matches any
-// character, so the grant would silently cover "opsXnet" too. Over-deny is safe,
-// over-grant is the leak.
+// "*" is the only wildcard. The rest is escaped, "." above all: "ops.net" is not "opsXnet".
 function grantGlobToRegex(g) {
     var s = "";
     for (var i = 0; i < g.length; i++) {
@@ -884,11 +690,8 @@ function grantGlobToRegex(g) {
     return new RegExp("^" + s + "$");
 }
 
-// Does `grant` (an array of category globs, or null/undefined = unrestricted)
-// cover a peer-requested filter key? "*" in the grant allows everything; else a
-// key is covered only if some grant glob matches it. A peer key that is broader
-// than the grant ("*" or "ops.*" when only "ops.net" is granted) is NOT covered
-// and must be forced off — over-deny is safe, under-deny is the leak (§4.4).
+// Does `grant` (category globs, null: everything) cover this filter key of a peer? One that is
+// broader than the grant, "ops.*" for "ops.net", is not covered.
 function grantAllows(grant, key) {
     if (!grant) return true;                       // null/undefined ⇒ unrestricted
     if (grant.indexOf("*") >= 0) return true;
@@ -897,9 +700,8 @@ function grantAllows(grant, key) {
     return false;
 }
 
-// Attach a per-peer log backend that frames records onto `send(text)`. Returns
-// the backend (hand it to Log.removeBackend when the peer goes). `grant` is the
-// principal's category grant (null ⇒ unrestricted; [] ⇒ nothing).
+// The backend that sends log records to a peer, for Log.removeBackend() when it goes. `grant`:
+// category globs, null: everything, []: nothing.
 function attachLogBackend(peer, send, ownCategory, grant) {
     var b = Log.callbackBackend(function (rec) {
         if (peer.closed || peer.sendingLog) return;
@@ -908,24 +710,17 @@ function attachLogBackend(peer, send, ownCategory, grant) {
         peer.sendingLog = false;
     });
     muteOwn(b, ownCategory);
-    // A named principal (grant not null, no "*") sees nothing until it narrows
-    // to a granted category — the process default would otherwise reach it.
+    // Nothing until the peer asks for a category it was granted.
     if (grant && grant.indexOf("*") < 0) b.setDefaultLevel("off");
     Log.addBackend(b);
     return b;
 }
 
-// Apply a client's {t:"logfilter"} subscription to its own backend. Filters are
-// ADDITIVE and an exact key beats a mute, so the self-mute is re-asserted LAST —
-// a peer must not be able to un-mute what the host chose not to publish. The
-// `grant` (the principal's category grant, or null) is enforced AFTER that: any
-// peer-requested key the grant does not cover is forced off, and the default is
-// forced off unless the grant is "*", so the subscription can only narrow what
-// the principal was already allowed (§4.4).
+// A peer's {t:"logfilter"}. An exact key beats a mute, so muteOwn() comes after the peer's own
+// filters, and the grant last.
 function applyLogFilter(backend, frame, ownCategory, grant) {
     if (!backend) return;
-    // A level the backend does not know throws; from a peer it changes nothing, and what
-    // comes below must not be left out for it.
+    // An unknown level throws. It is ignored: what comes below has to run.
     function peer(set) { try { set(); } catch (e) {} }
     backend.clearFilters();
     if (frame["default"]) peer(() => backend.setDefaultLevel(frame["default"]));
@@ -939,9 +734,7 @@ function applyLogFilter(backend, frame, ownCategory, grant) {
     }
 }
 
-// Client side: a record from the OTHER process enters this one's dispatch plane
-// (ring, backends, LogView) under a prefixed category, so `dev.*` addresses the
-// whole remote half in one filter key.
+// A record of the other process, in this one's log as `dev.<category>`.
 function injectRemoteRecord(rec, prefix) {
     Log.inject({ level: rec.level, category: (prefix || "dev.") + rec.category,
                  file: rec.file, line: rec.line, time: rec.time, msg: rec.msg });
@@ -949,33 +742,11 @@ function injectRemoteRecord(rec, prefix) {
 
 // --------------------------------------------------------------- discovery --
 
-// mDNS / DNS-SD (plans/027-wui-local-home.md §6): announce a bound host as
-// `_qorejs._tcp` through Avahi on the system D-Bus (the dlopen'd Qore.DBus
-// plugin), so a phone or a native client finds `<hostname>.local:<port>`
-// without knowing the IP. TXT: `mode=` (state | web | screen) and `scheme=`
-// (ws | wss | tcp — wss means the page is https).
+// A host announces itself as `_qorejs._tcp` through Avahi (docs/tui/14-remote.md). Without the DBus
+// plugin or Avahi that costs one line of log, never the host.
 //
-//   QOREJS_MDNS        unset: announce when bound to a wildcard address (the
-//                      host is meant to be reachable); never for a specific or
-//                      loopback address. 0: never. 1: always (even then).
-//   QOREJS_MDNS_NAME   instance name; default "<hostname> (<mode>)".
-//
-//
-// A specific (non-loopback) bind is announced on the interface that owns the
-// address only, and over that address family only: a client on another link,
-// or resolving the other family, would be handed an address nothing listens
-// on. Finding the interface needs the Qore.Network plugin; without it (or for
-// a host name) the announcement covers every interface. Avahi does not run on
-// loopback, so a loopback bind (QOREJS_MDNS=1) stays on every interface too.
-//
-// Best effort: no plugin, no Avahi or a refused registration costs one log
-// line, never the host. Avahi renames on a name collision ("… #2") — the
-// rename is logged. Entries vanish when this process exits (Avahi drops a
-// client's groups with its bus connection). Avahi coming and going is
-// followed (NameOwnerChanged): one that starts after the host — boot order on
-// a device — or restarts gets the entry (again). A host-name change in Avahi
-// (its Server state leaves "running") resets the entry and registers it again
-// once running, so the SRV record names the new host.
+// An address is announced on its own interface and for its own family only: elsewhere a client would
+// be handed one where nothing listens. Avahi does not run on loopback.
 
 function mdnsScope(host, log) {
     var every = { iface: -1, proto: -1, where: "" };
@@ -1010,8 +781,7 @@ function announceMdns(mode, host, port, scheme, log) {
     var name = Sys.getenv("QOREJS_MDNS_NAME") || (Sys.hostname() + " (" + mode + ")");
     var txt = ["mode=" + mode, "scheme=" + scheme];
     var scope = mdnsScope(host, log);
-    // The wrappers subscribed for the present Avahi instance: the group of one that
-    // went away is dead, and a restarted one may hand out the same object path.
+    // Of the present Avahi: the group of one that is gone is dead, and the next may reuse its path.
     var heard = [];
     var watching = false;   // NameOwnerChanged subscribed: a later Avahi is seen
 
@@ -1033,9 +803,8 @@ function announceMdns(mode, host, port, scheme, log) {
         var group = new D.QDBusInterface(AVAHI, String(path[0]), AVAHI + ".EntryGroup", "system");
         var renames = 0;
         var added = false;      // the entry is in the group (Reset clears it)
-        // A taken name: ask Avahi for the next one ("… #2") and register again.
-        // Two ways to learn it: AddService fails at once for a name this host
-        // already announces; StateChanged says 3 for one another host has.
+        // The name is taken: by this host, then AddService fails, or by another, then StateChanged
+        // says 3.
         function rename() {
             var alt = ++renames <= 10 ? srv.call("GetAlternativeServiceName", [name], "s") : undefined;
             if (!alt) {
@@ -1049,9 +818,7 @@ function announceMdns(mode, host, port, scheme, log) {
             return register();
         }
         function register() {
-            // interface/protocol -1 = every interface, IPv4 + IPv6 (or the
-            // bound address's, see mdnsScope); empty domain and host =
-            // Avahi's defaults (.local, this host's own name).
+            // -1: every interface, both families. Empty domain and host: Avahi's defaults.
             if (!group.call("AddService", [scope.iface, scope.proto, 0, name, "_qorejs._tcp",
                                            "", "", port, txt], "iiussssqaay")) {
                 if (/collision/i.test(group.lastError())) return rename();
@@ -1065,8 +832,7 @@ function announceMdns(mode, host, port, scheme, log) {
             }
             return true;
         }
-        // EntryGroup states: 0 uncommitted, 1 registering, 2 established,
-        // 3 collision, 4 failure.
+        // 0 uncommitted, 1 registering, 2 established, 3 collision, 4 failure.
         group.subscribe("StateChanged", function (args) {
             var state = args[0];
             if (state === 2) {
@@ -1078,9 +844,8 @@ function announceMdns(mode, host, port, scheme, log) {
                 log("mDNS: announcement failed: " + (args[1] || "unknown error"));
             }
         });
-        // Server states: 1 registering, 2 running, 3 collision (of the host
-        // name), 4 failure. Leaving "running" withdraws the host's records;
-        // an entry registered before would keep naming the old host.
+        // 1 registering, 2 running, 3 collision (of the host name), 4 failure. An entry from before
+        // it left "running" names the old host.
         srv.subscribe("StateChanged", function (args) {
             var state = args[0];
             if (state === 2) {
@@ -1095,7 +860,7 @@ function announceMdns(mode, host, port, scheme, log) {
             }
         });
         heard = [srv, group];
-        // Avahi still establishing its host name: wait for "running".
+        // Not running yet: StateChanged goes on from here.
         var st = srv.call("GetState");
         if (st && st[0] !== 2) return true;
         return register();
@@ -1120,25 +885,9 @@ function announceMdns(mode, host, port, scheme, log) {
     return announce();
 }
 
-// The address of a browser host's page as a QR code on the console: a phone
-// has no way to find a device on the LAN by itself (`--discover` and
-// `mdns:` are qorejs-client only), and typing
-// `https://cm4-2.local:4242/` on it is the worst part of a first visit. The
-// host prints the code when it starts; the camera does the typing.
-//
-//   QOREJS_QR   0: never. "inverse": the light modules drawn, for a dark
-//               background (the default assumes dark ink on light).
-//
-// One code per address a phone could use (pageAddresses). Best effort: a
-// URL too long to encode costs one line with the plain address, never the
-// host.
-//
-// [{ where, url }]: one entry per address a phone could reach. A specific
-// bind is the one address; a wildcard bind is every up, running, non-loopback
-// interface with an IPv4 address (link-local 169.254/16 only when an
-// interface has nothing better) — a device on both Ethernet and Wi-Fi is
-// reached by a phone on either. No Qore.Network, or no address yet (boot
-// order): the device's own mDNS name.
+// [{ where, url }]: where a phone could reach the page. The address that is bound, else one IPv4
+// address per interface that runs, 169.254/16 only if it has no other. Without Qore.Network, or
+// before there is an address, the `.local` name.
 function pageAddresses(host, port, scheme) {
     function url(name) {
         return (scheme === "wss" ? "https" : "http") + "://" +
@@ -1184,8 +933,7 @@ function printPageQr(host, port, scheme, log) {
     return true;
 }
 
-// The client side: find announced hosts. Both need the Qore.DBus plugin and
-// Avahi; failures throw an Error whose message is the whole story.
+// Throws an Error with a text for the user when the plugin or Avahi is missing.
 function avahiServer() {
     var D;
     try { D = require('qore:dbus'); }
@@ -1198,7 +946,7 @@ function avahiServer() {
     return { D: D, srv: srv };
 }
 
-// TXT records arrive as byte arrays (ArrayBuffer or number arrays) -> {k: v}.
+// TXT records -> {k: v}. Each is bytes: an ArrayBuffer or an array of numbers.
 function txtRecords(list) {
     var out = {};
     (list || []).forEach(function (rec) {
@@ -1211,9 +959,7 @@ function txtRecords(list) {
     return out;
 }
 
-// Everything here is the announcer's word, and any machine on the link can
-// announce any name. The scheme lands in the URL, so only a known one passes;
-// what a client may do with it is announcedLinkError's business.
+// All of it is the word of a stranger: any machine on the link can announce any name.
 function resolvedHost(r) {
     var txt = txtRecords(r[9]);
     var h = { name: r[2], host: r[5], address: r[7], port: r[8],
@@ -1223,11 +969,8 @@ function resolvedHost(r) {
     return h;
 }
 
-// May a client connect to an announced host the way it announced itself?
-// Returns the reason why not, or "". A client with a TLS knob set expects wss
-// (the rule for an address without a scheme, remote-state-host.js), and an
-// announcement must not talk it out of that: whoever answers first with
-// `scheme=ws` would get its tokens in clear text.
+// Why a client must not connect to a host in the way it was announced, or "". With a TLS setting
+// only wss will do: whoever answers first with `scheme=ws` would get the tokens in clear text.
 function announcedLinkError(h) {
     var o = clientOptions();
     if (h.scheme === "wss" || !(o.caFile || o.insecure)) return "";
@@ -1236,13 +979,9 @@ function announcedLinkError(h) {
            " — not connecting (to connect without TLS anyway, give the address: " + h.url + ")";
 }
 
-// Resolve one announced host: done(err, {name, host, address, port, mode,
-// scheme, url}). `name` is the instance name; a bare host name ("cm4") also
-// finds the default "<hostname> (<mode>)" instance for `mode` ("" = any
-// mode). Each candidate is resolved over IPv4 (protocol 0) and over either
-// family at once — a name Avahi cannot resolve costs its 5 s timeout, so
-// asking one after the other would add those up. The best-ranked answer wins
-// (candidate order, then IPv4) as soon as every better-ranked ask has failed.
+// done(err, {name, host, address, port, mode, scheme, url}). `name`: the instance, or only its host,
+// "cm4" for "cm4 (web)". `mode`: "" for any. All are asked at once, as a miss takes Avahi 5 s. The
+// first in the list that is found wins.
 function resolveMdns(name, mode, done) {
     var a;
     try { a = avahiServer(); } catch (e) { return done(e.message); }
@@ -1277,11 +1016,9 @@ function resolveMdns(name, mode, done) {
     });
 }
 
-// Browse `_qorejs._tcp` for `ms` milliseconds, then resolve what was seen:
-// done(err, [{name, host, address, port, mode, scheme, url}], sorted by name).
-// ServiceBrowserPrepare + Start (Avahi >= 0.8, on the Server2 interface)
-// subscribes before the first ItemNew; ServiceBrowserNew would race its
-// cached items past the subscribe.
+// done(err, [{name, host, address, port, mode, scheme, url}]), sorted by name, after `ms`
+// milliseconds. ServiceBrowserPrepare and Start (Avahi 0.8): with ServiceBrowserNew the first items
+// could come before subscribe().
 function browseMdns(ms, done) {
     var a;
     try { a = avahiServer(); } catch (e) { return done(e.message); }

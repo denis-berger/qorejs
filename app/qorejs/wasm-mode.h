@@ -1,21 +1,16 @@
 #pragma once
 
-// WebAssembly spike host (plans/027-wui-local-home.md §8.1). The whole file is
-// Q_OS_WASM-only: on desktop there is no wasm mode and no builtin module
-// table entry — the binary never registers one.
+// The modes of the wasm build (plans/027-wui-local-home.md §8). The desktop has none of this.
 
 #ifdef Q_OS_WASM
 
 class QString;
 
-// Register the statically linked modules served by `require('qore:<name>')`
-// under wasm (no dlopen there). Called once from main() before the runtime is
-// wired. Currently one entry: 'httpserver' -> { WebSocket } (the client
-// wrapper only; see wasm-mode.cpp).
+// What `require('qore:<name>')` finds without dlopen: 'httpserver' -> { WebSocket }. To be called
+// before the runtime is set up.
 void registerWasmBuiltinModules();
 
-// The state-seam device address, from the page URL's ?ws=host:port query
-// (default 127.0.0.1:4242). One artifact, any desktop peer.
+// The address of the device: ?ws=host:port of the page, default 127.0.0.1:4242.
 QString wasmDeviceUrl();
 
 // What the page wants: its `window.__qoreApp`, else the URL's ?app= query, else "".
@@ -23,23 +18,18 @@ QString wasmDeviceUrl();
 // phone-local home (runWasmRemoteState); anything else boots spike 1 (runWasmSpike).
 QString wasmAppParam();
 
-// Wui documents from the page (plans/034-wui-github-pages.md): the global `WuiChannels`
-// makes a channel per pane, and :/qorejs/wasm-wui.js loads a document onto each.
-// Same runner convention as runWasmSpike.
+// Documents from the page (plans/034-wui-github-pages.md): wasm-wui.js, with the global
+// `WuiChannels`. All of these return as the modes in remote-mode.h do.
 int runWasmWui(class QQmlEngine& engine, class EventTracker& tracker);
 
-// The page URL's ?doc= query: the embedded app document for ?app=remote
-// (default qrc:/wui-spike/device-app.qml).
+// The app document for ?app=remote, a resource: ?doc=, default qrc:/wui-spike/device-app.qml.
 QString wasmDocParam();
 
-// Milestone C (§3.A): the phone-local home. Installs the in-page channel and
-// runs the REAL remote-state host (argv[1] = device, argv[2] = app document),
-// which generates the Device proxies from the device's interface and loads
-// the Wui app onto the channel. Same runner convention.
+// The home on a phone (§3.A): remote-state-host.js, with a channel to the page for the Wui document
+// and argv[1] = device, argv[2] = app document.
 int runWasmRemoteState(class QQmlEngine& engine, class EventTracker& tracker);
 
-// Boot :/qorejs/wasm-spike.js on the wired engine. Runner convention: >= 0
-// exit now with that code, -1 enter the event loop.
+// wasm-spike.js: engine and link, nothing on the page.
 int runWasmSpike(class QQmlEngine& engine, class EventTracker& tracker);
 
 #endif // Q_OS_WASM

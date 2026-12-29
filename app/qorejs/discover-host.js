@@ -1,12 +1,9 @@
-// `qorejs --discover [seconds]` — embedded as qrc:/qorejs/discover-host.js.
-// Lists the qorejs hosts announced on the LAN (`_qorejs._tcp`, see
-// remote-shared.js announceMdns), one per line, then how to reach one:
+// `qorejs --discover [seconds]`: lists the hosts announced on the LAN, and how to reach one.
 //
 //   NAME            MODE    ADDRESS                   HOST
 //   cm4 (state)     state   wss://192.168.0.5:4242    cm4.local
 //
-// Browses for [seconds] (default 2), resolves what was seen, exits 0 (also
-// when nothing answered) or 1 when mDNS is unavailable.
+// Exits with 0, also when there is none, or with 1 without mDNS.
 var shared = require(':/qorejs/remote-shared.js');
 
 var secs = argv.length > 1 ? parseFloat(argv[1]) : 2;

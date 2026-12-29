@@ -1,22 +1,15 @@
 <!doctype html>
 <!--
-  qorejs WebAssembly in-page Wui host (plans/027-wui-local-home.md §8.2, §3.A): a
-  Wui document rendered in this page by the wasm engine. The document +
-  WuiSync run in qorejs.wasm; the patcher is the unmodified lib/web/wui.js,
-  handed a fake WebSocket whose frames cross by function call
-  (app/qorejs/wasm/wui-in-page-channel.*). Serve build-wasm/ and open:
-    wui-wasm.html?ws=127.0.0.1:4242               phone-local home (?app=remote, default): the
-        embedded examples/wui/device-app.qml against a desktop
-        `qorejs --serve-state` (Device proxies over the state seam). A
-        device with QOREJS_REMOTE_TOKENS asks for a pairing token once.
-    Device-served (plans/027-wui-local-home.md §6): `--serve-state ... --web-root
-    build-wasm/web` (+ QOREJS_TLS_CERT/_KEY for https) serves this page with
-    an index.html that opens ?app=remote; with no ?ws= the page talks to the
-    device that served it (wss:// from https) and logs in for a cookie.
-    wui-wasm.html?app=remote&ws=ble:   the same app over Bluetooth LE
-        (plans/027-wui-local-home.md §8.3) against `--serve-state ... --ble`:
-        a tap opens Chrome's device chooser (Web Bluetooth: Chrome, on
-        https:// or localhost only); frames are chunked by ble-frames.js.
+  The page of the wasm host (plans/027-wui-local-home.md §8.2, §3.A): the engine in qorejs.wasm
+  runs a Wui document, lib/web/wui.js shows it, and frames cross by function call
+  (app/qorejs/wasm/wui-in-page-channel.*).
+
+    ?ws=127.0.0.1:4242   the embedded examples/wui/device-app.qml, against `qorejs --serve-state`
+    (no ?ws=)            against the device that has served this page: `--web-root build-wasm/web`
+    ?ws=ble:             over Bluetooth LE (§8.3), against `--serve-state ... --ble`. Chrome only, on
+                         https:// or localhost
+
+  Serve build-wasm/ to open it from there.
 -->
 <html lang="en">
 <head>
@@ -31,9 +24,8 @@
     <p id="qore-ble-msg"></p>
     <button id="qore-ble-go" type="button">Connect over Bluetooth</button>
   </div>
-  <!-- Pairing (plans/027-wui-local-home.md §6): shown when the device refuses this
-       peer's identity. The token is stored per endpoint in localStorage and
-       rides the state seam's in-band `hello` — never the URL. -->
+  <!-- Shown when the device refuses this peer. The token is kept per endpoint in localStorage and goes
+       into the `hello`, never into the URL. -->
   <form id="qore-pair" hidden style="max-width:24rem;margin:2rem auto;font:16px system-ui,sans-serif">
     <p id="qore-pair-msg"></p>
     <label>Device token <input id="qore-pair-token" type="password" autocomplete="off" required></label>
@@ -43,22 +35,19 @@
   <script src="wui.js"></script>
   <script src="ble-frames.js"></script>
   <script>
-    // The wasm main() picks its host from the page URL's ?app= query.
+    // main() reads ?app= from the URL.
     if (!/[?&]app=/.test(location.search))
       history.replaceState(null, "", location.pathname + "?app=remote" +
                            (location.search ? "&" + location.search.slice(1) : "") + location.hash);
 
-    // Engine -> page. Installed BEFORE the module boots: qtLoad runs main()
-    // (and with it the first schema/dump frames) before it resolves.
+    // Before the module is loaded: the first frames come while main() runs, and qtLoad() resolves
+    // only after that.
     var shim = null;
     window.__qoreWuiOnFrame = function (text) {
       if (shim && shim.onmessage) shim.onmessage({ data: String(text) });
     };
 
-    // Page -> engine, through wui.js's opts.WebSocket seam. Frames queue in
-    // __qoreWuiPending until the module's channel installs the real
-    // __qoreWuiSend (wui-in-page-channel.cpp) and drains them — during main(),
-    // well before qtLoad() resolves.
+    // Queued until the module installs the real one and takes them (wui-in-page-channel.cpp).
     window.__qoreWuiPending = [];
     window.__qoreWuiSend = function (t) { window.__qoreWuiPending.push([t]); };
     function ShimWS(url) {
@@ -69,14 +58,10 @@
     Wui.connect({ root: document.getElementById("wui"),
                   WebSocket: ShimWS, url: "in-page" });
 
-    // The device endpoint, written back into ?ws= as a full ws(s):// URL before
-    // boot, so wasmDeviceUrl() and the token store read ONE value. No ?ws= ⇒
-    // the device that served this page (plans/027-wui-local-home.md §6: the device
-    // serves the page, so its wss is same-origin). A bare host:port takes the
-    // page's security — wss:// from an https page, which may not open ws://
-    // (and its port defaults to 4242, like --remote-state's). The same-origin
-    // default spells the page's port out: the client would read a missing one
-    // as 4242, not as the scheme's.
+    // The address of the device, written back into ?ws= as a full URL, so that wasmDeviceUrl() and
+    // the token store have the same. Without ?ws= the device that has served this page, port
+    // included: the client takes a missing one for 4242. A bare host:port gets wss:// on an https
+    // page, which may not open ws://.
     var params = new URLSearchParams(location.search);
     var REMOTE = params.get("app") === "remote";
     var secure = location.protocol === "https:";
@@ -92,20 +77,16 @@
       params.set("ws", endpoint);
       history.replaceState(null, "", location.pathname + "?" + params + location.hash);
     }
-    // Same origin as the device: the page logs in for an HttpOnly session
-    // cookie (/_qore/login), which the browser then sends on the upgrade —
-    // the token never sits in page storage. A foreign page pairs instead: the
-    // token is kept in localStorage and rides the in-band hello.
+    // On the device's own page a login gets an HttpOnly cookie, and no token is kept in the page.
+    // Any other page keeps the token in localStorage and sends it in the hello.
     var ownPage = REMOTE && !!location.host &&
                   endpoint.replace(/^wss?:\/\//, "") === pageHostPort;
 
     // --- BLE link (?ws=ble:, plans/027-wui-local-home.md §8.3) ---
-    // The engine's `BleLink` (wasm/in-page-socket.*) calls __qoreBleOpen /
-    // __qoreBleSend / __qoreBleClose; this page answers on window.__qoreBleIn
-    // (installed by the module). Link-up order: GATT connect, subscribe TX,
-    // read RX (the {"v","mtu"} handshake — the device refuses it before the
-    // subscription), then `connected`. Writes are serialized: Chrome refuses
-    // a second GATT operation while one is in flight.
+    // The engine calls __qoreBleOpen, __qoreBleSend and __qoreBleClose (wasm/in-page-socket.*), this
+    // page answers on window.__qoreBleIn. The order: connect, subscribe to TX, read RX, which the
+    // device refuses before that, then `connected`. One write after the other: Chrome refuses a
+    // second GATT operation while one is under way.
     var BLE = /^ble:/.test(endpoint);
     var BF = window.QoreBleFrames;
     var bleDevice = null, bleLink = null, blePending = false, bleErr = "", bleWedged = false;
@@ -118,7 +99,7 @@
       if (button) b.textContent = button;
     }
     function bleIn() { return window.__qoreBleIn; }
-    // The one exit of a link that was up: the engine sees `closed` once.
+    // The only end of a link that was up.
     function bleEnd(link, code, why) {
       if (link.dead) return;
       link.dead = true;
@@ -134,10 +115,9 @@
                    chain: Promise.resolve(), up: false, dead: false, timedOut: false };
       blePending = true;
       bleUi("Connecting to " + (dev.name || "the device") + "…");
-      // Chrome on Android never settles gatt.connect() on a device object
-      // that outlived a Bluetooth off/on (phone check, 2026-11-01): give up
-      // after 15 s and drop the object, so the next tap re-opens the chooser
-      // (a fresh object connects at once).
+      // Chrome on Android never settles gatt.connect() for a device object from before Bluetooth was
+      // switched off and on. After 15 s the object is dropped: the next tap opens the list of
+      // devices, and a new one connects at once.
       var timer = setTimeout(function () {
         if (link.dead || link.up) return;
         link.dead = link.timedOut = true;
@@ -147,7 +127,7 @@
         bleErr = "The device did not answer.";
         bleUi(bleErr, "Connect over Bluetooth");
       }, 15000);
-      // Link-up phase timings (ms since the connect began), logged once up.
+      // How long each phase took, logged once the link is up.
       var t0 = Date.now(), lap = {};
       function mark(k) { lap[k] = Date.now() - t0; }
       link.lap = lap;
@@ -197,31 +177,27 @@
                      (link.phy ? ", PHY " + link.phy : "") +
                      " — ms: " + JSON.stringify(lap));
         bleIn().connected({ name: dev.name || "", mtu: link.mtu, phy: link.phy });
-        // ?phy=2m (1m | 2m | coded[/s2|/s8] | a set): ask the device for a PHY
-        // (wui-local-home §8.3 — it applies LE Set PHY within its allow-list).
+        // ?phy=: 1m, 2m, coded[/s2|/s8] or a set. The device decides (ble-seam.js).
         var wantPhy = new URLSearchParams(location.search).get("phy");
         if (wantPhy) bleWrite(link, JSON.stringify({ t: "blephy", want: wantPhy }));
       }).catch(function (e) {
         clearTimeout(timer);
         if (link.timedOut) {
-          // A late settle: drop it, unless the chooser handed the same
-          // object back meanwhile and a fresh attempt now owns it.
+          // Settled late: dropped, unless the list gave the same object again and another attempt
+          // has it now.
           if (bleDevice !== dev && dev.gatt.connected) dev.gatt.disconnect();
           return;                                 // the UI already says so
         }
         if (dev.gatt.connected) dev.gatt.disconnect();
         blePending = false;
         link.dead = true;
-        // After a Bluetooth off/on the object is wedged for good: connect()
-        // "succeeds" with no link on air, then every GATT op fails — and the
-        // chooser hands the SAME object back (Chrome keeps one per device
-        // for the page's life; phone check, 2026-11-02). Only a reload
-        // clears it, so a failed connect offers one (the token is stored).
+        // After Bluetooth was switched off and on, connect() may succeed without a link, every
+        // operation fails, and the list gives the SAME object again: Chrome has one per device as
+        // long as the page lives. Only loading the page again helps, so that is offered.
         if (bleDevice === dev) bleDevice = null;
         bleErr = "Bluetooth: " + e.message;
         bleWedged = true;
-        // Reload by itself once; a failure right after that reload (the
-        // device is really gone) leaves the button up instead of looping.
+        // By itself only once: if it fails right after that, the device is really gone.
         if (!bleSession("get")) {
           bleSession("set");
           bleUi("Bluetooth was reset — reloading…");
@@ -230,13 +206,10 @@
         bleUi(bleErr, "Reload and reconnect");
       });
     }
-    // Liveness. After a Bluetooth off/on, Chrome on Android fires no
-    // gattserverdisconnected and keeps gatt.connected true on a link the
-    // device already saw drop (phone check, 2026-11-01), so the page would
-    // show a dead link as up forever. While nothing came in for 10 s, read
-    // TX's CCCD (BlueZ answers it; a read of RX would restart the link): on a
-    // dead link it fails at once. A read that hangs counts as dead after 5 s.
-    // It rides link.chain, so it never overlaps a write.
+    // Is the link still alive? After Bluetooth was switched off and on, Chrome on Android fires no
+    // gattserverdisconnected and leaves gatt.connected true. So after 10 s of silence the CCCD of TX
+    // is read (BlueZ answers that; a read of RX would start the link anew). It fails at once on a
+    // dead link, or hangs: 5 s. In link.chain, so never beside a write.
     var CCCD = "00002902-0000-1000-8000-00805f9b34fb";
     function bleWatch(link) {
       link.lastIn = Date.now();
@@ -259,7 +232,7 @@
         });
       }, 2000);
     }
-    // The one-shot auto-reload mark (sessionStorage: this tab only).
+    // The page has loaded itself again: once per tab.
     var BLE_RELOAD_KEY = "qorejs.bleReload:" + endpoint;
     var BLE_ID_KEY = "qorejs.bleId:" + endpoint;
     function bleSession(op) {
@@ -279,9 +252,8 @@
       });
       bleConnect();
     }
-    // Without a gesture, only getDevices() (Chrome's persistent-permissions
-    // backend; behind a flag on Android Chrome 156) can hand back the device
-    // the page linked before. Resolves false when it cannot.
+    // The device of an earlier visit, without a tap. Only getDevices() can give it, which Android
+    // Chrome 156 has behind a flag. Resolves with false if there is none.
     function bleRecall() {
       if (!navigator.bluetooth.getDevices) return Promise.resolve(false);
       var id = "";
@@ -295,7 +267,7 @@
       }, function () { return false; });
     }
     function bleChoose() {
-      // Must run inside the tap: requestDevice needs a user gesture.
+      // Only within the tap: requestDevice() needs a user gesture.
       navigator.bluetooth.requestDevice({ filters: [{ services: [BF.UUID.service] }] })
         .then(bleAdopt, function (e) {
           bleUi(e.name === "NotFoundError" ? "No device chosen." : "Bluetooth: " + e.message,
@@ -345,8 +317,7 @@
       if (bleLink) bleEnd(bleLink, code || 1000, reason || "closed");
     };
 
-    // Pairing token, per device endpoint. localStorage can throw (private
-    // mode, blocked storage): then there is simply no stored token.
+    // The token, per endpoint. localStorage may throw (private mode): then there is none.
     var TOKEN_KEY = "qorejs.token:" + endpoint;
     function tokenGet() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
     function tokenSet(t) { try { localStorage.setItem(TOKEN_KEY, t); return true; } catch (e) { return false; } }
@@ -361,13 +332,12 @@
     }
     function pairMsg(text) { document.getElementById("qore-pair-msg").textContent = text; }
 
-    // Engine -> page events (WasmPage.notify, wasm/wasm-page.cpp).
-    // The own page's session can expire while the link is up (the device
-    // checks the cookie only at the upgrade); the next reconnect is refused
-    // with a 401 the engine sees as a plain close. So while the link is down,
-    // probe /_qore/session with backoff: 401 ⇒ log in again; 200 ⇒ the
-    // session is fine, reconnecting is the document's business; unreachable
-    // ⇒ the device is down, try again later.
+    // From the engine: WasmPage.notify().
+    //
+    // The session of the own page may expire while the link is up, and the 401 at the next attempt
+    // is only a lost link to the engine. So while there is none, /_qore/session is asked, less and
+    // less often: 401 means log in again, 200 that the document will reconnect, no answer that the
+    // device is down.
     var probeTimer = null, probeDelay = 1000, linkDown = false;
     function stopProbe() { clearTimeout(probeTimer); probeTimer = null; probeDelay = 1000; }
     function probeSession() {
@@ -395,8 +365,7 @@
         return;
       }
       if (ev !== "unauthorized") return;
-      // A stored token the device turns down is stale: drop it, so the next
-      // load asks instead of failing the same way.
+      // Out of date: dropped, or the next load would fail in the same way.
       if (sentToken) tokenClear();
       askToken(sentToken ? "The device at " + endpoint + " rejected the stored token."
                          : "The device at " + endpoint + " needs a token.");
@@ -424,14 +393,11 @@
       location.reload();
     });
 
-    // Emscripten preRun: (1) set QOREJS_* knobs from ?env.NAME=value query
-    // params, (2) mount IDBFS at the cache dir and load it BEFORE main() runs,
-    // so the offline start finds the interface cache a previous visit wrote
-    // (QOREJS_DEVICE_CACHE, default /idb; remote-state-host.js flushes with
-    // WasmFs.persist()). ?env.QOREJS_DEVICE_CACHE= (empty) disables it.
-    // Only QOREJS_* names are accepted, and never the auth tokens: anyone can
-    // craft a link, and a secret in a URL leaks via history/Referer/logs. The
-    // principal token comes from the pairing store instead.
+    // Before main(): sets QOREJS_* from ?env.NAME=value, and mounts and loads the folder that lasts
+    // (QOREJS_DEVICE_CACHE, default /idb, "" for none), for an offline start.
+    //
+    // Never the tokens: anybody can make up a link, and what is in a URL ends up in the history and
+    // in logs.
     var ENV_DENY = { QOREJS_REMOTE_TOKEN: 1, QOREJS_REMOTE_PRINCIPAL_TOKEN: 1 };
     function preRun(m) {
       var env = { QOREJS_DEVICE_CACHE: "/idb" };
@@ -453,8 +419,7 @@
         m.FS.mkdirTree(dir);
         m.FS.mount(m.FS.filesystems.IDBFS, {}, dir);
       } catch (e) {
-        // No IDBFS: the host would write the cache to memory and lose it, so
-        // turn the cache off rather than pretend it persists.
+        // It would be written to memory and lost.
         console.warn("IDBFS mount at " + dir + " failed, cache off:", e);
         m.ENV.QOREJS_DEVICE_CACHE = "";
         return;
@@ -473,13 +438,10 @@
         .catch(function (e) { console.error("qorejs wasm load failed:", e); });
     }
 
-    // The device's own page: a service worker (wasm/sw.js, shipped only in
-    // build-wasm/web/) keeps it loadable while the device is down. Registered
-    // only once the engine is loaded, so the worker's precache revalidates
-    // (304) against the HTTP cache instead of downloading qorejs.wasm a second
-    // time alongside the page. Refused on a self-signed cert the user clicked
-    // through — then this is a no-op. data-sw="ready" once the payload is
-    // cached (tests wait for it).
+    // On the device's own page a service worker (wasm/sw.js) lets it load while the device is down.
+    // Registered when the engine is loaded, so that it finds qorejs.wasm in the HTTP cache and does
+    // not download it a second time. Behind a certificate warning it is refused, and nothing
+    // happens. Tests wait for data-sw="ready".
     function registerWorker() {
       if (!ownPage || !navigator.serviceWorker) return;
       navigator.serviceWorker.register("sw.js").then(function () {
@@ -491,10 +453,8 @@
       });
     }
 
-    // The own page asks before booting: a device that wants a login refuses
-    // the upgrade itself (HTTP 401, no frame), which the engine could only
-    // report as "unreachable". An unreachable probe boots anyway — the cached
-    // offline start decides what to show.
+    // The own page asks first: a device that wants a login refuses the upgrade, which the engine
+    // could only report as "unreachable". If nobody answers it starts all the same, from the cache.
     function start() {
       if (!ownPage) return boot();
       fetch("/_qore/session", { cache: "no-store" }).then(function (r) {

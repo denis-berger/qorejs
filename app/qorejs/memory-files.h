@@ -6,11 +6,9 @@
 
 class QQmlEngine;
 
-// Files that exist in this process only. The hosts that generate a QML module
-// at startup (--remote-state, --serve-web --device) or receive documents from a
-// device need them at a path the QML engine can import from. In a temporary
-// directory they would stay behind whenever the process is killed, which is how
-// a host normally ends, and each start would add to Qt's QML disk cache.
+// Files that exist in this process only: generated QML modules, documents from a device. In a
+// temporary directory they would stay behind when the process is killed, which is how a host
+// normally ends, and each start would add to Qt's QML disk cache.
 //
 // JS global in the embedded hosts:
 //   var root = __qoreMountFiles({ "State/qmldir": text, "app.qml": text });

@@ -1,7 +1,8 @@
 // The `--serve-state` host: loads a device document headless and serves its properties,
 // signals and methods over one WebSocket (state-publisher.js), with a web UI over plain HTTP
 // on the same port, and with --ble the same frames over a GATT link (ble-seam.js).
-// Started by runServeState() in remote-mode.cpp. The wire: docs/tui/15-device-state.md.
+// Started by runServeState() in remote-mode.cpp. The wire: docs/tui/15-device-state.md. § without a
+// plan: plans/009-tui-remote.md.
 var { HttpServer } = require('qore:httpserver');
 var shared = require(':/qorejs/remote-shared.js');
 var publisher = require(':/qorejs/state-publisher.js');
@@ -285,8 +286,6 @@ function main() {
         if (cookieEntry) {
             authenticate(peer, cookieEntry, "session cookie");
         } else if (authzConfigured) {
-            // With QOREJS_REMOTE_TOKENS alone there is no upgrade gate: without a cap, whoever
-            // reaches the port could hold any number of sockets and try tokens on them.
             var pending = 0;
             peers.forEach(function (p) { if (p.role === undefined) pending++; });
             if (pending > MAX_PENDING) {

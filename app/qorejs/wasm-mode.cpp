@@ -1,8 +1,6 @@
 #include "wasm-mode.h"
 
-// Q_OS_WASM comes from Qt's platform detection — pull in QtGlobal BEFORE the
-// guard or the whole file silently compiles empty (wasm-mode.h includes no
-// Qt headers of its own).
+// For Q_OS_WASM. Without it the whole file would be empty, and nobody would say so.
 #include <QtGlobal>
 
 #ifdef Q_OS_WASM
@@ -27,10 +25,7 @@ class EventTracker;
 
 // -------------------------------------------------------------------------
 
-// Builtin 'qore:httpserver' under wasm: the WebSocket CLIENT only, mirroring
-// httpserver-entrypoint.cpp's namespace construction. js-http-server.* is
-// desktop-only (no Qt6::HttpServer on wasm, and a listening server can't exist
-// in a browser tab anyway — remote-state-host.js's require line works as-is).
+// 'qore:httpserver' with the WebSocket client only: a browser tab cannot listen.
 static QJSValue registerHttpserverModule(QQmlEngine* engine, EventTracker* tracker)
 {
     JsWebSocketClient::setTracker(tracker);
@@ -63,10 +58,7 @@ static QString queryParam(const QString& name, const QString& fallback)
 
 QString wasmDeviceUrl()
 {
-    // ?ws=host:port (or a full ws:// URL) on the page. wui-wasm.html writes it
-    // back as a full URL before boot (default: the device that served the
-    // page), so this fallback only covers a page that doesn't — it matches the
-    // spike recipe's desktop `--serve-state 127.0.0.1:4242`.
+    // wui-wasm.html always has it in its URL. The default is for a page that does not.
     return queryParam(QStringLiteral("ws"), QStringLiteral("127.0.0.1:4242"));
 }
 
@@ -92,9 +84,7 @@ int runWasmSpike(QQmlEngine& engine, EventTracker& tracker)
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/wasm-spike.js"));
 }
 
-// The in-page channel as the global `WuiChannel`, which the host script hands
-// to the Wui document as its Page.channel. Engine-parented: lives as long as
-// the page does.
+// The global `WuiChannel`, which remote-state-host.js gives to the document as its Page.channel.
 static void installWuiChannel(QQmlEngine& engine)
 {
     auto* channel = new WuiInPageChannel(QString(), &engine);

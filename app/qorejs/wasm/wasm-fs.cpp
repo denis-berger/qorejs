@@ -4,8 +4,7 @@
 
 void WasmFs::persist()
 {
-    // One syncfs in flight at a time: a call during a sync marks it dirty, and
-    // the sync re-runs once on completion to pick up the later writes.
+    // One sync at a time: a call while one runs makes it run once more.
     EM_ASM({
         var fs = Module.FS;
         if (!fs) return;

@@ -13,10 +13,6 @@
 
 // -----------------------------------------------------------------------------
 
-// Evaluate an embedded (qrc) JS host on the shared engine. Three of the four
-// remote modes are "a JS script the binary carries", differing only in resource
-// path and argv contract. Returns the runner convention: 1 on failure, -1 for
-// "enter the event loop".
 int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath)
 {
     QFile f(qrcPath);
@@ -42,10 +38,8 @@ int runEmbeddedJsHost(QQmlEngine& engine, const QString& qrcPath)
 
 // -----------------------------------------------------------------------------
 
-// The client modes accept `mdns:<name>` for their address token. Resolving it
-// is asynchronous, so qrc mdns-endpoint.js runs INSTEAD of the client: it
-// resolves, rewrites argv[1] and then starts the client itself. `mode` is the
-// host kind the client needs ("screen" | "state"), handed over as a global.
+// `mdns:<name>` as the address of a client: mdns-endpoint.js looks it up and then starts the client.
+// `mode`: the kind of host, "screen" or "state".
 static bool runMdnsEndpoint(QQmlEngine& engine, const QString& mode, int* rc)
 {
     if (!engine.globalObject().property(QStringLiteral("argv")).property(1)
@@ -60,11 +54,7 @@ static bool runMdnsEndpoint(QQmlEngine& engine, const QString& mode, int* rc)
 
 int runServe(QQmlEngine& engine, EventTracker& tracker)
 {
-    // A listening server is a long-lived actor (Web-Worker-like): its top level
-    // finishes with no async refcount held before the first client, so the 5 ms
-    // auto-quit (quirk #5) must not fire. The QTcpServer wrapper also retains
-    // the tracker while listening; disabling here is belt-and-suspenders and
-    // matches the REPL's long-lived contract.
+    // Nothing keeps the event loop alive before the first client comes (quirk #5).
     tracker.disableAutoQuit();
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/serve-host.js"));
 }
@@ -73,8 +63,7 @@ int runServe(QQmlEngine& engine, EventTracker& tracker)
 
 int runRemoteUi(QQmlEngine& engine, EventTracker& tracker)
 {
-    // The LocalTerminal owns stdin in raw mode and quits via Qt.exit()/socket
-    // disconnect, not the tracker — same lifetime contract as runReplTui.
+    // Ends by Qt.exit().
     tracker.disableAutoQuit();
     int rc = 0;
     if (runMdnsEndpoint(engine, QStringLiteral("screen"), &rc))
@@ -100,8 +89,7 @@ int runRemoteUi(QQmlEngine& engine, EventTracker& tracker)
 
 int runServeState(QQmlEngine& engine, EventTracker& tracker)
 {
-    // Same long-lived-actor contract as runServe: the HttpServer holds no
-    // tracker refcount before the first client connects.
+    // As in runServe().
     tracker.disableAutoQuit();
     return runEmbeddedJsHost(engine,
                              QStringLiteral(":/qorejs/serve-state-host.js"));
@@ -111,9 +99,7 @@ int runServeState(QQmlEngine& engine, EventTracker& tracker)
 
 int runRemoteState(QQmlEngine& engine, EventTracker& tracker)
 {
-    // The app document owns the lifetime and quits via Qt.exit(); a dropped
-    // link must FREEZE the UI (009-tui-remote.md §10.8), not end the process. This
-    // replaces the 1-hour keep-alive setInterval the example host carried.
+    // Ends by Qt.exit(): a lost link freezes the UI (plans/009-tui-remote.md §10.8).
     tracker.disableAutoQuit();
     int rc = 0;
     if (runMdnsEndpoint(engine, QStringLiteral("state"), &rc))
@@ -125,8 +111,7 @@ int runRemoteState(QQmlEngine& engine, EventTracker& tracker)
 
 int runDiscover(QQmlEngine& engine, EventTracker& tracker)
 {
-    // D-Bus signal subscriptions hold no tracker refcount: the browse window
-    // would be cut by the auto-quit. The host exits on its own timer.
+    // Waiting for D-Bus signals keeps nothing alive. The script ends by a timer of its own.
     tracker.disableAutoQuit();
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/discover-host.js"));
 }
@@ -135,7 +120,7 @@ int runDiscover(QQmlEngine& engine, EventTracker& tracker)
 
 int runServeWeb(QQmlEngine& engine, EventTracker& tracker)
 {
-    // Same long-lived-actor contract as the other serving modes.
+    // As in runServe().
     tracker.disableAutoQuit();
     return runEmbeddedJsHost(engine, QStringLiteral(":/qorejs/serve-web-host.js"));
 }

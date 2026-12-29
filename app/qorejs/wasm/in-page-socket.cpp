@@ -15,10 +15,8 @@ static InPageSocket* s_instance = nullptr;
 InPageSocket::InPageSocket(QObject* parent) : QObject(parent)
 {
     s_instance = this;
-    // The page -> engine entry points, installed from inside the module
-    // (`Module` is in scope here), like WuiInPageChannel's. The object
-    // literal sits in parentheses: EM_ASM is a macro, and a top-level comma
-    // would split its argument.
+    // From in here, where `Module` is known. The object literal needs its parentheses: EM_ASM is a
+    // macro and would take its commas for those between arguments.
     EM_ASM({
         window.__qoreBleIn = ({
             connected: function (info) { Module.qoreBleConnected(JSON.stringify(info || {})); },

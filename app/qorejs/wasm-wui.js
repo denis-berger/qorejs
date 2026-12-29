@@ -12,8 +12,6 @@
 // --shared-state would name, or "". The answer is { run: 7, error: "" }, or what is wrong.
 // Names must be new each time: what an old pane still has to say goes nowhere then. With no
 // panes nothing runs any more.
-//
-// No async/await (quirk #2).
 var publisher = require(":/qorejs/state-publisher.js");
 
 var control = WuiChannels.make("control");

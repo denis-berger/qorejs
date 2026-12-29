@@ -9,15 +9,9 @@ class EventTracker;
 class QSocketNotifier;
 class Repl;
 
-// Cooked-mode REPL front-end driven by the Qt event loop. A QSocketNotifier on
-// stdin fires when input is available: on a TTY the kernel's canonical (cooked)
-// line-discipline hands back whole lines and gives basic editing (backspace /
-// Ctrl-W / Ctrl-U / Ctrl-D) for free, with no raw mode or termios to manage; a
-// pipe just streams bytes that we reassemble into lines. Multi-line input is
-// held under a `... ` prompt until braces/parens/brackets balance — a heuristic,
-// since V4 exposes no incomplete-parse signal. The instance is parented to the
-// engine so it lives across app.exec(), which is what lets async results
-// (timers/promises/signals) interleave with the prompt and keeps exit() working.
+// The REPL without a TUI: reads stdin with a QSocketNotifier, so timers and promises go on behind
+// the prompt. On a terminal the kernel does the editing. A block is read on, with the prompt
+// `... `, until its brackets balance. Lives as long as the engine.
 class ReplSession : public QObject {
     Q_OBJECT
 public:
@@ -40,14 +34,9 @@ private:
     bool             m_quit       = false;
 };
 
-// Wire the REPL onto the engine: disable the tracker's auto-quit (so the loop
-// survives idle evals), construct the session, and return -1 ("enter the event
-// loop"). The caller then `return app.exec();` from main.
+// Returns -1: enter the event loop.
 int runRepl(QQmlEngine& engine, EventTracker& tracker);
 
-// Rich Tui front-end for an interactive TTY: loads the embedded
-// qrc:/qorejs/repl-tui.qml (InlineRegion + Input over the same shared `repl`
-// core), adding line editing, history, and multi-line continuation. Returns -1
-// to enter the event loop, or a positive code if the UI fails to load. Falls to
-// the caller to use runRepl() instead when stdin/stdout is not a TTY.
+// The same with the Tui front-end, repl-tui.qml, for a terminal at both ends. Returns a positive
+// code if that does not load.
 int runReplTui(QQmlEngine& engine, EventTracker& tracker);

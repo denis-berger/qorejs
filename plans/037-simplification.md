@@ -1,6 +1,6 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Pilot done: `app/qorejs/serve-state-host.js`. Baseline commit: `8573563`.
+Status: **started** (2026-12-29). Slices 0 and 1 done: `app/qorejs`. Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
 behaviour in any slice.
@@ -28,7 +28,8 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 ## Rules for code
 
 - Commits that change comments change nothing else: `scripts/comment-only.py` compares the code
-  without them and has to say `same` for every file.
+  without them and has to say `same` for every file. It does not see where a comment stands: read the
+  diff as well. HTML and CMake files it does not know.
 - Code gets commits of its own: dead code, a helper for what is there three times, a simpler form of
   the same. Not a new layer to save a few lines.
 - Kept on purpose (plan 030, slice 15): `js-keys.h` / `tui-keys.h` and other copies between libraries
@@ -40,7 +41,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | # | Paths | Comment lines | State |
 |---|---|---|---|
 | 0 | Pilot: `app/qorejs/serve-state-host.js` | 236 → 61 | done |
-| 1 | `app/qorejs`, the rest | 1,750 | |
+| 1 | `app/qorejs`, the rest | 1,808 → 824 | done |
 | 2 | `lib/qore-core`, `lib/qore-runtime`, `app/qoreml` | 1,040 | |
 | 3 | `lib/tui`, `lib/tui-qml` | 2,780 | |
 | 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,430 | |
@@ -61,3 +62,11 @@ Code to look at on the way: `repl-tui.qml` / `lib/cli-tui.qml` (36 equal lines),
 - `scripts/comment-only.py` was checked on every file of the repository: what it leaves of 367 C++ files
   is what `g++ -fpreprocessed` leaves, and `node --check` and `qmlformat` accept what it leaves of the
   JavaScript and QML files. The exceptions, six files, are down to those tools.
+- **Slice 1** (2026-12-29): 34 files of `app/qorejs` and `app/qorejs-ca`. Out went the settings and routes
+  that the documentation has too, and the same reasons told in up to three hosts. The one about
+  the cap for unidentified peers is at `maxPending()` now, the one about the race when a host looks for its
+  own log category at `discoverOwnCategory()`. One comment had come to stand above another function
+  (`moduleWebDirs()`).
+  Code: in `remote-shared.js` a function nobody called (`injectRemoteRecord`), a parameter that was always
+  true, two exports without a user.
+  Checks: 416 tests, 0 failed; the wasm build and its three tests in Chrome.

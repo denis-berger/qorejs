@@ -2,15 +2,8 @@ import QtQml
 import Tui
 import "modal-host.js" as ModalHost
 
-// Tui front-end for `qorejs -i` on an interactive terminal. An InlineRegion
-// keeps a normal scrollback transcript above a bottom input line, so it feels
-// like Node/Claude-Code rather than owning the whole screen. All evaluation
-// goes through the shared `repl` global (Repl::evaluateLogged / isComplete) —
-// the exact same core the cooked-mode front-end and the telnet sample use —
-// so this layer only adds editing, history, and multi-line continuation.
-//
-// Runs only under qorejs (it relies on the `repl`, `Sys`, `QFile`/`QTextStream`
-// globals); the host-agnostic Tui plugin itself stays unaware of any of this.
+// The REPL on a terminal (docs/qorejs/08-repl.md): the transcript above, the input below. The
+// evaluation is in the global `repl` (lib/qore-runtime/repl.*), as for the line reader.
 InlineRegion {
     id: root
     regionHeight: 1
@@ -21,14 +14,11 @@ InlineRegion {
     property var    history: []
     property int    histIdx: -1
     property string draft: ""
-    // Tab-completion de-dup: the input line + display text shown by the last
-    // TAB, so a repeated TAB on an unchanged line doesn't flood the transcript
-    // (e.g. f.open( + TAB×N would otherwise print "bool open(int)" N times).
+    // What the last Tab printed, and for which line: pressed again, it prints nothing new.
     property string lastTabLine: ""
     property string lastTabShown: ""
-    // Ctrl-R reverse-incremental search. Host-owned (the Input stays REPL-
-    // unaware): the query is typed in the Input, each distinct match is echoed
-    // to the transcript, Enter recalls the current match, Esc/Ctrl-G aborts.
+    // Ctrl+R. The query is typed into the Input, each new match is printed above. Enter takes it,
+    // Esc or Ctrl+G gives up.
     property bool   searching: false
     property string searchQuery: ""
     property int    searchIdx: -1          // current match index into history, -1 none
@@ -40,9 +30,7 @@ InlineRegion {
         return home === "" ? "" : home + "/.config/qorejs/history";
     }
 
-    // Best-effort persistence — any I/O failure is silently ignored. Entries are
-    // JSON-encoded one per line so multi-line blocks and quotes survive a round
-    // trip cleanly.
+    // Best effort, errors are ignored. One JSON string per line, since an entry may have several.
     function loadHistory() {
         try {
             var p = histPath();
@@ -84,9 +72,7 @@ InlineRegion {
     }
 
     function evaluate(src) {
-        // The entered source was already echoed line-by-line (see onAccepted),
-        // so here we only surface the captured console output (r.log) and the
-        // result value (r.result).
+        // The source is in the transcript already (onAccepted).
         var r = repl.evaluateLogged(src);
         if (r.log !== "") {
             var logLines = r.log.replace(/\n$/, "").split("\n");
@@ -97,10 +83,7 @@ InlineRegion {
             root.log(r.result);
     }
 
-    // Column-format a candidate list for the transcript, `ls`-style: each column
-    // is only as wide as its own widest entry (2-space gap), and the column count
-    // is maximized to fit the terminal width. So one long name widens only its
-    // column instead of inflating the whole grid, and more columns pack in.
+    // Like `ls`: as many columns as fit, each as wide as its widest entry.
     function fmtColumns(cands) {
         var n = cands.length;
         if (n === 0)
@@ -108,8 +91,7 @@ InlineRegion {
         var width = root.columns > 0 ? root.columns : 80;
         var gap = 2;
 
-        // Pick the most columns that fit. Row-major layout: column `col` holds
-        // indices col, nCols+col, 2*nCols+col, … so its width is the max over those.
+        // Row by row: column `col` has the entries col, nCols + col, 2 * nCols + col, …
         var nCols = 0, colw = [];
         var maxCols = Math.min(n, Math.floor((width + gap) / (1 + gap)));
         for (var c = maxCols; c >= 1; --c) {
@@ -153,9 +135,7 @@ InlineRegion {
     }
 
     // --- Ctrl-R reverse-incremental history search ---------------------------
-    // Newest history is at the high end. findMatch scans from fromIdx-1 toward 0
-    // (older) for the first entry containing the query (case-insensitive); an
-    // empty query matches the newest entry below fromIdx.
+    // The newest entry before `fromIdx` that contains the query, case ignored.
     function findMatch(query, fromIdx) {
         var q = query.toLowerCase();
         for (var i = fromIdx - 1; i >= 0; --i)
@@ -208,14 +188,8 @@ InlineRegion {
 
     // --- modal TUI launched from a REPL line (plans/done/019-tui-from-repl.md) ---
     //
-    // The open/close mechanics live in lib/modal-host.js, shared with
-    // lib/cli-tui.qml's core.openModal handler (same contract: `signal done(var
-    // result)`, one close funnel, never Qt.quit(), optional interceptCtrlC /
-    // hostKeyPressed members). What is specific to this front-end is the
-    // deferral: `tui.open(url, props)` runs inside Repl::evaluate, inside
-    // onAccepted below, so TuiHost emits modalRequested over a queued
-    // connection and the tree is only touched once that unwound — no parking
-    // needed here.
+    // Shared with lib/cli-tui.qml: lib/modal-host.js. tui.open() runs within repl.evaluate(), in
+    // onAccepted below, so TuiHost asks for the modal only when that is over.
     property var modalSpec: null
 
     function modalFail(msg) { tui.fail("tui.open: " + msg); }
@@ -238,9 +212,7 @@ InlineRegion {
         root.modalSpec = { region: root, input: inp, promptRow: promptRow };
     }
 
-    // Ctrl-C. While a modal is up it cancels the modal, not the session — a
-    // stuck modal must not be a reason to lose the REPL. Then what is typed goes,
-    // as in a shell; on an empty line the session ends.
+    // Ctrl+C cancels a modal, else clears what is typed, and on an empty line ends the session.
     quitOnInterrupt: false
     onInterrupted: {
         if (ModalHost.isUp(root.modalSpec)) { root.closeModal(undefined, "interrupted"); return; }
@@ -253,9 +225,6 @@ InlineRegion {
         promptLabel.text = "> ";
     }
 
-    // Ctrl-D (EOT, byte 0x04) ends the session like Node's REPL. The framework
-    // delivers it as a control key code; modifiers aren't forwarded to QML, but
-    // the code itself is unambiguous.
     onKeyPressed: (key, text) => {
         if (ModalHost.isUp(root.modalSpec)) {
             ModalHost.forwardKey(root.modalSpec, key, text);
@@ -289,10 +258,8 @@ InlineRegion {
                 inp.text = "";
                 root.histIdx = -1;
 
-                // Echo the just-entered line into the transcript immediately so
-                // multi-line blocks stay visible as they're typed (the Input
-                // itself only ever shows the current line). Skip a blank fresh
-                // line to avoid an empty "> " in the scrollback.
+                // Into the transcript at once, so that a block can be seen while it is typed. No
+                // empty "> " for an empty line.
                 var cont = root.buffer !== "";
                 if (line !== "" || cont)
                     root.log((cont ? "... " : "> ") + line);
@@ -319,7 +286,7 @@ InlineRegion {
                     return;
                 }
 
-                // Record into history (skip an immediate duplicate) and persist.
+                // Not the same twice in a row.
                 if (root.history.length === 0 ||
                     root.history[root.history.length - 1] !== src) {
                     root.history.push(src);
@@ -352,23 +319,15 @@ InlineRegion {
                 }
             }
 
-            // Tab completion: complete the identifier at the cursor against
-            // global scope or the dotted base's members. Extends the common
-            // prefix inline; lists candidates in the transcript when ambiguous.
+            // Completes the identifier as far as it is unique, else lists the candidates.
             onTabPressed: {
-                // Repeated TAB on an unchanged line would re-print the same
-                // candidate list or signature (f.open( + TAB×N → "bool open(int)"
-                // ×N). Remember what we last showed for this line and skip an
-                // identical re-display.
                 if (inp.text !== root.lastTabLine) {
                     root.lastTabLine = inp.text;
                     root.lastTabShown = "";
                 }
                 var c = repl.complete(inp.text, inp.cursorPosition);
                 if (c.candidates.length === 0) {
-                    // No identifier to complete — maybe the cursor sits inside a
-                    // call. Offer signature help for Qt methods
-                    // (e.g. "f.open(|" -> "bool open(int)").
+                    // No identifier. Within a call, show its signature: "f.open(|" -> "bool open(int)".
                     var s = repl.signature(inp.text, inp.cursorPosition);
                     if (s.signatures.length > 0) {
                         var sig = s.signatures.join("\n");

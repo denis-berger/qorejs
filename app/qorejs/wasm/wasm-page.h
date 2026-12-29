@@ -3,11 +3,8 @@
 #include <QObject>
 #include <QString>
 
-// Engine -> page events for the wasm host (plans/027-wui-local-home.md §6):
-// notify() calls the page's `window.__qoreOnHostEvent(event, detail)` if the
-// page defines one, else does nothing. remote-state-host.js reports
-// "unauthorized" through it so wui-wasm.html can ask for a pairing token.
-// Exposed to JS as the global `WasmPage` (wasm-mode.cpp).
+// The global `WasmPage`: notify() calls window.__qoreOnHostEvent(event, detail), if the page has it.
+// On "unauthorized", from remote-state-host.js, wui-wasm.html asks for a token.
 class WasmPage : public QObject {
     Q_OBJECT
 public:

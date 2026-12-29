@@ -19,12 +19,9 @@ WuiInPageChannel::WuiInPageChannel(const QString& id, QObject* parent)
     : QObject(parent), m_id(id)
 {
     channels().insert(m_id, this);
-    // Install the page -> engine entry point ourselves, from inside the module
-    // (`Module` is in scope here), and drain what the page queued meanwhile, as
-    // lists of arguments.
-    // The page can't wait for qtLoad() to resolve: that lands seconds after
-    // main(), past WuiSync's env-handshake timeout, so a reply held until then
-    // arrives as an "unexpected env" and the first dump goes out without it.
+    // Installed from in here, where `Module` is known, and then given what the page has queued. It
+    // cannot wait for qtLoad(): that resolves seconds after main(), when WuiSync has given up on the
+    // answer to `env`.
     EM_ASM({
         var send = function (text, id) { Module.qoreWuiSend(String(text), id === undefined ? "" : String(id)); };
         var queued = window.__qoreWuiPending || [];
@@ -46,9 +43,8 @@ WuiInPageChannel* WuiInPageChannel::find(const QString& id)
 
 void WuiInPageChannel::send(const QString& text)
 {
-    // The page installs the receiver BEFORE booting the module (qtLoad runs
-    // main() — and so the first schema/dump frames — before it resolves); a
-    // missing hook means the page isn't the in-page host, so drop silently.
+    // The page installs it before it loads the module, as the first frames come from main(). A page
+    // that has none does not want them.
     const emscripten::val hook = emscripten::val::global("window")["__qoreWuiOnFrame"];
     if (hook.typeOf().as<std::string>() == "function")
         hook(text.toStdString(), m_id.toStdString());
@@ -67,11 +63,8 @@ void WuiInPageChannels::drop(const QString& id)
         channel->deleteLater();
 }
 
-// Page -> engine (the embind export behind window.__qoreWuiSend). Delivered on
-// a LATER event-loop turn, like a socket: the page usually answers inside an
-// outbound send() (env request -> env reply), and emitting synchronously there
-// would re-enter WuiSync mid-send. Queued delivery keeps arrival order, and Qt
-// drops it with the channel.
+// window.__qoreWuiSend. Queued, like a socket: the page often answers within send(), and WuiSync is
+// not ready for that. The order stays, and Qt drops what is queued together with the channel.
 static void qoreWuiSend(const std::string& text, const std::string& id)
 {
     WuiInPageChannel* channel = WuiInPageChannel::find(QString::fromStdString(id));

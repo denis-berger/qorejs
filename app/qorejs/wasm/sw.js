@@ -1,32 +1,17 @@
-// Service worker of the device-served wasm home (build-wasm/web/,
-// plans/027-wui-local-home.md §6): lets the page load while the device is down,
-// so the IDBFS offline start (§4) works for the device's own page too.
+// Service worker of the wasm page a device serves (plans/027-wui-local-home.md §6): the page loads
+// while the device is down.
 //
-// Network first: online, every request goes to the device as before (no
-// version drift between page, engine and device); a response is copied into
-// the cache. Offline, the cached copy answers. The payload is precached on
-// install, so the first visit is already covered — the page's own fetches run
-// before this worker controls it.
+// Network first, so that page, engine and device are of one version; the cache answers when nobody
+// else does. Everything goes through the HTTP cache with revalidation (`no-cache`), so an unchanged
+// file costs a 304 and not a download of qorejs.wasm.
 //
-// No second download: every fetch here goes THROUGH the HTTP cache with
-// revalidation (`no-cache`; the device's static server sends an ETag), so an
-// unchanged file costs a 304, and the page registers this worker only after
-// the engine is loaded — its own qorejs.wasm download is then in the HTTP
-// cache already. (`cache: "reload"` would re-download ~35 MB per install.)
+// Browsers install it from a trusted https origin only, not behind a certificate warning.
 //
-// Browsers install a service worker only from a TRUSTED https origin: a
-// self-signed cert the user clicked through refuses it (SecurityError), so on
-// such a device nothing here runs and the page behaves as before. A private
-// CA or a public cert makes it work with no change.
-//
-// Never touched: /_qore/ (session probe, login, logout — must reach the
-// device or fail), non-GET requests, other origins. The WebSocket bypasses
-// service workers anyway.
+// Never touched: /_qore/ (a login must reach the device or fail), other methods, other origins.
 var CACHE = "qorejs-web";
 var PAYLOAD = ["./", "index.html", "wui-wasm.html", "wui.js", "ble-frames.js",
                "qorejs.js", "qorejs.wasm", "qtloader.js"];
-// Waiting for the device's response headers past this long, a cached copy
-// answers instead (a device on another network can hang rather than refuse).
+// A device on another network may hang instead of refusing: after this long the cache answers.
 var HEADERS_TIMEOUT_MS = 5000;
 
 self.addEventListener("install", function (e) {

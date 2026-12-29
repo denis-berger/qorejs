@@ -1,27 +1,20 @@
 #!/usr/bin/env qorejs
-// qorejs-ca — a private CA for qorejs devices (plans/027-wui-local-home.md §6).
-//
-// A browser page can only use a cert the browser already trusts: a
-// click-through self-signed one never installs the service worker, and a
-// phone cannot be told to trust an address. A small CA, trusted once on each
-// phone, fixes both: every device cert it issues names the device's
-// <hostname>.local and its addresses.
+// qorejs-ca — a private CA for qorejs devices (plans/027-wui-local-home.md §6). A browser installs a
+// service worker only behind a certificate it trusts, and a phone cannot be told to trust an
+// address. A CA that is trusted once on every phone solves both.
 //
 //   qorejs-ca init [--name <CN>] [--days N]        create the CA (once)
 //   qorejs-ca issue <host> [ip...] [--days N] [--out <dir>]
-//                                                  a device cert for <host>
+//                                                  a certificate for <host>.local and its addresses
 //   qorejs-ca show                                 where the CA is, its subject
 //
-// The CA lives in $QOREJS_CA_DIR (default ~/.config/qorejs/ca): ca.pem (give
-// it to phones and to native clients as QOREJS_TLS_CA) and ca-key.pem (keep
-// it — whoever has it can impersonate every device). Needs the openssl CLI;
-// run it on a workstation, not on the device. Keys are RSA 2048 (the device
-// default QOREJS_TLS_KEY_ALGO=rsa); device certs carry serverAuth and default
-// to 825 days, the longest iOS accepts.
+// It is in $QOREJS_CA_DIR (default ~/.config/qorejs/ca): ca.pem, for phones and as QOREJS_TLS_CA for
+// native clients, and ca-key.pem. Whoever has the key can pretend to be any device. Needs openssl;
+// run it on a workstation, not on the device. The keys are RSA 2048, as QOREJS_TLS_KEY_ALGO expects.
+// 825 days, the default, is the longest iOS accepts.
 
-// exit() is deferred: the code after it still runs. So die() also throws, to
-// unwind to the bottom of this file — without that, a refused `init` would go
-// on to overwrite the existing CA key.
+// exit() is deferred, so die() also throws: a refused `init` must not go on and overwrite the key
+// of the CA.
 var DIED = {};
 function die(msg) { console.error("qorejs-ca: " + msg); exit(1); throw DIED; }
 

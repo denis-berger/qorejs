@@ -1,74 +1,16 @@
-// qorejs `--serve-web` host — embedded (qrc:/qorejs/serve-web-host.js), driven
-// by runServeWeb() in remote-mode.cpp. Serves a Wui document (plans/020-wui.md) to
-// browsers: each WebSocket connection gets its own `Session` — an isolated
-// QQmlEngine on this thread and tracker — holding its own instance of the
-// document, whose root `Page` mirrors its tree over the socket.
+// The `--serve-web` host: serves a Wui document to browsers. Every tab gets a Session with its own
+// instance of the document, whose Page sends itself over the socket (lib/wui/wui-sync.*). Transport,
+// login and lifetime are here. Started by runServeWeb() in remote-mode.cpp. Paths, options and
+// settings: docs/wui/README.md, docs/wui/deploy.md.
 //
-// The host never walks the document (a Session forbids it, and it does not
-// need to): the socket goes in as the Page's `channel` initial property and the
-// tree-sync runs in C++ inside the session engine (lib/wui/wui-sync.*). That is
-// the screen seam's ttyDevice shape — the Wui plugin knows nothing about
-// WebSockets — so this file is transport, auth and lifetime only.
-//
-//   GET  /                 the shell (lib/web/wui/index.html, from qrc) — also
-//                          for a browser deep link to a client-routed path —
-//                          with the document server-rendered into it (below)
-//   GET  /_qore/wui.js     the DOM patcher (lib/web/wui.js)
-//   WS   /wui              one session per browser tab (or, --broadcast, ONE
-//                          document every connection shares)
-//   /_qore/mod/<URI>/...  a loaded QML module's web/ folder (CliWeb's CSS)
-//   /_qore/login|logout|session   browser login (remote-shared.js)
-//   anything else          the --web-root directory, if given (stylesheets,
-//                          images — Page { stylesheets: ["app.css"] })
-//
-// Session lifetime (plans/020-wui.md §9.13a): a session outlives its socket by a
-// grace period (QOREJS_WEB_GRACE seconds, default 30; 0 ends it at once). The
-// first frame names the session ({t:"session",id,resumed}); the tab keeps the
-// id and reconnects with ?resume=<id> — the same principal within the grace
-// period re-attaches to the SAME document (a full re-dump; the browser puts
-// back half-typed drafts), anything else gets a fresh instance. A detached
-// session still counts against QOREJS_MAX_SESSIONS.
-//
-// Server-side first paint (§9.13b): a page request gets the shell with the
-// document already in it — a Session created for the request (or the tab's own,
-// on a reload), rendered to HTML with `data-wid` stamps (Page.render), plus the
-// dump frames the browser hydrates from. The session waits for its socket like
-// a detached one (10 s); the socket then RESUMES it by the id in
-// the page, and the adopt path patches whatever changed in between. A reload
-// finds its own document: the tab leaves its id in a 10 s cookie on pagehide
-// (wui_resume_<port>), and the page request renders THAT session. The empty
-// shell instead (today's blank-until-connected) for --no-ssr, a host that needs
-// a login and has no session cookie, a full QOREJS_MAX_SESSIONS, or a request
-// addressed by a name this host does not trust (DNS rebinding:
-// shared.trustedHost). Rendering is budgeted, since each costs an engine: only
-// a browser navigation (Sec-Fetch-Mode: navigate, else Accept: text/html; no
-// prefetch) is rendered, and renders whose socket has not come yet are capped
-// at 4 per peer address and half of QOREJS_MAX_SESSIONS in all — past that,
-// the empty shell. A path-mode Router renders the requested path; a
-// Viewport the breakpoint the tab last reported (wui_bp_<port>), else its
-// fallback; a hash route the location it last reported (wui_loc_<port>) —
-// anything stale in those guesses is patched after `env`.
-// With --shared-state the page waits for the answers of the methods the document
-// calls while it starts, at most 200 ms (plans/033-wui-web-app.md §5.3).
-//
-// A document that is a Tui Screen (plans/035-tui-in-browser.md §5) is served in a page
-// with one terminal, web-screen.qml. Everything here applies to that page as to any
-// other. It ends when the screen does (done, Ctrl+C, Qt.quit()): close code 4003, after
-// which the tab does not come back by itself.
-//
-// --broadcast (§9.6a): one document for every connection (a dashboard, a
-// kiosk) — every viewer sees and drives the same state. Page.broadcast is
-// true, Page.principal empty, Page.viewers counts the browsers.
-//
-// Same knobs as --serve-state: QOREJS_REMOTE_TOKEN / _TOKENS / _ACL make the
-// app require a login; the principal reaches the document as Page.principal.
-// QOREJS_TLS_CERT/_KEY for https; QOREJS_ALLOW_ORIGIN for a host reached by
-// a name other than its own <hostname>.local; QOREJS_PUBLIC_URL and
-// QOREJS_TRUSTED_PROXY behind a web server, and QOREJS_PROXY_USER_HEADER when that
-// one does the login; QOREJS_MAX_SESSIONS caps live engines.
-//
-// argv (set by runServeWeb): <app.qml> [host:port] [--web-root <dir>] [--broadcast] [--no-ssr]
-// No async/await (V4, quirk #2).
+// - A session outlives its socket by QOREJS_WEB_GRACE seconds. A tab that comes back with
+//   ?resume=<id> and the same principal gets its document again (plans/020-wui.md §9.13a).
+// - A page comes with the document in it (§9.13b): from a new session or, on a reload, the tab's
+//   own, whose id is in a cookie for 10 s. The socket then resumes that session. It costs an engine
+//   per page, hence the budget below.
+// - A Tui Screen gets a page around it, web-screen.qml (plans/035-tui-in-browser.md §5).
+// - --broadcast: one document for everybody (§9.6a). --shared-state: one behind the documents of
+//   the tabs (plans/033-wui-web-app.md §5.2).
 var { HttpServer } = require('qore:httpserver');
 var shared = require(':/qorejs/remote-shared.js');
 var publisher = require(':/qorejs/state-publisher.js');
@@ -81,7 +23,6 @@ var SCREEN_PAGE = "qrc:/qorejs/web-screen.qml";
 var ENDED = 4003;                              // wui.js: "ended", no reconnect
 
 function main() {
-    // --- args ---
     var pos = [], webRoot = "", broadcast = false, ssr = true, deviceName = "", stateName = "";
     for (var ai = 1; ai < argv.length; ai++) {
         if (argv[ai] === "--web-root") {
@@ -110,9 +51,8 @@ function main() {
     if (!(graceS >= 0)) return fail("QOREJS_WEB_GRACE must be a number of seconds");
     // A server-rendered session waits this long for the page's socket.
     var pickupS = 10;
-    // The SSR budget: a page request costs an engine, so unclaimed renders (no
-    // socket yet) are capped per peer and in all — half the engine cap, so
-    // sockets always keep room. Over budget: the empty shell, which still works.
+    // Sessions rendered for a page whose socket has not come yet, per peer and in all: at most half
+    // of the engines, so that sockets find room. Beyond that the empty shell, which works too.
     var maxSessionsEnv = parseInt(Sys.getenv("QOREJS_MAX_SESSIONS"), 10);
     var renderBudget = Math.floor((maxSessionsEnv >= 0 ? maxSessionsEnv : 16) / 2);
     var renderPerPeer = 4;
@@ -129,14 +69,8 @@ function main() {
 
     var docUrl = shared.docUrl(qmlName);
 
-    // --- the local Device back (--device, plans/027-wui-local-home.md §2/§4) ----
-    // The app document's `import Device` resolves to proxies bridged DIRECTLY
-    // to an in-process instance of the device document — the device-hosted
-    // web home, "the import is the seam" with no socket behind it. One device
-    // per ENGINE: each tab has its own.
-    //
-    // --shared-state (plans/033-wui-web-app.md §5.2): ONE instance for all tabs, here
-    // in the host's engine: share() in state-publisher.js.
+    // The module behind `import State`. --device: an instance in the engine of every tab, bridged
+    // without a socket. --shared-state: one for all, in this engine (share() in state-publisher.js).
     var stateModule = null;
     if (deviceName || stateName) {
         stateModule = deviceName ? makeDeviceModule(deviceName)
@@ -153,11 +87,9 @@ function main() {
     }
     function leaveState(peer) { if (peer) stateModule.leave(peer); }
 
-    // Resolves when a document has what it asked the shared state for, or after
-    // `limit` ms: true if it asked for anything. Both a call and its answer are under
-    // way for a turn of the event loop, and each `.then()` behind it takes another, so
-    // it is done after some turns without news. These cost next to nothing, and on a
-    // busy server they take as long as what they wait for.
+    // Resolves when a document has its answers from the shared state, or after `limit` ms: true if
+    // it had asked for anything. A call, its answer and each `.then()` behind it take a turn of the
+    // event loop, so it is done after some turns without news.
     var QUIET_TURNS = 10;
     function whenAnswered(peer, limit) {
         return new Promise(function (resolve) {
@@ -179,14 +111,12 @@ function main() {
     function stamp() { return new Date().toISOString().slice(11, 23); }
     function log() { print(stamp(), Array.prototype.join.call(arguments, " ")); }
 
-    // --- credentials ---
     var principalSet = shared.loadPrincipals(function (why) { log("⚠", why); });
     if (principalSet.error) return fail(principalSet.error);
     var sessions = shared.proxyLogins() || shared.webSessions(principalSet);
     var legacyToken = !!Sys.getenv("QOREJS_REMOTE_TOKEN");
 
-    // --- fail fast: does the document even compile? (A QQmlComponent is
-    // engine-bound, so each connection compiles it again in its own engine.)
+    // Does the document compile at all? Every session does it again: a component has one engine.
     var probe = new Session();
     if (!probe.valid) return fail("cannot start: " + probe.errorString);
     if (stateModule) probe.addImportPath(stateModule.root);
@@ -197,8 +127,7 @@ function main() {
     if (isScreen && broadcast)
         return fail("--broadcast is not for a terminal: " + qmlName + " is a Screen, and each browser has its own size");
 
-    // One process-global LogCore, one engine per browser: stamp records with
-    // the session that emitted them (the screen seam's reasoning, serve-host.js).
+    // Records name the session they come from.
     Log.trackOrigins(true);
 
     var server = new HttpServer();
@@ -262,13 +191,9 @@ function main() {
     }
 
     function identify(ws) {
-        // Who is this? A browser by its session cookie (the upgrade gate has
-        // already checked it; the gate and this handler share only the socket,
-        // so read it again — plans/020-wui.md §9.9a gap 2). A non-browser peer that
-        // passed the gate with the legacy bearer token is the full-surface "@".
-        // Wui has no `hello`: a peer the gate let through with no identity on a
-        // credentialed host (an Origin-less peer on a per-principal host) is
-        // refused here. Returns the principal, or null.
+        // The principal, or null. The upgrade gate has checked the cookie but passes nothing on.
+        // Who is no browser and came in with the bearer token is "@". There is no `hello` here: a
+        // peer the gate let through without an identity is refused.
         if (!sessions.enabled) return "";
         var h = shared.lowerHeaders(ws.requestHeaders());
         var entry = shared.browserOriginOk(h) ? sessions.whoIs(ws.peerAddress(), h) : null;
@@ -302,8 +227,7 @@ function main() {
 
         if (shared1) {
             watching++;
-            // The document's id, so a tab that comes back (or hydrated a
-            // server-rendered page) adopts its DOM instead of rebuilding it.
+            // With the id, a tab that comes back or has a rendered page keeps its elements.
             var bm = /[?&]resume=([0-9a-f]{32})(?:&|$)/.exec(ws.url());
             ws.send(JSON.stringify({ t: "session", id: sharedId, resumed: !!bm && bm[1] === sharedId }));
             shared1.set("channel", ws);
@@ -313,13 +237,9 @@ function main() {
             return;
         }
 
-        // A tab coming back within the grace period: same principal, same
-        // document. One socket per document at a time — if the session still
-        // LOOKS attached, either its socket is dead and the server has not
-        // noticed (a wifi blip: TCP has no idea yet) or this is a duplicated
-        // tab (it copied sessionStorage, id included). A ping tells them apart:
-        // a live duplicate answers and gets its own instance; silence means the
-        // old socket is gone, and the newcomer takes over.
+        // A tab that comes back. If its session still has a socket, either that one is dead and the
+        // server does not know yet, or this is a duplicate of the tab, with a copy of the id. A ping
+        // tells: if it is answered, the newcomer gets a document of its own.
         var m = /[?&]resume=([0-9a-f]{32})(?:&|$)/.exec(ws.url());
         var back = m ? live.filter(function (x) { return x.id === m[1]; })[0] : null;
         if (back && back.principal === principal) {
@@ -351,19 +271,10 @@ function main() {
         log("▲", entry.name, how, "from", shared.socketAddress(ws), "—", live.length, "live");
     }
 
-    // Module web/ dirs (populated at the asset-mounting below, before any
-    // connection arrives — the language-floor check resolves /_qore/mod/
-    // script URLs against them).
+    // The web/ folders of the modules, filled below, before anybody connects.
     var mods = [];
-    // The V4 language floor (docs/wui/spec.md §3.2): a browser parses syntax
-    // V4 cannot, so an out-of-floor client script works on the web and
-    // silently breaks a native client. ADVISORY ONLY — a document targeting
-    // browsers only is free to use anything a browser parses; silence the
-    // nudge with QOREJS_WUI_FLOOR=off. The host IS V4 — compile each script
-    // the document names (parse only, never run: `new Function` builds the
-    // body without executing it) and warn on what a native client cannot
-    // load. Cached per URL: every connection loads its own document instance,
-    // and the files do not change under a running host.
+    // Warns, once per file, of a script that V4 cannot parse: browsers can, a native client could
+    // not (docs/wui/spec.md §3.2). `new Function` parses without running anything.
     var floorChecked = {};
     function checkScriptFloor(s) {
         if (Sys.getenv("QOREJS_WUI_FLOOR") === "off") return;
@@ -399,12 +310,8 @@ function main() {
         });
     }
 
-    // Capability elements (plans/020-wui.md §9.12a rule 9) — the clipboard,
-    // notifications, position — exist only in a browser's secure context:
-    // https, or a page on localhost. Over plain http to a LAN address they all
-    // report "unavailable" / "insecure", the most common first failure — so
-    // say it once, when the first document instance shows it uses them (the
-    // startup probe only compiles; which elements exist is known per instance).
+    // Clipboard, notifications and position work only over https or on localhost. Said once, with
+    // the first instance of the document: which elements it has is not known before.
     var CAPABILITY_SCRIPT = "/_qore/mod/Wui/capabilities.js";
     var capabilitiesWarned = false;
     var secure = false;                     // pages come over https; known once listening
@@ -419,9 +326,8 @@ function main() {
             " Serve https with QOREJS_TLS_CERT + QOREJS_TLS_KEY (qorejs-ca makes a private CA)");
     }
 
-    // A new instance of the document — for a socket (`ws`) or, with none, for
-    // a page request to render (it then waits for its socket). Returns the
-    // entry, or { error, code } when it could not be made.
+    // A new instance of the document, for a socket, or without one for a page. Returns the entry, or
+    // { error, code, why }.
     function createEntry(principal, ws) {
         var s = new Session();
         if (!s.valid) return { error: s.errorString, code: 1013, why: "busy" };   // QOREJS_MAX_SESSIONS
@@ -431,8 +337,7 @@ function main() {
                   id: Bytes.toHex(Crypto.randomBytes(16)) };
         e.statePeer = giveState(s);
         if (ws) attach(e, ws, false);
-        // `channel` MUST be an initial property: the Page starts syncing once
-        // it is complete, so a later set would race the first dump.
+        // Initial: the Page starts to send as soon as it is complete.
         var props = { principal: principal };
         if (ws) props.channel = ws;
         var err = isScreen ? loadScreen(e, props) : s.load(docUrl, props) ? "" : s.errorString;
@@ -452,8 +357,7 @@ function main() {
         checkScriptFloor(s);
         checkCapabilities(s);
         live.push(e);
-        // The Page closes the socket itself after repeated protocol violations
-        // (§9.9b rule 6): no grace for that.
+        // The Page has closed the socket for repeated violations (§9.9b rule 6): no grace period.
         s.on("refused", function () { teardown(e, "policy violation"); });
         return e;
     }
@@ -482,10 +386,8 @@ function main() {
         return "";
     }
 
-    // Only a browser's page load is worth an engine. A fetch, a prefetch, curl,
-    // a HEAD get the shell, which costs an engine only if its script runs and
-    // connects. Sec-Fetch-Mode where the browser sends it, else an Accept that
-    // names HTML (curl's */* does not).
+    // Only the page load of a browser is worth an engine: not a fetch, a prefetch, a HEAD, or curl
+    // with its Accept */*.
     function isNavigation(req, h) {
         if (req.method !== "GET") return false;
         if (/prefetch/i.test(String(h["sec-purpose"] || h["purpose"] || ""))) return false;
@@ -571,8 +473,7 @@ function main() {
         }
         if (!entry) return answer(null);
         var bp = parseInt(cookieOf(h, "wui_bp" + cookieSuffix), 10);
-        // The last hash the tab reported (wui_loc): a fragment never
-        // reaches a GET, so a hash-mode Router renders from this.
+        // The hash the tab last had, for a Router: it is no part of a request.
         var loc = cookieOf(h, "wui_loc" + cookieSuffix) || "";
         try { loc = decodeURIComponent(loc); } catch (e) {}
         var where = [pathOf(req), isNaN(bp) ? -2 : bp, loc];
@@ -583,17 +484,16 @@ function main() {
             return answer(null);
         }
         if (!entry.statePeer) return answer(first);
-        // Rendered before the wait, since that is what brings the document to the
-        // path, whose Route may ask for something. And once more if anything came. The
-        // document may have moved on by itself then: it is not brought there again.
+        // Rendered before the wait, since that brings the document to its path, where a Route may ask
+        // for something. Once more if anything came, but not brought there again: it may have moved
+        // on by itself.
         return whenAnswered(entry.statePeer, ANSWER_LIMIT).then(function (asked) {
             var gone = entry.session !== shared1 && live.indexOf(entry) < 0;
             return answer(!gone && asked && render(entry, broadcast ? where : ["", -2, ""]) || first);
         });
     }
 
-    // JSON in a <script>: no `<` may survive (a "</script>" in a string would
-    // end the element). The rendered state arrives escaped already.
+    // No `<` may be left: a "</script>" in a string would end the element.
     function inlineJson(v) { return JSON.stringify(v).replace(/</g, "\\u003c"); }
 
     function shellPage(boot, r) {
@@ -624,7 +524,7 @@ function main() {
         f.close();
         return t;
     })();
-    // Cut the shell where a page request splices in the rendered document.
+    // The shell in pieces, between which a page puts the rendered document.
     shellParts = (function (t) {
         var marks = ["<title>…</title>", '<div id="wui"></div>', '<div id="wui-veil" class="on"',
                      '<script src="/_qore/wui.js"></script>'];
@@ -640,24 +540,14 @@ function main() {
         };
     })(shell);
     if (!shellParts) return fail("the embedded Wui shell is missing its splice points");
-    // Static mounts are checked newest first: the web root goes on first so the
-    // built-in /_qore/ assets shadow a same-named directory in it.
+    // The newest mount is looked at first: /_qore/ wins over a folder of that name in the web root.
     if (webRoot) server.serveStatic(webRoot, "/");
-    // A deep link to a client-routed path (Router { mode: Router.Path }) gets
-    // the page — rendered at that path, or the empty shell whose Router reads
-    // the address bar.
+    // Every other path gets the page: it may be a deep link of a Router.
     server.serveStatic(WEB_ASSETS + "/wui", "/", page);
     server.serveStatic(WEB_ASSETS, "/_qore/");
-    // Module-provided assets (plans/020-wui.md §9.14): a QML module that ships a
-    // `web/` folder — in its resources (qt_add_qml_module RESOURCES web/...)
-    // or on disk under an import path (a module under development, or one
-    // QML_IMPORT_PATH points at) — has it served at /_qore/mod/<URI as a
-    // path>/ — CliWeb's stylesheet is /_qore/mod/CliWeb/cli.css. Only that
-    // folder is mounted, never the module's QML. A plugin's resources exist
-    // once it is loaded, which the startup compile above did for every module
-    // the document imports. A URI found on both wins for its qrc copy (the
-    // installed module is the load-bearing one). Computed early: the
-    // language-floor check below resolves /_qore/mod/ script URLs against it.
+    // The web/ folder of a QML module, and nothing else of it, at /_qore/mod/<URI as a path>/
+    // (plans/020-wui.md §9.14). It is in the module's resources, there since the document was
+    // compiled above, or on the import path. The resources win.
     mods = moduleWebDirs(":/qt/qml");
     importPaths().forEach(function (p) {
         if (p.indexOf(":") === 1 || !new QFileInfo(p).isDir()) return;   // qrc:/…, exe-relative
@@ -695,15 +585,9 @@ function escapeHtml(t) {
                     .replace(/"/g, "&quot;");
 }
 
-// Every module directory under `root` (it has a qmldir) that carries a web/
-// folder -> { uri: "Qore/Network", dir: ":/qt/qml/Qore/Network/web" }.
-// Generates the LOCAL State module from a device document (--device):
-// compile the document in THIS engine — transient, introspection only; the
-// live instances live inside the session engines, beside their app documents —
-// project the interface exactly the way the state seam puts it on the wire,
-// and codegen the same proxies over the local bridge relay instead of the
-// WebSocket one. Returns { root }, the directory for the import path, or
-// { error }.
+// The module for --device: the proxies of the state seam, over a relay in the same engine. Returns
+// { root }, for the import path, or { error }. The document is created here only for its interface;
+// the instances that are used live in the sessions.
 function makeDeviceModule(deviceName) {
     var abs = (deviceName.charAt(0) === "/") ? deviceName : new QDir(deviceName).absolutePath();
     var comp = Qt.createComponent(shared.docUrl(deviceName));
@@ -727,6 +611,8 @@ function makeDeviceModule(deviceName) {
     }
 }
 
+// Every module below `root` (it has a qmldir) with a web/ folder
+// -> { uri: "Qore/Network", dir: ":/qt/qml/Qore/Network/web" }.
 function moduleWebDirs(root) {
     var out = [];
     (function walk(dir, rel, depth) {

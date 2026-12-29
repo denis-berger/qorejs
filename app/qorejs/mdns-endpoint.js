@@ -1,13 +1,6 @@
-// `mdns:<name>` client endpoints — embedded as qrc:/qorejs/mdns-endpoint.js.
-// runRemoteUi / runRemoteState run THIS instead of their host when the address
-// token is `mdns:<name>` (plans/027-wui-local-home.md §6): resolve it through
-// Avahi, rewrite argv[1] to the `<scheme>://<address>:<port>` form both
-// clients already parse, then start the real client. Resolving is async (a
-// name Avahi cannot find costs a 5 s timeout, so the candidates are asked in
-// parallel), hence this indirection instead of a pre-step.
-//
-// The host kind to look for is set by the C++ caller as __qoreMdnsMode:
-// "screen" (--remote-ui wants a --serve host) or "state" (--remote-state).
+// Runs in place of a client whose address is `mdns:<name>`: asks Avahi, puts the real address into
+// argv[1] and starts the client. __qoreMdnsMode, from remote-mode.cpp, is the kind of host to look
+// for: "screen" for --remote-ui, "state" for --remote-state.
 var shared = require(':/qorejs/remote-shared.js');
 
 var remoteUi = __qoreMdnsMode === "screen";

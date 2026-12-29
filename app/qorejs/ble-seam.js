@@ -1,49 +1,37 @@
-// The state seam's BLE link, device side (plans/027-wui-local-home.md §8.3) —
-// embedded (qrc:/qorejs/ble-seam.js), used by serve-state-host.js for
+// The BLE link of the state seam, device side (plans/027-wui-local-home.md §8.3), for
 // `--serve-state <doc> --ble[=hciN]`.
 //
-// One GATT service (lib/ble-frames.js UUID) with two characteristics over
-// BlueZ D-Bus (qore:bluetooth GattServer):
+// One GATT service (UUID in lib/ble-frames.js, which also cuts the frames into chunks):
 //   RX  read + write + write-without-response   central -> device
-//       a read is the link-up handshake: it answers {"v":1,"mtu":N}
+//       a read is the handshake that brings the link up: {"v":1,"mtu":N}
 //   TX  notify                                  device -> central
-// Frames are chunked with lib/ble-frames.js. Each linked central is handed to
-// onPeer() as a duck-typed WebSocket — send(text), close(code, reason),
-// peerAddress(), and `message` / `closed` with connect/disconnect — so the
-// host serves it exactly like a WebSocket peer.
+// A linked central is handed to onPeer() with as much of a WebSocket as the host uses: send(text),
+// close(code, reason), peerAddress(), and `message` / `closed` with connect() and disconnect().
 //
-// ONE central at a time: BlueZ sends a TX notification to every subscribed
-// central (D-Bus has no per-device notify), so a second central that reads or
-// writes RX while one is linked is refused and disconnected. A central that
-// reads RX again starts a fresh link (its page reloaded) — the old one closes.
+// ONE central at a time: BlueZ sends a notification to every central that has subscribed. Another
+// one that reads or writes RX is disconnected. The linked one starts anew when it reads RX again
+// (its page was reloaded).
 //
 //   var link = require(':/qorejs/ble-seam.js').serve({
 //       adapter: "hci0", name: "qorejs", log: fn, onPeer: function (ws) { ... },
-//       phy: "2m"            // optional: ask for this PHY on every link (below)
-//   });   // -> Promise (resolves when BlueZ registered service + advert)
+//       phy: "2m", phyAllow: "1m,2m,coded"      // optional
+//   });   // link.ready: a Promise, settled when BlueZ has service and advertisement
 //
-// PHY (`--ble-phy`): Web Bluetooth has no PHY control and the phone connects
-// on 1M, so the device asks for one after each connect (bt.LePhy, raw HCI:
-// needs CAP_NET_RAW). `phy` is "1m" | "2m" | "coded", a preference set
-// "2m,1m", and for Coded an optional coding "coded/s2" | "coded/s8". The
-// link's PHY, when the device can read it, rides the handshake as `phy` and
-// shows up page-side as Remote.link.phy.
+// PHY: Web Bluetooth cannot choose one and a phone connects on 1M, so the device asks, after each
+// connect, for `phy` (bt.LePhy: raw HCI, needs CAP_NET_RAW): "1m", "2m", "coded", a set "2m,1m", or
+// with a coding "coded/s2", "coded/s8". What the link has is in the handshake as `phy`.
 //
-// The central may ask too — the `blephy` control frame, handled HERE and never
-// passed to the host (it is link business, not device state):
+// The central may ask for one too, with a frame that is answered here and never gets to the host:
 //   central -> device  {"t":"blephy","want":"coded/s8"}
-//   device -> central  {"t":"blephy","tx":"Coded","rx":"Coded"}   on every PHY
-//                      change of the link, and as the answer to a request
-//                      {"t":"blephy","error":"..."}                a refused one
-// `phyAllow` ("1m,2m,coded" by default; --ble-phy-allow / QOREJS_BLE_PHY_ALLOW)
-// bounds what a central may ask for; "" refuses every request. It is checked
-// BEFORE hello: a PHY only concerns the asking central's own link.
+//   device -> central  {"t":"blephy","tx":"Coded","rx":"Coded"}   the answer, and on every change
+//                      {"t":"blephy","error":"..."}               refused
+// `phyAllow` is what it may ask for, "" for nothing. It need not have said hello: it is about its
+// own link only.
 var bt = require('qore:bluetooth');
 var dbus = require('qore:dbus');
 var F = require(':/qorejs/ble-frames.js');
 
-// A signal look-alike for the duck-typed socket: the host only connects and
-// disconnects handlers.
+// As much of a signal as the host uses.
 function Signal() { this._fns = []; }
 Signal.prototype.connect = function (fn) { this._fns.push(fn); };
 Signal.prototype.disconnect = function (fn) {
@@ -73,8 +61,7 @@ function serve(opts) {
     svc.addCharacteristic(tx);
     server.addService(svc);
 
-    // Legacy 1M connectable advert: flags + the 128-bit service UUID + the
-    // name must fit 31 bytes, so the name is kept to 8 characters.
+    // An advertisement on 1M has 31 bytes: the flags, the 128-bit UUID and 8 characters of the name.
     var adv = null;
     if (opts.advertise !== false) {
         adv = new bt.LEAdvertisement();
@@ -107,7 +94,7 @@ function serve(opts) {
         phyWarned = true;
         log("⚠ ble: " + m + (/not permitted/i.test(m) ? " — PHY control needs CAP_NET_RAW (root)" : ""));
     }
-    // A control frame straight to the linked central (bypasses the host).
+    // To the central itself, not through the host.
     function control(l, o) {
         if (l && !l.dead && tx.notifying) {
             o.t = "blephy";
@@ -128,9 +115,8 @@ function serve(opts) {
     lePhy.updated.connect(function (address, ptx, prx, status) {
         var who = address || (link ? link.address : "?");
         if (status !== 0) {
-            // 0x2A Different Transaction Collision: the phone runs its own LL
-            // procedures for ~25 s after a connect (phone check, 2026-11-02) —
-            // try again shortly, a few times.
+            // 0x2A Different Transaction Collision: the phone runs procedures of its own for about
+            // 25 s after it has connected.
             if (status === 0x2a && phyAsked && phyAsked.address === who && phyAsked.tries < 3) {
                 phyAsked.tries++;
                 log("ble: PHY update for " + who + " collided — retry " + phyAsked.tries);
@@ -150,7 +136,7 @@ function serve(opts) {
         if (phyAsked && phyAsked.address === who) return answerAsk({ tx: ptx, rx: prx });
         if (link && link.address === who) control(link, { tx: ptx, rx: prx });
     });
-    // The central's request (the `blephy` frame).
+    // The `blephy` frame of the central.
     function phyRequest(l, want) {
         var m = /^([^/]+)(?:\/(s2|s8))?$/i.exec(String(want || ""));
         var bad = !m || m[1].toLowerCase().split(",").some(function (p) {
@@ -163,9 +149,8 @@ function serve(opts) {
         log("ble: " + l.address + " asks for PHY " + want);
         phyAsked = { address: l.address, phys: m[1], coding: m[2] || "", tries: 0,
                      timer: setTimeout(function () {
-            // No PHY Update Complete: the controller kept the PHY (some send
-            // none when nothing changes) — answer with what the link is on.
-            // Long: a refusal can take seconds, and retries add more.
+            // No PHY Update Complete: some controllers send none when nothing changes. The answer is
+            // what the link has. Late, because a refusal and the retries can take seconds.
             delete phyOf[l.address];
             var now = phyNow(l.address);
             answerAsk(now ? { tx: now, rx: now } : { error: "no PHY update from the controller" });
@@ -188,7 +173,7 @@ function serve(opts) {
         return m ? m[1].replace(/_/g, ":") : "?";
     }
 
-    // Device1.Disconnect, after `delay` ms (lets a last error frame go out).
+    // After `delay` ms, so that a last error frame gets out.
     function disconnect(path, delay) {
         setTimeout(function () {
             var dev = new dbus.QDBusInterface("org.bluez", path, "org.bluez.Device1", busName);
@@ -198,8 +183,7 @@ function serve(opts) {
         }, delay || 0);
     }
 
-    // The single exit of a link: from a disconnect, an unsubscribe, a framing
-    // error, a fresh handshake, or the host's close().
+    // The only end of a link.
     function endLink(l, why) {
         if (l.dead) return;
         l.dead = true;
@@ -233,7 +217,7 @@ function serve(opts) {
         return l;
     }
 
-    // A second central touching the seam: refuse and drop it (see header).
+    // Is it another central than the linked one? Then it is refused.
     function foreign(req) {
         if (!link || link.path === req.device) return false;
         log("ble: refused " + req.address + " — linked to " + link.address);
@@ -245,8 +229,7 @@ function serve(opts) {
     rx.readRequested.connect(function (req) {
         if (foreign(req)) return;
         if (!tx.notifying) {
-            // Order matters: the host may send at once (an error frame, or
-            // everything on a no-authz host) — the central subscribes first.
+            // The host may send at once, so the central has to subscribe first.
             req.reject("NotPermitted", "subscribe to TX before the handshake");
             return;
         }
@@ -287,13 +270,9 @@ function serve(opts) {
         if (!tx.notifying && link) endLink(link, "unsubscribed");
     });
 
-    // A central connecting stops the controller's connectable advert, and
-    // BlueZ 5.82 does not restart it when the central goes: the instance
-    // stays registered but is off air, so the seam is invisible until the
-    // process restarts (phone check, 2026-11-01). Cycle the advertisement
-    // after every disconnect; JsBluezObject re-registers once the async
-    // unregister finishes. A failed re-register (the BlueZ 5.82 race noted in
-    // lib/bluez-advertisement.js) is retried once.
+    // A central that connects stops the advertisement, and BlueZ 5.82 does not start it again when it
+    // goes: nobody would find the device any more. So it is registered anew after every link, and
+    // once more if that fails (a race in BlueZ, see lib/bluez-advertisement.js).
     var readvertRetried = false;
     function readvertise() {
         if (!adv || !adv.active) return;
@@ -312,9 +291,7 @@ function serve(opts) {
         });
     }
 
-    // bluetoothd restarting forgets service + advert; both re-register by
-    // themselves once it is back (JsBluezObject's Lost state). A linked
-    // central went with the old daemon.
+    // When bluetoothd restarts, both register again by themselves. A linked central is gone.
     var everUp = false;
     server.registeredChanged.connect(function () {
         if (server.registered) {
@@ -329,8 +306,8 @@ function serve(opts) {
 
     server.connectionChanged.connect(function (address, connected) {
         if (connected) {
-            // Ask early: the page discovers services before its handshake
-            // read, so the PHY has usually settled when the read lands.
+            // At once: the page looks for the services first, and then finds the new PHY in the
+            // handshake.
             if (phyWant) lePhy.request(address, phyWant.phys, phyWant.coding);
             return;
         }

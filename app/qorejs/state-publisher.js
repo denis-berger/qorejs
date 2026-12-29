@@ -23,21 +23,16 @@
 //
 // For peers that are Sessions of this process, the tabs of `--shared-state` and the
 // panes of the demo page (site/): share(), at the end.
-//
-// No async/await (V4, quirk #2).
 
-// Stream only wire-serializable scalar state. Decide by the DECLARED type: an
-// object-valued property (a document's `property var _tick: Timer {}`) would blow up
-// JSON.stringify (quirk #26, circular). localInterface() settles it, and leaves out
-// everything with a leading `_`, the document-internal convention. For METHODS as much
-// as for properties: the method list is an ACL.
+// Only scalars can be sent, by their declared type: a document's `property var _tick: Timer {}`
+// would break JSON.stringify (quirk #26). localInterface() decides. It also leaves out what starts
+// with `_`, methods too: the list of methods is what a peer may call.
 var proxy = require(':/qorejs/device-proxy.js');
 
 var OBJECT_ID = 0;              // one instance per host
 
-// The proxy TYPE name. interfaceOf reports the runtime metaobject name of a QML
-// document ("QObject_QML_4"), meaningless to a client: the document names itself via
-// objectName, else its file does.
+// The name of the proxy type: the document's objectName, else its file. What interfaceOf() has,
+// "QObject_QML_4", means nothing to a client.
 function typeName(device, path) {
     if (device.objectName) return device.objectName;
     var stem = new QFileInfo(path).baseName();
@@ -50,15 +45,12 @@ function publish(device, path, options) {
     var denied = options.denied || function () {};
     var onDrop = options.onDrop || function () {};
 
-    // The QMetaObject IS the interface AND the ACL (§10.7). What goes on the wire is
-    // the exposed projection, not the raw walk: the client generates its proxy from
-    // exactly this, so it declares exactly the members that are streamed and accepted.
+    // What is in here is streamed and accepted, nothing else: it is the access list (§10.7).
     var iface = proxy.localInterface(repl.interfaceOf(device), device);
     var name = typeName(device, path);
     var propNames = iface.properties.map(function (p) { return p.name; });
     var signals = iface.signals.map(function (s) { return s.name; });
-    // Null prototypes: these are asked for names a peer sent, and "toString" is
-    // a member of every plain object.
+    // No prototypes: a peer may ask for "toString".
     var writable = Object.create(null), notifyOf = Object.create(null), methods = Object.create(null);
     iface.properties.forEach(function (p) {
         if (p.writable) writable[p.name] = true;
@@ -66,22 +58,18 @@ function publish(device, path, options) {
     });
     iface.methods.forEach(function (m) { methods[m.name] = true; });
 
-    // §10.14 version guard: the client remembers this hash and refuses to keep running
-    // against a document whose interface changed under it. Deterministic: interfaceOf
-    // emits declaration order, so JSON.stringify is stable.
+    // By this a client knows that the interface has changed under it (§10.14). It is stable:
+    // interfaceOf() keeps the order of the declarations.
     var hash = QCryptographicHash.hashHex(JSON.stringify(iface), QCryptographicHash.Sha256);
 
     var peers = [];             // live clients (§10.5: multi-client)
 
     // --- peer fan-out -------------------------------------------------------
-    // Two rules, both learned the hard way (plans/009-tui-remote.md §10.5a): a send
-    // to a dead peer must never throw into a device NOTIFY handler (an escaping
-    // throw wedges V4 signal→JS dispatch for the whole process), and a peer must
-    // have exactly ONE exit path, taken at most once — a wrapper can die without
-    // ever emitting `closed`, so `closed` alone is not enough to retire one.
-    // A third: a value the document hands over may have no JSON form (a QObject, a
-    // circular `var`). That is the value's problem, not the peer's: the frame is
-    // left out, and a caller waiting for it gets an error.
+    // - A send must never throw into a NOTIFY handler of the document: V4 would deliver no more
+    //   signals to JS in the whole process (plans/009-tui-remote.md §10.5a).
+    // - A peer has one exit, dropPeer(), as a socket can die without `closed`.
+    // - A value without a JSON form (a QObject, a circular `var`) is left out. A caller who waits
+    //   for it gets an error.
     function encode(v) {
         try { return JSON.stringify(v); } catch (e) { return null; }
     }
@@ -101,17 +89,14 @@ function publish(device, path, options) {
         try {
             peer.ws.send(text);
         } catch (e) {
-            // Socket wrapper gone (possibly without a `closed` signal). Retire
-            // the peer here — the sender is the only place that finds out. Close
-            // too: a peer still on the line must not go on believing it is served.
+            // The socket is gone, maybe without `closed`. Closed all the same: a peer that is still
+            // there must not believe it is served.
             dropPeer(peer, "send failed: " + String(e && e.message || e));
             try { peer.ws.close(1011, "send failed"); } catch (x) {}
         }
     }
 
-    // Fan a frame out to every peer except `except` (the peer that wrote this very
-    // property, suppressed by provenance — wui §9.1a mech 1), and skipping any peer
-    // whose role may not receive it (021-remote-authz.md §4.2). Echoed ONCE, not per peer.
+    // To all peers but `except`, which wrote this very property, and those whose role may not have it.
     function broadcast(frame, except, verb, kind) {
         var text = encode(frame);
         if (text === null) return notSent(frame);
@@ -124,8 +109,6 @@ function publish(device, path, options) {
         });
     }
 
-    // The single idempotent exit. Reached from `closed`, from a failed send, and
-    // from the host's own error paths.
     function dropPeer(peer, why) {
         if (peer.closed) return;
         peer.closed = true;
@@ -134,10 +117,8 @@ function publish(device, path, options) {
         onDrop(peer, why);
     }
 
-    // --- document -> peers (connected ONCE, for process lifetime) -----------
-    // With N peers, connecting per peer would fire the same NOTIFY N times and leave
-    // one connection per client ever seen. The document is a single shared object —
-    // one connection, one fan-out.
+    // --- document -> peers --------------------------------------------------
+    // Connected once, not once per peer.
     var writing = null;  // {peer, name} of the inbound `set` being applied
 
     propNames.forEach(function (n) {
@@ -145,10 +126,8 @@ function publish(device, path, options) {
         if (!sig || !device[sig] || !device[sig].connect) return;
         device[sig].connect(function () {
             if (!peers.length) return;
-            // Provenance suppression: the peer that wrote THIS property already
-            // has the value — echoing it back would fight its own local state.
-            // Every other peer needs the update, and so does the writer for any
-            // other property its write changed (a binding, a handler).
+            // The peer that wrote THIS property has its value. It does get the others that changed
+            // with it (a binding, a handler).
             broadcast({ t: "prop", id: OBJECT_ID, name: n, value: device[n] },
                       writing && writing.name === n ? writing.peer : null, "r", "property");
         });
@@ -190,16 +169,13 @@ function publish(device, path, options) {
         }
         function failed(e) { reply(null, String(e && e.message || e) || "failed"); }
         try {
-            // The declared method set is the ACL floor (`_`/non-method); allowed()
-            // narrows it per role. A denied method is HIDDEN ("no method") — its
-            // existence is not disclosed to this peer.
+            // A method that is denied does not exist, as far as the peer is told.
             if (typeof f.method !== "string" || !methods[f.method] || !allowed(peer.role, "x", f.method, "method"))
                 throw new Error("no method " + f.method);
             var fn = device[f.method];
             if (typeof fn !== "function") throw new Error("no method " + f.method);
             var value = fn.apply(device, f.args || []);
-            // An answer that takes time (a Worker, a request): the caller gets what
-            // the Promise comes to, as it does with the document in its own engine.
+            // The caller gets what the Promise comes to.
             if (value && typeof value === "object" && typeof value.then === "function")
                 value.then(function (v) { reply(v, ""); }, failed);
             else reply(value, "");
@@ -207,9 +183,8 @@ function publish(device, path, options) {
     }
 
     function set(peer, f) {
-        // Hidden if not streamed or read-denied ("no property"); read-only
-        // if meta non-writable; FORBIDDEN if meta-writable but role-write-
-        // denied (existence is already disclosed by the projection, §5).
+        // "no property" if the peer may not read it, "forbidden" if it may read but not write: then
+        // it knows of it anyway.
         if (propNames.indexOf(f.name) < 0 || !allowed(peer.role, "r", f.name, "property"))
             return sendTo(peer, { t: "error", msg: "no property " + f.name });
         if (!writable[f.name])
@@ -219,11 +194,8 @@ function publish(device, path, options) {
             sendTo(peer, { t: "error", code: "forbidden", name: f.name, msg: "forbidden: " + f.name });
             return settleWrite(peer, f);
         }
-        // Provenance: name the writer for the duration of the assignment. QML
-        // property NOTIFY emits synchronously inside it, so the broadcast that skips
-        // this peer (and reaches every other) has already happened by the time the
-        // assignment returns — clear inline, not on a 0-timer (that left it set
-        // across a tick and could wrongly suppress a document-originated change).
+        // Only for the time of the assignment, in which NOTIFY is emitted. Any longer, and a change
+        // by the document itself would be kept from this peer.
         writing = { peer: peer, name: f.name };
         try {
             device[f.name] = f.value;
@@ -236,9 +208,8 @@ function publish(device, path, options) {
         settleWrite(peer, f);
     }
 
-    // The end of a `set`. A client shows its own write at once and gets no echo
-    // of it, so it has to be told when the document holds something else: a value
-    // that was clamped, rounded to the property's type, or refused.
+    // A client shows its own write at once and gets no echo, so it has to be told when the document
+    // holds something else: clamped, rounded to the type, or refused.
     function settleWrite(peer, f) {
         var now = device[f.name], same = now === f.value;
         try { same = same || JSON.stringify(now) === JSON.stringify(f.value); } catch (e) {}
@@ -247,8 +218,7 @@ function publish(device, path, options) {
 
     return {
         name: name, iface: iface, hash: hash, propNames: propNames, peers: peers,
-        // §7: a non-CONSTANT property with no NOTIFY cannot stream — the client would
-        // hold the connect-time value forever.
+        // Neither NOTIFY nor CONSTANT (§7): a client would keep the first value for good.
         stale: iface.properties.filter(function (p) { return !p.notify && !p.constant; })
                                .map(function (p) { return p.name; }),
         encode: encode, sendTo: sendTo, sendState: sendState, dropPeer: dropPeer,

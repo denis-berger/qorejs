@@ -1,10 +1,5 @@
-// qorejs WASM spike (plans/027-wui-local-home.md §8.1) — qrc:/qorejs/wasm-spike.js.
-// Boots the state-seam WebSocket client in the browser against a desktop
-// `qorejs --serve-state` and logs every protocol frame to the console. Proves
-// engine + seam, no renderer.
-//
-// argv[1] (set by wasm-mode.cpp from the page's ?ws= or the default):
-// "host:port" or a full ws:// URL. No async/await (V4 quirk #2).
+// The first wasm host (plans/027-wui-local-home.md §8.1): connects to a `--serve-state` device and
+// logs every frame. argv[1]: host:port or a ws:// URL, from ?ws= of the page.
 var { WebSocket } = require('qore:httpserver'); // builtin table under wasm
 
 var target = argv[1] || "127.0.0.1:4242";

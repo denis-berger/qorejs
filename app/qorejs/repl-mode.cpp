@@ -14,9 +14,7 @@
 #include <cstdio>
 #include <unistd.h>
 
-// stdio writes here mirror scriptMessageHandler in main.cpp (fputs/fputc +
-// fflush) so REPL output interleaves cleanly with console.log, which routes
-// through the same handler.
+// Writes as scriptMessageHandler() in main.cpp does, so that the order with console.log is right.
 
 ReplSession::ReplSession(QQmlEngine& engine, QObject* parent)
     : QObject(parent), m_engine(engine), m_tty(::isatty(STDIN_FILENO) != 0)
@@ -43,8 +41,8 @@ void ReplSession::onReadyRead()
         if (m_tty) {
             fputc('\n', stderr);
         } else if (!m_pending.isEmpty() || !m_buffer.isEmpty()) {
-            // The last line of a pipe need not end in a newline, and a block it
-            // leaves open will not be closed any more: let the engine report it.
+            // The last line of a pipe may have no newline. A block it leaves open is reported by
+            // the engine.
             m_buffer += QString::fromUtf8(m_pending);
             m_pending.clear();
             evaluateBuffer();
@@ -55,9 +53,7 @@ void ReplSession::onReadyRead()
 
     m_pending.append(buf, int(n));
 
-    // Process every complete line. Canonical TTY input delivers one line per
-    // read; a pipe may deliver several at once (or a partial tail — left in
-    // m_pending for the next ready-read).
+    // A terminal gives one line at a time, a pipe any piece of its text.
     int idx;
     while ((idx = m_pending.indexOf('\n')) >= 0) {
         QString line = QString::fromUtf8(m_pending.left(idx));
@@ -72,8 +68,8 @@ void ReplSession::onReadyRead()
 
 void ReplSession::quit()
 {
-    // Through the engine's own exit path (exit.cpp), where the first request
-    // wins: an exit(3) on the last line must not be undone by the EOF behind it.
+    // Through the engine, where the first exit wins: an exit(3) on the last line must not be undone
+    // by the end of the input behind it.
     m_notifier->setEnabled(false);
     emit m_engine.exit(0);
 }
@@ -83,8 +79,6 @@ void ReplSession::ingestLine(const QString& line)
     m_buffer += line;
     m_buffer += u'\n';
 
-    // Hold incomplete blocks under a continuation prompt (cheap heuristic —
-    // V4 gives no incomplete-parse signal, so we balance-delimit instead).
     if (!isBalanced(m_buffer)) {
         prompt();
         return;
@@ -126,16 +120,12 @@ void ReplSession::evaluateBuffer()
 
 bool ReplSession::isBalanced(const QString& s) const
 {
-    // The delimiter-balance heuristic lives in the shared Repl core, so the
-    // cooked-mode and Tui front-ends agree on what counts as a complete block.
     return m_repl->isComplete(s);
 }
 
 int runRepl(QQmlEngine& engine, EventTracker& tracker)
 {
-    // Keep the loop alive across idle evals; the 5 ms auto-quit (quirk #5)
-    // must never fire mid-session. exit()/Qt.quit() still terminate normally
-    // via ExitHelper, which bypasses the tracker.
+    // An idle prompt must not end the program (quirk #5). exit() and Qt.quit() still do.
     tracker.disableAutoQuit();
     new ReplSession(engine, &engine);
     return -1;   // caller does `return app.exec();`
@@ -143,14 +133,11 @@ int runRepl(QQmlEngine& engine, EventTracker& tracker)
 
 int runReplTui(QQmlEngine& engine, EventTracker& tracker)
 {
-    // Same lifetime contract as runRepl: keep the loop alive (the InlineRegion
-    // owns stdin in raw mode and quits via Qt.quit()/Ctrl-C, not the tracker).
+    // As in runRepl().
     tracker.disableAutoQuit();
 
-    // The `tui` global exists only here: it needs a front-end that can host a
-    // modal. Cooked mode installs nothing, so scripts feature-detect with
-    // `typeof tui !== "undefined"`. Install BEFORE create() so the document's
-    // Connections { target: tui } resolves.
+    // Only here: `tui` needs a front-end that can show a modal. Before create(), for the
+    // Connections of the document.
     TuiHost::install(engine);
 
     QQmlComponent comp(&engine, QUrl(QStringLiteral("qrc:/qorejs/repl-tui.qml")));
