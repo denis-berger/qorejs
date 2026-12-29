@@ -558,19 +558,14 @@ function installWebLogin(server, sessions, log) {
 function loadPrincipals(warn) {
     var byToken = Object.create(null);
     function loaded(knob) {
-        admitLegacy(true);
+        var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
+        if (legacy && !byToken[legacy])          // also named in the table: that wins
+            byToken[legacy] = { principal: "@", role: "@", logGrant: null, src: true, doc: null };
         var none = Object.keys(byToken).length === 0;
         return { configured: true, byToken: byToken,
                  error: none ? knob + " is set but names no usable principal" : null };
     }
     function note(msg) { if (warn) warn(msg); }
-    function admitLegacy(configured) {
-        if (!configured) return;
-        var legacy = Sys.getenv("QOREJS_REMOTE_TOKEN");
-        if (!legacy) return;
-        if (byToken[legacy]) return;     // also named in the table — that wins
-        byToken[legacy] = { principal: "@", role: "@", logGrant: null, src: true, doc: null };
-    }
     var aclFile = Sys.getenv("QOREJS_REMOTE_ACL");
     if (aclFile) {
         var f = new QFile(aclFile);
@@ -732,12 +727,6 @@ function applyLogFilter(backend, frame, ownCategory, grant) {
         for (var k2 in f)
             if (!grantAllows(grant, k2)) backend.setFilter(k2, "off");
     }
-}
-
-// A record of the other process, in this one's log as `dev.<category>`.
-function injectRemoteRecord(rec, prefix) {
-    Log.inject({ level: rec.level, category: (prefix || "dev.") + rec.category,
-                 file: rec.file, line: rec.line, time: rec.time, msg: rec.msg });
 }
 
 // --------------------------------------------------------------- discovery --
@@ -1081,10 +1070,7 @@ module.exports = {
     lookupPrincipal: lookupPrincipal,
     maxPending: maxPending,
     limitServer: limitServer,
-    grantAllows: grantAllows,
     discoverOwnCategory: discoverOwnCategory,
-    muteOwn: muteOwn,
     attachLogBackend: attachLogBackend,
-    applyLogFilter: applyLogFilter,
-    injectRemoteRecord: injectRemoteRecord
+    applyLogFilter: applyLogFilter
 };
