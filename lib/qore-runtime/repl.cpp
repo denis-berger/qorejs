@@ -63,6 +63,26 @@ void setEnumKeys(QQmlEngine& eng, QJSValue& target, const QMetaEnum& e)
     target.setProperty(QStringLiteral("values"), vals);
     target.setProperty(QStringLiteral("numbers"), nums);
 }
+bool isIdent(QChar c)
+{
+    return c.isLetterOrNumber() || c == u'_' || c == u'$';
+}
+
+// The identifiers joined by dots before the '.' at `dot`: "a.b" for "x = a.b.". "" if there are none.
+QString chainBefore(const QString& text, int dot)
+{
+    QStringList names;
+    for (int i = dot; i >= 0 && text.at(i) == u'.';) {
+        const int end = i--;
+        while (i >= 0 && isIdent(text.at(i)))
+            --i;
+        if (i + 1 == end)
+            break;
+        names.prepend(text.mid(i + 1, end - i - 1));
+    }
+    return names.join(u'.');
+}
+
 } // namespace
 
 Repl::Repl(QQmlEngine& engine, QObject* parent)
@@ -171,9 +191,6 @@ QJSValue Repl::complete(const QString& text, int cursor)
     if (cursor > text.size())
         cursor = text.size();
 
-    auto isIdent = [](QChar c) {
-        return c.isLetterOrNumber() || c == u'_' || c == u'$';
-    };
     int start = cursor;
     while (start > 0 && isIdent(text.at(start - 1)))
         --start;
@@ -181,30 +198,14 @@ QJSValue Repl::complete(const QString& text, int cursor)
 
     // After a '.' the members of what is before it. Only a chain of identifiers is evaluated. For
     // anything else there are no candidates: running it could do something, and globals would be wrong.
+    const bool scoped = start > 0 && text.at(start - 1) == u'.';
     QJSValue base;
-    bool scoped = false;   // member completion intended (a '.' precedes token)
-    if (start > 0 && text.at(start - 1) == u'.') {
-        scoped = true;
-        int i = start - 1;              // index of the '.' before the token
-        QStringList segs;
-        while (true) {
-            --i;                        // skip the '.', sit on the segment's last char
-            const int segEnd = i + 1;
-            while (i >= 0 && isIdent(text.at(i)))
-                --i;
-            if (i + 1 == segEnd)        // empty segment (leading/double dot) → bail
-                break;
-            segs.prepend(text.mid(i + 1, segEnd - (i + 1)));
-            if (i < 0 || text.at(i) != u'.')
-                break;                  // base chain ends (no further dot)
-        }
-        if (!segs.isEmpty()) {
-            const JsOutcome v = evaluateJs(m_engine, segs.join(u'.'));
-            if (!v.threw && v.value.isObject())
-                base = v.value;
-        }
-    } else {
+    if (!scoped) {
         base = m_engine.globalObject();
+    } else if (const QString chain = chainBefore(text, start - 1); !chain.isEmpty()) {
+        const JsOutcome v = evaluateJs(m_engine, chain);
+        if (!v.threw && v.value.isObject())
+            base = v.value;
     }
 
     // `base` is no object if it could not be resolved: no candidates.
@@ -299,9 +300,6 @@ QJSValue Repl::signature(const QString& text, int cursor)
         return result;
 
     // The chain of identifiers before it.
-    auto isIdent = [](QChar c) {
-        return c.isLetterOrNumber() || c == u'_' || c == u'$';
-    };
     int i = openParen - 1;
     while (i >= 0 && text.at(i).isSpace())   // tolerate "foo ("
         --i;
@@ -312,27 +310,13 @@ QJSValue Repl::signature(const QString& text, int cursor)
     if (name.isEmpty())
         return result;   // '(' with no preceding identifier — not a call
 
-    // What is before the name: "f.open" -> "f".
-    QStringList segs;
-    if (i >= 0 && text.at(i) == u'.') {
-        while (true) {
-            --i;                        // skip the '.', sit on the segment's last char
-            const int segEnd = i + 1;
-            while (i >= 0 && isIdent(text.at(i)))
-                --i;
-            if (i + 1 == segEnd)        // empty segment (leading/double dot) → bail
-                break;
-            segs.prepend(text.mid(i + 1, segEnd - (i + 1)));
-            if (i < 0 || text.at(i) != u'.')
-                break;                  // base chain ends (no further dot)
-        }
-    }
+    const QString chain = chainBefore(text, i);   // "f" for "f.open"
 
     // A name without a base that is a wrapped class is a constructor call, `new QFile(`. moc names
     // constructors after the C++ class (JsFile), so they are not found by name.
     QJSValue base;
     bool ctorCall = false;
-    if (segs.isEmpty()) {
+    if (chain.isEmpty()) {
         const JsOutcome v = evaluateJs(m_engine, name);
         if (!v.threw && v.value.isQMetaObject()) {
             base = v.value;
@@ -341,7 +325,7 @@ QJSValue Repl::signature(const QString& text, int cursor)
             base = m_engine.globalObject();
         }
     } else {
-        const JsOutcome v = evaluateJs(m_engine, segs.join(u'.'));
+        const JsOutcome v = evaluateJs(m_engine, chain);
         if (v.threw || !v.value.isObject())
             return result;
         base = v.value;

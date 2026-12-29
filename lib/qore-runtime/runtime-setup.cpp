@@ -26,65 +26,30 @@
 
 // -----------------------------------------------------------------------------
 
-// Scripts have the singletons of the `Qore` module (lib/qore-qml) as globals: the same instances that a
-// document gets with `import Qore`.
-static void aliasQoreSingletons(QQmlEngine* engine)
+// Makes singletons of a QML module globals: a script then has the same instances that a document gets
+// with `import`.
+static void aliasModule(QQmlEngine& engine, const QByteArray& module,
+                        std::initializer_list<const char*> names)
 {
     // Only loading a document registers the types of a plugin, qmlTypeId() does not. The document can
     // go, the engine keeps the singletons.
-    QQmlComponent comp(engine);
-    comp.setData(
-        "import QtQml\n"
-        "import Qore\n"
-        "QtObject {\n"
-        "  property var sys: Sys\n"
-        "  property var crypto: Crypto\n"
-        "  property var bytes: Bytes\n"
-        "  property var fs: Fs\n"
-        "  property var mime: Mime\n"
-        "}\n",
-        QUrl());
+    QByteArray source = "import QtQml\nimport " + module + "\nQtObject {\n";
+    for (const char* name : names)
+        source += QByteArray("  property var the") + name + ": " + name + "\n";
+    source += "}\n";
+
+    QQmlComponent comp(&engine);
+    comp.setData(source, QUrl());
     QObject* holder = comp.isError() ? nullptr : comp.create();
     if (!holder) {
-        qWarning("qorejs: could not load Qore module for JS globals: %s",
-                 qPrintable(comp.errorString()));
+        qWarning("qorejs: could not load the module %s for its JS globals: %s",
+                 module.constData(), qPrintable(comp.errorString()));
         return;
     }
-
-    auto g = engine->globalObject();
-    const std::pair<const char*, const char*> pairs[] = {
-        { "Sys", "sys" }, { "Crypto", "crypto" }, { "Bytes", "bytes" },
-        { "Fs", "fs" }, { "Mime", "mime" }
-    };
-    for (const auto& [global, prop] : pairs) {
-        if (QObject* obj = holder->property(prop).value<QObject*>())
-            g.setProperty(QString::fromLatin1(global), engine->newQObject(obj));
+    for (const char* name : names) {
+        if (QObject* obj = holder->property(QByteArray("the") + name).value<QObject*>())
+            engine.globalObject().setProperty(QString::fromLatin1(name), engine.newQObject(obj));
     }
-    holder->deleteLater();
-}
-
-// The same for the `Log` module (lib/log). To make the singleton here also installs its message handler
-// at once, in front of the one of the program. In qoreml the first `import Log` does that.
-static void aliasLogSingleton(QQmlEngine* engine)
-{
-    QQmlComponent comp(engine);
-    comp.setData(
-        "import QtQml\n"
-        "import Log\n"
-        "QtObject {\n"
-        "  property var log: Log\n"
-        "}\n",
-        QUrl());
-    QObject* holder = comp.isError() ? nullptr : comp.create();
-    if (!holder) {
-        qWarning("qorejs: could not load Log module for JS global: %s",
-                 qPrintable(comp.errorString()));
-        return;
-    }
-
-    if (QObject* obj = holder->property("log").value<QObject*>())
-        engine->globalObject().setProperty(QStringLiteral("Log"),
-                                           engine->newQObject(obj));
     holder->deleteLater();
 }
 
@@ -92,8 +57,10 @@ static void aliasLogSingleton(QQmlEngine* engine)
 
 void aliasSingletons(QQmlEngine& engine)
 {
-    aliasQoreSingletons(&engine);
-    aliasLogSingleton(&engine);     // also installs the message handler of the log
+    aliasModule(engine, "Qore", { "Sys", "Crypto", "Bytes", "Fs", "Mime" });
+    // This also installs the message handler of the log, in front of the one of the program. In qoreml
+    // the first `import Log` does that.
+    aliasModule(engine, "Log", { "Log" });
 }
 
 // -----------------------------------------------------------------------------
