@@ -1,11 +1,9 @@
 #!/usr/bin/env qorejs
-// Parse → modify → rewrite an XML config with the streaming reader/writer.
-// Showcases: QXmlStreamReader / QXmlStreamWriter (Tier-2 #11) — pull-loop
-//            parse into a JS object, edit, serialize back out.
+// Reads XML into objects, changes them and writes them back, with QXmlStreamReader and
+// QXmlStreamWriter.
 //
 //   qorejs examples/xml-config.js
 
-// A toy device config (could be read from a file with QFile instead).
 var xml =
     '<device name="rpi-cm4">' +
     '  <network iface="eth0" mode="dhcp"/>' +
@@ -13,10 +11,8 @@ var xml =
     '  <log level="inf" dest="file"/>' +
     '</device>';
 
-// --- Parse: pull the element tree into a flat list of nodes, each carrying
-// its depth (ancestor count) so serialize() can rebuild the nesting. Each
-// <log level="inf" dest="file"/> becomes { tag:"log", attrs:{...}, text:"", depth:N }.
-// NOTE: attrs is a QVariantMap (sorted by key), so attribute ORDER is not
+// --- Read: a flat list of { tag, attrs, text, depth }; the depth says what is inside of what.
+// `attrs` is sorted by name, so the order of the attributes is not kept.
 // preserved across the round-trip — semantically attributes are unordered.
 function parse(xml) {
     var r = new QXmlStreamReader(xml);
@@ -38,10 +34,7 @@ function parse(xml) {
     return nodes;
 }
 
-// --- Rewrite: stream the structure back out as XML. Walks the flat node
-// list in document order; emit() consumes each node's subtree (all following
-// nodes at greater depth) before closing it, so nesting is rebuilt for
-// arbitrary depth — not just the toy's flat children.
+// --- Write: a node, then all that follow it with a greater depth, which are inside of it.
 function serialize(nodes) {
     var w = new QXmlStreamWriter();
     w.setAutoFormatting(true);
@@ -54,8 +47,6 @@ function serialize(nodes) {
         for (var k = 0; k < keys.length; ++k)
             w.writeAttribute(keys[k], n.attrs[keys[k]]);
         if (n.text.length) w.writeCharacters(n.text);
-        // Emit children: following nodes whose depth exceeds this one's,
-        // until depth returns to this level (handled by the recursion).
         while (i < nodes.length && nodes[i].depth > n.depth) emit();
         w.writeEndElement();
     }
@@ -67,7 +58,7 @@ function serialize(nodes) {
 var config = parse(xml);
 console.log("parsed " + config.length + " elements");
 
-// --- Modify: bump telemetry interval to 60, flip log level to dbg.
+// --- Change
 for (var i = 0; i < config.length; ++i) {
     if (config[i].tag === "telemetry") config[i].attrs.interval = "60";
     if (config[i].tag === "log")       config[i].attrs.level = "dbg";

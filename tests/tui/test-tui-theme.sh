@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# v0.11 Tier 3: Theme (color/attribute palette). Verifies role resolution by
-# tree-walk, the built-in "nord" palette, explicit per-widget override, and the
-# inherit:false isolation cut-off. Forces COLORTERM=truecolor so the emitted SGR
-# carries the exact role colors; uses script(1) for a PTY (Screen needs a TTY).
+# fixtures/tui-theme.qml, on a real terminal with all colours (COLORTERM=truecolor).
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

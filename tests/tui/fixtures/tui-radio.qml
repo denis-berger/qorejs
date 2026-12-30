@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// RadioSet exclusivity + focus-driven selection. The set is the single focus
-// stop; Up/Down move+select among the radios (radio groups select on move).
-// Initial: first radio (A) checked by the set. Drive:
-//   Down (select B), Space (re-select B), Down (select C), Space, 'd' dump
-// Expected: only C checked, currentIndex=2, currentValue="C".
+// A RadioSet: Up and Down move and select. A is checked at the start.
+//   Down (B), Space, Down (C), Space, 'd' prints: only C, currentIndex=2, currentValue="C"
 
 Screen {
     id: root

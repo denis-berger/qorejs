@@ -2,12 +2,8 @@ import QtQml
 import Tui as Tui
 import TuiQml as Q
 
-// v0.11 Tier-2 step 5: the Skin object (widget-name -> Component map + base
-// chain) and TuiItem's tree-walk resolveSkin(). Pure resolution logic — no
-// Screen, no PTY. Proves: resolve() returns the mapped Component and
-// createObject yields the expected impl; base-chain fallback; unmapped -> null;
-// tree-walk finds the nearest skinned ancestor (nearest wins); no-skin -> null;
-// and the default skin resolves every widget name.
+// Which Component a Skin has for a widget: its own, else that of `base`, else null. The next skin
+// up the item tree counts, and DefaultSkin has all.
 QtObject {
     id: root
     function fail(msg) { console.log("FAIL:", msg); exit(1); }

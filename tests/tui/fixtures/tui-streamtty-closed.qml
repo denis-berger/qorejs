@@ -2,12 +2,7 @@ import QtQml
 import Tui
 import Qore.Network  // TcpServer {} / TcpSocket {} — host-portable network plugin
 
-// StreamTty closed() relay: a Screen backed by a TcpSocket (ttyDevice). The
-// loopback server accepts the connection then closes it — the host socket sees
-// readChannelFinished, StreamTty emits closed(), and it relays
-// tty → TuiTerminal → Screen.onClosed. Proves a dropped remote endpoint reaches
-// the host so it can tear down / exit. One process: the receiver of closed() is
-// the host, whose event loop is live.
+// The other end of a socket with a Screen closes: Screen.onClosed.
 Screen {
     id: screen
     ttyDevice: sock

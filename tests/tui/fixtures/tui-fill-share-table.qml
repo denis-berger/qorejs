@@ -1,14 +1,8 @@
 import QtQml
 import Tui
 
-// Fill-share for a second widget: a fillHeight Table (the most complex measure —
-// height = count + header row) in a vertical stack must share the bounded axis
-// with siblings, like the List in tui-fill-share.qml. We assert:
-//   - BOTH a leading header Label and a trailing footer Label are visible.
-//   - The Table's own column header ("K") renders and stays put (sticky header).
-//   - The Table yielded space (height strictly below the screen) yet scrolls.
-//   - Jumping currentIndex to the end brings the last row into view, drops the
-//     first, and keeps BOTH the column header and the footer visible.
+// tui-fill-share.qml with a Table: the Labels above and below it are there, its header stays, and it
+// scrolls.
 
 Screen {
     id: root

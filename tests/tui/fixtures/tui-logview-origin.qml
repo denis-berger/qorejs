@@ -3,15 +3,9 @@ import Tui
 import Log
 import LogView
 
-// Fixture: three records with three different origins injected into one process
-// ring — the shape a `qorejs --serve` host has (one LogCore, one engine per
-// client). Two LogViews read that ring: one scoped to session "s1", one
-// deliberately unscoped. Only the scoped one may drop the other session's record
-// (a cross-tenant leak) and the un-attributed one (the host's own voice).
-//
-// Headless on purpose (QOREJS_TTY=buffer in the test): the assertions are the
-// printed row contents, not the rendered screen, so this runs without a pty.
-// Drives tests/tui/test-logview-origin.sh.
+// Three records in one log, of two sessions and of the host, as with `qorejs --serve`. The LogView
+// with the session "s1" shows only its own, the other one all. Prints the rows, for
+// test-logview-origin.sh.
 Screen {
     id: root
 

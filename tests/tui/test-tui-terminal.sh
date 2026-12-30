@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Headless cover for the Terminal widget + VtParser (plan: rtt-terminal rework).
-# Drives terminal-vt-check.js under QOREJS_TTY=buffer: asserts SGR colour
-# (16/truecolor/256), attributes, CR, autowrap, scrollback, LF-newline, and the
-# raw key-passthrough path (printable / Enter / Backspace / arrow / Ctrl-C).
-# No terminal, no device, no hardware.
+# The Terminal widget (terminal-vt-check.js): colours, line ends, scrolling back, keys.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Auth on both remote seams: with QOREJS_REMOTE_TOKEN set on the host, an
-# upgrade without the matching `Authorization: Bearer` header is refused — the
-# peer never reaches a Session (screen seam) or the device metaobject (state
-# seam). A peer carrying the right token works exactly as before.
+# QOREJS_REMOTE_TOKEN: without the right `Authorization: Bearer` nobody gets in, neither to a
+# Screen nor to a device.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -45,10 +43,8 @@ printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {
     echo "FAIL: authenticated peer was not served"; echo "$out"; exit 1; }
 echo "ok: screen seam serves a peer with the right token"
 
-# A token-holding BROWSER peer (one that sends an Origin) is served when no
-# allow-list is configured: an empty QOREJS_ALLOW_ORIGIN means "this knob is not
-# in use", not "deny every Origin". The token is what authorizes, and a
-# third-party page cannot forge it (the WebSocket API cannot set headers).
+# A browser with a token gets in without a list of pages: an empty QOREJS_ALLOW_ORIGIN means that it
+# is not used. Another page cannot have the token, as a WebSocket there has no headers.
 out=$(QOREJS_REMOTE_TOKEN=letmein QOREJS_TEST_ORIGIN=https://ui.example \
       "$BIN" fixtures/serve-ws-client.js "$port" 2>&1)
 printf '%s' "$out" | grep -q 'CLIENT_SAW_MARK' || {

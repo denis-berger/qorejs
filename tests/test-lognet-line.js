@@ -1,10 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Log.Net `line` wire format (plan §7.1 axis 2): the decorated text line
-// `[yyyy-MM-dd HH:mm:ss.zzz] [WRN] [cat] msg` (the FileBackend format), as opposed to the
-// JSON format covered by test-lognet.js. In-process: a QTcpServer receives what
-// a connect-mode NetworkBackend (format="line") sends, and we assert the line
-// shape with a regex.
+// NetworkBackend with the format "line": `[yyyy-MM-dd HH:mm:ss.zzz] [WRN] [cat] msg`, as in a file.
 var { QTcpServer } = require('qore:network');
 var { NetworkBackend } = require('qore:lognet');
 

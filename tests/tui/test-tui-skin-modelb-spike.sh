@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# SPIKE (v0.11 Tier-2, Model B): canonical-host Button + appearance delegate.
-# Proves binding-faithfulness (the SPIKE-2 failure), composability (author child
-# beside chrome), and skin-swap (QML appearance reading the injected host).
-# Uses script(1) for a PTY; the fixture writes results to stderr.
+# fixtures/spike-modelb-button.qml, on a real terminal.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

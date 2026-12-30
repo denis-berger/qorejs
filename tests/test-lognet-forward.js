@@ -1,10 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Drives the example PAIR (log-net-collector.js + log-net-forward.js) as real
-// subprocesses: start the collector (--once, so it exits when the device
-// disconnects), point a connect-mode forwarder at it, and assert the forwarded
-// records land in the collector's stdout. Mirrors test-telnet-repl.js (QProcess
-// harness) — dog-foods qorejs's own QProcess to test the network log sink.
+// examples/log-net-collector.js and log-net-forward.js, both running.
 var { QTcpServer } = require('qore:network');
 
 var BIN       = new QFileInfo("/proc/self/exe").canonicalFilePath();

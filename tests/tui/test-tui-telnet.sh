@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# TelnetTty loopback: a Screen with ttyProtocol "telnet" negotiates with a fake
-# telnet client (TTYPE + NAWS), renders at the NAWS size, resizes on a second
-# NAWS, and round-trips a plain keystroke. See fixtures/tui-telnet.qml.
+# fixtures/tui-telnet.qml: a Screen and a telnet client.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

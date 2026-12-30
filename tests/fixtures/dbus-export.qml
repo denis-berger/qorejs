@@ -1,7 +1,4 @@
-// Declarative QML face of the D-Bus service-side export, loaded by
-// tests/test-dbus-export.js via Qt.createComponent. Registers at
-// /io/qorejs/ExportTest/decl on the session bus (io.qorejs.ExportTest must
-// already be registered by the test).
+// For tests/test-dbus-export.js, which has the name on the bus already.
 import Qore.DBus
 
 DBusConnection {

@@ -1,8 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: network httpserver
-// Arguments the network bindings used to take without a word: a port that wraps
-// (70000 listened on 4464), a request without a URL. And the sender of a datagram,
-// which a script could not read. (plans/030-global-review.md, R3-18, R3-19, R3-22)
+// What the network bindings must refuse: a port that is too large (70000 would be 4464), a request
+// without a URL. And who sent a datagram (plans/030-global-review.md, R3-18, R3-19, R3-22).
 var N = require("qore:network"), H = require("qore:httpserver");
 var T = require("../lib/test.js");
 

@@ -1,20 +1,9 @@
 import QtQml
 import Tui
 
-// Directional focus navigation must ignore focusable items scrolled out of a
-// ScrollView's viewport.
-//
-// Layout (vertical):
-//   ScrollView  — 5 rows tall, content 12 rows, holds buttons v0..v11.
-//                 Scrolled to scrollY=6, so only v6..v10 are inside the
-//                 viewport; v0..v5 are clipped above, v11 below.
-//   anchor      — a focusable button just below the ScrollView.
-//
-// Pressing Up from the anchor must land on a *visible* button (v6..v10),
-// never on a clipped-out one.  Before the viewport-clip fix, the clipped
-// buttons carried raw content-local coordinates: v4 (content row 4) sat
-// directly "above" the anchor and was selected, even though it is scrolled
-// out of sight.
+// The arrow keys must not go to what is scrolled out of sight. The ScrollView shows v6 to v10 of
+// 12 buttons; Up from `anchor` below it has to go to one of these. By its row inside of the
+// ScrollView, v4 would be right above.
 
 Screen {
     id: root

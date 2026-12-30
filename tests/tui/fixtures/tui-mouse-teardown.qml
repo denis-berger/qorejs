@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// Regression: a mouse-enabled Screen must emit the SGR mouse-tracking
-// disable sequences (?1006l / ?1002l) on exit. The Screen object is never
-// destructed (engine is leaked), so the disable must come from the shared
-// raw-mode restore path, not the destructor. Exit via Ctrl-C (byte 0x03).
+// At the end the terminal has to be told to stop reporting the mouse (?1006l, ?1002l). A Screen is
+// never destroyed, so that cannot be in its destructor. Ends with Ctrl-C.
 
 Screen {
     mouseMode: Screen.Explicit

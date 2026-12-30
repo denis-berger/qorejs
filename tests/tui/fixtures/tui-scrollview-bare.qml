@@ -1,10 +1,7 @@
 import QtQml
 import Tui
 
-// A ScrollView with no size and no flex hint fills its parent (sensible
-// default for a viewport) instead of collapsing to 0. Here the parent is a
-// fixed 8-row box, so the bare ScrollView must become 8 rows tall and scroll
-// its 40-row content.
+// A ScrollView without a size is as large as its parent: 8 rows of 40.
 
 Screen {
     id: root

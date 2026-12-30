@@ -1,13 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: jlink network
-// Regression: an OPEN RttSession must survive V4 GC even when the script's last
-// reference to it is dropped — the failure lib/qore-core/gc-pin.h documents.
-//
-// The realistic shape: a caller keeps only the channel objects it wants to bind
-// (`var log = session.channel(1)`) and lets the session itself go out of scope.
-// A session constructed from JS is JavaScriptOwnership, so without GcPin the
-// next gc() reaps it, taking its child channels and its sockets with it — the
-// channel handle survives as a JS value but never receives another byte.
+// An open RttSession must not be collected with its last variable (lib/qore-core/gc-pin.h). It
+// happens: `var log = session.channel(1)`, and nobody keeps the session. The channel would still
+// be there and get nothing any more.
 var { QTcpServer } = require("qore:network");
 var { RttSession } = require("qore:jlink");
 

@@ -1,79 +1,39 @@
 // requires: httpserver
-// The Wui browser patcher (lib/web/wui.js) driven INSIDE qorejs against a
-// minimal fake DOM — plans/020-wui.md §11.4 tier 1. The patcher is the real file a
-// browser loads from /_qore/wui.js; only `document` and `WebSocket` are
-// stand-ins. Driven by test-wui-rung1.sh, which owns the --serve-web server.
+// lib/web/wui.js, as a browser has it, with a DOM that is only as much as it needs (fake-dom.js),
+// against `--serve-web` (test-wui-rung1.sh, test-wui-cliweb.sh, wui-stall-probe.sh). The document
+// is fixtures/wui-<mode>.qml where nothing else is said.
 //
-//   qorejs wui-dom-check.js dom <host:port>       the patcher end to end
-//   qorejs wui-dom-check.js hostile <host:port>   raw frames vs the §9.9b whitelist
-//   qorejs wui-dom-check.js list <host:port>      the keyed Repeater (fixtures/wui-list.qml)
-//   qorejs wui-dom-check.js todo <host:port>      TodoMVC (examples/wui/todo.qml), incl. the
-//                                                 §6.5 acceptance test: an edit in progress
-//                                                 survives other rows' toggle/remove
-//   qorejs wui-dom-check.js route|path <host:port>  Router/Route/Viewport, hash and path
-//                                                 mode (fixtures/wui-route{,-path}.qml)
-//   qorejs wui-dom-check.js resume <host:port>    a tab reconnecting within the grace
-//                                                 period: same document, drafts back
-//   qorejs wui-dom-check.js grace <host:port>     … after it (QOREJS_WEB_GRACE=1): fresh
-//   qorejs wui-dom-check.js broadcast <host:port> two viewers of a --broadcast document
-//   qorejs wui-dom-check.js hold <host:port>      connect, click twice, print the session
-//                                                 id, then sit (the runner SIGSTOPs it)
-//   qorejs wui-dom-check.js takeover <host:port> <id>
-//                                                 resume that id while its socket is
-//                                                 silent: the newcomer takes over
-//   qorejs wui-dom-check.js claim <host:port> <id>
-//                                                 connect, resuming a page-rendered session
-//   qorejs wui-dom-check.js dashboard <host:port> examples/wui/dashboard.qml end to end
-//   qorejs wui-dom-check.js cli <host:port>      CliWeb read path (fixtures/cli-web.qml):
-//                                                 deep link, nav, table, bool tint, help,
-//                                                 push, and the poll-storm zero-frame check
-//   qorejs wui-dom-check.js cli-write <host:port> CliWeb write path: dirty-only set,
-//                                                 field errors, add, remove w/ confirm
-//                                                 across a reorder, typed + free verbs
-//   qorejs wui-dom-check.js cli-admin <host:port> examples/wui/cli-admin.qml: sql add/remove
-//                                                 via the forms, qobject set, live /proc
-//   qorejs wui-dom-check.js cli-hostile <host:port> <cookie>
-//                                                 readOnly viewer: zero write controls in
-//                                                 the dump (readOnly = never created)
-//   qorejs wui-dom-check.js hooks <host:port>     client hooks (fixtures/wui-hooks.qml):
-//                                                 lifecycle, emit, push, a late Wui.hook
-//   qorejs wui-dom-check.js hooks-hostile <host:port>  raw hook frames vs rule 7
-//   qorejs wui-dom-check.js caps <host:port>      capability elements (fixtures/wui-capabilities.qml,
-//                                                 §9.12a): Clipboard, Notification, SoundEffect,
-//                                                 PositionSource
-//                                                 against a fake navigator
-//   qorejs wui-dom-check.js caps-bcast <host:port>  §9.12a rule 14: action routing on a
-//                                                 broadcast page (fixtures/wui-capabilities-bcast.qml)
-//   qorejs wui-dom-check.js dialog <host:port>   Dialog + showModal()/close()
-//                                                 (fixtures/wui-dialog.qml, --broadcast)
-//   qorejs wui-dom-check.js vocab <host:port>     SVG namespace + stateful HTML (§9.19a)
-//   qorejs wui-dom-check.js ssr <host:port>       server-side first paint (§9.13b): the page
-//                                                 request's HTML, hydration in place, the
-//                                                 socket resuming the rendered session, a
-//                                                 draft typed before it, reload-resume by
-//                                                 cookie, the DNS-rebinding refusal
-//   qorejs wui-dom-check.js ssr-path <host:port>  … a path-mode deep link + the remembered
-//                                                   breakpoint
-//   qorejs wui-dom-check.js ssr-hash <host:port>  … a hash route rendered from the
-//                                                   remembered location, env correcting
-//                                                 breakpoint (fixtures/wui-route-path.qml)
-//   qorejs wui-dom-check.js ssr-broadcast <host:port>  … of a --broadcast document
-//   qorejs wui-dom-check.js stall <host:port> [rows]  §9.6a measured (fixtures/wui-stall.qml):
-//                                                 idle ping RTT, then tab B's RTT while tab
-//                                                 A's handler blocks (spin, sqlite, json)
-//   qorejs wui-dom-check.js stall-load <host:port> <tabs> <secs> <startAt> <rate>
-//                                                 paced pings, raw RTTs (wui-stall-probe.sh)
-//   qorejs wui-dom-check.js shared <host:port>    two tabs on one --shared-state document
-//                                                 (fixtures/wui-shared-app.qml)
-//   qorejs wui-dom-check.js first <host:port>     a page whose rows come from calls to it
-//                                                 (fixtures/wui-first-paint.qml)
-//   qorejs wui-dom-check.js render <host:port>    any document: print its title + text
-//   qorejs wui-dom-check.js login <host:port> <cookie>
-//          a credentialed host: no cookie -> probe -> "unauthorized"; with the
-//          session cookie (minted by the runner with curl — it stands in for
-//          the browser's jar) the document sees Page.principal.
+//   qorejs wui-dom-check.js <mode> <host:port> [...]
 //
-// exit() is deferred (quirk #7) — every failure path returns after it.
+//   dom             fixtures/wui-app.qml: events, typing, writes from both sides
+//   hostile         what a client may not send (§9.9b)
+//   list            the Repeater with a key
+//   todo            examples/wui/todo.qml: a row that is edited outlives changes to the others
+//   route, path     routes in the hash, in the path
+//   resume, grace   a tab that comes back in time, and too late (QOREJS_WEB_GRACE=1)
+//   broadcast       two viewers of one document; peerroute: each on a page of its own
+//   hold            clicks, prints the id of its session and stays, until it is stopped
+//   takeover <id>   takes that session over
+//   claim <id>      connects with the session of a page that curl has loaded
+//   dashboard       examples/wui/dashboard.qml
+//   cli, cli-write  fixtures/cli-web.qml: looking, writing
+//   cli-hostile <cookie>   the same for "viewer": nothing to write with
+//   cli-admin       examples/wui/cli-admin.qml
+//   hooks           hooks of the page; hooks-hostile: what a client may not send them (rule 7)
+//   caps            fixtures/wui-capabilities.qml (§9.12a); caps-bcast: which viewer is meant
+//   dialog          showModal(), close() (--broadcast)
+//   vocab           SVG, and HTML with a state (§9.19a)
+//   ssr             the page that the server draws (§9.13b): it is taken over as it is, with
+//                   what was typed before the socket was there
+//   ssr-path, ssr-hash, ssr-broadcast   the same for a route, a hash, and for all
+//   stall [rows]    how long one tab waits for another (§9.6a)
+//   stall-load <tabs> <secs> <startAt> <rate>   the times, for wui-stall-probe.sh
+//   shared          --shared-state: two tabs, one state (fixtures/wui-shared-app.qml)
+//   first           a page that waits for its calls (fixtures/wui-first-paint.qml)
+//   render          any document: its title and text
+//   login <cookie>  "unauthorized" without the cookie, Page.principal with it
+//
+// exit() ends the process only later (quirk #7): `return` after it.
 var Q = require('qore:httpserver');
 var Wui = require('../../lib/web/wui.js');
 
@@ -85,7 +45,6 @@ function fail(msg) { if (failed) return; failed = true; print("FAIL " + msg); ex
 function pass(msg) { print("PASS " + msg); }
 var guard = setTimeout(function () { fail("timeout in mode " + mode); }, 30000);
 
-// The fake DOM: fake-dom.js.
 var Dom = require('./fake-dom.js');
 var Elem = Dom.Elem, Text = Dom.Text, FakeDocument = Dom.FakeDocument, FakeWindow = Dom.FakeWindow;
 var hasClass = Dom.hasClass, all = Dom.all, byClass = Dom.byClass, kids = Dom.kids, byKey = Dom.byKey;
@@ -120,7 +79,7 @@ function BrowserWS(url) {
     ws.open(url, { headers: headers });
 }
 
-// Poll until pred() is truthy (or fail after `ms`).
+// Until pred() is truthy, for at most `ms`.
 function until(what, pred, ms) {
     return new Promise(function (resolve, reject) {
         var t0 = Date.now();
@@ -136,9 +95,8 @@ function until(what, pred, ms) {
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
 // --- a server-rendered page (§9.13b) -------------------------------------------
-// The page request as a browser makes it, and the page cut back into what the
-// browser would have parsed: <title>, the server's stylesheet links, #wui's
-// attributes and content, the #wui-boot JSON.
+// Cut into what a browser reads from it: the title, the stylesheets, #wui with its attributes and
+// content, and the JSON of #wui-boot.
 var pageNam = null;
 function fetchPage(path, headers) {
     var N = require('qore:network');
@@ -171,9 +129,8 @@ function unescapeHtml(t) {
     return t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
             .replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 }
-// The server's HTML is generated, hence regular: a tag is <name attr="v" bare>,
-// text is escaped, void elements have no end tag. Parsed into the fake DOM as a
-// browser would, including the properties its parser reflects.
+// The HTML of the server is regular: <name attr="v" bare>, text is escaped, void elements have no
+// end tag. Also sets the properties that a browser sets from attributes.
 var VOIDS = { area: 1, base: 1, br: 1, col: 1, embed: 1, hr: 1, img: 1, input: 1, link: 1,
               meta: 1, source: 1, track: 1, wbr: 1 };
 function parseHtml(doc, parent, html) {
@@ -205,7 +162,6 @@ function parseHtml(doc, parent, html) {
         }
     }
 }
-// A fake document as the browser has it after parsing the page.
 function docFromPage(pg) {
     var d = new FakeDocument();
     d.title = pg.title;
@@ -233,15 +189,14 @@ if (mode === "dom") {
     var k = function (key) { return byKey(doc.root, key); };
     var title = function () { return k("title").text(); };
     var sent = 0;
-    // Count outbound frames: the provenance check below needs "no echo" to be
-    // an observation, not an absence of evidence.
+    // What is sent: "no echo" has to be seen, not assumed.
     var origSend = app._send;
     app._send = function (f) { sent++; return origSend.call(this, f); };
 
     until("ready", function () { return app.status === "open"; }).then(function () {
         // --- the first dump -------------------------------------------------
         if (doc.title !== "fixture") throw new Error("document.title " + doc.title);
-        // Element styles first (first use first, deduplicated), then the page's.
+        // The elements' own first, each once, then those of the page.
         if (sheets(doc) !== "victim.css,shared.css,app.css") throw new Error("stylesheets: " + sheets(doc));
         appLink = doc.head.childNodes[2];
         if (title() !== "clicks=0 draft=seed") throw new Error("h1 " + title());
@@ -319,8 +274,7 @@ if (mode === "dom") {
     }).then(function () {
         pass("checkbox -> checked written -> visible:true restores display");
 
-        // --- a disabled control: the patcher relays nothing it has no handler
-        // for, and the server drops a click on a disabled node (rule 3) ------
+        // --- a disabled control: nothing is sent, and a click that is sent does nothing (rule 3)
         var before = title();
         k("locked").dispatch("click");
         return sleep(150).then(function () {
@@ -340,7 +294,7 @@ if (mode === "dom") {
         if (as[1].attributes.href !== "https://example.com/?a=1&b=2" || as[1].attributes["class"] !== "ext")
             throw new Error("allowed link attrs: " + JSON.stringify(as[1].attributes));
         if (kids(rich)[kids(rich).length - 1].tagName !== "SPAN") throw new Error("children not after html");
-        // An update replaces the markup in place; the child stays last.
+        // Another text: the child stays the last.
         for (var c = 0; c < 4; c++) k("inc").dispatch("click");
         return until("html update", function () { return k("rich").text() === "lead changedchild"; });
     }).then(function () {
@@ -395,7 +349,7 @@ if (mode === "dom") {
 
 // -----------------------------------------------------------------------------
 } else if (mode === "hostile") {
-    // A raw client — no patcher, no good manners (the rung5-acl.js pattern).
+    // By hand, without the client.
     var ws = new Q.WebSocket();
     var frames = [], closedCode = -1;
     ws.message.connect(function (t) { frames.push(JSON.parse(t)); });
@@ -430,8 +384,7 @@ if (mode === "dom") {
         if (textOf("title").indexOf("pwned") >= 0) throw new Error("server-owned text was written");
         pass("whitelist: forged/unknown/off-schema frames refused, the valid one applied");
 
-        // Stale epoch: the server makes a deliberate write (epoch 1); a client
-        // edit tagged with the older epoch must lose.
+        // The server writes, which is epoch 1: what was typed before that must lose.
         raw({ t: "ev", id: id("draft"), name: "enterPressed", args: ["x"] });       // server clears draft
         return until("server write", function () {
             return frames.some(function (f) { return f.t === "prop" && f.id === id("draft") && f.epoch === 1; });
@@ -443,7 +396,7 @@ if (mode === "dom") {
     }).then(function () {
         pass("stale-epoch write dropped, current-epoch write applied");
 
-        // Rule 6: enough violations close the connection (policy violation).
+        // Too much of it ends the connection.
         for (var i = 0; i < 25; i++) raw({ t: "ev", id: 424242, name: "clicked", args: [] });
         return until("closed by policy", function () { return closedCode >= 0; });
     }).then(function () {
@@ -455,8 +408,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "list") {
-    // The keyed Repeater on the wire: which frames each kind of update costs,
-    // and that the browser's DOM nodes — with an edit in progress — survive.
+    // What each change costs on the wire, and that the elements stay the same, also one that is
+    // edited.
     var docK = new FakeDocument();
     var appK = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docK, root: docK.root,
                              debounce: 40 });
@@ -508,9 +461,8 @@ if (mode === "dom") {
         kk("remove3").dispatch("click");
         return until("row3 gone", function () { return !kk("row3"); });
     }).then(function () {
-        // A removed row's node id is dead server-side (rule 1). A click can race
-        // the removal, so no number of them closes the connection: the rest of
-        // this test runs on it.
+        // A click on a row that is gone can happen to anybody: it is ignored (rule 1), however
+        // often, and the connection stays.
         for (var late = 0; late < 30; late++)
             appK._ws.send(JSON.stringify({ t: "ev", id: Number(label3), name: "doubleClicked", args: [] }));
         var c = types();
@@ -567,8 +519,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "todo") {
-    // TodoMVC (examples/wui/todo.qml) through its own class names — the §6.5
-    // acceptance test is the editing row surviving the other rows' updates.
+    // By its class names. Above all: the row that is edited stays when others change (§6.5).
     var docT = new FakeDocument();
     var winT = new FakeWindow("/");
     var appT = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docT, root: docT.root,
@@ -672,8 +623,7 @@ if (mode === "dom") {
     }).then(function () {
         pass("blur commits (the pending input is flushed before the event)");
 
-        // The filters are plain hash links: the browser navigates natively
-        // (the fake window's followHash), the Router follows.
+        // Links with a hash, which the browser follows by itself.
         var links = all(q("filters"), function (e) { return e.tagName === "A"; });
         var e = links[1].dispatch("click");
         if (e.defaultPrevented || links[1].listeners.click) throw new Error("a plain link was intercepted");
@@ -729,8 +679,7 @@ if (mode === "dom") {
 
 } else if (mode === "route" || mode === "path") {
     var pathMode = mode === "path";
-    // Arrive by a deep link, in a narrow window: the FIRST dump must already be
-    // on the right route and breakpoint (the env handshake).
+    // By a link, in a narrow window: right from the first picture.
     var winQ = new FakeWindow(pathMode ? "/todo/3?q=x" : "/#/todo/3?q=x", 500);
     var docQ = new FakeDocument();
     var framesQ = [];
@@ -854,7 +803,7 @@ if (mode === "dom") {
                 return null;
             });
         }
-        // A half-typed draft (still debounced), focused, caret mid-word.
+        // A text that is not sent yet, with the cursor in the middle of a word.
         oldInput = ks("draft");
         oldKeep = ks("keep");
         oldA = ks("swap-a"); oldB = ks("swap-b");
@@ -870,8 +819,7 @@ if (mode === "dom") {
             });
         }).then(function () {
             var inp = ks("draft");
-            // Adopt-and-patch: the re-dump is matched to the DOM by id — the
-            // elements are the same objects, never moved, so focus never left.
+            // The elements are the same, so the focus never left.
             if (inp !== oldInput) throw new Error("the input was rebuilt, not adopted");
             if (blurs !== 0) throw new Error("the focused input was blurred " + blurs + "x");
             if (Dom.focused() !== inp) throw new Error("focus lost");
@@ -881,7 +829,7 @@ if (mode === "dom") {
             if (sheets(docS) !== "victim.css,shared.css,app.css") throw new Error("sheets after resume: " + sheets(docS));
             pass("resume: the SAME document (clicks=1), adopted in place — draft, focus, caret, hook, stylesheets untouched");
 
-            // A server write while the tab is away beats the recovered draft.
+            // What the server writes meanwhile wins over the text.
             inp.value = "mine";
             inp.dispatch("input");                  // pending
             ks("later").dispatch("click");          // the server sets draft in 300 ms
@@ -905,8 +853,7 @@ if (mode === "dom") {
             if (hookLog.join() !== "mounted,updated") throw new Error("hook lifecycle: " + hookLog.join());
             pass("changes made while away: gone node swept, new one inserted, rows reordered and a sibling patched — in place");
 
-            // A duplicated tab carries the same id — while the original is
-            // attached it gets its own instance.
+            // A tab that was duplicated has the same id, and gets a document of its own.
             var winD = new FakeWindow("/");
             winD.sessionStorage.setItem(key, winS.sessionStorage.getItem(key));
             var docD = new FakeDocument();
@@ -960,7 +907,7 @@ if (mode === "dom") {
         return sleep(100);
     }).then(function () {
         if (A.k("draft").value !== "shared") throw new Error("A's input clobbered");
-        // A gets the TITLE update (draft is bound into it) but no echo of its own write.
+        // A gets the title, not its own text back.
         if (A.props !== 1) throw new Error("A got " + A.props + " prop frames, want 1 (title, no echo)");
         pass("one viewer's typing reaches the others, not echoed to itself");
         B.close();
@@ -998,8 +945,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "claim") {
-    // The socket of a page rendered elsewhere (curl, by the runner): resume
-    // the session id argv[3] — taking it off the SSR budget (§9.13b).
+    // Takes over the session of a page that curl has loaded, which no longer counts as one that
+    // waits (§9.13b).
     var winC = new FakeWindow("/");
     winC.sessionStorage.setItem("wui-session:" + WS_URL, cookieArg);
     var docC = new FakeDocument();
@@ -1013,8 +960,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "dashboard") {
-    // examples/wui/dashboard.qml, per-tab: deep link, a row link (path mode),
-    // a hostile pid, not-found, the keyed sparkline, Viewport, the notice.
+    // By a link, to a process, to one that cannot be, to a page that is not there.
     var winB = new FakeWindow("/processes", 1000);
     var docB = new FakeDocument();
     var appB = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docB, root: docB.root,
@@ -1083,14 +1029,13 @@ if (mode === "dom") {
         var n = byClass(docB.root, "notice")[0];
         if (tag("B", n).length) throw new Error("viewer text became markup");
         pass("notice: viewer text inside html, escaped");
-        // The chart card: a <canvas> whose samples travel as state.
+        // The samples are state.
         var cv = tag("CANVAS").filter(shown)[0];
         if (!cv) throw new Error("no canvas on the overview");
         var pts = JSON.parse(cv.attributes["data-points"] || "[]");
         if (pts.length < 2) throw new Error("canvas data-points: " + cv.attributes["data-points"]);
         pass("chart card: a canvas with data-points as state");
-        // The kill confirm (§9.15a) — on pid 1, the guarded pid, so the OK
-        // path kills nothing: it must be REFUSED.
+        // For pid 1, which it has to refuse.
         go("/proc/1");
         return until("pid 1 detail", function () { return h2().indexOf(" · 1") > 0; });
     }).then(function () {
@@ -1132,8 +1077,7 @@ if (mode === "dom") {
     var kOf = function (el) { return el.attributes["data-k"]; };
     var has = function (line) { return log.indexOf(line) >= 0; };
     var countOf = function (line) { return log.filter(function (l) { return l === line; }).length; };
-    // Registered BEFORE connecting, as a script listed in Page.scripts would be
-    // by the time the dump arrives — except "late", registered mid-test.
+    // Before the page is there, as a script of the page would be. "late" comes later.
     Wui.hook("probe", {
         mounted: function () {
             insts[kOf(this.el)] = this;
@@ -1204,7 +1148,7 @@ if (mode === "dom") {
         var m = log.lastIndexOf("mounted doomed kids=0"), r = log.indexOf('received doomed hello {"early":true}');
         if (r < m) throw new Error("received before mounted: " + log.join(" | "));
         pass("removed -> destroyed (emit refused after); a push from a new delegate arrives after its mount");
-        // §9.14: the element that named mod2.js leaves — the script stays.
+        // The element that brought mod2.js goes, the script stays (§9.14).
         k("mods").dispatch("click");
         return until("mod element gone", function () { return kids(k("modbox")).length === 0; }).then(function () {
             var sc = srcs();
@@ -1220,9 +1164,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "caps" || mode === "caps-bcast") {
-    // Capability elements (plans/020-wui.md §9.12a): the real browser half
-    // (lib/wui/web/capabilities.js) against a fake navigator, on
-    // fixtures/wui-capabilities.qml.
+    // lib/wui/web/capabilities.js with a navigator of our own (§9.12a).
     var vis = { visibilityState: "visible", listeners: {},
                 addEventListener: function (t, fn) { (this.listeners[t] || (this.listeners[t] = [])).push(fn); },
                 removeEventListener: function (t, fn) {
@@ -1236,7 +1178,6 @@ if (mode === "dom") {
     var clipboard = [], nextWrite = null;          // "deny" | "hang" | null
     var activation = { isActive: false, hasBeenActive: false };
     var notAllowed = function () { var e = new Error("no"); e.name = "NotAllowedError"; return e; };
-    // Notification: the constructor records, requestPermission answers nextPerm.
     var shown = [], lastNote = null, nextPerm = "granted";
     var FakeNotification = function (title, opts) {
         shown.push({ title: title, body: opts.body, tag: opts.tag || "" });
@@ -1250,7 +1191,7 @@ if (mode === "dom") {
         if (activation.isActive) FakeNotification.permission = nextPerm;
         return Promise.resolve(FakeNotification.permission);
     };
-    // Audio: play() wants sticky activation; finish() ends one playback.
+    // play() needs somebody who has clicked; finish() is the end of the sound.
     var audios = [], played = [];
     var FakeAudio = function () {
         this.attrs = {}; this.ls = {}; this.paused = true; this.ended = false;
@@ -1273,7 +1214,7 @@ if (mode === "dom") {
         pause: function () { if (this.paused) return; this.paused = true; this.fire("pause"); },
         finish: function () { this.paused = true; this.ended = true; this.fire("pause"); this.fire("ended"); }
     };
-    // Geolocation: watches recorded; emitFix() feeds every watch.
+    // emitFix() is for all that watch.
     var watches = {}, nextWatch = 1, watchOpts = [], watchCalls = 0;
     var geoPermission = { state: "prompt", onchange: null };
     var fix = function (lat, lon) {
@@ -1330,8 +1271,7 @@ if (mode === "dom") {
         return { app: a, k: function (key) { return byKey(d.root, key); } };
     };
     if (mode === "caps-bcast") {
-        // Two viewers of one document; the fake clipboard is shared, so the
-        // number of writes says how many browsers a call reached.
+        // The clipboard is one for both, so its writes say how many browsers were meant.
         var A = openApp(), B = openApp();
         var logOf = function () { return A.k("log").text().split("\n"); };
         var bHas = function (s) { return logOf().indexOf(s) >= 0; };
@@ -1450,7 +1390,7 @@ if (mode === "dom") {
         c.k("play").dispatch("click");
         return until("playing again", function () { return c.k("log").text().split("playing true").length === 3; });
     }).then(function () {
-        // Another source: the browser drops the old one and says only this.
+        // The browser says no more of the old one than this.
         audios[0].paused = true;
         audios[0].fire("emptied");
         return until("ended by the new source", function () { return c.k("log").text().split("playing false").length === 3; });
@@ -1497,8 +1437,7 @@ if (mode === "dom") {
         Object.keys(watches).forEach(function (k) { watches[k].err({ code: 1 }); });
         return until("denied", function () { return logHas("pview denied/denied/false"); });
     }).then(function () {
-        // A browser never reports to a refused watch again: allowed later, it
-        // takes a new one.
+        // Once refused, a watch gets nothing any more: a new one is needed.
         if (Object.keys(watches).length) throw new Error("the refused watch was kept");
         geoPermission.state = "granted";
         geoPermission.onchange();
@@ -1549,7 +1488,6 @@ if (mode === "dom") {
         setVisible(true);
         return until("visible after resume", function () { return view() === "granted//true"; });
     }).then(function () {
-        // A plain-http page: no clipboard API at all.
         c.app.close();
         capWin.isSecureContext = false;
         c = openApp();
@@ -1571,7 +1509,7 @@ if (mode === "dom") {
     }
 
 } else if (mode === "hooks-hostile") {
-    // Raw hook frames — what a hand-written client could send (rule 7).
+    // By hand (rule 7).
     var ws = new Q.WebSocket();
     var frames = [], closedCode = -1;
     ws.message.connect(function (t) { frames.push(JSON.parse(t)); });
@@ -1622,11 +1560,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli") {
-    // CliWeb read path against fixtures/cli-web.qml (plans/done/024-cli-wui.md slice 2):
-    // deep link, nav, table rows = print, bool tint classes, container index,
-    // help pane, stale link, push (qobject NOTIFY), and the poll-storm check
-    // (pollMs over an unchanged backend sends ZERO frames after the dump —
-    // keyed Repeater identity + the sync core's value dedup).
+    // fixtures/cli-web.qml: a link, tables, true and false, help, values that change. And nothing is
+    // sent while nothing changes, however often it is read.
     var docC = new FakeDocument();
     var winC = new FakeWindow("/#/net/interface");
     var appC = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docC, root: docC.root,
@@ -1673,9 +1608,7 @@ if (mode === "dom") {
         pass("help pane: the node's field list");
         return null;
     }).then(function () {
-        // Poll storm: pollMs=200 in the fixture, nothing changing. Count EVERY
-        // inbound frame for 700ms after the dump settled — want zero (the
-        // fixture's push Timer fires at 1600ms, safely after this window).
+        // Read every 200 ms: for 700 ms not a single frame. The Timer of the fixture comes later.
         var frames = [];
         var orig = appC._frame;
         appC._frame = function (f) { if (f.t !== "pong") frames.push(f); return orig.call(this, f); };
@@ -1686,7 +1619,7 @@ if (mode === "dom") {
             pass("poll over an unchanged backend: ZERO frames after the dump");
         });
     }).then(function () {
-        // Container: child links keep the URL as the navigation model.
+        // The links are addresses.
         winC.followHash("#/net");
         return until("container view", function () {
             return h2() === "/net" &&
@@ -1694,19 +1627,16 @@ if (mode === "dom") {
                    /link/.test(qc("cliweb-children").text());
         });
     }).then(function () {
-        // visible:false is an inline display:none (§9.4a): the resource pane
-        // must HIDE on a container node, not keep drawing the stale table.
+        // The table of the node before is hidden.
         if (qc("cliweb-tablepane").style.display !== "none")
             throw new Error("table pane still shown on a container");
         pass("container: child index of links, the table pane hidden");
 
-        // Singleton + push: the qobject's load is written OUT-OF-BAND by the
-        // fixture (Timer at 1600ms) — the cell must update with no user action.
+        // The Timer of the fixture writes at 1600 ms, and nobody clicks.
         winC.followHash("#/device/system");
         return until("singleton table", function () {
             var t = qc("cliweb-table");
-            // load=3 but .text() concatenates cells ("box-7" + "3" = "box-73"),
-            // so assert the joined cell text, not a number-in-text regex.
+            // The cells have no space between them: "box-7" and "3" are "box-73".
             var cells = all(docC.root, function (e) { return e.tagName === "TD"; })
                 .map(function (c) { return c.text(); });
             return t && cells.indexOf("box-7") >= 0 && cells.indexOf("3") >= 0;
@@ -1720,7 +1650,6 @@ if (mode === "dom") {
     }).then(function () {
         pass("push: a direct JS write updates the cell, no user action");
 
-        // Stale deep link: said so, no table, no crash.
         winC.followHash("#/nope");
         return until("stale link", function () {
             return /no such node/.test(docC.root.text());
@@ -1733,10 +1662,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli-hostile") {
-    // readOnly:true (principal "viewer") — the write controls must never be
-    // CREATED (plans/done/024-cli-wui.md §2.4): a raw dump with zero button/input/
-    // form/select/textarea nodes is the access check. Needs the login cookie
-    // (argv[3]) + an Origin, like `login`.
+    // For "viewer" nothing to write with is made (plans/done/024-cli-wui.md §2.4).
     shimOrigin = "http://" + bind;
     shimCookie = cookieArg;
     var wsCH = new Q.WebSocket();
@@ -1755,7 +1681,7 @@ if (mode === "dom") {
         if (!tags["table"] || !tags["a"]) throw new Error("read view missing: " + JSON.stringify(tags));
         pass("readOnly viewer: full read view, zero write controls in the dump");
 
-        // A forged click on an existing node: not listening -> ignored (§9.9b).
+        // A click that nobody waits for (§9.9b).
         var someId = framesCH.filter(function (f) { return f.t === "ins"; })[0].id;
         wsCH.send(JSON.stringify({ t: "ev", id: someId, name: "clicked", args: [] }));
         return sleep(300);
@@ -1769,12 +1695,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli-write") {
-    // CliWeb write path against fixtures/cli-web.qml (plans/done/024-cli-wui.md slice 3):
-    // dirty-only set (a concurrent push survives), field errors, add (+ a
-    // required error), remove behind an inline confirm that survives a reorder
-    // and hits exactly the clicked id, a forged "yes" with no confirm, a typed
-    // verb form, a free-form verb's args line, export, a read-only backend's
-    // controls left out (backend caps).
+    // Writing: only what was changed, errors at a field, add, remove with a question that stays with
+    // its row, verbs, export, and what can only be read.
     var docW = new FakeDocument();
     var winW = new FakeWindow("/#/device/system");
     var appW = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docW, root: docW.root,
@@ -1813,9 +1735,7 @@ if (mode === "dom") {
     until("singleton", function () {
         return appW.status === "open" && rowsW().length === 1 && cellsOf(rowsW()[0]).join() === "box-7,3";
     }).then(function () {
-        // --- set on a singleton, dirty-only: open the form BEFORE the
-        // fixture's push (load 3 -> 9 at 1600ms), submit only hostname after
-        // it. Echoing the whole form would write load=3 back over the push.
+        // --- a form that was open while `load` changed: it must not write the old value back
         click("cliweb-edit");
         return until("form", function () { return form() && field("hostname") && field("hostname").value === "box-7"; });
     }).then(function () {
@@ -1875,9 +1795,8 @@ if (mode === "dom") {
         click("cliweb-add");
         return until("add form", function () { return form() && field("mtu") && field("mtu").value === "1500"; });
     }).then(function () {
-        // value "" is the default (never sent); a real <select> then shows its
-        // first option — which must be the blank one (no value attr, no text:
-        // an option without a value attribute submits its text).
+        // "" is the default and is not sent: the first option has to be empty, without a value and
+        // without a text, as it would send that.
         var opt0 = all(field("kind"), function (e) { return e.tagName === "OPTION"; })[0];
         if (field("kind").value || opt0.attributes.value || opt0.text() !== "")
             throw new Error("unset enum not blank");
@@ -1942,13 +1861,11 @@ if (mode === "dom") {
         go("#/net/link");
         return until("link", function () { return names() === "enp0,enp1"; });
     }).then(function () {
-        // cli.live declares caps {add,remove,update:false}: the controls are
-        // not offered at all (verbs/export still are).
+        // What the backend cannot do is not offered (`caps`); verbs and export are.
         ["cliweb-add", "cliweb-rowedit", "cliweb-remove", "cliweb-yes", "cliweb-actions"].forEach(function (c) {
             if (qw(c)) throw new Error("read-only backend offers ." + c);
         });
         if (!qw("cliweb-export")) throw new Error("export missing");
-        // And a form that IS open is closed by cancel, untouched.
         go("#/net/interface");
         return until("interface again", function () { return qw("cliweb-add"); });
     }).then(function () {
@@ -1965,9 +1882,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "cli-admin") {
-    // examples/wui/cli-admin.qml end to end: the shared admin-tree.js over
-    // /proc (live), SQLite (sql) and AdminDevice (qobject) — deep link, a
-    // user added through the form, removed through the confirm, a device set.
+    // examples/wui/cli-admin.qml: a user is added and removed, the device is changed.
     var docA = new FakeDocument();
     var winA = new FakeWindow("/#/config/user");
     var appA = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docA, root: docA.root,
@@ -2036,7 +1951,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "ssr") {
-    // fixtures/wui-app.qml on a zero-config host (default grace).
     var pg1, docS, appS, winS, before = {}, linksBefore;
     var ks = function (key) { return byKey(docS.root, key); };
     fetchPage("/").then(function (r) {
@@ -2056,7 +1970,7 @@ if (mode === "dom") {
         if (ks("tab0").getAttribute("tabindex") !== "0") throw new Error("server-rendered tabIndex 0");
         if (ks("shown").style.display !== "none" || ks("shown").className !== "note big") throw new Error("visible/classes");
         if (ks("entered").style.color !== "red") throw new Error("css");
-        // `html` sanitized server-side too: the href-less <a>, no script.
+        // The server cleans `html` as well.
         var rich = ks("rich");
         if (rich.text() !== "lead bold bad ok <3 abcchild") throw new Error("rich text " + JSON.stringify(rich.text()));
         var anchors = all(rich, function (e) { return e.tagName === "A"; });
@@ -2069,7 +1983,7 @@ if (mode === "dom") {
 
         ["inc", "draft", "rich", "title", "box"].forEach(function (k) { before[k] = ks(k); });
         linksBefore = docS.head.childNodes.slice();
-        // Elements only: adjacent text nodes merge in parsed HTML, not when built.
+        // Only elements: texts side by side are one in HTML that was read.
         var richNodes = kids(rich).length;
         winS = new FakeWindow("/");
         appS = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docS, root: docS.root,
@@ -2083,7 +1997,7 @@ if (mode === "dom") {
         if (docS.head.childNodes.length !== 3 || docS.head.childNodes.some(function (l, i) { return l !== linksBefore[i]; }))
             throw new Error("stylesheet links replaced: " + sheets(docS));
         pass("hydrated in place before any frame: same elements, no doubled text/markup, listeners, links kept");
-        // The user types before the socket is up.
+        // Typed before the socket is there.
         before.draft.value = "typed";
         before.draft.dispatch("input");
         return until("open", function () { return appS.status === "open"; });
@@ -2100,7 +2014,7 @@ if (mode === "dom") {
         return until("click", function () { return ks("title").text() === "clicks=1 draft=typed"; });
     }).then(function () {
         pass("interactive after the dump: click round trip");
-        // Reload: leaving the page leaves the id in a cookie for its request.
+        // The next request has the id from a cookie.
         winS.dispatch("beforeunload");
         var want = "wui_resume" + pg1.boot.cookies + "=" + pg1.boot.session;
         if (String(docS.cookie || "").indexOf(want + ";") !== 0 || !/Max-Age=10/.test(docS.cookie))
@@ -2132,8 +2046,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "ssr-path") {
-    // fixtures/wui-route-path.qml: a deep link renders its route, and the
-    // breakpoint the tab reported last (wui_bp_<port>) its layout.
+    // A link gets its route, and the width that the tab had last (wui_bp_<port>).
     var pgP, docP, appP, winP, framesP = [], seenP = {};
     var kp = function (key) { return byKey(docP.root, key); };
     fetchPage("/").then(function (r) {
@@ -2159,7 +2072,7 @@ if (mode === "dom") {
         if (!framesP.some(function (f) { return f.t === "env"; })) throw new Error("no env handshake");
         if (!/wui_bp_\d+=0;/.test(docP.cookie || "")) throw new Error("breakpoint not remembered: " + docP.cookie);
         pass("the env handshake agrees: every element adopted, the breakpoint cookie kept");
-        // A different window than remembered: rendered narrow, patched wide.
+        // A window that is wider by now: drawn narrow, then changed.
         return fetchPage("/b", { "Cookie": "wui_bp" + pgP.boot.cookies + "=0" });
     }).then(function (r) {
         var pgW = cutPage(r.body), dW = docFromPage(pgW);
@@ -2181,9 +2094,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "ssr-hash") {
-    // fixtures/wui-route-hash.qml: the fragment never reaches a GET, so the
-    // page renders from the tab's remembered location (wui_loc) — and when
-    // the address bar disagrees with the guess, the veil holds until `env`.
+    // A server never gets the hash. It draws the page of the cookie (wui_loc), which is hidden until
+    // the browser has said where it is, if that is somewhere else.
     var pgH, docH, appH, winH, kh = function (key) { return byKey(docH.root, key); };
     fetchPage("/").then(function (r) {
         var suffix = cutPage(r.body).boot.cookies;
@@ -2197,8 +2109,7 @@ if (mode === "dom") {
         pass("the remembered hash renders its route (boot.loc tells the browser what it got)");
         return fetchPage("/");
     }).then(function (r) {
-        // No cookie: the default route, and a browser whose hash differs keeps
-        // the veil — the render is a guess env will correct.
+        // No cookie: the first page, hidden if it is the wrong one.
         var pg2 = cutPage(r.body), d2 = docFromPage(pg2);
         if (pg2.boot.loc !== "#/" || !byKey(d2.root, "home")) throw new Error("default route not rendered");
         winH = new FakeWindow("/#/todo/9");
@@ -2242,10 +2153,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "stall" || mode === "stall-load") {
-    // plans/020-wui.md §9.6a's hazard, measured (fixtures/wui-stall.qml): every
-    // tab's Session shares the server's one thread, so tab A's synchronous
-    // handler holds tab B's round trip. A ping's RTT runs from the click to
-    // the frame that applied its answer (wsTaps, so not quantized by polling).
+    // All tabs have one thread (§9.6a). From the click to the frame with its answer, so by wsTaps:
+    // until() would only look now and then.
     clearTimeout(guard);
     var clk = new QElapsedTimer();
     clk.start();
@@ -2282,7 +2191,7 @@ if (mode === "dom") {
     };
     var fmt = function (x) { return x.toFixed(1); };
     var setInput = function (t, key, v) { var el = t.k(key); el.value = String(v); el.dispatch("input"); };
-    // Start op on A, ping from B `lead` ms later; both answers awaited.
+    // A is busy, and B clicks `lead` ms later.
     var op = function (A, B, name, lead) {
         var before = A.k("last").text();
         A.k(name).dispatch("click");
@@ -2316,8 +2225,7 @@ if (mode === "dom") {
         }).then(function () {
             if (base.median >= 50) throw new Error("idle ping median " + fmt(base.median) + "ms");
             var r = results["busy(500ms)"];
-            // The characterization: B waits out A's handler. When sessions get
-            // their own threads (§9.6a) this flips to "B stays near BASE".
+            // So it is. With a thread for each this would be the other way round.
             if (r[1] < 400) throw new Error("B not stalled by A's 500ms handler: " + fmt(r[1]) + "ms");
             pass("one thread: B's round trip waits out A's synchronous handler (" + fmt(r[1]) + "ms vs idle " + fmt(base.median) + "ms)");
             clearTimeout(guardS);
@@ -2325,10 +2233,8 @@ if (mode === "dom") {
             exit(0);
         }).catch(function (e) { fail(String(e && e.message || e)); });
     } else {
-        // Paced load: `tabs` tabs each ping `rate` times a second (under the
-        // §9.9b per-connection limit, 100 frames/s) from wall-clock `startAt`
-        // (epoch ms, so several client processes start together) for `secs`
-        // s; prints raw RTTs for wui-stall-probe.sh to merge.
+        // Each tab clicks `rate` times a second (the limit is 100), from the time `startAt`, which is
+        // the same for all processes. Prints the times.
         var nTabs = Number(argv[3]) || 1, secs = Number(argv[4]) || 5;
         var startAt = Number(argv[5]) || Date.now() + 2000, rate = Number(argv[6]) || 50;
         var tabsL = [], all_ = [];
@@ -2346,7 +2252,7 @@ if (mode === "dom") {
                     .then(function () { return ping(t); })
                     .then(function (r) { all_.push(r); return loop(t, Math.max(next + period, nowMs())); });
             };
-            // Stagger the tabs across one period, as independent users would be.
+            // Not all at once.
             return Promise.all(tabsL.map(function (t, j) { return loop(t, t0 + period * j / tabsL.length); }));
         }).then(function () {
             print("RTTS " + all_.map(fmt).join(","));
@@ -2383,7 +2289,6 @@ if (mode === "dom") {
         v("bump").dispatch("click");
         return until("bound d", function () { return v("arc").getAttribute("d") === "M50 10 A40 40 0 0 1 70 50"; });
     }).then(function () {
-        // The user opens the details: written back + toggled.
         var d = v("details");
         d.open = true;
         d.dispatch("toggle");
@@ -2402,9 +2307,7 @@ if (mode === "dom") {
         exit(0);
     }).catch(function (e) { fail(String(e && e.stack || e)); });
 } else if (mode === "dialog") {
-    // fixtures/wui-dialog.qml under --broadcast (§9.15a). All assertions are
-    // peer-local: the early modal is documented as an ACTION (a later peer
-    // never sees it), and the click-answered modal is the clicker's only.
+    // --broadcast (§9.15a): a dialog that a click opens is for whoever clicked.
     var mkDlg = function () {
         var d = new FakeDocument();
         var a = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root,
@@ -2442,7 +2345,7 @@ if (mode === "dom") {
         A.k("open").dispatch("click");
         return until("reopened", function () { return isOpen(A.k("confirm")); });
     }).then(function () {
-        // Escape, as a browser plays it: cancel first, then close.
+        // Escape in a browser: `cancel`, then `close`.
         A.k("confirm").dispatch("cancel");
         return until("cancel relayed", function () { return A.k("state").text() === "state=closed cancels=1"; });
     }).then(function () {
@@ -2470,10 +2373,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "peerroute") {
-    // fixtures/wui-peerroute.qml under --broadcast (§9.18a): every viewer has
-    // its own location; the registry holds the union, each peer's stream is a
-    // projection of it. All assertions peer-local or cross-checked on both
-    // sides — the union itself is server state nobody can see directly.
+    // --broadcast with a page for each viewer (§9.18a): each gets the part of the document that it
+    // looks at.
     var mkPeer = function (path) {
         var d = new FakeDocument();
         var w = new FakeWindow(path);
@@ -2516,7 +2417,7 @@ if (mode === "dom") {
                 return bIds;
             });
     }).then(function (bIds) {
-        // A tick inside a route reaches the viewers of that route only.
+        // What changes in a route is for those who are there.
         var aItem = function () { return A.k("item") ? A.k("item").text() : ""; };
         var bOther = function () { return B.k("other") ? B.k("other").text() : ""; };
         var ai = aItem(), bo = bOther();
@@ -2528,7 +2429,7 @@ if (mode === "dom") {
                 return bIds;
             });
     }).then(function (bIds) {
-        // The keyed Repeater's reorder inside B's route: an `mv` with B's index.
+        // Another order: with the index that it has for B.
         var rowParent = B.k("row-2").parentNode;
         var oneBefore = B.k("row-1");
         B.k("shuffle").dispatch("click");
@@ -2541,7 +2442,7 @@ if (mode === "dom") {
             return bIds;
         });
     }).then(function (bIds) {
-        // A forged write for a node only B holds: outside A's view, refused.
+        // What A does not see, it cannot write.
         var target = idOf(B, "other");
         if (target < 0) throw new Error("no /other node id on B's side");
         A._send({ t: "set", id: target, name: "text", value: "pwned" });
@@ -2551,14 +2452,14 @@ if (mode === "dom") {
         if (A.status !== "open" || B.status !== "open") throw new Error("a refused view violation closed a peer");
         pass("a frame for a node outside the peer's view: refused (rule 1, §9.18a)");
 
-        // bp without a Viewport: still just a violation, not a close.
+        // Wrong without a Viewport, but no reason to close.
         A._send({ t: "bp", index: 0 });
         return sleep(150);
     }).then(function () {
         if (A.status !== "open") throw new Error("bp closed the connection");
         pass("bp without a Viewport: ignored, the peer lives on");
 
-        // The document's own navigation moves EVERYONE.
+        // Where the document goes, all go.
         A.k("allToItem").dispatch("click");
         return until("everyone moved", function () {
             return A.win.location.pathname === "/item/9" && B.win.location.pathname === "/item/9"
@@ -2568,8 +2469,7 @@ if (mode === "dom") {
         if (A.k("home") || B.k("home")) throw new Error("the old route lingered");
         pass("router.navigate(): the document moves every viewer, views re-project");
 
-        // A newcomer arrives on /other: its env location picks its own view —
-        // no nav-replace dragging it to the document's /item/9.
+        // Somebody new gets the page of the link, not that of the document.
         C = mkPeer("/other");
         return until("C open on its own route", function () {
             return C.status === "open" && C.k("other") && C.k("chrome");
@@ -2585,7 +2485,6 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "render") {
-    // Any document: connect, wait for the first dump, print the page's text.
     var docR = new FakeDocument();
     var appR = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docR, root: docR.root });
     until("open", function () { return appR.status === "open"; }).then(function () {
@@ -2617,9 +2516,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "devhome") {
-    // The local Device back (--device, plans/027-wui-local-home §2/§4): the app's
-    // `import Device` proxies bridged in-process to fixtures/devhome.qml — state
-    // mirrored live, a method call's Promise, a device signal forwarded.
+    // --device (plans/027-wui-local-home §2, §4): `import Device` is fixtures/devhome.qml in the
+    // same process: values, calls, signals.
     var docD = new FakeDocument();
     var appD = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docD, root: docD.root });
     var page = function () { return docD.root.text(); };
@@ -2651,8 +2549,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "shared") {
-    // One state document for all tabs (--shared-state, plans/033-wui-web-app.md §5.2):
-    // what one tab writes, the other shows.
+    // --shared-state (plans/033-wui-web-app.md §5.2): what one tab writes, the other shows.
     var docs = [new FakeDocument(), new FakeDocument()];
     var tabs = docs.map(function (d) {
         return Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: d, root: d.root });
@@ -2693,7 +2590,7 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "first") {
-    // The page waited for what its document asked the shared state (§5.3 there).
+    // It waited for what it asked the shared state (§5.3).
     var pgF, docP, appP, ticketEl;
     fetchPage("/ticket/1").then(function (r) {
         pgF = cutPage(r.body);
@@ -2710,8 +2607,8 @@ if (mode === "dom") {
             throw new Error("replaced: " + docP.root.text());
         pass("a row from a call is in the page, and the browser takes it over as it is");
 
-        // A reload while the answer is missing. The old page's socket closes meanwhile
-        // and, without a grace period, ends the instance that is being waited for.
+        // A reload while the answer is missing. The socket of the old page closes, and must not
+        // end what is waited for.
         var asked = fetchPage("/never", { "Cookie": "wui_resume" + pgF.boot.cookies + "=" + pgF.boot.session });
         return sleep(80).then(function () { appP.close(); return asked; });
     }).then(function (r) {
@@ -2742,11 +2639,8 @@ if (mode === "dom") {
     }).catch(function (e) { fail(String(e && e.message || e)); });
 
 } else if (mode === "floor") {
-    // The host's language-floor check (docs/wui/spec.md §3.2): connect once so
-    // a document instance loads. The assertion is the SERVER's log — the
-    // runner greps it for the warning on the out-of-floor script and the
-    // absence of one for the in-floor script. The client only proves the
-    // connection came up and the document still serves.
+    // Scripts that are too new (docs/wui/spec.md §3.2): the server warns in its log, where the shell
+    // script looks. Here: the page is there all the same.
     var docF = new FakeDocument();
     var appF = Wui.connect({ url: WS_URL, WebSocket: BrowserWS, document: docF, root: docF.root });
     until("ready", function () { return appF.status === "open"; }).then(function () {

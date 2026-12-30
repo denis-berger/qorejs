@@ -2,14 +2,8 @@ import QtQml
 import Tui as T
 import TuiQml as Q
 
-// Skin-vs-fast-path parity for the host-only List/Table twins. Each C++ widget
-// is rendered twice with identical props: once under the TuiQml DefaultSkin
-// (the C++ host delegates paint to the host-reading appearance) and once on the
-// C++ fast path (no skin in scope). The rendered rows must match byte-for-byte —
-// proving the skin appearance reproduces the C++ paint exactly. (The leaf twins
-// — Label/Button/Checkbox/Progress/Spinner — are covered by tui-qml-widgets.qml;
-// Stack behavior by test-tui-stack.sh.) Assertions run one event-loop tick after
-// construction (a Timer) so layout/render settle. Results go to stderr.
+// List and Table as DefaultSkin draws them and as C++ does: the same characters. A Timer waits for the
+// first picture. On stderr.
 T.Screen {
     id: root
 

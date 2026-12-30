@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# StreamTty loopback: a Screen backed by a TcpSocket (ttyDevice) renders to a
-# loopback TcpServer, which reads the ANSI and sends a keystroke back.
-# Proves the ttyDevice swap + StreamTty (Slice 2) end-to-end — ANSI rung-1 out,
-# keystrokes back. See fixtures/tui-streamtty.qml.
+# fixtures/tui-streamtty.qml: a Screen on a socket.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

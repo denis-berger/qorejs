@@ -1,9 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Raw-WebSocket driver for the rung-5 server behaviors (no Device proxy module):
-// dump filtering, type fidelity, method args, method error, read-only refusal,
-// provenance suppression, single-client refusal, and reconnect. Prints
-// RUNG5_WIRE_OK on all-pass; exits 1 on the first failure.
+// A client by hand: which values a device sends, types, arguments, errors, readonly, connecting
+// again. Prints RUNG5_WIRE_OK.
 //   qorejs tests/tui/fixtures/rung5-wire.js host:port
 var { WebSocket } = require('qore:httpserver');
 
@@ -66,10 +64,8 @@ main.message.connect(function (text) {
 });
 
 function secondPeer() {
-    // #4 a second concurrent client is SERVED (§10.5 multi-client), and
-    //    provenance is per-peer: a write by `main` reaches `b` but not `main`.
-    //    The two halves have to be checked together — a device that echoed to
-    //    nobody would pass the suppression check above on its own.
+    // #4 another client is served as well (§10.5), and gets what `main` writes, which `main`
+    //    does not.
     var b = new WebSocket();
     var gotIface = false, gotDump = false, sawWrite = false;
     b.message.connect(function (text) {

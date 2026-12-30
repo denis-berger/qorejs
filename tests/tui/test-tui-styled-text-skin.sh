@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# TuiQml default-skin parity with the C++ perf skin: Label.spans +
-# List.highlightRanges render the same per-character SGR overlays as
-# test-tui-styled-text.sh. The fixture (under a DefaultSkin) asserts the SGR
-# via lastOutputString() and prints STYLED_SKIN_OK / FAIL; we just gate on that.
+# fixtures/tui-styled-text-skin.qml, which prints STYLED_SKIN_OK.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

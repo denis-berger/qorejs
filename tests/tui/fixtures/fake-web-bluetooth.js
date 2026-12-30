@@ -1,13 +1,7 @@
-// A fake navigator.bluetooth for tests/tui/test-wasm-ble.sh: the page's BLE
-// link code (wui-wasm.html, ?ws=ble:) runs against a GATT whose far end is a
-// plain `--serve-state` WebSocket. The fake plays the device's half of
-// lib/ble-frames.js: it reassembles RX writes into frames for the socket, and
-// chunks the socket's frames into TX notifications — so the page's framing,
-// handshake order and write serialization are exercised for real.
-//
-// Chrome-like strictness: a second GATT operation while one is in flight
-// rejects ("GATT operation already in progress"), and RX reads before the TX
-// subscription are refused (the real device does the same).
+// A navigator.bluetooth for test-wasm-ble.sh. The page (wui-wasm.html, ?ws=ble:) talks to a GATT
+// server whose other end is the WebSocket of `--serve-state`; the frames are those of
+// lib/ble-frames.js. As in Chrome, a second operation while one runs is an error; as on the
+// device, reading RX before the subscription is refused.
 //
 // window.__fakeBle: { ws: <device ws url>, mtu, writes, maxChunk, drop() }.
 (function () {

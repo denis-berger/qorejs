@@ -12,39 +12,32 @@ var base = target || tmp;
 
 var d = new QDir();
 
-// mkpath — create nested tree
 assert(d.mkpath(base + "/a/b/c"), "mkpath");
 assert(new QFileInfo(base + "/a/b/c").isDir(), "isDir after mkpath");
 
-// mkdir — create single level
 assert(d.mkdir(base + "/x"), "mkdir");
 assert(new QFileInfo(base + "/x").isDir(), "isDir after mkdir");
 
-// isEmpty on the empty dir
 var xdir = new QDir(base + "/x");
 assert(xdir.isEmpty(), "isEmpty on fresh dir");
 
-// hasEntry checks (QDir.exists() is no-arg; use hasEntry for named lookup)
+// exists() has no argument: hasEntry() is for a name.
 assert(d.hasEntry(base + "/a"), "hasEntry a");
 assert(!d.hasEntry(base + "/nope"), "no hasEntry nope");
 
-// Write a file into x so it's no longer empty
 var f = new QFile(base + "/x/hello.txt");
 f.open(QIODevice.WriteOnly);
 f.write("hello");
 f.close();
 assert(!xdir.isEmpty(), "not empty after file");
 
-// rmpath removes the leaf and all empty parents up to base
-// (base still has /x so it survives)
+// rmpath() removes it and the parents that are empty then. `base` still has x.
 f.remove();
 assert(d.rmpath(base + "/a/b/c"), "rmpath a/b/c");
 assert(!d.hasEntry(base + "/a"), "a gone after rmpath");
 
-// rmdir — remove single dir
 assert(d.rmdir(base + "/x"), "rmdir x");
 
-// Final cleanup — remove the base dir
 assert(d.rmdir(base), "rmdir base");
 
 console.log("OK: mkdir demo passed");

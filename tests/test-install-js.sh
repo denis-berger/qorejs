@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# The shipped JS modules (lib/test.js, lib/cli.js, lib/bluez-advertisement.js)
-# install under <prefix>/lib/qorejs/js/qorejs/ and an installed qorejs finds
-# them by the namespaced bare name — require("qorejs/cli") — at ANY prefix
-# (the <exe-dir>/../lib/qorejs/js search dir), from outside the source tree,
-# for both require() and importModule(). An installed qoreml finds the QML modules there.
+# After an install, at any prefix and outside of the source tree, require("qorejs/cli") and
+# importModule() find the modules of lib/, and qoreml the QML modules.
 set -u
 cd "$(dirname "$0")/.."
 BUILD="${QOREJS_BIN:+$(dirname "$QOREJS_BIN")}"

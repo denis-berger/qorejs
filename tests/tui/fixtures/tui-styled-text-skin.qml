@@ -2,11 +2,8 @@ import QtQml
 import Tui
 import TuiQml as Q
 
-// TuiQml default-skin parity with the C++ perf skin (fixtures/tui-styled-text.qml):
-// the Label/List appearances must render Label.spans and List.highlightRanges as
-// the same per-character SGR overlays (bold + highlight color) over the base.
-// Wraps the same widget tree in a DefaultSkin and inspects the rendered frame's
-// truecolor SGR via lastOutputString() (inspect() exposes only text, not color).
+// tui-styled-text.qml with DefaultSkin: Label.spans and List.highlightRanges in the same colours.
+// From lastOutputString(), as inspect() has no colours.
 
 Screen {
     id: root

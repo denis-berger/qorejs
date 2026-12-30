@@ -1,12 +1,8 @@
 import QtQml
 import Tui as T
 
-// Model B: composability + internal-child hiding on the state-rich four
-// (List/Table/Input/TextEdit).  Each widget gets a skin (so the delegate path
-// engages) AND one author Label child.  Asserts: the skin chrome renders, the
-// author child renders beside it, and the internal appearance child is hidden
-// from the QML `children` list (length counts only the author child, which is
-// at index 0).  Results to stderr.
+// List, Table, Input and TextEdit with a skin and a child: both are drawn, and `children` has only
+// the child. On stderr.
 T.Screen {
     id: root
 

@@ -1,12 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: network
-// Spawn the C++ embed example build/qore-console-server on a reserved port,
-// connect a QTcpSocket client, and assert the same round-trip as the JS
-// telnet-repl example — proving the C++ front-end is equivalent (cross-line
-// state within a connection + console.log/print capture) — then open a SECOND
-// connection and assert it does NOT see the first's globals: each connection
-// gets its own engine over the one shared tracker. Self-skips (exit 0)
-// if the optional C++ binary wasn't built (Qt6::Network absent or examples off).
+// The C++ example examples/embed/console-server.cpp does what telnet-repl.js does: variables stay
+// from line to line, and another connection does not see them. Skipped if it was not built.
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
 var BIN = new QFileInfo("/proc/self/exe").canonicalFilePath().replace(/[^\/]*$/, "qore-console-server");

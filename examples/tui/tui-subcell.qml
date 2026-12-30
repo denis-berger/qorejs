@@ -1,10 +1,6 @@
 #!/usr/bin/env qorejs
-// Sub-cell precision: the Progress bar advances at eighth-of-a-cell granularity
-// (▏▎▍▌▋▊▉), and the ScrollView thumb glides at half-cell steps (▀▄█) with a
-// proportional length. Both are automatic on a unicode terminal. The lower bar
-// sits in a `unicode:false` subtree to show the chunky whole-cell fallback for
-// comparison — watch the top bar move smoothly while the bottom one snaps.
-// Host-agnostic: runs under qorejs and qoreml (uses Qt.quit, no JS globals).
+// A Progress moves by an eighth of a cell, the thumb of a ScrollView by a half, on a terminal with
+// Unicode. The lower bar has `unicode: false`, and jumps.
 import QtQml
 import Tui
 
@@ -43,8 +39,7 @@ Screen {
         }
     }
 
-    // Drive both the bar and the scroll position from one slow animation so the
-    // sub-cell motion is visible (small steps land between cell boundaries).
+    // Slowly, so that it can be seen.
     Timer {
         interval: 50; running: true; repeat: true
         onTriggered: {

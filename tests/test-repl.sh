@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Interactive REPL surface tests (`qorejs -i`). Driven from bash because the
-# assertions are about piped-stdin behavior and exit codes, not "exit 0".
-#
-# Behavior under test mirrors Node's REPL: EOF (Ctrl-D / closed pipe) ends the
-# session and abandons any pending async. So async cases hold the pipe open
-# (`( …; sleep ) |`) to simulate interactive typing and let timers/promises
-# fire before EOF arrives.
+# `qorejs -i` with its input from a pipe. At its end the prompt ends as well, as in Node, and what
+# is still waiting is dropped. So where something takes time, the pipe stays open:
+# `( …; sleep ) |`.
 set -u
 BIN="${QOREJS_BIN:-../build/qorejs}"
 case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")";; esac

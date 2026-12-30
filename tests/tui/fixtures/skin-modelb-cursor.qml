@@ -1,12 +1,8 @@
 import QtQml
 import Tui as T
 
-// Model B: a SKINNED Input/TextEdit (delegate path) still drives the real
-// hardware terminal cursor.  The host stays canonical (TuiInput/TuiTextEdit),
-// so its cursorInfo() runs — but in the delegate path it must offset by the
-// internal appearance child's rect, not the host's.  Asserts the emitted frame
-// carries CUP at the expected column + blinking-bar DECSCUSR (ESC[5 q) + show.
-// Results to stderr.
+// Input and TextEdit with a skin: the cursor of the terminal is where the skin draws the text, and
+// is a bar that blinks (ESC[5 q). On stderr.
 T.Screen {
     id: root
 

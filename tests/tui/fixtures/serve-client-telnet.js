@@ -1,12 +1,6 @@
 #!/usr/bin/env qorejs
-// Scripted TELNET peer for test-serve-telnet.sh — connects to a --serve host on
-// its tcp:// transport and opens the way a stock telnet client does: IAC
-// negotiation + NAWS. The host's first-byte sniff must serve it as
-// ttyProtocol "telnet" (TelnetTty): the negotiation is answered, the served
-// Screen renders at the NAWS size, and a plain 'q' ends the session (the host
-// closes the socket — the client's done signal).
-//
-// argv[1] = port on 127.0.0.1.
+// A telnet client for test-serve-telnet.sh, on the port argv[1]: the host sees from the first byte what
+// it is, answers, draws at the size that NAWS says, and closes after "q".
 
 var { QTcpSocket } = require('qore:network');
 

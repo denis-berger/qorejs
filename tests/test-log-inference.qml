@@ -1,11 +1,7 @@
 #!/usr/bin/env qorejs
-// File→category inference (plans/done/010-qml-logging.md §3.2). A bare QML
-// console.info lands in Qt's "qml" category; the dispatcher relabels it to the
-// emitting file's basename (here "test-log-inference") for display
-// organization, observable via Log.history().
-//
-// Relabel ONLY — the level gate fired pre-handler on "qml", so this is NOT
-// per-file level gating. For that, declare a LoggingCategory and pass it.
+// console.info() of a document has the category "qml" in Qt; the log has the name of the file, here
+// "test-log-inference". The level is still that of "qml": it was decided before
+// (plans/done/010-qml-logging.md §3.2).
 import QtQml
 import Log
 

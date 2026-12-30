@@ -1,10 +1,7 @@
 import QtQml
 import Tui
 
-// Hierarchical disable: in Implicit mode, a container set to mouseEnabled:"off"
-// disables its whole subtree. The Button inside it must NOT receive the click
-// even though it would participate by default. A click that lands on the
-// disabled subtree falls through and is reported by the Screen handler.
+// mouseEnabled: "off" holds for all that is inside: the click on the Button goes to the Screen.
 
 Screen {
     id: root

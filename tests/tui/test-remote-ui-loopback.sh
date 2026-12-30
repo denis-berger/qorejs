@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # requires: network httpserver
-# Full interactive loopback for the remote seam AS BINARY MODES: a `qorejs --serve`
-# host and a `qorejs --remote-ui` client (the only test that drives runRemoteUi +
-# LocalTerminal + the handshake end-to-end). The client runs under a PTY (real
-# tty, so LocalTerminal grabs it); we feed a 'q' which round-trips to the served
-# Screen, whose `done` tears the session down and disconnects the client.
+# `qorejs --serve` with a `qorejs --remote-ui` on a real terminal: "q" goes to the Screen, which ends,
+# and so does the client.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

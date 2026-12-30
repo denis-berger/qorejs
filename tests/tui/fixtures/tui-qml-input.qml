@@ -2,13 +2,8 @@ import QtQml
 import Tui as T
 import TuiQml as Q
 
-// Skin-vs-fast-path parity for the host-only Input/TextEdit twins. Each C++
-// widget is rendered twice with identical props: once under the TuiQml
-// DefaultSkin (the C++ host delegates paint to the host-reading appearance) and
-// once on the C++ fast path (no skin in scope). Neither is focused, so no
-// cursor differences leak into the cell comparison. The rendered rows must match
-// byte-for-byte — proving the skin appearance reproduces the C++ paint exactly.
-// Results go to stderr.
+// Input and TextEdit as DefaultSkin draws them and as C++ does: the same characters. Without the
+// focus, as the cursor would differ. On stderr.
 T.Screen {
     id: root
 

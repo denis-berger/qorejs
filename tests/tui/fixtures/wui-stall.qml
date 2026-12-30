@@ -1,10 +1,6 @@
-// The stall probe's document (tests/tui/test-wui-rung1.sh §12, wui-stall-probe.sh):
-// plans/020-wui.md §9.6a's hazard made measurable. Every tab's Session runs on the
-// one main thread, so a handler doing SYNCHRONOUS work holds every other tab.
-// `ping` is the cheap round trip another tab times; `busy`/`sql`/`json` are
-// the blocking kinds — a spin of `ms`, a synchronous SQLite scan over `rows`
-// rows, a JSON round trip of `rows` objects — each reporting its own duration
-// in `last` as "<op>=<ms>#<run>".
+// How long one tab waits for another (plans/020-wui.md §9.6a): all of them have the one thread.
+// `ping` is what is timed; `busy`, `sql` and `json` block, and say how long in `last`, as
+// "<op>=<ms>#<run>".
 import QtQml
 import Wui
 

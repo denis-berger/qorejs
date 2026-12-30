@@ -2,10 +2,7 @@ import QtQml
 import Wui
 import Device
 
-// The app half of the local Device back: a plain Wui document whose only
-// device access is `import Device` — byte-identical to the remote-state
-// shape, the relay behind the module is the only difference ("the import is
-// the seam"). Driven by test-wui-rung1.sh §14.
+// A page for devhome.qml, which it knows only by `import Device`.
 Page {
     id: page
     title: "device home"

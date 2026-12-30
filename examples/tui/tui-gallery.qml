@@ -1,13 +1,9 @@
 #!/usr/bin/env qorejs
-// TUI Gallery — every widget, layout, and feature in one file.
+// Every widget and layout of Tui, in seven tabs.
 //
-//   run:  qorejs examples/tui/tui-gallery.qml
+//   qorejs examples/tui/tui-gallery.qml
 //
-// Seven tabs, switched via the button bar at the top.  Mouse and keyboard
-// are both active everywhere.  Ctrl-C to quit.
-//
-// Mouse is enabled app-wide via `mouseMode: Screen.Implicit`: every widget
-// participates by default, so no per-widget `mouseEnabled` is needed.
+// Mouse and keyboard work everywhere (mouseMode: Screen.Implicit). Ctrl-C ends it.
 
 import QtQml
 import Tui
@@ -16,15 +12,12 @@ Screen {
     id: root
     mouseMode: Screen.Implicit
 
-    // ── shared state ──────────────────────────────────────────────
     property string mouseInfo: ""
 
-    // ── root layout ───────────────────────────────────────────────
     Vbox {
         Tui.fillWidth: true
         Tui.fillHeight: true
 
-        // Title bar
         Label {
             text: "  qorejs TUI Gallery"
             Tui.fillWidth: true
@@ -32,7 +25,6 @@ Screen {
             bg: 0x00CCCC
         }
 
-        // Tab bar
         Hbox {
             id: tabBar
             spacing: 1
@@ -54,16 +46,13 @@ Screen {
             }
         }
 
-        // Content area
         Stack {
             id: stack
             currentIndex: 0
             Tui.fillWidth: true
             Tui.flexGrow: 1
 
-            // ════════════════════════════════════════════════════════
-            // Tab 0 — Labels
-            // ════════════════════════════════════════════════════════
+            // --- Labels
             Vbox {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
@@ -89,9 +78,7 @@ Screen {
                 Label { text: "↑↓ Tab to other sections | Ctrl-C quit"; fg: 0x666666 }
             }
 
-            // ════════════════════════════════════════════════════════
-            // Tab 1 — Inputs & TextEdit
-            // ════════════════════════════════════════════════════════
+            // --- Inputs and TextEdit
             Vbox {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
@@ -159,9 +146,7 @@ Screen {
                 Label { fg: 0x666666; text: "Insert toggles INS/OVR (bar vs block, native blink) | Shift+Tab escapes" }
             }
 
-            // ════════════════════════════════════════════════════════
-            // Tab 2 — Buttons & Checkboxes
-            // ════════════════════════════════════════════════════════
+            // --- Buttons and Checkboxes
             Vbox {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
@@ -205,9 +190,7 @@ Screen {
                 Label { text: "Space/Enter toggles checkboxes"; fg: 0x888888 }
             }
 
-            // ════════════════════════════════════════════════════════
-            // Tab 3 — List & Table
-            // ════════════════════════════════════════════════════════
+            // --- List and Table
             Vbox {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
@@ -268,9 +251,7 @@ Screen {
                 }
             }
 
-            // ════════════════════════════════════════════════════════
-            // Tab 4 — Progress & Spinner
-            // ════════════════════════════════════════════════════════
+            // --- Progress and Spinner
             Vbox {
                 id: psTab
                 Tui.fillWidth: true
@@ -325,14 +306,11 @@ Screen {
                 }
             }
 
-            // ════════════════════════════════════════════════════════
-            // Tab 5 — Layouts, Borders & Attached Properties
-            // ════════════════════════════════════════════════════════
+            // --- Layouts, borders, attached properties
             Vbox {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
 
-                // Nested borders
                 Vbox {
                     Tui.fillWidth: true
                     Tui.flexGrow: 1
@@ -344,7 +322,6 @@ Screen {
                         Tui.flexGrow: 1
                         spacing: 1
 
-                        // Border with custom color
                         Vbox {
                             Tui.flexGrow: 1
                             Tui.fillHeight: true
@@ -356,7 +333,6 @@ Screen {
                             Label { text: "0x00CC00" }
                         }
 
-                        // Grid layout
                         Vbox {
                             Tui.flexGrow: 1
                             Tui.fillHeight: true
@@ -377,7 +353,6 @@ Screen {
                             }
                         }
 
-                        // Attached properties demo
                         Vbox {
                             Tui.flexGrow: 1
                             Tui.fillHeight: true
@@ -396,7 +371,6 @@ Screen {
                     }
                 }
 
-                // Hbox with spacing + padding + margins demo
                 Hbox {
                     Tui.fillWidth: true
                     spacing: 1
@@ -426,9 +400,7 @@ Screen {
                 }
             }
 
-            // ════════════════════════════════════════════════════════
-            // Tab 6 — ScrollView & Canvas
-            // ════════════════════════════════════════════════════════
+            // --- ScrollView and Canvas
             Vbox {
                 Tui.fillWidth: true
                 Tui.fillHeight: true
@@ -497,7 +469,6 @@ Screen {
             }
         }
 
-        // ── Footer ────────────────────────────────────────────────
         Label {
             id: footer
             Tui.fillWidth: true
@@ -508,7 +479,6 @@ Screen {
         }
     }
 
-    // ── Global mouse tracking ─────────────────────────────────────
     onPressed: function(ev) {
         root.mouseInfo = "mouse btn=" + ev.button + " (" + ev.x + "," + ev.y + ")";
     }
@@ -516,9 +486,6 @@ Screen {
         root.mouseInfo = "wheel Δ=" + ev.wheelDelta + " (" + ev.x + "," + ev.y + ")";
     }
 
-    // ── Keyboard tab switching — handled per-button via onClicked ─
-
-    // ── Helpers ───────────────────────────────────────────────────
     property int galleryTick: 0
 
     function updateCheckState() {
@@ -530,7 +497,6 @@ Screen {
         checkState.text = parts.length > 0 ? ("Active: " + parts.join(", ")) : "(none checked)";
     }
 
-    // ── Exit ──────────────────────────────────────────────────────
     onInterrupted: Qt.quit()
     Timer { interval: 120000; running: true; onTriggered: Qt.quit() }
 }

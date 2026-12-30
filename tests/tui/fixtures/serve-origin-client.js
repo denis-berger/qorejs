@@ -1,16 +1,10 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Raw ws peer for test-serve-origin.sh. Handshakes on the binary channel,
-// subscribes to every log category on the text one, and reports each record's
-// message verbatim:
+// A client by hand for test-serve-origin.sh, which asks for all of the log and prints `SAW <msg>`
+// for each record. Of two such clients, none may see what belongs to the other.
 //
-//   SAW <msg>     — one {t:"log"} frame (e.g. "SAW LOAD T123" / "SAW TICK T123")
-//
-// The test runs two of these against one host and asserts the tag sets are
-// disjoint — i.e. no session's records reach another session's peer.
-//
-// argv[1] = port, argv[2] = ms to listen (default 1200), argv[3] = a keystroke
-// to send (optional) — the input path is attributed differently from the rest.
+// argv[1] = port, argv[2] = ms to listen (default 1200), argv[3] = a key to send: input takes
+// another way than the rest.
 
 var { WebSocket } = require('qore:httpserver');
 

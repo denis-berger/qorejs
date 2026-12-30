@@ -1,38 +1,25 @@
 import QtQml
 import Tui
 
-// A modal launched from the `qorejs -i` prompt:
+// A modal for the prompt of `qorejs -i`:
 //
-//     $ qorejs -i
 //     > tui.open("examples/repl-picker.qml", { items: ["one", "two"] })
 //         .then(function (r) { console.log("picked " + r) })
 //
-// The prompt disappears, this document takes the whole terminal, and the
-// promise resolves with the selection when it emits `done`.
-//
-// The contract (same as examples/dialog.qml, which does this from a script):
-//   - declare `signal done(var result)` and emit it EXACTLY ONCE, funnelling
-//     every close path through one emitter;
-//   - NEVER call Qt.quit() — that ends the REPL process, not the modal.
-//
-// Because there is one engine, the document sees whatever you built at the
-// prompt: pass live objects straight through `props`.
+// It has the whole terminal until it emits `done`, once, whichever way it ends. It never calls
+// Qt.quit(), which would end the REPL. There is one engine: `props` can have any object.
 Item {
     id: root
-    // The modal is adopted as a child of the host's root, so it must claim the
-    // space itself — without this the List's fillHeight has nothing to fill and
-    // the rows never render.
+    // Without this the list has no room.
     Tui.fillWidth: true
     Tui.fillHeight: true
 
-    // Overridable via the props argument of tui.open().
     property var    items: ["alpha", "bravo", "charlie", "delta"]
     property string title: "Pick one"
 
     signal done(var result)
 
-    // The single close funnel — Enter and Esc both land here, and it fires at
-    // most once however the modal is dismissed.
+    // For Enter and Esc.
     property bool _finished: false
     function finish(result) {
         if (root._finished)
@@ -49,15 +36,13 @@ Item {
         Tui.fillHeight: true
         model: root.items
         focus: true
-        // List consumes Enter and re-emits it as accepted(); it never bubbles.
         onAccepted: root.finish(root.items[list.currentIndex])
     }
 
     Label { text: "" }
     Label { text: "Enter select   Esc cancel" }
 
-    // Unhandled keys bubble from the focused List up to here, so the List keeps
-    // its own Up/Down navigation and this only adds the cancel key.
+    // What the List does not take.
     onKeyPressed: function (key, text) {
         if (key === Key.Escape) {
             root.finish(null);

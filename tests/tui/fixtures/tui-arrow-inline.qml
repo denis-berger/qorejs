@@ -1,10 +1,7 @@
 import QtQml
 import Tui
 
-// Directional focus navigation is inherited by InlineRegion (lives on the
-// shared TuiScreenBase). Right moves focus from the first button to the second.
-//
-// Drive: Right (b1 -> b2), Enter. Expected focus-gain log: 1;2;
+// The arrow keys in an InlineRegion. Right, Enter: 1;2;
 
 InlineRegion {
     id: root

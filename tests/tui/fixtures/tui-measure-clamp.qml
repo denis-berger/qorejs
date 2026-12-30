@@ -1,13 +1,8 @@
 import QtQml
 import Tui
 
-// Measure-clamp regression: a content-measuring scroll/clip widget (List) must
-// honor the layout's offered extent (Yoga's AtMost mode) instead of reporting
-// its full content size, so it is BOUNDED to its viewport and scrolls/clips
-// internally rather than overflowing the screen. We assert:
-//   - HEIGHT: a 100-row list in a 24-row screen is clamped (height <= screen)
-//     and scrolls — currentIndex=99 brings "row 99" into view, "row 0" leaves.
-//   - WIDTH: a 200-cell row clamps to the screen width (no horizontal overflow).
+// A List is not larger than the screen: with 100 rows it scrolls (currentIndex = 99 shows the last,
+// not the first), and a row of 200 characters is cut.
 
 Screen {
     id: root

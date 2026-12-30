@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# An OPEN RttSession must retain the EventTracker, so the process does NOT
-# idle-quit while a link is live (quirk #5: auto-quit fires once the top level
-# finishes and the async refcount is zero). close() must release it again, so a
-# script that tidies up still exits on its own.
-#
-# A shell test rather than a .js one, because the assertion is about the process
-# NOT exiting — which nothing in-process can observe: setTimeout and QTimer both
-# retain the tracker themselves. The fake server is a SEPARATE process for the
-# same reason (a listening QTcpServer retains it too).
+# An open RttSession keeps the process alive, and close() lets it end (quirk #5). Seen from outside:
+# whatever would wait inside keeps the process alive itself.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../build/qorejs}"

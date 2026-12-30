@@ -1,19 +1,15 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth
-// Qore.Bluetooth unit test. Two tiers:
-//   - hardware-free (always runs): namespace shape, enum pins, error paths
-//   - live radio (env-gated): QOREJS_BT_SCAN=1 -> 5 s scan asserts
-//     discoveryFinished (NOT device count — a quiet room must not flake);
-//     QOREJS_BT_ADDR=XX:XX:XX:XX:XX:XX -> full GATT walk against a real
-//     peripheral (connect, services, details, read, CCCD notify, disconnect);
-//     QOREJS_BT_NRF=<name|advertised-service-uuid> -> nRF Connect's sample
-//     GATT server on a phone: read / write / read-back of User Data First
-//     Name (181c/2a8a, original value restored), Heart Rate notify
-//     (180d/2a37). Phones advertise from a rotating random address, hence
-//     the match by name or by a service put in nRF Connect's Advertiser.
-// tests/helpers/bt-peripheral.py is a PyQt6 peripheral peer — but it cannot
-// be the peer of this tier on the SAME machine (BlueZ will not connect an
-// adapter to itself); it serves a central on another host or a phone.
+// Qore.Bluetooth: names, enums and errors always; with a radio only if asked for:
+//
+//   QOREJS_BT_SCAN=1                  a scan of 5 s ends (how many it finds is not checked)
+//   QOREJS_BT_ADDR=XX:XX:XX:XX:XX:XX  a device: connect, services, read, notify, disconnect
+//   QOREJS_BT_NRF=<name|service-uuid> the sample GATT server of nRF Connect on a phone: read,
+//                                     write and restore User Data First Name (181c/2a8a), notify
+//                                     of Heart Rate (180d/2a37). Its address changes, so by name.
+//
+// tests/helpers/bt-peripheral.py is a device for this, on another computer: an adapter does not
+// connect to itself.
 
 var t = require("../lib/test");
 
@@ -26,16 +22,12 @@ t.run("namespace shape", function () {
     t.equal(typeof QBluetoothDeviceDiscoveryAgent, "function", "agent ctor");
     t.equal(typeof Bluetooth, "object",                  "Bluetooth factory");
     t.equal(typeof Bluetooth.central, "function",        "Bluetooth.central");
-    // newQMetaObject wrappers are callable constructors -> "function"
     t.equal(typeof QLowEnergyController, "function",     "controller metaobject");
     t.equal(typeof QLowEnergyService, "function",        "service metaobject");
 });
 
 t.run("enum pins", function () {
-    // Enum values land FLAT on the metaobject wrapper (quirk #1 shape) —
-    // Agent.UnknownError, not Agent.Error.UnknownError.
-    // Agent enums inherit through the subclass wrapper; the composed GATT
-    // classes carry mirrors.
+    // Agent.UnknownError, not Agent.Error.UnknownError (quirk #1).
     t.equal(QBluetoothDeviceDiscoveryAgent.UnknownError, 100,
             "agent UnknownError === 100 (inherited)");
     t.equal(QBluetoothDeviceDiscoveryAgent.NoError, 0, "agent NoError === 0");
@@ -65,8 +57,7 @@ t.run("agent construction + pure surface", function () {
 });
 
 t.run("Bluetooth.central rejects non-devices", function () {
-    // null and a QObject that is not a device handle both fail the type
-    // check; a plain JS object is rejected by V4's own arg conversion.
+    // Neither null nor another QObject is a device.
     var threw1 = false, threw2 = false;
     try { Bluetooth.central(null); } catch (e1) { threw1 = true; }
     try {
@@ -158,7 +149,6 @@ function liveTier2() {
             t.run("services discovered", function () {
                 t.ok(uuids.length > 0, uuids.length + " service(s)");
             });
-            // Walk the first service that yields characteristics.
             walkService(0);
         });
         ctrl.errorOccurred.connect(function (err) {
@@ -220,7 +210,6 @@ function liveTier2() {
                 });
                 svc.descriptorWritten.connect(function (d) {
                     if (d !== notifyChar.cccd()) return;
-                    // Notify live for 2 s, then finish.
                     setTimeout(function () {
                         t.run("notify", function () {
                             t.ok(notified > 0, notified + " notification(s)");
@@ -322,8 +311,7 @@ function liveTier3() {
             details("181c", writeReadBack);
         });
 
-        // One service at a time, handles only: a full discovery would also
-        // read the phone's own guarded services' values if walked.
+        // One at a time, and without the values: some of the phone's own cannot be read.
         function details(uuid, then) {
             var svc = ctrl.createServiceObject(fullUuid(uuid));
             svc.stateChanged.connect(function (s) {

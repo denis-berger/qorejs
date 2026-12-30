@@ -1,9 +1,6 @@
 #!/usr/bin/env qorejs
-// Mini `stat` — print mode, size, owner, mtime, ctime, symlink target.
-// Showcases: QFileInfo timestamps as JS Date, owner/group/permissions,
-//            symLinkTarget.
+// A small stat: mode, size, owner, times, where a link leads to.
 //
-//   qorejs examples/stat.js /etc/hostname
 //   qorejs examples/stat.js /tmp /etc/passwd
 if (argv.length < 2) {
     console.error("usage: qorejs examples/stat.js <path> [path...]");
@@ -13,9 +10,7 @@ if (argv.length < 2) {
 function rwx(t) {
     return (t & 4 ? "r" : "-") + (t & 2 ? "w" : "-") + (t & 1 ? "x" : "-");
 }
-// QFile::Permissions splits "owner" (real mode bits, 0x?000) from "user"
-// (current-process access, 0x0?00). For a stat-style display we want the
-// real mode, so read the Owner / Group / Other triplets.
+// ...Owner is what the file says, ...User what this process may do.
 function mode(p) {
     return rwx((p >> 12) & 7) + rwx((p >> 4) & 7) + rwx(p & 7);
 }

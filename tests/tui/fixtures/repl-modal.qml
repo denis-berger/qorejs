@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// Modal fixture for tests/tui/test-repl-modal.sh — the shape `tui.open()`
-// expects: an ordinary Tui document that declares `done(var result)`, funnels
-// every close path through one emitter, and NEVER calls Qt.quit() (that would
-// end the REPL hosting it, not the modal).
+// For test-repl-modal.sh, as `tui.open()` wants it: `done(var result)` however it closes, and no
+// Qt.quit(), which would end the prompt.
 Item {
     id: root
     focus: true

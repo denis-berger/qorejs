@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Host-independence: the standalone Tui module loads + renders, and the portable
-# quit idiom (Qt.quit()/Qt.exit()) works, under BOTH hosts —
-#   * qoreml: minimal Qt-core+QML runtime, no QtGui/QtQuick, no qorejs
-#   * qorejs:  the batteries-included host
-# The fixture uses only Tui + QtQml (Timer, Qt.quit) — no qorejs-only globals.
+# A document with nothing but Tui and QtQml runs with qoreml as with qorejs, and Qt.quit() and
+# Qt.exit() end both.
 set -u
 cd "$(dirname "$0")"
 

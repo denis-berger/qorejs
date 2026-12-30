@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # requires: network httpserver
-# TLS on both remote seams: with QOREJS_TLS_CERT + QOREJS_TLS_KEY the host binds
-# a QSslServer (HttpServer.listenTls) and both seams speak wss. The client trusts
-# a throwaway self-signed cert via QOREJS_TLS_INSECURE=1 (the CA-file path is the
-# same option map, one key over).
-# Skips cleanly when openssl is unavailable.
+# QOREJS_TLS_CERT and QOREJS_TLS_KEY: a Screen and a device over wss. The client takes any certificate
+# here (QOREJS_TLS_INSECURE=1); test-qorejs-ca.sh has one that is checked. Skipped without openssl.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

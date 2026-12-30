@@ -1,28 +1,10 @@
-// Headless client harness for the rung-5 seam, CONCURRENCY-SAFE variant.
+// rung5-check.qml for several clients at once.
 //
 //   qorejs --remote-state host:port tests/tui/rung5-check-concurrent.qml
 //
-// Same job as rung5-check.qml, but every assertion here is peer-LOCAL, so N of
-// these may run against one --serve-state device at the same time.
-//
-// rung5-check.qml cannot: its method/write checks go through `toggleLed()` and
-// `ledOn`, and there is exactly ONE `ledOn` on the device shared by every peer.
-// Two peers toggling it interleave — the second one back gets `false` and fails
-// an assertion that assumes exclusive ownership of device state. That is the
-// fixture over-claiming, not a seam defect: the device executes both calls and
-// each peer receives the value its own call actually produced.
-//
-// Mechanics proven here:
-//   stream  — device NOTIFY -> proxy property -> onXyzChanged (read-only, shared)
-//   signal  — device temperatureAlarm -> proxy onTemperatureAlarm (broadcast)
-//   method  — echo(token, "x") -> Promise resolves with THIS peer's token back.
-//             A pure function of its arguments, so it is exclusivity-free, and
-//             the unique token makes it a stronger multi-client check than
-//             toggleLed: a MethodReturn correlated to the wrong call, or a reply
-//             fanned out to the wrong peer, fails it.
-//
-// Not covered here (single-client tests own them): two-way writes and any
-// method that mutates shared device state.
+// The device has one `ledOn`, which they would take from each other. So here is only what each has
+// for itself: values, the alarm, and echo(token, "x"), whose answer would be another one if it went
+// to the wrong client.
 import QtQml
 import Device
 

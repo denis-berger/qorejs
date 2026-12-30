@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// Per-cell styling: a cell value may be { text, fg?, bg?, attrs? } instead of a
-// plain string — the schema-driven TUI projection tints bool/enum/status cells
-// (the table analogue of the line renderer's open-q #8 coloring). Per-cell fg/bg
-// win over base AND selection; attrs compose. Rendered on a pty so the raw ANSI
-// can be grepped (inspect() exposes only text, not color).
+// A cell of a Table can be { text, fg?, bg?, attrs? }: its colours win over those of the row and of
+// the selection, its attributes are added. On a real terminal, as inspect() has no colours.
 
 Screen {
     id: root

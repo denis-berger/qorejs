@@ -1,13 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Log.Net listen-role per-connection filter ISOLATION (plan §7, step 4):
-// each client's filter is independent, a new control line REPLACES that client's
-// filter, and a malformed control line is ignored (no crash, no effect). Two
-// clients on one backend:
-//   c1 sends a garbage line (ignored) then subscribes to only "net"
-//   c2 sends nothing (pass-through — gets everything)
-// After logging net+sys, c1 has only net, c2 has both. Then c1 REPLACES its
-// filter to only "sys"; after a second batch c1 has only the new sys record.
+// NetworkBackend with mode "listen": each client has a filter of its own. Another line replaces it, and
+// one that is no JSON is ignored. c1 sends such a line, then asks for "net", later for "sys"; c2
+// sends nothing and gets all.
 var { QTcpServer, QTcpSocket } = require('qore:network');
 var { NetworkBackend } = require('qore:lognet');
 

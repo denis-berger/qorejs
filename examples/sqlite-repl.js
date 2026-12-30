@@ -1,14 +1,9 @@
 #!/usr/bin/env qorejs
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');
-// Tiny sqlite3-like REPL. Read SQL from stdin (one statement per line,
-// terminated by ';' or EOL), exec, print rows as TSV.
+// A small sqlite3: reads SQL, a statement per line, and prints the rows with tabs.
 //
-// Usage:
-//   qorejs sqlite-repl.js [db]       # interactive (stdin)
+//   qorejs sqlite-repl.js [db]
 //   echo 'SELECT 1' | qorejs sqlite-repl.js :memory:
-//
-// Note: this is intentionally minimal — no multi-line statements, no dot-
-// commands. It's a 50-line demo, not a real sqlite3 replacement.
 
 var dbPath = argv[1] || ":memory:";
 
@@ -16,8 +11,6 @@ var db = new QSqlDatabase("QSQLITE");
 db.setDatabaseName(dbPath);
 if (!db.open()) { console.error("open:", db.lastError().text); exit(1); }
 
-// Read stdin via QFile on /dev/stdin (simpler than QTextStream(QIODevice)
-// across V4's argument quirks).
 var f = new QFile("/dev/stdin");
 if (!f.open(QIODevice.ReadOnly | QIODevice.Text)) {
     console.error("cannot open stdin"); exit(1);

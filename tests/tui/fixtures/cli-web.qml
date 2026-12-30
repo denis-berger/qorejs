@@ -1,16 +1,10 @@
-// CliWeb read-path fixture (wui-dom-check.js `cli` and `cli-hostile`).
-// The document builds its own core (plans/done/024-cli-wui.md §2.1: a QJSValue never
-// crosses session engines, so the served doc `require`s cli.js itself — its
-// session root dir is this file's directory), then hands it to CliView with
-// the Router's path. The tree covers every node kind + backend:
-//   /net/interface — resource over array (pull-only; pollMs covers freshness)
-//   /net/link     — resource over live (read-only /proc-style rows)
-//   /device/system — singleton over a qobject (NOTIFY push; the Timer below
-//                    writes a property directly — the "out-of-band JS write"
-//                    push check), plus a FREE-FORM custom verb (args line);
-//                    /net/interface carries a TYPED one (a form).
-// readOnly follows the principal (§2.4): served as "viewer", the write
-// controls must never be created.
+// CliWeb with each kind of node (wui-dom-check.js `cli`, `cli-write`, `cli-hostile`). The document
+// makes its own tree, since nothing of another engine gets here (plans/done/024-cli-wui.md §2.1).
+//   /net/interface   an Array, read again every pollMs; a verb with a form
+//   /net/link        cli.live, only to read
+//   /device/system   an object that says when it changes, as the Timer below does; a verb with a
+//                    line for its arguments
+// For "viewer" nothing to write with is made (§2.4).
 import QtQml
 import Wui
 import CliWeb
@@ -85,10 +79,8 @@ Page {
         property string hostname: "box-7"
         property int load: 3
     }
-    // One out-of-band write shortly after start — late enough that the cli
-    // mode's poll-storm window (unchanged re-prints cost zero frames) closes
-    // first. (Sits OUTSIDE the QtObject: QtObject has no default property to
-    // parent a Timer through.)
+    // Late enough for `cli` to see that nothing is sent before. Out here, as a QtObject takes no
+    // children.
     Timer {
         interval: 1600
         running: true

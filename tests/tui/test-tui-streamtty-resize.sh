@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# StreamTty in-band resize (§7.1): a Screen backed by a TcpSocket (ttyDevice)
-# shows columns x rows; the loopback client handshakes at 30x10 then sends a
-# RESIZE frame to 50x15 and asserts the Screen re-renders at the new size.
-# Covers the handshake-size-honored + resize-frame -> sizeChanged relay path.
-# See fixtures/tui-streamtty-resize.qml.
+# fixtures/tui-streamtty-resize.qml: another size while it runs.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

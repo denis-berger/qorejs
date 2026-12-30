@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# examples/rtt-cli.js `tap` — the byte-exact claim (plans/023-rtt-cli.md).
-#
-# tap exists to answer "is this truncated on the wire or in the display?", which
-# it can only do if NOTHING is in the path: no VT parser, no UTF-8 reassembly,
-# no ANSI stripping, no line buffering. So the assertion is a file compare
-# against the exact bytes a separate process sent — including an ANSI run and a
-# multi-byte sequence cut across two writes.
-#
-# Shell, not JS: it needs a second process (the feeder) and a binary file compare.
+# `tap` of examples/rtt-cli.js gives the bytes as they came: colours, and a character that arrives
+# in two halves. A file is compared, since anything that reads text would hide the difference.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../build/qorejs}"

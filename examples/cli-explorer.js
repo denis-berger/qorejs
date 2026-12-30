@@ -1,13 +1,8 @@
 #!/usr/bin/env qorejs
-// examples/cli-explorer.js — hierarchical CLI framework explorer demo.
+// A small command tree, with lines as somebody would type them: go to a path, print, filter,
+// change, `?`, and JavaScript with `js`. cli-tui.js has a prompt for it.
 //
-// Builds a small fake RouterOS-style config tree with lib/cli.js and drives it
-// with a scripted dispatch sequence: navigation (cd), print (table), where
-// filter, and '?' help. Showcases the model/grammar/renderer split — the same
-// tree a line CLI, a TUI, and a Wui page project from. Pure JS: no Qt classes,
-// no // requires: directive.
-//
-// Usage: qorejs examples/cli-explorer.js
+//   qorejs examples/cli-explorer.js
 
 var cli = require("../lib/cli");
 
@@ -28,8 +23,7 @@ var tree = cli.tree({
     }
 });
 
-// Print the path-aware prompt, run the line, echo any output — the shape a
-// cooked-mode reader or Tui line front-end would produce.
+// As at the prompt.
 function run(line) {
     console.log(tree.prompt() + line);
     var out = tree.dispatch(line);
@@ -48,16 +42,14 @@ run("find running=false");                      // CRUD: find (sets indices)
 run("remove eth1");                             // CRUD: delete
 run("print");                                   // back to two rows
 run("?");                                       // help: commands + fields here
-// `js` verb (REPL interop): same engine, so this script's `tree` is visible
-// from JS and mutations reach back — the RouterOS :put/:for DSL replacement.
+// `js` has the variables of this script, so `tree` too.
 run("js tree.exec('/interface','print').items.length");  // one-shot: read tree from JS
 run("js");                                      // enter modal JS mode (prompt flips)
 run("(function(t){");                           // multi-line: open brace -> '... ' prompt
 run("  return t.exec('/interface','print').items.length;");
 run("})(tree)");                                // closed block evals -> count
 run(".exit");                                   // return to the CLI
-// Write direction: a js-driven mutation reaches the CLI — same engine, so the
-// tree this script holds is the tree js mutates (RouterOS :put, both ways).
+// And what it changes, the CLI has.
 run("js");
 run("tree.dispatch('/interface add name=via-js type=ethernet running=true')");
 run(".exit");

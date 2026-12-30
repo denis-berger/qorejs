@@ -1,8 +1,5 @@
-// tests/test-repl-interface.js — Repl::interfaceOf (the InterfaceDesc reflector)
-// `repl` is a global in script mode (lib/qore-runtime/runtime-setup.cpp), so the
-// descriptor the tui-remote rung-5 seam ships on the wire (plans/009-tui-remote.md
-// §7) is unit-testable without a server. interfaceOf() returns
-// { typeName, properties, signals, methods, enums } — arrays, declaration order.
+// repl.interfaceOf(), what an object can do: { typeName, properties, signals, methods, enums }. This
+// is what a device sends (plans/009-tui-remote.md §7).
 
 var t = require("../lib/test");
 
@@ -60,11 +57,8 @@ t.run("signals exclude property NOTIFY signals", function () {
 });
 
 t.run("methods list the QML functions, not the signals", function () {
-    // `_secret` is here on purpose: interfaceOf is RAW introspection of the
-    // metaobject. The leading-underscore convention is a PUBLISHING policy the
-    // device host applies to the projection it puts on the wire
-    // (app/qorejs/serve-state-host.js), not something the descriptor decides —
-    // an embedder using interfaceOf for something else may well want it.
+    // `_secret` is there: to leave such names out is for the host that publishes them
+    // (serve-state-host.js).
     t.deepEqual(names(iface.methods).sort(),
                 ["_secret", "boom", "echo", "getLed", "toggleLed"]);
     var e = byName(iface.methods, "echo");

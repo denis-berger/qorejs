@@ -1,20 +1,12 @@
 #!/usr/bin/env qorejs
-// BLE observer, declarative: the QML door of Qore.Bluetooth
-// (`import Qore.Bluetooth`). Prints every nearby device with RSSI and
-// manufacturer data, and decodes the qorejs beacon ("qore" + counter under
-// company 0xFFFF) from bluetooth-beacon.qml / bluetooth-beacon.js.
+// Shows the BLE devices nearby, with signal strength and manufacturer data, and reads the
+// counter of bluetooth-beacon.qml and .js.
 //
-//   qorejs examples/bluetooth-scan.qml [scan-ms] [qore]
+//   qorejs examples/bluetooth-scan.qml [scan-ms] [qore]        # "qore": only those beacons
 //
-// `qore` prints only qorejs beacons — run it beside
-// `qorejs examples/bluetooth-beacon.qml coded` on a second adapter or host to
-// watch the counter move over LE Coded. Coded RX needs nothing here: the
-// kernel scans 1M + Coded when the adapter has LECODEDRX selected
-// (`btmgmt phy`, default where supported); the PHY of a report is not
-// visible above HCI.
-//
-// Discovery reports CHANGES (deviceUpdated when payload or RSSI moves), and
-// start() first replays devices BlueZ has cached, with rssi 0.
+// LE Coded is received as well if the adapter has it selected (`btmgmt phy`); which PHY it was,
+// nobody says here. A device is reported when something changes, and at the start those BlueZ
+// knows, with rssi 0.
 import QtQml
 import Qore.Bluetooth
 
@@ -24,7 +16,6 @@ QtObject {
     property bool qoreOnly: argv[2] === "qore"
     property var seen: ({})
 
-    // "qore" + n under company 0xFFFF (key: the company id in decimal).
     function qoreCounter(device) {
         var hex = device.manufacturerData()["65535"]
         if (!hex || hex.length !== 10 || hex.slice(0, 8) !== "716f7265") return -1

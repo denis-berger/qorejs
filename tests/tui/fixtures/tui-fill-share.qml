@@ -1,17 +1,8 @@
 import QtQml
 import Tui
 
-// Fill-share regression: a content-measuring scroll/clip widget (List) given
-// fillHeight in a vertical stack MUST share the bounded axis with its siblings,
-// leaving room for a trailing footer — instead of claiming the whole offered
-// height (its content measure acting as an unshrinkable floor) and pushing the
-// footer off-screen. We assert:
-//   - BOTH a leading header and a trailing footer are visible (the footer is
-//     the regression: it used to be crushed to 0 height by the greedy List).
-//   - The fillHeight List is bounded strictly below the screen height (it
-//     yielded space) yet still non-empty.
-//   - The List still scrolls — jump currentIndex to the end, the window shifts
-//     (last row in, first row out) and the footer stays visible throughout.
+// A List with fillHeight between two Labels takes what they leave. The height of all its rows must
+// not push the one below it out of the screen. And it still scrolls.
 
 Screen {
     id: root

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # requires: network dbus httpserver
-# The engine deletes every binding object at exit, also one that still holds a
-# socket, a request or a registration. Their destructors must cope: with a
-# request in flight, an open stream or an exported D-Bus object every exit
-# crashed (139) for a day (plans/030-global-review.md, R3-1).
+# At the end the engine deletes every object, also one with a socket, a request or a registration
+# that is in use, and that must not crash (plans/030-global-review.md, R3-1).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"

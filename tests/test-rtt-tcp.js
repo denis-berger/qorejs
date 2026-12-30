@@ -1,12 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: jlink network
-// Test the Qore.JLink TCP transport (plans/done/022-rtt-terminal.md rung 1) against two
-// local QTcpServers standing in for openocd's `rtt server` channel pipes — no
-// hardware, no openocd, no external binary.
-//
-// The important case is the mid-UTF-8 split: RTT bytes arrive in arbitrary
-// chunks, so a multi-byte sequence routinely straddles two reads. That is the
-// only way to exercise JsRttChannel's m_pending reassembly off-hardware.
+// RttSession over TCP, with two QTcpServers for the channels of openocd. Above all: a character
+// that arrives in two halves (m_pending in JsRttChannel).
 var { QTcpServer } = require("qore:network");
 var { RttSession } = require("qore:jlink");
 

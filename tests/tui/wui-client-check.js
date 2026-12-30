@@ -1,33 +1,19 @@
 // requires: httpserver
-// The browser client library (lib/web/device-client.js) driven INSIDE qorejs —
-// plans/020-wui.md §11.4 tier 1. The library is written against the browser
-// WebSocket API; a small shim maps that onto qore:httpserver's WebSocket, so the
-// same file a browser loads from /_qore/ runs here against the real
-// --serve-state host. Driven by test-wui-rung0.sh, which owns the server.
+// lib/web/device-client.js, as a browser has it, against `--serve-state` (test-wui-rung0.sh). Its
+// WebSocket is made from that of qore:httpserver.
 //
-//   qorejs wui-client-check.js live <host:port>    full lifecycle: API checks,
-//          then waits for the runner to restart the device (same interface ⇒
-//          RESUMED), then restart it changed (⇒ CHANGED, client stops).
+//   qorejs wui-client-check.js live <host:port>
+//          the whole of it. The device is restarted (RESUMED), then replaced (CHANGED: it stops).
 //   qorejs wui-client-check.js origin <host:port> <origin> [cookie]
-//          one connect with that Origin (and Cookie) header; prints ORIGIN
-//          ACCEPTED or ORIGIN REFUSED.
+//          ORIGIN ACCEPTED or ORIGIN REFUSED
 //   qorejs wui-client-check.js anon <host:port>
-//          an authz host never hears a hello from a browser client; the client
-//          must land on "unauthorized" and STOP retrying.
+//          a device with logins: "unauthorized", and it stops
 //   qorejs wui-client-check.js login <host:port> <token> <cookie>
-//          a browser on a credentialed host: refused upgrade -> session probe ->
-//          "unauthorized"; wrong token rejected; login -> connected AS the
-//          principal; logout -> "unauthorized" again. <cookie> is a session the
-//          runner minted with curl — it stands in for the browser's cookie jar,
-//          which qorejs's XHR keeps but its WebSocket does not read.
+//          a wrong token, the right one, logout. <cookie> comes from curl: the WebSocket here has
+//          none of its own.
 //   qorejs wui-client-check.js hello <host:port> <origin> <token> [path]
-//          a browser-like peer that HAS a token (the wasm client,
-//          plans/027-wui-local-home.md §6): Origin header, no cookie, identifies by
-//          `hello`. Prints HELLO ACCEPTED (iface arrived), HELLO UNAUTHORIZED
-//          (the device turned the token down) or HELLO REFUSED (upgrade refused).
-//          [path] defaults to /device (the state seam's socket).
-//
-// exit() is deferred (quirk #7) — every failure path returns after it.
+//          another page with a token, as the wasm client (plans/027-wui-local-home.md §6): HELLO
+//          ACCEPTED, UNAUTHORIZED or REFUSED. [path]: /device if there is none.
 var Q = require('qore:httpserver');
 var DeviceClient = require('../../lib/web/device-client.js');
 
@@ -54,8 +40,7 @@ function BrowserWS(url) {
     ws.connected.connect(function () { self.readyState = 1; if (self.onopen) self.onopen({}); });
     ws.message.connect(function (t) { if (self.onmessage) self.onmessage({ data: t }); });
     ws.closed.connect(function (code, reason) { closeOnce(code, reason); });
-    // A refused or failed connect emits only an error; the browser API always
-    // follows onerror with onclose (code 1006), so the shim does too.
+    // In a browser `close` follows every `error`.
     ws.error.connect(function (e) {
         if (self.onerror) self.onerror({ message: e });
         if (self.readyState !== 1) closeOnce(1006, String(e));
@@ -89,7 +74,7 @@ if (mode === "live") {
     });
     dev.on("interfaceChanged", function (newHash, oldHash) {
         if (oldHash !== firstHash || newHash === firstHash) return fail("interfaceChanged hashes wrong");
-        // Stopped means stopped: no reconnect after a changed interface.
+        // It must not try again.
         setTimeout(function () {
             if (dev.status !== "changed") return fail("status after change: " + dev.status);
             if (readies !== 2) return fail("client reconnected after an interface change");
@@ -134,8 +119,7 @@ if (mode === "live") {
                                          function (e) { if (!(e instanceof TypeError)) throw e; });
         }).then(function () {
             pass("undeclared method rejected without a round-trip");
-            // The device ramps cpuTemperature every 500 ms; the watcher saw the
-            // dump value at once and must see the stream after it.
+            // The first value came with the connection, the next comes after 500 ms.
             setTimeout(function () {
                 if (temps.length < 2) return fail("no streamed cpuTemperature (" + temps.length + ")");
                 pass("property stream (" + temps.length + " values)");
@@ -177,7 +161,7 @@ if (mode === "live") {
     dev3.on("status", function (s) {
         if (s === "connecting") connects++;
         if (s !== "unauthorized") return;
-        // Stopped: a refused identity must not become a reconnect loop.
+        // It must not try again.
         setTimeout(function () {
             if (connects !== 1) return fail("retried after unauthorized (" + connects + " connects)");
             if (dev3.status !== "unauthorized") return fail("status moved on: " + dev3.status);
@@ -199,9 +183,7 @@ if (mode === "live") {
         if (s !== "unauthorized") return;
         if (phase === "refused") {
             phase = "login";
-            // The 401 at the upgrade is indistinguishable from "device down" on
-            // the socket; the session probe is what stopped the retries, fast —
-            // not the 5 s hello timeout.
+            // The socket does not say why it was refused; the client asked, and at once.
             if (tries !== 1) return fail("retried before the probe stopped it (" + tries + ")");
             if (Date.now() - t0 > 2500) return fail("unauthorized took " + (Date.now() - t0) + " ms");
             pass("refused upgrade + session probe -> unauthorized");

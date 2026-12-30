@@ -1,11 +1,6 @@
 #!/usr/bin/env qorejs
-// Spike: verify ArrayBuffer <-> QVariant conversion works correctly.
-// This exercises the exact path that JsSqlQuery::bindValue / value() will use:
-//   JS ArrayBuffer  -->  QVariant(QByteArray)  [for bind inputs]
-//   QVariant(QByteArray)  -->  JS ArrayBuffer  [for result values]
-//
-// QSettings is the test vehicle: setValue(key, QVariant) and value(key) -> QVariant
-// go through the same V4 marshalling as any Q_INVOKABLE taking/returning QVariant.
+// An ArrayBuffer through a QVariant and back, as QSqlQuery's bindValue() and value() need it. Here
+// with QSettings, which takes the same way.
 var t = require("../lib/test");
 
 var tmpPath = "/tmp/qorejs-ab-variant-test-" + Date.now() + ".ini";

@@ -1,15 +1,11 @@
 #!/usr/bin/env qorejs
-// Mini grep — search files for a regex pattern.
-// Showcases: QCommandLineParser (flags + a value option + auto-help),
-//            QRegularExpression, QFile line-by-line reading (the /proc-safe
-//            readLine loop, not atEnd() — CLAUDE.md quirk #14), QDir entryList,
-//            QFileInfo.
+// A small grep, with QCommandLineParser, QRegularExpression, QFile and QDir.
 //
 //   qorejs examples/grep.js [-i] [-v] [-r] [-e EXT,...] PATTERN [PATH]
 //   qorejs examples/grep.js -i "todo|fixme" .
 //   qorejs examples/grep.js --help
 //
-// Exits 0 if anything matched, 1 otherwise (standard grep convention).
+// Exits with 0 if there was a match, else with 1.
 
 function main() {
     var p = new QCommandLineParser();
@@ -23,10 +19,7 @@ function main() {
         "js,qml,cpp,h,txt,json,sh,md"));
     p.addPositionalArgument("pattern", "regex to search for");
     p.addPositionalArgument("path", "file or directory (default: .)");
-    // process() prints --help/errors and defers the exit. Its return value is
-    // true when it handled one of those, so bail here — qorejs exits are
-    // deferred (plans/done/015-hard-exit.md), and without this the body below would run
-    // after the help text.
+    // True after --help or a mistake. exit() ends the process only later, so return.
     if (p.process(argv)) return;
 
     var pos = p.positionalArguments();
@@ -41,8 +34,6 @@ function main() {
     var invert     = p.isSet("invert");
     var recursive  = p.isSet("recursive");
 
-    // Case-insensitivity via the exposed PatternOption (the (pattern, opts)
-    // ctor) rather than an inline (?i) PCRE flag.
     var re = new QRegularExpression(
         pattern,
         ignoreCase ? QRegularExpression.CaseInsensitiveOption
@@ -64,7 +55,6 @@ function main() {
             var line = f.readLine().toString();
             if (line.length === 0) break;
             lineNum++;
-            // Print when (matched && !invert) || (!matched && invert).
             if (re.match(line) !== invert) {
                 console.log(filePath + ":" + lineNum + ": " + line.trim());
                 matches++;

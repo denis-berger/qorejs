@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Per-cell Table styling: a cell value { text, fg, bg, attrs } tints just that
-# cell (bool/enum/status), winning over base+selection fg/bg with attrs
-# composing. Driven on a pty (raw ANSI), since inspect() exposes only text.
-# Sibling of test-tui-styled-text.sh. See lib/tui/widgets/table.cpp styledCell().
+# fixtures/tui-table-styled.qml, on a real terminal, as inspect() has no colours.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

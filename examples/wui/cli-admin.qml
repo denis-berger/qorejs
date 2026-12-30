@@ -1,32 +1,18 @@
-// A web admin page for a box, with no page-specific UI code: the command tree
-// in admin-tree.js is declared once, and the `CliWeb` module projects it —
-// nav, tables, schema-driven forms, inline remove confirm, custom verbs,
-// export. The same tree runs as a line CLI and a terminal view from
-// examples/cli-admin.js.
+// A web page for the command tree in admin-tree.js, all made by the module CliWeb: navigation,
+// tables, forms, verbs, export. examples/cli-admin.js has the same tree in a terminal.
 //
 //   qorejs --serve-web examples/wui/cli-admin.qml --web-root examples/wui/web
 //
-// then open http://<device>:4242/#/config/user.
+// then http://<device>:4242/#/config/user: the path in the CLI is the address.
 //
-//  - The cli path IS the URL: #/net/interface is a deep link, back/forward
-//    work, a bookmark lands on the node.
-//  - Each tab builds its own core (a QJSValue never crosses session engines),
-//    so the backends decide what is shared: /proc and the SQLite file are the
-//    same truth in every tab; the AdminDevice object below is per tab.
-//    --broadcast makes ONE shared document — and one shared navigation:
-//    every viewer follows whoever clicks a link.
-//  - Live: /config/device pushes (qobject NOTIFY — try two front-ends); the
-//    /proc nodes and the SQL table are re-read every `pollMs`, and an
-//    unchanged re-read costs no traffic (keyed Repeater + value dedup).
-//  - Roles: with QOREJS_REMOTE_TOKENS="admin:<tok>,viewer:<tok2>" the login
-//    page decides the principal, and a "viewer" gets readOnly — the write
-//    controls are never created, so a hostile browser has nothing to click.
-//  - Security boundary: the view calls core.exec only, never the line grammar,
-//    so the CLI's `js` verb (evaluate JS) is unreachable from a browser.
+//  - Each tab has a tree of its own. /proc and the SQLite file are the same for all; AdminDevice
+//    is not. With --broadcast there is one page, and everybody goes where one clicks.
+//  - /config/device shows a change at once, the others are read again every `pollMs`.
+//  - QOREJS_REMOTE_TOKENS="admin:<tok>,viewer:<tok2>": "viewer" gets readOnly, and no controls
+//    that write are ever made.
+//  - No text from the browser gets to the parser of the CLI, so not to its `js` either.
 //
-// The SQLite file defaults to /tmp/qorejs-cli-admin.sqlite
-// ($QORE_ADMIN_DB overrides); without the Sql plugin the users are in memory,
-// for each tab its own. Linux only (/proc).
+// The file is /tmp/qorejs-cli-admin.sqlite or $QORE_ADMIN_DB. Linux only.
 import QtQml
 import Wui
 import CliWeb

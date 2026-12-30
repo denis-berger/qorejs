@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — MULTI-CLIENT (plans/009-tui-remote.md §10.5).
-#
-# The single-client refusal was lifted once the §10.5a defect behind it was
-# fixed (a GC'd HttpServer, lib/qore-core/gc-pin.h). Three claims here, none of
-# which the raw-wire fixture covers:
-#
-#   1. two full --remote-state clients, each with its own generated proxy
-#      module and relay, run CONCURRENTLY against one device and both complete.
-#   2. killing one peer hard (SIGKILL — no close frame, so the device learns of
-#      it only from the socket) leaves the other peer streaming. This is the
-#      shape that used to wedge signal->JS dispatch for the whole process.
-#   3. the device survives all of it: still listening, still streaming, and
-#      serves a fresh client afterwards.
+# Several clients of one device (plans/009-tui-remote.md §10.5):
+#   1. two at once
+#   2. one is killed, the other goes on
+#   3. the device serves another one after that
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -41,10 +32,6 @@ done
 [ -n "$port" ] || { echo "FAIL: server never announced a port"; cat "$srv_log"; exit 1; }
 
 # --- 1) two concurrent proxy clients -------------------------------------
-# rung5-check-concurrent.qml, not rung5-check.qml: the latter asserts
-# toggleLed()->true and a ledOn read-back, and there is ONE ledOn shared by
-# every peer, so two peers toggling it interleave and the second one back reads
-# false. Peer-local assertions only here (see the fixture's header).
 "$BIN" --remote-state "127.0.0.1:$port" rung5-check-concurrent.qml >"$tmpd/a.log" 2>&1 &
 a_pid=$!
 "$BIN" --remote-state "127.0.0.1:$port" rung5-check-concurrent.qml >"$tmpd/b.log" 2>&1 &

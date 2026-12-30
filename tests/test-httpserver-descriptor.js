@@ -1,10 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// A route's response descriptor {status, type, headers, body}: `headers` ADDS
-// to the response — it used to replace the whole header set, silently dropping
-// the Content-Type `type` asked for (found by the WUI login route, whose JSON
-// went out untyped beside its Set-Cookie). A Content-Type in `headers` still
-// overrides `type`. Read back through XMLHttpRequest, the engine's own client.
+// {status, type, headers, body} as an answer: `headers` are added, so `type` holds unless there is
+// a Content-Type among them.
 var { HttpServer } = require('qore:httpserver');
 
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

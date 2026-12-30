@@ -1,15 +1,10 @@
 import QtQml
 import Qore.Network
 
-// StreamTty exit-restore collector (§5.3 + §7.1) — the "client terminal" half of
-// test-tui-streamtty-restore.sh. Listens on an ephemeral port, announces it on
-// stderr (COLLECTOR_PORT=), then accumulates every byte the TUI host sends over
-// the socket. On a new connection it sends a HANDSHAKE frame so the host Screen
-// becomes ready, renders LIVE, and emits the alt-screen ENTER (?1049h). When the
-// collector has seen the enter AND the full restore sequence (mouse disable +
-// show cursor + leave alt-screen), it prints STREAMTTY_RESTORE_OK. A separate
-// process from the host so the host's aboutToQuit -> StreamTty::stop() restore
-// (loop unwinding) is observed here with a live event loop.
+// The terminal at the other end, for test-tui-streamtty-restore.sh. Prints its port
+// (COLLECTOR_PORT=), sends the handshake, and STREAMTTY_RESTORE_OK when it was told to enter the
+// full screen and then to leave it, with the cursor shown and the mouse off. A process of its
+// own: the other one ends.
 
 // qorejs control frame: [type:u8][len:u32 BE][payload] (header all <0x80).
 // (Defined as a local function inside the handler below — QML disallows a

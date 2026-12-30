@@ -23,10 +23,7 @@ QOREJS_CONF_OPTS = \
 	-DQOREJS_CCACHE=OFF \
 	-DQOREJS_BUILD_EXAMPLES=OFF
 
-# Optional Qore.* binding plugins. Each maps a Kconfig option to the matching
-# CMake -DQOREJS_BUILD_* switch (which gates building/installing the plugin and
-# requiring its Qt module) and adds the Qt dependency only when enabled. A
-# minimal image leaves these off and ships just the Core+Qml binary.
+# The Qore.* plugins. Each needs its Qt module only if it is built.
 ifeq ($(BR2_PACKAGE_QOREJS_NETWORK),y)
 QOREJS_CONF_OPTS += -DQOREJS_BUILD_NETWORK=ON
 else
@@ -65,9 +62,7 @@ else
 QOREJS_CONF_OPTS += -DQOREJS_BUILD_LOGNET=OFF
 endif
 
-# No qt6 dependency line beyond Network (already pulled by qt6base), and no
-# SEGGER dependency at all: libjlinkarm.so is dlopen'd at runtime from the
-# user's own install and is not packaged by Buildroot.
+# libjlinkarm.so is opened at run time, from what the user has installed.
 ifeq ($(BR2_PACKAGE_QOREJS_JLINK),y)
 QOREJS_CONF_OPTS += -DQOREJS_BUILD_JLINK=ON
 else

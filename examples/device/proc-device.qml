@@ -1,27 +1,12 @@
-// A NON-synthetic device: real host state read from /proc and /sys, exposed
-// over the rung-5 state seam. device.qml next door is a temperature ramp with
-// no hardware behind it; this one is what the seam is actually for — a headless
-// box publishing its own vitals to whoever renders them.
+// A device for `--serve-state`: the state of this computer, from /proc and /sys.
 //
 //   qorejs --serve-state examples/device/proc-device.qml 0.0.0.0:4242
 //   qorejs --remote-state <box>:4242 examples/device/proc-app.qml
 //
-// Two things this example is here to demonstrate:
-//
-//  1. **The metaobject IS the ACL** (§10.7). Everything declared here is
-//     network-reachable: a property is readable, a writable one is settable,
-//     and a `function` is CALLABLE by any client. So there is deliberately no
-//     `function readFile(path)` — it would hand every client an arbitrary-file
-//     read. Declare the specific state you mean to publish, never a general
-//     mechanism. `_`-prefixed members stay device-internal (never streamed).
-//
-//  2. **Types decide what streams.** Only wire-serializable scalars are
-//     published; the poll Timer below is a `var` property holding an object, so
-//     the server drops it (JSON.stringify would choke on it, quirk #26).
-//
-// Runs under `qorejs --serve-state`, so it uses the qorejs JS globals (QFile) —
-// unlike the Tui documents, a device document is not expected to be portable to
-// bare qoreml.
+// Everything declared here is on the network: properties can be read, writable ones set, functions
+// called, by any client. So there is no `readFile(path)`: declare what you mean to publish, not a way
+// to get anything. What starts with `_` stays here, and so does what JSON cannot say, such as the
+// Timer below (docs/tui/15-device-state.md).
 import QtQml
 
 QtObject {
@@ -29,8 +14,7 @@ QtObject {
 
     objectName: "ProcHost"          // the proxy TYPE name clients see
 
-    // --- identity: read once, never changes (CONSTANT-ish state still streams
-    //     via the connect-time dump; there is simply nothing to notify) ---
+    // --- Read once ---
     property string hostname: QSysInfo.machineHostName()
     property string kernel: QSysInfo.kernelType() + " " + QSysInfo.kernelVersion()
     property string arch: QSysInfo.currentCpuArchitecture()
@@ -45,17 +29,16 @@ QtObject {
     property real cpuTempC: -1          // -1 = no thermal zone on this host
     property int processCount: 0
 
-    // Fired once per crossing, not once per poll — an alarm that repeats every
-    // tick is noise the client has to debounce.
+    // Once when it gets low, not with every poll.
     signal memoryLow(int availableKb, int totalKb)
     property bool _lowFired: false
     property int lowWaterKb: 200 * 1024     // writable: a client may retune it
 
-    // --- remotely callable (deliberately narrow) ---
+    // --- For clients ---
     function refresh() { root._poll(); return root.uptimeSeconds }
     function thermalZone() { return root._zone || "(none)" }
 
-    // --- internals: `_` keeps them off the wire ---
+    // --- For this file only ---
     property string _zone: ""
 
     function _readText(path) {
@@ -66,8 +49,7 @@ QtObject {
         return s;
     }
 
-    // /proc files report atEnd() true immediately (quirk #14) — readAll() is
-    // the reliable way to get them.
+    // atEnd() is true from the start in /proc: readAll().
     function _poll() {
         var up = root._readText("/proc/uptime").split(" ");
         if (up.length) root.uptimeSeconds = parseFloat(up[0]) || 0;
@@ -108,8 +90,7 @@ QtObject {
         }
     }
 
-    // A `var` property holding an object: dropped by the server's type filter,
-    // which is why a device can keep its machinery in plain sight.
+    // An object, so the server does not publish it.
     property var _tick: Timer {
         interval: 1000; running: true; repeat: true
         onTriggered: root._poll()

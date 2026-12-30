@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# The SCREEN seam's log channel (plans/009-tui-remote.md §6.4): a served document's
-# log records ride the SAME WebSocket as its tty stream, as TEXT frames beside
-# the binary ones. Three assertions:
-#   1. with QOREJS_SERVE_LOG=1 a served console.info() reaches the peer;
-#   2. the HOST's own narration never does, even for a peer that asks for every
-#      category by name (filters are additive and an exact key beats a mute, so
-#      the mute is re-asserted last);
-#   3. without QOREJS_SERVE_LOG the channel is silent — it is opt-in because
-#      LogCore is process-global, so a subscriber would see every session's
-#      records, not just its own.
+# The log of a served document (plans/009-tui-remote.md §6.4), as text beside the picture:
+#   1. with QOREJS_SERVE_LOG=1 it arrives
+#   2. what the host itself says does not, even if it is asked for by name
+#   3. without the setting nothing does
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

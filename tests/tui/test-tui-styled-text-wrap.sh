@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Label.spans under wrap: true — span offsets (into the whole text) are rebased
-# onto each wrapped line: across a soft break, after a '\n', and inside a
-# hard-broken word. Driven on a pty (raw ANSI), since inspect() exposes only
-# text, not color.
+# fixtures/tui-styled-text-wrap.qml, on a real terminal, as inspect() has no colours.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

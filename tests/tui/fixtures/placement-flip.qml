@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// Headless proof of the runtime placement flip (plans/011-tui-terminal-abstraction
-// §5): an InlineRegion takes the whole terminal, floats a Popup while it holds
-// it — which it refuses to do inline — and hands it back. Run under
-// QOREJS_TTY=buffer, so ttyCapturedOutput() carries the raw alt-screen bytes.
+// An InlineRegion takes the whole terminal, shows a Popup, which it cannot do inline, and gives it
+// back (plans/011-tui-terminal-abstraction §5). Run with QOREJS_TTY=buffer.
 InlineRegion {
     id: root
     regionHeight: 2

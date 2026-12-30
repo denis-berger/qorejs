@@ -1,18 +1,13 @@
-// Client hooks for examples/wui/dashboard.qml — loaded because the page lists
-// it in Page.scripts. Each Wui.hook() is a template: every node with that
-// `hook` name gets its own instance (Object.create), with `this.el` (the DOM
-// node) and `this.emit(signal, data)`.
+// The hooks of examples/wui/dashboard.qml (Page.scripts). Each node with that `hook` gets an
+// instance of its own, with `this.el` and `this.emit(signal, data)`:
 //
-//   mounted()             the node is in the DOM, with its children
-//   updated()             its props or children changed (batched per frame)
-//   destroyed()           it left the DOM
+//   mounted()             the node is in the page, with its children
+//   updated()             its properties or children have changed
+//   destroyed()           it is gone
 //   received(name, data)  the document called element.push(name, data)
 
-// The nav tab bar under Router.perViewer: which tab is current is a per-viewer
-// fact the server cannot bind (the address bar is not document state), so the
-// browser marks it itself — client-side presentation of client-side state. No
-// property writes, no signals. Same for the "not found" banner: none of the
-// routes matching is a fact about THIS viewer's address bar.
+// Marks the current tab. With Router.perViewer the server cannot: the location is not part of the
+// document. The same for "not found".
 Wui.hook("nav", {
     mounted: function () {
         var self = this;
@@ -33,8 +28,7 @@ Wui.hook("nav", {
                     nf.querySelector("h2").textContent = "Nothing at " + location.pathname;
             }
         };
-        // A click through an intercepted link navigates after the event: mark
-        // on the next tick. Back/forward and reload land on popstate.
+        // After the click the link moves the page: mark on the next turn. Back and reload are popstate.
         this.el.addEventListener("click", function () { setTimeout(self.mark, 0); });
         window.addEventListener("popstate", this.mark);
         this.mark();
@@ -42,9 +36,8 @@ Wui.hook("nav", {
     destroyed: function () { window.removeEventListener("popstate", this.mark); }
 });
 
-// A <canvas> line chart. The data is state (data-points), so any viewer — or
-// the same one after a reconnect — draws the same thing; a click goes back as
-// the document's `picked` signal. (Copied verbatim from web/hooks.js.)
+// A line chart, the same as in web/hooks.js. The samples are state, so any browser draws the
+// same; a click is the signal `picked`.
 Wui.hook("chart", {
     mounted: function () {
         var self = this;
@@ -69,9 +62,8 @@ Wui.hook("chart", {
         var css = getComputedStyle(c);
         g.clearRect(0, 0, w, h);
         if (pts.length < 2) return;
-        // Full scale: the next power of two above the busiest sample — except
-        // sub-1 data (an idle load average), where that is 1 and the line
-        // hugs the axis: a quarter of headroom above the max instead.
+        // Full scale: the next power of two. Below 1 that would leave the line at the bottom:
+        // a quarter more than the maximum.
         var m = Math.max.apply(null, pts) || 0;
         var top = m >= 1 ? Math.pow(2, Math.ceil(Math.log2(m)))
                          : (Math.ceil(m * 125) / 100 || 0.01);

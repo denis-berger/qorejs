@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # requires: network httpserver
-# Argument/dispatch validation for the four remote binary modes:
-# --serve / --remote-ui (screen seam) and --serve-state / --remote-state (state).
-# Deterministic, no sockets or PTY — just checks each error path exits non-zero
-# with a helpful message. Complements the round-trip tests.
+# The arguments of --serve, --remote-ui, --serve-state and --remote-state: each mistake ends the
+# start and says why.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -23,10 +21,8 @@ expect_fail() {
     echo "ok: $label"
 }
 
-# expect_absent <label> <needle> <args...> — same run, asserts a string is NOT
-# printed. exit() is deferred (quirk #7), so a failure path that doesn't unwind
-# keeps executing: a rejected host:port used to go on and print the readiness
-# line a harness greps for the port ("serving … on host:0").
+# expect_absent <label> <needle> <args...>: this must not be printed. exit() ends the process only
+# later (quirk #7), so a wrong address could still print "serving … on host:0".
 expect_absent() {
     local label="$1" needle="$2"; shift 2
     local out rc

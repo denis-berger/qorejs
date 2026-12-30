@@ -2,19 +2,11 @@ import QtQml
 import Tui
 import Qore.Network  // TcpServer {} / TcpSocket {} — host-portable network plugin
 
-// StreamTty loopback with the §7.1 handshake. A Screen backed by a TcpSocket
-// (ttyDevice) renders to a loopback TcpServer; the server's accepted end is the
-// "client" — it opens with a HANDSHAKE frame (cols/rows/tier) so the Screen's
-// StreamTty becomes ready and renders, then reads the rendered ANSI and sends a
-// framed KEYS 'q' back. Proves the ttyDevice swap + framed protocol + readiness
-// gate end-to-end. Handshakes at exactly 80x24 on purpose — that is the
-// short-circuit trap (setSize's same-value guard would swallow the sizeChanged
-// emit and wedge the screen blank); the handshake path bypasses it.
+// A Screen on a socket: the other end sends the handshake (§7.1), gets the picture and sends "q". The
+// size is 80x24, the default: a size that does not change must not stop the first picture.
 
-// qorejs control frame: [type:u8][len:u32 BE][payload]. Header bytes are all
-// <0x80 so a JS string -> QByteArray (UTF-8) reproduces them byte-for-byte.
-// (Defined as a local function inside the handler below — QML disallows a
-// top-level function before the root object.)
+// A frame: [type:u8][len:u32 BE][payload]. All bytes before the payload are below 0x80, so a JS
+// string will do.
 
 Screen {
     id: screen

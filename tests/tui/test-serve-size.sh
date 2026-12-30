@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# A client of --serve names its window size, and nothing keeps it from naming
-# 65536 x 65536 (review finding R9-2): the host wrote outside its cell buffer or
-# ran out of memory and died, with the sessions of all other clients. The size is
-# bounded now, and the host goes on serving.
+# A client can say that its window is 65536 x 65536 (R9-2): the host limits that, and goes on.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

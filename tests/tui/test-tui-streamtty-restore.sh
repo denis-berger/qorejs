@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # requires: network
-# StreamTty exit-restore (§5.3): a fullscreen Screen over a TcpSocket, mouse
-# tracking on, exits normally — the client (a separate collector process) must
-# receive the restore sequence (disable mouse, show cursor, leave alt-screen).
-# Two processes on purpose: the host writes the restore at aboutToQuit as its
-# loop unwinds, so a same-process loopback receiver could never observe it.
-# Covers the aboutToQuit -> TuiTerminal::stop() hook for a non-self-restoring
-# tty. See fixtures/tui-streamtty-{collector,restore}.qml.
+# A Screen on a socket ends, and the terminal at the other end has to get back what it had: no mouse,
+# the cursor, its own screen. That is another process, as this one is over by then
+# (fixtures/tui-streamtty-{collector,restore}.qml).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

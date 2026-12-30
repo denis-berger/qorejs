@@ -1,12 +1,6 @@
-// Regression for the embedded-module seam the --remote-state mode stands on
-// (app/qorejs/remote-state-host.js does `require(':/qorejs/device-proxy.js')`).
-// Four facts, each of which would silently break the mode:
-//   1. require() resolves a ":/…" request, and "qrc:/…" hits the SAME cache
-//      entry (require.cpp normalizes the scheme so a module loads once).
-//   2. __dirname inside such a module is ":/qorejs" — proven transitively:
-//      writeModule finds device-remote.qml only via __dirname.
-//   3. the relay comes OUT of the resource byte-identically.
-//   4. a re-run into the same dir still works.
+// Modules inside of the binary, as remote-state-host.js loads them: require() of ":/…", which is the
+// same module as "qrc:/…"; __dirname is ":/qorejs" there, or writeModule() would not find
+// device-remote.qml; the file comes out as it went in, also the second time.
 var t = require("../lib/test");
 
 var proxy = require(":/qorejs/device-proxy.js");

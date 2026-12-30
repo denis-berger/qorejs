@@ -1,23 +1,16 @@
 #!/usr/bin/env qorejs
-// BLE peripheral (GATT server), declarative: bluetooth-peripheral.js as QML
-// with the Qore.Bluetooth elements GattServer, LEAdvertisement and
-// PairingAgent (BlueZ D-Bus; no root). A connectable "qorejs" advertisement
-// and a service fff0:
+// A BLE device with a service fff0, by the elements GattServer, LEAdvertisement and PairingAgent.
+// bluetooth-peripheral.js is the same in JavaScript. No root.
 //
-//   fff1  read, notify   a counter; ticks once a second while a central is
-//                        subscribed (the `value` binding IS the notification),
-//                        and takes the value of every fff2 write
-//   fff2  write          logged, then echoed into fff1
-//   fff3  read (secure)  readable after AUTHENTICATED pairing
-//                        ("encrypt-authenticated-read"); with "secure" this
-//                        document is the default agent (DisplayOnly) and
-//                        prints the passkey to type on the phone
+//   fff1  read, notify   a counter, once a second while somebody listens (a change of `value` is
+//                        the notification); takes what is written to fff2
+//   fff2  write          logged, and copied to fff1
+//   fff3  read (secure)  only after pairing with a passkey. With "secure" this shows the passkey
+//                        to type on the phone
 //
 //   qorejs examples/bluetooth-peripheral.qml [seconds] [secure]
 //
-// After a pairing the bond persists on both sides: forget it on the phone
-// and here (bluetoothctl remove <address>) to pair afresh. argv is the
-// qorejs global; under qoreml the defaults apply (300 s, not secure).
+// Both sides keep the pairing: forget it on the phone and with bluetoothctl remove <address>.
 import QtQml
 import Qore.Bluetooth
 
@@ -67,7 +60,7 @@ QtObject {
         }
     }
 
-    // Legacy advertising (no secondaryChannel), so the name may ride along.
+    // Without a secondaryChannel there is room for the name.
     property LEAdvertisement adv: LEAdvertisement {
         serviceUuids: ["fff0"]
         localName: "qorejs"
@@ -75,8 +68,7 @@ QtObject {
         onErrorOccurred: (message) => root.fail(message)
     }
 
-    // DisplayOnly: this side shows a passkey, the phone types it in — an
-    // authenticated (MITM-protected) bond.
+    // This side shows the passkey, the phone types it.
     property PairingAgent agent: PairingAgent {
         capability: "DisplayOnly"
         defaultAgent: true
@@ -103,7 +95,7 @@ QtObject {
         Qt.exit(1)
     }
 
-    // Exit once BlueZ let go of everything.
+    // Not before BlueZ has let go of everything.
     function stop() {
         stopping = true
         server.active = false
@@ -118,8 +110,7 @@ QtObject {
         onTriggered: root.stop()
     }
 
-    // Start once the event loop runs (host-portable; see qml-import-js.qml).
-    // The agent first, so a phone that pairs at once finds it.
+    // The agent first, for a phone that pairs at once.
     property Timer kick: Timer {
         interval: 0
         running: true

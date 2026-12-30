@@ -1,15 +1,11 @@
 import QtQml
 import Tui
 
-// Label.spans under wrap: true — span offsets index the whole text and are
-// rebased onto each wrapped line. Each case gets its own color so the pty
-// output can be grepped as "<color>m<expected run>".
-//  w1: "aaa bbb ccc" @7 → "aaa bbb" / "ccc"; span "bb c" (5,4) crosses the
-//      break: red "bb" ends line 1, red "c" starts line 2 (break space unstyled).
-//  w2: "xx\nyy  zz" @10 → "xx" / "yy  zz"; span "zz" (7,2) sits after a '\n'
-//      and a double space (kept inside a line) — blue.
-//  w3: "abcdefghij" @4 → hard break "abcd" / "efgh" / "ij"; span "fg" (5,2)
-//      lands mid-chunk on line 2 — magenta.
+// Label.spans with `wrap`: they count in the whole text, whatever line it lands on. Each has a colour
+// of its own to look for.
+//  w1: "aaa bbb ccc" @7 → "aaa bbb" / "ccc"; "bb c" (5,4) goes over the break: red
+//  w2: "xx\nyy  zz" @10 → "xx" / "yy  zz"; "zz" (7,2) after a '\n' and two spaces: blue
+//  w3: "abcdefghij" @4 → "abcd" / "efgh" / "ij"; "fg" (5,2) inside of a line: magenta
 
 Screen {
     id: root

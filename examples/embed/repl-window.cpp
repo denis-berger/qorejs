@@ -1,15 +1,7 @@
-// repl-window — embedding demo with a Qt GUI (QApplication + QWidgets).
+// A Qt Widgets program with a JavaScript console: type an expression, Enter shows the result.
+// The runtime shares the event loop of the program. The window is `ui` in a script: ui.echo('hi').
 //
-// A minimal JS REPL window: type an expression, press Enter, see the result.
-// The qorejs runtime is embedded into the app via installRuntimeOn() and shares
-// the GUI's event loop — exactly how a real Qt app would host a scripting
-// console. The window itself is exposed to JS as `ui`, so scripts can call back
-// into the GUI (e.g. `ui.echo('hi')`), demonstrating a live host QObject.
-//
-// Only this example links Qt6::Widgets; the qorejs binary and qore-runtime lib
-// stay Core+Qml. Built only when Qt Widgets is found (see CMakeLists.txt) →
-// build/qore-embed-gui. Run from the build dir so the Qore/Tui plugins resolve;
-// on a headless box use QT_QPA_PLATFORM=offscreen.
+// Built if there is Qt Widgets: build/qore-embed-gui. Without a display, QT_QPA_PLATFORM=offscreen.
 
 #include "runtime-setup.h"
 #include "event-tracker.h"
@@ -51,8 +43,7 @@ public:
         });
     }
 
-    // Evaluate one line in the embedded engine, echoing input + result to the
-    // log. Returns the result text (used by --selftest).
+    // Returns the text of the result, for --selftest.
     QString runLine(const QString& src)
     {
         m_log->appendPlainText(QStringLiteral("> ") + src);
@@ -66,8 +57,7 @@ public:
 
     QString logText() const { return m_log->toPlainText(); }
 
-    // Callable from JS as `ui.echo(...)` — a live host QObject method
-    // (Q_INVOKABLE per V4 quirk #16) that mutates the GUI.
+    // For scripts, which see Q_INVOKABLE methods and slots.
     Q_INVOKABLE void echo(const QString& msg) { m_log->appendPlainText(msg); }
 
 private:
@@ -80,8 +70,7 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
 
-    // Host owns the loop — disable the runtime's auto-quit so the window stays
-    // open when the script is idle, and keep exit()/signal handling out of the app.
+    // The window stays when no script runs, and exit() and signals are the program's own.
     EventTracker tracker;
     tracker.setQuitFn([] {});
 
@@ -95,9 +84,7 @@ int main(int argc, char** argv)
     QQmlEngine::setObjectOwnership(&w, QQmlEngine::CppOwnership);   // host owns the window
     engine.globalObject().setProperty("ui", engine.newQObject(&w));  // expose live QObject
 
-    // Headless smoke path: evaluate a canned line, report to stdout, quit. The
-    // window is never shown (no mapped top-level → no offscreen-QPA noise);
-    // embedding + eval don't need a visible window.
+    // For the tests: one line, no window.
     const bool selftest = app.arguments().contains(QStringLiteral("--selftest"));
     if (!selftest)
         w.show();

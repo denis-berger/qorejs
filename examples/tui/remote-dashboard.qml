@@ -1,27 +1,15 @@
 import QtQml
 import Tui
 
-// Remote device dashboard — the headline use case for `qorejs --serve` /
-// `--remote-ui` (plans/009-tui-remote.md §1): a device exposes live hardware/system
-// state as a TUI, driven from another machine with no SSH.
+// The state of a device, drawn there and shown here, without SSH:
 //
 //   on the device:   qorejs --serve examples/tui/remote-dashboard.qml
-//   from a laptop:    qorejs --remote-ui device-host:4242
+//   from a laptop:   qorejs --remote-ui device-host:4242
+//   in a browser:    qorejs --serve-web examples/tui/remote-dashboard.qml   (on the device)
+//   or here:         qorejs examples/tui/remote-dashboard.qml
 //
-//   or just run it locally:   qorejs examples/tui/remote-dashboard.qml
-//
-// Reads /proc + QSysInfo directly (qorejs host globals — QFile/QIODevice/QSysInfo
-// are reachable from QML JS). A 1 s Timer refreshes load, memory and the clock.
-// Press q (or Ctrl-C) to quit.
-//
-// Dual-mode quit: when served, `ttyDevice` is set (the host injected the socket),
-// so quitting emits `done` and lets the --serve host tear this session down and
-// wait for the next client. Under --serve, Qt.quit() would do the same; a host without
-// a Session (examples/remote-screen.js) it would end. Run standalone (no ttyDevice) it
-// just exits the single process.
-//
-// In a browser, without a qorejs on the laptop:
-//   qorejs --serve-web examples/tui/remote-dashboard.qml
+// q ends it. Served, it has a `ttyDevice` and emits `done`, which ends only this session. Qt.quit()
+// would end a host without sessions (examples/remote-screen.js).
 
 Screen {
     id: root

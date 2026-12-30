@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Source serving on the state seam (plans/009-tui-remote.md §10.3): a client with NO
-# local app.qml asks the device for one over the state socket ({t:"srcget"} ->
-# {t:"src",entry,files}) and runs it. Two assertions:
-#   1. with QOREJS_SERVE_SOURCE set, `--remote-state host:port` (no document)
-#      renders the device's own app — run from a directory that has no copy of it;
-#   2. without it, the client fails with the device's refusal rather than hanging.
+# A device that has its app with it (plans/009-tui-remote.md §10.3): with QOREJS_SERVE_SOURCE
+# `--remote-state host:port` runs without a document; else it says that there is none.
 set -u
 cd "$(dirname "$0")"
 BIN_REL="${QOREJS_BIN:-../../build/qorejs}"

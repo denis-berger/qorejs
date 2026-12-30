@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# ttyDevice post-start rejection: setting the construction-time ttyDevice
-# property after the Screen has started must warn and leave the property null
-# (no swap, no crash). Uses QOREJS_TTY=buffer so initTerminal completes and the
-# m_initDone guard is armed. See fixtures/tui-ttydevice-late.qml.
+# fixtures/tui-ttydevice-late.qml: ttyDevice cannot be set later.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

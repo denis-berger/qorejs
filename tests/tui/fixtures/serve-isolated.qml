@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// Served document for test-serve-multiclient.sh. Each connection gets its own
-// Session (engine), so the engine-global counter this document bumps must read 1
-// for EVERY client — under a shared engine the second client would render 2.
-// Renders the count so a scripted peer can grep it out of the ANSI stream.
+// For test-serve-multiclient.sh: counts in a global variable, which is 1 for each client as long as
+// each has an engine of its own.
 Screen {
     id: screen
     signal done()

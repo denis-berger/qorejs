@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Smoke-tests the GUI embedding demo (examples/embed/repl-window.cpp): a
-# QApplication hosting the qorejs runtime, with the window exposed to JS as
-# `ui`. Runs the canned --selftest path under the offscreen platform and asserts
-# the embedded engine evaluated an expression (6*7 → 42) and a JS call mutated
-# the live GUI QObject (ui.echo). Skips cleanly if the example wasn't built
-# (Qt Widgets absent, or QOREJS_BUILD_EXAMPLES=OFF).
+# examples/embed/repl-window.cpp with --selftest: it evaluates 6*7 and calls the window from JS.
+# Skipped if it was not built.
 set -u
 BIN="${QOREJS_BIN:-../build/qorejs}"
 case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")";; esac

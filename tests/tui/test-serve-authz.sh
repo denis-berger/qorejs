@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Screen-seam per-peer authorization (plans/021-remote-authz.md §6). The screen seam
-# has no metaobject to gate, so identity arrives as a `hello` TEXT frame, the
-# host resolves it to a principal, and WITHHOLDS the session until then. Five
-# assertions:
-#   1. a good token → WELCOME + a rendered frame (the session was created);
-#   2. a bad token  → ERROR unauthorized, and never WELCOME;
-#   3. a control frame BEFORE hello → ERROR "hello required";
-#   4. QOREJS_MAX_PENDING caps unidentified peers — the 2nd is refused "busy"
-#      (0 = no cap);
-#   5. tcp:// under authz is refused at startup (no identity channel);
-#   6. a mapped document that does not compile is refused at startup too — every
-#      servable doc is probed, not just argv's, and nothing binds a port.
+# The logins of `--serve` (plans/021-remote-authz.md §6): nothing is made for a client until it has
+# said who it is.
+#   1. a token that is right: WELCOME and a picture
+#   2. a wrong one: "unauthorized"
+#   3. something before the hello: "hello required"
+#   4. QOREJS_MAX_PENDING: how many may be there without a hello (0: any number)
+#   5. tcp:// has no way to say it: refused at the start
+#   6. a document for some login that does not compile: refused at the start
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

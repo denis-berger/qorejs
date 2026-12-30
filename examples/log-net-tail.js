@@ -1,23 +1,16 @@
 #!/usr/bin/env qorejs
-// log-net-tail.js — a device that BROADCASTS its logs to anyone who dials in,
-// using the Log.Net listen-mode NetworkBackend. Instead of the device dialing
-// a collector (see log-net-forward.js), the device is the server and you attach
-// with a plain TCP client to tail it live:
+// Sends its log to everybody who connects:
 //
-//   Terminal 1:  qorejs examples/log-net-tail.js 9090
-//   Terminal 2:  nc 127.0.0.1 9090
+//   qorejs examples/log-net-tail.js 9090
+//   nc 127.0.0.1 9090
 //
-// PER-CONNECTION FILTER: a client may narrow what IT receives by sending one
-// newline-framed JSON control line right after connecting (paste into the `nc`
-// session and press Enter):
+// A client can ask for less, for itself, with a line of JSON (type it into nc):
 //
 //   {"default":"off","filters":{"net":"inf"}}       # only net, info and up
 //   {"default":"wrn"}                               # everything, warnings and up
 //   {"filters":{"poll":"off"}}                      # everything except poll
 //
-// No control line => you get everything (dumb `nc` works). Each client's filter
-// is independent; sending a new line replaces that client's filter. Levels:
-// dbg/inf/wrn/err plus off/none. Stop with Ctrl-C.
+// The levels are dbg, inf, wrn, err, and off. log-net-forward.js connects by itself instead.
 var { NetworkBackend } = require('qore:lognet');
 
 var port = parseInt(argv[1]) || 9090;
@@ -30,7 +23,7 @@ Log.addBackend(nb);
 nb.start();                // bind now so a client can connect before the first log
 console.log("tail: broadcasting logs on tcp/" + port + " — attach with: nc 127.0.0.1 " + port);
 
-// Emit a rotating mix of categories/levels so the filter grammar is easy to try.
+// Several categories and levels, to try it with.
 var net = Log.get("net");
 var poll = Log.get("poll");
 var n = 0;

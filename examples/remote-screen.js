@@ -1,37 +1,13 @@
 #!/usr/bin/env qorejs
-// Serve a Tui Screen over a TCP socket — the "remote UI" seam
-// (plans/011-tui-terminal-abstraction.md Slice 2 / §7.1). A Screen normally renders
-// to the local terminal (fd 0/1); here the host hands it a connected QTcpSocket
-// via the `ttyDevice` property and the Screen wraps it in a StreamTty, so frames
-// render out over the socket and keystrokes arrive back over it.
+// A Tui Screen over a TCP socket. The host gives it a connected QTcpSocket as `ttyDevice`: frames go
+// out over it, keys come back. `qorejs --serve <app.qml>` does this for real (docs/tui/14-remote.md);
+// here is how it works.
 //
-// NOTE: this mechanism is now a first-class binary mode — `qorejs --serve
-// <app.qml> [host:port]` and `qorejs --remote-ui <host:port>` (see
-// docs/tui/14-remote.md). This example is kept as the readable, self-contained
-// reference for HOW the serve loop works under those flags.
+//   qorejs examples/remote-screen.js                      # a client of its own that types "q"
+//   qorejs examples/remote-screen.js --serve [app.qml]    # waits for remote-screen-client.qml
 //
-// By default this is a SELF-CONTAINED loopback demo: it also opens a client that
-// connects to its own server, handshakes, reads the rendered frame, and sends 'q'
-// — so it runs unattended (and in the example test suite). Pass `--serve` to skip
-// the loopback half and wait for a REAL external client
-// (examples/tui/remote-screen-client.qml):
-//
-//   qorejs examples/remote-screen.js --serve
-//
-// `--serve` can serve ANY Screen-rooted .qml, not just the default demo — give
-// the path as the next arg (resolved against the CWD, or absolute). e.g. drive
-// the whole widget gallery from another terminal:
-//
-//   qorejs examples/remote-screen.js --serve examples/tui/tui-gallery.qml
-//
-// §7.1: the client opens with a HANDSHAKE frame (cols/rows/tier) so the Screen's
-// StreamTty becomes ready and the first frame renders at the advertised size;
-// keystrokes back are framed KEYS, and resize arrives in-band. A served .qml that
-// calls Qt.quit()/exit() ends the session (and, in --serve, the host); one that
-// emits `done` or whose client disconnects just ends that session and the host
-// waits for the next client.
-//
-// Note (V4, quirk #2): no async/await — plain callbacks.
+// The client begins with its size and colours, and sends keys and new sizes in frames. A document
+// that emits `done`, or a client that goes, ends that session; Qt.quit() in it ends the host.
 
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
@@ -46,17 +22,15 @@ for (var i = 0; i < rest.length; i++) {
 var qmlName = qmlGiven || "remote-screen.qml";
 var qmlDefault = !qmlGiven;
 
-// qorejs control frame: [type:u8][len:u32 BE][payload]. Header bytes are all
-// <0x80 so a JS string -> QByteArray (UTF-8) reproduces them byte-for-byte.
-// (Only the self-contained loopback client below uses it.)
+// [type:u8][len:u32 BE][payload]. The bytes of the header are below 0x80, so they are the same as
+// UTF-8. For the client below.
 function frame(type, payload) {
     var n = payload.length;
     return String.fromCharCode(type, (n >> 24) & 255, (n >> 16) & 255,
                                (n >> 8) & 255, n & 255) + payload;
 }
 
-// Resolve the served .qml to a file:// URL: the default lives beside this script
-// (__dirname); an explicit path is resolved against the CWD (or used absolute).
+// The default is beside this script, a path is from the current folder.
 function qmlUrl(name) {
     var abs;
     if (name.charAt(0) === "/") {
@@ -86,15 +60,13 @@ print("serving " + qmlName + " on 127.0.0.1:" + port +
 
 var live = [];        // live Screens (premature-GC guard; drained on teardown)
 
-// Round-trip watchdog only matters for the self-contained loopback demo; in
-// --serve we wait indefinitely for clients to come and go.
+// For the demo only: with --serve clients come and go.
 var watchdog = serve ? null : setTimeout(function () {
     print("timed out waiting for the round-trip");
     exit(1);
 }, 5000);
 
-// End one served session. In --serve the host stays up for the next client; in
-// the demo it exits (the loopback client's 'q' is the whole point).
+// With --serve the host waits for the next client.
 function teardown(s, why) {
     var idx = live.indexOf(s);
     if (idx < 0) return;                        // already torn down (done + closed both fired)
@@ -109,7 +81,6 @@ function teardown(s, why) {
     }
 }
 
-// Server side: a client connected — wrap its socket as the Screen's transport.
 server.newConnection.connect(function () {
     var sock = server.nextPendingConnection();
     var s = comp.createObject(null, { ttyDevice: sock });
@@ -119,15 +90,13 @@ server.newConnection.connect(function () {
     }
     live.push(s);
 
-    // 'q'/Ctrl-C in a `done`-emitting payload (the default demo) ends the session;
-    // a client disconnect (closed) ends it from the other direction. A payload
-    // that calls Qt.quit()/exit() ends the whole host directly.
+    // Either side may end it.
     if (s.done) s.done.connect(function () { teardown(s, "quit"); });
     s.closed.connect(function () { teardown(s, "client gone"); });
 });
 
 if (!serve) {
-    // --- Loopback client: stands in for a remote terminal so the demo self-runs ---
+    // --- The client: a terminal elsewhere ---
     var client = new QTcpSocket();
     var recv = "";
     client.readyRead.connect(function () {
@@ -142,8 +111,7 @@ if (!serve) {
             client.write(frame(0x01, "q"));        // framed KEYS back over the socket
         }
     });
-    // §7.1: open with the handshake so the Screen becomes ready and renders at the
-    // advertised size, entering the alt-screen.
+    // The size: with it the Screen is ready and draws.
     client.connected.connect(function () {
         client.write(frame(0x03, JSON.stringify({ cols: 80, rows: 24, tier: "truecolor" })));
     });

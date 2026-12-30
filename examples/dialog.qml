@@ -1,15 +1,8 @@
-// A host-driven modal dialog: a fullscreen Screen containing an already-open
-// modal Popup. Instantiated from a JS (or QML) host via Qt.createComponent +
-// createObject; the host awaits the `done(result)` signal, then destroys this
-// object — destroying the Screen restores the terminal and frees the
-// one-Screen-per-process slot, so the host can pop another dialog afterward.
+// A dialog for a script or another document (tui-dialog.js). Whoever makes it sets `question`,
+// waits for `done(result)`, true or false, and destroys it, which gives the terminal back.
 //
-// Contract with the host:
-//  · Set the `question` property when creating (createObject(null, {question:…})).
-//  · Emits `done(var result)` exactly once: true = confirmed, false = cancelled.
-//  · Does NOT call Qt.quit() — that would end the host process, not just the
-//    dialog. Every close path (OK / Cancel / Esc / click-outside) funnels
-//    through Popup.onClosed so the host always gets exactly one `done`.
+// It never calls Qt.quit(), which would end the script. OK, Cancel, Esc and a click beside it all
+// end in Popup.onClosed, so there is one `done`.
 import QtQml
 import Tui
 
@@ -20,8 +13,7 @@ Screen {
     property string question: "Are you sure?"
     signal done(var result)
 
-    // Pending answer; the sole completion path (onClosed) reports it. Defaults
-    // to false so Esc / click-outside count as "cancelled".
+    // What onClosed reports: Esc and a click beside it are "cancelled".
     property bool _result: false
 
     Popup {

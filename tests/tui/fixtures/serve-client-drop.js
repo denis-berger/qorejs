@@ -1,10 +1,5 @@
 #!/usr/bin/env qorejs
-// Scripted peer for test-serve-drop.sh — connects to a --serve host, handshakes,
-// waits for the served Screen's marker, then HARD-DROPS the socket without
-// sending a quit key. Exercises the server's disconnect teardown path
-// (Screen.closed -> "session ended (client gone)"), the dual of the 'q'/done path.
-//
-// argv[1] = port on 127.0.0.1.
+// For test-serve-drop.sh, on the port argv[1]: waits for the picture and is gone without a word.
 
 var { QTcpSocket } = require('qore:network');
 

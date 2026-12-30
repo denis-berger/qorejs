@@ -2,10 +2,8 @@ import QtQml
 import Tui
 import TuiQml as Q
 
-// The default-skin twins are host-reading appearances: applying DefaultSkin
-// must render the HOST widget's live state (not the twin's empty defaults).
-// Proves every host-only leaf (Label/Button/Checkbox/Progress/Spinner) and the
-// newer containers (RadioButton/SelectionList/Tree) read `host`.
+// DefaultSkin shows the values of the widget, not its own empty ones: for all widgets without
+// parts, and RadioButton, SelectionList and Tree.
 
 Screen {
     id: root

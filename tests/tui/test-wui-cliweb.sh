@@ -1,17 +1,10 @@
 #!/bin/bash
 # requires: sql httpserver
-# CliWeb (plans/done/024-cli-wui.md slices 2-4): the pure-QML `CliWeb` module over
-# lib/cli.js, served by --serve-web and driven four ways —
-#   1. `cli`        the real wui.js patcher against the fake DOM (deep link,
-#                   nav, table = print, bool tint, help, push, poll-storm)
-#   1b.`cli-write`  the write path: dirty-only set, field errors, add, remove
-#                   with confirm across a reorder, typed + free verbs, export
-#   2. `cli-hostile` a viewer-principal raw client: readOnly must mean the
-#                   write controls are never CREATED (zero button/input/form
-#                   in the dump), not hidden
-#   3. `cli-admin`  examples/wui/cli-admin.qml end to end (sql/qobject/live)
-# The fixture (fixtures/cli-web.qml) builds its own core in the session
-# engine (a QJSValue never crosses engines) over array/live/qobject backends.
+# CliWeb (plans/done/024-cli-wui.md), by wui-dom-check.js:
+#   1. `cli`          looks: a deep link, tables, help, values that change
+#   1b.`cli-write`    writes: forms, errors, add, remove, verbs, export
+#   2. `cli-hostile`  for "viewer" there is nothing to write with, not even hidden
+#   3. `cli-admin`    examples/wui/cli-admin.qml
 cd "$(dirname "$0")" || exit 1
 
 BIN="${QOREJS_BIN:-../../build/qorejs}"

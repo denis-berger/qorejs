@@ -1,21 +1,11 @@
-// Rung-5 seam — what the generated proxy must NOT have, and how failures reach
-// the app document. The mirror of rung5-check.qml (which proves the four happy
-// paths); everything here is a device affordance that exists precisely so the
-// client can be shown refusing or reporting it.
+// What a device refuses, and how the app hears of it; rung5-check.qml has what works.
 //
 //   qorejs --remote-state host:port tests/tui/fixtures/rung5-negative.qml
 //
-// Proven:
-//   reject   — a device-side throw (boom()) REJECTS the call Promise, message
-//              carried across the wire (not a silent resolve — quirk #17 makes
-//              a swallowed rejection look like success)
-//   readonly — no setter is generated for a device `readonly` property, so the
-//              app can't even express the write the device would refuse
-//   filter   — a non-streamable property (`_tick`, a Timer) is absent from the
-//              proxy entirely, while the scalars around it came through
-//   order    — the connect-time dump lands AFTER the app document's
-//              Component.onCompleted, so an imperative read there sees the
-//              proxy's zero value; bindings (and a later read) get the real one
+//   reject    a method that throws: the promise fails with its message
+//   readonly  has no setter here
+//   filter    a Timer as a property is not sent
+//   order     the values come after Component.onCompleted, which sees zeros
 import QtQml
 import Device
 
@@ -38,10 +28,7 @@ QtObject {
             return t.fail("setModel() exists: a device `readonly` property must not get one");
         console.log("PASS no setter for the device-side readonly property");
 
-        // The dump has NOT arrived yet — the proxy registers with the relay in
-        // its own onCompleted, i.e. during this same load, while the frame is
-        // still in flight. Zero values here are correct, not a bug; the value
-        // checks below run off a Timer for that reason.
+        // The values are still on their way: zeros are right here.
         if (t.sys.model !== "")
             return t.fail("expected the pre-dump zero value, got model=" + t.sys.model);
         console.log("PASS pre-dump read sees the zero value (bindings fill in later)");
@@ -54,10 +41,8 @@ QtObject {
             return t.fail("scalar property missing beside the dropped one");
         console.log("PASS scalars beside it came through");
 
-        // 2) the dump lands a beat later — a device `readonly` property is
-        //    read-only for the CLIENT's writes, not invisible, and it is the
-        //    one property that never streams again (no NOTIFY, so if the
-        //    relay's replay-on-register were broken it would stay empty).
+        // 2) a readonly property can be read. It never changes, so it comes only once, when the
+        //    proxy asks for what it has missed.
         t.dumpWait.start();
     }
 

@@ -1,10 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Test-only server for the rung-5 reject-on-disconnect regression. Accepts the
-// /device WebSocket, sends just enough interface for the client to codegen a
-// proxy, reads the client's first frame (a method `call`), then closes WITHOUT
-// replying — so the client's call() promise stays pending until the link drops,
-// which is exactly what Remote._failPending must reject.
+// A device that takes a call and closes without an answer (rung5-pending.qml).
 //   qorejs tests/tui/fixtures/rung5-hang-server.js [host:port]
 var { HttpServer } = require('qore:httpserver');
 

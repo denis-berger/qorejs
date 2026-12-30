@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# "The import is the seam" — the claim that a document runs LOCAL or REMOTE
-# unchanged, tested rather than asserted.
-#
-# examples/device/local/Device/ is a hand-written module offering the same
-# interface the client codegens from a remote device (same properties, same
-# signal, Promise-returning methods, set<Name>() writers). This test runs the
-# two REMOTE fixtures against it with no server, no codegen and no --remote-state
-# — same files, only the module behind `import Device` differs. If the local and
-# generated shapes ever drift apart, this is what notices.
+# The two documents of the remote tests with the hand-written module examples/device/local/Device:
+# an app is the same for a device here and one elsewhere.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

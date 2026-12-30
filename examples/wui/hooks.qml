@@ -1,26 +1,17 @@
-// Client hooks — the browser-side code a synced tree cannot express:
+// JavaScript in the browser for what the document cannot do:
 //
 //   qorejs --serve-web examples/wui/hooks.qml --web-root examples/wui/web
 //
-// Three jobs, all in web/hooks.js (listed in Page.scripts below), each a
-// different direction across the wire:
+// Three hooks, in web/hooks.js (Page.scripts):
 //
-//  - "tail" keeps a growing log scrolled to the bottom — unless you scrolled
-//    up to read. Server -> hook through the tree: the log's children change,
-//    the hook's updated() runs. "Jump to latest" is an Element.push(): an
-//    imperative nudge, server -> hook, with no state behind it.
-//  - "chart" hands a <canvas> to drawing code. The samples travel as STATE
-//    (a data- attribute the hook reads in updated()), so a reconnect or a
-//    second viewer redraws the same chart. A click is hook -> server:
-//    this.emit("picked", {...}) fires the `picked` signal declared below.
-//  - "copy" puts the log on the clipboard — a browser-only capability. The
-//    button push()es "copy"; the hook answers with emit("copied", {...}).
-//    (Shown here as an app hook; Wui's own `Clipboard` element does it with
-//    no client code — examples/wui/capabilities.qml.)
+//  - "tail" keeps the log at its end, unless somebody has scrolled up. It runs when the children
+//    change. "Jump to latest" is an Element.push(): a message to the hook, with no state.
+//  - "chart" draws on a <canvas>. The samples are in a data- attribute, so any browser draws the
+//    same. A click comes back by emit("picked", {...}).
+//  - "copy" writes to the clipboard and answers with emit("copied", {...}). The element Clipboard
+//    does that without a hook (capabilities.qml).
 //
-// A hook never writes a property: what comes back is a signal the document
-// declared on that element (`signal picked(var point)`), and the server checks
-// it like any event (plans/020-wui.md §9.8a, §9.9b rule 7).
+// A hook sets no property: it can only emit a signal that is declared on its element.
 //
 // Reads /proc, so Linux only.
 import QtQml

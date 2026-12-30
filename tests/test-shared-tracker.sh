@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Verifies the C++ embedding demo (examples/embed/shared-tracker.cpp): two
-# QQmlEngines on one thread sharing a single EventTracker. Asserts both engines'
-# async ops are accounted on the one tracker (count 2 → 0) and the host loop
-# survives top-level completion (exits 0, not auto-quit). Skips cleanly if the
-# example wasn't built (QOREJS_BUILD_EXAMPLES=OFF).
+# examples/embed/shared-tracker.cpp: two engines with one EventTracker, which counts what both wait
+# for. Skipped if it was not built.
 set -u
 BIN="${QOREJS_BIN:-../build/qorejs}"
 case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")";; esac

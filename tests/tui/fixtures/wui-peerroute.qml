@@ -1,9 +1,5 @@
-// §9.18a per-viewer navigation (plans/020-wui.md): a --broadcast document whose
-// Router { perViewer: true } gives every viewer its own location. The sync
-// registry holds the UNION of the routes (a route lives while any viewer — or
-// the document — is on it); each peer's frame stream is a PROJECTION of that
-// union to the routes its location matches. Driven by wui-dom-check.js
-// `peerroute` against `--serve-web --broadcast`.
+// --broadcast with Router { perViewer: true } (plans/020-wui.md §9.18a): each viewer on a page of
+// its own. A route is there while anybody looks at it, and only they are told of it.
 import QtQml
 import Wui
 

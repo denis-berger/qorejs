@@ -1,8 +1,6 @@
-// Client hooks (plans/020-wui.md §9.8a), driven by wui-dom-check.js hooks /
-// hooks-hostile: a hooked node whose props and children change, a signal the
-// document declares for the hook (and some it must NOT reach), push() before
-// and after the node is in the browser, a hook registered late, and a hooked
-// node the server removes.
+// Hooks (plans/020-wui.md §9.8a): a node whose properties and children change, signals that a hook
+// may send and some it may not, push() before and after the node is there, a hook that comes
+// late, a node that goes.
 import QtQml
 import Wui
 

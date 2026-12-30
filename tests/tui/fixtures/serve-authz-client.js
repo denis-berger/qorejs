@@ -1,22 +1,16 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Raw ws peer for the screen-seam authz tests (plans/021-remote-authz.md §6).
-// Speaks the seam by hand so the identity/control channel can be asserted
-// without a PTY:
+// A client by hand for the logins of `--serve` (plans/021-remote-authz.md §6). It prints:
 //
-//   WELCOME <principal> <role>   — hello accepted, identity reached the host
-//   ERROR <code> <msg>           — refused (bad token, hello-required, busy)
-//   MARK <tag>                   — a rendered binary frame; <tag> is DOC_A /
-//                                  DOC_B / AUTHZ_OK (which doc the host served)
-//   LOG_FRAME <msg>              — a {t:"log"} record reached this peer
-//   NO_LOG                       — the log wait elapsed with nothing
+//   WELCOME <principal> <role>   let in
+//   ERROR <code> <msg>           refused
+//   MARK <tag>                   which document it was given: DOC_A, DOC_B, AUTHZ_OK
+//   LOG_FRAME <msg>              a log record
+//   NO_LOG                       none came
 //
 // argv[1] = port
-// argv[2] = hello token; "_skip" sends a control frame BEFORE hello (probes the
-//           hello-required gate); "_quiet" sends nothing and holds open (a
-//           pending peer for the cap test).
-// argv[3] = "log" ⇒ after welcome, subscribe to category "authzdev" and report
-//           whether a record arrived (the log-grant test).
+// argv[2] = token; "_skip" sends something before the hello, "_quiet" nothing at all
+// argv[3] = "log" to ask for the log of "authzdev"
 
 var { WebSocket } = require('qore:httpserver');
 

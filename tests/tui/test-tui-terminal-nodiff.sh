@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Byte-level pin of the !m_diffEnabled branch of present()'s force rule
-# (Slice B): with diffEnabled=false, a post-mutate frame is still a FULL emit,
-# never a sparse diff. Drives a Screen headless via BufferAnsiTty; fixture
-# signals pass/fail via its exit code.
+# fixtures/terminal-nodiff.qml; its exit code is the result.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

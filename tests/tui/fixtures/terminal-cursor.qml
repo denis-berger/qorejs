@@ -1,11 +1,9 @@
 import QtQml
 import Tui
 
-// Byte-level pin of the cursor path inside present() (moved out of the old
-// appendCursorSequence in Slice B). A focused text widget emits "\x1b[?25h"
-// (show) + DECSCUSR; flipping hardwareCursor off makes the next frame emit
-// "\x1b[?25l" (hide). Captures wire bytes via BufferAnsiTty; signals pass/fail
-// via the process EXIT CODE (Qt.exit). Run under QOREJS_TTY=buffer.
+// A text widget with the focus shows the cursor ("\x1b[?25h") and gives it a form; without
+// hardwareCursor it is hidden ("\x1b[?25l"). The exit code is the result. Run with
+// QOREJS_TTY=buffer.
 Screen {
     id: root
     Input { focus: true }

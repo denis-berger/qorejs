@@ -1,10 +1,7 @@
 import QtQml
 import Tui
 
-// Headless host for terminal-vt-check.js: a Screen whose only child is a
-// Terminal filling the 80x24 BufferAnsiTty, with the Terminal exposed as `vt`
-// so the driver can write() bytes, read cellAt(), and capture inputReceived.
-// interceptCtrlC is off so the Ctrl-C passthrough path is exercisable.
+// For terminal-vt-check.js: a Terminal, `vt`, on a screen of 80x24, that also gets Ctrl-C.
 Screen {
     id: root
     property var vt: term

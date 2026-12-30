@@ -1,11 +1,8 @@
 import QtQml
 import Tui as T
 
-// Model B: every one of the 9 visual widgets resolves a custom Skin appearance.
-// The skin maps each widget name to an Item that paints a distinct 3-char tag
-// (absent from any default look), so finding the tag in inspect() proves the
-// widget engaged the delegate path and used the skin's Component (not its own
-// C++ paint).  Results to stderr so the alt-screen frame is not corrupted.
+// All 9 widgets with a skin that draws three letters for each, which no widget would by itself. On
+// stderr.
 T.Screen {
     id: root
 

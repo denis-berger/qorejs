@@ -1,13 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Log.Net NetworkBackend (plan §7.3, syslog format): RFC 5424 wire frames.
-// In-process loopback — a QTcpServer (qore:network) receives what a
-// NetworkBackend (qore:lognet) sends, so no external listener (nc/rsyslog).
-// Covers: PRI = facility·8 + severity for the FULL severity table
-// (Debug/Info/Warning/Critical); facility default (local0), case-insensitive
-// token (LOCAL3), and unknown-token fallback (bogus -> local0); UTC timestamp
-// shape; derived HOSTNAME/APP-NAME/PROCID; category in STRUCTURED-DATA (with
-// `]` escape); CR/LF sanitize in MSG; and the inherited static filter.
+// NetworkBackend with the format "syslog" (RFC 5424), received by a QTcpServer: priority, facility,
+// time, names, the category in STRUCTURED-DATA, line breaks in a message, and the filter.
 var { QTcpServer } = require('qore:network');
 var { NetworkBackend } = require('qore:lognet');
 

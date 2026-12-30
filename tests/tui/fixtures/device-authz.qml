@@ -1,20 +1,10 @@
-// A device with a per-peer `_acl` — the fixture for the authz tests
-// (plans/021-remote-authz.md). Same shape as examples/device/device.qml (a plain
-// QtObject whose QMetaObject is the interface), plus:
+// examples/device/device.qml with an `_acl`: who may do what (plans/021-remote-authz.md). `_`: it is
+// not published. It holds only if the host has logins (QOREJS_REMOTE_TOKENS, ACL).
 //
-//   - `property var _acl` — the member→required-role map. It is `_`-prefixed, so
-//     it is dropped from the wire by the `_` floor (the device never publishes
-//     its own policy). Inert unless the HOST is authz-configured
-//     (QOREJS_REMOTE_TOKENS/ACL); with no principals there are no roles to check.
-//
-// Roles are FLAT (compared by name, no hierarchy), so a member that several
-// roles may touch lists them all as an array. `*` is the default required role
-// for members not named explicitly.
-//
-//   ro   — read the published state, call echo; cannot write ledOn, cannot call
-//          toggleLed/reboot, never sees `secret`, never receives temperatureAlarm.
-//   ops  — ro's reads PLUS writing ledOn, calling toggleLed, receiving the alarm.
-//   admin— everything (each rule lists admin), including `secret` and reboot().
+// A role is a name, none includes another, so each member lists all that may. `*` is for the rest.
+//   ro     reads, calls echo; no `secret`, no temperatureAlarm
+//   ops    also writes ledOn, calls toggleLed, gets the alarm
+//   admin  all, `secret` and reboot() too
 import QtQml
 
 QtObject {
@@ -42,10 +32,6 @@ QtObject {
     function reboot() { return "rebooting" }                // admin
     function getSecret() { return secret }                  // admin (read-back for the write test)
 
-    // The policy itself. `_`-prefixed ⇒ off the wire. Array values let a member
-    // name more than one role (flat roles have no implicit hierarchy): `ops` is a
-    // SUPERSET of `ro`, so the `*` baseline lists both, and only the members that
-    // NARROW name fewer roles.
     property var _acl: ({
         "*":                ["ro", "ops", "admin"],
         "reboot":           "admin",

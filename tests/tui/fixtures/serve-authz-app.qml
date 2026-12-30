@@ -1,12 +1,8 @@
 import QtQml
 import Tui
 
-// Served Screen for the screen-seam authz tests (plans/021-remote-authz.md §6).
-// Declares `principal` — the initial property the host sets BEFORE
-// componentComplete under per-peer authorization — and renders it, so a test
-// confirms identity reached the document. Emits one log record per tick in a
-// named category for the log-grant test. Same quit contract as serve-log-app:
-// `done` on 'q', never Qt.quit().
+// For the logins of `--serve` (plans/021-remote-authz.md §6): shows `principal`, which the host sets
+// before componentComplete, and writes to its log. "q" is `done`.
 
 Screen {
     id: screen

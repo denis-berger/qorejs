@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Per-peer authorization on the STATE seam (plans/021-remote-authz.md): the
-# hello/welcome handshake, per-principal interface projection, inbound set/call
-# enforcement, and the no-hello timeout. The device fixture carries an `_acl`;
-# the host is started with QOREJS_REMOTE_TOKENS (principal:credential, flat
-# roles). A raw wire client (rung5-authz.js) speaks hello per role and asserts
-# what each may see and touch, exactly as a hostile peer would.
+# The logins of a device (plans/021-remote-authz.md): what each sees and may do, and that whoever
+# says nothing is put out. rung5-authz.js asks fixtures/device-authz.qml.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -61,11 +57,8 @@ grep -q 'function setLedOn' "$proxy" && { echo "FAIL: ro proxy has a ledOn sette
 grep -q 'ledOn' "$proxy" || { echo "FAIL: ro proxy dropped readable ledOn"; exit 1; }
 echo "ok: ro projected proxy omits reboot/toggleLed/secret/setLedOn, keeps ledOn"
 
-# 3) the production shape: an upgrade gate (QOREJS_REMOTE_TOKEN) IN FRONT of the
-#    principal table. The gate secret is shared, so it cannot also name a peer —
-#    a client sends it in the header and its own identity in the hello. Presented
-#    as the identity too (no QOREJS_REMOTE_PRINCIPAL_TOKEN), it resolves to the
-#    "@" full-surface principal, which is how a legacy deployment keeps working.
+# 3) with QOREJS_REMOTE_TOKEN as well, which all share. A client sends that in the header, and who
+#    it is in its hello. If it has only the shared one, it is "@", who may do all.
 kill "$srv_pid" 2>/dev/null; wait "$srv_pid" 2>/dev/null
 srv2_log=$(mktemp)
 QOREJS_REMOTE_TOKEN=gate-secret QOREJS_REMOTE_TOKENS="$TOKENS" \

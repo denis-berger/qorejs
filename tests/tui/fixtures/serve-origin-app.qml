@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// Served Screen that identifies ITSELF: every session gets its own engine, so
-// `tag` is different in every client's instance of this one document. It logs
-// the tag twice, from the two places a record can come from — during construction
-// (inside the host's load() call, no event to scope it) and from a Timer (async,
-// no host frame at all). test-serve-origin.sh asserts a peer sees only its own.
+// For test-serve-origin.sh: each client has another `tag`, which is written while the document is made
+// and from a Timer.
 
 Screen {
     id: screen

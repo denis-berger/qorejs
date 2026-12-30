@@ -1,8 +1,6 @@
 #!/usr/bin/env qorejs
 // args: alpha beta
-// Run as: qorejs tests/test-argv.js alpha beta
-// Validates argv shape, __filename/__dirname absolute paths, shebang strip
-// (file starts with `#!` but evaluation succeeds without a syntax error).
+// argv, __filename and __dirname; and a file that starts with `#!` is no syntax error.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 assert(Array.isArray(argv),           "argv is array");

@@ -1,14 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// WebSocketDevice — the QIODevice facade over a WebSocket's BINARY channel
-// (lib/qt-bindings/httpserver/web-socket-device.*). This is the floor the
-// SCREEN seam's ws transport stands on: a Tui Screen's `ttyDevice` needs a
-// QIODevice, and a WebSocket is not one.
-//
-// Asserts: bytes flow both ways; message boundaries do NOT survive the read
-// (two sends -> one read, which is exactly what StreamTty's length-prefixed
-// parser wants); TEXT messages never reach the device (they are the control
-// channel); peer close surfaces as readChannelFinished.
+// WebSocketDevice, a QIODevice over the binary messages of a WebSocket, as the `ttyDevice` of a
+// Screen needs one. The bytes have no message borders; text messages do not arrive here; when the
+// other end closes, readChannelFinished says so.
 var { HttpServer, WebSocket } = require('qore:httpserver');
 
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

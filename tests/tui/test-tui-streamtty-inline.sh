@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# InlineRegion over a StreamTty (terminal-abstraction §7.5) + the connect-time
-# size race (§7.6): the region allocation must reach the peer even though it
-# is written before the socket connects; handshake + resize in one write must
-# settle on the resize; log() lands in the peer's scrollback; no alt screen.
-# See fixtures/tui-streamtty-inline.qml.
+# fixtures/tui-streamtty-inline.qml: an InlineRegion on a socket.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

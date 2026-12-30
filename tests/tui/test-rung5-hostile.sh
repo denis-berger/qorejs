@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — end-to-end name-collision handling (plans/009-tui-remote.md
-# §6.2, "one name space"). A QML object holds ONE member per name, so a device
-# member can take the name a generated setter wanted, and a parameter can be
-# named after a keyword or after the synthesized fallback.
-#
-# The stake: dropping a member degrades one binding, while EMITTING a duplicate
-# or a keyword fails to compile the module — and no module means no types, so
-# the whole document dies. tests/test-device-codegen.js checks the emitted
-# STRING; this checks the generated module actually loads and behaves against a
-# live device, plus that the drop is recorded where an operator will find it.
+# Names that get in each other's way (fixtures/device-hostile.qml, plans/009-tui-remote.md §6.2). One
+# that is left out costs a binding, one too many the whole module. tests/test-device-codegen.js
+# reads what is generated, this loads it.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

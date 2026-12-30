@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# v0.11 step 3: pure-QML port of the ✓-ready widget set (Checkbox/Progress/
-# Spinner/List/Table/Stack) on the Tui core. Verifies each QML widget renders
-# byte-identically to its C++ twin, and Stack's visibility behavior. Uses
-# script(1) for a PTY; the fixture writes results to stderr.
+# fixtures/tui-qml-widgets2.qml, on a real terminal.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

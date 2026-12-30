@@ -1,12 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: sql
-//
-// tests/test-cli-sql.js — cli.sql backend (lib/cli.js sequencing step 3a).
-// Wires a SQLite table behind cli.resource + cli.sql and exercises print/find/
-// add/set/remove + selectors + export through the SAME model/grammar path the
-// Array backend uses — proving the backend seam is interchangeable. Also BOOL
-// fields (SQLite stores 0/1; bindSchema maps them back to true/false) and a
-// natural-key table (opts.key names a TEXT primary key).
+// cli.sql (lib/cli.js): an SQLite table does all that an Array does. BOOL is 0 and 1 in SQLite, and
+// true and false here; opts.key can be a text.
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');

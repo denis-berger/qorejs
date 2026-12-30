@@ -1,28 +1,18 @@
 #!/usr/bin/env bash
-# Offline start of the wasm phone-local home (plans/027-wui-local-home.md §3.A/§4):
-# wui-wasm.html mounts IDBFS at QOREJS_DEVICE_CACHE before main(), and
-# remote-state-host.js flushes the interface cache with WasmFs.persist(). One
-# Chrome profile is reused across two Chrome runs, so a pass means the cache
-# really reached IndexedDB and came back.
+# The page of the wasm build without its device (plans/027-wui-local-home.md §3.A, §4). What it knows
+# of the device is in IndexedDB, so the same Chrome profile is started twice.
 #
-#   1. default dir (/idb): online visit renders; restart with the device DOWN
-#      renders the app from the cache (`link: connecting…`);
-#   2. a fresh profile with the device down renders nothing;
-#   3. a custom ?env.QOREJS_DEVICE_CACHE=<deep dir> persists the same way;
-#   4. ?env.QOREJS_DEVICE_CACHE= (empty) disables the cache;
-#   5. ?env. accepts QOREJS_* names only and never the auth tokens;
-#   6. pairing: an authz device's refusal shows the token form; a submitted
-#      token is stored and the reload connects; a token the device later turns
-#      down (cached start) is dropped and the form asks again;
-#   7. device-served (build-wasm/web over https): no ?ws= ⇒ wss to the device
-#      that served the page; on an authz device the own page logs in for a
-#      cookie (wrong token refused, nothing kept in localStorage); a session
-#      that expires while the link is up asks for a login on the next connect;
-#   8. the same page with a TRUSTED cert installs a service worker and loads
-#      (from it) while the device is down.
+#   1. it starts with the device, then without it
+#   2. a new profile has nothing to show
+#   3. another folder for the cache
+#   4. no cache
+#   5. ?env. takes QOREJS_* names, and no tokens
+#   6. a device with logins asks for a token, keeps it, and asks again if it is refused later
+#   7. a page that the device itself serves, over https: a login with a cookie, which can run out
+#   8. with a certificate that is trusted, a service worker has that page when the device is off
 #
-# Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
-# (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
+# QOREJS_WEB_SMOKE=1, and needs a wasm build (QOREJS_WASM_DIR, default ../../build-wasm), Chrome
+# and python3.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -48,8 +38,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The cache file is keyed by the device's host:port, so the device must come
-# back on the SAME port — pick both ports up front.
+# The cache is for a host and port, so the device has to come back on the same one.
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 web=$(free_port); dev=$(free_port)
 python3 -m http.server "$web" --bind 127.0.0.1 --directory "$WASM_DIR" >"$tmp/web.log" 2>&1 &
@@ -62,15 +51,11 @@ start_dev() {
     echo "FAIL: device never listened"; cat "$tmp/dev.log"; exit 1
 }
 
-# visit <profile> <extra-query> <until-js> <timeout-ms>: one Chrome run on a
-# PERSISTENT profile (unlike chrome-cdp.sh's cdp_dom, which wipes it per call).
-# CHROME_TLS: how Chrome treats the self-signed cert. The default flag also
-# lets a service worker install, which a real click-through never does — §8
-# models a TRUSTED cert with an SPKI pin instead.
-# WASM_BYTES=1: before Chrome exits, record how many bytes of qorejs.wasm the
-# page and the service worker each pulled over the network (resource timing
-# transferSize: the full ~35 MB for a download, a few hundred for a 304) into
-# $tmp/bytes ("<page> <worker>", "-" for a target that does not exist).
+# visit <profile> <extra-query> <until-js> <timeout-ms>: starts Chrome with that profile.
+# CHROME_TLS: what it makes of the certificate. By default it takes any, and then installs a service
+#   worker as well, which it does not after somebody has clicked a warning away: 8. has the key.
+# WASM_BYTES=1: how much of qorejs.wasm the page and the service worker loaded, in $tmp/bytes as
+#   "<page> <worker>", "-" if there is none. A few hundred bytes for a 304.
 WASM_XFER="performance.getEntriesByType('resource').filter(function (e) {
     return /qorejs\\.wasm\$/.test(e.name); }).reduce(function (n, e) { return n + e.transferSize; }, 0)"
 target_ws() {   # <devtools-port> <type> — the first target of that type
@@ -105,8 +90,7 @@ visit() {
     return $rc
 }
 
-# Offline the device's values are empty, so match labels without the value
-# (`model:`), never `label: ` — innerText drops the trailing space.
+# Without the device the values are empty: look for `model:`, as innerText has no space at the end.
 txt="document.body.innerText"
 ONLINE="$txt.indexOf('link: connected') >= 0 && $txt.indexOf('cpu: ') >= 0"
 OFFLINE="$txt.indexOf('link: connecting') >= 0 && $txt.indexOf('model:') >= 0"
@@ -137,8 +121,7 @@ start_dev; visit D "$q" "$ONLINE" 20000;  expect 1 $? "cache off: online visit r
 stop_dev;  visit D "$q" "$RENDERED" 8000; expect 0 $? "cache off: offline restart renders nothing"
 
 # --- 5. ?env. knob filter -----------------------------------------------------
-# QOREJS_* names only, never the auth tokens: the refused ones warn on the
-# console, an accepted one doesn't.
+# What is refused is a warning on the console.
 q="&env.QOREJS_REMOTE_TOKEN=x&env.QOREJS_REMOTE_PRINCIPAL_TOKEN=x&env.HOME=/x&env.QOREJS_REMOTE_LOG_PREFIX=zz."
 start_dev; visit E "$q" "$ONLINE" 20000; expect 1 $? "env filter: page still renders"
 stop_dev
@@ -162,7 +145,7 @@ DEV_ENV="QOREJS_REMOTE_TOKENS=ops:s3cr3t"
 start_dev
 visit P "" "$form && $msg.indexOf('needs a token') >= 0" 20000
 expect 1 $? "pairing: an authz device's refusal shows the token form"
-# Submit once (the submit reloads; the reloaded page must then connect).
+# Once: the page loads again, and has to connect then.
 visit P "" "(function () {
     if ($form) {
         if (!window.__sent) { window.__sent = true;
@@ -214,11 +197,8 @@ else
     visit T "" "$ONLINE && localStorage.length === 0" 30000
     expect 1 $? "device-served authz: the cookie carries a new visit; no token in localStorage"
     stop_dev
-    # A session that expires while the link is up: the device checks the
-    # cookie only at the upgrade, so it bites on the next connect — a 401 the
-    # engine sees as a bare close. One visit: log in (marker in sessionStorage,
-    # which survives the reload; stored as a string), connect, outlive the
-    # 5 s TTL, then the device restarts. The page must ask for a login again.
+    # A cookie is checked when a socket opens. So: log in, stay longer than the 5 s, and the device
+    # restarts. sessionStorage outlives the reload.
     DEV_ENV="$TLS QOREJS_REMOTE_TOKENS=ops:s3cr3t QOREJS_WEB_SESSION_TTL=5 QOREJS_WEB_SECRET=k-exp"
     start_dev
     visit U "" "(function () {
@@ -240,9 +220,7 @@ else
 fi
 
 # --- 8. device-served page loads while the device is down ------------------------
-# The service worker (wasm/sw.js) installs only from a trusted https origin:
-# Chrome refuses it after a cert click-through. Trust is modelled by pinning
-# the cert's SPKI (a valid chain, as a private CA or public cert would give).
+# Chrome installs one only from an https page it trusts, here by the key of the certificate.
 if [ ! -f "$WASM_DIR/web/sw.js" ]; then
     echo "SKIP: offline page load (no $WASM_DIR/web/sw.js — rebuild the wasm target)"
 elif ! openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/key8.pem" -out "$tmp/cert8.pem" \
@@ -259,10 +237,7 @@ else
     start_dev
     WASM_BYTES=1 visit W "" "$ONLINE && $sw" 30000
     expect 1 $? "offline page: online visit installs the service worker"
-    # One download, not two: the page fetched the wasm in full; the worker's
-    # precache, registered after the engine loaded, revalidated it (304).
-    # And small: web/ holds the size-optimized wasm (~8.4 MB) plus its gzip
-    # sibling, which the device sends compressed (~2.7 MB on the wire).
+    # Loaded once: the worker got a 304. And small, 2.7 MB: compressed, and built for size.
     read -r pb wb <"$tmp/bytes"
     if [ "$pb" != - ] && [ "$wb" != - ] && [ "$pb" -gt 1000000 ] && [ "$pb" -lt 4000000 ] \
        && [ "$wb" -lt 100000 ]; then

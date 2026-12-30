@@ -1,12 +1,9 @@
 import QtQml
 import Tui
 
-// Directional focus navigation — a grid of buttons navigable with the arrow
-// keys.  Pressing an arrow on a widget that doesn't consume it moves focus to
-// the nearest focusable neighbour in that direction (Up/Down/Left/Right).
-// Tab / Shift-Tab still cycle focus in declaration order.
+// The arrow keys move the focus to the next item in that direction, Tab to the next in the document.
 //
-//   run:  qorejs examples/tui/tui-arrow-nav.qml
+//   qorejs examples/tui/tui-arrow-nav.qml
 
 Screen {
     id: root
@@ -36,8 +33,7 @@ Screen {
 
         Label { text: "" }
 
-        // An Input owns its arrow keys (Left/Right move the cursor), so focus
-        // does not escape it — use Tab to leave.
+        // An Input takes Left and Right for its cursor: Tab leaves it.
         Hbox {
             spacing: 1
             Label { text: "Filter:" }

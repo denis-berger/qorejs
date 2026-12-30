@@ -1,8 +1,5 @@
-// #8 freeze-on-disconnect: after the device link drops, proxy properties hold
-// their last streamed value and Device.Remote.connected goes false (§10.8 — the
-// bindings must never break). Arms once real data has streamed while connected;
-// when the link drops, snapshots cpuTemperature and asserts it is unchanged a
-// beat later. The runner kills the server to trigger the drop.
+// When the device is gone, its values stay as they were and Remote.connected is false (§10.8). The
+// runner kills it.
 //
 //   qorejs --remote-state host:port rung5-freeze.qml
 import QtQml

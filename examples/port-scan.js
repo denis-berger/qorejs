@@ -1,15 +1,9 @@
 #!/usr/bin/env qorejs
-// Sequential TCP port scanner. Showcases Qore.Network QTcpSocket + the
-// QCommandLineParser CLI surface. Blocking per-port waitForConnected — fine
-// for a small range; a high-throughput scanner would fan out concurrently.
-// Closed ports on localhost refuse instantly; a remote host that FILTERS
-// (drops) closed ports will hit the full per-port timeout each, so keep the
-// range small or the timeout low for remote scans.
+// Looks for open TCP ports, one after the other. A closed one answers at once; a firewall that
+// says nothing costs the whole timeout for each.
 //
 //   qorejs examples/port-scan.js HOST [--start N] [--end N] [--timeout MS]
-//   qorejs examples/port-scan.js 127.0.0.1
 //   qorejs examples/port-scan.js 127.0.0.1 --start 1 --end 1024 --timeout 150
-//   qorejs examples/port-scan.js --help
 
 var { QTcpSocket } = require('qore:network');
 
@@ -21,8 +15,7 @@ function main() {
     p.addOption(new QCommandLineOption(["e", "end"], "last port", "port", "1024"));
     p.addOption(new QCommandLineOption(["t", "timeout"], "per-port timeout (ms)", "ms", "200"));
     p.addPositionalArgument("host", "host to scan");
-    // --help / parse error hard-exits (throws the sentinel, unwinds evaluate);
-    // the return is a host fallback if hardExit can't unwind.
+    // After --help or a mistake the process ends here; `return` is for another host.
     if (p.process(argv)) return;
 
     var pos = p.positionalArguments();

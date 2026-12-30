@@ -1,7 +1,6 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 8 done: `app/`, `lib/` and the tests on a pty.
-Baseline commit: `8573563`.
+Status: **done** (2026-12-29 to 2026-12-30), all slices. Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
 behaviour in any slice.
@@ -53,7 +52,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 6 | `lib/qt-bindings` | 2,214 → 1,076 | done |
 | 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 492 → 327 | done |
 | 8 | Tests: one helper for the 55 that drive a program on a pty | (all lines) 3,922 → 916 | done |
-| 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
+| 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,590 → 5,644 | done |
 
 ## Status record
 
@@ -146,3 +145,13 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   all but `test-serve-mouse.sh`, which kills its programs.
   Left: `test-tui-focus.sh`, `test-tui-keys.sh` and `test-tui-keypress.sh` see only the last key. The others
   are typed, but no one looks at what came of them.
+- **Slice 9** (2026-12-30): about 380 files, comments only. `examples` 2,450 → 1,414, the tests 5,720 → 3,905,
+  `CMakeLists.txt` 85 → 30. `site`, `cmake` and `packaging` were short already. In the examples stays what
+  teaches the reader: how to run it, and what goes wrong otherwise. A test in a shell script names its
+  fixture, which says what is checked; before, both did. Wrong by now were: that a signal with several arguments
+  gives a script only the first (`test-qprocess.js`), that a device refuses a second client
+  (`rung5-wire.js`), and that `Qt.quit()` in a served document ends the host (`serve-app.qml`).
+  One line of code: `wasm-site-check.js` expects an error in line 13 of `hooks.js`, no longer in 15.
+  Checks: 417 tests, three skipped; the wasm build and eight tests in Chrome.
+  Left: `test-dbus-binding.sh` wants a timeout of 200 ms to take at least 190. Qt's timers may be 5 % early,
+  and once it was 189.

@@ -1,13 +1,8 @@
 import QtQml
 import Tui
 
-// §6 invariant: the controlling terminal stays a singleton. Under a real pty
-// (isatty -> LocalTtyAnsiTty, ownsControllingTerminal()==true) the FIRST Screen
-// claims the terminal; a SECOND controlling-terminal Screen must be rejected by
-// the relaxed guard (which throwErrors, leaving init incomplete). We detect the
-// reject without leaning on the thrown text: a rejected Screen never runs
-// initTerminal to completion, so its columns stay 0, whereas the live A has
-// columns > 0. Emit a marker to fd 2 and quit.
+// Two Screens on the one terminal: the second is refused. It never gets a size then, so
+// `columns` stays 0. Needs a real terminal.
 Screen {
     id: a
     Label { text: "A" }

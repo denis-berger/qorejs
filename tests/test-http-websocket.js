@@ -1,8 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// End-to-end WebSocket exercise of Qore.HttpServer: an echo endpoint via
-// server.ws(), driven by the client WebSocket wrapper from the same plugin.
-// Verifies text + binary round-trips, ping/pong, and close codes.
+// server.ws() and the client WebSocket: text, bytes, ping, and the codes at the end.
 var { HttpServer, WebSocket } = require('qore:httpserver');
 
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }

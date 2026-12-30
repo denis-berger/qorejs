@@ -2,17 +2,10 @@ import QtQml
 import Tui
 import Qore.Network  // TcpServer {} / TcpSocket {} — host-portable network plugin
 
-// TelnetTty loopback: the telnet twin of tui-streamtty.qml. A Screen backed by
-// a TcpSocket with ttyProtocol "telnet" renders to a loopback TcpServer; the
-// accepted end plays a STOCK telnet client — TTYPE (TERM) + NAWS so the tty
-// becomes ready and the first frame renders at that size, then a second NAWS
-// resizes the live screen, then a plain 'q' ends it. The server side of the
-// negotiation (IAC WILL ECHO) is checked on the wire; the sizes are asserted
-// QML-side (a diff render's bytes jump the cursor, so wire text is not a
-// reliable assertion once the screen is live).
+// tui-streamtty.qml with telnet: the other end sends TTYPE and NAWS, then another size, then "q". The
+// answer (IAC WILL ECHO) is checked in the bytes; the sizes are not, as only what changes is drawn.
 //
-// IAC is 0xFF, so telnet byte frames are written as ArrayBuffer (Uint8Array) —
-// a JS string would UTF-8-encode it into two bytes.
+// IAC is 0xFF, two bytes in a JS string, so a Uint8Array.
 
 Screen {
     id: screen

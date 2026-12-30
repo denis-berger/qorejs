@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — a device that goes silent (lost power, left the network).
-#
-# Nothing is closed then, and TCP notices after minutes; the client asks
-# ({t:"ping"}) and gives the link up by itself. A frozen process (SIGSTOP) looks
-# just like that from outside: its sockets stay open and take data.
-#   1. frozen: `Remote` goes down with "no answer from the device" within seconds
-#   2. thawed: the redial connects again
-#   3. a device that is only quiet (nothing to say) is NOT given up
+# A device that lost its power says nothing, and TCP notices after minutes. So the client asks
+# ({t:"ping"}). A process that is stopped looks the same from outside.
+#   1. stopped: "no answer from the device" within seconds
+#   2. running again: connected again
+#   3. one that has nothing to say is not given up
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

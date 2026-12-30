@@ -1,20 +1,10 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Lifecycle / edge-case coverage for the rung-5 POC, complementing the
-# happy-path test-rung5-poc.sh. Covers:
-#   wire behaviors  — dump filter, type fidelity, method args, method error,
-#                     read-only refusal, provenance suppression, single-client
-#                     refusal, reconnect            (fixtures/rung5-wire.js)
-#   disconnect      — no TypeError on the server after the client leaves and the
-#                     device keeps ticking (regression: streaming handlers were
-#                     not disconnected on close)
-#   freeze          — proxy props hold last value + Remote.connected -> false
-#                     when the link drops           (fixtures/rung5-freeze.qml)
-#   pending reject  — a call() in flight at disconnect rejects (Remote.
-#                     _failPending)                (fixtures/rung5-pending.qml +
-#                                                   fixtures/rung5-hang-server.js)
-#   bad port        — the client host fails cleanly against an unreachable
-#                     device (no interface -> no proxies -> no UI)
+# The less happy ways between a device and its app:
+#   on the wire     fixtures/rung5-wire.js: types, arguments, errors, readonly, connecting again
+#   client gone     the device goes on without an error
+#   device gone     the values stay (rung5-freeze.qml), a call that waits fails (rung5-pending.qml)
+#   no device       the client ends with an error
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -80,9 +70,7 @@ perr="$tmpd/pending.err"
 grep -q 'RUNG5_PENDING_OK' "$perr" || { echo "FAIL: pending-call reject on disconnect"; cat "$perr"; exit 1; }
 
 # --- bad port (#10) ---
-# The client codegens its types from the device's interface, so an unreachable
-# device means there is nothing to render: exit nonzero with a clear message
-# rather than run a document whose types don't exist.
+# Without a device there are no types, so nothing to show: it ends with an error.
 berr="$tmpd/badport.err"
 QOREJS_CONNECT_TIMEOUT=3000 "$BIN" "$CLIENT" 127.0.0.1:1 fixtures/rung5-freeze.qml >"$berr" 2>&1
 bstatus=$?

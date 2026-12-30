@@ -33,8 +33,8 @@ function call(session, method, params) {
         setTimeout(function () { reject(new Error("no answer to " + method + " in 8 s")); }, 8000);
     });
 }
-// `gesture`: as if the user had done it. Not for a look at something: in a pane it would
-// allow what a browser refuses to a page nobody has touched, such as TodoMVC's autofocus.
+// `gesture`: as if the user had done it. Not to look at something: it would allow the page what
+// a browser refuses before the first click, such as the focus in TodoMVC.
 function evaluate(session, expr, gesture) {
     return call(session, "Runtime.evaluate", { expression: expr, returnByValue: true, userGesture: !!gesture, awaitPromise: true })
         .then(function (r) {
@@ -419,7 +419,7 @@ var steps = [
     function () { return act("page", "document.querySelectorAll('#files button')[1].click()"); },
     function () { return replace("'this.stick = true;'", "this.stick = missing;"); },
     function () { return pressPage("run"); },
-    function () { return until("page", "document.querySelectorAll('#output button').length > 0 && " + OUTPUT, "Wui hook mounted: hooks.js:15 ReferenceError: missing is not defined", "an error in a script of the page"); },
+    function () { return until("page", "document.querySelectorAll('#output button').length > 0 && " + OUTPUT, "Wui hook mounted: hooks.js:13 ReferenceError: missing is not defined", "an error in a script of the page"); },
     function () { return pressPage("reset"); },
     function () { return until("page", STATE, "running", "hooks as it was"); },
     function () { problems = []; },

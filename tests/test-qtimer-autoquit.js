@@ -1,8 +1,5 @@
 #!/usr/bin/env qorejs
-// Regression: a bare QTimer (no setTimeout safety, no signalToPromise)
-// must keep the loop alive while it's running. Previously JsTimer did not
-// retain the auto-quit tracker, so a script like this exited immediately
-// with rc=0 and the callback never fired.
+// A QTimer that runs keeps the process alive, without anything else that would.
 function fail(m) { console.error("FAIL:", m); exit(1); }
 
 var fired = 0;

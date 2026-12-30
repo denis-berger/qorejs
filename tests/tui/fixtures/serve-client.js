@@ -1,11 +1,6 @@
 #!/usr/bin/env qorejs
-// Scripted peer for test-serve-remote-ui.sh — a deterministic stand-in for the
-// interactive `qorejs --remote-ui` client, so the `--serve` binary mode can be
-// tested without a PTY. Connects to a --serve host, sends the §7.1 handshake,
-// waits for the served Screen's marker in the rendered ANSI, sends a framed 'q',
-// and confirms the host tore the session down (socket disconnect).
-//
-// argv[1] = port on 127.0.0.1. No async/await (V4, quirk #2).
+// A client for test-serve-remote-ui.sh, on the port argv[1], as `qorejs --remote-ui` but without a
+// terminal: handshake (§7.1), wait for the picture, send "q", and the host has to close.
 
 var { QTcpSocket } = require('qore:network');
 

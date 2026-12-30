@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// Byte-level pin of the !m_diffEnabled branch of present()'s force rule
-// (plan 011-tui-terminal-abstraction.md Slice B): with diffEnabled=false, a frame
-// following a 1-cell mutate is still a FULL emit (comparable in size to the
-// first full frame), never a sparse diff. Run under QOREJS_TTY=buffer; the
-// runner greps TERMINAL_NODIFF_OK off fd 2.
+// With diffEnabled: false all is drawn again, also when one character changes
+// (011-tui-terminal-abstraction.md). Run with QOREJS_TTY=buffer.
 Screen {
     id: root
     diffEnabled: false

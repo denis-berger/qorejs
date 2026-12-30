@@ -1,11 +1,6 @@
-// Headless (buffer-TTY) proof that a Tui Screen renders REMOTE device state.
-// Imports the Device proxy module (fed over a WebSocket by --serve-state) and
-// binds Labels to the streamed properties, exactly like examples/device/app.qml.
-// A Timer waits for the first streamed values, reads the captured frame, and
-// asserts the remote systemDescription + a live cpuTemperature appear in it.
+// A Screen shows what a device sends, as in examples/device/app.qml.
 //
-//   QOREJS_TTY=buffer qorejs --remote-state host:port \
-//     tests/tui/fixtures/rung5-tui.qml
+//   QOREJS_TTY=buffer qorejs --remote-state host:port tests/tui/fixtures/rung5-tui.qml
 import QtQml
 import Tui
 import Device
@@ -28,10 +23,8 @@ Screen {
     property var _poll: Timer {
         interval: 100; running: true; repeat: true
         onTriggered: {
-            // The capture is a concatenation of diff frames: cursor moves land
-            // between cells, so inter-word spaces vanish. Match diff-safe tokens:
-            // "synthetic" only comes from the remote dump, and a >=40.0 temp only
-            // from a streamed update (the initial local value is 0.0).
+            // Only what changes is drawn, so words are not next to each other. "synthetic" comes from
+            // the device alone, and so does a temperature of 40 or more: it starts with 0.
             var frame = root.ttyCapturedOutput();
             if (frame.indexOf("synthetic") >= 0 && /[4-8][0-9]\.0/.test(frame)) {
                 console.error("RUNG5_TUI_OK");

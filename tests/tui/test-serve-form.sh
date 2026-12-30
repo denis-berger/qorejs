@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Input over the screen seam, end to end: serve examples/tui/remote-form.qml and
-# drive it with a scripted ws peer that types, sends a readline chord (Ctrl-W),
-# Tabs through the focus ring and presses a button — asserting each step in the
-# ANSI that comes back. The other serve tests prove a FRAME arrives; this proves
-# keystrokes, chords and focus movement round-trip.
-# Doubles as the example's coverage (a Screen document cannot run under
-# tests/test-examples.js, which drives .js examples through QProcess).
+# Typing into a Screen that is elsewhere: examples/tui/remote-form.qml, filled in by
+# fixtures/serve-form-client.js.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

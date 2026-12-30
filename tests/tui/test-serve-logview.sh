@@ -1,20 +1,8 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# A LogView INSIDE a served document (plans/009-tui-remote.md §6.4). On this seam the
-# --remote-ui client renders ANSI and owns no widget tree, so a log pane can only
-# live server-side — where one process-global LogCore backs one engine per
-# client. The pane therefore scopes itself with LogView.originFilter, defaulting
-# to Log.origin.
-#
-# The regression this pins: origin tracking used to be switched on only inside
-# the QOREJS_SERVE_LOG branch, so with the wire channel OFF (the default, and the
-# normal way to use an on-screen pane) no record carried an origin, Log.origin
-# was empty, the filter was inert and every pane showed every client's records.
-# QOREJS_SERVE_LOG is deliberately NOT set here.
-#
-#   1. each client's pane is drawn with its own session name;
-#   2. each pane shows the record ITS OWN keystroke logged;
-#   3. no pane shows the other client's keystroke.
+# A LogView in a served document (plans/009-tui-remote.md §6.4): all clients share one log, and each
+# has to see its own session, name and keys, and nothing of the other. Without QOREJS_SERVE_LOG: it
+# must not depend on that.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

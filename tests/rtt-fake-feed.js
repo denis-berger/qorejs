@@ -1,17 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: network
-// Helper for test-rtt-cli-tap.sh — an RTT channel pipe that FEEDS a known byte
-// sequence, standing in for `openocd rtt server start <port> <channel>` with a
-// chatty device behind it.
-//
-// It must run in its OWN process: `tap` is asserted byte-exact against a file,
-// so the producer has to be outside the process under test (and a QTcpServer in
-// the same process would retain the EventTracker anyway — see rtt-fake-server.js).
-//
-// argv[1] = path to write the reference copy of the payload to. The captured
-// file must be identical to it, which is the whole claim `tap` exists to make.
-//
-// Prints the bound port on the first line, then serves until killed.
+// For test-rtt-cli-tap.sh: an RTT channel, as `openocd rtt server start <port> <channel>`, that
+// sends known bytes and writes the same to the file argv[1]. Prints its port and runs until
+// killed. Why it is a process of its own: rtt-fake-server.js.
 var { QTcpServer } = require("qore:network");
 
 var refPath = argv[1];
@@ -20,10 +11,7 @@ if (!refPath) {
     exit(1);
 }
 
-// An ANSI-coloured run (Zephyr's log backend colours its records) plus a
-// multi-byte UTF-8 sequence that is deliberately CUT between two writes: the
-// capture must contain both halves verbatim, with no reassembly, no stripping
-// and no replacement character.
+// Colours, and a character that is cut between two writes: both halves have to arrive as they are.
 //   "\x1b[32mhello\x1b[0m temp 25°C ok ✓\n"
 var PAYLOAD = [
     0x1b, 0x5b, 0x33, 0x32, 0x6d,                   // ESC [ 3 2 m

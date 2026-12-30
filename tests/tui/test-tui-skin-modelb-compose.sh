@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Model B (v0.11 Tier-2): composability + internal-child hiding on the
-# state-rich four (List/Table/Input/TextEdit).  Under a skin, the appearance
-# child is hidden from the QML `children` list and author children flow beside
-# the chrome.  inspect-based, run on a PTY.
+# fixtures/skin-modelb-compose.qml, on a real terminal.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

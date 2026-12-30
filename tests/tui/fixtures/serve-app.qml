@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// Minimal Screen served by `qorejs --serve` (test-serve-remote-ui.sh). Renders a
-// marker so the client can confirm a frame arrived, and emits `done` on 'q' so
-// the served session tears down (server closes the socket -> client sees a
-// disconnect). Never calls Qt.quit()/exit() — that would kill the whole --serve
-// host; signalling `done` lets the host tear this session down and resume.
+// For test-serve-remote-ui.sh: a text to wait for, and `done` with "q", after which the host closes
+// the connection. Qt.quit() would do the same.
 
 Screen {
     id: screen

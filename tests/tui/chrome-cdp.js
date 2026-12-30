@@ -1,20 +1,12 @@
 // requires: httpserver
-// Drive a headless Chrome over the DevTools protocol, in REAL time — for the
-// Wui smoke tests. `--dump-dom --virtual-time-budget` does not wait for
-// WebSocket traffic, so a page that renders only after a round trip (the Wui
-// env handshake, a deep link) is snapshotted before it exists — a flake, not a
-// page bug. Here we wait for the page's own readiness signal instead.
+// Loads a page in Chrome and waits until it is ready. --dump-dom does not wait for a WebSocket.
 //
 //   qorejs chrome-cdp.js <page-ws-url> <url> <WxH> <out.png|-> [until-js] [timeout-ms]
 //
-// <page-ws-url> is a target's webSocketDebuggerUrl (the runner opens one with
-// `curl -X PUT .../json/new`). Sizes the viewport, navigates, polls `until-js`
-// (default: the shell's data-wui-status is "open") and, once true, waits a
-// beat for the first paint, prints the page's outerHTML between DOM-BEGIN /
-// DOM-END lines and, unless out is "-", writes a PNG screenshot. Exit 1 on
-// timeout. The page's console calls print as `CONSOLE <type> <args>` lines
-// (outside the DOM block). exit() is deferred (quirk #7): every failure path
-// returns.
+// <page-ws-url> is the webSocketDebuggerUrl of a target (`curl -X PUT .../json/new`); without
+// `until-js` the page is ready when data-wui-status is "open". Prints the page between DOM-BEGIN and
+// DOM-END, what it wrote to its console as `CONSOLE <type> <args>`, and exits with 1 when the
+// time is up.
 var Q = require('qore:httpserver');
 
 var wsUrl = argv[1], url = argv[2], size = (argv[3] || "1280x800").split("x");
@@ -60,11 +52,8 @@ ws.connected.connect(function () {
          { width: Number(size[0]), height: Number(size[1]), deviceScaleFactor: 1, mobile: Number(size[0]) < 600 })
     .then(function () { return call("Page.enable"); })
     .then(function () { return call("Runtime.enable"); })
-    // CDP_USER=1: act like a person at the page — it counts as focused
-    // (document.hasFocus(); a headless page is not) and every evaluation as a
-    // user gesture, so a click from `until-js` carries transient activation.
-    // Chrome writes the clipboard only from a focused document within a fresh
-    // click (the capability elements, plans/020-wui.md §9.12a).
+    // CDP_USER=1: as if somebody sat at it. The page has the focus, and a click counts as one, which
+    // Chrome wants before it writes the clipboard (plans/020-wui.md §9.12a).
     .then(function () {
         return asUser ? call("Emulation.setFocusEmulationEnabled", { enabled: true }) : null;
     })

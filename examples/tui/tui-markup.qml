@@ -1,13 +1,10 @@
 import QtQml
 import Tui
 
-// Label.markup — a BBCode string that compiles to text + styled spans on
-// assignment (styled-text Layer 2). Tags: [b][dim][i][u][rev] (attrs),
-// [fg=#RRGGBB] [bg=#RRGGBB] (color), [/x] or [/] to close (lenient pop).
-// `[[` is a literal "["; unknown tags pass through verbatim. Nesting composes.
+// Label.markup: [b] [dim] [i] [u] [rev], [fg=#RRGGBB] and [bg=#RRGGBB], ended by [/x] or [/]. `[[` is
+// a "[", and what is no tag stays as it is.
 //
-// Run:  ./build/qorejs examples/tui/tui-markup.qml
-//   or:  ./build/qoreml -I build/qml examples/tui/tui-markup.qml
+//   qorejs examples/tui/tui-markup.qml
 
 Screen {
     Vbox {
@@ -18,7 +15,6 @@ Screen {
         Label { text: "press Ctrl-C to quit"; fg: 0x888888 }
         Label { text: "" }   // spacer
 
-        // Attribute tags.
         Label { markup: "[b]bold[/b]   [dim]dim[/dim]   [i]italic[/i]   [u]underline[/u]   [rev]reverse[/rev]" }
 
         Label { text: "" }

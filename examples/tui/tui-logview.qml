@@ -3,13 +3,11 @@ import Tui
 import Log
 import LogView
 
-// Live log viewer: a timer emits records across categories and levels; the
-// LogView tails them in color (dbg=grey, inf=default, wrn=yellow, err=red),
-// timestamped. It binds to the Log ring via the Log.logged change signal — no
-// polling. Press 'q' to quit; it also self-exits after ~6s so it stays
-// CI-friendly (test-examples runs it headless).
+// A log that grows, in a LogView:
 //
 //   qorejs examples/tui/tui-logview.qml
+//
+// "q" ends it, or 6 seconds, for the tests.
 Screen {
     id: root
     property int n: 0
@@ -30,11 +28,9 @@ Screen {
         }
     }
 
-    // A fullscreen LogView owns the terminal, so mute the implicit stderr chain
-    // (else each record's raw stderr write smears the alt-screen — plan §7).
+    // On stderr the records would be in the middle of the picture.
     Component.onCompleted: Log.muteChain(true)
 
-    // Emit a record every 250ms, cycling categories and levels.
     Timer {
         interval: 250; running: true; repeat: true
         onTriggered: {

@@ -1,14 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: httpserver network
-// HttpServer.setWebSocketAuth — the upgrade gate (the auth seam both remote
-// seams sit on). Refusing here costs nothing downstream: no socket wrapper, no
-// engine, no Session is ever created for an unauthenticated peer.
-//
-// Asserts: the handler sees the handshake headers; a `false` verdict refuses; a
-// {status,reason} verdict refuses; a throwing handler refuses (fail closed); an
-// accepted peer still gets a working socket, whose requestHeaders() carries the
-// same handshake headers the gate saw (how a ws() handler learns WHO the gate
-// admitted — the browser session cookie path, plans/020-wui.md §9.9a gap 2).
+// HttpServer.setWebSocketAuth(): it sees the headers and says yes or no, `false` or {status, reason}.
+// If it throws, that is a no. Nothing is made for somebody who is refused; the socket of the others
+// has the same headers in requestHeaders().
 var { HttpServer, WebSocket } = require('qore:httpserver');
 var { QTcpSocket } = require('qore:network');
 

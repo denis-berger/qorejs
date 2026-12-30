@@ -1,14 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: jlink network
-// examples/rtt-cli.js — the `rtt` hierarchical CLI (plans/023-rtt-cli.md), driven
-// IN-PROCESS: the example exports build(host), so the verbs run against a fake
-// host that captures output instead of writing to stdout and exiting.
-//
-// No hardware and no openocd: the TCP transport talks to local QTcpServers, and
-// the "no library" path is provoked with an explicit library-path that cannot
-// load (an explicitly named path is authoritative — the search does not fall
-// through to /opt/SEGGER — which is the only way a machine that HAS the library
-// can test the absent case).
+// examples/rtt-cli.js: its build(host) with a host that keeps the output. The devices are
+// QTcpServers here. For "there is no library" library-path names one that does not load: then
+// /opt/SEGGER is not searched, and the test does the same on a computer that has it.
 var { QTcpServer } = require("qore:network");
 var rttCli = require("../examples/rtt-cli");
 
@@ -16,8 +10,7 @@ function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 setTimeout(function () { console.error("FAIL: timed out"); exit(1); }, 15000);
 
-// A host that records instead of printing/exiting (the one-shot host's contract,
-// minus the process effects).
+// Keeps the output, where the real one prints and exits.
 function fakeHost() {
     var h = {
         modal: false,
@@ -41,28 +34,24 @@ for (var i = 0; i < verbs.length; i++)
 assert(help.indexOf("session") >= 0 && help.indexOf("status") >= 0,
        "root help lists the submenus: " + help);
 
-// Custom verbs on a CONTAINER root (the cli.js extension this needs) — without
-// it the root would have to be a singleton and lose /session + /status.
+// A container with verbs: a singleton would have no /session and /status.
 assert(t1.core.root.kind === "container", "the root is a container");
 assert(t1.core.node("/session") !== null, "/session exists");
 assert(t1.core.node("/status") !== null, "/status exists");
 
-// Verb help comes from the declaration (the second cli.js extension).
 assert(t1.core.dispatch("probe ?").indexOf("exits 0 only when connected") >= 0,
        "probe ? explains itself");
 assert(t1.core.dispatch("tap ?").indexOf("RAW capture") >= 0, "tap ? explains itself");
 assert(t1.core.dispatch("nosuchverb ?").indexOf("no help") >= 0,
        "an unknown verb still says 'no help'");
 
-// A typo'd option is refused, not silently ignored — in a debug tool a quietly
-// dropped `chanel=1` is worse than a failure.
+// A word that is wrong is an error: without a word, `chanel=1` would lead to the wrong place.
 var typo = t1.core.dispatchOk("probe chanel=1");
 assert(typo.ok === false, "an unknown option is refused");
 assert(typo.text.indexOf("chanel") >= 0, "the refusal names it: " + typo.text);
 assert(t1.core.dispatchOk("tap channel=1 nosuch=2").text.indexOf("nosuch") >= 0,
        "a verb's own options are accepted, a typo beside them is not");
 
-// Tab completion reaches the custom verbs.
 var comp = t1.core.complete("pro", 3);
 assert(comp.candidates.indexOf("probe") >= 0, "completion offers 'probe'");
 
@@ -79,7 +68,6 @@ var profile = t1.core.dispatch("/session export");
 assert(profile.indexOf("device=NRF52840_XXAA") >= 0, "export carries the device");
 assert(profile.indexOf("speed=8000") >= 0, "export carries the speed");
 
-// The saved profile replays into a FRESH tree — the connection profile claim.
 var h2 = fakeHost();
 var t2 = rttCli.build(h2);
 assert(t2.config().device === "", "a fresh tree starts from the defaults");
@@ -96,9 +84,7 @@ assert(probeRes.ok === false, "probe against an absent library is a failure (exi
 var report = h3.outs.join("\n");
 assert(report.indexOf("connected") >= 0 && report.indexOf("transport") >= 0,
        "probe prints a key/value table:\n" + report);
-// grep-able: one key per line, key first. The pin is authoritative — the search
-// does not fall through to /opt/SEGGER — so this never touches a real probe,
-// which is what makes the case testable on a machine that HAS the library.
+// One key for each line, to grep for.
 assert(/^connected +false$/m.test(report), "connected is greppable:\n" + report);
 assert(report.indexOf("/nonexistent/libjlinkarm.so") >= 0,
        "the error row names the library path that was pinned:\n" + report);
@@ -113,7 +99,7 @@ shellSrv.newConnection.connect(function () {
         var got = shellPeer.readAll().toString();
         assert(got === "kernel version\n",
                "exec sent the command byte-exact, got " + JSON.stringify(got));
-        // A Zephyr shell ECHOES what it receives, then answers in colour.
+        // As a Zephyr shell does: what it got, then the answer.
         shellPeer.write("kernel version\r\n");
         setTimeout(function () {
             shellPeer.write("\x1b[32mZephyr version 4.4.1\x1b[0m\r\n");
@@ -132,14 +118,12 @@ assert(h4.outs.join("\n").indexOf("connected           true") >= 0 ||
        /^connected +true$/m.test(h4.outs.join("\n")),
        "probe reports connected:\n" + h4.outs.join("\n"));
 
-// /status is the LIVE session reflected from its Q_PROPERTYs — a different node
-// from /session (config the user typed vs state the device reports).
+// /session is what the user wants, /status what the device says.
 var status = t4.core.dispatch("/status print");
 assert(status.indexOf("connected") >= 0, "/status lists the live properties");
 assert(status.indexOf("true") >= 0, "/status shows the live connected state");
 
-// exec: the reply arrives asynchronously; the verb returns at once and settles
-// through host.finish().
+// The answer comes later, by host.finish().
 var execRes = t4.core.dispatchOk("exec cmd=kernel version");
 assert(execRes.ok === true, "exec dispatch returns ok: " + JSON.stringify(execRes));
 assert(h4.held === true, "exec held the event loop");
@@ -155,10 +139,8 @@ setTimeout(function () {
            "ANSI was stripped for a clean grep, got " + JSON.stringify(reply));
 
     // --- 5. inside the modal shell, `tui` runs as a fullscreen modal ---------
-    // cli.runTui owns the controlling terminal, so the TUI cannot be a second
-    // InlineRegion: the verb asks the front-end for a modal (core.openModal)
-    // instead. A fake handler stands in for lib/cli-tui.qml, so this needs no
-    // terminal at all.
+    // The prompt has the terminal, so the verb asks for a modal. Here somebody else takes the
+    // request than lib/cli-tui.qml.
     var hm = rttCli.modalHost({});
     var tm = rttCli.build(hm);
     var reqs = [];
@@ -171,9 +153,7 @@ setTimeout(function () {
     assert(/RttShell\.qml$/.test(reqs[0].url),
            "the modal document is RttShell.qml, not the InlineRegion host: " +
            reqs[0].url);
-    // split has no scrollback to write to while the region is fullscreen, so it
-    // degrades to mix — visibly, in the verb's own output. The same holds for
-    // both, whose scrollback half would otherwise be dropped quietly.
+    // Nothing to scroll in full screen: "split" and "both" become "mix", and say so.
     assert(reqs[0].props.mode === "mix", "split degraded to mix, got " +
            reqs[0].props.mode);
     assert(tuiRes.text.indexOf("mix") >= 0,
@@ -187,8 +167,7 @@ setTimeout(function () {
     assert(explicit.ok === true && reqs[2].props.mode === "mix",
            "an explicit mix is passed through unchanged");
     assert(explicit.text === "", "no note when nothing degraded");
-    // Verb-own int options skip the schema check, so a non-numeric scrollback
-    // must be refused here — a NaN reaches QML as 0 (zero history), silently.
+    // The schema does not check it, and NaN would be 0 lines in QML.
     var bad = tm.core.dispatchOk("tui scrollback=abc");
     assert(bad.ok === false, "a non-numeric scrollback is refused");
     assert(JSON.stringify(bad).indexOf("scrollback") >= 0,

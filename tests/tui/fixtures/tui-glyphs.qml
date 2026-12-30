@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// v0.11 glyph layer: the chrome-character sibling of the color palette.  Proves
-// each glyph role swaps its preset chars via a Theme (border/button/toggle/
-// scrollbar/marker), the tree-walk cascade, and the `unicode:false` ASCII
-// fallback in an isolated subtree.  Assertions read the rendered char grid
-// (root.inspect()); results go to stderr so the live frame is not corrupted.
+// The characters of a Theme for borders, buttons, checkboxes, scrollbars and markers, for all items
+// below it, and ASCII with `unicode: false`. On stderr.
 Screen {
     id: root
 

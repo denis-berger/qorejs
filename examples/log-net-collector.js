@@ -1,16 +1,10 @@
 #!/usr/bin/env qorejs
-// log-net-collector.js — a dev-box log COLLECTOR for the Log.Net network
-// sink. It is a plain qore:network TCP server that prints every JSONL record
-// devices push to it. Pair it with `log-net-forward.js` (connect-mode devices
-// dial IN here) to see the "many headless targets -> one collector" workflow.
+// Prints the log of every device that connects, one line of JSON for each record:
 //
-//   Terminal 1:  qorejs examples/log-net-collector.js 9099
-//   Terminal 2:  qorejs examples/log-net-forward.js 127.0.0.1 9099
+//   qorejs examples/log-net-collector.js 9099 [--once]      # --once: until the first one is gone
+//   qorejs examples/log-net-forward.js 127.0.0.1 9099
 //
-// The collector is NOT part of Log.Net — the sink only SENDS; a collector is
-// whatever receives (this, `nc -l -k 9099`, rsyslog, an aggregator). Stop with
-// Ctrl-C, or pass `--once` to exit after the first client disconnects (used by
-// the driver test).
+// `nc -l -k 9099` or rsyslog would do as well.
 var { QTcpServer } = require('qore:network');
 
 var port = parseInt(argv[1]) || 9099;
@@ -36,7 +30,7 @@ server.newConnection.connect(function () {
             var line = buf.slice(0, nl);
             buf = buf.slice(nl + 1);
             if (!line.length) continue;
-            // Pretty-print JSONL records; fall back to raw for the `line` format.
+            // Not JSON with format "line".
             try {
                 var r = JSON.parse(line);
                 console.log("[" + peer + "] " + r.level + " " + r.cat + ": " + r.msg

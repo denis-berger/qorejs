@@ -1,9 +1,6 @@
 #!/usr/bin/env qorejs
-// Log.callbackBackend() + Log.inject() — the two halves of the script-facing
-// backend seam (plans/done/010-qml-logging.md §5.2, used by the tui-remote log channel,
-// plans/009-tui-remote.md §6.4). No network: a callback backend collects records
-// in-process, and injected records are asserted to reach it exactly like
-// locally-logged ones.
+// Log.callbackBackend() and Log.inject() (plans/done/010-qml-logging.md §5.2): a record that is
+// put in reaches a backend like any other.
 
 function fail(msg) { console.error("FAIL:", msg); exit(1); }
 
@@ -52,11 +49,8 @@ setTimeout(function () {
     });
     if (inHistory.length !== 1) fail("injected record missing from history()");
 
-    // Log.removeBackend: the undo for a backend whose owner is TRANSIENT (a
-    // per-connection subscription on a server — tui-remote §6.4 gives every
-    // peer its own). addBackend took ownership, so this is the only way to
-    // give it back; the JS handle is dangling afterwards and must not be
-    // touched again.
+    // Log.removeBackend(), for a backend that belongs to a connection. It is deleted, so the variable
+    // must not be used after that.
     Log.removeBackend(cb);
     var countAtRemoval = got.length;
     Log.get("app").inf("after removal");

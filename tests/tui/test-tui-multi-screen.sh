@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# §6 (plans/011-tui-terminal-abstraction.md): s_active singleton -> registry.
-# Two Screens now coexist on one event loop. Under QOREJS_TTY=buffer both roots
-# select a BufferAnsiTty (ownsControllingTerminal()==false), so the relaxed
-# one-controlling-terminal-per-process guard admits the second instead of
-# throwing. Proves: second Screen constructs, both render into independent
-# captured buffers, and input to A does not leak to B. Marker on fd 2.
+# fixtures/multi-screen.qml: two Screens in one process (plans/011-tui-terminal-abstraction.md §6).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

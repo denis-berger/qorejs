@@ -1,25 +1,12 @@
 #!/usr/bin/env qorejs
-// TUI Composition (v0.11, Tier 2 — Model B) — put children INSIDE a widget.
+// Items inside of a widget:
 //
-//   run:  qorejs examples/tui/tui-compose.qml
+//   qorejs examples/tui/tui-compose.qml
 //
-// Under Model B a widget is a paint + a container: its own chrome is drawn by
-// an internal appearance child, and any children YOU place inside it flow
-// beside that chrome (a `flexDirection: Row`).  So `Button { Spinner {} }` is a
-// button whose label sits next to a live spinner — no new widget type needed.
-// The button still behaves like a button (Enter/Space/click → clicked).
-//
-//   - The first button embeds a Spinner that animates while the app runs.
-//   - The second embeds a colored Label badge.
-//   - The "Layout knobs" row shows you can place children where you want:
-//       * the widget is a normal flex container, so `flexDirection: Tui.Column`
-//         stacks children BELOW the chrome instead of beside it;
-//       * a child with explicit `x`/`y` is positioned absolutely and overlaps
-//         the chrome wherever you put it.
-//     (The chrome is always the first flow child; to reorder around it — or to
-//     wrap a child inside the brackets — you author the look as a Skin instead.)
-//   - Tab / arrows move focus; Enter/Space "clicks" (the counter updates).
-//   - Ctrl-C quits.
+// A widget is a container, and what it draws is its first child. So `Button { Spinner {} }` has a
+// spinner beside its text, and is a button as before. With `flexDirection: Tui.Column` the
+// children go below, with x and y anywhere, also on top. To put something inside of the
+// brackets takes a Skin (tui-skin.qml).
 
 import QtQml
 import Tui
@@ -43,7 +30,6 @@ Screen {
             spacing: 2
             padding: 1
 
-            // A button with a live Spinner child — a "working…" button.
             Button {
                 id: workBtn
                 text: "Working"
@@ -52,7 +38,6 @@ Screen {
                 Spinner { style: Spinner.Dots; running: true }
             }
 
-            // A button with a colored Label "badge" child.
             Button {
                 text: "Inbox"
                 focus: true
@@ -69,7 +54,7 @@ Screen {
             spacing: 2
             padding: 1
 
-            // Default: children flow BESIDE the chrome (flexDirection: Row).
+            // Beside it, the default.
             Button {
                 text: "Beside"
                 focus: true
@@ -77,7 +62,7 @@ Screen {
                 Label { text: " ←me"; fg: 0x88ccff }
             }
 
-            // Stacked: flexDirection "column" puts the child OVER/under the chrome.
+            // Below it.
             Button {
                 text: "Stacked"
                 focus: true
@@ -86,7 +71,7 @@ Screen {
                 Label { text: "↑ above"; fg: 0x88ccff }
             }
 
-            // Absolute: an explicit x/y child floats over the chrome, out of flow.
+            // On top of it.
             Button {
                 text: "Overlap"
                 focus: true

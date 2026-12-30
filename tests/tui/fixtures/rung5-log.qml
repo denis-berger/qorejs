@@ -1,13 +1,8 @@
-// Rung-5 log channel (plans/009-tui-remote.md §6.4) — the device's log records ride
-// the state socket and are INJECTED into the client's own Log, so they appear in
-// Log.history() beside the client's own, under a "dev." category prefix.
+// The log of the device is in Log.history() here, its categories with "dev." before them (§6.4):
 //
 //   qorejs --remote-state host:port tests/tui/fixtures/rung5-log.qml
 //
-// Proven here: a device-side console.log (category inferred from device.qml →
-// "device", quirk #35) reaches this process as "dev.device" with its level,
-// message and device timestamp intact. The record is provoked, not waited for:
-// toggleLed() makes the device log "device: ledOn -> …" on its own console.
+// toggleLed() writes one, "device: ledOn -> …", which has to arrive with its level and time.
 import QtQml
 import Log
 import Device

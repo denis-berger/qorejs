@@ -1,9 +1,6 @@
-// Modal confirm (plans/020-wui.md §9.15a), driven by wui-dom-check.js dialog.
-// Served under --broadcast so one mode covers both routings: the modal that
-// answers a viewer's click opens on that viewer only (acting-peer), while a
-// document-initiated showModal() — a delegate's Component.onCompleted, before
-// the node is in any browser — is broadcast after the first peer's dump. A
-// showModal() on a non-dialog is an author error: warned, refused, harmless.
+// showModal() with --broadcast (plans/020-wui.md §9.15a): in a click it is for whoever clicked, by the
+// document for all, also before the element is in any browser. For what is no dialog it is a
+// warning.
 import QtQml
 import Wui
 

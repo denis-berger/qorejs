@@ -1,14 +1,8 @@
-// Shared fake-`rtt server` scaffolding for the headless RTT checks
-// (rtt-tui-check.js, rtt-modal-check.js): two local QTcpServers standing in
-// for openocd's per-channel `rtt server` pipes, the canned Zephyr ANSI
-// fixtures the panes must render, and the verdict plumbing.
+// For rtt-tui-check.js and rtt-modal-check.js: two QTcpServers as the channels of `rtt server` of
+// openocd, and what a Zephyr device would print, in colour.
 //
-// say() routes the verdict through a QFile on /dev/stdout: under the buffer
-// tty the region owns stdout formatting, and a fullscreen fixture may mute the
-// console chain. fail() THROWS after latching exit(1) — exit() is DEFERRED
-// (V4 quirk #7), so a fail that merely returns lets the rest of the callback
-// and every later timer keep running and print a false green (the shell grep
-// reads success that never happened).
+// say() writes to /dev/stdout as a file, since the region has the console. fail() throws after
+// exit(1): the process ends later (quirk #7), and what follows would still report a success.
 
 function say(m) {
     var f = new QFile("/dev/stdout");

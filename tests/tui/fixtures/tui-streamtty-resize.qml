@@ -2,12 +2,8 @@ import QtQml
 import Tui
 import Qore.Network
 
-// StreamTty in-band resize (§7.1). A Screen backed by a TcpSocket (ttyDevice)
-// handshakes at 30x10, then the loopback client sends a RESIZE frame to 50x15.
-// The Screen asserts its OWN columns/rows in onColumnsChanged (a bound Label
-// would lag the paint by one frame — the host's own Q_PROPERTYs are the source
-// of truth). Proves the handshake size is honored AND a mid-session resize frame
-// drives a re-render through the same sizeChanged relay as SIGWINCH.
+// A Screen on a socket: 30x10 by the handshake, then 50x15 by a RESIZE frame (§7.1). Its own columns
+// and rows are checked, as a Label would be a picture behind.
 
 // qorejs control frame: [type:u8][len:u32 BE][payload] (header all <0x80). Defined
 // as a Screen method — QML disallows a top-level function before the root object.

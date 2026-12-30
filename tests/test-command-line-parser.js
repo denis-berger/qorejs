@@ -1,10 +1,6 @@
 #!/usr/bin/env qorejs
-// QCommandLineParser / QCommandLineOption — option & flag parsing, plus the
-// non-exiting query API. The auto-exit behavior of process() (--help/--version
-// → stdout + exit 0, parse error → stderr + exit 1) is covered by
-// tests/test-command-line-parser.sh; the synchronous .js harness can't observe
-// a deferred exit (CLAUDE.md quirk #7). Here we drive parse() directly and
-// assert via isSet/value/positionalArguments/errorText/helpText.
+// QCommandLineParser with parse(), which never ends the process. process() does:
+// test-command-line-parser.sh.
 var t = require("../lib/test");
 
 t.run("flag: long + short names register and isSet", function () {

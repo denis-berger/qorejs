@@ -1,15 +1,10 @@
 import QtQml
 import Tui
 
-// Byte-level pin of TuiTerminal::present() force rule on InlineBottom
-// (plan 011-tui-terminal-abstraction.md Slice B). Captures the actual wire bytes
-// via BufferAnsiTty and asserts the three "stale-diff" causes:
-//   - first frame        -> FULL (region-top ED erase prefix + emitFull)
-//   - 1-cell mutate      -> DIFF (shorter; NO erase prefix)
-//   - ttyResize (region) -> FULL again (erase prefix returns)
-// Signals pass/fail via the process EXIT CODE (Qt.exit), not console.* —
-// InlineRegion installs tuiMessageHandler, which routes console output into
-// the scrollback instead of fd 2. Run under QOREJS_TTY=buffer.
+// When an InlineRegion is drawn as a whole, and when only what changed
+// (011-tui-terminal-abstraction.md): whole the first time and after a resize, with an erase
+// before it. Run with QOREJS_TTY=buffer. The exit code is the result: console.* would go into the
+// region.
 InlineRegion {
     id: root
     regionHeight: 3

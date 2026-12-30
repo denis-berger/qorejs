@@ -1,47 +1,36 @@
-// The real device — runs headless under `qorejs --serve-state`.
-// A plain QtObject whose Q_PROPERTYs/signal/function become a real QMetaObject
-// (tui-remote §5.2). Nothing here knows about the wire; --serve-state
-// introspects it via repl.interfaceOf and streams its state.
+// A device for `qorejs --serve-state`: its properties, signals and functions are what a client sees
+// (docs/tui/15-device-state.md). It knows nothing of the network.
 import QtQml
 
 QtObject {
     id: root
 
-    // The name clients see the proxy type under. A QML document's runtime
-    // metaobject is called "QObject_QML_<n>", so the device names itself here
-    // (--serve-state falls back to the file stem).
+    // The name of the type for clients. Without it: the name of the file.
     objectName: "SystemInfo"
 
-    // Streamed, read-only state.
     property string systemDescription: "qorejs device (synthetic)"
     property real cpuTemperature: 40.0
 
-    // Immutable identity — a genuinely read-only property: a remote `set` on it
-    // must be refused (the metaobject IS the ACL, §10.7).
+    // Nobody can set this one.
     readonly property string model: "CM4"
 
-    // Two-way state: the client may write this (see the `set` frame path).
+    // A client can set this one.
     property bool ledOn: false
 
-    // Fired past a threshold — proves SignalEmission -> client onXyz.
+    // onTemperatureAlarm in the client.
     signal temperatureAlarm(real temp)
 
-    // Remotely callable — proves MethodCall -> MethodReturn (a Promise client-side).
+    // For clients: a call returns a Promise there.
     function toggleLed() { ledOn = !ledOn; return ledOn }
     function getLed() { return ledOn }
     function echo(a, b) { return a + ":" + b }        // arg round-trip
     function boom() { throw new Error("kaboom") }      // rejects the client Promise
 
-    // Document-internal: the leading `_` keeps it OFF the wire. The convention
-    // has to cover methods, not just properties — the published method list is
-    // an ACL, and a device's private helpers (a file reader, a raw poke) are
-    // exactly what must not become callable by a remote peer.
+    // `_`: not for clients. Functions of the device itself, such as one that reads a file, need it.
     function _secret() { return "never reachable from a client" }
 
-    // Synthetic temperature ramp so the POC needs no real /sys hardware. Sawtooth
-    // 40->85 stepping 5°C/500ms; crosses 80 once per cycle -> one alarm.
-    // console.log here runs in the SERVE process, so it prints on the server's
-    // console (quirk #8/#35: QML console.* -> stdout via the message handler).
+    // From 40 to 85, 5 degrees each 500 ms: an alarm each time it gets above 80. The log is on the
+    // terminal of the server.
     property var _tick: Timer {
         interval: 500; running: true; repeat: true
         onTriggered: {

@@ -1,16 +1,9 @@
-// Raw client for the per-peer log-grant test (plans/021-remote-authz.md §4.4).
-// Authenticates as a principal, then sends a logfilter that tries to subscribe
-// to the device's "qml" heartbeat — which the principal's category grant must
-// CLAMP. A peer whose grant is empty receives nothing despite asking; one whose
-// grant allows it receives the heartbeats.
+// A client by hand that asks for the log of a device, of which its login may see only a part
+// (plans/021-remote-authz.md §4.4). The device writes to "qml" all the time.
 //
 //   qorejs rung5-authz-log.js <host:port> <expect> <token> [filtersJSON]
-//     expect = none  ⇒ assert ZERO log frames (grant denied the category)
-//     expect = some  ⇒ assert >=1 log frame (grant allowed it)
-//     filtersJSON    ⇒ the `filters` object to subscribe with (default: the
-//                      heartbeat category plus "*", i.e. ask for everything)
-//
-// No async/await (V4, quirk #2).
+//     expect = none | some    whether records may arrive
+//     filtersJSON             what to ask for (default: all)
 var { WebSocket } = require('qore:httpserver');
 
 var bind = argv[1] || "";

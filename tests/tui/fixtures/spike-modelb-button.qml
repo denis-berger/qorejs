@@ -1,15 +1,8 @@
 import QtQml
 import Tui as T
 
-// SPIKE (Model B) — proves the canonical-host + appearance-delegate Button:
-//   1. BINDING-faithful: text bound to a property tracks live mutation (the
-//      exact case the replacement model froze in SPIKE-2).
-//   2. COMPOSABLE: an author child (Label) renders beside the button chrome.
-//   3. SKIN-SWAP: a skinned Button draws a different appearance, the QML
-//      appearance reading the canonical host via the injected `host`.
-// Handler/mouse faithfulness is already covered by the green PTY tests
-// (test_tui_button_click/space/focus, test_tui_mouse_mode).
-// Results to stderr so the alt-screen frame is not corrupted.
+// A Button that a skin draws: it follows a binding of `text`, a child is drawn beside it, and another
+// skin looks different. On stderr, to keep the picture whole.
 T.Screen {
     id: root
     property string dyn: "AAA"

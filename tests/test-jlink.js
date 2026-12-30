@@ -1,14 +1,11 @@
 #!/usr/bin/env qorejs
 // requires: jlink
-// Test the Qore.JLink skeleton (plans/done/022-rtt-terminal.md rung 0): the require door,
-// enum passthrough, and — the point of this file — that a MISSING libjlinkarm.so
-// is a graceful runtime fact and never a throw (design §D4).
+// Qore.JLink without its library: no error, it only says that there is none
+// (plans/done/022-rtt-terminal.md §D4).
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
-// Pin the library search at a path that cannot exist, BEFORE anything triggers a
-// load. This machine may well have a real /opt/SEGGER install, and an explicit
-// path is authoritative precisely so this test can't fall through to it and pass
-// for the wrong reason.
+// Before anything loads it: a path that is named is the only one, so that /opt/SEGGER of this
+// computer is not found.
 Sys.setenv("QOREJS_JLINK_LIB", "/nonexistent/libjlinkarm.so");
 
 const { RttSession } = require("qore:jlink");

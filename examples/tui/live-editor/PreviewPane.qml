@@ -8,11 +8,8 @@ Canvas {
     property var previewObject: null
     property string lastError: ""
 
-    // Theme applied to the previewed content only. The created preview object
-    // is a child of this Canvas, so it (and its widgets) resolve theme roles
-    // up the tree to here — restyling the live view without touching the
-    // editor chrome. Empty name = no theme (terminal default), so the preview
-    // renders exactly as before until a palette is picked.
+    // The preview is a child of this Canvas, so the theme is for it and not for the editor.
+    // "" is none: the colours of the terminal.
     property string themeName: ""
     theme: Theme { name: previewRoot.themeName }
 
@@ -24,11 +21,8 @@ Canvas {
         previewRoot.drawText(1, 1, "typing...", 0x888888);
     }
 
-    // Returns true if sourceQml looks complete enough to hand to
-    // Qt.createQmlObject without crashing the QQmlThread on certain
-    // incomplete inputs. Qt 6.8's type compiler segfaults (instead of
-    // returning an error) on dangling dots, colons, and other partial
-    // property-access expressions.
+    // Is it complete enough for Qt.createQmlObject()? The type compiler of Qt 6.8 crashes on an
+    // expression that ends in "." or ":", where it should report an error.
     function qmlLooksComplete(sourceQml) {
         var depth = 0;
         for (var i = 0; i < sourceQml.length; i++) {
@@ -37,9 +31,6 @@ Canvas {
         }
         if (depth !== 0) return false;
 
-        // Reject any line that ends with '.' or ':' (trailing property
-        // access or binding with no value). The QQmlThread crashes on
-        // these instead of producing a parse error.
         var lines = sourceQml.split('\n');
         for (var j = 0; j < lines.length; j++) {
             var trimmed = lines[j].replace(/\s+$/, '');

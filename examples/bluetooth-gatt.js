@@ -1,25 +1,16 @@
 #!/usr/bin/env qorejs
-// GATT walk — connect to one BLE peripheral, list its services and
-// characteristics, read the first readable characteristic, and watch the
-// first notifiable one for a few seconds using the raw Qt CCCD recipe
-// (write 0x0100 to the Client Characteristic Configuration descriptor).
-// The GATT-client half of dendrite's ble_console.py, in one file.
+// Connects to a BLE device, lists its services and characteristics, reads the first one that
+// can be read and watches the first one that notifies.
 //
 //   qorejs examples/bluetooth-gatt.js <target> [watch-ms] [service...]
 //
-// <target> is an address (AA:BB:CC:DD:EE:FF), an advertised service UUID
-// (16-bit "fff0" or full), or else the advertised name. Phones advertise
-// from a rotating random address, so match them by name or service.
-// [service...] limits the walk to those services (16-bit or full UUIDs).
+// <target> is an address (AA:BB:CC:DD:EE:FF), a service UUID ("fff0" or all of it) or a name.
+// A phone changes its address: take the name or a service. [service...] limits what is listed.
 //
-// Details are discovered one service at a time with SkipValueDiscovery:
-// a full discovery reads every readable value, and a service the peer
-// guards (Android's LE Audio services want pairing) stalls that read
-// until BlueZ drops the whole link.
+// One service at a time and with SkipValueDiscovery: otherwise Qt reads every value, and one
+// that wants pairing, as on Android, stalls until BlueZ ends the connection.
 //
-// Note (Qt semantics): writes with WriteWithoutResponse never emit
-//   characteristicWritten; mtu() is -1 on Linux (the BlueZ D-Bus backend
-//   does not expose the negotiated ATT MTU — size writes defensively).
+// With Qt on Linux, mtu() is -1, and a write without response never emits characteristicWritten.
 const { QBluetoothDeviceDiscoveryAgent, Bluetooth,
         QLowEnergyService } = require("qore:bluetooth");
 
@@ -31,7 +22,7 @@ if (!want) {
     exit(1);
 }
 
-// Qt prints UUIDs braced and lower-case; expand 16/32-bit SIG short forms.
+// Qt writes them in braces and lower case, in full.
 function fullUuid(s) {
     s = s.toLowerCase().replace(/[{}]/g, "");
     if (/^[0-9a-f]{4}$/.test(s)) s = "0000" + s;
@@ -52,11 +43,9 @@ function matches(d) {
     return d.name === want;
 }
 
-// 1. Scan until the target advertises (Bluetooth.central needs a device
-//    handle — the connect path keys off the discovered QBluetoothDeviceInfo).
-//    deviceUpdated too: a name or service list can arrive in a later packet.
-//    State is declared up here: start() emits deviceFound synchronously for
-//    devices BlueZ has cached, and V4 has no TDZ (quirk #38).
+// 1. Scan for it: to connect takes the QBluetoothDeviceInfo. A name or service may come in a later
+//    packet (deviceUpdated). The variables are declared first, since start() emits deviceFound at
+//    once for devices BlueZ knows.
 const agent = new QBluetoothDeviceDiscoveryAgent();
 let target = null;
 let leaving = false;
@@ -149,7 +138,7 @@ function walkServices(ctrl) {
     next(0);
 }
 
-// 3. Read the first readable characteristic (values were skipped above).
+// 3. Read (the values were skipped above).
 function readFirst(ctrl, walked) {
     for (let i = 0; i < walked.length; i++) {
         const svc = walked[i];
@@ -172,7 +161,7 @@ function readFirst(ctrl, walked) {
     watchFirstNotifiable(ctrl, walked);
 }
 
-// 4. Watch the first notifiable characteristic of the services walked.
+// 4. Watch: 0x0100 in its Client Characteristic Configuration switches notifications on.
 function watchFirstNotifiable(ctrl, walked) {
     for (let i = 0; i < walked.length; i++) {
         const svc = walked[i];

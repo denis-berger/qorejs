@@ -1,26 +1,14 @@
 #!/usr/bin/env qorejs
-// A minimal HTTP server. Registers GET/JSON/POST/status routes, listens on an
-// ephemeral port, then self-fetches each one through the Qore.Network client
-// (QNetworkAccessManager) to show a full round-trip.
+// An HTTP server, and requests to it from the same script.
 //
-// Handler return values:
-//   - string                       -> 200 text/plain
-//   - {status, body, headers, type}-> explicit response
-//   - plain object                 -> 200 application/json
-//   - undefined/null               -> 204
-//   - Promise<any-of-the-above>    -> async: connection stays open until it
-//                                     settles (a rejected Promise -> 500)
+// What a handler returns:
+//   - string                        -> 200 text/plain
+//   - {status, body, headers, type} -> that response
+//   - plain object                  -> 200 application/json
+//   - undefined/null                -> 204
+//   - a Promise of one of these     -> later; rejected, it is a 500
 //
-// Paths may contain <arg> captures; each arrives as an extra handler arg and on
-// req.params (e.g. GET /users/<arg> -> function (req, id) {...}).
-//
-// server.serveStatic(dir, urlPrefix) serves files for unmatched paths under the
-// prefix (explicit routes win; a directory request serves index.html).
-//
-// server.stream(method, path, handler) gives the handler a chunked responder
-// (res.writeHead / res.write / res.end) for incremental streaming responses.
-//
-// Requires the httpserver + network plugins (both default ON).
+// Needs the plugins httpserver and network.
 
 var { HttpServer } = require('qore:httpserver');
 var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
@@ -36,7 +24,7 @@ server.get('/json', function (req) {
 });
 
 server.post('/echo', function (req) {
-    // req.body is an ArrayBuffer; .toString() gives UTF-8.
+    // An ArrayBuffer, whose toString() is UTF-8.
     return { status: 201, body: 'echo: ' + req.body.toString(), type: 'text/plain' };
 });
 
@@ -44,22 +32,19 @@ server.get('/teapot', function (req) {
     return { status: 418, body: "I'm a teapot" };
 });
 
-// Async handler: return a Promise, and the response is sent when it resolves —
-// e.g. awaiting a DB query, an outbound fetch, or (here) a timer.
+// Later: here after a timer, or after a request or a query.
 server.get('/delayed', function (req) {
     return new Promise(function (resolve) {
         setTimeout(function () { resolve('waited 100ms'); }, 100);
     });
 });
 
-// Path captures: each <arg> placeholder arrives as an extra handler argument
-// (and on req.params). Captures are strings.
+// Each <arg> of the path is an argument, and in req.params: always a string.
 server.get('/users/<arg>', function (req, id) {
     return { id: id, name: 'user-' + id };
 });
 
-// Static file serving: any unmatched path under /static is served from a
-// directory (auto-mime; a directory serves index.html). Here we seed a temp dir.
+// A folder: index.html for the folder itself. A route goes first.
 var staticRoot = '/tmp/qorejs-example-static-' + Sys.pid;
 Fs.mkpath(staticRoot);
 (function () {
@@ -68,7 +53,7 @@ Fs.mkpath(staticRoot);
 })();
 server.serveStatic(staticRoot, '/static');
 
-// Streaming route: handler(req, res) writes chunks over time (chunked transfer).
+// In pieces, as they come.
 server.stream('GET', '/stream', function (req, res) {
     res.writeHead(200, 'text/plain');
     var n = 0;

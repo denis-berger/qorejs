@@ -1,23 +1,12 @@
-// console-server — embedding demo: host the qorejs runtime in a C++ Qt app and
-// expose a line-oriented JS REPL over TCP. The C++ analog of
-// examples/telnet-repl.js — same Repl core (so clients get the same evaluate +
-// per-connection console.log capture), but the transport is plain C++
-// QTcpServer/QTcpSocket and the host is a QCoreApplication.
+// A Qt program with a console for JavaScript over TCP: examples/telnet-repl.js in C++.
 //
-// This is the "drop a debug/maintenance console into your Qt app" shape (B+C),
-// in its ISOLATED form: each accepted connection gets its OWN QQmlEngine (and
-// its own Repl) wired by installRuntimeOn() against the ONE process-wide
-// EventTracker — the tracker is a per-THREAD resource, so every engine on this
-// thread must share it (quirk #22). Connections therefore do not share globals.
-// This is the C++ shape of the `Session` primitive telnet-repl.js uses; an
-// embedder that wants it from JS reaches for Session instead.
-//
-//   ./build/qore-console-server [port]   # default 127.0.0.1:0 (ephemeral, printed)
+//   ./build/qore-console-server [port]   # default: a free one, printed
 //   telnet 127.0.0.1 <port>
 //
-// SECURITY: remote code execution by design — plaintext, no auth, loopback only.
-// Only this example links Qt6::Network; the qorejs binary and qore-runtime lib
-// stay Core+Qml. Run from the build dir so the Qore QML plugin resolves.
+// Each connection has an engine of its own, so globals are not shared. All of them take the
+// one EventTracker of the thread.
+//
+// SECURITY: whoever connects can run anything. No password, no encryption, loopback only.
 
 #include "runtime-setup.h"
 #include "event-tracker.h"
@@ -33,10 +22,7 @@
 
 #include <cstdio>
 
-// One accepted connection. Reads line-by-line, evaluates via its own Repl
-// core, and writes the captured log + result back over the socket. Parented to
-// nothing; it adopts the socket and self-deletes (taking the socket with it)
-// when the socket disconnects.
+// A connection. Takes the socket, and deletes itself when that disconnects.
 class ConsoleSession : public QObject {
     Q_OBJECT
 public:
@@ -45,12 +31,8 @@ public:
     {
         m_sock->setParent(this);   // session owns the socket
 
-        // This connection's own engine, on the host's loop and the host's
-        // tracker. installExitGlobal=false so a client cannot kill the server;
-        // installPosixSignals=false so the host keeps its own handlers. Both
-        // engine and Repl are children, so the disconnect->deleteLater below
-        // tears the whole session down — and it runs from a Qt signal, not from
-        // inside a JS frame, so no deferral is needed.
+        // No exit() global: a client must not end the server. No signal handlers: they are the
+        // host's. Engine and Repl go with this object, by a signal and never from within JavaScript.
         m_engine = new QQmlEngine(this);
         RuntimeOptions opts;
         opts.installExitGlobal   = false;
@@ -77,12 +59,8 @@ private:
                 m_sock->disconnectFromHost();
                 return;
             }
-            // Same core as qorejs -i / telnet-repl.js: {result, log}, where
-            // `log` is console.log/print captured during this eval (forwarded
-            // here, not to host stdout) and `result` is the value. Repl returns
-            // a QJSValue, which is safe here because it is read on the SAME
-            // engine that made it — the reason JS-side Session forwards through
-            // QVariant instead is that its caller is a DIFFERENT engine.
+            // As in `qorejs -i`: { result, log }, where `log` is what console.log() and print()
+            // wrote meanwhile.
             const QJSValue r = m_repl->evaluateLogged(line);
             const QString log    = r.property("log").toString();
             const QString result = r.property("result").toString();
@@ -106,9 +84,7 @@ int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
 
-    // Host owns the loop: a no-op quit fn means finishing scripts can't kill
-    // the server; exit()/signal handling stay out of the embed (clients close
-    // their own connection with `.exit`).
+    // Nothing to do on "quit": a script that ends must not end the server.
     EventTracker tracker;
     tracker.setQuitFn([] {});
 
@@ -121,9 +97,7 @@ int main(int argc, char** argv)
         qWarning().noquote() << "listen failed:" << server.errorString();
         return 1;
     }
-    // Banner to stdout (flushed): there's no main.cpp message handler in this
-    // embed, so qInfo would land on stderr by default — keep the "listening on"
-    // line where users and wrappers expect it, and available immediately.
+    // stdout, since qInfo() goes to stderr.
     std::fprintf(stdout, "console-server listening on 127.0.0.1:%d\n",
                  int(server.serverPort()));
     std::fflush(stdout);

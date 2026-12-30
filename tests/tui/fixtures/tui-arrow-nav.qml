@@ -1,14 +1,12 @@
 import QtQml
 import Tui
 
-// Directional (arrow-key) focus navigation across a 2x3 grid of buttons.
-// Columns align because same-column buttons share identical text (= width).
+// The arrow keys in a grid of buttons:
 //
 //   row 0:  a("1")  b("2")  c("3")
 //   row 1:  d("1")  e("2")  f("3")
 //
-// Drive: Right, Right, Right(no-wrap), Down, Left, Left, Up, Enter.
-// Expected focus-gain log: a;b;c;f;e;d;a;
+// Right, Right, Right (stays), Down, Left, Left, Up, Enter: a;b;c;f;e;d;a;
 
 Screen {
     id: root

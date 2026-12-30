@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// RadioSet programmatic API (no key input): pre-checked initial selection,
-// direct `checked = true` enforcing exclusivity through the set, and
-// setCurrentIndex flipping the checked sibling. Complements the key-driven
-// test-tui-radio.sh, which never touches these paths.
+// A RadioSet without keys: one that is checked at the start, `checked = true`, setCurrentIndex().
+// With keys: test-tui-radio.sh.
 
 Screen {
     id: root

@@ -1,13 +1,8 @@
 #!/usr/bin/env qorejs
-// examples/cli-tui.js — the hierarchical CLI framework, hosted full-terminal in
-// a Tui line front-end (sequencing step 5). Builds the same RouterOS-style tree
-// as cli-explorer.js, then hands it to cli.runTui(): instead of a scripted
-// dispatch sequence, an interactive InlineRegion prompt lets you navigate (cd
-// into a path), `print`, `add`/`set`/`remove`, `?` for help, Tab to complete,
-// Up/Down for history, and `js` to drop into a modal JS REPL — all over the
-// exact same core the cooked-mode reader drives. Ctrl-D / Ctrl-C quits.
+// The command tree of cli-explorer.js with a prompt, cli.runTui(): paths, print, add, set, remove,
+// `?`, Tab, Up and Down, and `js` for JavaScript. Ctrl-D ends it.
 //
-// Usage: qorejs examples/cli-tui.js   (needs an interactive terminal)
+//   qorejs examples/cli-tui.js
 
 var cli = require("../lib/cli");
 
@@ -29,4 +24,3 @@ var tree = cli.tree({
 });
 
 cli.runTui(tree);
-// The InlineRegion now owns the terminal; the event loop runs until Ctrl-D.

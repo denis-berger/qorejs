@@ -1,45 +1,24 @@
-// A device dashboard — the Wui features a single-page app needs, in one file:
+// A device dashboard: what a page needs of Wui, in one file.
 //
 //   qorejs --serve-web examples/wui/dashboard.qml --web-root examples/wui/web --broadcast
 //
-// then open http://<device>:4242/ in as many browsers as you like.
+// then http://<device>:4242/ in as many browsers as you like. docs/wui/README.md has the details.
 //
-//  - --broadcast: ONE document for every viewer. They all see the same live
-//    numbers, the viewer counter, and a notice any of them posts. Without the
-//    flag every tab gets its own instance (and its own notice) — try both.
-//  - Router { mode: Router.Path }: real URLs. /processes and /proc/1 are deep
-//    links; the address bar, back/forward and reload all work.
-//  - Route: each page is built only while its URL matches — nothing on the
-//    process table costs anything while you look at the overview, and the
-//    /proc scan runs only while someone is on that page.
-//  - Viewport vs CSS: the sidebar turning into a tab bar on a phone is pure
-//    restyling, so it is an @media rule in dashboard.css and works everywhere.
-//    Viewport is for when the TREE must differ: a narrow tab drops the load
-//    sparkline and the State column. It follows each viewer's window — so
-//    under --broadcast, one shared tree, it stays at its fallback ("wide").
-//  - The keyed Repeater: the load history shifts every second, but a tick is
-//    one new bar in and one old bar out — the other 29 bars are not touched.
-//  - html + escapeHtml(): the notice banner is markup around viewer-typed text.
-//  - a client hook: the overview chart is a <canvas> handed to the "chart"
-//    hook in web/dashboard.js (Page.scripts). The samples travel as STATE
-//    (data-points), so any viewer draws the same line; a click comes back as
-//    the element's `picked` signal.
-//  - Dialog + showModal() (§9.15a): the kill confirm. A modal, not an inline
-//    confirm, because the target comes from the URL and the screen may be
-//    shared (--broadcast) — an inline second click can race another viewer.
-//    Modality is per-viewer action: the confirm opens only on the viewer who
-//    clicked, while killPid (a kill is pending) is shared.
-//  - Alarms (§9.12a capability elements): a load, memory or temperature
-//    breach raises a browser Notification and plays a SoundEffect
-//    (web/alarm.wav). Raised from the sampling Timer — outside any event
-//    handler — they reach EVERY viewer; "Test alarm" is called from a click,
-//    so it reaches only the browser that clicked. Notifications need a
-//    secure context (https, or localhost) and a click to ask: the "alerts"
-//    button in the header asks inside the click (requestOnClick). Sound works
-//    over plain http too, once the page saw any click.
+//  - --broadcast: one document for everybody, with the same numbers and the same notice. Without
+//    it each tab has its own.
+//  - Router { mode: Router.Path }: /processes and /proc/1 are links, and back and reload work.
+//  - Route: a page exists only while somebody is on it, and so does its scan of /proc.
+//  - CSS makes the sidebar a tab bar on a phone (@media in dashboard.css). Viewport is for a tree
+//    that differs: a narrow tab has no sparkline. With --broadcast it stays "wide".
+//  - Repeater with a keyField: each second one new bar and one less, the others stay.
+//  - html with escapeHtml() for the notice, which a visitor typed.
+//  - A hook in web/dashboard.js draws the chart on a <canvas>. The samples are in data-points, a
+//    click comes back as `picked`.
+//  - Dialog with showModal(): the kill confirm, only at the visitor who clicked.
+//  - Notification and SoundEffect for alarms. From a Timer they go to every visitor, from a click
+//    to that one. A Notification needs https or localhost, and a click that asks for permission.
 //
-// Reads /proc and /sys, so Linux only. It uses the qorejs globals (QFile, Fs,
-// QSysInfo): a --serve-web document runs in a qorejs engine.
+// Reads /proc and /sys, so Linux only.
 import QtQml
 import Wui
 
@@ -49,14 +28,11 @@ Page {
     stylesheets: ["dashboard.css"]
     scripts: ["dashboard.js"]
 
-    // perViewer: under --broadcast every viewer keeps its own location — one
-    // watches the overview while another digs into a process. Without
-    // --broadcast it is ignored (one viewer, nothing to diverge).
+    // perViewer: with --broadcast each visitor has a location. It does nothing without.
     Router { id: router; mode: Router.Path; perViewer: true }
     Viewport { id: vp }
     readonly property bool narrow: vp.breakpoint === "narrow"
-    // §9.18a: routes are per viewer — things that depend on "the" path can't
-    // be server bindings then (the "nav" hook does them client-side).
+    // No binding can depend on "the" path then: the "nav" hook does that in the browser.
     readonly property bool perView: router.perViewer && page.broadcast
 
     // --- identity, read once ---------------------------------------------------
@@ -82,9 +58,8 @@ Page {
     property var raised: []                  // the alarms up now: "load", "memory", "temperature"
 
     readonly property real memUsedPct: memTotalKb ? 100 * (1 - memAvailKb / memTotalKb) : 0
-    // The sparkline's full scale: the next power of two above the busiest
-    // sample. It moves rarely, so a tick normally restyles nothing but the
-    // newest bar; when it does move, every bar is restyled once.
+    // Full scale: the next power of two above the highest sample. It moves rarely, and only
+    // then every bar changes.
     readonly property real sparkScale:
         Math.pow(2, Math.ceil(Math.log2(Math.max(1, ...history.map(h => h.v)))))
 
@@ -118,11 +93,11 @@ Page {
             var t = parseFloat(readText(zone));
             tempC = t > 1000 ? t / 1000 : t;
         }
-        // Reassign, never mutate (a mutated array notifies nothing).
+        // A new array: a changed one notifies nobody.
         history = history.concat({ seq: ++seq, v: load[0] }).slice(-30);
     }
 
-    // A pid is a URL segment — i.e. user input. Never let it pick the file.
+    // The pid is from the URL, so from anybody: it must not pick another file.
     function procInfo(pid) {
         if (!/^[0-9]+$/.test(String(pid))) return null;
         var st = fields(readText("/proc/" + pid + "/status"));
@@ -149,8 +124,7 @@ Page {
     function mib(k) { return (k / 1024).toFixed(k < 102400 ? 1 : 0) + " MiB" }
 
     // --- alarms ----------------------------------------------------------------------
-    // Raised on the way up, cleared only well below (hysteresis), so a value
-    // hovering at the line does not ring every second.
+    // Up at the limit, down well below it, or a value near it would ring each second.
     function checkAlarms() {
         var was = raised;
         var hold = (name, up, down) => was.indexOf(name) >= 0 ? !down : up;
@@ -168,8 +142,7 @@ Page {
              : a === "temperature" ? "temperature " + tempC.toFixed(1) + " °C ≥ 80 °C"
              : "a test alarm — only the browser that clicked gets it";
     }
-    // From the Timer: every viewer. From a click handler: that viewer only
-    // (§9.12a rule 14) — the same two calls, routed by where they run.
+    // From the Timer to every visitor, from a click to that one.
     function ring(list) {
         alertNote.show({ title: hostname + ": " + list.join(", "), body: list.map(alarmLine).join(" · ") })
             .then(null, (e) => quiet(e) || console.log("alarm notification:", e.reason));
@@ -179,9 +152,8 @@ Page {
         return e.reason === "disconnected" || e.reason === "insecure";
     }
 
-    // The confirm's OK. pid 1 and ourselves are off limits — the guard lives
-    // HERE, not in the button, so it holds for every path that calls this.
-    // An engine in a browser (site/) has no processes at all.
+    // OK in the dialog. Not for pid 1 and ourselves, whoever calls it; in a browser (site/)
+    // there are no processes.
     function doKill() {
         var pid = killPid;
         var ok = pid > 1 && pid !== Sys.pid && typeof QProcess !== "undefined";
@@ -193,9 +165,7 @@ Page {
         killPid = 0;
     }
 
-    // A ring gauge in SVG (§9.19a): the track and the value are two circles,
-    // the value drawn as a dash of `frac` of the circumference, starting at
-    // 12 o'clock. `hot` switches the colour through CSS.
+    // A ring: two circles, the value as a dash of so much of the circumference, from 12 o'clock.
     component Gauge: Svg {
         property real frac: 0
         property bool hot: false
@@ -213,9 +183,7 @@ Page {
     }
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: { page.sample(); page.checkAlarms() } }
-    // The /proc scan's Timer lives inside the /processes Route below: under
-    // perViewer the document's path is not any single viewer's, but the route
-    // lives while SOMEONE is on it — which is exactly when the scan is wanted.
+    // The Timer for /proc is in the Route below, which exists while somebody is on it.
     Component.onCompleted: {
         cores = Math.max(1, (readText("/proc/cpuinfo").match(/^processor\s*:/mg) || []).length);
         loadAlarmAt = cores;
@@ -234,10 +202,8 @@ Page {
             visible: page.raised.length > 0
             text: "ALARM " + page.raised.join(", ")
         }
-        // The alarm's two capability elements live here, outside every
-        // Route, so each viewer has them whatever page it is on. The
-        // Notification sits IN the button: requestOnClick asks for permission
-        // inside the browser's own click handler (§9.12a rule 8).
+        // Outside of every Route: each visitor has the two, on any page. The Notification is
+        // in the Button, since a browser asks for permission only inside a click.
         Button {
             classes: ["bell"]
             text: page.broadcast ? "alerts"
@@ -260,8 +226,7 @@ Page {
         }
     }
 
-    // Shared with every viewer in broadcast mode: viewer-typed text inside
-    // markup, so it is escaped.
+    // A visitor's text inside of markup: escaped.
     Div {
         classes: ["notice"]
         visible: page.notice !== ""
@@ -272,11 +237,8 @@ Page {
     Div {
         classes: ["layout"]
 
-        // A sidebar on a wide screen, a tab bar on a narrow one — the same
-        // nodes, restyled by an @media rule (dashboard.css): no traffic, and it
-        // works in broadcast mode too. With perViewer the address bar is not
-        // document state, so NO server-side binding can mark the current tab:
-        // the "nav" hook (web/dashboard.js) marks it client-side.
+        // Sidebar or tab bar, by CSS. The "nav" hook (web/dashboard.js) marks the current tab,
+        // since with perViewer the location is none of the document's.
         Nav {
             hook: "nav"
             A { href: "/"; text: "Overview" }
@@ -298,8 +260,7 @@ Page {
                         Small { text: "5 min " + page.load[1].toFixed(2) + " · 15 min " + page.load[2].toFixed(2)
                                       + " · " + page.cores + " cores"
                                       + (page.narrow ? "" : " · graph 0–" + page.sparkScale) }
-                        // One bar per sample, keyed by its sequence number: a tick
-                        // adds one and drops one, nothing else moves on the wire.
+                        // Keyed by sequence number.
                         Div {
                             classes: ["spark"]
                             visible: !page.narrow
@@ -313,11 +274,7 @@ Page {
                             }
                         }
                     }
-                    // The same history as the sparkline, as a real chart: the
-                    // canvas is drawn by the "chart" hook (web/dashboard.js),
-                    // the samples travel as state, the click comes back as a
-                    // signal. Works on a narrow screen too, where the
-                    // sparkline is dropped.
+                    // The same as a chart, on a narrow screen as well.
                     Article {
                         classes: ["card", "wide"]
                         H2 { text: "Load, last 30 samples" }
@@ -342,7 +299,7 @@ Page {
                         classes: ["card"]
                         H2 { text: "Memory" }
                         P { classes: ["big"]; text: Math.round(page.memUsedPct) + "%" }
-                        // A native <meter>: the browser colours it by low/high/optimum.
+                        // The browser colours it by low, high and optimum.
                         Meter { classes: ["mem"]; value: page.memUsedPct; max: 100; low: 70; high: 90; optimum: 0 }
                         Small { text: page.mib(page.memTotalKb - page.memAvailKb) + " of " + page.mib(page.memTotalKb) }
                     }
@@ -357,8 +314,7 @@ Page {
                         classes: ["card"]
                         H2 { text: "Alarms" }
                         P { classes: ["big"]; text: page.raised.length ? page.raised.join(", ") : "none" }
-                        // Folded by default; a viewer's open/close is theirs
-                        // (per connection) and writes back like an input.
+                        // Open or closed for each visitor.
                         Details {
                             Summary { text: "load ≥ " + page.loadAlarmAt.toFixed(1) + " · memory ≥ 90% · temp ≥ 80 °C" }
                             Div {
@@ -392,9 +348,7 @@ Page {
             Route {
                 path: "/processes"
                 delegate: Section {
-                    // The scan reads every /proc/<pid>/status: only while
-                    // someone looks at this page (the delegate — and its
-                    // Timer — exist only while a viewer is on the route).
+                    // Only while somebody is on this page.
                     Timer {
                         interval: 2000; repeat: true; triggeredOnStart: true
                         running: true
@@ -411,7 +365,7 @@ Page {
                             }
                         }
                         Tbody {
-                            // Keyed by pid: a re-sort moves rows, it does not rebuild them.
+                            // Keyed by pid: sorting moves rows, it does not build them.
                             Repeater {
                                 model: page.procs
                                 keyField: "pid"
@@ -432,8 +386,7 @@ Page {
                 path: "/proc/:pid"
                 delegate: Section {
                     id: detail
-                    // Re-read every 2 s, and whenever the URL moves to another pid
-                    // (the delegate is kept; `params` changes under it).
+                    // Again every 2 s and with another pid: the delegate stays, `params` changes.
                     property int tick: 0
                     readonly property var info: (tick, page.procInfo(params.pid))
                     Timer { interval: 2000; running: true; repeat: true; onTriggered: detail.tick++ }
@@ -473,13 +426,9 @@ Page {
                             }
                         }
                     }
-                    // The kill confirm (§9.15a): a MODAL, not an inline
-                    // confirm, because the pid comes from the URL and the
-                    // screen may be shared — under --broadcast an inline
-                    // second click could race another viewer. showModal()
-                    // opens the dialog on the clicking VIEWER only; killPid
-                    // (a kill is pending) is document state, so co-viewers
-                    // see the Kill button lock while the clicker decides.
+                    // A dialog and no second click in the page: the page may be shared, and another
+                    // visitor could move it on in between. It opens at the one who clicked; killPid
+                    // is for all, so the others see the button locked.
                     Div {
                         classes: ["bar"]
                         visible: !!detail.info
@@ -498,7 +447,7 @@ Page {
                             Button { text: "Cancel"; onClicked: killConfirm.close() }
                             Button { text: "Kill"; onClicked: { page.doKill(); killConfirm.close() } }
                         }
-                        // Every close path — Kill, Cancel, Escape — lands here.
+                        // Kill, Cancel and Escape end here.
                         onClosed: page.killPid = 0
                     }
                     P { A { href: "/processes"; text: "← all processes" } }
@@ -527,11 +476,8 @@ Page {
                 }
             }
 
-            // Routes are independent: "not found" is simply none of them
-            // matching. Under perViewer that is a per-VIEWER fact (the
-            // address bar, not document state), so the "nav" hook shows and
-            // words it client-side; the server-side binding stands for the
-            // shared-route (non-perViewer) case.
+            // No Route matches. With perViewer that differs between the visitors, so the "nav"
+            // hook shows it; the binding is for the case without.
             Section {
                 attrs: ({ "data-k": "notfound" })
                 visible: !page.perView

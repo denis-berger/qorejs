@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# End-to-end test for `qorejs --serve` on its DEFAULT (WebSocket) transport: no
-# scheme in the address means ws, a Qore.HttpServer endpoint at /screen where a
-# binary message carries the tty stream. Drives it with a scripted ws peer
-# (fixtures/serve-ws-client.js) and asserts the served Screen rendered its marker
-# and the session tore down on a round-tripped keystroke.
-# See test-serve-remote-ui.sh for the same run over the lean tcp:// transport.
+# `qorejs --serve` over a WebSocket, its default (fixtures/serve-ws-client.js): a picture, a key, the
+# end. Over tcp://: test-serve-remote-ui.sh.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

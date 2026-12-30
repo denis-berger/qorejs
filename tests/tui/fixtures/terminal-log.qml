@@ -1,13 +1,9 @@
 import QtQml
 import Tui
 
-// Byte-level pin of TuiTerminal::log() (the verbatim reproduction of the old
-// InlineRegion::log byte stream, Slice B): region-top CUP + ED clear, the text
-// with embedded LF converted to CR+LF, then a trailing SGR-reset + cursor-hide.
-// log() writes synchronously (not via present()), so the bytes are in the
-// capture immediately after the call. Signals pass/fail via the process EXIT
-// CODE (Qt.exit) — InlineRegion routes console.* into the scrollback, not fd 2.
-// Run under QOREJS_TTY=buffer.
+// The bytes of log() of an InlineRegion: to the top of the region, erase, the text with CR+LF, reset
+// the colours, hide the cursor. They are written at once. Run with QOREJS_TTY=buffer; the exit
+// code is the result: console.* would go into the region.
 InlineRegion {
     id: root
     regionHeight: 3

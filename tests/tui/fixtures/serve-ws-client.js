@@ -1,17 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Scripted WebSocket peer for test-serve-ws.sh — the ws twin of serve-client.js,
-// a deterministic stand-in for the interactive `qorejs --remote-ui` so the
-// default (ws) transport of `--serve` can be tested without a PTY. Connects,
-// sends the §7.1 handshake as a BINARY message, waits for the served Screen's
-// marker in the rendered ANSI, sends a framed 'q', and confirms the host tore
-// the session down.
+// serve-client.js over a WebSocket, on the port argv[1], for test-serve-ws.sh.
 //
-// Frames go out as binary because ws.send(<string>) sends a TEXT message —
-// text is the control channel, not the tty stream. Building a Uint8Array is the
-// byte-exact path (a JS string cannot carry arbitrary bytes to the wire here).
-//
-// argv[1] = port on 127.0.0.1. No async/await (V4, quirk #2).
+// ws.send(<string>) would be a text message, which is for the log and the logins: the terminal is
+// binary, so a Uint8Array.
 
 var { WebSocket } = require('qore:httpserver');
 

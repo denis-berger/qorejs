@@ -1,16 +1,7 @@
 #!/usr/bin/env qorejs
-//
-// tests/test-cli-qobject.js — cli.qobject backend + singleton set (lib/cli.js
-// sequencing step 3b). Wires a live QTimer behind cli.singleton + cli.qobject
-// and verifies: schema is reflected from the QMetaObject (types + readOnly),
-// print reads live values, set writes through to the real object, external
-// mutation shows on the next print, add/remove/set-readOnly fail cleanly, and
-// export emits a replayable `set` line. QtCore only — no // requires: directive.
-//
-// Enum round-trip: Qt enum properties read as their underlying int from JS, but
-// schemaOf carries the key names (`values`) with matching ints (`numbers`), so
-// the qobject backend maps int<->key: `print` shows the key, `set timerType=...`
-// accepts the key and writes the int the WRITE function expects.
+// cli.qobject and cli.singleton (lib/cli.js) with a QTimer: the schema comes from its
+// properties, print reads them, set writes them, export makes a `set` line.
+// An enum is an int in JS; the CLI shows and takes its names.
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 
@@ -67,19 +58,16 @@ t.run("qobject enum round-trips by key name", function () {
     var sch = find(tree.node("/clock").schema, "timerType");
     t.ok(sch.values.length >= 3, "enum keys present");
     t.equal(sch.numbers.length, sch.values.length, "numbers aligned with values");
-    // print maps the live int -> its key, NOT a bare int. Derive the expected
-    // key from the QTimer's actual default (CoarseTimer=1), not a hardcoded name.
+    // The key of what the QTimer has.
     var defKey = sch.values[sch.numbers.indexOf(timer.timerType)];
     var p = tree.exec("/clock", "print");
     t.equal(p.items[0].timerType, defKey, "print shows the enum key, not the int");
-    // set by key writes the matching int through to the real QTimer.
     var target = defKey === "PreciseTimer" ? "CoarseTimer" : "PreciseTimer";
     var env = tree.exec("/clock", "set", { params: { timerType: target } });
     t.equal(env.ok, true, "set by key ok");
     t.equal(env.items[0].timerType, target, "echoed back as the key");
     t.equal(timer.timerType, sch.numbers[sch.values.indexOf(target)],
         "wrote the underlying int to the QTimer");
-    // An invalid key fails enum validation, not a silent int write.
     var bad = tree.exec("/clock", "set", { params: { timerType: "BogusTimer" } });
     t.equal(bad.ok, false, "unknown enum key rejected");
 });
@@ -95,8 +83,7 @@ t.run("qobject singleton set mutates the real object", function () {
 });
 
 t.run("qobject singleton set via dispatch takes no selector", function () {
-    // After cd, `set interval=7` has NO selector — all args are field=value
-    // (a resource would grab 'interval=7' as the selector and misparse).
+    // No selector: a singleton has one row.
     var d = cli.tree({ clock: cli.singleton({ backend: cli.qobject(new QTimer()) }) });
     d.dispatch("/clock");
     d.dispatch("set interval=7");
@@ -162,14 +149,7 @@ t.run("qobject non-Qt object yields empty schema", function () {
     t.equal(env.ok, true, "print still ok on an empty-schema singleton");
 });
 
-// ---- change notification (onChanged / core.subscribe) ---------------------
-//
-// A NOTIFY signal is a direct, same-thread connection, so a JS slot fires
-// inline during the emit — synchronously inside the assignment that caused it.
-// That lets these run without an event loop. The qobject backend connects each
-// notify signal (carried as `notify` by schemaOf), and because a write — CLI
-// `set` or a direct JS assignment — both route through Qt's WRITE function
-// (which emits NOTIFY), one channel surfaces both.
+// ---- changes (onChanged, core.subscribe): within the write that makes them ----
 
 t.run("schemaOf carries the NOTIFY signal name", function () {
     t.equal(find(tree.node("/clock").schema, "interval").notify, "intervalChanged",
@@ -177,11 +157,7 @@ t.run("schemaOf carries the NOTIFY signal name", function () {
 });
 
 t.run("subscribe fires for in-band set AND out-of-band assignment alike", function () {
-    // QTimer's only writable NOTIFY-bearing prop is `interval` (singleShot has
-    // none — schemaOf correctly reports no `notify` for it), so all three writes
-    // below hit `intervalChanged`. The point: a CLI `set` and a direct JS
-    // assignment both route through Qt's WRITE fn, which emits NOTIFY — one
-    // channel surfaces both in-band and out-of-band changes.
+    // Whoever writes `interval`, the CLI or a script: Qt says so.
     var t3 = new QTimer();
     var d = cli.tree({ clock: cli.singleton({ backend: cli.qobject(t3) }) });
     var hits = 0;

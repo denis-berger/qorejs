@@ -1,16 +1,11 @@
-// Headless client harness for the rung-5 seam (no Screen/terminal). Imports the
-// CODEGENNED Device proxy module and asserts the four seam mechanics against a
-// running --serve-state. Exits 0 on all-pass, 1 on timeout/failure.
+// What a device and its app do with each other, without a screen:
 //
 //   qorejs --remote-state host:port tests/tui/rung5-check.qml
 //
-// Mechanics proven:
-//   stream  — device NOTIFY -> proxy property -> onXyzChanged fires here
-//   method  — proxy.toggleLed() -> Promise resolves with the MethodReturn value
-//   signal  — device temperatureAlarm -> proxy onTemperatureAlarm
-//   write   — proxy.setLedOn(false) reaches the device (verified via getLed()
-//             read-back: the proxy shows its own write at once, and the device
-//             does not echo it, so the proxy alone proves nothing)
+//   stream  a value changes there, and onXyzChanged runs here
+//   method  toggleLed() gives a promise of its answer
+//   signal  temperatureAlarm arrives
+//   write   setLedOn(false) arrives: getLed() asks, as the value here changes at once
 import QtQml
 import Device
 

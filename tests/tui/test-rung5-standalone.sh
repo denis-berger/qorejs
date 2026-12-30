@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — the DEPLOYMENT claim: both halves run from a binary alone,
-# with no qorejs source tree in sight.
-#
-# The generator (lib/device-proxy.js) and the relay (lib/device-remote.qml) are
-# embedded as Qt resources precisely because nothing installs lib/*.js — before
-# that, the seam only worked from a checkout. tests/test-qrc-require.js proves
-# the `require(":/…")` mechanism; this proves the deployment: copy just the
-# binary and its qml/ plugin dir into an empty prefix, run from a directory that
-# is not the source tree, and drive a real session through it.
-#
-# Anything the client still needs from the checkout would surface here as a
-# resolve failure — which is the whole point of the test.
+# Both ends with the binary and its qml/ folder alone, somewhere else: the generator and the relay are
+# inside of it. Whatever they still need from the source tree shows up here.
 set -u
 cd "$(dirname "$0")"
 here=$(pwd)

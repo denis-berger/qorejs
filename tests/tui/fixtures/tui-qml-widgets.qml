@@ -2,15 +2,8 @@ import QtQml
 import Tui
 import TuiQml as Q
 
-// Skin-vs-fast-path parity for the host-only leaf twins. Each leaf is rendered
-// twice with identical props: once through the TuiQml DefaultSkin (the C++ host
-// delegates paint to the host-reading appearance) and once on the C++ fast path
-// (no skin in scope). The two rendered rows must match byte-for-byte — proving
-// the skin appearance reproduces the C++ paint exactly (the no-skin-parity
-// guarantee for Label/Button/Checkbox/Progress/Spinner). Spinner is held at
-// frame 0 (running: false) so both render the same cell deterministically.
-// Button/Checkbox are left unfocused (their focus highlight is exercised by
-// skin_hostread and tui_qml_nav). Results go to stderr.
+// Label, Button, Checkbox, Progress and Spinner as DefaultSkin draws them and as C++ does: the
+// same characters. The Spinner stands still. On stderr.
 Screen {
     id: root
 
@@ -36,10 +29,7 @@ Screen {
         }
         Checkbox { text: "Ready" }
 
-        // Progress — skin row 6, fast row 7. Width is pinned on both so the
-        // comparison is about paint (the shared fillBar), not layout: the
-        // appearance-delegate path and the fast path size a stretchy widget
-        // differently, but paint identically at a fixed width.
+        // Progress: skin row 6, C++ row 7. With a width, as only what is drawn is compared.
         Vbox {
             skin: Q.DefaultSkin {}
             Progress { value: 0.4; showPercent: true; Tui.preferredWidth: 10 }

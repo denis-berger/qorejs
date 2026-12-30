@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 log channel (plans/009-tui-remote.md §6.4): the device's log records ride
-# the SAME state WebSocket as its properties, and the client injects them into
-# its own Log (Log.inject) so they land in history() under a "dev." prefix.
-#
-# Two runs against one --serve-state device:
-#   1. rung5-log.qml       — a device dbg record arrives with level/msg/time intact
-#   2. rung5-log-quiet.qml — QOREJS_REMOTE_LOG=wrn: dbg is dropped DEVICE-side,
-#                            wrn still arrives (the `logfilter` control frame)
-# rung5-log.qml also asserts the server's own stdout narration is NOT shipped.
+# The log of a device arrives with its state (plans/009-tui-remote.md §6.4): rung5-log.qml gets a
+# record, rung5-log-quiet.qml only warnings. What the host itself says is not sent.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

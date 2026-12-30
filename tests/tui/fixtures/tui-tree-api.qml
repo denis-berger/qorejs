@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// Tree programmatic API (no key input): expandAll/collapseAll, expand/collapse/
-// toggle by visible index, currentNode tracking, and the collapse path that
-// clamps the cursor with a currentIndexChanged notification.
-// Complements the key-driven test-tui-tree.sh.
+// A Tree without keys: expand(), collapse(), toggle(), all of them, currentNode, and a cursor that is
+// in what was collapsed. With keys: test-tui-tree.sh.
 
 Screen {
     id: root

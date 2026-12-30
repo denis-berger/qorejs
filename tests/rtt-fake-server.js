@@ -1,13 +1,9 @@
 #!/usr/bin/env qorejs
-// Helper for test-rtt-lifetime.sh — a standalone RTT channel pipe, standing in
-// for `openocd rtt server start <port> <channel>`.
+// For test-rtt-lifetime.sh: an RTT channel, as `openocd rtt server start <port> <channel>`.
+// Prints its port and runs until killed.
 //
-// It must run in its OWN process: a QTcpServer retains the EventTracker while
-// listening (js-tcp-server.cpp:26-41), so a listener in the same process as the
-// session under test would hold the event loop open by itself and the lifetime
-// assertion would pass no matter what RttSession does.
-//
-// Prints the bound port on the first line, then serves until killed.
+// A process of its own, since a QTcpServer that listens keeps its process alive, and whether the
+// session does that is what the test asks.
 var { QTcpServer } = require("qore:network");
 
 var srv = new QTcpServer();

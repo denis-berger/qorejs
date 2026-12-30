@@ -1,23 +1,12 @@
 #!/usr/bin/env qorejs
-// Serve MANY Tui Screens from one process — one per TCP connection. This is the
-// use case the whole terminal abstraction exists for (plans/011-tui-terminal-
-// abstraction.md §6): the old single `s_active` pointer forced one Screen per
-// process; the registry lets N coexist on one event loop. Each incoming socket
-// gets its own Screen wrapped around a StreamTty (a StreamTty owns no controlling
-// terminal, so the one-per-process guard only ever fires for the local terminal).
+// Many Tui Screens in one process, one for each TCP connection. Only the terminal of the process
+// can have no more than one.
 //
-// SELF-CONTAINED: after listening, it opens CLIENTS loopback clients that each
-// connect, read their rendered frame (which carries a distinct session id proving
-// the Screens are independent), and send 'q'. The host tears down each Screen as
-// its client leaves and exits 0 once all are gone — so it runs unattended (and in
-// the example suite). A real deployment drops the loopback half and accepts remote
-// terminals.
-//
-// Note (V4, quirk #2): no async/await — plain callbacks.
+// Runs by itself: a few clients connect, look for the number of their session and type "q".
 
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
-// qorejs control frame: [type:u8][len:u32 BE][payload] (header all <0x80).
+// [type:u8][len:u32 BE][payload], see remote-screen.js.
 function frame(type, payload) {
     var n = payload.length;
     return String.fromCharCode(type, (n >> 24) & 255, (n >> 16) & 255,
@@ -49,12 +38,11 @@ var watchdog = setTimeout(function () {
     exit(1);
 }, 8000);
 
-// Server side: each connection gets its own Screen over its own socket.
 server.newConnection.connect(function () {
     while (server.hasPendingConnections()) {
         var sock = server.nextPendingConnection();
         var id = ++nextId;
-        // ttyDevice + connId must be set before completion → pass to createObject.
+        // Both have to be there before the Screen is complete.
         var screen = comp.createObject(null, { ttyDevice: sock, connId: id });
         if (!screen) {
             print("session #" + id + ": Screen creation failed (guard rejected?)");
@@ -80,14 +68,13 @@ server.newConnection.connect(function () {
     }
 });
 
-// --- Loopback clients: stand in for CLIENTS independent remote terminals ---
+// --- The clients: terminals elsewhere ---
 function openClient(n) {
     var client = new QTcpSocket();
     var recv = "";
     client.readyRead.connect(function () {
         recv += client.readAll().toString();
-        // The banner is styled (markup → SGR runs), so "Session #N" is split by
-        // escape codes in the RAW stream; search the STRIPPED visible text.
+        // There are escape codes inside of "Session #N".
         var visible = recv.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
         if (/Session #\d/.test(visible) && !client.__answered) {
             client.__answered = true;
@@ -96,7 +83,7 @@ function openClient(n) {
             client.write(frame(0x01, "q"));
         }
     });
-    // §7.1: handshake so each Screen becomes ready and renders its session banner.
+    // The size: with it the Screen is ready and draws.
     client.connected.connect(function () {
         client.write(frame(0x03, JSON.stringify({ cols: 80, rows: 24, tier: "truecolor" })));
     });

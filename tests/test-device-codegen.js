@@ -1,16 +1,12 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Unit + compile coverage for the rung-5 proxy codegen (lib/device-proxy.js,
-// plans/009-tui-remote.md §6.2/§6.3). Feeds a canned InterfaceDesc covering every
-// type-map branch, then materializes the module and loads it — the generated
-// source has to parse, not just look right (Qt 6.8's type compiler can segfault
-// on malformed QML rather than report an error).
+// lib/device-proxy.js (plans/009-tui-remote.md §6.2, §6.3): what it makes of an interface, and
+// whether that loads. Qt 6.8 can crash on QML that is wrong, where it should report an error.
 var t = require("../lib/test");
 var proxy = require("../lib/device-proxy");
 
-// One descriptor exercising: every mapped type, an enum-typed property, a
-// readonly property, a QVariant property, unnamed signal/method args, and a
-// method whose name collides with a property's generated setter.
+// All types, an enum, a readonly property, arguments without a name, and a method with the name
+// of a setter.
 var IFACE = {
     typeName: "QObject_QML_7",
     properties: [
@@ -29,10 +25,7 @@ var IFACE = {
           args: [{ name: "temp", type: "double" }] },
         { name: "raised", signature: "raised(QString,int)",
           args: [{ name: "", type: "QString" }, { name: "", type: "int" }] },
-        // An enum-typed ARGUMENT: the wire carries a plain number, so the
-        // parameter must be declared `int` like an enum-typed property — a
-        // `signal modeSwitched(Qt::TimerType m)` would not compile client-side,
-        // where that type does not exist.
+        // An enum is a number on the wire, and its type is unknown here: `int`.
         { name: "modeSwitched", signature: "modeSwitched(Qt::TimerType)",
           args: [{ name: "m", type: "Qt::TimerType", enumType: "TimerType",
                    values: ["PreciseTimer"], numbers: [0] }] }
@@ -41,7 +34,7 @@ var IFACE = {
         { name: "toggleLed", returnType: "QVariant", signature: "toggleLed()", args: [] },
         { name: "echo", returnType: "QVariant", signature: "echo(QVariant,QVariant)",
           args: [{ name: "a", type: "QVariant" }, { name: "b", type: "QVariant" }] },
-        // Collides with the setter that `ticks` would otherwise generate.
+        // As the setter of `ticks` would be.
         { name: "setTicks", returnType: "QVariant", signature: "setTicks(QVariant)",
           args: [{ name: "n", type: "QVariant" }] }
     ],
@@ -56,7 +49,7 @@ t.run("metaobject types map to QML types", function () {
     t.ok(has('property string systemDescription: ""'), "QString -> string");
     t.ok(has("property real cpuTemperature: 0"), "double -> real");
     t.ok(has("property int ticks: 0"), "int -> int");
-    // QML's int is 32-bit; a double is exact to 2^53, so a 64-bit int is `real`.
+    // `int` has 32 bits in QML, a double is exact up to 2^53.
     t.ok(has("property real bigCounter: 0"), "qlonglong -> real");
     t.ok(has("property bool ledOn: false"), "bool -> bool");
     t.ok(has("property var payload"), "QVariant -> var, no initializer");
@@ -65,8 +58,7 @@ t.run("metaobject types map to QML types", function () {
 });
 
 t.run("a device-readonly property is still a writable proxy property", function () {
-    // The relay assigns every streamed value externally; read-only is enforced
-    // device-side (the metaobject IS the ACL, §10.7).
+    // The relay has to assign it; the device refuses the write (§10.7).
     t.ok(/property string model: ""\s+\/\/ readonly on the device/.test(src),
          "declared writable, marked in a comment");
     t.ok(!has('function setModel(v) { Remote.setProp(0, "model", v); }'),
@@ -92,10 +84,7 @@ t.run("writable properties get a setter, unless the name is taken", function () 
     t.match(src, /setTicks\(\) not generated/, "the collision is noted in the source");
 });
 
-// A QML object has ONE name space and a fixed keyword set, so a member the
-// device is free to declare can still be unemittable here. Every such member is
-// dropped; none of them may take the module down with it (no module, no types,
-// no UI at all).
+// Names that cannot be generated: they are left out, and the rest has to load.
 var HOSTILE = {
     typeName: "Hostile",
     properties: [
@@ -124,12 +113,12 @@ t.run("unemittable members are dropped, never emitted half-formed", function () 
     t.ok(!/property int root/.test(h), "a property named after the document id is dropped");
     t.ok(!/property int _hidden/.test(h), "an underscore-prefixed property is dropped");
     t.ok(!/property string objectName/.test(h), "QObject's own property is dropped");
-    // One name space: a property and a same-named signal/method cannot coexist.
+    // One name for one thing.
     t.ok(!/signal ok\(/.test(h), "a signal losing to a property is dropped");
     t.ok(!/function clash\(/.test(h), "a method losing to a property is dropped");
     t.match(h, /function setOk\(v\) \{ return Remote\.call/, "the device's own setOk wins");
     t.ok(!/Remote\.setProp\(0, "ok"/.test(h), "so no setter is generated for `ok`");
-    // A synthesized a<i> can collide with a real name: `blip(a1, <unnamed>)`.
+    // The name made for an argument without one can be there already.
     t.match(h, /signal blip\(int a1, int a1_\)/, "duplicate parameter names uniquified");
     t.match(h, /\/\/ dropped: signal "ok"/, "drops are recorded in the source");
 });
@@ -154,7 +143,7 @@ t.run("nothing of the peer's descriptor lands in the source unchecked", function
         });
     [null, 7, "iface"].forEach(function (f) { t.ok(proxy.frameError(f) !== "", "not a frame"); });
 
-    // The sinks check again, for a caller that did not.
+    // Checked again where it is used.
     t.throws(function () { proxy.generateType("Dev", IFACE, "0)"); }, "generateType: id");
     t.throws(function () { proxy.writeModule("/nonexistent", [{ name: "../x", source: "" }]); },
              "writeModule: name");
@@ -175,11 +164,8 @@ t.run("qmldir declares the singleton and every type", function () {
 });
 
 t.run("the generated module loads", function () {
-    // The real check: materialize, put it on the import path and instantiate.
-    // No device — the relay adopts a socket later, so an unconnected proxy is
-    // simply one whose properties still hold their zero values. Both types go
-    // into ONE module: `State` is a fixed module name (§10.2), so a second
-    // addImportPath would only shadow the first.
+    // Does it load? Without a device the values are zeros. Both types go into one module: `State`
+    // is a fixed name (§10.2), and the first folder would hide a second.
     var tmp = new QTemporaryDir();
     t.ok(tmp.isValid(), "temp dir");
     proxy.writeModule(tmp.path(), [
@@ -201,7 +187,6 @@ t.run("the generated module loads", function () {
     t.equal(typeof obj.sys.toggleLed, "function", "method present");
     t.equal(typeof obj.sys.setLedOn, "function", "setter present");
     t.equal(obj.relay.connected, false, "relay singleton resolved, not connected");
-    // The hostile descriptor compiles too — dropping is what keeps it loadable.
     t.equal(obj.hostile.ok, 0, "surviving property of a hostile interface");
 
     // The two names of the module: one set of types, one relay.

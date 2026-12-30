@@ -1,13 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: dbus
-// lib/bluez-advertisement.js. Two tiers:
-//   - no radio (always runs): property validation, the extended+name refusal,
-//     byte normalization, update() rules. Constructing exports an object on
-//     the SYSTEM bus (no BlueZ call yet); skipped when there is none.
-//   - live (QOREJS_BT_ADV=1): register / update / unregister against BlueZ
-//     for legacy, 1M, 2M and LE Coded — the controller accepting the set.
-//     Reception was verified by a phone (nRF Connect shows LE Coded); this
-//     tier asserts BlueZ's side only.
+// lib/bluez-advertisement.js: what is checked before BlueZ is asked. The object is on the system
+// bus, so without one the test is skipped.
+// QOREJS_BT_ADV=1: BlueZ takes legacy, 1M, 2M and LE Coded. Whether they arrive, only a phone
+// can tell.
 
 var t = require("../lib/test");
 var LEAdvertisement = require("../lib/bluez-advertisement").LEAdvertisement;

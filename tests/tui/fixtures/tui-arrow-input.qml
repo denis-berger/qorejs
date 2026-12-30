@@ -1,11 +1,7 @@
 import QtQml
 import Tui
 
-// An Input that consumes arrow keys must NOT lose focus to directional
-// navigation; Tab still moves focus to the Button.
-//
-// Drive: Right (cursor move, focus stays on Input), Tab (-> Button), Enter.
-// Expected focus-gain log: I;B;  (a stray B from arrow would give I;B;... wrong)
+// An Input keeps the arrow keys for its cursor, Tab leaves it. Right, Tab, Enter: I;B;
 
 Screen {
     id: root

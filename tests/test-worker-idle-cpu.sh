@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Regression test: an idle Worker must not spin its CPU.
-# Spawns a qorejs process that starts a Worker but sends it no work, sleeps
-# for ~1.5 s, then exits. CPU time consumed by the worker thread should be
-# well under that wall time.
+# A Worker with nothing to do uses no CPU.
 set -u
 cd "$(dirname "$0")"
 QOREJS="${QOREJS_BIN:-../build/qorejs}"
@@ -39,10 +36,7 @@ CLK=$(getconf CLK_TCK)
 
 wait "$PID" 2>/dev/null
 
-# DELTA is in clock ticks over a 1-second window. A busy-looping worker
-# would burn ~100 ticks/sec on one CPU. We allow up to 25 (25% CPU) — well
-# above the noise floor for an idle event-loop worker but well below
-# anything that looks like polling.
+# Ticks in a second. In a busy loop it would be 100; up to 25 is allowed.
 if (( DELTA > 25 )); then
     echo "FAIL: idle worker consumed $DELTA ticks/s (limit 25, CLK_TCK=$CLK)"
     exit 1

@@ -1,8 +1,5 @@
-# Sourced by the Wui smoke tests (test-wui-rung0.sh, test-wui-rung1.sh): drive
-# a fresh headless Chrome over the DevTools protocol (chrome-cdp.js) in real
-# time. --dump-dom with --virtual-time-budget does not wait for WebSocket
-# traffic, so a page that renders after a round trip was snapshotted before it
-# existed. Expects $chrome, $BIN, $tmp and $port from the caller.
+# Sourced by the Wui tests: opens pages in a new Chrome by chrome-cdp.js. Expects $chrome, $BIN, $tmp
+# and $port.
 cdp_dom() {   # <path> <WxH> [until-js] [timeout-ms]  ->  $tmp/dom.html
     rm -rf "$tmp/cdp"; mkdir -p "$tmp/cdp"
     "$chrome" --headless=new --disable-gpu --no-sandbox --hide-scrollbars \

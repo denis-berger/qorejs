@@ -1,12 +1,9 @@
 // requires: httpserver
-// Evaluate one expression in a DevTools target and print its value — for a
-// target chrome-cdp.js does not drive (a service worker, wui-local-home §6).
+// The value of an expression in a page or a service worker of Chrome:
 //
 //   qorejs cdp-eval.js <target-ws-url> <expr> [timeout-ms]
 //
-// Prints `CDP VALUE <json>` and exits 0, or `CDP FAIL <why>` and exits 1. A
-// promise result is awaited. exit() is deferred (quirk #7): every failure path
-// returns.
+// Prints `CDP VALUE <json>`, or `CDP FAIL <why>` and exits with 1. Waits for a promise.
 var Q = require('qore:httpserver');
 
 var wsUrl = argv[1], expr = argv[2], timeoutMs = Number(argv[3] || 10000);

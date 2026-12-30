@@ -1,9 +1,6 @@
 #!/usr/bin/env qorejs
-// Headless unit cover for the Terminal widget + VtParser (QOREJS_TTY=buffer):
-// feeds known byte sequences to a Terminal and asserts the rendered cells via
-// cellAt(), then drives the host tty to prove keystrokes re-encode and forward
-// through inputReceived — including Ctrl-C with interceptCtrlC off. No device,
-// no openocd, no hardware.
+// The Terminal widget (QOREJS_TTY=buffer): bytes go in, cells come out, and keys come back in
+// inputReceived, also Ctrl-C.
 Sys.setenv("QOREJS_TTY", "buffer");
 
 // The fixture (a Screen) owns the Terminal; rtt-tui.qml would muteChain under a
@@ -74,10 +71,7 @@ setTimeout(function () {
     if (term.scrollbackRows() <= 0)
         fail("scrollback did not grow: " + term.scrollbackRows());
 
-    // --- SU scrolls n DISTINCT rows into history ---------------------------
-    // A naive scrollUp pushes the TOP row n times (right count, wrong content);
-    // at n=1 — the LF path above — that is invisible, so drive the multi-row
-    // form and assert on what paging back actually shows.
+// --- SU scrolls n rows away, and each of them can be looked at again ---
     term.write("\x1bc");
     term.write("A\r\nB\r\nC\r\nD");     // rows 0..3
     var before = term.scrollbackRows();

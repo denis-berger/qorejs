@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// SelectionList programmatic API (no key input): toggle/isSelected,
-// selectAll/clearSelection, and the model-shrink path that drops out-of-range
-// selection and clamps the cursor with a currentIndexChanged notification.
-// Complements the key-driven test-tui-selectionlist.sh.
+// A SelectionList without keys: toggle(), selectAll(), clearSelection(), and a model that gets
+// shorter, which takes selection and cursor with it. With keys: test-tui-selectionlist.sh.
 
 Screen {
     id: root

@@ -2,11 +2,7 @@ import QtQml
 import Tui
 import TuiQml as Q
 
-// The TuiQml default-skin Label appearance is theme-aware: under a nord Theme
-// it must emit the same base fg (0xd8dee9) as the C++ Label fast path. One
-// Label runs on the fast path; its sibling is wrapped in a DefaultSkin so the
-// C++ host delegates paint to the (host-reading) Label.qml appearance. Uses
-// lastOutputString() to check truecolor SGR sequences.
+// A Label of DefaultSkin has the colour of the theme "nord" (0xd8dee9), as the one drawn in C++.
 Screen {
     id: root
 

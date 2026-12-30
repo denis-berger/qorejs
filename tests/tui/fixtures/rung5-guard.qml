@@ -1,8 +1,5 @@
-// §10.14 version guard: proxies are generated from the device's InterfaceDesc,
-// so reconnecting to a device whose interface CHANGED must fail cleanly instead
-// of half-binding. Streams for a beat, waits for the link to drop (the runner
-// kills the v1 server and starts v2 on the same port), retries reconnect() until
-// the guard trips, then asserts the frozen state survived (§10.8).
+// When the device comes back with another interface, connecting fails, and the values stay (§10.14).
+// The runner replaces it.
 //
 //   qorejs --remote-state host:port rung5-guard.qml
 import QtQml

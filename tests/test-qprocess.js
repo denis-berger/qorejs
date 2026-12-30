@@ -1,12 +1,5 @@
 #!/usr/bin/env qorejs
-// QProcess + signalToPromise round-trip. Spec example from CLAUDE.md
-// adapted in two ways:
-//   1. No top-level `await` — V4 in Qt 6.8 rejects async/await syntax.
-//      Promise chain via .then() instead.
-//   2. Read exitCode/exitStatus from the process getters rather than the
-//      signal's args — V4's JS signal bridge only delivers the first arg
-//      of a multi-arg Qt signal. The signal still fires on time; we just
-//      pull the values from the QProcess itself.
+// QProcess and signalToPromise().
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 // 1. Round-trip stdout/stderr/exit-code via /bin/sh.

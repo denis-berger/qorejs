@@ -1,14 +1,10 @@
 #!/usr/bin/env qorejs
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');
-// Main thread queues work in a SQLite table; a Worker processes each row
-// using its own connection. Demonstrates per-thread DB connections.
-//
-// Each thread MUST open its own QSqlDatabase — Qt does not allow sharing
-// a QSqlDatabase across threads.
+// A Worker for the rows of an SQLite table. Each thread needs a QSqlDatabase of its own: Qt does not
+// let two share one.
 
 var dbPath = "/tmp/qorejs-sqlite-worker.db";
 
-// Main: create the work table, enqueue rows.
 var main = new QSqlDatabase("QSQLITE", "main_conn");
 main.setDatabaseName(dbPath);
 if (!main.open()) { console.error("main open:", main.lastError().text); exit(1); }
@@ -25,14 +21,12 @@ items.forEach(function (s, i) {
 });
 console.log("enqueued", items.length, "items");
 
-// Worker processes each row, updates `result`.
 var w = new Worker(__dirname + "/sqlite-worker-task.js");
 var processed = 0;
 w.onmessage = function (args) {
     var msg = args[0];
     if (!msg.ok) { console.error("worker error:", msg.err); exit(1); }
     if (msg.id === 0) {
-        // Open ack; send the work items.
         items.forEach(function (s, i) {
             w.postMessage({ cmd: "process", id: i + 1, payload: s });
         });
@@ -41,7 +35,6 @@ w.onmessage = function (args) {
         if (processed === items.length) {
             w.postMessage({ cmd: "bye" });
             w.terminate();
-            // Main reads the results the worker wrote.
             mq.exec("SELECT id, payload, result FROM work ORDER BY id");
             while (mq.next()) {
                 console.log(" ", mq.value("id"), mq.value("payload"),

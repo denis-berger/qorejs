@@ -1,14 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: dbus
-// lib/bluez-gatt.js. Two tiers:
-//   - no radio (always runs, needs a system bus): validation, then the
-//     exported tree driven over D-Bus exactly as BlueZ drives it — the test
-//     calls its OWN objects (GetManagedObjects, ReadValue with an offset,
-//     WriteValue incl. an offset splice, StartNotify -> notify() ->
-//     PropertiesChanged(Value), StopNotify, gatt.error replies).
-//   - live (QOREJS_BT_GATT=1): RegisterApplication / UnregisterApplication
-//     with BlueZ. A real central (phone) is a manual check:
-//     examples/bluetooth-peripheral.js.
+// lib/bluez-gatt.js: the test calls its own objects as BlueZ would, on the system bus.
+// QOREJS_BT_GATT=1: registers with BlueZ. For a phone: examples/bluetooth-peripheral.js.
 
 var t = require("../lib/test");
 var gatt = require("../lib/bluez-gatt");

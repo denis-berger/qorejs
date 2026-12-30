@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # requires: network httpserver
-# A peer of a serve host that stops reading, while its document keeps changing, is
-# dropped; its messages and request bodies are limited too. The host used to keep
-# all of it in memory (plans/030-global-review.md, R1-14, R3-9, R3-10).
+# A client that no longer reads, while its document changes, is put out, and what it may send is
+# limited: the host would keep all of it (plans/030-global-review.md, R1-14, R3-9, R3-10).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../../build/qorejs}")"

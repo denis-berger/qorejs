@@ -1,18 +1,8 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Per-session log attribution on the SCREEN seam (plans/009-tui-remote.md §6.4).
-# LogCore is process-global while `--serve` runs one engine per client, so a
-# per-peer log backend used to ship EVERY session's records — a disclosure
-# between tenants. Records now carry the origin of the session that emitted them
-# (Log.trackOrigins + Session.origin) and each peer's backend is narrowed to its
-# own. Two peers, one host, one document; each instance tags itself.
-#
-#   1. every peer sees its OWN tag (records reach it at all);
-#   2. no peer sees the OTHER's tag (the disclosure is closed);
-#   3. all three attribution paths work: LOAD (emitted inside the host's load()
-#      call, scoped by qApp), TICK (a Timer, scoped by the qApp event filter) and
-#      KEY (a keystroke — bytes land on the HOST's socket, so it is only
-#      attributed because JsSession brackets the ttyDevice's readyRead).
+# Whose log record is it (plans/009-tui-remote.md §6.4)? Two clients of one host, and each gets its
+# own and none of the other. Three ways to write one: LOAD while the document is made, TICK in a
+# Timer, KEY for a key, whose bytes arrive at a socket of the host.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

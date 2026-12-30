@@ -1,36 +1,19 @@
-// Capability elements — browser-only Web APIs as document elements
-// (plans/020-wui.md §9.12a):
+// What only the browser can do, as elements of the document:
 //
 //   qorejs --serve-web examples/wui/capabilities.qml --web-root examples/wui/web
 //
-// then open http://127.0.0.1:4242/ (localhost counts as secure) — or, from a
-// phone, the https address (QOREJS_TLS_CERT + QOREJS_TLS_KEY; qorejs-ca makes
-// a private CA). Over plain http to a LAN address every panel reads
-// "unavailable / insecure", and the host says why at the first page.
+// then http://127.0.0.1:4242/, or from a phone the https address (QOREJS_TLS_CERT and
+// QOREJS_TLS_KEY; qorejs-ca makes a private CA). Over http from elsewhere every panel says
+// "unavailable / insecure".
 //
-// One panel per element: its live permission / reason / available, and every
-// action in both forms:
+//  - Clipboard: "Copy (click-bound)" writes inside the click, in the browser (copyOnClick). That
+//    works everywhere. "Copy via device" calls writeText() from onClicked, after a round trip:
+//    Chrome allows it for about 5 s, Safari says "needs-gesture".
+//  - Notification: "Allow" asks inside its click (requestOnClick). "Notify in 5 s" is for another
+//    tab in front; a click on the notification brings this one back.
+//  - SoundEffect: web/alarm.wav, silent until there was a click somewhere in the page.
 //
-//  - "Copy (click-bound)" holds a `Clipboard { copyOnClick: true }`: the
-//    write runs INSIDE the browser's click handler, with the text already in
-//    the browser. This is the form that works everywhere.
-//  - "Copy via device" calls `writeText()` from the device's onClicked: a
-//    round trip (click up, push down, write). Browsers want the write inside
-//    a fresh click; Chrome keeps a click "fresh" for ~5 s, so on a LAN it
-//    usually works — on a slow link or Safari it fails with reason
-//    "needs-gesture". That difference is why both forms exist.
-//
-//  - Notification: "Allow" asks for permission inside its own click
-//    (requestOnClick); "Notify now" calls show() from a click, "Notify in
-//    5 s" from a Timer — switch to another tab meanwhile: a notification is
-//    for a page nobody looks at, so it stays available while hidden. Click
-//    the notification: `activated` comes back and the tab comes forward.
-//  - SoundEffect: web/alarm.wav. Silent until the page saw a click (browser
-//    autoplay rules); the first click anywhere unlocks it.
-//
-// Lock the phone or switch tabs: the clipboard panel shows "hidden". Drop the
-// network for a few seconds: "disconnected", then the browser re-reports on
-// resume.
+// Try another tab ("hidden") and no network ("disconnected").
 import QtQml
 import Wui
 

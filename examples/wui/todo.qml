@@ -1,14 +1,11 @@
-// TodoMVC in Wui (plans/020-wui.md §7): `qorejs --serve-web examples/wui/todo.qml
-// --web-root examples/wui/web`, then open http://127.0.0.1:4242/.
+// TodoMVC in Wui:
 //
-// The markup and class names follow the TodoMVC template, so the upstream
-// todomvc-app-css drops in unchanged; web/todo.css is a small stand-in.
-// Double-click a todo to edit it in place — the keyed Repeater (§6.5) is what
-// lets an edit survive other rows being toggled or removed meanwhile.
+//   qorejs --serve-web examples/wui/todo.qml --web-root examples/wui/web
 //
-// One difference from the spec: the todos live in this instance (one per
-// browser tab — a reload within the host's grace period resumes it, a new tab
-// starts empty) rather than in localStorage.
+// then http://127.0.0.1:4242/. A double click on a todo edits it. The class names are those of the
+// TodoMVC template, so todomvc-app-css fits as well as web/todo.css.
+//
+// The todos are in this instance, not in localStorage: a reload keeps them, a new tab is empty.
 import QtQml
 import Wui
 
@@ -17,12 +14,10 @@ Page {
     title: "Wui • TodoMVC"
     stylesheets: ["todo.css"]
 
-    // --- state: plain properties ARE the store ------------------------------
     property var todos: []                  // [{ id, title, done }]
     property int nextId: 1
 
-    // The filter is the URL (#/, #/active, #/completed): links, back/forward
-    // and a reload all work without a line of navigation code.
+    // The filter is the address (#/, #/active, #/completed), so links, back and reload work.
     Router { id: router }
     readonly property string filter:
         router.path === "/active" ? "active" : router.path === "/completed" ? "completed" : "all"
@@ -33,8 +28,7 @@ Page {
       :                          todos
     readonly property int remaining: todos.filter(t => !t.done).length
 
-    // Every update reassigns (a mutated array notifies nothing), and V4 has no
-    // object spread: Object.assign({}, t, {...}) is the update helper.
+    // A new array each time: a changed one notifies nobody.
     function add(title) {
         title = title.trim()
         if (title) todos = todos.concat({ id: nextId++, title: title, done: false })
@@ -61,8 +55,7 @@ Page {
                 classes: ["new-todo"]
                 placeholder: "What needs to be done?"
                 Component.onCompleted: focus()     // the browser's caret starts here
-                // The payload, never `value` — and clearing is a deliberate
-                // server write, which wins over a focused input.
+                // The argument, not `value`, which may be older.
                 onEnterPressed: (text) => { page.add(text); value = "" }
             }
         }
@@ -87,8 +80,7 @@ Page {
                     keyField: "id"          // without it, a toggle would re-key every row below
                     delegate: Li {
                         id: row
-                        // Per-row UI state lives on the delegate: it survives
-                        // because the delegate does.
+                        // Survives, as the delegate does (keyField).
                         property bool editing: false
                         classes: (modelData.done ? ["completed"] : []).concat(editing ? ["editing"] : [])
 
@@ -121,9 +113,7 @@ Page {
                             classes: ["edit"]
                             onEnterPressed: (text) => row.commit(text)
                             onEscapePressed: row.editing = false
-                            // `blurred` carries no payload; reading `value` is
-                            // safe HERE because the browser flushes a node's
-                            // pending input before relaying its events.
+                            // `value` is up to date here: the browser sends what was typed first.
                             onBlurred: row.commit(edit.value)
                         }
                     }

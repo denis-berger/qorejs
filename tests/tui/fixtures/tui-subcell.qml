@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// Sub-cell precision (v0.12): Progress fills at eighth-of-a-cell granularity
-// via left blocks (▏▎▍▌▋▊▉); the ScrollView thumb glides at half-cell (▀▄█)
-// precision with a proportional length.  Auto-on when the terminal is unicode;
-// whole-cell fallback otherwise / for custom fill chars.  Assertions read the
-// rendered char grid (root.inspect()); results go to stderr.
+// Progress by eighths of a cell (▏▎▍▌▋▊▉), the thumb of a ScrollView by halves (▀▄█), or by whole
+// cells without Unicode or with characters of one's own. On stderr.
 Screen {
     id: root
     theme: Theme { unicode: true }

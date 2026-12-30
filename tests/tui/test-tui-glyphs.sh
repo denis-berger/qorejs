@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# v0.11 glyph layer: Theme glyph roles (border/button/toggle/scrollbar/marker)
-# + the unicode:false ASCII fallback. Asserts each preset's chars land in the
-# rendered char grid (root.inspect()). Uses script(1) for a PTY (Screen needs
-# a TTY); fixture prints GLYPH_OK on success.
+# fixtures/tui-glyphs.qml, on a real terminal.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh
 BIN="${QOREJS_BIN:-../../build/qorejs}"
 
-# The fixture forces `unicode: true`, so the UTF-8 glyphs it asserts on must have
-# a wcwidth (charWidth) of 1 — which requires a UTF-8 process locale. Under a
-# C/POSIX locale wcwidth() returns -1 and putString() substitutes '?', so pick a
-# UTF-8 locale (skip if the host has none) rather than depending on the caller's.
+# These characters need a UTF-8 locale, whatever the caller has: in C they are '?'.
 UTF8_LOCALE=$(locale -a 2>/dev/null | grep -iE 'C\.utf-?8|en_US\.utf-?8' | head -n1)
 if [ -z "$UTF8_LOCALE" ]; then
     echo "SKIP: no UTF-8 locale available"

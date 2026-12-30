@@ -1,10 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: sql
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');
-// Worker thread owns its own QSqlDatabase connection. Verifies that
-// thread_local EventTracker plumbing extends to SQL bindings (i.e. nothing
-// in the SQL wrapper grabs the main thread's tracker) and that two
-// independent connections live in different threads.
+// A Worker with a QSqlDatabase of its own, next to that of the main thread.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 var w = new Worker(__dirname + "/fixtures/sql-worker.js");

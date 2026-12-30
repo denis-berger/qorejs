@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # requires: network httpserver
-# A certificate file may hold intermediate certificates after the own one, and both
-# TLS ends send all of them: a peer that knows only the root has no other way to
-# verify (plans/030-global-review.md, R3-13).
+# A certificate file can have those in between after its own, and both ends send all of them:
+# whoever knows only the root needs them (plans/030-global-review.md, R3-13).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"

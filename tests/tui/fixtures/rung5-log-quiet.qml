@@ -1,14 +1,9 @@
-// Rung-5 log channel, subscription half (§6.4) — the client narrows what the
-// device ships via the `logfilter` control frame (QOREJS_REMOTE_LOG=wrn here).
+// What the log of the device sends can be limited, here to warnings (§6.4):
 //
-//   QOREJS_REMOTE_LOG=wrn qorejs --remote-state host:port \
-//       tests/tui/fixtures/rung5-log-quiet.qml
+//   QOREJS_REMOTE_LOG=wrn qorejs --remote-state host:port tests/tui/fixtures/rung5-log-quiet.qml
 //
-// Proven: the device's dbg records ("device: ledOn -> …", provoked below) are
-// dropped at the DEVICE — filtered before the wire, not hidden here — while its
-// warnings (the temperature alarm, ~4s into the sawtooth) still arrive. The
-// negative half needs the positive one in the same run: "no dbg record" alone
-// would also pass on a channel that is simply dead.
+// The dbg records do not arrive, the temperature alarm after 4 s does: without it, a log that is
+// dead would pass, too.
 import QtQml
 import Log
 import Device

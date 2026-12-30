@@ -1,12 +1,7 @@
 #!/usr/bin/env qorejs
-// Session — per-connection engine isolation on the main thread
-// (plans/011-tui-terminal-abstraction.md §7.3). A Session is an isolated
-// QQmlEngine sharing the host's thread and EventTracker (quirk #22).
-//
-// Also pins the cross-engine rules the primitive is built around: no QJSValue
-// crosses the seam (every accessor returns a plain value), a document's signals
-// reach the host only through on(), and destroy() is safe from inside such a
-// callback. The cap lives in test-session-cap.sh (it needs an env override).
+// Session: an engine of its own in the same thread (plans/011-tui-terminal-abstraction.md §7.3).
+// Nothing of one engine gets into another: what is read is a plain value, signals come by on(), and
+// destroy() may be called in one. The limit: test-session-cap.sh.
 
 var t = require('../lib/test.js');
 

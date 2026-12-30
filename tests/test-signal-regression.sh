@@ -1,13 +1,6 @@
 #!/bin/sh
-# Regression: onSignal("SIGUSR1") must not intercept SIGUSR2.
-# Before the fix, the first onSignal() call installed handlers for all five
-# signals, so SIGUSR2 would be silently swallowed instead of terminating
-# the process. After the fix, only SIGUSR1 is intercepted.
-#
-# Strategy: run a helper script that registers only SIGUSR1, then sends
-# SIGUSR2 to itself. SIGUSR2's default action is to terminate the process,
-# so the script should exit non-zero (killed by signal). If the bug is
-# present, SIGUSR2 is swallowed and the script exits 0 (the FAIL branch).
+# onSignal("SIGUSR1") must not take SIGUSR2 as well, which would then no longer end the process.
+# The helper sends it to itself: it has to die of it.
 
 QOREJS="${QOREJS_BIN:-../build/qorejs}"
 HELPER=$(mktemp /tmp/qorejs_sigtest_XXXXXX.js)

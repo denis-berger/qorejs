@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# StreamTty closed() relay: a Screen over a TcpSocket, whose loopback server
-# accepts then drops the connection. The host must surface it as Screen.onClosed
-# (StreamTty readChannelFinished → TuiTerminal → Screen). One process; no pty
-# (the transport is the socket, stdout is the piped HeadlessTty stand-in that
-# gets swapped for a StreamTty). See fixtures/tui-streamtty-closed.qml.
+# fixtures/tui-streamtty-closed.qml: the other end closes.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

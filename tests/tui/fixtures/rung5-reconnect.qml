@@ -1,15 +1,8 @@
-// §10.14's happy path: reconnecting to a device whose interface is UNCHANGED
-// must RESUME — the mirror of rung5-guard.qml, which covers the changed-hash
-// refusal. The two share one code path (`Remote._checkIface`), so the guard
-// test alone can't tell "refuses a changed device" from "refuses every
-// reconnect".
+// When the device comes back as it was, all goes on (§10.14; for a changed one rung5-guard.qml).
+// The runner starts it again on the same port. `connected` is not enough: the values have to
+// change again.
 //
 //   qorejs --remote-state host:port fixtures/rung5-reconnect.qml
-//
-// Sequence: stream until armed -> the runner kills the device and restarts the
-// SAME document on the SAME port -> retry reconnect() until it takes -> assert
-// the link is live again AND state moves again (a frozen-but-connected proxy
-// would otherwise pass a mere `Remote.connected` check).
 import QtQml
 import Device
 

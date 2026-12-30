@@ -1,14 +1,8 @@
 import QtQml
 import Tui
 
-// Regression: a ScrollView sized by flex (Tui.fillHeight / flexGrow), with no
-// explicit height, must derive its viewport from its parent and scroll its
-// (taller) content. Previously the content's intrinsic height inflated the
-// viewport node — and every ancestor — so the viewport equalled the content
-// and scrollY was always clamped to 0 (the user "cannot navigate").
-//
-// The outer Vbox is a fixed 8-row box, so the result is independent of the
-// real terminal size: viewport == 8, content == 40, max scroll == 32.
+// A ScrollView with fillHeight is as high as its parent, not as its content: 8 rows of 40, so it
+// scrolls by up to 32.
 
 Screen {
     id: root

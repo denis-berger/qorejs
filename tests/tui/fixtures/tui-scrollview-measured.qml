@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// Regression: a ScrollView with NO contentHeight must derive its scrollable
-// extent from the content's natural (measured) height, laid out in the private
-// content pass — not from the viewport. Here 40 stacked 1-row Labels measure to
-// 40 rows; the viewport is the fixed 8-row box, so max scroll == 32.
+// Without a contentHeight it is measured: 40 Labels are 40 rows, and with 8 on the screen it
+// scrolls by up to 32.
 
 Screen {
     id: root

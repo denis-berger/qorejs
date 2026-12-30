@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # requires: httpserver network
-# What a client can make a server hold in memory: request bodies, WebSocket
-# messages, files it downloads slowly, messages it does not read. And what a client
-# script holds: the replies it has finished with. Judged by the peak resident size
-# (plans/030-global-review.md, R3-5, R3-9 to R3-12, R1-14).
+# What a client can make a server keep in memory: request bodies, messages, files it loads slowly,
+# messages it does not read; and the answers a client script is done with. Judged by the peak of
+# the resident size (plans/030-global-review.md, R3-5, R3-9 to R3-12, R1-14).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"

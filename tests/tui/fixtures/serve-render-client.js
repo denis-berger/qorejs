@@ -1,11 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Raw screen-seam peer that reports what it was DRAWN, not what it was told:
-// handshake, send one keystroke, and print the received ANSI with escape
-// sequences stripped, so a test can grep the rendered cells. This is how the
-// on-screen LogView pane is asserted without a pty.
+// A client by hand that sends a key and prints what was drawn, without the escape sequences.
 //
-// argv[1] = port, argv[2] = keystroke, argv[3] = ms to stay connected (default 2000).
+// argv[1] = port, argv[2] = key, argv[3] = ms to stay connected (default 2000).
 
 var { WebSocket } = require('qore:httpserver');
 

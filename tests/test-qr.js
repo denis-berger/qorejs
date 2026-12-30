@@ -1,8 +1,6 @@
 #!/usr/bin/env qorejs
-// lib/qr.js — QR Code encoder. The matrices were checked module by module
-// against a reference encoder (segno) for every version 1-40, every level and
-// every mask, and decoded with OpenCV; what runs here is a sample of that,
-// with no dependency: one full matrix, the version boundaries, the errors.
+// lib/qr.js. All versions, levels and masks were once compared with segno and read with OpenCV;
+// here are one whole code, the limits of the versions, and the errors.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 var qr = require("../lib/qr.js");

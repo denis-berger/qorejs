@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# End-to-end test for the rung-5 device-state seam POC (plans/009-tui-remote.md §6).
-# Launches the headless --serve-state host (real device.qml exposed over one
-# Qore.HttpServer WebSocket) on an ephemeral loopback port, then runs two client
-# documents through --remote-state, which codegens the Device proxy module
-# from the device's InterfaceDesc before loading them:
-#   1. rung5-check.qml (headless) — proves the four seam mechanics: property
-#      streaming, method-call Promise, signal -> onXyz, two-way write.
-#   2. rung5-tui.qml (QOREJS_TTY=buffer) — proves a real Tui Screen renders the
-#      streamed remote state.
-# See examples/device/ for the runnable demo (README there).
+# A device and an app over the network (plans/009-tui-remote.md §6, examples/device/): rung5-check.qml
+# without a screen, rung5-tui.qml with one.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

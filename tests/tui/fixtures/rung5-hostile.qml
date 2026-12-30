@@ -1,7 +1,4 @@
-// Client half of the name-collision test — see fixtures/device-hostile.qml for
-// what the device does to provoke it. Proves the generated module still WORKS
-// after codegen resolved the collisions (it already proved it compiles by
-// getting here: no module means no types means this document can't load).
+// The app for device-hostile.qml. That it loads is half of the test.
 //
 //   qorejs --remote-state host:port fixtures/rung5-hostile.qml
 import QtQml

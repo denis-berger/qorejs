@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-# A stand-in for avahi-daemon's D-Bus API, just enough for remote-shared.js
-# announceMdns and resolveMdns (test-mdns-restart.sh). Owns org.freedesktop.Avahi on the bus
-# in DBUS_SESSION_BUS_ADDRESS and appends one line per call to <log>:
+# As much of Avahi on D-Bus as remote-shared.js needs (test-mdns-restart.sh). A line in <log> for
+# each call:
 #   add <iface> <proto> <name> <port>   reset   commit
-# SIGUSR1 plays a host-name change: Server StateChanged 1 (registering), then
-# 2 (running). FAKE_AVAHI_STATE=1 starts it "registering" (2 after 1 s).
-# Group paths restart at /Client1/EntryGroup1 on every run, as a restarted
-# Avahi may hand out a path an older instance used.
+# SIGUSR1: the name of the host changes (state 1, then 2). FAKE_AVAHI_STATE=1: it starts like that.
+# The paths of the groups begin again with each run, as those of the real one may.
 import os
 import signal
 import sys

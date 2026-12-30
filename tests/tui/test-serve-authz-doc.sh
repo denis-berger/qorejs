@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Principal → document map (plans/021-remote-authz.md §6 knob 2). A principal selects
-# the served .qml via QOREJS_SERVE_DOCS; an unmapped principal falls back to the
-# argv document. The served docs also declare `property string principal`
-# (knob 1) — the host sets it before componentComplete.
-#   ops   → DOC_A   (mapped)
-#   admin → DOC_B   (mapped)
-#   ro    → AUTHZ_OK (unmapped ⇒ argv fallback)
+# QOREJS_SERVE_DOCS: a document for each login (plans/021-remote-authz.md §6). `ops` has DOC_A, `admin`
+# DOC_B, `ro` the one of the command line, AUTHZ_OK. Its property `principal` is set.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

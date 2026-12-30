@@ -1,13 +1,8 @@
 #!/usr/bin/env qorejs
-// Compute a cryptographic hash of a file. Streams through
-// QCryptographicHash.addData in chunks for memory efficiency.
-//
-// Showcases: QCommandLineParser (a value option + a flag + auto-help),
-//            QCryptographicHash algorithm enum, QByteArray chunk streaming.
+// The hash of a file, which goes through QCryptographicHash in pieces.
 //
 //   qorejs examples/hash-file.js [-a ALGO] [--base64] PATH
 //   qorejs examples/hash-file.js -a sha512 /etc/hostname
-//   qorejs examples/hash-file.js --base64 README.md
 //   qorejs examples/hash-file.js --help
 
 function main() {
@@ -25,9 +20,7 @@ function main() {
         "md5 | sha1 | sha256 | sha512", "algo", "sha256"));
     p.addOption(new QCommandLineOption("base64", "emit base64 instead of hex"));
     p.addPositionalArgument("path", "file to hash");
-    // process() prints --help/errors and defers the exit; it returns true when
-    // it handled one of those, so bail here — qorejs exits are deferred
-    // (plans/done/015-hard-exit.md) and the body below would otherwise run after help.
+    // True after --help or a mistake. exit() ends the process only later, so return.
     if (p.process(argv)) return;
 
     var pos = p.positionalArguments();

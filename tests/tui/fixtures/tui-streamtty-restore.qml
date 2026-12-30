@@ -2,16 +2,9 @@ import QtQml
 import Tui
 import Qore.Network  // TcpSocket {} — host-portable network plugin
 
-// StreamTty exit-restore host (§5.3) — the TUI half of
-// test-tui-streamtty-restore.sh. Connects a TcpSocket to the collector (port in
-// argv[0]), drives a fullscreen Screen over it with mouse tracking ON, forces a
-// render, then exit(0). exit() posts quit → aboutToQuit → TuiScreenBase drove
-// TuiTerminal::stop() (the tty is a non-self-restoring StreamTty), which writes
-// the restore sequence and flushes it (waitForBytesWritten) to the collector.
-//
-// Proves the restore reaches the client on the NORMAL exit path — the owning
-// objects leak at process exit, so ~TuiTerminal never runs; without the
-// aboutToQuit hook the client would be stranded in alt-screen + hidden cursor.
+// A Screen with a mouse on the socket argv[0], which calls exit(0) (test-tui-streamtty-restore.sh). The
+// terminal at the other end has to get back what it had. That is done on aboutToQuit, as nothing
+// is destroyed when a process ends.
 Screen {
     id: screen
     ttyDevice: sock

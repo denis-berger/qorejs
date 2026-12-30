@@ -1,10 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: sql
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');
-// Additional QSqlQuery / QSqlDatabase coverage beyond test-qsqlquery.js:
-// constraint violations, multiple connections, PRAGMA round-trip, ALTER TABLE,
-// executedQuery(), q.size() == -1 for SQLite SELECT, post-close failure,
-// positional bindValue(int, val).
+// More of QSqlQuery and QSqlDatabase than test-qsqlquery.js: constraints, two connections, PRAGMA,
+// ALTER TABLE, size(), a closed database, bindValue() by position.
 var t = require("../lib/test");
 
 function openDb() {

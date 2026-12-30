@@ -1,19 +1,12 @@
 #!/usr/bin/env qorejs
-// BLE beacon, declarative: the LEAdvertisement element of Qore.Bluetooth.
-// Manufacturer data (company 0xFFFF, "qore" + a counter) changes every
-// second through a plain binding — no update() call; on the legacy 1M PHY
-// or extended 1M / 2M / LE Coded (long range).
+// A BLE beacon whose manufacturer data has a counter (company 0xFFFF, "qore" and a byte). It is
+// a binding: each change is sent.
 //
 //   qorejs examples/bluetooth-beacon.qml [legacy|1m|2m|coded] [seconds] [tx-dBm]
 //
-// Qt's advertiser has no PHY, so the element talks to BlueZ D-Bus directly
-// (no root). Its type defaults to "peripheral" (connectable) on purpose:
-// every update makes BlueZ re-add the set, and a non-connectable one gets a
-// new random address each time (a phone would see a new device per second).
-// Watch it with `qorejs examples/bluetooth-scan.qml 30000 qore` on another
-// host, or nRF Connect (unnamed device, manufacturer data 0xFFFF).
-//
-// argv is the qorejs global; under qoreml the defaults apply.
+// Connectable, the default: BlueZ gives one that is not a new address with each change, and a
+// phone would see a new device each second.
+// To see it: `qorejs examples/bluetooth-scan.qml 30000 qore` on another computer, or nRF Connect.
 import QtQml
 import Qore.Bluetooth
 

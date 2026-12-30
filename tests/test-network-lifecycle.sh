@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # requires: network httpserver
-# A socket, server or lookup holds the event loop while it has work, and not a
-# moment longer: a connection that never came up kept the process for good, and an
-# accepted one did not keep it at all (plans/030-global-review.md, R3-6, R3-20).
+# A socket, server or lookup keeps the process while it has something to do, and no longer
+# (plans/030-global-review.md, R3-6, R3-20).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"

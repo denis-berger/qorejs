@@ -1,46 +1,31 @@
 import QtQml
 import Tui
 
-// The RTT terminal ITSELF — status bar + shell emulator pane — as a plain Tui
-// item, with no opinion about who owns the terminal. Two hosts embed it:
+// The RTT terminal: a status bar and a Terminal for the shell of the device. A plain item with
+// two hosts, as a process can have only one InlineRegion:
 //
-//   examples/rtt-tui.qml   an InlineRegion at the bottom of the terminal
-//                          (the `rtt tui` verb from a shell)
-//   lib/cli-tui.qml        as a MODAL over the CLI's own region, fullscreen
-//                          (the `tui` verb typed at the modal rtt shell)
+//   examples/rtt-tui.qml   a region at the bottom of the terminal
+//   lib/cli-tui.qml        a full-screen modal over the prompt of the rtt shell
 //
-// The file is CapitalCase because QML resolves it as a type (RttShell) from the
-// directory of its host document; a kebab-case name could only be loaded by URL.
-//
-// That split is the whole reason this file exists: a second InlineRegion in one
-// process is refused by the one-controlling-terminal guard, so the modal path
-// cannot reuse rtt-tui.qml. What differs between the hosts is only where the
-// device's LOG stream goes, which is `logSink` — any object with a log(text)
-// method, or null to drop it.
-//
-// Modal contract (see lib/cli-tui.qml): `signal done(var result)`, one close
-// funnel, never Qt.quit(). Standalone, the wrapper turns done into Qt.exit(0).
+// They differ in where the log of the device goes: `logSink`, an object with log(text), or null.
+// As a modal it emits done(result), once, and never calls Qt.quit().
 Vbox {
     id: shell
 
-    // Injected by examples/rtt-cli.js's tui verb (both hosts).
+    // From the `tui` verb of rtt-cli.js.
     property var session: null
     property var logChannel: null
     property var shellChannel: null
     property string mode: "split"        // "split" | "mix" | "both"
     property int scrollbackRows: 1000    // pane history (mix/both)
 
-    // Where "split"/"both" log text goes — the host's scrollback. Null drops it
-    // (the modal host degrades split and both to mix rather than buffering
-    // them invisibly — while fullscreen, log() holds lines for the flip back).
+    // For the log in "split" and "both". The modal has none, and uses "mix" for both.
     property var logSink: null
 
-    // The device shell must receive Ctrl-C; the hint says what this host's
-    // Ctrl-D does (standalone: quit; modal over the CLI: return to the prompt).
+    // What Ctrl-D does with this host.
     property string quitHint: "[Ctrl-D quit]"
 
-    // The device shell must receive Ctrl-C; app exit is Ctrl-D. The host applies
-    // this to its terminal while this document is up.
+    // Ctrl-C is for the shell of the device.
     property bool interceptCtrlC: false
 
     signal done(var result)
@@ -50,13 +35,9 @@ Vbox {
 
     Component.onCompleted: shell.wire()
 
-    // The channel/session -> term connections made by wire(), disconnected in
-    // Component.onDestruction. The senders (the session's channel objects, the
-    // session) outlive this document in the modal host — the CLI keeps the
-    // session across a Ctrl-D — and Qt does NOT drop a connection to a plain JS
-    // closure when the document that captured it dies, so without this every
-    // later device line would dispatch a dead closure (a TypeError per line,
-    // stacking with each open). Same pattern as rtt-cli.js's exec/tap verbs.
+    // What wire() connected to the channels and the session. They live on in the modal host, and Qt
+    // keeps a connection to a closure whose document is gone: a TypeError for every line of the
+    // device, one more with each time it is opened.
     property var wireConns: null
 
     function emitLog(text) {
@@ -66,30 +47,22 @@ Vbox {
             term.write(text);   // no scrollback to write to — the pane is the surface
     }
 
-    // Wire the channels once the UI exists. Branch on mode:
-    //   split: shell bytes -> emulator;  log text (ANSI intact) -> host scrollback;
-    //          keystrokes -> device down channel. No local echo (device echoes).
-    //   mix:   both channels -> emulator; keystrokes -> device down channel.
+    // split: the shell in the Terminal, the log in logSink
+    // mix:   both in the Terminal, up to `scrollback` rows, gone at the end
+    // both:  the log in both places
+    // The device echoes what is typed.
     function wire() {
         if (!shell.shellChannel)
             return;
 
         var conns = {};
 
-        // Shell stream -> emulator (ANSI rendered, not stripped). textReceived is
-        // the channel's UTF-8-complete reassembly; the emulator decodes it.
+        // Whole characters, with the escape sequences.
         conns.shellText = function (text) { term.write(text); };
         shell.shellChannel.textReceived.connect(conns.shellText);
 
         if (shell.logChannel) {
-            // Where the log goes is the whole difference between the modes:
-            //   split — host scrollback only (unlimited history, stable prompt)
-            //   mix   — the emulator only (chronological against your commands,
-            //           but capped at `scrollback` rows and gone at quit)
-            //   both  — each of the above, so you read chronology live in the
-            //           pane AND still have the full history after quitting.
-            // ANSI is left intact on the logSink path: the host terminal
-            // interprets it, so colours render for free.
+            // The escape sequences stay in: the terminal of the host shows the colours.
             var toPane = (shell.mode === "mix" || shell.mode === "both");
             var toScrollback = (shell.mode === "split" || shell.mode === "both");
             conns.logText = function (text) {
@@ -101,10 +74,7 @@ Vbox {
             shell.logChannel.textReceived.connect(conns.logText);
         }
 
-        // Keystrokes out -> device down channel. inputReceived carries the
-        // re-encoded bytes; write() accepts a string or an ArrayBuffer. (No
-        // bookkeeping needed: the sender is `term`, a child of THIS document,
-        // so the connection dies with it.)
+        // `term` is of this document: the connection goes with it.
         term.inputReceived.connect(function (bytes) { shell.shellChannel.write(bytes); });
 
         if (shell.session) {
@@ -133,9 +103,7 @@ Vbox {
         shell.wireConns = null;
     }
 
-    // Called by whichever host owns the terminal, after item dispatch — the
-    // Terminal has already forwarded the byte to the device by then, which is
-    // why quitting on Ctrl-D costs the device one harmless EOT.
+    // From the host, after the items: the device has the Ctrl-D as well, which does no harm.
     function hostKeyPressed(key, text) {
         if (key === 0x04)
             shell.done("");

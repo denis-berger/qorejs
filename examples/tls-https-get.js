@@ -1,13 +1,8 @@
 #!/usr/bin/env qorejs
-// Raw TLS HTTPS GET — a manual TLS handshake + HTTP/1.0 request over QSslSocket.
-// Distinct from examples/http-get.js, which uses the high-level
-// QNetworkAccessManager. Showcases Tier-2 #14: connectToHostEncrypted, the
-// `encrypted` signal, peerCertificate(), and read/write over the encrypted
-// channel. Use this as the template for any non-HTTP TLS protocol.
+// A request over TLS by hand, with QSslSocket: how to do any other protocol. For HTTP itself
+// http-get.js is shorter.
 //
 //   qorejs examples/tls-https-get.js [host] [path]
-//   qorejs examples/tls-https-get.js www.example.com /
-//   qorejs examples/tls-https-get.js example.com /
 
 var { QSslSocket } = require('qore:network');
 
@@ -44,18 +39,13 @@ sock.disconnected.connect(function () {
 });
 
 sock.errorOccurred.connect(function () {
-    // A server-side close (HTTP/1.0 "Connection: close") reports
-    // RemoteHostClosedError here — expected, not a failure; let the
-    // `disconnected` handler finish the read.
+    // The server closes when it is done: no mistake. `disconnected` reads the rest.
     if (sock.error() === QSslSocket.RemoteHostClosedError) return;
     console.error("socket error:", sock.errorString());
     exit(1);
 });
 
-// Cert/protocol problems. `sslErrors` here is the SIGNAL (the Q_INVOKABLE is
-// `sslErrorsList`, deliberately distinct so it doesn't shadow the signal —
-// quirk #13). quirk #3: the signal arg isn't usable across the V4 boundary
-// for QList<QSslError>, so re-query via sslErrorsList().
+// The argument of the signal does not arrive in JS: sslErrorsList() has the errors.
 sock.sslErrors.connect(function () {
     var errs = sock.sslErrorsList();
     console.error("TLS handshake errors:");

@@ -1,8 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: httpserver network
-// HTTPS exercise of Qore.HttpServer: generate a throwaway self-signed cert,
-// listenTls() on it, then GET /secure over a raw QSslSocket (verification off,
-// self-signed) and assert the response body.
+// HttpServer.listenTls() with a certificate made here, asked by a QSslSocket.
 var { HttpServer } = require('qore:httpserver');
 var { QSslSocket } = require('qore:network');
 

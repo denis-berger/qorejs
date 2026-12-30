@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# LE Coded probe for the BLE state-seam link (plans/027-wui-local-home.md §8.3).
-#
-# Web Bluetooth has no PHY control and Chromium connects on 1M. This asks the
-# controller to move a LIVE link to LE Coded from the device side (HCI LE Set
-# PHY) and reports what the link ends up on — whether the phone's stack accepts
-# a peer-initiated PHY update is the open question.
+# Asks the controller to move a live link to LE Coded (HCI LE Set PHY) and says what the link
+# ends up on. Web Bluetooth itself has no say in it (plans/027-wui-local-home.md §8.3).
 #
 #   sudo scripts/ble-phy-probe.sh [hciN] [address] [S2|S8|any]
 #
-# Run while the phone is linked (e.g. `--serve-state ... --ble`, page in
-# Chrome). Without an address the first LE link on the adapter is used.
-# Needs root (raw HCI) and the deprecated hcitool + btmon (bluez / bluez-hcidump).
-# PHY codes: 1 = 1M, 2 = 2M, 3 = Coded.
+# While the phone is linked, as to `--serve-state ... --ble`. Without an address it takes the
+# first LE link of the adapter. Needs hcitool (deprecated) and btmon.
 set -euo pipefail
 HCI="${1:-hci0}"
 ADDR="${2:-}"

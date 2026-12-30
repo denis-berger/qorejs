@@ -1,12 +1,8 @@
-// Widget gallery on the Tui C++ core. Checkbox / Progress / Spinner / List /
-// Table / Stack / Input / TextEdit are the C++ Tui.* types, built on the base
-// Item. Input/TextEdit drive the real terminal cursor (bar in insert mode).
+// The widgets with values and text: List, Checkbox, Progress, Spinner, Table, Stack, Input, TextEdit.
 //
 //   qorejs examples/tui/tui-qml-gallery.qml
 //
-// Tab moves between the focusables (List, Checkbox, Buttons); arrows navigate
-// within the List; Space/Enter toggles the Checkbox and clicks Buttons; mouse
-// works too (mouseMode: Implicit). Ctrl-C quits.
+// Tab goes from one to the next, Space and Enter toggle and press. Ctrl-C ends it.
 import QtQml
 import Tui
 
@@ -24,7 +20,6 @@ Screen {
         Hbox {
             spacing: 3
 
-            // --- left column: a List driving the status line ---
             Vbox {
                 spacing: 1
                 Label { text: "Fruit (List):"; fg: 0xFFCC00 }
@@ -37,7 +32,6 @@ Screen {
                 }
             }
 
-            // --- middle column: Checkbox drives Spinner + Progress ---
             Vbox {
                 spacing: 1
                 Checkbox {
@@ -55,7 +49,6 @@ Screen {
                 Progress { id: bar; value: 0.0; showPercent: true }
             }
 
-            // --- right column: a Table ---
             Vbox {
                 spacing: 1
                 Label { text: "Inventory (Table):"; fg: 0xFFCC00 }
@@ -69,7 +62,6 @@ Screen {
             }
         }
 
-        // --- text entry: Input + multi-line TextEdit (Tab between them) ---
         Hbox {
             spacing: 3
             Vbox {
@@ -93,7 +85,6 @@ Screen {
             }
         }
 
-        // --- a Stack page switcher ---
         Hbox {
             spacing: 2
             Button {
@@ -116,7 +107,6 @@ Screen {
         }
     }
 
-    // Drive the Progress bar while "Animate" is checked.
     Timer {
         interval: 120; running: true; repeat: true
         onTriggered: if (animate.checked) bar.value = bar.value >= 1.0 ? 0.0 : bar.value + 0.05

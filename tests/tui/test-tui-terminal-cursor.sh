@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Byte-level pin of the cursor path in present() (moved out of the old
-# appendCursorSequence in Slice B): focused text widget -> "\x1b[?25h",
-# hardwareCursor off -> "\x1b[?25l". Driven via BufferAnsiTty; fixture signals
-# pass/fail via its exit code.
+# fixtures/terminal-cursor.qml; its exit code is the result.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

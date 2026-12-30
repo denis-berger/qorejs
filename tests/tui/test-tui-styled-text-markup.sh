@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Layer 2: Label.markup compiles BBCode → text+spans. Bold-red "cd" over a green
-# base emits the same SGR as hand-written spans; `[[` escapes and unknown tags
-# render literally; row-1 tags are fully stripped. Driven on a pty (raw ANSI),
-# since inspect() exposes only text, not color.
+# fixtures/tui-styled-text-markup.qml, on a real terminal, as inspect() has no colours.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

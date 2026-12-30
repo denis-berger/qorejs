@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
-# QCommandLineParser auto-help behavior of process(argv): --help/--version
-# print to stdout and exit 0; a parse error prints to stderr and exits 1.
-# Bash-driven because the assertions are about exit codes + stdout/stderr, not
-# "exit 0". Parsing correctness (isSet/value/positionalArguments) is covered by
-# tests/test-command-line-parser.js.
+# QCommandLineParser.process(): --help and --version print to stdout and exit with 0, a mistake
+# goes to stderr and exits with 1. The parsing itself: test-command-line-parser.js.
 set -u
 BIN="${QOREJS_BIN:-../build/qorejs}"
 case "$BIN" in /*) ;; *) BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")";; esac
 fails=0
 check() { if [[ "$1" != "$2" ]]; then echo "FAIL: $3: got '$1', want '$2'"; fails=$((fails+1)); fi; }
 
-# Fixture: process(argv) then exit(0). process() is now terminal (hard-exit —
-# plans/done/015-hard-exit.md), so on --help/--version/a parse error it aborts the
-# script body before exit(0) runs; on a clean parse exit(0) still runs. A
-# separate fixture below (the "leakfix") asserts code AFTER process() no longer
-# leaks.
+# process() ends the script at once (plans/done/015-hard-exit.md), so exit(0) runs only when there
+# was nothing to print.
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fix=$tmp/fix.js
 leakfix=$tmp/leak.js

@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Model B (v0.11 Tier-2): a SKINNED Input/TextEdit still drives the hardware
-# cursor.  The host's cursorInfo() must offset by the internal appearance
-# child's rect in the delegate path — verified via the emitted CUP column +
-# DECSCUSR shape (read from lastOutputString() inside the fixture).  PTY.
+# fixtures/skin-modelb-cursor.qml, on a real terminal.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

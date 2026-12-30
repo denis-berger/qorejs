@@ -1,9 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: httpserver network
-// End-to-end exercise of the Qore.HttpServer binding: register routes covering
-// each return shape (string / JSON / status descriptor / 204), then drive each
-// through the Qore.Network client and assert status + body. Also checks the
-// request object surface (method, path, query, body).
+// HttpServer: each thing a handler can return, and what it knows of the request.
 var { HttpServer } = require('qore:httpserver');
 var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
 

@@ -1,17 +1,13 @@
 #!/usr/bin/env qorejs
-// TUI Glyph layer (v0.11) — the chrome-character sibling of the Theme palette.
+// The characters of borders, buttons, checkboxes, scrollbars and markers:
 //
-//   run:  qorejs examples/tui/tui-glyphs.qml
+//   qorejs examples/tui/tui-glyphs.qml
 //
-// A `Theme` carries glyph roles alongside its colors: borderStyle / buttonStyle
-// / toggleStyle / scrollbarStyle / markerStyle each name a preset, and a shared
-// `unicode` flag forces the ASCII fallback of every role.  Like colors, glyph
-// roles cascade up the item tree and a swap is repaint-only (every preset keeps
-// the same column footprint, so layout never moves).
+// They are part of the Theme, as the colours are, and hold for all items below. `unicode: false` is
+// ASCII for all of them. Nothing moves, as each takes the same space.
 //
-//   - b / o / t / s / m  cycle the border / button / toggle / scrollbar / marker preset.
-//   - u                  toggles unicode (ASCII fallback across all roles).
-//   - Tab / arrows       move focus.   Ctrl-C quits.
+//   b / o / t / s / m  the next one for borders, buttons, checkboxes, scrollbars, markers
+//   u                  unicode on and off
 
 import QtQml
 import Tui

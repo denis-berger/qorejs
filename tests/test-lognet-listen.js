@@ -1,11 +1,6 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Log.Net NetworkBackend listen-role (plan §7, step 3): mode="listen" binds
-// a port and BROADCASTS each record to connected clients (a dev laptop `nc
-// device port` tails). In-process: the backend listens, a QTcpSocket client
-// (qore:network) connects, and we assert the client receives records logged
-// AFTER it connected. Records emitted before a client connects go nowhere — not
-// asserted here beyond "the client only sees post-connect records".
+// NetworkBackend with mode "listen": whoever is connected gets each record from then on.
 var { QTcpServer, QTcpSocket } = require('qore:network');
 var { NetworkBackend } = require('qore:lognet');
 

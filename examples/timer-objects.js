@@ -1,11 +1,8 @@
 #!/usr/bin/env qorejs
-// Periodic timer using the QTimer object API (vs setTimeout/setInterval globals).
-// Showcases: QTimer as a first-class object — start, stop, interval,
-//            singleShot, timeout signal, signalToPromise.
+// QTimer, as an object that can be started, stopped and changed; setTimeout() has none of that.
 //
 //   qorejs examples/timer-objects.js
 
-// Repeating timer — count 5 ticks then stop
 var ticks = 0;
 var ticker = new QTimer();
 ticker.interval = 100;
@@ -19,7 +16,6 @@ ticker.timeout.connect(function () {
 });
 ticker.start();
 
-// Single-shot timer via QTimer (not setTimeout)
 var once = new QTimer();
 once.setSingleShot(true);
 once.interval = 300;
@@ -28,7 +24,6 @@ once.timeout.connect(function () {
 });
 once.start();
 
-// Promise-based wait for a single-shot timer
 var p = new QTimer();
 p.setSingleShot(true);
 p.start(600);
@@ -37,5 +32,4 @@ signalToPromise(p, "timeout").then(function () {
     exit(0);
 });
 
-// Safety
 setTimeout(function () { console.error("FAIL: hung"); exit(1); }, 3000);

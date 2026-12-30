@@ -1,7 +1,5 @@
 #!/usr/bin/env qorejs
-// Column-aligned rows — like 'ls -la' output.
-// Uses Hbox with preferredWidth Labels for fixed-width columns,
-// nested in Vbox for vertical stacking. Shows layout + file I/O.
+// Columns as in `ls -la`: rows of Labels with a preferredWidth.
 import QtQml
 import Tui
 
@@ -13,7 +11,6 @@ Screen {
         Tui.fillHeight: true
         spacing: 0
 
-        // Header
         Hbox {
             Tui.fillWidth: true
             Label { text: "PERM    "; Tui.preferredWidth: 10; fg: 0x00FFFF }
@@ -21,7 +18,6 @@ Screen {
             Label { text: "NAME"; Tui.fillWidth: true; fg: 0x00FFFF }
         }
 
-        // Row 1
         Hbox {
             Tui.fillWidth: true
             Label { text: "drwxr-xr-x"; Tui.preferredWidth: 10 }
@@ -29,7 +25,6 @@ Screen {
             Label { text: "src/"; Tui.fillWidth: true }
         }
 
-        // Row 2
         Hbox {
             Tui.fillWidth: true
             Label { text: "-rw-r--r--"; Tui.preferredWidth: 10 }
@@ -37,7 +32,6 @@ Screen {
             Label { text: "CMakeLists.txt"; Tui.fillWidth: true }
         }
 
-        // Row 3
         Hbox {
             Tui.fillWidth: true
             Label { text: "-rwxr-xr-x"; Tui.preferredWidth: 10 }
@@ -45,7 +39,7 @@ Screen {
             Label { text: "build/qorejs"; Tui.fillWidth: true }
         }
 
-        // Row 4 — read real data
+        // From a file.
         Hbox {
             Tui.fillWidth: true
             Label { text: "-rw-r--r--"; Tui.preferredWidth: 10 }

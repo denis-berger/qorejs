@@ -1,19 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: httpserver network
-// Regression: a binding holding a LIVE async resource must survive V4 GC even
-// when the script drops its last reference to it (lib/qore-core/gc-pin.h).
-//
-// A binding constructed from JS is JavaScriptOwnership. Before GcPin, a server
-// whose JS handle went out of scope was reaped by the next GC pass: the
-// listener closed, and every child socket wrapper was deleted WITHOUT emitting
-// `closed` — so a JS closure still holding one threw a TypeError on the next
-// send(), and that throw, escaping a NOTIFY handler, wedged V4 signal->JS
-// dispatch for the whole process. That is the chain behind the multi-client
-// state-seam failure in plans/009-tui-remote.md §10.5a: `--serve-state`'s server is
-// a local of main(), so it was collectable the moment main() returned.
-//
-// Each case here drops the handle, forces `gc()`, and asserts the resource is
-// still live. Without the fix, all three fail.
+// Something that is still running must not be collected with its last variable
+// (lib/qore-core/gc-pin.h). A server would close without a word, and its sockets go without
+// `closed`; whoever still has one gets an error on send(). `--serve-state` has its server in a
+// variable of main(), which returns.
 var { HttpServer } = require('qore:httpserver');
 var { QTcpServer, QTcpSocket } = require('qore:network');
 

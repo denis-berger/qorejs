@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Session live-engine cap (plans/011-tui-terminal-abstraction.md §7.3 / wui §9.6a).
-# A server must be able to REFUSE a connection gracefully, so exceeding the cap
-# yields an invalid Session with an errorString — never a thrown exception.
-# Needs an env override, hence a shell test rather than a plain .js one.
+# How many Sessions there may be (plans/011-tui-terminal-abstraction.md §7.3). One more is not an
+# exception but an invalid Session with an errorString, so that a server can say no.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../build/qorejs}"

@@ -1,9 +1,5 @@
 #!/usr/bin/env qorejs
-// QFileSystemWatcher — verifies that:
-//   1. addPath / directories / removePath work.
-//   2. directoryChanged fires when a file is created inside the watched dir.
-//   3. directoryChanged fires again for a second change (repeat events, not
-//      one-shot), confirming signalToPromise can be chained for repeat waits.
+// QFileSystemWatcher: directoryChanged comes for the first file in a folder and for the second.
 function assert(c, m) { if (!c) { console.error("FAIL:", m); exit(1); } }
 
 // Create a temp directory to watch.

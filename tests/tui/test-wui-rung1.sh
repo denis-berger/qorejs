@@ -1,55 +1,23 @@
 #!/usr/bin/env bash
 # requires: network sql httpserver
-# WUI rung 1, slice 1 — `qorejs --serve-web`: a Wui document rendered by a
-# browser over the tree-sync (plans/020-wui.md §8 steps 2–4, §11.2).
+# `qorejs --serve-web` (plans/020-wui.md §8, §11.2). wui-dom-check.js is the browser: lib/web/wui.js
+# with a DOM of its own.
 #
-#   1. the element files are what codegen.js makes of wui-schema.json;
-#   2. the HTTP surface: the shell at /, the patcher, --web-root assets — and
-#      nothing else (the document itself is never served);
-#   3. startup refuses a document that does not compile;
-#   4. the patcher, run in qorejs against a fake DOM (wui-dom-check.js dom):
-#      first dump, events, debounced write-back without echo, Enter payload +
-#      server-wins epoch, checkbox, visible, disabled, destroy -> rm, and a
-#      second connection getting its own instance;
-#   5. a hostile raw client against the §9.9b whitelist (… hostile);
-#   6. a credentialed host: login cookie -> Page.principal (… login);
-#   7. a document not rooted in a Page is refused per connection, and the
-#      shipped example renders;
-#   8. the keyed Repeater (… list): frames per update kind, DOM node identity,
-#      focus(), duplicate keys, count + unkeyed models — and TodoMVC (… todo,
-#      examples/wui/todo.qml), whose edit-in-place row surviving other rows'
-#      updates is the plans/020-wui.md §6.5 acceptance test;
-#   9. Router/Route/Viewport, hash and path mode, incl. the deep-link shell
-#      fallback (… route / path); a tab resuming its session within the grace
-#      period — drafts, focus, caret back, a server write during the outage
-#      wins — a frozen client's silent socket taken over (… hold / takeover),
-#      and a fresh instance after the grace period (… grace); two viewers of a
-#      --broadcast document (… broadcast); Dialog/showModal (§9.15a); examples/wui/dashboard.qml in both
-#      modes (… dashboard);
-#  10. QOREJS_WEB_SMOKE=1: the fixture, TodoMVC, a path-mode deep link and the
-#      dashboard (phone + desktop) in a real headless Chrome, over CDP — and
-#      the server-rendered page hydrated, resumed and reload-resumed there;
-#      the dashboard under --broadcast: the kill dialog, the chart pick, a
-#      per-viewer route kept across a reload (§9.15a/§9.18a);
-#  11. server-side first paint (§9.13b, … ssr / ssr-path / ssr-hash /
-#      ssr-broadcast): the page request carries the document, hydration adopts
-#      it in place, the socket resumes the rendered session, reload-resume by
-#      cookie, deep link + remembered breakpoint, a hash route by the
-#      remembered location (a stale guess veiled until env), broadcast;
-#      --no-ssr, a login host without and
-#      with its cookie, and the DNS-rebinding refusal get the empty shell;
-#      the render budget: only a navigation is rendered (not curl's */*, a
-#      fetch, a prefetch, a HEAD), at most 4 unclaimed per peer and half of
-#      QOREJS_MAX_SESSIONS in all, claimed renders freeing their slot;
-#  12. the §9.6a one-thread hazard, characterized (… stall): tab B's round trip
-#      waits out tab A's synchronous handler.
-#  13. the client-script language floor (docs/wui/spec.md §3.2, … floor): the
-#      host compiles every named script (V4 parse, never run) and warns on
-#      out-of-floor syntax — in-floor scripts stay silent, the document serves.
-#  14. the local Device back (--device, plans/027-wui-local-home §2/§4, … devhome):
-#      `import Device` bridged in-process to a device document — live state,
-#      method Promise, signal forwarding, `_` members hidden; a broken device
-#      document fails at startup.
+#   1. the element files are what codegen.js makes
+#   2. what is served, and that the document is not
+#   3. a document that does not compile ends the start
+#   4. the page: events, typing, writes from both sides                        dom
+#   5. a client that means harm                                                hostile
+#   6. a login                                                                 login
+#   7. a document that is no Page; the example
+#   8. the Repeater, TodoMVC, hooks, capabilities, dialogs           list, todo, hooks, caps, dialog
+#   9. routes; a tab that comes back; one document for all             route, resume, broadcast
+#  10. QOREJS_WEB_SMOKE=1: the same in Chrome
+#  11. the page that the server draws, and how many of them                    ssr
+#  12. how long one tab waits for another                                      stall
+#  13. scripts that are too new for the browsers we support                    floor
+#  14. a device in the same process (--device)                                 devhome
+#  15. credentials with a mistake in them end the start
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -241,8 +209,7 @@ start_server "$APP" 127.0.0.1:0
 check resume 'RESUME OK'
 grep -q 'w1 resumed' "$tmp/srv.log" || die "no resume logged"
 stop_server
-# A blip the server has not noticed: the old socket is open but silent (its
-# client frozen). A resume pings it, hears nothing, and takes over.
+# A socket that is open and says nothing: whoever comes back takes over from it.
 start_server "$APP" 127.0.0.1:0
 "$BIN" wui-dom-check.js hold "127.0.0.1:$port" >"$tmp/hold.log" 2>&1 &   # no `timeout`: SIGSTOP must reach qorejs
 hold_pid=$!
@@ -267,13 +234,11 @@ echo "ok: resume within the grace period, fresh after it; broadcast"
 start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web
 check dashboard 'DASHBOARD OK'
 stop_server
-# §9.18a: per-viewer navigation under --broadcast — the union registry, each
-# peer's stream a projection of it.
+# --broadcast, where each viewer is on a page of its own (§9.18a).
 start_server fixtures/wui-peerroute.qml 127.0.0.1:0 --broadcast
 check peerroute 'PEERROUTE OK'
 grep -q "not in this viewer's view" "$tmp/srv.log" || die "the cross-view write was not refused"
-# SSR: a deep path renders ITS OWN projection (the request's href joins the
-# union for the render, the document's path untouched).
+# The server draws the page that was asked for; the document stays where it is.
 page /other
 grep -q 'other ticks' "$tmp/body" || die "a deep path did not render its own route under broadcast"
 grep -q 'home ticks' "$tmp/body" && die "another viewer's route rendered too"
@@ -335,8 +300,7 @@ rendered && die "a prefetch got a server render"
 curl -s -o /dev/null -I -H 'Accept: text/html' "http://127.0.0.1:$port/"
 grep -q ' rendered' "$tmp/srv.log" && die "a non-navigation made a session"
 stop_server
-# 10 engines: at most 5 renders waiting for their socket, at most 4 per peer
-# (the loopback answers any 127/8 source address).
+# 10 engines: 5 pages may wait for their socket, 4 of one address. Loopback has many addresses.
 QOREJS_MAX_SESSIONS=10 start_server "$APP" 127.0.0.1:0
 for i in 1 2 3 4; do
     page / -H 'Sec-Fetch-Mode: navigate'
@@ -347,8 +311,7 @@ rendered && die "a 5th unclaimed render from one peer"
 page / --interface 127.0.0.2
 rendered || die "another peer refused by the first one's cap"
 stop_server
-# 6 engines: 3 renders waiting in all. A claimed render frees its slot, and
-# sockets still find room at the cap.
+# 6 engines: 3 may wait. With its socket a page is no longer one of them.
 QOREJS_MAX_SESSIONS=6 start_server "$APP" 127.0.0.1:0
 page / --interface 127.0.0.1
 sid=$(grep -o '"session":"[0-9a-f]\{32\}"' "$tmp/body" | cut -d'"' -f4)
@@ -365,15 +328,14 @@ stop_server
 echo "ok: SSR budget — navigations only; 4 waiting per peer, half the engines in all; claims free slots"
 
 # --- 12. the one-thread stall (§9.6a), characterized -----------------------------------
-# Not a feature: the documented hazard, pinned so a threading change shows up
-# here (the assertion flips to "B stays near idle"). Numbers: wui-stall-probe.sh.
+# Not wanted, but so it is (§9.6a). If this fails one day, it got better. Numbers:
+# wui-stall-probe.sh.
 start_server fixtures/wui-stall.qml 127.0.0.1:0
 check stall "STALL OK" 20000
 stop_server
 echo "ok: one thread — a tab's synchronous handler stalls the other tabs"
 
 # --- 10. real browser, opt-in ------------------------------------------------------------
-# Driven over the DevTools protocol in real time (chrome-cdp.sh / chrome-cdp.js).
 . ./chrome-cdp.sh
 if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
     chrome=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)
@@ -390,10 +352,8 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<p data-k="rich">lead <b>bold</b> <a>bad</a> <a href="https://example.com/?a=1&amp;b=2" class="ext">ok</a>' \
             "$tmp/dom.html" || die "html not rendered as sanitized markup"
         grep -q 'alert(1)' "$tmp/dom.html" && die "html let a script/handler through"
-        # Server-rendered (§9.13b): a fresh profile has no stored session, so a
-        # resumed first connect can only be the page's own; hydration leaves no
-        # stamp behind. Then a click, a reload: the page request renders the
-        # SAME session (the pagehide cookie), still clicks=1.
+        # The page of the server: the socket takes over its session, also after a reload, by the
+        # cookie, and nothing is left of what marked it.
         cdp_dom / 1280x800 "(function () {
                 var s = sessionStorage, h = document.querySelector('h1[data-k=title]');
                 if (!window.wui || wui.status !== 'open' || !h) return false;
@@ -411,9 +371,9 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: the fixture renders in headless Chrome, server-rendered and reload-resumed"
 
-        # What a browser does by itself: its own form of a value is never written
-        # back, not even after a reconnect; an unknown option shows blank; the radio
-        # button turned off is told; controls in a clickable element work.
+        # What a browser does by itself: it writes a value its own way, which must not go back; a
+        # select shows nothing for an option it does not have; a radio button goes off with the
+        # next; a button inside of something that can be clicked.
         start_server fixtures/wui-browser.qml 127.0.0.1:0
         cdp_dom / 1280x800 "(function () {
                 var w = window, k = function (n) { return document.querySelector('[data-k=' + n + ']'); };
@@ -442,9 +402,7 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         grep -q '<input class="new-todo" placeholder="What needs to be done?">' "$tmp/dom.html" \
             || die "new-todo input"
         grep -q '<link rel="stylesheet" href="todo.css">' "$tmp/dom.html" || die "todo.css link"
-        # A dropped socket (window.wui is the shell's app): the resumed re-dump
-        # is adopted, so the focused input is the SAME element, never blurred,
-        # its draft and caret untouched.
+        # The socket breaks: the input is the same element after it, with its text and cursor.
         cdp_dom / 1280x800 "(function () {
                 var w = window, i = document.querySelector('.new-todo');
                 if (!i || !w.wui || w.wui.status !== 'open' && !w.__s) return false;
@@ -465,12 +423,9 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: TodoMVC renders in headless Chrome; a reconnect keeps the focused draft in place"
 
-        # Still on todo.qml — a hash route under a reload (§11.11 "Hash
-        # routes"): the tab leaves its href in wui_loc_<port>, and the page
-        # request renders THAT route: the first paint after the reload is the
-        # Active filter on the same session, not the default one.
+        # A reload on a hash route: the server gets it from a cookie, and draws that page.
         start_server ../../examples/wui/todo.qml 127.0.0.1:0 --web-root ../../examples/wui/web
-        # NB: sessionStorage values are STRINGS — compare phases quoted.
+        # sessionStorage has strings: compare with quotes.
         cdp_dom / 1280x800 "(function () {
                 var w = window, s = sessionStorage, i = document.querySelector('.new-todo');
                 if (!i || !w.wui || w.wui.status !== 'open' && !s.__h) return false;
@@ -514,9 +469,7 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: a path-mode deep link routes in headless Chrome"
 
-        # The dashboard on a phone, by deep link: the route renders, its relative
-        # stylesheet still applies (the shell's <base href="/">), and Viewport
-        # dropped the State column.
+        # On a phone, by a link: the stylesheet is found, and the column State is gone.
         start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web
         cdp_dom /processes 390x800 \
             "document.querySelector('tbody tr') && getComputedStyle(document.querySelector('table')).borderCollapse === 'collapse'" \
@@ -527,11 +480,8 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: the dashboard deep-links (phone + desktop) in headless Chrome"
 
-        # §9.15a + §9.18a on the dashboard, --broadcast + perViewer: the kill
-        # confirm opens as a REAL <dialog> on the clicking viewer; the chart
-        # card draws and picks; a tab keeps its own route across a reload (the
-        # two-tab divergence itself is pinned by `peerroute` — one Chrome per
-        # cdp_dom, so this is the single-tab form).
+        # --broadcast: the question before a kill is a <dialog>, the chart can be clicked, and a tab
+        # keeps its route after a reload. Two tabs: `peerroute`.
         start_server ../../examples/wui/dashboard.qml 127.0.0.1:0 --web-root ../../examples/wui/web --broadcast
         cdp_dom /proc/1 1280x800 "(function () {
                 var w = window, s = sessionStorage;
@@ -584,11 +534,7 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: dashboard broadcast in headless Chrome — kill dialog, chart pick, per-viewer route kept"
 
-        # Capability elements in a real browser (examples/wui/capabilities.qml,
-        # §9.12a): Clipboard reports granted on localhost, and both forms copy
-        # from a real click (CDP_USER: focused page, clicks as user gestures) —
-        # the click-bound one inside the button's click, the device one through
-        # the push/reply round trip, inside the click's activation window.
+        # Both ways to copy, by a real click: in the button itself, and by way of the server.
         start_server ../../examples/wui/capabilities.qml 127.0.0.1:0 --web-root ../../examples/wui/web
         CDP_USER=1 cdp_dom / 900x760 "(function () {
                 var w = window, t = document.body.innerText;
@@ -607,9 +553,7 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
         stop_server
         echo "ok: capability elements in headless Chrome — Clipboard granted, click-bound + device copy"
 
-        # Client hooks in a real browser (examples/wui/hooks.qml): the "tail"
-        # hook keeps an OVERFLOWING log at the bottom, and a click on the
-        # "chart" hook's <canvas> comes back as the document's `picked` signal.
+        # The log stays at its end, and a click on the chart gets to the document.
         start_server ../../examples/wui/hooks.qml 127.0.0.1:0 --web-root ../../examples/wui/web
         cdp_dom / 900x760 "(function () {
                 var c = document.querySelector('canvas'), log = document.querySelector('.log');
@@ -623,8 +567,7 @@ if [ "${QOREJS_WEB_SMOKE:-}" = 1 ]; then
                     && log.scrollHeight - log.scrollTop - log.clientHeight < 24
                     && /picked sample/.test(document.body.innerText);
             })()" 30000 || die "hooks: the log did not follow, or the chart click never came back"
-        # A reconnect keeps the page: the reader's scroll position in the log
-        # and the hooked elements themselves (no remount) survive it.
+        # After the socket broke: the same elements, scrolled as they were.
         cdp_dom / 900x760 "(function () {
                 var w = window, log = document.querySelector('.log'), c = document.querySelector('canvas');
                 if (!log || !w.wui) return false;
@@ -668,7 +611,7 @@ echo "ok: language floor — the out-of-floor script warned at load, in-floor on
 start_server fixtures/wui-device-app.qml 127.0.0.1:0 --device fixtures/devhome.qml
 check devhome "DEVHOME OK"
 stop_server
-# One document and one device for every viewer: the shape for exclusive hardware.
+# One document and one device for all.
 start_server fixtures/wui-device-app.qml 127.0.0.1:0 --device fixtures/devhome.qml --broadcast
 check devhome "DEVHOME OK"
 stop_server
@@ -679,8 +622,7 @@ printf '%s' "$out" | grep -q "could not load.*Broken.qml:2" || die "broken --dev
 echo "ok: local Device back — state, calls, signals bridged in-process; a broken device fails fast"
 
 # --- 15. a credential knob without a usable principal --------------------------
-# "Is a login needed" follows from the number of credentials, so a typo that
-# drops the only one would serve the app to everyone. It must not start.
+# Without a single login that is right, the app would be open to everybody.
 echo '{ "ops": { "tokn": "s3cr3t" } }' >"$tmp/typo-acl.json"
 for knob in "QOREJS_REMOTE_TOKENS=s3cr3t" "QOREJS_REMOTE_ACL=$tmp/typo-acl.json"; do
     for mode in "--serve-web $APP" "--serve-state fixtures/devhome.qml"; do

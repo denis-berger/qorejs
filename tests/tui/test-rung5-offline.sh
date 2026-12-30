@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Offline start for --remote-state (plans/027-wui-local-home.md §4): with
-# QOREJS_DEVICE_CACHE set, a connect caches the device's interface; a later
-# start with the device DOWN loads the app at once (Remote.connected false,
-# zero values) and goes live when the device appears. A device whose interface
-# changed trips the §10.14 guard and refreshes the cache. Without the cache the
-# old contract holds: an unreachable device exits nonzero.
+# An app starts without its device, if it has seen it before (QOREJS_DEVICE_CACHE,
+# plans/027-wui-local-home.md §4), and goes on when it is there. If its interface is another one by
+# then, the cache is renewed. Without a cache it is an error.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

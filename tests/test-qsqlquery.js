@@ -107,10 +107,7 @@ t.run("BLOB round-trip via ArrayBuffer", function () {
 });
 
 t.run("DATETIME column round-trip (SQLite returns as string)", function () {
-    // SQLite stores DATETIME as TEXT; the QSQLITE driver returns it as a
-    // string regardless of declared column type. Scripts re-hydrate with
-    // `new Date(str)`. The wrapper handles QDateTime → JS Date for drivers
-    // that DO return QDateTime (e.g. QPSQL, QMYSQL with timestamp columns).
+    // A DATETIME is a text in SQLite: `new Date(str)`. Drivers that have a QDateTime give a Date.
     var db = openDb();
     var q = new QSqlQuery(db);
     q.exec("CREATE TABLE t (ts DATETIME)");

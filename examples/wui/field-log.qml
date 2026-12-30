@@ -1,31 +1,18 @@
-// A field log — the phone's position as a document element (plans/020-wui.md
-// §9.12a, PositionSource):
+// A log of where a phone has been:
 //
 //   qorejs --serve-web examples/wui/field-log.qml --web-root examples/wui/web
 //   FIELD_LOG=/tmp/field-log.csv qorejs --serve-web …    # also append to a file
 //
-// Walk around with the phone: the device keeps a track of where it was,
-// one point per 10 m of movement, and "Mark" adds a named point (a sensor
-// installed, a cable run, a fault). The phone does nothing but report — the
-// log, the distance, the CSV live on the device.
+// The phone tells its position (PositionSource), the device has the track, the distance and the CSV:
+// a point for each 10 m, and one with a name for "Mark".
 //
-// Needs a secure context: https (QOREJS_TLS_CERT + QOREJS_TLS_KEY; qorejs-ca
-// makes a private CA), or http://localhost through `adb reverse tcp:4242
-// tcp:4242`. Over plain http to a LAN address the panel reads
-// "unavailable · insecure".
+// Needs https (QOREJS_TLS_CERT and QOREJS_TLS_KEY; qorejs-ca makes a private CA), or localhost, by
+// `adb reverse tcp:4242 tcp:4242`. Not for --broadcast: there is no one position of several phones.
 //
-// A per-connection document: one phone, one log. Under --broadcast the
-// PositionSource refuses (N phones, one position means nothing): it reads
-// "unavailable · broadcast" and the host logs why.
-//
-//  - PositionSource { active; updateInterval }: watching is config — the
-//    browser asks for permission the first time tracking starts.
-//  - position.coordinate.distanceTo(): Qt's QGeoCoordinate method, so the
-//    track's length is computed on the device.
-//  - Lock the phone: browsers stop watching in the background, so the panel
-//    says "hidden" and the last fix keeps its timestamp — its age shows.
-//  - "Copy CSV" holds a Clipboard { copyOnClick } — the capability elements
-//    compose.
+//  - active and updateInterval are all there is to set. The browser asks when tracking starts.
+//  - distanceTo() is Qt's QGeoCoordinate: the length is computed on the device.
+//  - A locked phone stops: the panel says "hidden", and shows how old the last position is.
+//  - "Copy CSV" has a Clipboard { copyOnClick }.
 import QtQml
 import Wui
 
@@ -83,7 +70,7 @@ Page {
         }
     }
 
-    // A track point every minStep metres of movement, from fixes good enough.
+    // Only from positions that are good enough.
     function track(p) {
         if (!gps.active || !p.coordinate.isValid || !(p.horizontalAccuracy <= maxAccuracy)) return;
         if (lastPoint) {
@@ -95,7 +82,7 @@ Page {
         add(p, "");
     }
 
-    // A named point: the current fix, or one asked for now.
+    // The position now, or one asked for.
     function mark() {
         var text = note.trim() || "mark " + (entries.filter(e => e.note).length + 1);
         var put = (p) => { add(p, text); note = ""; status = "marked “" + text + "”"; };

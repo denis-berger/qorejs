@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# serveStatic precompressed siblings: <file>.gz goes out as Content-Encoding:
-# gzip (type of the plain file, own ETag, Vary) to a client that accepts it;
-# the plain file otherwise; a gz-only file is served to gzip clients and is a
-# 404 for the rest. curl, not QNetworkAccessManager: QNAM decompresses on its
-# own and would hide the encoding.
+# serveStatic() sends <file>.gz to a client that takes gzip, with the type of the file and an ETag of
+# its own. If there is only the .gz, others get a 404. With curl, as QNetworkAccessManager unpacks
+# it and says nothing.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../build/qorejs}"

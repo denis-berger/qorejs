@@ -1,13 +1,8 @@
 import QtQml
 import Tui
 
-// Headless, PTY-free proof that BufferAnsiTty wires both directions:
-//   - input:  ttySendInput("x")  → dataReceived → KeyParser → scene (lastKey)
-//   - output: doRender           → tty->write   → capturedOutput()
-// Run under `QOREJS_TTY=buffer`; the runner greps BUFFER_TTY_OK off fd 2 and
-// asserts fd 1 stayed empty (BufferAnsiTty captures, never writes the wire).
-// Sequenced via a Timer (not Component.onCompleted) so the first render + the
-// quit idiom behave under any host.
+// QOREJS_TTY=buffer: ttySendInput() is input, capturedOutput() what was drawn, and nothing goes to
+// stdout. A Timer, so that the first picture is there.
 Screen {
     id: root
     Label { text: "lastKey=" + root.lastKey }

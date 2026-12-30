@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// The screen holds RAW m_focusedItem / m_mouseGrabber pointers, so destroying
-// a focused item (exactly what a modal does on teardown) used to leave the next
-// key dispatch dereferencing freed memory. Create a focused Input dynamically,
-// destroy it, then drive keys — a clean exit is the assertion.
+// The item with the focus is destroyed, as when a dialog closes, and then a key comes. It must not
+// crash.
 Screen {
     id: root
 

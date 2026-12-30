@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// v0.11 Tier 3: Theme (color/attribute palette).  Proves role resolution by
-// walking up the item tree, the built-in "nord" palette, explicit per-widget
-// override winning over a role, and the inherit:false isolation cut-off.
-// Colors are checked against the emitted truecolor SGR (the harness sets
-// COLORTERM=truecolor); results go to stderr so the frame is not corrupted.
+// Theme: the colours for all items below it, the palette "nord", a colour of a widget's own, and
+// inherit: false. COLORTERM=truecolor comes from the test. On stderr.
 Screen {
     id: root
 

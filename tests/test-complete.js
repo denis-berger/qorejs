@@ -1,7 +1,4 @@
-// tests/test_complete.js — Repl::complete (the Tab-completion core)
-// `repl` is a global in script mode (lib/qore-runtime/runtime-setup.cpp), so the
-// completion core is unit-testable directly, independent of the Tui/pty
-// front-end. complete() returns { start, prefix, common, candidates }.
+// repl.complete(), what Tab does at the prompt: { start, prefix, common, candidates }.
 
 var t = require("../lib/test");
 

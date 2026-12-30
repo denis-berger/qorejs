@@ -1,19 +1,13 @@
 #!/usr/bin/env qorejs
-// BLE beacon — an advertisement whose manufacturer data carries a counter
-// that changes every second, on the legacy 1M PHY or LE Coded (long range). Straight through BlueZ D-Bus
-// (lib/bluez-advertisement.js): Qt's advertiser has no PHY and no service data.
+// A BLE beacon whose manufacturer data has a counter (company 0xFFFF, "qore" and a byte), over
+// BlueZ's D-Bus interface, since Qt's own advertiser knows no PHY.
 //
 //   qorejs examples/bluetooth-beacon.js [legacy|1m|2m|coded] [seconds] [tx-dBm]
 //
-// legacy = classic ADV_IND every scanner sees; 1m/2m/coded = extended
-// advertising with that secondary PHY (coded = LE Coded on both channels).
-// Connectable (Type "peripheral") on purpose: BlueZ re-adds the set on every
-// update, and a non-connectable one gets a new random address each time — the
-// phone would see a new device per second, the counter never moving. The
-// public address keeps it one device. A static beacon can use "broadcast".
-// Payload: company 0xFFFF (test id), "qore" + one counter byte.
-// Watch it from a phone (nRF Connect: unnamed device, manufacturer data
-// 0xFFFF; the details show the PHYs) or from qorejs examples/bluetooth-scan.js.
+// Every scanner sees "legacy"; the others are extended advertising, "coded" for a long range.
+// It is connectable because it changes: BlueZ gives one that is not a new address each time, and a
+// phone would see a new device each second.
+// To see it: examples/bluetooth-scan.js, or nRF Connect on a phone.
 var LEAdvertisement = require("../lib/bluez-advertisement").LEAdvertisement;
 
 var mode = (argv[1] || "coded").toLowerCase();
@@ -23,7 +17,7 @@ var channel = { legacy: undefined, "1m": "1M", "2m": "2M", coded: "Coded" };
 var counter = 0, updates = 0;
 function payload() { return [0x71, 0x6f, 0x72, 0x65, counter]; }   // "qore" + n
 
-// exit() is deferred (quirk #7): a bad mode must not fall through to register.
+// exit() ends the process only later.
 if (!channel.hasOwnProperty(mode)) {
     console.error("usage: bluetooth-beacon.js [legacy|1m|2m|coded] [seconds] [tx-dBm]");
     exit(1);

@@ -1,18 +1,11 @@
-// Dashboard for proc-device.qml — real host vitals, rendered on YOUR terminal
-// while the numbers come from somewhere else.
+// What proc-device.qml publishes, on another computer:
 //
 //   qorejs --serve-state examples/device/proc-device.qml 0.0.0.0:4242   # on the box
 //   qorejs --remote-state <box>:4242 examples/device/proc-app.qml       # here
 //
-// Nothing below mentions a socket: `ProcHost` is a generated proxy type and the
-// bindings are ordinary QML bindings. Note the two client-side behaviors worth
-// seeing on a real link:
-//   * `Remote.connected` goes false when the box goes away, and every value
-//     FREEZES at its last reading (§10.8) — a dashboard must say so, or it
-//     shows stale numbers as if they were live.
-//   * the connect-time dump lands a beat AFTER this document loads, so the
-//     first frame renders zeros. Bindings fix themselves; imperative reads in
-//     Component.onCompleted would not.
+// `ProcHost` is generated, and used like any type. When the box is gone, `Remote.connected` is
+// false and the values stay as they were: a page has to say so. The first values come a
+// moment after this document: bindings follow, a read in Component.onCompleted would not.
 import QtQml
 import Tui
 import Device
@@ -73,8 +66,7 @@ Screen {
         Button {
             text: "Refresh now"
             focus: true
-            // A remote method call: the device re-polls /proc immediately
-            // instead of waiting for its next tick.
+            // Reads /proc on the device now, not with its next tick.
             onClicked: {
                 host.refresh().then(function (up) {
                     root.callResult = "refresh() -> uptime " + root.hms(up)

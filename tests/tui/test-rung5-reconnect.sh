@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — reconnect RESUME (the same-hash half of §10.14).
-#
-# test-rung5-guard.sh proves a reconnect onto a CHANGED interface is refused;
-# both paths run through Remote._checkIface, so without this test "refuses a
-# changed device" is indistinguishable from "refuses every reconnect". Here the
-# device restarts unchanged on the same port and the client must come back:
-# link live again, and state MOVING again (not merely `connected`).
+# A device that comes back as it was: the app goes on, and the values change again. Otherwise
+# test-rung5-guard.sh would pass with a client that never connects again (§10.14).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

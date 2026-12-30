@@ -1,8 +1,5 @@
 #!/usr/bin/env qorejs
-//
-// tests/test-cli-import.js — `import` verb + `tree.replay` (lib/cli.js step 4
-// remainder). Closes the export/import round-trip: export emits CLI command
-// lines, import replays them through dispatch. QtCore only — no // requires:.
+// `import` and tree.replay() of lib/cli.js: they run the lines that `export` writes.
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 

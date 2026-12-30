@@ -1,25 +1,16 @@
 #!/usr/bin/env qorejs
-// BLE peripheral (GATT server) — a connectable "qorejs" advertisement and a
-// service fff0 with two characteristics, straight through BlueZ D-Bus
-// (lib/bluez-gatt.js + lib/bluez-advertisement.js; no root):
+// A BLE device with a service fff0, over BlueZ's D-Bus interface. No root:
 //
-//   fff1  read, notify   a counter; ticks once a second while a central is
-//                        subscribed, and takes the value of every fff2 write
-//   fff2  write          logged, then echoed into fff1
-//   fff3  read (secure)  only with "secure": readable after AUTHENTICATED
-//                        pairing ("encrypt-authenticated-read"); the phone
-//                        asks for a passkey, which this script prints
-//                        (lib/bluez-agent.js, DisplayOnly, default agent)
+//   fff1  read, notify   a counter, once a second while somebody listens; takes what is
+//                        written to fff2
+//   fff2  write          logged, and copied to fff1
+//   fff3  read (secure)  only with "secure", after pairing with a passkey that this prints
 //
-//   qorejs examples/bluetooth-peripheral.js [seconds] [secure]  (Ctrl-C stops early)
+//   qorejs examples/bluetooth-peripheral.js [seconds] [secure]
 //
-// After a "secure" run the bond persists on both sides: forget it on the
-// phone and here (bluetoothctl remove <address>) to pair afresh.
+// Both sides keep the pairing: forget it on the phone and with bluetoothctl remove <address>.
 //
-// From a phone: nRF Connect -> Scanner -> "qorejs" -> Connect; read fff1,
-// tap the notify arrows, write to fff2. Unlike Qt's peripheral role, every
-// event reaches the script: connect/disconnect, subscribe/unsubscribe, reads,
-// writes.
+// On a phone: nRF Connect, Scanner, "qorejs", Connect.
 var gatt = require("../lib/bluez-gatt");
 var LEAdvertisement = require("../lib/bluez-advertisement").LEAdvertisement;
 var bluezAgent = require("../lib/bluez-agent");
@@ -77,8 +68,7 @@ if (secure) {
             return "bonded";
         }
     });
-    // DisplayOnly: this side shows a passkey, the phone types it in — an
-    // authenticated (MITM-protected) bond.
+    // This side shows the passkey, the phone types it.
     agent = new bluezAgent.Agent({
         Capability: "DisplayOnly",
         DisplayPasskey: function (device, passkey, entered) {
@@ -96,7 +86,7 @@ app.onConnection = function (address, connected) {
     console.log((connected ? "connected: " : "disconnected: ") + address);
 };
 
-// Legacy advertising (no SecondaryChannel), so the name may ride along.
+// Without a SecondaryChannel there is room for the name.
 var adv = new LEAdvertisement({
     Type: "peripheral",
     ServiceUUIDs: ["fff0"],

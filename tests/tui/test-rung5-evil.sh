@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — a hostile device (review finding R1-3,
-# plans/030-global-review.md). The client turns the device's interface frame
-# into QML source, a file name and lookup keys, so all of it is untrusted: a
-# device, or whoever answers in its place, must not run code, write files
-# outside the module directory or reach Object.prototype on the client.
-#   refused whole, with a reason: code as the object id, a path or the relay's
-#     own name as the type name, a malformed member list; not cached either;
-#   harmless: a line separator in the type name comment, an inherited
-#     Object.prototype name as a member type or as an object id.
+# A device that wants to harm its client (R1-3, plans/030-global-review.md). What it says of its
+# interface becomes QML, a file name and keys: it must not run code, write elsewhere, or get to
+# Object.prototype.
+#   refused, and not kept in the cache: code as the id, a path or the name of the relay as a type,
+#     lists that are none;
+#   harmless: a line break in a comment, a name that every object has.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

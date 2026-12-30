@@ -1,11 +1,8 @@
 import QtQml
 import Tui
 
-// C++ Tui.Input inside a ScrollView: the hardware cursor is off (virtual
-// surface), so the widget paints a synthetic underline/reverse cursor cell.
-//
-// Asserts the emitted frame contains SGR underline (;4m) or reverse (;7m),
-// proving the painted cursor works.
+// An Input in a ScrollView draws its cursor itself, underlined (;4m) or reversed (;7m): the one of
+// the terminal is off there.
 
 Screen {
     id: root

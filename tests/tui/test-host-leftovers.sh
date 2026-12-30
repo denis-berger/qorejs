@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# The hosts that generate a QML module keep it in memory: killed, however hard,
-# they leave nothing in the temp directory, and nothing of it reaches Qt's QML
-# disk cache (plans/030-global-review.md, R1-15).
+# The QML that a host makes is only in memory: killed, it leaves nothing in the temp folder, nor in
+# Qt's cache (plans/030-global-review.md, R1-15).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../../build/qorejs}")"

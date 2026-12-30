@@ -1,9 +1,5 @@
 #!/usr/bin/env qorejs
-//
-// tests/test-cli-live.js — cli.live backend (lib/cli.js sequencing step 3c).
-// Unit-tests the factory with a controllable readFn over a JS array the test
-// mutates between reads (deterministic, portable), plus one gated /proc smoke
-// check proving it hosts genuine live OS data. QtCore only — no // requires:.
+// cli.live of lib/cli.js: with an array that the test changes between two reads, and with /proc.
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 

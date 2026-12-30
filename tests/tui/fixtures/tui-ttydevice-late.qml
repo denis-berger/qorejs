@@ -1,14 +1,8 @@
 import QtQml
 import Tui
 
-// ttyDevice is a construction-time property: setting it after the Screen has
-// started must be rejected (the tty is live; a swap would race render/input).
-// Run under QOREJS_TTY=buffer so initTerminal runs to completion (BufferAnsiTty
-// isInteractive) and m_initDone is set — the guard the setter checks.
-//
-// Set ttyDevice (to any QObject — the Screen itself) one tick after completion
-// and assert: (a) the qWarning fires, (b) no swap/crash, (c) ttyDevice stays
-// null (the write was refused, so the property didn't change).
+// ttyDevice can only be set while the Screen is made. Later there is a warning, and it stays null.
+// Run with QOREJS_TTY=buffer.
 Screen {
     id: screen
 

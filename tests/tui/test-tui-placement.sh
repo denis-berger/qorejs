@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Runtime placement flip: an InlineRegion takes the whole terminal (alt-screen),
-# gains overlay support while it holds it, buffers log() lines with no
-# scrollback to scroll into, and hands the terminal back. Headless via
-# BufferAnsiTty — no PTY. Backs the modal-from-REPL seam (plans/done/019-tui-from-repl.md).
+# fixtures/placement-flip.qml; `tui.open()` at the prompt needs it
+# (plans/done/019-tui-from-repl.md).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

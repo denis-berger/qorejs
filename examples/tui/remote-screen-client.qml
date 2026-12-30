@@ -2,20 +2,12 @@ import QtQml
 import Tui
 import Qore.Network  // TcpSocket {} — host-portable network plugin
 
-// Interactive remote-screen client bridge (the other half of
-// examples/remote-screen.js --serve). Connects a TcpSocket to a remote Tui host,
-// sends the §7.1 control handshake (local cols/rows + tier), renders the remote's
-// ANSI to THIS terminal verbatim, and forwards local keystrokes back as framed
-// control messages — so a human can drive the remote Screen from here.
+// Shows a Screen from elsewhere, the other half of examples/remote-screen.js:
 //
-//   terminal A:  qorejs examples/remote-screen.js --serve
-//   terminal B:  qorejs examples/tui/remote-screen-client.qml 127.0.0.1 <port>
-//   press q in B to disconnect (the remote tears its Screen down and both exit)
+//   qorejs examples/remote-screen.js --serve
+//   qorejs examples/tui/remote-screen-client.qml 127.0.0.1 <port>
 //
-// LocalTerminal owns the raw termios + alt-screen + crash-safe restore; the
-// remote's own ?1049h/?1049l are then redundant. SIGWINCH resizes the remote
-// in-band. Ctrl-C is forwarded as a keystroke (not a local signal) — press q or
-// close the window to quit cleanly.
+// LocalTerminal has the terminal and gives it back. Keys go out in frames, Ctrl-C too: q ends it.
 
 QtObject {
     id: root
@@ -35,22 +27,22 @@ QtObject {
             exit(1)
         }
 
-        // local keystrokes -> framed KEYS (binary-safe via term.frame)
+        // Keys
         term.input.connect(function (b) { sock.write(term.frame(0x01, b)) })
-        // SIGWINCH -> framed RESIZE
+        // A new size of the window
         term.resized.connect(function (c, r) {
             sock.write(term.frame(0x02, JSON.stringify({ cols: c, rows: r })))
         })
-        // remote ANSI -> local terminal, verbatim
+        // What the Screen draws
         sock.readyRead.connect(function () { term.write(sock.readAll()) })
 
-        // handshake on connect: advertise local size + caps
+        // First the size and what the terminal can do.
         sock.connected.connect(function () {
             root.connected = true
             var hs = JSON.stringify({ cols: term.cols(), rows: term.rows(), tier: "truecolor" })
             sock.write(term.frame(0x03, hs))
         })
-        // remote gone (its Screen tore down on 'q', or the host exited) -> restore + quit
+        // The other side is gone.
         sock.disconnected.connect(function () {
             term.stop()
             console.error("\ndisconnected — terminal restored")
@@ -62,7 +54,7 @@ QtObject {
         connectWatchdog.start()
     }
 
-    // Fail fast if the host isn't reachable (avoid hanging in raw mode).
+    // Not to hang in raw mode.
     property Timer connectWatchdog: Timer {
         interval: 3000; repeat: false
         onTriggered: {

@@ -1,25 +1,11 @@
 #!/usr/bin/env qorejs
-// log-syslog-forward.js — a headless DEVICE forwarding its logs to a real syslog
-// collector (rsyslog/syslog-ng, or a plain `nc`) as RFC 5424, via the
-// Log.Net connect-mode NetworkBackend. The syslog sibling of
-// log-net-forward.js (which sends JSONL).
+// Sends its log to a syslog server, as RFC 5424. log-net-forward.js sends JSON.
 //
-//   Terminal 1 (collector):
-//     nc -l 1514                              # ad-hoc TCP listener
-//     #   or rsyslog imtcp / syslog-ng on 514 # a real collector
-//   Terminal 2 (device):
-//     qorejs examples/log-syslog-forward.js 127.0.0.1 1514
+//   nc -l 1514                                                    # or rsyslog, syslog-ng
+//   qorejs examples/log-syslog-forward.js 127.0.0.1 1514          # TCP, a record per line
+//   qorejs examples/log-syslog-forward.js 127.0.0.1 514 udp       # a record per datagram
 //
-// Transport defaults to tcp (RFC 6587 newline-delimited). Pass "udp" as the 3rd
-// arg for the classic one-datagram-per-record path (RFC 5426 — rsyslog imudp):
-//
-//   qorejs examples/log-syslog-forward.js 127.0.0.1 514 udp
-//
-// `facility` selects the RFC 5424 facility (kern/user/daemon/.../local0..7,
-// default local0); the PRI a collector sees is facility·8 + severity. HOSTNAME,
-// APP-NAME, and PROCID are derived by the backend (machineHostName / argv[0]
-// basename / pid). The backend is host-portable (Core+Qml+Network, no qore-core)
-// and dials lazily, so nothing is lost at startup.
+// Host, program and pid are filled in. It connects with the first record, so none is lost.
 var { NetworkBackend } = require('qore:lognet');
 
 var host = argv[1] || "127.0.0.1";
@@ -32,7 +18,7 @@ nb.port = port;
 nb.transport = transport;
 nb.format = "syslog";
 nb.facility = "local0";        // kern/user/daemon/auth/.../local0..local7
-// Optional static filter: e.g. only ship warnings+ from a noisy module.
+// For less of one category:
 // nb.setFilter("poll", "wrn");
 Log.addBackend(nb);
 
@@ -48,5 +34,5 @@ net.wrn("high temperature on core0");
 sensor.err("sensor bus read failed");
 net.inf("shutdown clean");
 
-// Give the lazy connect + deferred flush time to drain, then quit.
+// Time to connect and send.
 setTimeout(function () { exit(0); }, 800);

@@ -1,12 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: dbus
-// Service-side D-Bus export test: the qorejs process EXPORTS an object and
-// an out-of-process Python client (tests/helpers/dbus-client.py) calls it —
-// the inverse of test-dbus-roundtrip.js. Covers both faces: the imperative
-// JS descriptor (DBusConnection.exportObject) and the declarative QML one
-// (fixtures/dbus-export.qml, DBusObject/DBusMethod), plus served properties
-// (Get/GetAll/Introspect/PropertiesChanged — the BlueZ LEAdvertisement1 shape),
-// and delayed replies (`async: true` methods).
+// An object on D-Bus, made in JS (DBusConnection.exportObject) and in QML
+// (fixtures/dbus-export.qml), called by tests/helpers/dbus-client.py: methods, properties as for
+// BlueZ's LEAdvertisement1, and answers that come later (`async: true`).
 
 var t = require("../lib/test");
 

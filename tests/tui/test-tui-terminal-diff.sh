@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Byte-level pin of TuiTerminal::present() force rule on InlineBottom (Slice B
-# of plans/011-tui-terminal-abstraction.md). Drives an InlineRegion headless via
-# BufferAnsiTty (QOREJS_TTY=buffer) and asserts the captured wire bytes:
-# first frame FULL (ED erase), 1-cell mutate -> DIFF (no erase), ttyResize ->
-# FULL again. The fixture signals pass/fail via its exit code (InlineRegion
-# routes console.* into the scrollback, so a marker would not reach fd 2).
+# fixtures/terminal-diff.qml; its exit code is the result.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

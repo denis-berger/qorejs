@@ -1,33 +1,14 @@
 #!/usr/bin/env qorejs
+// lib/cli-view.qml, called by its functions and read by its properties, without a terminal
+// (QOREJS_TTY=buffer, from test-cli-view-headless.sh):
 //
-// tests/fixtures/cli-view-headless.js — headless regression test for
-// lib/cli-view.qml (the schema-driven TUI projection). Drives the Screen
-// directly via its host-facing functions and reads state back, so the
-// assertions are deterministic (no pty, no ANSI scraping). Covers the two
-// step-6 follow-up fixes:
+//   #1 a refresh keeps the cursor of the table
+//   #2 `set` sends only the fields that were changed, so it does not undo what somebody else
+//      wrote meanwhile
+//   #3 `set` changes the row on the screen, by its id, even if one above it is gone by now
+//   #4 `set` on a row without an id is refused before the form opens
 //
-//   #1 push/manual refresh PRESERVES the table cursor. Old code did
-//      `tbl.currentIndex = 0` on every refresh, so a live NOTIFY (or `r`)
-//      snapped the selection back to row 0 mid-browse.
-//   #2 a `set` submits only DIRTY fields. Old code re-sent the whole pre-filled
-//      row, re-firing NOTIFY on every untouched qobject prop and clobbering a
-//      concurrent edit to a field the user never touched.
-//   #3 a `set` targets the row the user SEES, by id (plans/done/024-cli-wui.md §4.1).
-//      Old code indexed a fresh print by tbl.currentIndex, so a row vanishing
-//      above the cursor between draw and edit pre-filled AND wrote the
-//      neighbour below it.
-//   #4 `set` on an id-less row (a live backend whose rows lack the key field)
-//      is refused at form-open with a hint naming the id problem — old code
-//      opened the form, submitted ids: [], and died on a generic
-//      "no items match selector" after the user typed the edit.
-//
-// Run under QOREJS_TTY=buffer (the wrapper test-cli-view-headless.sh sets it) so
-// the Screen renders into the buffer test double, not stdout. No input is sent:
-// everything is function calls + property reads.
-//
-// Note: createObject marshals the `core` init value through QVariant, so the
-// Screen holds a COPY of the core object (not the same reference). The exec spy
-// is therefore installed BEFORE createObject, so the copy captures it.
+// createObject() copies `core`, so what listens to exec() is put in before.
 var cli = require(__dirname + "/../../lib/cli");
 
 var ifaces = cli.array([
@@ -47,8 +28,7 @@ var tree = cli.tree({
                 mac:     { type: "string", readOnly: true }
             }
         }),
-        // Degenerate live backend: rows lack the key field, so they carry no
-        // id and cannot be targeted by set at all (#4).
+        // Rows without an id (#4).
         raw: cli.resource({
             backend: cli.live(function () {
                 return [{ label: "a" }, { label: "b" }];
@@ -58,7 +38,7 @@ var tree = cli.tree({
     }
 });
 
-// Spy on the core's set verb BEFORE the Screen copies it (see header note).
+// Before the Screen copies it.
 var origExec = tree.exec;
 var setPatch = null;
 var setOpts = null;
@@ -79,7 +59,7 @@ if (comp.status !== 1) {           // Component.Ready = 1
 var screen = comp.createObject(null, { core: tree, startPath: "/system/interface", pollMs: 0 });
 if (!screen) { console.error("createObject failed"); exit(1); }
 
-// Pin the loop (quirk #5) so the settle Timer below fires before idle auto-quit.
+// Keeps the process alive.
 setInterval(function () {}, 0x7fffffff);
 
 var fails = [];
@@ -89,8 +69,6 @@ function check(name, cond, detail) {
 
 setTimeout(function () {
     try {
-        // After Component.onCompleted the deep-link selects /system/interface
-        // and the table loads at row 0.
         check("table loaded at row 0", screen.tableRow === 0, "tableRow=" + screen.tableRow);
 
         // ---- #1: refresh preserves the cursor (old code reset it to 0) -------
@@ -102,7 +80,6 @@ setTimeout(function () {
               "tableRow=" + screen.tableRow + " (0 = the bug)");
 
         // ---- #2: set submits only dirty fields ------------------------------
-        // Open the set form on the selected row (wlan0), touch ONLY `name`.
         screen.openSetForm();
         screen.setField("name", "renamed");
         setPatch = null;                        // ignore openSetForm's own print
@@ -119,9 +96,7 @@ setTimeout(function () {
         }
 
         // ---- #3: set targets the row by id, not by index --------------------
-        // Resync the table, put the cursor on row 1 (wlan0 — now "renamed"),
-        // then delete eth0 straight in the backend WITHOUT a refresh: the table
-        // still draws [eth0, renamed, lo], the backend holds [renamed, lo].
+        // Row 1 is wlan0, "renamed" now. eth0 goes away, and the table is not told.
         screen.refresh();
         screen.setTableRow(1);
         var before = ifaces.list();

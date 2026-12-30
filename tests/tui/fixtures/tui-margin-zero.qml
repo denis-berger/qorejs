@@ -26,11 +26,7 @@ Screen {
             }
         }
 
-        // With margins=2, Yoga inserts 2 rows before B on all sides:
-        // top-margin=2 pushes B down to row 3 (A occupies row 0,
-        // bottom-margin of A expands to row 1, top-margin of B fills row 1-2).
-        // Actually Yoga applies top margin before the element:
-        // A at row 0, 2-row gap (top margin of B), B at row 3.
+        // A is in row 0, then the 2 rows of B's margin, B in row 3.
         check(lines[0] === "A", "A at row 0 initially, got: " + JSON.stringify(lines[0]));
         // B must NOT be at row 1 (that would mean the margin is absent).
         check(lines[1] !== "B", "B is not at row 1 with margins=2");

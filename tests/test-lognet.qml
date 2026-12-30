@@ -1,10 +1,5 @@
 // requires: network lognet
-// Log.Net QML door (plan §7, step 2): the declarative NetworkBackend element
-// reached via `import Log.Net`, proving the QML-side registration AND the
-// cross-.so link to libqorelog (LogBackend base) resolve at load. A full
-// round-trip: a TcpServer (import Qore.Network) receives what a connect-mode
-// NetworkBackend sends when Log.get(...).inf(...) fires. Host-portable — the same
-// plugins load under bare qoreml.
+// NetworkBackend as an element (`import Log.Net`), received by a TcpServer.
 import QtQml
 import Log
 import Qore.Network

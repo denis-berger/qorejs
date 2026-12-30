@@ -1,28 +1,17 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Scripted ws peer that DRIVES examples/tui/remote-form.qml over the screen
-// seam: typing, readline chords, Tab focus movement and a button press, each
-// verified by what comes back in the rendered ANSI. The other serve tests prove
-// a FRAME arrives; this one proves keystrokes round-trip.
+// A client that fills in examples/tui/remote-form.qml, on the port argv[1]:
 //
-// Steps (each waits for the device's repaint before the next). The form comes up
-// PREFILLED (Component.onCompleted calls reset()), so step 2 clears the hostname
-// first — Ctrl-U kills from the cursor back to the start, hence the Ctrl-E.
-//   1. wait for the form                  -> DEVICE SETTINGS
-//   2. Ctrl-E Ctrl-U (clear hostname)     -> "editing: :4242"
-//   3. type "nas dev"                     -> "editing: nas dev:4242"
-//   4. Ctrl-W (delete previous word)      -> "editing: nas :4242"
-//   5. Tab x4 to Save, Enter              -> "saved: nas :4242"
-//   6. Esc                                -> host tears the session down
+//   1. the form                    -> DEVICE SETTINGS
+//   2. Ctrl-E Ctrl-U               -> "editing: :4242"      (it starts filled in)
+//   3. "nas dev"                   -> "editing: nas dev:4242"
+//   4. Ctrl-W                      -> "editing: nas :4242"
+//   5. Tab x4 to Save, Enter       -> "saved: nas :4242"
+//   6. Esc                         -> the host closes
 //
-// Rendering is DIFF-based: after the first paint the device emits only changed
-// cell runs, so an expected string need never appear contiguously in the stream.
-// So each step ends with a RESIZE frame (0x02), which forces a full re-emit —
-// which also exercises the resize path on every step. The stream is accumulated
-// rather than cleared per step, so every `expect` below must be a string that
-// occurs exactly once in the whole session (hence the changing hostname).
-//
-// argv[1] = port on 127.0.0.1. No async/await (V4, quirk #2).
+// Only what changes is drawn, so a text need not come in one piece. A RESIZE frame (0x02) after
+// each step has all of it drawn. The output is kept from the start, so each text must be one that
+// comes only once.
 
 var { WebSocket } = require('qore:httpserver');
 

@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# --serve teardown via client disconnect (the dual of the 'q'/done path in
-# test-serve-remote-ui.sh): a peer connects, renders, then hard-drops the socket.
-# The host must tear that session down via Screen.closed and STAY UP for the next
-# client ("session ended (client gone)").
+# A client that is gone without a word: its session ends, and the host serves the next one.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

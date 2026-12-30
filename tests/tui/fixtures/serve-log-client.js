@@ -1,13 +1,10 @@
 #!/usr/bin/env qorejs
 // requires: httpserver
-// Raw ws peer for test-serve-log.sh: speaks the screen seam by hand so the
-// CONTROL channel can be asserted without a PTY. Handshakes (binary), subscribes
-// to the log channel (text), then reports what arrived:
+// A client by hand for test-serve-log.sh, which asks for the log and prints:
 //
-//   LOG_FRAME <msg>     — one {t:"log"} frame's message
-//   NARRATION <msg>     — a record from the HOST's own voice (must never appear:
-//                         the host mutes its own category, §6.4)
-//   NO_LOG              — the wait elapsed with no log frame at all
+//   LOG_FRAME <msg>     a record
+//   NARRATION <msg>     one of the host itself, which must not come (§6.4)
+//   NO_LOG              none came
 //
 // argv[1] = port, argv[2] = "expect-log" | "expect-none".
 

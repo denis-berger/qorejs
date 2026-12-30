@@ -1,14 +1,8 @@
 import QtQml
 import Tui
 
-// §6 proof: two Screens coexist in one process on one event loop.
-// Under QOREJS_TTY=buffer both roots get a BufferAnsiTty
-// (ownsControllingTerminal()==false), so the relaxed one-per-process guard lets
-// the second construct instead of throwing "only one ... per process". We assert:
-//   - the second Screen constructs (createObject non-null; the guard did not bail)
-//   - BOTH render into their own captured buffers (independent TuiTerminals)
-//   - input routed to A does NOT reach B (per-instance input pipeline)
-// Sequenced via a Timer per the host-portable quit idiom.
+// Two Screens in one process, each with a terminal of its own (QOREJS_TTY=buffer): both draw, and
+// what is typed for A does not get to B.
 Screen {
     id: a
     Label { text: "A lastKey=" + a.lastKey }

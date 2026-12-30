@@ -1,12 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Log.Net listen-role per-connection filter (plan §7, step 4): a client can
-// send a newline-framed JSON control line to narrow what IT receives, without
-// affecting other clients or the static backend filter. Here the client
-// subscribes to ONLY the "net" category ({"default":"off","filters":{"net":
-// "dbg"}}); records in "sys" must not reach it, records in "net" must. In-
-// process: NetworkBackend listens, a QTcpSocket client (qore:network) connects,
-// sends the control line, then we log to both categories and assert.
+// NetworkBackend with mode "listen": a client sends a line of JSON to say what it wants to have, here
+// only the category "net".
 var { QTcpServer, QTcpSocket } = require('qore:network');
 var { NetworkBackend } = require('qore:lognet');
 

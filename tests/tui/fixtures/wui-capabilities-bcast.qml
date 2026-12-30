@@ -1,8 +1,6 @@
-// Capability actions on a broadcast page (plans/020-wui.md §9.12a rule 14),
-// driven by wui-dom-check.js caps-bcast with two viewers: a call inside a
-// click handler goes to the clicker only, one from a Timer to every viewer
-// and resolves on the first success; a call to one viewer rejects when that
-// viewer leaves, though another stays. A PositionSource is refused.
+// Capabilities with --broadcast (plans/020-wui.md §9.12a rule 14): a call in a click is for whoever
+// clicked, one in a Timer for all, and the first that can do it answers. If the one viewer goes,
+// the call fails, though others stay. There is no PositionSource.
 import QtQml
 import Wui
 

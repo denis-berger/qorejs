@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# The wasm phone-local home over the BLE link kind (plans/027-wui-local-home.md
-# §8.3), page half: wui-wasm.html?app=remote&ws=ble: in headless Chrome with a
-# FAKE navigator.bluetooth (fixtures/fake-web-bluetooth.js) whose GATT relays
-# to a plain `--serve-state` WebSocket. Covers the page's chooser button, the
-# subscribe-then-read handshake, ble-frames chunking both ways at a small MTU,
-# serialized writes, the engine's BleLink and remote-state-host's ble: path;
-# Device.Remote's link status (BLE · <name> · mtu N while up); a dropped
-# link reaches the app as `reconnecting…`. The device half (GATT over
-# BlueZ D-Bus) is tests/test-ble-seam.js.
+# The page of the wasm build with a device over BLE (plans/027-wui-local-home.md §8.3), in Chrome, with
+# the navigator.bluetooth of fixtures/fake-web-bluetooth.js: the button, the handshake, small
+# frames both ways, the state of the link in the app, and a link that breaks. The device's side:
+# tests/test-ble-seam.js.
 #
-# Opt-in like the other browser smokes: QOREJS_WEB_SMOKE=1, plus a wasm build
-# (QOREJS_WASM_DIR, default ../../build-wasm), Chrome/Chromium and python3.
+# QOREJS_WEB_SMOKE=1, and needs a wasm build (QOREJS_WASM_DIR, default ../../build-wasm), Chrome
+# and python3.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

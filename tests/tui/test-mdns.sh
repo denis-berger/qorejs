@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
 # requires: network dbus httpserver
-# mDNS / DNS-SD announcement (plans/027-wui-local-home.md §6, remote-shared.js
-# announceMdns): the serve hosts register `_qorejs._tcp` with Avahi over the
-# system D-Bus. Checked with avahi-browse against the live daemon:
-#   1. --serve-state, QOREJS_MDNS=1 on loopback: announced with port + TXT;
-#   2. default rule: a loopback bind is not announced, QOREJS_MDNS=0 never;
-#   3. --serve-web announces mode=web;
-#   4. two hosts with one name: the second is renamed by Avahi ("… #2");
-#   5. the client side: a wildcard-bound host is announced by default,
-#      `--discover` lists it, `--remote-state mdns:<name>` connects to it
-#      (also by the bare name), `--remote-ui` refuses a state host, an
-#      unknown name fails, and `--remote-ui mdns:` reaches its client
-#      (stopped by "not a tty" here, after the address was rewritten).
-# Needs avahi-daemon on the system bus and avahi-browse; SKIPs otherwise.
-# Instance names carry the test's PID, so a parallel run or a real device on
-# the LAN does not interfere.
+# The announcement of a host by Avahi (plans/027-wui-local-home.md §6), with the real one and
+# avahi-browse; skipped without them.
+#   1. --serve-state with QOREJS_MDNS=1: port and TXT
+#   2. a host on loopback is not announced by itself, and none with QOREJS_MDNS=0
+#   3. --serve-web says mode=web
+#   4. a second one of the same name gets another, "… #2"
+#   5. `--discover` lists it, `mdns:<name>` connects, also without the end of the name; not to a
+#      host of the other kind, nor to a name nobody has
+# The names have the PID in them, as there may be others in the network.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

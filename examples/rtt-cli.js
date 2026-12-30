@@ -1,37 +1,23 @@
 #!/usr/bin/env qorejs
-// rtt — SEGGER RTT tooling as a hierarchical CLI (plans/023-rtt-cli.md).
+// rtt: SEGGER RTT, a console through the debug probe, as a hierarchical CLI
+// (plans/023-rtt-cli.md). Zephyr has its shell on channel 0 and its log on channel 1.
 //
-// Embedded targets with no spare UART talk over RTT: a ring buffer in target RAM
-// that a debug probe reads without halting the CPU. Zephyr conventionally puts
-// its shell on channel 0 (up+down) and its log backend on channel 1 (up only).
+//   probe   is anything attached, is the library there, is it free?
+//   tap     what is on the wire, byte for byte?
+//   exec    what does the device answer to one command?
+//   tui     the interactive terminal (rtt-tui.qml, or RttShell.qml over the shell's prompt)
 //
-// Four recurring questions, one verb each:
-//   probe   is anything attached, is the library there, is the claim free?
-//   tap     what is on the wire, byte for byte? (RAW dataReceived, no emulator)
-//   exec    what does the device answer to ONE command? (scriptable, greppable)
-//   tui     the interactive two-pane terminal (examples/rtt-tui.qml standalone,
-//           or examples/RttShell.qml fullscreen over the modal shell's prompt)
+// The arguments are one line of lib/cli.js, the same as at the prompt: `field=value`, no `--flag`.
 //
-// Usage — argv is dispatched as ONE lib/cli.js line, so the grammar is
-// character-identical in a shell script and at the modal prompt. Options are
-// `field=value`, NOT `--flag`:
-//
-//   qorejs examples/rtt-cli.js probe
 //   qorejs examples/rtt-cli.js probe device=NRF52840_XXAA
 //   qorejs examples/rtt-cli.js tap channel=1 file=cap.bin seconds=5
 //   qorejs examples/rtt-cli.js exec kernel version
-//   qorejs examples/rtt-cli.js tui mode=split
-//   qorejs examples/rtt-cli.js                 # no args -> modal shell (?/Tab)
-//   qorejs examples/rtt-cli.js --help          # rewritten to '?'
+//   qorejs examples/rtt-cli.js                 # no args: the shell (?/Tab)
 //
-// Connection settings live in /session (`set device=... speed=4000`), and every
-// root verb takes the same field=value tokens as a one-command override. Defaults
-// come from $QOREJS_RTT_* (QOREJS_RTT_DEVICE, QOREJS_RTT_SHELL_PORT, ...), so a
-// bare `rtt probe` on a configured bench needs no arguments. `export` /
-// `import file=<path>` is the saved connection profile — no config format to
-// invent.
+// The settings are in /session, their defaults in $QOREJS_RTT_<FIELD> (QOREJS_RTT_SHELL_PORT).
+// `export` and `import file=<path>` keep them.
 //
-// TCP transport (no SEGGER software needed):
+// Over TCP, without SEGGER software:
 //   openocd -f interface/jlink.cfg -f target/nrf52.cfg
 //   > rtt setup 0x20000000 0x40000 "SEGGER RTT"
 //   > rtt start
@@ -40,10 +26,6 @@
 //   qorejs examples/rtt-cli.js probe transport=tcp
 
 var cli = require("../lib/cli");
-
-// ---------------------------------------------------------------------------
-// Defaults — $QOREJS_RTT_<FIELD> with '-' as '_' (shell-port -> SHELL_PORT)
-// ---------------------------------------------------------------------------
 
 function envDefault(field, fallback) {
     var key = "QOREJS_RTT_" + field.replace(/-/g, "_").toUpperCase();
@@ -56,7 +38,7 @@ function envInt(field, fallback) {
     return isNaN(n) ? fallback : n;
 }
 
-// The /session schema. Field names are the option names every verb accepts.
+// The names are the options every verb takes.
 var SESSION_SCHEMA = {
     transport:      { type: "enum", values: ["jlink", "tcp"],
                       default: envDefault("transport", "jlink") },
@@ -82,19 +64,12 @@ function defaultConfig() {
     return row;
 }
 
-// ---------------------------------------------------------------------------
-// Hosts — the seam between a synchronous verb and asynchronous work
-// ---------------------------------------------------------------------------
-//
-// cli.js verbs run synchronously inside dispatch, but tap/exec are not
-// synchronous: they return a short status envelope at once and do the real work
-// from signal handlers, writing through host.out(). Two hosts implement that
-// contract; nothing in lib/cli.js knows about either.
+// --- Hosts ------------------------------------------------------------------
+// A verb returns at once, while `tap` and `exec` go on in signal handlers: they write to
+// host.out() and say host.finish() at the end.
 
-// One-shot host: output is stdout, and the process exits when the verb says so.
-// hold() pins the event loop (a never-firing repeating timer — the JS equivalent
-// of tracker.disableAutoQuit(); quirk #5) so an async verb outlives the dispatch
-// that started it.
+// One command: writes to stdout and ends the process. hold() keeps the event loop, with a
+// timer that does nothing.
 function oneShotHost() {
     var pin = null;
     var done = false;
@@ -115,8 +90,7 @@ function oneShotHost() {
     };
 }
 
-// Modal-shell host: output is the InlineRegion transcript, so a running `tap`
-// streams above a live prompt with no new machinery. Nothing exits.
+// The shell: writes above the prompt, and nothing ends the process.
 function modalHost(regionRef) {
     return {
         modal: true,
@@ -136,14 +110,10 @@ function modalHost(regionRef) {
     };
 }
 
-// ---------------------------------------------------------------------------
-// Session plumbing
-// ---------------------------------------------------------------------------
+// --- Session ----------------------------------------------------------------
 
 function ansiStrip(s) {
-    // CSI (incl. the SGR the Zephyr shell colours its prompt with), OSC up to
-    // BEL/ST, and the two-character escapes. This is the ONE place stripping is
-    // right — `tap` never strips (that is what it exists for).
+    // CSI, OSC up to BEL or ST, and escapes of two characters.
     return String(s)
         .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
         .replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "")
@@ -154,19 +124,16 @@ function makeRtt(host) {
     var rtt = require("qore:jlink");
     var session = new rtt.RttSession();
 
-    // Fatal errors are asynchronous and transport-agnostic; surface them wherever
-    // the verb's own output goes rather than on stderr behind the UI.
+    // An error may come at any time: to where the verb writes, not to stderr behind the UI.
     session.error.connect(function (msg) { host.err("rtt: " + msg); });
 
-    // Build the open() option map for the configured transport. Returns
-    // { opts } or { error }.
+    // { opts } for open(), or { error }.
     function openOptions(cfg) {
         var common = { pollInterval: cfg["poll-interval"] };
         if (cfg.transport === "tcp") {
             var ports = {};
             ports[cfg["shell-channel"]] = cfg["shell-port"];
-            // One rtt server per channel; when both channels share an index there
-            // is only one port to name.
+            // One rtt server for each channel.
             if (cfg["log-channel"] !== cfg["shell-channel"])
                 ports[cfg["log-channel"]] = cfg["log-port"];
             return { opts: Object.assign(common, {
@@ -186,10 +153,7 @@ function makeRtt(host) {
         return { opts: o };
     }
 
-    // open() is SYNCHRONOUS on both transports (the TCP backend waits for the
-    // connect, the native one drives the DLL inline) and never throws — it
-    // returns false with an errorString. `opened` is emitted deferred, so there
-    // is nothing to await here.
+    // open() has the result when it returns, for both transports; only the signal comes later.
     function ensureOpen(cfg) {
         if (session.connected) return { ok: true };
         var built = openOptions(cfg);
@@ -200,8 +164,7 @@ function makeRtt(host) {
         return { ok: true };
     }
 
-    // Over TCP the down channel must equal the up channel — an openocd
-    // `rtt server` writes socket input to its own index.
+    // An openocd `rtt server` writes to the channel it reads.
     function shellChannel(cfg) {
         var n = cfg["shell-channel"];
         var ch = session.channel(n, n);
@@ -224,9 +187,7 @@ function makeRtt(host) {
     };
 }
 
-// ---------------------------------------------------------------------------
-// Tree
-// ---------------------------------------------------------------------------
+// --- Tree -------------------------------------------------------------------
 
 function keyValueTable(pairs) {
     var w = 0;
@@ -240,25 +201,19 @@ function keyValueTable(pairs) {
     return lines.join("\n");
 }
 
-// build(host) -> { core, rtt } — the whole tool. Exported so a test can drive
-// the verbs in-process (see tests/test-rtt-cli.js).
+// build(host) -> { core, rtt }, for tests/test-rtt-cli.js as well.
 function build(host) {
     var r = makeRtt(host);
     var core = null;   // set below; the verbs close over it
 
-    // The live config row. cli.array copies its input, so the backend's row is
-    // the single source of truth — read it back, never the local object.
+    // cli.array copies its input: the row of the backend is the one that `set` changes.
     function config() {
         var items = core.node("/session").backend.list();
         return items.length ? items[0] : defaultConfig();
     }
 
-    // Every root verb also accepts trailing field=value overrides, merged onto
-    // /session for that one command, so a one-shot invocation never needs two
-    // dispatches. Values arrive as strings; coerce against the schema.
-    // `own` names the verb's OWN options (channel=, file=, mode=, ...); anything
-    // in neither list is a typo and is refused — in a debug tool, silently
-    // ignoring `chanel=1` is worse than failing.
+    // /session with the field=value of one command over it. `own` are the options of the verb
+    // itself; what is in neither is refused, since `chanel=1` would do something else.
     function configWith(opts, own) {
         var cfg = Object.assign({}, config());
         var params = (opts && opts.params) || {};
@@ -289,12 +244,9 @@ function build(host) {
         var c = configWith(opts, []);
         if (c.error) return { ok: false, errors: [{ msg: c.error }] };
         var s = r.session;
-        // The open attempt comes FIRST even though the library rows print first:
-        // libjlinkarm.so is loaded once per PROCESS and the first load wins, so a
-        // configured library-path is only honoured while nothing has loaded —
-        // and jlinkAvailable() would load the default search hit. (Which is also
-        // why a pinned path that fails still reports whatever the default search
-        // then finds: the `error` row is what names the pin failure.)
+        // Before anything asks for the library: the first load in a process is the one that
+        // counts, and jlinkAvailable() would load the default instead of `library-path`. With a
+        // path that does not work, only the row `error` tells about it.
         var res = r.ensureOpen(c.cfg);
         var rows = [
             ["library-available", s.jlinkAvailable()],
@@ -324,9 +276,7 @@ function build(host) {
         var res = r.ensureOpen(c.cfg);
         if (!res.ok) return { ok: false, errors: [{ msg: res.msg }] };
 
-        // Raw capture: dataReceived, verbatim, to a file or to stdout. No VT
-        // parser, no UTF-8 reassembly, no ANSI stripping, no line buffering
-        // anywhere in the path — that is the entire value of this verb.
+        // As it comes: no terminal, no UTF-8, no lines.
         var sink = null;
         if (p.file) {
             sink = new QFile(p.file);
@@ -357,7 +307,7 @@ function build(host) {
             if (asText) ch.textReceived.disconnect(onText);
             else ch.dataReceived.disconnect(onData);
             if (sink) { sink.flush(); sink.close(); }
-            // The count goes to stderr so stdout stays pure capture.
+            // To stderr, since stdout is the capture.
             host.err("tap: " + bytes + " bytes from channel " + chNum);
             host.finish(0);
         }
@@ -378,10 +328,8 @@ function build(host) {
             ["cmd", "channel", "timeout", "gap", "echo", "raw"]);
         if (c.error) return { ok: false, errors: [{ msg: c.error }] };
         var p = c.params;
-        // The command is cmd= (if given) followed by every other BARE word, joined —
-        // `exec kernel version`, `exec cmd="kernel version"` and
-        // `exec kernel version timeout=500` all mean the same thing. The words go as
-        // they were typed: quotes in them are for the device.
+        // `exec kernel version`, `exec cmd="kernel version"` and `exec kernel version timeout=500`
+        // are the same. Words go as they were typed: quotes in them are for the device.
         var words = p.cmd !== undefined ? [p.cmd] : [];
         var args = (opts && opts.args) || [];
         for (var i = 0; i < args.length; i++)
@@ -417,8 +365,7 @@ function build(host) {
             if (gapTimer !== null) clearTimeout(gapTimer);
             if (hardTimer !== null) clearTimeout(hardTimer);
             var text = keepAnsi ? buf : ansiStrip(buf);
-            // The device ECHOES what it receives, so the first line back is the
-            // command itself — drop it unless echo=true asked to keep it.
+            // The first line back is the echo of the command.
             if (!keepEcho) {
                 var nl = text.indexOf("\n");
                 var firstLine = (nl >= 0 ? text.slice(0, nl) : text).replace(/[\r\s]+$/, "");
@@ -444,10 +391,7 @@ function build(host) {
 
     // --- tui ----------------------------------------------------------------
 
-    // Verb-own integer options (shell-rows, scrollback) sit on configWith's
-    // own-list, so nothing type-checks them — parse once here. Absent -> the
-    // default; non-numeric -> null, which the caller reports as an error (a
-    // NaN reaches QML as a 0, silently giving the pane zero history).
+    // The default if it is not there, null if it is no number: that would be 0 in QML.
     function verbInt(p, name, def) {
         var v = p[name];
         if (v === undefined || v === "")
@@ -456,19 +400,9 @@ function build(host) {
         return isNaN(n) ? null : n;
     }
 
-    // Inside the modal shell, cli.runTui already owns the controlling terminal —
-    // so the TUI cannot be a second InlineRegion (the one-controlling-terminal
-    // guard refuses that, correctly). It runs as a fullscreen MODAL over the
-    // CLI's own region instead: core.openModal() hands examples/RttShell.qml to
-    // the front-end, which swaps the prompt for it and settles the promise on
-    // done(). The verb still returns synchronously — the modal opens once the
-    // dispatch that requested it has unwound.
-    //
-    // "split" and "both" cannot survive the swap: while the region is fullscreen
-    // there IS no scrollback above it (log() buffers to a capped ring and
-    // replays on close), so log lines would vanish for the length of the
-    // session. Route them into the pane instead and say so, rather than
-    // dropping them quietly.
+    // The region of the CLI has the terminal, so RttShell.qml is a modal over it, not a region of its
+    // own. It opens after this verb has returned. With the full screen there is nothing to scroll above
+    // it, and log() keeps only so much until it closes: "split" and "both" put the log in the pane.
     function modalTui(mode, shell, log, sb) {
         var note = "";
         if (mode === "split" || mode === "both") {
@@ -505,15 +439,12 @@ function build(host) {
         if (sb === null)
             return { ok: false, errors: [{ msg: "scrollback must be a number" }] };
 
-        // A failed open is NOT fatal here: the TUI starts anyway and shows the
-        // reason in its status bar — "J-Link tools not found" belongs on screen.
+        // The TUI starts without a connection as well, and shows why in its status bar.
         var shell = r.shellChannel(c.cfg);
         var log = r.logChannel(c.cfg);
         r.ensureOpen(c.cfg);
 
-        // The truthful signal is the registered handler, not the host flavour:
-        // any front-end that registered one (lib/cli-tui.qml does in
-        // Component.onCompleted) can host a modal.
+        // Whoever registered a handler for it can show a modal, whatever the host is.
         if (core.modalSupported())
             return modalTui(mode, shell, log, sb);
 
@@ -530,9 +461,7 @@ function build(host) {
         });
         if (ui === null)
             return { ok: false, errors: [{ msg: "failed to instantiate rtt-tui.qml" }] };
-        // Pin the loop: an open session holds a tracker refcount, but a FAILED
-        // open holds none — and that is exactly when the TUI must stay up to say
-        // why. Qt.exit() force-quits regardless.
+        // An open session keeps the process, a failed one does not. Qt.exit() ends it anyway.
         host.hold();
         r.ui = ui;
         return { ok: true, text: "" };
@@ -554,16 +483,12 @@ function build(host) {
 
     core = cli.tree(cli.container({
         children: {
-            // What the user typed: connection settings, replayable via
-            // export/import as a saved profile.
+            // What the user sets.
             session: cli.singleton({
                 backend: cli.array([defaultConfig()]),
                 schema: SESSION_SCHEMA
             }),
-            // What the device reports: the LIVE RttSession, reflected from its
-            // Q_PROPERTYs. Deliberately a different node from /session — config
-            // and state have different lifetimes, and merging them would make
-            // `set connected=true` look meaningful.
+            // What the device says. Not in /session: `set connected=true` would mean nothing.
             status: cli.singleton({ backend: cli.qobject(r.session) })
         },
         verbs: [
@@ -591,12 +516,9 @@ function build(host) {
     return { core: core, rtt: r, config: config };
 }
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
+// --- Entry point ------------------------------------------------------------
 
-// argv is dispatched as ONE cli.js line. `--help`/`-h` is rewritten to the CLI's
-// own '?'; any other `--flag` fails with a message naming the field=value form.
+// `--help` and `-h` become `?`; any other `--flag` fails with a message about field=value.
 function argvLine(args) {
     if (args.length && (args[0] === "--help" || args[0] === "-h")) return { line: "?" };
     for (var i = 0; i < args.length; i++) {
@@ -617,7 +539,7 @@ function main() {
     }
 
     if (!parsed.line) {
-        // No args: the modal shell. cli.runTui pins the loop itself.
+        // The shell. cli.runTui keeps the process by itself.
         var ref = {};
         var built = build(modalHost(ref));
         ref.region = cli.runTui(built.core);
@@ -625,11 +547,10 @@ function main() {
     }
 
     var host = oneShotHost();
-    // dispatchOk, not dispatch: the exit code is the envelope's `ok` bit, never
-    // a sniff of the rendered text.
+    // For the exit code: whether it worked, not what the text looks like.
     var res = build(host).core.dispatchOk(parsed.line);
     if (res.text) console.log(res.text);
-    // An async verb took host.hold() and owns the exit; everything else is done.
+    // A verb that goes on has called host.hold(), and ends the process itself.
     if (!host.holding()) exit(res.ok ? 0 : 1);
 }
 

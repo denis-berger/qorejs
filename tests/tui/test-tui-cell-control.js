@@ -1,9 +1,7 @@
 #!/usr/bin/env qorejs
-// A control character in a cell must not reach the terminal of the user (review
-// finding R9-3). A device stream could put one there: an overlong UTF-8 form of
-// ESC, or a C1 control, both of which the emulator of the Terminal widget took for
-// text. What followed was then an escape sequence of the device's choice, for
-// example one that writes the clipboard.
+// A control character from a device must not get to the terminal of the user, where it could start a
+// sequence that writes the clipboard (R9-3). Two came through as text: a long UTF-8 form of ESC,
+// and the C1 controls.
 Sys.setenv("QOREJS_TTY", "buffer");
 
 var failed = 0;

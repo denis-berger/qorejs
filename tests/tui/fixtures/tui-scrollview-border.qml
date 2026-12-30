@@ -1,11 +1,7 @@
 import QtQml
 import Tui
 
-// A bordered ScrollView reserves the outer 1-cell ring for its border, so the
-// scrollable viewport is the INNER area (height - 2) and content is laid out /
-// blitted inside the ring. Here height 10 → inner viewport 8, content 40, so
-// max scroll == 32. Before the inset fix, the scroll math used the full outer
-// height (10), clamping to 30 and hiding the content's top row under the border.
+// A border takes a row above and below: 10 rows show 8, and 40 rows scroll by up to 32.
 
 Screen {
     id: root

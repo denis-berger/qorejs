@@ -1,21 +1,10 @@
-// Raw-protocol client for the rung-5 device-state seam — the ACL/negative half
-// (plans/009-tui-remote.md §10.7). Speaks the wire DIRECTLY (one `qore:httpserver`
-// WebSocket, hand-built JSON frames), with no proxy module and no relay.
+// A client by hand that asks a device for what it must refuse (plans/009-tui-remote.md §10.7,
+// docs/tui/15-device-state.md). What is generated from a device cannot ask for such things: only
+// this checks the lists that keep a stranger out.
 //
 //   qorejs tests/tui/rung5-acl.js <host:port> [hold-ms]
 //
-// Why raw: the generated proxy can only emit legal frames — it declares exactly
-// the members the device published, so it can never ASK for a dropped property,
-// an undeclared method or a read-only write. The device's allow-lists are
-// therefore unreachable from the proxy path, and only a hostile client tests
-// them. This is the seam's security surface (docs/tui/15-device-state.md
-// "Security"): a `set` writes device state and a `call` invokes device code.
-//
-// `hold-ms` keeps the socket open after the checks pass, so the runner can bring
-// up a SECOND client while this one holds a session (§10.5 multi-client): a
-// hostile peer must not be able to deny service to a well-behaved one.
-//
-// No async/await (V4, quirk #2) — a step queue over plain callbacks.
+// hold-ms: how long it stays connected, while another client is served.
 var { WebSocket } = require('qore:httpserver');
 
 var bind = argv[1] || "";
@@ -32,10 +21,8 @@ var propFrames = [];        // every {t:"prop"} seen, for the "no silent write" 
 var logFrames = [];         // every {t:"log"} seen, for the narration-leak check
 var ridc = 0;
 
-// Each step: send a frame, then wait for the first inbound frame `match`
-// accepts. `check` runs on it; then the queue advances. A step with no `match`
-// is fire-and-forget (nothing is expected back — the next step's own reply is
-// the barrier that proves the server survived it).
+// Sends, waits for the first frame that `match` takes, calls `check`. Without `match` nothing is
+// expected: the answer to the next step shows that the device is still there.
 var steps = [
     { name: "positive control: a declared method answers",
       call: { method: "echo", args: ["a", "b"] },
@@ -45,22 +32,17 @@ var steps = [
       call: { method: "boom", args: [] },
       check: function (f) { ok(/kaboom/.test(f.error || ""), "boom() -> error " + JSON.stringify(f.error)); } },
 
-    // --- the ACL proper ---
     { name: "an inherited QObject slot is NOT callable",
       call: { method: "deleteLater", args: [] },
       check: function (f) { ok(/no method/.test(f.error || ""), "deleteLater() refused: " + JSON.stringify(f.error)); } },
 
     { name: "a document-internal (_-prefixed) method is NOT callable",
-      // The convention that keeps `_tick` off the wire has to cover METHODS
-      // too: the published list is an ACL, and a device's private helpers are
-      // precisely what a hostile peer would reach for. The generated proxy
-      // drops `_` names, so a call for one can only come from a raw client.
+      // `_` holds for methods, too.
       call: { method: "_secret", args: [] },
       check: function (f) { ok(/no method/.test(f.error || ""), "_secret() refused: " + JSON.stringify(f.error)); } },
 
     { name: "a callable property outside the method list is NOT callable",
-      // `_tick` is a real property holding a Timer: without the allow-list an
-      // inbound `call` would reach whatever the device object happens to carry.
+      // A property that is a Timer.
       call: { method: "_tick", args: [] },
       check: function (f) { ok(/no method/.test(f.error || ""), "_tick() refused: " + JSON.stringify(f.error)); } },
 
@@ -74,20 +56,15 @@ var steps = [
       match: function (f) { return f.t === "error"; },
       check: function (f) { ok(/read-only/.test(f.msg || ""), "set model refused: " + JSON.stringify(f.msg)); } },
 
-    // --- robustness: a hostile client must not be able to kill the device ---
+    // --- what must not end the device ---
     { name: "malformed JSON is ignored", send: "{ this is not json" },
     { name: "an unknown frame type is ignored", send: { t: "bogus", id: 0 } },
     { name: "a call with no args array is tolerated", send: { t: "call", rid: 9001, id: 0, method: "getLed" } },
 
-    // --- the log channel is a subscription, not a publishing switch (§6.4) ---
+    // --- the log: a client says what it wants, not what may be sent (§6.4) ---
     { name: "a logfilter cannot un-mute the device host's own narration",
-      // The host mutes its OWN category on the log backend: the ▶/◀ frame
-      // echoes carry method names, args and the device's path. Per-backend
-      // rules are additive and an exact key beats a mute, so a peer naming that
-      // category would re-enable them unless the mute is re-asserted after the
-      // client's rules. The category is this host FILE's stem (quirk #35), i.e.
-      // guessable — which is the whole attack. Fire-and-forget; the assertion is
-      // the narration check in done().
+      // The host's own log has method names and paths in it. A category that is named beats the
+      // rule that keeps it back, and its name is easy to guess (quirk #35). Checked in done().
       send: { t: "logfilter", "default": "dbg",
               filters: { "serve-state-host": "dbg", "default": "dbg",
                          "*": "dbg" } } },
@@ -96,10 +73,7 @@ var steps = [
       call: { method: "echo", args: ["still", "alive"] },
       check: function (f) {
           ok(f.value === "still:alive", "echo() after junk -> " + JSON.stringify(f.value));
-          // The refused writes must not have landed: `model` never changed, so
-          // no NOTIFY, so no prop frame for it. (A `set` that wrote through
-          // would have streamed one back — the echo suppression only covers the
-          // frame the client's own ACCEPTED write causes.)
+          // What is written comes back to all others: nothing did.
           var wrote = propFrames.filter(function (p) { return p.name === "model"; });
           ok(wrote.length === 0, "no `model` update leaked (refused writes did not land)");
       } }
@@ -121,9 +95,7 @@ function pump() {
 }
 
 function done() {
-    // Log records are DEFERRED one event-loop turn device-side, so the echoes
-    // provoked by the frames above trail their answers. Give them a turn to
-    // arrive before asserting none did.
+    // The log comes a turn later than the answers.
     setTimeout(function () {
         var leaked = logFrames.filter(function (r) {
             return /[▶◀▲▼]/.test(String(r.msg));
@@ -138,9 +110,7 @@ function finish() {
     if (fails) { print("RUNG5 ACL FAILED (" + fails + ")"); exit(1); return; }
     print("RUNG5 ACL ALL PASS");
     if (hold > 0) {
-        // Hold the session open so the runner can bring up a SECOND client
-        // alongside this one — a hostile peer must not deny service to a
-        // well-behaved one. Nothing else to do here; just outlive it.
+        // For the other client.
         setTimeout(function () { ws.close(1000, "done"); exit(0); }, hold);
         return;
     }
@@ -167,8 +137,6 @@ ws.message.connect(function (text) {
     if (f.t === "log" && f.rec) logFrames.push(f.rec);
 
     if (f.t === "iface") {
-        // The descriptor IS the contract the client generates from — assert the
-        // filter before exercising it.
         var names = (f.iface.properties || []).map(function (p) { return p.name; });
         ok(names.indexOf("_tick") < 0, "iface omits the object-valued `_tick` property");
         ok(names.indexOf("model") >= 0, "iface carries `model`");
@@ -180,8 +148,7 @@ ws.message.connect(function (text) {
         ok(meths.indexOf("toggleLed") >= 0, "iface carries the public methods");
         return;
     }
-    // The dump is the go signal: the device has published everything it will
-    // publish unprompted, so from here every frame is an answer to a probe.
+    // Now all has been sent that comes by itself.
     if (f.t === "dump" && !started) { started = true; clearTimeout(guard); guard = setTimeout(function () {
         print("FAIL timeout at step " + si + " (" + (steps[si] ? steps[si].name : "-") + ")");
         exit(1);

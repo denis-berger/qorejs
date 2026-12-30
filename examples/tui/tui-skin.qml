@@ -1,21 +1,11 @@
 #!/usr/bin/env qorejs
-// TUI Skins (v0.11, Tier 2 — Model B) — a Skin swaps how widgets *look*,
-// without touching their state, behavior, or bindings.
+// Skins: how widgets look, without a change to what they do.
 //
-//   run:  qorejs examples/tui/tui-skin.qml
+//   qorejs examples/tui/tui-skin.qml
 //
-// A `Skin` is a `widget-name -> Component` map.  When a widget has a skin in
-// scope, it keeps being the canonical object (text/checked/clicked/bindings
-// all live on it) and an internal appearance child — the skin's Component, fed
-// the widget as `host` — draws the chrome.  The same `Button {}` therefore
-// renders differently under different skins, with identical behavior.
-//
-//   - The whole app uses a custom "rounded" skin (bracket-drawn chrome).
-//   - The right panel sets its own skin (a minimal "ascii" look) — a scoped
-//     override: only that subtree restyles.
-//   - Tab / arrows move focus; Space toggles the focused checkbox / clicks a
-//     button (behavior is unchanged by the skin).
-//   - Ctrl-C quits.
+// A `Skin` has a Component for each kind of widget. It draws, and reads the widget as `host`; text,
+// state and signals stay with the widget. The app has the skin "rounded", the panel on the
+// right "ascii", for itself and what is in it.
 
 import QtQml
 import Tui
@@ -24,7 +14,7 @@ Screen {
     id: root
     mouseMode: Screen.Implicit
 
-    // ── A custom "rounded" skin: bracketed chrome reading the host widget. ──
+    // Reads the widget as `host`.
     property Skin rounded: Skin {
         name: "rounded"
         components: ({ "Button": bRounded, "Checkbox": cRounded })
@@ -53,7 +43,6 @@ Screen {
         }
     }
 
-    // ── A minimal "ascii" skin for the scoped subtree. ──────────────────────
     property Skin ascii: Skin {
         name: "ascii"
         components: ({ "Button": bAscii, "Checkbox": cAscii })
@@ -95,7 +84,6 @@ Screen {
             Tui.fillWidth: true
             spacing: 3
 
-            // ── Left: the app-wide "rounded" skin ───────────────────
             Vbox {
                 border: true
                 borderTitle: " rounded (app skin) "
@@ -105,7 +93,6 @@ Screen {
                 Checkbox { text: "Wrap lines"; checked: true; focus: true }
             }
 
-            // ── Right: a scoped override to the "ascii" skin ────────
             Vbox {
                 border: true
                 borderTitle: " ascii (scoped skin) "

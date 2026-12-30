@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Per-principal log grant on the screen seam (plans/021-remote-authz.md §6 knob 3).
-# The wire channel is opted in with QOREJS_SERVE_LOG; the principal's category
-# grant (QOREJS_REMOTE_ACL JSON `log` field) then clamps what it may subscribe
-# to. The served doc emits in category "authzdev"; admin (grant ["*"]) receives
-# it, ops (grant ["ops.*"]) does not — over-deny is safe, under-deny is the leak.
+# How much of the log a login gets with `--serve` (plans/021-remote-authz.md §6; QOREJS_SERVE_LOG and
+# `log` in QOREJS_REMOTE_ACL): `admin` all, `ops` nothing of "authzdev".
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

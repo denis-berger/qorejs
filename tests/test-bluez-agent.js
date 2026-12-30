@@ -1,15 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: dbus
-// lib/bluez-agent.js — the pairing agent, without a radio:
-//   * option validation, addressOf();
-//   * the exported org.bluez.Agent1 driven over D-Bus exactly as BlueZ would,
-//     from ANOTHER process (gdbus; Promise handlers delay the reply, which
-//     Qt's in-process loop refuses) on the SESSION bus (BlueZ's system-bus
-//     policy refuses a user's calls to an Agent1): fixed passkey, missing
-//     handlers reject, sync / Promise / error() answers, value checks,
-//     Display* notices, Release;
-//   * QOREJS_BT_AGENT=1: RegisterAgent + RequestDefaultAgent with the real
-//     BlueZ, then UnregisterAgent (no pairing happens).
+// lib/bluez-agent.js: gdbus asks it as BlueZ would. From another process, as Qt refuses a delayed
+// answer in its own; on the session bus, as on the system bus only BlueZ may ask.
+// QOREJS_BT_AGENT=1: registers with BlueZ. Nothing is paired.
 var t = require("../lib/test");
 var dbus = require("qore:dbus");
 var bluez = require("../lib/bluez-agent");

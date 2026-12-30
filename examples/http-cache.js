@@ -1,13 +1,9 @@
 #!/usr/bin/env qorejs
 var { QNetworkAccessManager, QNetworkRequest } = require('qore:network');
 var { QSqlDatabase, QSqlQuery } = require('qore:sql');
-// SQLite-backed HTTP cache. Stores body + etag + last-modified per URL.
-// On subsequent runs, sends If-None-Match / If-Modified-Since; on 304 the
-// cached body is reused. Showcases QNAM + BLOB column.
+// Keeps what it has loaded in SQLite, and asks the server only if there is something newer.
 //
-// Usage: qorejs http-cache.js <url> [cache.db]
-//
-// Run twice on the same URL to see "(from cache)" on the second invocation.
+//   qorejs http-cache.js <url> [cache.db]      # twice: "(from cache)"
 
 if (argv.length < 2) {
     console.error("usage: http-cache.js <url> [cache.db]");
@@ -59,8 +55,7 @@ signalToPromise(reply, "finished").then(function () {
 
     if (status >= 200 && status < 300) {
         var body = reply.readAll();
-        // Header lookup is awkward without rawHeader(); statusCode is enough
-        // to demo the cache mechanic.
+        // The status is enough for this.
         q.prepare(
             "INSERT OR REPLACE INTO cache (url, etag, last_modified, body, fetched_at) " +
             "VALUES (:u, :e, :m, :b, :t)");

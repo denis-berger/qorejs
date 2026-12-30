@@ -1,9 +1,4 @@
-// Renders examples/device/proc-app.qml's data source headless: proof that the
-// NON-synthetic device (examples/device/proc-device.qml — real /proc and /sys
-// readings) survives the same round trip as the toy one. The synthetic device
-// publishes values it made up; this one publishes what the kernel says, which
-// is the case that exercises the server's type filter against real strings,
-// ints and doubles at once.
+// examples/device/proc-device.qml from elsewhere: real strings, ints and doubles.
 //
 //   QOREJS_TTY=buffer qorejs --remote-state host:port fixtures/rung5-proc.qml
 import QtQml

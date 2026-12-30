@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
 # requires: network dbus httpserver
-# mDNS announcement follows Avahi coming and going (remote-shared.js
-# announceMdns, plans/027-wui-local-home.md §6), checked against fake-avahi.py on
-# a private bus handed to qorejs as its system bus:
-#   1. Avahi starting AFTER the host (boot order): announced once it appears;
-#   2. Avahi restarting: announced again on the new instance (which reuses
-#      the old group path — the old generation's relay must stay quiet);
-#   3. a host-name change (Server state 1 then 2): reset, then re-added;
-#   4. Avahi still "registering" at announce time: added once running;
-#   5. a specific bind is scoped to its interface and address family;
-#   6. the gate trusts the host name Avahi ANSWERS for (a conflict rename),
-#      not only the device's own;
-#   7. the client side: an announcement cannot talk a client that expects TLS
-#      (QOREJS_TLS_CA / _INSECURE) into plain ws or tcp (review finding R1-5).
-# Needs dbus-daemon and python3 with dbus + gi; SKIPs otherwise.
+# A host is announced whatever Avahi does (remote-shared.js, plans/027-wui-local-home.md §6). It is
+# fake-avahi.py, on a bus of its own. Needs dbus-daemon and python3 with dbus and gi.
+#   1. it starts after the host
+#   2. it restarts, and gives the old path to the new group
+#   3. the name of the computer changes
+#   4. it is not ready yet
+#   5. a host on one address is announced on that interface only
+#   6. the name that Avahi has for the computer is one of its own pages
+#   7. an announcement cannot lead a client that expects TLS to one without (R1-5)
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -108,8 +103,7 @@ fi
 stop_all; fake_down; : >"$tmp/avahi.log"
 
 # --- 6. the gate: Avahi's host name is the device's own ------------------------------
-# Avahi renamed this host (a name conflict on the LAN): a page it serves at
-# the new name is its own page. The D-Bus call is asynchronous, so poll.
+# A page under the name that Avahi gave this computer is its own. It is asked in the background.
 own="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]').local"
 renamed="${own%.local}-2.local"
 fake_up FAKE_AVAHI_HOSTNAME="$renamed"
@@ -132,9 +126,7 @@ done
 c=$(upgrade_code "${renamed%.local}-3.local:$port" "http://${renamed%.local}-3.local:$port")
 [ "$c" = 403 ] || die "a .local name that is neither the device's nor Avahi's accepted ($c)"
 echo "ok: the host name Avahi answers for counts as the device's own page"
-# A host name Avahi reports under another domain is not a link-multicast
-# name: ignored. Avahi stopping (and starting again) makes the host re-ask,
-# so the renamed name is forgotten with it.
+# A name that does not end in .local is not one of these. When Avahi goes, its name does, too.
 fake_down
 fake_up FAKE_AVAHI_HOSTNAME="${own%.local}.lan."
 c=""
@@ -162,10 +154,9 @@ client() {
     out=$(env "${envs[@]}" DBUS_SYSTEM_BUS_ADDRESS="$addr" QOREJS_CONNECT_TIMEOUT=2000 \
           timeout 15 "$BIN" "$@" 2>&1 </dev/null); rc=$?
 }
-# fake_up waits for the "up" line, which an earlier run has left in the log.
+# The log still has the "up" of the run before.
 fresh_fake() { : >"$tmp/avahi.log"; fake_up "$@"; }
 fresh_fake FAKE_AVAHI_RESOLVE="$port mode=state scheme=ws"
-# Without a TLS knob the announced ws is used, with a warning for a token.
 client QOREJS_REMOTE_TOKEN=tok -- --remote-state "mdns:x (state)" rung5-check.qml
 [[ $rc -eq 0 && "$out" == *"RUNG5 ALL PASS"* && "$out" == *"token unencrypted"* ]] \
     || die "plain ws over mdns: rc $rc: $out"
@@ -184,14 +175,12 @@ fresh_fake FAKE_AVAHI_RESOLVE="$port mode=screen scheme=tcp"
 client QOREJS_TLS_CA=/nonexistent/ca.pem -- --remote-ui "mdns:x (screen)"
 [[ $rc -eq 1 && "$out" == *"announces tcp, but"* ]] || die "tcp not refused (rc $rc): $out"
 fake_down
-# A scheme that is not one lands nowhere near the URL.
 fresh_fake FAKE_AVAHI_RESOLVE="$port mode=state scheme=wss://evil.example/"
 client QOREJS_TLS_CA=/nonexistent/ca.pem -- --remote-state "mdns:x (state)" rung5-check.qml
 [[ $rc -eq 1 && "$out" == *"announces ws, but"* && "$out" != *evil* ]] \
     || die "a made-up scheme (rc $rc): $out"
 [ "$(peers)" -eq "$before" ] || die "a refused client connected anyway"
 fake_down
-# wss as announced is still followed.
 fresh_fake FAKE_AVAHI_RESOLVE="$port mode=state scheme=wss"
 client QOREJS_TLS_INSECURE=1 -- --remote-state "mdns:x (state)" rung5-check.qml
 [[ "$out" == *"is wss://127.0.0.1:$port"* ]] || die "announced wss not used: $out"

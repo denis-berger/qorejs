@@ -1,12 +1,8 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth dbus httpserver
-// `--serve-state <doc> --ble`: the state seam over a BLE GATT link
-// (app/qorejs/ble-seam.js, plans/027-wui-local-home.md §8.3). No radio: the host
-// runs with QOREJS_BLE_BUS=session (no BlueZ there — registration fails, the
-// exported tree stays) and this test plays BlueZ + the central with gdbus:
-// RX reads/writes carry the `device` and `mtu` options BlueZ would add, TX
-// notifications are read back with gdbus monitor and decoded with
-// lib/ble-frames.js.
+// `--serve-state <doc> --ble` (app/qorejs/ble-seam.js, plans/027-wui-local-home.md §8.3) without a
+// radio: on the session bus (QOREJS_BLE_BUS) there is no BlueZ, and gdbus plays it and the phone.
+// The notifications are read with gdbus monitor and lib/ble-frames.js.
 var t = require("../lib/test");
 var F = require("../lib/ble-frames");
 

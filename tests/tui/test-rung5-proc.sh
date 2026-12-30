@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# The NON-synthetic device: examples/device/proc-device.qml publishes real
-# /proc + /sys readings, and examples/device/proc-app.qml renders them.
-#
-# device.qml (the toy) makes its own numbers up, so it never exercises the
-# server's type filter against a realistic mix — strings from QSysInfo, ints
-# from /proc/meminfo, doubles from /proc/loadavg, an optional thermal reading
-# that is absent on a VM. It also carries the internal helpers (`_readText`,
-# `_poll`) that a device really has, which is where the leading-underscore rule
-# earns its keep: those are METHODS, and the published method list is an ACL.
+# examples/device/proc-device.qml: real values, one that is missing in a virtual machine, and
+# methods with `_`, which must not be published.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -32,10 +25,7 @@ for _ in $(seq 1 60); do
 done
 [ -n "$port" ] || { echo "FAIL: server never announced a port"; cat "$log"; exit 1; }
 
-# The published interface: real vitals in, internals out. The `_`-prefixed
-# helpers must not appear in the method list — that list IS what an inbound
-# `call` is checked against, so a leaked `_readText(path)` would be an
-# arbitrary-file read for any client that connects.
+# No method with `_`: the list is what a client may call, and `_readText(path)` reads any file.
 iface=$(grep 'interface:' "$log")
 printf '%s' "$iface" | grep -q '"memAvailableKb"' || { echo "FAIL: vitals not published"; echo "$iface"; exit 1; }
 printf '%s' "$iface" | grep -q '"refresh"'        || { echo "FAIL: public method missing"; echo "$iface"; exit 1; }

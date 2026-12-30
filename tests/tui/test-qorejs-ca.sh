@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# qorejs-ca (app/qorejs-ca, plans/027-wui-local-home.md §6 private-CA path):
-#   1. init + issue: the device cert chains to the CA, names <host>, <host>.local
-#      and the given IP, carries serverAuth; the keys are 0600;
-#   2. a state host serving that cert is reached over wss with only the CA as
-#      trust (QOREJS_TLS_CA, verified for real — no INSECURE), by IP address;
-#   3. a cert issued for another address is refused (hostname check);
-#   4. a second init refuses to clobber the CA; issue without a CA fails.
-# Skips when openssl is unavailable.
+# qorejs-ca (plans/027-wui-local-home.md §6); skipped without openssl.
+#   1. init and issue: names, address, serverAuth, keys only for their owner
+#   2. a client that trusts this CA (QOREJS_TLS_CA) connects
+#   3. not with a certificate for another address
+#   4. no second init over the first, no issue without a CA
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

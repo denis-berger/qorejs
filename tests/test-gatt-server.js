@@ -1,14 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth dbus
-// GattServer / GattService / GattCharacteristic / GattDescriptor (Qore.Bluetooth,
-// C++). Two tiers:
-//   - no radio (always runs): a QML-declared tree (fixtures/gatt-server.qml)
-//     and a JS-built one on the SESSION bus (no BlueZ there, so
-//     RegisterApplication fails — the export stays) driven from ANOTHER
-//     process with gdbus the way BlueZ would: GetManagedObjects, reads with
-//     offsets, deferred / sync / rejected answers, stored and spliced writes,
-//     notifications (gdbus monitor), faked Device1 connect signals.
-//   - live (QOREJS_BT_GATT=1): register with the real BlueZ, unregister.
+// GattServer and what is in it, from QML (fixtures/gatt-server.qml) and from JS: gdbus calls them as
+// BlueZ would, from another process and on the session bus, where registering fails and the
+// objects stay.
+// QOREJS_BT_GATT=1: registers with BlueZ.
 var t = require("../lib/test");
 var bt = require("qore:bluetooth");
 var dbus = require("qore:dbus");

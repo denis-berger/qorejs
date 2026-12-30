@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
 # requires: httpserver network
 # `--serve-web` behind a web server (plans/033-wui-web-app.md §5.1, §5.4): QOREJS_PUBLIC_URL,
-# QOREJS_TRUSTED_PROXY and QOREJS_PROXY_USER_HEADER. The web server is fixtures/web-proxy.js; the visitors are curl on
-# 127.0.0.2 and up, so each really has an address of its own.
+# QOREJS_TRUSTED_PROXY, QOREJS_PROXY_USER_HEADER. It is fixtures/web-proxy.js, and the visitors are
+# curl on 127.0.0.2 and up, each with an address of its own.
 #
-#   1. six visitors at once all get the rendered page (without the setting they
-#      share one address, and with it the limit of 4 renders);
-#   2. an address the visitor claims for itself is not believed, nor is the header
-#      of a peer that is not the proxy;
-#   3. the public origin may open the WebSocket, a foreign one may not;
-#   4. https outside: cookies are `Secure`, the start message shows the public address;
-#   5. the web server's login names the user; without a name, with one the visitor made
-#      up, from another peer or a foreign origin there is no way in;
-#   6. settings that cannot work end the start.
+#   1. six at once all get the page: without the setting they would be one address, which gets 4
+#   2. an address that a visitor claims to have is not believed, nor is the header of anybody else
+#   3. the public page may open the WebSocket, another one may not
+#   4. https outside: cookies are `Secure`, and the start names the public address
+#   5. the login of the web server is the user; no name, or one that somebody made up, is none
+#   6. settings that cannot work end the start
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# The `tui` verb typed at examples/rtt-cli.js's own modal shell — the path that
-# was refused until the CLI front-end learned to host a fullscreen modal
-# (lib/cli.js core.openModal + lib/cli-tui.qml, plans/done/019-tui-from-repl.md's
-# mechanism without the C++). Driven headless (QOREJS_TTY=buffer) against local
-# fake `rtt server` pipes: no terminal, no openocd, no hardware.
+# `tui` at the prompt of examples/rtt-cli.js (rtt-modal-check.js).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# The hierarchical CLI (lib/cli.js) over a REMOTE device — the composition test
-# for examples/device/cli-app.qml.
-#
-# Why it is worth a test rather than just an example: nothing was written to
-# make these two features fit. cli.qobject reflects a schema off any object with
-# Q_PROPERTYs and NOTIFY signals (repl.schemaOf), and a codegen'd proxy is one —
-# so the whole shell works against a device across the network. The one seam
-# that DOES need care is the write path (a proxy property assignment stays
-# client-side; the generated setter is what sends the frame), which is exactly
-# what the fixture asserts.
+# The CLI of lib/cli.js for a device that is elsewhere (examples/device/cli-app.qml). Writing is
+# where they could miss each other: a value that is only assigned stays here, the setter sends it.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

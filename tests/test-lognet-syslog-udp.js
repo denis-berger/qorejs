@@ -1,10 +1,7 @@
 #!/usr/bin/env qorejs
 // requires: network lognet
-// Log.Net NetworkBackend syslog format over UDP (RFC 5424, RFC 5426
-// transport): one datagram per record. In-process loopback — a QUdpSocket
-// (qore:network) bound as the receiver gets what the connect-mode UDP backend
-// sends. Asserts datagram count (one per record, no coalescing/splitting) and
-// the PRI of each frame. TCP framing is covered by test-lognet-syslog.js.
+// NetworkBackend with "syslog" over UDP (RFC 5426): one datagram for each record. More of the
+// format: test-lognet-syslog.js.
 var { QUdpSocket } = require('qore:network');
 var { NetworkBackend } = require('qore:lognet');
 

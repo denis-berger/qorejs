@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # requires: network
-# End-to-end test for the `qorejs --serve` binary mode: launch a --serve host on
-# an ephemeral loopback port, drive it with a scripted peer (fixtures/serve-client.js),
-# and assert the served Screen rendered its marker and the session tore down on
-# a round-tripped keystroke. Covers the first-class --serve flag (embedded
-# serve-host.js) end-to-end. See also test-tui-streamtty*.sh for the lower StreamTty layer.
+# `qorejs --serve` over tcp:// (fixtures/serve-client.js): a picture, a key, the end.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

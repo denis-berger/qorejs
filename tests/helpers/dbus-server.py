@@ -74,10 +74,8 @@ class TestService(dbus.service.Object):
     def Greeting(self, message):
         pass
 
-    # No in_signature: accepts any arguments, so a test can see exactly what
-    # signature and values went over the wire. dbus-python keeps the wire
-    # types (Int32, UInt16, Array.signature ...), so the signature is rebuilt
-    # from them (message_keyword cannot be combined with *args).
+# Without an in_signature it takes anything, and the test sees what came: dbus-python keeps the
+# types, the signature is made from them.
     @dbus.service.method(INTERFACE, out_signature="s")
     def Describe(self, *args):
         codes = [(dbus.Byte, "y"), (dbus.Boolean, "b"), (dbus.Int16, "n"),

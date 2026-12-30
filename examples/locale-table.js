@@ -1,17 +1,13 @@
 #!/usr/bin/env qorejs
-// Format the same value across locales — number, date, currency.
-// Showcases: QLocale (Tier-2 #9) — formatNumber / toCurrencyString /
-//            formatDateTime + identity/symbol accessors.
+// The same number, date and price in several languages, with QLocale.
 //
 //   qorejs examples/locale-table.js
 
 var now = Date.now();
 var num = 1234567.891;
-// formatNumber(double) uses 'g'/6 by default, which goes scientific past 6
-// sig figs — pass an explicit precision so the value renders in full.
+// Without a precision it would be 1.23457e+06.
 var NUM_PREC = 10;
 
-// A spread across conventions: Western, German, French, Japanese, POSIX.
 var locales = ["en_US", "de_DE", "fr_FR", "ja_JP", "ar_SA", "C"];
 
 function pad(s, n) { s = String(s); while (s.length < n) s += " "; return s; }

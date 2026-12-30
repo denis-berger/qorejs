@@ -1,25 +1,16 @@
 #!/usr/bin/env qorejs
-// A minimal WebSocket server + client, both from the Qore.HttpServer plugin.
+// A WebSocket server and a client, both from the plugin httpserver.
 //
-//   server.ws(path, handler)  registers a WebSocket endpoint. On upgrade the
-//   handler is called handler(socket) with a socket exposing:
-//     socket.send(text | ArrayBuffer)   send a text or binary frame
-//     socket.close()                    close the connection
-//     socket.message.connect(fn)        text frame received (fn(text))
-//     socket.binaryMessage.connect(fn)  binary frame received (fn(ArrayBuffer))
-//     socket.closed.connect(fn)         peer disconnected
+//   server.ws(path, handler)    calls handler(socket) for each connection
+//   new WebSocket()             a client: open(url), and also `connected` and `error`
 //
-//   new WebSocket()  is the outbound client — .open(url), .send(...), same
-//   signals plus .connected / .error.
-//
-// Only paths registered via ws() upgrade; everything else stays plain HTTP.
-// Requires the httpserver plugin (default ON).
+//   socket.send(text | ArrayBuffer), socket.close()
+//   socket.message(text), socket.binaryMessage(ArrayBuffer), socket.closed()    signals
 
 var { HttpServer, WebSocket } = require('qore:httpserver');
 
 var server = new HttpServer();
 
-// Echo endpoint: reply to each text frame in upper case.
 server.ws('/echo', function (ws) {
     console.log('server: client connected on', ws.path());
     ws.message.connect(function (text) {
@@ -35,7 +26,6 @@ var port = server.listen('127.0.0.1', 0);
 if (!port) { console.error('failed to listen'); exit(1); }
 console.log('WebSocket server listening on ws://127.0.0.1:' + port + '/echo');
 
-// Drive it with the client half.
 var c = new WebSocket();
 var messages = ['hello', 'websockets', 'from qorejs'];
 var i = 0;

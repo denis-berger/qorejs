@@ -2,21 +2,13 @@ import QtQml
 import Tui
 import Qore.Network
 
-// InlineRegion over a StreamTty (terminal-abstraction §7.5) + the connect-time
-// size race (§7.6). An InlineRegion backed by a TcpSocket (ttyDevice); the
-// loopback peer plays the remote terminal: it records every byte the region
-// sends and writes the handshake AND a resize frame back-to-back in ONE write,
-// so the resize lands before the handshake's first frame has rendered.
-//
-// Asserted on the peer's received stream:
-//  - inline placement: no alt-screen enter (ESC[?1049h) ever reaches the peer;
-//  - the region allocation (regionHeight newlines) reaches the peer before the
-//    first frame — it is written at componentComplete, while the socket is
-//    still unconnected, so it must not be lost;
-//  - the region's content renders; a log() line scrolls into the peer's
-//    scrollback (plain text above the region);
-//  - the region's own size settles on the RESIZE frame (50 cols), not the
-//    handshake's (30), and its content re-renders after it.
+// An InlineRegion on a socket (011-tui-terminal-abstraction.md §7.5, §7.6). The other end sends the
+// handshake and a new size in one write. It has to get:
+//  - no full screen (ESC[?1049h);
+//  - the lines for the region before the first picture, although they are written before the
+//    socket is connected;
+//  - the content, and a line of log() above it;
+//  - the content at the new size, 50 columns and not 30.
 
 InlineRegion {
     id: region

@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# §10.14 version guard for the rung-5 state seam: a client whose proxies were
-# codegenned from device v1 must refuse to keep running once it reconnects to a
-# device whose InterfaceDesc changed (the proxy types are already compiled and
-# cannot be regenerated in place). Sequence: serve device.qml, run the client,
-# kill the server, restart it on the SAME port with fixtures/device-v2.qml (one
-# extra property -> different hash), let the client reconnect.
+# A device that comes back with another interface (§10.14): the client has the types of the old one
+# and cannot go on. device.qml is replaced by fixtures/device-v2.qml on the same port.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

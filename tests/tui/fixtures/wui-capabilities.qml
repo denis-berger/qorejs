@@ -1,9 +1,6 @@
-// Capability elements (plans/020-wui.md §9.12a), driven by wui-dom-check.js caps
-// against a fake navigator: a click-bound Clipboard inside its button, a
-// method-form one whose Promise settles, fails or is cut off by a drop, and
-// the state each reports (permission / reason / available); a Notification
-// asked on click and shown by a method; a SoundEffect locked until a click; a
-// PositionSource watching while active, throttled, with a one-shot update().
+// The capabilities (plans/020-wui.md §9.12a), each with what it says of itself: a Clipboard in a
+// button and one by a call, a Notification, a SoundEffect that needs a click first, a
+// PositionSource.
 import QtQml
 import Wui
 

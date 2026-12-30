@@ -1,14 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth dbus
-// LEAdvertisement (Qore.Bluetooth, C++) — the beacon element. Two tiers:
-//   - no radio (always runs): on the SESSION bus (no BlueZ there, so
-//     RegisterAdvertisement fails with ServiceUnknown — the export stays and
-//     is read back from ANOTHER process with gdbus, as BlueZ would): D-Bus
-//     types of every property, typed-array / ArrayBuffer / hex / array bytes,
-//     "" = absent, the refused combinations (no BlueZ call), BlueZ's TxPower
-//     write-back, Release.
-//   - live (QOREJS_BT_ADV=1): register coded on the system bus, coalesced
-//     binding-style updates, unregister.
+// LEAdvertisement: gdbus reads it as BlueZ would, from another process and on the session bus, where
+// registering fails and the object stays. The types of all properties, bytes in all their forms,
+// what is refused.
+// QOREJS_BT_ADV=1: LE Coded with BlueZ, with changes by a binding.
 var t = require("../lib/test");
 var bt = require("qore:bluetooth");
 var dbus = require("qore:dbus");

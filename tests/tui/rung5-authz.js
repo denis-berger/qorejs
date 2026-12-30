@@ -1,22 +1,13 @@
-// Raw-protocol client for the per-peer authorization tests
-// (plans/021-remote-authz.md). Speaks the wire DIRECTLY (one `qore:httpserver`
-// WebSocket, hand-built JSON frames) — no proxy module, no relay — so it can
-// exercise the host's hello/welcome handshake and the four enforcement points
-// the way a hostile peer would.
+// A client by hand for the logins of a device (plans/021-remote-authz.md).
 //
 //   qorejs rung5-authz.js <host:port> <mode>
 //
-//   mode = ro | ops | admin   authenticate as that principal, assert its
-//                             projected iface + inbound enforcement
-//         = bad               present a wrong token, expect unauthorized + close
-//         = proto             present "constructor" (an Object.prototype key) as
-//                             the token — must be refused like any other bad one
-//         = nohello           connect and say nothing, expect the hello-timeout drop
+//   mode = ro | ops | admin   what this one sees and may do
+//          bad                a wrong token
+//          proto              the token "constructor", which every JS object has
+//          nohello            says nothing, and has to be put out
 //
-// The token↔principal map is the test constant the host also uses
-// (QOREJS_REMOTE_TOKENS='admin:s3cr3t,ops:0psT0ken,ro:public').
-//
-// No async/await (V4, quirk #2) — a step queue over plain callbacks.
+// The host has QOREJS_REMOTE_TOKENS='admin:s3cr3t,ops:0psT0ken,ro:public'.
 var { WebSocket } = require('qore:httpserver');
 
 var bind = argv[1] || "";
@@ -38,8 +29,7 @@ function main() {
     return runRole(mode);
 }
 
-// Connect and say nothing — the host's hello window should drop us. Success is
-// being CLOSED (before our backstop fires); a server that never times out fails.
+// The host has to close, and before our own time is up.
 function runNoHello() {
     var ws = new WebSocket();
     var done = false;
@@ -57,13 +47,8 @@ function runNoHello() {
     ws.open("ws://" + bind + "/device");
 }
 
-// Present a wrong token — expect {t:error,code:unauthorized} then close, with
-// nothing else on the wire first. `proto` mode presents a token that names an
-// inherited Object.prototype member instead: on a plain-object principal table
-// that lookup returns a truthy function, which welcomed the peer, cleared its
-// hello timeout and attached an UNRESTRICTED log backend. The table is
-// null-prototype and the lookup is own-property + shape-checked, so this must be
-// indistinguishable from any other bad token.
+// "unauthorized", and nothing before it. "constructor" is a member that every object has: as a
+// login it would be one without limits.
 function runBad(token, label) {
     var ws = new WebSocket();
     var sawUnauthorized = false;
@@ -82,8 +67,7 @@ function runBad(token, label) {
         ok(sawUnauthorized, label + " -> unauthorized before close");
         ok(leaked.length === 0, label + " -> nothing else on the wire (saw " +
                                 JSON.stringify(leaked) + ")");
-        // `return` after exit(1): exit() is DEFERRED (quirk #7), so without it the
-        // ALL PASS line below still prints and the harness greps a false green.
+        // exit() ends the process only later.
         if (fails) { print("RUNG5 AUTHZ FAILED (" + fails + ")"); exit(1); return; }
         print("RUNG5 AUTHZ ALL PASS");
         exit(0);
@@ -92,7 +76,6 @@ function runBad(token, label) {
     ws.open("ws://" + bind + "/device");
 }
 
-// Authenticate as `role`, assert the projected iface + the inbound enforcement.
 function runRole(role) {
     var token = TOKENS[role];
     if (!token) { print("FAIL unknown mode " + role); exit(1); }
@@ -102,7 +85,6 @@ function runRole(role) {
     var started = false;
     var ridc = 0;
 
-    // Role-specific expectations for the projected iface.
     var IFACE = {
         ro:   { props: ["systemDescription", "cpuTemperature", "model", "ledOn"],
                 noProps: ["secret"], ledOnWritable: false,
@@ -118,11 +100,7 @@ function runRole(role) {
                 signals: ["temperatureAlarm"] }
     };
 
-    // Per-role inbound steps. send a frame, match the first reply `match`
-    // accepts, run `check`. A step with no match is fire-and-forget. A successful
-    // `set` has NO reply (the NOTIFY broadcast is provenance-suppressed for the
-    // writer), so a write is verified by a follow-up read-back call, not by a
-    // broadcast — same trick as rung5-check.qml's getLed() read-back.
+    // As in rung5-acl.js. Who writes a property is not told of it: so it is read afterwards.
     var stepsByRole = {
         ro: [
             { name: "ro: write-denied on a readable prop is forbidden",
@@ -212,9 +190,7 @@ function runRole(role) {
                "welcome as " + role + " (got principal=" + f.principal + " role=" + f.role + ")");
             return;
         }
-        // Pre-handshake (before dump): iface/dump are the go-signal, anything
-        // else unexpected. POST-handshake an error is a legitimate step reply
-        // (forbidden / no property), so it flows to the step matcher below.
+        // Before the values come, an error is a failure; later it can be the answer.
         if (!started) {
             if (f.t === "error") {
                 print("FAIL unexpected error: " + JSON.stringify(f)); fails++; return;
@@ -257,7 +233,6 @@ function runRole(role) {
             }
             return;
         }
-        // started: ret/prop/error flow to the step matcher.
         var s = steps[si];
         if (!s || !s.match || !s.match(f)) return;
         s.check(f);

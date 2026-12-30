@@ -1,12 +1,10 @@
 import QtQml
 import Tui
 
-// Layer 2: Label.markup compiles BBCode → text+spans.
-//  Row 1: "[fg=#FF0000][b]cd[/b][/fg]" over a green base ⇒ "ab" green,
-//         "cd" bold red (1;38;2;255;0;0), "ef" green — same paint as the
-//         Layer-1 spans fixture, proving markup feeds the identical path.
-//  Row 2: `[[` ⇒ a literal "[", so "[b]lit" renders verbatim (not bold).
-//  Row 3: unknown tags pass through verbatim ("[unk]x[/unk]").
+// Label.markup, with the colours that the same spans would give.
+//  Row 1: "[fg=#FF0000][b]cd[/b][/fg]" on green: "ab" green, "cd" bold red, "ef" green
+//  Row 2: `[[` is a "[", so "[b]lit" is text
+//  Row 3: what is no tag is text ("[unk]x[/unk]")
 
 Screen {
     id: root

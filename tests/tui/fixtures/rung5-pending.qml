@@ -1,8 +1,4 @@
-// Regression: a call() in flight when the link drops MUST reject (Remote.
-// _failPending). The hang-server accepts, reads our call frame, then closes
-// without replying — so the promise is pending until onClosed fires _failPending.
-// Pass = .catch fires (reject reached); fail = .then fires (a `ret` leaked) or
-// timeout.
+// A call that waits for its answer fails when the device goes (rung5-hang-server.js).
 //
 //   qorejs --remote-state host:port rung5-pending.qml
 import QtQml

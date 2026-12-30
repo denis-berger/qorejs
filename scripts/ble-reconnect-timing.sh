@@ -1,42 +1,30 @@
 #!/usr/bin/env bash
-# Bonded reconnect timing for the BLE state-seam (plans/027-wui-local-home.md §8.3).
-#
-# Unbonded baseline (2026-11-02, btmon): link-up at 6.4 s, ~4.4 s of it the
-# phone stalling before discovering OUR GATT db (110 ms once it starts); a new
-# RPA per connect, so neither side could cache. Bonded (pairing agent,
-# 2026-10-21), the questions are: how fast is a reconnect, does Android now
-# reuse its GATT cache (few or no discovery requests), is the peer address
-# stable, and which connection interval it picks / keeps.
+# How long a bonded phone takes to connect again to `--serve-state --ble`: a timeline for each LE
+# connection and a table of the gaps (plans/027-wui-local-home.md §8.3 has the results).
 #
 #   sudo scripts/ble-reconnect-timing.sh                 # capture, Ctrl-C = digest
 #   sudo scripts/ble-reconnect-timing.sh cap trace.txt   # capture into given file
 #   scripts/ble-reconnect-timing.sh dig trace.txt        # re-digest a capture
 #
-# Procedure (phone bonded to this box):
 #   1. host up:   QOREJS_REMOTE_TOKENS=... qorejs --serve-state \
 #                     examples/device/device.qml --ble
 #   2. start this script, then in Chrome on the phone tap the page link
-#   3. drop + let the page redial (reconnects reuse the BluetoothDevice, no
-#      tap): `bluetoothctl disconnect <phone>`, or phone Bluetooth off/on.
-#      Repeat drops as wanted.
-#   4. Ctrl-C — a per-connect timeline and a reconnect-gap table print. The
-#      raw snoop stays beside the trace; `dig` re-digests it later.
+#   3. drop the link as often as wanted: `bluetoothctl disconnect <phone>`, or Bluetooth off
+#      and on at the phone. The page connects again without a tap.
+#   4. Ctrl-C. The raw snoop stays beside the trace.
 #
-# One timeline per LE connection, from the controller's point of view (so it
-# does not include the phone's scan / paging before the connect event):
+# The times are from the controller's connect event on, without the phone's scan before it:
 #   peer          the address on air (an RPA changes per connect) and, where
 #                 BlueZ resolved it, the identity behind it
-#   encrypted     Encryption Change — a bonded pair encrypts without pairing
-#   first ATT     the phone's first request, and which (its GATT connect()
-#                 returned; the device's own probing of the phone is not counted)
-#   discovery     the phone's GATT db requests — a cache hit shows few or none
+#   encrypted     Encryption Change: a bonded pair encrypts without pairing
+#   first ATT     the phone's first request, and which (the device's own probing
+#                 of the phone is not counted)
+#   discovery     the phone's GATT db requests: few or none if it has them in its cache
 #   subscribe     the CCCD write (startNotifications)
 #   handshake     the device's answer to the page's read of RX ({"v":1,"mtu"})
 #   first write   the page's first data frame (the hello)
-#   dump          notifications until the first 0.5 s gap: the iface + state
+#   dump          notifications until the first 0.5 s gap: the interface and the state
 #   disconnect    after how long, and by which side (the HCI reason)
-#
-# Needs root (btmon monitor socket).
 set -euo pipefail
 
 HCI="${QOREJS_BLE_HCI:-hci0}"
@@ -110,9 +98,8 @@ digest() {  # digest <trace.txt>
         }
         open = 0
     }
-    # Frame header: "> HCI Event: ... #161 2026-11-29 21:04:24.783790" (the
-    # timestamp ends the line; detail lines are indented). LE subevents sit on
-    # the detail line under a generic "LE Meta Event" header.
+    # The time stamp ends the header of a frame; its details are indented. An LE event
+    # is named there, under a header "LE Meta Event".
     /^[^ \t]/ && / 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+[ \t]*$/ {
         t = ts($NF); htime = substr($NF, 1, 8) "." substr($NF, 10, 3)
         if (open && t_ntf >= 0 && !ntf_done && t - last_ntf > 0.5) ntf_done = 1
@@ -163,8 +150,7 @@ digest() {  # digest <trace.txt>
     }
     END {
         if (open) emit()
-        # Redial gap: the disconnect event -> the next connect event.
-        # #1 follows a tap (no predecessor); a link still up has no disconnect.
+        # From a disconnect to the next connect. The first one follows a tap.
         printf "\n%-9s %-11s %-10s %-9s %s\n", "connect", "redial gap", "first ATT", "dump", "dropped by"
         for (i = 1; i <= n; i++) {
             if (i == 1 || !((i - 1) in down)) continue
@@ -197,8 +183,7 @@ command -v btmon >/dev/null || { echo "btmon not found" >&2; exit 1; }
 
 snoop="${out%.txt}.snoop"
 echo "capturing $HCI -> $out (snoop: $snoop); phone connects/drops now; Ctrl-C to digest"
-# stdbuf: plain btmon block-buffers its text when redirected, so a live file
-# lags by up to 4 KiB; line-buffering keeps `dig` of a live file current.
+# Lines, not blocks of 4 KiB: `dig` works on a file that still grows.
 stdbuf -oL btmon -T -i "$HCI" -w "$snoop" >"$out" &
 mon=$!
 trap 'kill "$mon" 2>/dev/null || true; wait "$mon" 2>/dev/null || true' INT TERM

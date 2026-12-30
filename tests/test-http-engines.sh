@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver network
-# A server belongs to the engine it was made in. It used one pointer per thread,
-# which the last require() of the plugin had set: a served document that required
-# it silenced the host for every other visitor, and a document that only imported
-# the QML module never had an engine (plans/030-global-review.md, R3-2, R3-3).
+# A server belongs to the engine it was made in. A served document that loads the plugin as well
+# must not take the host's away (plans/030-global-review.md, R3-2, R3-3).
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"; ML="$(dirname "$BIN")/qoreml"

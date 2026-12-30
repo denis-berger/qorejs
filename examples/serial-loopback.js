@@ -1,9 +1,7 @@
 #!/usr/bin/env qorejs
-// QSerialPort demo (roadmap #15). Lists the serial ports on the system, then —
-// if `socat` is available — spins up a virtual loopback PTY pair and round-trips
-// a line of bytes through it, exercising open/write/readyRead/close.
+// Lists the serial ports, and sends a line from one end to the other of a pair that `socat` makes.
 //
-// On a real target, replace the loopback with an actual device:
+// With a real one:
 //   var port = new QSerialPort("ttyAMA0");
 //   port.setBaudRate(QSerialPort.Baud115200);
 //   port.open(QSerialPort.ReadWrite);
@@ -28,7 +26,7 @@ if (!socat.waitForStarted(2000)) {
     exit(0);
 }
 
-// Wait for socat to publish both PTY symlinks, then open the pair.
+// Until socat has made both.
 function whenReady(cb) {
     let tries = 0;
     const t = setInterval(function () {

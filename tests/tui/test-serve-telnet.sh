@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # requires: network
-# --serve over tcp:// serving a STOCK telnet client: the Screen's default
-# AutoTty sees IAC as the first inbound byte and picks TelnetTty; negotiation
-# is answered, the Screen renders at the NAWS size, 'q' ends the session. The
-# qorejs framed stream on the same port is test-serve-remote-ui.sh's job.
+# `--serve tcp://` with a telnet client: the first byte says what it is, and it is drawn for at the
+# size of its window. The other protocol on the same port: test-serve-remote-ui.sh.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

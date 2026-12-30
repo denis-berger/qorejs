@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# v0.10 experiment: pure-QML widget set (TuiQml) built on the Tui core.
-# Verifies QML Label/Vbox/Hbox/Button render, and that a QML Label produces
-# the same cells as the C++ Label. Uses script(1) for a PTY; the fixture
-# writes results to stderr so the alt-screen frame is not corrupted.
+# fixtures/tui-qml-widgets.qml, on a real terminal.
 set -u
 cd "$(dirname "$0")"
 . ./script.sh

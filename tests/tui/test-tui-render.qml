@@ -98,10 +98,7 @@ QtObject {
         ok(s.indexOf("日") !== -1,
            "wide char at col 3 of 5 is emitted: " + JSON.stringify(s));
 
-        // --- wide char at last column: skipped entirely ---
-        // 日 at col=4 in a 5-col buffer needs cols 4-5; col 5 is OOB.
-        // Before the fix the leader was written but the continuation
-        // sentinel was missing, corrupting the emitter's view.
+// --- a wide character in the last column: not drawn ---
         s = Tui.Render.render({ cols: 5, rows: 1, tier: "mono",
             puts: [{ col: 4, row: 0, text: "日" }] });
         ok(s.indexOf("日") === -1,

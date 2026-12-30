@@ -1,13 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth dbus
-// The BlueZ elements survive a bluetoothd restart (JsBluezObject's Lost
-// state): against tests/helpers/fake-bluez.py on the SESSION bus.
-//   - registered LEAdvertisement / GattServer / PairingAgent: the daemon goes
-//     (releasing advert + agent first, like bluetoothd) ⇒ registered false,
-//     active kept; it comes back (adapter late, like a
-//     real bluetoothd) ⇒ all three register anew, no errorOccurred
-//   - deactivated while the daemon is gone ⇒ Idle, not re-registered
-//   - a FIRST activation without a daemon still fails and drops `active`
+// LEAdvertisement, GattServer and PairingAgent outlive a restart of bluetoothd, here
+// tests/helpers/fake-bluez.py on the session bus. While it is gone, `registered` is false and
+// `active` stays; then they register again, without an error. One that is switched off meanwhile
+// does not. The first activation without a daemon is an error still.
 var t = require("../lib/test");
 var bt = require("qore:bluetooth");
 

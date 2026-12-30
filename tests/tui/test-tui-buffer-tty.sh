@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# BufferAnsiTty (plan 011-tui-terminal-abstraction.md §2.1): the in-process test
-# double lets a QML fixture script keystrokes/resizes and read captured frames
-# headless — no PTY. Selected by QOREJS_TTY=buffer. This proves both directions:
-#   - input:  ttySendInput("x") → dataReceived → KeyParser → scene (lastKey)
-#   - output: doRender           → tty->write    → ttyCapturedOutput()
-# AND that BufferAnsiTty never touches fd 1 (it captures, not writes the wire),
-# so the rendered bytes stay out of the process stdout.
+# QOREJS_TTY=buffer, the terminal for tests: input by ttySendInput(), the output in
+# ttyCapturedOutput(), nothing on stdout (fixtures/buffer-tty-smoke.qml).
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

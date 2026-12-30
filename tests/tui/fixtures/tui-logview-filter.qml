@@ -3,10 +3,7 @@ import Tui
 import Log
 import LogView
 
-// Fixture: same records as tui-logview.qml, but the LogView filters to
-// warnings-and-above AND category "net" — so only the "net" WRN line survives
-// (the "net" INF is below level; the "db" ERR is the wrong category). Drives the
-// filter assertions in tests/tui/test-tui-logview.sh.
+// tui-logview.qml with a filter: warnings of the category "net". One record is left.
 Screen {
     id: root
 

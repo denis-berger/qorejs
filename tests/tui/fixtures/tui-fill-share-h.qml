@@ -1,14 +1,8 @@
 import QtQml
 import Tui
 
-// Fill-share on a ROW's main axis (the isRowParent branch): a fillWidth List in a
-// horizontal stack must share the bounded WIDTH with a trailing sibling — leaving
-// room for a sidebar — instead of claiming the whole row. Companion to the
-// vertical (column) case in tui-fill-share.qml. We assert:
-//   - The trailing sidebar Label is visible (it used to be crushed off-screen).
-//   - The List is non-empty but strictly narrower than the screen (it yielded).
-//   - The List still scrolls vertically (jump to the end → last row in, first
-//     out) and the sidebar stays visible throughout.
+// tui-fill-share.qml in a row: a List with fillWidth leaves room for the Label beside it, and
+// still scrolls.
 
 Screen {
     id: root

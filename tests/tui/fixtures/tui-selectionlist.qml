@@ -1,10 +1,8 @@
 import QtQml
 import Tui
 
-// SelectionList multi-select: Space toggles the cursor row; cursor moves with
-// arrows independently of selection.
-// Drive: Space (sel Apple@0), Down, Down (cursor Cherry@2), Space (sel Cherry),
-//        'd' dump. Expected selectedIndexes=[0,2], items=[Apple,Cherry].
+// A SelectionList: Space selects the row of the cursor.
+//   Space (Apple), Down, Down, Space (Cherry), 'd' prints: [0,2], [Apple,Cherry]
 
 Screen {
     id: root

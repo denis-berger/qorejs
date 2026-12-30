@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Nothing a script does to a live object, and no call from the bus, may end the process
-# (plans/030-global-review.md, R7-1 to R7-3):
-#   - a service or characteristic of a registered GattServer that is destroyed, and
-#     one pushed into the list by a script
-#   - a GATT call with other argument types than BlueZ sends
-#   - a J-Link data handler that asks for another channel
-#   - an LePhy handler that changes the adapter while read() waits
-# test-jlink.js checks J-Link without a library, this one with a stand-in for it.
+# Nothing a script does to an object that is in use, and no call from the bus, may end the process
+# (plans/030-global-review.md, R7-1 to R7-3). For J-Link with a library that is a stand-in;
+# test-jlink.js has it without one.
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"

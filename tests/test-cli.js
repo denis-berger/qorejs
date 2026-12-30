@@ -1,11 +1,8 @@
 #!/usr/bin/env qorejs
-// tests/test-cli.js — hierarchical CLI framework (lib/cli.js).
-// Rung-by-rung: this file grows as dispatch/complete/help land.
-// QtCore only — pure JS, no // requires: directive.
+// lib/cli.js.
 var t = require("../lib/test");
 var cli = require("../lib/cli");
 
-// Shared fixture: a small fake config tree.
 var tree = cli.tree({
     interface: cli.resource({
         schema: {
@@ -108,7 +105,7 @@ t.run("render error envelope", function () {
 });
 
 // ---- Rung 2: grammar + dispatch + prompt ---------------------------------
-// cwd-dependent tests use a fresh tree each time so order never matters.
+// Each test has a tree of its own, since a path stays.
 
 function navTree() {
     return cli.tree({
@@ -235,22 +232,19 @@ t.run("complete bare at root lists children + verb", function () {
 t.run("complete verb at resource", function () {
     var d = navTree();
     var r = d.complete('/interface ', 11);
-    // js is excluded here: it is path-prefixed (`/interface ` precedes the verb),
-    // and js is a first-token-only global command. export/import stay (they are
-    // genuinely path-scoped — they act on this node's subtree).
+    // Without `js`, which is only the first word of a line.
     t.deepEqual(r.candidates, ['add', 'export', 'find', 'import', 'print', 'remove', 'set'], 'CRUD verbs + export/import at resource (no path-prefixed js)');
 });
 
 t.run("slash-path completion drills containers with a trailing /", function () {
     var d = navTree();
-    // `system` is a container -> completes with '/' so Tab keeps drilling.
+    // More can follow: '/'.
     t.deepEqual(d.complete('/sys', 4).candidates, ['system/'],
         'container child gets a trailing slash in slash mode');
-    // `identity` is a singleton (leaf) -> no slash, host adds a space.
+    // Nothing can: the caller adds a space.
     t.deepEqual(d.complete('/system/id', 10).candidates, ['identity'],
         'singleton (leaf) child gets no slash');
-    // Relative (space-style) navigation never adds a slash — segments are
-    // space-separated (`system identity print`), where a '/' wouldn't resolve.
+    // Without '/' at the start the words have spaces between them.
     t.deepEqual(d.complete('sys', 3).candidates, ['system'],
         'relative container completion has no slash');
 });
@@ -362,7 +356,6 @@ t.run("exec error envelope carries errors array", function () {
 });
 
 // ---- CRUD rung A: backend + validation + add ----------------------------
-// (add/set/remove/find — sequencing step 2)
 
 function crudTree() {
     return cli.tree({
@@ -573,8 +566,7 @@ t.run("set by id (no prior print needed)", function () {
 });
 
 t.run("id survives a list change that shifts indices", function () {
-    // The race an index selector loses: the view printed [eth0, eth1], the
-    // user picked row 1 (eth1), then eth0 vanished before the click landed.
+    // The view has eth0 and eth1, somebody picks eth1, and eth0 goes away before that arrives.
     var d = crudTree();
     var eth1 = d.exec('/interface', 'add', { params: { name: 'eth1', type: 'ethernet' } }).items[0].id;
     d.exec('/interface', 'print', {});
@@ -650,10 +642,7 @@ t.run("live backend declares caps (a projection hint)", function () {
 });
 
 t.run("id-less rows are unnameable, not named \"undefined\"", function () {
-    // A liveBackend whose rows lack the key field yields rows with no id.
-    // String(id-less) is "undefined", so an ids entry of undefined or the
-    // literal "undefined" must NOT target the first such row (a silent
-    // wrong-row remove) — it is an honest miss.
+    // Rows without an id: "undefined" must not find the first of them.
     var rows = [{ name: 'x' }, { name: 'y' }];
     var d = cli.tree({
         thing: cli.resource({
@@ -695,10 +684,9 @@ t.run("typed verb params: schema-shaped params validate + coerce + default", fun
     t.equal(env.text, 'in 5', 'default applied');
     env = d.exec('/box', 'reboot', { params: { mode: 'hard', delay: '7' } });
     t.equal(seen.delay, 7, 'coerced to int');
-    // The line grammar gets the same validation (one model path).
     env = d.dispatch('/box reboot mode=warm');
     t.match(env, /not in/, 'typed line rejected with the enum error');
-    // A free-form verb is unchanged: args through, nothing validated.
+    // Free text: nothing to check.
     t.equal(d.exec('/box', 'free', { args: ['a', 'b=c'] }).text, 'a b=c', 'free-form verb untouched');
     var nodeV = d.node('/box').customVerbs;
     t.ok(nodeV[0].schema && nodeV[0].schema.length === 2, 'typed verb exposes a normalized schema');
@@ -714,7 +702,7 @@ t.run("find filters and sets indices for later set", function () {
     var f = d.exec('/interface', 'find', { where: { type: 'wireless' } });
     t.equal(f.ok, true, 'find ok');
     t.equal(f.items.length, 2, 'two wireless');
-    // lastPrintOrder is now the find result — index 0 hits the first wireless
+    // The numbers are those of find now.
     var s = d.exec('/interface', 'set', { selector: '0', params: { running: 'yes' } });
     t.equal(s.ok, true, 'set by find-index works');
 });
@@ -803,9 +791,7 @@ t.run("add then remove round-trips", function () {
 });
 
 // ---- `js` verb rung (REPL interop — design #6, sequencing step 4) -------
-// `js` evaluates JavaScript over the global `repl` (same engine), so qorejs
-// globals and anything a prior line created are visible. Available at every
-// level; bare `js` enters a modal JS mode (.exit returns).
+// JavaScript in the engine of the script, at every path. Alone it is a mode, until .exit.
 
 t.run("js one-shot eval returns display string", function () {
     var d = navTree();
@@ -874,13 +860,10 @@ t.run("modal js state persists across lines", function () {
 t.run("js completes at first-token position, not path-prefixed", function () {
     var d = navTree();
     t.deepEqual(d.complete('j', 1).candidates, ['js'], 'js completable at root (first token)');
-    // js is a GLOBAL command (runs in the shared engine, not scoped to a path),
-    // valid only as the first token — so it is NOT offered after a path prefix
-    // (`interface js` would be rejected by dispatch).
+    // Not after a path: it is only the first word of a line.
     t.deepEqual(d.complete('/interface j', 12).candidates, [],
         'js NOT offered after a path prefix');
-    // It IS available at every level, though: cd into the resource, then `j`
-    // completes to js at the new cwd (first-token position again).
+    // At every path, though.
     d.dispatch('/interface');
     t.deepEqual(d.complete('j', 1).candidates, ['js'],
         'js completable from within the resource cwd');
@@ -888,12 +871,10 @@ t.run("js completes at first-token position, not path-prefixed", function () {
 
 t.run("one-shot `js <expr>` completion delegates to repl", function () {
     var d = navTree();
-    // Past the `js ` token the line is JavaScript, so completion delegates to
-    // repl.complete (same as modal js mode) with offsets shifted past the prefix.
+    // After `js ` it is JavaScript that is completed.
     var r = d.complete('js co', 5);
     t.ok(r.candidates.indexOf('console') >= 0, 'js co -> console (global scope)');
     t.equal(r.start, 3, 'start shifted past the "js " prefix');
-    // Cursor still inside the `js` token completes the VERB, not JS globals.
     var v = d.complete('j', 1);
     t.deepEqual(v.candidates, ['js'], 'cursor in verb position offers js, not globals');
 });
@@ -996,15 +977,13 @@ t.run("modal js mid-block .exit clears the buffer", function () {
 });
 
 t.run("js reads shared tree state (read synergy)", function () {
-    // `tree` is this script's top-level var -> engine global (quirk #9), so the
-    // js payload sees it. Read-only; the shared fixture still has 2 interfaces.
+    // A top-level variable is one of the engine (quirk #9).
     var n = tree.dispatch('js tree.exec("/interface","print").items.length');
     t.equal(n, '2', 'js sees shared tree item count');
 });
 
 t.run("js mutation reaches CLI print (bidirectional synergy)", function () {
-    // Expose a fresh tree on the global so js can mutate it without polluting
-    // the shared `tree` fixture; clean up afterward.
+    // A tree of its own, as this changes it.
     var g = (function () { return this; })();
     g.__cli_syn = cli.tree({
         x: cli.resource({ schema: { name: 'string' }, backend: cli.array([]) })
@@ -1016,9 +995,7 @@ t.run("js mutation reaches CLI print (bidirectional synergy)", function () {
 });
 
 t.run("modal js recursive dispatch routes to CLI (reentrancy)", function () {
-    // Distinct from the one-shot synergy test above: MODAL mode sets jsMode, so
-    // a tree.dispatch() the JS calls mid-eval must reach the CLI, not be
-    // re-swallowed as a js line (would parse the CLI command as JS -> SyntaxError).
+    // In the mode `js`, what JavaScript itself gives to the CLI is a line for the CLI.
     var g = (function () { return this; })();
     g.__cli_re = cli.tree({
         x: cli.resource({ schema: { name: 'string' }, backend: cli.array([]) })
@@ -1038,8 +1015,6 @@ t.run("dispatch 'js ?' shows js help", function () {
 
 t.run("js completable at singleton (every level)", function () {
     var d = navTree();
-    // Available at every level = reachable once cd'd there (first-token
-    // position), not as a path-prefixed verb (`/system/identity js` is invalid).
     d.dispatch('/system/identity');
     t.deepEqual(d.complete('j', 1).candidates, ['js'], 'js offered at a singleton cwd');
     t.deepEqual(d.complete('/system/identity j', 18).candidates, [],
@@ -1089,9 +1064,7 @@ t.run("custom verb throw -> failure envelope, no crash", function () {
 });
 
 t.run("a singleton takes custom verbs too", function () {
-    // A singleton has no rows to select, so a verb is the only way to express
-    // an ACTION on it (a device node's reboot, a remote proxy's toggle) —
-    // exactly where actions most often belong.
+    // It has no rows: something to do, such as a reboot, can only be a verb.
     var fired = 0;
     var d = cli.tree({
         device: cli.singleton({
@@ -1215,8 +1188,7 @@ function containerTree() {
 }
 
 t.run("cli.container keeps children AND takes custom verbs", function () {
-    // Without this the ROOT of a verb-bearing tool would have to be a singleton,
-    // which forfeits sub-nodes entirely.
+    // The root of a tool can have verbs and nodes below it.
     var d = containerTree();
     t.equal(d.root.kind, 'container', 'still a container');
     t.ok(d.node('/settings') !== null, 'child singleton built');
@@ -1483,8 +1455,7 @@ t.run("openModal reaches the registered front-end handler", function () {
         seen = { url: url, props: props, settle: settle, fail: fail };
     });
     t.equal(d.modalSupported(), true, 'handler registered');
-    // The Promise executor runs synchronously, so the handler is called before
-    // openModal returns — which is what lets a synchronous verb request one.
+    // Asked for within the call: the verb is not done yet.
     var p = d.openModal('file:///tmp/x.qml', { a: 1 });
     t.equal(seen.url, 'file:///tmp/x.qml', 'url forwarded');
     t.equal(seen.props.a, 1, 'props forwarded');
@@ -1493,9 +1464,7 @@ t.run("openModal reaches the registered front-end handler", function () {
          'the handler gets both settlers');
     d.setModalHandler(null);
     t.equal(d.modalSupported(), false, 'handler cleared');
-    // No handler: the promise rejects rather than throwing past the verb. The
-    // rejection is asynchronous, so attach a sink and assert only that the call
-    // returned normally (test.js is synchronous-only).
+    // Nobody to open it: the promise fails, not the call.
     var q = d.openModal('file:///tmp/x.qml');
     q.catch(function () {});
     t.ok(typeof q.then === 'function', 'a host with no modal support still returns a Promise');

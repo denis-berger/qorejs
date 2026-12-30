@@ -1,9 +1,8 @@
-// A web server's proxy half, for test-wui-proxy.sh: passes every connection on to
-// 127.0.0.1:<port> and adds the caller's address to X-Forwarded-For, as Apache and
-// nginx do. argv: <port> [set|add <header> <address>=<user>...]: with a login, the header
-// says who calls from that address. `set` replaces what the visitor sent, as it has to
-// be; `add` is the mistake of leaving that beside it. One request per connection (curl),
-// then bytes both ways.
+// The web server in front, for test-wui-proxy.sh: passes all on to 127.0.0.1:<port> and adds the
+// address of the caller to X-Forwarded-For, as Apache and nginx do.
+//
+// argv: <port> [set|add <header> <address>=<user>...]: with a login, the header says who calls from
+// that address. `set` replaces what the visitor sent, as it has to be; `add` leaves that beside it.
 var { QTcpServer, QTcpSocket } = require('qore:network');
 
 var server = new QTcpServer();

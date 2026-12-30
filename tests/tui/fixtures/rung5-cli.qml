@@ -1,14 +1,8 @@
-// The hierarchical CLI (lib/cli.js) driving a REMOTE device — the model half of
-// examples/device/cli-app.qml, dispatched programmatically so no terminal is
-// needed (the example's Tui front-end wants one; the core doesn't).
+// examples/device/cli-app.qml without its terminal: the CLI with a device that is elsewhere.
 //
 //   qorejs --remote-state host:port fixtures/rung5-cli.qml
 //
-// Proves the two features compose: cli.qobject REFLECTS the generated proxy's
-// schema (repl.schemaOf over a codegen'd QML type), `print` reads streamed
-// state, `set` reaches the DEVICE through the generated setter, a device-side
-// readonly property is refused with a useful message, and a custom verb fires a
-// remote method call.
+// print reads it, set writes it, a readonly property is refused, a verb calls a method.
 import QtQml
 import Device
 

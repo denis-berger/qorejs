@@ -1,12 +1,6 @@
-// The Wui fixture the rung-1 tests drive (tests/tui/test-wui-rung1.sh): one of
-// each mechanism — a bound text, a handled and an unhandled button, an
-// input-owned value with a discrete Enter event, a checkbox, visibility, a
-// disabled control, a child the server destroys, sanitized `html`, a server
-// write that lands while the browser is away (resume), and the viewer count
-// (broadcast), and a subtree that changes while the browser is away (adopt-and-
-// patch on resume: one child swapped, a hooked sibling kept), and element
-// `styles` merged into <head> before Page.stylesheets, and `var` props whose
-// ""/0 are values, not absence (§9.17).
+// One of each thing that test-wui-rung1.sh checks: a bound text, buttons with and without a handler,
+// an input, a checkbox, `visible`, `enabled`, a child that is destroyed, `html`, a write while the
+// browser is away, `styles`, and "" and 0 as values (§9.17).
 import QtQml
 import Wui
 

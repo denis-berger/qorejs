@@ -1,24 +1,12 @@
 #!/usr/bin/env qorejs
+// The full-screen front-end of the CLI, cli.runView: a tree with a table and a QObject.
 //
-// examples/cli-view.js — step-6 schema-driven TUI projection demo.
-//
-// Builds a small RouterOS-flavored tree exercising every node kind the
-// projection handles: a container, a cli.array RESOURCE with an enum + bool +
-// readOnly field, and a cli.qobject SINGLETON (so live push-refresh via a NOTIFY
-// signal is demonstrable). Then hands the core to cli.runView, the fullscreen
-// sibling of cli.runTui.
-//
-//   Tab            cycle tree <-> table
-//   Up/Down        move (tree) / select row (table)
-//   Enter          edit the current row (set form)
-//   a              add a row (resource only)
-//   r              refresh
+//   Tab            tree or table
+//   Up/Down        move
+//   Enter          edit the row
+//   a              add a row
+//   r              read again
 //   Ctrl-D / Ctrl-C quit
-//
-// Push demo: from another terminal run
-//   qorejs -e '...'   (or a second qorejs holding `clock`)
-// — editing /system/clock in this view updates live because QTimer emits
-// intervalChanged on any write.
 var cli = require("../lib/cli");
 
 var interfaces = cli.array([

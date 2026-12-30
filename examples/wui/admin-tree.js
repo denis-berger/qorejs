@@ -1,27 +1,18 @@
-// examples/wui/admin-tree.js — ONE command tree, three front-ends.
+// One command tree with three front-ends: the line CLI and the terminal view of
+// examples/cli-admin.js, and the web page examples/wui/cli-admin.qml. The tree knows none of them
+// (docs/qorejs/15-cli.md). It has one of each kind:
 //
-// The tree a box admin declares once (plans/018-hierarchical-cli.md): the line CLI
-// and the terminal view run it from examples/cli-admin.js, the web admin page
-// from examples/wui/cli-admin.qml. Nothing here knows which front-end is
-// attached — a front-end only calls the core's public surface.
-//
-// It mixes every backend kind on purpose:
 //   /system/status      singleton  live    (/proc/uptime, /proc/loadavg, /proc/meminfo)
-//   /system/mounts      resource   live    (/proc/mounts — read-only rows)
+//   /system/mounts      resource   live    (/proc/mounts, read-only rows)
 //   /net/interface      resource   live    (/proc/net/dev counters)
-//   /config/user        resource   sql     (a SQLite FILE: every tab, every
-//                                            front-end, every run sees the same rows)
-//   /config/device      singleton  qobject (AdminDevice.qml — NOTIFY pushes a
-//                                            change to the open views)
-// plus a typed custom verb (a form on the web, field=value on the line) and a
-// free-form one (an args line on the web).
+//   /config/user        resource   sql     (a file: the same rows for everybody)
+//   /config/device      singleton  qobject (AdminDevice.qml: a change shows at once)
 //
-//   var cli = require(".../lib/cli.js");
-//   var admin = require(".../examples/wui/admin-tree.js");
+// and two verbs: one with a schema, which is a form on the web, and one that takes any text.
+//
 //   var core = admin.build(cli, { db: admin.openDb(path), device: obj });
 //
-// Linux only (/proc). Uses qorejs globals (QFile) and require('qore:sql'), an optional
-// plugin: without it openDb() returns null, and the users are rows in memory.
+// Linux only. Without the plugin qore:sql, openDb() gives null and the users are in memory.
 
 var USERS = [               // to begin with
     { name: "root", role: "admin", shell: "/bin/sh", state: "enabled" },
@@ -30,7 +21,7 @@ var USERS = [               // to begin with
 ];
 
 function readProc(path) {
-    // quirk #14: never gate a /proc read on atEnd() — open, readAll, close.
+    // Not until atEnd(), which is true from the start in /proc.
     var f = new QFile(path);
     if (!f.open(QIODevice.ReadOnly)) return "";
     var text = f.readAll().toString();
@@ -38,10 +29,8 @@ function readProc(path) {
     return text;
 }
 
-// Open (and create if needed) the SQLite file behind /config/user. Each call
-// opens its OWN connection (QSqlDatabase names are process-global; the
-// binding makes each one unique), so every --serve-web tab holds one and they
-// all read the same file. null where there is no SQL.
+// The SQLite file of /config/user, made if it is not there; null without SQL. Each call opens a
+// connection of its own, one for each tab of --serve-web.
 function openDb(path) {
     var sql;
     try { sql = require("qore:sql"); } catch (e) {
@@ -90,7 +79,7 @@ function build(cli, ctx) {
                     }];
                 }),
                 verbs: [
-                    // Free-form: the handler reads opts.args itself.
+                    // Any text: it is in opts.args.
                     cli.verb("echo", function (node, opts) {
                         return (opts.args || []).join(" ") || "(nothing to echo)";
                     }, [], "echo the arguments back")
@@ -130,7 +119,7 @@ function build(cli, ctx) {
                              validate: function (v) { return /^[a-z_][a-z0-9_-]*$/.test(v) || "lowercase letters, digits, _ and -"; } },
                     role:  { type: "enum", values: ["admin", "operator", "viewer"], default: "viewer" },
                     shell: { type: "string", default: "/bin/sh" },
-                    // SQLite stores bools as 0/1 (a cli.sql v1 limit) — an enum instead.
+                    // No bool: SQLite would give 0 or 1.
                     state: { type: "enum", values: ["enabled", "disabled"], default: "enabled" }
                 },
                 backend: ctx.db ? cli.sql(ctx.db, "user") : cli.array(USERS)
@@ -146,8 +135,7 @@ function build(cli, ctx) {
             },
             backend: cli.qobject(ctx.device),
             verbs: [
-                // Typed (schema-shaped params): the core validates before run(),
-                // so the web renders a form and the line gets the same errors.
+                // With a schema: checked before run(), and a form on the web.
                 cli.verb("restart", function (node, opts) {
                     return "would restart " + opts.params.service +
                            (opts.params.delay ? " in " + opts.params.delay + "s" : " now") + " (demo)";

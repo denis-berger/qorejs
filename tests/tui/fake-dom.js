@@ -153,10 +153,8 @@ Elem.prototype.focus = function () {
 // A window that has lost the focused element (a test's reset).
 function blurAll() { focusedEl = null; }
 Elem.prototype.setSelectionRange = function (a, b) { this.selectionStart = a; this.selectionEnd = b; };
-// <dialog>, as far as wui.js can observe it: showModal sets `open`, close
-// clears it and fires `close` (that event is what makes Dialog.closed
-// testable here). Only DIALOG elements get them — like a real browser, so
-// the patcher's typeof guard is exercised honestly.
+// <dialog>: showModal() sets `open`, close() takes it away and fires `close`. Other elements have
+// neither, as in a browser.
 Object.defineProperty(Elem.prototype, "showModal", {
     get: function () {
         if (this.tagName !== "DIALOG") return undefined;
@@ -210,11 +208,9 @@ FakeDocument.prototype.createElementNS = function (ns, t) {
     return e;
 };
 
-// --- a fake window: location + history + matchMedia + sessionStorage ----------
-// Enough of the browser's navigation model for wui.js: pushState/replaceState
-// fire nothing (as in a browser), back() fires popstate, a native hash link is
-// `followHash` (hashchange), and `resize` flips the max-width queries whose
-// answer changed, firing their `change` listeners.
+// --- a window: location, history, matchMedia, sessionStorage ----------------
+// As in a browser: pushState and replaceState fire nothing, back() fires popstate, a link with a
+// hash (`followHash`) hashchange. `resize` fires `change` where a max-width changes its answer.
 function FakeWindow(href, width) {
     var self = this, store = {};
     this.listeners = {};

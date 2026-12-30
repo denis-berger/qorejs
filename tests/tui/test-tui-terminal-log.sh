@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Byte-level pin of TuiTerminal::log() (the verbatim reproduction of the old
-# InlineRegion::log byte stream, Slice B): region-top CUP + ED, LF->CR+LF,
-# trailing SGR-reset + cursor-hide. Driven via BufferAnsiTty; fixture signals
-# pass/fail via its exit code (InlineRegion routes console.* into scrollback).
+# fixtures/terminal-log.qml; its exit code is the result.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

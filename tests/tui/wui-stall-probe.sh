@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# The §9.6a stall probe (plans/020-wui.md): numbers for the thread-per-connection
-# decision. NOT part of run-tests.sh — a measurement, not a check (its pinned
-# characterization is test-wui-rung1.sh §12). Run it on the target board too:
+# How long one tab waits for another (plans/020-wui.md §9.6a), in numbers. Not a test
+# (test-wui-rung1.sh has one); also for the board itself:
 #
-#   tests/tui/wui-stall-probe.sh                   # defaults below
+#   tests/tui/wui-stall-probe.sh
 #   TABS="1 8 32" SECS=10 RATE=20 ROWS=20000 tests/tui/wui-stall-probe.sh
 #
-# 1. blocking kinds: tab B's ping round trip while tab A's handler spins,
-#    runs a synchronous SQLite scan, or round-trips JSON (wui-dom-check.js stall);
-# 2. load: TABS tabs each ping RATE times a second (under the §9.9b limit of
-#    100 frames/s per connection) for SECS s, spread over client processes of
-#    PER_PROC tabs so the client side is not the bottleneck: total rate, RTT
-#    percentiles, the server's CPU share over the window — ~100% is the one
-#    thread saturated, whatever the core count — and its CPU per ping, whose
-#    inverse is the ceiling on events/s the one thread can ever serve.
+# 1. tab A is busy: a loop, SQLite, JSON. How long does a click in tab B take?
+# 2. TABS tabs click RATE times a second (the limit is 100) for SECS s, from processes of PER_PROC
+#    tabs, so that the clients are not what is slow: clicks per second, their times, the CPU of the
+#    server, where 100 % is its one thread, and per click, which gives the most it can ever do.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

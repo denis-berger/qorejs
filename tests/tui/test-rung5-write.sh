@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Rung-5 state seam — what the WRITING client ends up with (review finding R1-4,
-# plans/030-global-review.md). The device does not echo an accepted write back
-# to its writer; it must still tell the writer about everything else the write
-# caused: derived properties, and a value the device clamped, rounded or refused.
-#   1. on the wire (fixtures/rung5-write.js), with a second peer watching;
-#   2. through the generated proxies (fixtures/rung5-write.qml), which show the
-#      client's own write at once.
+# What a client has after it wrote something (R1-4, plans/030-global-review.md). Its own value does
+# not come back to it; all that changed with it does, also a value that the device changed or
+# refused.
+#   1. on the wire, with another client that looks on (fixtures/rung5-write.js)
+#   2. in an app (fixtures/rung5-write.qml)
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"

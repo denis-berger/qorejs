@@ -1,12 +1,8 @@
-// Offline start from a cached interface (plans/027-wui-local-home.md §4).
-// QOREJS_OFFLINE_MODE picks the phase; test-rung5-offline.sh drives them:
-//   prime   — normal connect; exits once the bridged state arrived (the host
-//             wrote the interface cache on the way)
-//   offline — started with the device DOWN: the app must be up with
-//             Remote.connected === false and zero values, then go live once
-//             the device appears (the fixture retries Remote.reconnect())
-//   stale   — offline start, but the device that appears has a different
-//             interface: the §10.14 guard must trip
+// Starts without the device, from what is known of its interface (plans/027-wui-local-home.md §4).
+// QOREJS_OFFLINE_MODE, from test-rung5-offline.sh:
+//   prime     with the device, which fills the cache
+//   offline   without: zeros and not connected, until it is there
+//   stale     then one with another interface is there: refused (§10.14)
 //
 //   QOREJS_DEVICE_CACHE=<dir> qorejs --remote-state host:port rung5-offline.qml
 import QtQml

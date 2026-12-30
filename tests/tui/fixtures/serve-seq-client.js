@@ -1,9 +1,8 @@
 #!/usr/bin/env qorejs
-// Scripted peer for test-serve-multiclient.sh: connects to a --serve host,
-// handshakes (§7.1), reports the SEQ=<n> the served document rendered, then
-// holds the connection open for argv[2] ms so a SECOND client overlaps with it.
+// For test-serve-multiclient.sh: prints the SEQ=<n> it was shown and stays, so that there are two at
+// a time.
 //
-// argv[1] = port on 127.0.0.1, argv[2] = hold time in ms.
+// argv[1] = port on 127.0.0.1, argv[2] = how long, in ms.
 
 var { QTcpSocket } = require('qore:network');
 

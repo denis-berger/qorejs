@@ -1,9 +1,7 @@
 import QtQml
 
-// Document loaded into an isolated Session (tests/test-session.js). Exercises
-// the three things a host reaches across the seam: an initial property applied
-// before componentComplete, a method with a return value, and a multi-arg
-// signal relayed to the host engine's callback.
+// For tests/test-session.js: a property that is set before componentComplete, a method that
+// returns something, a signal with two arguments.
 QtObject {
     id: doc
 

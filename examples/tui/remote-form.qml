@@ -1,33 +1,20 @@
 import QtQml
 import Tui
 
-// Remote device form — the INPUT half of the remote seam, next to
-// remote-dashboard.qml's read-only half. Every keystroke, chord and focus move
-// here has to survive the round trip, which is what makes it a seam test rather
-// than a widget demo:
+// A form on another computer: every key goes there and the picture comes back.
 //
 //   on the device:   qorejs --serve examples/tui/remote-form.qml
 //   from a laptop:   qorejs --remote-ui device-host:4242
+//   or here:         qorejs examples/tui/remote-form.qml
 //
-//   or just run it locally:   qorejs examples/tui/remote-form.qml
+//   Tab / Shift-Tab   to the next field, checkbox, list or button
+//   arrows            select in the list, move the cursor in a field
+//   Ctrl-A/E/B/F      move in a field; Ctrl-W and Ctrl-U delete
+//   Space / Enter     toggle the checkbox, press a button
+//   Esc               end (no letter: a field would take it)
 //
-// What to exercise once connected:
-//   Tab / Shift-Tab   cycle the focus ring (field -> field -> checkbox -> list -> buttons)
-//   arrows            move the list selection; move the cursor inside a field
-//   Ctrl-A/E/B/F      readline motion inside a field
-//   Ctrl-W / Ctrl-U   delete previous word / kill to start of line
-//   Space / Enter     toggle the checkbox, press the focused button
-//   Esc               end the session
-//
-// `focus: true` means "part of the focus ring" (focusable) — NOT "focused now",
-// which is `activeFocus`. A widget without it is unreachable by Tab; that is the
-// single most common reason a form feels dead.
-//
-// Dual-mode quit, like remote-dashboard.qml: when served, `ttyDevice` is set, so
-// quitting emits `done` and lets the --serve host tear this session down and wait
-// for the next client. Standalone it just exits the process.
-//
-// Esc quits rather than 'q': a focused Input would eat the 'q'.
+// `focus: true` says that an item can have the focus; without it Tab does not get there.
+// `activeFocus` says that it has it.
 
 Screen {
     id: root
@@ -36,7 +23,7 @@ Screen {
     property bool served: ttyDevice !== null
     property string status: "Tab moves focus · Esc quits"
 
-    // The "settings" this form edits — applied on Save, restored on Reset.
+    // What Save sets and Reset brings back.
     property string savedHost: "rpi-cm4"
     property string savedPort: "4242"
     property bool   savedDhcp: true
@@ -77,7 +64,7 @@ Screen {
         padding: 1
         spacing: 1
 
-        // `markup` compiles BBCode to text + spans on assignment (Layer 2).
+        // `markup` is BBCode.
         Label { markup: "[b]DEVICE SETTINGS[/]  (" +
                         (root.served ? "served" : "local") + ")" }
 
@@ -125,8 +112,7 @@ Screen {
             Button { focus: true; text: "Reset"; onClicked: root.reset() }
         }
 
-        // Live echo of the edit buffer — proves each keystroke reached the
-        // device and the repaint came back.
+        // What has arrived on the device.
         Label { text: "editing: " + hostField.text + ":" + portField.text }
         Label { text: root.status }
     }

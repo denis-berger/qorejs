@@ -3,11 +3,8 @@ import Tui
 import Log
 import LogView
 
-// Served Screen with its own log pane — the on-screen half of §6.4, and the only
-// place a log viewer can live on the SCREEN seam (the --remote-ui client renders
-// ANSI and has no local widget tree). The pane must scope itself to its own
-// client WITHOUT the wire log channel being on: it reads Log.origin, which the
-// host sets per session. Drives tests/tui/test-serve-logview.sh.
+// For test-serve-logview.sh: a LogView that shows only its own session (Log.origin), without the
+// setting that sends the log to the client.
 Screen {
     id: screen
     signal done()

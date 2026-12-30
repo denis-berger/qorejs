@@ -1,15 +1,9 @@
 #!/usr/bin/env qorejs
 // requires: bluetooth dbus
-// PairingAgent (Qore.Bluetooth, C++). Two tiers:
-//   - no radio (always runs): the exported org.bluez.Agent1 on the SESSION
-//     bus (no BlueZ, so RegisterAgent fails — the export stays) driven from
-//     ANOTHER process with gdbus the way BlueZ would: fixed passkey,
-//     unanswered requests reject, sync / deferred / rejected answers, value
-//     checks, notices, Release; refused options; a deferred request the
-//     script drops is answered Failed when gc() collects it, a kept one
-//     survives gc().
-//   - live (QOREJS_BT_AGENT=1): register as the default agent with the real
-//     BlueZ, then unregister (no pairing happens).
+// PairingAgent: gdbus asks it as BlueZ would, from another process and on the session bus, where
+// registering fails and the object stays. A request that the script forgets is answered with
+// Failed when it is collected.
+// QOREJS_BT_AGENT=1: registers with BlueZ. Nothing is paired.
 var t = require("../lib/test");
 var bt = require("qore:bluetooth");
 var dbus = require("qore:dbus");

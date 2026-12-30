@@ -1,20 +1,16 @@
 import QtQml
 import Tui
 
-// fzf-style full-screen fuzzy finder — the Claude-Code "search mode" shape.
+// A full-screen finder as fzf: type to filter, best matches first. Up and Down select, Enter takes it,
+// Esc and Ctrl-C end. Runs with qoreml as well; the list is made up.
 //
-// Type to filter; matches are subsequence-scored (consecutive runs and
-// word-boundary hits score higher) and re-sorted live. Up/Down move the
-// selection (forwarded from the focused Input), Enter selects, Esc/Ctrl-C
-// aborts. Runs under qorejs AND bare qoreml (no JS globals, no Qore bindings) —
-// the candidate list is synthesized so the demo is self-contained.
-//
-// Framework stress-test notes (gaps this surfaced) are at the bottom.
+// More in a row and at the start of a word count more. Each key goes over the whole list, which is fine
+// for 130 entries, but not for a file system.
 
 Screen {
     id: root
 
-    // ---- candidate corpus (synthetic, 130 "paths") --------------------
+    // 130 paths
     property var all: {
         var dirs  = ["src", "lib", "app", "tests", "docs", "examples",
                      "build", "include", "scripts", "vendor"]
@@ -38,7 +34,6 @@ Screen {
     property var sel: matches.length > 0 && list.currentIndex < matches.length
                       ? matches[list.currentIndex] : null   // current selection
 
-    // ---- fuzzy scorer: subsequence match + boundary/run bonuses --------
     function score(query, s) {
         if (query.length === 0)
             return { score: 0, idx: [] }
@@ -70,7 +65,7 @@ Screen {
         if (res.length > 400) res = res.slice(0, 400)    // cap for paint cost
         matches = res
         list.model = res.map(function(m) { return m.text })
-        // matched character positions, one array per row → styled spans
+        // Which characters to highlight, for each row.
         list.highlightRanges = res.map(function(m) { return m.idx })
         list.currentIndex = 0
     }
@@ -82,7 +77,6 @@ Screen {
         Tui.fillHeight: true       // bind the column to the screen height so the
         Tui.fillWidth: true        // List below gets a bounded viewport to fill
 
-        // prompt line: a static glyph + the live query Input
         Hbox {
             Label { text: "❯ "; fg: 0x00FF87 }
             Input {
@@ -106,10 +100,7 @@ Screen {
             fg: 0x6C6C6C
         }
 
-        // results — native List handles scrolling, the selection marker, AND
-        // per-row matched-character highlighting via highlightRanges (the
-        // styled-spans primitive — see plans/done/017-tui-styled-text.md). Every row
-        // bolds its matched chars, like fzf / Claude-Code search.
+        // Scrolls by itself, and highlights what matched (plans/done/017-tui-styled-text.md).
         List {
             id: list
             Tui.fillHeight: true
@@ -127,28 +118,6 @@ Screen {
     }
     onInterrupted: Qt.exit(1)
 
-    // safety net so a forgotten terminal restores itself
+    // Gives the terminal back if it is forgotten.
     Timer { interval: 120000; running: true; onTriggered: Qt.exit(1) }
 }
-
-// ---------------------------------------------------------------------------
-// What this stress-tested (where the framework pinched):
-//
-// (1) Styled text runs — RESOLVED. List/Label used to paint one fg/bg per row,
-//     so per-character match highlighting was impossible without one Label per
-//     glyph. Now the styled-spans primitive (Label.spans / List.highlightRanges
-//     + highlightFg/Bg/Attrs, see plans/done/017-tui-styled-text.md) bolds the matched
-//     chars in every row directly. A BBCode markup string that compiles to the
-//     same spans is noted there as later work.
-//
-// (2) Filtering is synchronous. Re-scoring the whole corpus on every keystroke
-//     is fine at 130 items, but a real recursive walk of a large tree would
-//     block paint, and V4 has no async/await (quirk #2) to debounce it
-//     cleanly. Framework ask: an incremental/async model, or a debounce timer
-//     helper.
-//
-// (3) List.model is a flat QStringList. The score/idx metadata still lives in
-//     a parallel JS array (`matches`) indexed by currentIndex. A richer model
-//     (objects, or a delegate that sees the backing item) would remove the
-//     bookkeeping.
-// ---------------------------------------------------------------------------

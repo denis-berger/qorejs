@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # requires: httpserver
-# Per-peer LOG authorization (plans/021-remote-authz.md §4.4): a principal's
-# category grant CLAMPS its logfilter, so a peer cannot widen its subscription
-# beyond what its role was granted. The device emits a "qml" heartbeat; an
-# empty-grant principal (ro) receives nothing despite asking for it, a ["*"]
-# principal (admin) receives it. Uses QOREJS_REMOTE_ACL (JSON) because the env
-# form cannot express per-principal log grants.
+# How much of the device's log a login gets, whatever it asks for (plans/021-remote-authz.md §4.4):
+# nothing for `ro`, all for `admin`. By QOREJS_REMOTE_ACL, as the short form has no place for it.
 set -u
 cd "$(dirname "$0")"
 BIN="${QOREJS_BIN:-../../build/qorejs}"
@@ -47,10 +43,7 @@ out=$(QOREJS_CONNECT_TIMEOUT=8000 "$BIN" rung5-authz-log.js "127.0.0.1:$port" so
 echo "$out" | grep -q 'RUNG5 AUTHZ-LOG ALL PASS' || { echo "FAIL: admin log grant"; echo "$out"; exit 1; }
 echo "ok: full-grant principal receives log frames"
 
-# A grant glob's "." is a LITERAL, not a regex any-char: the "narrow" principal is
-# granted "dev.net" and the device also logs in "devXnet". Subscribing to that
-# near-miss category must be clamped off — an unescaped "." made the grant cover
-# it, which is an over-grant (the leak direction).
+# "narrow" may see "dev.net", and asks for "devXnet": a dot in the rule is only a dot.
 out=$(QOREJS_CONNECT_TIMEOUT=8000 "$BIN" rung5-authz-log.js "127.0.0.1:$port" \
         none narrowT '{"devXnet":"dbg"}' 2>&1)
 echo "$out" | grep -q 'RUNG5 AUTHZ-LOG ALL PASS' \
