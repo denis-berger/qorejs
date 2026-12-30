@@ -7,10 +7,7 @@
 
 class EventTracker;
 
-// JS door for `require('qore:dbus')`. Builds a namespace with the
-// QDBusInterface client constructor, QDBusVariant and the DBusConnection service-side
-// export (which the declarative DBusObject/DBusMethod types also ride on,
-// via their QML_NAMED_ELEMENTs), and hands both the tracker.
+// The door of require("qore:dbus"), found by name (lib/qore-runtime/native-bindings.cpp).
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {

@@ -9,11 +9,8 @@
 
 class EventTracker;
 
-// Tiny helper exposed as a hidden JS object so the QSqlDatabase static shims
-// (drivers, isDriverAvailable) can call into Qt. V4's static-Q_INVOKABLE
-// dispatch through newQMetaObject() is unreliable, so we install JS-side shims
-// that go through this helper instead (same pattern as QCryptographicHash.hash).
-// QStringList is copied into a real JS Array to sidestep V4 quirk #10.
+// QSqlDatabase's static functions, which V4 does not call on a class: functions in JS call these
+// instead. A real array, which a QStringList is not (quirk #10).
 class SqlStaticHelper : public QObject {
     Q_OBJECT
 
@@ -26,9 +23,7 @@ public:
     }
 };
 
-// JS door for `require('qore:sql')`. Builds a namespace with QSqlDatabase /
-// QSqlQuery constructors plus the static-like shims (addDatabase / drivers /
-// isDriverAvailable) attached to the QSqlDatabase constructor object.
+// The door of require("qore:sql"), found by name (lib/qore-runtime/native-bindings.cpp).
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* /*tracker*/)
 {
@@ -42,8 +37,6 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* /*tracker*/)
     auto* sqlHelper = new SqlStaticHelper(engine);
     QQmlEngine::setObjectOwnership(sqlHelper, QQmlEngine::CppOwnership);
 
-    // Attach static-like helpers to the namespace's QSqlDatabase constructor
-    // value (mutating the same underlying object the namespace holds).
     QJSValue installer = engine->evaluate(QStringLiteral(R"JS(
         (function(QSqlDatabase, helper) {
             QSqlDatabase.addDatabase = function(driver, name) {

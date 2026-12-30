@@ -15,7 +15,7 @@ namespace {
 const char kIface[] = "org.bluez.LEAdvertisement1";
 const char kPropertiesIface[] = "org.freedesktop.DBus.Properties";
 
-// BlueZ LEAdvertisement1 property -> D-Bus type, in introspection order.
+// In the order of the introspection.
 struct PropertyType {
     const char* name;
     const char* type;
@@ -36,8 +36,8 @@ bool toBytes(const QVariant& v, QByteArray* out, QString* err)
     return BluezUtil::toBytes(v, BluezUtil::StringBytes::Hex, out, err);
 }
 
-// a{qv} / a{yv}: integer keys ("65535" from a JS object key, or "0xffff"). Worked out
-// in full first: libdbus leaks a map that was begun and not finished.
+// a{qv} and a{yv}: the keys are numbers ("65535" from a JS object, or "0xffff"). Worked out in full
+// first: libdbus leaks a map that was begun and not finished.
 template <typename Key>
 bool encodeIntKeyed(const QVariantMap& map, uint max, QVariant* out, QString* err)
 {
@@ -107,7 +107,6 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
         return true;
     };
 
-    // registerVirtualObject does not answer Introspect for us.
     if (member == QLatin1String("Introspect")
         && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
         BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + m_owner->introspectXml()
@@ -133,7 +132,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
             return true;
         }
         if (member == QLatin1String("Set") && args.size() == 3) {
-            // BlueZ writes back the TX power the controller chose.
+            // BlueZ writes the power that the controller chose.
             if (!ours || args.at(1).toString() != QLatin1String("TxPower"))
                 return error(QStringLiteral("org.freedesktop.DBus.Error.PropertyReadOnly"),
                              QStringLiteral("Only TxPower is writable"));
@@ -223,8 +222,7 @@ void JsLeAdvertisement::bluezSetTxPower(int v)
     emit advertisementChanged();
 }
 
-// Assigned, and not an empty string: `secondaryChannel: legacy ? "" : "Coded"`
-// must be able to mean "absent".
+// An empty string counts as not assigned: `secondaryChannel: legacy ? "" : "Coded"`.
 bool JsLeAdvertisement::isPresent(const QString& name) const
 {
     if (!m_present.contains(name))
@@ -262,7 +260,6 @@ bool JsLeAdvertisement::encodeOne(const QString& name, QVariant* out, QString* e
         return false;
     }
     if (name == QLatin1String("ServiceData")) {
-        // a{sv}: a QVariantMap wraps each value in a variant itself.
         QVariantMap enc;
         for (auto it = m_serviceData.cbegin(); it != m_serviceData.cend(); ++it) {
             QByteArray bytes;
@@ -348,7 +345,7 @@ QString JsLeAdvertisement::introspectXml() const
     return xml;
 }
 
-// Combinations BlueZ / the kernel accept but that do not work (see header).
+// What BlueZ and the kernel accept but does not work.
 QString JsLeAdvertisement::validate() const
 {
     if (m_type != QLatin1String("broadcast") && m_type != QLatin1String("peripheral"))
@@ -415,8 +412,7 @@ QDBusMessage JsLeAdvertisement::unregisterCall() const
     return call;
 }
 
-// BlueZ reads everything while registering; what changed meanwhile goes out
-// once it accepted the advertisement.
+// BlueZ reads all while it registers. What changed meanwhile goes out when it is done.
 void JsLeAdvertisement::stateChanged()
 {
     if (state() == Registered && !m_dirty.isEmpty())
@@ -436,7 +432,7 @@ void JsLeAdvertisement::flushChanges()
         fail(err);
         return;
     }
-    // a{sv}: bare values (a QVariantMap wraps each in a variant itself).
+    // Bare values: a QVariantMap wraps each in a variant itself.
     QVariantMap changed;
     QStringList gone;
     QString encErr;

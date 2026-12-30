@@ -39,7 +39,6 @@ static QString textOf(const QDBusError& error)
 
 // -----------------------------------------------------------------------------
 
-// Handles one async pending D-Bus call, fires JS callback on completion.
 class DbusPendingCallHandler : public QObject
 {
     Q_OBJECT
@@ -113,7 +112,6 @@ JsDBusInterface::JsDBusInterface(const QString& service, const QString& path,
     if (!m_invalid.isEmpty())
         return;
 
-    // Parent m_iface to this so it is destroyed with us.
     m_iface = new QDBusInterface(service, path, interface, conn, this);
 }
 
@@ -143,9 +141,8 @@ void JsDBusInterface::letGo()
 
 bool JsDBusInterface::isValid() const
 {
-    // QDBusInterface::isValid() requires successful introspection which can
-    // fail before the event loop starts. Check the connection and service
-    // name instead — this is what matters for calling methods.
+    // Not QDBusInterface::isValid(): it wants an introspection, which can fail before the event
+    // loop runs.
     return m_iface
         && m_iface->connection().isConnected()
         && !m_iface->service().isEmpty()

@@ -14,14 +14,7 @@
 
 class EventTracker;
 
-// JS door for `require('qore:network')` (the QML door is the declarative
-// QML_NAMED_ELEMENT types, registered by qt_add_qml_module). Builds a namespace
-// of Q-prefixed constructors WITHOUT touching the engine global object, and
-// wires the auto-quit trackers so a connected socket / pending reply keeps the
-// host loop alive.
-//
-// extern "C" + default visibility so the require loader can resolve it by name
-// (see lib/qore-runtime/native-bindings.cpp).
+// The door of require("qore:network"), found by name (lib/qore-runtime/native-bindings.cpp).
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {
@@ -49,15 +42,12 @@ QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
     ns.setProperty(QStringLiteral("QNetworkAccessManager"),
                    engine->newQMetaObject(&JsNetworkAccessManager::staticMetaObject));
 
-    // QNetworkInterface: static-utility singleton (sync, local-only).
     auto* netIface = new JsNetworkInterface(engine);
     QQmlEngine::setObjectOwnership(netIface, QQmlEngine::CppOwnership);
     ns.setProperty(QStringLiteral("QNetworkInterface"), engine->newQObject(netIface));
 
-    // QHostInfo: async DNS. V4 won't dispatch static Q_INVOKABLEs via
-    // newQMetaObject(), so expose a plain object whose lookup/reverse return
-    // real Promises, closing over a hidden C++ helper (same shim pattern as the
-    // former register-all.cpp global, but scoped to the namespace).
+    // V4 calls no static functions of a class, so QHostInfo is a plain object: its functions make
+    // Promises around those of this one, which the script does not see.
     auto* hostInfo = new JsHostInfo(engine);
     QQmlEngine::setObjectOwnership(hostInfo, QQmlEngine::CppOwnership);
     QJSValue hostFactory = engine->evaluate(QStringLiteral(R"JS(

@@ -1,8 +1,8 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 5 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
+Status: **started** (2026-12-29). Slices 0 to 6 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
 `lib/tui`, `lib/tui-qml`, `lib/wui`, `lib/web`, `lib/cli-web`, the files directly in `lib/`,
-`lib/keyed-list`.
+`lib/keyed-list`, `lib/qt-bindings`.
 Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
@@ -52,7 +52,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 3 | `lib/tui`, `lib/tui-qml` | 2,053 → 1,097 | done |
 | 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,424 → 932 | done |
 | 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,192 → 584 | done |
-| 6 | `lib/qt-bindings` | 2,490 | |
+| 6 | `lib/qt-bindings` | 2,214 → 1,076 | done |
 | 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 500 | |
 | 8 | Tests: one helper for the 54 that drive a program on a pty (3,700 lines) | | |
 | 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
@@ -114,3 +114,15 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   random lines (text, completion, help, prompt), old and new columns for 6,000 lists; the wasm build and seven
   tests in Chrome.
   Kept: three UTF-8 encoders (`qr.js`, `ble-frames.js`, `bluez-common.js`). Each file is loaded by itself.
+- **Slice 6** (2026-12-30): 128 files. The numbers in the table are without the lines of dashes, which the first
+  count had in it. Wrong by now were: that inherited enums do not reach a script (`register-all.cpp`), and
+  that `process()` of the command line parser exits by a timer.
+  Code: `KeepAlive` in `gc-pin.h` for what 14 classes each had to keep the process and the object. The
+  three BlueZ elements export one class, `JsBluezObject::Export`, instead of one each, and answer in
+  `handleCall()`. `sqlErrorFor()` for both `lastError()`. Functions of one line in `sql` and `network` moved
+  into the class. Gone are four things without a user. 17,740 lines are 15,828.
+  One difference, in a host without an `EventTracker` only: a socket, server or port that is closed can be
+  collected now, before it stayed until the engine went.
+  Checks: 417 tests; the wasm build and eight tests in Chrome; the suite under AddressSanitizer without a
+  report (what failed there are limits on memory, and tests that preload a library); old and new BlueZ
+  elements give the same answers to 3,784 D-Bus calls.

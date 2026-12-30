@@ -8,11 +8,8 @@
 
 #include "js-args.h"
 
-// JS-facing wrapper for QCryptographicHash. Supports both incremental usage
-// (new QCryptographicHash(algo) + addData + result) and one-shot usage via
-// QCryptographicHash.hash / QCryptographicHash.hashHex which are installed
-// as JS properties by register-all.cpp because V4 does not dispatch
-// Q_INVOKABLE static methods through newQMetaObject().
+// QCryptographicHash, a value type. The static functions hash() and hashHex() are added in
+// register-all.cpp.
 //
 // An algorithm there is none (a misspelt QCryptographicHash.SHA256 is undefined, which as
 // a number means MD4) makes every call throw: the constructor cannot.
@@ -24,7 +21,7 @@ public:
         : QObject(nullptr), m_algo(algorithm(algo)),
           m_hash(m_algo.value_or(QCryptographicHash::Sha256)) {}
 
-    // The algorithm a script asks for, nothing when there is no such one.
+    // Nothing when there is no such one.
     static std::optional<QCryptographicHash::Algorithm> algorithm(const QJSValue& value);
     // Whether there is one; throws in the engine of `self` if not.
     static bool check(const QObject* self,

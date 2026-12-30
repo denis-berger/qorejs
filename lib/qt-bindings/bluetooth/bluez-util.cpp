@@ -38,7 +38,6 @@ bool toBytes(const QVariant& in, StringBytes strings, QByteArray* out, QString* 
         : QStringLiteral("expected an ArrayBuffer, a typed array, an array of byte values "
                          "or a string");
     if (v.metaType() == QMetaType::fromType<QVariantMap>()) {
-        // A typed array nested in a QVariantMap arrives as { "0": b0, "1": b1, ... }.
         const QVariantMap m = v.toMap();
         QVariantList list;
         for (int i = 0; i < m.size(); ++i) {

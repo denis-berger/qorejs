@@ -10,8 +10,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-// The kernel's HCI socket ABI (include/net/bluetooth/hci_sock.h, hci.h),
-// spelled out so the plugin needs no libbluetooth headers.
+// The kernel's HCI sockets (include/net/bluetooth/hci_sock.h, hci.h).
 namespace {
 constexpr int kAfBluetooth = 31;
 constexpr int kBtprotoHci = 1;

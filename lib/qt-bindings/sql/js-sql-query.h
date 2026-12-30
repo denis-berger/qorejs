@@ -11,7 +11,7 @@
 
 class JsSqlDatabase;
 
-// JS-facing wrapper for QSqlQuery. Keeps its database, which a script may have dropped,
+// QSqlQuery for scripts. Keeps its database, which a script may have dropped,
 // for as long as it lives; it goes itself when the script drops it, and with it the lock
 // an unfinished SELECT holds. After db.close() exec() fails.
 class JsSqlQuery : public QObject {

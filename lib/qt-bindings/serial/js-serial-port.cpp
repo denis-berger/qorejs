@@ -7,10 +7,7 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 
-// In a non-qorejs QML host (qoreml, qml), the `qorejs_register_module`
-// entrypoint is never called, so s_tracker stays null and retain/release are
-// no-ops — correct, since those hosts have no auto-quit. Only the qorejs
-// require('qore:serial') / global path wires the tracker.
+// Null in a host without auto-quit (qoreml).
 thread_local EventTracker* JsSerialPort::s_tracker = nullptr;
 
 // -----------------------------------------------------------------------------

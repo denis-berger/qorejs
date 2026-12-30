@@ -4,11 +4,7 @@
 #include <QStandardPaths>
 #include <QStringList>
 
-// Thin QObject wrapper around QStandardPaths' pure-static methods so they
-// can be registered as a singleton (QStandardPaths.writableLocation(...)).
-// Enums are mirrored here; register-all.cpp copies them onto the singleton
-// object after construction because newQObject() doesn't surface Q_ENUMs
-// automatically the way newQMetaObject() does.
+// QStandardPaths' static functions, a singleton. register-all.cpp copies the enums onto it.
 class JsStandardPaths : public QObject {
     Q_OBJECT
 

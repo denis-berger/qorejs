@@ -5,14 +5,8 @@
 
 class EventTracker;
 
-// JS door for `require('qore:lognet')` onto QoreLog::Net (the QML door is
-// `import Log.Net`, lib/log/qml-net). Builds a namespace with the
-// NetworkBackend constructor WITHOUT touching the engine global object. The
-// auto-quit tracker is ignored: a log sink is passive (it only writes when
-// something else logs) and must not hold the host loop alive on its own.
-//
-// extern "C" + default visibility so the require loader resolves it by name
-// (see lib/qore-runtime/native-bindings.cpp).
+// The door of require("qore:lognet"), found by name (lib/qore-runtime/native-bindings.cpp). It has no
+// use for the tracker: a log sink only writes when something else logs, and keeps no process.
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* /*tracker*/)
 {

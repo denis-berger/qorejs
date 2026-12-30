@@ -9,34 +9,11 @@
 
 class JsDBusConnection;
 
-// Declarative QML face of the service-side export. These are plain value
-// holders + a parser-status driver; all dispatch/lifetime lives in
-// JsDBusConnection/JsDBusVirtualObject. Under `import Qore.DBus`
-// (versionless):
-//
-//   DBusConnection {
-//       bus: "system"
-//       DBusObject {
-//           path: "/dendrite/agent"
-//           interfaceName: "org.bluez.Agent1"
-//           DBusMethod {
-//               name: "RequestPasskey"
-//               inSignature: "o"
-//               outSignature: "u"
-//               call: function(dev) { return passkey.text }
-//           }
-//       }
-//   }
-//
-// Children complete before parents in QML, so each DBusObject registers
-// itself (and its DBusMethod children) in componentComplete, with the values of that
-// moment: a later change of `path` or `interfaceName` only warns; registration
-// failures are qWarnings, not throws (quirk #28 — a throwError during
-// componentComplete wedges V4 dispatch).
+// The export of js-dbus-connection.h as QML elements: DBusConnection { DBusObject { DBusMethod {} } }.
+// They hold values only. A DBusObject registers itself when it is complete, with its methods and
+// the values of that moment: a later change of `path` or `interfaceName` only warns. A failure
+// warns too, since an error thrown there stops V4 for good (quirk #28).
 
-// One declared method: name + signatures + the JS function to dispatch to.
-// `call` is a real child object property (not an attached type), so the
-// quirk-#34 forwarding limit does not apply.
 class JsDBusMethod : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DBusMethod)
@@ -70,8 +47,7 @@ private:
     QJSValue m_call;
 };
 
-// One exported object at one path. Registers on the owning DBusConnection
-// (found by walking the QObject parent chain) at componentComplete.
+// One object at one path, of the DBusConnection above it.
 class JsDBusObjectQml : public QObject, public QQmlParserStatus {
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)

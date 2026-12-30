@@ -8,19 +8,13 @@
 class EventTracker;
 class QSocketNotifier;
 
-// JS/QML-facing QSerialPort wrapper (pyserial / Node serialport equivalent —
-// roadmap #15). Retains the auto-quit tracker while the port is open so a
-// script driving a UART via readyRead/.connect() or signalToPromise doesn't
-// auto-quit before the conversation finishes.
+// QSerialPort for scripts. It keeps the process while it is open.
 //
 // A device that goes away (an unplugged adapter) ends in one errorOccurred(ResourceError)
 // and a closed port. Qt only sees that there is nothing to read, over and over.
 //
-// QSerialPort's own enums (BaudRate, DataBits, Parity, StopBits, FlowControl,
-// SerialPortError, and the Q_FLAG'd Direction) reach JS through inheritance
-// (quirk #1) and are NOT mirrored. OpenModeFlag IS mirrored and load-bearing:
-// QIODevice declares OpenModeFlag without Q_ENUM/Q_FLAG at all, so there is
-// nothing to inherit — the same reason js-io-device.h exists.
+// OpenModeFlag is repeated here, since QIODevice declares it without a Q_ENUM. The other enums are
+// inherited.
 class JsSerialPort : public QSerialPort {
     Q_OBJECT
     QML_NAMED_ELEMENT(SerialPort)
@@ -44,8 +38,7 @@ public:
     Q_INVOKABLE void    setPortName(const QString& name) { QSerialPort::setPortName(name); }
     Q_INVOKABLE QString portName() const                 { return QSerialPort::portName(); }
 
-    // Opens the port and (on success) retains the tracker. Pass an OpenMode
-    // flag (QSerialPort.ReadWrite, …); defaults to ReadWrite.
+    // `mode`: QSerialPort.ReadOnly, WriteOnly or ReadWrite.
     Q_INVOKABLE bool open(int mode = QIODevice::ReadWrite);
     Q_INVOKABLE void close();
     Q_INVOKABLE bool isOpen() const { return QIODevice::isOpen(); }
@@ -73,8 +66,7 @@ public:
     Q_INVOKABLE void clearError()             { m_lost = false; QSerialPort::clearError(); }
     Q_INVOKABLE QString errorString() const   { return QIODevice::errorString(); }
 
-    // QIODevice methods re-exposed as Q_INVOKABLE — V4 can't call plain public
-    // methods, only Q_INVOKABLE, slots, and properties (quirk #16).
+    // Plain methods in Qt, which scripts cannot call.
     Q_INVOKABLE QByteArray readAll()                   { return toScript(QIODevice::readAll()); }
     Q_INVOKABLE QByteArray read(qint64 maxSize)        { return toScript(QIODevice::read(readSize(*this, maxSize))); }
     Q_INVOKABLE QByteArray readLine()                  { return toScript(QIODevice::readLine()); }
@@ -95,5 +87,5 @@ private:
     QSocketNotifier* m_hangup = nullptr;
     bool m_lost     = false;    // the device went away while the port was open
     bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while retained
 };

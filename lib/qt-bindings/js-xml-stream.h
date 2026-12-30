@@ -10,39 +10,22 @@
 
 #include "js-args.h"
 
-// `QXmlStreamReader` / `QXmlStreamWriter` — streaming XML (Python
-// `xml.etree` / ElementTree, Node `sax`/pull). QtCore only (NOT QtXml's DOM).
-// The reader is a forward pull cursor the script drives in a loop; the writer
-// appends to a backing QByteArray.
+// QXmlStreamReader and QXmlStreamWriter, which writes to bytes of its own.
 //
 //   var r = new QXmlStreamReader("<root><a x='1'>hi</a></root>");
 //   while (!r.atEnd()) {
 //       r.readNext();
-//       if (r.isStartElement() && r.name() === "a") {
+//       if (r.isStartElement() && r.name() === "a")
 //           var attrs = r.attributes();   // { x: "1" }
-//       }
-//       if (r.isCharacters()) r.text();   // "hi"
 //   }
 //   if (r.hasError()) throw r.errorString();
 //
-//   var w = new QXmlStreamWriter();
-//   w.setAutoFormatting(true);
-//   w.writeStartDocument();
-//   w.writeStartElement("root");
-//   w.writeAttribute("x", "1");
-//   w.writeCharacters("hi");
-//   w.writeEndElement();
-//   w.writeEndDocument();
-//   w.asString();                          // "<?xml ...?><root x=\"1\">hi</root>"
-//
-// `attributes()` returns a name→value map; a name with a prefix keeps it ("xlink:href"),
-// only so it is unique in its element. The TokenType/Error enums are mirrored: the Qt
-// classes are no QObjects, there is nothing to inherit them from.
+// A name with a prefix keeps it in attributes() ("xlink:href"): only so it is unique in its element.
+// The enums are repeated here, since Qt's classes are no QObjects.
 class JsXmlStreamReader : public QObject {
     Q_OBJECT
 
 public:
-    // QXmlStreamReader::TokenType mirrored.
     enum TokenType {
         NoToken = QXmlStreamReader::NoToken,
         StartDocument = QXmlStreamReader::StartDocument,
@@ -56,7 +39,6 @@ public:
         ProcessingInstruction = QXmlStreamReader::ProcessingInstruction,
     };
     Q_ENUM(TokenType)
-    // QXmlStreamReader::Error mirrored.
     enum Error {
         NoError = QXmlStreamReader::NoError,
         UnexpectedElementError = QXmlStreamReader::UnexpectedElementError,
@@ -74,12 +56,11 @@ public:
             m_r.addData(*bytes);
     }
 
-    // Advance. readNext() returns the new tokenType; readNextStartElement()
-    // loops until a StartElement (true) or end/error (false).
+    // readNext() returns the new tokenType. readNextStartElement() goes on to the next start element,
+    // false at the end or for an error.
     Q_INVOKABLE int readNext() { return static_cast<int>(m_r.readNext()); }
     Q_INVOKABLE bool readNextStartElement() { return m_r.readNextStartElement(); }
-    // Reads from the current StartElement through its EndElement, returning the
-    // concatenated text (convenience for `<a>text</a>`).
+    // The text from here to the end of this element.
     Q_INVOKABLE QString readElementText() { return m_r.readElementText(); }
 
     Q_INVOKABLE int tokenType() const { return static_cast<int>(m_r.tokenType()); }
@@ -98,7 +79,6 @@ public:
         return m;
     }
 
-    // Convenience predicates for readable pull loops.
     Q_INVOKABLE bool isStartDocument() const        { return m_r.isStartDocument(); }
     Q_INVOKABLE bool isEndDocument() const          { return m_r.isEndDocument(); }
     Q_INVOKABLE bool isStartElement() const         { return m_r.isStartElement(); }

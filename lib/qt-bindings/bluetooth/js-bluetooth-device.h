@@ -4,17 +4,12 @@
 #include <QObject>
 #include <QVariantMap>
 
-// Handle for one discovered BLE device. QBluetoothDeviceInfo is a VALUE
-// type (value-type rule: wrap as a QObject with a member, never Q_GADGET),
-// so it cannot cross to JS as a signal argument — the discovery agent emits
-// THESE handles instead (deviceFound/deviceUpdated).
-//
-// The member is a snapshot. The agent refreshes it while the scan that found the device
-// runs, so a held handle tracks RSSI and payload; `updated` tells a binding on `rssi`.
+// A discovered device, for the signals of the discovery agent: a QBluetoothDeviceInfo cannot cross
+// to JS. The agent keeps it up to date while the scan that found it runs; `updated` tells a binding
+// on `rssi`.
 class JsBluetoothDevice : public QObject {
     Q_OBJECT
-    // Q_PROPERTY, not plain getters: a plain public method is invisible to
-    // V4 on a QObject* returned/emitted from C++ (quirk #16).
+    // Properties: a plain method of an emitted QObject cannot be seen from JS (quirk #16).
     Q_PROPERTY(QString name READ name CONSTANT)
     Q_PROPERTY(QString address READ address CONSTANT)
     Q_PROPERTY(QString deviceUuid READ deviceUuid CONSTANT)

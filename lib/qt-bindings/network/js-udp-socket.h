@@ -7,18 +7,12 @@
 
 class EventTracker;
 
-// JS-facing QUdpSocket wrapper. Retains the auto-quit tracker while
-// bound so datagram receive scripts don't auto-quit.
+// QUdpSocket for scripts. It keeps the process while it is bound.
 //
-// readDatagram() returns only the data (QByteArray → ArrayBuffer), since V4 has
-// no output parameters. receiveDatagram() returns the sender with it.
+// readDatagram() returns the data only, JS has no output parameters; receiveDatagram() returns the
+// sender with it.
 //
-// QAbstractSocket's own Q_ENUMs (SocketState, SocketError,
-// NetworkLayerProtocol) reach JS through inheritance (quirk #1) and are NOT
-// mirrored — which also restores ProxyAuthenticationRequiredError and
-// SslHandshakeFailedError, which the old hand-written SocketError mirror left
-// out. BindMode is kept: Qt declares `enum BindFlag` + Q_DECLARE_FLAGS with no
-// Q_ENUM/Q_FLAG, so there is nothing to inherit.
+// BindMode is repeated here, since Qt declares it without a Q_ENUM. The other enums are inherited.
 class JsUdpSocket : public QUdpSocket {
     Q_OBJECT
     QML_NAMED_ELEMENT(UdpSocket)
@@ -48,8 +42,8 @@ public:
     Q_INVOKABLE qint64 writeDatagram(const QJSValue& data,
                                       const QString& host, int port);
     Q_INVOKABLE QByteArray readDatagram();
-    // QNetworkDatagram as a plain object: { data, senderAddress, senderPort,
-    // destinationAddress, destinationPort }. Null when nothing is pending.
+    // { data, senderAddress, senderPort, destinationAddress, destinationPort }, or null when nothing
+    // is pending.
     Q_INVOKABLE QJSValue receiveDatagram();
 
     Q_INVOKABLE bool hasPendingDatagrams() const;
@@ -72,5 +66,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while retained
 };

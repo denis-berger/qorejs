@@ -8,15 +8,8 @@
 
 class EventTracker;
 
-// JS-facing wrapper for QFileSystemWatcher. Inherits QObject via the base
-// class; re-exposes non-invokable public methods as Q_INVOKABLE so they
-// are callable from V4. Signals fileChanged and directoryChanged are
-// inherited and work via .connect() / signalToPromise() without wrapping.
-//
-// Retains the auto-quit tracker while at least one path is being watched
-// so `new QFileSystemWatcher(); w.addPath(p); w.fileChanged.connect(...)`
-// doesn't immediately auto-quit after top-level returns. Qt stops watching a file that
-// is deleted or replaced, and tells only through files(): looked at after each signal.
+// QFileSystemWatcher for scripts. While it watches anything it keeps the process. Qt stops watching
+// a file that is deleted or replaced, and tells only through files(): looked at after each signal.
 class JsFileSystemWatcher : public QFileSystemWatcher {
     Q_OBJECT
 
@@ -40,5 +33,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while watching (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while watching
 };

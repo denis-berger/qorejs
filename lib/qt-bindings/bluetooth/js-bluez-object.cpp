@@ -14,7 +14,6 @@ JsBluezObject::~JsBluezObject()
     releaseTracker();
 }
 
-// From the SUBCLASS destructor: the hooks are gone by the time ours runs.
 void JsBluezObject::shutdown()
 {
     if (m_state == Registering || m_state == Registered) {
@@ -175,8 +174,7 @@ void JsBluezObject::startRegister()
     runRegisterCall(registerCalls(), 0);
 }
 
-// Async on purpose: BlueZ reads the exported objects back while each call is
-// pending, which a blocking call would deadlock.
+// Not blocking: BlueZ reads the exported objects while each call is pending.
 void JsBluezObject::runRegisterCall(QList<QDBusMessage> calls, int index)
 {
     if (index == calls.size()) {
@@ -202,9 +200,8 @@ void JsBluezObject::runRegisterCall(QList<QDBusMessage> calls, int index)
                     if (undo.type() == QDBusMessage::MethodCallMessage)
                         connection().send(undo);    // reply ignored
                 }
-                // Re-registering with a bluetoothd that just came back: its
-                // adapters appear after it owns the name, so early calls fail
-                // (UnknownObject). Wait and retry instead of giving up.
+                // The adapters of a bluetoothd that has just started appear after its name does:
+                // try again for a while.
                 if (m_recovering > 0 && m_recovering < kRecoverTries && m_active) {
                     m_recovering++;
                     setState(Lost);
@@ -259,11 +256,9 @@ void JsBluezObject::startUnregister()
 
 void JsBluezObject::bluezReleased()
 {
-    // bluetoothd calls Release on its way down too, just before its name
-    // goes. While registered, hold it as Lost for a moment: if org.bluez
-    // loses its owner meanwhile it was a restart (bluezGone() bumps the
-    // generation and we re-register once it is back); otherwise BlueZ really
-    // let go.
+    // A bluetoothd that ends calls Release too, just before its name goes. So this is Lost for a
+    // moment: when the name goes (bluezGone() counts the generation up) it was a restart, else BlueZ
+    // really let go.
     if ((m_state == Registered || m_state == Registering) && m_watcher) {
         ++m_generation;
         const unsigned gen = m_generation;
@@ -294,7 +289,6 @@ void JsBluezObject::releasedForGood()
     emit released();
 }
 
-// One watcher per export bus, set up before the first register call.
 void JsBluezObject::watchBluez()
 {
     if (m_watcher && m_watchedBus == m_exportedBus)

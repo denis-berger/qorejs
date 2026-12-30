@@ -8,10 +8,7 @@
 
 #include <QTimer>
 
-// In a non-qorejs QML host (qoreml, qml), the `qorejs_register_module`
-// entrypoint is never called, so s_tracker stays null and retain/release are
-// no-ops — correct, since those hosts have no auto-quit. The GC pin, by
-// contrast, matters in EVERY host, so it is applied unconditionally.
+// Null in a host without auto-quit (qoreml). The GcPin is needed there too.
 thread_local EventTracker* JsRttSession::s_tracker = nullptr;
 
 JsRttSession::JsRttSession(QObject* parent)
@@ -77,8 +74,7 @@ bool JsRttSession::jlinkAvailable()
     if (!api.isLoaded())
         api.load();
     if (!api.isLoaded()) {
-        // Not an error state for the session — just a fact about this machine.
-        // Deliberately does NOT touch errorString, which reports open() failures.
+        // A fact about this machine, no failed open(): errorString stays.
         return false;
     }
     if (m_libraryPath != api.libraryPath()) {
@@ -104,10 +100,7 @@ bool JsRttSession::resolveTransport(const QVariantMap& opts, Transport* out)
 
     Transport t = Auto;
     if (raw.isValid() && !raw.toString().isEmpty()) {
-        // Accept either a case-insensitive name (a JS caller writes
-        // transport: 'tcp') or the enum int (QML writes RttSession.Tcp). The
-        // VARIANT TYPE decides which — never both: QVariant("nonsense").toInt()
-        // is 0, so an int fallback would silently accept any garbage string as
+        // A name from JS, the enum from QML. The type decides: toInt() of any text is 0, which is
         // Auto.
         bool isNumber = false;
         const int asInt = raw.toInt(&isNumber);
@@ -137,8 +130,6 @@ bool JsRttSession::resolveTransport(const QVariantMap& opts, Transport* out)
         return true;
     }
 
-    // Auto: an explicit `ports` map is an unambiguous request for TCP; the
-    // library, if present, is the fallback.
     if (opts.contains(QStringLiteral("ports"))) {
         *out = Tcp;
         return true;
@@ -168,8 +159,7 @@ bool JsRttSession::open(const QVariantMap& opts)
         setPollInterval(opts.value(QStringLiteral("pollInterval")).toInt());
 
     if (t == JLink) {
-        // Load first, so an absent library is reported as itself rather than as
-        // some later connect failure.
+        // First, so that a missing library is not reported as a failed connection.
         auto& api = JlinkApi::instance();
         const QString explicitPath = opts.value(QStringLiteral("libraryPath")).toString();
         if (!api.load(explicitPath))
@@ -179,8 +169,7 @@ bool JsRttSession::open(const QVariantMap& opts)
                                        "(e.g. 'NRF52840_XXAA')"));
     }
 
-    // The backend validates `ports` in detail; this is the early, clearer
-    // message for the common case of forgetting it entirely.
+    // The backend looks at the ports themselves.
     if (t == Tcp && !opts.contains(QStringLiteral("ports")))
         return fail(QStringLiteral("the tcp transport requires a 'ports' map, "
                                    "e.g. { 0: 9090, 1: 9091 }"));
@@ -200,7 +189,6 @@ bool JsRttSession::open(const QVariantMap& opts)
     connect(backend, &RttBackend::warning, this, &JsRttSession::warning);
     connect(backend, &RttBackend::fatal, this, &JsRttSession::onBackendFatal);
 
-    // Channels may have been bound before open(); tell the backend about them.
     for (auto it = m_channels.constBegin(); it != m_channels.constEnd(); ++it)
         backend->registerChannel(it.key(), it.value()->down());
     backend->setPollInterval(m_pollInterval);
@@ -218,9 +206,8 @@ bool JsRttSession::open(const QVariantMap& opts)
 
     emit connectedChanged();
     emit descriptionChanged();
-    // Queued so a handler connected immediately AFTER open() returns still sees
-    // it — open() is synchronous, so a direct emit would fire before the caller
-    // has had a chance to wire anything up. Not when it closed the session at once.
+    // Queued, for a handler that is connected right after open(). Not when it closed the session
+    // at once.
     QTimer::singleShot(0, this, [this, open = ++m_opens] {
         if (m_connected && open == m_opens)
             emit opened();
@@ -235,9 +222,6 @@ void JsRttSession::teardown()
         m_backend->deleteLater();
         m_backend = nullptr;
     }
-    // Drop any partial UTF-8 sequence so a reopen doesn't prepend a fragment
-    // from the previous connection. The channel OBJECTS survive — a UI keeps
-    // its bindings and its scrollback across a reconnect.
     for (JsRttChannel* ch : std::as_const(m_channels))
         ch->clearPending();
 
@@ -286,8 +270,6 @@ void JsRttSession::retainTracker()
         s_tracker->retain();
         m_retained = true;
     }
-    // Unconditional, outside the tracker guard: GC ownership matters in every
-    // host, including those where s_tracker is null (qoreml, qml).
     m_gcPin.pin(this);
 }
 

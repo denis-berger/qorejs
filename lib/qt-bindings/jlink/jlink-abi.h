@@ -2,21 +2,16 @@
 
 #include <QtGlobal>
 
-// Minimal declaration of the subset of SEGGER's J-Link DLL interface this
-// plugin calls at runtime (plans/done/022-rtt-terminal.md § "The ABI header").
+// The part of the interface of SEGGER's J-Link library that this plugin calls
+// (plans/done/022-rtt-terminal.md, "The ABI header").
 //
-// LICENSING POSTURE: no SEGGER header, SDK or source is used, copied or
-// redistributed here — this file is written from scratch, the same posture as
-// the widely distributed `pylink` bindings. Nothing is linked at build time;
-// `libjlinkarm.so` is located and opened at runtime from the user's own
-// installation, under whatever licence SEGGER granted them. J-Link software is
+// LICENSING: no SEGGER header, SDK or source is used, copied or redistributed here; this file is
+// written from scratch, as the bindings of `pylink` are. `libjlinkarm.so` is opened at run time
+// from the user's own installation, under whatever licence SEGGER granted them. J-Link software is
 // licensed separately and is typically restricted to genuine SEGGER hardware.
 //
-// Function-pointer TYPEDEFS only — deliberately nothing `extern`, so this
-// header can never introduce a link-time dependency.
-//
-// Calling convention: plain C. Linux/ELF only; a Windows port needs a
-// __stdcall review.
+// Types only, nothing `extern`: this header cannot make the plugin link the library. Plain C calls,
+// Linux only; Windows would need __stdcall.
 
 namespace jlink {
 
@@ -26,15 +21,13 @@ using I32 = qint32;
 
 // --- Connection lifecycle ---------------------------------------------------
 
-// Error/warn callbacks the DLL invokes with its own diagnostics. Installing
-// these is a CORRECTNESS requirement, not a nicety: libjlinkarm otherwise
-// prints to stdout, which a TUI shares with its own escape sequences (plan §D6).
+// For the library's own messages. Always installed: it prints them to stdout otherwise, into the
+// middle of a TUI.
 using LogCallback = void (*)(const char* msg);
 
-// Returns NULL on success, else a static error string. Older DLLs declared this
-// `void`, in which case the return register holds garbage — so IsOpen() is the
-// authoritative success test either way, and the string is read ONLY for an
-// error message, only when GetDLLVersion() >= 50000, non-null and bounded.
+// NULL on success, else a static text. In older libraries it returns nothing, and this is garbage:
+// IsOpen() tells whether it worked, and the text is read for the message only, from version 5.00 on
+// and with a bound.
 using FnOpenEx        = const char* (*)(LogCallback logCb, LogCallback errorCb);
 using FnClose         = void  (*)();
 using FnIsOpen        = I32   (*)();
@@ -52,10 +45,7 @@ using FnEmuSelectSN   = I32   (*)(U32 serialNumber);
 
 // --- RTT terminal -----------------------------------------------------------
 
-// Commands for RTTERMINAL_Control. Only Start/Stop are used in the first
-// landing; GetDesc's RttBufDesc struct layout is the single largest ABI guess
-// in the design and is deliberately NOT declared here (plan open question 1) —
-// the two-pane terminal needs no buffer descriptors.
+// For RTTERMINAL_Control. There is no struct here for GetDesc, its layout would be a guess.
 enum RttCmd : U32 {
     RttCmdStart     = 0,
     RttCmdStop      = 1,
@@ -64,13 +54,11 @@ enum RttCmd : U32 {
     RttCmdGetStat   = 4,
 };
 
-// `p` is command-specific; for Start it may be NULL, meaning "auto-search for
-// the control block", which is the common case and dodges any struct layout.
+// For Start, NULL makes the library search for the control block.
 using FnRttControl = I32 (*)(U32 cmd, void* p);
 
-// Both return the byte count actually transferred, or a negative error code.
-// A return greater than bufSize is treated as fatal ABI drift by the caller —
-// never index past the buffer.
+// The number of bytes, negative for an error. More than bufSize means that this is not the interface
+// we know: never read past the buffer.
 using FnRttRead  = I32 (*)(U32 channel, char* buf, U32 bufSize);
 using FnRttWrite = I32 (*)(U32 channel, const char* buf, U32 bufSize);
 

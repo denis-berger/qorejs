@@ -5,14 +5,9 @@
 
 class EventTracker;
 
-// JS-facing QTimer wrapper. Retains the auto-quit tracker while the timer
-// is running so `new QTimer(); t.timeout.connect(fn); t.start(ms)` doesn't
-// die immediately after top-level finishes.
+// QTimer for scripts. While it runs it keeps the process.
 //
-// Q_PROPERTY shadows same-name Q_INVOKABLE methods in V4, so `interval`
-// is exposed only as a property (`t.interval` / `t.interval = N`). The
-// Q_INVOKABLE getter was previously here but unreachable — see CLAUDE.md
-// quirk #13.
+// `interval` is a property, which would hide a method of that name (quirk #13).
 class JsTimer : public QTimer {
     Q_OBJECT
 
@@ -52,5 +47,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while retained
 };

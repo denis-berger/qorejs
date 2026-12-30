@@ -1,17 +1,6 @@
-# ----------------------------------------------------------------------------
-# Qore.Bluetooth — BLE central binding plugin (Qt6::Bluetooth; the Linux
-# backend is the same BlueZ D-Bus path bleak uses when BlueZ >= 5.42).
-# One `.so`, two doors:
-#   - QML door: declarative QML_NAMED_ELEMENT types (BluetoothDeviceDiscoveryAgent,
-#     Bluetooth singleton, LEAdvertisement) on `import Qore.Bluetooth`.
-#   - JS door: `qorejs_register_module` for `require('qore:bluetooth')` —
-#     QBluetoothDeviceDiscoveryAgent + Bluetooth.central() factory + the
-#     QLowEnergyController/QLowEnergyService metaobjects (enum mirrors).
-# Links libqore-core.so (the shared plugin contract) + Qt6::Bluetooth + Qt6::DBus
-# (LEAdvertisement talks to BlueZ directly; Qt Bluetooth's Linux backend
-# already depends on QtDBus).
-# The qorejs binary does NOT link this — it dlopens it via the QML import path.
-# ----------------------------------------------------------------------------
+# Qore.Bluetooth: scan and GATT client over Qt6::Bluetooth; advertising, GATT server and pairing agent
+# over BlueZ's D-Bus interfaces (Qt6::DBus, which Qt Bluetooth needs on Linux anyway). A plugin like
+# all in this folder, see ../CLAUDE.md.
 file(GLOB QORE_BLUETOOTH_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

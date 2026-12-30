@@ -13,16 +13,9 @@
 
 class EventTracker;
 
-// JS door for `require('qore:bluetooth')`. Namespace:
-//   QBluetoothDeviceDiscoveryAgent — newQMetaObject (own + inherited Q_ENUMs
-//       surface free, quirks #1/#21)
-//   Bluetooth — newQObject factory singleton (Bluetooth.central(device))
-//   QLowEnergyController / QLowEnergyService — metaobjects registered for
-//       their ENUM MIRRORS only (QML_UNCREATABLE; instances come from
-//       Bluetooth.central()/controller.createServiceObject())
-//   LEAdvertisement, GattServer / GattService / GattCharacteristic /
-//       GattDescriptor, PairingAgent, LePhy — newQMetaObject (BlueZ D-Bus elements; the same
-//       types as the QML door)
+// The door of require("qore:bluetooth"), found by name (lib/qore-runtime/native-bindings.cpp).
+// QLowEnergyController and QLowEnergyService are in there for their enums, the instances come from
+// Bluetooth.central() and createServiceObject().
 extern "C" Q_DECL_EXPORT
 QJSValue qorejs_register_module(QQmlEngine* engine, EventTracker* tracker)
 {

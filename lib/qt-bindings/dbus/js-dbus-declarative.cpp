@@ -109,7 +109,7 @@ QQmlListProperty<JsDBusMethod> JsDBusObjectQml::methods()
     return QQmlListProperty<JsDBusMethod>(
         this, this,
         [](QQmlListProperty<JsDBusMethod>* list, JsDBusMethod* m) {
-            // See JsDBusConnection::objects: no setParent mid-creation.
+            // No setParent(), see JsDBusConnection::objects().
             static_cast<JsDBusObjectQml*>(list->data)->appendMethod(m);
         },
         [](QQmlListProperty<JsDBusMethod>* list) -> qsizetype {
@@ -125,7 +125,6 @@ QQmlListProperty<JsDBusMethod> JsDBusObjectQml::methods()
 
 void JsDBusObjectQml::componentComplete()
 {
-    // Resolve the owning DBusConnection by parent chain.
     JsDBusConnection* conn = nullptr;
     for (QObject* p = parent(); p && !conn; p = p->parent())
         conn = qobject_cast<JsDBusConnection*>(p);

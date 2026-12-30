@@ -1,14 +1,4 @@
-# ----------------------------------------------------------------------------
-# Qore.Sql — host-portable SQL bindings plugin. One `.so`, two doors:
-#   - QML door: declarative QML_NAMED_ELEMENT types (SqlDatabase; SqlQuery is
-#     uncreatable in QML — built via new QSqlQuery(db) in JS) the QML engine
-#     dlopens on `import Qore.Sql`.
-#   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
-#     resolves for `require('qore:sql')`.
-# Links libqore-core.so (the shared plugin contract: EventTracker + the helpers
-# that were qt-bindings-base) + Qt6::Sql. The qorejs binary does NOT link this
-# — it dlopens it via the QML import path.
-# ----------------------------------------------------------------------------
+# Qore.Sql: QSqlDatabase and QSqlQuery. A plugin like all in this folder, see ../CLAUDE.md.
 file(GLOB QORE_SQL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

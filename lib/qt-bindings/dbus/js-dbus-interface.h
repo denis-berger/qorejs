@@ -14,39 +14,18 @@ class QDBusMessage;
 class QQmlEngine;
 class EventTracker;
 
-// JS-facing D-Bus interface wrapper. Uses composition (not inheritance) to
-// avoid V4 routing through QDBusInterface's dynamic meta-object, which
-// causes crashes when the engine tries to dispatch our Q_INVOKABLE methods
-// via the D-Bus introspection-generated method table.
+// QDBusInterface for scripts. It holds one instead of being one: V4 crashes on the metaobject that
+// Qt makes from the introspection. The API is in docs/qorejs/06-qore-namespace.md, "Qore.DBus".
 //
-// Constructor bus argument: "session" (default) or "system". With any other, or
-// with a name D-Bus does not allow, the object is not isValid() and lastError()
-// says why.
+// `bus` is "session" (default) or "system". With any other, or with a name D-Bus does not allow, it
+// is not isValid(), and lastError() says why.
 //
-// call(method, args)
-//   Synchronous D-Bus method call. Returns a JS array of reply arguments,
-//   or undefined on error: lastError() has the message, lastErrorName() the name.
-//
-// callAsync(method, args, callback)
-//   Async call. Invokes callback(argsArray, errorString, errorName) on
-//   completion. Both are empty on success, and neither is on an error.
-//
-// subscribe(signal, callback) / unsubscribe(signal)
-//   Connect to a D-Bus signal by name. callback(argsArray, path, message), with who
-//   sent it in message.service(). Returns true on success. unsubscribe() ends every
-//   subscription of this object to that signal.
-//
-// setTimeout(ms)
-//   For the later calls of this object, both kinds. Without an answer by then they fail
-//   with org.freedesktop.DBus.Error.NoReply. -1, the default, is D-Bus's own 25 s.
-//
-// With a call in flight or a subscription the object is not garbage-collected.
-// A subscription does not keep the process, though.
+// With a call in flight or a subscription the object is not garbage-collected. A subscription does
+// not keep the process, though.
 class JsDBusInterface : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DBusInterface)
-    // The constructor needs service/path/interface strings QML cannot
-    // supply at instantiation; without this the engine warns on module load.
+    // It needs its constructor's arguments. Without this the engine warns when the module loads.
     QML_UNCREATABLE("DBusInterface needs constructor arguments; "
                     "call it from JS via require('qore:dbus')")
 
@@ -59,10 +38,8 @@ public:
                                 const QString& bus = QStringLiteral("session"));
     ~JsDBusInterface() override;
 
-    // `signature` (optional): the D-Bus signature of `args` ("iiussssqaay").
-    // Without it each JS value is sent as its natural type (number -> int or
-    // double, array -> av), which a method declared with uint16/arrays/dicts
-    // refuses. A bad value for the signature throws a TypeError.
+    // The reply as an array, undefined on an error (lastError(), lastErrorName()). `signature` is
+    // the one of `args`; without it each value is sent as its natural type.
     Q_INVOKABLE QJSValue call(const QString& method,
                               const QJSValue& args = QJSValue(),
                               const QString& signature = QString());

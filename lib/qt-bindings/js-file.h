@@ -6,11 +6,8 @@
 
 #include "js-args.h"
 
-// JS-facing wrapper for QFile. Adds Q_INVOKABLE constructors and re-exposes
-// the methods that QFile/QIODevice declare as plain (non-invokable)
-// public functions so they become callable from QJSEngine.
+// QFile with its plain methods made callable. The open modes are those of QIODevice:
 //
-// Open modes come from QIODevice.* (see js-io-device.h):
 //     new QFile(path).open(QIODevice.ReadOnly | QIODevice.Text)
 class JsFile : public QFile {
     Q_OBJECT

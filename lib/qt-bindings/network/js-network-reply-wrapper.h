@@ -5,13 +5,7 @@
 
 #include "js-args.h"
 
-// Wrapper around a raw QNetworkReply* that re-exposes the useful interface
-// as Q_INVOKABLE methods and forwards signals with clean types.
-//
-// V4 exposes only slots and Q_PROPERTY on raw QObject pointers returned
-// from Q_INVOKABLE — regular public methods like readAll(), error(),
-// errorString() and attribute() are invisible. This wrapper makes them
-// accessible from JavaScript.
+// A QNetworkReply whose methods a script can call (quirk #16).
 //
 // While the request is in flight this is a child of the reply, which its manager
 // owns. A finished reply belongs to the script: it is then a child of this
@@ -34,11 +28,10 @@ public:
     Q_INVOKABLE QVariant attribute(int code) const {
         return m_reply->attribute(QNetworkRequest::Attribute(code));
     }
-    // Convenience: HTTP status code (QNetworkRequest::HttpStatusCodeAttribute = 0).
     Q_INVOKABLE int statusCode() const {
         return m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     }
-    // Response headers, as text (QByteArray would arrive as an ArrayBuffer).
+    // As text; a QByteArray would arrive as an ArrayBuffer.
     Q_INVOKABLE bool hasRawHeader(const QString& name) const { return m_reply->hasRawHeader(name.toLatin1()); }
     Q_INVOKABLE QString rawHeader(const QString& name) const {
         return QString::fromLatin1(m_reply->rawHeader(name.toLatin1()));

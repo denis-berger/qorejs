@@ -7,8 +7,7 @@
 #include <QUrl>
 #include <QWebSocket>
 #ifndef Q_OS_WASM
-// Qt for WebAssembly has no QSsl — the browser owns TLS for the underlying
-// WebSocket (and the caFile/insecure knobs are inert there by design).
+// Qt for WebAssembly has no QSsl: TLS is the browser's, `caFile` and `insecure` do nothing there.
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslError>
@@ -38,9 +37,8 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
         emit error(m_sock->errorString());
         releaseTracker();
     });
-    // Report every handshake complaint; only WAIVE it when the last open() asked
-    // to. Connected unconditionally here so a failing wss:// stays diagnosable
-    // even for the 1-arg open(), and so re-opening never stacks a second copy.
+    // Connected once, here: every complaint is reported, also for open(url), and opening again
+    // adds no second handler. It is waived only if the last open() asked for that.
 #ifndef Q_OS_WASM
     connect(m_sock, &QWebSocket::sslErrors, this,
             [this](const QList<QSslError>& errs) {
@@ -64,9 +62,7 @@ JsWebSocketClient::~JsWebSocketClient()
 void JsWebSocketClient::open(const QString& url)
 {
     m_insecure = false;          // no options -> verify the peer certificate
-    // ...and the DEFAULT trust anchors. A QWebSocket keeps the configuration a
-    // previous open() gave it, so an earlier `caFile` would otherwise still be
-    // in force here — the same stale-state bug the m_insecure reset above fixes.
+    // A QWebSocket keeps the configuration of the last open(), its `caFile` too.
 #ifndef Q_OS_WASM
     m_sock->setSslConfiguration(QSslConfiguration::defaultConfiguration());
 #endif
@@ -84,14 +80,9 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
     const bool insecure = options.value(QStringLiteral("insecure")).toBool();
 #ifndef Q_OS_WASM
     const QString caFile = options.value(QStringLiteral("caFile")).toString();
-    // Set the configuration UNCONDITIONALLY: a socket keeps what a previous
-    // open() gave it, so leaving it alone would carry an earlier caFile over.
     QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
     if (!caFile.isEmpty()) {
-        // REPLACE the trust anchors rather than add to them. Naming a CA file
-        // is pinning — the device's cert is signed by something the system does
-        // NOT trust, and that is the point. Adding would leave every public CA
-        // still able to vouch for the peer, i.e. no pinning at all.
+        // Replaced, not added to: with the public CAs still in there nothing would be pinned.
         const QList<QSslCertificate> cas = QSslCertificate::fromPath(caFile);
         if (cas.isEmpty())
             qWarning("WebSocket.open: caFile '%s' yielded no certificates — the "
@@ -99,16 +90,11 @@ void JsWebSocketClient::open(const QString& url, const QVariantMap& options)
                      qPrintable(caFile));
         cfg.setCaCertificates(cas);     // fail CLOSED on an unreadable bundle
     }
-    // BOTH doors: QWebSocket carries its own configuration into the handshake and
-    // does not necessarily take the request's, so setting only one of the two
-    // silently leaves the default trust set in force.
+    // Both: QWebSocket goes by its own configuration and does not always take the request's.
     req.setSslConfiguration(cfg);
     m_sock->setSslConfiguration(cfg);
 #endif
 
-    // `insecure` is a member, and the handler is connected ONCE (in the ctor):
-    // re-opening the same socket must not stack another handler, which would
-    // emit sslErrors N times and call ignoreSslErrors N times.
     m_insecure = insecure;
 
     start(req);

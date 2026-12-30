@@ -6,13 +6,8 @@
 
 #include "js-args.h"
 
-// JS-facing wrapper for QStorageInfo. QStorageInfo is a value type, so this
-// wrapper holds a QStorageInfo member and forwards all calls.
-//
-// QStorageInfo::mountedVolumes() returns QList<QStorageInfo> — V4 can't
-// auto-marshall that. Instead: call mountedVolumesCount() to refresh the
-// internal cache and get the count, then mountedVolume(i) to get each entry
-// as a JsStorageInfo* (V4 takes ownership of the returned object).
+// QStorageInfo, a value type. V4 cannot take a QList of them: mountedVolumesCount() looks the volumes
+// up and counts them, mountedVolume(i) gives one of these.
 class JsStorageInfo : public QObject {
     Q_OBJECT
 
@@ -21,7 +16,6 @@ public:
     Q_INVOKABLE explicit JsStorageInfo(const QString& path)
         : QObject(nullptr), m_si(path) {}
 
-    // Factory constructors (used internally; not Q_INVOKABLE — V4 won't call them)
     explicit JsStorageInfo(const QStorageInfo& si) : QObject(nullptr), m_si(si) {}
 
     Q_INVOKABLE bool    isValid() const             { return m_si.isValid(); }
@@ -40,8 +34,6 @@ public:
     Q_INVOKABLE int     blockSize() const           { return m_si.blockSize(); }
     Q_INVOKABLE void    refresh()                   { m_si.refresh(); }
 
-    // Index API for the mounted-volumes list.  Call mountedVolumesCount()
-    // first (refreshes the cache), then mountedVolume(i) for each entry.
     Q_INVOKABLE int          mountedVolumesCount();
     Q_INVOKABLE JsStorageInfo* mountedVolume(int i);
     Q_INVOKABLE JsStorageInfo* root();

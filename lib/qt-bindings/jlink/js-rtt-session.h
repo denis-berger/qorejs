@@ -12,28 +12,12 @@ class EventTracker;
 class JsRttChannel;
 class RttBackend;
 
-// RttSession — the single JS/QML-facing handle on a SEGGER RTT connection
-// (plans/done/022-rtt-terminal.md). RTT is a ring buffer in target RAM that a debug
-// probe reads without halting the CPU; Zephyr conventionally puts its shell on
-// channel 0 (up+down) and its log backend on channel 1 (up only).
+// A SEGGER RTT connection, over the J-Link library or over openocd's `rtt server`. open() names the
+// transport; behind it a RttBackend does the work, and nothing else here knows which one. The API
+// is in docs/qorejs/06-qore-namespace.md, "Qore.JLink".
 //
-// ONE type, TWO transports (plan §D1): a native backend that dlopens SEGGER's
-// libjlinkarm.so and drives the probe directly, and a TCP backend that speaks to
-// `openocd`'s `rtt server` channel pipes. The split lives behind an internal
-// RttBackend, never in this class, because only the native backend needs a poll
-// timer — RTT has no readiness signal, unlike a QTcpSocket's readyRead. Callers
-// name a transport only in the open() option map; everything after that is
-// transport-agnostic.
-//
-// NEVER THROWS when the J-Link library is absent (plan §D4). Construction always
-// succeeds, jlinkAvailable() reports false, and open({transport:'jlink'}) returns
-// false with an errorString naming the paths tried — so a UI can start anyway and
-// say "J-Link tools not found — use --tcp".
-//
-// This class carries real NOTIFY-backed Q_PROPERTYs, unlike the other Qore.*
-// plugin wrappers: a status bar binds `session.connected` declaratively. No
-// Q_INVOKABLE may share a property's name (quirk #13 — the property wins and
-// shadows the method).
+// Nothing here throws. Without the library open() is false and errorString says why, so that a UI
+// can start anyway.
 class JsRttSession : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(RttSession)
@@ -49,12 +33,11 @@ class JsRttSession : public QObject {
     Q_PROPERTY(QString description READ description NOTIFY descriptionChanged)
 
 public:
-    // Which wire the session runs on. `Auto` picks JLink when the library is
-    // available, else Tcp when host/ports were supplied.
+    // `Auto`: Tcp if there are `ports`, else JLink if the library is there.
     enum Transport { Auto = 0, JLink = 1, Tcp = 2 };
     Q_ENUM(Transport)
 
-    // Target debug interface, mirroring the DLL's TIF_Select argument.
+    // As TIF_Select of the library counts them.
     enum Interface { JTAG = 0, SWD = 1 };
     Q_ENUM(Interface)
 
@@ -64,44 +47,32 @@ public:
     ~JsRttSession() override;
 
     // --- probes -------------------------------------------------------------
-    // All three are non-throwing and safe on a machine with no SEGGER software.
+    // The first call of each tries to load the library.
 
-    // True when libjlinkarm.so was located, opened and had every required
-    // symbol. Attempts the load on first call.
     Q_INVOKABLE bool jlinkAvailable();
-    // The bound library path, or "" when unavailable. Shown in a status bar.
+    // "" when there is none.
     Q_INVOKABLE QString jlinkLibraryPath();
-    // The DLL version as "V9.24a", or "" when unavailable.
+    // "V9.24a"; "" when there is none.
     Q_INVOKABLE QString jlinkVersion();
 
     // --- lifecycle ----------------------------------------------------------
 
-    // Establish the link. Returns false and sets errorString on ANY failure —
-    // bad options, missing library, unreachable host — and never throws (§D4).
+    // False with errorString on any failure.
     //
-    // Common keys: `transport` ("auto"|"jlink"|"tcp", or the enum int),
-    //              `pollInterval` (ms).
-    // jlink:       `device` (required), `interface` ("swd"|"jtag"), `speed`
-    //              (kHz or "auto"), `serialNumber`, `libraryPath`.
-    // tcp:         `host` (default 127.0.0.1), `ports` (required, a
-    //              {channel: port} map), `connectTimeout` (ms).
+    // All:    `transport` ("auto", "jlink", "tcp" or the enum), `pollInterval` (ms).
+    // jlink:  `device` (required), `interface` ("swd", "jtag"), `speed` (kHz or "auto"),
+    //         `serialNumber`, `libraryPath`.
+    // tcp:    `host` (127.0.0.1), `ports` (required, { channel: port }), `connectTimeout` (ms).
     Q_INVOKABLE bool open(const QVariantMap& opts);
-    // Idempotent. Never emits error(); a deliberate close is not a failure.
+    // Emits no error().
     Q_INVOKABLE void close();
 
-    // The channel object for RTT up-channel `up`, creating it on first call and
-    // returning the SAME object thereafter — two objects for one up channel
-    // would both receive its bytes and break the "only that channel" guarantee.
-    //
-    // `down < 0` (the default) means read-only, which is the log channel's
-    // shape. A later call may upgrade a read-only channel to duplex by naming a
-    // down channel; a conflicting down channel warns and keeps the first.
-    //
-    // Channels outlive open()/close() so a UI keeps its scrollback and its
-    // bindings across a reconnect.
+    // The channel for the up channel `up`, the same object each time: two would both get its bytes.
+    // `down` < 0 is read-only. A later call may add the down channel; one that names another
+    // warns and keeps the first. Channels outlive open() and close().
     Q_INVOKABLE JsRttChannel* channel(int up, int down = -1);
 
-    // Called by JsRttChannel. Not part of the JS surface.
+    // For JsRttChannel.
     qint64 writeToChannel(JsRttChannel* channel, const QByteArray& bytes);
     void reportWarning(const QString& message) { emit warning(message); }
     QString lineEnding() const { return m_lineEnding; }
@@ -113,16 +84,14 @@ public:
     QString errorString() const { return m_errorString; }
     QString libraryPath() const { return m_libraryPath; }
 
-    // Base poll interval in ms for the native backend, clamped to [1, 1000].
-    // Inert on the TCP transport, which is readyRead-driven.
+    // In ms, 1 to 1000. Over TCP nothing polls.
     int  pollInterval() const { return m_pollInterval; }
     void setPollInterval(int ms);
 
-    // What writeLine() appends. "\n" suits Zephyr's shell; a device wanting
-    // CRLF can set it.
+    // What writeLine() adds, "\n" by default.
     void setLineEnding(const QString& eol);
 
-    // One line describing the live link, for a status bar. Empty when closed.
+    // For a status bar; empty when closed.
     QString description() const;
 
 signals:
@@ -134,28 +103,19 @@ signals:
     void lineEndingChanged();
     void descriptionChanged();
 
-    // Declared on THIS class rather than inherited: surfacing an inherited
-    // signal through newQMetaObject is unverified, own signals are certain
-    // (see lib/qt-bindings/httpserver/js-web-socket.h).
     void opened();
     void closed();
-    void error(const QString& message);     // fatal — the session is down
-    void warning(const QString& message);   // transient — e.g. a USB hiccup
+    void error(const QString& message);     // the session is down
+    void warning(const QString& message);   // it goes on
 
 protected:
     void setErrorString(const QString& s);
-    // Sets errorString and returns false, so validation reads as
-    // `return fail("...")` rather than two statements at every exit.
+    // Sets errorString and returns false.
     bool fail(const QString& message);
 
-    // Decide which wire to use. `Auto` resolves to Tcp when `ports` is present,
-    // else JLink when the library loads. Returns false (via fail()) when
-    // neither applies.
     bool resolveTransport(const QVariantMap& opts, Transport* out);
 
-    // The single fatal path, reached from any backend's fatal() — so a UI's
-    // error handling is transport-agnostic. Tears down, emits error() then
-    // closed(), and releases the tracker.
+    // The one way down when a backend gives up: ends the session, error(), closed().
     void onBackendFatal(const QString& message);
     void teardown();
 
@@ -173,11 +133,9 @@ protected:
     QString m_lineEnding = QStringLiteral("\n");
 
     RttBackend* m_backend = nullptr;
-    // Keyed on the UP channel alone — see channel().
+    // By up channel.
     QHash<int, JsRttChannel*> m_channels;
 
-    // "Retained the tracker ⇒ holds a live resource ⇒ not collectable"
-    // (lib/qore-core/gc-pin.h). Pin/unpin sit inside the retain/release pair.
     bool  m_retained = false;
     GcPin m_gcPin;
 };

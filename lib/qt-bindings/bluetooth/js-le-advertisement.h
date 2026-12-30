@@ -9,9 +9,7 @@
 
 class JsLeAdvertisement;
 
-// The exported org.bluez.LEAdvertisement1 object: Introspect, Properties
-// (Get/GetAll from the element; Set only for TxPower, which BlueZ writes
-// back) and Release.
+// The exported org.bluez.LEAdvertisement1.
 class JsLeAdvertisementObject : public QDBusVirtualObject {
     Q_OBJECT
 public:
@@ -23,30 +21,18 @@ private:
     JsLeAdvertisement* m_owner;
 };
 
-// LEAdvertisement — a BLE advertisement (beacon, legacy or extended incl.
-// LE Coded) straight through BlueZ D-Bus. Qt's advertiser has no PHY, no
-// service data and no raw AD data. Not a Qt class: the properties ARE
-// BlueZ's LEAdvertisement1 properties, lowerCamel for QML (BlueZ's
-// advertising API doc is the manual). Same rules as lib/bluez-advertisement.js
-// (plans/025-bluetooth.md, beacons).
+// A BLE advertisement through BlueZ: Qt's advertiser has no PHY, no service data and no raw data.
+// The properties are those of BlueZ's LEAdvertisement1, in lowerCamel. The rules are those of
+// lib/bluez-advertisement.js (plans/025-bluetooth.md, beacons).
 //
-//   LEAdvertisement {
-//       secondaryChannel: "Coded"
-//       manufacturerData: ({ 0xffff: [0x71, 0x6f, n] })   // bytes: array / ArrayBuffer / hex
-//       active: true
-//   }
+// A property counts once it was assigned, since D-Bus knows no absent value; an empty
+// secondaryChannel or localName counts as absent. Changes while registered go out as one
+// PropertiesChanged per turn of the event loop.
 //
-// `active` / `registered` / errorOccurred: JsBluezObject. A property
-// counts once ASSIGNED (D-Bus has no "absent" value; an empty
-// secondaryChannel / localName counts as absent) and changes while
-// registered go out as one PropertiesChanged per event-loop turn — a binding
-// IS the live update.
-//
-// type defaults to "peripheral" (connectable): every update makes BlueZ
-// re-add the set, and a "broadcast" one then gets a new random address —
-// a changing payload would look like a new device per update. Extended
-// (secondaryChannel set) + localName / "local-name" is refused: the name
-// moves to a scan response LE Coded scanners never request.
+// `type` is "peripheral" by default: with each update BlueZ adds the set again, and a "broadcast"
+// one gets a new address then, so that a scanner sees a new device per update. A name together with
+// a secondaryChannel is refused: BlueZ puts it into a scan response, which scanners never ask for on
+// LE Coded.
 class JsLeAdvertisement : public JsBluezObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(LEAdvertisement)
@@ -108,7 +94,6 @@ public:
     int txPower() const { return m_txPower; }
     void setTxPower(int v);
 
-    // For the exported object.
     bool encodeAll(QVariantMap* out, QString* err) const;
     bool encodeOne(const QString& name, QVariant* out, QString* err) const;
     QString introspectXml() const;

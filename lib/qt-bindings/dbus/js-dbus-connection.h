@@ -15,40 +15,15 @@ class EventTracker;
 class QQmlEngine;
 class JsDBusObjectQml;
 
-// JS-facing D-Bus connection wrapper: service-side object export plus
-// optional well-known-name registration. Wraps the SHARED Qt bus handle
-// (QDBusConnection::sessionBus()/systemBus()) — two DBusConnection instances
-// for the same bus name are the same underlying connection; a well-known
-// name can only be registered once per bus (registerService returns the
-// bus's verdict).
+// A bus, to export objects on and to listen to. It is Qt's shared handle: two of these for one bus
+// are one connection to its peers. With a `bus` other than "session" and "system" it is not
+// connected, and lastError() says why.
 //
-// exportObject(path, descriptor) registers a virtual D-Bus object at `path`
-// whose methods dispatch to JS. Descriptor shape:
+// exportObject(path, descriptor): docs/qorejs/06-qore-namespace.md, "Service-side export". It throws
+// for a wrong descriptor, a path that is taken and a bus that is down. QML declares the same with
+// js-dbus-declarative.h.
 //
-//   {
-//     interface: "org.bluez.Agent1",        // required
-//     methods: {
-//       RequestPasskey: { in: "o", out: "u", call(dev) { return "123456"; } },
-//       Cancel:         { call() {} }
-//     }
-//   }
-//
-// `in`/`out` are D-Bus signature strings, one complete type per argument/
-// return value, containers included (`a{sv}`, `ay`); unix fds are refused.
-// Optional `properties` (see js-dbus-object.h) and `objectManager: true`
-// (answer GetManagedObjects for the exports below this path; `interface`
-// then defaults to org.freedesktop.DBus.ObjectManager). Returns a
-// JsDBusObject handle (`.path`, `.unregister()`,
-// `.isRegistered()`). A `bus` that is neither "session" nor "system" is not
-// connected, and lastError() says why. Descriptor violations are TypeErrors (programmer
-// errors); runtime conditions (path taken, bus down) also throw, carrying
-// the connection's lastError().
-//
-// Declarative QML face: DBusConnection { DBusObject { DBusMethod {...} } }
-// (see js-dbus-declarative.h) — children register themselves on completion.
-//
-// Stays on the thread that made it: the tracker is thread_local and the QJSValue
-// callbacks belong to one engine (quirks #22/#24).
+// Stays on the thread that made it: the tracker is thread_local, the callbacks belong to one engine.
 class JsDBusConnection : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DBusConnection)
@@ -70,10 +45,9 @@ public:
     Q_INVOKABLE bool    unregisterService(const QString& name);
     Q_INVOKABLE QObject* exportObject(const QString& path,
                                       const QJSValue& descriptor);
-    // Wildcard-capable signal subscription: empty service/path match any
-    // sender/object. callback(argsArray, objectPath, message). Returns a handle with
-    // unsubscribe(), or null when the match was refused. A subscription keeps this
-    // object, not the process.
+    // callback(args, path, message); an empty service or path matches any. Returns a handle with
+    // unsubscribe(), or null when the match was refused. A subscription keeps this object, not the
+    // process.
     Q_INVOKABLE QObject* subscribe(const QString& service, const QString& path,
                                    const QString& interface, const QString& member,
                                    const QJSValue& callback);
@@ -82,10 +56,7 @@ public:
     void setBus(const QString& name);
     QQmlListProperty<JsDBusObjectQml> objects();
 
-    // Shared registration entry for both faces. Validates names/signatures,
-    // creates the virtual object + handle, registers on the bus. Returns
-    // nullptr and fills `errMsg` on failure (no throw — callers decide how
-    // to report: JS descriptor path throws, QML face qWarnings).
+    // The export for JS and QML. Null with `errMsg` on failure: JS throws it, QML warns.
     JsDBusObject* registerExport(const QString& path, const QString& interface,
                                  const QList<JsDBusVirtualObject::Method>& methods,
                                  QString* errMsg,

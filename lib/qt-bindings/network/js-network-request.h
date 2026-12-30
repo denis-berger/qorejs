@@ -6,8 +6,7 @@
 
 #include "js-args.h"
 
-// Value-type wrapper for QNetworkRequest (not a QObject — use
-// QObject-with-member pattern, same as JsUrl / JsDir).
+// QNetworkRequest, a value type.
 class JsNetworkRequest : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(NetworkRequest)
@@ -55,7 +54,6 @@ public:
     };
     Q_ENUM(KnownHeaders)
 
-    // Allow JsNetworkAccessManager to extract the inner request.
     const QNetworkRequest& rawRequest() const { return m_req; }
 
 private:

@@ -13,10 +13,8 @@
 class EventTracker;
 class JsNetworkRequest;
 
-// JS-facing QNetworkAccessManager wrapper. Returns each reply in a
-// JsNetworkReplyWrapper, which the script owns once the reply is finished.
-// Retains the EventTracker per pending reply so the event loop stays
-// alive even for scripts using raw .connect() instead of signalToPromise.
+// QNetworkAccessManager for scripts. A pending reply keeps the process. The script gets a
+// JsNetworkReplyWrapper, which is its own once the reply is finished.
 class JsNetworkAccessManager : public QNetworkAccessManager {
     Q_OBJECT
     QML_NAMED_ELEMENT(NetworkAccessManager)
@@ -44,7 +42,6 @@ public:
     Q_INVOKABLE JsNetworkReplyWrapper* head(QObject* request);
 
 private:
-    // Throws a TypeError unless obj is a JsNetworkRequest with a valid URL.
     std::optional<QNetworkRequest> extractRequest(QObject* obj);
     JsNetworkReplyWrapper* wrapReply(QNetworkReply* reply);
 

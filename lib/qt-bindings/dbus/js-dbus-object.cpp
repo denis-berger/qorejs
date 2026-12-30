@@ -56,9 +56,8 @@ void answer(const QDBusConnection& conn, const QDBusMessage& msg, const Answer& 
                                                 .arg(conn.lastError().message())));
 }
 
-// The answer for what a handler returned or threw. { __dbusError, message } is
-// that error either way. A result is encoded per the 'out' types ("" -> nothing;
-// 1 type -> the value itself; n types -> a JS array).
+// For what a function returned or threw. { __dbusError, message } is that error either way. The
+// result is encoded as `outTypes`: none, the value itself for one, an array for more.
 Answer answerFor(const JsOutcome& r, const QStringList& outTypes, const QString& member)
 {
     if (r.value.isObject()) {
@@ -265,8 +264,7 @@ bool JsDBusVirtualObject::emitPropertiesChanged(const QDBusConnection& conn,
                                                 QString* err)
 {
     const CallScope nobodyAsked(current, nullptr);
-    // a{sv}: a QVariantMap wraps each value in a variant itself, so the
-    // encoded values go in bare (a QDBusVariant here would nest v-in-v).
+    // Bare values: a QVariantMap wraps each in a variant itself.
     QVariantMap changed;
     const QStringList which = names.isEmpty() ? m_props.keys() : names;
     for (const QString& n : which) {
@@ -365,17 +363,13 @@ void JsDBusVirtualObject::handleMethod(const QDBusMessage& msg, const QDBusConne
     QString err;
     DbusMarshal::splitSignature(it->outSig, &outTypes, &err);   // validated at export
 
-    // Scalars arrive as plain QVariants (QDBusObjectPath etc. included);
-    // containers as QDBusArgument, which convertVariant walks with typed `>>`
-    // (the quirk-#18 trap is a `>> QVariant&` on a non-'v' element).
     QJSValueList jsArgs;
     const QVariantList args = msg.arguments();
     for (const QVariant& a : args)
         jsArgs.append(DbusMarshal::convertVariant(&m_engine, a));
 
     if (it->async) {
-        // A virtual object's call is never auto-answered, so keeping the
-        // message is all a delayed reply needs.
+        // Qt never answers for a virtual object: with the message kept, it can be done later.
         auto* pending = new JsDBusPendingReply(msg, conn, outTypes);
         QJSEngine::setObjectOwnership(pending, QJSEngine::JavaScriptOwnership);
         jsArgs.append(m_engine.newQObject(pending));
@@ -395,8 +389,7 @@ bool JsDBusVirtualObject::handleMessage(const QDBusMessage& msg, const QDBusConn
     const QString member = msg.member();
     const QString iface = msg.interface();      // empty when the caller named none
 
-    // Introspection rides the same dispatch: registerVirtualObject does NOT
-    // answer org.freedesktop.DBus.Introspectable.Introspect for us.
+    // Qt does not answer Introspect for a virtual object.
     if (member == QLatin1String("Introspect") && (iface.isEmpty() || iface == kIntrospectableIface)) {
         const QString prefix = msg.path().endsWith(u'/') ? msg.path() : msg.path() + u'/';
         QStringList children;
@@ -501,8 +494,6 @@ JsDBusObject::JsDBusObject(JsDBusConnection* owner, const QString& path,
 
 JsDBusObject::~JsDBusObject()
 {
-    // Runs before the children (m_vobj) are destroyed, so the virtual object
-    // still outlives its registration while we unregister it.
     doUnregister();
 }
 

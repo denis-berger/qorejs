@@ -67,7 +67,6 @@ bool JsGattServerObject::handleMessage(const QDBusMessage& msg, const QDBusConne
     const QString member = msg.member();
     const QVariantList args = msg.arguments();
 
-    // registerVirtualObject does not answer Introspect for us.
     if (member == QLatin1String("Introspect")
         && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
         BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + m_owner->introspectXml(path)
@@ -148,8 +147,8 @@ void JsGattServer::addService(JsGattService* service)
 
 QString JsGattServer::bluezService() const
 {
-    // Tests fake BlueZ's signals on the session bus from another sender. The bus in
-    // use, not the `bus` property, which may already name the next one.
+    // Tests send BlueZ's signals on the session bus, from another sender. Not the `bus` property,
+    // which may already name the next one.
     return usedBus() == QLatin1String("session") ? QString() : QStringLiteral("org.bluez");
 }
 
@@ -311,7 +310,6 @@ QString JsGattServer::introspectXml(const QString& at) const
             "<signal name=\"PropertiesChanged\"><arg type=\"s\"/><arg type=\"a{sv}\"/>"
             "<arg type=\"as\"/></signal></interface>");
     }
-    // Child nodes, one level down.
     const QString prefix = at + QLatin1Char('/');
     QSet<QString> children;
     for (auto it = m_byPath.cbegin(); it != m_byPath.cend(); ++it) {
@@ -360,8 +358,8 @@ void JsGattServer::onPropertiesChanged(const QDBusMessage& msg)
         report(msg.path(), it->toBool());
 }
 
-// A central with a fresh random address (every phone) has no device object
-// yet: BlueZ creates it already connected.
+// A central with a random address, as every phone has, is unknown to BlueZ: its device object is
+// created connected.
 void JsGattServer::onInterfacesAdded(const QDBusMessage& msg)
 {
     if (msg.signature() != QLatin1String("oa{sa{sv}}"))

@@ -98,7 +98,7 @@ QTcpSocket* JsTcpServer::nextPendingConnection()
         return next;
     sock->setParent(nullptr);
     // Wrapped here and not by the return: only an object its engine knows can be
-    // pinned while the connection is up (see gc-pin.h).
+    // pinned while the connection is up.
     if (QQmlEngine* engine = engineOf(this))
         engine->newQObject(sock);
     sock->holdWhileConnected();

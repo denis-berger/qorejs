@@ -13,8 +13,7 @@
 thread_local EventTracker* JsLowEnergyService::s_tracker = nullptr;
 
 // -----------------------------------------------------------------------------
-// Lifetime: retained while a discoverDetails() is in flight so the loop (and
-// the pending reply) survives; released on the terminal state change.
+// A discoverDetails() keeps the process and this object until its last state.
 
 void JsLowEnergyService::retainTracker()
 {
@@ -104,7 +103,7 @@ JsLowEnergyService::~JsLowEnergyService()
 }
 
 // -----------------------------------------------------------------------------
-// Handles: compared as Qt does, by the attribute's handle. Few enough for a list.
+// Compared as Qt does, by the attribute's handle. Few enough for a list.
 
 JsLowEnergyCharacteristic* JsLowEnergyService::handleOf(const QLowEnergyCharacteristic& c)
 {
@@ -130,12 +129,10 @@ JsLowEnergyDescriptor* JsLowEnergyService::handleOf(const QLowEnergyDescriptor& 
 
 // -----------------------------------------------------------------------------
 
-// Qt 6.8 BlueZ D-Bus: SkipValueDiscovery queues no reads of its own, then
-// flags the LAST job of the controller-wide GATT queue as its end. Called
-// from a characteristicRead/Written handler, that queue still holds the
-// finished job (popped after the emit), so the flag lands on it and the
-// service never reaches RemoteServiceDiscovered. Defer to the loop, past
-// the pop. (A read/write issued just before still races — documented.)
+// SkipValueDiscovery queues no reads, so Qt 6.8 marks the last job of the controller's GATT queue as
+// its end. In a handler of characteristicRead or characteristicWritten that is the job that has just
+// finished, and the discovery would never end. A turn later it is gone. A read or write that was
+// issued just before can still get in the way.
 void JsLowEnergyService::discoverDetails(int mode)
 {
     retainTracker();
@@ -153,7 +150,7 @@ QVariantList JsLowEnergyService::characteristics() const
     QVariantList out;
     const auto chars = m_svc->characteristics();
     for (const auto& c : chars) {
-        // const_cast: makes the handle on first use
+        // It makes the handle on first use.
         if (auto* h = const_cast<JsLowEnergyService*>(this)->handleOf(c))
             out.append(QVariant::fromValue(h));
     }

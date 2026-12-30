@@ -7,9 +7,7 @@
 
 #include "js-args.h"
 
-// JS-facing wrapper for QSaveFile. Subclasses QSaveFile directly and
-// re-exposes write methods plus the commit/cancelWriting atomics as
-// Q_INVOKABLE. Uses QIODevice.WriteOnly from js-io-device.h for open mode.
+// QSaveFile with its plain methods made callable.
 class JsSaveFile : public QSaveFile {
     Q_OBJECT
 

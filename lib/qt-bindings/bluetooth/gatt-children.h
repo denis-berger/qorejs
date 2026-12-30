@@ -15,8 +15,7 @@ public:
 
     const QList<Child*>& list() const { return m_list; }
 
-    // A child made with `new` is JavaScript-owned: without a parent the garbage
-    // collector would take it out of the tree.
+    // Without a parent the garbage collector would take a child made with `new` out of the tree.
     void add(Child* child)
     {
         if (insert(child) && !child->parent())
@@ -44,9 +43,8 @@ private:
         return static_cast<GattChildren*>(p->data);
     }
 
-    // Null when the engine does not know the element type (a push() from a script
-    // that never imported Qore.Bluetooth). Runs while a QML document is being
-    // created, too early for setParent().
+    // Null when the engine does not know the type (a push() from a script that never imported
+    // Qore.Bluetooth). Runs while a QML document is being created, too early for setParent().
     static void append(QQmlListProperty<Child>* p, Child* child)
     {
         if (!self(p)->insert(child))

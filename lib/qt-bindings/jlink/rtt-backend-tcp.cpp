@@ -49,7 +49,6 @@ bool TcpBackend::open(const QVariantMap& opts, QString* err)
         return false;
     }
 
-    // A JS object's keys arrive as strings, so parse rather than assume.
     m_ports.clear();
     for (auto it = ports.constBegin(); it != ports.constEnd(); ++it) {
         bool okKey = false;
@@ -77,9 +76,7 @@ bool TcpBackend::open(const QVariantMap& opts, QString* err)
     m_fatalEmitted = false;
     m_downReason.clear();
 
-    // Connect synchronously so open()'s bool return is meaningful — it matches
-    // the jlink transport's inherently synchronous shape, and lets a caller do
-    // `if (!s.open(...)) exit(1)`.
+    // Connects before it returns, as the other backend does: the caller gets a true or a false.
     for (auto it = m_ports.constBegin(); it != m_ports.constEnd(); ++it) {
         const int channel = it.key();
         const int port = it.value();
@@ -121,11 +118,9 @@ void TcpBackend::onSocketDown(int channel, const QString& why)
     if (m_closing || m_fatalEmitted)
         return;
 
-    // One dead channel is fatal for the whole session: openocd's rtt servers
-    // die as a unit when the target or the debug session goes away, and a
-    // half-live session whose log pane is silently dead while the shell still
-    // works is worse than one clear error the UI can show. But the log's last lines,
-    // the ones that say why, may still be on their way.
+    // openocd's servers end together, when the target or the debug session goes. One clear error is
+    // better than a log pane that is dead without a word. But the last lines of the log, the ones
+    // that say why, may still be on their way.
     if (m_downReason.isEmpty()) {
         m_downReason = QStringLiteral("rtt: channel %1: %2").arg(channel).arg(why);
         m_lastWords.start();

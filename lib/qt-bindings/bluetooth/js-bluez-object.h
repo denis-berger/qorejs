@@ -12,26 +12,17 @@
 
 class EventTracker;
 
-// Base of the BlueZ D-Bus elements (LEAdvertisement, GattServer,
-// PairingAgent): an object tree this process exports and registers with a
-// BlueZ manager. `active` is the wish; a state machine (Idle / Registering /
-// Registered / Unregistering) follows BlueZ and reconciles the two. Failures
-// — validate(), the export, a BlueZ error — emit errorOccurred(message) and
-// drop `active` back to false; nothing throws (a QML-created element's
-// setter has no engine to throw on). Retains the EventTracker and is
-// GC-pinned from register until back to Idle.
+// Base of the elements that export an object tree and register it with a BlueZ manager. `active` is
+// the wish, a state machine follows BlueZ and brings the two together. A failure emits
+// errorOccurred(message) and drops `active`; nothing throws, since a QML element has no engine to
+// throw in. From the registration until it is Idle again it keeps the process and itself.
 //
-// Subclasses provide the export and the manager calls; QML-created ones
-// register at componentComplete, JS-created ones as soon as `active` is set.
-// `adapter`, `bus` and what a subclass passes to restart() belong to a
-// registration: a change while there is one unregisters it where it is and
-// registers anew.
+// A QML element registers when it is complete, one made in JS as soon as `active` is set. A change
+// of `adapter`, `bus` or what else a registration was made with unregisters it and registers anew.
 //
-// bluetoothd restarting forgets every registration. Once registered, the
-// element watches org.bluez: when its owner goes, the state becomes Lost
-// (`registered` false, `active` kept, the export and the tracker kept), and
-// when org.bluez is owned again it registers anew. A FIRST activation without
-// BlueZ still fails (errorOccurred, `active` false).
+// bluetoothd forgets every registration when it restarts. A registered element watches org.bluez:
+// it is Lost when the owner of the name goes, keeps `active` and the export, and registers again
+// when the name is back. The first registration without BlueZ fails.
 class JsBluezObject : public QObject, public QQmlParserStatus {
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
@@ -75,9 +66,8 @@ protected:
     // Lost: was registered, bluetoothd went away; waits for it to come back.
     enum State { Idle, Registering, Registered, Unregistering, Lost };
 
-    // Subclass hooks. The base calls registerCalls() in sequence (a failure
-    // after the first sends unregisterCall() before failing), and
-    // unexportObjects() once BlueZ has let go.
+    // For the subclass. The registerCalls() go out one after the other; when one after the first
+    // fails, unregisterCall() follows. unexportObjects() comes when BlueZ has let go.
     virtual QString validate() const { return QString(); }
     virtual bool exportObjects(QString* err) { Q_UNUSED(err); return true; }
     virtual void unexportObjects() {}
@@ -86,23 +76,21 @@ protected:
     virtual void stateChanged() {}      // after every transition
 
     void setPath(const QString& p) { m_path = p; }
-    // A property a registration was made with has changed.
+    // After a change of what a registration was made with.
     void restart();
-    // The adapter's object, of the registration there is or is being made.
+    // Of the registration there is or is being made.
     QString adapterPath() const { return QStringLiteral("/org/bluez/") + m_usedAdapter; }
-    // Every subclass destructor calls this: unregister (fire and forget) and
-    // unexport while the subclass hooks still exist.
+    // Every subclass calls it in its destructor, while its hooks still exist.
     void shutdown();
     State state() const { return m_state; }
-    // The bus the objects are (or will be) exported on.
+    // Of the export there is, or of the next.
     QDBusConnection connection() const;
     QString usedBus() const { return m_exported ? m_exportedBus : m_bus; }
     QDBusMessage managerCall(const QString& path, const QString& iface,
                              const QString& method) const;
     void fail(const QString& message);
-    // BlueZ called Release: the export goes a turn later (we are inside its
-    // handleMessage), `active` drops, released() fires. While registered this
-    // waits kReleaseGraceMs first: bluetoothd also releases on its way down.
+    // BlueZ called Release. The export goes a turn later, since this runs inside of it. While it is
+    // registered this waits kReleaseGraceMs first: bluetoothd also releases on its way down.
     void bluezReleased();
 
 private:

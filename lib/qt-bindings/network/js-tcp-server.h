@@ -8,13 +8,9 @@
 class EventTracker;
 class JsTcpSocket;
 
-// JS-facing QTcpServer wrapper. Retains the auto-quit tracker while
-// listening so scripts don't auto-quit prematurely. A connection handed out by
-// nextPendingConnection() is the script's: it holds the loop itself and outlives
+// QTcpServer for scripts. It keeps the process while it listens. Its connections are JsTcpSockets;
+// one that nextPendingConnection() handed out is the script's, keeps the process itself and outlives
 // the server.
-//
-// incomingConnection() is overridden to create JsTcpSocket instances
-// so accepted connections get the full wrapper surface.
 class JsTcpServer : public QTcpServer {
     Q_OBJECT
     QML_NAMED_ELEMENT(TcpServer)
@@ -65,5 +61,5 @@ private:
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
     AcceptGuard m_guard { this };
-    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while retained
 };

@@ -14,8 +14,7 @@ class JsGattAttribute;
 class JsGattServer;
 class JsGattService;
 
-// The exported tree: one virtual object on the root path with SubPath, so
-// every service / characteristic / descriptor path dispatches here.
+// The whole tree in one object: it is registered for the root path and all below.
 class JsGattServerObject : public QDBusVirtualObject {
     Q_OBJECT
 public:
@@ -27,26 +26,13 @@ private:
     JsGattServer* m_owner;
 };
 
-// GattServer — a BLE GATT server (peripheral) straight through BlueZ D-Bus:
-// a GATT application registered with the adapter's GattManager1. Qt 6.8's
-// peripheral role on BlueZ reports no connect, no subscribe and no per-read
-// event. Same rules as lib/bluez-gatt.js (plans/025-bluetooth.md). Advertise it
-// with an LEAdvertisement (type "peripheral", serviceUuids).
+// A GATT server, registered with BlueZ's GattManager1: Qt's peripheral on BlueZ tells of no
+// connection, no subscription and no read. The rules are those of lib/bluez-gatt.js
+// (plans/025-bluetooth.md). It does not advertise, that takes an LEAdvertisement.
 //
-//   GattServer {
-//       active: true
-//       onConnectionChanged: (address, connected) => ...
-//       GattService { uuid: "fff0"; GattCharacteristic { ... } }
-//   }
-//
-// `active` / `registered` / errorOccurred: JsBluezObject. The tree (see
-// js-gatt-elements.h) is exported when it registers; services added later
-// wait for the next registration. connectionChanged reports Device1
-// Connected on this adapter — any link, also one this host opened as a
-// central; a phone's fresh random address arrives as InterfacesAdded.
-// `connections` lists the connected addresses, those from before the server
-// registered included. When bluetoothd goes, so do the links and the
-// subscriptions: `connections` is empty then and `notifying` false.
+// connectionChanged() reports Device1.Connected on the adapter, for any link, also one that this
+// host opened. `connections` has those from before the registration too. When bluetoothd goes, so do
+// the links and the subscriptions.
 class JsGattServer : public JsBluezObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(GattServer)
@@ -62,7 +48,6 @@ public:
     Q_INVOKABLE void addService(JsGattService* service);
     QStringList connections() const { return m_connections; }
 
-    // For the exported object.
     bool isRoot(const QString& path) const { return path == this->path(); }
     QObject* objectAt(const QString& path) const { return m_byPath.value(path); }
     QVariant managedObjects() const;

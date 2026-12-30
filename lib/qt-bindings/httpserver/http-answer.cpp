@@ -30,7 +30,7 @@ private:
     qint64 m_size;
 };
 
-// {name: value} -> headers. A Content-Type given here wins over one already set.
+// { name: value }. A Content-Type in there wins over one already set.
 void addHeaders(QHttpHeaders& headers, const QJSValue& object)
 {
     QJSValueIterator it(object);
@@ -151,8 +151,7 @@ QHttpServerResponse toResponse(QQmlEngine& engine, JsCaller& call, const QJSValu
     if (const auto bytes = bytesOf(value))
         return QHttpServerResponse(QByteArray("application/octet-stream"), *bytes, SC::Ok);
 
-    // Response descriptor {status, body, headers, type}? Detected by the presence
-    // of any reserved key; an object without one, and any array, is JSON.
+    // A descriptor has at least one of these keys. Any other object and any array is JSON.
     const auto has = [&value](const char* key) {
         return !value.property(QString::fromLatin1(key)).isUndefined();
     };

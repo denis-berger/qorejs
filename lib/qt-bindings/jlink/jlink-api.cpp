@@ -19,8 +19,7 @@ const char* const kRequired[] = {
     "RTTERMINAL_Control", "RTTERMINAL_Read", "RTTERMINAL_Write",
 };
 
-// The DLL's diagnostics, which would otherwise land on stdout and shred a TUI's
-// alt-screen (plan §D6). Free functions, since these are plain C callbacks.
+// C callbacks for the library's messages.
 void jlinkErrorOut(const char* msg)
 {
     qCWarning(lcJlink, "libjlinkarm: %s", msg ? msg : "(null)");
@@ -49,16 +48,14 @@ QString JlinkApi::explicitPathFor(const QString& explicitPath)
 
 QStringList JlinkApi::searchPaths(const QString& explicitPath)
 {
-    // An explicitly named library is the WHOLE search — never a first guess we
-    // quietly abandon. See the header comment on load().
+    // A path that was named is the whole search, see load().
     const QString pinned = explicitPathFor(explicitPath);
     if (!pinned.isEmpty())
         return {pinned};
 
     QStringList out;
 
-    // $SEGGER_JLINK_PATH / $JLINK_PATH — an installation DIRECTORY. A hint,
-    // not a pin: these commonly point at an install that may have moved.
+    // Folders of an installation. Hints only, they may point to one that has moved.
     for (const char* var : {"SEGGER_JLINK_PATH", "JLINK_PATH"}) {
         const QByteArray dir = qgetenv(var);
         if (!dir.isEmpty())
@@ -66,13 +63,11 @@ QStringList JlinkApi::searchPaths(const QString& explicitPath)
                 QStringLiteral("libjlinkarm.so"));
     }
 
-    // Bare soname — honours ld.so.conf / LD_LIBRARY_PATH, which covers the
-    // .deb install. QLibrary expands this to libjlinkarm.so itself.
+    // The .deb is found this way (ld.so.conf, LD_LIBRARY_PATH).
     out << QStringLiteral("jlinkarm");
 
-    // The versioned /opt install, newest first. Descending sort puts
-    // JLink_V924a ahead of the bare JLink symlink and of older versions.
-    // Depth 1 only, which keeps the 32-bit x86/ subdir out of the running.
+    // The newest first: JLink_V924a before older ones and before the link JLink. Not the folders
+    // below, x86/ has 32 bits.
     QDir segger(QStringLiteral("/opt/SEGGER"));
     if (segger.exists()) {
         const auto dirs = segger.entryList({QStringLiteral("JLink*")},
@@ -86,7 +81,6 @@ QStringList JlinkApi::searchPaths(const QString& explicitPath)
         }
     }
 
-    // Last resort, the conventional prefixes.
     out << QStringLiteral("/usr/lib/libjlinkarm.so")
         << QStringLiteral("/usr/local/lib/libjlinkarm.so");
 
@@ -96,8 +90,6 @@ QStringList JlinkApi::searchPaths(const QString& explicitPath)
 
 void* JlinkApi::resolve(const char* base)
 {
-    // Try both prefixes — see the header comment. Verified on V9.24.1:
-    // RTTERMINAL_* is JLINK_-only, the rest carry both.
     for (const char* prefix : {"JLINK_", "JLINKARM_"}) {
         const QByteArray sym = QByteArray(prefix) + base;
         if (void* p = reinterpret_cast<void*>(m_lib->resolve(sym.constData())))
@@ -126,11 +118,7 @@ bool JlinkApi::load(const QString& explicitPath)
 
     bool opened = false;
     for (const QString& c : candidates) {
-        // For anything that looks like a path rather than a bare soname, check
-        // existence first. QLibrary also probes a lib-prefixed variant of the
-        // name, so its errorString for a missing /a/b/libfoo.so ends up naming
-        // /a/b/liblibfoo.so — accurate for its last attempt, but misleading as
-        // the message a user sees.
+        // QLibrary would name a file that nobody asked for, /a/b/liblibfoo.so.
         if (c.contains(QLatin1Char('/')) && !QFileInfo::exists(c)) {
             tried << c;
             continue;
@@ -151,15 +139,12 @@ bool JlinkApi::load(const QString& explicitPath)
                       : QStringLiteral("libjlinkarm.so could not be loaded from the "
                                        "explicitly requested path %1")
                             .arg(pinned);
-        // Deliberately not logged: absence is an ordinary runtime state, and
-        // errorString is how a caller learns about it. Logging here would print
-        // on every open() retry.
+        // Not logged: there may just be no library, and errorString tells.
         return false;
     }
 
     m_path = m_lib->fileName();
 
-    // Required entry points — name the first missing one, don't just fail.
     for (const char* base : kRequired) {
         if (!resolve(base)) {
             m_error = QStringLiteral(
@@ -207,9 +192,7 @@ bool JlinkApi::load(const QString& explicitPath)
 
     m_loaded = true;
     m_error.clear();
-    // Deliberately silent on success: a TUI shares fd 1 with its own escape
-    // sequences (§D6), and the bound path is available as jlinkLibraryPath()
-    // for a status bar that wants to show it.
+    // Nothing is printed: a TUI shares the terminal.
     return true;
 }
 
@@ -219,8 +202,7 @@ void JlinkApi::installOutputHandlers()
         m_fns.setErrorOut(&jlinkErrorOut);
     if (m_fns.setWarnOut)
         m_fns.setWarnOut(&jlinkWarnOut);
-    // Belt and braces: even with both handlers installed, some builds write a
-    // log file to the CWD unless one is named explicitly.
+    // Some versions write a log file into the current folder unless one is named.
     if (m_fns.setLogFile)
         m_fns.setLogFile("/dev/null");
 }

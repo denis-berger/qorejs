@@ -35,11 +35,8 @@ QString JsBluetoothDevice::deviceUuid() const{ return m_info.deviceUuid().toStri
 int     JsBluetoothDevice::rssi() const      { return m_info.rssi(); }
 bool    JsBluetoothDevice::isValid() const   { return m_info.isValid(); }
 
-// Values are HEX STRINGS, not ArrayBuffers: a QByteArray nested inside a
-// QVariant does not reliably auto-convert at the V4 boundary (the
-// binary-data rule covers direct returns/signal args only), and advertising
-// payloads are short binary blobs a hex rendering serves better anyway.
-// Duplicate company ids are last-wins (Qt's QMultiHash flattening).
+// Hex strings: a QByteArray inside of a QVariantMap does not always reach JS as an ArrayBuffer. Of
+// two entries for one company the last one counts, as Qt has it.
 QVariantMap JsBluetoothDevice::manufacturerData() const
 {
     QVariantMap out;
@@ -50,8 +47,6 @@ QVariantMap JsBluetoothDevice::manufacturerData() const
     return out;
 }
 
-// Same shape as manufacturerData(): a QByteArray nested in a QVariantMap
-// does not reliably reach JS as an ArrayBuffer, so values are hex.
 QVariantMap JsBluetoothDevice::serviceData() const
 {
     QVariantMap out;

@@ -7,10 +7,8 @@
 thread_local EventTracker* JsLowEnergyController::s_tracker = nullptr;
 
 // -----------------------------------------------------------------------------
-// Lifetime: retained while the controller is outside UnconnectedState (the
-// state edge, not the connectToDevice() call — Qt ignores a connect while
-// already connecting), so an in-flight connect/disconnect and the signal
-// delivery survive a script that drops its last reference.
+// Any state but UnconnectedState keeps the process and this object, also when the script has dropped
+// it. The state counts, not the call: Qt ignores a connect while it is connecting.
 
 void JsLowEnergyController::retainTracker()
 {
@@ -89,7 +87,7 @@ QObject* JsLowEnergyController::createServiceObject(const QString& uuid)
 
     QLowEnergyService* svc = m_ctrl->createServiceObject(id);
     if (!svc)
-        return nullptr;   // unknown uuid or disconnected — surfaces as JS null
+        return nullptr;   // unknown uuid or not connected
     auto* handle = new JsLowEnergyService(svc, this);
     m_services.insert(id, handle);
     return handle;

@@ -9,18 +9,15 @@
 
 namespace {
 
-// Poll ladder. Ten wakeups a second when idle, ~100 under traffic — matched to
-// what a terminal can usefully repaint.
+// What a terminal can use: about 100 polls a second under traffic, ten when idle.
 constexpr int kMaxInterval        = 100;
 constexpr int kEmptyTicksToBackoff = 20;
 
-// Per-tick drain: keep pulling from a channel while it fills the buffer, so a
-// busy channel empties in one tick — but cap it, or a firehose starves the
-// event loop and the UI stops repainting.
+// A channel is read until it is empty, but only so often per poll: the event loop has to run too.
 constexpr int kReadBufSize     = 4096;
 constexpr int kMaxDrainPerTick = 16;
 
-// A USB hiccup is real and transient; a run of them on every channel is not.
+// One failed read is a USB hiccup.
 constexpr int kFatalErrStreak = 3;
 
 // Input the target has not taken yet: how much, and for how long without any progress.
@@ -135,10 +132,7 @@ bool JLinkBackend::open(const QVariantMap& opts, QString* err)
         return false;
     }
 
-    // OpenEx returns NULL on success on modern DLLs, but older ones declared it
-    // void — in which case the return register holds garbage. IsOpen() is the
-    // authoritative test either way; the string is read ONLY for the error
-    // message, and only when it is safe to.
+    // The text is garbage in older libraries, see FnOpenEx.
     const char* openErr = f.openEx(nullptr, nullptr);
     if (!f.isOpen()) {
         QString detail;
@@ -172,10 +166,8 @@ bool JLinkBackend::open(const QVariantMap& opts, QString* err)
         return false;
     }
 
-    // nullptr = auto-search for the RTT control block. This is the common case
-    // and it dodges the RttStart struct entirely — whose layout is the one place
-    // a wrong guess would corrupt memory, so the plugin does not guess it. A
-    // caller-supplied control block address is deliberately not supported yet.
+    // nullptr: the library searches for the control block. Its address could be given in a struct,
+    // but the layout of that would be a guess, and a wrong one corrupts memory.
     if (opts.value(QStringLiteral("rttControlBlock")).toULongLong() != 0) {
         *err = QStringLiteral("'rttControlBlock' is not supported yet; omit it to "
                               "let the probe search for the control block");
@@ -257,10 +249,7 @@ void JLinkBackend::tick()
 
             sawBytes = true;
             emit dataRead(channel, QByteArray(buf, n));
-            // The handler runs synchronously and may well have closed the
-            // session (a UI quitting on a key, a script calling close() from a
-            // data handler). Everything below this point would then be talking
-            // to a shut DLL.
+            // A handler may have closed the session, and with it the library.
             if (!m_open)
                 return;
 
@@ -269,8 +258,7 @@ void JLinkBackend::tick()
         }
     }
 
-    // The probe can go away between reads — an unplug shows up here, not as a
-    // read error.
+    // An unplugged probe shows up here, not as a failed read.
     if (!f.isOpen() || (f.isConnected && !f.isConnected())) {
         goFatal(QStringLiteral("the J-Link probe disconnected"));
         return;
@@ -342,7 +330,6 @@ qint64 JLinkBackend::write(int down, const QByteArray& data)
             m_unsent.remove(down);
     }
 
-    // A keystroke should echo now, not after the backoff runs out.
     m_emptyTicks = 0;
     if (m_timer.isActive() && m_timer.interval() != m_baseInterval)
         m_timer.setInterval(m_baseInterval);
@@ -359,8 +346,7 @@ void JLinkBackend::shutdownLink()
 
     auto& api = JlinkApi::instance();
     const auto& f = api.fns();
-    // Best-effort: the probe may already be gone, which is exactly when this
-    // runs.
+    // The probe may be gone, which is why this runs then.
     f.rttControl(jlink::RttCmdStop, nullptr);
     f.close();
     api.releaseSession();

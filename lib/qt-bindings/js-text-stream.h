@@ -6,11 +6,9 @@
 #include <QStringConverter>
 #include <QTextStream>
 
-// JS-facing wrapper for QTextStream. QTextStream is not a QIODevice — it
-// operates on one, and holds a bare pointer to it. The device is not the stream's: a
-// script goes on using it, and may put several streams on it. So the stream holds the
-// script's value of it, which keeps the garbage collector off, and lets go of a device
-// that is destroyed.
+// QTextStream. It has a bare pointer to its device, which is not its own: a script goes on using it,
+// and may put several streams on it. So this holds the script's value of the device, which keeps the
+// garbage collector off, and lets go of a device that is destroyed.
 class JsTextStream : public QObject {
     Q_OBJECT
 

@@ -34,8 +34,7 @@ bool StaticMount::covers(const QString& path) const
 
 // -----------------------------------------------------------------------------
 
-// Does an Accept-Encoding header admit gzip? A token list with optional
-// q-values; "gzip;q=0" (and "*;q=0" without gzip) refuses it.
+// "gzip;q=0" refuses it, and so does "*;q=0" without gzip.
 static bool acceptsGzip(const QByteArray& header)
 {
     bool star = false;
@@ -81,11 +80,8 @@ bool StaticMount::serve(const QString& path, const QHttpServerRequest& request,
     if (file.isDir())
         file.setFile(QDir(full).filePath(QStringLiteral("index.html")));
 
-    // A precompressed sibling (<file>.gz) goes out as Content-Encoding: gzip to a
-    // client that accepts it — also when the plain file is absent (a gz-only
-    // deploy saves flash; every browser sends Accept-Encoding: gzip). A sibling
-    // OLDER than its plain file is stale (the file was replaced, the .gz left
-    // behind) and is ignored.
+    // <file>.gz instead of the file, also when there is no plain one. A .gz older than its plain
+    // file was left behind when that was replaced.
     const QFileInfo gz(file.filePath() + QStringLiteral(".gz"));
     const bool gzFresh = gz.isFile()
         && (!file.isFile() || gz.lastModified() >= file.lastModified());
@@ -108,10 +104,7 @@ bool StaticMount::serve(const QString& path, const QHttpServerRequest& request,
         return true;
     }
 
-    // Conditional requests: without a validator a reload refetches every asset
-    // whole (the WUI shell page is no-store by design; its JS/CSS must not be).
-    // The ETag is mtime+size — an edit changes it, so a stale cache is never
-    // served. The gzip representation gets its own (-gz): a different body.
+    // An edit changes the ETag. The .gz has its own: another body.
     const QDateTime mtime = sent.lastModified().toUTC();
     const QByteArray etag = QStringLiteral("\"%1-%2%3\"")
                                 .arg(mtime.toSecsSinceEpoch())
@@ -119,10 +112,8 @@ bool StaticMount::serve(const QString& path, const QHttpServerRequest& request,
                                 .arg(useGz ? QStringLiteral("-gz") : QString()).toLatin1();
     QHttpHeaders h;
     h.append(WellKnown::ETag, etag);
-    // Always revalidate (never a stale max-age): cheap 304s, and an embedded
-    // device's file is its own truth.
+    // Always ask: a 304 is cheap, and a max-age would serve what is no longer there.
     h.append(WellKnown::CacheControl, "no-cache");
-    // Caches must key on Accept-Encoding wherever both can go out.
     if (gzFresh)
         h.append(WellKnown::Vary, "Accept-Encoding");
 
@@ -133,8 +124,7 @@ bool StaticMount::serve(const QString& path, const QHttpServerRequest& request,
         return true;
     }
 
-    // The type of a compressed file is the plain one's, by its name
-    // (application/wasm matters: instantiateStreaming refuses anything else).
+    // By the name of the plain file. instantiateStreaming() refuses anything but application/wasm.
     const QMimeDatabase db;
     const QMimeType type = useGz
         ? db.mimeTypeForFile(file.fileName(), QMimeDatabase::MatchExtension)

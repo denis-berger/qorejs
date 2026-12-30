@@ -17,33 +17,14 @@ class JsBluezRequest;
 class JsGattCharacteristic;
 class JsGattService;
 
-// The pieces of a GattServer (js-gatt-server.h): BlueZ's GattService1 /
-// GattCharacteristic1 / GattDescriptor1, lowerCamel. BlueZ's gatt-api doc is
-// the manual. Same rules as lib/bluez-gatt.js (plans/025-bluetooth.md).
-//
-//   GattService {
-//       uuid: "fff0"
-//       GattCharacteristic {
-//           uuid: "fff1"; flags: ["read", "notify"]
-//           value: [counter]                  // a binding; pushed while subscribed
-//           onWriteRequested: (request) => ...
-//           GattDescriptor { uuid: "2901"; value: "counter" }
-//       }
-//   }
-//
-// Values take an ArrayBuffer, a typed array, an array of byte values or a
-// string (UTF-8 text); `value` reads back as an ArrayBuffer. UUIDs take the
-// 16/32-bit short form or a full one. The tree (uuids, flags, children) is
+// The pieces of a GattServer: BlueZ's GattService1, GattCharacteristic1 and GattDescriptor1. How to
+// use them: docs/qorejs/06-qore-namespace.md, "GATT server". The tree (uuids, flags, children) is
 // read when the server registers; `value` stays live.
 
-// Readable / writable attribute: characteristic or descriptor.
-//   readRequested(request)  — answer with request.resolve(bytes) (the WHOLE
-//       value; the offset is applied here), reject(name), or defer(); no
-//       answer serves `value`.
-//   writeRequested(request) — request.value holds the bytes; no answer (or
-//       resolve()) stores them into `value` (splicing at request.offset);
-//       reject(name) refuses. With request.prepareAuthorize BlueZ only asks
-//       (flag "authorize"): nothing is stored, the write itself follows.
+// What a characteristic and a descriptor share. Without an answer readRequested(request) serves
+// `value`, and writeRequested(request) stores the bytes there. An answer to a read is the whole
+// value, the offset is applied here. With request.prepareAuthorize BlueZ only asks, and the write
+// itself follows.
 class JsGattAttribute : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
@@ -64,14 +45,13 @@ public:
     QString path() const { return m_path; }
 
     QByteArray bytes() const { return m_value; }
-    // Export bookkeeping, set by the server.
+    // Called by the server.
     void attach(const QString& path, const QDBusConnection& conn);
     void detach();
     bool isAttached() const { return m_attached; }
 
     virtual QString interfaceName() const { return QString(); }
     virtual QVariantMap dbusProperties() const;
-    // ReadValue / WriteValue (+ StartNotify / StopNotify on a characteristic).
     virtual bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn);
 
 signals:
@@ -107,10 +87,8 @@ private:
     QPointer<JsGattCharacteristic> m_characteristic;
 };
 
-// `notifying` follows the central's subscription (StartNotify / StopNotify);
-// while it is true every `value` change goes out as a notification /
-// indication. notify(value) pushes even an unchanged value. BlueZ adds the
-// CCCD (0x2902) itself for notify / indicate — don't declare it.
+// While a central is subscribed (`notifying`) every change of `value` goes out as a notification or
+// an indication. BlueZ adds the descriptor 0x2902 for that itself.
 class JsGattCharacteristic : public JsGattAttribute {
     Q_OBJECT
     QML_NAMED_ELEMENT(GattCharacteristic)
@@ -126,8 +104,8 @@ public:
     const QList<JsGattDescriptor*>& descriptorList() const { return m_descriptors.list(); }
     void setService(JsGattService* s);
 
-    // Store `value` (when given) and push it while subscribed; returns
-    // whether it went out.
+    // Stores `value`, if given, and sends it even when it is the same. False when nobody is
+    // subscribed.
     Q_INVOKABLE bool notify(const QVariant& value = QVariant());
     Q_INVOKABLE void addDescriptor(JsGattDescriptor* descriptor);
 

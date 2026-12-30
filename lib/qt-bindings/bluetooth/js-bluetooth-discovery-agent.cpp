@@ -7,9 +7,7 @@
 thread_local EventTracker* JsBluetoothDiscoveryAgent::s_tracker = nullptr;
 
 // -----------------------------------------------------------------------------
-// Lifetime: retained while a discovery is active (start -> finished /
-// canceled / errorOccurred / stop), so a scan outlives the script line that
-// started it even if nothing else holds a reference.
+// A scan keeps the process and this object, also when the script has dropped it.
 
 void JsBluetoothDiscoveryAgent::retainTracker()
 {
@@ -115,8 +113,7 @@ void JsBluetoothDiscoveryAgent::start(int methods)
 void JsBluetoothDiscoveryAgent::stop()
 {
     QBluetoothDeviceDiscoveryAgent::stop();
-    // canceled() will fire and release; release here too for the idle-stop
-    // no-op case (guarded, so no double release).
+    // Nothing may be running, and then no canceled() comes.
     releaseTracker();
 }
 

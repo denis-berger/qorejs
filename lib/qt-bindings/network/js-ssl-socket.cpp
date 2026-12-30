@@ -72,7 +72,6 @@ QVariantMap JsSslSocket::peerCertificate() const
     const QSslCertificate c = QSslSocket::peerCertificate();
     if (c.isNull())
         return m;
-    // subjectInfo/issuerInfo return QStringList; .value(0) is "" if absent.
     m.insert(QStringLiteral("serialNumber"),  c.serialNumber());
     m.insert(QStringLiteral("subjectCN"),     c.subjectInfo(QSslCertificate::CommonName).value(0));
     m.insert(QStringLiteral("issuerCN"),      c.issuerInfo(QSslCertificate::CommonName).value(0));
@@ -122,7 +121,7 @@ bool JsSslSocket::setPrivateKeyFromFile(const QString& path, const QString& algo
     return true;
 }
 
-// --- tracker lifecycle (mirrors JsTcpSocket) --------------------------------
+// --- what keeps the process, as in JsTcpSocket --------------------------------
 
 void JsSslSocket::onStateChanged(QAbstractSocket::SocketState state)
 {

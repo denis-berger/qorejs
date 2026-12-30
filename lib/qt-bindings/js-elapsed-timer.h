@@ -3,11 +3,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 
-// Monotonic stopwatch — Python `time.monotonic`/`perf_counter`,
-// Node `performance.now`. V4 has only wall-clock `Date.now()`; QElapsedTimer is
-// immune to system-clock changes, so it's the right tool for benchmarking and
-// timeouts. Value-type wrapped as a QObject-with-member (CLAUDE.md value-type
-// pattern, mirroring js-date-time.h).
+// QElapsedTimer, a value type: a clock that a change of the system's time does not touch.
 class JsElapsedTimer : public QObject {
     Q_OBJECT
 

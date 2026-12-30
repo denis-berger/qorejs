@@ -7,16 +7,11 @@
 
 class EventTracker;
 
-// JS-facing QTcpSocket wrapper. Retains the auto-quit tracker from the start of a
-// connection to its end, whichever way it ends (refused and aborted ones too), so
-// scripts using .connect() or signalToPromise on socket signals don't auto-quit
-// prematurely. An accepted socket does the same once the script has taken it.
+// QTcpSocket for scripts. It keeps the process from the start of a connection to its end, whichever
+// way it ends (refused and aborted ones too). An accepted socket does so once the script has taken
+// it.
 //
-// QAbstractSocket's own Q_ENUMs (SocketState, SocketError,
-// NetworkLayerProtocol) reach JS through inheritance (quirk #1) and are NOT
-// mirrored. BindMode is: Qt declares `enum BindFlag` + Q_DECLARE_FLAGS with
-// no Q_ENUM/Q_FLAG at all, so there is nothing to inherit — and the JS-facing
-// name differs from Qt's too.
+// BindMode is repeated here, since Qt declares it without a Q_ENUM. The other enums are inherited.
 class JsTcpSocket : public QTcpSocket {
     Q_OBJECT
     QML_NAMED_ELEMENT(TcpSocket)
@@ -69,8 +64,7 @@ public:
 
     Q_INVOKABLE void abort() { QAbstractSocket::abort(); }
 
-    // QIODevice methods re-exposed as Q_INVOKABLE — V4 can't call plain
-    // public methods, only Q_INVOKABLE, slots, and properties.
+    // Plain methods in Qt, which scripts cannot call.
     Q_INVOKABLE QByteArray readAll()          { return toScript(QIODevice::readAll()); }
     Q_INVOKABLE QByteArray readLine()         { return toScript(QIODevice::readLine()); }
     Q_INVOKABLE bool       canReadLine() const { return QAbstractSocket::canReadLine(); }
@@ -88,5 +82,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while retained
 };

@@ -12,12 +12,8 @@
 
 #include <memory>
 
-// JS-facing wrapper over an accepted QWebSocket, the argument of a ws() handler.
-// Owns the socket (parented to this), re-exposes send()/close() as Q_INVOKABLE
-// (quirk #16: raw public methods on a returned QObject* are invisible), and
-// forwards the socket's signals as message/binaryMessage/closed for JS `.connect`.
-// Binary payloads convert QByteArray -> ArrayBuffer via the standard binding rule.
-// Once it is closed it belongs to the script: what is still called then does nothing.
+// An accepted QWebSocket, the argument of a ws() handler. It owns the socket. Once it is closed it
+// belongs to the script: what is still called then does nothing.
 class JsWebSocket : public QObject {
     Q_OBJECT
 public:
@@ -33,20 +29,15 @@ public:
     // memory at the pace of a slow peer.
     Q_INVOKABLE qint64 bytesToWrite() const;
 
-    // Sends a ping frame; the peer's reply arrives as the `pong` signal (round-
-    // trip ms). Optional payload echoed back by the peer.
+    // The answer is the signal `pong`, with the round trip in ms.
     Q_INVOKABLE void ping(const QJSValue& payload = QJSValue());
 
-    // Closes with an optional WebSocket close code (default 1000 normal) + reason,
-    // behind what is still unsent. abort() drops that and closes at once.
+    // Goes out behind what is still unsent. abort() drops that and closes at once.
     Q_INVOKABLE void close(int code = 1000, const QString& reason = QString());
     Q_INVOKABLE void abort() { if (m_socket) m_socket->abort(); }
 
-    // The byte-stream door onto this socket, for a consumer that wants a
-    // QIODevice — a Tui `Screen`'s `ttyDevice`, i.e. StreamTty. BINARY messages
-    // only; text stays on `message` as the control channel. Created once,
-    // parented here (CppOwnership); StreamTty reparents it and the device
-    // tolerates outliving this wrapper (see web-socket-device.h).
+    // The binary messages as a byte stream, see web-socket-device.h. Made once, and it may outlive
+    // this wrapper. Text stays on `message`.
     Q_INVOKABLE QObject* device();
 
     Q_INVOKABLE QString path() const { return requestUrl().path(); }
@@ -56,13 +47,9 @@ public:
         return m_socket ? m_socket->peerAddress().toString() : QString();
     }
 
-    // The upgrade request's headers, as the `setWebSocketAuth` hook saw them
-    // ({Name: value}, names as sent). This is what ties the upgrade's verdict to
-    // the connection: the hook and the `ws()` handler run at different times with
-    // nothing in common but the socket, so a handler that needs to know WHO the
-    // hook admitted (a browser's session cookie — plans/020-wui.md §9.9a gap 2) reads
-    // the same credential again here. Qt copies the handshake's headers into the
-    // accepted socket's request(), so nothing has to be stashed between the two.
+    // The headers of the upgrade request, as the setWebSocketAuth() hook saw them. The hook and the
+    // ws() handler share nothing but the socket: a handler that has to know whom the hook let in
+    // reads the credential here again.
     Q_INVOKABLE QVariantMap requestHeaders() const;
 
 signals:

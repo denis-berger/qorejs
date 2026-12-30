@@ -8,12 +8,8 @@
 
 #include "js-cryptographic-hash.h"
 
-// JS-facing wrapper for QMessageAuthenticationCode (HMAC). Same shape as
-// JsCryptographicHash: incremental (new QMessageAuthenticationCode(algo, key) +
-// addData + result) and one-shot QMessageAuthenticationCode.hash(msg, key, algo)
-// / .hashHex(...), installed as JS properties by register-all.cpp (V4 does not
-// dispatch Q_INVOKABLE statics through newQMetaObject). The algorithm values ARE
-// QCryptographicHash's — pass QCryptographicHash.Sha256.
+// QMessageAuthenticationCode (HMAC), a value type. The static functions hash() and hashHex() are
+// added in register-all.cpp, the algorithms are those of QCryptographicHash.
 //
 // Without a key there is no result: Qt would take an empty one, and a code made with
 // that proves nothing. An empty key that is meant is setKey("").

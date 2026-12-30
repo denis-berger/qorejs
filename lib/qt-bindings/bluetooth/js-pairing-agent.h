@@ -18,38 +18,14 @@ private:
     JsPairingAgent* m_owner;
 };
 
-// PairingAgent — a BlueZ pairing agent (org.bluez.Agent1) registered with
-// AgentManager1. Qt 6 has no pairing-agent API; BlueZ runs pairing itself
-// but asks an agent for every user decision. Same policy as
-// lib/bluez-agent.js (plans/025-bluetooth.md, pairing agent).
+// A pairing agent (org.bluez.Agent1), which Qt does not have: BlueZ asks it for every decision of the
+// user. The rules are those of lib/bluez-agent.js (plans/025-bluetooth.md, pairing agent). How to
+// use it: docs/qorejs/06-qore-namespace.md, "Pairing agent".
 //
-//   PairingAgent {
-//       capability: "DisplayOnly"
-//       defaultAgent: true                  // decides INCOMING pairing
-//       active: true
-//       onPasskeyDisplayed: (address, passkey, entered) => console.log(passkey)
-//       onConfirmationRequested: (request) => request.resolve(true)
-//   }
+// A request without an answer is refused, so nothing pairs that nobody approved. The exceptions are
+// a fixed `passkey` (0 or more) and `pinCode`.
 //
-// `active` / `registered` / errorOccurred: JsBluezObject. capability (BlueZ
-// negotiates the method from it): "DisplayOnly", "DisplayYesNo",
-// "KeyboardOnly", "NoInputNoOutput", "KeyboardDisplay" (default).
-//
-// Requests carry a JsBluezRequest (address, passkey, uuid): answer with
-// resolve(...) / reject(name) or defer(). Unanswered, a request is REJECTED
-// (org.bluez.Error.Rejected) — pairing nobody approved never succeeds by
-// default — except passkeyRequested / pinCodeRequested with a fixed
-// `passkey` (>= 0) / `pinCode`.
-//   passkeyRequested(request)               resolve(0..999999)
-//   pinCodeRequested(request)               resolve("1..16 chars")  (legacy BR/EDR)
-//   confirmationRequested(request)          resolve(true) accepts, any other
-//   authorizationRequested(request)         value, and none at all, refuses
-//   serviceAuthorizationRequested(request)  request.uuid
-// Notices: passkeyDisplayed(address, passkey, entered),
-// pinCodeDisplayed(address, pinCode), canceled(); released() when BlueZ
-// drops the agent (active goes false).
-//
-// defaultAgent takes over from a desktop session's agent (GNOME/KDE) until
+// `defaultAgent` decides about incoming pairing, in place of a desktop session's agent, until it is
 // unregistered.
 class JsPairingAgent : public JsBluezObject {
     Q_OBJECT
@@ -72,7 +48,6 @@ public:
     QString pinCode() const { return m_pinCode; }
     void setPinCode(const QString& p);
 
-    // For the exported object.
     bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn);
 
 signals:

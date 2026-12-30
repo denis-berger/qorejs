@@ -9,33 +9,20 @@
 
 class EventTracker;
 
-// JS-facing QSslSocket wrapper — raw TLS client (Python `ssl`, Node `tls`).
-// Mirrors js-tcp-socket's tracker lifecycle and adds the SSL surface. A TLS
-// server is HttpServer.listenTls().
-//
-// Minimal cert/key handling uses FILE-BASED loaders (PEM) rather than exposing
-// full QSslCertificate/QSslKey wrapper classes — enough for client-cert auth
-// without a second binding surface. peerCertificate() returns a plain info map;
-// sslErrorsList() a list of {error, errorString}.
+// QSslSocket for scripts, the client side; a TLS server is HttpServer.listenTls(). Certificates and
+// keys come from PEM files, so that there is no need for wrappers of QSslCertificate and QSslKey.
 //
 //   var s = new QSslSocket();
 //   s.setPeerVerifyMode(QSslSocket.VerifyPeer);
 //   s.connectToHostEncrypted("example.com", 443);
 //   if (!s.waitForEncrypted(10000)) throw s.errorString();
-//   s.write("GET / HTTP/1.0\r\n\r\n");
-//   s.waitForReadyRead();
-//   s.readAll();
 class JsSslSocket : public QSslSocket {
     Q_OBJECT
     QML_NAMED_ELEMENT(SslSocket)
 
 public:
-    // QAbstractSocket's SocketState/SocketError and QSslSocket's own
-    // PeerVerifyMode are inherited Q_ENUMs (quirk #1) — not mirrored.
-    //
-    // --- QSsl enums. SslProtocol IS mirrored: QSsl declares it with
-    // Q_ENUM_NS on the NAMESPACE, not on QSslSocket, so there is no
-    // inheritance path to it. TlsV1_0/1_1 omitted (deprecated in Qt6). ---
+    // Repeated here: Qt declares it in a namespace, where a class cannot inherit it from. Without
+    // TLS 1.0 and 1.1, which Qt 6 has deprecated.
     enum SslProtocol {
         TlsV1_2         = QSsl::TlsV1_2,
         TlsV1_3         = QSsl::TlsV1_3,
@@ -69,22 +56,17 @@ public:
     Q_INVOKABLE void setPeerVerifyMode(int m)    { QSslSocket::setPeerVerifyMode(static_cast<QSslSocket::PeerVerifyMode>(m)); }
     Q_INVOKABLE void ignoreSslErrors()           { QSslSocket::ignoreSslErrors(); }
 
-    // Peer cert as a plain info map (empty until encrypted). Avoids exposing
-    // a QSslCertificate wrapper.
+    // What the certificate says, empty until the connection is encrypted.
     Q_INVOKABLE QVariantMap peerCertificate() const;
-    // Handshake errors as [{error, errorString}, ...]. Named `sslErrorsList`,
-    // not `sslErrors` — that would shadow the QSslSocket::sslErrors SIGNAL
-    // (quirk #13: same-name Q_INVOKABLE shadows the signal, making it
-    // un-connectable from JS).
+    // [{ error, errorString }]. Not `sslErrors`: that would hide the signal (quirk #13).
     Q_INVOKABLE QVariantList sslErrorsList() const;
 
-    // File-based cert/key loaders (PEM) for client-cert auth. A certificate file
-    // may hold a chain, own certificate first; all of it is sent. Return false on
-    // a read/parse failure (no throw).
+    // For a server that asks for the client's certificate. The file may hold a chain, own
+    // certificate first; all of it is sent. False when it cannot be read.
     Q_INVOKABLE bool setLocalCertificateFromFile(const QString& path);
     Q_INVOKABLE bool setPrivateKeyFromFile(const QString& path, const QString& algorithm = QStringLiteral("rsa"));
 
-    // --- socket plumbing (same re-exposure as JsTcpSocket) ---
+    // --- socket ---
     Q_INVOKABLE int     state() const       { return QAbstractSocket::state(); }
     Q_INVOKABLE int     error() const       { return QAbstractSocket::error(); }
     Q_INVOKABLE QString errorString() const { return QAbstractSocket::errorString(); }
@@ -117,5 +99,5 @@ private:
 
     static thread_local EventTracker* s_tracker;
     bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while retained
 };

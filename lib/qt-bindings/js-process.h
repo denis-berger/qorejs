@@ -12,11 +12,7 @@
 #include "gc-pin.h"
 #include "js-args.h"
 
-// JS-facing wrapper for QProcess. Constructor + re-exposed slots/getters.
-// QProcess's Q_ENUMs (ProcessState, ExitStatus, ProcessError,
-// ProcessChannelMode) surface through newQMetaObject unmirrored — inherited
-// Q_ENUMs DO propagate on Qt 6.8.2 (verified, CLAUDE.md quirk #1). Mirroring
-// them here is redundant; it was left over from the old blanket rule.
+// QProcess with its plain methods made callable.
 //
 // A process that runs is pinned: collected, it would be killed. It does not keep the
 // script running (docs/qorejs/07-async.md).
@@ -26,10 +22,9 @@ class JsProcess : public QProcess {
 public:
     Q_INVOKABLE JsProcess();
 
-    // ~QProcess kills a running child. That fits an object that goes away
-    // while the program runs, not the end of the script: what it started and
-    // did not wait for keeps running, as it does under a shell. The host sets
-    // this just before it deletes the engine at exit.
+    // ~QProcess kills a child that runs. That fits an object that goes, but not the end of the
+    // script: what it did not wait for keeps running, as under a shell. The host sets this just
+    // before it deletes the engine at exit.
     ~JsProcess() override {
         // ~QProcess kills and waits, and tells; m_gcPin is gone by then.
         disconnect(this, &QProcess::stateChanged, this, nullptr);
@@ -66,13 +61,11 @@ public:
     Q_INVOKABLE void       setWorkingDirectory(const QString& d) { QProcess::setWorkingDirectory(d); }
     Q_INVOKABLE QString    errorString() const          { return QProcess::errorString(); }
 
-    // Channel routing.
     Q_INVOKABLE void setProcessChannelMode(int mode) {
         QProcess::setProcessChannelMode(QProcess::ProcessChannelMode(mode));
     }
     Q_INVOKABLE int  processChannelMode() const { return QProcess::processChannelMode(); }
 
-    // File redirection — handy for daemonising and log capture.
     Q_INVOKABLE void setStandardInputFile(const QString& path)  { QProcess::setStandardInputFile(path); }
     Q_INVOKABLE void setStandardOutputFile(const QString& path,
                                            int mode = int(QIODevice::Truncate)) {
@@ -102,6 +95,6 @@ public:
                                      const QString& workingDir = QString());
 
 private:
-    GcPin m_gcPin;              // not collectable while the process runs (see gc-pin.h)
+    GcPin m_gcPin;              // not collectable while the process runs
     static inline std::atomic<bool> s_leaveRunning { false };
 };

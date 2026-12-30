@@ -9,14 +9,10 @@
 class EventTracker;
 class JsLowEnergyService;
 
-// QLowEnergyController wrapper. Composition is MANDATORY: Qt made the
-// constructors private (createCentral factory), so there is no inheritance
-// path — enums are mirrored below with = Qt::X initializers (SslProtocol
-// pattern), and every signal is relayed as an own clean-typed signal.
-// Created via Bluetooth.central(device) — never JS- or QML-constructible.
+// A QLowEnergyController, from Bluetooth.central(device). Qt's constructors are private, so this
+// holds one: the enums are repeated and the signals passed on.
 //
-// mtu() always returns -1 on Linux (Qt does not expose the negotiated ATT
-// MTU through the BlueZ D-Bus backend) — documented, not worked around.
+// mtu() is -1 on Linux: Qt does not have it from BlueZ.
 class JsLowEnergyController : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(LowEnergyController)
@@ -66,12 +62,12 @@ public:
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorOccurred)
     Q_PROPERTY(QString remoteAddress READ remoteAddress CONSTANT)
     Q_PROPERTY(QString remoteName READ remoteName CONSTANT)
-    Q_PROPERTY(int mtu READ mtu CONSTANT)   // -1 on Linux — see class comment
+    Q_PROPERTY(int mtu READ mtu CONSTANT)   // -1 on Linux
 
     Q_INVOKABLE void connectToDevice();
     Q_INVOKABLE void disconnectFromDevice();
     Q_INVOKABLE void discoverServices();
-    Q_INVOKABLE QStringList services() const;   // uuid strings (quirk #10: not Array.isArray)
+    Q_INVOKABLE QStringList services() const;
     // The handle or null; the same one until the link ends. A service object of an ended
     // link is dead for good, so after a reconnect this makes a new one.
     Q_INVOKABLE QObject* createServiceObject(const QString& uuid);

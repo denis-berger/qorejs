@@ -12,8 +12,8 @@ namespace {
 
 const char kPropertiesIface[] = "org.freedesktop.DBus.Properties";
 
-// a{sv} options, as a QVariantMap or as a raw QDBusArgument. The caller has checked
-// the signature: reading another container as a map crashes in libdbus.
+// The a{sv} of a call. Its signature was checked: libdbus crashes when another container is read as
+// a map.
 QVariantMap optionsOf(const QVariant& v)
 {
     if (v.metaType() == QMetaType::fromType<QDBusArgument>())
@@ -98,8 +98,7 @@ bool JsGattAttribute::handleCall(const QDBusMessage& msg, const QDBusConnection&
     const QVariantList args = msg.arguments();
 
     if (member == QLatin1String("ReadValue") && msg.signature() == QLatin1String("a{sv}")) {
-        // The handler answers with the WHOLE value; the offset is applied here
-        // (long reads). `self` may be gone for a late answer.
+        // The answer is the whole value, the offset is applied here. A late one may find `self` gone.
         const QVariantMap options = optionsOf(args.at(0));
         const int offset = options.value(QStringLiteral("offset")).toInt();
         QPointer<JsGattAttribute> self(this);

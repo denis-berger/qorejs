@@ -3,11 +3,9 @@
 #include <QLowEnergyDescriptor>
 #include <QObject>
 
-// Handle for one GATT descriptor (value type wrapped as a QObject member,
-// value-type rule), one per descriptor, kept by its JsLowEnergyService.
+// A GATT descriptor, one object for each, kept by its JsLowEnergyService.
 class JsLowEnergyDescriptor : public QObject {
     Q_OBJECT
-    // Q_PROPERTY: a plain getter is invisible on a returned QObject* (quirk #16).
     Q_PROPERTY(QString uuid READ uuid CONSTANT)
     Q_PROPERTY(QString name READ name CONSTANT)
     Q_PROPERTY(bool valid READ isValid CONSTANT)

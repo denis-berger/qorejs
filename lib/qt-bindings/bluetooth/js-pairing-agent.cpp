@@ -23,7 +23,7 @@ bool rejected(QString* errName, QString* errText, const QString& text)
     return false;
 }
 
-// resolve(n): a passkey 0..999999 -> u. Only a number: true would be passkey 1.
+// 0 to 999999. Only a number: true would be passkey 1.
 bool passkeyReply(const QVariant& v, QVariantList* args, QString* errName, QString* errText)
 {
     const bool number = v.typeId() == QMetaType::Int || v.typeId() == QMetaType::Double;
@@ -36,7 +36,7 @@ bool passkeyReply(const QVariant& v, QVariantList* args, QString* errName, QStri
     return true;
 }
 
-// resolve("..."): a PIN code of 1..16 characters -> s.
+// 1 to 16 characters.
 bool pinReply(const QVariant& v, QVariantList* args, QString* errName, QString* errText)
 {
     const QString pin = v.typeId() == QMetaType::QString ? v.toString() : QString();
@@ -47,8 +47,8 @@ bool pinReply(const QVariant& v, QVariantList* args, QString* errName, QString* 
     return true;
 }
 
-// Only resolve(true) accepts: neither the null of a dialog somebody closed is a yes, nor an
-// answer that is missing, which arrives as resolve() (quirk #43).
+// Only true accepts: neither the null of a dialog somebody closed is a yes, nor an answer that is
+// missing, which arrives as resolve() (quirk #43).
 bool acceptReply(const QVariant& v, QVariantList*, QString* errName, QString* errText)
 {
     if (v.typeId() == QMetaType::Bool && v.toBool())
@@ -222,8 +222,7 @@ bool JsPairingAgent::handleCall(const QDBusMessage& msg, const QDBusConnection& 
                                           : args.at(0).value<QDBusObjectPath>().path();
     const QString address = BluezUtil::addressOf(device);
 
-    // A request: emit, then reject unless answered / deferred (or the fixed
-    // passkey / PIN code answers).
+    // Refused unless the handler answers or defers, or there is a fixed passkey or PIN code.
     auto request = [&](Finish finish, auto signal, std::function<void(JsBluezRequest*)> fallback) {
         auto* r = new JsBluezRequest(msg, conn, std::move(finish));
         r->setDevice(device);

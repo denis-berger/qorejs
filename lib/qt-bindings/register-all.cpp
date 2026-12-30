@@ -14,8 +14,7 @@
 #include "js-file-system-watcher.h"
 #include "js-io-device.h"
 #include "js-keys.h"
-// Qt for WebAssembly ships no QProcess at all (process spawning is a non-goal
-// in the browser sandbox) — the wrapper and its global don't exist there.
+// Qt for WebAssembly has no QProcess.
 #ifndef Q_OS_WASM
 #include "js-process.h"
 #endif
@@ -35,27 +34,11 @@
 
 #include <QQmlEngine>
 
-// NOTE: newQMetaObject only surfaces enums declared on that class's own
-// metaobject. For wrappers whose useful enums live on a Qt base class
-// (QIODevice::OpenModeFlag, QProcess::ExitStatus, ...), mirror the enum
-// values into a fresh Q_ENUM on the wrapper.
-//
-// This is the base, in-binary registrar: Core+Qml-only globals (QtCore stays
-// implicit — always linked, nothing to defer). The optional Network / Sql /
-// DBus bindings moved into dlopen'd Qore.* plugins reached via
-// `require('qore:<name>')` / `import Qore.<Name>` (see lib/qt-bindings/{network,
-// sql,dbus} and plans/done/013-qt-bindings-modular.md); they self-register in their own
-// entrypoints and are NOT touched here.
-
 // -----------------------------------------------------------------------------
 
 void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
 {
-    // The EventTracker is a per-thread resource (bindings store it as a
-    // thread_local, read live at retain-time). Multiple engines on one thread
-    // MUST share one tracker; binding two different trackers silently
-    // mis-accounts async ops. Surface the misuse as a warning (see CLAUDE.md
-    // quirk #22 and installRuntimeOn in lib/qore-runtime).
+    // Two trackers on one thread would count wrongly without a word.
     static thread_local EventTracker* s_boundTracker = nullptr;
     if (s_boundTracker && s_boundTracker != &tracker)
         qWarning("registerQtBindings: a different EventTracker is already bound on "
@@ -63,9 +46,6 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
                  "(CLAUDE.md quirk #22)");
     s_boundTracker = &tracker;
 
-    // Wire wrappers that hold async lifecycle to the tracker so a script
-    // using `new QTimer()` or `new QFileSystemWatcher()` doesn't auto-quit
-    // before the work completes.
     JsCommandLineParser::setTracker(&tracker);
     JsTimer::setTracker(&tracker);
     JsFileSystemWatcher::setTracker(&tracker);
@@ -107,14 +87,11 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     g.setProperty("QStorageInfo",       engine.newQMetaObject(&JsStorageInfo::staticMetaObject));
     g.setProperty("QSaveFile",          engine.newQMetaObject(&JsSaveFile::staticMetaObject));
 
-    // TUI key/modifier enums — exposed as global Key.* and Mod.* so they're
-    // available in both JS and QML modes (V4 doesn't surface Q_ENUMs through
-    // QML type registration).
+    // For both JS and QML.
     g.setProperty("Key", engine.newQMetaObject(&JsKeys::staticMetaObject));
     g.setProperty("Mod", engine.newQMetaObject(&JsKeys::staticMetaObject));
 
-    // QStandardPaths: singleton (for method calls) + manual enum copy (because
-    // newQObject() doesn't surface Q_ENUMs automatically like newQMetaObject()).
+    // newQObject() does not bring the enums along (quirk #21).
     auto* sp = new JsStandardPaths(&engine);
     QQmlEngine::setObjectOwnership(sp, QQmlEngine::CppOwnership);
 
@@ -122,8 +99,7 @@ void registerQtBindings(QQmlEngine& engine, EventTracker& tracker)
     copyEnumsToJsValue(spVal, &JsStandardPaths::staticMetaObject);
     g.setProperty("QStandardPaths", spVal);
 
-    // Install one-shot hash helpers on the QCryptographicHash constructor
-    // value; V4 does not dispatch Q_INVOKABLE static methods via newQMetaObject.
+    // V4 calls no static functions of a class.
     engine.evaluate(
         "QCryptographicHash.hash = function(data, algo) {"
         "  var h = new QCryptographicHash(algo);"

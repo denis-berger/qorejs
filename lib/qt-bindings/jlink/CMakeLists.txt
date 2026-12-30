@@ -1,21 +1,8 @@
-# ----------------------------------------------------------------------------
-# Qore.JLink — SEGGER RTT terminal binding plugin (plans/done/022-rtt-terminal.md).
-# One `.so`, two doors:
-#   - QML door: declarative QML_NAMED_ELEMENT types (RttSession) the QML engine
-#     dlopens on `import Qore.JLink` — works in any host (qoreml, qml), like Tui.
-#   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
-#     resolves for `require('qore:jlink')`.
+# Qore.JLink: SEGGER RTT. A plugin like all in this folder, see ../CLAUDE.md.
 #
-# NOTE the link line: there is NO build-time dependency on SEGGER's
-# `libjlinkarm.so` (plan §D3). It is proprietary, user-installed, and lives in a
-# versioned directory (/opt/SEGGER/JLink_V924a/), so `find_library` would bake a
-# build-machine path into this `.so` — fatal for a Buildroot image and for any
-# user on a different J-Link version. It is located and dlopen'd at RUNTIME via
-# QLibrary (jlink-api.cpp). Qt6::Network is here only for the TCP/openocd
-# transport. Consequently this plugin ALWAYS builds, on a machine that has never
-# seen SEGGER software, and QOREJS_BUILD_JLINK defaults ON — absence of the
-# library is a runtime fact, never a build failure.
-# ----------------------------------------------------------------------------
+# SEGGER's library is opened at run time (jlink-api.cpp), never looked for here: it is proprietary
+# and sits in a folder with its version, which would end up in this `.so`. So the plugin builds
+# everywhere. Qt6::Network is for the transport over openocd.
 file(GLOB QORE_JLINK_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

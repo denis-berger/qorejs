@@ -6,14 +6,9 @@
 class JsLowEnergyService;
 class JsLowEnergyDescriptor;
 
-// Handle for one GATT characteristic (value type wrapped as a QObject
-// member, value-type rule), one per characteristic, kept by its JsLowEnergyService.
-// `value` is the last one a signal reported, else the one from the discovery.
-//
-// Named property-flags mirror QLowEnergyCharacteristic::PropertyType bits
-// (readable=Read, writable=Write, writeNoResponse=WriteNoResponse,
-// notifiable=Notify, indicating=Indicate); properties() returns the raw
-// Qt flags int.
+// A GATT characteristic, one object for each, kept by its JsLowEnergyService. `value` is the last one
+// a signal reported, else the one from the discovery. The flags `readable`, `writable`, ... are the
+// bits of QLowEnergyCharacteristic::PropertyType; properties() has them all.
 class JsLowEnergyCharacteristic : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString uuid READ uuid CONSTANT)
@@ -44,7 +39,6 @@ public:
     bool indicating() const;
 
     Q_INVOKABLE int properties() const;
-    // The service's handles: the same ones its signals carry.
     Q_INVOKABLE QVariantList descriptors() const;
     Q_INVOKABLE QObject* descriptor(const QString& uuid) const;
     Q_INVOKABLE QObject* cccd() const;   // clientCharacteristicConfiguration()

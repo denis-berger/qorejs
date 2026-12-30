@@ -9,24 +9,11 @@
 
 class QSocketNotifier;
 
-// LE PHY of a live connection, over a raw HCI socket (plans/027-wui-local-home.md
-// §8.3). Neither BlueZ's D-Bus API nor Qt Bluetooth exposes the PHY, so this
-// speaks HCI directly: LE Read PHY (0x2030) and LE Set PHY (0x2032), and
-// listens for LE PHY Update Complete. No libbluetooth: the few structs are
-// spelled out in the .cpp.
+// The LE PHY of a link, over a raw HCI socket: neither BlueZ nor Qt tells it. The kernel's structs
+// are in the .cpp, so that this needs no libbluetooth.
 //
-//   var phy = new bt.LePhy();          // adapter "hci0"
-//   phy.read("AA:BB:CC:DD:EE:FF")      // -> {tx: "1M", rx: "1M"} or {error}
-//   phy.updated.connect(function (address, tx, rx, status) { ... });
-//   phy.request(address, "2m")         // "1m" | "2m" | "coded" | a set "2m,1m";
-//                                      // coding "s2" | "s8" | "" (any)
-//
-// Finding the link's handle (HCIGETCONNINFO) needs no privilege; SENDING a
-// command on a raw HCI socket needs CAP_NET_RAW (root on most targets) —
-// request() then fails with errorOccurred("…: Operation not permitted").
-// `updated` fires for every PHY change the adapter reports, including ones
-// the peer started. An adapter that is unplugged ends in errorOccurred; the next
-// call looks for it again.
+// Finding the link needs no privilege, sending a command needs CAP_NET_RAW: without it request() ends
+// in errorOccurred(). After an adapter was unplugged the next call looks for it again.
 class JsLePhy : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(LePhy)
@@ -39,17 +26,17 @@ public:
     QString adapter() const { return m_adapter; }
     void setAdapter(const QString& a);
 
-    // Synchronous (waits ≤ 1 s for the controller): {tx, rx} names, or
-    // {error: "..."}.
+    // { tx, rx } or { error }. Waits for the controller, up to a second.
     Q_INVOKABLE QVariantMap read(const QString& address);
-    // Asks the controller to move the link; the outcome arrives as `updated`
-    // (or errorOccurred). Returns false when the command could not be sent.
+    // `phys` is "1m", "2m", "coded" or a set "2m,1m"; `coding` "s2", "s8" or "" for any. False when
+    // the command could not be sent, else the outcome comes as `updated` or `errorOccurred`.
     Q_INVOKABLE bool request(const QString& address, const QString& phys,
                              const QString& coding = QString());
 
 signals:
     void adapterChanged();
-    // status 0 = success (HCI error code otherwise); tx/rx "1M" | "2M" | "Coded".
+    // For every change on the adapter, also one that the peer began. `status` is 0 or an HCI error,
+    // tx and rx are "1M", "2M" or "Coded".
     void updated(const QString& address, const QString& tx, const QString& rx, int status);
     void errorOccurred(const QString& message);
 

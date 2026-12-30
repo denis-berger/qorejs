@@ -5,9 +5,7 @@
 #include <QVariantList>
 #include <QtQmlIntegration>
 
-// `SerialPortInfo` / `QSerialPortInfo` — host-portable enumeration of the
-// serial ports present on the system (pyserial `comports()` / Node
-// `SerialPort.list()`). Stateless singleton: no tracker, pure QtSerialPort.
+// The serial ports of this machine, a singleton.
 class JsSerialPortInfo : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(SerialPortInfo)
@@ -16,12 +14,10 @@ class JsSerialPortInfo : public QObject {
 public:
     explicit JsSerialPortInfo(QObject* parent = nullptr) : QObject(parent) {}
 
-    // Full details for every available port: a JS array of objects with
-    // { portName, systemLocation, description, manufacturer, serialNumber,
-    //   vendorIdentifier, productIdentifier }. Identifiers are -1 when not
-    // reported by the device.
+    // [{ portName, systemLocation, description, manufacturer, serialNumber, vendorIdentifier,
+    //    productIdentifier }], with -1 for an identifier that the device does not tell.
     Q_INVOKABLE QVariantList availablePorts() const;
 
-    // Just the port names (e.g. ["ttyUSB0", "ttyAMA0"]).
+    // ["ttyUSB0", "ttyAMA0"]
     Q_INVOKABLE QStringList availablePortNames() const;
 };

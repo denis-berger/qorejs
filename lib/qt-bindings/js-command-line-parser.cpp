@@ -10,24 +10,15 @@
 
 thread_local EventTracker* JsCommandLineParser::s_tracker = nullptr;
 
-// Abort the script synchronously with `code` by throwing a hard-exit sentinel
-// (lib/qore-core/hard-exit.h). Unlike the deferred exit() global — a request
-// queued for the next loop iteration (quirk #7), which let the script body run
-// after process() --help/--version — this unwinds the rest of the current
-// engine.evaluate() at once. exitCodeOf() (lib/qore-runtime/runner.cpp)
-// recognizes the sentinel and returns `code` silently; main() returns it
-// WITHOUT entering the event loop. See plans/done/015-hard-exit.md.
-//
-// throwError() from a Q_INVOKABLE sets a pending exception: control returns
-// here normally, but the JS frame for the call throws, aborting everything
-// after the process()/showHelp() call site.
+// Ends the script at once, by throwing what runner.cpp knows as an exit with `code`
+// (lib/qore-core/hard-exit.h, plans/done/015-hard-exit.md). After exit() the rest of the script
+// would still run.
 //
 // In a timer, a signal handler or a promise the throw ends that callback only, and
 // in QML just the handler: the exit is asked for as well. Not where auto-quit is off:
 // a REPL goes on, and after exit() the first code counts.
 //
-// Fallback (no JS engine attached — a bare embed without the runtime): a
-// deferred QCoreApplication::exit, the old non-terminal behavior.
+// Without an engine it is a deferred exit of the application.
 void JsCommandLineParser::hardExit(int code)
 {
     QQmlEngine* engine = engineOf(this);
@@ -65,9 +56,7 @@ bool JsCommandLineParser::process(const QStringList& arguments)
         hardExit(1);
         return true;
     }
-    // Only consult isSet() for options the script actually registered —
-    // QCommandLineParser::isSet() qWarning's "option not defined" for an
-    // unknown name, which would spam stderr on every process() call.
+    // isSet() warns about an option that was not added.
     if (m_hasHelp && m_p.isSet(QStringLiteral("help"))) {
         QTextStream(stdout) << m_p.helpText();
         hardExit(0);

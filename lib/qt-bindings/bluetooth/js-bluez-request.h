@@ -9,22 +9,14 @@
 
 #include <functional>
 
-// One BlueZ call into an exported object that a script may answer: a GATT
-// read / write, a pairing agent request. Emitted as the argument of a
-// *Requested signal; the handler answers now — resolve(value) /
-// reject(name) — or calls defer() and answers later (from a timer, a
-// Promise's then, another request). A handler that does neither leaves the
-// element's default answer (serve the stored value, store the write,
-// reject an agent request). A script error while the handler runs refuses the
-// request instead: what the handler meant to say is not known.
+// A call from BlueZ that a script may answer, the argument of a *Requested signal: with resolve() or
+// reject() at once, or later after a defer(). Without either the element has a default answer. A
+// script error in the handler refuses the request: what it meant to say is not known.
 //
-// After a deferred request is GC-collected unanswered, BlueZ gets
-// org.bluez.Error.Failed. The first answer wins; later ones are ignored.
-// Not deferred: the object is deleted right after the signal (a handler
-// that kept it sees a dead object).
+// The first answer counts. A deferred request that is collected without one answers
+// org.bluez.Error.Failed; one that is not deferred is deleted right after the signal.
 class JsBluezRequest : public QObject {
     Q_OBJECT
-    // Q_PROPERTY, not plain getters (quirk #16: an emitted QObject*).
     Q_PROPERTY(QString device READ device CONSTANT)     // BlueZ object path
     Q_PROPERTY(QString address READ address CONSTANT)   // from the path
     Q_PROPERTY(int offset READ offset CONSTANT)         // GATT: long read / write
@@ -40,8 +32,8 @@ class JsBluezRequest : public QObject {
     Q_PROPERTY(bool deferred READ deferred CONSTANT)
 
 public:
-    // value -> reply args, or an error (errName "org.bluez.Error.X" + text). An invalid
-    // value: resolve() without an argument.
+    // Makes the reply of a value, or an error ("org.bluez.Error.X" and a text). resolve() without an
+    // argument is an invalid value.
     using Finish = std::function<bool(const QVariant& value, QVariantList* args,
                                       QString* errName, QString* errText)>;
 
@@ -49,17 +41,17 @@ public:
                    QObject* parent = nullptr);
     ~JsBluezRequest() override;
 
-    // Emit a signal of `element` (via `emitFn`), then apply `fallback` unless answered /
-    // deferred.
+    // Emits a signal of `element` with `emitFn`, then runs `fallback` unless the request is answered
+    // or deferred.
     static void dispatch(JsBluezRequest* request, const QObject* element,
                          const std::function<void()>& emitFn,
                          const std::function<void(JsBluezRequest*)>& fallback);
 
     Q_INVOKABLE void defer();
-    // V4 drops a trailing undefined: resolve(undefined) arrives as resolve() (quirk #43).
+    // resolve(undefined) arrives as resolve() (quirk #43).
     Q_INVOKABLE void resolve(const QVariant& value = QVariant());
-    // name: "NotPermitted" -> org.bluez.Error.NotPermitted (a dotted name as is). One
-    // D-Bus would not send goes out as org.bluez.Error.Failed.
+    // "NotPermitted" is org.bluez.Error.NotPermitted, a name with a dot stays as it is. What D-Bus
+    // would not send goes out as org.bluez.Error.Failed.
     Q_INVOKABLE void reject(const QString& name = QStringLiteral("Failed"),
                             const QString& message = QString());
 
@@ -76,7 +68,6 @@ public:
     bool answered() const { return m_answered; }
     bool deferred() const { return m_deferred; }
 
-    // Set by the creator.
     void setOptions(const QVariantMap& options);   // GATT a{sv}
     void setDevice(const QString& path) { m_device = path; }
     void setValue(const QByteArray& v) { m_value = v; }

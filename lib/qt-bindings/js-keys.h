@@ -4,17 +4,8 @@
 
 #include "tui/input/key.h"
 
-// qorejs-local QObject mirroring the canonical tui::Key / tui::Modifier enums
-// (the single source of truth in tui/input/key.h, a header-only file shared
-// with the standalone Tui QML module). Exposed as the global Key.* and Mod.*
-// in JS/QML modes via newQMetaObject in register-all.cpp. qorejs registers
-// these itself so it needs no link dependency on the Tui module.
-//
-// V4 quirk #1 (narrowed): the `tui::Key`/`tui::Modifier` enums are plain
-// namespace enums owned by no QObject, so there is nothing to inherit — the
-// values must be pulled into a Q_ENUM on this QObject to surface via
-// newQMetaObject. (Inherited Q_ENUMs DO propagate when the owner is a QObject
-// base — that path doesn't apply here.)
+// The enums of tui/input/key.h, a header without dependencies, as the globals Key and Mod: qorejs
+// has them without linking Tui. They belong to no QObject, so they are repeated here.
 class JsKeys : public QObject {
     Q_OBJECT
 

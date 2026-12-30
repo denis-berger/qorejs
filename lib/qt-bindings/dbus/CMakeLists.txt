@@ -1,13 +1,5 @@
-# ----------------------------------------------------------------------------
-# Qore.DBus — host-portable D-Bus bindings plugin. One `.so`, two doors:
-#   - QML door: declarative QML_NAMED_ELEMENT type (DBusInterface) the QML
-#     engine dlopens on `import Qore.DBus`.
-#   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
-#     resolves for `require('qore:dbus')`.
-# Links libqore-core.so (the shared plugin contract: EventTracker + the helpers
-# that were qt-bindings-base) + Qt6::DBus. The qorejs binary does NOT link this
-# — it dlopens it via the QML import path.
-# ----------------------------------------------------------------------------
+# Qore.DBus: D-Bus calls, signals and exported objects. A plugin like all in this folder, see
+# ../CLAUDE.md.
 file(GLOB QORE_DBUS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

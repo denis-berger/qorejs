@@ -62,8 +62,7 @@ void JsHostInfo::reverse(const QString& address, QJSValue resolve, QJSValue reje
                 QStringLiteral("QHostInfo.reverse: invalid address '%1'").arg(address)) });
         return;
     }
-    // QHostInfo::lookupHost with a literal IP performs the reverse (PTR) lookup;
-    // hostName() comes back as the address itself when no PTR record exists.
+    // Of a literal address QHostInfo looks up the name; without one the address comes back.
     start(address, resolve, reject, [](QQmlEngine*, const QHostInfo& info) {
         return QJSValue(info.hostName());
     });

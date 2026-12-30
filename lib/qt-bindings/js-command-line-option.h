@@ -5,15 +5,8 @@
 #include <QString>
 #include <QStringList>
 
-// JS-facing wrapper for QCommandLineOption. QCommandLineOption is a value type
-// (no QObject base), so this wrapper holds a member and exposes a C++-side
-// accessor (opt()) that QCommandLineParser.addOption() uses to pull the wrapped
-// value — wrapper objects can't be passed as typed C++ refs (CLAUDE.md quirk
-// #12), so the parser takes a QObject* and qobject_casts.
+// QCommandLineOption, a value type. addOption() takes what it needs with opt().
 //
-// Constructors mirror Qt's (distinct first-arg type, string vs string-list;
-// same-arity-different-type overloads resolve correctly on Qt 6.8.2 — quirk
-// #11 — but each is exercised by tests/test-command-line-parser.js):
 //   new QCommandLineOption("verbose")            or a list of names
 //   new QCommandLineOption("verbose", "verbose logging")
 //   new QCommandLineOption(["v", "verbose"], "verbose logging")
@@ -34,9 +27,8 @@ public:
     Q_INVOKABLE JsCommandLineOption(const QStringList& names, const QString& description)
         : QObject(nullptr), m_opt(names, description) {}
 
-    // Value-taking option: --output FILE (no default). Separate from the
-    // 4-arg form because V4 does not dispatch via C++ default arguments
-    // (CLAUDE.md quirk #15) — each arity needs its own overload.
+    // With a value and no default: --output FILE. V4 does not see C++ default arguments here, so
+    // that each number of arguments has a constructor.
     Q_INVOKABLE JsCommandLineOption(const QStringList& names, const QString& description,
                                     const QString& valueName)
         : QObject(nullptr), m_opt(names, description, valueName, QString()) {}

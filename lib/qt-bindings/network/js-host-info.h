@@ -7,15 +7,10 @@
 class EventTracker;
 class QHostInfo;
 
-// Static-utility wrapper for QHostInfo — replaces Python `socket.gethostbyname`
-// / `socket.gethostbyaddr` and Node `dns.lookup`/`dns.reverse`. Forward and
-// reverse resolution are asynchronous: each call retains the EventTracker while
-// in flight and resolves a Promise on completion. The Promise wrapping lives in
-// a JS shim (network-entrypoint.cpp), same trick as QCryptographicHash.hash — V4
-// doesn't dispatch static Q_INVOKABLEs through newQMetaObject().
+// QHostInfo's lookups. Each one in flight keeps the process. The script gets Promises, made around
+// these functions in network-entrypoint.cpp.
 //
-// One instance per engine, its child: an engine that goes takes its lookups with
-// it. The tracker pointer is thread_local, a Worker thread has its own (quirk #22).
+// One per engine, its child: an engine that goes takes its lookups with it.
 class JsHostInfo : public QObject {
     Q_OBJECT
 
@@ -25,13 +20,12 @@ public:
     Q_INVOKABLE explicit JsHostInfo(QObject* parent = nullptr) : QObject(parent) {}
     ~JsHostInfo() override;
 
-    // Forward DNS: resolve(arrayOfAddressStrings) / reject(Error). Wrapped into
-    // a real Promise by the JS shim.
+    // resolve(array of addresses) or reject(Error).
     Q_INVOKABLE void lookup(const QString& name, QJSValue resolve, QJSValue reject);
-    // Reverse DNS: resolve(hostName) / reject(Error).
+    // resolve(host name) or reject(Error).
     Q_INVOKABLE void reverse(const QString& address, QJSValue resolve, QJSValue reject);
 
-    // Synchronous, no network: this machine's names.
+    // This machine's own, at once.
     Q_INVOKABLE QString localHostName() const;
     Q_INVOKABLE QString localDomainName() const;
 

@@ -102,8 +102,6 @@ bool JsHttpServer::addRoute(Kind kind, const QString& method, const QString& pat
     if (!ok)
         return typeError(name + QStringLiteral(": unknown method '%1'").arg(method));
 
-    // Captures are QString (V4 has no int type anyway — quirk #11); they reach
-    // the JS handler as extra args and `req.params`.
     switch (path.count(u'<')) {
     case 0: return routeN(kind, m, path, handler, std::make_index_sequence<0>{});
     case 1: return routeN(kind, m, path, handler, std::make_index_sequence<1>{});
@@ -124,7 +122,7 @@ bool JsHttpServer::addRoute(Kind kind, const QString& method, const QString& pat
     return false;
 }
 
-// Maps an index-sequence element to a QString functor param type.
+// A QString for each index of a sequence.
 template <std::size_t>
 using CaptureParam = QString;
 
@@ -132,7 +130,6 @@ template <std::size_t... I>
 bool JsHttpServer::routeN(Kind kind, QHttpServerRequest::Method method, const QString& path,
                           const QJSValue& handler, std::index_sequence<I...>)
 {
-    // The captured QJSValue holds a strong ref for the route's lifetime.
     auto* rule = m_server->route(path, method,
         [this, kind, handler](CaptureParam<I>... captures, const QHttpServerRequest& request,
                               QHttpServerResponder& responder) {
@@ -239,8 +236,8 @@ void JsHttpServer::whenSettled(const QJSValue& promise, HttpConnection* connecti
 {
     QQmlEngine* engine = engineOf(this);
     if (m_attach.isUndefined()) {
-        // `.then` has to run in JavaScript (quirk #33). The watch may be gone when
-        // the promise settles, and then has no methods.
+        // `.then` has to be called in JavaScript: from C++ it never fires (quirk #33). The watch may
+        // be gone when the promise settles, and then has no methods.
         m_attach = engine->evaluate(QStringLiteral(
             "(function(promise, watch) {"
             "  promise.then(function(v) { if (watch.resolve) watch.resolve(v) },"
@@ -275,7 +272,6 @@ void JsHttpServer::dispatch(Kind kind, const QJSValue& handler, const QHttpServe
 void JsHttpServer::answer(const QJSValue& handler, const QHttpServerRequest& request,
                           HttpAnswer&& to, const QStringList& params)
 {
-    // Never silent (cf. quirk #17).
     const auto failed = [](HttpAnswer& answer, const QString& what) {
         qWarning("HttpServer: route handler threw: %s", qPrintable(what));
         answer.send(QHttpServerResponse::StatusCode::InternalServerError);
@@ -304,7 +300,7 @@ void JsHttpServer::answerStream(const QJSValue& handler, const QHttpServerReques
 {
     HttpConnection* connection = to.connection();
     QPointer<HttpStreamResponder> res = new HttpStreamResponder(std::move(to), this);
-    // Pin C++ ownership so V4 GC can't reap it while timers hold `res`.
+    // A timer may still hold `res` when nothing else does.
     QQmlEngine::setObjectOwnership(res, QQmlEngine::CppOwnership);
     QJSValueList args = handlerArgs(request, params);
     args.insert(1, engineOf(this)->newQObject(res));
@@ -361,8 +357,6 @@ void JsHttpServer::serveStatic(const QString& rootDir, const QString& urlPrefix,
 QJSValueList JsHttpServer::handlerArgs(const QHttpServerRequest& request,
                                        const QStringList& params)
 {
-    // Handler is called as handler(req, ...captures) — the captures are also on
-    // req.params, so both `function(req)` and `function(req, id)` styles work.
     QJSValueList args{requestObject(request, params)};
     for (const QString& p : params)
         args.append(QJSValue(p));
@@ -382,21 +376,19 @@ QJSValue JsHttpServer::requestObject(const QHttpServerRequest& req, const QStrin
     const quint32 a4 = peer.toIPv4Address(&v4);
     obj.setProperty(QStringLiteral("remoteAddress"), v4 ? QHostAddress(a4).toString() : peer.toString());
 
-    // captured `<arg>` path segments, positional
     QJSValue paramsArr = engine->newArray(quint32(params.size()));
     for (qsizetype i = 0; i < params.size(); ++i)
         paramsArr.setProperty(quint32(i), params[i]);
     obj.setProperty(QStringLiteral("params"), paramsArr);
 
-    // query string -> { key: value }
     QJSValue query = engine->newObject();
     const QUrlQuery qq(req.url());
     for (const auto& item : qq.queryItems(QUrl::FullyDecoded))
         query.setProperty(item.first, item.second);
     obj.setProperty(QStringLiteral("query"), query);
 
-    // headers -> { name: value }. One that came several times is one list (RFC 9110
-    // §5.3), as in JsWebSocket::requestHeaders(): no copy hides another.
+    // A header that came several times is one list (RFC 9110 5.3), as in
+    // JsWebSocket::requestHeaders(): no copy hides another.
     QHash<QByteArray, QByteArray> joined;
     for (const auto& [name, value] : req.headers().toListOfPairs()) {
         const auto known = joined.find(name.toLower());
@@ -410,7 +402,6 @@ QJSValue JsHttpServer::requestObject(const QHttpServerRequest& req, const QStrin
         headers.setProperty(QString::fromLatin1(it.key()), QString::fromLatin1(it.value()));
     obj.setProperty(QStringLiteral("headers"), headers);
 
-    // body (QByteArray) -> ArrayBuffer
     obj.setProperty(QStringLiteral("body"), engine->toScriptValue(toScript(req.body())));
     return obj;
 }
@@ -442,16 +433,14 @@ void JsHttpServer::installWebSocketDispatch()
 
     using Verdict = QHttpServerWebSocketUpgradeResponse;
 
-    // Accept the upgrade only for a path some ws() call registered; otherwise
-    // defer to any other verifier (default = deny). The verifier runs on the
-    // main thread, so reading m_wsHandlers is safe.
+    // Any other path is left to the next verifier; Qt's default denies.
     const auto verdictOn = [this](const QHttpServerRequest& req) -> Verdict {
         if (!m_wsHandlers.contains(req.url().path()))
             return Verdict::passToNext();
         if (!engineOf(this))
             return Verdict::deny();
         if (m_wsAuth.isCallable()) {
-            // The auth gate. Fail CLOSED: only an answer can admit a peer.
+            // Fail closed: only an answer can admit a peer.
             const JsOutcome out = call(m_wsAuth, { requestObject(req, {}) });
             const QJSValue& v = out.value;
             if (out.threw || v.isError() || isPromise(v)) {
@@ -505,7 +494,7 @@ void JsHttpServer::dispatchWebSocket()
         limitMessages(sock.get(), m_maximumMessage);
         HttpConnection* connection = m_connections.value(HttpConnection::keyOf(*sock));
         auto* ws = new JsWebSocket(std::move(sock), connection, m_maximumBacklog, this);
-        // Pin C++ ownership so V4 GC can't reap it while the connection lives.
+        // The connection holds it, not the collector.
         QQmlEngine::setObjectOwnership(ws, QQmlEngine::CppOwnership);
 
         const JsOutcome out = call(handler.value(), { engine->newQObject(ws) });
@@ -539,7 +528,7 @@ quint16 JsHttpServer::startListening(QTcpServer* server, const QString& host, qu
     return server->serverPort();
 }
 
-// Qt 6.8 has no QHttpServer::listen(); the server listens on a QTcpServer of ours.
+// Qt 6.8 has no QHttpServer::listen(), only bind() to a QTcpServer.
 quint16 JsHttpServer::listen(const QString& host, int port)
 {
     if (isListening())
@@ -566,7 +555,6 @@ quint16 JsHttpServer::listenTls(const QString& certFile,
     if (!p)
         return 0;
 
-    // Load the PEM certificate, with the intermediate ones that may follow it.
     QFile certf(certFile);
     if (!certf.open(QIODevice::ReadOnly)) {
         qWarning("HttpServer: cannot open certificate '%s'", qPrintable(certFile));
@@ -578,7 +566,6 @@ quint16 JsHttpServer::listenTls(const QString& certFile,
         return 0;
     }
 
-    // Load the PEM private key (algorithm-selected).
     QSsl::KeyAlgorithm algo = QSsl::Rsa;
     const QString a = keyAlgo.trimmed().toLower();
     if (a == QStringLiteral("ec"))       algo = QSsl::Ec;
@@ -599,7 +586,6 @@ quint16 JsHttpServer::listenTls(const QString& certFile,
     cfg.setLocalCertificateChain(chain);
     cfg.setPrivateKey(key);
 
-    // QSslServer IS a QTcpServer; the TLS handshake is transparent to QHttpServer.
     using TlsServer = HookedServer<QSslServer>;
     if (!m_tls)
         m_tls = new TlsServer([this](QTcpSocket* s) { addConnection(s); },

@@ -3,11 +3,8 @@
 #include <QObject>
 #include <QtQmlIntegration>
 
-// The `Bluetooth` singleton — the JS-side stand-in for Qt's static
-// QLowEnergyController::createCentral() (V4 cannot dispatch static
-// Q_INVOKABLEs through newQMetaObject). Registered via newQObject (quirk
-// #21-safe: this class carries no enums; the enum-bearing metaobjects ride
-// alongside in the namespace).
+// The `Bluetooth` singleton, for Qt's static QLowEnergyController::createCentral(): V4 calls no
+// static functions of a class.
 class JsBluetoothFactory : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Bluetooth)
@@ -16,12 +13,8 @@ class JsBluetoothFactory : public QObject {
 public:
     explicit JsBluetoothFactory(QObject* parent = nullptr);
 
-    // device must be a JsBluetoothDevice from a discovery agent's
-    // deviceFound/deviceUpdated/discoveredDevices. adapterAddress ("", or
-    // a local adapter address, a BlueZ-only feature) picks the local
-    // adapter. Throws TypeError on anything else; returns an UNPARENTED
-    // JsLowEnergyController* the script owns (GcPin protects it while
-    // connected, so GC cannot eat it mid-conversation).
+    // `device` is a JsBluetoothDevice, `adapterAddress` a local adapter or "" (BlueZ only). A
+    // TypeError for anything else. The controller belongs to the script.
     Q_INVOKABLE QObject* central(QObject* device,
                                  const QString& adapterAddress = QString());
 };

@@ -7,45 +7,30 @@
 
 class QLibrary;
 
-// JlinkApi — the runtime binding to SEGGER's libjlinkarm.so (plan §D3/§D4).
-//
-// PROCESS-WIDE SINGLETON, deliberately: libjlinkarm holds ONE global probe
-// connection with no handle parameter, so there is no such thing as two
-// independent J-Link sessions in one process. RttSession enforces that by
-// refusing a second concurrent jlink-transport open().
-//
-// Never throws and never fails a build. `load()` returns false when the library
-// is absent or unusable; `errorString()` then names every path tried, so a host
-// can say "J-Link tools not found — use --tcp" instead of dying.
+// libjlinkarm.so, opened at run time. One per process: the library has one global connection to a
+// probe and no handle for it. Without the library load() is false, and errorString() names every
+// path that was tried.
 class JlinkApi {
 public:
     static JlinkApi& instance();
 
-    // Locate + dlopen + resolve. Idempotent: a second call with the library
-    // already bound is a no-op returning true, unless it names another library:
-    // a process has only one, so that fails.
+    // Finds, opens and resolves. True at once when it is loaded, unless it is asked for another
+    // library: a process has only one, so that fails.
     //
-    // An EXPLICIT path — `explicitPath` (the open() option) or $QOREJS_JLINK_LIB
-    // — is AUTHORITATIVE: if it fails to load, the search stops there rather
-    // than falling through to the automatic locations. Naming a path and
-    // silently getting a different library is worse than a clean failure, and
-    // it is the only way a test on a machine that HAS the library can exercise
-    // the library-absent path.
+    // A path that was named, here or in $QOREJS_JLINK_LIB, is the only one tried. To get another
+    // library in silence would be worse than a failure, and tests need a way to have none.
     bool load(const QString& explicitPath = QString());
 
     bool    isLoaded() const { return m_loaded; }
     QString libraryPath() const { return m_path; }
     QString errorString() const { return m_error; }
 
-    // DLL version as reported by GetDLLVersion(), e.g. 92401 for V9.24a.
-    // 0 when not loaded.
+    // As the library tells it, 92401 for V9.24a; 0 when not loaded.
     int     version() const { return m_version; }
-    // Human-readable "V9.24a"-style rendering of version(); empty when 0.
+    // "V9.24a"; empty when not loaded.
     QString versionString() const;
 
-    // The resolved entry points. Only valid while isLoaded(). The `required`
-    // set is guaranteed non-null once load() returned true; the optional ones
-    // must be null-checked at each call site.
+    // Valid while isLoaded(). The optional ones may be null.
     struct Fns {
         // required
         jlink::FnOpenEx        openEx        = nullptr;
@@ -69,34 +54,25 @@ public:
     };
     const Fns& fns() const { return m_fns; }
 
-    // Process-global session guard. libjlinkarm holds ONE probe connection with
-    // no handle parameter, so two concurrent native sessions in one process
-    // would silently share — and corrupt — the same connection. claim() fails
-    // rather than letting that happen. (An API wart inherited from the DLL, not
-    // a design choice.)
+    // Two sessions in one process would share, and corrupt, the one connection: the second fails.
     bool claimSession(QString* err);
     void releaseSession();
     bool sessionClaimed() const { return m_sessionClaimed; }
 
-    // The candidate paths load() would try, in order. Exposed for the
-    // library-absent error message and for tests. When an explicit path is in
-    // play the list is exactly one entry long (see load()).
+    // What load() tries, in this order.
     static QStringList searchPaths(const QString& explicitPath = QString());
 
-    // The explicit path in force, or "" — `explicitPath` if non-empty, else
-    // $QOREJS_JLINK_LIB.
+    // The path that was named: `explicitPath`, else $QOREJS_JLINK_LIB, else "".
     static QString explicitPathFor(const QString& explicitPath);
 
 private:
     JlinkApi() = default;
 
-    // Resolve `base` trying BOTH the JLINK_ and JLINKARM_ prefixes. Verified on
-    // V9.24.1: the RTTERMINAL_* entry points exist ONLY as JLINK_*, while the
-    // connection-lifecycle ones carry both — so a single global prefix choice
-    // resolves one group and not the other.
+    // Tries JLINK_ and JLINKARM_ for each name: in V9.24.1 RTTERMINAL_* has the first only, the rest
+    // has both.
     void* resolve(const char* base);
 
-    // Route the DLL's own diagnostics into qWarning() instead of stdout (§D6).
+    // The library's messages go to qWarning() instead of stdout.
     void installOutputHandlers();
 
     QLibrary* m_lib = nullptr;

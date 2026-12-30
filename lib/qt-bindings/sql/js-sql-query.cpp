@@ -20,10 +20,7 @@
 
 JsSqlQuery::JsSqlQuery(JsSqlDatabase* db)
 {
-    // V4 cannot reliably throw from constructors (the QObject has no engine
-    // yet). If `db` is null (caller passed an incompatible argument), leave
-    // the underlying QSqlQuery default-constructed — all operations will
-    // fail and lastError() will report it.
+    // A constructor cannot throw. Without a database everything fails, and lastError() tells.
     if (!db)
         return;
     if (QJSEngine* engine = qjsEngine(db))

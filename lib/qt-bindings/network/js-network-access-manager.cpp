@@ -46,22 +46,15 @@ JsNetworkReplyWrapper* JsNetworkAccessManager::wrapReply(QNetworkReply* reply)
         return nullptr;
     auto* wrapper = new JsNetworkReplyWrapper(reply);
 
-    // A request in flight is a live resource, so the manager that owns it must
-    // not be collectable — a script that keeps only the reply
-    // (`nam.get(req).finished.connect(...)`) would otherwise have the NAM
-    // reaped by V4 GC, taking every pending reply with it (see gc-pin.h).
-    // Counted, not a flag: several requests may overlap on one manager.
+    // A script may keep the reply only, get(req).finished.connect(...). Without this the manager
+    // would be collected, and all its replies with it. Counted, since requests may overlap.
     ++m_inFlight;
     m_gcPin.pin(this);
     const bool retained = (s_tracker != nullptr);
     if (retained)
         s_tracker->retain();
-    // Settle exactly ONCE per reply, on whichever comes first: `finished`, or the
-    // reply being destroyed without ever emitting it (aborted during teardown,
-    // or cleaned up by the manager). With only the `finished` path, such a reply
-    // leaves m_inFlight permanently above zero — the manager stays pinned for
-    // the process lifetime and the tracker's refcount never comes back down, so
-    // the script never auto-quits.
+    // Once per reply, on `finished` or when it is destroyed without one (at the end of the process,
+    // or by the manager): a reply that is never settled would keep the manager and the process.
     auto settled = std::make_shared<bool>(false);
     auto settle = [this, retained, settled]() {
         if (*settled)

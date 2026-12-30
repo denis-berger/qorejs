@@ -14,11 +14,9 @@
 #include <functional>
 #include <utility>
 
-// Forwards one D-Bus signal match (received as QDBusMessage) to a JS
-// callback as (argsArray, objectPath, message) — the path is what tells a wildcard
-// subscription (DBusConnection.subscribe with an empty path) which object
-// sent it, the message who (js-dbus-message.h). Shared by QDBusInterface.subscribe and DBusConnection.subscribe;
-// the latter returns the relay itself as the handle (unsubscribe()).
+// Gives one D-Bus signal match to a JS callback as (args, path, message): with a wildcard the path
+// tells which object sent it, the message who. DBusConnection.subscribe() returns the relay itself
+// as its handle.
 class DbusSignalRelay : public QObject {
     Q_OBJECT
 
@@ -34,8 +32,7 @@ public:
 
     ~DbusSignalRelay() override { stop(); }
 
-    // Connect this relay to (service, path, interface, member); empty
-    // service/path match any. `ended` runs once, when the subscription is over.
+    // An empty service or path matches any. `ended` runs once, when the subscription is over.
     bool subscribe(const QString& service, const QString& path, const QString& interface,
                    const QString& member, std::function<void()> ended)
     {

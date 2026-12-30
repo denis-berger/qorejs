@@ -77,8 +77,8 @@ class HttpStreamResponder : public QObject {
 public:
     HttpStreamResponder(HttpAnswer&& answer, QObject* parent);
 
-    // Begins the response. `typeOrHeaders`: a string mime type, or an object of
-    // header name->value; omitted -> text/plain. Idempotent.
+    // `typeOrHeaders`: a mime type or { name: value }, text/plain without. Only the first call
+    // counts.
     Q_INVOKABLE void writeHead(int status, const QJSValue& typeOrHeaders = QJSValue());
     Q_INVOKABLE bool write(const QJSValue& chunk);
     Q_INVOKABLE void end(const QJSValue& chunk = QJSValue());

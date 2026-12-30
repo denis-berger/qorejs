@@ -17,12 +17,6 @@ WebSocketDevice::WebSocketDevice(QWebSocket* sock, Link link, QObject* parent)
                 if (payload.isEmpty())
                     return;
                 m_rx += payload;
-                // Bound the buffer: nothing legitimate on this channel (keys and
-                // resizes upstream, a rendered frame downstream) approaches the
-                // cap, so reaching it means a peer is pushing at a consumer that
-                // isn't draining. Drop the connection rather than grow without
-                // limit — an unauthenticated peer must not be able to spend the
-                // host's memory.
                 if (m_rx.size() > kMaxBuffered) {
                     qWarning("WebSocketDevice: peer exceeded the %lld-byte read "
                              "buffer — closing", qint64(kMaxBuffered));
@@ -34,8 +28,6 @@ WebSocketDevice::WebSocketDevice(QWebSocket* sock, Link link, QObject* parent)
                 }
                 emit readyRead();
             });
-    // Both paths mean the same thing to a byte-stream consumer: no more bytes
-    // will ever arrive. StreamTty turns readChannelFinished into closed().
     connect(m_sock, &QWebSocket::disconnected, this, [this] { peerGone(); });
     connect(m_sock, &QObject::destroyed, this, [this] { peerGone(); });
 }
@@ -69,10 +61,8 @@ qint64 WebSocketDevice::writeData(const char* data, qint64 len)
         return -1;
     if (len == 0)
         return 0;
-    // One write -> one binary message. The peer concatenates, so the split is
-    // invisible to the framing layer above. Report what actually went out: a
-    // short count is a partial write the caller must finish, and claiming `len`
-    // for it would silently drop the tail of a frame.
+    // One write is one message. A short count tells the caller to write the rest again: claiming
+    // `len` would lose the tail of a frame.
     const qint64 sent = m_link.send(QByteArray(data, qsizetype(len)));
     return sent > 0 ? sent : -1;
 }
@@ -82,8 +72,7 @@ qint64 WebSocketDevice::bytesToWrite() const
     return m_sock && !m_gone ? m_link.backlog() : 0;
 }
 
-// The restore-sequence flush at teardown (StreamTty::stop) blocks on this so the
-// bytes actually leave before the loop unwinds.
+// StreamTty::stop() waits here for its restore sequence, before the event loop ends.
 bool WebSocketDevice::waitForBytesWritten(int msecs)
 {
     if (!m_sock || m_gone)

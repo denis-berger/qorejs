@@ -12,9 +12,7 @@ JsRttChannel::JsRttChannel(int up, int down, JsRttSession* session)
     , m_up(up)
     , m_down(down)
 {
-    // Never JS-constructed, so its lifetime is the session's. The session's own
-    // GcPin keeps the parent alive while open, which is what makes a JS closure
-    // holding ONLY a channel safe.
+    // The session's, which pins itself while it is open: a script may keep a channel only.
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
 
     const QMetaObject* mo = metaObject();
@@ -44,9 +42,7 @@ int JsRttChannel::completeUtf8Prefix(const QByteArray& buf)
     if (n == 0)
         return 0;
 
-    // Walk back over at most 3 continuation bytes (10xxxxxx) to find the lead
-    // byte of a possibly-incomplete final sequence. A UTF-8 sequence is at most
-    // 4 bytes, so anything further back is necessarily complete.
+    // Back over the continuation bytes (10xxxxxx, 3 at most) to the first byte of the last sequence.
     int i = n - 1;
     int continuations = 0;
     while (i >= 0 && (static_cast<quint8>(buf[i]) & 0xC0) == 0x80 && continuations < 3) {
@@ -54,7 +50,7 @@ int JsRttChannel::completeUtf8Prefix(const QByteArray& buf)
         ++continuations;
     }
     if (i < 0)
-        return n;   // all continuations, no lead: malformed — let the decoder deal
+        return n;   // malformed: for the decoder to deal with
 
     const quint8 lead = static_cast<quint8>(buf[i]);
     int expected;
@@ -65,7 +61,6 @@ int JsRttChannel::completeUtf8Prefix(const QByteArray& buf)
     else                            return n;       // not a lead byte: malformed
 
     const int available = n - i;
-    // Complete (or over-long, i.e. malformed) — nothing to withhold.
     return available >= expected ? n : i;
 }
 
@@ -74,12 +69,11 @@ void JsRttChannel::feed(const QByteArray& raw)
     if (raw.isEmpty())
         return;
 
-    // Raw first, byte-exact and unbuffered — the contract is "as read".
     if (isSignalConnected(m_dataSig))
         emit dataReceived(raw);
 
     if (!isSignalConnected(m_textSig)) {
-        // Nobody wants text; don't accumulate a buffer that will never drain.
+        // Else it would never drain.
         m_pending.clear();
         return;
     }
@@ -87,9 +81,7 @@ void JsRttChannel::feed(const QByteArray& raw)
     m_pending += raw;
     int cut = completeUtf8Prefix(m_pending);
 
-    // A partial sequence can never exceed 3 held-back bytes. More than that
-    // means the stream is not UTF-8 (or is corrupt), and withholding would wedge
-    // the channel forever — flush instead and let the decoder substitute.
+    // More than 3 bytes are no part of a character: this is not UTF-8, and waiting would never end.
     if (m_pending.size() - cut > 3)
         cut = m_pending.size();
 

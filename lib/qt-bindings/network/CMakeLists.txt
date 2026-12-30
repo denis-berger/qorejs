@@ -1,15 +1,4 @@
-# ----------------------------------------------------------------------------
-# Qore.Network — host-portable network bindings plugin. One `.so`, two doors:
-#   - QML door: declarative QML_NAMED_ELEMENT types (TcpSocket, TcpServer,
-#     UdpSocket, NetworkAccessManager, NetworkRequest) the QML engine dlopens on
-#     `import Qore.Network` — works in any host (qoreml, qml), like Tui.
-#   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
-#     resolves for `require('qore:network')`.
-# Links libqore-core.so (the shared plugin contract: EventTracker + the shared
-# helpers that were qt-bindings-base; only the tracker pointer crosses the
-# boundary) + Qt6::Network. The qorejs binary does NOT link this — it dlopens
-# it via the QML import path.
-# ----------------------------------------------------------------------------
+# Qore.Network: TCP, UDP, TLS and HTTP client. A plugin like all in this folder, see ../CLAUDE.md.
 file(GLOB QORE_NETWORK_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

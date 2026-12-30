@@ -11,18 +11,13 @@ class JsLowEnergyController;
 class JsLowEnergyCharacteristic;
 class JsLowEnergyDescriptor;
 
-// QLowEnergyService wrapper (composition: only a controller makes one; this owns it).
-// Enums mirrored with = Qt::X
-// initializers (SslProtocol pattern) because composition gives no
-// inheritance path for Q_ENUMs.
+// A QLowEnergyService, from a controller. Only that can make one, so this holds it and repeats the
+// enums.
 //
-// Signal contract: Qt's characteristic/descriptor signals carry VALUE-TYPE
-// arguments, which cannot cross to JS. This wrapper intercepts each one and
-// re-emits it with the HANDLE plus the QByteArray value (ArrayBuffer on the
-// JS side). There is one handle per characteristic and per descriptor, so a
-// signal's handle is === the one from characteristics() / descriptors().
-// Never look one up by UUID alone: every characteristic that notifies has a
-// CCCD of the same UUID, and a service may have several characteristics of one.
+// Qt's signals carry value types, which cannot cross to JS; they are emitted again with a handle and
+// the value. There is one handle per characteristic and per descriptor, the one that
+// characteristics() and descriptors() give. Never look one up by its UUID alone: every
+// characteristic that notifies has a CCCD of the same one.
 class JsLowEnergyService : public QObject {
     Q_OBJECT
 
@@ -74,15 +69,15 @@ public:
     Q_INVOKABLE QVariantList characteristics() const;         // handles
     Q_INVOKABLE QObject* characteristic(const QString& uuid);  // handle or null
     Q_INVOKABLE void readCharacteristic(JsLowEnergyCharacteristic* c);
-    // value: ArrayBuffer, typed array, array of byte values or string; TypeError else.
+    // `value`: an ArrayBuffer, a typed array, an array of byte values or a string; else a TypeError.
     Q_INVOKABLE void writeCharacteristic(JsLowEnergyCharacteristic* c,
                                          const QJSValue& value,
                                          int mode = WriteWithResponse);
     Q_INVOKABLE void readDescriptor(JsLowEnergyDescriptor* d);
     Q_INVOKABLE void writeDescriptor(JsLowEnergyDescriptor* d, const QJSValue& value);
 
-    // The handle of a valid characteristic / descriptor of this service, made on first
-    // use; null for an invalid one.
+    // The handle of a characteristic or descriptor of this service, made on first use; null for an
+    // invalid one.
     JsLowEnergyCharacteristic* handleOf(const QLowEnergyCharacteristic& c);
     JsLowEnergyDescriptor* handleOf(const QLowEnergyDescriptor& d);
 

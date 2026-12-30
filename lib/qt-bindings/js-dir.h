@@ -5,9 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-// JS-facing wrapper for QDir. QDir is a value type (no QObject base), so
-// this wrapper holds a QDir member and forwards all calls. Enums are
-// mirrored here so they surface through newQMetaObject().
+// QDir, a value type.
 class JsDir : public QObject {
     Q_OBJECT
 

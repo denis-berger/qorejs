@@ -4,10 +4,7 @@
 
 #include "js-args.h"
 
-// JS-facing wrapper for QSettings. QSettings is already a QObject, so we
-// subclass directly and re-expose the non-slot methods as Q_INVOKABLE.
-// Constructors as Qt's: none, (organization[, application]), (fileName, format).
-// Slots (setValue, remove, clear, sync) are inherited and callable from V4.
+// QSettings with its plain methods made callable.
 class JsSettings : public QSettings {
     Q_OBJECT
 
@@ -19,8 +16,7 @@ public:
     Q_INVOKABLE JsSettings(const QString& organization, const QString& application)
         : QSettings(organization, application) {}
 
-    // Re-expose QSettings slots explicitly — inherited slots are not always
-    // visible through newQMetaObject() in V4.
+    // Slots in Qt, which a class does not pass on to JS (quirk #20).
     // Not a QVariant parameter: V4 puts an array or an object in there as a QJSValue,
     // which QSettings writes in a form nobody can read.
     Q_INVOKABLE void    setValue(const QString& key, const QJSValue& value) {
@@ -57,8 +53,4 @@ public:
     Q_INVOKABLE int     status() const                        { return int(QSettings::status()); }
     Q_INVOKABLE QString applicationName() const               { return QSettings::applicationName(); }
     Q_INVOKABLE QString organizationName() const              { return QSettings::organizationName(); }
-
-    // Format/Scope/Status are QSettings' own Q_ENUMs and reach JS through
-    // inheritance (quirk #1) — no mirror needed. tests/test-qsettings.js
-    // asserts they resolve.
 };

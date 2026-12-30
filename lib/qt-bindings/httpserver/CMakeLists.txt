@@ -1,14 +1,5 @@
-# ----------------------------------------------------------------------------
-# Qore.HttpServer — host-portable HTTP server binding plugin. One `.so`, two
-# doors:
-#   - QML door: declarative QML_NAMED_ELEMENT(HttpServer) the QML engine
-#     dlopens on `import Qore.HttpServer` — works in any host (qoreml, qml).
-#   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
-#     resolves for `require('qore:httpserver')`.
-# Links libqore-core.so (the shared plugin contract) + Qt6::HttpServer (which
-# itself pulls Qt6::Network). The qorejs binary does NOT link this — it dlopens
-# it via the QML import path.
-# ----------------------------------------------------------------------------
+# Qore.HttpServer: HTTP and WebSocket server, WebSocket client. A plugin like all in this folder,
+# see ../CLAUDE.md.
 file(GLOB QORE_HTTPSERVER_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

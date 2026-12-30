@@ -3,9 +3,7 @@
 #include <QObject>
 #include <QTemporaryDir>
 
-// JS-facing wrapper for QTemporaryDir. QTemporaryDir is a value type
-// (no QObject base), so this wrapper holds a QTemporaryDir member and
-// forwards all calls.
+// QTemporaryDir, a value type.
 class JsTemporaryDir : public QObject {
     Q_OBJECT
 

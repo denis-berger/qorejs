@@ -7,26 +7,14 @@
 #include <QList>
 #include <QTimer>
 
-// JLinkBackend — RTT straight off the probe, through SEGGER's libjlinkarm.so.
-// No openocd in the loop.
+// RTT through the J-Link library, without openocd. It polls: at the base interval while there is
+// traffic, more and more rarely when nothing comes, and at once after a write(), so that a key press
+// echoes. An idle target costs about ten wakeups a second.
 //
-// THE ONLY CLASS IN THIS PLUGIN THAT OWNS A QTimer, and the reason RttBackend
-// exists at all: RTT has no readiness signal. RTTERMINAL_Read returns
-// bytes-available-now, so the only way to notice new data is to ask. The TCP
-// backend must NOT have a timer (readyRead is free), and an `if` inside the
-// session would have put one in the wrong object.
+// The target's down buffer is small (16 bytes by default) and does not tell when it has room: what
+// does not fit is kept and follows with the next polls.
 //
-// Polling is adaptive rather than fixed, so an idle target costs ~10 wakeups/s
-// while a busy one is serviced at the base interval: any read that returned
-// bytes drops back to the floor, a run of empty ticks doubles the interval up to
-// a ceiling, and a write() resets to the floor immediately so a keystroke echoes
-// without waiting out the backoff.
-//
-// The target's down buffer is small (16 bytes by default) and has no "writable"
-// signal either: what does not fit is kept and follows with the next polls.
-//
-// All polling and all emission stay on the owning thread (quirk #22:
-// s_tracker is thread_local, so a worker-thread poller must never touch it).
+// All of it on the thread of the session: its tracker is thread_local.
 class JLinkBackend : public RttBackend {
     Q_OBJECT
 
@@ -56,8 +44,7 @@ private:
     void tick();
     bool flush(int down);
     void goFatal(const QString& message);
-    // Stop the timer and let the DLL go, without emitting anything. Shared by
-    // close() and the fatal path.
+    // Lets the library go without a signal, for close() and for the way down.
     void shutdownLink();
 
     QTimer m_timer;

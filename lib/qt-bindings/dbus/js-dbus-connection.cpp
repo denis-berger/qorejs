@@ -56,8 +56,7 @@ QString JsDBusConnection::baseService() const
 
 void JsDBusConnection::setBus(const QString& name)
 {
-    // Only affects FUTURE registrations: objects already exported stay on
-    // the connection they registered on.
+    // What is exported stays on the bus it was registered on.
     m_busName = name;
     m_conn.reset();
 }
@@ -73,10 +72,8 @@ bool JsDBusConnection::unregisterService(const QString& name)
 }
 
 // -----------------------------------------------------------------------------
-// Lifetime: while any object is exported this wrapper holds the tracker, for the
-// loop must stay alive to answer calls. With an export or a subscription it is
-// pinned as well: a script that drops its last reference must not have the
-// connection collected from under them.
+// An export keeps the process, there are calls to answer. An export and a subscription also keep
+// this object from the collector, when the script has dropped it.
 
 void JsDBusConnection::hold()
 {
@@ -143,7 +140,6 @@ JsDBusObject* JsDBusConnection::registerExport(
                           .arg(p.name, p.type, err.isEmpty() ? QString() : ": " + err);
             return nullptr;
         }
-        // A constant is checked now; a getter's value on every read.
         QVariant probe;
         if (!p.get.isCallable() && !DbusMarshal::encodeArgument(p.value, p.type, &probe, &err)) {
             *errMsg = QStringLiteral("property %1 value: %2").arg(p.name, err);
@@ -159,8 +155,6 @@ JsDBusObject* JsDBusConnection::registerExport(
             *errMsg = QStringLiteral("method %1 has no callable 'call'").arg(m.name);
             return nullptr;
         }
-        // Complete types, containers included (`a{sv}`, `ay`, ...); unix fds
-        // and malformed signatures are refused by splitSignature.
         QStringList types;
         QString whyNot;
         if (!DbusMarshal::splitSignature(m.inSig, &types, &whyNot)) {
@@ -349,10 +343,8 @@ QQmlListProperty<JsDBusObjectQml> JsDBusConnection::objects()
     return QQmlListProperty<JsDBusObjectQml>(
         this, this,
         [](QQmlListProperty<JsDBusObjectQml>* list, JsDBusObjectQml* obj) {
-            // No setParent here: QQmlObjectCreator owns parenting and is
-            // mid-creation when this runs — touching the parent chain here
-            // crashes setParent_helper. The parent link is set before any
-            // componentComplete fires, which is when the child resolves it.
+            // No setParent() here: QML is still creating the object and crashes. It has its parent
+            // by the time of componentComplete().
             static_cast<JsDBusConnection*>(list->data)->m_qmlObjects.append(obj);
         },
         [](QQmlListProperty<JsDBusObjectQml>* list) -> qsizetype {

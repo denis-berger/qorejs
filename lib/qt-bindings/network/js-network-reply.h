@@ -3,11 +3,8 @@
 #include <QNetworkReply>
 #include <QObject>
 
-// Enum-only wrapper for QNetworkReply — registered as a JS global for
-// error constant access (QNetworkReply.NoError, .HostNotFoundError, etc.).
-// Not instantiable; actual QNetworkReply* instances come from
-// QNetworkAccessManager and V4 handles them natively (slots, properties,
-// signals are all accessible).
+// The enums of QNetworkReply (QNetworkReply.NoError, ...). The replies themselves are a
+// JsNetworkReplyWrapper.
 class JsNetworkReply : public QObject {
     Q_OBJECT
 

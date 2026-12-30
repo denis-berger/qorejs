@@ -7,33 +7,20 @@
 
 #include "js-args.h"
 
-// `QDataStream` — typed, endian-aware binary pack/unpack (Python `struct`,
-// Node `Buffer` typed reads). QtCore only. Wraps QDataStream over a backing
-// QByteArray; ArrayBuffer <-> QByteArray auto-converts at the V4 boundary.
+// QDataStream over bytes of its own, or over some to read:
 //
-//   // Pack (network/big-endian by default):
-//   var s = new QDataStream();
+//   var s = new QDataStream();           // big-endian, as in Qt
 //   s.writeInt32(0x12345678);
-//   s.writeDouble(3.14);
-//   var buf = s.bytes();                 // ArrayBuffer
-//
-//   // Unpack:
-//   var r = new QDataStream(buf);
+//   var r = new QDataStream(s.bytes());
 //   r.readInt32();                       // 0x12345678
-//   r.readDouble();                      // 3.14
 //
-// Only the PRIMITIVE typed ops are exposed — not QDataStream's Qt-framed
-// `operator<<` on QString/QList/etc (its default serialization is a Qt-private
-// wire format, useless for interop). Strings = write a length + raw bytes.
-// Byte order mirrors QDataStream::ByteOrder (BigEndian=0/LittleEndian=1); the
-// default is big-endian (network order). On a read past end the value comes
-// back 0 and status() flips to ReadPastEnd — check atEnd()/status(). readBytes() gives
-// what there is.
+// Numbers and raw bytes only: the form in which Qt writes a QString or a QList is its own. Past the
+// end a number is 0 and status() ReadPastEnd; readBytes() gives what there is.
 class JsDataStream : public QObject {
     Q_OBJECT
 
 public:
-    // Mirrored: QDataStream is no QObject, there is nothing to inherit an enum from.
+    // Repeated here: QDataStream is no QObject, there is nothing to inherit an enum from.
     enum ByteOrder { BigEndian = QDataStream::BigEndian, LittleEndian = QDataStream::LittleEndian };
     Q_ENUM(ByteOrder)
     enum Status { Ok = QDataStream::Ok, ReadPastEnd = QDataStream::ReadPastEnd,
@@ -41,9 +28,9 @@ public:
                   WriteFailed = QDataStream::WriteFailed };
     Q_ENUM(Status)
 
-    // Write mode — append typed values; bytes() yields the buffer.
+    // To write; bytes() has the result.
     Q_INVOKABLE JsDataStream() : QObject(nullptr), m_ds(&m_buf, QIODevice::WriteOnly) {}
-    // Read mode — parse the given buffer (ArrayBuffer auto-converts).
+    // To read `data`.
     Q_INVOKABLE explicit JsDataStream(const QJSValue& data)
         : QObject(nullptr), m_buf(bytesArg(this, data).value_or(QByteArray())), m_ds(&m_buf, QIODevice::ReadOnly) {}
 
@@ -51,7 +38,7 @@ public:
     Q_INVOKABLE int byteOrder() const          { return m_ds.byteOrder(); }
     Q_INVOKABLE void setByteOrder(int order)   { m_ds.setByteOrder(static_cast<QDataStream::ByteOrder>(order)); }
 
-    // --- typed reads (0 + ReadPastEnd status past end) ---
+    // --- typed reads ---
     Q_INVOKABLE int readInt8()    { qint8 v;   m_ds >> v; return v; }
     Q_INVOKABLE int readUInt8()   { quint8 v;  m_ds >> v; return v; }
     Q_INVOKABLE int readInt16()   { qint16 v;  m_ds >> v; return v; }

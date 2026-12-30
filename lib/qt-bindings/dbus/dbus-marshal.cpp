@@ -30,9 +30,7 @@ QJSValue convertList(QJSEngine* engine, const QVariantList& list)
 }
 
 // -----------------------------------------------------------------------------
-// Read one element from arg using its D-Bus type signature so the right
-// typed extraction operator is called. operator>>(QVariant&) only works
-// for the 'v' (variant) type; calling it on plain types (e.g. 'i') crashes.
+// By the type of the element: operator>>(QVariant&) is for a 'v' only and crashes on an 'i'.
 QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg);
 
 QJSValue convertDbusArgument(QJSEngine* engine, const QDBusArgument& arg)
@@ -87,8 +85,6 @@ QJSValue convertDbusArgument(QJSEngine* engine, const QDBusArgument& arg)
 
 QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
 {
-    // Dispatch on the D-Bus type signature of the current element so we call
-    // the right typed operator>> instead of the variant-only QVariant overload.
     const QString sig = arg.currentSignature();
     if (sig.isEmpty())
         return QJSValue();
@@ -107,16 +103,13 @@ QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
     if (t == QLatin1Char('o')) { QDBusObjectPath v; arg >> v; return engine->toScriptValue(v.path()); }
     if (t == QLatin1Char('g')) { QDBusSignature v;  arg >> v; return engine->toScriptValue(v.signature()); }
     if (t == QLatin1Char('v')) { QDBusVariant v;    arg >> v; return convertVariant(engine, v.variant()); }
-    // Qt reports `ay` and `as` as BasicType (they demarshal to QByteArray /
-    // QStringList), so convertDbusArgument's default branch lands here for
-    // them: handle them HERE, or the two functions recurse until the stack
-    // overflows. `ay` -> ArrayBuffer (the binary-data convention).
+    // Qt reports `ay` and `as` as BasicType, so convertDbusArgument() sends them here. They have to
+    // be taken here, or the two functions call each other until the stack overflows.
     if (sig == QLatin1String("ay")) { QByteArray v;  arg >> v; return engine->toScriptValue(toScript(v)); }
     // `as` -> a real array, which a QStringList is not in V4 (quirk #10).
     if (sig == QLatin1String("as")) { QStringList v; arg >> v; return convertVariant(engine, v); }
 
-    // Containers: convertDbusArgument. Anything it would bounce back here is
-    // consumed as a variant instead, so a type neither knows cannot loop.
+    // The same for a type neither function knows: it is read as a variant.
     const QDBusArgument::ElementType et = arg.currentType();
     if (et == QDBusArgument::ArrayType || et == QDBusArgument::MapType
         || et == QDBusArgument::StructureType)
@@ -128,14 +121,11 @@ QJSValue readElement(QJSEngine* engine, const QDBusArgument& arg)
 
 QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
 {
-    // Complex D-Bus types (arrays, dicts, structs) arrive as QDBusArgument.
     if (v.metaType() == QMetaType::fromType<QDBusArgument>())
         return convertDbusArgument(engine, v.value<QDBusArgument>());
 
     switch (v.typeId()) {
     case QMetaType::Bool:         return engine->toScriptValue(v.toBool());
-    // y/n/q: without these a top-level byte/int16/uint16 fell through to
-    // the toString() fallback below and reached JS as a string.
     case QMetaType::UChar:
     case QMetaType::Short:
     case QMetaType::UShort:
@@ -174,7 +164,6 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
         break;
     }
 
-    // D-Bus-specific value types
     if (v.canConvert<QDBusObjectPath>())
         return engine->toScriptValue(v.value<QDBusObjectPath>().path());
 
@@ -187,8 +176,6 @@ QJSValue convertVariant(QJSEngine* engine, const QVariant& v)
     return engine->toScriptValue(v.toString());
 }
 
-// A D-Bus object path: must start with '/', have no empty segments ("//"),
-// and use only [A-Za-z0-9_] per segment ("/" alone is valid).
 bool isNameChar(QChar c)
 {
     return (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z')
@@ -214,7 +201,7 @@ bool isValidObjectPath(const QString& p)
     return true;
 }
 
-// Extract an integral double that T can hold; never rounds.
+// A whole number that T can hold; nothing is rounded.
 template <typename T>
 bool integralNumber(const QJSValue& v, QVariant* out, QString* err, char code)
 {
@@ -232,8 +219,7 @@ bool integralNumber(const QJSValue& v, QVariant* out, QString* err, char code)
                    .arg(QChar::fromLatin1(code));
         return false;
     }
-    // fromValue: QVariant(ushort) would pick the int constructor and send
-    // y/n/q as "i".
+    // Not QVariant(ushort): that is an int, and y, n and q would be sent as "i".
     *out = QVariant::fromValue(static_cast<T>(d));
     return true;
 }
@@ -325,13 +311,12 @@ bool jsValueToArgument(const QJSValue& v, QChar dbusType,
 }
 
 // -----------------------------------------------------------------------------
-// Container encoding (JS -> wire, for calls with an explicit signature).
 
 namespace {
 
 constexpr QStringView kBasicTypes = u"ybnqiuxtdsogh";
 
-// Length of the complete type starting at `pos`; 0 when malformed.
+// The length of the complete type at `pos`, 0 if malformed.
 qsizetype completeTypeLength(QStringView sig, qsizetype pos, int depth = 0,
                              bool dictEntry = false)
 {
@@ -362,8 +347,7 @@ qsizetype completeTypeLength(QStringView sig, qsizetype pos, int depth = 0,
     return c == u'v' || kBasicTypes.contains(c) ? 1 : 0;
 }
 
-// The metatype Qt marshals as exactly `sig` — what beginArray()/beginMap()
-// need to declare an element type (and to write an empty container).
+// What Qt marshals as `sig`: beginArray() and beginMap() want it for their elements.
 QMetaType metaTypeFor(const QString& sig)
 {
     static const QHash<QString, QMetaType> table = [] {

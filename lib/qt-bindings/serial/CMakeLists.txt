@@ -1,16 +1,4 @@
-# ----------------------------------------------------------------------------
-# Qore.Serial — host-portable QSerialPort binding plugin (roadmap #15, the
-# first binding authored in the modular `Qore.*` shape). One `.so`, two doors:
-#   - QML door: declarative QML_NAMED_ELEMENT types (SerialPort, SerialPortInfo)
-#     the QML engine dlopens on `import Qore.Serial` — works in any host (qoreml,
-#     qml), like Tui.
-#   - JS door: `qorejs_register_module` entrypoint the qorejs require loader
-#     resolves for `require('qore:serial')`.
-# Links libqore-core.so (the shared plugin contract: EventTracker + the shared
-# helpers that were qt-bindings-base; only the tracker pointer crosses the
-# boundary) + Qt6::SerialPort. The qorejs binary does NOT link this — it
-# dlopens it via the QML import path.
-# ----------------------------------------------------------------------------
+# Qore.Serial: QSerialPort. A plugin like all in this folder, see ../CLAUDE.md.
 file(GLOB QORE_SERIAL_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

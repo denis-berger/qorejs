@@ -1,22 +1,16 @@
-# ----------------------------------------------------------------------------
-# qore-lognet — the qorejs `require('qore:lognet')` door onto QoreLog::Net's
-# NetworkBackend (lib/log/net). A plain dlopen'd .so holding only the
-# qorejs_register_module entrypoint; the QML door is the `Log.Net` module
-# (lib/log/qml-net), not this.
+# require('qore:lognet'), the door for scripts to QoreLog::Net's NetworkBackend; the one for QML is
+# `import Log.Net` (lib/log/qml-net).
 #
-# Deliberately NOT a QML module: it ships no qmldir, so `import Qore.LogNet`
-# fails as "not installed" instead of resolving to an empty module. The
-# require loader finds it as Qore/LogNet/libqore-lognet.so (the no-qmldir
-# fallback in lib/qore-runtime/native-bindings.cpp). Links neither qore-core
-# (a log sink is passive — no EventTracker lifecycle) nor Log's QML plugin.
-# ----------------------------------------------------------------------------
+# No QML module: without a qmldir `import Qore.LogNet` fails as "not installed" instead of finding an
+# empty module, and the loader falls back to Qore/LogNet/libqore-lognet.so. It does not need
+# qore-core, a log sink keeps no process.
 add_library(qore-lognet SHARED lognet-entrypoint.cpp)
 target_link_libraries(qore-lognet PRIVATE QoreLog::Net Qt6::Core Qt6::Qml)
 target_compile_options(qore-lognet PRIVATE -Wall -Wextra -Wpedantic)
 set_target_properties(qore-lognet PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/Qore/LogNet)
 
-# Same $ORIGIN RUNPATH scheme as the log QML plugins (qorelog_install_qml_plugin).
+# The RUNPATH as in qorelog_install_qml_plugin.
 set(_dest "${QML_INSTALL_DIR}/Qore/LogNet")
 file(RELATIVE_PATH _rel "/${_dest}" "/${CMAKE_INSTALL_LIBDIR}")
 set_target_properties(qore-lognet PROPERTIES

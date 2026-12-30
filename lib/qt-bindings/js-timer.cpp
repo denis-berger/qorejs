@@ -12,8 +12,7 @@ thread_local EventTracker* JsTimer::s_tracker = nullptr;
 
 JsTimer::JsTimer()
 {
-    // Listen to our own timeout so single-shot timers release on fire.
-    // User callbacks attached later run after this internal handler.
+    // A single shot ends with it. The script's handlers come after this one.
     connect(this, &QTimer::timeout, this, &JsTimer::onTimeout);
 }
 
