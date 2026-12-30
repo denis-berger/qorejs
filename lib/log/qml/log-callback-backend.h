@@ -6,24 +6,20 @@
 
 #include <qorelog/log-backend.h>
 
-// Hands each record to a JS function as the history() map. Deferred, because
-// JS must run on the main thread.
+// Calls a JS function with each record, as the map history() has. On the main thread, hence deferred.
 //
-// Like every backend it does not get what is logged while it runs, so a callback that
-// logs is not called for that again.
-//
-// Lifetime: LogCore owns the backend, so it can outlive the engine, and
-// ~QJSValue after ~QJSEngine is a use-after-free. When the engine dies first
+// LogCore owns it, so it can outlive the engine, and a QJSValue must not be deleted after its engine:
+// the function is leaked then.
 // the function is held by pointer and deliberately leaked.
 class CallbackBackend : public QoreLog::LogBackend {
     Q_OBJECT
 
 public:
-    // QJSValue has no public engine(), so the caller passes the one to convert with.
+    // `eng` converts the records. A QJSValue does not tell its engine.
     CallbackBackend(const QJSValue& fn, QJSEngine* eng, QObject* parent = nullptr)
         : QoreLog::LogBackend(parent), m_fn(new QJSValue(fn)), m_engine(eng)
     {
-        // Drop without deleting: V4 is already gone here.
+        // Not deleted: V4 is gone already.
         if (eng)
             connect(eng, &QObject::destroyed, this, [this] { m_fn = nullptr; });
     }

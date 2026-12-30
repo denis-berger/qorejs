@@ -32,9 +32,8 @@ Logger* Logger::forName(const QString& name)
     auto it = cache.constFind(name);
     if (it != cache.constEnd())
         return *it;
-    // Unparented on purpose: setParent() sends ChildAdded, the origin filter
-    // sees it as a host delivery and clears the origin of the record about to
-    // be emitted.
+    // Without a parent: setParent() sends an event to an object of the host, which clears the origin of
+    // the record about to be logged.
     auto* log = new Logger(&QoreLog::LogCore::instance()->category(name));
     QJSEngine::setObjectOwnership(log, QJSEngine::CppOwnership);
     cache.insert(name, log);
@@ -76,10 +75,9 @@ void Logger::err(const QJSValue& a, const QJSValue& b, const QJSValue& c, const 
 
 static constexpr int kHexdumpCap = 4096;
 
-// First `cap` bytes; `totalOut` = full size, -1 for what has no bytes. Tries string, then
-// anything with a numeric `length` (Array, typed array; stops at a non-byte), then an
-// ArrayBuffer via toVariant() — which not every Qt build bridges (wrap it in a
-// Uint8Array there).
+// The first `cap` bytes of a string, of what has a numeric `length` (up to the first item that is no
+// byte), or of an ArrayBuffer, which not every build of Qt converts (a Uint8Array of it works there).
+// `totalOut`: how many there are, -1 for what has none.
 static QByteArray extractBytes(const QJSValue& v, int cap, int& totalOut)
 {
     totalOut = -1;

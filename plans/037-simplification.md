@@ -1,8 +1,6 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 6 done: `app/`, `lib/qore-core`, `lib/qore-runtime`,
-`lib/tui`, `lib/tui-qml`, `lib/wui`, `lib/web`, `lib/cli-web`, the files directly in `lib/`,
-`lib/keyed-list`, `lib/qt-bindings`.
+Status: **started** (2026-12-29). Slices 0 to 7 done: `app/` and `lib/`.
 Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
@@ -53,7 +51,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 4 | `lib/wui`, `lib/web`, `lib/cli-web` | 1,424 → 932 | done |
 | 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,192 → 584 | done |
 | 6 | `lib/qt-bindings` | 2,214 → 1,076 | done |
-| 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 500 | |
+| 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 492 → 327 | done |
 | 8 | Tests: one helper for the 54 that drive a program on a pty (3,700 lines) | | |
 | 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
 
@@ -126,3 +124,14 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   Checks: 417 tests; the wasm build and eight tests in Chrome; the suite under AddressSanitizer without a
   report (what failed there are limits on memory, and tests that preload a library); old and new BlueZ
   elements give the same answers to 3,784 D-Bus calls.
+- **Slice 7** (2026-12-30): 26 files. `lib/log` was short already, since plan 030 had been through it. The
+  heads in `lib/qore-qml` told what Python and Node call the same; what a function does is in
+  `docs/qorejs/06-qore-namespace.md`. Wrong by now were: that the QML module `Qore` is Sys, Crypto and Bytes
+  only, that the qorejs host registers `TcpSocket`, that a type unknown to `Mime` is always "valid: false",
+  and that a warning of the callback backend would come back to it.
+  Code: `LogCore::handle()` for the two message handlers, which differ in one call. The filter takes the
+  names of the levels from `logTypeFromLabel()` instead of having its own list.
+  Checks: 417 tests; the wasm build and eight tests in Chrome; `lib/log/tests/check-standalone.sh`; the old and
+  the new filter give the same for 54,000 cases.
+  Left: a callback backend that throws is told on stderr past the log. `report()` could do that, as for the
+  other backends.

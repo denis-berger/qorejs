@@ -6,13 +6,7 @@
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
-// `Sys` — host-portable process/environment singleton. Reachable as `Sys.*`
-// after `import Qore` in any QML host, and aliased to a bare `Sys` global by
-// the qorejs host (one backing instance, two seams). Pure QtCore: no qore-core
-// dependency, so it loads under qoreml / qml just like the Tui plugin.
-//
-// Replaces the everyday Python `os.environ`/`os.getcwd`/`os.getpid` and Node
-// `process.env`/`cwd`/`pid` surface. Deliberately thin — not a Node `process`.
+// `Sys`: the process and its environment, for scripts and for any QML host with `import Qore`.
 class QoreSys : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Sys)
@@ -22,28 +16,21 @@ class QoreSys : public QObject {
 public:
     explicit QoreSys(QObject* parent = nullptr) : QObject(parent) {}
 
-    // QCoreApplication::applicationPid (property — quirk #13: don't also expose
-    // a same-name Q_INVOKABLE).
+    // A property, so there must be no method of that name (quirk #13).
     qint64 pid() const;
 
-    // Snapshot of the process environment as a plain JS object {KEY: "value"}.
     Q_INVOKABLE QVariantMap env() const;
-    // Single-variable read with optional default. The default is returned only
-    // when the variable is UNSET; a set-but-empty variable yields "" (Python
-    // os.environ.get / Node process.env semantics), not the default.
+    // `def` is for a variable that is not set, not for an empty one.
     Q_INVOKABLE QString getenv(const QString& key, const QString& def = QString()) const;
-    // Set / unset a variable in this process (qputenv / qunsetenv).
     Q_INVOKABLE bool setenv(const QString& key, const QString& value) const;
     Q_INVOKABLE bool unsetenv(const QString& key) const;
 
-    // Current working directory (QDir::currentPath / setCurrent).
     Q_INVOKABLE QString cwd() const;
     Q_INVOKABLE bool    chdir(const QString& path) const;
 
-    // shutil.which — QStandardPaths::findExecutable. Empty string if not found.
+    // QStandardPaths::findExecutable(), empty if there is none.
     Q_INVOKABLE QString which(const QString& name) const;
     Q_INVOKABLE QString which(const QString& name, const QStringList& paths) const;
 
-    // Local machine host name (QSysInfo — Core, no QtNetwork needed).
     Q_INVOKABLE QString hostname() const;
 };

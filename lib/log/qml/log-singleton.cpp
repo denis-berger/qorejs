@@ -13,8 +13,7 @@ using QoreLog::LogCore;
 
 namespace {
 
-// `logOrigin` on the object's QML engine (set by the host); plain QObjects
-// have none.
+// `logOrigin` of the object's engine, set by the host. An object without an engine has none.
 QString qmlOriginOf(const QObject* obj)
 {
     const QQmlEngine* e = qmlEngine(obj);

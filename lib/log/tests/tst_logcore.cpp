@@ -215,7 +215,7 @@ private slots:
         QCOMPARE(h[0].value(QStringLiteral("level")).toString(), QStringLiteral("wrn"));
         QVERIFY(h[0].value(QStringLiteral("msg")).toString().contains(QStringLiteral("ring me")));
         QVERIFY(h[0].value(QStringLiteral("time")).toLongLong() > 0);
-        QVERIFY(!h[0].contains(QStringLiteral("origin")));   // historical six-key shape
+        QVERIFY(!h[0].contains(QStringLiteral("origin")));
     }
 
     void qmlCategoryIsInferredFromFile()

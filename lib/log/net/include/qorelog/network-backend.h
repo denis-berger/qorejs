@@ -14,24 +14,19 @@ class QTcpSocket;
 
 namespace QoreLog {
 
-// Sends records over a socket; never receives records. Configure via
-// properties (the same names in QML `Log.Net` and qorejs `qore:lognet`):
+// Sends records to a collector, or to clients that connect (docs/qorejs/14-logging.md, "Network sink").
 //   auto* nb = new NetworkBackend; nb->setProperty("port", 5140);
 //   LogCore::instance()->addBackend(nb);
 //
-// mode "connect" (default): dial host:port, TCP or UDP. While the collector is not there,
-//   up to 1 MB of records wait here, then the oldest are lost, and the collector is told
-//   how many. Dialled again after 1 s, later up to 30 s. At the end of the process there
-//   is a second to send what is left, see LogCore::finish().
-// mode "listen": TCP only; accept clients and send every record to each.
-//   Records with no client connected are dropped. A client may narrow its
-//   feed with a JSON line, e.g. {"default":"off","filters":{"net":"inf"}},
-//   applied after this backend's own filter. Clients can't inject records. At most 32
-//   clients; one that does not read, or sends a line of more than 64 KB, is dropped.
+// "connect": while the collector is not there up to 1 MB of records wait, then the oldest are lost, and
+// it is told how many. Dialled again after 1 s, later up to 30 s.
+// "listen": tcp only. A client gets every record, or what is left of them by its own filter, a line of
+// JSON that counts after the filter of this backend. At most 32 clients; one that does not read, or
+// sends a line of more than 64 KB, is dropped.
 class NetworkBackend : public LogBackend {
     Q_OBJECT
 
-    // Read on first record (or start()), so set them right after construction.
+    // Read with the first record or start(), so set them right after construction.
     Q_PROPERTY(QString host MEMBER m_host)
     Q_PROPERTY(int port MEMBER m_port)
     Q_PROPERTY(QString format MEMBER m_format)        // "line" | "json" (JSONL) | "syslog" (RFC 5424)
@@ -45,8 +40,8 @@ public:
 
     bool deferred() const override { return true; }   // sockets: main thread only
 
-    // Connect/bind now instead of on the first record (listen mode: lets
-    // clients attach before anything is logged). Idempotent.
+    // Connects or listens now instead of with the first record, so that clients can come before that.
+    // May be called again.
     Q_INVOKABLE void start();
 
     void emitRecord(const LogRecord& r) override;

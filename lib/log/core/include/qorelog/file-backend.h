@@ -8,9 +8,8 @@
 
 namespace QoreLog {
 
-// Appends each record as logRecordToLine(). Writes are serialized and unbuffered:
-// crash durability over throughput. When a write fails (disk full) the record is
-// lost; that is reported once, until a write works again.
+// Appends each record as logRecordToLine(), unbuffered: a crash loses none. What cannot be written
+// (the disk is full) is lost. That is reported once, until it works again.
 class FileBackend : public LogBackend {
 public:
     explicit FileBackend(const QString& path, QObject* parent = nullptr);

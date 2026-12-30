@@ -5,12 +5,9 @@
 
 class QLoggingCategory;
 
-// `Log.get(name)`. Level methods check the category first, so a disabled level
-// costs no formatting, and a lazy first arg (a function returning a string or
-// array) is never called.
-//
-// Q_INVOKABLE can't be variadic: the defaulted QJSValue params become a moc
-// overload set (quirk #11). Up to four args, each as String() makes it, space-joined.
+// `Log.get(name)`. For a level that is off nothing is formatted, and a function given as first argument
+// (it returns a string or an array) is not called. Up to four arguments, each as String() makes it,
+// with spaces: a Q_INVOKABLE cannot be variadic (quirk #11).
 class Logger : public QObject {
     Q_OBJECT
 
@@ -34,11 +31,10 @@ public:
     Q_INVOKABLE void err(const QJSValue& a, const QJSValue& b = omitted(),
                          const QJSValue& c = omitted(), const QJSValue& d = omitted());
 
-    // 16 bytes/line: offset | hex | ASCII. Gated like the level methods: the
-    // buffer isn't read when disabled. `level` defaults to "dbg"; an unknown one is
-    // a TypeError. `buf`: Array, typed array of bytes, ArrayBuffer, or string (UTF-8);
-    // it ends at the first item that is no byte. `label` is a QJSValue
-    // because Qt 6.12 turns null into "null" for a QString param (quirk #40).
+    // 16 bytes per line: offset, hex, ASCII. `buf` is an Array, a typed array of bytes, an ArrayBuffer
+    // or a string (as UTF-8), and ends at the first item that is no byte. `level` is "dbg" by default,
+    // an unknown one a TypeError. `label` is no QString: Qt 6.12 makes "null" of a null there
+    // (quirk #40).
     Q_INVOKABLE void hexdump(const QJSValue& label, const QJSValue& buf,
                              const QString& level = {});
 

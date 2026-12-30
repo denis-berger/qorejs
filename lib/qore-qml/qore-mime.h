@@ -7,16 +7,9 @@
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
-// `Mime` — host-portable MIME-type detection. Replaces Python `mimetypes` and
-// Node `mime`. Wraps QtCore's QMimeDatabase (no extra module dependency). All
-// lookups return a plain JS object (QVariantMap auto-converts):
-//
-//   { name, comment, genericIconName, iconName, suffixes[],
-//     preferredSuffix, parentMimeTypes[], valid }
-//
-// An unknown/invalid type still returns the object with `valid:false` (Qt maps
-// it to "application/octet-stream") rather than throwing. Pure QtCore — loads
-// in any QML host via `import Qore`.
+// `Mime`: MIME types from QMimeDatabase, as { name, comment, genericIconName, iconName, suffixes,
+// preferredSuffix, parentMimeTypes, valid }. A name it does not know has `valid: false`, a file or data
+// it does not know is "application/octet-stream".
 class QoreMime : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Mime)
@@ -25,16 +18,14 @@ class QoreMime : public QObject {
 public:
     explicit QoreMime(QObject* parent = nullptr) : QObject(parent) {}
 
-    // Sniff by content + filename (best guess; opens the file if present).
+    // By content and name; opens the file if it is there.
     Q_INVOKABLE QVariantMap mimeTypeForFile(const QString& path) const;
-
-    // Look up a MIME type by its canonical name, e.g. "text/plain".
     Q_INVOKABLE QVariantMap mimeTypeForName(const QString& name) const;
 
-    // Sniff from bytes in memory, or text.
+    // Of bytes or text.
     Q_INVOKABLE QVariantMap mimeTypeForData(const QJSValue& data) const;
 
-    // Convenience: preferred file suffix for a MIME name (empty if unknown).
+    // The suffix without the dot, empty for an unknown name.
     Q_INVOKABLE QString suffixForType(const QString& name) const;
 
 private:

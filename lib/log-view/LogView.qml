@@ -2,39 +2,22 @@ import QtQml
 import Tui
 import Log
 
-// LogView — a level-colored, filterable terminal log viewer bound to the `Log`
-// ring buffer. Drop into any Tui Screen:
-//
-//   import Tui
-//   import LogView
-//   Screen { LogView { Tui.fillHeight: true; Tui.fillWidth: true; focus: true } }
-//
-// It is a composition (pure QML) over `Tui.ScrollView` — NOT a C++ Tui widget —
-// so it needs no cross-plugin C++ linkage: Tui renders it, `Log` feeds it. On
-// `Log.onLogged` (at most once per loop turn) it reads the records that are new;
-// only the lines that are seen are items. Scroll with the ScrollView's own
-// keys/wheel (Up/Down/PgUp/PgDn/Home/End) once focused.
+// Shows the `Log` history in a terminal: docs/qorejs/14-logging.md, "LogView". On Log.logged it reads
+// the records that are new; only the lines that are seen are items.
 ScrollView {
     id: root
 
-    // Show only records in this category (empty = all categories).
+    // Only records of this category, empty for all.
     property string categoryFilter: ""
-    // Minimum level shown: "dbg" | "inf" | "wrn" | "err". Independent of the
-    // source category gate — this filters the VIEW, not emission.
+    // "dbg", "inf", "wrn" or "err". For the view only, what is logged does not change.
     property string minLevel: "dbg"
-    // Show only records emitted by this session (plans/009-tui-remote.md §6.4).
-    // Defaults to THIS engine's own origin, which makes a LogView inside a
-    // document served by `qorejs --serve` show its own client's records and not
-    // the other tenants' — Log.history() is the PROCESS-wide ring, so an
-    // unfiltered view on a multi-client host leaks between clients. Inert
-    // everywhere else: `Log.origin` is empty in a single-engine host and
-    // whenever origin tracking is off, and an empty filter shows everything.
-    // Set to "" to deliberately watch the whole process.
+    // Only records of this session, empty for all of the process. By default that of this engine: a
+    // client of `qorejs --serve` must not see the records of the others, and Log.history() has them
+    // all. Where origins are not tracked Log.origin is empty.
     property string originFilter: Log.origin
-    // Auto-scroll to the newest line as records arrive, while the end is seen: who
-    // scrolls up can read there, and End goes on following.
+    // Goes on to the newest line while the end is seen: who scrolls up can read there.
     property bool follow: true
-    // Prefix each line with a [HH:mm:ss] wall-clock time from the record.
+    // [HH:mm:ss] in front of each record.
     property bool showTime: false
 
     // The records shown (as Log.history() has them), the newest 4096 of them.
@@ -64,8 +47,8 @@ ScrollView {
 
     function _shown(r) {
         return (!categoryFilter.length || r.category === categoryFilter)
-            // An empty record origin (the host's own records) never matches a
-            // non-empty filter — same rule as LogBackend::setOriginFilter.
+            // A record of the host has no origin and never matches one, as in
+            // LogBackend::setOriginFilter().
             && (!originFilter.length || r.origin === originFilter)
             && _ranks[r.level] >= _ranks[minLevel];
     }
@@ -79,7 +62,6 @@ ScrollView {
         text.split("\n").forEach((line, i) => _lines.push({ text: line, fg: fg, first: i === 0 }));
     }
 
-    // Reads what is new.
     function _read() {
         var fresh = Log.history(_next);
         if (!fresh.length)

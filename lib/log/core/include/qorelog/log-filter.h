@@ -22,16 +22,14 @@ inline int logSeverityRank(QtMsgType t)
     }
 }
 
-// Category → minimum-level matcher. A copyable value with no lock; the owner
-// synchronizes if needed.
+// The minimum level per category. A plain value, without a lock.
 //
-// Keys are an exact category ("net") or a glob ("js.*", "*"); `*` also spans
-// dots. Most specific rule wins: exact beats glob, then the glob with the most
-// literal chars, then the last one set. No match → default level.
+// A key is a category ("net") or a pattern ("js.*", "*") whose `*` spans dots too. The exact one wins,
+// then the pattern with the most literal characters, then the last one set, then the default level.
 class LogFilter {
 public:
-    // Levels: "dbg"/"inf"/"wrn"/"err" (or long forms), "off"/"none" to drop
-    // all. An unknown level changes nothing: false.
+    // Levels: "dbg", "inf", "wrn", "err" or their long forms, "off" or "none" for nothing at all. False
+    // for an unknown one, which changes nothing.
     bool setFilter(const QString& category, const QString& minLevel);
     bool setDefaultLevel(const QString& minLevel);   // default "dbg"
 
@@ -40,7 +38,7 @@ public:
 
     bool accepts(const LogRecord& r) const;
 
-    // Rules are additive; reset is the only way to undo one.
+    // The only way to undo a rule.
     void clear();
 
 private:

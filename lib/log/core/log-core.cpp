@@ -23,10 +23,8 @@ LogCore::LogCore(QObject* parent) : QObject(parent) {}
 
 LogCore* LogCore::instance()
 {
-    // Thread affinity = first caller's thread, which must be the main thread
-    // (flushDeferred and logged() run there).
-    // Never destroyed: messages come until the process is gone, from the sockets of
-    // its own backends too.
+    // First called on the main thread, where flushDeferred() and logged() run. Never destroyed:
+    // messages come until the process is gone, from the sockets of its own backends too.
     static LogCore* const core = new LogCore;
     return core;
 }
@@ -40,15 +38,14 @@ bool LogCore::s_installed = false;
 namespace {
 
 QAtomicInt g_trackOrigins{0};
-// Per-thread: only the event-loop thread delivering to sessions sets it, so
-// Worker records correctly get no origin.
+// Set only by the thread that delivers events to sessions, so a record of a Worker has no origin.
 thread_local QString g_eventOrigin;
 std::atomic<LogOriginResolver> g_originResolver{nullptr};
 
 std::atomic<LogMisuseReporter> g_misuseReporter{nullptr};
 
-// Plain dynamic properties, so nobody needs to link this library for them. The first is
-// set by the host, the second (a QtMessageHandler) by installOnce().
+// Dynamic properties, so nobody has to link this library for them. The host sets the first,
+// installOnce() the second (a QtMessageHandler).
 constexpr char kScopeOriginProp[]  = "logOriginScope";
 constexpr char kRecordOnlyProp[]   = "logRecordOnly";
 
@@ -92,7 +89,7 @@ protected:
     bool eventFilter(QObject* obj, QEvent* ev) override
     {
         Q_UNUSED(ev);
-        // Empty clears the origin, so stickiness can't leak across sessions.
+        // An empty one clears it: an origin must not leak into another session.
         const LogOriginResolver resolve = g_originResolver.load(std::memory_order_acquire);
         g_eventOrigin = resolve ? resolve(obj) : QString();
         return false;
@@ -128,8 +125,7 @@ QString LogCore::currentOrigin()
     // The variables of the thread are gone when the last messages come.
     if (!trackingOrigins() || QCoreApplication::closingDown())
         return QString();
-    // The explicit scope of a direct host→session call beats the event origin.
-    // qApp properties are only safe to read on the main thread.
+    // A direct call into a session beats the event. The properties of qApp are for the main thread.
     auto* app = QCoreApplication::instance();
     if (app && QThread::currentThread() == app->thread()) {
         const QString scoped = app->property(kScopeOriginProp).toString();
@@ -161,9 +157,8 @@ void LogCore::installOnce()
         else
             core->finishBackends();      // no second time to wait
     });
-    // A handler installed on top of this one that draws on the terminal (a Tui
-    // InlineRegion) must not pass messages on, they would be printed into its picture.
-    // It takes this function, there when it is installed, and calls that instead.
+    // For a handler installed on top of this one that draws on the terminal (a Tui InlineRegion):
+    // a message passed on would be printed into its picture.
     app->setProperty(kRecordOnlyProp,
                      QVariant::fromValue<QtMessageHandler>(&LogCore::recordOnly));
 }
@@ -180,8 +175,8 @@ LogRecord LogCore::recordOf(QtMsgType type, const QMessageLogContext& ctx,
 void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
                       const QString& msg)
 {
-    // Runs on the emitting thread. The chain gets the original ctx, so host
-    // output is unchanged by category inference.
+    // On the thread that logs. The previous handler gets the original ctx, so its output does not
+    // change with the category inferred here.
     auto* core = instance();
     LogRecord rec = recordOf(type, ctx, msg);
     core->append(rec);
@@ -259,7 +254,7 @@ QString LogCore::inferCategory(const QString& cat, const QString& file)
     if (it != m_fileCategory.constEnd())
         return *it;
 
-    // qrc:/, http: etc. have no useful basename → stay "qml".
+    // qrc:/ and http: have no useful file name.
     QString derived;
     if (file.startsWith(u"file:")) {
         const QString base = QFileInfo(QUrl(file).path()).completeBaseName();
@@ -365,7 +360,7 @@ void LogCore::inject(const LogRecord& in)
     r.via = currentVia();
     append(r);
 
-    // QMessageLogContext keeps the raw pointers: the buffers must outlive s_prev.
+    // QMessageLogContext keeps the pointers, so the buffers have to outlive the call.
     if (s_prev && s_prev != &LogCore::handler && !m_muteChain.loadRelaxed()) {
         const QByteArray cat  = r.category.toUtf8();
         const QByteArray file = r.file.toUtf8();
@@ -385,9 +380,8 @@ void LogCore::addBackend(LogBackend* b)
 {
     if (!b)
         return;
-    // Ownership moves here, not at the factory: an unregistered backend stays
-    // JS-owned and collectable. Before the lock: a warning of Qt would come back
-    // here and wait for it.
+    // An unregistered one stays with the script, see fileBackend(). Before the lock: a warning of
+    // Qt would come back here and wait for it.
     if (QThread::currentThread() == thread()) {
         if (b->parent() != &m_backendOwner)
             b->setParent(&m_backendOwner);
@@ -409,9 +403,7 @@ void LogCore::removeBackend(LogBackend* b)
         if (m_backends.removeOne(b) == false)
             return;                      // not ours to delete
         b->m_removed.storeRelaxed(1);    // a drain that goes on leaves it out
-        // Another thread may still be iterating an unlocked snapshot holding
-        // b; deleteLater alone could still land mid-iteration. The last
-        // iteration out deletes it.
+        // Another thread may be using b, see beginFanOut().
         if (m_fanOutDepth > 0) {
             m_retired.append(b);
             return;
@@ -441,14 +433,13 @@ void LogCore::endFanOut()
 
 LogBackend* LogCore::fileBackend(const QString& path)
 {
-    // Unparented: until addBackend, an abandoned one is collected and closes its fd.
+    // No parent: one that is never added is collected, and closes its file.
     return new FileBackend(path);
 }
 
 void LogCore::fanOut(const LogRecord& r)
 {
-    // emitRecord runs unlocked: it may block, and a backend that logs would
-    // deadlock on m_backendMutex.
+    // Without the lock: emitRecord() may block, and a backend that logs would wait for itself.
     const QVector<LogBackend*> snap = beginFanOut();
     for (LogBackend* b : snap) {
         if (!b->deferred())
@@ -473,7 +464,7 @@ QVector<LogRecord> LogCore::snapshot()
 
 void LogCore::flushDeferred()
 {
-    // Re-arm first, so a record logged mid-drain schedules its own flush.
+    // First, so that a record logged meanwhile schedules its own flush.
     m_flushScheduled.storeRelease(0);
     flushNow();
 }
@@ -538,8 +529,7 @@ QLoggingCategory* LogCore::acquireCategory(const QString& name)
     auto it = m_categories.constFind(name);
     if (it != m_categories.constEnd())
         return *it;
-    // QLoggingCategory keeps the char* (quirk #36), so own the UTF-8 forever.
-    // The QByteArray's buffer stays put when the list reallocates.
+    // QLoggingCategory keeps the pointer (quirk #36). The buffer stays where it is when the list grows.
     m_ownedCategoryNames.append(name.toUtf8());
     const char* namePtr = m_ownedCategoryNames.last().constData();
     auto* cat = new QLoggingCategory(namePtr);
@@ -556,8 +546,7 @@ QLoggingCategory& LogCore::category(const QString& name)
 void LogCore::setRules(const QString& line)
 {
     QMutexLocker lock(&m_registryMutex);
-    // setFilterRules replaces, so it gets all of them again. For Qt the last one that
-    // matches wins, so the order counts.
+    // setFilterRules() replaces them all. For Qt the last one that matches wins, so the order counts.
     for (const QString& part : line.split(u';', Qt::SkipEmptyParts)) {
         const int eq = part.indexOf(u'=');
         if (eq <= 0)

@@ -32,10 +32,9 @@ constexpr int kMaxClients = 32;
 constexpr int kLastRedialMs = 30000;
 constexpr int kReportEveryMs = 60000;
 
-// Qt does not notice when accept() finds no free file: the event loop spins, with a whole
-// CPU core. So a client that would take one of the last files is closed, and the server
-// rests until there are more. (qorejs has the same in lib/qore-core/accept-guard.h, which
-// this library cannot use.)
+// Qt does not notice when accept() finds no free file: the event loop spins. So a client that would
+// take one of the last ones is closed, and the server rests until there are more. The same as
+// lib/qore-core/accept-guard.h, which this library cannot use.
 class LogServer : public QTcpServer {
 public:
     using QTcpServer::QTcpServer;
@@ -208,8 +207,7 @@ QString NetworkBackend::address() const
 
 void NetworkBackend::reportDown(const QString& why)
 {
-    // Not for each attempt, and not for each connection of a collector that takes and
-    // closes them.
+    // Not for each attempt, nor for each connection of a collector that takes and closes them.
     if (std::exchange(m_down, true)
         || (m_downReported.isValid() && !m_downReported.hasExpired(kReportEveryMs)))
         return;
@@ -333,7 +331,7 @@ void NetworkBackend::dropClient(QTcpSocket* sock, const QString& why)
 {
     const QString peer = sock->peerAddress().toString();
     sock->abort();                           // to disconnected(), which forgets it
-    // Once: a peer that wants to could go on like that.
+    // Once only: a peer could go on like that.
     if (!std::exchange(m_dropReported, true))
         report(QStringLiteral("NetworkBackend: dropped client %1: %2").arg(peer, why));
 }
@@ -348,8 +346,8 @@ void NetworkBackend::sendToClients(const LogRecord& r, const QByteArray& bytes)
         if (cc->sock->bytesToWrite() > kMaxWaiting)
             full.append(cc->sock);
     }
-    // Not in the loop above: both may end the connection, and that changes m_clients. The
-    // socket is there until the event loop runs.
+    // Not in the loop above: both may end the connection, and that changes m_clients. The socket is
+    // there until the event loop runs.
     for (QTcpSocket* sock : std::as_const(full)) {
         sock->flush();       // the kernel may take it, the event loop did not come to it yet
         if (sock->bytesToWrite() > kMaxWaiting)
@@ -411,8 +409,7 @@ QByteArray NetworkBackend::serialize(const LogRecord& r) const
     }
 
     if (isSyslog()) {
-        // <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD MSG; the
-        // category goes in STRUCTURED-DATA.
+        // <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID STRUCTURED-DATA MSG, "-" for the MSGID.
         const int facility = facilityCode(m_facility);
         const int pri = (facility < 0 ? 16 : facility) * 8 + syslogSeverity(r.type);   // 16: local0
 
@@ -432,12 +429,11 @@ QByteArray NetworkBackend::serialize(const LogRecord& r) const
         if (!r.category.isEmpty())
             sd = QStringLiteral("[meta category=\"%1\"]").arg(escapeSdParam(r.category));
 
-        // Newlines would break TCP framing (no RFC 6587 octet counting).
+        // A line break would end the record: TCP goes without the octet counting of RFC 6587.
         QString msg = r.msg;
         msg.replace(u'\n', u' ');
         msg.replace(u'\r', u' ');
 
-        // "-" after PROCID is MSGID.
         QString line = QStringLiteral("<%1>1 %2 %3 %4 %5 - %6 %7\n")
                            .arg(pri).arg(ts, host, app, procid, sd, msg);
         return line.toUtf8();
@@ -479,8 +475,8 @@ void NetworkBackend::finish(const QDeadlineTimer& deadline)
 
     if (!m_socket || (m_queue.isEmpty() && m_socket->bytesToWrite() == 0))
         return;
-    // One more try, unless that is another search for a name that is not there: it can
-    // take much longer than there is time.
+    // One more try, but not another search for a name that is not there: it can take longer than
+    // there is time.
     if (m_socket->state() == QAbstractSocket::UnconnectedState
         && m_socket->error() != QAbstractSocket::HostNotFoundError)
         dial();

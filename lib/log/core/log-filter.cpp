@@ -102,11 +102,10 @@ void LogFilter::clear()
 bool LogFilter::accepts(const LogRecord& r) const
 {
     const int rank = logSeverityRank(r.type);
-    // Exact beats any glob.
     auto it = m_filters.constFind(r.category);
     if (it != m_filters.constEnd())
         return rank >= *it;
-    // Most specific glob; >= makes the later one win a tie.
+    // >=: of two that are equal the later one.
     int min = m_defaultRank;
     int bestSpec = -1;
     for (const GlobFilter& g : std::as_const(m_globs)) {
