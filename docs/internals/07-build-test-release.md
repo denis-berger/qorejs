@@ -89,7 +89,8 @@ The examples are tested too: `tests/test-examples.js` (scripts that end by thems
 The QoreLog library has QtTest suites of its own, `lib/log/tests/check-standalone.sh`.
 
 `.github/workflows/ci.yml` runs all of this for every push to `master`, and the suite again
-on a build without plugins.
+on a build without plugins. `homebrew.yml` runs the suite on the newest Qt, the one of
+Homebrew, once a week (`packaging/ci-homebrew.sh`).
 
 ## Conventions recap
 
@@ -113,7 +114,8 @@ The binary version has a **single source of truth**: the top-level
 1. Bump the CMake `VERSION`.
 2. Update `buildroot/package/qorejs/qorejs.mk` `QOREJS_VERSION` (manual —
    Buildroot can't read CMake).
-3. `git tag vX.Y <commit>` (lightweight).
+3. `gh workflow run homebrew.yml`: does the suite pass on the newest Qt?
+   Then `git tag vX.Y <commit>` (lightweight).
 4. Push the tag; `.github/workflows/release.yml` builds the `.deb`s into a draft
    release. Try them on a 32-bit and a 64-bit Pi, then publish it
    ([Debian packages](../qorejs/12-buildroot.md#debian-packages)).

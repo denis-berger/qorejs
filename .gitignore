@@ -1,6 +1,7 @@
 build/
 build-wasm/
 build-site/
+build-homebrew/
 wasm-kits/
 .qtcreator/
 .qmlls.ini

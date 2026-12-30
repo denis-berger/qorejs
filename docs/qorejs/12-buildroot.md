@@ -76,7 +76,8 @@ plugin that links another Qt module needs that list extended;
 | `packaging/ci-install.sh` | install from `dist/`, lean then full, and smoke-test |
 
 `.github/workflows/release.yml` runs them for all three architectures, `ci.yml` the first
-three on amd64 for every push to `master`. `armhf` is
+three on amd64 for every push to `master`. `packaging/ci-homebrew.sh` is for no package: it
+builds against the Qt of Homebrew and runs the test suite, once a week in `homebrew.yml`. `armhf` is
 cross-compiled on amd64 (`cmake/toolchain-armhf.cmake`) and smoke-tested under
 QEMU only. It is ARMv7: Pi 2 and newer, not Pi 1 / Zero / Zero W.
 

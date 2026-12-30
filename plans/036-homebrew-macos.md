@@ -1,7 +1,7 @@
 # Homebrew, and qorejs on macOS
 
-Status: **plan** (2026-12-29), nothing built. Decided by the owner: Linux first, macOS second, both
-against Homebrew's own Qt (§7).
+Status: slice 1 is written and runs here (2026-12-30), not yet on GitHub; the rest is a plan. Decided
+by the owner: Linux first, macOS second, both against Homebrew's own Qt (§7).
 Needs a public repository and a pushed tag (`plans/034-wui-github-pages.md`, `docs/qorejs/12-buildroot.md`).
 
 ## 1. Idea
@@ -30,6 +30,7 @@ On 2026-12-29, from Homebrew's formula index and the sizes of its packages. Noth
 
 On Linux, Homebrew's `qtbase` depends on GTK and Mesa, and Mesa on LLVM (538 MB alone). qorejs uses
 nothing of it, but `qtbase` is one package. It is paid once per computer; a CI job wants a cache.
+(Installed on 2026-12-30 it was less: 96 packages with CMake and Ninja, 287 MB, no Mesa and no LLVM.)
 
 Further facts:
 
@@ -123,3 +124,32 @@ A person with a Mac should look at TUI once in Terminal.app and in iTerm2: color
 | D3 | One formula or a lean one, too | one, with all plugins: the download is `qtbase`, not our plugins |
 | D4 | Formula in this repository or in a tap | a tap: `brew` wants the name `homebrew-<name>` for the short form |
 | D5 | Which macOS | what Homebrew has bottles for, arm64 only |
+
+## Status record
+
+### Slice 1, Homebrew's Qt in CI (2026-12-30)
+
+`packaging/ci-homebrew.sh`, started by `.github/workflows/homebrew.yml` once a week and by hand. Yoga
+comes from `packaging/yoga.sh`, which `yoga-wasm.sh` uses as well. Run on Debian 13 with a private copy of
+Homebrew's folder and `g++-13`, the compiler of the runner: 419 tests, none failed, 3 skipped, and
+`smoke.sh` loads every plugin. Not yet run on GitHub.
+
+The suite did not pass on 6.12.1 before. 9 tests failed. Behind four of them were three defects of qorejs:
+
+- a crash, or a call of a handler, at the end of a process with an open socket or RTT session (quirk #45);
+- `throw "a string"` in a `.mjs` ended with exit code 0 (quirk #46);
+- after an answer to `HEAD`, `HttpServer` answered nothing more on that connection: Qt waited for the
+  end of a body that is not there.
+
+The others were tests that knew one Qt only (quirks #38, #40, #41, status 431 for too many headers, the place
+in a QML error).
+
+Of what §3 wanted to find out:
+
+- **The path to Qt** is right as it is: the RUNPATH has `/home/linuxbrew/.linuxbrew/lib`, no version.
+- **The system bus is not found.** Homebrew's libdbus looks in Homebrew's `var/run/dbus/`, where nothing
+  listens, so BlueZ and Avahi are not there. `DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket`
+  helps, and the script sets it. The formula needs it as well: a wrapper, or a default in `Qore.DBus`.
+- **`https`** works with Homebrew's certificates.
+- Homebrew's `python3`, first on the `PATH`, has no `dbus` and no `gi`: the tests need the system's.
+- Open until there is a formula: `applicationDirPath()` behind the link in `bin`.

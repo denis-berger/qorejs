@@ -1,0 +1,24 @@
+# The test suite against Homebrew's Qt, always the newest: an update of it reaches users of the
+# formula without a release of ours (plans/036-homebrew-macos.md §4). Once a week, and by hand
+# before a tag. The work is in packaging/ci-homebrew.sh, runnable without GitHub.
+name: homebrew
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04     # Homebrew is in the image, its packages are built for this one
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: packaging/ci-homebrew.sh
