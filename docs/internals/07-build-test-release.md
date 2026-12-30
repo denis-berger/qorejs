@@ -51,6 +51,7 @@ Two directives in the first five lines, after `//` or `#`:
 - `args: …` — extra argv for a script that is not a shell script.
 - `requires: <name> …` — skip the test unless the named `Qore.<Name>` plugins
   were built (so a `QOREJS_BUILD_NETWORK=OFF` build doesn't fail network tests).
+  A test that names `dbus` gets a session bus of its own, if there is `dbus-run-session`.
 
 A shell test that types into a program sources `tests/helpers/pty.sh` and is written in Python
 from there on. `Program` of `tests/helpers/terminal.py` starts qorejs on a terminal of its own:

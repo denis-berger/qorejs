@@ -56,7 +56,8 @@ function main() {
     app._exportTree();
 
     var changed = [];
-    var sub = bus.subscribe("", stored.path, "org.freedesktop.DBus.Properties",
+    // From itself only: another test on the system bus may have the same path.
+    var sub = bus.subscribe(bus.baseService(), stored.path, "org.freedesktop.DBus.Properties",
                             "PropertiesChanged", function (args) { changed.push(args[1]); });
 
     t.run("object tree (GetManagedObjects)", function () {

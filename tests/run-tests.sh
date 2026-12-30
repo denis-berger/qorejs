@@ -12,7 +12,8 @@
 # $QOREJS_BIN is the binary to test (default: build/qorejs). In the first five lines of a
 # test, after // or #:
 #   args: ...       arguments, for a test that is not a shell script
-#   requires: ...   the Qore.<Name> plugins it needs; skipped in a build without one
+#   requires: ...   the Qore.<Name> plugins it needs; skipped in a build without one. With dbus it
+#                   gets a session bus of its own
 set -u
 cd "$(dirname "$0")" || exit 1
 
@@ -46,16 +47,19 @@ limited() {
 }
 
 run_one() {     # its output to a file in $OUT, what became of it to $OUT/results
-    local test=$1 log missing code=0 start=${EPOCHREALTIME//[^0-9]/} result
+    local test=$1 log missing code=0 start=${EPOCHREALTIME//[^0-9]/} result bus=()
     log=$OUT/$(tr / _ <<<"${test#./}").log
     missing=$(missing_plugin "$test")
+    if [[ " $(directive requires "$test") " == *" dbus "* ]] && command -v dbus-run-session >/dev/null; then
+        bus=(dbus-run-session --)
+    fi
     if [[ -n $missing ]]; then
         echo "SKIP: no $missing in this build" >"$log"
     elif [[ $test == *.sh ]]; then
-        limited bash "$test" >"$log" 2>&1 || code=$?
+        limited "${bus[@]}" bash "$test" >"$log" 2>&1 || code=$?
     else
         # shellcheck disable=SC2046 # several arguments
-        limited "$QOREJS_BIN" "$test" $(directive args "$test") >"$log" 2>&1 || code=$?
+        limited "${bus[@]}" "$QOREJS_BIN" "$test" $(directive args "$test") >"$log" 2>&1 || code=$?
     fi
     if ((code == 124 || code == 137)); then result="FAIL took longer than $LIMIT s"
     elif ((code)); then result="FAIL exit code $code"
