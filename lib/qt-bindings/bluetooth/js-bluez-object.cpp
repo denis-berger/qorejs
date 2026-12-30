@@ -1,13 +1,38 @@
 #include "js-bluez-object.h"
 
 #include "bluez-util.h"
-#include "event-tracker.h"
 
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusVirtualObject>
 #include <QTimer>
 
 thread_local EventTracker* JsBluezObject::s_tracker = nullptr;
+
+// The exported object. It passes the calls on, all but Introspect, which Qt does not answer for a
+// virtual object.
+class JsBluezObject::Export : public QDBusVirtualObject {
+public:
+    explicit Export(JsBluezObject* owner) : QDBusVirtualObject(owner), m_owner(owner) {}
+
+    QString introspect(const QString& path) const override { return m_owner->introspectXml(path); }
+
+    bool handleMessage(const QDBusMessage& msg, const QDBusConnection& conn) override
+    {
+        if (msg.type() != QDBusMessage::MethodCallMessage)
+            return false;
+        const QString iface = msg.interface();
+        if (msg.member() != QLatin1String("Introspect")
+            || !(iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable")))
+            return m_owner->handleCall(msg, conn);
+        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + introspect(msg.path())
+                                       + QStringLiteral("\n</node>\n") });
+        return true;
+    }
+
+private:
+    JsBluezObject* m_owner;
+};
 
 JsBluezObject::~JsBluezObject()
 {
@@ -29,22 +54,29 @@ void JsBluezObject::shutdown()
     m_state = Idle;
 }
 
-void JsBluezObject::retainTracker()
+bool JsBluezObject::exportAs(QDBusConnection::VirtualObjectRegisterOption option, QString* err)
 {
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
+    if (!m_export)
+        m_export = new Export(this);
+    if (connection().registerVirtualObject(m_path, m_export, option))
+        return true;
+    *err = QStringLiteral("cannot export %1 on the %2 bus").arg(m_path, m_bus);
+    return false;
 }
 
-void JsBluezObject::releaseTracker()
+bool JsBluezObject::exportObjects(QString* err)
 {
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
+    return exportAs(QDBusConnection::SingleNode, err);
+}
+
+void JsBluezObject::unexportObjects()
+{
+    connection().unregisterObject(m_path);
+}
+
+bool JsBluezObject::handleCall(const QDBusMessage&, const QDBusConnection&)
+{
+    return false;
 }
 
 void JsBluezObject::componentComplete()

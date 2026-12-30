@@ -1,5 +1,4 @@
 #include "js-file-system-watcher.h"
-#include "event-tracker.h"
 
 // -----------------------------------------------------------------------------
 
@@ -24,7 +23,7 @@ JsFileSystemWatcher::JsFileSystemWatcher(const QStringList& paths)
     QQmlEngine::setObjectOwnership(this, QQmlEngine::JavaScriptOwnership);
     syncTracker();
     QMetaObject::invokeMethod(this, [this] {
-        m_gcPin.unpin(this);
+        m_alive.end(this, s_tracker);
         syncTracker();
     }, Qt::QueuedConnection);
 }
@@ -44,8 +43,7 @@ void JsFileSystemWatcher::watchForLosses()
 
 JsFileSystemWatcher::~JsFileSystemWatcher()
 {
-    if (m_retained && s_tracker)
-        s_tracker->release();
+    m_alive.end(this, s_tracker);
 }
 
 // -----------------------------------------------------------------------------
@@ -89,22 +87,8 @@ QStringList JsFileSystemWatcher::removePaths(const QStringList& paths)
 void JsFileSystemWatcher::syncTracker()
 {
     const bool wants = !files().isEmpty() || !directories().isEmpty();
-
-    // A script may keep the handler only, w.fileChanged.connect(...). Apart from the tracker, which
-    // this thread may not have.
     if (wants)
-        m_gcPin.pin(this);
+        m_alive.begin(this, s_tracker);
     else
-        m_gcPin.unpin(this);
-
-    if (!s_tracker)
-        return;
-
-    if (wants && !m_retained) {
-        s_tracker->retain();
-        m_retained = true;
-    } else if (!wants && m_retained) {
-        s_tracker->release();
-        m_retained = false;
-    }
+        m_alive.end(this, s_tracker);
 }

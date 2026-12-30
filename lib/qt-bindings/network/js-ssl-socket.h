@@ -40,7 +40,7 @@ public:
     Q_INVOKABLE void connectToHostEncrypted(const QString& host, int port);
     Q_INVOKABLE void connectToHost(const QString& host, int port);
     Q_INVOKABLE void connectToHost(const QString& host, int port, int openMode);
-    Q_INVOKABLE void disconnectFromHost();
+    Q_INVOKABLE void disconnectFromHost() { QSslSocket::disconnectFromHost(); }
 
     Q_INVOKABLE bool waitForConnected(int msecs = 30000);
     Q_INVOKABLE bool waitForEncrypted(int msecs = 30000);
@@ -94,10 +94,9 @@ public:
 
 private:
     void onStateChanged(QAbstractSocket::SocketState state);
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
-    bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained
+    KeepAlive m_alive;          // as in JsTcpSocket
 };

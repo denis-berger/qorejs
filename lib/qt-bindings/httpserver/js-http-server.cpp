@@ -1,6 +1,5 @@
 #include "js-http-server.h"
 #include "accepted-web-socket.h"
-#include "event-tracker.h"
 #include "http-answer.h"
 #include "http-connection.h"
 #include "js-args.h"
@@ -51,8 +50,7 @@ JsHttpServer::JsHttpServer(QObject* parent)
 
 JsHttpServer::~JsHttpServer()
 {
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 
     // An unanswered request holds a QHttpServerResponder, and that uses the
     // connection m_server owns: the answers go first.
@@ -598,8 +596,7 @@ void JsHttpServer::close()
 {
     if (m_tcp)
         m_tcp->close();
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 bool JsHttpServer::isListening() const
@@ -644,24 +641,4 @@ QString JsHttpServer::methodToString(QHttpServerRequest::Method m)
     case QHttpServerRequest::Method::Trace:   return QStringLiteral("TRACE");
     default: return QStringLiteral("UNKNOWN");
     }
-}
-
-// -----------------------------------------------------------------------------
-
-void JsHttpServer::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsHttpServer::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }

@@ -32,6 +32,5 @@ private:
     void syncTracker();
 
     static thread_local EventTracker* s_tracker;
-    bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while watching
+    KeepAlive m_alive;          // while it watches anything
 };

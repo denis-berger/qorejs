@@ -1,5 +1,4 @@
 #include "js-ssl-socket.h"
-#include "event-tracker.h"
 #include "js-args.h"
 
 #include <QFile>
@@ -23,8 +22,7 @@ JsSslSocket::~JsSslSocket()
 {
     // A connected socket still changes state in the base destructor.
     disconnect(this, &QAbstractSocket::stateChanged, this, &JsSslSocket::onStateChanged);
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 // --- connection -------------------------------------------------------------
@@ -51,11 +49,6 @@ void JsSslSocket::connectToHost(const QString& host, int port, int openMode)
         retainTracker();
         QSslSocket::connectToHost(host, *p, QIODevice::OpenMode(openMode));
     }
-}
-
-void JsSslSocket::disconnectFromHost()
-{
-    QSslSocket::disconnectFromHost();
 }
 
 bool JsSslSocket::waitForConnected(int msecs)       { return QSslSocket::waitForConnected(msecs); }
@@ -127,22 +120,4 @@ void JsSslSocket::onStateChanged(QAbstractSocket::SocketState state)
 {
     if (state == QAbstractSocket::UnconnectedState)
         releaseTracker();
-}
-
-void JsSslSocket::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsSslSocket::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }

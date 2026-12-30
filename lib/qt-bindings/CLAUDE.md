@@ -33,8 +33,8 @@ public:
   `Qore/LogNet/libqore-lognet.so`) — its QML door is `import Log.Net`
   (`lib/log/qml-net`).
 - `Process`/`FileSystemWatcher` QML registration: `register-qml-bindings.cpp`.
-- A binding that retains the tracker must `GcPin` its wrapper
-  (`lib/qore-core/gc-pin.h`).
+- A binding that retains the tracker must `GcPin` its wrapper: `KeepAlive`
+  (`lib/qore-core/gc-pin.h`) does both.
 - Destructors run with the resource still live (exit, `Session.destroy()`), so a
   wrapper deletes the children that call back into it and drops its own signal
   connections itself: base-class destructors run when its members are gone.

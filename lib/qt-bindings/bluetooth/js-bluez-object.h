@@ -69,13 +69,17 @@ protected:
     // For the subclass. The registerCalls() go out one after the other; when one after the first
     // fails, unregisterCall() follows. unexportObjects() comes when BlueZ has let go.
     virtual QString validate() const { return QString(); }
-    virtual bool exportObjects(QString* err) { Q_UNUSED(err); return true; }
-    virtual void unexportObjects() {}
+    virtual bool exportObjects(QString* err);
+    virtual void unexportObjects();
     virtual QList<QDBusMessage> registerCalls() const { return {}; }
     virtual QDBusMessage unregisterCall() const { return QDBusMessage(); }
+    // What is exported at `path`, and the answer to a call to it. False if it is none of ours.
+    virtual QString introspectXml(const QString& path) const { Q_UNUSED(path); return QString(); }
+    virtual bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn);
     virtual void stateChanged() {}      // after every transition
 
     void setPath(const QString& p) { m_path = p; }
+    bool exportAs(QDBusConnection::VirtualObjectRegisterOption option, QString* err);
     // After a change of what a registration was made with.
     void restart();
     // Of the registration there is or is being made.
@@ -94,13 +98,15 @@ protected:
     void bluezReleased();
 
 private:
+    class Export;
+
     void reconcile();
     void startRegister();
     void runRegisterCall(QList<QDBusMessage> calls, int index);
     void startUnregister();
     void setState(State s);
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
     void watchBluez();
     void bluezGone();
     void bluezBack();
@@ -119,13 +125,13 @@ private:
     // How long a Release waits for org.bluez to go (a restart) before it counts.
     static constexpr int kReleaseGraceMs = 1000;
 
+    Export* m_export = nullptr;
     State m_state = Idle;
     bool m_active = false;
     bool m_complete = true;          // false between classBegin and componentComplete
     bool m_exported = false;
     bool m_restart = false;          // unregister, then register with the new values
-    bool m_retained = false;
-    GcPin m_gcPin;
+    KeepAlive m_alive;          // until it is Idle again
     QString m_path;
     QString m_adapter = QStringLiteral("hci0");
     QString m_bus = QStringLiteral("system");

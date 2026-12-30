@@ -11,8 +11,8 @@ Quirks (numbers per `plans/014-v4-quirks.md`):
 22. **Tracker is per-THREAD** (`thread_local`); several engines on one thread
     share ONE tracker.
 
-A binding that retains the tracker must `GcPin` its wrapper (`gc-pin.h`) and
-release in its destructor: an engine can go (Session, Worker) while the process
+A binding that retains the tracker must `GcPin` its wrapper (`KeepAlive` in `gc-pin.h`
+does both) and release in its destructor: an engine can go (Session, Worker) while the process
 stays. `GcPin` deletes a pinned object with its engine.
 
 Never judge a JS call by `result.isError()`: a thrown string is missed, a

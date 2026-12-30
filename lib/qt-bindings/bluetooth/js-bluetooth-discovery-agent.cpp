@@ -1,31 +1,9 @@
 #include "js-bluetooth-discovery-agent.h"
 
 #include "central-util.h"
-#include "event-tracker.h"
 #include "js-bluetooth-device.h"
 
 thread_local EventTracker* JsBluetoothDiscoveryAgent::s_tracker = nullptr;
-
-// -----------------------------------------------------------------------------
-// A scan keeps the process and this object, also when the script has dropped it.
-
-void JsBluetoothDiscoveryAgent::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsBluetoothDiscoveryAgent::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
-}
 
 // -----------------------------------------------------------------------------
 

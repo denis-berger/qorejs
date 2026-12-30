@@ -48,7 +48,6 @@ public:
     // Called by the server.
     void attach(const QString& path, const QDBusConnection& conn);
     void detach();
-    bool isAttached() const { return m_attached; }
 
     virtual QString interfaceName() const { return QString(); }
     virtual QVariantMap dbusProperties() const;

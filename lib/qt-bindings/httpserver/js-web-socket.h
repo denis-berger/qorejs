@@ -70,16 +70,15 @@ signals:
 
 private:
     void start(const QNetworkRequest& request);
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
 
     QWebSocket* m_sock;
     ClosingCause m_cause;
     QPointer<WebSocketDevice> m_device;   // lazily created; may be reparented away
-    bool m_retained = false;
     bool m_warned = false;      // of a send() without a connection, once per open()
     bool m_insecure = false;    // last open()'s waiver; read by the ctor's sslErrors handler
-    GcPin m_gcPin;              // not collectable while retained
+    KeepAlive m_alive;          // while it is connected or connecting
 };

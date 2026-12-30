@@ -3,14 +3,15 @@
 #include <QObject>
 #include <QQmlEngine>
 
+#include "event-tracker.h"
+
 // Keeps an object that a script has made alive while it holds something live: a listener, an open
-// socket, a timer, a request. When the script drops its last reference, the garbage collector would take
-// it, and the harm goes further: a listening server deletes its sockets without `closed`, a handler that
-// still has one throws at the next send(), and a throw out of a NOTIFY handler stops all signals to JS
-// in the whole process (plans/009-tui-remote.md §10.5a).
+// socket, a timer, a request. When the script drops its last reference, the garbage collector would
+// take it, and the harm goes further: a listening server deletes its sockets without `closed`, a
+// handler that still has one throws at the next send(), and a throw out of a NOTIFY handler stops all
+// signals to JS in the whole process (plans/009-tui-remote.md §10.5a).
 //
-// So what retains the tracker is not collected: pin and unpin belong into retainTracker() and
-// releaseTracker().
+// So what retains the tracker is not collected, see KeepAlive.
 //
 // An object that had a C++ owner before keeps it (the JsWebSocket of a JsHttpServer).
 //
@@ -41,11 +42,37 @@ public:
         m_pinned = false;
     }
 
-    bool isPinned() const { return m_pinned; }
-
 private:
     bool                    m_pinned = false;
     QMetaObject::Connection m_engineGone;
+};
+
+// For an object that is worth waiting for while it is in some state: a timer that runs, a socket that
+// is open. From begin() to end() it keeps the process and is not collected. Both may be called again
+// without a change. `tracker` is null in a host without auto-quit.
+class KeepAlive {
+public:
+    void begin(QObject* o, EventTracker* tracker)
+    {
+        if (!m_retained && tracker) {
+            tracker->retain();
+            m_retained = true;
+        }
+        m_pin.pin(o);
+    }
+
+    void end(QObject* o, EventTracker* tracker)
+    {
+        if (m_retained && tracker) {
+            tracker->release();
+            m_retained = false;
+        }
+        m_pin.unpin(o);
+    }
+
+private:
+    bool  m_retained = false;
+    GcPin m_pin;
 };
 
 // Gives an object that has done its work to the script that may still hold it:

@@ -1,13 +1,11 @@
 #include "js-sql-query.h"
 #include "js-args.h"
-#include "js-sql-database.h"
 
 #include <QDate>
 #include <QDateTime>
 #include <QJSEngine>
 #include <QMetaType>
 #include <QSqlDatabase>
-#include <QSqlError>
 #include <QSqlField>
 #include <QSqlRecord>
 #include <QTime>
@@ -132,69 +130,6 @@ bool JsSqlQuery::execBatch()
 
 // -----------------------------------------------------------------------------
 
-bool JsSqlQuery::next()
-{
-    return m_query.next();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::previous()
-{
-    return m_query.previous();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::first()
-{
-    return m_query.first();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::last()
-{
-    return m_query.last();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::seek(int index)
-{
-    return m_query.seek(index);
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::isValid() const
-{
-    return m_query.isValid();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::isSelect() const
-{
-    return m_query.isSelect();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlQuery::isActive() const
-{
-    return m_query.isActive();
-}
-
-// -----------------------------------------------------------------------------
-
-int JsSqlQuery::at() const
-{
-    return m_query.at();
-}
-
-// -----------------------------------------------------------------------------
-
 QJSValue JsSqlQuery::value(const QJSValue& indexOrName) const
 {
     if (!m_query.isValid())
@@ -220,66 +155,6 @@ QJSValue JsSqlQuery::record() const
         obj.setProperty(rec.fieldName(i), variantToJs(v));
     }
     return obj;
-}
-
-// -----------------------------------------------------------------------------
-
-int JsSqlQuery::size() const
-{
-    return m_query.size();
-}
-
-// -----------------------------------------------------------------------------
-
-int JsSqlQuery::numRowsAffected() const
-{
-    return m_query.numRowsAffected();
-}
-
-// -----------------------------------------------------------------------------
-
-QJSValue JsSqlQuery::lastInsertId() const
-{
-    return variantToJs(m_query.lastInsertId());
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsSqlQuery::executedQuery() const
-{
-    return m_query.executedQuery();
-}
-
-// -----------------------------------------------------------------------------
-
-QJSValue JsSqlQuery::lastError() const
-{
-    QJSEngine* eng = qjsEngine(this);
-    if (!eng)
-        return QJSValue();
-    QSqlError err = m_query.lastError();
-    QJSValue obj = eng->newObject();
-    obj.setProperty("type",         int(err.type()));
-    obj.setProperty("text",         err.text());
-    obj.setProperty("driverText",   err.driverText());
-    obj.setProperty("databaseText", err.databaseText());
-    obj.setProperty("nativeCode",   err.nativeErrorCode());
-    obj.setProperty("isValid",      err.isValid());
-    return obj;
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlQuery::finish()
-{
-    m_query.finish();
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlQuery::clear()
-{
-    m_query.clear();
 }
 
 // -----------------------------------------------------------------------------

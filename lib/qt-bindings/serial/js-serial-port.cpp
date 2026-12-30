@@ -1,5 +1,4 @@
 #include "js-serial-port.h"
-#include "event-tracker.h"
 
 #include <QPointer>
 #include <QSocketNotifier>
@@ -24,8 +23,7 @@ JsSerialPort::JsSerialPort(const QString& portName)
 
 JsSerialPort::~JsSerialPort()
 {
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 // -----------------------------------------------------------------------------
@@ -50,8 +48,7 @@ void JsSerialPort::close()
         m_hangup = nullptr;
     }
     QSerialPort::close();
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 // -----------------------------------------------------------------------------
@@ -73,24 +70,4 @@ void JsSerialPort::checkHangup()
     emit errorOccurred(QSerialPort::ResourceError);
     if (self && m_lost)         // the handler may have opened it again
         close();
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSerialPort::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsSerialPort::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }

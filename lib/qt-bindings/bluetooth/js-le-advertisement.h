@@ -1,25 +1,10 @@
 #pragma once
 
-#include <QDBusVirtualObject>
 #include <QSet>
 #include <QStringList>
 #include <QVariantMap>
 
 #include "js-bluez-object.h"
-
-class JsLeAdvertisement;
-
-// The exported org.bluez.LEAdvertisement1.
-class JsLeAdvertisementObject : public QDBusVirtualObject {
-    Q_OBJECT
-public:
-    explicit JsLeAdvertisementObject(JsLeAdvertisement* owner);
-    QString introspect(const QString& path) const override;
-    bool handleMessage(const QDBusMessage& msg, const QDBusConnection& conn) override;
-
-private:
-    JsLeAdvertisement* m_owner;
-};
 
 // A BLE advertisement through BlueZ: Qt's advertiser has no PHY, no service data and no raw data.
 // The properties are those of BlueZ's LEAdvertisement1, in lowerCamel. The rules are those of
@@ -94,32 +79,28 @@ public:
     int txPower() const { return m_txPower; }
     void setTxPower(int v);
 
-    bool encodeAll(QVariantMap* out, QString* err) const;
-    bool encodeOne(const QString& name, QVariant* out, QString* err) const;
-    QString introspectXml() const;
-    void bluezSetTxPower(int v);
-    void handleRelease();
-
 signals:
     void advertisementChanged();
 
 protected:
     QString validate() const override;
-    bool exportObjects(QString* err) override;
-    void unexportObjects() override;
     QList<QDBusMessage> registerCalls() const override;
     QDBusMessage unregisterCall() const override;
+    QString introspectXml(const QString& path) const override;
+    bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn) override;
     void stateChanged() override;
 
 private:
     void touch(const char* bluezName);
     void flushChanges();
     bool isPresent(const QString& name) const;
+    bool encodeAll(QVariantMap* out, QString* err) const;
+    bool encodeOne(const QString& name, QVariant* out, QString* err) const;
+    void bluezSetTxPower(int v);
 
     bool m_flushQueued = false;
     QSet<QString> m_present;         // BlueZ names assigned so far
     QStringList m_dirty;             // changed while registered, not yet sent
-    JsLeAdvertisementObject* m_object = nullptr;
 
     QString m_type = QStringLiteral("peripheral");
     QStringList m_serviceUuids;

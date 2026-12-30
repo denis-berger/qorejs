@@ -96,14 +96,13 @@ signals:
     void errorOccurred(int error);
 
 private:
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     QLowEnergyService* m_svc;   // a child of this
     QList<JsLowEnergyCharacteristic*> m_chars;
     QList<JsLowEnergyDescriptor*> m_descs;
-    bool m_retained = false;
-    GcPin m_gcPin;
+    KeepAlive m_alive;          // while discoverDetails() runs
 
     static thread_local EventTracker* s_tracker;
 };

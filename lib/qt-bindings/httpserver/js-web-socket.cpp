@@ -1,5 +1,4 @@
 #include "js-web-socket.h"
-#include "event-tracker.h"
 #include "js-args.h"
 #include "web-socket-device.h"
 
@@ -55,8 +54,7 @@ JsWebSocketClient::JsWebSocketClient(QObject* parent)
 
 JsWebSocketClient::~JsWebSocketClient()
 {
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 void JsWebSocketClient::open(const QString& url)
@@ -174,22 +172,4 @@ void JsWebSocketClient::abort()
 QString JsWebSocketClient::url() const
 {
     return m_sock->requestUrl().toString();
-}
-
-void JsWebSocketClient::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsWebSocketClient::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }

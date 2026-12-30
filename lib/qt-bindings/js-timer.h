@@ -42,10 +42,9 @@ private slots:
     void onTimeout();
 
 private:
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
-    bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained
+    KeepAlive m_alive;          // while it runs
 };

@@ -57,7 +57,6 @@ public:
     // Two sessions in one process would share, and corrupt, the one connection: the second fails.
     bool claimSession(QString* err);
     void releaseSession();
-    bool sessionClaimed() const { return m_sessionClaimed; }
 
     // What load() tries, in this order.
     static QStringList searchPaths(const QString& explicitPath = QString());

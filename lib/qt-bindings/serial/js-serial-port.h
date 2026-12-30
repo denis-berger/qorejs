@@ -80,12 +80,11 @@ public:
 
 private:
     void checkHangup();
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
     QSocketNotifier* m_hangup = nullptr;
     bool m_lost     = false;    // the device went away while the port was open
-    bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained
+    KeepAlive m_alive;          // while it is open
 };

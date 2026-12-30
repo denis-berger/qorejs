@@ -119,8 +119,8 @@ protected:
     void onBackendFatal(const QString& message);
     void teardown();
 
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
 
@@ -136,6 +136,5 @@ protected:
     // By up channel.
     QHash<int, JsRttChannel*> m_channels;
 
-    bool  m_retained = false;
-    GcPin m_gcPin;
+    KeepAlive m_alive;          // while it is open
 };

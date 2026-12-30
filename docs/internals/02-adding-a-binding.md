@@ -91,12 +91,15 @@ public:
     Q_INVOKABLE JsTcpSocket();
     // …re-expose QIODevice methods; QAbstractSocket's Q_ENUMs are inherited…
 private:
-    void retainTracker();                 // s_tracker->retain()  on connect
-    void releaseTracker();                // s_tracker->release() on disconnect
+    void retainTracker()  { m_alive.begin(this, s_tracker); }    // on connect
+    void releaseTracker() { m_alive.end(this, s_tracker); }      // on disconnect, in ~JsTcpSocket()
     static thread_local EventTracker* s_tracker;   // per-thread — quirk #22
-    bool m_retained = false;
+    KeepAlive m_alive;
 };
 ```
+
+`KeepAlive` ([`gc-pin.h`](../../lib/qore-core/gc-pin.h)) retains the tracker once, and keeps the garbage
+collector from the object for as long. Both calls may come twice.
 
 The tracker is a **`static thread_local`** because Worker threads run their own
 engine + tracker ([events](04-runtime-and-events.md)). The host injects it once

@@ -81,24 +81,9 @@ bool inRange(int v, int lo, int hi, const char* name, QString* err)
 } // namespace
 
 // -----------------------------------------------------------------------------
-// Exported object
 
-JsLeAdvertisementObject::JsLeAdvertisementObject(JsLeAdvertisement* owner)
-    : QDBusVirtualObject(owner), m_owner(owner)
+bool JsLeAdvertisement::handleCall(const QDBusMessage& msg, const QDBusConnection& conn)
 {
-}
-
-QString JsLeAdvertisementObject::introspect(const QString& path) const
-{
-    Q_UNUSED(path);
-    return m_owner->introspectXml();
-}
-
-bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
-                                            const QDBusConnection& conn)
-{
-    if (msg.type() != QDBusMessage::MethodCallMessage)
-        return false;
     const QString iface = msg.interface();
     const QString member = msg.member();
     const QVariantList args = msg.arguments();
@@ -107,25 +92,19 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
         return true;
     };
 
-    if (member == QLatin1String("Introspect")
-        && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
-        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + m_owner->introspectXml()
-                                       + QStringLiteral("\n</node>\n") });
-        return true;
-    }
     if (iface == QLatin1String(kPropertiesIface)) {
         const bool ours = !args.isEmpty() && args.at(0).toString() == QLatin1String(kIface);
         QString err;
         if (member == QLatin1String("GetAll") && args.size() == 1) {
             QVariantMap all;   // another interface: empty, not an error
-            if (ours && !m_owner->encodeAll(&all, &err))
+            if (ours && !encodeAll(&all, &err))
                 return error(QStringLiteral("org.bluez.Error.Failed"), err);
             BluezUtil::answer(conn, msg, { all });
             return true;
         }
         if (member == QLatin1String("Get") && args.size() == 2) {
             QVariant v;
-            if (!ours || !m_owner->encodeOne(args.at(1).toString(), &v, &err))
+            if (!ours || !encodeOne(args.at(1).toString(), &v, &err))
                 return error(QStringLiteral("org.freedesktop.DBus.Error.UnknownProperty"),
                              err.isEmpty() ? QStringLiteral("No such property") : err);
             BluezUtil::answer(conn, msg, { QVariant::fromValue(QDBusVariant(v)) });
@@ -136,7 +115,7 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
             if (!ours || args.at(1).toString() != QLatin1String("TxPower"))
                 return error(QStringLiteral("org.freedesktop.DBus.Error.PropertyReadOnly"),
                              QStringLiteral("Only TxPower is writable"));
-            m_owner->bluezSetTxPower(args.at(2).value<QDBusVariant>().variant().toInt());
+            bluezSetTxPower(args.at(2).value<QDBusVariant>().variant().toInt());
             BluezUtil::answer(conn, msg);
             return true;
         }
@@ -146,7 +125,8 @@ bool JsLeAdvertisementObject::handleMessage(const QDBusMessage& msg,
     if (member == QLatin1String("Release")
         && (iface.isEmpty() || iface == QLatin1String(kIface))) {
         BluezUtil::answer(conn, msg);
-        m_owner->handleRelease();
+        m_dirty.clear();
+        bluezReleased();
         return true;
     }
     return error(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
@@ -316,7 +296,7 @@ bool JsLeAdvertisement::encodeAll(QVariantMap* out, QString* err) const
     return true;
 }
 
-QString JsLeAdvertisement::introspectXml() const
+QString JsLeAdvertisement::introspectXml(const QString&) const
 {
     QString xml = QStringLiteral("<interface name=\"%1\">"
                                  "<method name=\"Release\"/>").arg(QLatin1String(kIface));
@@ -378,22 +358,6 @@ QString JsLeAdvertisement::validate() const
 // -----------------------------------------------------------------------------
 // JsBluezObject hooks
 
-bool JsLeAdvertisement::exportObjects(QString* err)
-{
-    if (!m_object)
-        m_object = new JsLeAdvertisementObject(this);
-    if (!connection().registerVirtualObject(path(), m_object, QDBusConnection::SingleNode)) {
-        *err = QStringLiteral("cannot export %1 on the %2 bus").arg(path(), bus());
-        return false;
-    }
-    return true;
-}
-
-void JsLeAdvertisement::unexportObjects()
-{
-    connection().unregisterObject(path());
-}
-
 QList<QDBusMessage> JsLeAdvertisement::registerCalls() const
 {
     QDBusMessage call = managerCall(adapterPath(),
@@ -454,10 +418,4 @@ void JsLeAdvertisement::flushChanges()
                                                   QStringLiteral("PropertiesChanged"));
     sig << QString::fromLatin1(kIface) << changed << gone;
     connection().send(sig);
-}
-
-void JsLeAdvertisement::handleRelease()
-{
-    m_dirty.clear();
-    bluezReleased();
 }

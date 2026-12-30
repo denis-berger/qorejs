@@ -62,14 +62,8 @@ bool acceptReply(const QVariant& v, QVariantList*, QString* errName, QString* er
 
 // -----------------------------------------------------------------------------
 
-JsPairingAgentObject::JsPairingAgentObject(JsPairingAgent* owner)
-    : QDBusVirtualObject(owner), m_owner(owner)
+QString JsPairingAgent::introspectXml(const QString&) const
 {
-}
-
-QString JsPairingAgentObject::introspect(const QString& path) const
-{
-    Q_UNUSED(path);
     return QStringLiteral(
         "<interface name=\"org.bluez.Agent1\">"
         "<method name=\"Release\"/>"
@@ -91,25 +85,6 @@ QString JsPairingAgentObject::introspect(const QString& path) const
         "<interface name=\"org.freedesktop.DBus.Introspectable\">"
         "<method name=\"Introspect\"><arg type=\"s\" direction=\"out\"/></method>"
         "</interface>");
-}
-
-bool JsPairingAgentObject::handleMessage(const QDBusMessage& msg, const QDBusConnection& conn)
-{
-    if (msg.type() != QDBusMessage::MethodCallMessage)
-        return false;
-    const QString iface = msg.interface();
-    if (msg.member() == QLatin1String("Introspect")
-        && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
-        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + introspect(msg.path())
-                                       + QStringLiteral("\n</node>\n") });
-        return true;
-    }
-    if (!iface.isEmpty() && iface != QLatin1String(kIface)) {
-        BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
-                          QStringLiteral("Unknown interface %1").arg(iface));
-        return true;
-    }
-    return m_owner->handleCall(msg, conn);
 }
 
 // -----------------------------------------------------------------------------
@@ -175,22 +150,6 @@ QString JsPairingAgent::validate() const
     return QString();
 }
 
-bool JsPairingAgent::exportObjects(QString* err)
-{
-    if (!m_object)
-        m_object = new JsPairingAgentObject(this);
-    if (!connection().registerVirtualObject(path(), m_object, QDBusConnection::SingleNode)) {
-        *err = QStringLiteral("cannot export %1 on the %2 bus").arg(path(), bus());
-        return false;
-    }
-    return true;
-}
-
-void JsPairingAgent::unexportObjects()
-{
-    connection().unregisterObject(path());
-}
-
 QList<QDBusMessage> JsPairingAgent::registerCalls() const
 {
     const QString mgr = QStringLiteral("org.bluez.AgentManager1");
@@ -216,6 +175,12 @@ QDBusMessage JsPairingAgent::unregisterCall() const
 
 bool JsPairingAgent::handleCall(const QDBusMessage& msg, const QDBusConnection& conn)
 {
+    const QString iface = msg.interface();
+    if (!iface.isEmpty() && iface != QLatin1String(kIface)) {
+        BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
+                          QStringLiteral("Unknown interface %1").arg(iface));
+        return true;
+    }
     const QString member = msg.member();
     const QVariantList args = msg.arguments();
     const QString device = args.isEmpty() ? QString()

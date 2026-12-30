@@ -15,7 +15,6 @@
 
 namespace jlink {
 
-using U8  = quint8;
 using U32 = quint32;
 using I32 = qint32;
 

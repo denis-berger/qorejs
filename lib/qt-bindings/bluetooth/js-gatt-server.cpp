@@ -46,49 +46,30 @@ bool describe(QObject* o, QString* iface, QVariantMap* props)
 } // namespace
 
 // -----------------------------------------------------------------------------
-// Exported object
 
-JsGattServerObject::JsGattServerObject(JsGattServer* owner)
-    : QDBusVirtualObject(owner), m_owner(owner)
+bool JsGattServer::handleCall(const QDBusMessage& msg, const QDBusConnection& conn)
 {
-}
-
-QString JsGattServerObject::introspect(const QString& path) const
-{
-    return m_owner->introspectXml(path);
-}
-
-bool JsGattServerObject::handleMessage(const QDBusMessage& msg, const QDBusConnection& conn)
-{
-    if (msg.type() != QDBusMessage::MethodCallMessage)
-        return false;
-    const QString path = msg.path();
+    const QString at = msg.path();
     const QString iface = msg.interface();
     const QString member = msg.member();
     const QVariantList args = msg.arguments();
 
-    if (member == QLatin1String("Introspect")
-        && (iface.isEmpty() || iface == QLatin1String("org.freedesktop.DBus.Introspectable"))) {
-        BluezUtil::answer(conn, msg, { QStringLiteral("<node>\n") + m_owner->introspectXml(path)
-                                       + QStringLiteral("\n</node>\n") });
-        return true;
-    }
-    if (m_owner->isRoot(path)) {
+    if (at == path()) {
         if (iface == QLatin1String(kObjectManagerIface)
             && member == QLatin1String("GetManagedObjects")) {
-            BluezUtil::answer(conn, msg, { m_owner->managedObjects() });
+            BluezUtil::answer(conn, msg, { managedObjects() });
             return true;
         }
         BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
                           QStringLiteral("Unknown method %1.%2").arg(iface, member));
         return true;
     }
-    QObject* target = m_owner->objectAt(path);
+    QObject* target = m_byPath.value(at);
     QString ownIface;
     QVariantMap props;
     if (!target || !describe(target, &ownIface, &props)) {
         BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownObject"),
-                          QStringLiteral("No object at %1").arg(path));
+                          QStringLiteral("No object at %1").arg(at));
         return true;
     }
     if (iface == QLatin1String(kPropertiesIface)) {
@@ -117,7 +98,7 @@ bool JsGattServerObject::handleMessage(const QDBusMessage& msg, const QDBusConne
         attr && (iface.isEmpty() || iface == ownIface))
         return attr->handleCall(msg, conn);
     BluezUtil::refuse(conn, msg, QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
-                      QStringLiteral("Unknown method %1.%2 on %3").arg(iface, member, path));
+                      QStringLiteral("Unknown method %1.%2 on %3").arg(iface, member, at));
     return true;
 }
 
@@ -208,10 +189,8 @@ bool JsGattServer::exportObjects(QString* err)
             }
         }
     }
-    if (!m_object)
-        m_object = new JsGattServerObject(this);
-    if (!conn.registerVirtualObject(path(), m_object, QDBusConnection::SubPath)) {
-        *err = QStringLiteral("cannot export %1 on the %2 bus").arg(path(), bus());
+    // The root and all below in one object.
+    if (!exportAs(QDBusConnection::SubPath, err)) {
         unexportObjects();
         return false;
     }
@@ -279,7 +258,7 @@ QString JsGattServer::introspectXml(const QString& at) const
     QString xml;
     QString iface;
     QVariantMap props;
-    if (isRoot(at)) {
+    if (at == path()) {
         xml = QStringLiteral(
             "<interface name=\"org.freedesktop.DBus.ObjectManager\">"
             "<method name=\"GetManagedObjects\">"
@@ -287,7 +266,7 @@ QString JsGattServer::introspectXml(const QString& at) const
             "<signal name=\"InterfacesAdded\"><arg type=\"o\"/><arg type=\"a{sa{sv}}\"/></signal>"
             "<signal name=\"InterfacesRemoved\"><arg type=\"o\"/><arg type=\"as\"/></signal>"
             "</interface>");
-    } else if (QObject* o = objectAt(at); o && describe(o, &iface, &props)) {
+    } else if (QObject* o = m_byPath.value(at); o && describe(o, &iface, &props)) {
         xml = QStringLiteral("<interface name=\"%1\">").arg(iface);
         if (qobject_cast<JsGattAttribute*>(o))
             xml += QStringLiteral(

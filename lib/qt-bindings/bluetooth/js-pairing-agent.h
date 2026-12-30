@@ -1,22 +1,8 @@
 #pragma once
 
-#include <QDBusVirtualObject>
-
 #include "js-bluez-object.h"
 
 class JsBluezRequest;
-class JsPairingAgent;
-
-class JsPairingAgentObject : public QDBusVirtualObject {
-    Q_OBJECT
-public:
-    explicit JsPairingAgentObject(JsPairingAgent* owner);
-    QString introspect(const QString& path) const override;
-    bool handleMessage(const QDBusMessage& msg, const QDBusConnection& conn) override;
-
-private:
-    JsPairingAgent* m_owner;
-};
 
 // A pairing agent (org.bluez.Agent1), which Qt does not have: BlueZ asks it for every decision of the
 // user. The rules are those of lib/bluez-agent.js (plans/025-bluetooth.md, pairing agent). How to
@@ -48,8 +34,6 @@ public:
     QString pinCode() const { return m_pinCode; }
     void setPinCode(const QString& p);
 
-    bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn);
-
 signals:
     void capabilityChanged();
     void defaultAgentChanged();
@@ -66,15 +50,14 @@ signals:
 
 protected:
     QString validate() const override;
-    bool exportObjects(QString* err) override;
-    void unexportObjects() override;
     QList<QDBusMessage> registerCalls() const override;
     QDBusMessage unregisterCall() const override;
+    QString introspectXml(const QString& path) const override;
+    bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn) override;
 
 private:
     QString m_capability = QStringLiteral("KeyboardDisplay");
     bool m_defaultAgent = false;
     int m_passkey = -1;
     QString m_pinCode;
-    JsPairingAgentObject* m_object = nullptr;
 };

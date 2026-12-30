@@ -89,14 +89,13 @@ signals:
     void errorOccurred(int error);
 
 private:
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
     void forgetServices();
 
     QLowEnergyController* m_ctrl;   // owned (unparented Qt factory result)
     QHash<QBluetoothUuid, JsLowEnergyService*> m_services;
-    bool m_retained = false;
-    GcPin m_gcPin;
+    KeepAlive m_alive;          // unless it is in UnconnectedState
 
     static thread_local EventTracker* s_tracker;
 };

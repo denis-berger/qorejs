@@ -9,7 +9,7 @@
 
 #include <optional>
 
-class JsSqlDatabase;
+#include "js-sql-database.h"
 
 // QSqlQuery for scripts. Keeps its database, which a script may have dropped,
 // for as long as it lives; it goes itself when the script drops it, and with it the lock
@@ -33,28 +33,28 @@ public:
     Q_INVOKABLE void addBindValue(const QJSValue& valueOrArray);
     Q_INVOKABLE bool execBatch();
 
-    Q_INVOKABLE bool next();
-    Q_INVOKABLE bool previous();
-    Q_INVOKABLE bool first();
-    Q_INVOKABLE bool last();
-    Q_INVOKABLE bool seek(int index);
-    Q_INVOKABLE bool isValid() const;
-    Q_INVOKABLE bool isSelect() const;
-    Q_INVOKABLE bool isActive() const;
-    Q_INVOKABLE int  at() const;
+    Q_INVOKABLE bool next() { return m_query.next(); }
+    Q_INVOKABLE bool previous() { return m_query.previous(); }
+    Q_INVOKABLE bool first() { return m_query.first(); }
+    Q_INVOKABLE bool last() { return m_query.last(); }
+    Q_INVOKABLE bool seek(int index) { return m_query.seek(index); }
+    Q_INVOKABLE bool isValid() const { return m_query.isValid(); }
+    Q_INVOKABLE bool isSelect() const { return m_query.isSelect(); }
+    Q_INVOKABLE bool isActive() const { return m_query.isActive(); }
+    Q_INVOKABLE int  at() const { return m_query.at(); }
 
     Q_INVOKABLE QJSValue value(const QJSValue& indexOrName) const;
     Q_INVOKABLE QJSValue record() const;
 
-    Q_INVOKABLE int      size() const;
-    Q_INVOKABLE int      numRowsAffected() const;
-    Q_INVOKABLE QJSValue lastInsertId() const;
-    Q_INVOKABLE QString  executedQuery() const;
+    Q_INVOKABLE int      size() const { return m_query.size(); }
+    Q_INVOKABLE int      numRowsAffected() const { return m_query.numRowsAffected(); }
+    Q_INVOKABLE QJSValue lastInsertId() const { return variantToJs(m_query.lastInsertId()); }
+    Q_INVOKABLE QString  executedQuery() const { return m_query.executedQuery(); }
 
-    Q_INVOKABLE QJSValue lastError() const;
+    Q_INVOKABLE QJSValue lastError() const { return sqlErrorFor(this, m_query.lastError()); }
 
-    Q_INVOKABLE void finish();
-    Q_INVOKABLE void clear();
+    Q_INVOKABLE void finish() { m_query.finish(); }
+    Q_INVOKABLE void clear() { m_query.clear(); }
 
 private:
     QJSValue variantToJs(const QVariant& v) const;

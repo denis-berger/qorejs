@@ -1,32 +1,9 @@
 #include "js-low-energy-controller.h"
 
 #include "central-util.h"
-#include "event-tracker.h"
 #include "js-low-energy-service.h"
 
 thread_local EventTracker* JsLowEnergyController::s_tracker = nullptr;
-
-// -----------------------------------------------------------------------------
-// Any state but UnconnectedState keeps the process and this object, also when the script has dropped
-// it. The state counts, not the call: Qt ignores a connect while it is connecting.
-
-void JsLowEnergyController::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsLowEnergyController::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
-}
 
 // -----------------------------------------------------------------------------
 
@@ -49,7 +26,7 @@ JsLowEnergyController::JsLowEnergyController(const QBluetoothDeviceInfo& remote,
                 if (s == QLowEnergyController::UnconnectedState) {
                     forgetServices();
                     releaseTracker();
-                } else {
+                } else {        // not in connectToDevice(), which Qt may ignore
                     retainTracker();
                 }
                 emit stateChanged(int(s));

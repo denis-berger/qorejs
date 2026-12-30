@@ -1,5 +1,4 @@
 #include "js-udp-socket.h"
-#include "event-tracker.h"
 #include "js-args.h"
 
 #include <QHostAddress>
@@ -19,8 +18,7 @@ JsUdpSocket::JsUdpSocket()
 
 JsUdpSocket::~JsUdpSocket()
 {
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 // -----------------------------------------------------------------------------
@@ -89,40 +87,4 @@ QJSValue JsUdpSocket::receiveDatagram()
     out.setProperty(QStringLiteral("destinationAddress"), plainAddress(d.destinationAddress()));
     out.setProperty(QStringLiteral("destinationPort"), d.destinationPort());
     return out;
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsUdpSocket::hasPendingDatagrams() const
-{
-    return QUdpSocket::hasPendingDatagrams();
-}
-
-// -----------------------------------------------------------------------------
-
-qint64 JsUdpSocket::pendingDatagramSize() const
-{
-    return QUdpSocket::pendingDatagramSize();
-}
-
-// -----------------------------------------------------------------------------
-
-void JsUdpSocket::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsUdpSocket::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }

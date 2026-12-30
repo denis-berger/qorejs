@@ -43,23 +43,22 @@ public:
 
     Q_INVOKABLE bool listen(const QString& host, int port);
     Q_INVOKABLE void close();
-    Q_INVOKABLE bool isListening() const;
-    Q_INVOKABLE int  serverPort() const;
-    Q_INVOKABLE QString serverAddress() const;
-    Q_INVOKABLE bool hasPendingConnections() const;
-    Q_INVOKABLE int  maxPendingConnections() const;
-    Q_INVOKABLE void setMaxPendingConnections(int n);
+    Q_INVOKABLE bool isListening() const { return QTcpServer::isListening(); }
+    Q_INVOKABLE int  serverPort() const { return QTcpServer::serverPort(); }
+    Q_INVOKABLE QString serverAddress() const { return QTcpServer::serverAddress().toString(); }
+    Q_INVOKABLE bool hasPendingConnections() const { return QTcpServer::hasPendingConnections(); }
+    Q_INVOKABLE int  maxPendingConnections() const { return QTcpServer::maxPendingConnections(); }
+    Q_INVOKABLE void setMaxPendingConnections(int n) { QTcpServer::setMaxPendingConnections(n); }
     Q_INVOKABLE QTcpSocket* nextPendingConnection() override;
 
 protected:
     void incomingConnection(qintptr socketDescriptor) override;
 
 private:
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
-    bool m_retained = false;
     AcceptGuard m_guard { this };
-    GcPin m_gcPin;              // not collectable while retained
+    KeepAlive m_alive;          // while it listens
 };

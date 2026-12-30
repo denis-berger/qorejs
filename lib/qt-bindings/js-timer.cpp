@@ -1,5 +1,4 @@
 #include "js-timer.h"
-#include "event-tracker.h"
 #include "js-args.h"
 
 #include <limits>
@@ -74,26 +73,4 @@ void JsTimer::onTimeout()
 {
     if (isSingleShot())
         releaseTracker();
-}
-
-// -----------------------------------------------------------------------------
-
-void JsTimer::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsTimer::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }

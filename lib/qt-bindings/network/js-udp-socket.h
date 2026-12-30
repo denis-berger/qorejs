@@ -46,8 +46,8 @@ public:
     // is pending.
     Q_INVOKABLE QJSValue receiveDatagram();
 
-    Q_INVOKABLE bool hasPendingDatagrams() const;
-    Q_INVOKABLE qint64 pendingDatagramSize() const;
+    Q_INVOKABLE bool hasPendingDatagrams() const { return QUdpSocket::hasPendingDatagrams(); }
+    Q_INVOKABLE qint64 pendingDatagramSize() const { return QUdpSocket::pendingDatagramSize(); }
 
     Q_INVOKABLE int     state() const       { return QAbstractSocket::state(); }
     Q_INVOKABLE int     error() const       { return QAbstractSocket::error(); }
@@ -61,10 +61,9 @@ public:
     Q_INVOKABLE void abort() { releaseTracker(); QAbstractSocket::abort(); }
 
 private:
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
 
     static thread_local EventTracker* s_tracker;
-    bool m_retained = false;
-    GcPin m_gcPin;              // not collectable while retained
+    KeepAlive m_alive;          // while it is bound
 };

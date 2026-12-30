@@ -3,7 +3,6 @@
 #include <QHash>
 #include <QJSEngine>
 #include <QMutex>
-#include <QSqlError>
 #include <atomic>
 
 // -----------------------------------------------------------------------------
@@ -79,90 +78,6 @@ JsSqlDatabase::~JsSqlDatabase()
 
 // -----------------------------------------------------------------------------
 
-void JsSqlDatabase::setDatabaseName(const QString& name)
-{
-    connection().setDatabaseName(name);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlDatabase::setHostName(const QString& host)
-{
-    connection().setHostName(host);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlDatabase::setPort(int port)
-{
-    connection().setPort(port);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlDatabase::setUserName(const QString& user)
-{
-    connection().setUserName(user);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlDatabase::setPassword(const QString& pass)
-{
-    connection().setPassword(pass);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsSqlDatabase::setConnectOptions(const QString& opts)
-{
-    connection().setConnectOptions(opts);
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsSqlDatabase::databaseName() const
-{
-    return connection().databaseName();
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsSqlDatabase::hostName() const
-{
-    return connection().hostName();
-}
-
-// -----------------------------------------------------------------------------
-
-int JsSqlDatabase::port() const
-{
-    return connection().port();
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsSqlDatabase::userName() const
-{
-    return connection().userName();
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsSqlDatabase::connectOptions() const
-{
-    return connection().connectOptions();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlDatabase::open()
-{
-    return connection().open();
-}
-
-// -----------------------------------------------------------------------------
-
 void JsSqlDatabase::close()
 {
     if (!ownsConnection())
@@ -175,60 +90,17 @@ void JsSqlDatabase::close()
 
 // -----------------------------------------------------------------------------
 
-bool JsSqlDatabase::isOpen() const
+QJSValue sqlErrorFor(const QObject* self, const QSqlError& err)
 {
-    return connection().isOpen();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlDatabase::isValid() const
-{
-    return connection().isValid();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlDatabase::transaction()
-{
-    return connection().transaction();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlDatabase::commit()
-{
-    return connection().commit();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsSqlDatabase::rollback()
-{
-    return connection().rollback();
-}
-
-// -----------------------------------------------------------------------------
-
-QJSValue JsSqlDatabase::lastError() const
-{
-    QJSEngine* eng = qjsEngine(this);
+    QJSEngine* eng = qjsEngine(self);
     if (!eng)
         return QJSValue();
-    QSqlError err = connection().lastError();
     QJSValue obj = eng->newObject();
-    obj.setProperty("type",       int(err.type()));
-    obj.setProperty("text",       err.text());
-    obj.setProperty("driverText", err.driverText());
+    obj.setProperty("type",         int(err.type()));
+    obj.setProperty("text",         err.text());
+    obj.setProperty("driverText",   err.driverText());
     obj.setProperty("databaseText", err.databaseText());
-    obj.setProperty("nativeCode", err.nativeErrorCode());
-    obj.setProperty("isValid",    err.isValid());
+    obj.setProperty("nativeCode",   err.nativeErrorCode());
+    obj.setProperty("isValid",      err.isValid());
     return obj;
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsSqlDatabase::driverName() const
-{
-    return connection().driverName();
 }

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QDBusVirtualObject>
 #include <QHash>
 #include <QPointer>
 #include <QQmlListProperty>
@@ -11,20 +10,7 @@
 #include "js-bluez-object.h"
 
 class JsGattAttribute;
-class JsGattServer;
 class JsGattService;
-
-// The whole tree in one object: it is registered for the root path and all below.
-class JsGattServerObject : public QDBusVirtualObject {
-    Q_OBJECT
-public:
-    explicit JsGattServerObject(JsGattServer* owner);
-    QString introspect(const QString& path) const override;
-    bool handleMessage(const QDBusMessage& msg, const QDBusConnection& conn) override;
-
-private:
-    JsGattServer* m_owner;
-};
 
 // A GATT server, registered with BlueZ's GattManager1: Qt's peripheral on BlueZ tells of no
 // connection, no subscription and no read. The rules are those of lib/bluez-gatt.js
@@ -48,11 +34,6 @@ public:
     Q_INVOKABLE void addService(JsGattService* service);
     QStringList connections() const { return m_connections; }
 
-    bool isRoot(const QString& path) const { return path == this->path(); }
-    QObject* objectAt(const QString& path) const { return m_byPath.value(path); }
-    QVariant managedObjects() const;
-    QString introspectXml(const QString& path) const;
-
 signals:
     void connectionChanged(const QString& address, bool connected);
     void connectionsChanged();
@@ -63,6 +44,8 @@ protected:
     void unexportObjects() override;
     QList<QDBusMessage> registerCalls() const override;
     QDBusMessage unregisterCall() const override;
+    QString introspectXml(const QString& path) const override;
+    bool handleCall(const QDBusMessage& msg, const QDBusConnection& conn) override;
     void stateChanged() override;
 
 private slots:
@@ -71,6 +54,7 @@ private slots:
     void onManagedObjects(const QDBusMessage& msg);
 
 private:
+    QVariant managedObjects() const;
     bool isDevice(const QString& path) const;
     void report(const QString& devicePath, bool connected);
     QString bluezService() const;
@@ -79,5 +63,4 @@ private:
     // Weak: a script may destroy an element BlueZ still knows.
     QHash<QString, QPointer<QObject>> m_byPath;
     QStringList m_connections;
-    JsGattServerObject* m_object = nullptr;
 };

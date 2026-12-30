@@ -45,15 +45,14 @@ signals:
 
 private:
     void wireSignals();
-    void retainTracker();
-    void releaseTracker();
+    void retainTracker()  { m_alive.begin(this, s_tracker); }
+    void releaseTracker() { m_alive.end(this, s_tracker); }
     void forgetDevices();
     JsBluetoothDevice* handleFor(const QBluetoothDeviceInfo& info);
 
     QHash<QString, JsBluetoothDevice*> m_devices;
     QString m_adapterAddress;       // as given, checked by start()
-    bool m_retained = false;
-    GcPin m_gcPin;
+    KeepAlive m_alive;          // while a scan runs
 
     static thread_local EventTracker* s_tracker;
 };

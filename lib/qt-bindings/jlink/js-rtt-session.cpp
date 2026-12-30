@@ -1,6 +1,5 @@
 #include "js-rtt-session.h"
 
-#include "event-tracker.h"
 #include "jlink-api.h"
 #include "js-rtt-channel.h"
 #include "rtt-backend-jlink.h"
@@ -18,8 +17,7 @@ JsRttSession::JsRttSession(QObject* parent)
 
 JsRttSession::~JsRttSession()
 {
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 JsRttChannel* JsRttSession::channel(int up, int down)
@@ -262,24 +260,6 @@ void JsRttSession::setLineEnding(const QString& eol)
         return;
     m_lineEnding = eol;
     emit lineEndingChanged();
-}
-
-void JsRttSession::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsRttSession::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }
 
 void JsRttSession::setPollInterval(int ms)

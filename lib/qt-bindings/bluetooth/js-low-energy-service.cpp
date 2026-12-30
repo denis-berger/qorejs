@@ -1,7 +1,6 @@
 #include "js-low-energy-service.h"
 
 #include "central-util.h"
-#include "event-tracker.h"
 #include "js-args.h"
 #include "js-low-energy-characteristic.h"
 #include "js-low-energy-controller.h"
@@ -11,27 +10,6 @@
 #include <QQmlEngine>
 
 thread_local EventTracker* JsLowEnergyService::s_tracker = nullptr;
-
-// -----------------------------------------------------------------------------
-// A discoverDetails() keeps the process and this object until its last state.
-
-void JsLowEnergyService::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-void JsLowEnergyService::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
-}
 
 // -----------------------------------------------------------------------------
 

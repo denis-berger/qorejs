@@ -1,6 +1,5 @@
 #include "js-tcp-server.h"
 #include "js-tcp-socket.h"
-#include "event-tracker.h"
 #include "js-args.h"
 
 #include <QHostAddress>
@@ -19,8 +18,7 @@ JsTcpServer::JsTcpServer()
 
 JsTcpServer::~JsTcpServer()
 {
-    if (m_retained)
-        releaseTracker();
+    releaseTracker();
 }
 
 // -----------------------------------------------------------------------------
@@ -42,50 +40,7 @@ bool JsTcpServer::listen(const QString& host, int port)
 void JsTcpServer::close()
 {
     QTcpServer::close();
-    if (m_retained)
-        releaseTracker();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsTcpServer::isListening() const
-{
-    return QTcpServer::isListening();
-}
-
-// -----------------------------------------------------------------------------
-
-int JsTcpServer::serverPort() const
-{
-    return QTcpServer::serverPort();
-}
-
-// -----------------------------------------------------------------------------
-
-QString JsTcpServer::serverAddress() const
-{
-    return QTcpServer::serverAddress().toString();
-}
-
-// -----------------------------------------------------------------------------
-
-bool JsTcpServer::hasPendingConnections() const
-{
-    return QTcpServer::hasPendingConnections();
-}
-
-// -----------------------------------------------------------------------------
-
-int JsTcpServer::maxPendingConnections() const
-{
-    return QTcpServer::maxPendingConnections();
-}
-
-// -----------------------------------------------------------------------------
-
-void JsTcpServer::setMaxPendingConnections(int n)
-{
-    QTcpServer::setMaxPendingConnections(n);
+    releaseTracker();
 }
 
 // -----------------------------------------------------------------------------
@@ -117,26 +72,4 @@ void JsTcpServer::incomingConnection(qintptr socketDescriptor)
     sock->setParent(this);          // until the script takes it
     sock->setSocketDescriptor(socketDescriptor);
     addPendingConnection(sock);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsTcpServer::retainTracker()
-{
-    if (!m_retained && s_tracker) {
-        s_tracker->retain();
-        m_retained = true;
-    }
-    m_gcPin.pin(this);
-}
-
-// -----------------------------------------------------------------------------
-
-void JsTcpServer::releaseTracker()
-{
-    if (m_retained && s_tracker) {
-        s_tracker->release();
-        m_retained = false;
-    }
-    m_gcPin.unpin(this);
 }
