@@ -1,6 +1,6 @@
 # Less code, fewer comments
 
-Status: **started** (2026-12-29). Slices 0 to 7 done: `app/` and `lib/`.
+Status: **started** (2026-12-29). Slices 0 to 8 done: `app/`, `lib/` and the tests on a pty.
 Baseline commit: `8573563`.
 
 One slice per session, as in plan 030; this file carries the state between them. No change of
@@ -52,7 +52,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
 | 5 | `lib/*.js`, `lib/*.qml`, `lib/keyed-list` | 1,192 → 584 | done |
 | 6 | `lib/qt-bindings` | 2,214 → 1,076 | done |
 | 7 | `lib/log`, `lib/log-view`, `lib/qore-qml` | 492 → 327 | done |
-| 8 | Tests: one helper for the 54 that drive a program on a pty (3,700 lines) | | |
+| 8 | Tests: one helper for the 55 that drive a program on a pty | (all lines) 3,922 → 916 | done |
 | 9 | `examples`, `site`, `cmake`, `packaging`, `scripts`, comments of the tests | 8,600 | |
 
 ## Status record
@@ -135,3 +135,14 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   the new filter give the same for 54,000 cases.
   Left: a callback backend that throws is told on stderr past the log. `report()` could do that, as for the
   other backends.
+- **Slice 8** (2026-12-30): `tests/helpers/pty.sh` and `terminal.py` (130 lines), and 55 tests that use them.
+  Each had its own fork, read loop, timeout and check of the exit code. `test-tui-tty.sh` takes only the start
+  from them: it reads slowly on purpose. `test-serial-hangup.sh` stays: its pty is a device, not a terminal.
+  Different now: a test waits for a text, or until nothing comes, where several slept 0.5 s. Every one wants
+  exit code 0, where `test-tui-repeater.sh` and `test-tui-resize.sh` took any. `test-tui-shift-tab.sh` was
+  content with what the first Tab did. `test-tui-logview.sh` needs no `pyte` any more, so it runs everywhere.
+  Checks: 417 tests, three skipped; the 54 with a `Program` at once, twice. With a `send()` that types
+  nothing all of them fail but the three that type nothing; with a program that ends with 3, or not at all,
+  all but `test-serve-mouse.sh`, which kills its programs.
+  Left: `test-tui-focus.sh`, `test-tui-keys.sh` and `test-tui-keypress.sh` see only the last key. The others
+  are typed, but no one looks at what came of them.

@@ -3,7 +3,7 @@
 # PROCESS-wide ring, while a `qorejs --serve` host runs one engine per client —
 # so a LogView inside a served document shows every OTHER client's records
 # unless it is scoped to its own session. Headless (QOREJS_TTY=buffer): the
-# assertions read the view's `rows`, so no pty and no pyte are needed.
+# assertions read the view's `rows`, so no pty is needed.
 #
 #   1. a scoped view keeps its own session's record;
 #   2. it drops another session's — the leak this closes;

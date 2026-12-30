@@ -52,8 +52,17 @@ Two directives in the first five lines, after `//` or `#`:
 - `requires: <name> …` — skip the test unless the named `Qore.<Name>` plugins
   were built (so a `QOREJS_BUILD_NETWORK=OFF` build doesn't fail network tests).
 
-A shell test that needs a terminal sources `tests/tui/script.sh`: with it `script -qc` fails
-the test when the program does not exit with 0, a crash included.
+A shell test that types into a program sources `tests/helpers/pty.sh` and is written in Python
+from there on. `Program` of `tests/helpers/terminal.py` starts qorejs on a terminal of its own:
+
+```python
+app = Program("fixtures/tui-shift-tab.qml")     # waits for READY; ready="..." for another text
+app.send(TAB, TAB, b"\x1b[Z", ENTER)
+app.finish("C:0;B:1")                           # exit code 0, and this in what it wrote
+```
+
+One that only looks at the output sources `tests/tui/script.sh`: with it `script -qc` fails the
+test when the program does not exit with 0, a crash included.
 
 The test framework is [`lib/test.js`](../../lib/test.js) — a minimal in-house
 CommonJS module (`ok`/`equal`/`notEqual`/`deepEqual`/`throws`/`match`/`run`/
@@ -69,7 +78,7 @@ CommonJS module (`ok`/`equal`/`notEqual`/`deepEqual`/`throws`/`match`/`run`/
 | `tests/*.sh` | CLI/shell-driven (repl, cli parser, log, embed, shared-tracker). |
 | `tests/tui/*.sh` | the bulk — TUI behaviour, driven against the headless/**buffer** TTY (`QOREJS_TTY=buffer`, no PTY needed — [TUI internals](05-tui-internals.md#headless-testing)). |
 | `tests/fixtures/`, `tests/tui/fixtures/` | worker scripts, ESM modules, QML fixtures. |
-| `tests/helpers/dbus-server.py` | Python helper for the D-Bus round-trip test. |
+| `tests/helpers/` | what stands in for the other side: terminal, D-Bus services, BLE peers (Python and C). |
 
 The examples are tested too: `tests/test-examples.js` (scripts that end by themselves),
 `test-examples-peers.sh` (those that need a server or a signal), `test-examples-qml.js`

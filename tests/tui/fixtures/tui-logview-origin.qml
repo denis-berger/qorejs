@@ -10,8 +10,8 @@ import LogView
 // (a cross-tenant leak) and the un-attributed one (the host's own voice).
 //
 // Headless on purpose (QOREJS_TTY=buffer in the test): the assertions are the
-// printed row contents, not the rendered screen, so this runs without a pty or
-// pyte. Drives tests/tui/test-logview-origin.sh.
+// printed row contents, not the rendered screen, so this runs without a pty.
+// Drives tests/tui/test-logview-origin.sh.
 Screen {
     id: root
 

@@ -200,6 +200,8 @@ exit 0. In the first five lines: `args: ...`, `requires: <plugin> ...` (after `/
   names in `/tmp`, no `../build/qorejs`: `$QOREJS_BIN`, in JS `/proc/self/exe`.
 - Without a UTF-8 locale (a bare container) Qt warns on stderr and Tui draws in ASCII; the
   runner then sets `LC_ALL=C.UTF-8`. A test started by hand needs the same.
+- A shell test that types into a program sources `tests/helpers/pty.sh` and goes on in Python with
+  `Program` (`tests/helpers/terminal.py`): `send()`, `wait()`, `finish()`. No fixed sleeps.
 - A shell test with `script(1)` sources `tests/tui/script.sh`, which fails it when the program
   does not exit with 0.
 - `lib/test.js` = sync CommonJS test framework
@@ -226,7 +228,7 @@ in the nested `CLAUDE.md` of the affected dir.
 - WUI demo on GitHub Pages (wasm engine, gallery, playground, two users) — `plans/034-wui-github-pages.md` — slices 1-5 done (2026-12-28): `site/`, `build-wasm/pages/`, `packaging/ci-site.sh`, `pages.yml`, playground, two panes on one shared document, Traffic view, `examples/wui/{poll,thermostat}/`; published with v0.15.1 (2026-12-29); slice 6: `settings/`, `cli-admin`, `field-log` done, Safari and a phone open
 - TUI in a browser (`Terminal` element for WUI, TUI on the demo page, `--serve-web` for a `Screen`) — `plans/035-tui-in-browser.md` — slices 1-3 (`Terminal`, `examples/wui/terminal/`; TUI in the wasm build with `packaging/yoga-wasm.sh`, two tabs on the demo page; the thermostat's third face) and 4 (`--serve-web` for a `Screen`, `app/qorejs/web-screen.qml`) done (2026-12-28), checked in Chrome, Firefox and Android Chrome; open: Safari
 - Homebrew, qorejs on macOS — `plans/036-homebrew-macos.md` — PLAN (2026-12-29): a tap, built against Homebrew's Qt (always the newest); Linux first, then macOS; slice 1: the suite on Homebrew's Qt in CI
-- Less code, fewer comments — `plans/037-simplification.md` — slices 0-7 of 9 done (2026-12-30), all of `app/` and `lib/`; next: one helper for the tests that drive a program on a pty; `scripts/comment-only.py` proves that a change touches comments only
+- Less code, fewer comments — `plans/037-simplification.md` — slices 0-8 of 9 done (2026-12-30), all of `app/` and `lib/`, and the pty tests; next: `examples`, `site`, `cmake`, `packaging`, `scripts`, the comments of the tests; `scripts/comment-only.py` proves that a change touches comments only
 - WUI — `plans/020-wui.md` — §9 fully decided; capability elements §9.12a complete: `Clipboard`, `Notification`, `SoundEffect`, `PositionSource` + acting-viewer routing, dashboard alarms, field log (2026-12-17); all phone-checked (2026-12-19); §9.19a vocabulary: SVG (parent-inherited namespace) + `Details`/`Progress`/`Meter`/`Fieldset`/… (2026-12-19)
 - `Qore.Bluetooth` — `plans/025-bluetooth.md` — central validated (phone); beacons TX/RX incl. LE Coded (`lib/bluez-advertisement.js`) and GATT server (`lib/bluez-gatt.js`) over BlueZ D-Bus (2026-10-19), phone-checked (2026-10-20); pairing agent (`lib/bluez-agent.js`), phone-bonded (2026-10-21); QML/JS elements `LEAdvertisement` / `GattServer` / `PairingAgent` (2026-10-21)
 - Remote QML/TUI + authz — `plans/009-tui-remote.md`, `plans/021-remote-authz.md`

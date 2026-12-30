@@ -6,19 +6,10 @@
 #   - a frame that a signal interrupts, or that a non-blocking terminal does not take
 #     at once, arrives whole
 #   - a system without locale files shows more than ASCII
-set -u
-cd "$(dirname "$0")"
-export BIN="${QOREJS_BIN:-../../build/qorejs}"
+. "$(dirname "$0")/../helpers/pty.sh" <<'PY'
+import subprocess, tempfile, threading
+from terminal import *
 
-if ! command -v python3 >/dev/null 2>&1; then
-    echo "SKIP: 'python3' not available"
-    exit 0
-fi
-
-exec python3 - <<'PY'
-import fcntl, os, pty, re, select, signal, struct, subprocess, sys, tempfile, termios, threading, time
-
-BIN = os.environ["BIN"]
 failed = []
 
 def check(what, ok, got=""):
@@ -63,7 +54,7 @@ def stop(p, fd):
 def own_handler():
     with tempfile.TemporaryDirectory() as d:
         note = os.path.join(d, "note")
-        p, fd = spawn([BIN, "fixtures/tty-signal.js", note])
+        p, fd = spawn([QOREJS, "fixtures/tty-signal.js", note])
         read(fd, 5, b"READY")
         read(fd, 0.2)
         p.send_signal(signal.SIGTERM)
@@ -73,7 +64,7 @@ def own_handler():
         stop(p, fd)
 
 def default_and_ignored():
-    p, fd = spawn([BIN, "fixtures/tui-utf8.qml"], "trap '' HUP; ")
+    p, fd = spawn([QOREJS, "fixtures/tui-utf8.qml"], "trap '' HUP; ")
     read(fd, 5, b"READY")
     read(fd, 0.2)
     p.send_signal(signal.SIGHUP)
@@ -91,7 +82,7 @@ def ticks(p):
     return int(fields[11]) + int(fields[12])
 
 def end_of_stdin():
-    p, fd = spawn([BIN, "fixtures/tui-utf8.qml"], "exec </dev/null; ")
+    p, fd = spawn([QOREJS, "fixtures/tui-utf8.qml"], "exec </dev/null; ")
     read(fd, 5, b"READY")
     read(fd, 0.3)
     before = ticks(p)
@@ -101,7 +92,7 @@ def end_of_stdin():
     stop(p, fd)
 
 def whole_frames(what, setup, each=None):
-    p, fd = spawn([BIN, "fixtures/tty-frames.qml"], setup)
+    p, fd = spawn([QOREJS, "fixtures/tty-frames.qml"], setup)
     first = read(fd, 5, b"A")
     # A slow terminal: the buffer between the two is full all the time.
     out = first + read(fd, 3.5, b"J" * 200, 2048, 0.001, lambda: each and each(p))
@@ -124,7 +115,7 @@ def without_locale():
     if subprocess.run(hide + ["true"], stderr=subprocess.DEVNULL).returncode != 0:
         print("no mount namespace: the case without locale files is left out")
         return
-    p, fd = spawn(hide + [os.path.abspath(BIN), os.path.abspath("fixtures/render-cells.qml")])
+    p, fd = spawn(hide + [QOREJS, os.path.abspath("fixtures/render-cells.qml")])
     out = read(fd, 5, b"bright")
     check("text without locale files", "Größe 20 °C • ok ─ 👍|end".encode() in out,
           re.sub(rb"\x1b\[[0-9;?]*[ -/]*[@-~]", b"", out)[:200])
@@ -136,5 +127,4 @@ for t in cases: t.start()
 for t in cases: t.join()
 if failed:
     sys.exit(1)
-print("OK")
 PY
