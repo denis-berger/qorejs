@@ -9,8 +9,8 @@ cd "$(dirname "$0")"
 BIN="$(realpath "${QOREJS_BIN:-../build/qorejs}")"
 LIB="$(realpath "${QOREJS_LIB:-../lib}")"
 if [ ! -d "$(dirname "$BIN")/qml/Qore/DBus" ] || ! command -v dbus-run-session >/dev/null \
-   || ! python3 -c 'import dbus, gi' 2>/dev/null; then
-    echo "SKIP: no Qore.DBus plugin, dbus-run-session or python3-dbus"; exit 0
+   || ! command -v gdbus >/dev/null || ! python3 -c 'import dbus, gi' 2>/dev/null; then
+    echo "SKIP: no Qore.DBus plugin, dbus-run-session, gdbus or python3-dbus"; exit 0
 fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export BIN LIB tmp FAKE="$PWD/helpers/fake-bluez.py"
@@ -36,8 +36,9 @@ module.exports = {
                 resolve(code === 0 ? "ok" : (/org\.bluez\.Error\.\w+|io\.qorejs\.[\w.]+/
                                              .exec(p.readAllStandardError().toString()) || ["?"])[0]);
             });
-            p.start("dbus-send", ["--system", "--print-reply", "--dest=" + me, path,
-                                  "org.bluez.GattCharacteristic1." + member].concat(args || []));
+            // Not dbus-send: the one of dbus 1.14 (Ubuntu 24.04) takes no variant in a dict.
+            p.start("gdbus", ["call", "--system", "--timeout", "5", "--dest", me, "--object-path", path,
+                              "--method", "org.bluez.GattCharacteristic1." + member].concat(args || []));
         });
     }
 };
@@ -118,7 +119,7 @@ function start(label) {
     return T.call(c.path, "StartNotify").then(function (r) { say(label + ":", r, "notifying", c.notifying); });
 }
 function write(label, options) {
-    return T.call(c.path, "WriteValue", ["array:byte:1,2", "dict:string:variant:" + options]).then(function (r) {
+    return T.call(c.path, "WriteValue", ["[byte 1, 2]", options]).then(function (r) {
         say(label + ":", r, "value", String(new Uint8Array(c.value())));
     });
 }
@@ -128,8 +129,8 @@ app.register().then(function () { return start("throws"); })
 .then(function () { return app.unregister(); })
 .then(function () { say("unregister: notifying", c.notifying, "stops", stops); return app.register(); })
 .then(function () { return T.call(c.path, "StartNotify"); })
-.then(function (r) { say("registered again:", r, "starts", starts); return write("prepare-authorize", "prepare-authorize,boolean:true"); })
-.then(function () { return write("write", "offset,uint16:0"); }).then(T.end, T.end);
+.then(function (r) { say("registered again:", r, "starts", starts); return write("prepare-authorize", "{'prepare-authorize': <true>}"); })
+.then(function () { return write("write", "{'offset': <uint16 0>}"); }).then(T.end, T.end);
 JS
 
 # A tree that cannot be exported leaves nothing behind: the script ends by itself.

@@ -1,7 +1,7 @@
 # Homebrew, and qorejs on macOS
 
-Status: slice 1 is written and runs here (2026-12-30), not yet on GitHub; the rest is a plan. Decided
-by the owner: Linux first, macOS second, both against Homebrew's own Qt (§7).
+Status: slice 1 is written and runs (2026-12-30); the rest is a plan. Decided by the owner: Linux
+first, macOS second, both against Homebrew's own Qt (§7).
 Needs a public repository and a pushed tag (`plans/034-wui-github-pages.md`, `docs/qorejs/12-buildroot.md`).
 
 ## 1. Idea
@@ -132,7 +132,8 @@ A person with a Mac should look at TUI once in Terminal.app and in iTerm2: color
 `packaging/ci-homebrew.sh`, started by `.github/workflows/homebrew.yml` once a week and by hand. Yoga
 comes from `packaging/yoga.sh`, which `yoga-wasm.sh` uses as well. Run on Debian 13 with a private copy of
 Homebrew's folder and `g++-13`, the compiler of the runner: 419 tests, none failed, 3 skipped, and
-`smoke.sh` loads every plugin. Not yet run on GitHub.
+`smoke.sh` loads every plugin. The first run on GitHub took 13 minutes, and one test failed there: the
+`dbus-send` of Ubuntu 24.04 takes no variant in a dict. The test uses `gdbus` now, like the others.
 
 The suite did not pass on 6.12.1 before. 9 tests failed. Behind four of them were three defects of qorejs:
 
