@@ -1,5 +1,27 @@
 # Release notes
 
+## 0.15.2
+
+Corrections, most of them for Qt 6.12. The test suite now also runs on the newest Qt, once a week.
+
+### New
+
+- `cli.runTui(core, { ttyDevice })`: the prompt on another terminal, such as the `Terminal` of a web page or
+  a socket.
+- The [demo page](https://denis-berger.github.io/qorejs/) has a command line and the REPL.
+
+### Fixed
+
+- With Qt 6.12: a script that ended with an open socket or RTT session could crash, or a handler of it was
+  still called.
+- With Qt 6.12: a `.mjs` that throws something that is no `Error`, such as `throw "a string"`, ended with exit
+  code 0 and without a message. `importModule()` of it did not throw.
+- With Qt 6.12: `HttpServer` answered nothing more on a connection after a `HEAD` request.
+- Tui: `ttyProtocol` of a `Screen` is `"auto"` by default, as documented. A device that names its protocol
+  itself, such as the `Terminal` of Wui, was taken for telnet when nothing came from it for a second.
+- REPL: no candidates after `x().foo.`. They were the members of a global `foo`.
+- `Log`: a callback backend that throws is a warning in the log. It was told on stderr only.
+
 ## 0.15.1
 
 0.15.0 with corrections in the documentation, and `examples/cpuinfo.js` counts the CPUs of a 64-bit

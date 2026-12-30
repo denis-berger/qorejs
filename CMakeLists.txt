@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(qorejs
     LANGUAGES CXX
-    VERSION 0.15.1
+    VERSION 0.15.2
     DESCRIPTION "Qt6 JavaScript & QML runtime for embedded Linux scripting"
     HOMEPAGE_URL "https://github.com/denis-berger/qorejs")
 
