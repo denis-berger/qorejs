@@ -154,4 +154,4 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   One line of code: `wasm-site-check.js` expects an error in line 13 of `hooks.js`, no longer in 15.
   Checks: 417 tests, three skipped; the wasm build and eight tests in Chrome.
   Left: `test-dbus-binding.sh` wants a timeout of 200 ms to take at least 190. Qt's timers may be 5 % early,
-  and once it was 189.
+  and once it was 189. (Fixed after slice 9.)

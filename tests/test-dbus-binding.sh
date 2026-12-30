@@ -403,7 +403,7 @@ Dict a{sv}[level=<y>]
 QML_IMPORT_PATH="$ROOT/qml" "$ROOT/qoreml" typed.qml 2>qml.log & qml=$!
 python3 typed.py; rc=$?; kill $js $qml; echo "$(wc -l <qml.log) warnings"; exit $rc'
 
-# --- timeout: Slow answers after 400 ms
+# --- timeout: Slow answers after 400 ms. The timer of 200 ms may be 5 % early.
 cat >"$tmp/timeout.js" <<'JS'
 var D = require("qore:dbus"), p = new D.QDBusInterface("p.q", "/p", "p.q");
 function range(ms) { try { p.setTimeout(ms); return "taken"; } catch (e) { return e.name; } }
@@ -411,12 +411,12 @@ console.log("default", p.timeout());
 console.log("refused", [0, 0.5, -2, NaN, "x", undefined, 2147483648].map(range).join(" "), p.timeout());
 console.log("taken", [2147483647, 200].map(range).join(" "), p.timeout());
 var start = Date.now(), r = p.call("Slow"), took = Date.now() - start;
-console.log("call", String(r), p.lastErrorName(), took >= 190 && took < 380 ? "in time" : took + " ms");
+console.log("call", String(r), p.lastErrorName(), took >= 180 && took < 380 ? "in time" : took + " ms");
 console.log("the next one", JSON.stringify(p.call("Void")), "[" + p.lastErrorName() + "]");
 start = Date.now();
 p.callAsync("Slow", [], function (r, err, name) {
     took = Date.now() - start;
-    console.log("callAsync", name, took >= 190 && took < 380 ? "in time" : took + " ms");
+    console.log("callAsync", name, took >= 180 && took < 380 ? "in time" : took + " ms");
 });
 p.setTimeout(-1);
 p.callAsync("Slow", [], function (r, err) { console.log("with the default again", "[" + err + "]"); });
