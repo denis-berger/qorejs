@@ -32,6 +32,9 @@ function missingPlugin(file) {
 var home = new QTemporaryDir(), failed = 0, running = 0, done = 0;
 Sys.setenv("QOREJS_TTY", "buffer");
 Sys.setenv("HOME", home.path());
+// A QProcess does not keep this one alive: without it the end comes, with 0, when all that run are
+// asked to stop at once.
+setInterval(function () {}, SECOND);
 
 function next() {
     while (running < AT_ONCE && files.length) start(files.shift());
