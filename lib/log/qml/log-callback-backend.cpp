@@ -2,8 +2,6 @@
 
 #include <QJSEngine>
 
-#include <cstdio>
-
 void CallbackBackend::emitRecord(const QoreLog::LogRecord& r)
 {
     if (m_inCallback || !m_engine || !m_fn || !m_fn->isCallable())
@@ -14,6 +12,5 @@ void CallbackBackend::emitRecord(const QoreLog::LogRecord& r)
     m_inCallback = false;
 
     if (res.isError())
-        fprintf(stderr, "log: callback backend threw: %s\n",
-                qPrintable(res.toString()));
+        report(QStringLiteral("Log.callbackBackend(): ") + res.toString());
 }

@@ -133,7 +133,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   Checks: 417 tests; the wasm build and eight tests in Chrome; `lib/log/tests/check-standalone.sh`; the old and
   the new filter give the same for 54,000 cases.
   Left: a callback backend that throws is told on stderr past the log. `report()` could do that, as for the
-  other backends.
+  other backends. (Fixed after slice 9.)
 - **Slice 8** (2026-12-30): `tests/helpers/pty.sh` and `terminal.py` (130 lines), and 55 tests that use them.
   Each had its own fork, read loop, timeout and check of the exit code. `test-tui-tty.sh` takes only the start
   from them: it reads slowly on purpose. `test-serial-hangup.sh` stays: its pty is a device, not a terminal.

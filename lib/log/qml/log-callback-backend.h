@@ -10,7 +10,6 @@
 //
 // LogCore owns it, so it can outlive the engine, and a QJSValue must not be deleted after its engine:
 // the function is leaked then.
-// the function is held by pointer and deliberately leaked.
 class CallbackBackend : public QoreLog::LogBackend {
     Q_OBJECT
 

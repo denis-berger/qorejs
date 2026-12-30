@@ -11,6 +11,17 @@ var cb = Log.callbackBackend(function (rec) { got.push(rec); });
 cb.setFilter("noisy", "off");
 Log.addBackend(cb);
 
+// What a callback throws is a warning for the others, not for itself, also when all of them throw.
+var calls = { a: [], b: [] };
+["a", "b"].forEach(function (name) {
+    var bad = Log.callbackBackend(function (rec) { calls[name].push(rec.msg); throw new Error("from " + name); });
+    bad.setDefaultLevel("off");
+    bad.setFilter("bad", "dbg");
+    bad.setFilter("default", "wrn");
+    Log.addBackend(bad);
+});
+Log.get("bad").inf("both throw");
+
 Log.get("app").inf("hello");
 Log.get("noisy").err("must not arrive");     // dropped by the backend's filter
 
@@ -42,6 +53,15 @@ setTimeout(function () {
     if (!d) fail("injected record with defaults never arrived");
     if (d.level !== "dbg") fail("absent level should default to dbg, got " + d.level);
     if (!(d.time > 0)) fail("absent time should be stamped now, got " + d.time);
+
+    var threw = got.filter(function (r) { return /^Log\.callbackBackend\(\): Error: from /.test(r.msg); });
+    if (threw.length !== 4 || threw.some(function (r) { return r.level !== "wrn"; }))
+        fail("expected 4 warnings about callbacks that throw, got " + JSON.stringify(threw));
+    ["a", "b"].forEach(function (name) {
+        var own = calls[name].filter(function (m) { return m.indexOf("from " + name) >= 0; });
+        if (calls[name].length !== 2 || own.length)
+            fail("callback " + name + " got " + JSON.stringify(calls[name]));
+    });
 
     // Injected records are indistinguishable downstream — history() has them too.
     var inHistory = Log.history().filter(function (r) {

@@ -137,7 +137,8 @@ logged from inside the callback is skipped rather than fed back to it (a failing
 send that warns would otherwise loop forever), and still reaches every other
 sink. That holds for all deferred backends, also when two of them log about each
 other's records. What the callback only starts, such as a request that fails later, does
-not count as inside.
+not count as inside. When the callback throws, that is a warning in the log, which the
+other sinks get.
 
 ### Network sink (`NetworkBackend`)
 
