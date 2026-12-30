@@ -68,19 +68,25 @@ bool isIdent(QChar c)
     return c.isLetterOrNumber() || c == u'_' || c == u'$';
 }
 
-// The identifiers joined by dots before the '.' at `dot`: "a.b" for "x = a.b.". "" if there are none.
+// Whether what follows the '.' at `i` is a member. After the "..." of a spread it is not.
+bool isMemberDot(const QString& text, int i)
+{
+    return i >= 0 && text.at(i) == u'.' && !QStringView(text).first(i + 1).endsWith(u"...");
+}
+
+// What the '.' at `dot` belongs to, if that is only identifiers joined by dots: "a.b" for "x = a.b.".
+// "" for anything else, as "x().a.".
 QString chainBefore(const QString& text, int dot)
 {
-    QStringList names;
-    for (int i = dot; i >= 0 && text.at(i) == u'.';) {
+    int i = dot;
+    do {
         const int end = i--;
         while (i >= 0 && isIdent(text.at(i)))
             --i;
         if (i + 1 == end)
-            break;
-        names.prepend(text.mid(i + 1, end - i - 1));
-    }
-    return names.join(u'.');
+            return {};
+    } while (isMemberDot(text, i));
+    return text.mid(i + 1, dot - i - 1);
 }
 
 } // namespace
@@ -198,7 +204,7 @@ QJSValue Repl::complete(const QString& text, int cursor)
 
     // After a '.' the members of what is before it. Only a chain of identifiers is evaluated. For
     // anything else there are no candidates: running it could do something, and globals would be wrong.
-    const bool scoped = start > 0 && text.at(start - 1) == u'.';
+    const bool scoped = isMemberDot(text, start - 1);
     QJSValue base;
     if (!scoped) {
         base = m_engine.globalObject();
@@ -310,13 +316,16 @@ QJSValue Repl::signature(const QString& text, int cursor)
     if (name.isEmpty())
         return result;   // '(' with no preceding identifier — not a call
 
-    const QString chain = chainBefore(text, i);   // "f" for "f.open"
+    const bool scoped = isMemberDot(text, i);
+    const QString chain = scoped ? chainBefore(text, i) : QString();   // "f" for "f.open"
+    if (scoped && chain.isEmpty())
+        return result;
 
     // A name without a base that is a wrapped class is a constructor call, `new QFile(`. moc names
     // constructors after the C++ class (JsFile), so they are not found by name.
     QJSValue base;
     bool ctorCall = false;
-    if (chain.isEmpty()) {
+    if (!scoped) {
         const JsOutcome v = evaluateJs(m_engine, name);
         if (!v.threw && v.value.isQMetaObject()) {
             base = v.value;

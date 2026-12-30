@@ -77,7 +77,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   Code: `chainBefore()` in `repl.cpp` for what `complete()` and `signature()` had each; `aliasModule()` in
   `runtime-setup.cpp` instead of one function for `Qore` and one for `Log`.
   Checks: 416 tests; old and new `repl.cpp` give the same for 44,616 calls of both functions.
-  Left: `x().foo.` completes the members of a global `foo`, as before.
+  Left: `x().foo.` completes the members of a global `foo`, as before. (Fixed after slice 9.)
 - **Slice 3** (2026-12-29): 82 files. The numbers in the table are without the lines of dashes (726), which
   the first count had in it. Wrong by now were: that `mouseEnabled: "on"` goes down to the children, and
   that the `keyEvent()` of an item always returns false. The heads in `lib/tui-qml` told what the C++ widget

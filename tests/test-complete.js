@@ -63,6 +63,21 @@ t.run("scoped bail: a bracketed base yields no candidates", function () {
     t.equal(repl.complete("a[0].b", 5).candidates.length, 0);
 });
 
+var chainBase = { file: new QFile("/tmp/qorejs-complete-probe") };
+
+t.run("a chain that starts with an expression yields nothing", function () {
+    // "JSON" and "chainBase" are globals, but here they are members of something else.
+    ["x().JSON.", "a[0].JSON.", "a?.JSON.", "'a'.chainBase.file.", "x() .JSON."].forEach(function (s) {
+        t.equal(repl.complete(s, s.length).candidates.length, 0, s);
+    });
+    t.ok(has(repl.complete("y = chainBase.file.", 19).candidates, "flush"), "a whole chain still does");
+});
+
+t.run("a spread is not a member", function () {
+    t.ok(has(repl.complete("[...JSON.", 9).candidates, "parse"), "[...JSON.");
+    t.ok(has(repl.complete("[...cons", 8).candidates, "console"), "[...cons");
+});
+
 t.run("cursor out of range is clamped", function () {
     var c = repl.complete("cons", 999);   // clamp to end (4)
     t.equal(c.prefix, "cons");
@@ -141,6 +156,13 @@ t.run("signature: new QFile( -> constructor overloads", function () {
 
 t.run("signature: bare class name yields ctors even without new", function () {
     t.ok(has(repl.signature("QFile(", 6).signatures, "QFile(QString)"));
+});
+
+t.run("signature: a member of an expression is not looked up as a global", function () {
+    ["x().QFile(", "x().fileInst.open(", "a[0].chainBase.file.open("].forEach(function (s) {
+        t.equal(repl.signature(s, s.length).signatures.length, 0, s);
+    });
+    t.ok(has(repl.signature("chainBase.file.open(", 20).signatures, "bool open(int)"), "a whole chain is");
 });
 
 t.run("signature: single-ctor class -> one signature", function () {
