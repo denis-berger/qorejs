@@ -137,6 +137,7 @@ private:
     // Without the previous handler, see installOnce().
     static void recordOnly(QtMsgType type, const QMessageLogContext& ctx,
                            const QString& msg);
+    void handle(QtMsgType type, const QMessageLogContext& ctx, const QString& msg, bool chain);
     static LogRecord recordOf(QtMsgType type, const QMessageLogContext& ctx,
                               const QString& msg);
     static void warnFrom(const LogBackend* b, const QString& what);

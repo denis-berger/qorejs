@@ -175,29 +175,28 @@ LogRecord LogCore::recordOf(QtMsgType type, const QMessageLogContext& ctx,
 void LogCore::handler(QtMsgType type, const QMessageLogContext& ctx,
                       const QString& msg)
 {
-    // On the thread that logs. The previous handler gets the original ctx, so its output does not
-    // change with the category inferred here.
-    auto* core = instance();
-    LogRecord rec = recordOf(type, ctx, msg);
-    core->append(rec);
-
-    if (s_prev && s_prev != &LogCore::handler && !core->m_muteChain.loadRelaxed())
-        s_prev(type, ctx, msg);
-
-    const QScopedValueRollback<bool> handling(t_handling, true);
-    core->fanOut(rec);
-    core->scheduleFlush();
+    instance()->handle(type, ctx, msg, true);
 }
 
 void LogCore::recordOnly(QtMsgType type, const QMessageLogContext& ctx,
                          const QString& msg)
 {
-    auto* core = instance();
+    instance()->handle(type, ctx, msg, false);
+}
+
+// On the thread that logs. The previous handler gets the original ctx, so its output does not change
+// with the category inferred here.
+void LogCore::handle(QtMsgType type, const QMessageLogContext& ctx, const QString& msg, bool chain)
+{
     LogRecord rec = recordOf(type, ctx, msg);
-    core->append(rec);
+    append(rec);
+
+    if (chain && s_prev && s_prev != &LogCore::handler && !m_muteChain.loadRelaxed())
+        s_prev(type, ctx, msg);
+
     const QScopedValueRollback<bool> handling(t_handling, true);
-    core->fanOut(rec);
-    core->scheduleFlush();
+    fanOut(rec);
+    scheduleFlush();
 }
 
 void LogCore::scheduleFlush()

@@ -39,16 +39,11 @@ static int globSpecificity(const QString& pat)
 static int parseLevelRank(const QString& s)
 {
     const QString l = s.toLower();
-    if (l == QLatin1String("dbg") || l == QLatin1String("debug"))        return 0;
-    if (l == QLatin1String("inf") || l == QLatin1String("info"))         return 1;
-    if (l == QLatin1String("wrn") || l == QLatin1String("warn")
-        || l == QLatin1String("warning"))                                return 2;
-    if (l == QLatin1String("err") || l == QLatin1String("error")
-        || l == QLatin1String("critical") || l == QLatin1String("fatal")) return 3;
     // Above any severity: default "off" + per-category rules = a whitelist.
-    if (l == QLatin1String("off") || l == QLatin1String("none")
-        || l == QLatin1String("quiet"))                                  return 100;
-    return -1;
+    if (l == QLatin1String("off") || l == QLatin1String("none") || l == QLatin1String("quiet"))
+        return 100;
+    const QtMsgType type = logTypeFromLabel(l, QtFatalMsg);     // which it returns for no name
+    return type == QtFatalMsg ? -1 : logSeverityRank(type);
 }
 
 bool LogFilter::setFilter(const QString& category, const QString& minLevel)
