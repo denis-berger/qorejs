@@ -54,8 +54,16 @@
           files: ["dashboard.qml", "dashboard.js", "dashboard.css"] },
         { name: "cli-admin", title: "Admin page", browsers: [{ name: "", user: "", address: "device.local/#/config/user" }],
           about: "An admin page nobody has drawn: admin-tree.js says what there is to see and to set, and the CliWeb module makes the pages, tables and forms. " +
-                 "The same tree is a command line in a terminal. The users are in memory here, in an SQLite file on a device." + MADE_UP,
+                 "The same tree is a command line in the next example. The users are in memory here, in an SQLite file on a device." + MADE_UP,
           files: ["cli-admin.qml", "admin-tree.js", "AdminDevice.qml", "cli-admin.css"] },
+        { name: "cli", title: "Command line", folder: "cli/", tui: true, terminal: "qorejs examples/cli-admin.js",
+          about: "The tree of the admin page once more, now as a command line: paths to go to, tables to print, filter and change, and every value is checked. " +
+                 "admin-tree.js is the same file. Give it a node of your own and press Run." + MADE_UP,
+          files: ["app.qml", "admin-tree.js", "AdminDevice.qml"] },
+        { name: "repl", title: "REPL", folder: "repl/", tui: true, terminal: "qorejs -i",
+          about: "The prompt of qorejs, to try JavaScript and the classes of Qt line by line. Here it is part of a page and can change it: " +
+                 "page.level = 80 moves the bar above it.",
+          files: ["app.qml"] },
         { name: "terminal", title: "Terminal", folder: "terminal/", tui: true,
           about: "Terminals in a page. The list of processes is made with Tui, the terminal side of qorejs, and Processes.qml also runs by itself in a real terminal. " +
                  "Use it with the mouse or the arrow keys: Enter on a line shows its command below. The other terminal has lines of a log." + MADE_UP,

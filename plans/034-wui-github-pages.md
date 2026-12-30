@@ -127,7 +127,7 @@ the docs do not say yet: one sentence there.
    c. `thermostat`: a device with a made-up temperature, operated from a phone and a wall panel.
    Both examples go to `examples/wui/` and run with `--serve-web` as they are.
 6. **Later.** Safari and phone checks beyond "it renders"; a form for the settings of a device (done);
-   `cli-admin` (done);
+   `cli-admin` (done); a command line and the REPL (done);
    `field-log` (done). `capabilities` stays out: half of it would
    say "blocked".
 
@@ -350,6 +350,19 @@ label and its error.
 may come from a link somebody was sent. So the iframe says `geolocation 'none'`, and `site/ride.js` puts a
 bicycle ride round a park where `navigator.geolocation` was. The test grants the page the permission and
 sees that the page could have a position and a pane still gets none.
+
+### Slice 6, the command line and the REPL (2026-12-30)
+
+Two more tabs with a terminal: `#cli` is the tree of the admin page at the prompt of `cli.runTui()`, `#repl` the
+prompt of `qorejs -i`. `site/cli.qml` and `site/repl.qml` are pages for this site only, like `site/gallery.qml`:
+both prompts run any JavaScript, so there is no example that serves them to a network.
+
+- **`cli.runTui(core, { ttyDevice })`** is new; the rest was there. `repl-tui.qml` comes out of the binary as it is.
+- **The REPL can change its page**, since it is in the same engine: `page` is a global there.
+- **The lines to try** are written to the `Terminal` and not logged by the prompt: `log()` before the browser has
+  told its size is lost, `write()` is kept.
+- What a promise or a timer prints later is below the pane, not in the terminal.
+- `Terminal` has no scrollback, so what leaves it at the top is gone.
 
 ### After publishing: size and colours (2026-12-29)
 

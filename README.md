@@ -274,6 +274,8 @@ engine, which has no `async`/`await`: see [Gotchas](docs/qorejs/13-gotchas.md).
 | [`thermostat/`](examples/wui/thermostat/app.qml) | [open](https://denis-berger.github.io/qorejs/#thermostat) | one device, three faces |
 | [`tickets/`](examples/wui/tickets/app.qml) | [open](https://denis-berger.github.io/qorejs/#tickets) | a web application with users |
 | [`cli-admin.qml`](examples/wui/cli-admin.qml) | [open](https://denis-berger.github.io/qorejs/#cli-admin) | an admin page made from a command tree |
+| [`cli-admin.js`](examples/cli-admin.js) | [open](https://denis-berger.github.io/qorejs/#cli) | the same tree as a command line |
+| `qorejs -i` | [open](https://denis-berger.github.io/qorejs/#repl) | the prompt for JavaScript |
 
 All of them, with what each one shows: [examples/README.md](examples/README.md).
 

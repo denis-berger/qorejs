@@ -189,6 +189,11 @@ function keys(names) {
     return act("pane", JSON.stringify(names) + ".forEach(key => document.querySelector('.qore-input').dispatchEvent(" +
         "new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))");
 }
+// Text as an input method or a phone gives it, then Enter.
+function enter(text) {
+    return act("pane", "(() => { const i = document.querySelector('.qore-input'); i.value = " + JSON.stringify(text) + "; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+        .then(function () { return keys(["Enter"]); });
+}
 // For press(): where a text is in a terminal, which has no elements for its buttons.
 function inTerminal(text) {
     return "(() => { const w = document.createTreeWalker(document.querySelector('.qore-view'), 4); let t; while (t = w.nextNode()) { const i = t.data.indexOf('" + text + "');" +
@@ -196,6 +201,35 @@ function inTerminal(text) {
         "return { scrollIntoView() {}, getBoundingClientRect: () => r.getBoundingClientRect() }; } })()";
 }
 var TERMINALS = {
+    cli: [
+        function () { return until("pane", shows(0, "[cli] />"), true, "cli: a prompt"); },
+        function () { return until("pane", shows(0, "Tab completes"), true, "cli: and lines to try above it"); },
+        function () { return enter("/config/user add name=eva role=operator"); },
+        function () { return enter("/config/user print where role=operator"); },
+        function () { return until("pane", "/ops .*operator[^]*eva .*operator/.test(" + screen(0) + ")", true, "cli: a new row in the table"); },
+        function () { return enter("/config/device"); },
+        function () { return until("pane", shows(0, "[cli] /config/device>"), true, "cli: the prompt says where it is"); },
+        function () { return enter("set brightness=200"); },
+        function () { return until("pane", shows(0, "failure"), true, "cli: a wrong value is refused"); },
+        function () { return act("pane", "(() => { const i = document.querySelector('.qore-input'); i.value = 'resta'; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); },
+        function () { return keys(["Tab"]); },
+        function () { return until("pane", shows(0, "/config/device> restart"), true, "cli: Tab completes"); },
+        function () { return shot("cli"); },
+        function () { return until("page", "document.getElementById('real').textContent", "In a terminal: qorejs examples/cli-admin.js", "cli: how it runs in a terminal"); }
+    ],
+    repl: [
+        function () { return until("pane", shows(0, "Tab completes"), true, "repl: lines to try"); },
+        function () { return enter("6 * 7"); },
+        function () { return until("pane", "/^42$/m.test(" + screen(0) + ")", true, "repl: a line and its value"); },
+        function () { return enter("page.level = 80; page.text = 'Hello'"); },
+        function () { return until("pane", textOf("strong") + " + document.querySelector('progress').value", "Hello80", "repl: it changes the page"); },
+        function () { return enter("nope"); },
+        function () { return until("pane", shows(0, "Uncaught ReferenceError: nope"), true, "repl: an error"); },
+        function () { return act("pane", "(() => { const i = document.querySelector('.qore-input'); i.value = 'page.lev'; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); },
+        function () { return keys(["Tab"]); },
+        function () { return until("pane", shows(0, "> page.level"), true, "repl: Tab completes"); },
+        function () { return shot("repl"); }
+    ],
     thermostat: [
         function () { return until("page", STATE, "running", "thermostat: running"); },
         function () { return until("page", "[...document.querySelectorAll('.address, .name')].map(e => e.textContent).join()", "device.local/panel,wall panel,device.local/,phone,device.local/terminal,in the cellar", "thermostat: a panel, a phone and a terminal, each at its address"); },
@@ -517,6 +551,8 @@ var steps = [
     function () { return until("pane", USERS, "/,/proc,/sys,/tmp,/data", "admin page: what is mounted"); },
     function () { clean("admin page"); },
     // --- terminals, if the engine has TUI (packaging/yoga-wasm.sh) ---
+    function () { return ifTui("cli"); },
+    function () { return ifTui("repl"); },
     function () { return ifTui("terminal"); },
     function () { return ifTui("gallery"); },
 

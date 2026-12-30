@@ -130,6 +130,12 @@ if (args.length) {
 }
 ```
 
+`cli.runTui(tree, { ttyDevice })` has the prompt on another terminal, as
+[`Screen.ttyDevice`](../tui/14-remote.md) has it: a socket, or the
+[`Terminal`](../wui/README.md#terminal) of a web page. It is there as long as you keep
+what `runTui()` returns. **Whoever can type there can run anything**, since the command
+line has the verb `js`: do it only behind a login.
+
 `cli.runView(tree, path, { pollMs })` shows the tree, a table and forms on the full
 screen. `pollMs` reads the rows again in that interval, for backends that cannot tell
 of a change.

@@ -33,15 +33,26 @@ foreach(_folder IN LISTS _folders)
     list(APPEND _copy_folders COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_files} "${_site}/ex/${_folder}/")
     list(APPEND _folder_files ${_files})
 endforeach()
-if(QOREJS_TUI)                              # a page made for this one, around an example for a terminal
-    set(_files "${CMAKE_CURRENT_SOURCE_DIR}/gallery.qml" "${CMAKE_SOURCE_DIR}/examples/tui/tui-gallery.qml")
-    list(GET _files 0 _app)
-    list(GET _files 1 _gallery)
-    list(APPEND _make_folders "${_site}/ex/gallery")
-    list(APPEND _copy_folders
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_app}" "${_site}/ex/gallery/app.qml"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_gallery}" "${_site}/ex/gallery/Gallery.qml")
-    list(APPEND _folder_files ${_files})
+# Pages made for this one, <name>.qml, around what is there for a terminal: "<name> <file>[=<new name>]...".
+if(QOREJS_TUI)
+    foreach(_page
+            "gallery examples/tui/tui-gallery.qml=Gallery.qml"
+            "cli examples/wui/admin-tree.js examples/wui/AdminDevice.qml"
+            "repl")
+        separate_arguments(_files UNIX_COMMAND "${_page}")
+        list(POP_FRONT _files _name)
+        list(APPEND _make_folders "${_site}/ex/${_name}")
+        foreach(_file "site/${_name}.qml=app.qml" ${_files})
+            string(REGEX MATCH "^([^=]*/)?([^=/]*)(=(.*))?$" _ "${_file}")
+            set(_from "${CMAKE_SOURCE_DIR}/${CMAKE_MATCH_1}${CMAKE_MATCH_2}")
+            set(_to "${CMAKE_MATCH_2}")
+            if(CMAKE_MATCH_4)
+                set(_to "${CMAKE_MATCH_4}")
+            endif()
+            list(APPEND _copy_folders COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_from}" "${_site}/ex/${_name}/${_to}")
+            list(APPEND _folder_files "${_from}")
+        endforeach()
+    endforeach()
 endif()
 # Where --serve-web has /_qore/mod/Wui/.
 file(GLOB _module CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lib/wui/web/*")

@@ -75,11 +75,15 @@ if(EMSCRIPTEN)
         PREFIX "/qorejs"
         FILES wasm-spike.js wasm-wui.js)
     # For documents of the demo page: a document in :/qore-memory/<n>/ finds it as the examples
-    # do in the source tree, at ../../lib/cli.js.
+    # do in the source tree, at ../../lib/cli.js. The others are those it uses in a terminal.
     qt_add_resources(qorejs "qorejs_wasm_lib"
         PREFIX "/lib"
         BASE "${CMAKE_SOURCE_DIR}/lib"
-        FILES "${CMAKE_SOURCE_DIR}/lib/cli.js")
+        FILES "${CMAKE_SOURCE_DIR}/lib/cli.js"
+              "${CMAKE_SOURCE_DIR}/lib/cli-tui.qml"
+              "${CMAKE_SOURCE_DIR}/lib/cli-width.qml"
+              "${CMAKE_SOURCE_DIR}/lib/modal-host.js"
+              "${CMAKE_SOURCE_DIR}/lib/prompt-line.js")
 
     # The document of the home on a phone. Those of wasm-wui.js come from its page (site/).
     qt_add_resources(qorejs "qorejs_wasm_wui_doc"
