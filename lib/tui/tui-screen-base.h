@@ -30,9 +30,9 @@ class TuiScreenBase : public TuiItem {
     // A connected QIODevice, a socket for example, to show the Screen on and to get the keys from.
     // To be set before the Screen is complete. Null: the terminal of this process.
     Q_PROPERTY(QObject* ttyDevice READ ttyDevice WRITE setTtyDevice NOTIFY ttyDeviceChanged)
-    // What the ttyDevice speaks: "stream" (the frames of StreamTty) or "telnet". Anything else:
-    // AutoTty finds out. With "auto" the device is asked first, for a property ttyProtocol of its
-    // own, which the Terminal of Wui has. To be set before the Screen is complete.
+    // What the ttyDevice speaks: "stream" (the frames of StreamTty) or "telnet". With "auto", the
+    // default, the device is asked, for a property ttyProtocol of its own, which the Terminal of Wui
+    // has; without one AutoTty finds out. To be set before the Screen is complete.
     Q_PROPERTY(QString ttyProtocol READ ttyProtocol WRITE setTtyProtocol NOTIFY ttyProtocolChanged)
 
 public:
@@ -217,7 +217,7 @@ protected:
     bool                         m_interceptCtrlC = true;
     bool                         m_quitOnInterrupt = true;
     QPointer<QObject>            m_ttyDevice;        // host-supplied transport (set pre-complete)
-    QString                      m_ttyProtocol;
+    QString                      m_ttyProtocol = QStringLiteral("auto");
     bool                         m_initDone = false; // initTerminal finished (tty is live)
     bool                         m_renderPending = false;
     // The first frame emits columnsChanged() and rowsChanged() in any case, since the bindings were

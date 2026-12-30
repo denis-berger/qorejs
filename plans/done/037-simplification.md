@@ -89,8 +89,8 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   Checks: 416 tests; old and new emitter give the same bytes for 80,000 random pairs of buffers and tiers;
   the wasm build and its three tests in Chrome.
   Left: `Screen.ttyProtocol` is documented as `"auto"` by default but is empty, so the `ttyProtocol` a device
-  names itself (Wui's `Terminal`: `"stream"`) is not looked at unless a document sets `"auto"`. And the
-  D-Bus tests share the session bus: with 18 jobs at once four of them heard each other and failed.
+  names itself (Wui's `Terminal`: `"stream"`) is not looked at unless a document sets `"auto"`.
+  (Fixed after slice 9.) And the D-Bus tests share the session bus: with 18 jobs at once four of them heard each other and failed.
 - **Slice 4** (2026-12-30): 33 files. The frames that `wui-sync.h` and the hooks that `wui.js` listed in
   their heads are in `docs/wui/spec.md` and `docs/wui/README.md` only; the seven rules for what a browser
   sends are in `wui-sync.h`, and `wui-sync.cpp` names them by number. The spec pointed to `wui.js` for the
