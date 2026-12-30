@@ -5,6 +5,7 @@ Screen {
     Component.onCompleted: console.log("READY")
 
     onKeyPressed: function(key, text) {
+        console.log("KEY:" + key + ":" + text + ":" + lastModifiers)
         // 'q' = 0x71 = 113
         if (key === 113)
             exit(0)

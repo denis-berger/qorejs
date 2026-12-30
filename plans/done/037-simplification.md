@@ -145,7 +145,7 @@ comments of `lib` and `app`, about 11.5k lines, and in the tests, with 2,900 rep
   nothing all of them fail but the three that type nothing; with a program that ends with 3, or not at all,
   all but `test-serve-mouse.sh`, which kills its programs.
   Left: `test-tui-focus.sh`, `test-tui-keys.sh` and `test-tui-keypress.sh` see only the last key. The others
-  are typed, but no one looks at what came of them.
+  are typed, but no one looks at what came of them. (Fixed after slice 9.)
 - **Slice 9** (2026-12-30): about 380 files, comments only. `examples` 2,450 → 1,414, the tests 5,720 → 3,905,
   `CMakeLists.txt` 85 → 30. `site`, `cmake` and `packaging` were short already. In the examples stays what
   teaches the reader: how to run it, and what goes wrong otherwise. A test in a shell script names its

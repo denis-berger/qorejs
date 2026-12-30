@@ -18,8 +18,10 @@ Screen {
     }
 
     onKeyPressed: function(key, text) {
-        if (key === Key.Enter)
+        if (key === Key.Enter) {
+            console.log("LOG:" + root.log)
             exit(0)
+        }
     }
 
     Timer { interval: 5000; running: true; onTriggered: exit(1) }
