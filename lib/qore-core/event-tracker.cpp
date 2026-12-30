@@ -1,4 +1,5 @@
 #include "event-tracker.h"
+#include "gc-pin.h"
 
 #include <QCoreApplication>
 #include <QTimer>
@@ -7,6 +8,11 @@
 
 EventTracker::EventTracker(QObject* parent)
     : QObject(parent) {}
+
+EventTracker::~EventTracker()
+{
+    GcPin::deleteLeftovers();
+}
 
 // -----------------------------------------------------------------------------
 

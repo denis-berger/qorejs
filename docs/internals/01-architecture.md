@@ -89,7 +89,7 @@ qorejs surface a dlopen'd `Qore.*` plugin is allowed to touch*:
 | `js-call.{h,cpp}` | `evaluateJs`/`importJs`/`JsCaller` — run JS from C++ and learn whether it returned or threw. |
 | `js-args.{h,cpp}` | Checks and conversions of script arguments that the bindings share. |
 | `accept-guard.h` | Keeps a listening server going when the process is out of files. |
-| `gc-pin.h` | `GcPin` — keeps a binding object with a live resource from the GC, and deletes it with its engine. `KeepAlive` — the same, and retains the tracker. |
+| `gc-pin.{h,cpp}` | `GcPin` — keeps a binding object with a live resource from the GC, and deletes it after its engine. `KeepAlive` — the same, and retains the tracker. |
 | `js-io-device.h` | `JsIoDevice` — the `QIODevice.*` open-mode enum mirror. |
 | `register-util.{h,cpp}` | `copyEnumsToJsValue()` — patches `Q_ENUM`s onto singletons. |
 

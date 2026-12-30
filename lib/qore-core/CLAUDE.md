@@ -13,7 +13,8 @@ Quirks (numbers per `plans/014-v4-quirks.md`):
 
 A binding that retains the tracker must `GcPin` its wrapper (`KeepAlive` in `gc-pin.h`
 does both) and release in its destructor: an engine can go (Session, Worker) while the process
-stays. `GcPin` deletes a pinned object with its engine.
+stays. `GcPin` deletes a pinned object with its engine, but only when V4 is gone, too (quirk
+#45): in `~EventTracker()`, and `~JsSession()` calls `GcPin::deleteLeftovers()`.
 
 Never judge a JS call by `result.isError()`: a thrown string is missed, a
 returned `Error` taken for thrown. `evaluateJs`/`importJs`/`JsCaller`

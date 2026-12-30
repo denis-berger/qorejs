@@ -24,7 +24,10 @@ if (!Sys.chdir(top + "/work") || Sys.cwd() !== new QFileInfo(top + "/work").cano
     throw new Error("not in the temporary directory");
 
 var missing;
-check("nothing", [Fs.removeTree(""), Fs.removeTree(missing), Fs.removeTree(null)], [false, false, false]);
+// With Qt 6.12 the last two are the names "undefined" and "null", which are not there (quirk #40).
+var noName = new QFile("x"); noName.setFileName(null);
+var named = noName.fileName() === "null";
+check("nothing", [Fs.removeTree(""), Fs.removeTree(missing), Fs.removeTree(null)], [false, named, named]);
 check("the working directory", Fs.list(top + "/work"), ["b", "link", "sub"]);
 check("a link", [Fs.removeTree("link"), Fs.removeTree("link/"), Fs.removeTree(top + "/work/link//")], [false, false, false]);
 check("where it points to", Fs.list(top + "/other"), ["keep"]);

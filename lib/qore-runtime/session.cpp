@@ -1,6 +1,7 @@
 #include "session.h"
 
 #include "event-tracker.h"
+#include "gc-pin.h"
 #include "js-bytes.h"
 #include "js-call.h"
 #include "repl.h"
@@ -270,6 +271,7 @@ JsSession::~JsSession()
     JsWorker::stopAll(m_engine);
     closeDocument();
     delete m_engine;
+    GcPin::deleteLeftovers();
     s_tracker->release();
     --s_live;
 }

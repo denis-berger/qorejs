@@ -174,6 +174,11 @@ t.run("the generated module loads", function () {
     ]);
     addImportPath(tmp.path());
 
+    // Before anything is loaded from this folder (quirk #41).
+    proxy.writeFile(tmp.path() + "/both.qml",
+        "import QtQml\nimport State as S\nimport Device as D\n" +
+        "QtObject { property S.SystemInfo sys: D.SystemInfo {}\n" +
+        "           property bool one: S.Remote === D.Remote }\n");
     var holder = tmp.path() + "/holder.qml";
     proxy.writeFile(holder,
         "import QtQml\nimport Device\n" +
@@ -190,10 +195,6 @@ t.run("the generated module loads", function () {
     t.equal(obj.hostile.ok, 0, "surviving property of a hostile interface");
 
     // The two names of the module: one set of types, one relay.
-    proxy.writeFile(tmp.path() + "/both.qml",
-        "import QtQml\nimport State as S\nimport Device as D\n" +
-        "QtObject { property S.SystemInfo sys: D.SystemInfo {}\n" +
-        "           property bool one: S.Remote === D.Remote }\n");
     comp = Qt.createComponent("file://" + tmp.path() + "/both.qml");
     t.equal(comp.status, 1, "`import State` and `import Device` together: " + comp.errorString());
     var both = comp.createObject(null);

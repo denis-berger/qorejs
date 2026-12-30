@@ -63,15 +63,15 @@ ok(Object.assign({}, {a:1}, {a:2}).a === 2, "#37 Object.assign fallback should w
 console.log("OK: #37 object spread rejected, array spread + Object.assign work");
 
 // --- #38: `let x;` undoes what a function wrote to x before it ---
-// It should be a ReferenceError.
-var tdz = eval("(function () { function f() { x = 5; } f(); let x; return x; })()");
-ok(tdz === undefined, "#38 early write should be wiped by `let x;` (got " + tdz + ")");
+// It should be a ReferenceError, and is one with Qt 6.12.1.
+var tdz = eval("(function () { function f() { x = 5; } try { f(); } catch (e) { return e.name; } let x; return x; })()");
+ok(tdz === undefined || tdz === "ReferenceError", "#38 early write should be wiped by `let x;` or throw (got " + tdz + ")");
 // Without the function, and for reading, it is one.
 var tdzDirect = eval("(function () { try { x = 5; let x; return 'no throw'; } catch (e) { return e.name; } })()");
 ok(tdzDirect === "ReferenceError", "#38 direct write-before-let should throw (got " + tdzDirect + ")");
 var tdzRead = eval("(function () { function f() { return x; } try { f(); } catch (e) { return e.name; } let x = 1; return 'no throw'; })()");
 ok(tdzRead === "ReferenceError", "#38 closure read-before-let should throw (got " + tdzRead + ")");
-console.log("OK: #38 no TDZ for closure writes — write-before-let lands, declaration resets it");
+console.log("OK: #38 a closure's write before `let`: " + (tdz ? "throws" : "lands, and the declaration resets it"));
 
 // --- #40: null and undefined as a QString ---
 // "" with Qt 6.8, "null" and "undefined" with 6.12.

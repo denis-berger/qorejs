@@ -48,8 +48,9 @@ JsOutcome importJs(QJSEngine& engine, const QString& fileName)
 {
     JsOutcome out;
     out.value = engine.importModule(fileName);
-    out.threw = out.value.isError();      // it could not be read or compiled
-    if (engine.hasError()) {              // it threw while it ran
+    // Since Qt 6.12 it returns what the module threw. The namespace is an object without a prototype.
+    out.threw = !out.value.isObject() || !out.value.prototype().isNull();
+    if (engine.hasError()) {              // with Qt 6.8: it threw while it ran
         out.value = engine.catchError();
         out.threw = true;
     }

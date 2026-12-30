@@ -18,6 +18,9 @@
 // Pinned means the engine no longer deletes the object, not even when the engine
 // itself goes (a Session's, a Worker's): the object is then deleted here, or its
 // port would stay bound and the tracker retained for good.
+//
+// Not at once: since Qt 6.12 the engine says destroyed() before V4 and the QML objects are gone. A
+// handler would still be called, and a binding on the object would crash (quirk #45).
 class GcPin {
 public:
     void pin(QObject* o)
@@ -30,7 +33,7 @@ public:
         m_pinned = true;
         if (QJSEngine* engine = qjsEngine(o))
             m_engineGone = QObject::connect(engine, &QObject::destroyed, o,
-                                            [o] { delete o; });
+                                            [o] { deleteLeftover(o); });
     }
 
     void unpin(QObject* o)
@@ -42,7 +45,13 @@ public:
         m_pinned = false;
     }
 
+    // Deletes the pinned objects of the engines that this thread has deleted. ~EventTracker() does
+    // it, too. In a host with neither the event loop does.
+    static void deleteLeftovers();
+
 private:
+    static void deleteLeftover(QObject* o);
+
     bool                    m_pinned = false;
     QMetaObject::Connection m_engineGone;
 };

@@ -17,6 +17,10 @@ sharpened #38's scope (same on both versions). `test-install-js.sh` failed on
 6.12 because the installed binary had no RPATH to `/opt/Qt` and picked up the
 system 6.8 libs; fixed 2026-10-28 with `CMAKE_INSTALL_RPATH_USE_LINK_PATH`.
 
+**Qt 6.12.1 (2026-12-30)**, the kit of qt.io and Homebrew's package: 9 of 419 tests failed, all
+fixed. New are #45 and #46, and #38 is gone. The rest was known (#40, #41) or a changed message.
+It is run weekly now, on Homebrew's Qt (`packaging/ci-homebrew.sh`).
+
 ## Why this exists
 
 `CLAUDE.md` carries a list of ~30 "V4 quirks worth knowing before adding
@@ -764,8 +768,10 @@ method; #11 was rewritten this way on Qt 6.8.2).
     emits `deviceFound` synchronously for devices BlueZ has cached (rssi 0),
     so a handler assigning `ctrl = Bluetooth.central(d)` ran before
     `let ctrl;` and lost the controller (2026-10-19). Declare state before
-    starting anything that emits; `var` sidesteps it. Regression:
-    `tests/test-v4-quirks.js` #38.
+    starting anything that emits; `var` sidesteps it. **Gone in Qt 6.12.1**
+    (2026-12-30): the write throws `ReferenceError: x is not defined`, so what
+    lost a value there stops the handler here. Regression:
+    `tests/test-v4-quirks.js` #38 (accepts either).
 
 39. **`importModule()` of a file already `require()`d segfaults (Qt 6.8.2).**
     `require("./a")` then `importModule("./a.js")` on the same CommonJS file
@@ -834,3 +840,20 @@ method; #11 was rewritten this way on Qt 6.8.2).
     null one wherever there is nothing to read, `QFile::readAll()` of an empty file for
     one. An empty `QByteArray` that is not null is fine: `toScript()` in `js-bytes.h`.
     Found 2026-12-25. Regression: `tests/test-v4-quirks.js` #44.
+
+45. **Since Qt 6.12 an engine says `destroyed()` before V4 is gone.** `~QJSEngine()` deleted
+    V4, and with it every object that JS owns; now V4 goes with the private part of the
+    engine, after the signal and after the engine's children. An object that is deleted in a
+    handler of `destroyed()` still has its connections to JS functions, which are called, and
+    a QML object with a binding on it evaluates that binding without an engine: a segfault in
+    `QQmlBinding::update()`. Found 2026-12-30 with 6.12.1 by `tests/tui/test-rtt-tui.sh` and
+    `test-exit-live-objects.sh`: a pinned socket or RTT session at the end of the process.
+    Fix: `GcPin` collects such objects and deletes them when `delete engine` has returned
+    (`GcPin::deleteLeftovers()`, from `~EventTracker()` and `~JsSession()`). A host without
+    both leaves them to the event loop. Regression: `tests/test-exit-live-objects.sh`.
+
+46. **Since Qt 6.12 `QJSEngine::importModule()` returns what the module threw.** With 6.8 the
+    exception stays in the engine (`hasError()`). An `Error` can be told from a namespace, but
+    `throw "a string"` in a `.mjs` looked like success: exit code 0, nothing on stderr. Fix:
+    `importJs()` takes for a namespace only an object without a prototype. Found 2026-12-30
+    with 6.12.1. Regression: `tests/test-script-errors.sh`.

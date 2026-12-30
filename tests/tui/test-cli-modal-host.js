@@ -21,7 +21,9 @@ var quit = false, got = [], core = cli.tree(cli.container({
     children: { a: cli.resource({ schema: { name: "string" } }) } }));
 var r = cli.runTui(core);
 function open(name, props) {
-    core.openModal("file://" + dir + "/" + name, props || {}).then(function (v) { got.push(v); }, function (e) { got.push(String(e.message).split(": ").pop()); });
+    core.openModal("file://" + dir + "/" + name, props || {}).then(function (v) { got.push(v); }, function (e) {
+        // With Qt 6.12 the place in a QML error is "url:3:3: ", before it was "url:3 ".
+        got.push(String(e.message).split(": ").pop().replace(/^file:\S*:\d+ /, "")); });
 }
 function step(name, props, want) {
     return [function () { got = []; open(name, props); }, function () {}, function () {},
@@ -37,7 +39,7 @@ t.run([].concat(
     step("once.qml", { give: 5 }, [5]),
     step("gone.qml", {}, ["the modal was destroyed"]),
     step("none.qml", {}, ["file://" + dir + "/none.qml must declare `signal done(var result)`"]),
-    step("need.qml", {}, ["file://" + dir + "/need.qml:3 Required property need was not initialized"]),
+    step("need.qml", {}, ["Required property need was not initialized"]),
     [
         function () { got = []; open("stay.qml"); },
         function () {},

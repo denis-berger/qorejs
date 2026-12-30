@@ -14,20 +14,25 @@ namespace {
 
 // A body for HEAD: Qt announces its size and finds nothing to read. An unknown
 // size (< 0) announces none.
+//
+// Qt 6.12 answers the next request of the connection when the body is at its end: not after an error,
+// so reading gives 0 and not -1; and a sequential one ends with a last chunk, which is a body. So it
+// is sequential for the headers only, until it is read.
 class NoBody : public QIODevice {
 public:
     explicit NoBody(qint64 size) : m_size(size) { open(QIODevice::ReadOnly); }
-    bool   isSequential() const override { return m_size < 0; }
+    bool   isSequential() const override { return m_size < 0 && !m_read; }
     qint64 size() const override         { return qMax<qint64>(0, m_size); }
     qint64 bytesAvailable() const override { return 0; }
     bool   atEnd() const override        { return true; }
 
 protected:
-    qint64 readData(char*, qint64) override        { return -1; }
+    qint64 readData(char*, qint64) override        { m_read = true; return 0; }
     qint64 writeData(const char*, qint64) override { return -1; }
 
 private:
     qint64 m_size;
+    bool   m_read = false;
 };
 
 // { name: value }. A Content-Type in there wins over one already set.

@@ -138,11 +138,11 @@ p = peak(); alive = srv.poll() is None
 print("%s|%s|%s" % (r.strip(), said(), "alive" if alive else "DEAD"), "peak", p)
 PY
 
-check() {   # check <case> <server mode> <plain|tls> <most MB> <expected> <name>
+check() {   # check <case> <server mode> <plain|tls> <most MB> <expected> <name> [<also expected>]
     [ "$3" = tls ] && [ ! -s "$tmp/cert.pem" ] && return
     local out=$(timeout 60 python3 "$tmp/client.py" "$BIN" "$tmp" "$1" "$2" "$3" 2>&1)
     local mb=${out##* peak }; out=${out% peak *}
-    if [ "$out" = "$5" ] && [ "$mb" -le "$4" ]; then echo "  ok: $6 ($3, $mb MB)"
+    if [[ $out == "$5" || $out == "${7:-$5}" ]] && [ "$mb" -le "$4" ]; then echo "  ok: $6 ($3, $mb MB)"
     else echo "FAIL: $6 ($3): '$out', expected '$5'; peak $mb MB, at most $4"; touch "$tmp/failed"; fi
 }
 TOO="HTTP/1.1 413 Request Entity Too Large||alive"
@@ -165,7 +165,8 @@ for t in plain tls; do      # mostly copying
     check frame   default $t 150 "|closed 1009|alive" "200 MB message in one frame" &
     check download default $t 90 "150 MB||alive" "three slow downloads and a fast one" &
 done
-check headers default plain 190 "$TOO" "200 MB of headers" &
+# Qt has a limit of its own for them since 6.11.
+check headers default plain 190 "$TOO" "200 MB of headers" "HTTP/1.1 431 Request Header Fields Too Large||alive" &
 wait
 
 cat >"$tmp/replies.js" <<'JS'

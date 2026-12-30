@@ -41,6 +41,12 @@ check sockets  'var t = new N.QTcpSocket(); t.connectToHost("127.0.0.1", port); 
 check ws       'var w = new H.WebSocket(); w.open("ws://127.0.0.1:" + port + "/"); w.closed.connect(function () { print("closed") })' &
 check core     'var p = new QTimer(); p.start(1000); var f = new QFileSystemWatcher(); f.addPath(argv[1])' &
 check session  'var s = new Session(); s.evaluate("var N = require(\"qore:network\"), m = new N.QNetworkAccessManager(); m.get(new N.QNetworkRequest(\"http://127.0.0.1:" + port + "/never\"))"); setTimeout(function () { s.destroy() }, 40)' &
+# A binding on such an object is evaluated again when it goes.
+cat >"$tmp/Bound.qml" <<'QML'
+import QtQml
+QtObject { property QtObject peer; property string text: peer ? "there" : "gone" }
+QML
+check bound    'var c = Qt.createComponent("file://" + argv[1] + "/Bound.qml"), o = c.createObject(null, { peer: request("/never") }); if (o.text !== "there") print(o.text)' &
 if [ -n "$DBUS" ]; then
     check dbus 'var D = require("qore:dbus"), c = new D.DBusConnection("session"); for (var i = 0; i < 5; i++) c.exportObject("/t" + i, { interface: "io.qorejs.T", methods: { M: { call: function () {} } } })' "$DBUS" &
     cat >"$tmp/Bus.qml" <<'QML'

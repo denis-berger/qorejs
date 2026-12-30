@@ -12,6 +12,7 @@ class EventTracker : public QObject {
 
 public:
     explicit EventTracker(QObject* parent = nullptr);
+    ~EventTracker() override;    // what the deleted engines have left behind releases it here
 
     void retain();
     void release();
